@@ -226,6 +226,8 @@ backend:
 
 **圖片放哪裡。** 預設圖片的位元組存在外掛的資料庫。設定 `aiChat.attachments.store: s3` 後，每張新圖片的位元組放到 S3 或 S3 相容儲存（MinIO、Google Cloud Storage 的 S3 API）的 bucket，圖片的中繼資料（大小、型別、SHA-256、被哪則訊息用到）仍在資料庫。物件的 key 是 `<prefix><session id>/<image id>`。設定檔裡沒有密鑰：憑證由 AWS SDK 自己找（`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`、共用設定檔，或機器、pod 的 role）。需要 prefix 底下 key 的 `s3:PutObject`、`s3:GetObject`、`s3:DeleteObject`。後端照樣做完檢查再自己讀出位元組回傳，瀏覽器不會拿到 bucket 的網址。換設定之前存的圖片，位元組留在資料庫，照樣從資料庫讀，不會搬。不支援從 `s3` 換回 `database`：換回去後，bucket 裡的圖片讀不到。物件先寫，再寫資料庫的列；列刪掉之後才刪物件：移除圖片、24 小時後清掉沒用到的圖片、刪除或過期刪除對話時都是這樣。這時刪不掉的物件記一筆警告，由每小時的圖片清理再刪一次。
 
+**正式環境建議用 `s3`。** 預設的 `database` 給開發和試用，就像 TechDocs 開發時用 `local` 的 builder 和 publisher；正式環境請用 `s3`，就像 TechDocs 正式環境用 S3 或 GCS。圖片會讓資料庫和備份變大；PostgreSQL 的大欄位也會加重 vacuum 和複製的負擔。估算：100 人，每人每天傳 2 張 3 MB 的圖片，用預設的 `retention.days` 90 天，資料庫大約多 54 GB（100 × 2 × 3 MB × 90 天）。每張都到預設的單張上限 `maxBytes` 5 MB 時，同樣的用量最多多 90 GB。沒有用到的上傳 24 小時後刪除，不算在內；複製的對話會多一份自己的圖片。
+
 **保存期限。** 每小時會刪除最後一次變更超過 `aiChat.retention.days`（預設 90，一天是 24 小時）的對話，連同它的 Run、訊息、排隊的訊息和圖片。稽核紀錄會留下。還有 Run 沒結束的對話會留到那個 Run 結束。釘選或封存不會讓對話超過期限還留著；改名、釘選、封存、開關工具組，以及新的訊息，都算一次變更。`days` 設成 `0` 就全部保留。剛好滿 `days` 的對話會留下。
 
 - **Toolset**：對話只看得到自己開啟的工具組裡的 action。不在任何一組裡的 action 不會出現。

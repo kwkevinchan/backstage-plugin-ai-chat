@@ -45,7 +45,7 @@ describe('the migration of the objects of images', () => {
         const pending = (await knex.migrate.list(config))[1] as {
           file: string;
         }[];
-        if (pending[0].file === '20260111000000_attachment_objects.js') break;
+        if (pending[0].file === '20260112000000_attachment_objects.js') break;
         await knex.migrate.up(config);
       }
       await knex('sessions').insert({
@@ -101,7 +101,7 @@ describe('the migration of the objects of images', () => {
           name: string;
         }[];
         if (
-          done[done.length - 1].name === '20260111000000_attachment_objects.js'
+          done[done.length - 1].name === '20260112000000_attachment_objects.js'
         )
           break;
         await knex.migrate.down(config);

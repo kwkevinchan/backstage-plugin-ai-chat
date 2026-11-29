@@ -504,6 +504,16 @@ unused image is cleaned after 24 hours, and when its session is deleted or
 expires. An object that cannot be deleted then is logged as a warning and
 tried again by the hourly cleaning of the images.
 
+**Use `s3` in production.** The default `database` is for development and
+trials, like the `local` builder and publisher of TechDocs; for production, use
+`s3`, as TechDocs uses S3 or GCS there. Images make the database and its
+backups larger, and in PostgreSQL large values add to the work of vacuum and
+of replication. An estimate: 100 users who each send 2 images of 3 MB a day,
+with the default `retention.days` of 90, add about 54 GB to the database
+(100 × 2 × 3 MB × 90 days). At the default largest image, `maxBytes` of 5 MB,
+the same use adds up to 90 GB. Unused uploads are deleted after 24 hours and
+do not add to this; a copied session adds its own copies of the images.
+
 **Retention.** A task runs every hour and deletes a session whose last change
 is older than `aiChat.retention.days` (default 90; one day is 24 hours),
 together with its runs, messages, queued messages and images. The audit log

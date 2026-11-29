@@ -1938,7 +1938,7 @@ controller 依序做（`controllers/attachments.ts`；`route()` 先取出身分�
 - 每人同時的 Run 數（P-05，`insertRun`）：建立 Run 的 transaction 第一個鎖是這個使用者的 `pg_advisory_xact_lock`，再數他在其他 Session 進行中的 Run，再 INSERT。只有建立 Run 的 transaction 取這個鎖，而且它在所有列鎖之前，所以不會和上表的順序形成循環。SQLite 只有一條連線，不取鎖。
 - 限流（P-06）的 `model_call_windows` 不在任何 transaction 裡：一句 `INSERT … ON CONFLICT DO UPDATE … WHERE calls < 上限 RETURNING` 決定拿到沒有。
 - 寫入配額（T-10）的 `write_quota_windows` 也一樣：不在任何 transaction 裡，`(user_ref, window_start)` 一列一個計數，一句 `INSERT … ON CONFLICT DO UPDATE … WHERE writes < 上限 RETURNING` 決定拿到沒有。
-- migration `20260111000000_attachment_objects.js`：`attachments.bytes` 改成可以是空值，加 `object_key`；新增 `attachment_object_deletions`（`object_key` 是主鍵）。`down` 在有列的位元組在物件儲存時拒絕執行（`bytes` 改回 not null 需要那些位元組）。
+- migration `20260112000000_attachment_objects.js`：`attachments.bytes` 改成可以是空值，加 `object_key`；新增 `attachment_object_deletions`（`object_key` 是主鍵）。`down` 在有列的位元組在物件儲存時拒絕執行（`bytes` 改回 not null 需要那些位元組）。
 - 寫入 `attachment_object_deletions` 都在刪除列的同一個交易裡、在原本的鎖之後，主鍵是不重複的 key，所以不加新的等待。刪物件和移除那一筆在交易之外。
 - 沒有新的唯一索引：同一則排隊訊息只送一次靠 transaction 內「刪除影響 1 列」和 `runs.active_session_id` 的唯一索引。
 
