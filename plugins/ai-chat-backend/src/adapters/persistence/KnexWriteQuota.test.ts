@@ -89,8 +89,9 @@ describe('the migration of the quota of changes', () => {
     try {
       await knex.migrate.latest(config);
       expect(await knex.schema.hasTable('write_quota_windows')).toBe(true);
-      // The migrations of the references and of the tokens of runs come
-      // after this one.
+      // The migrations of the references, of the tokens of runs and of the
+      // objects of images come after this one.
+      await knex.migrate.down(config);
       await knex.migrate.down(config);
       await knex.migrate.down(config);
       await knex.migrate.down(config);

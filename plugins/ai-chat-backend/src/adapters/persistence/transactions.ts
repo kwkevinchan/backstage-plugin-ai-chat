@@ -235,7 +235,9 @@ export type AttachmentRow = {
   size: number;
   sha256: string;
   name: string;
-  bytes: Uint8Array;
+  /** Empty when the bytes are in an object store, at `object_key`. */
+  bytes: Uint8Array | null;
+  object_key: string | null;
   created_at: string;
   used_seq: number | null;
   reserved_by: string | null;
@@ -265,6 +267,40 @@ export function toAttachmentMeta(row: AttachmentMetaRow): AttachmentMeta {
     size: Number(row.size),
     sha256: row.sha256,
   };
+}
+
+const RELEASE_BATCH = 500;
+
+/**
+ * Lists the objects of the attachments that `scope` selects in
+ * `attachment_object_deletions`, in the transaction that deletes their rows.
+ * Their objects are deleted after it commits; a key stays in the list until
+ * its object is gone. Returns the keys.
+ */
+export async function releaseAttachmentObjects(
+  trx: Knex.Transaction,
+  scope: { sessionId: string } | { ids: string[] },
+  now: Date,
+): Promise<string[]> {
+  const query = trx<AttachmentRow>('attachments').whereNotNull('object_key');
+  const rows = await ('sessionId' in scope
+    ? query.where({ session_id: scope.sessionId })
+    : query.whereIn('id', scope.ids)
+  ).select('object_key');
+  const keys = rows.map(row => row.object_key as string);
+  // In parts, within the number of parameters a statement of SQLite takes.
+  for (let at = 0; at < keys.length; at += RELEASE_BATCH) {
+    await trx('attachment_object_deletions')
+      .insert(
+        keys.slice(at, at + RELEASE_BATCH).map(key => ({
+          object_key: key,
+          created_at: now.toISOString(),
+        })),
+      )
+      .onConflict('object_key')
+      .ignore();
+  }
+  return keys;
 }
 
 /**

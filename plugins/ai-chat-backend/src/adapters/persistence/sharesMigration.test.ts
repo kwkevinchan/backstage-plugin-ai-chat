@@ -145,7 +145,9 @@ describe('the migration of the shares', () => {
     await session();
     await knex('shares').insert(row('sh1'));
     // The migrations of the model calls, of the write quota, of the
-    // references and of the tokens of runs come after this one.
+    // references, of the tokens of runs and of the objects of images come
+    // after this one.
+    await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);
