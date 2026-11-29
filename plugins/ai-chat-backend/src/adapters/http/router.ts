@@ -32,6 +32,16 @@ import {
 } from './controllers/sessions';
 import { toHttpError } from './errorMapping';
 
+/**
+ * The largest JSON body a route reads. The longest message the schemas allow
+ * is 8000 characters with 5 text references of 4000 characters each; in a
+ * language whose characters take 3 bytes in UTF-8, such as Chinese, that is
+ * (8000 + 5 * 4000) * 3 = 84,000 bytes before the titles, the links, the page
+ * and the JSON around them. 256 KB holds all of that with room to spare, and
+ * a body over it is refused with 413 before it is parsed.
+ */
+const JSON_BODY_LIMIT = '256kb';
+
 export type RouterOptions = {
   /** The signed-in user of the request. Refuses a request that has none. */
   principal(req: express.Request): Promise<Principal>;
@@ -73,7 +83,7 @@ export function createRouter(options: RouterOptions): express.Router {
   const attachments = new AttachmentsController(useCases);
   const shares = new SharesController(useCases);
   const router = Router();
-  router.use(express.json({ limit: '64kb' }));
+  router.use(express.json({ limit: JSON_BODY_LIMIT }));
 
   /** Gives a route the principal and turns the errors of the use cases. */
   const route =

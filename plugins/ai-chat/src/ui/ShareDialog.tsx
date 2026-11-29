@@ -130,6 +130,10 @@ export function ShareDialog(props: ShareDialogProps) {
       <div className={cx('share-disclosure')}>
         <p>Recipients will see tool outputs retrieved with your permissions.</p>
         <p>
+          References attached to messages are shared even when tool outputs are
+          not included.
+        </p>
+        <p>
           Recipients can copy this conversation into their own session. Copied
           messages, plans, and images cannot be taken back.
         </p>

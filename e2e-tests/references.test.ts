@@ -14,15 +14,17 @@
  * limitations under the License.
  */
 
+import { join } from 'node:path';
 import { expect, Page, test } from '@playwright/test';
-import { signIn, watch } from './support';
+import { shotDir, shotSuffix, signIn, watch } from './support';
 
 /**
  * What a message carries (references, the page), with the scripted model
  * server: references from the catalog picker and from a registered source,
- * the page tag left out, text selected on a page and sent with "Ask AI", and
- * the button that opens the chat with a reference and a prompt. The
- * scripted model repeats the references it was given (`refs ...`).
+ * the page tag left out, text selected on a page and sent with "Ask AI" (also
+ * at the bottom of the window), and the button that opens the chat with a
+ * reference and a prompt. The scripted model repeats the references it was
+ * given (`refs ...`).
  */
 
 type Body = {
@@ -205,6 +207,49 @@ test('text selected on a page: "Ask AI" opens the chat with the text as a refere
     }),
   ]);
   expect(typeof runs[0].references?.[0].title).toBe('string');
+  expect(pageErrors).toEqual([]);
+});
+
+test('text selected at the bottom of the window: "Ask AI" is over the text, inside the window, and opens the chat', async ({
+  page,
+}) => {
+  watch(page);
+  const pageErrors: string[] = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+  await signIn(page);
+  await page.goto(entityPage);
+  // The last paragraph of the card: the page goes on under it, so it can be
+  // scrolled to the bottom edge of the window, where there is no room under it.
+  const paragraph = page.getByText(
+    /^If the error rate stays above one percent/,
+  );
+  await expect(paragraph).toBeVisible();
+  await paragraph.evaluate(element => element.scrollIntoView({ block: 'end' }));
+  const text = await paragraph.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const box = range.getBoundingClientRect();
+    return { top: box.top, bottom: box.bottom };
+  });
+  const viewport = page.viewportSize()!;
+  expect(viewport.height - text.bottom).toBeLessThan(6 + 32);
+
+  const button = page.getByRole('button', { name: 'Ask AI', exact: true });
+  await expect(button).toBeInViewport({ ratio: 1 });
+  const place = (await button.boundingBox())!;
+  expect(place.y + place.height).toBeLessThanOrEqual(text.top);
+  await page.screenshot({
+    path: join(shotDir, `references-ask-ai-at-bottom${shotSuffix}.png`),
+    animations: 'disabled',
+  });
+
+  await button.click();
+  const panel = panelOf(page);
+  await expect(panel).toBeVisible();
+  await expect(boxOf(panel).getByText(/If the error rate stays/)).toBeVisible();
   expect(pageErrors).toEqual([]);
 });
 

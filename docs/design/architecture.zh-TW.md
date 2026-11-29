@@ -260,6 +260,7 @@ export function estimateTokens(text: string): number;
 
 - **大小**用 `estimateTokens`：ASCII 字元算 1/4 個 token，其他字元（中日韓）算 1 個，無條件進位。`ModelClient` 的串流不回傳用量，所以一律用估計。系統提示、工具清單、摘要訊息、每則訊息都算進去。
 - **分段**：紀錄分成「一則使用者訊息」和「一個 Step」（agent 的文字、同一步的工具呼叫、每個呼叫的回答）。預算只整段增減，所以工具呼叫和它的結果不會被拆開。
+- **摘要只涵蓋完整的段**：摘要照 `seq` 涵蓋（`coversUpToSeq`），段的順序卻是模型讀的順序（IN-10）。呼叫執行中插入的訊息排在那個呼叫的結果之後，`seq` 卻比結果小。保留的範圍從這則訊息開始時，會改成從那個呼叫的 Step 開始，所以摘要不會只涵蓋呼叫、不涵蓋它的結果（或核准、`tool_started`）。
 - **保留最近的 Step**：最近 `keepRecentSteps` 個 Step（至少 1 個）和它們前面連著的使用者訊息不會被縮短、省略或摘要。只有這些就超過預算時，送出的內容會超過預算。
 - **最新的使用者訊息永遠原文送出**：它不被摘要涵蓋（`coversUpToSeq` 最多到它的 `seq` 減 1，所以 `fromLatestSummary` 讀得到它），也不被省略。同一個 Run 裡超過 `keepRecentSteps` 的 Step（在這則訊息之後、最近的 Step 之前）照規則先縮短、再省略，但不摘要：摘要只涵蓋這則訊息之前的部分。
 - **超過預算時依序處理**：
@@ -1762,7 +1763,7 @@ Run 正常結束（`completed`、沒有 `endReason`）時，`RunSupervisor` 用 
 controller 依序做（`controllers/attachments.ts`；`route()` 先取出身分，沒有登入 401）：
 
 1. `UploadAttachment.authorize`：讀 Session 並做擁有者檢查（不是擁有者 404）；模型不能讀圖片時 400（`ImagesNotSupported`）；`Content-Type`（去掉參數、轉小寫）不是四種之一（SVG 也在這裡）回 415。這時還沒讀請求內容，所以失敗的請求不會讓伺服器讀任何位元組。失敗時回應帶 `Connection: close`：伺服器不把沒讀的內容從 socket 讀掉。
-2. `readLimited(req, maxBytes)`（`rawBody.ts`）：請求有 `Content-Length` 而且超過上限時，在讀內容之前回 413（`AttachmentTooLarge`）。沒有 `Content-Length`（chunked），或內容比標頭說的長時，讀到總量超過上限的那一個 chunk 就停止（`req.pause()`）、回 413 並關閉連線；那個 chunk 丟掉，所以記憶體最多用 `maxBytes` 加一個 chunk。全域的 `express.json({ limit: '64kb' })` 不處理圖片型別。
+2. `readLimited(req, maxBytes)`（`rawBody.ts`）：請求有 `Content-Length` 而且超過上限時，在讀內容之前回 413（`AttachmentTooLarge`）。沒有 `Content-Length`（chunked），或內容比標頭說的長時，讀到總量超過上限的那一個 chunk 就停止（`req.pause()`）、回 413 並關閉連線；那個 chunk 丟掉，所以記憶體最多用 `maxBytes` 加一個 chunk。全域的 `express.json({ limit: '256kb' })` 不處理圖片型別。
 3. `UploadAttachment.execute`：內容是空的、`name` 不合格回 400（`InvalidAttachment`）。`name` 去掉控制字元，路徑分隔字元換成 `_`，最長 255。
 4. `checkImage(mediaType, bytes)`，只看檔頭：PNG 的 8 個位元組標記、JPEG 的 `FF D8 FF`、GIF 的 `GIF87a` 或 `GIF89a`、WebP 的 `RIFF`、4 個位元組的長度、`WEBP`。和宣告的型別不一致回 400。不解碼圖片，所以不檢查像素大小，EXIF 也不會被移除。
 5. `AttachmentStore.put`。Session 已有 `maxPendingPerSession` 個沒用到的附件時，409（`TooManyPendingAttachments`）。回應 201 和 `{ id, mediaType, name, size }`。
