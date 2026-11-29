@@ -326,8 +326,7 @@ function readAttachmentStore(config: Config): AttachmentStoreSettings {
  * settings of the bucket as `attachments.s3`.
  */
 function readExpiredSessionStore(config: Config): ExpiredSessionStoreSettings {
-  const store =
-    config.getOptionalString('retention.expired.store') ?? 'none';
+  const store = config.getOptionalString('retention.expired.store') ?? 'none';
   if (store === 'none') return { store };
   if (store !== 's3') {
     throw new InputError(

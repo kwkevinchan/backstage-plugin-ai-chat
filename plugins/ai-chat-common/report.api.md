@@ -50,6 +50,38 @@ export interface ChatDecisionResponse {
 export type ChatDelivery = 'direct' | 'inserted' | 'queued';
 
 // @public
+export interface ChatExpiredSession {
+  expiredAt: string;
+  // (undocumented)
+  items: ChatItem[];
+  queue: ChatQueuedMessage[];
+  runs: ChatRun[];
+  // (undocumented)
+  session: ChatSession;
+}
+
+// @public
+export interface ChatExpiredSessionList {
+  enabled: boolean;
+  items: ChatExpiredSessionSummary[];
+}
+
+// @public
+export interface ChatExpiredSessionSummary {
+  // (undocumented)
+  agentId: string;
+  // (undocumented)
+  createdAt: string;
+  // (undocumented)
+  entityRef?: string;
+  expiredAt: string;
+  id: string;
+  // (undocumented)
+  title?: string;
+  updatedAt: string;
+}
+
+// @public
 export interface ChatInputConfig {
   // (undocumented)
   images: {
@@ -262,6 +294,9 @@ export const chatPaths: {
   forkSession: (id: string) => string;
   tools: (id: string) => string;
   toolsets: () => string;
+  expiredSessions: () => string;
+  expiredSession: (id: string) => string;
+  forkExpiredSession: (id: string) => string;
 };
 
 // @public

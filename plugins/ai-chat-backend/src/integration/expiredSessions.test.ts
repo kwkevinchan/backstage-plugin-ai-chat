@@ -131,18 +131,19 @@ describe('expired sessions', () => {
     expect(await expire(b, id)).toBe(1);
     await as('jane', request(b.app).get(`/sessions/${id}`)).expect(404);
     expect([...s3.objects.keys()]).toEqual([`expired/${id}.json`]);
-    expect(world.audit.events.filter(e => e.eventId === 'session-expire'))
-      .toEqual([
-        {
-          eventId: 'session-expire',
-          actorRef: 'user:default/jane',
-          sessionId: id,
-          runs: 1,
-          items: before.items.length,
-          queuedMessages: 0,
-          outcome: 'success',
-        },
-      ]);
+    expect(
+      world.audit.events.filter(e => e.eventId === 'session-expire'),
+    ).toEqual([
+      {
+        eventId: 'session-expire',
+        actorRef: 'user:default/jane',
+        sessionId: id,
+        runs: 1,
+        items: before.items.length,
+        queuedMessages: 0,
+        outcome: 'success',
+      },
+    ]);
 
     const list = await as(
       'jane',
@@ -182,7 +183,9 @@ describe('expired sessions', () => {
     // The bytes of the image are not kept.
     await as(
       'jane',
-      request(b.app).get(`/sessions/${id}/attachments/${user.attachments[0].id}`),
+      request(b.app).get(
+        `/sessions/${id}/attachments/${user.attachments[0].id}`,
+      ),
     ).expect(404);
   });
 
@@ -262,9 +265,7 @@ describe('expired sessions', () => {
       .send({ text: 'And now?' })
       .expect(200);
     // The expired session stays as it was.
-    await as('jane', request(b.app).get(`/expired-sessions/${id}`)).expect(
-      200,
-    );
+    await as('jane', request(b.app).get(`/expired-sessions/${id}`)).expect(200);
   });
 
   it('does not delete a session that the store did not take, and deletes it once the store takes it', async () => {
@@ -277,15 +278,14 @@ describe('expired sessions', () => {
     expect(
       (await as('jane', request(b.app).get('/expired-sessions'))).body.items,
     ).toEqual([]);
-    expect(world.audit.events.filter(e => e.eventId === 'session-expire'))
-      .toMatchObject([{ sessionId: id, outcome: 'fail' }]);
+    expect(
+      world.audit.events.filter(e => e.eventId === 'session-expire'),
+    ).toMatchObject([{ sessionId: id, outcome: 'fail' }]);
 
     s3.fail.clear();
     expect(await b.useCases.purgeExpiredSessions.execute()).toBe(1);
     await as('jane', request(b.app).get(`/sessions/${id}`)).expect(404);
-    await as('jane', request(b.app).get(`/expired-sessions/${id}`)).expect(
-      200,
-    );
+    await as('jane', request(b.app).get(`/expired-sessions/${id}`)).expect(200);
   });
 
   it('answers 404 when the object is gone from the store', async () => {
@@ -293,9 +293,11 @@ describe('expired sessions', () => {
     const id = await sessionOfJane(b);
     await expire(b, id);
     s3.objects.clear();
-    await as('jane', request(b.app).get(`/expired-sessions/${id}`)).expect(
-      404,
-    );
+    const res = await as(
+      'jane',
+      request(b.app).get(`/expired-sessions/${id}`),
+    ).expect(404);
+    expect(res.body.error.name).toBe('ExpiredSessionNotFound');
   });
 
   it('keeps nothing and lists nothing without a store, and deletes as before', async () => {
@@ -310,8 +312,6 @@ describe('expired sessions', () => {
     expect(
       (await as('jane', request(b.app).get('/expired-sessions'))).body,
     ).toEqual({ enabled: false, items: [] });
-    await as('jane', request(b.app).get(`/expired-sessions/${id}`)).expect(
-      404,
-    );
+    await as('jane', request(b.app).get(`/expired-sessions/${id}`)).expect(404);
   });
 });

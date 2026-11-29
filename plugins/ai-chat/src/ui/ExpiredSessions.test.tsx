@@ -20,7 +20,7 @@ import userEvent from '@testing-library/user-event';
 import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
 import type { ChatExpiredSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { aiChatApiRef } from '../api';
-import { items, mockApi, run, session, user } from '../testData';
+import { items, mockApi, run, session } from '../testData';
 import { ChatPageContent } from './ChatPage';
 import { EXPIRED_EMPTY_TEXT } from './ThreadListSidebar';
 
@@ -76,7 +76,8 @@ const expired: ChatExpiredSession = {
   ],
   items: items(
     {
-      ...user('How did the deploy go?'),
+      kind: 'user_message',
+      text: 'How did the deploy go?',
       attachments: [
         { id: 'a-1', mediaType: 'image/png', name: 'graph.png', size: 3 },
       ],
@@ -142,9 +143,10 @@ describe('expired sessions on the chat page (SE-07)', () => {
     const api = withExpired();
     await renderPage(api, '/ai-chat/expired/s-old');
     expect(await screen.findByText('It went well.')).toBeInTheDocument();
-    expect(
-      await screen.findByRole('tab', { name: 'Expired' }),
-    ).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: 'Expired' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     expect(api.getSession).not.toHaveBeenCalled();
   });
 

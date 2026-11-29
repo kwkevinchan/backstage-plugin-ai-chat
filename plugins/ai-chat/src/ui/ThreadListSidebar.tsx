@@ -449,48 +449,48 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
           </>
         ) : (
           <>
-        <input
-          type="search"
-          className={cx('chat-sidebar-search')}
-          aria-label="Search conversations"
-          placeholder="Search conversations"
-          value={search}
-          onChange={e => {
-            onClearError();
-            onSearchChange(e.target.value);
-          }}
-        />
-        <div className={cx('chat-sidebar-toggle')}>
-          <input
-            id={archivedToggleId}
-            type="checkbox"
-            checked={showArchived}
-            onChange={e => {
-              onClearError();
-              onShowArchivedChange(e.target.checked);
-            }}
-          />
-          <label htmlFor={archivedToggleId}>Show archived</label>
-        </div>
-        {errorText && (
-          <div className={cx('chat-error')} role="alert">
-            {errorText}
-          </div>
-        )}
-        <ThreadListPrimitive.Root>
-          <ThreadListPrimitive.Items
-            components={{ ThreadListItem: ThreadListItemRow }}
-          />
-          {showArchived && archivedCount > 0 && (
-            <>
-              <div className={cx('chat-sidebar-section')}>Archived</div>
+            <input
+              type="search"
+              className={cx('chat-sidebar-search')}
+              aria-label="Search conversations"
+              placeholder="Search conversations"
+              value={search}
+              onChange={e => {
+                onClearError();
+                onSearchChange(e.target.value);
+              }}
+            />
+            <div className={cx('chat-sidebar-toggle')}>
+              <input
+                id={archivedToggleId}
+                type="checkbox"
+                checked={showArchived}
+                onChange={e => {
+                  onClearError();
+                  onShowArchivedChange(e.target.checked);
+                }}
+              />
+              <label htmlFor={archivedToggleId}>Show archived</label>
+            </div>
+            {errorText && (
+              <div className={cx('chat-error')} role="alert">
+                {errorText}
+              </div>
+            )}
+            <ThreadListPrimitive.Root>
               <ThreadListPrimitive.Items
-                archived
                 components={{ ThreadListItem: ThreadListItemRow }}
               />
-            </>
-          )}
-        </ThreadListPrimitive.Root>
+              {showArchived && archivedCount > 0 && (
+                <>
+                  <div className={cx('chat-sidebar-section')}>Archived</div>
+                  <ThreadListPrimitive.Items
+                    archived
+                    components={{ ThreadListItem: ThreadListItemRow }}
+                  />
+                </>
+              )}
+            </ThreadListPrimitive.Root>
           </>
         )}
       </nav>

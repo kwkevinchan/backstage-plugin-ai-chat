@@ -50,15 +50,19 @@ export interface ExpiredSessionViewProps {
  * shared session (SE-07). Nothing can be sent; "Copy to my sessions" makes a
  * new session to go on with. An image shows as no longer there.
  */
-export function ExpiredSessionView({ expired, onFork }: ExpiredSessionViewProps) {
+export function ExpiredSessionView({
+  expired,
+  onFork,
+}: ExpiredSessionViewProps) {
   const messages = useMemo(
     () => itemsToMessages({ items: expired.items, awaitingDecision: [] }),
     [expired.items],
   );
   const decisions = useMemo(() => decisionsOf(expired.items), [expired.items]);
-  const runUsage = useMemo(() => runUsageByMessage(expired.runs), [
-    expired.runs,
-  ]);
+  const runUsage = useMemo(
+    () => runUsageByMessage(expired.runs),
+    [expired.runs],
+  );
   const runtime = useSessionRuntime({
     messages,
     isRunning: false,

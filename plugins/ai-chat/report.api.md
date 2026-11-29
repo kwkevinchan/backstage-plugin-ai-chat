@@ -9,6 +9,8 @@ import type { AiChatToolResult } from '@kwkevinchan/backstage-plugin-ai-chat-rea
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { ApiRef } from '@backstage/frontend-plugin-api';
 import { BackstagePlugin } from '@backstage/core-plugin-api';
+import type { ChatExpiredSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { ChatExpiredSessionList } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatItem } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatModelInputList } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -52,7 +54,9 @@ export interface AiChatApi {
   // (undocumented)
   deleteSession(id: string): Promise<void>;
   follow(id: string, signal?: AbortSignal): Promise<Response | undefined>;
+  forkExpiredSession(id: string): Promise<ChatSession>;
   forkSession(id: string): Promise<ChatSession>;
+  getExpiredSession(id: string): Promise<ChatExpiredSession>;
   getInputConfig(): Promise<ChatInputConfig>;
   getQueue(id: string): Promise<ChatQueue>;
   // (undocumented)
@@ -67,6 +71,7 @@ export interface AiChatApi {
     queuedId: string,
     request: InsertQueuedMessageRequest,
   ): Promise<ChatItem>;
+  listExpiredSessions(): Promise<ChatExpiredSessionList>;
   listModelInputs(id: string, runId: string): Promise<ChatModelInputList>;
   listSessions(options?: {
     query?: string;
