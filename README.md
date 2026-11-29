@@ -88,6 +88,22 @@ backend.add(aiChatSignalsModule);
 backend.add(import('@backstage/plugin-signals-backend'));
 ```
 
+To notify the session owner through Backstage Notifications when a run ends
+because its lease expired (so they know the response was interrupted and can be
+sent again, with a link to `/ai-chat/<session id>`), install
+`@backstage/plugin-notifications-backend` and add the optional module:
+
+```ts
+import { aiChatNotificationsModule } from '@kwkevinchan/backstage-plugin-ai-chat-backend';
+
+backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
+backend.add(aiChatNotificationsModule);
+backend.add(import('@backstage/plugin-notifications-backend'));
+```
+
+Notifications include only the session title (when set) and the session link,
+never conversation content. Without this module, no notification is sent.
+
 The plugin keeps its state in its own database (`ai-chat`; tables
 `sessions`, `runs`, `items`), with migrations that it runs when
 it starts. On SQLite it allows one connection: the pool maximum must be 1,

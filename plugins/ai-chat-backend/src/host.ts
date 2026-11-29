@@ -80,6 +80,7 @@ import {
   type AttachmentStore,
   type AuditLog,
   type EntityReader,
+  type ExpiredRunNotifier,
   type Logger,
   type Metrics,
   type ModelCallLimiter,
@@ -159,6 +160,11 @@ export type HostPorts = {
    * answer. Defaults to a notifier that does nothing.
    */
   notifier?: Notifier;
+  /**
+   * Tells the owner when a run ends because its lease expired (H-04). Omitted
+   * when the Notifications module is not installed.
+   */
+  expiredRunNotifier?: ExpiredRunNotifier;
   /**
    * Registrations from backend modules. The loop calls the hooks before and
    * after the steps; the supervisor and `CancelRun` call `onRunEnd`. Omitted
@@ -489,6 +495,7 @@ export function createHost(ports: HostPorts) {
         notify,
         sessions,
         runEnded,
+        expiredRunNotifier: ports.expiredRunNotifier,
       }),
     },
   };

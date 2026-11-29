@@ -67,8 +67,12 @@ import {
   userContextProvider,
 } from './application';
 import type { Principal } from './domain';
-import { DelegatingNotifier } from './application/ports';
+import {
+  DelegatingExpiredRunNotifier,
+  DelegatingNotifier,
+} from './application/ports';
 import { createHost } from './host';
+import { aiChatNotificationsExtensionPoint } from './notifications';
 import { aiChatSignalsExtensionPoint } from './signals';
 
 /** How often the runs whose lease expired are marked `expired`. */
@@ -100,6 +104,12 @@ export const aiChatPlugin = createBackendPlugin({
     env.registerExtensionPoint(aiChatSignalsExtensionPoint, {
       setNotifier(next) {
         notifier.use(next);
+      },
+    });
+    const expiredRunNotifier = new DelegatingExpiredRunNotifier();
+    env.registerExtensionPoint(aiChatNotificationsExtensionPoint, {
+      setExpiredRunNotifier(next) {
+        expiredRunNotifier.use(next);
       },
     });
     // Modules of this plugin run their init before this one, and they add to
@@ -329,6 +339,7 @@ export const aiChatPlugin = createBackendPlugin({
             skills,
           },
           notifier,
+          expiredRunNotifier,
         });
         lifecycle.addShutdownHook(() => host.supervisor.shutdown());
         await scheduler.scheduleTask({
