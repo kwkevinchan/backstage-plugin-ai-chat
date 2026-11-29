@@ -59,6 +59,9 @@ export function userMessageId(seq: number): string {
  * - A `summary` is a `data-summary` part in the message of its run, where it
  *   was written, with the number of messages of the user it stands for. Only
  *   for the owner: a sharee (`detail.shared`) does not get it.
+ * - A `reasoning` item is a `reasoning` part at the start of its step, as the
+ *   stream sends it (D-33). Only for the owner, like a summary; the backend
+ *   gives a sharee none either.
  * - `note` and `tool_started` items are not messages.
  */
 export function itemsToMessages(
@@ -208,6 +211,7 @@ export function itemsToMessages(
     }
     if (item.kind === 'note') continue;
     if (item.kind === 'summary' && detail.shared) continue;
+    if (item.kind === 'reasoning' && detail.shared) continue;
     const key = item.runId ?? `turn-${turn}`;
     let message = assistant.get(key);
     if (!message) {
@@ -221,7 +225,9 @@ export function itemsToMessages(
       newStep.add(key);
     }
     if (
-      (item.kind === 'agent_message' || item.kind === 'tool_call') &&
+      (item.kind === 'agent_message' ||
+        item.kind === 'reasoning' ||
+        item.kind === 'tool_call') &&
       item.readUpToSeq !== undefined
     ) {
       // The messages that this output read come before its step.
@@ -259,6 +265,14 @@ export function itemsToMessages(
       case 'agent_message':
         beginStep();
         message.parts.push({ type: 'text', text: item.text, state: 'done' });
+        break;
+      case 'reasoning':
+        beginStep();
+        message.parts.push({
+          type: 'reasoning',
+          text: item.text,
+          state: 'done',
+        });
         break;
       case 'tool_call':
         beginStep();

@@ -24,7 +24,7 @@ import { signIn, watch } from './support';
  * only the allowed action changed anything, and an action of the catalog.
  * Then what the page does with a stored session: reload, its own URL, two
  * approvals decided one at a time, a reload while a call runs, a stop, the
- * page context and the switch of a toolset.
+ * page context, the switch of a toolset and the reasoning of the model.
  *
  * The tests run in this order against one backend with its state in memory:
  * the first one counts the restarts of \`payments\` and \`search\`.
@@ -419,6 +419,34 @@ test('the plan of the model is a checklist, also after a reload', async ({
     page.getByRole('region', { name: 'Plan' }).getByRole('listitem'),
   ).toHaveCount(3);
   await expect(page.getByText('The plan is written.')).toBeVisible();
+});
+
+test('the reasoning of the model is a closed block before the answer, also after a reload', async ({
+  page,
+}) => {
+  const shot = watch(page);
+  await signIn(page);
+
+  await say(page, 'think');
+  await expect(page.getByText('I thought about it first.')).toBeVisible();
+  const block = page.locator('details', { hasText: 'Reasoning' });
+  await expect(block).toHaveCount(1);
+  await expect(block).not.toHaveAttribute('open', '');
+  const reasoning = block.getByText('how I think before I answer', {
+    exact: false,
+  });
+  await expect(reasoning).toBeHidden();
+  await shot('16-reasoning-closed');
+
+  await block.locator('summary').click();
+  await expect(reasoning).toBeVisible();
+  await shot('16b-reasoning-open');
+
+  await page.reload();
+  const stored = page.locator('details', { hasText: 'Reasoning' });
+  await expect(stored).toHaveCount(1);
+  await expect(stored).not.toHaveAttribute('open', '');
+  await expect(page.getByText('I thought about it first.')).toBeVisible();
 });
 
 test('the conversation follows the answer to its end, and shows a table', async ({
