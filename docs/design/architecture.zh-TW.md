@@ -803,7 +803,7 @@ export class SendMessage {
 - **port 丟例外**：核心的 port 丟例外（例如 `LeaseLost`）時迴圈沒有 `run.ended`。supervisor 自己處理：`LeaseLost` 表示租約已在別人手上，Run 的狀態不動；其他例外用 `leaseOwner` 把 Run 標成 `failed`（`end_reason` 是 `error`）並記 log。兩種情形都給訂閱者一個 `run.ended`（`failed`，固定文字 `The run stopped.`，沒有 `cause`）。
 - **token 數**（D-32）：`callModel` 和 `summarize` 每次模型呼叫結束時（成功、失敗、中止都算），把這次 `usage` chunk 回報的數字（同一次呼叫有好幾個時取最後一個）加進 `usage.inputTokens`、`outputTokens`，跟著 `recordUsage` 存進 `runs.input_tokens`、`output_tokens`。沒有回報的呼叫不加；整個 Run 都沒有回報時兩個欄位是空值，畫面不顯示 token。只有部分呼叫回報時，加總會比實際少。
 - **已用時間**：等核准的時間不算。核心每次呼叫只算這次呼叫內經過的時間，加上 request 帶入的 `usage.elapsedSeconds`；宿主接手時帶入存在 Run 裡的用量（`acquireLease` 回傳的 Run），不用現在時間減 `started_at`。
-- **關機**（H-11）：`shutdown(graceMs = 20 秒)` 先停止接新的 Run（`launch` 丟 `ShuttingDown`，`SendMessage` 在 `start` 之前就檢查），等進行中的 Run 最多 `graceMs`。沒跑完的，只對 Map 裡的 Run 中止迴圈並呼叫 `transition(runId, 'expired', { leaseOwner: fence.leaseOwner })`；得到 `LeaseLost` 表示已被別台接手，略過。不用沒帶 `leaseOwner` 的 `transition` 結束 Run：那會結束別台接手的 Run。
+- **關機**（H-11）：`shutdown(graceMs = 20 秒)` 先停止接新的 Run（`launch` 丟 `ShuttingDown`，`SendMessage` 在 `start` 之前就檢查），等進行中的 Run 最多 `graceMs`。沒跑完的，只對 Map 裡的 Run 中止迴圈並呼叫 `transition(runId, 'expired', { leaseOwner: fence.leaseOwner })`；得到 `LeaseLost` 表示已被別台接手，略過。不用沒帶 `leaseOwner` 的 `transition` 結束 Run：那會結束別台接手的 Run。外掛把 `shutdown` 掛在 `rootLifecycle.addBeforeShutdownHook`，不掛在外掛的 `lifecycle.addShutdownHook`：到了外掛的 shutdown，各外掛的 HTTP router 已經回 503，經過 Notifications backend 的通知（H-04a）會被拒絕。
 - **當掉的 backend**：靠 `ExpireStaleRuns`（H-04）。
 
 租約在 `KnexRunRepository` 裡的規則。同時進來的呼叫由資料庫決定：`start` 靠唯一索引，`heartbeat`、`recordUsage`、`acquireLease`、`requestCancel`、`expireStale` 各是一個帶條件的 UPDATE，`transition` 在 transaction 裡先 `SELECT … FOR UPDATE` 再 UPDATE：
@@ -909,7 +909,7 @@ export const aiChatPlugin = createBackendPlugin({
           },
         });
 
-        d.lifecycle.addShutdownHook(() => host.supervisor.shutdown());
+        d.rootLifecycle.addBeforeShutdownHook(() => host.supervisor.shutdown());
         await d.scheduler.scheduleTask({
           id: 'ai-chat-expire-stale-runs' /* 每 30 秒 */,
           fn: () => host.useCases.expireStaleRuns.execute(),

@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-import type { Run } from '../../domain';
+import type { Run, Session } from '../../domain';
 import { notifyActivity, type ActivityNotifier } from '../notifyActivity';
+import type { NotifyExpired } from '../notifyExpired';
 import type { RunEnded } from '../runEnded';
 import type { Logger, RunRepository, SessionRepository } from '../ports';
 
@@ -23,11 +24,12 @@ import type { Logger, RunRepository, SessionRepository } from '../ports';
  * Marks the runs whose lease expired as `expired` (H-04): the backend that
  * ran them stopped. The session can start a new run then.
  *
- * Afterwards, in the background, it tells the owner of each session, and the
- * `onRunEnd` hooks of each run. `expireStale` returns a run only to the call
- * that changed it (on PostgreSQL the `UPDATE` of a second backend waits for
- * the row and then finds it no longer `running`), so the hooks run once, on
- * one backend.
+ * Afterwards, in the background, it tells the owner of each session (via
+ * Signals and, when the Notifications module is installed, Backstage
+ * Notifications, H-04a), and the `onRunEnd` hooks of each run. `expireStale`
+ * returns a run only to the call that changed it (on PostgreSQL the `UPDATE`
+ * of a second backend waits for the row and then finds it no longer
+ * `running`), so the hooks and notifications run once, on one backend.
  */
 export class ExpireStaleRuns {
   constructor(
@@ -37,6 +39,7 @@ export class ExpireStaleRuns {
       notify?: ActivityNotifier;
       sessions?: Pick<SessionRepository, 'get'>;
       runEnded?: RunEnded;
+      notifyExpired?: NotifyExpired;
     },
   ) {}
 
@@ -48,7 +51,9 @@ export class ExpireStaleRuns {
         `Marked ${ids.length} run(s) expired: the lease was not renewed`,
         { runIds: ids },
       );
-      if (this.deps.notify || this.deps.runEnded) void this.afterExpiry(ids);
+      if (this.deps.notify || this.deps.runEnded || this.deps.notifyExpired) {
+        void this.afterExpiry(ids);
+      }
     }
     return ids;
   }
@@ -67,25 +72,40 @@ export class ExpireStaleRuns {
         continue;
       }
       const run = result.value;
-      if (notify && !seen.has(run.sessionId)) {
+      const firstForSession = !seen.has(run.sessionId);
+      if (firstForSession) {
         seen.add(run.sessionId);
-        notifyActivity(notify, logger, run.sessionId, 'idle');
+        if (notify) {
+          notifyActivity(notify, logger, run.sessionId, 'idle');
+        }
       }
-      await this.tellHooks(run);
+      const session = await this.sessionOf(run);
+      if (!session) continue;
+      if (firstForSession) await this.deps.notifyExpired?.(session);
+      this.deps.runEnded?.({
+        run,
+        agentId: session.agentId,
+        userRef: session.ownerRef,
+      });
     }
   }
 
-  private async tellHooks(run: Run): Promise<void> {
-    const { sessions, runEnded, logger } = this.deps;
-    if (!sessions || !runEnded) return;
+  /**
+   * The session of the run, read once for the notice and the hooks.
+   * `undefined` when neither is installed, or when it cannot be read.
+   */
+  private async sessionOf(run: Run): Promise<Session | undefined> {
+    const { sessions, runEnded, notifyExpired, logger } = this.deps;
+    if (!sessions || (!runEnded && !notifyExpired)) return undefined;
     try {
-      const session = await sessions.get(run.sessionId);
-      runEnded({ run, agentId: session.agentId, userRef: session.ownerRef });
+      return await sessions.get(run.sessionId);
     } catch (error) {
-      logger.warn('Could not tell the onRunEnd hooks about an expired run', {
+      logger.warn('Could not read the session of an expired run', {
         runId: run.id,
+        sessionId: run.sessionId,
         error: describe(error),
       });
+      return undefined;
     }
   }
 }
