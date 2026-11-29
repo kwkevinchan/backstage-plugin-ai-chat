@@ -35,7 +35,12 @@ import {
   type Toolset,
 } from '../../../domain';
 
-/** The fields of a session that the owner gets, and no others. */
+/**
+ * The fields of a session that a response carries, and no others; the
+ * stored `forkedFrom` stays in the backend. The owner and a sharee of
+ * `GET /sessions/:id` get the same fields: the share limits the items and
+ * the usage, not the metadata of the session.
+ */
 export function toChatSession(
   session: Session,
   activity?: ChatSession['activity'],
