@@ -380,7 +380,8 @@ export interface RunControl {
   /** 續租。租約已經不是自己的就丟 LeaseLost。 */
   heartbeat(fence: RunFence): Promise<{ cancelRequested: boolean }>;
   /**
-   * 宿主把用量跟 Run 一起存下來，包含 `elapsedSeconds`（不含等核准的時間）。
+   * 宿主把用量跟 Run 一起存下來，包含 `elapsedSeconds`（不含等核准的時間）
+   * 和 `inputTokens`、`outputTokens`（D-32）。
    * 核准後再呼叫迴圈時，宿主把存下的用量帶進 request。
    */
   recordUsage(fence: RunFence, usage: RunUsage): Promise<void>;
@@ -499,6 +500,7 @@ function executeTools(
   - 用 Run 的 `ModelClient`、不給工具、用 Run 的 `signal`（所以截止時間也會中止它）。回答的文字去掉前後空白，寫成 `summary` Item（`coversUpToSeq` 來自 `planSummary`）。寫入是在紀錄最後新增一筆，舊的 Item 一個字都不改（A-05）。
   - 模型呼叫失敗，或回答沒有文字：不寫任何 Item，回報 `summary.failed`（`cause` 放原始錯誤，只給宿主記 log），Run **不會**失敗，照常呼叫模型，只是舊的 Step 被省略。同一次 `execute()` 不再試。下一次 `execute()`（下一則訊息或核准後）會再試。
   - 摘要文字最多 4000 字元，超過的截掉，避免模型不守長度時每一步都觸發。
+  - 這次呼叫回報的 token 和 Step 的呼叫一樣加進 Run 的用量，合併記在 `inputTokens`、`outputTokens`（D-32）。
   - 摘要寫入後呼叫一次 `heartbeat`，`cancelRequested` 就結束成 `cancelled`（摘要留著，不算 Step）。
   - `signal` 中止：不寫任何 Item，也不發 `summary.failed`。使用者中止是 `cancelled`，截止時間是 `completed`（`endReason: 'timeout'`），跟模型呼叫一樣。
   - 紀錄的例外（`LeaseLost`）照常丟出來。
@@ -703,7 +705,7 @@ export function enabledTools(
 | Use case                                                   | 做什麼                                                                                                                                                                         | 用到的 port                                                                                                         | 規格                         |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | `CreateSession`                                            | 建立 Session，套用 Toolset 的預設值，綁定 entity                                                                                                                               | SessionRepository、AgentCatalog、EntityReader                                                                       | SE-01、T-01                  |
-| `GetSession`                                               | 檢查權限，回傳 Session、進行中的 Run、看得到的 Item                                                                                                                            | SessionRepository、RunRepository、ItemLog、AccessControl、ShareRepository                                           | SH-02、SH-05                 |
+| `GetSession`                                               | 檢查權限，回傳 Session、進行中的 Run、看得到的 Item；擁有者另有每個 Run 的用量（D-32）                                                                                         | SessionRepository、RunRepository、ItemLog、AccessControl、ShareRepository                                           | SH-02、SH-05                 |
 | `UpdateSession`                                            | 改名、釘選、封存、開關 Toolset                                                                                                                                                 | SessionRepository、AgentCatalog                                                                                     | SE-03、T-11                  |
 | `SendMessage`                                              | 建立 Run、寫入使用者訊息、啟動迴圈、回傳事件串流；啟動失敗設為 `failed` 並通知 `idle`                                                                                          | SessionRepository、RunRepository、ItemLog、RunSupervisor、AgentCatalog、EntityReader、Notifier（P2：AccessControl） | H-01、H-03、B-01、SE-02      |
 | `DecideApproval`                                           | 寫入 `approval`。全部決定後重新啟動迴圈；啟動失敗設為 `failed` 並通知 `idle`                                                                                                   | SessionRepository、ItemLog、RunRepository、RunSupervisor、AgentCatalog、AuditLog、Notifier                          | D-05、T-06、T-07、P-04       |
@@ -795,6 +797,7 @@ export class SendMessage {
 - **結束**：依照 `RunOutcome` 用 `transition(runId, to, { leaseOwner })` 更新 Run 的狀態（`completed` 的 `end_reason` 是 `endReason`，`failed` 是 `error`，使用者取消是 `user`），清掉 `active_session_id`。先更新狀態，再把 `run.ended` 交給訂閱者：收到串流結束的用戶端馬上送決定時，Run 已經是 `waiting_approval`。`transition` 得到 `LeaseLost` 或 `InvalidRunTransition`（Run 已被別人結束或接手）就略過。`failed` 的 `cause` 和 `summary.failed` 的 `cause` 只記 log，交給訂閱者的事件是拿掉 `cause` 的副本。寫成 `waiting_approval` 之後如果回傳的 Run 帶著 `cancelRequested`（停止要求在迴圈最後一次 `heartbeat` 之後才存進來），再 `transition` 成 `cancelled`（`end_reason` 是 `user`），Run 不會卡在等核准。其餘事件（`summary.started`、`context.trimmed` 等）只交給訂閱者，不影響 Run 的狀態。
 - **自動標題**（SE-04）：狀態寫入、佇列的 `afterRun` 處理完之後，先把 `run.ended` 交給訂閱者並結束訂閱，再若這段 Session 沒有標題、而且沒有更早的正常結束，用同一台的 `ModelClient` 產生一行標題。這一步仍在迴圈裡，關機仍會等到它結束。失敗只記 log，不改 Run 的狀態。使用者已經改名的不蓋掉。
 - **port 丟例外**：核心的 port 丟例外（例如 `LeaseLost`）時迴圈沒有 `run.ended`。supervisor 自己處理：`LeaseLost` 表示租約已在別人手上，Run 的狀態不動；其他例外用 `leaseOwner` 把 Run 標成 `failed`（`end_reason` 是 `error`）並記 log。兩種情形都給訂閱者一個 `run.ended`（`failed`，固定文字 `The run stopped.`，沒有 `cause`）。
+- **token 數**（D-32）：`callModel` 和 `summarize` 每次模型呼叫結束時（成功、失敗、中止都算），把這次 `usage` chunk 回報的數字（同一次呼叫有好幾個時取最後一個）加進 `usage.inputTokens`、`outputTokens`，跟著 `recordUsage` 存進 `runs.input_tokens`、`output_tokens`。沒有回報的呼叫不加；整個 Run 都沒有回報時兩個欄位是空值，畫面不顯示 token。只有部分呼叫回報時，加總會比實際少。
 - **已用時間**：等核准的時間不算。核心每次呼叫只算這次呼叫內經過的時間，加上 request 帶入的 `usage.elapsedSeconds`；宿主接手時帶入存在 Run 裡的用量（`acquireLease` 回傳的 Run），不用現在時間減 `started_at`。
 - **關機**（H-11）：`shutdown(graceMs = 20 秒)` 先停止接新的 Run（`launch` 丟 `ShuttingDown`，`SendMessage` 在 `start` 之前就檢查），等進行中的 Run 最多 `graceMs`。沒跑完的，只對 Map 裡的 Run 中止迴圈並呼叫 `transition(runId, 'expired', { leaseOwner: fence.leaseOwner })`；得到 `LeaseLost` 表示已被別台接手，略過。不用沒帶 `leaseOwner` 的 `transition` 結束 Run：那會結束別台接手的 Run。
 - **當掉的 backend**：靠 `ExpireStaleRuns`（H-04）。
@@ -1035,6 +1038,8 @@ runs
   tool_calls_used       integer      not null default 0
   read_up_to_seq        integer      not null default 0   PI：最近一次模型呼叫開始讀紀錄時看到的最大序號（13.4）
   elapsed_seconds       double       not null default 0   不含等核准的已用時間（RunUsage.elapsedSeconds）
+  input_tokens          integer      null                 模型回報的 input tokens 加總，含摘要（RunUsage.inputTokens，D-32）
+  output_tokens         integer      null                 同上，output tokens
   cancel_requested      boolean      not null default false
   end_reason            string(32)   null
   started_at            string(32)   not null
@@ -1112,7 +1117,7 @@ PI 加兩種寫入：插入的 `user_message` 要求 Run 是 `running` 而且租
 | ----------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------- |
 | `GET /sessions`                                                               | ListSessions                                       | JSON；進行中的 Run 帶 `activity`，沒有標題時帶 `previewTitle`           | P1、P2-06                 |
 | `POST /sessions`                                                              | CreateSession                                      | JSON                                                                    | P1                        |
-| `GET /sessions/:id`                                                           | GetSession                                         | JSON：Session、Run 狀態、Item                                           | P1                        |
+| `GET /sessions/:id`                                                           | GetSession                                         | JSON：Session、Run 狀態、Item；擁有者另有 `runs`（用量，D-32）          | P1                        |
 | `PATCH /sessions/:id`                                                         | UpdateSession                                      | JSON                                                                    | P1（Toolset）、P2（其他） |
 | `DELETE /sessions/:id`                                                        | DeleteSession                                      | 204                                                                     | P1                        |
 | `POST /sessions/:id/runs`                                                     | SendMessage                                        | SSE                                                                     | P1                        |
@@ -1177,7 +1182,7 @@ Controller 只做三件事：把請求轉成 use case 的輸入、呼叫 use cas
 | `summary.started`                                               | `data-notice`（`transient`，`code: 'summarizing'`，「整理較早的內容」）                                                                                      |
 | `context.trimmed`                                               | `data-notice`（`transient`，`code: 'context_trimmed'`，「較早的內容已省略」）                                                                                |
 | `summary.failed`                                                | 同上，同一個串流只送一次。不含 `cause`                                                                                                                       |
-| `item.completed`（summary）                                     | 忽略：摘要不是訊息，只給模型看（還原畫面時也略過）。`data-item` 照送                                                                                         |
+| `item.completed`（summary）                                     | 忽略：摘要不是訊息。還原畫面時給擁有者顯示成可以展開的區塊（D-32）。`data-item` 照送                                                                         |
 | `item.completed`（plan_update）                                 | `data-plan`（固定 `id`，同一則訊息內後送的取代先送的）                                                                                                       |
 | 每一筆完成的 Item                                               | `data-item`（`transient`，序號和 kind），給 A-07 接回用                                                                                                      |
 | `run.ended`（等核准）                                           | `data-run`（`transient`），然後 `finish`（`finishReason: 'tool-calls'`）                                                                                     |
@@ -1346,7 +1351,8 @@ Session 列表（`threadListAdapter`，實作 `RemoteThreadListAdapter`）。
 
 **從紀錄還原**（`itemsToMessages`）：
 
-- `user_message` 是使用者訊息（id `item_<seq>`）。同一個 Run 的其他 Item 是一則助理訊息，id 用 `messageIdOfRun`，和串流的 `start.messageId` 相同，所以接續的串流接在這一則上。`summary`、`note`、`tool_started` 不顯示成訊息；`plan_update` 取同一個 Run 最後一個，放成 `data-plan`。
+- `user_message` 是使用者訊息（id `item_<seq>`）。同一個 Run 的其他 Item 是一則助理訊息，id 用 `messageIdOfRun`，和串流的 `start.messageId` 相同，所以接續的串流接在這一則上。`note`、`tool_started` 不顯示成訊息；`plan_update` 取同一個 Run 最後一個，放成 `data-plan`。
+- `summary` 在它的 Run 的助理訊息裡、寫入的位置放成 `data-summary`（D-32），帶摘要文字和 `coversUpToSeq` 以前的使用者訊息數。畫面顯示成預設收起的區塊，寫明「助理用這份摘要取代到你的第 N 則訊息為止的對話」。分享對象（`detail.shared`）不放。串流裡的 `summary` 照舊略過，所以這個區塊在下一次讀取 `GET /sessions/:id` 時才出現。
 - 每次工具結果、決定之後的下一個文字或呼叫前面放 `step-start`，`lastAssistantMessageIsCompleteWithApprovalResponses` 看最後一個 `step-start` 之後的呼叫。
 - 呼叫的狀態：有 `tool_result` 看它的 `status`（`ok` 完成、`denied` 被拒絕、`unknown` 結果不明、其他失敗）。沒有結果時：在進行中的 Run（`detail.run`）裡，`awaitingDecision` 有它是 `approval-requested`，有 `approval` Item 是 `approval-responded`，都沒有是 `input-available`；`approval-requested` 和 `approval-responded` 都帶 `approval.id` 等於 `callId`，不然 decision 串流的 `tool-approval-response` 會讓 SDK 丟 `No tool invocation found`。其他 Run（都已結束）：有 `tool_started` 是「結果不明」，沒有是「沒有執行」。
 - 「已過期可重送」：沒有進行中的 Run，而且紀錄不是以 agent 的訊息結尾（Run 過期、被取消或失敗），畫面顯示「上一次執行在給出答案前停了」和「再送一次」，按下去重送最後一則使用者訊息。
@@ -1366,7 +1372,9 @@ Session 列表（`threadListAdapter`，實作 `RemoteThreadListAdapter`）。
 
 **停止**。畫面有進行中的 Run（載入時的 `run`，之後由 `data-run` 更新）就顯示 Stop，也包含停在等核准的 Run（新訊息要等 Run 結束）。Stop 呼叫 `POST …/runs/:runId/cancel`（409 忽略），不呼叫 `useChat.stop()`：後端結束 Run 時串流自己以 `abort` 結束。沒有串流開著（Run 在等核准）時，畫面自己重新讀取。`data-run` 是 `failed`、`cancelled`、`expired`，或串流出錯時，結束後重新讀取 `GET /sessions/:id`，畫面以紀錄為準。
 
-**`data-notice`**。畫面用 `code` 查表顯示英文（`summarizing`、`context_trimmed`）；`text` 不用。`summary` Item 不顯示。
+**`data-notice`**。畫面用 `code` 查表顯示英文（`summarizing`、`context_trimmed`）；`text` 不用。`summary` Item 的顯示見「從紀錄還原」。
+
+**用量（D-32）**。`GET /sessions/:id` 給擁有者 `runs`：這段 Session 的每個 Run 和它的 `usage`（`steps`、`toolCalls`、`elapsedSeconds`，模型回報過才有 `inputTokens`、`outputTokens`），不受 `afterSeq` 限制。每個已結束的 Run，它的助理訊息底下顯示一行小字（例如 `2 steps · 1 tool call · 3.0 s · 1,520 input tokens · 48 output tokens`）；進行中和等核准的 Run 不顯示，數字還會變。串流的 `data-run` 說 Run 是 `completed` 時，請求結束後讀一次 `GET /sessions/:id`，只更新 `runs`；其他結束方式本來就重新讀取。分享對象的回應沒有 `runs`，`run` 也沒有 `usage`。
 
 **頁面上下文（B-01）**。`usePageContext` 從 router 讀路徑，從查詢參數 `entityRef` 讀 entity（entity 頁面連到 `…/ai-chat?entityRef=component:default/x`），每則訊息、決定、接續的請求都帶 `page`。`entityRef` 在導向 Session 網址時保留。`page` 是用戶端給的，模型會讀它，所以兩邊都檢查：前端 `usePageContext` 用 `isEntityRef`、`isPagePath`（`ai-chat-common`）檢查，不合格的值不送，聊天照常；後端的 zod（`requestSchemas.ts`，送訊息、decision、resume 都一樣）不合格回 400，OpenAPI 有同樣的 pattern。後端把送訊息帶的 `page` 存在那則 `user_message`，`buildModelInput` 在那則訊息前加一行讓模型看到（見第 4 節）；決定和接續的 `page` 只給工具的 `CallContext`。
 

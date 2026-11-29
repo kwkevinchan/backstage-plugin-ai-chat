@@ -48,13 +48,12 @@ describe('itemsToMessages', () => {
     ]);
   });
 
-  it('gives each run its own message and ignores summary and note items', () => {
+  it('gives each run its own message and ignores note items', () => {
     const messages = itemsToMessages(
       detail({
         items: items(
           user('a'),
           text('one'),
-          { kind: 'summary', coversUpToSeq: 2, text: 'S' },
           { ...user('b'), runId: 'r-2' },
           { ...text('two'), runId: 'r-2' },
           { kind: 'note', text: 'n', runId: 'r-2' },
@@ -64,8 +63,51 @@ describe('itemsToMessages', () => {
     expect(messages.map(m => m.id)).toEqual([
       'item_1',
       'run_r-1',
-      'item_4',
+      'item_3',
       'run_r-2',
+    ]);
+    expect(JSON.stringify(messages)).not.toContain('"n"');
+  });
+
+  const summarized = () =>
+    items(
+      user('a'),
+      text('one'),
+      { ...user('b'), runId: 'r-2' },
+      { ...text('two'), runId: 'r-2' },
+      { ...user('c'), runId: 'r-3' },
+      { kind: 'summary', coversUpToSeq: 4, text: 'S', runId: 'r-3' },
+      { ...text('three'), runId: 'r-3' },
+    );
+
+  it('shows a summary to the owner in the message of its run, before its step, with the messages it stands for', () => {
+    const messages = itemsToMessages(detail({ items: summarized() }));
+    expect(messages.map(m => m.id)).toEqual([
+      'item_1',
+      'run_r-1',
+      'item_3',
+      'run_r-2',
+      'item_5',
+      'run_r-3',
+    ]);
+    expect(messages[5].parts).toEqual([
+      {
+        type: 'data-summary',
+        id: 'summary-6',
+        data: { coversUpToSeq: 4, text: 'S', userMessages: 2 },
+      },
+      { type: 'step-start' },
+      { type: 'text', text: 'three', state: 'done' },
+    ]);
+  });
+
+  it('shows no summary to a sharee', () => {
+    const messages = itemsToMessages(
+      detail({ items: summarized(), shared: { mode: 'live' } }),
+    );
+    expect(messages[5].parts).toEqual([
+      { type: 'step-start' },
+      { type: 'text', text: 'three', state: 'done' },
     ]);
     expect(JSON.stringify(messages)).not.toContain('"S"');
   });

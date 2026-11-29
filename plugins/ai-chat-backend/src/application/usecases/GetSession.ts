@@ -45,6 +45,11 @@ export type SessionView = {
   session: Session;
   /** The run that has not ended, if there is one. */
   run?: Run;
+  /**
+   * Every run of the session with its usage, the oldest first (D-32). Only
+   * for the owner: a sharee gets none.
+   */
+  runs?: Run[];
   items: Item[];
   /**
    * The ids of the calls that wait for a decision of the user. Not limited to
@@ -124,6 +129,7 @@ export class GetSession {
     return {
       session,
       ...(run && { run }),
+      runs: await runs.listBySession(session.id),
       items: list,
       awaitingDecision,
       resumable:

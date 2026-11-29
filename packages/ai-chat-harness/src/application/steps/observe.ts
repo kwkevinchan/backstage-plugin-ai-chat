@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { Item, ToolCallItem } from '../../domain';
+import type { Item, RunUsage, ToolCallItem } from '../../domain';
 import type {
   ModelCallOutcome,
   ModelCallRecord,
@@ -68,6 +68,19 @@ export function usageOf(chunk: {
     inputTokens: chunk.inputTokens as number,
     outputTokens: chunk.outputTokens as number,
   };
+}
+
+/**
+ * Adds the tokens one model call reported to the usage of the run. A call that
+ * reported none leaves the usage as it is.
+ */
+export function countTokens(
+  usage: RunUsage,
+  reported: { inputTokens: number; outputTokens: number } | undefined,
+): void {
+  if (!reported) return;
+  usage.inputTokens = (usage.inputTokens ?? 0) + reported.inputTokens;
+  usage.outputTokens = (usage.outputTokens ?? 0) + reported.outputTokens;
 }
 
 /**

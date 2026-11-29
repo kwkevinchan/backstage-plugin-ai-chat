@@ -28,8 +28,14 @@ describe('the migration of the references of queued messages', () => {
   it('adds the column, empty for a message queued before, and undoing it drops only that column', async () => {
     const knex = await createDb();
     try {
-      const all = (await knex.migrate.list(config))[1] as unknown[];
-      for (let i = 1; i < all.length; i++) await knex.migrate.up(config);
+      // The migrations before this one; later ones may follow it.
+      for (;;) {
+        const pending = (await knex.migrate.list(config))[1] as {
+          file: string;
+        }[];
+        if (pending[0].file === '20260109000000_message_references.js') break;
+        await knex.migrate.up(config);
+      }
       await knex('sessions').insert({
         id: 's1',
         owner_ref: 'user:default/jane',

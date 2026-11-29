@@ -35,6 +35,14 @@ export type RunUsage = {
   stepsUsed: number;
   toolCallsUsed: number;
   elapsedSeconds: number;
+  /**
+   * The tokens the model reported for the calls of the run, the summaries
+   * included. Absent while no call of the run has reported a count; a call
+   * that reports none adds nothing, so the sum is then a lower bound.
+   */
+  inputTokens?: number;
+  /** See `inputTokens`. */
+  outputTokens?: number;
 };
 
 const transitions: Readonly<Record<RunStatus, readonly RunStatus[]>> = {

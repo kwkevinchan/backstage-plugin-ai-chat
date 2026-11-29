@@ -168,6 +168,7 @@ describe('the HTTP routes', () => {
       ).expect(200);
       expect(detail.body).toEqual({
         session: created.body,
+        runs: [],
         items: [],
         awaitingDecision: [],
         resumable: false,

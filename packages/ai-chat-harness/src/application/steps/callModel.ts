@@ -55,6 +55,7 @@ import {
 } from './plan';
 import {
   abortedOutcome,
+  countTokens,
   errorStatusOf,
   msSince,
   observeModelCall,
@@ -125,6 +126,8 @@ type RequestedCall = {
  *   shortened, the old steps are summarized first (`summarize`; H-09), unless
  *   `summarize` is false. The summary is not a step. If it fails, the model is
  *   called anyway with the old steps left out, and the result says so.
+ * - The tokens each model call reports, the summary's included, are added to
+ *   `usage` (the caller stores it with the run).
  */
 export async function* callModel(
   deps: AdvanceRunDeps,
@@ -201,7 +204,7 @@ export async function* callModel(
     ? planSummary(items, req.agent, extra, req.budget)
     : undefined;
   if (plan) {
-    const made = yield* summarize(deps, req, plan, step);
+    const made = yield* summarize(deps, req, plan, step, usage);
     if (made.status === 'aborted') {
       return {
         toolCallsRequested: 0,
@@ -254,7 +257,11 @@ export async function* callModel(
   const requested: RequestedCall[] = [];
   let reported: { inputTokens: number; outputTokens: number } | undefined;
   const startedAt = deps.clock.now().getTime();
-  const observe = (outcome: ModelCallRecord['outcome'], errorStatus?: number) =>
+  const observe = (
+    outcome: ModelCallRecord['outcome'],
+    errorStatus?: number,
+  ) => {
+    countTokens(usage, reported);
     observeModelCall(deps, req, {
       purpose: 'step',
       step,
@@ -266,6 +273,7 @@ export async function* callModel(
       context,
       ...(provided.providers.length > 0 && { providers: provided.providers }),
     });
+  };
   try {
     for await (const chunk of req.model.stream(input, {
       signal: req.signal,

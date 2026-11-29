@@ -329,6 +329,7 @@ export interface ChatRun {
   startedAt: string;
   // (undocumented)
   status: ChatRunStatus;
+  usage?: ChatRunUsage;
 }
 
 // @public
@@ -349,6 +350,19 @@ export type ChatRunStatus =
   | 'failed'
   | 'cancelled'
   | 'expired';
+
+// @public
+export interface ChatRunUsage {
+  elapsedSeconds: number;
+  // (undocumented)
+  inputTokens?: number;
+  // (undocumented)
+  outputTokens?: number;
+  // (undocumented)
+  steps: number;
+  // (undocumented)
+  toolCalls: number;
+}
 
 // @public
 export interface ChatSession {
@@ -382,6 +396,7 @@ export interface ChatSessionDetail {
   queue: ChatQueue;
   resumable: boolean;
   run?: ChatRun;
+  runs?: ChatRun[];
   // (undocumented)
   session: ChatSession;
   shared?: ChatSharedView;

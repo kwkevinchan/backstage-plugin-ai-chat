@@ -771,6 +771,10 @@ of its error only, as its text may repeat what the conversation said.
 - The tokens are the ones the model server reports (`reportUsage`); a server
   that reports none leaves them out. The size of the context is the estimate
   the plugin uses for its budget.
+- The owner of a session sees one line of usage under the answer of each run
+  that ended: the steps, the tool calls, the seconds and, when the server
+  reported them, the input and output tokens (the summary call included). A
+  sharee does not see it.
 - The metrics have no session, run, call or user attribute; the log lines do
   have the ids, so a run can be followed there and matched with the auditor
   records by `runId` and `callId`.

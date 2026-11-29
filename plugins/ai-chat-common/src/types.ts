@@ -60,6 +60,22 @@ export interface ChatSession {
   activity?: 'running' | 'waiting_approval';
 }
 
+/**
+ * What a run has used so far. The tokens are what the model server reported,
+ * the summaries of the run included; they are absent while no call of the
+ * run has reported them.
+ *
+ * @public
+ */
+export interface ChatRunUsage {
+  steps: number;
+  toolCalls: number;
+  /** Working time, without the time spent waiting for an approval. */
+  elapsedSeconds: number;
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
 /** A run: one pass of the agent loop over a message of the user. @public */
 export interface ChatRun {
   id: string;
@@ -70,6 +86,8 @@ export interface ChatRun {
   endReason?: string;
   startedAt: string;
   endedAt?: string;
+  /** Only for the owner of the session; a sharee gets no usage. */
+  usage?: ChatRunUsage;
 }
 
 /** @public */
@@ -242,7 +260,8 @@ export type ChatItemKind = ChatItemBody['kind'];
 
 /**
  * One entry of the log of a session. `seq` grows by one with each item of
- * the session. A `summary` item is for the model, not for the screen.
+ * the session. A `summary` item stands for the items up to its
+ * `coversUpToSeq` in what the model reads; it is not a message.
  *
  * @public
  */
@@ -282,6 +301,11 @@ export interface ChatSessionDetail {
   session: ChatSession;
   /** The run that has not ended, if there is one. */
   run?: ChatRun;
+  /**
+   * Every run of the session with its usage, the oldest first. Only for the
+   * owner; absent for a sharee. Not limited by `afterSeq`.
+   */
+  runs?: ChatRun[];
   items: ChatItem[];
   /**
    * The ids of the tool calls that wait for a decision of the user. Not

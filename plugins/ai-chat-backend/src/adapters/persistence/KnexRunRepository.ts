@@ -110,6 +110,16 @@ export class KnexRunRepository implements RunRepository {
     return row ? toRun(row) : undefined;
   }
 
+  async listBySession(sessionId: string): Promise<Run[]> {
+    const rows = await this.knex<RunRow>('runs')
+      .where({ session_id: sessionId })
+      .orderBy([
+        { column: 'started_at', order: 'asc' },
+        { column: 'id', order: 'asc' },
+      ]);
+    return rows.map(row => toRun(row));
+  }
+
   async findActiveForSessions(sessionIds: readonly string[]): Promise<Run[]> {
     if (sessionIds.length === 0) return [];
     const rows = await this.knex<RunRow>('runs').whereIn('active_session_id', [
@@ -162,6 +172,8 @@ export class KnexRunRepository implements RunRepository {
       steps_used: usage.stepsUsed,
       tool_calls_used: usage.toolCallsUsed,
       elapsed_seconds: usage.elapsedSeconds,
+      input_tokens: usage.inputTokens ?? null,
+      output_tokens: usage.outputTokens ?? null,
     });
     if (count === 0) throw new LeaseLost(fence.runId);
   }

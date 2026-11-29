@@ -265,9 +265,34 @@ components:
           type: string
         endedAt:
           type: string
+        usage:
+          $ref: '#/components/schemas/ChatRunUsage'
       required: [id, sessionId, status, cancelRequested, startedAt]
+    ChatRunUsage:
+      type: object
+      description: What a run has used so far. Only for the owner of the session; a sharee gets no usage.
+      properties:
+        steps:
+          type: integer
+          minimum: 0
+        toolCalls:
+          type: integer
+          minimum: 0
+        elapsedSeconds:
+          type: number
+          minimum: 0
+          description: Working time, without the time spent waiting for an approval.
+        inputTokens:
+          type: integer
+          minimum: 0
+          description: The input tokens the model server reported for the calls of the run, the summaries included. Absent while no call has reported them.
+        outputTokens:
+          type: integer
+          minimum: 0
+          description: The output tokens, as `inputTokens`.
+      required: [steps, toolCalls, elapsedSeconds]
     ChatItem:
-      description: 'One entry of the log of a session, discriminated by `kind`. `seq` grows by one with each item of the session. A `summary` item is for the model, not for the screen.'
+      description: 'One entry of the log of a session, discriminated by `kind`. `seq` grows by one with each item of the session. A `summary` item stands for the items up to its `coversUpToSeq` in what the model reads; it is not a message.'
       oneOf:
         - $ref: '#/components/schemas/UserMessageItem'
         - $ref: '#/components/schemas/AgentMessageItem'
@@ -602,6 +627,11 @@ components:
           $ref: '#/components/schemas/ChatSession'
         run:
           $ref: '#/components/schemas/ChatRun'
+        runs:
+          type: array
+          description: Every run of the session with its usage, the oldest first. Only for the owner; absent for a sharee. Not limited by `afterSeq`.
+          items:
+            $ref: '#/components/schemas/ChatRun'
         items:
           type: array
           items:

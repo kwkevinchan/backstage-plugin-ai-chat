@@ -81,7 +81,10 @@ function readSession(options: {
   const reads: Array<unknown> = [];
   const useCase = new GetSession({
     sessions: { get: async () => session } as never,
-    runs: { findActive: async () => options.run } as never,
+    runs: {
+      findActive: async () => options.run,
+      listBySession: async () => (options.run ? [options.run] : []),
+    } as never,
     items: {
       read: async (_id: string, opts?: { afterSeq?: number }) => {
         reads.push(opts);
@@ -132,6 +135,17 @@ describe('GetSession', () => {
     expect(view.items).toEqual(log);
     expect(view.queue).toEqual({ items: [{ id: 'q1' }], paused: false });
     expect(view.run).toBe(waiting);
+    expect(view.runs).toEqual([waiting]);
+  });
+
+  it('gives the runs with their usage to the owner only (D-32)', async () => {
+    const sharee = await readSession({
+      principal: bobAlone,
+      items: log,
+      shares: [share({ subjectRef: 'user:default/bob' })],
+      run: waiting,
+    }).result;
+    expect(sharee).not.toHaveProperty('runs');
   });
 
   it('a snapshot share returns only the items within up_to_seq', async () => {

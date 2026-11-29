@@ -20,6 +20,7 @@ import type {
   ChatQueue,
   ChatQueuedMessage,
   ChatRun,
+  ChatRunUsage,
   ChatSession,
   ChatSessionDetail,
   ChatShare,
@@ -56,8 +57,11 @@ export function toChatSession(
   };
 }
 
-/** A run without the lease, which only the backends use. */
-export function toChatRun(run: Run): ChatRun {
+/**
+ * A run without the lease, which only the backends use. The usage is for the
+ * owner (D-32): a run a sharee reads has none.
+ */
+export function toChatRun(run: Run, opts: { usage: boolean }): ChatRun {
   return {
     id: run.id,
     sessionId: run.sessionId,
@@ -66,6 +70,19 @@ export function toChatRun(run: Run): ChatRun {
     ...(run.endReason !== undefined && { endReason: run.endReason }),
     startedAt: run.startedAt,
     ...(run.endedAt !== undefined && { endedAt: run.endedAt }),
+    ...(opts.usage && { usage: toChatRunUsage(run.usage) }),
+  };
+}
+
+function toChatRunUsage(usage: Run['usage']): ChatRunUsage {
+  return {
+    steps: usage.stepsUsed,
+    toolCalls: usage.toolCallsUsed,
+    elapsedSeconds: usage.elapsedSeconds,
+    ...(usage.inputTokens !== undefined && { inputTokens: usage.inputTokens }),
+    ...(usage.outputTokens !== undefined && {
+      outputTokens: usage.outputTokens,
+    }),
   };
 }
 
@@ -115,9 +132,14 @@ export function toChatSessionDetail(view: SessionView): ChatSessionDetail {
     const insertState = view.insertStates.get(item.seq);
     return insertState === undefined ? item : { ...item, insertState };
   });
+  const owner = view.shared === undefined;
   return {
     session: toChatSession(view.session),
-    ...(view.run && { run: toChatRun(view.run) }),
+    ...(view.run && { run: toChatRun(view.run, { usage: owner }) }),
+    ...(owner &&
+      view.runs && {
+        runs: view.runs.map(run => toChatRun(run, { usage: true })),
+      }),
     items,
     awaitingDecision: view.awaitingDecision,
     resumable: view.resumable,

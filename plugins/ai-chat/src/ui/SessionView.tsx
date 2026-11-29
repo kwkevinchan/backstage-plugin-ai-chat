@@ -371,6 +371,7 @@ export function SessionView(props: SessionViewProps) {
             onSendTextAgain={
               shared || running || chat.busy ? undefined : chat.sendTextAgain
             }
+            runUsage={chat.runUsage}
           />
           {!shared && (
             <>

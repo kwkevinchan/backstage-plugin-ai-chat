@@ -18,6 +18,7 @@ import {
   buildSummaryInput,
   sizeOfModelInput,
   type Item,
+  type RunUsage,
   type SummaryPlan,
 } from '../../domain';
 import type { HarnessEvent } from '../events';
@@ -25,6 +26,7 @@ import type { ModelCallOutcome } from '../ports/RunObserver';
 import type { AdvanceRunDeps, AdvanceRunRequest } from '../types';
 import {
   abortedOutcome,
+  countTokens,
   errorStatusOf,
   msSince,
   observeModelCall,
@@ -58,20 +60,22 @@ export const SUMMARY_MAX_CHARS = 4000;
  * `summary.failed`, and the caller goes on without a summary. An abort ends
  * the step without a trace in the log. Errors of the log (`LeaseLost`) are
  * thrown, as everywhere in the loop. The call is measured as the summary
- * before `step`.
+ * before `step`, and the tokens it reported are added to `usage`.
  */
 export async function* summarize(
   deps: AdvanceRunDeps,
   req: AdvanceRunRequest,
   plan: SummaryPlan,
   step: number,
+  usage: RunUsage,
 ): AsyncGenerator<HarnessEvent, SummarizeResult> {
   yield { type: 'summary.started', coversUpToSeq: plan.coversUpToSeq };
 
   const input = buildSummaryInput(plan, req.budget);
   const startedAt = deps.clock.now().getTime();
   let reported: { inputTokens: number; outputTokens: number } | undefined;
-  const observe = (outcome: ModelCallOutcome, errorStatus?: number) =>
+  const observe = (outcome: ModelCallOutcome, errorStatus?: number) => {
+    countTokens(usage, reported);
     observeModelCall(deps, req, {
       purpose: 'summary',
       step,
@@ -82,6 +86,7 @@ export async function* summarize(
       toolCallsRequested: 0,
       context: sizeOfModelInput(input, req.budget),
     });
+  };
   let text = '';
   try {
     for await (const chunk of req.model.stream(input, {
