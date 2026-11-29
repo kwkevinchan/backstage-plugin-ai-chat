@@ -65,8 +65,10 @@ describe('KnexAttachmentStore on S3', () => {
   });
 
   afterEach(async () => {
-    expect(early).toEqual([]);
     await p.cleanup();
+    if (early.length > 0) {
+      throw new Error(`Objects deleted before their rows: ${early.join(', ')}`);
+    }
   });
 
   const put = (options: { sessionId?: string; maxPending?: number } = {}) =>
