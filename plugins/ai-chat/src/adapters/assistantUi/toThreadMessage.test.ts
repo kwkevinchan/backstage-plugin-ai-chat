@@ -97,7 +97,7 @@ describe('toThreadMessage', () => {
     expect(thread({ ...message, metadata: undefined }).attachments).toEqual([]);
   });
 
-  it('leaves out step boundaries and reasoning, and keeps the order of the rest', () => {
+  it('leaves out step boundaries, and keeps the reasoning and the order of the rest', () => {
     const message = assistant(
       { type: 'step-start' },
       { type: 'reasoning', text: 'thinking', state: 'done' },
@@ -107,10 +107,15 @@ describe('toThreadMessage', () => {
       { type: 'text', text: 'second' },
     );
     expect(thread(message).content.map(p => p.type)).toEqual([
+      'reasoning',
       'text',
       'tool-call',
       'text',
     ]);
+    expect(thread(message).content[0]).toEqual({
+      type: 'reasoning',
+      text: 'thinking',
+    });
   });
 
   it('streams: a text and a call whose input is not complete', () => {

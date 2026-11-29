@@ -753,7 +753,7 @@ describe('RunObserver: tool calls (O-01)', () => {
 
 describe('RunObserver: chunks of other types', () => {
   it('ignores a chunk of a type the loop does not know', async () => {
-    const strange = { type: 'reasoning', text: 'thinking' } as never;
+    const strange = { type: 'citation', text: 'a source' } as never;
     const t = await kit({ script: [[strange, say('Hello')]] });
     const { outcome } = await t.execute();
     expect(outcome).toEqual({ status: 'completed' });

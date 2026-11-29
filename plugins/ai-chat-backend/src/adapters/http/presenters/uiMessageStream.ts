@@ -52,8 +52,11 @@ const STOPPED_TEXT = 'The run stopped.';
  * - `tool_call` is shown when its item is complete (`item.started` of a
  *   `tool_call` is ignored): the input is not known before.
  * - The text of an `agent_message` goes out as `text-start`, `text-delta` and
- *   `text-end`. An item that arrives complete (no draft was seen) goes out as
- *   a start, one delta with the whole text and an end.
+ *   `text-end`, and the text of a `reasoning` item as `reasoning-start`,
+ *   `reasoning-delta` and `reasoning-end` (D-33). An item that arrives
+ *   complete (no draft was seen) goes out as a start, one delta with the
+ *   whole text and an end. A sharee never gets a `reasoning` item: the log a
+ *   sharee follows leaves it out.
  * - The error of a failed run is the fixed text of the outcome. The cause of
  *   the failure never reaches a chunk.
  * - `summary` and `note` items are not messages: only `data-item` shows
@@ -73,7 +76,8 @@ const STOPPED_TEXT = 'The run stopped.';
  */
 export class UiMessageStreamPresenter {
   private stepOpen = false;
-  private readonly openText = new Map<string, string>();
+  /** The text and reasoning parts that are open, with what they have sent. */
+  private readonly openParts = new Map<string, OpenPart>();
   private lastSeq = 0;
   /** The `seq` of the inserted messages already sent as `data-inserted`. */
   private readonly insertedSent = new Set<number>();
@@ -146,17 +150,21 @@ export class UiMessageStreamPresenter {
       case 'step.ended':
         if (event.step <= this.replayedStep) return [];
         return this.closeStep();
-      case 'item.started':
-        if (event.kind !== 'agent_message' || this.options.typing === false) {
+      case 'item.started': {
+        if (event.kind === 'tool_call' || this.options.typing === false) {
           return [];
         }
-        this.openText.set(event.draftId, '');
-        return [{ type: 'text-start', id: event.draftId }];
+        const kind = event.kind === 'reasoning' ? 'reasoning' : 'text';
+        this.openParts.set(event.draftId, { kind, sent: '' });
+        return [{ type: `${kind}-start`, id: event.draftId }];
+      }
       case 'item.delta': {
-        const sent = this.openText.get(event.draftId);
-        if (sent === undefined) return [];
-        this.openText.set(event.draftId, sent + event.text);
-        return [{ type: 'text-delta', id: event.draftId, delta: event.text }];
+        const part = this.openParts.get(event.draftId);
+        if (part === undefined) return [];
+        part.sent += event.text;
+        return [
+          { type: `${part.kind}-delta`, id: event.draftId, delta: event.text },
+        ];
       }
       case 'item.completed':
         return this.item(event.item, event.draftId);
@@ -225,7 +233,7 @@ export class UiMessageStreamPresenter {
    */
   resumeDraft(draftId: string, text: string): UiMessageChunk[] {
     const chunks = [...this.closeStep(), ...this.openStep()];
-    this.openText.set(draftId, text);
+    this.openParts.set(draftId, { kind: 'text', sent: text });
     chunks.push({ type: 'text-start', id: draftId });
     if (text.length > 0) {
       chunks.push({ type: 'text-delta', id: draftId, delta: text });
@@ -310,7 +318,11 @@ export class UiMessageStreamPresenter {
    * open ends first, so they come before the step that read them.
    */
   private takeRead(output: Item): UiMessageChunk[] {
-    if (output.kind !== 'agent_message' && output.kind !== 'tool_call') {
+    if (
+      output.kind !== 'agent_message' &&
+      output.kind !== 'reasoning' &&
+      output.kind !== 'tool_call'
+    ) {
       return [];
     }
     const mark = output.readUpToSeq ?? output.seq;
@@ -324,7 +336,7 @@ export class UiMessageStreamPresenter {
 
   private item(item: Item, draftId?: string): UiMessageChunk[] {
     if (item.seq <= this.lastSeq) {
-      return draftId === undefined ? [] : this.closeText(draftId);
+      return draftId === undefined ? [] : this.closePart(draftId);
     }
     this.lastSeq = item.seq;
     const chunks = [...this.takeRead(item), ...this.chunksOf(item, draftId)];
@@ -339,7 +351,15 @@ export class UiMessageStreamPresenter {
   private chunksOf(item: Item, draftId?: string): UiMessageChunk[] {
     switch (item.kind) {
       case 'agent_message':
-        return [...this.openStep(), ...this.text(item.seq, item.text, draftId)];
+        return [
+          ...this.openStep(),
+          ...this.text('text', item.seq, item.text, draftId),
+        ];
+      case 'reasoning':
+        return [
+          ...this.openStep(),
+          ...this.text('reasoning', item.seq, item.text, draftId),
+        ];
       case 'tool_call':
         this.calls.set(item.callId, item);
         return [
@@ -405,32 +425,46 @@ export class UiMessageStreamPresenter {
     return this.replaying ? this.closeStep() : [];
   }
 
-  /** The text of a complete `agent_message`: what is not sent yet, then the end. */
-  private text(seq: number, text: string, draftId?: string): UiMessageChunk[] {
-    const id = draftId ?? `text_${seq}`;
+  /**
+   * The text of a complete `agent_message` or `reasoning` item: what is not
+   * sent yet, then the end.
+   */
+  private text(
+    kind: OpenPart['kind'],
+    seq: number,
+    text: string,
+    draftId?: string,
+  ): UiMessageChunk[] {
+    const id = draftId ?? `${kind}_${seq}`;
     const chunks: UiMessageChunk[] = [];
-    let sent = this.openText.get(id);
+    let sent = this.openParts.get(id)?.sent;
     if (sent === undefined) {
-      chunks.push({ type: 'text-start', id });
+      chunks.push({ type: `${kind}-start`, id });
       sent = '';
     }
     if (text.length > sent.length && text.startsWith(sent)) {
-      chunks.push({ type: 'text-delta', id, delta: text.slice(sent.length) });
+      chunks.push({
+        type: `${kind}-delta`,
+        id,
+        delta: text.slice(sent.length),
+      });
     }
-    this.openText.delete(id);
-    chunks.push({ type: 'text-end', id });
+    this.openParts.delete(id);
+    chunks.push({ type: `${kind}-end`, id });
     return chunks;
   }
 
-  private closeText(id: string): UiMessageChunk[] {
-    if (!this.openText.delete(id)) return [];
-    return [{ type: 'text-end', id }];
+  private closePart(id: string): UiMessageChunk[] {
+    const part = this.openParts.get(id);
+    if (!part) return [];
+    this.openParts.delete(id);
+    return [{ type: `${part.kind}-end`, id }];
   }
 
   private end(outcome: RunOutcome): UiMessageChunk[] {
     this.ended = true;
     const chunks: UiMessageChunk[] = [
-      ...[...this.openText.keys()].flatMap(id => this.closeText(id)),
+      ...[...this.openParts.keys()].flatMap(id => this.closePart(id)),
       ...this.closeStep(),
     ];
     switch (outcome.status) {
@@ -464,6 +498,9 @@ export class UiMessageStreamPresenter {
     return chunks;
   }
 }
+
+/** A text or reasoning part that is open, and what it has sent. */
+type OpenPart = { kind: 'text' | 'reasoning'; sent: string };
 
 function approvalRequest(call: ToolCallItem): UiMessageChunk {
   return {

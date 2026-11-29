@@ -185,6 +185,7 @@ export type ItemBody =
     }
   | { kind: 'plan_update'; plan: Plan }
   | { kind: 'summary'; coversUpToSeq: number; text: string }
+  | { kind: 'reasoning'; text: string; readUpToSeq?: number } // D-33，不送回模型
   | { kind: 'note'; text: string };
 
 export type Item = ItemBody & {
@@ -485,6 +486,7 @@ function executeTools(
   - 再用 `planSummary` 判斷輸入會不會超過預算（provider 的段落算在內）。會的話先 `summarize`（見下），再呼叫 `buildModelInput`。
   - 被政策 `deny` 的工具不給模型看。
   - 把模型的串流轉成事件，完成後把 `agent_message` 和所有 `tool_call` 用同一次 `append` 寫入，文字在前；空白文字不寫。
+  - 模型送來的 reasoning（`reasoning` chunk，D-33）收集成一筆 `reasoning` Item，排在同一次 `append` 的最前面，`readUpToSeq` 和同一步的輸出相同。串流時發 `item.started`（`kind: 'reasoning'`）和 `item.delta`；文字開始之後才到的 reasoning 也併進同一筆。空白的不寫。這一步沒有文字也沒有呼叫時，reasoning 也不寫。`decideNextAction` 和 `buildModelInput` 都略過它，所以下一步的模型輸入和沒有 reasoning 時完全相同；摘要的請求也不含它（`summarize` 只讀 `text` chunk）。
   - 每個呼叫的 `callId` 在收到呼叫時由 `IdGenerator` 產生，不用模型的 id。
   - `policy` 一律由 `decidePolicy` 算。
   - 不能執行的呼叫，結果寫在同一次 `append`，排在所有 `tool_call` 之後：
@@ -527,7 +529,7 @@ export type HarnessEvent =
   | {
       type: 'item.started';
       draftId: string;
-      kind: 'agent_message' | 'tool_call';
+      kind: 'agent_message' | 'reasoning' | 'tool_call';
       modelCallId?: string; // tool_call：模型給的 id
     }
   | { type: 'item.delta'; draftId: string; text: string } // 不存
@@ -541,7 +543,7 @@ export type HarnessEvent =
 ```
 
 - 寫進紀錄的每一筆 Item 都回報一次 `item.completed`，依序號，包含 `tool_started` 和迴圈自己寫的結果。`approval` 由宿主寫，由宿主回報。
-- `draftId`：`agent_message` 是迴圈產生的 id；`tool_call` 就是它在紀錄裡的 `callId`（同一步裡模型的 id 可能重複，所以不用模型的 id）。結果沒有 `draftId`。
+- `draftId`：`agent_message` 和 `reasoning` 是迴圈產生的 id；`tool_call` 就是它在紀錄裡的 `callId`（同一步裡模型的 id 可能重複，所以不用模型的 id）。結果沒有 `draftId`。
 - 一個 step 是一次模型呼叫：`step.started` 在呼叫之前，`step.ended` 在這次的 Item 寫完之後。工具的結果在 `step.ended` 之後。
 - 摘要在需要它的 Step 之前：`summary.started`，然後 `summary` Item 的 `item.completed`；失敗時是 `summary.failed`。摘要不是 Step，沒有 `step.started`。
 - `context.trimmed` 在 `step.started` 之前：預算讓迴圈把舊內容拿出送給模型的輸入時發。同一次 `execute()` 內只有 `parts` 跟上一步發的不同才發（不會每一步重發）；核准後接續的 `execute()` 會再發一次。`earlier` 是最新的使用者訊息之前的部分，`steps` 是同一個 Run 裡它之後的 Step。
@@ -698,6 +700,8 @@ export function enabledTools(
 | 持續更新     | 全部                             | 同上。預設 `outputs_up_to_seq` 是分享當下的序號                         |
 | 過了到期時間 | 當成快照，停在到期當下的最後一筆 | 同上                                                                    |
 
+`reasoning` Item 只給擁有者：任何分享都看不到，複製（fork）也不帶走（D-33）。
+
 ### 5.3 Use case
 
 每個 use case 一個類別，只有一個 `execute` 方法。
@@ -777,14 +781,14 @@ export class SendMessage {
 - **`DecideApproval`**：先讀紀錄。呼叫不存在丟 `ToolCallNotFound`；已經有決定就回傳那個決定（T-07，不再寫稽核）；沒有決定時，呼叫要 `needsApproval`（核心的規則）、沒有結果、而且 Run 是這個呼叫所屬、狀態是 `waiting_approval`，否則丟 `ToolCallNotWaiting` 或 `RunNotWaiting`。決定寫入的前後記稽核（`tool-call-approve` 或 `tool-call-deny`）；寫入時不需要租約（Run 在等核准，沒有人持有）；兩個請求同時決定同一個呼叫時，輸的那個得到先寫入的決定。寫完之後重讀紀錄：`callsAwaitingDecision` 還有呼叫就回傳（P-04，其他的仍在等）；沒有了就交給 `resumeIfDecided`：這一台不接新的 Run（關機中）就丟 `ShuttingDown`，決定已存下，Run 維持 `waiting_approval`，由別台接手；否則 `acquireLease`，只有拿到租約的那個請求啟動迴圈，其他請求（同一台或別台）得到沒有 `run` 的結果。啟動迴圈時丟 `ShuttingDown`（競爭）就用 `leaseOwner` 把 Run 放回 `waiting_approval`，其他錯誤才轉 `failed`。接手用這個請求的 `principal`（工具用這個請求的憑證）。
 - **`ResumeRun`**：「全部已決定但迴圈沒有啟動」（決定的請求存下決定後當掉）的接續，不帶新的決定。做擁有者檢查，然後同樣交給 `resumeIfDecided`（含關機中的 `ShuttingDown`）：還有呼叫在等、沒有進行中的 Run、或別的請求先接手，都回傳 `undefined`。接手用這個請求的 `principal`。
 - **`GetSession`**：除了 Item，還回傳 `awaitingDecision`（還在等決定的 `callId`，用 `callsAwaitingDecision`，不受 `afterSeq` 影響，另外讀整段紀錄）和 `resumable`（Run 是 `waiting_approval` 而且沒有呼叫要決定，表示要送接續請求）。路由 `POST /sessions/:id/resume` 對應 `ResumeRun`（SSE，沒有東西可接續時 204）；P1-10 的畫面開啟 Session 看到 `resumable` 時自動送接續請求，但自己剛送出決定之後不要自動接續（見實作規劃 P1-10）。
-- **`CancelRun`**：`requestCancel` 存下停止要求；這一台有迴圈就 `abort`；然後一律再查一次狀態，是 `waiting_approval`（沒有迴圈）就直接 `transition` 成 `cancelled`（`end_reason` 是 `user`）；別台的迴圈在下一次續租看到停止要求。停止要求在迴圈最後一次 `heartbeat` 之後才存進來、迴圈照樣寫成 `waiting_approval` 的情形，由 `RunSupervisor` 收尾時處理（見 5.4）。
-- **`DeleteSession`**：有進行中的 Run 就丟 `RunAlreadyActive`（鎖的順序見規劃的 P1-08）。檢查和刪除之間仍有一個很短的空隙：這時新開的 Run 會在刪除時被連帶刪掉，它的迴圈下一次寫入得到 `LeaseLost` 而結束。
+- **`CancelRun`**：`requestCancel` 存下停止要求；這一台有迴圈就 `abort`；然後一律再查一次狀態，是 `waiting_approval`（沒有迴圈）就直接 `transition` 成 `cancelled`（`end_reason` 是 `user`，帶 `from: 'waiting_approval'`）；別台的迴圈在下一次續租看到停止要求。查完狀態到寫入之間，最後一個決定可能已經讓 Run 接續成 `running`：這時寫入得到 `InvalidRunTransition` 而略過，Run 交給接續的迴圈，它在續租時看到停止要求而停下。停止要求在迴圈最後一次 `heartbeat` 之後才存進來、迴圈照樣寫成 `waiting_approval` 的情形，由 `RunSupervisor` 收尾時處理（見 5.4）。
+- **`DeleteSession`**：有進行中的 Run 就丟 `RunAlreadyActive`（鎖的順序見規劃的 P1-08）。`SessionRepository.delete` 鎖住 runs 和 session 之後再查一次 `runs.active_session_id`，檢查之後才開的 Run 也一樣丟 `RunAlreadyActive`，Session 不刪。
 - **`CreateSession`**：一定把 Toolset 存進 `enabled_toolsets`：沒給就用 `default: true` 而且使用者能用的組，也可能是空陣列；不認得的 id 和使用者不能用的 id 都丟 `UnknownToolset`（T-08）。`UpdateSession` 同樣檢查，但使用者不能用的 id 只擋新加入的：原本存著的留著，它的工具在權限恢復前不送給模型。兩者都不檢查 Agent 的 `toolsets`（畫面建立 Session 時不知道 Agent），Agent 的限制在列出工具時才套用。
 - **entity 綁定（SE-02）**：`CreateSession` 收到 `entityRef` 時，正規化成 `kind:namespace/name`（全部小寫，沒有 namespace 補 `default`，沒有 kind 不行），用使用者的 credentials 經過 `EntityReader` 讀一次；不存在和讀不到都丟 `UnknownEntity`（400，訊息相同）。`SendMessage` 在 Run 開始之後、寫入訊息之前，Session 沒有綁定、紀錄是空的、訊息帶 `page.entityRef` 而且讀得到時，用 `bindEntityIfUnbound` 綁定（`UPDATE … WHERE entity_ref IS NULL`）；讀不到或 catalog 失敗時不綁，訊息照常送。綁定之後不改。`ListSessions` 收 `entityRef`，只列自己的、綁定那個 entity 的 Session（SE-06 的後端）。
 - **`ExpireStaleRuns`**：`plugin.ts` 每 30 秒排一次。
 - **`ListSessions`**：自己的 Session。釘選的在前，然後 `updated_at` 新的在前，再以 `id`。`query` 只比對存下的 `title`（不分 ASCII 大小寫的子字串，`%` 和 `_` 是字面字），不比對暫時標題 `previewTitle`；沒有標題的對不上。沒有存下標題的 Session 會由 `SessionPreviewReader.firstUserMessageTexts` 一次查詢各 Session 第一則 `user_message`，截短產生 `previewTitle`（僅在 `GET /sessions` 回傳）。預設不含已封存。`entityRef` 只留綁定那個 entity 的 Session（正規化後比對，SE-06 的後端）。
 - **`NameSession`**（SE-04）：第一輪正常結束（`isNormalEnd`）且 `title` 仍空時，用同一個 `ModelClient` 產生一行標題，只在 `title` 仍空時寫入。失敗只記 log。
-- **`PurgeExpiredSessions`**（SE-05）：`plugin.ts` 每小時排一次（`ai-chat-purge-expired-sessions`，timeout 5 分鐘，跟清沒用到的附件一樣）。期限是 `aiChat.retention.days`：沒設定是 90，`0` 不刪任何 Session，負數或不是整數則 backend 啟動失敗。到期看 `sessions.updated_at` 是否**早於**「現在減 `days` 個整天（每個 24 小時）」；剛好在界線上的留下。`updated_at` 在建立、修改 Session（改名、釘選、封存、開關 Toolset）和寫入 Item 時更新；只排隊或只上傳附件不更新，所以不會因此延後刪除。進行中的 Run（`runs.active_session_id` 還在，也就是 `running` 或 `waiting_approval`）不刪，和 `DeleteSession` 拒絕刪除一樣；Run 結束後，下一次才刪。釘選和封存沒有例外。刪除沿用外鍵的連帶刪除（runs、items、queued messages、attachments）。稽核在 Backstage auditor，不在這些表裡，這項不讀也不寫它。PostgreSQL 上每個 Session 一個 transaction：先依 `id` 對它的 runs 取 `FOR UPDATE SKIP LOCKED`，確認沒有進行中的 Run，再對 session 列取 `FOR UPDATE SKIP LOCKED`（並且 `updated_at` 仍早於期限），然後刪除。別的 transaction 已經鎖住的 run 或 session 直接跳過，不等，所以兩台同時跑不會刪到同一段，也不會和寫入互等而死結。鎖的順序仍是先 runs 再 session（第 13.8 節）。SQLite 沒有列鎖，交易一個接一個。排程用 Backstage scheduler 的預設 global scope（同一時間只有一台執行這項工作）；列鎖是兩次執行重疊時的第二層。
+- **`PurgeExpiredSessions`**（SE-05）：`plugin.ts` 每小時排一次（`ai-chat-purge-expired-sessions`，timeout 5 分鐘，跟清沒用到的附件一樣）。期限是 `aiChat.retention.days`：沒設定是 90，`0` 不刪任何 Session，負數或不是整數則 backend 啟動失敗。到期看 `sessions.updated_at` 是否**早於**「現在減 `days` 個整天（每個 24 小時）」；剛好在界線上的留下。`updated_at` 在建立、修改 Session（改名、釘選、封存、開關 Toolset）和寫入 Item 時更新；只排隊或只上傳附件不更新，所以不會因此延後刪除。進行中的 Run（`runs.active_session_id` 還在，也就是 `running` 或 `waiting_approval`）不刪，和 `DeleteSession` 拒絕刪除一樣；Run 結束後，下一次才刪。釘選和封存沒有例外。刪除沿用外鍵的連帶刪除（runs、items、queued messages、attachments）。稽核在 Backstage auditor，不在這些表裡，這項不讀也不寫它。PostgreSQL 上每個 Session 一個 transaction：先依 `id` 對它的 runs 取 `FOR UPDATE SKIP LOCKED`，確認沒有進行中的 Run，再對 session 列取 `FOR UPDATE SKIP LOCKED`（並且 `updated_at` 仍早於期限），然後刪除。別的 transaction 已經鎖住的 run 或 session 直接跳過，不等，所以兩台同時跑不會刪到同一段，也不會和寫入互等而死結。鎖的順序仍是先 runs 再 session（第 13.8 節）。SQLite 沒有列鎖，交易一個接一個。一段 Session 刪除時丟出其他錯誤，記 error log，這一輪接著刪其餘的；它留到下一輪。排程用 Backstage scheduler 的預設 global scope（同一時間只有一台執行這項工作）；列鎖是兩次執行重疊時的第二層。
 
 ### 5.4 `RunSupervisor`
 
@@ -807,7 +811,7 @@ export class SendMessage {
 - `start`：INSERT 一個 `running` 的 Run，期限是現在加租約長度。`lease_owner` 是用 `IdGenerator` 產生的新值（UUID），每次 `start` 和每次 `acquireLease` 都產生一個，fence 就是 `{runId, leaseOwner}`；同一台 backend 再接手同一個 Run 也拿到不同的 fence，舊的迴圈寫入、續租都會被拒絕。`active_session_id` 的唯一索引擋下第二個進行中的 Run，adapter 把它轉成 `RunAlreadyActive`（H-03）。
 - `heartbeat`：`lease_owner` 是自己、狀態是 `running` 才更新期限，同時回傳 `cancel_requested`。否則丟 `LeaseLost`。`recordUsage` 的條件相同。
 - `acquireLease`：接手一個 Run。條件是狀態為 `waiting_approval`，或狀態為 `running` 而租約沒有主人或已過期。有效的租約不能再接手，持有者自己也一樣。同時有多個呼叫（不論同一台或不同台）時只有一個拿到；等核准的 Run 這時改成 `running`。
-- `transition`：`waiting_approval` 和結束的狀態都會清掉租約；結束的狀態同時清掉 `active_session_id`，讓這段 Session 可以開新的 Run。帶 `leaseOwner` 時不是這個持有者就丟 `LeaseLost`；不帶時是宿主替使用者操作（例如取消一個等核准的 Run）。
+- `transition`：`waiting_approval` 和結束的狀態都會清掉租約；結束的狀態同時清掉 `active_session_id`，讓這段 Session 可以開新的 Run。帶 `leaseOwner` 時不是這個持有者就丟 `LeaseLost`；不帶時是宿主替使用者操作（例如取消一個等核准的 Run）。帶 `from` 時，Run 在同一個 transaction 裡不是這個狀態就丟 `InvalidRunTransition`，不改。
 - `expireStale`：狀態 `running` 而 `lease_expires_at` 已過的 Run 標成 `expired`，`end_reason` 是 `lease_expired`。等核准的 Run 沒有租約，不在其中。
 - 租約長度預設 30 秒（建構時可指定）。
 - 各台 backend 的時鐘要同步：租約期限和過期判斷用的是各台自己的時鐘，誤差要小於租約長度減續租間隔（目前 30 − 10 = 20 秒）。
@@ -828,6 +832,13 @@ export class SendMessage {
 | `Scheduler`                                                        | `BackstageScheduler`           | `coreServices.scheduler`                                                                   |
 | `Clock`、`IdGenerator`                                             | `SystemClock`、`UuidGenerator` | 沒有                                                                                       |
 | （HTTP 的身分）                                                    | `principalFromRequest`         | `coreServices.httpAuth`、`userInfo`、`auth`                                                |
+
+`OpenAiCompatibleClient` 讀模型的 reasoning（D-33），串流和非串流兩條路相同：
+
+- 讀 `reasoning_content`（串流是 `delta.reasoning_content`，非串流是 `message.reasoning_content`），也讀 `reasoning`。同一個 delta 兩個都有時只讀 `reasoning_content`，因為有的伺服器在兩個欄位放同一段文字。
+- 只讀字串。加密或只給 id 的 reasoning 一律略過，不存也不顯示：例如 `reasoning` 是物件、`reasoning_details` 裡的 `reasoning.encrypted`、只有 id 的項目。用這兩個欄位以外的格式送 reasoning 的伺服器，畫面就沒有 reasoning。
+- 用 `reasoning_content` 的伺服器例如 DeepSeek 的 API、vLLM 和 SGLang 的 reasoning parser、llama.cpp 的 server；用 `reasoning` 的例如 OpenRouter、Ollama 的 OpenAI 相容 API、較新版本的 vLLM。這份清單沒有逐一接真的伺服器確認過；測試用的是照這兩種格式寫的假伺服器。
+- reasoning 不會送回模型：核心給的 `ModelInput` 裡沒有它，所以 assistant 訊息也不帶 `reasoning_content`。
 
 `ActionsToolGateway` 負責的轉換。它是 adapter 裡唯一用到 `actionsServiceRef` 的檔案（V-02）。`plugin.ts` 的組裝把它交進來：
 
@@ -1172,6 +1183,7 @@ Controller 只做三件事：把請求轉成 use case 的輸入、呼叫 use cas
 | `run.started`                                                   | `start`（`messageId` 每個 Run 一個），加 `data-run`（`transient`，Run 的 id 和狀態）                                                                         |
 | `step.started`、`step.ended`                                    | `start-step`、`finish-step`                                                                                                                                  |
 | `item.started`（agent_message）、`item.delta`、`item.completed` | `text-start`、`text-delta`、`text-end`                                                                                                                       |
+| `item.started`（reasoning）、`item.delta`、`item.completed`     | `reasoning-start`、`reasoning-delta`、`reasoning-end`（D-33）。分享對象跟的是紀錄的輪詢，紀錄裡沒有給分享對象的 `reasoning`，所以拿不到                      |
 | `item.completed`（tool_call）                                   | `tool-input-available`                                                                                                                                       |
 | `run.ended`（等核准）的 `pending`，每個呼叫                     | 各送一次 `tool-approval-request`（`approvalId` 等於 `toolCallId`），放在 `data-run` 之前                                                                     |
 | `approval` Item                                                 | `tool-approval-response`（`approved`），放在核准後接續串流的開頭                                                                                             |
@@ -1352,6 +1364,7 @@ Session 列表（`threadListAdapter`，實作 `RemoteThreadListAdapter`）。
 **從紀錄還原**（`itemsToMessages`）：
 
 - `user_message` 是使用者訊息（id `item_<seq>`）。同一個 Run 的其他 Item 是一則助理訊息，id 用 `messageIdOfRun`，和串流的 `start.messageId` 相同，所以接續的串流接在這一則上。`note`、`tool_started` 不顯示成訊息；`plan_update` 取同一個 Run 最後一個，放成 `data-plan`。
+- `reasoning` 放成 AI SDK 的 `reasoning` part，在它那一步的開頭（插入訊息之後、文字和呼叫之前），跟串流送的一樣（D-33）。畫面顯示成預設收起的「Reasoning」區塊，內容是純文字，不轉 Markdown。分享對象（`detail.shared`）不顯示；後端本來就不給分享對象。
 - `summary` 在它的 Run 的助理訊息裡、寫入的位置放成 `data-summary`（D-32），帶摘要文字和 `coversUpToSeq` 以前的使用者訊息數。畫面顯示成預設收起的區塊，寫明「助理用這份摘要取代到你的第 N 則訊息為止的對話」。分享對象（`detail.shared`）不放。串流裡的 `summary` 照舊略過，所以這個區塊在下一次讀取 `GET /sessions/:id` 時才出現。
 - 每次工具結果、決定之後的下一個文字或呼叫前面放 `step-start`，`lastAssistantMessageIsCompleteWithApprovalResponses` 看最後一個 `step-start` 之後的呼叫。
 - 呼叫的狀態：有 `tool_result` 看它的 `status`（`ok` 完成、`denied` 被拒絕、`unknown` 結果不明、其他失敗）。沒有結果時：在進行中的 Run（`detail.run`）裡，`awaitingDecision` 有它是 `approval-requested`，有 `approval` Item 是 `approval-responded`，都沒有是 `input-available`；`approval-requested` 和 `approval-responded` 都帶 `approval.id` 等於 `callId`，不然 decision 串流的 `tool-approval-response` 會讓 SDK 丟 `No tool invocation found`。其他 Run（都已結束）：有 `tool_started` 是「結果不明」，沒有是「沒有執行」。

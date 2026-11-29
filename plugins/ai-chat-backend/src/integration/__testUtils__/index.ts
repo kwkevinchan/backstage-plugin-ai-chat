@@ -306,7 +306,12 @@ export async function createWorld(
     maxImageBytesPerInput: images.maxBytesPerInput,
   });
   const attachments = new KnexAttachmentStore(knex, clock, ids);
-  const sessions = new KnexSessionRepository(knex, clock, ids);
+  const sessions = new KnexSessionRepository(
+    knex,
+    clock,
+    ids,
+    mockServices.logger.mock(),
+  );
   const actions = new FakeActions();
   const audit = new RecordingAuditLog();
   const queue = new KnexQueuedMessageRepository(knex, clock, ids, {

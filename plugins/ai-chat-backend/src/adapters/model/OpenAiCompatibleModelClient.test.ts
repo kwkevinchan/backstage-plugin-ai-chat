@@ -210,4 +210,26 @@ describe('OpenAiCompatibleModelClient', () => {
     const plain = await collect(modelClient(none).stream(input, opts));
     expect(plain.map(c => c.type)).toEqual([]);
   });
+
+  it('gives the reasoning and the text as chunks, in the order they came (D-33)', async () => {
+    const llm: LlmClient = {
+      async complete(request) {
+        request.onReasoning?.('Look ');
+        request.onReasoning?.('first.');
+        request.onText?.('Hi');
+        request.onReasoning?.(' Then answer.');
+        return {
+          content: 'Hi',
+          reasoning: 'Look first. Then answer.',
+          toolCalls: [],
+        };
+      },
+    };
+    expect(await collect(modelClient(llm).stream(input, opts))).toEqual([
+      { type: 'reasoning', text: 'Look ' },
+      { type: 'reasoning', text: 'first.' },
+      { type: 'text', text: 'Hi' },
+      { type: 'reasoning', text: ' Then answer.' },
+    ]);
+  });
 });

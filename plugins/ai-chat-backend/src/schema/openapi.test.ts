@@ -85,6 +85,7 @@ describe('the OpenAPI spec', () => {
         'approval',
         'note',
         'plan_update',
+        'reasoning',
         'summary',
         'tool_call',
         'tool_result',
