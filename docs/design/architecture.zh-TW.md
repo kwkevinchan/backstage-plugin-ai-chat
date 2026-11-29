@@ -185,6 +185,7 @@ export type ItemBody =
     }
   | { kind: 'plan_update'; plan: Plan }
   | { kind: 'summary'; coversUpToSeq: number; text: string }
+  | { kind: 'reasoning'; text: string; readUpToSeq?: number } // D-33，不送回模型
   | { kind: 'note'; text: string };
 
 export type Item = ItemBody & {
@@ -485,6 +486,7 @@ function executeTools(
   - 再用 `planSummary` 判斷輸入會不會超過預算（provider 的段落算在內）。會的話先 `summarize`（見下），再呼叫 `buildModelInput`。
   - 被政策 `deny` 的工具不給模型看。
   - 把模型的串流轉成事件，完成後把 `agent_message` 和所有 `tool_call` 用同一次 `append` 寫入，文字在前；空白文字不寫。
+  - 模型送來的 reasoning（`reasoning` chunk，D-33）收集成一筆 `reasoning` Item，排在同一次 `append` 的最前面，`readUpToSeq` 和同一步的輸出相同。串流時發 `item.started`（`kind: 'reasoning'`）和 `item.delta`；文字開始之後才到的 reasoning 也併進同一筆。空白的不寫。這一步沒有文字也沒有呼叫時，reasoning 也不寫。`decideNextAction` 和 `buildModelInput` 都略過它，所以下一步的模型輸入和沒有 reasoning 時完全相同；摘要的請求也不含它（`summarize` 只讀 `text` chunk）。
   - 每個呼叫的 `callId` 在收到呼叫時由 `IdGenerator` 產生，不用模型的 id。
   - `policy` 一律由 `decidePolicy` 算。
   - 不能執行的呼叫，結果寫在同一次 `append`，排在所有 `tool_call` 之後：
@@ -527,7 +529,7 @@ export type HarnessEvent =
   | {
       type: 'item.started';
       draftId: string;
-      kind: 'agent_message' | 'tool_call';
+      kind: 'agent_message' | 'reasoning' | 'tool_call';
       modelCallId?: string; // tool_call：模型給的 id
     }
   | { type: 'item.delta'; draftId: string; text: string } // 不存
@@ -541,7 +543,7 @@ export type HarnessEvent =
 ```
 
 - 寫進紀錄的每一筆 Item 都回報一次 `item.completed`，依序號，包含 `tool_started` 和迴圈自己寫的結果。`approval` 由宿主寫，由宿主回報。
-- `draftId`：`agent_message` 是迴圈產生的 id；`tool_call` 就是它在紀錄裡的 `callId`（同一步裡模型的 id 可能重複，所以不用模型的 id）。結果沒有 `draftId`。
+- `draftId`：`agent_message` 和 `reasoning` 是迴圈產生的 id；`tool_call` 就是它在紀錄裡的 `callId`（同一步裡模型的 id 可能重複，所以不用模型的 id）。結果沒有 `draftId`。
 - 一個 step 是一次模型呼叫：`step.started` 在呼叫之前，`step.ended` 在這次的 Item 寫完之後。工具的結果在 `step.ended` 之後。
 - 摘要在需要它的 Step 之前：`summary.started`，然後 `summary` Item 的 `item.completed`；失敗時是 `summary.failed`。摘要不是 Step，沒有 `step.started`。
 - `context.trimmed` 在 `step.started` 之前：預算讓迴圈把舊內容拿出送給模型的輸入時發。同一次 `execute()` 內只有 `parts` 跟上一步發的不同才發（不會每一步重發）；核准後接續的 `execute()` 會再發一次。`earlier` 是最新的使用者訊息之前的部分，`steps` 是同一個 Run 裡它之後的 Step。
@@ -698,6 +700,8 @@ export function enabledTools(
 | 持續更新     | 全部                             | 同上。預設 `outputs_up_to_seq` 是分享當下的序號                         |
 | 過了到期時間 | 當成快照，停在到期當下的最後一筆 | 同上                                                                    |
 
+`reasoning` Item 只給擁有者：任何分享都看不到，複製（fork）也不帶走（D-33）。
+
 ### 5.3 Use case
 
 每個 use case 一個類別，只有一個 `execute` 方法。
@@ -828,6 +832,13 @@ export class SendMessage {
 | `Scheduler`                                                        | `BackstageScheduler`           | `coreServices.scheduler`                                                                   |
 | `Clock`、`IdGenerator`                                             | `SystemClock`、`UuidGenerator` | 沒有                                                                                       |
 | （HTTP 的身分）                                                    | `principalFromRequest`         | `coreServices.httpAuth`、`userInfo`、`auth`                                                |
+
+`OpenAiCompatibleClient` 讀模型的 reasoning（D-33），串流和非串流兩條路相同：
+
+- 讀 `reasoning_content`（串流是 `delta.reasoning_content`，非串流是 `message.reasoning_content`），也讀 `reasoning`。同一個 delta 兩個都有時只讀 `reasoning_content`，因為有的伺服器在兩個欄位放同一段文字。
+- 只讀字串。加密或只給 id 的 reasoning 一律略過，不存也不顯示：例如 `reasoning` 是物件、`reasoning_details` 裡的 `reasoning.encrypted`、只有 id 的項目。用這兩個欄位以外的格式送 reasoning 的伺服器，畫面就沒有 reasoning。
+- 用 `reasoning_content` 的伺服器例如 DeepSeek 的 API、vLLM 和 SGLang 的 reasoning parser、llama.cpp 的 server；用 `reasoning` 的例如 OpenRouter、Ollama 的 OpenAI 相容 API、較新版本的 vLLM。這份清單沒有逐一接真的伺服器確認過；測試用的是照這兩種格式寫的假伺服器。
+- reasoning 不會送回模型：核心給的 `ModelInput` 裡沒有它，所以 assistant 訊息也不帶 `reasoning_content`。
 
 `ActionsToolGateway` 負責的轉換。它是 adapter 裡唯一用到 `actionsServiceRef` 的檔案（V-02）。`plugin.ts` 的組裝把它交進來：
 
@@ -1172,6 +1183,7 @@ Controller 只做三件事：把請求轉成 use case 的輸入、呼叫 use cas
 | `run.started`                                                   | `start`（`messageId` 每個 Run 一個），加 `data-run`（`transient`，Run 的 id 和狀態）                                                                         |
 | `step.started`、`step.ended`                                    | `start-step`、`finish-step`                                                                                                                                  |
 | `item.started`（agent_message）、`item.delta`、`item.completed` | `text-start`、`text-delta`、`text-end`                                                                                                                       |
+| `item.started`（reasoning）、`item.delta`、`item.completed`     | `reasoning-start`、`reasoning-delta`、`reasoning-end`（D-33）。分享對象跟的是紀錄的輪詢，紀錄裡沒有給分享對象的 `reasoning`，所以拿不到                      |
 | `item.completed`（tool_call）                                   | `tool-input-available`                                                                                                                                       |
 | `run.ended`（等核准）的 `pending`，每個呼叫                     | 各送一次 `tool-approval-request`（`approvalId` 等於 `toolCallId`），放在 `data-run` 之前                                                                     |
 | `approval` Item                                                 | `tool-approval-response`（`approved`），放在核准後接續串流的開頭                                                                                             |
@@ -1352,6 +1364,7 @@ Session 列表（`threadListAdapter`，實作 `RemoteThreadListAdapter`）。
 **從紀錄還原**（`itemsToMessages`）：
 
 - `user_message` 是使用者訊息（id `item_<seq>`）。同一個 Run 的其他 Item 是一則助理訊息，id 用 `messageIdOfRun`，和串流的 `start.messageId` 相同，所以接續的串流接在這一則上。`note`、`tool_started` 不顯示成訊息；`plan_update` 取同一個 Run 最後一個，放成 `data-plan`。
+- `reasoning` 放成 AI SDK 的 `reasoning` part，在它那一步的開頭（插入訊息之後、文字和呼叫之前），跟串流送的一樣（D-33）。畫面顯示成預設收起的「Reasoning」區塊，內容是純文字，不轉 Markdown。分享對象（`detail.shared`）不顯示；後端本來就不給分享對象。
 - `summary` 在它的 Run 的助理訊息裡、寫入的位置放成 `data-summary`（D-32），帶摘要文字和 `coversUpToSeq` 以前的使用者訊息數。畫面顯示成預設收起的區塊，寫明「助理用這份摘要取代到你的第 N 則訊息為止的對話」。分享對象（`detail.shared`）不放。串流裡的 `summary` 照舊略過，所以這個區塊在下一次讀取 `GET /sessions/:id` 時才出現。
 - 每次工具結果、決定之後的下一個文字或呼叫前面放 `step-start`，`lastAssistantMessageIsCompleteWithApprovalResponses` 看最後一個 `step-start` 之後的呼叫。
 - 呼叫的狀態：有 `tool_result` 看它的 `status`（`ok` 完成、`denied` 被拒絕、`unknown` 結果不明、其他失敗）。沒有結果時：在進行中的 Run（`detail.run`）裡，`awaitingDecision` 有它是 `approval-requested`，有 `approval` Item 是 `approval-responded`，都沒有是 `input-available`；`approval-requested` 和 `approval-responded` 都帶 `approval.id` 等於 `callId`，不然 decision 串流的 `tool-approval-response` 會讓 SDK 丟 `No tool invocation found`。其他 Run（都已結束）：有 `tool_started` 是「結果不明」，沒有是「沒有執行」。

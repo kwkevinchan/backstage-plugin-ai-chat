@@ -302,6 +302,7 @@ components:
         - $ref: '#/components/schemas/ToolResultItem'
         - $ref: '#/components/schemas/PlanUpdateItem'
         - $ref: '#/components/schemas/SummaryItem'
+        - $ref: '#/components/schemas/ReasoningItem'
         - $ref: '#/components/schemas/NoteItem'
       discriminator:
         propertyName: kind
@@ -594,6 +595,20 @@ components:
             text:
               type: string
           required: [kind, coversUpToSeq, text]
+    ReasoningItem:
+      description: The reasoning the model server sent in one step, before the text and the calls of that step. Only the owner of the session gets it.
+      allOf:
+        - $ref: '#/components/schemas/ItemBase'
+        - type: object
+          properties:
+            kind:
+              const: reasoning
+            text:
+              type: string
+            readUpToSeq:
+              type: integer
+              description: The largest `seq` the model had read when it began this step.
+          required: [kind, text]
     NoteItem:
       allOf:
         - $ref: '#/components/schemas/ItemBase'
@@ -1596,7 +1611,7 @@ paths:
       operationId: forkSession
       tags: [Shares]
       summary: Copy a readable session into a new session owned by the caller.
-      description: Copies only `user_message`, `agent_message`, and `plan_update` items within the caller's visible scope. Tool calls, tool outputs, approvals, summaries, notes, queued messages, and shares are omitted. Images referenced by copied user messages are duplicated as new attachments owned by the caller.
+      description: Copies only `user_message`, `agent_message`, and `plan_update` items within the caller's visible scope. Tool calls, tool outputs, approvals, summaries, reasoning, notes, queued messages, and shares are omitted. Images referenced by copied user messages are duplicated as new attachments owned by the caller.
       responses:
         '201':
           description: The newly created copy of the session.

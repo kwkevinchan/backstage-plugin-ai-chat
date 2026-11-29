@@ -192,6 +192,24 @@ describe('visibleItems', () => {
     ]);
   });
 
+  it('a reasoning item is left out for a sharee whatever the share, and kept for the owner (D-33)', () => {
+    const items = [
+      item(1, { kind: 'user_message', text: 'q' }),
+      item(2, { kind: 'reasoning', text: 'private', readUpToSeq: 1 }),
+      item(3, { kind: 'agent_message', text: 'a', readUpToSeq: 1 }),
+    ];
+    for (const one of [
+      share(),
+      share({ upToSeq: 3 }),
+      share({ upToSeq: 3, outputsUpToSeq: 3 }),
+    ]) {
+      expect(see(items, one).map(i => i.seq)).toEqual([1, 3]);
+    }
+    expect(
+      visibleItems(items, { isOwner: true }, NOW).map(i => i.kind),
+    ).toEqual(['user_message', 'reasoning', 'agent_message']);
+  });
+
   it('a null output bound keeps summaries in range, and 0 omits every summary', () => {
     const summary = item(1, { kind: 'summary', coversUpToSeq: 1, text: 's' });
     expect(see([summary], share({ upToSeq: 2 }))).toEqual([summary]);

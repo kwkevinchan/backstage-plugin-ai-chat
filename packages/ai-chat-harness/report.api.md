@@ -256,7 +256,7 @@ export type HarnessEvent =
   | {
       type: 'item.started';
       draftId: string;
-      kind: 'agent_message' | 'tool_call';
+      kind: 'agent_message' | 'reasoning' | 'tool_call';
       modelCallId?: string;
     }
   | {
@@ -349,6 +349,7 @@ export type ItemBody =
   | ToolResultBody
   | PlanUpdateBody
   | SummaryBody
+  | ReasoningBody
   | NoteBody;
 
 // @public
@@ -461,6 +462,10 @@ export type ModelCallRecord = {
 export type ModelChunk =
   | {
       type: 'text';
+      text: string;
+    }
+  | {
+      type: 'reasoning';
       text: string;
     }
   | {
@@ -674,6 +679,13 @@ export function readCurrentPlan(
 
 // @public
 export type ReadState = 'read' | 'unread';
+
+// @public
+export type ReasoningBody = {
+  kind: 'reasoning';
+  text: string;
+  readUpToSeq?: number;
+};
 
 // @public
 export type ReferencedEntity = {

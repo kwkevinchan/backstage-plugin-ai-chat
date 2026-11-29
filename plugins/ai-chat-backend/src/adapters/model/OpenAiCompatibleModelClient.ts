@@ -54,8 +54,9 @@ const MAX_TOOL_NAME_LENGTH = 64;
  *   keeps a string as its content. An image that cannot be read (it was
  *   deleted) becomes a line `[image: <name>, not available]` in the text, and
  *   the call goes on. The bytes are read at every call and not kept.
- * - The text arrives as it is generated; the tool calls arrive when the
- *   answer is complete, because the server sends the arguments in pieces.
+ * - The text and the reasoning arrive as they are generated, in the order
+ *   the server sent them; the tool calls arrive when the answer is complete,
+ *   because the server sends the arguments in pieces.
  */
 export class OpenAiCompatibleModelClient implements ModelClient {
   readonly capabilities: ModelClient['capabilities'];
@@ -88,7 +89,7 @@ export class OpenAiCompatibleModelClient implements ModelClient {
     const names = toolNames(input);
     const messages = await this.toLlmMessages(input, names, opts.sessionId);
     const toolIdOf = new Map([...names].map(([id, name]) => [name, id]));
-    const pending: string[] = [];
+    const pending: ModelChunk[] = [];
     const waiters: (() => void)[] = [];
     const notify = () => {
       for (const wake of waiters.splice(0)) wake();
@@ -101,7 +102,11 @@ export class OpenAiCompatibleModelClient implements ModelClient {
         parallelToolCalls: this.capabilities.parallelToolCalls,
         signal: opts.signal,
         onText: text => {
-          pending.push(text);
+          pending.push({ type: 'text', text });
+          notify();
+        },
+        onReasoning: text => {
+          pending.push({ type: 'reasoning', text });
           notify();
         },
       })
@@ -116,9 +121,9 @@ export class OpenAiCompatibleModelClient implements ModelClient {
     });
 
     while (!finished || pending.length > 0) {
-      const text = pending.shift();
-      if (text !== undefined) {
-        yield { type: 'text', text };
+      const chunk = pending.shift();
+      if (chunk !== undefined) {
+        yield chunk;
       } else if (!finished) {
         await new Promise<void>(resolve => waiters.push(resolve));
       }

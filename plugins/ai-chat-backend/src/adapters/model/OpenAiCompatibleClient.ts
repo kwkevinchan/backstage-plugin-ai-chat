@@ -55,6 +55,8 @@ export interface LlmToolCall {
 
 export interface LlmResult {
   content: string;
+  /** The reasoning text of the answer, when the server sent some. */
+  reasoning?: string;
   toolCalls: LlmToolCall[];
   /** The tokens of the call, when the server reported them. */
   usage?: LlmUsage;
@@ -77,6 +79,8 @@ export interface LlmRequest {
   signal?: AbortSignal;
   /** Called with each piece of text as it arrives. */
   onText?: (text: string) => void;
+  /** Called with each piece of the reasoning as it arrives (see `reasoningOf`). */
+  onReasoning?: (text: string) => void;
 }
 
 /** The model side of the chat; the tests replace it. */
@@ -196,6 +200,8 @@ function readWholeAnswer(body: any, request: LlmRequest): LlmResult {
   const message = body?.choices?.[0]?.message;
   if (!message) throw new LlmError('The model server sent no answer');
   const content = typeof message.content === 'string' ? message.content : '';
+  const reasoning = reasoningOf(message);
+  if (reasoning) request.onReasoning?.(reasoning);
   if (content) request.onText?.(content);
   const toolCalls: LlmToolCall[] = (message.tool_calls ?? []).map(
     (call: any) => ({
@@ -205,7 +211,27 @@ function readWholeAnswer(body: any, request: LlmRequest): LlmResult {
     }),
   );
   const usage = usageOf(body?.usage);
-  return { content, toolCalls, ...(usage && { usage }) };
+  return {
+    content,
+    ...(reasoning && { reasoning }),
+    toolCalls,
+    ...(usage && { usage }),
+  };
+}
+
+/**
+ * The reasoning text of a message or of a streamed delta. Servers send it as
+ * `reasoning_content` or as `reasoning`; when both are there, only
+ * `reasoning_content` is read, because some servers send the same text under
+ * both names. Only text is read: reasoning that the server sends encrypted
+ * or as an id only (an object, or other fields such as `reasoning_details`)
+ * is left out.
+ */
+function reasoningOf(part: any): string {
+  if (typeof part?.reasoning_content === 'string' && part.reasoning_content) {
+    return part.reasoning_content;
+  }
+  return typeof part?.reasoning === 'string' ? part.reasoning : '';
 }
 
 /** The tokens of `usage` in an answer, when both counts are there. */
@@ -227,6 +253,7 @@ async function readStream(
 ): Promise<LlmResult> {
   if (!response.body) throw new LlmError('The model server sent no answer');
   let content = '';
+  let reasoning = '';
   let usage: LlmUsage | undefined;
   const calls: Array<{ id: string; name: string; arguments: string }> = [];
   const handle = (data: string) => {
@@ -248,6 +275,11 @@ async function readStream(
     usage = usageOf(chunk?.usage) ?? usage;
     const delta = chunk?.choices?.[0]?.delta;
     if (!delta) return;
+    const thought = reasoningOf(delta);
+    if (thought) {
+      reasoning += thought;
+      request.onReasoning?.(thought);
+    }
     if (typeof delta.content === 'string' && delta.content) {
       content += delta.content;
       request.onText?.(delta.content);
@@ -281,6 +313,7 @@ async function readStream(
 
   return {
     content,
+    ...(reasoning && { reasoning }),
     toolCalls: calls
       .filter(Boolean)
       .map(call => ({ ...call, id: safeCallId(call.id) })),

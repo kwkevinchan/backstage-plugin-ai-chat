@@ -112,6 +112,76 @@ describe('itemsToMessages', () => {
     expect(JSON.stringify(messages)).not.toContain('"S"');
   });
 
+  describe('the reasoning of the model (D-33)', () => {
+    const reasoned = () =>
+      items(
+        user('a'),
+        inserted('and b', 'read'),
+        { kind: 'reasoning', text: 'R1', readUpToSeq: 2 },
+        {
+          kind: 'tool_call',
+          callId: 'c1',
+          toolId: 'catalog:get-entity',
+          input: {},
+          schemaHash: 'h',
+          policy: 'allow',
+          readOnly: true,
+          step: 1,
+          position: 0,
+          readUpToSeq: 2,
+        },
+        { kind: 'tool_result', callId: 'c1', status: 'ok', output: {} },
+        { kind: 'reasoning', text: 'R2', readUpToSeq: 5 },
+        { kind: 'agent_message', text: 'done', readUpToSeq: 5 },
+      );
+
+    it('puts each reasoning at the start of its step, after the message the step read', () => {
+      const messages = itemsToMessages(detail({ items: reasoned() }));
+      expect(messages.map(m => m.id)).toEqual(['item_1', 'run_r-1']);
+      expect(messages[1].parts.map(p => p.type)).toEqual([
+        'data-inserted',
+        'step-start',
+        'reasoning',
+        'tool-catalog:get-entity',
+        'step-start',
+        'reasoning',
+        'text',
+      ]);
+      expect(messages[1].parts[2]).toEqual({
+        type: 'reasoning',
+        text: 'R1',
+        state: 'done',
+      });
+    });
+
+    it('gives a sharee no reasoning', () => {
+      const messages = itemsToMessages(
+        detail({ items: reasoned(), shared: { mode: 'live' } }),
+      );
+      expect(messages[1].parts.map(p => p.type)).toEqual([
+        'data-inserted',
+        'step-start',
+        'tool-catalog:get-entity',
+        'step-start',
+        'text',
+      ]);
+      expect(JSON.stringify(messages)).not.toContain('"R1"');
+    });
+
+    it('does not count the reasoning as an answer of an interrupted run', () => {
+      expect(
+        lastRunInterrupted(
+          detail({
+            items: items(user('a'), {
+              kind: 'reasoning',
+              text: 'R',
+            }),
+          }),
+        ),
+      ).toBe(true);
+    });
+  });
+
   it('groups items without runId by turn so forked assistant replies and plans render', () => {
     const t = '2026-11-26T00:00:00.000Z';
     const plan = {

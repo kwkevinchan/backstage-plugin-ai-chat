@@ -27,6 +27,9 @@
  *   user: "where ..."         -> says what the model was told about the page of the user
  *   user: "refs ..."          -> repeats the references that the user added to the message
  *   user: "story"             -> a long text that arrives word by word
+ *   user: "think"             -> reasoning (`reasoning_content`) that arrives word by word,
+ *                                then a short answer
+ *   user: "think list"        -> the same reasoning, then calls `list-services`
  *   user: "catalog ..."       -> calls the tool that ends in `query-catalog-entities`
  *   user: "loop ..."          -> calls `list-services` again after every result
  *   user: "plan ..."          -> calls `update_plan` with a plan of three steps, then says
@@ -52,6 +55,12 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+const REASONING = [
+  'The user wants to see how I think before I answer.',
+  'I have the actions of Backstage, but this question needs none of them.',
+  'I keep the answer short and say that the reasoning is shown above it.',
+].join('\n');
 
 const STORY = Array.from({ length: 60 }, (_, i) => `word${i + 1}`).join(' ');
 
@@ -243,6 +252,16 @@ export function scriptedReply(body) {
   const restart = /^restart\s+([\w-]+)/i.exec(text);
   if (restart) return call('restart-service', { name: restart[1] });
   if (/^story/i.test(text)) return { text: STORY };
+  const think = /^think\b\s*(.*)$/is.exec(text);
+  if (think) {
+    if (/^list/i.test(think[1])) {
+      return { reasoning: REASONING, ...call('list-services', {}) };
+    }
+    return {
+      reasoning: REASONING,
+      text: 'I thought about it first. Open "Reasoning" above to read how.',
+    };
+  }
   if (/^wide table/i.test(text)) return { text: WIDE_TABLE };
   if (/^table/i.test(text)) return { text: TABLE };
   const hold = /^hold(?:\s+(\d+))?/i.exec(text);
@@ -322,6 +341,7 @@ async function handle(req, res) {
           })),
         }
       : { role: 'assistant', content: reply.text };
+    if (reply.reasoning) message.reasoning_content = reply.reasoning;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ choices: [{ index: 0, message }] }));
     return;
@@ -333,6 +353,12 @@ async function handle(req, res) {
   });
   const send = data => res.write(`data: ${JSON.stringify(data)}\n\n`);
   send(chunk({ role: 'assistant', content: '' }));
+  if (reply.reasoning) {
+    for (const word of reply.reasoning.split(/(?<=[ \n])/)) {
+      send(chunk({ reasoning_content: word }));
+      await wait(25);
+    }
+  }
   if (reply.calls) {
     for (const [index, call] of reply.calls.entries()) {
       const id = `call_${Math.random().toString(36).slice(2, 10)}`;

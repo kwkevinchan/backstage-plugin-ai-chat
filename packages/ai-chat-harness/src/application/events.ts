@@ -48,7 +48,9 @@ export type RunOutcome =
  *   stored, and a run that ends in between leaves no item for them. `draftId`
  *   ties them to the `item.completed` that follows. For a `tool_call` it is
  *   the `callId` the call has in the log, and `modelCallId` is the id the
- *   model gave.
+ *   model gave. The pieces of an `agent_message` and of a `reasoning` item
+ *   come as `item.delta`; a `reasoning` item may still get pieces after the
+ *   text of the step has begun.
  * - `message.read` comes before the `step.started` of the model call that is
  *   the first to give a message inserted into the run to the model (IN-10). It
  *   is sent once for each message. `item` is the `user_message`.
@@ -77,7 +79,7 @@ export type HarnessEvent =
   | {
       type: 'item.started';
       draftId: string;
-      kind: 'agent_message' | 'tool_call';
+      kind: 'agent_message' | 'reasoning' | 'tool_call';
       /** For a `tool_call`: the id the model gave to the call. */
       modelCallId?: string;
     }

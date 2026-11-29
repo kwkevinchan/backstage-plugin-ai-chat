@@ -271,6 +271,8 @@ backend:
 
 細節見[英文 README](README.md#agents)。
 
+模型伺服器用 `reasoning_content` 或 `reasoning` 送來文字的 reasoning 時，外掛把它存下來，在回答前面給 Session 的擁有者顯示成預設收起的「Reasoning」區塊。它不會再送回模型，分享對象看不到。加密或只給 id 的 reasoning 略過。
+
 ## TechDocs 搜尋
 
 對話用 Backstage search backend（`@backstage/plugin-search-backend`）的 `search:query` 搜尋 TechDocs。這個外掛沒有自己的搜尋 action。

@@ -41,6 +41,17 @@ const agentMessage = (seq: number, text: string): Item => ({
   text,
 });
 
+const reasoning = (seq: number, text: string, readUpToSeq?: number): Item => ({
+  ...base(seq),
+  kind: 'reasoning',
+  text,
+  ...(readUpToSeq !== undefined && { readUpToSeq }),
+});
+
+/** A reasoning part as the SDK builds it; it keeps the id of the part. */
+const reasoningPart = (text: string) =>
+  expect.objectContaining({ type: 'reasoning', text, state: 'done' });
+
 const toolCall = (
   seq: number,
   callId: string,
@@ -161,6 +172,156 @@ describe('UiMessageStreamPresenter', () => {
     ]);
     const message = await readMessage(await throughSdk(chunks));
     expect(message.parts[1]).toMatchObject({ type: 'text', text: 'Hello' });
+  });
+
+  describe('the reasoning of the model (D-33)', () => {
+    it('streams the reasoning as a reasoning part before the text of the step', async () => {
+      const chunks = present([
+        { type: 'run.started', runId: RUN },
+        { type: 'step.started', step: 1 },
+        { type: 'item.started', draftId: 'r1', kind: 'reasoning' },
+        { type: 'item.delta', draftId: 'r1', text: 'The user ' },
+        { type: 'item.delta', draftId: 'r1', text: 'greets.' },
+        { type: 'item.started', draftId: 'd1', kind: 'agent_message' },
+        { type: 'item.delta', draftId: 'd1', text: 'Hello' },
+        completed(reasoning(2, 'The user greets.'), 'r1'),
+        completed(agentMessage(3, 'Hello'), 'd1'),
+        { type: 'step.ended', step: 1 },
+        { type: 'run.ended', outcome: { status: 'completed' } },
+      ]);
+      expect(types(chunks)).toEqual([
+        'start',
+        'data-run',
+        'start-step',
+        'reasoning-start',
+        'reasoning-delta',
+        'reasoning-delta',
+        'text-start',
+        'text-delta',
+        'reasoning-end',
+        'data-item',
+        'text-end',
+        'data-item',
+        'finish-step',
+        'data-run',
+        'finish',
+      ]);
+      expect(chunks.filter(c => c.type === 'data-item')).toEqual([
+        {
+          type: 'data-item',
+          data: { seq: 2, kind: 'reasoning' },
+          transient: true,
+        },
+        {
+          type: 'data-item',
+          data: { seq: 3, kind: 'agent_message' },
+          transient: true,
+        },
+      ]);
+      const message = await readMessage(await throughSdk(chunks));
+      expect(message.parts).toEqual([
+        { type: 'step-start' },
+        reasoningPart('The user greets.'),
+        { type: 'text', text: 'Hello', state: 'done' },
+      ]);
+    });
+
+    it('sends reasoning that arrives whole, and what a draft lacks', async () => {
+      const chunks = present([
+        { type: 'run.started', runId: RUN },
+        { type: 'step.started', step: 1 },
+        { type: 'item.started', draftId: 'r1', kind: 'reasoning' },
+        { type: 'item.delta', draftId: 'r1', text: 'Par' },
+        completed(reasoning(2, 'Partly streamed.'), 'r1'),
+        completed(reasoning(3, 'Whole.')),
+        completed(agentMessage(4, 'Done.')),
+        { type: 'step.ended', step: 1 },
+        { type: 'run.ended', outcome: { status: 'completed' } },
+      ]);
+      const message = await readMessage(await throughSdk(chunks));
+      expect(message.parts).toEqual([
+        { type: 'step-start' },
+        reasoningPart('Partly streamed.'),
+        reasoningPart('Whole.'),
+        { type: 'text', text: 'Done.', state: 'done' },
+      ]);
+    });
+
+    it('closes the reasoning of a step that wrote nothing when the run fails', async () => {
+      const chunks = present([
+        { type: 'run.started', runId: RUN },
+        { type: 'step.started', step: 1 },
+        { type: 'item.started', draftId: 'r1', kind: 'reasoning' },
+        { type: 'item.delta', draftId: 'r1', text: 'Hmm' },
+        { type: 'step.ended', step: 1 },
+        {
+          type: 'run.ended',
+          outcome: { status: 'failed', message: 'The model gave no answer.' },
+        },
+      ]);
+      expect(types(chunks)).toEqual([
+        'start',
+        'data-run',
+        'start-step',
+        'reasoning-start',
+        'reasoning-delta',
+        'finish-step',
+        'reasoning-end',
+        'data-run',
+        'error',
+      ]);
+      await throughSdk(chunks);
+    });
+
+    it('sends no pieces of reasoning when typing is off, and the whole item when it is complete', async () => {
+      const chunks = present(
+        [
+          { type: 'run.started', runId: RUN },
+          { type: 'step.started', step: 1 },
+          { type: 'item.started', draftId: 'r1', kind: 'reasoning' },
+          { type: 'item.delta', draftId: 'r1', text: 'Thin' },
+          completed(reasoning(2, 'Thinking.'), 'r1'),
+          completed(agentMessage(3, 'Done.')),
+          { type: 'run.ended', outcome: { status: 'completed' } },
+        ],
+        { runId: RUN, typing: false },
+      );
+      expect(chunks.filter(c => c.type === 'reasoning-delta')).toEqual([
+        { type: 'reasoning-delta', id: 'r1', delta: 'Thinking.' },
+      ]);
+    });
+
+    it('replays the reasoning of the run, after the inserted message the step read', async () => {
+      const presenter = new UiMessageStreamPresenter({ runId: RUN });
+      const log: Item[] = [
+        { ...base(1), kind: 'user_message', text: 'hi' },
+        {
+          ...base(2),
+          kind: 'user_message',
+          text: 'and this',
+          delivery: 'inserted',
+        },
+        reasoning(3, 'Both messages.', 2),
+        { ...agentMessage(4, 'Answer.'), readUpToSeq: 2 } as Item,
+      ];
+      const chunks = [
+        ...presenter.replay('running', log, 4),
+        ...presenter.present({
+          type: 'run.ended',
+          outcome: { status: 'completed' },
+        }),
+      ];
+      const message = await readMessage(await throughSdk(chunks));
+      expect(message.parts).toEqual([
+        expect.objectContaining({
+          type: 'data-inserted',
+          data: expect.objectContaining({ seq: 2 }),
+        }),
+        { type: 'step-start' },
+        reasoningPart('Both messages.'),
+        { type: 'text', text: 'Answer.', state: 'done' },
+      ]);
+    });
   });
 
   it('shows a tool call when its item is complete, not when it starts', async () => {
