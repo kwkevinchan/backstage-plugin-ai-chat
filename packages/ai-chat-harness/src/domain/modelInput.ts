@@ -443,8 +443,11 @@ export type SummaryPlan = {
  * when a summary would not help because the parts that stay (the system
  * prompt, the tools, the newest user message and the newest steps) leave less
  * than `SUMMARY_RESERVE_TOKENS` of the budget (a tenth of a small one). The newest `keepRecentSteps`
- * steps (at least one) and the newest user message are never covered. The
- * arguments are the ones of {@link buildModelInput}.
+ * steps (at least one) and the newest user message are never covered. A step
+ * is covered whole or not at all: when a message was inserted while a call
+ * ran, the answers to the call come after it by `seq`, and the summary ends
+ * before the step of the call. The arguments are the ones of
+ * {@link buildModelInput}.
  *
  * @public
  */
@@ -639,6 +642,11 @@ type Segment = {
   role: 'user' | 'assistant';
   /** The `seq` of the first item that makes the segment. */
   firstSeq: number;
+  /**
+   * The `seq` of the last item that makes the segment: for a step, the
+   * results, decisions and starts of its calls too.
+   */
+  lastSeq: number;
   /** A message of the user that was inserted into a run that was running. */
   inserted?: true;
   /** The images of a user message that are still attached to it. */
@@ -659,6 +667,11 @@ function toSegments(items: readonly Item[], lookup: Lookup): Segment[] {
       calls: ToolCallBody[];
     };
   } = {};
+  const stepOfCall = new Map<string, Segment>();
+  const extend = (callId: string, seq: number) => {
+    const segment = stepOfCall.get(callId);
+    if (segment) segment.lastSeq = Math.max(segment.lastSeq, seq);
+  };
 
   // Ends the assistant message in progress: sets its calls and adds the
   // answer of every call right after it.
@@ -695,6 +708,7 @@ function toSegments(items: readonly Item[], lookup: Lookup): Segment[] {
     const segment: Segment = {
       role: 'assistant',
       firstSeq,
+      lastSeq: firstSeq,
       messages: [message],
     };
     segments.push(segment);
@@ -710,6 +724,7 @@ function toSegments(items: readonly Item[], lookup: Lookup): Segment[] {
         segments.push({
           role: 'user',
           firstSeq: item.seq,
+          lastSeq: item.seq,
           ...(item.delivery === 'inserted' ? { inserted: true as const } : {}),
           ...(item.attachments && item.attachments.length > 0
             ? { attachments: item.attachments }
@@ -742,10 +757,17 @@ function toSegments(items: readonly Item[], lookup: Lookup): Segment[] {
             ? open
             : openMessage('', item.seq);
         target.calls.push(item);
+        stepOfCall.set(item.callId, target.segment);
+        extend(item.callId, item.seq);
         break;
       }
       case 'tool_result':
         close();
+        extend(item.callId, item.seq);
+        break;
+      case 'approval':
+      case 'tool_started':
+        extend(item.callId, item.seq);
         break;
       default:
         break;
@@ -859,8 +881,9 @@ type Layout = {
   recent: Segment[];
   /**
    * The `seq` of the first item that no summary may cover (0 if none): the
-   * first message of the run, so a summary never covers the messages
-   * inserted after it.
+   * smallest `seq` of the segments after `old`, so a summary never covers the
+   * first message of the run, the messages inserted after it, or part of a
+   * step.
    */
   boundarySeq: number;
 };
@@ -928,6 +951,12 @@ function layoutOf(
     }
   }
   const pinnedApart = newestUser >= 0 && newestUser < from;
+  // A summary covers the old part by `seq`. A message inserted while a call
+  // ran comes after the answers to that call, which have a greater `seq`, so
+  // the newest part starts at the step of the call: a summary never covers a
+  // call without its answers. The first message of the run has a greater
+  // `seq` than everything before it, so it needs no such care.
+  if (!pinnedApart) from = startAfterWhole(segments, from);
   const oldEnd = pinnedApart ? newestUser : from;
 
   return {
@@ -940,8 +969,35 @@ function layoutOf(
     pinned: pinnedApart ? [segments[newestUser]] : [],
     mid: pinnedApart ? segments.slice(newestUser + 1, from) : [],
     recent: segments.slice(from),
-    boundarySeq: segments[oldEnd]?.firstSeq ?? 0,
+    boundarySeq: oldEnd < segments.length ? earliestSeq(segments, oldEnd) : 0,
   };
+}
+
+/** The smallest `firstSeq` of the segments from `at` on. */
+function earliestSeq(segments: Segment[], at: number): number {
+  let earliest = Infinity;
+  for (let i = at; i < segments.length; i++) {
+    earliest = Math.min(earliest, segments[i].firstSeq);
+  }
+  return earliest;
+}
+
+/**
+ * The greatest index up to `at` where the segments before it end before the
+ * segments from it begin, by `seq`: there a summary can cover the ones before
+ * whole and none of the others.
+ */
+function startAfterWhole(segments: Segment[], at: number): number {
+  let start = at;
+  while (start > 0 && start < segments.length) {
+    const earliest = earliestSeq(segments, start);
+    const crossing = segments
+      .slice(0, start)
+      .findIndex(segment => segment.lastSeq >= earliest);
+    if (crossing < 0) break;
+    start = crossing;
+  }
+  return start;
 }
 
 /**
