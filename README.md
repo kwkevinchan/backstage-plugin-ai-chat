@@ -657,6 +657,12 @@ would also stop the backend.
 Any OpenAI-compatible server works, for example a local server: set `baseUrl`
 to `http://localhost:11434/v1` and leave out `apiKey`.
 
+When the server sends the reasoning of the model as text, in
+`reasoning_content` or `reasoning`, the chat stores it and shows it to the
+owner of the session as a closed "Reasoning" block before the answer. It is
+never sent to the model again, and a sharee does not see it. Reasoning that
+the server sends encrypted or as an id only is left out.
+
 ### TechDocs search
 
 The chat searches TechDocs with the `search:query` action of the Backstage

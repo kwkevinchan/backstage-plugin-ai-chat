@@ -144,8 +144,9 @@ export function decisionOf(
 
 /**
  * The last item of the conversation: a message of the user or the model, a
- * tool call or a tool result. Approvals, starts, plans, notes and summaries
- * are written beside the conversation and do not change what comes next.
+ * tool call or a tool result. Approvals, starts, plans, notes, summaries and
+ * reasoning are written beside the conversation and do not change what comes
+ * next.
  */
 function lastFlowItem(items: readonly Item[]): Item | undefined {
   for (let i = items.length - 1; i >= 0; i--) {

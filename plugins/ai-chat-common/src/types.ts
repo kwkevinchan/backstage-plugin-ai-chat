@@ -253,6 +253,17 @@ export type ChatItemBody =
     }
   | { kind: 'plan_update'; plan: ChatPlan }
   | { kind: 'summary'; coversUpToSeq: number; text: string }
+  | {
+      /**
+       * The reasoning the model server sent in one step, before the text and
+       * the calls of that step. Only the owner of the session gets it; it is
+       * never sent to the model again.
+       */
+      kind: 'reasoning';
+      text: string;
+      /** See `agent_message`. */
+      readUpToSeq?: number;
+    }
   | { kind: 'note'; text: string };
 
 /** @public */

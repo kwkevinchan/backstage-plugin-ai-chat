@@ -35,6 +35,7 @@ import {
   inserted,
   log,
   note,
+  reasons,
   result,
   started,
   summary,
@@ -1563,5 +1564,99 @@ describe('buildModelInput: messages inserted into the run (IN-10)', () => {
       'tool',
       'user',
     ]);
+  });
+});
+
+describe('buildModelInput: the reasoning of the model (D-33)', () => {
+  const SECRET = 'reasoning the model must not read again';
+
+  /**
+   * The same log with the reasoning of every step before its text or its
+   * calls, as `callModel` writes it, with the mark of the step.
+   */
+  function withReasoning(bodies: ItemBody[]): ItemBody[] {
+    const out: ItemBody[] = [];
+    bodies.forEach((body, index) => {
+      const before = bodies[index - 1];
+      const startsStep =
+        body.kind === 'agent_message' ||
+        (body.kind === 'tool_call' &&
+          before?.kind !== 'agent_message' &&
+          before?.kind !== 'tool_call');
+      if (startsStep) {
+        const mark = (body as { readUpToSeq?: number }).readUpToSeq;
+        out.push(reasons(SECRET, mark));
+      }
+      out.push(body);
+    });
+    return out;
+  }
+
+  it('gives the same input with and without reasoning, for any budget', () => {
+    const bodies = longLog(6);
+    const reasoned = withReasoning(bodies);
+    expect(reasoned.filter(b => b.kind === 'reasoning')).toHaveLength(7);
+    const whole = sizeOf(buildWith(bodies, 1_000_000));
+    for (const tokenBudget of [1_000_000, whole, whole - 450, whole / 2, 50]) {
+      const input = buildWith(reasoned, tokenBudget);
+      expect(input).toEqual(buildWith(bodies, tokenBudget));
+      expect(JSON.stringify(input)).not.toContain(SECRET);
+    }
+  });
+
+  it('gives the same trimmed parts with and without reasoning', () => {
+    const bodies = longLog(6);
+    const whole = sizeOf(buildWith(bodies, 1_000_000));
+    const parts = (b: ItemBody[]) =>
+      trimmedPartsOf(
+        log(...b),
+        agent,
+        { context: [], tools: [tool()] },
+        { tokenBudget: whole / 2, keepRecentSteps: 2 },
+      );
+    expect(parts(withReasoning(bodies))).toEqual(parts(bodies));
+  });
+
+  it('gives the same input with inserted messages and calls of one step', () => {
+    const without = [
+      user('one'),
+      inserted('read by the first step'),
+      agentSays('a', 2),
+      call('c1', { readUpToSeq: 2 }),
+      call('c2', { position: 1, readUpToSeq: 2 }),
+      result('c1'),
+      result('c2'),
+      inserted('not read yet'),
+    ];
+    const reasoned = [
+      user('one'),
+      inserted('read by the first step'),
+      reasons(SECRET, 2),
+      agentSays('a', 2),
+      call('c1', { readUpToSeq: 2 }),
+      call('c2', { position: 1, readUpToSeq: 2 }),
+      result('c1'),
+      result('c2'),
+      inserted('not read yet'),
+    ];
+    const input = build(reasoned);
+    expect(input).toEqual(build(without));
+    expectPaired(input.messages);
+    expect(JSON.stringify(input)).not.toContain(SECRET);
+  });
+
+  it('is not sent in the request of a summary', () => {
+    const extra = { context: [], tools: [tool()] };
+    const limit = { tokenBudget: 700, keepRecentSteps: 3 };
+    const plan = (bodies: ItemBody[]) =>
+      planSummary(log(...bodies, user('next')), agent, extra, limit);
+    const bodies = longLog(10);
+    const without = plan(bodies);
+    const reasoned = plan(withReasoning(bodies));
+    expect(without).toBeDefined();
+    expect(reasoned).toBeDefined();
+    const request = buildSummaryInput(reasoned!, limit);
+    expect(request).toEqual(buildSummaryInput(without!, limit));
+    expect(JSON.stringify(request)).not.toContain(SECRET);
   });
 });

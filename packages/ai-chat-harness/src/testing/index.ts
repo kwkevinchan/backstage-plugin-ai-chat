@@ -30,6 +30,7 @@ export {
   callTool,
   say,
   ScriptedModel,
+  think,
   usedTokens,
   waitForAbort,
 } from './ScriptedModel';

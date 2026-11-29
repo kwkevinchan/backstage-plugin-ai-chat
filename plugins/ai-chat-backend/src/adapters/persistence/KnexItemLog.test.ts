@@ -440,8 +440,11 @@ describe('KnexItemLog', () => {
   });
 
   it('removes the items with the session', async () => {
-    const { sessionId, fence } = await start();
+    const { sessionId, run, fence } = await start();
     await p.items.append(sessionId, [user('a')], fence);
+    await p.runs.transition(run.id, 'completed', {
+      leaseOwner: fence.leaseOwner,
+    });
     await p.sessions.delete(sessionId);
     expect(await p.items.read(sessionId)).toEqual([]);
     expect(await p.knex('runs').where({ session_id: sessionId })).toEqual([]);
