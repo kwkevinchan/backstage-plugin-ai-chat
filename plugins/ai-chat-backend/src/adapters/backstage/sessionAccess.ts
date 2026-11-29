@@ -22,7 +22,10 @@ import {
   createPermissionResourceRef,
   createPermissionRule,
 } from '@backstage/plugin-permission-node';
-import { aiChatSessionReadPermission } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import {
+  aiChatRunCancelPermission,
+  aiChatSessionReadPermission,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { z } from 'zod';
 import type { ShareRepository } from '../../application/ports';
 import type { SessionRepository } from '../../application/ports';
@@ -55,7 +58,10 @@ export type SessionAccessQuery =
   | { ownerRef: string }
   | { subjectRef: string; revoked: false };
 
-/** The resource type of {@link aiChatSessionReadPermission}. */
+/**
+ * The resource type of {@link aiChatSessionReadPermission} and
+ * {@link aiChatRunCancelPermission}.
+ */
 export const sessionAccessResourceRef = createPermissionResourceRef<
   SessionAccess,
   SessionAccessQuery
@@ -182,7 +188,8 @@ async function loadOne(
 }
 
 /**
- * Registers the session resource, the read permission and the two rules.
+ * Registers the session resource, the read and cancel permissions and the
+ * two rules.
  * Returns the authorizer over the registered rules.
  */
 export function registerSessionAccess(
@@ -191,7 +198,7 @@ export function registerSessionAccess(
 ): ReturnType<typeof createConditionAuthorizer<SessionAccess>> {
   registry.addResourceType({
     resourceRef: sessionAccessResourceRef,
-    permissions: [aiChatSessionReadPermission],
+    permissions: [aiChatSessionReadPermission, aiChatRunCancelPermission],
     rules: [isSessionOwnerRule, isSharedWithRule],
     getResources: resourceRefs => loadSessionAccess(deps, resourceRefs),
   });

@@ -45,6 +45,18 @@ export type QueueAuditEvent = {
 };
 
 /**
+ * A run that the user starts by a message, or stops (D-37). The end of a run
+ * is not recorded: no user ends it.
+ */
+export type RunAuditEvent = {
+  eventId: 'run-start' | 'run-cancel';
+  /** The entity ref of the user who started or stopped the run. */
+  actorRef: string;
+  sessionId: string;
+  runId: string;
+};
+
+/**
  * A change of a share (SH-06). The fields are the share as it is after the
  * change; an absent seq or `expiresAt` is one the share does not have.
  */
@@ -103,6 +115,7 @@ export type AuditEvent =
   | ToolAuditEvent
   | ExpireAuditEvent
   | QueueAuditEvent
+  | RunAuditEvent
   | ShareAuditEvent
   | ForkAuditEvent
   | AttachmentAuditEvent;

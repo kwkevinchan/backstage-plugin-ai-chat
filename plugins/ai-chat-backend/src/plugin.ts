@@ -257,6 +257,8 @@ export const aiChatPlugin = createBackendPlugin({
           toolsetAuthorizer: registerToolsetAccess(permissionsRegistry, {
             agents: catalog,
           }),
+          permissionsEnabled:
+            config.getOptionalBoolean('permission.enabled') ?? false,
         });
         const toolsetScope = new ToolsetScope({
           sessions,

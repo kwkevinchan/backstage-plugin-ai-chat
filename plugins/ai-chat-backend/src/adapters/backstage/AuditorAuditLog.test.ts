@@ -114,6 +114,35 @@ describe('AuditorAuditLog', () => {
     });
   });
 
+  it.each(['run-start', 'run-cancel'] as const)(
+    'records %s with the user, the session and the run',
+    async eventId => {
+      const auditor = mockServices.auditor.mock({
+        createEvent: jest.fn(async () => ({
+          success: jest.fn(),
+          fail: jest.fn(),
+        })),
+      });
+      const log = new AuditorAuditLog(auditor);
+      await log.begin({
+        eventId,
+        actorRef: 'user:default/jane',
+        sessionId: 's1',
+        runId: 'r1',
+      });
+      // Strict: the meta of a tool call has keys these events lack.
+      expect(jest.mocked(auditor.createEvent).mock.calls[0][0]).toStrictEqual({
+        eventId,
+        severityLevel: 'medium',
+        meta: {
+          actor: 'user:default/jane',
+          sessionId: 's1',
+          runId: 'r1',
+        },
+      });
+    },
+  );
+
   it('records attachment-delete meta fields', async () => {
     const auditor = mockServices.auditor.mock({
       createEvent: jest.fn(async () => ({

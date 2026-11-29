@@ -838,6 +838,13 @@ Rules that the backend enforces, whatever the model or the browser sends:
   is recorded with the Backstage [auditor](https://backstage.io/docs/backend-system/core-services/auditor)
   (`tool-call-approve`, `tool-call-deny`, `tool-call-invoke`). The input of
   the call is not copied into the audit log.
+- The auditor also records who starts and who stops a run: `run-start` when
+  a message starts a run, `run-cancel` when the user stops a run, running or
+  waiting for an approval. The meta has the user (`actor`), `sessionId` and
+  `runId`, not the text of the message. A run whose start cannot be recorded
+  does not start. A stop of a run that has ended already is recorded as
+  failed. A message sent from the queue is `queued-message-send`. The end of
+  a run is not recorded.
 
 ## Observability
 
@@ -1018,7 +1025,8 @@ default image limits. A pod with a memory limit of 2 GiB gives
 - Every route needs the credentials of a signed-in **user**; a service token is
   refused. A user changes only their own sessions. Reading a session uses the
   permission `ai-chat.session.read`: the owner, or someone a share names, can
-  read, unless a policy tightens that (see below).
+  read, unless a policy tightens that (see below). Stopping a run uses
+  `ai-chat.run.cancel`: the owner only, unless a policy allows more.
 - The actions run with the credentials of the user, so the permissions and
   policies of the plugins that own the actions apply as they do on their own
   pages.
@@ -1060,6 +1068,37 @@ if (isPermission(request.permission, aiChatSessionReadPermission)) {
       }),
     ],
   });
+}
+```
+
+### `ai-chat.run.cancel`
+
+Stopping a run (`POST /sessions/:id/runs/:runId/cancel`) needs the read of the
+session first: a caller who cannot read it gets `404`. Then the plugin asks
+`ai-chat.run.cancel`, a permission on the same resource type
+(`ai-chat-session`) with the same two conditions:
+
+1. With the permission framework off (`permission.enabled: false`, the
+   default of Backstage), only the owner can stop a run. A sharee gets `404`.
+2. **ALLOW** of a policy lets everyone who can read the session stop its run,
+   for example an administrator who stops a run that hangs. The read is still
+   needed: a share, or the conditions of `ai-chat.session.read`.
+3. **DENY** refuses even the owner.
+4. **CONDITIONAL** applies only the conditions the policy returned.
+
+Sending messages and deciding approvals stay with the owner; this permission
+does not change them.
+
+**Before you upgrade** with the permission framework on: a policy that returns
+ALLOW for every permission lets a sharee stop the run of the owner. To keep
+the owner only, return the condition `isSessionOwner`:
+
+```ts
+if (isPermission(request.permission, aiChatRunCancelPermission)) {
+  return createAiChatConditionalDecision(
+    request.permission,
+    aiChatSessionConditions.isSessionOwner({ userRefs: [userEntityRef] }),
+  );
 }
 ```
 

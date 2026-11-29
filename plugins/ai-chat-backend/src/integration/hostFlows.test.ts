@@ -94,6 +94,48 @@ describe('the host on a real database', () => {
       expect(a.supervisor.activeRunIds()).toEqual([]);
     });
 
+    it('records the start of the run with the user, the session and the run (D-37)', async () => {
+      const a = backend([[say('Hello')]]);
+      const session = await world.newSession();
+      const handle = await a.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'Hi',
+      });
+      await drain(handle);
+      expect(world.audit.events).toEqual([
+        {
+          eventId: 'run-start',
+          actorRef: 'user:default/jane',
+          sessionId: session.id,
+          runId: handle.runId,
+          outcome: 'success',
+        },
+      ]);
+    });
+
+    it('starts no run that the audit log could not record: no message is written and the run ends as not started (D-37)', async () => {
+      const a = backend([[say('Hello')]]);
+      const session = await world.newSession();
+      jest
+        .spyOn(world.audit, 'begin')
+        .mockRejectedValueOnce(new Error('auditor down'));
+      await expect(
+        a.useCases.sendMessage.execute({
+          principal: jane,
+          sessionId: session.id,
+          text: 'Hi',
+        }),
+      ).rejects.toThrow('auditor down');
+      expect(await world.items.read(session.id)).toEqual([]);
+      const [run] = await world.knex('runs').where({ session_id: session.id });
+      expect(run).toMatchObject({
+        status: 'failed',
+        end_reason: 'not_started',
+      });
+      expect(a.model.inputs).toHaveLength(0);
+    });
+
     it('keeps the page of the message with it, and the model reads where the user is (B-01)', async () => {
       const a = backend([[say('Hello')]]);
       const session = await world.newSession();
@@ -129,6 +171,7 @@ describe('the host on a real database', () => {
       ).rejects.toMatchObject({ code: 'NOT_SESSION_OWNER' });
       expect(await world.items.read(session.id)).toEqual([]);
       expect(await world.runCount()).toBe(0);
+      expect(world.audit.events).toEqual([]);
     });
 
     it('writes the message only after the run exists: a second message while a run is active leaves no message behind (H-03)', async () => {
@@ -253,10 +296,12 @@ describe('the host on a real database', () => {
       expect(world.actions.invocations[0].credentials).toBe(jane.credentials);
       expect((await world.runRow(handle.runId)).status).toBe('completed');
       expect(world.audit.ids()).toEqual([
+        'run-start',
         'tool-call-approve',
         'tool-call-invoke',
       ]);
       expect(world.audit.events.map(e => e.outcome)).toEqual([
+        'success',
         'success',
         'success',
       ]);
@@ -276,7 +321,7 @@ describe('the host on a real database', () => {
       const items = await world.items.read(session.id);
       expect(kinds(items)).not.toContain('approval');
       expect(world.actions.count('demo:write')).toBe(0);
-      expect(world.audit.events).toEqual([]);
+      expect(world.audit.ids()).toEqual(['run-start']);
     });
 
     it('records a denial, does not run the tool and the model hears about it (O-02)', async () => {
@@ -296,7 +341,7 @@ describe('the host on a real database', () => {
       });
       await drain(decided.run!);
       expect(world.actions.count('demo:write')).toBe(0);
-      expect(world.audit.ids()).toEqual(['tool-call-deny']);
+      expect(world.audit.ids()).toEqual(['run-start', 'tool-call-deny']);
       const items = await world.items.read(session.id);
       expect(items.find(i => i.kind === 'tool_result')).toMatchObject({
         status: 'denied',
@@ -316,7 +361,7 @@ describe('the host on a real database', () => {
       });
       await drain(handle);
       expect(world.actions.count('demo:read')).toBe(1);
-      expect(world.audit.events).toEqual([]);
+      expect(world.audit.ids()).toEqual(['run-start']);
     });
 
     it('lets another backend decide: the tool runs once (P1-08)', async () => {
@@ -362,6 +407,7 @@ describe('the host on a real database', () => {
       expect(again).toEqual({ decision: 'allow' });
       expect(world.actions.count('demo:write')).toBe(1);
       expect(world.audit.ids()).toEqual([
+        'run-start',
         'tool-call-approve',
         'tool-call-invoke',
       ]);
@@ -497,6 +543,18 @@ describe('the host on a real database', () => {
       expect(kinds(await world.items.read(session.id))).toEqual([
         'user_message',
       ]);
+      // One event: the refused request of another user records nothing.
+      expect(
+        world.audit.events.filter(e => e.eventId === 'run-cancel'),
+      ).toEqual([
+        {
+          eventId: 'run-cancel',
+          actorRef: 'user:default/jane',
+          sessionId: session.id,
+          runId: handle.runId,
+          outcome: 'success',
+        },
+      ]);
     });
 
     it('stops a run that another backend runs: the lease timer sees the request', async () => {
@@ -534,6 +592,17 @@ describe('the host on a real database', () => {
       });
       expect((await world.runRow(handle.runId)).status).toBe('cancelled');
       expect(world.actions.count('demo:write')).toBe(0);
+      expect(
+        world.audit.events.filter(e => e.eventId === 'run-cancel'),
+      ).toEqual([
+        {
+          eventId: 'run-cancel',
+          actorRef: 'user:default/jane',
+          sessionId: session.id,
+          runId: handle.runId,
+          outcome: 'success',
+        },
+      ]);
     });
 
     it('says false for a run that ended', async () => {
@@ -552,6 +621,10 @@ describe('the host on a real database', () => {
           runId: handle.runId,
         }),
       ).toBe(false);
+      // Nothing was stopped.
+      expect(
+        world.audit.events.filter(e => e.eventId === 'run-cancel'),
+      ).toMatchObject([{ runId: handle.runId, outcome: 'fail' }]);
     });
   });
 

@@ -399,6 +399,7 @@ export function createHost(ports: HostPorts) {
         images,
         entities,
         references,
+        audit,
         notify,
         logger,
       }),
@@ -432,7 +433,10 @@ export function createHost(ports: HostPorts) {
       cancelRun: new CancelRun({
         sessions,
         runs,
+        shares,
+        access,
         supervisor,
+        audit,
         notify,
         logger,
         runEnded,

@@ -34,9 +34,12 @@ import type {
 } from './ports';
 
 /** Who reads a session: its owner, or someone a share names. */
-export type SessionReader =
-  | { session: Session; isOwner: true }
-  | { session: Session; isOwner: false; shares: Share[] };
+export type SessionReader = {
+  session: Session;
+  isOwner: boolean;
+  /** The shares of the session, cancelled ones too. */
+  shares: Share[];
+};
 
 /**
  * The one check of every read of a session (SH-05): the permission
@@ -61,10 +64,11 @@ export async function authorizeRead(
     shares,
   });
   if (!allowed) throw new NotSessionOwner(session.id);
-  if (isSessionOwner(session, principal.userRef)) {
-    return { session, isOwner: true };
-  }
-  return { session, isOwner: false, shares };
+  return {
+    session,
+    isOwner: isSessionOwner(session, principal.userRef),
+    shares,
+  };
 }
 
 /** What a sharee sees of the log at one moment. */

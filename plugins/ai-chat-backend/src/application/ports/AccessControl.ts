@@ -28,6 +28,15 @@ export interface AccessControl {
     shares: readonly Share[];
   }): Promise<boolean>;
   /**
+   * Whether a principal who may read the session may also stop its run.
+   * `false` is the same as the session not existing.
+   */
+  canCancelRun(input: {
+    session: Pick<Session, 'id' | 'ownerRef'>;
+    principal: Principal;
+    shares: readonly Share[];
+  }): Promise<boolean>;
+  /**
    * The ids among `toolsetIds` whose tools the principal may use (T-08), in
    * the order given. A failure to decide throws; it never allows more.
    */

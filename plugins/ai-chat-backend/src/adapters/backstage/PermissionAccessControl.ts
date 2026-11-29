@@ -21,12 +21,14 @@ import type {
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import type { PolicyDecision } from '@backstage/plugin-permission-common';
 import {
+  aiChatRunCancelPermission,
   aiChatSessionReadPermission,
   aiChatToolsetUsePermission,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AccessControl } from '../../application/ports';
 import {
   allowsSessionRead,
+  isSessionOwner,
   type Principal,
   type Share,
   type Session,
@@ -54,6 +56,11 @@ export class PermissionAccessControl implements AccessControl {
         decision: PolicyDecision,
         resource: ToolsetAccess | undefined,
       ) => boolean;
+      /**
+       * `permission.enabled`. The framework answers ALLOW when it is off, so
+       * this tells an ALLOW of a policy from the default.
+       */
+      permissionsEnabled?: boolean;
     },
   ) {}
 
@@ -76,6 +83,34 @@ export class PermissionAccessControl implements AccessControl {
       );
     }
     return allowsSessionRead(input.session, input.principal, input.shares);
+  }
+
+  /**
+   * `ai-chat.run.cancel`, asked after the read. DENY refuses even the owner.
+   * CONDITIONAL applies the conditions of the policy. ALLOW of a policy lets
+   * every caller who can read the session stop its run; with the framework
+   * off, only the owner may.
+   */
+  async canCancelRun(input: {
+    session: Pick<Session, 'id' | 'ownerRef'>;
+    principal: Principal;
+    shares: readonly Share[];
+  }): Promise<boolean> {
+    const [decision] = await this.deps.permissions.authorizeConditional(
+      [{ permission: aiChatRunCancelPermission }],
+      {
+        credentials: input.principal.credentials as BackstageCredentials,
+      },
+    );
+    if (decision.result === AuthorizeResult.DENY) return false;
+    if (decision.result === AuthorizeResult.CONDITIONAL) {
+      return this.deps.authorizer(
+        decision,
+        sessionAccessFrom(input.session, input.shares),
+      );
+    }
+    if (this.deps.permissionsEnabled) return true;
+    return isSessionOwner(input.session, input.principal.userRef);
   }
 
   /**
