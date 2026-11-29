@@ -21,6 +21,7 @@ import {
   ThreadPrimitive,
   useAuiState,
   type DataMessagePartProps,
+  type ReasoningMessagePartProps,
   type TextMessagePartProps,
 } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
@@ -41,6 +42,7 @@ import { chatAttachmentsOf } from '../adapters/assistantUi/attachmentAdapter';
 import { ChatImages, messageAttachmentComponents } from './Attachments';
 import { MarkdownText } from './MarkdownText';
 import { PlanList, PlanToolCall } from './PlanCard';
+import { ReasoningBlock } from './ReasoningBlock';
 import { RunUsageLine } from './RunUsage';
 import { MessageReferences } from './SendContents';
 import { cx } from './styles';
@@ -101,6 +103,11 @@ function AssistantText({ text }: TextMessagePartProps) {
       <MarkdownText />
     </div>
   );
+}
+
+/** The reasoning of a step, closed until the user opens it. */
+function AssistantReasoning({ text }: ReasoningMessagePartProps) {
+  return <ReasoningBlock text={text} />;
 }
 
 /** A message that the user added to the run, shown where the model read it. */
@@ -228,6 +235,7 @@ function AssistantMessage() {
       <MessagePrimitive.Parts
         components={{
           Text: AssistantText,
+          Reasoning: AssistantReasoning,
           data,
           tools: {
             by_name: { [UPDATE_PLAN_TOOL]: PlanToolCall },

@@ -150,6 +150,11 @@ export type ChatItemBody =
       text: string;
     }
   | {
+      kind: 'reasoning';
+      text: string;
+      readUpToSeq?: number;
+    }
+  | {
       kind: 'note';
       text: string;
     };

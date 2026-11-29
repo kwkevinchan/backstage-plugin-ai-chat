@@ -106,8 +106,9 @@ export function effectiveShare(
  * The items `viewer` may see at `now` (SH-08, SH-09, SH-11). The owner sees
  * every item. Anyone else sees the items of `share`: seq at most the limit
  * from {@link visibleSeqLimit}, tool results past `outputsUpToSeq` reduced to
- * a status, and summaries past that bound left out whole. The input is not
- * changed.
+ * a status, and summaries past that bound left out whole. A `reasoning`
+ * item is never shown to anyone else (D-33): no share includes it. The input
+ * is not changed.
  */
 export function visibleItems(
   items: readonly Item[],
@@ -120,6 +121,7 @@ export function visibleItems(
   const visible: VisibleItem[] = [];
   for (const item of items) {
     if (limit !== undefined && item.seq > limit) continue;
+    if (item.kind === 'reasoning') continue;
     if (item.kind === 'summary') {
       if (
         outputLimit !== undefined &&

@@ -19,6 +19,7 @@ import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import {
   callTool,
   say,
+  think,
   usedTokens,
 } from '@kwkevinchan/ai-chat-harness/testing';
 import type { ModelChunk, ModelClient } from '@kwkevinchan/ai-chat-harness';
@@ -397,6 +398,40 @@ describe('sharing a session', () => {
   });
 
   describe('what the sharee sees', () => {
+    it.each([
+      ['live', { mode: 'live', includeLaterToolOutputs: true }],
+      ['snapshot', {}],
+    ])(
+      'gives the owner the reasoning of the model, and a sharee of a %s share none (D-33)',
+      async (_mode, shape) => {
+        const b = await start([[think('private reasoning'), say('done')]]);
+        const id = await newSession(b);
+        await send(b, id, 'look');
+        await share(b, id, {
+          subjectRef: 'user:default/bob',
+          ...shape,
+        }).expect(201);
+
+        const owner = await items(b, id, 'jane');
+        expect(owner.map(item => item.kind)).toEqual([
+          'user_message',
+          'reasoning',
+          'agent_message',
+        ]);
+        expect(owner[1]).toMatchObject({ text: 'private reasoning' });
+
+        const bob = (
+          await as('bob', request(b.app).get(`/sessions/${id}`)).expect(200)
+        ).body;
+        expect(bob.shared).toBeDefined();
+        expect(bob.items.map((item: { kind: string }) => item.kind)).toEqual([
+          'user_message',
+          'agent_message',
+        ]);
+        expect(JSON.stringify(bob)).not.toContain('private reasoning');
+      },
+    );
+
     it('sees the tool output of a snapshot unless the owner leaves it out (SH-02)', async () => {
       const b = await start([read(), [say('done')]]);
       const id = await newSession(b);
@@ -903,7 +938,10 @@ describe('sharing a session', () => {
     }
 
     it('sends a live sharee only what the share shows, and no call to approve', async () => {
-      const gated = gatedModel([read('secret'), write()]);
+      const gated = gatedModel([
+        [think('hidden reasoning one'), ...read('secret')],
+        [think('hidden reasoning two'), ...write()],
+      ]);
       const b = await start([], {}, { model: gated.model });
       const id = await newSession(b);
       await share(b, id, {
@@ -963,8 +1001,10 @@ describe('sharing a session', () => {
       );
       expect(types).not.toContain('tool-approval-request');
       expect(types).not.toContain('text-delta');
+      expect(types).not.toContain('reasoning-start');
       expect(types[types.length - 1]).toBe('finish');
       expect(text).not.toContain('things');
+      expect(text).not.toContain('hidden reasoning');
       const owner = await as(
         'jane',
         request(b.app).get(`/sessions/${id}`),

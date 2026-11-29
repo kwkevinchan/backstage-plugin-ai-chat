@@ -174,6 +174,9 @@ export class SequentialIdGenerator implements IdGenerator {
 }
 
 // @public
+export const think: (text: string) => ModelChunk;
+
+// @public
 export const usedTokens: (
   inputTokens: number,
   outputTokens: number,
