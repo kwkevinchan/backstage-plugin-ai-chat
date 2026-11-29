@@ -138,4 +138,33 @@ describe('AuditorAuditLog', () => {
       },
     });
   });
+
+  it('records session-expire meta fields (SE-07)', async () => {
+    const auditor = mockServices.auditor.mock({
+      createEvent: jest.fn(async () => ({
+        success: jest.fn(),
+        fail: jest.fn(),
+      })),
+    });
+    const log = new AuditorAuditLog(auditor);
+    await log.begin({
+      eventId: 'session-expire',
+      actorRef: 'user:default/jane',
+      sessionId: 's1',
+      runs: 2,
+      items: 7,
+      queuedMessages: 1,
+    });
+    expect(auditor.createEvent).toHaveBeenCalledWith({
+      eventId: 'session-expire',
+      severityLevel: 'medium',
+      meta: {
+        actor: 'user:default/jane',
+        sessionId: 's1',
+        runs: 2,
+        items: 7,
+        queuedMessages: 1,
+      },
+    });
+  });
 });

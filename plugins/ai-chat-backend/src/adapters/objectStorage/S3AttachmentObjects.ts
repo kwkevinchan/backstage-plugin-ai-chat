@@ -19,22 +19,14 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
-  S3Client,
 } from '@aws-sdk/client-s3';
 import type { AttachmentObjects } from '../persistence';
-
-/** Where the objects of the images are, from `aiChat.attachments.s3`. */
-export type S3Settings = {
-  bucket: string;
-  /** Put before the key of every object, as it is. */
-  prefix: string;
-  endpoint?: string;
-  region?: string;
-  forcePathStyle: boolean;
-};
-
-/** What the adapter uses of `S3Client`, so a test can give a fake one. */
-export type S3Sender = Pick<S3Client, 'send'>;
+import {
+  createS3Client,
+  isMissing,
+  type S3Sender,
+  type S3Settings,
+} from './s3';
 
 /**
  * How many objects are deleted at the same time. Each is its own
@@ -55,16 +47,7 @@ export class S3AttachmentObjects implements AttachmentObjects {
   ) {}
 
   static create(settings: S3Settings): S3AttachmentObjects {
-    const client = new S3Client({
-      ...(settings.region !== undefined && { region: settings.region }),
-      ...(settings.endpoint !== undefined && { endpoint: settings.endpoint }),
-      forcePathStyle: settings.forcePathStyle,
-      // Checksums only where S3 requires them: other S3-compatible stores
-      // refuse the headers of the newer default.
-      requestChecksumCalculation: 'WHEN_REQUIRED',
-      responseChecksumValidation: 'WHEN_REQUIRED',
-    });
-    return new S3AttachmentObjects(client, settings);
+    return new S3AttachmentObjects(createS3Client(settings), settings);
   }
 
   keyOf(sessionId: string, attachmentId: string): string {
@@ -137,20 +120,4 @@ export class S3AttachmentObjects implements AttachmentObjects {
     );
     return gone;
   }
-}
-
-/** The object, or for a copy its source, does not exist. */
-function isMissing(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  const { name, $metadata } = error as {
-    name?: unknown;
-    $metadata?: { httpStatusCode?: unknown };
-  };
-  // A missing bucket is also a 404, but it is a mistake of the settings.
-  if (name === 'NoSuchBucket') return false;
-  return (
-    name === 'NoSuchKey' ||
-    name === 'NotFound' ||
-    $metadata?.httpStatusCode === 404
-  );
 }

@@ -1,0 +1,217 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type {
+  AttachmentRef,
+  IdGenerator,
+  Item,
+  ItemBody,
+} from '@kwkevinchan/ai-chat-harness';
+import {
+  defaultToolsetIds,
+  type Principal,
+  type Session,
+  type VisibleItem,
+} from '../domain';
+import { readableEntityRef } from './entityContext';
+import type {
+  AccessControl,
+  AgentCatalog,
+  AuditLog,
+  EntityReader,
+  SessionRepository,
+} from './ports';
+import { usableToolsets } from './ToolsetScope';
+
+/** The items a fork copies: messages of the user and of the model, and plans. */
+export type ForkedItem =
+  | Extract<Item, { kind: 'user_message' }>
+  | Extract<Item, { kind: 'agent_message' }>
+  | Extract<Item, { kind: 'plan_update' }>;
+
+/**
+ * The `user_message`, `agent_message` and `plan_update` items. Tool calls,
+ * tool outputs, approvals, summaries, reasoning and notes are never copied.
+ */
+export function forkedItems(
+  items: readonly (Item | VisibleItem)[],
+): ForkedItem[] {
+  return items.filter(
+    (item): item is ForkedItem =>
+      item.kind === 'user_message' ||
+      item.kind === 'agent_message' ||
+      item.kind === 'plan_update',
+  );
+}
+
+/** The ids of the images of the copied `user_message` items, each once. */
+export function forkedAttachmentIds(kept: readonly ForkedItem[]): string[] {
+  return [
+    ...new Set(
+      kept.flatMap(item =>
+        item.kind === 'user_message'
+          ? (item.attachments ?? []).map(a => a.id)
+          : [],
+      ),
+    ),
+  ];
+}
+
+/**
+ * Writes a new session of the caller with the copied items (SH-04, SH-06,
+ * IN-19, SE-07). The toolsets are those of the source the caller may use, or
+ * the defaults when none is left; the entity stays when the caller can read
+ * it. `copyAttachments` copies the images into the new session and returns
+ * their new meta by the old id; an image it leaves out is left out of its
+ * message. A failure deletes the new session again, and the audit event
+ * `session-fork` records how it ended.
+ */
+export async function writeFork(
+  deps: {
+    sessions: SessionRepository;
+    access: AccessControl;
+    agents: AgentCatalog;
+    entities: EntityReader;
+    audit: AuditLog;
+    ids: IdGenerator;
+  },
+  input: {
+    principal: Principal;
+    source: Session;
+    kept: readonly ForkedItem[];
+    attachmentIds: readonly string[];
+    copyAttachments(
+      forkedId: string,
+    ): Promise<ReadonlyMap<string, AttachmentRef>>;
+  },
+): Promise<Session> {
+  const { principal, source, kept } = input;
+  const usable = await usableToolsets(deps, principal);
+  const usableIds = new Set(usable.map(t => t.id));
+  const filteredToolsets = source.enabledToolsets.filter(id =>
+    usableIds.has(id),
+  );
+  const enabledToolsets =
+    filteredToolsets.length > 0 ? filteredToolsets : defaultToolsetIds(usable);
+
+  const entityRef =
+    source.entityRef === undefined
+      ? undefined
+      : await readableEntityRef(deps.entities, source.entityRef, principal);
+
+  // Map source sequence numbers to the new 1..N sequence numbers so inserted
+  // messages preserve whether the model had read them.
+  const seqMap = new Map<number, number>();
+  kept.forEach((item, index) => {
+    seqMap.set(item.seq, index + 1);
+  });
+  const remapReadUpToSeq = (oldSeq: number | undefined): number | undefined => {
+    if (oldSeq === undefined) return undefined;
+    const direct = seqMap.get(oldSeq);
+    if (direct !== undefined) return direct;
+    let latest: number | undefined;
+    for (const [sourceSeq, mappedSeq] of seqMap.entries()) {
+      if (sourceSeq <= oldSeq) latest = mappedSeq;
+    }
+    return latest ?? 0;
+  };
+
+  const forkedId = deps.ids.next();
+  const span = await deps.audit.begin({
+    eventId: 'session-fork',
+    actorRef: principal.userRef,
+    sourceSessionId: source.id,
+    sessionId: forkedId,
+    copiedItems: kept.length,
+    copiedAttachments: input.attachmentIds.length,
+  });
+
+  let created = false;
+  try {
+    const forked = await deps.sessions.create({
+      id: forkedId,
+      ownerRef: principal.userRef,
+      agentId: source.agentId,
+      ...(source.title !== undefined && { title: source.title }),
+      ...(entityRef !== undefined && { entityRef }),
+      enabledToolsets,
+    });
+    created = true;
+
+    const copiedAttachments =
+      input.attachmentIds.length > 0
+        ? await input.copyAttachments(forked.id)
+        : new Map<string, AttachmentRef>();
+
+    const bodies: ItemBody[] = kept.map(item => {
+      if (item.kind === 'user_message') {
+        const attachments: AttachmentRef[] = [];
+        for (const att of item.attachments ?? []) {
+          const meta = copiedAttachments.get(att.id);
+          if (meta) {
+            attachments.push({
+              id: meta.id,
+              mediaType: meta.mediaType,
+              name: meta.name,
+              size: meta.size,
+            });
+          }
+        }
+        return {
+          kind: 'user_message',
+          text: item.text,
+          ...(attachments.length > 0 && { attachments }),
+          ...(item.page && { page: item.page }),
+          ...(item.references?.length && { references: item.references }),
+          ...(item.delivery && { delivery: item.delivery }),
+        };
+      }
+      if (item.kind === 'agent_message') {
+        const readUpToSeq = remapReadUpToSeq(item.readUpToSeq);
+        return {
+          kind: 'agent_message',
+          text: item.text,
+          ...(readUpToSeq !== undefined && { readUpToSeq }),
+        };
+      }
+      return {
+        kind: 'plan_update',
+        plan: item.plan,
+      };
+    });
+
+    if (bodies.length > 0) {
+      await deps.sessions.seedItems(forked.id, bodies);
+    }
+    await span.success();
+    return forked;
+  } catch (error) {
+    let reason = error instanceof Error ? error.message : 'fork failed';
+    if (created) {
+      try {
+        await deps.sessions.delete(forkedId);
+      } catch (cleanupError) {
+        const detail =
+          cleanupError instanceof Error
+            ? cleanupError.message
+            : String(cleanupError);
+        reason = `${reason}; cleanup failed: ${detail}`;
+      }
+    }
+    await span.fail(reason);
+    throw error;
+  }
+}

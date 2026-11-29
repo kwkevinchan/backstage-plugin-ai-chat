@@ -64,6 +64,10 @@ export const chatPaths = {
   forkSession: (id: string) => `/sessions/${encodeURIComponent(id)}/fork`,
   tools: (id: string) => `/sessions/${encodeURIComponent(id)}/tools`,
   toolsets: () => '/toolsets',
+  expiredSessions: () => '/expired-sessions',
+  expiredSession: (id: string) => `/expired-sessions/${encodeURIComponent(id)}`,
+  forkExpiredSession: (id: string) =>
+    `/expired-sessions/${encodeURIComponent(id)}/fork`,
 };
 
 /**

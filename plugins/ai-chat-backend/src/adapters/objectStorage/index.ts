@@ -15,4 +15,5 @@
  */
 
 export { S3AttachmentObjects } from './S3AttachmentObjects';
-export type { S3Sender, S3Settings } from './S3AttachmentObjects';
+export { S3ExpiredSessionStore } from './S3ExpiredSessionStore';
+export type { S3Sender, S3Settings } from './s3';

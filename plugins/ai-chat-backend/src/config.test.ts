@@ -68,6 +68,7 @@ describe('readAiChatConfig', () => {
       writesPerMinute: undefined,
       sharing: { live: { enabled: true, defaultHours: 24, maxHours: 72 } },
       retentionDays: 90,
+      expiredSessions: { store: 'none' },
       notifications: { linkPath: '/ai-chat' },
       skills: { directories: [] },
       attachments: { store: 'database' },
@@ -556,6 +557,65 @@ describe('aiChat.attachments.store (D-27)', () => {
     expect(() =>
       read({ store: 's3', s3: { bucket: 'b', endpoint: 'minio:9000' } }),
     ).toThrow(/aiChat\.attachments\.s3\.endpoint/);
+  });
+});
+
+describe('aiChat.retention.expired (SE-07)', () => {
+  const read = (expired: unknown) =>
+    readAiChatConfig(
+      mockServices.rootConfig({
+        data: { aiChat: { llm, retention: { days: 30, expired } } as any },
+      }),
+    ).expiredSessions;
+
+  it('keeps nothing unless the store is s3', () => {
+    expect(read(undefined)).toEqual({ store: 'none' });
+    expect(read({ store: 'none', s3: { bucket: 'b' } })).toEqual({
+      store: 'none',
+    });
+  });
+
+  it('reads the bucket in the format of aiChat.attachments.s3', () => {
+    expect(
+      read({
+        store: 's3',
+        s3: {
+          bucket: 'sessions',
+          prefix: 'expired/',
+          endpoint: 'https://minio.example.com',
+          region: 'eu-west-1',
+          forcePathStyle: true,
+        },
+      }),
+    ).toEqual({
+      store: 's3',
+      s3: {
+        bucket: 'sessions',
+        prefix: 'expired/',
+        endpoint: 'https://minio.example.com',
+        region: 'eu-west-1',
+        forcePathStyle: true,
+      },
+    });
+    expect(read({ store: 's3', s3: { bucket: 'sessions' } })).toEqual({
+      store: 's3',
+      s3: { bucket: 'sessions', prefix: '', forcePathStyle: false },
+    });
+  });
+
+  it('stops the backend on a store it does not know, or s3 settings it cannot use', () => {
+    expect(() => read({ store: 'database' })).toThrow(
+      /aiChat\.retention\.expired\.store must be none or s3/,
+    );
+    expect(() => read({ store: 's3' })).toThrow(
+      /aiChat\.retention\.expired\.s3\.bucket is required/,
+    );
+    expect(() =>
+      read({ store: 's3', s3: { bucket: 'b', prefix: '/expired/' } }),
+    ).toThrow(/aiChat\.retention\.expired\.s3\.prefix/);
+    expect(() =>
+      read({ store: 's3', s3: { bucket: 'b', endpoint: 'minio:9000' } }),
+    ).toThrow(/aiChat\.retention\.expired\.s3\.endpoint/);
   });
 });
 

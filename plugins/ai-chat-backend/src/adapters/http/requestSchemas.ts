@@ -214,6 +214,11 @@ export const decisionBody = z.object({
 
 export const resumeBody = z.object({ page: page.optional() });
 
+/** The query of `GET /expired-sessions`. */
+export const expiredListQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+});
+
 export const listQuery = z.object({
   includeArchived: z.enum(['true', 'false']).optional(),
   // The sessions bound to this entity (SE-06): the same form as a binding,

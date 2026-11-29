@@ -20,11 +20,18 @@ export type {
   AuditEvent,
   AuditLog,
   AuditSpan,
+  ExpireAuditEvent,
   QueueAuditEvent,
   ShareAuditEvent,
   ToolAuditEvent,
 } from './AuditLog';
 export type { EntityReader } from './EntityReader';
+export type {
+  ExpiredSession,
+  ExpiredSessionEntry,
+  ExpiredSessionRepository,
+  ExpiredSessionStore,
+} from './ExpiredSessions';
 export type { Logger } from './Logger';
 export type {
   MetricAttributes,

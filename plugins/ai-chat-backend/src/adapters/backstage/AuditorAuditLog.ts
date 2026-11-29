@@ -68,6 +68,14 @@ function metaOf(event: AuditEvent) {
         copiedItems: event.copiedItems,
         copiedAttachments: event.copiedAttachments,
       };
+    case 'session-expire':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        runs: event.runs,
+        items: event.items,
+        queuedMessages: event.queuedMessages,
+      };
     case 'attachment-delete':
       return {
         actor: event.actorRef,

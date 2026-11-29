@@ -335,6 +335,55 @@ export interface ChatSessionDetail {
   shared?: ChatSharedView;
 }
 
+/**
+ * A session that the retention removed and the backend kept, read-only
+ * (SE-07), in the list of its owner.
+ *
+ * @public
+ */
+export interface ChatExpiredSessionSummary {
+  /** The id the session had. */
+  id: string;
+  agentId: string;
+  title?: string;
+  entityRef?: string;
+  createdAt: string;
+  /** The last change of the session before it expired. */
+  updatedAt: string;
+  /** ISO 8601; when the retention removed it. */
+  expiredAt: string;
+}
+
+/** The answer of `GET /expired-sessions`. @public */
+export interface ChatExpiredSessionList {
+  /**
+   * The backend keeps expired sessions (`aiChat.retention.expired.store` is
+   * not `none`). When false, `items` is empty.
+   */
+  enabled: boolean;
+  /** The most recently removed first. */
+  items: ChatExpiredSessionSummary[];
+}
+
+/**
+ * The answer of `GET /expired-sessions/:id`: the session as it was when the
+ * retention removed it. Only its owner reads it. Nothing can be sent to it;
+ * `POST /expired-sessions/:id/fork` copies it into a new session. The bytes
+ * of its images are not kept.
+ *
+ * @public
+ */
+export interface ChatExpiredSession {
+  session: ChatSession;
+  /** ISO 8601; when the retention removed it. */
+  expiredAt: string;
+  /** Every run of the session with its usage, the oldest first. */
+  runs: ChatRun[];
+  items: ChatItem[];
+  /** The messages that were still queued. */
+  queue: ChatQueuedMessage[];
+}
+
 /** A message that waits for the run of the session to end. @public */
 export interface ChatQueuedMessage {
   id: string;

@@ -32,6 +32,19 @@ export class SessionNotFound extends ChatDomainError {
   }
 }
 
+/**
+ * There is no expired session with this id that the caller owns (SE-07).
+ * Another user's expired session reads the same as one that does not exist.
+ */
+export class ExpiredSessionNotFound extends ChatDomainError {
+  constructor(sessionId: string) {
+    super(
+      'EXPIRED_SESSION_NOT_FOUND',
+      `There is no expired session ${sessionId}`,
+    );
+  }
+}
+
 /** There is no run with this id. */
 export class RunNotFound extends ChatDomainError {
   constructor(runId: string) {
