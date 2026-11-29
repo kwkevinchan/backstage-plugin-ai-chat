@@ -426,6 +426,40 @@ export interface Config {
        * Defaults to 90.
        */
       days?: number;
+      /**
+       * Where a session goes before the retention deletes it (SE-07). Read at
+       * startup. With `s3`, each expired session is written to the bucket as
+       * one JSON object (the session, its runs, items and queued messages;
+       * not its shares nor the bytes of its images) and deleted only once it
+       * is written; a session whose write fails stays for the next hour. Its
+       * owner reads it, read-only, under `/expired-sessions`. The plugin does
+       * not delete the objects; a lifecycle rule of the bucket can.
+       */
+      expired?: {
+        /** `none` (the default) keeps nothing. */
+        store?: 'none' | 's3';
+        /**
+         * The bucket, used when `store` is `s3`, with the same settings as
+         * `aiChat.attachments.s3`. The credentials are not set here: the AWS
+         * SDK finds them.
+         */
+        s3?: {
+          /** The name of the bucket. Required when `store` is `s3`. */
+          bucket?: string;
+          /**
+           * Put before the key of every object, as it is; the key is
+           * `<prefix><session id>.json`. Must not start with `/`; at most 512
+           * characters. Defaults to none.
+           */
+          prefix?: string;
+          /** The URL of an S3-compatible store. Leave it out for AWS S3. */
+          endpoint?: string;
+          /** The region of the bucket. Defaults to the region the SDK finds. */
+          region?: string;
+          /** Addresses the bucket in the path, as MinIO needs. Defaults to false. */
+          forcePathStyle?: boolean;
+        };
+      };
     };
     /**
      * Notices that `aiChatNotificationsModule` sends through Backstage

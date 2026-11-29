@@ -199,6 +199,11 @@ aiChat:
       maxHours: 72 # 最長幾小時；預設 72
   retention:
     days: 90 # 最後一次變更超過這麼多天的對話會刪除；0 代表保留；預設 90
+    expired: # 啟動時讀取
+      store: none # 刪除前先把對話存起來：none 或 s3；預設 none
+      s3: # store 是 s3 時才用；設定和 attachments.s3 一樣
+        bucket: ai-chat-sessions # s3 時必填
+        prefix: expired/ # 加在每個 key 前面；預設沒有
   notifications:
     linkPath: /ai-chat # 通知的連結開到的聊天頁路徑；預設 /ai-chat
   attachments: # 啟動時讀取
@@ -230,6 +235,8 @@ backend:
 **正式環境建議用 `s3`。** 預設的 `database` 給開發和試用，就像 TechDocs 開發時用 `local` 的 builder 和 publisher；正式環境請用 `s3`，就像 TechDocs 正式環境用 S3 或 GCS。圖片會讓資料庫和備份變大；PostgreSQL 的大欄位也會加重 vacuum 和複製的負擔。估算：100 人，每人每天傳 2 張 3 MB 的圖片，用預設的 `retention.days` 90 天，資料庫大約多 54 GB（100 × 2 × 3 MB × 90 天）。每張都到預設的單張上限 `maxBytes` 5 MB 時，同樣的用量最多多 90 GB。沒有用到的上傳 24 小時後刪除，不算在內；複製的對話會多一份自己的圖片。
 
 **保存期限。** 每小時會刪除最後一次變更超過 `aiChat.retention.days`（預設 90，一天是 24 小時）的對話，連同它的 Run、訊息、排隊的訊息和圖片。稽核紀錄會留下。還有 Run 沒結束的對話會留到那個 Run 結束。釘選或封存不會讓對話超過期限還留著；改名、釘選、封存、開關工具組，以及新的訊息，都算一次變更。`days` 設成 `0` 就全部保留。剛好滿 `days` 的對話會留下。
+
+**過期的對話。** 設定 `aiChat.retention.expired.store: s3` 後，這項工作刪除對話之前，先把對話連同它的 Run、訊息、排隊的訊息寫成 bucket 裡的一個 JSON 物件，寫好了才刪除。寫入失敗時對話留著，下一個小時再試。每次寫入記一筆稽核紀錄（`session-expire`）。擁有者在對話清單的 **Expired** 分頁看得到這些對話，可以唯讀檢視，不能接著送訊息；按 **Copy to my sessions** 複製成新的對話再接著聊。只有擁有者看得到：分享不會延續。圖片的位元組不保存，畫面上圖片顯示成已經不在。物件的 key 是 `<prefix><session id>.json`；bucket 的設定和憑證跟 `attachments.s3` 一樣，後端需要 key 的 `s3:PutObject` 和 `s3:GetObject`。外掛不刪這些物件，要刪請用 bucket 的生命週期規則；物件不在了的對話仍留在清單上，但打不開。預設的 `none` 什麼都不保存。
 
 - **Toolset**：對話只看得到自己開啟的工具組裡的 action。不在任何一組裡的 action 不會出現。
   使用者在自己的對話裡開關工具組（對話欄最上面、訊息列表之上的 **Toolsets**），範圍不超過你定義的。

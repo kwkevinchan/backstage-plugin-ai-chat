@@ -48,7 +48,7 @@ export class GetExpiredSession {
       throw new ExpiredSessionNotFound(input.sessionId);
     }
     const content = await expired.store.read(entry.objectKey);
-    if (!content || content.session.ownerRef !== input.principal.userRef) {
+    if (!content) {
       throw new ExpiredSessionNotFound(input.sessionId);
     }
     return content;
