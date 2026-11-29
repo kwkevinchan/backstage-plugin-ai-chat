@@ -137,6 +137,9 @@ describe('the OpenAPI spec', () => {
       chatPaths.forkSession('{id}'),
       chatPaths.tools('{id}'),
       chatPaths.toolsets(),
+      chatPaths.expiredSessions(),
+      chatPaths.expiredSession('{id}'),
+      chatPaths.forkExpiredSession('{id}'),
     ].map(path => decodeURIComponent(path));
     expect(paths.sort()).toEqual(Object.keys(spec.paths).sort());
   });

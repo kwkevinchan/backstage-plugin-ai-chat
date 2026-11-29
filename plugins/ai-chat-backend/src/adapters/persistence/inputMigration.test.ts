@@ -99,7 +99,9 @@ describe('the migration of the input phase', () => {
     await knex.migrate.latest(config);
     // The migrations of the shares, of the attachments, of the model calls,
     // of the write quota, of the references, of the tokens of runs, of the
-    // model inputs and of the objects of images come after this one.
+    // model inputs, of the objects of images and of the expired sessions come
+    // after this one.
+    await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);
