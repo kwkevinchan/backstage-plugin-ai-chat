@@ -347,7 +347,15 @@ export function createHost(ports: HostPorts) {
         clock,
       }),
       listSessions: new ListSessions({ sessions, runs, items }),
-      updateSession: new UpdateSession({ sessions, agents, access }),
+      updateSession: new UpdateSession({
+        sessions,
+        runs,
+        agents,
+        access,
+        notify,
+        logger,
+        runEnded,
+      }),
       deleteSession: new DeleteSession({ sessions, runs }),
       sendMessage: new SendMessage({
         sessions,

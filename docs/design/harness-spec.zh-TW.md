@@ -160,7 +160,7 @@
 | P-02 | 每個工具呼叫有逾時。失敗或逾時是一筆結果，不讓整步失敗                                                         | P3（完成）             |
 | P-03 | 結果照模型原本的順序交回                                                                                       | P3（完成）             |
 | P-04 | 同一步有多個要核准的呼叫時，每個各自決定。全部決定後，核准的寫入呼叫照順序一個一個執行；唯讀的照 D-09 同時執行 | P1（完成；PR #1 已有） |
-| P-05 | 上限：每步的工具呼叫數（預設 8）、每個人同時進行的 Run 數（預設 3）                                            | P3（完成）             |
+| P-05 | 上限：每步的工具呼叫數（預設 8）、每個人同時進行的 Run 數（預設 3）。封存時取消等核准的 Run                    | P3（完成）             |
 | P-06 | 模型呼叫有全站共用的限流，配合 gateway 的速率限制                                                              | P3（完成）             |
 | P-07 | `delegate`：啟動最多 3 個子任務。每個有自己的上下文和上限，只有唯讀工具，不能再分派                            | 不做                   |
 | P-08 | 子任務只把摘要和來源交回主對話。過程存起來，畫面可以點開看                                                     | 不做                   |
@@ -524,6 +524,7 @@ interface Hooks {
 | 2026-11-29 | 1.2  | 新增 D-32：使用者看得到後端為他存下的全部內容，例外是模型伺服器的錯誤內容、`note` Item 和分享的界線。`runs` 加 `input_tokens`、`output_tokens`（可以是空值），每次模型呼叫回報的 token 加進這個 Run，摘要那次也算，合併記在同一組數字。`GET /sessions/:id` 給擁有者 `runs`（每個 Run 和它的 `usage`），進行中的 `run` 也帶 `usage`；分享對象都沒有。畫面在每個結束的 Run 的回答底下顯示一行用量，`summary` 顯示成可以展開的區塊，分享對象看不到                                                                                                                                           |
 | 2026-11-29 | 1.2  | H-04a 完成：選用後端模組 `aiChatNotificationsModule`。Run 以 `expired` 結束時（租約過期 `lease_expired`，或關機 `shutdown`），用 Backstage Notifications 通知擁有者回覆中斷、可以重送，一個 Session 一則，連結開到那段 Session，路徑由 `aiChat.notifications.linkPath` 決定（預設 `/ai-chat`）。通知不含對話內容。沒裝模組時不送；只有改到那一列的 backend 送；送失敗只記警告；關機時在各外掛停止接受請求之前送，和 `onRunEnd` hook 同時等，上限 10 秒                                                                                                                                    |
 | 2026-11-29 | 1.2  | 新增 D-33：模型的 reasoning 存成新的 Item 種類 `reasoning`，排在同一個 Step 的文字和呼叫前面，不送回模型，分享對象看不到。模型 client 讀 OpenAI 相容的 `reasoning_content` 和 `reasoning`（串流和非串流），加密或只給 id 的略過。串流送 AI SDK 的 reasoning part，畫面和重新讀取都顯示成預設收起的區塊。第 5 節 Item 的 `kind` 加 `reasoning`                                                                                                                                                                                                                                             |
+| 2026-11-29 | 1.2  | P-05 補註：封存 Session 時，它等核准的 Run 轉成 `cancelled`（`end_reason` 是 `archived`），通知 `idle`、呼叫 `onRunEnd`，和使用者自己取消一樣，不再算入每人同時的 Run 數。進行中（`running`）的 Run 不動；取消封存不會把取消的 Run 叫回來                                                                                                                                                                                                                                                                                                                                                 |
 
 ## 12. 對照的開源專案
 
