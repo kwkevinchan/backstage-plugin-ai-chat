@@ -809,6 +809,15 @@ of its error only, as its text may repeat what the conversation said.
   that ended: the steps, the tool calls, the seconds and, when the server
   reported them, the input and output tokens (the summary call included). A
   sharee does not see it.
+- Under that line, "What the model saw" opens what the model got in each step
+  of the run: the messages after the summary and the budget, the text of the
+  context providers, the tools, and what was left out or shortened. The
+  system prompt of the agent is not shown, only its length. The backend
+  stores, before each model call, only what the log cannot give again (the
+  system prompt, the instructions and the tools once per session, the text
+  of the context providers, and which items were left out or shortened), and
+  makes the input again from the log when the owner opens it. A sharee does
+  not get it.
 - The metrics have no session, run, call or user attribute; the log lines do
   have the ids, so a run can be followed there and matched with the auditor
   records by `runId` and `callId`.

@@ -123,6 +123,7 @@ describe('the OpenAPI spec', () => {
       chatPaths.inputConfig(),
       chatPaths.insertMessage('{id}', '{runId}'),
       chatPaths.cancelRun('{id}', '{runId}'),
+      chatPaths.modelInputs('{id}', '{runId}'),
       chatPaths.queue('{id}'),
       chatPaths.queueOrder('{id}'),
       chatPaths.queueResume('{id}'),

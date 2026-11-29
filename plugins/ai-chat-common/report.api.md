@@ -191,6 +191,38 @@ export type ChatMessageReference =
     };
 
 // @public
+export interface ChatModelInputList {
+  // (undocumented)
+  steps: ChatStepModelInput[];
+}
+
+// @public
+export type ChatModelMessage =
+  | {
+      role: 'user';
+      content: string;
+      images?: {
+        attachmentId: string;
+        mediaType: string;
+        name: string;
+      }[];
+    }
+  | {
+      role: 'assistant';
+      content: string;
+      toolCalls: {
+        callId: string;
+        toolId: string;
+        input: JsonObject;
+      }[];
+    }
+  | {
+      role: 'tool';
+      callId: string;
+      content: string;
+    };
+
+// @public
 export interface ChatNoticeData {
   // (undocumented)
   code: 'summarizing' | 'context_trimmed';
@@ -216,6 +248,7 @@ export const chatPaths: {
   attachments: (id: string) => string;
   attachment: (id: string, attachmentId: string) => string;
   inputConfig: () => string;
+  modelInputs: (id: string, runId: string) => string;
   insertMessage: (id: string, runId: string) => string;
   queue: (id: string) => string;
   queuedMessage: (id: string, queuedId: string) => string;
@@ -445,6 +478,41 @@ export interface ChatShareList {
 
 // @public
 export type ChatShareMode = 'snapshot' | 'live';
+
+// @public
+export interface ChatStepModelInput {
+  // (undocumented)
+  context?: string;
+  // (undocumented)
+  createdAt: string;
+  // (undocumented)
+  images: boolean;
+  // (undocumented)
+  imagesLeftOut: number;
+  // (undocumented)
+  instructions: string[];
+  // (undocumented)
+  messages: ChatModelMessage[];
+  // (undocumented)
+  shortenedOutputs: number;
+  // (undocumented)
+  step: number;
+  // (undocumented)
+  summarized: boolean;
+  // (undocumented)
+  systemPromptChars: number;
+  // (undocumented)
+  tools: {
+    id: string;
+    description: string;
+    inputSchema: JsonObject;
+  }[];
+  // (undocumented)
+  trimmed: {
+    earlier: boolean;
+    steps: boolean;
+  };
+}
 
 // @public
 export interface ChatTool {

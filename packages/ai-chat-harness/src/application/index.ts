@@ -53,6 +53,7 @@ export type {
   ModelImageData,
   ModelStreamOptions,
 } from './ports/ModelClient';
+export type { ModelInputLog, StepModelInput } from './ports/ModelInputLog';
 export type { RunControl } from './ports/RunControl';
 export type {
   ContextProviderRecord,

@@ -39,6 +39,7 @@ import { ActionsToolGateway } from '../../adapters/backstage/ActionsToolGateway'
 import { ConfigAgentCatalog } from '../../adapters/backstage/ConfigAgentCatalog';
 import { KnexAttachmentStore } from '../../adapters/persistence/KnexAttachmentStore';
 import { KnexItemLog } from '../../adapters/persistence/KnexItemLog';
+import { KnexModelInputLog } from '../../adapters/persistence/KnexModelInputLog';
 import { KnexQueuedMessageRepository } from '../../adapters/persistence/KnexQueuedMessageRepository';
 import { KnexRunRepository } from '../../adapters/persistence/KnexRunRepository';
 import { KnexSessionRepository } from '../../adapters/persistence/KnexSessionRepository';
@@ -407,6 +408,7 @@ export async function createWorld(
       queue,
       attachments,
       shares: new KnexShareRepository(knex, clock, ids),
+      modelInputs: new KnexModelInputLog(knex, clock),
       access,
       entities,
       images,

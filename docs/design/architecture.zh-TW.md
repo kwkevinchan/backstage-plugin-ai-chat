@@ -558,6 +558,45 @@ export type HarnessEvent =
 - 紀錄只有數字、id 和固定的分類詞。錯誤本身、文字和工具的輸入輸出都不交給 observer。observer 不被 `await`，丟的例外被忽略。
 - Run 的截止時間用名稱是 `TimeoutError` 的 reason 中止 signal，紀錄用它分辨 `timeout` 和使用者的停止。
 
+**模型輸入的紀錄**（D-34）：`AdvanceRunDeps.modelInputs`（`ModelInputLog`）收每一步模型輸入裡紀錄推不回的部分。核心不認識表。
+
+```ts
+export type SeqRange = [number, number]; // 兩端都含
+
+/** 縮減的決定：哪些 Item 組成訊息、哪些被拿掉或縮短。不含訊息的文字。 */
+export type ModelInputLayout = {
+  items: SeqRange[]; // 組成訊息的 Item（摘要涵蓋的、沒讀到的插入訊息、摘要本身不在內）
+  summarySeq?: number; // 用到的 summary Item，它的文字是第一則訊息
+  omitted: SeqRange[]; // 被預算拿掉的段落，用段落第一筆 Item 的 seq
+  earlierOmitted: boolean; // 這個 Run 的第一則訊息之前有段落被拿掉；沒有摘要時開頭有一則說明
+  stepsNoticeAfterSeq?: number; // 這次回答有 Step 被拿掉，說明接在這個段落後面
+  shortened: SeqRange[]; // 輸出縮成一行的呼叫，用 tool_call 的 seq
+  imagesLeftOut: SeqRange[]; // 圖片被拿掉的 user_message
+  images: boolean; // 模型讀不讀圖片；false 時每張圖都換成一行說明
+};
+
+export type ModelInputRecord = {
+  system: string; // Agent 的系統提示加工具輸出的提醒
+  instructions: string[]; // 迴圈加的段落：Skills 的清單、先寫計畫的提醒
+  provided?: string; // context provider 的文字（已正規化、裁切）
+  tools: ToolDescriptor[];
+  layout: ModelInputLayout;
+};
+
+export interface ModelInputLog {
+  /** 這一步呼叫模型之前交出。fence 不是租約持有者時丟 LeaseLost。 */
+  record(
+    sessionId: string,
+    input: ModelInputRecord & { step: number },
+    fence: RunFence,
+  ): Promise<void>;
+}
+```
+
+- `modelInputOf` 組輸入時同時記下 `layout`，組法不變。`callModel` 在 `step.started` 之後、呼叫模型之前交出這一筆，等它寫完才呼叫模型。丟的例外照常丟出來（和 `ItemLog` 一樣）。沒有 `modelInputs` 時不記。
+- 摘要的請求不記：它的輸入就是摘要涵蓋的 Item。
+- `modelInputOfRecord(items, record)` 用紀錄和這一筆組回當時的輸入：照 `layout.items` 取 Item，用同一套段落和訊息的寫法，再照 `layout` 的範圍和旗標拿掉段落、縮短輸出、換掉圖片、補提醒。不重算預算，所以預算的算法以後改了，組回來的仍是當時的決定。
+
 ## 5. 宿主：`ai-chat-backend`
 
 ### 5.1 目錄
@@ -789,6 +828,7 @@ export class SendMessage {
 - **entity 綁定（SE-02）**：`CreateSession` 收到 `entityRef` 時，正規化成 `kind:namespace/name`（全部小寫，沒有 namespace 補 `default`，沒有 kind 不行），用使用者的 credentials 經過 `EntityReader` 讀一次；不存在和讀不到都丟 `UnknownEntity`（400，訊息相同）。`SendMessage` 在 Run 開始之後、寫入訊息之前，Session 沒有綁定、紀錄是空的、訊息帶 `page.entityRef` 而且讀得到時，用 `bindEntityIfUnbound` 綁定（`UPDATE … WHERE entity_ref IS NULL`）；讀不到或 catalog 失敗時不綁，訊息照常送。綁定之後不改。`ListSessions` 收 `entityRef`，只列自己的、綁定那個 entity 的 Session（SE-06 的後端）。
 - **`ExpireStaleRuns`**：`plugin.ts` 每 30 秒排一次。
 - **`ListSessions`**：自己的 Session。釘選的在前，然後 `updated_at` 新的在前，再以 `id`。`query` 只比對存下的 `title`（不分 ASCII 大小寫的子字串，`%` 和 `_` 是字面字），不比對暫時標題 `previewTitle`；沒有標題的對不上。沒有存下標題的 Session 會由 `SessionPreviewReader.firstUserMessageTexts` 一次查詢各 Session 第一則 `user_message`，截短產生 `previewTitle`（僅在 `GET /sessions` 回傳）。預設不含已封存。`entityRef` 只留綁定那個 entity 的 Session（正規化後比對，SE-06 的後端）。
+- **`ListModelInputs`**（D-34）：只給擁有者（`assertOwner`，分享對象得到 `NotSessionOwner`，路由回 404）。Run 不屬於這段 Session 丟 `RunNotFound`。讀這個 Run 的紀錄，再從紀錄裡最小的 seq 開始讀 Item，每一步用 `modelInputOfRecord` 組回來，另外算出輸入裡縮成一行的輸出數和被拿掉圖片的訊息數。
 - **`NameSession`**（SE-04）：第一輪正常結束（`isNormalEnd`）且 `title` 仍空時，用同一個 `ModelClient` 產生一行標題，只在 `title` 仍空時寫入。失敗只記 log。
 - **`PurgeExpiredSessions`**（SE-05）：`plugin.ts` 每小時排一次（`ai-chat-purge-expired-sessions`，timeout 5 分鐘，跟清沒用到的附件一樣）。期限是 `aiChat.retention.days`：沒設定是 90，`0` 不刪任何 Session，負數或不是整數則 backend 啟動失敗。到期看 `sessions.updated_at` 是否**早於**「現在減 `days` 個整天（每個 24 小時）」；剛好在界線上的留下。`updated_at` 在建立、修改 Session（改名、釘選、封存、開關 Toolset）和寫入 Item 時更新；只排隊或只上傳附件不更新，所以不會因此延後刪除。進行中的 Run（`runs.active_session_id` 還在，也就是 `running` 或 `waiting_approval`）不刪，和 `DeleteSession` 拒絕刪除一樣；Run 結束後，下一次才刪。釘選和封存沒有例外。刪除沿用外鍵的連帶刪除（runs、items、queued messages、attachments）。稽核在 Backstage auditor，不在這些表裡，這項不讀也不寫它。PostgreSQL 上每個 Session 一個 transaction：先依 `id` 對它的 runs 取 `FOR UPDATE SKIP LOCKED`，確認沒有進行中的 Run，再對 session 列取 `FOR UPDATE SKIP LOCKED`（並且 `updated_at` 仍早於期限），然後刪除。別的 transaction 已經鎖住的 run 或 session 直接跳過，不等，所以兩台同時跑不會刪到同一段，也不會和寫入互等而死結。鎖的順序仍是先 runs 再 session（第 13.8 節）。SQLite 沒有列鎖，交易一個接一個。一段 Session 刪除時丟出其他錯誤，記 error log，這一輪接著刪其餘的；它留到下一輪。排程用 Backstage scheduler 的預設 global scope（同一時間只有一台執行這項工作）；列鎖是兩次執行重疊時的第二層。
 
@@ -1103,6 +1143,26 @@ queued_messages                                  PI（13.6、13.8）
   page                  text         null       JSON
   created_at, updated_at string(32)  not null
   index (session_id, position)
+
+model_input_parts                                D-34：模型輸入裡重複的部分，同一段 Session 內容相同只存一份
+  session_id            string(64)   not null, FK sessions on delete cascade
+  hash                  string(64)   not null   sha256(kind + "\n" + content) 的 hex
+  kind                  string(16)   not null   system | instructions | tools
+  content               text         not null   system：文字；instructions、tools：JSON 陣列
+  created_at            string(32)   not null
+  PK (session_id, hash)
+
+model_inputs                                     D-34：每一步一筆，只存紀錄推不回的部分
+  session_id            string(64)   not null, FK sessions on delete cascade, index
+  run_id                string(64)   not null, FK runs on delete cascade
+  step                  integer      not null
+  system_hash           string(64)   not null   FK (session_id, system_hash) → model_input_parts on delete cascade
+  instructions_hash     string(64)   not null   同上
+  tools_hash            string(64)   not null   同上
+  provided              text         null       context provider 的文字，上限沿用 X-03（全部 16,000 字元）
+  layout                text         not null   JSON：ModelInputLayout
+  created_at            string(32)   not null
+  PK (run_id, step)
 ```
 
 SQLite 和 PostgreSQL 對唯一索引裡的空值的行為相同：空值之間不算重複，只有相同的非空值才算（V-03，測試在 `sessionLogMigration.test.ts`，兩種資料庫都跑）。所以 `active_session_id` 在 Run 結束後設成空值，同一段 Session 可以有任意多個結束的 Run；`dedupe_key` 是空值的 Item 可以有任意多筆。兩個唯一索引都不依賴別的行為。
@@ -1122,6 +1182,13 @@ SQLite 和 PostgreSQL 對唯一索引裡的空值的行為相同：空值之間�
 PI 加兩種寫入：插入的 `user_message` 要求 Run 是 `running` 而且租約沒過期，並在同一個 transaction 標記附件；模型輸出的批次同時更新 `runs.read_up_to_seq`。Run 正常結束的 `transition` 另外檢查有沒有還沒讀的訊息。規則和理由在第 13.4 節。
 
 `dedupe_key` 的唯一索引才是保證：第 3 步擋不到的情況下（例如有人繞過紀錄直接寫表），資料庫仍會拒絕，adapter 把這個錯誤也轉成 `DuplicateItem`。`DecideApproval` 收到這個錯誤時，回傳已經存在的那個決定。
+
+模型輸入的紀錄（`KnexModelInputLog`，D-34）：
+
+- 寫入在一個 transaction 裡：用共享鎖讀 fence 的 Run，確認它屬於這段 Session、是 `running`、`lease_owner` 是 fence 的（不是就丟 `LeaseLost`）；三個部分各算 hash，`insert … on conflict (session_id, hash) do nothing`；最後寫 `model_inputs`，同一個 `(run_id, step)` 已經有就覆蓋（接手的 backend 重做同一步時，留下最後一次送出的）。表的順序是 `runs`、`model_input_parts`、`model_inputs`，和刪除 Session 先鎖 `runs` 的順序相同。
+- 去重只在同一段 Session 內：刪除 Session 時兩張表都跟著刪（外鍵 cascade），過期清除照舊刪 Session，不用另外清。不同 Session 不共用一份，也就不會從 hash 看出別人的 Session 用了同樣的內容。
+- 不存訊息的文字。訊息由 `items` 和 `layout` 組回；`layout` 的範圍用 seq，一個範圍只包含被選中的那幾筆（中間有沒被選中的就斷開），所以讀回時用「seq 落在範圍內」判斷就準確。
+- 讀取：`listOfRun(sessionId, runId)` 依 `step` 排序，和 `model_input_parts` join 取回內容。
 
 ## 8. HTTP 介面
 
@@ -1147,6 +1214,7 @@ PI 加兩種寫入：插入的 `user_message` 要求 Run 是 `running` 而且租
 | `POST /sessions/:id/attachments?name=`                                        | UploadAttachment                                   | 201 JSON：`{ id, mediaType, name, size }`                               | PI                        |
 | `GET /sessions/:id/attachments/:attachmentId`                                 | ReadAttachment                                     | 200 圖片的位元組；304                                                   | PI                        |
 | `POST /sessions/:id/runs/:runId/messages`                                     | InsertMessage                                      | 201 JSON：寫入的 Item                                                   | PI                        |
+| `GET /sessions/:id/runs/:runId/model-inputs`                                  | ListModelInputs                                    | JSON：`{ steps }`，每一步組回的模型輸入；只給擁有者（D-34）             | D-34                      |
 | `GET /sessions/:id/queue`                                                     | ListQueue                                          | JSON：`{ items, paused }`                                               | PI                        |
 | `POST /sessions/:id/queue`                                                    | QueueMessage                                       | 201 JSON：排隊的訊息                                                    | PI                        |
 | `PATCH /sessions/:id/queue/:queuedId`                                         | UpdateQueuedMessage                                | JSON：排隊的訊息                                                        | PI                        |
@@ -1393,6 +1461,8 @@ Session 列表（`threadListAdapter`，實作 `RemoteThreadListAdapter`）。
 **`data-notice`**。畫面用 `code` 查表顯示英文（`summarizing`、`context_trimmed`）；`text` 不用。`summary` Item 的顯示見「從紀錄還原」。
 
 **用量（D-32）**。`GET /sessions/:id` 給擁有者 `runs`：這段 Session 的每個 Run 和它的 `usage`（`steps`、`toolCalls`、`elapsedSeconds`，模型回報過才有 `inputTokens`、`outputTokens`），不受 `afterSeq` 限制。每個已結束的 Run，它的助理訊息底下顯示一行小字（例如 `2 steps · 1 tool call · 3.0 s · 1,520 input tokens · 48 output tokens`）；進行中和等核准的 Run 不顯示，數字還會變。串流的 `data-run` 說 Run 是 `completed` 時，請求結束後讀一次 `GET /sessions/:id`，只更新 `runs`；其他結束方式本來就重新讀取。分享對象的回應沒有 `runs`，`run` 也沒有 `usage`。
+
+**模型看到什麼（D-34）**。`GET /sessions/:id/runs/:runId/model-inputs` 只給擁有者，分享對象和別人都是 404，Run 不屬於這段 Session 也是 404。後端用 `modelInputOfRecord` 把紀錄加這一筆組回當時的輸入，回傳每一步的 `messages`、`instructions`、`context`、`tools` 和縮減的摘要（`summarized`、`trimmed`、`shortenedOutputs`、`imagesLeftOut`、`images`）。Agent 的系統提示不給（H-10），只給字數 `systemPromptChars`。組回的工作放在後端：前端不能依賴核心套件，自己再寫一份組法會和核心不一致。畫面在用量那一行下面放一個預設收起的「What the model saw」，打開時才讀這個路由，每一步一個收起的區塊，裡面照順序列出訊息（純文字，不轉 Markdown）、工具的 id、context 和縮減的說明。進行中和等核准的 Run 不顯示，和用量一樣。
 
 **頁面上下文（B-01）**。`usePageContext` 從 router 讀路徑，從查詢參數 `entityRef` 讀 entity（entity 頁面連到 `…/ai-chat?entityRef=component:default/x`），每則訊息、決定、接續的請求都帶 `page`。`entityRef` 在導向 Session 網址時保留。`page` 是用戶端給的，模型會讀它，所以兩邊都檢查：前端 `usePageContext` 用 `isEntityRef`、`isPagePath`（`ai-chat-common`）檢查，不合格的值不送，聊天照常；後端的 zod（`requestSchemas.ts`，送訊息、decision、resume 都一樣）不合格回 400，OpenAPI 有同樣的 pattern。後端把送訊息帶的 `page` 存在那則 `user_message`，`buildModelInput` 在那則訊息前加一行讓模型看到（見第 4 節）；決定和接續的 `page` 只給工具的 `CallContext`。
 

@@ -24,7 +24,8 @@ import { signIn, watch } from './support';
  * only the allowed action changed anything, and an action of the catalog.
  * Then what the page does with a stored session: reload, its own URL, two
  * approvals decided one at a time, a reload while a call runs, a stop, the
- * page context, the switch of a toolset and the reasoning of the model.
+ * page context, the switch of a toolset, the reasoning of the model and what
+ * the model saw in each step.
  *
  * The tests run in this order against one backend with its state in memory:
  * the first one counts the restarts of \`payments\` and \`search\`.
@@ -447,6 +448,45 @@ test('the reasoning of the model is a closed block before the answer, also after
   await expect(stored).toHaveCount(1);
   await expect(stored).not.toHaveAttribute('open', '');
   await expect(page.getByText('I thought about it first.')).toBeVisible();
+});
+
+test('what the model saw in each step is closed under the usage line, and opens step by step', async ({
+  page,
+}) => {
+  const shot = watch(page);
+  await signIn(page);
+
+  await say(page, 'think list');
+  const usage = page.getByLabel('Usage of this answer');
+  await expect(usage).toContainText('2 steps');
+  const block = page.locator('details', { hasText: 'What the model saw' });
+  await expect(block).toHaveCount(1);
+  await expect(block).not.toHaveAttribute('open', '');
+  await shot('28-model-input-closed');
+
+  await block.locator('summary').first().click();
+  const steps = block.locator('details');
+  await expect(steps).toHaveCount(2);
+  await expect(steps.nth(0).locator('summary')).toContainText('Step 1');
+  await expect(steps.nth(1).locator('summary')).toContainText('Step 2');
+  await steps.nth(1).locator('summary').click();
+  const second = steps.nth(1);
+  await expect(
+    second.getByText('The system prompt of the agent', { exact: false }),
+  ).toBeVisible();
+  // The second step got the question, the call and its result.
+  await expect(
+    second.getByText('think list', { exact: false }).first(),
+  ).toBeVisible();
+  await expect(second.getByText('Result of', { exact: false })).toBeVisible();
+  // The reasoning is never sent to the model again (D-33).
+  await expect(
+    second.getByText('how I think before I answer', { exact: false }),
+  ).toHaveCount(0);
+  await second
+    .getByText('Result of', { exact: false })
+    .scrollIntoViewIfNeeded();
+  await shot('28b-model-input-open');
 });
 
 test('the conversation follows the answer to its end, and shows a table', async ({
