@@ -142,7 +142,8 @@ export type UserMessageBody = {
 
 /**
  * The text of the model in one step. It is written in the same append as the
- * `tool_call` items of that step, text first, so an `agent_message` that is
+ * `tool_call` items of that step, text first (after the `reasoning` of the
+ * step, if there is one), so an `agent_message` that is
  * the last conversation item has no call after it.
  *
  * `readUpToSeq` is the largest `seq` the log had when the loop read it for the
@@ -245,6 +246,22 @@ export type SummaryBody = {
   text: string;
 };
 
+/**
+ * What the model server sent as the reasoning of the model in one step, for
+ * the reader of the session (D-33). It is never sent to the model again. It
+ * is written in the same append as the `agent_message` and the `tool_call`
+ * items of that step, before them, with the same `readUpToSeq`; a step with
+ * neither text nor calls writes none.
+ *
+ * @public
+ */
+export type ReasoningBody = {
+  kind: 'reasoning';
+  text: string;
+  /** See {@link AgentMessageBody}. */
+  readUpToSeq?: number;
+};
+
 /** A remark for the reader of the session. It is not sent to the model. @public */
 export type NoteBody = { kind: 'note'; text: string };
 
@@ -263,6 +280,7 @@ export type ItemBody =
   | ToolResultBody
   | PlanUpdateBody
   | SummaryBody
+  | ReasoningBody
   | NoteBody;
 
 /** @public */

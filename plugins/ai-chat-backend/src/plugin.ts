@@ -221,7 +221,7 @@ export const aiChatPlugin = createBackendPlugin({
         });
         const attachments = new KnexAttachmentStore(db, clock, ids);
         const entities = new CatalogEntityReader(catalogService);
-        const sessions = new KnexSessionRepository(db, clock, ids);
+        const sessions = new KnexSessionRepository(db, clock, ids, logger);
         const shares = new KnexShareRepository(db, clock, ids);
         const authorizer = registerSessionAccess(permissionsRegistry, {
           sessions,

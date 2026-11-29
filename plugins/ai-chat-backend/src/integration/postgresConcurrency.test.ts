@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { mockServices } from '@backstage/backend-test-utils';
 import {
   FakeClock,
   SequentialIdGenerator,
@@ -200,7 +201,12 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
     const ids = new SequentialIdGenerator(
       `r${Math.random().toString(36).slice(2, 8)}`,
     );
-    db.sessions = new KnexSessionRepository(db.knex, clock, ids);
+    db.sessions = new KnexSessionRepository(
+      db.knex,
+      clock,
+      ids,
+      mockServices.logger.mock(),
+    );
     // The tests share one owner and leave runs going on; the limit of runs per
     // user has its own test below.
     const unlimited = { runsPerUser: Number.MAX_SAFE_INTEGER };
@@ -229,6 +235,10 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
 
   it('a delete waits for an append that holds the run, and then deletes the session, without a deadlock', async () => {
     const { sessionId, run } = await runningRun(db);
+    // A session is deleted only once its run has ended.
+    await db.runs.transition(run.id, 'completed', {
+      leaseOwner: run.fence.leaseOwner,
+    });
     let releaseAppend!: () => void;
     const hold = new Promise<void>(resolve => {
       releaseAppend = resolve;

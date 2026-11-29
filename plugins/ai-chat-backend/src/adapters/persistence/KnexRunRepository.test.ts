@@ -426,6 +426,39 @@ describe('KnexRunRepository', () => {
       ).rejects.toMatchObject({ code: 'INVALID_RUN_TRANSITION' });
     });
 
+    it('with from, changes the run only while it is in that status', async () => {
+      const run = await p.runs.start(sessionId);
+      await p.runs.transition(run.id, 'waiting_approval');
+      // A decision resumes the run on another backend after it was read.
+      const resumed = await p.newRuns().acquireLease(run.id);
+      expect(resumed).toBeDefined();
+
+      await expect(
+        p.runs.transition(run.id, 'cancelled', {
+          from: 'waiting_approval',
+          endReason: 'user',
+        }),
+      ).rejects.toMatchObject({ code: 'INVALID_RUN_TRANSITION' });
+      const row = await p.knex('runs').where({ id: run.id }).first();
+      expect(row).toMatchObject({
+        status: 'running',
+        lease_owner: resumed!.fence.leaseOwner,
+        active_session_id: sessionId,
+        end_reason: null,
+        ended_at: null,
+      });
+
+      await p.runs.transition(run.id, 'waiting_approval', {
+        leaseOwner: resumed!.fence.leaseOwner,
+      });
+      await expect(
+        p.runs.transition(run.id, 'cancelled', {
+          from: 'waiting_approval',
+          endReason: 'user',
+        }),
+      ).resolves.toMatchObject({ status: 'cancelled', endReason: 'user' });
+    });
+
     it('throws RunNotFound for a run that does not exist', async () => {
       await expect(
         p.runs.transition('nope', 'completed'),

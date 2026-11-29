@@ -47,9 +47,9 @@ import { usableToolsets } from '../ToolsetScope';
  *
  * Only `user_message`, `agent_message`, and `plan_update` items within the
  * caller's visible scope are copied. Tool calls, tool outputs, approvals,
- * summaries, notes, queued messages, and shares are never copied. Images on
- * copied `user_message` items are duplicated into the new session with new ids
- * owned by the caller.
+ * summaries, reasoning, notes, queued messages, and shares are never copied.
+ * Images on copied `user_message` items are duplicated into the new session
+ * with new ids owned by the caller.
  */
 export class ForkSession {
   constructor(

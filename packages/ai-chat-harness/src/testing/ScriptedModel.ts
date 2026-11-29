@@ -45,6 +45,12 @@ export const waitForAbort = Symbol('waitForAbort');
 /** A text chunk. @public */
 export const say = (text: string): ModelChunk => ({ type: 'text', text });
 
+/** A chunk of the reasoning of the model. @public */
+export const think = (text: string): ModelChunk => ({
+  type: 'reasoning',
+  text,
+});
+
 /** A chunk with the tokens the model server reports. @public */
 export const usedTokens = (
   inputTokens: number,
