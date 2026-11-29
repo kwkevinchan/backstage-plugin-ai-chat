@@ -40,6 +40,8 @@ import {
 import type {
   AgentCatalog,
   AttachmentStore,
+  AuditLog,
+  AuditSpan,
   EntityReader,
   Logger,
   RunRepository,
@@ -65,6 +67,7 @@ export class SendMessage {
       images: ImageSettings;
       entities: EntityReader;
       references: ReferenceSettings;
+      audit: AuditLog;
       notify?: ActivityNotifier;
       logger?: Logger;
     },
@@ -125,7 +128,16 @@ export class SendMessage {
     );
 
     const run = await runs.start(session.id);
+    let span: AuditSpan | undefined;
     try {
+      // A failed record stops the run, as for a queued message: no run starts
+      // that the audit log does not know.
+      span = await this.deps.audit.begin({
+        eventId: 'run-start',
+        actorRef: input.principal.userRef,
+        sessionId: session.id,
+        runId: run.id,
+      });
       const bound = await this.bindToPage(session, input);
       const request = await buildRunRequest(
         { agents, models, clock, settings },
@@ -152,8 +164,11 @@ export class SendMessage {
         ],
         run.fence,
       );
-      return supervisor.launch(run, request, { slot });
+      const handle = supervisor.launch(run, request, { slot });
+      await span.success();
+      return handle;
     } catch (error) {
+      await span?.fail(error instanceof Error ? error.message : String(error));
       await abandonRun(runs, run, {
         notify: this.deps.notify,
         logger: this.deps.logger,

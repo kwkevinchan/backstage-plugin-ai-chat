@@ -469,7 +469,12 @@ describe('aiChatPlugin', () => {
       .expect(200);
     expect(again.body).toEqual({ approved: true });
     expect(actions.invocations).toHaveLength(2);
-    expect(auditEvents).toEqual(['tool-call-approve', 'tool-call-invoke']);
+    expect(auditEvents).toEqual([
+      'run-start',
+      'run-start',
+      'tool-call-approve',
+      'tool-call-invoke',
+    ]);
   });
 
   it('measures the runs on the metrics service of Backstage with no OpenTelemetry SDK installed, and the chat works as before (O-01)', async () => {

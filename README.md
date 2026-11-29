@@ -814,6 +814,13 @@ Rules that the backend enforces, whatever the model or the browser sends:
   is recorded with the Backstage [auditor](https://backstage.io/docs/backend-system/core-services/auditor)
   (`tool-call-approve`, `tool-call-deny`, `tool-call-invoke`). The input of
   the call is not copied into the audit log.
+- The auditor also records who starts and who stops a run: `run-start` when
+  a message starts a run, `run-cancel` when the user stops a run, running or
+  waiting for an approval. The meta has the user (`actor`), `sessionId` and
+  `runId`, not the text of the message. A run whose start cannot be recorded
+  does not start. A stop of a run that has ended already is recorded as
+  failed. A message sent from the queue is `queued-message-send`. The end of
+  a run is not recorded.
 
 ## Observability
 
