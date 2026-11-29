@@ -29,7 +29,11 @@ import {
 } from '@backstage/core-components';
 import { createApp } from '@backstage/app-defaults';
 import { AppRouter, FlatRoutes } from '@backstage/core-app-api';
-import { createApiFactory } from '@backstage/core-plugin-api';
+import { configApiRef, createApiFactory } from '@backstage/core-plugin-api';
+import {
+  ScmIntegrationsApi,
+  scmIntegrationsApiRef,
+} from '@backstage/integration-react';
 import {
   AiChatPage,
   AiChatPanel,
@@ -50,6 +54,12 @@ import { Root } from './components/Root';
 const app = createApp({
   plugins: [aiChatPlugin],
   apis: [
+    // The about card of the entity page reads the source location with it.
+    createApiFactory({
+      api: scmIntegrationsApiRef,
+      deps: { configApi: configApiRef },
+      factory: ({ configApi }) => ScmIntegrationsApi.fromConfig(configApi),
+    }),
     // The result components of the chat, first one for an action id wins.
     createApiFactory({
       api: aiChatToolResultsApiRef,
