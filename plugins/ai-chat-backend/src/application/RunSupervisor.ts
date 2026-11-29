@@ -24,6 +24,7 @@ import {
   type RunOutcome,
 } from '@kwkevinchan/ai-chat-harness';
 import {
+  BackendBusy,
   ShuttingDown,
   UnreadMessages,
   isNormalEnd,
@@ -38,6 +39,7 @@ import type { NotifyExpired } from './notifyExpired';
 import type { AfterRun, HostEvent } from './hostEvents';
 import { RUN_END_HOOK_TIMEOUT_MS, type RunEnded } from './runEnded';
 import { withTimeout } from './withTimeout';
+import type { RunTelemetry } from './RunTelemetry';
 import type {
   Logger,
   RunRepository,
@@ -48,6 +50,16 @@ import type {
 
 /** What `launch` needs besides the run: the request of the loop without what the supervisor adds. */
 export type LaunchRequest = Omit<AdvanceRunRequest, 'fence' | 'signal'>;
+
+/**
+ * A place for one run on this backend (`RunSupervisor.reserve`). The run that
+ * `launch` starts with it holds it until its status is written. A caller that
+ * does not launch gives it back with `release`; after `launch`, `release` does
+ * nothing.
+ */
+export interface RunSlot {
+  release(): void;
+}
 
 /**
  * A run that is going on in this process. `events` is the first subscriber:
@@ -102,10 +114,45 @@ export type RunSupervisorDeps = {
    */
   notifyExpired?: NotifyExpired;
   sessions?: Pick<SessionRepository, 'get'>;
+  /**
+   * `aiChat.concurrentRunsLimit`: the runs this backend runs at the same
+   * time. 0 runs none. No limit when not given.
+   */
+  concurrentRunsLimit?: number;
+  /** Counts the places that are taken and the runs that were refused. */
+  telemetry?: Pick<RunTelemetry, 'runPlace' | 'runRefused'>;
 };
+
+/** The seconds a client waits before it asks again when this backend is full. */
+export const BUSY_RETRY_AFTER_SECONDS = 3;
+
+class Slot implements RunSlot {
+  private state: 'reserved' | 'launched' | 'free' = 'reserved';
+
+  constructor(private readonly onFree: () => void) {}
+
+  release(): void {
+    if (this.state === 'reserved') this.free();
+  }
+
+  /** `launch` takes the place over; the loop frees it. */
+  take(): void {
+    if (this.state !== 'reserved') {
+      throw new Error('A place for a run can start one run only');
+    }
+    this.state = 'launched';
+  }
+
+  free(): void {
+    if (this.state === 'free') return;
+    this.state = 'free';
+    this.onFree();
+  }
+}
 
 type Loop = {
   run: LeasedRun;
+  slot: Slot;
   request: LaunchRequest;
   controller: AbortController;
   subscribers: Set<EventChannel<HostEvent>>;
@@ -162,6 +209,11 @@ const MAX_REREADS = 20;
  * - `shutdown` takes no new runs, waits for the running ones, then stops the
  *   rest and marks each `expired` with the fence it holds, never without it:
  *   a run another backend took over is not ours to end.
+ * - `reserve` takes one of the `concurrentRunsLimit` places of this backend,
+ *   in the same turn as the count, so requests that come in at the same time
+ *   never take more places than there are. The callers reserve before they
+ *   create the run; the loop gives the place back once the status of its
+ *   run is written, before the queue may start the next run.
  *
  * The loop keeps the process alive (it awaits I/O of its own); the deadline
  * timer of the loop is `unref`ed, so this class runs every loop until its
@@ -171,6 +223,8 @@ export class RunSupervisor {
   private readonly fences = new Map<string, RunFence>();
   private readonly loops = new Map<string, Loop>();
   private closed = false;
+  /** The places that are taken: reserved, or held by a loop. */
+  private taken = 0;
 
   constructor(private readonly deps: RunSupervisorDeps) {}
 
@@ -180,18 +234,45 @@ export class RunSupervisor {
   }
 
   /**
-   * Starts the loop of `run`, which the caller holds the lease of. Throws
-   * `ShuttingDown` after `shutdown` began; the caller still holds the lease
-   * then and must end the run.
+   * Takes a place for one run. Throws `ShuttingDown` after `shutdown` began,
+   * and `BackendBusy` when every place of `concurrentRunsLimit` is taken.
+   * Call it before the run is created, so a refused request writes nothing.
+   */
+  reserve(): RunSlot {
+    if (this.closed) throw new ShuttingDown();
+    const limit = this.deps.concurrentRunsLimit;
+    if (limit !== undefined && this.taken >= limit) {
+      this.deps.telemetry?.runRefused();
+      throw new BackendBusy(BUSY_RETRY_AFTER_SECONDS);
+    }
+    this.taken += 1;
+    this.deps.telemetry?.runPlace(1);
+    return new Slot(() => {
+      this.taken -= 1;
+      this.deps.telemetry?.runPlace(-1);
+    });
+  }
+
+  /**
+   * Starts the loop of `run`, which the caller holds the lease of, on the
+   * place `opts.slot` (one is reserved here when none is given). Throws
+   * `ShuttingDown` after `shutdown` began, or `BackendBusy`; the caller
+   * still holds the lease then and must end the run.
    */
   launch(
     run: LeasedRun,
     request: LaunchRequest,
-    opts?: { initialSeq?: number },
+    opts?: { initialSeq?: number; slot?: RunSlot },
   ): RunHandle {
     if (this.closed) throw new ShuttingDown();
+    const slot = opts?.slot ?? this.reserve();
+    if (!(slot instanceof Slot)) {
+      throw new Error('The place of a run comes from reserve()');
+    }
+    slot.take();
     const loop: Loop = {
       run,
+      slot,
       request,
       controller: new AbortController(),
       subscribers: new Set(),
@@ -437,6 +518,9 @@ export class RunSupervisor {
             continue;
           }
           ended = true;
+          // The status is written: the place may go to the next run of the
+          // queue, which `reportQueue` may start.
+          loop.slot.free();
           if (settled.outcome !== event.outcome) {
             event = { ...event, outcome: settled.outcome };
           }
@@ -463,6 +547,7 @@ export class RunSupervisor {
       await generator.return(undefined as never).catch(() => undefined);
       if (this.fences.get(run.id) === run.fence) this.fences.delete(run.id);
       this.loops.delete(run.fence.leaseOwner);
+      loop.slot.free();
       this.endSubscribers(loop);
     }
   }
@@ -616,6 +701,7 @@ export class RunSupervisor {
     if (!loop.shuttingDown && !lost) {
       try {
         const run = await this.end(loop, 'failed', 'error');
+        loop.slot.free();
         if (run) this.runEnded(loop, run);
         await this.reportQueue(loop, {
           run,

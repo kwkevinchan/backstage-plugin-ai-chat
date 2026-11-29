@@ -18,6 +18,7 @@ import { createApiRef } from '@backstage/core-plugin-api';
 import type {
   ChatInputConfig,
   ChatItem,
+  ChatModelInputList,
   ChatQueue,
   ChatQueuedMessage,
   ChatSession,
@@ -78,6 +79,11 @@ export interface AiChatApi {
   listToolsets(): Promise<ChatToolset[]>;
   /** The tools the session offers now, to show a call with its title and what it does. */
   listSessionTools(id: string): Promise<ChatTool[]>;
+  /**
+   * What the model got in each step of a run of the session, made again by
+   * the backend (D-34). Only the owner can read it.
+   */
+  listModelInputs(id: string, runId: string): Promise<ChatModelInputList>;
   /** Starts a run: the response is its stream. */
   sendMessage(
     id: string,

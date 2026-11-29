@@ -53,6 +53,7 @@ import {
   KnexAttachmentStore,
   KnexItemLog,
   KnexModelCallLimiter,
+  KnexModelInputLog,
   KnexQueuedMessageRepository,
   KnexRunRepository,
   KnexSessionRepository,
@@ -240,6 +241,7 @@ export const aiChatPlugin = createBackendPlugin({
           attachments,
         );
         const shares = new KnexShareRepository(db, clock, ids);
+        const modelInputs = new KnexModelInputLog(db, clock);
         const authorizer = registerSessionAccess(permissionsRegistry, {
           sessions,
           shares,
@@ -282,6 +284,7 @@ export const aiChatPlugin = createBackendPlugin({
             runsPerUser: aiChat.runsPerUser,
           }),
           shares,
+          modelInputs,
           access,
           attachments,
           entities,
@@ -321,6 +324,7 @@ export const aiChatPlugin = createBackendPlugin({
           ids,
           logger,
           metrics: new BackstageMetrics(metrics),
+          concurrentRunsLimit: aiChat.concurrentRunsLimit,
           queueMaxMessages: aiChat.input.queueMaxMessages,
           insertMaxPerRun: aiChat.input.insertMaxPerRun,
           images: { ...aiChat.input.images, enabled: aiChat.llm.images },

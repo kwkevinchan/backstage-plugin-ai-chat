@@ -27,6 +27,7 @@ import {
   AttachmentInUse,
   AttachmentNotFound,
   AttachmentTooLarge,
+  BackendBusy,
   EmptyMessage,
   ImagesNotSupported,
   InsertLimitReached,
@@ -92,6 +93,8 @@ class NamedHttpError extends CustomErrorBase {
  * - The user has as many runs going on as `aiChat.runsPerUser` allows: 429,
  *   with `TooManyActiveRuns` in `error.name`.
  * - The backend is shutting down: 503.
+ * - The backend runs as many runs as `aiChat.concurrentRunsLimit` allows:
+ *   503, with `BackendBusy` in `error.name`. The route adds `Retry-After`.
  * - The run was taken over or ended by someone else in the meantime
  *   (`LeaseLost`, `InvalidRunTransition`): 409.
  * - An error of Backstage (such as the 400 of a bad body) stays as it is.
@@ -173,6 +176,9 @@ export function toHttpError(error: unknown): unknown {
     error instanceof UnknownEntity
   ) {
     return new InputError(error.message);
+  }
+  if (error instanceof BackendBusy) {
+    return new NamedHttpError(error.name, 503, error.message);
   }
   if (error instanceof ShuttingDown) {
     return new ServiceUnavailableError(error.message);

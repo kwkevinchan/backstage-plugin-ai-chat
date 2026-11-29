@@ -19,6 +19,7 @@ import userEvent from '@testing-library/user-event';
 import { renderInTestApp } from '@backstage/test-utils';
 import {
   answer,
+  busyRefusal,
   call,
   detail,
   inserted,
@@ -47,7 +48,8 @@ import {
   tooManyText,
 } from '../adapters/assistantUi/attachmentAdapter';
 import { IMAGE_GONE_TEXT } from './Attachments';
-import { UNREAD_TEXT } from './MessageList';
+import { BUSY_WAIT_TEXT, UNREAD_TEXT } from './MessageList';
+import { BUSY_TEXT } from '../adapters/busyRetry';
 import { SessionView } from './SessionView';
 
 const queued = (id: string, text: string, position = 1) => ({
@@ -726,6 +728,71 @@ describe('the thread', () => {
   });
 });
 
+describe('a backend that runs as many runs as it may', () => {
+  it('says the message waits while a full backend refuses it, and sends it again', async () => {
+    const api = mockApi();
+    let answerNow!: (response: Response) => void;
+    api.sendMessage
+      .mockRejectedValueOnce(await busyRefusal('0'))
+      .mockImplementationOnce(
+        () =>
+          new Promise<Response>(resolve => {
+            answerNow = resolve;
+          }),
+      );
+    const box = await open(api, detail());
+    await userEvent.type(box, 'hello{Enter}');
+
+    expect(await screen.findByText(BUSY_WAIT_TEXT)).toBeInTheDocument();
+    expect(api.sendMessage).toHaveBeenCalledTimes(2);
+    expect(api.sendMessage.mock.calls[1][1]).toEqual(
+      api.sendMessage.mock.calls[0][1],
+    );
+
+    answerNow(answerStream());
+    await waitFor(() =>
+      expect(screen.queryByText(BUSY_WAIT_TEXT)).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('says the server is busy once three more tries were refused', async () => {
+    const api = mockApi();
+    api.sendMessage.mockRejectedValue(await busyRefusal('0'));
+    const box = await open(api, detail());
+    await userEvent.type(box, 'hello{Enter}');
+
+    expect(await screen.findByText(BUSY_TEXT)).toBeInTheDocument();
+    expect(api.sendMessage).toHaveBeenCalledTimes(4);
+    expect(screen.queryByText(BUSY_WAIT_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('sends a decision again while a full backend refuses it', async () => {
+    const api = mockApi();
+    api.decide
+      .mockRejectedValueOnce(await busyRefusal('0'))
+      .mockResolvedValueOnce(answerStream());
+    await open(
+      api,
+      detail({
+        run: run('waiting_approval'),
+        awaitingDecision: ['c1'],
+        items: items(user('restart payments'), call('c1')),
+      }),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /Allow/ }));
+
+    await waitFor(() => expect(api.decide).toHaveBeenCalledTimes(2));
+    expect(api.decide.mock.calls[1].slice(0, 3)).toEqual(
+      api.decide.mock.calls[0].slice(0, 3),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(BUSY_WAIT_TEXT)).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
+  });
+});
+
 describe('images', () => {
   const image = (id = 'att-1', name = 'dot.png') => ({
     id,
@@ -1081,5 +1148,44 @@ describe('images', () => {
     expect(
       await screen.findByText('Inspect payments service'),
     ).toBeInTheDocument();
+  });
+});
+
+describe('what the model saw (D-34)', () => {
+  const ended = (shared?: boolean) =>
+    detail({
+      items: items(user('which service?'), answer('service-a', 1)),
+      runs: [
+        {
+          ...run('completed'),
+          usage: { steps: 1, toolCalls: 0, elapsedSeconds: 1 },
+        },
+      ],
+      ...(shared && { shared: { mode: 'live' as const } }),
+    });
+
+  it('reads the model inputs of the run of the session for the owner', async () => {
+    const api = mockApi();
+    await open(api, ended());
+
+    await userEvent.click(await screen.findByText('What the model saw'));
+
+    expect(api.listModelInputs).toHaveBeenCalledWith('s-1', 'r-1');
+    expect(
+      await screen.findByText('Nothing was recorded for this answer.'),
+    ).toBeInTheDocument();
+  });
+
+  it('is not offered to a sharee', async () => {
+    const api = mockApi();
+    // A sharee has no box to write in.
+    await renderInTestApp(
+      <SessionView api={api} detail={ended(true)} toolsets={[]} />,
+      { routeEntries: ['/ai-chat/s-1'] },
+    );
+
+    expect(await screen.findByText('service-a')).toBeInTheDocument();
+    expect(screen.queryByText('What the model saw')).not.toBeInTheDocument();
+    expect(api.listModelInputs).not.toHaveBeenCalled();
   });
 });

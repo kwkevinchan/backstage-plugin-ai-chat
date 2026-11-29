@@ -19,6 +19,7 @@ export type { AttachmentObjects } from './AttachmentObjects';
 export { KnexAttachmentStore } from './KnexAttachmentStore';
 export { KnexItemLog } from './KnexItemLog';
 export { KnexModelCallLimiter } from './KnexModelCallLimiter';
+export { KnexModelInputLog } from './KnexModelInputLog';
 export { KnexWriteQuota } from './KnexWriteQuota';
 export { KnexQueuedMessageRepository } from './KnexQueuedMessageRepository';
 export { KnexRunRepository } from './KnexRunRepository';

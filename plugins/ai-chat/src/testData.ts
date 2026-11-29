@@ -140,6 +140,7 @@ export function mockApi(
     forkSession: jest.fn().mockResolvedValue(session),
     listToolsets: jest.fn().mockResolvedValue([]),
     listSessionTools: jest.fn().mockResolvedValue([]),
+    listModelInputs: jest.fn().mockResolvedValue({ steps: [] }),
     sendMessage: jest.fn(),
     decide: jest.fn(),
     resume: jest.fn(),
@@ -203,6 +204,28 @@ export async function refusal(
         response: { statusCode: status },
       },
       status,
+    ),
+  );
+}
+
+/** The refusal of a backend that runs as many runs as it may (503 `BackendBusy`). */
+export async function busyRefusal(
+  retryAfter: string | null = '3',
+): Promise<ResponseError> {
+  return ResponseError.fromResponse(
+    new Response(
+      JSON.stringify({
+        error: { name: 'BackendBusy', message: 'busy' },
+        request: { method: 'POST', url: '/x' },
+        response: { statusCode: 503 },
+      }),
+      {
+        status: 503,
+        headers: {
+          'content-type': 'application/json',
+          ...(retryAfter !== null && { 'Retry-After': retryAfter }),
+        },
+      },
     ),
   );
 }

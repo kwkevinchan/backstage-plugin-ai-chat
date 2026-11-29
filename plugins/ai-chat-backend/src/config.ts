@@ -67,6 +67,8 @@ export interface AiChatConfig {
   toolTimeoutSeconds: number;
   /** Runs one user may have going on at the same time (P-05). */
   runsPerUser: number;
+  /** Runs this backend runs at the same time; 0 runs none (only the API). */
+  concurrentRunsLimit: number;
   /** Seconds of working time of one run, without the wait for approvals. */
   runTimeoutSeconds: number;
   /** How much the model gets of a long session (H-09). */
@@ -156,6 +158,8 @@ const DEFAULT_MAX_TOOL_CALLS_PER_STEP = 8;
 const DEFAULT_READ_CONCURRENCY = 4;
 const DEFAULT_TOOL_TIMEOUT_SECONDS = 60;
 const DEFAULT_RUNS_PER_USER = 3;
+/** See `aiChat.concurrentRunsLimit` in `config.d.ts` for how it was found. */
+const DEFAULT_CONCURRENT_RUNS_LIMIT = 10;
 /** The rule of the other ids of the plugin: agents, toolsets, skills. */
 const MODEL_ID = /^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$/i;
 /** The width of `model_call_windows.model_id`. */
@@ -555,6 +559,12 @@ export function readAiChatConfig(root: Config): AiChatConfig {
       MAX_RUN_TIMEOUT_SECONDS,
     ),
     runsPerUser: positiveInt(config, 'runsPerUser', DEFAULT_RUNS_PER_USER),
+    concurrentRunsLimit: positiveInt(
+      config,
+      'concurrentRunsLimit',
+      DEFAULT_CONCURRENT_RUNS_LIMIT,
+      0,
+    ),
     context: {
       tokenBudget: positiveInt(
         config,

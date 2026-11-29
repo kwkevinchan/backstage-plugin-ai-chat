@@ -20,12 +20,7 @@ import {
   type Clock,
   type ItemLog,
 } from '@kwkevinchan/ai-chat-harness';
-import {
-  assertOwner,
-  ShuttingDown,
-  type Principal,
-  type Session,
-} from '../../domain';
+import { assertOwner, type Principal, type Session } from '../../domain';
 import { abandonRun } from '../abandonRun';
 import { buildRunRequest, type RunSettings } from '../buildRunRequest';
 import { readableEntityRef } from '../entityContext';
@@ -36,7 +31,7 @@ import {
 } from '../references';
 import { withTimeout } from '../withTimeout';
 import type { ActivityNotifier } from '../notifyActivity';
-import type { RunHandle, RunSupervisor } from '../RunSupervisor';
+import type { RunHandle, RunSlot, RunSupervisor } from '../RunSupervisor';
 import {
   bindAttachments,
   toAttachmentRef,
@@ -76,7 +71,8 @@ export class SendMessage {
   ) {}
 
   /**
-   * Throws `NotSessionOwner`, `RunAlreadyActive` (H-03), `ShuttingDown`, or,
+   * Throws `NotSessionOwner`, `RunAlreadyActive` (H-03), `ShuttingDown`,
+   * `BackendBusy` (this backend runs as many runs as it may), or,
    * for the images, `ImagesNotSupported`, `TooManyAttachments` or
    * `UnknownAttachment`, or `TooManyReferences` (nothing is written then,
    * and no run starts). The entities of the references are read before the
@@ -98,19 +94,25 @@ export class SendMessage {
     page?: { path: string; entityRef?: string };
     references?: ReferenceInput[];
   }): Promise<RunHandle> {
-    const {
-      sessions,
-      runs,
-      items,
-      supervisor,
-      agents,
-      models,
-      clock,
-      settings,
-    } = this.deps;
+    const { sessions, supervisor } = this.deps;
     const session = await sessions.get(input.sessionId);
     assertOwner(session, input.principal);
-    if (!supervisor.accepting) throw new ShuttingDown();
+    const slot = supervisor.reserve();
+    try {
+      return await this.start(session, input, slot);
+    } finally {
+      // Nothing once the loop took the place over.
+      slot.release();
+    }
+  }
+
+  private async start(
+    session: Session,
+    input: Parameters<SendMessage['execute']>[0],
+    slot: RunSlot,
+  ): Promise<RunHandle> {
+    const { runs, items, supervisor, agents, models, clock, settings } =
+      this.deps;
     const attachments = await bindAttachments(
       this.deps,
       session.id,
@@ -150,7 +152,7 @@ export class SendMessage {
         ],
         run.fence,
       );
-      return supervisor.launch(run, request);
+      return supervisor.launch(run, request, { slot });
     } catch (error) {
       await abandonRun(runs, run, {
         notify: this.deps.notify,

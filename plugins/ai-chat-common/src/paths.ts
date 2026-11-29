@@ -38,6 +38,10 @@ export const chatPaths = {
       attachmentId,
     )}`,
   inputConfig: () => '/input-config',
+  modelInputs: (id: string, runId: string) =>
+    `/sessions/${encodeURIComponent(id)}/runs/${encodeURIComponent(
+      runId,
+    )}/model-inputs`,
   insertMessage: (id: string, runId: string) =>
     `/sessions/${encodeURIComponent(id)}/runs/${encodeURIComponent(
       runId,

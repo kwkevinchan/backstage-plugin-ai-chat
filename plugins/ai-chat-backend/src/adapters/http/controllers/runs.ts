@@ -21,6 +21,7 @@ import type {
   DecideApproval,
   FollowSession,
   InsertMessage,
+  ListModelInputs,
   ResumeQueue,
   ResumeRun,
   RunHandle,
@@ -31,7 +32,9 @@ import type { Principal } from '../../../domain';
 import type {
   ChatDecisionResponse,
   ChatItem,
+  ChatModelInputList,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { toChatModelInputList } from '../presenters/modelInputs';
 import { UiMessageStreamPresenter } from '../presenters/uiMessageStream';
 import {
   afterSeqQuery,
@@ -51,6 +54,7 @@ export type RunUseCases = {
   resumeQueue: Pick<ResumeQueue, 'execute'>;
   cancelRun: Pick<CancelRun, 'execute'>;
   followSession: Pick<FollowSession, 'execute'>;
+  listModelInputs: Pick<ListModelInputs, 'execute'>;
 };
 
 /**
@@ -65,6 +69,21 @@ export class RunsController {
     private readonly logger: Logger,
     private readonly keepAliveMs?: number,
   ) {}
+
+  /** `GET /sessions/:id/runs/:runId/model-inputs` */
+  async modelInputs(
+    principal: Principal,
+    sessionId: string,
+    runId: string,
+  ): Promise<ChatModelInputList> {
+    return toChatModelInputList(
+      await this.useCases.listModelInputs.execute({
+        principal,
+        sessionId,
+        runId,
+      }),
+    );
+  }
 
   /** `POST /sessions/:id/runs` */
   async send(

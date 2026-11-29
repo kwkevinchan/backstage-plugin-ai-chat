@@ -39,6 +39,7 @@ import { ActionsToolGateway } from '../../adapters/backstage/ActionsToolGateway'
 import { ConfigAgentCatalog } from '../../adapters/backstage/ConfigAgentCatalog';
 import { KnexAttachmentStore } from '../../adapters/persistence/KnexAttachmentStore';
 import { KnexItemLog } from '../../adapters/persistence/KnexItemLog';
+import { KnexModelInputLog } from '../../adapters/persistence/KnexModelInputLog';
 import { KnexQueuedMessageRepository } from '../../adapters/persistence/KnexQueuedMessageRepository';
 import { KnexRunRepository } from '../../adapters/persistence/KnexRunRepository';
 import { KnexSessionRepository } from '../../adapters/persistence/KnexSessionRepository';
@@ -360,6 +361,8 @@ export async function createWorld(
       /** Where the measurements go; nowhere by default. */
       metrics?: Metrics;
       heartbeatMs?: number;
+      /** `aiChat.concurrentRunsLimit`; no limit by default. */
+      concurrentRunsLimit?: number;
       /**
        * Runs around every `transition` of this backend: `call()` makes the
        * change. For tests that need something to happen just before or after.
@@ -405,6 +408,7 @@ export async function createWorld(
       queue,
       attachments,
       shares: new KnexShareRepository(knex, clock, ids),
+      modelInputs: new KnexModelInputLog(knex, clock),
       access,
       entities,
       images,
@@ -453,6 +457,7 @@ export async function createWorld(
         budget: options.budget ?? { tokenBudget: 100000, keepRecentSteps: 6 },
       },
       heartbeatMs: extra.heartbeatMs ?? 60_000,
+      concurrentRunsLimit: extra.concurrentRunsLimit,
       ...(options.liveShares && { liveShares: options.liveShares }),
     });
     return { ...host, model, runs, logger };
@@ -514,7 +519,7 @@ export async function until(condition: () => boolean | Promise<boolean>) {
 /** Metrics that keep every instrument and every measurement. */
 export class RecordingMetrics implements Metrics {
   readonly instruments: {
-    kind: 'counter' | 'histogram';
+    kind: 'counter' | 'upDownCounter' | 'histogram';
     name: string;
     options: MetricOptions;
   }[] = [];
@@ -526,6 +531,15 @@ export class RecordingMetrics implements Metrics {
 
   counter(name: string, options: MetricOptions) {
     this.instruments.push({ kind: 'counter', name, options });
+    return {
+      add: (value: number, attributes: MetricAttributes) => {
+        this.measurements.push({ name, value, attributes: { ...attributes } });
+      },
+    };
+  }
+
+  upDownCounter(name: string, options: MetricOptions) {
+    this.instruments.push({ kind: 'upDownCounter', name, options });
     return {
       add: (value: number, attributes: MetricAttributes) => {
         this.measurements.push({ name, value, attributes: { ...attributes } });

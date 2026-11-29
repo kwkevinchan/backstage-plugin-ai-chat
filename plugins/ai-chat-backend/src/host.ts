@@ -38,6 +38,7 @@ import {
   GetSession,
   InsertMessage,
   InsertQueuedMessage,
+  ListModelInputs,
   ListQueue,
   ListSessions,
   ListSessionTools,
@@ -85,6 +86,7 @@ import {
   type Logger,
   type Metrics,
   type ModelCallLimiter,
+  type ModelInputRepository,
   type Notifier,
   type QueuedMessageRepository,
   type RunRepository,
@@ -116,6 +118,8 @@ export type HostPorts = {
   entities: EntityReader;
   attachments: AttachmentStore;
   shares: ShareRepository;
+  /** The records of the model inputs of the steps (D-34). */
+  modelInputs: ModelInputRepository;
   access: AccessControl;
   tools: ToolGateway;
   /** The client of the model `default` (`aiChat.llm`). */
@@ -156,6 +160,11 @@ export type HostPorts = {
   references?: ReferenceSettings;
   /** How often the supervisor renews the lease of a run; 10 seconds by default. */
   heartbeatMs?: number;
+  /**
+   * `aiChat.concurrentRunsLimit`: the runs this backend runs at the same
+   * time; 0 runs none. No limit when not given.
+   */
+  concurrentRunsLimit?: number;
   /**
    * Tells the owner when a run starts, waits, completes, or ends without an
    * answer. Defaults to a notifier that does nothing.
@@ -257,6 +266,7 @@ export function createHost(ports: HostPorts) {
     ids: ports.ids,
     extensions,
     observer: telemetry,
+    modelInputs: ports.modelInputs,
   });
   // The supervisor calls `afterRun` for the queue, and the queue starts runs
   // on the supervisor: the function is set once both exist.
@@ -306,6 +316,8 @@ export function createHost(ports: HostPorts) {
     nameSession: info => nameSession.execute(info),
     notifyExpired,
     sessions,
+    concurrentRunsLimit: ports.concurrentRunsLimit,
+    telemetry,
   });
   const startNext = new StartNextQueued({
     sessions,
@@ -347,7 +359,15 @@ export function createHost(ports: HostPorts) {
         clock,
       }),
       listSessions: new ListSessions({ sessions, runs, items }),
-      updateSession: new UpdateSession({ sessions, agents, access }),
+      updateSession: new UpdateSession({
+        sessions,
+        runs,
+        agents,
+        access,
+        notify,
+        logger,
+        runEnded,
+      }),
       deleteSession: new DeleteSession({ sessions, runs }),
       sendMessage: new SendMessage({
         sessions,
@@ -437,6 +457,12 @@ export function createHost(ports: HostPorts) {
       deleteQueuedMessage: new DeleteQueuedMessage({ sessions, queue }),
       reorderQueue: new ReorderQueue({ sessions, queue, runs }),
       listQueue: new ListQueue({ sessions, queue, runs }),
+      listModelInputs: new ListModelInputs({
+        sessions,
+        runs,
+        items,
+        modelInputs: ports.modelInputs,
+      }),
       resumeQueue: new ResumeQueue({ sessions, startNext }),
       followSession: new FollowSession({
         sessions,

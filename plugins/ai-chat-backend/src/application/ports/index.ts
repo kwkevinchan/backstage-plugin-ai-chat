@@ -32,9 +32,14 @@ export type {
   MetricHistogram,
   MetricOptions,
   Metrics,
+  MetricUpDownCounter,
 } from './Metrics';
 export { NoopMetrics } from './Metrics';
 export type { ModelCallLimiter } from './ModelCallLimiter';
+export type {
+  ModelInputRepository,
+  StoredModelInput,
+} from './ModelInputRepository';
 export type { WriteQuota } from './WriteQuota';
 export type {
   ExpiredRunNotice,

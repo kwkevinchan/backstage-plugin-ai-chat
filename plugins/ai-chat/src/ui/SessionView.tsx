@@ -159,6 +159,11 @@ export function SessionView(props: SessionViewProps) {
     (attachmentId: string) => api.readAttachment(sessionId, attachmentId),
     [api, sessionId],
   );
+  const loadModelInputs = useCallback(
+    async (runId: string) =>
+      (await api.listModelInputs(sessionId, runId)).steps,
+    [api, sessionId],
+  );
   // The references of the box go with the message the box sends, and leave
   // the box once that message was taken.
   const { take } = contents;
@@ -362,6 +367,7 @@ export function SessionView(props: SessionViewProps) {
             busy={chat.busy}
             disabled={chat.deciding || Boolean(shared)}
             notice={chat.notice}
+            busyWait={chat.busyWait}
             tools={tools}
             decisions={chat.decisions}
             toolResults={toolResults}
@@ -372,6 +378,7 @@ export function SessionView(props: SessionViewProps) {
               shared || running || chat.busy ? undefined : chat.sendTextAgain
             }
             runUsage={chat.runUsage}
+            loadModelInputs={shared ? undefined : loadModelInputs}
           />
           {!shared && (
             <>

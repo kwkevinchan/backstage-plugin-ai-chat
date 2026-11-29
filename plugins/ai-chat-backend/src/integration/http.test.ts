@@ -916,6 +916,96 @@ describe('the HTTP routes', () => {
     });
   });
 
+  describe('GET /sessions/:id/runs/:runId/model-inputs (D-34)', () => {
+    async function oneRun(b: ReturnType<typeof backend>) {
+      const id = await newSession(b);
+      await send(b, id).expect(200);
+      const detail = await as(
+        JANE,
+        request(b.app).get(`/sessions/${id}`),
+      ).expect(200);
+      return { id, runId: detail.body.runs[0].id as string };
+    }
+
+    it('gives the owner each step as the model got it, without the system prompt (H-10)', async () => {
+      const b = backend([
+        [say('Checking'), callTool('m1', 'demo:read', { name: 'x' })],
+        [say('Done.')],
+      ]);
+      const { id, runId } = await oneRun(b);
+
+      const res = await as(
+        JANE,
+        request(b.app).get(`/sessions/${id}/runs/${runId}/model-inputs`),
+      ).expect(200);
+
+      const steps = res.body.steps as any[];
+      expect(steps.map(step => step.step)).toEqual([1, 2]);
+      expect(b.model.inputs).toHaveLength(2);
+      steps.forEach((step, i) => {
+        const sent = b.model.inputs[i];
+        expect(step.messages).toEqual(sent.messages);
+        expect(step.tools).toEqual(
+          sent.tools.map(tool => ({
+            id: tool.id,
+            description: tool.description,
+            inputSchema: tool.inputSchema,
+          })),
+        );
+        // The system prompt is the hidden part, then what the step added.
+        const added = [
+          ...step.instructions,
+          ...(step.context !== undefined ? [step.context] : []),
+        ]
+          .map((part: string) => `\n\n${part}`)
+          .join('');
+        expect(sent.system.length).toBe(step.systemPromptChars + added.length);
+        expect(sent.system.endsWith(added)).toBe(true);
+      });
+      expect(steps[1].messages.map((m: any) => m.role)).toEqual([
+        'user',
+        'assistant',
+        'tool',
+      ]);
+      expect(steps[0]).toMatchObject({
+        summarized: false,
+        trimmed: { earlier: false, steps: false },
+        shortenedOutputs: 0,
+        imagesLeftOut: 0,
+      });
+      expect(b.model.inputs[0].system).toContain(SYSTEM_PROMPT_MARK);
+      expect(res.text).not.toContain(SYSTEM_PROMPT_MARK);
+      expect(res.text).not.toContain(b.model.inputs[0].system.slice(0, 60));
+    });
+
+    it('answers 404 to another user, for a run of another session, and for no run', async () => {
+      const b = backend([[say('One.')], [say('Two.')]]);
+      const first = await oneRun(b);
+      const second = await oneRun(b);
+      const path = (sessionId: string, runId: string) =>
+        `/sessions/${sessionId}/runs/${runId}/model-inputs`;
+
+      expect(
+        await statusOf(
+          as(MALLORY, request(b.app).get(path(first.id, first.runId))),
+        ),
+      ).toBe(404);
+      expect(
+        await statusOf(
+          as(JANE, request(b.app).get(path(first.id, second.runId))),
+        ),
+      ).toBe(404);
+      expect(
+        await statusOf(as(JANE, request(b.app).get(path(first.id, 'nope')))),
+      ).toBe(404);
+      const own = await as(
+        JANE,
+        request(b.app).get(path(second.id, second.runId)),
+      ).expect(200);
+      expect(own.body.steps).toHaveLength(1);
+    });
+  });
+
   describe('POST /sessions/:id/runs/:runId/cancel', () => {
     it('stops a run that is under way: the stream ends with the state and abort', async () => {
       const b2 = backend([

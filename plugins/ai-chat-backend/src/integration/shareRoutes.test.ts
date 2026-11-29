@@ -402,6 +402,33 @@ describe('sharing a session', () => {
       ['live', { mode: 'live', includeLaterToolOutputs: true }],
       ['snapshot', {}],
     ])(
+      'gives a sharee of a %s share none of the model inputs (D-34)',
+      async (_mode, shape) => {
+        const b = await start([[say('done')]]);
+        const id = await newSession(b);
+        await send(b, id, 'look');
+        await share(b, id, {
+          subjectRef: 'user:default/bob',
+          ...shape,
+        }).expect(201);
+        const detail = await as(
+          'jane',
+          request(b.app).get(`/sessions/${id}`),
+        ).expect(200);
+        const path = `/sessions/${id}/runs/${detail.body.runs[0].id}/model-inputs`;
+
+        const owner = await as('jane', request(b.app).get(path)).expect(200);
+        expect(owner.body.steps).toHaveLength(1);
+        const bob = await as('bob', request(b.app).get(path));
+        expect(bob.status).toBe(404);
+        expect(bob.text).not.toContain('look');
+      },
+    );
+
+    it.each([
+      ['live', { mode: 'live', includeLaterToolOutputs: true }],
+      ['snapshot', {}],
+    ])(
       'gives the owner the reasoning of the model, and a sharee of a %s share none (D-33)',
       async (_mode, shape) => {
         const b = await start([[think('private reasoning'), say('done')]]);

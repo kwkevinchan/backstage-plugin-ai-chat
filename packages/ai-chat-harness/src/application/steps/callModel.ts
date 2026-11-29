@@ -15,6 +15,7 @@
  */
 
 import {
+  baseSystemPromptOf,
   decidePolicy,
   modelInputOf,
   planSummary,
@@ -133,6 +134,9 @@ type RequestedCall = {
  *   called anyway with the old steps left out, and the result says so.
  * - The tokens each model call reports, the summary's included, are added to
  *   `usage` (the caller stores it with the run).
+ * - After `step.started` and before the model is called, the record of the
+ *   input (what the log cannot give again, D-34) goes to `modelInputs`, and
+ *   the call waits for it.
  */
 export async function* callModel(
   deps: AdvanceRunDeps,
@@ -191,12 +195,15 @@ export async function* callModel(
       noStep: true,
     };
   }
+  const instructions = [
+    ...(loadSkillOffered && !planFirst
+      ? [skillsContextBlock(activeSkills)]
+      : []),
+    ...(planFirst && planOffered ? [PLAN_FIRST_NOTICE] : []),
+  ];
   const extra = {
     context: [
-      ...(loadSkillOffered && !planFirst
-        ? [skillsContextBlock(activeSkills)]
-        : []),
-      ...(planFirst && planOffered ? [PLAN_FIRST_NOTICE] : []),
+      ...instructions,
       ...(provided.text !== undefined ? [provided.text] : []),
     ],
     tools: offered,
@@ -236,6 +243,7 @@ export async function* callModel(
     input,
     trimmed,
     size: context,
+    layout,
   } = modelInputOf(current, req.agent, extra, req.budget);
   const parts = [
     ...(trimmed.earlier ? (['earlier'] as const) : []),
@@ -256,6 +264,18 @@ export async function* callModel(
   }
 
   yield { type: 'step.started', step };
+  await deps.modelInputs?.record(
+    req.ctx.sessionId,
+    {
+      step,
+      system: baseSystemPromptOf(req.agent),
+      instructions,
+      ...(provided.text !== undefined && { provided: provided.text }),
+      tools: offered,
+      layout,
+    },
+    req.fence,
+  );
 
   let text = '';
   let textDraftId: string | undefined;

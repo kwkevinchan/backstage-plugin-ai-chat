@@ -93,8 +93,9 @@ describe('the migration of the attachments', () => {
   it('can be undone: the table goes and the rest stays', async () => {
     await knex.migrate.latest(config);
     // The migrations of the shares, of the model calls, of the write quota, of
-    // the references, of the tokens of runs and of the objects of images come
-    // after this one.
+    // the references, of the tokens of runs, of the model inputs and of the
+    // objects of images come after this one.
+    await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);

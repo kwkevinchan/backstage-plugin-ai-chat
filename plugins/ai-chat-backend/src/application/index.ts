@@ -68,6 +68,8 @@ export { GetSession } from './usecases/GetSession';
 export type { SessionView } from './usecases/GetSession';
 export { InsertMessage } from './usecases/InsertMessage';
 export { InsertQueuedMessage } from './usecases/InsertQueuedMessage';
+export { ListModelInputs } from './usecases/ListModelInputs';
+export type { StepModelInputView } from './usecases/ListModelInputs';
 export { ListQueue, queueViewOf } from './usecases/ListQueue';
 export type { QueueView } from './usecases/ListQueue';
 export { ListSessions } from './usecases/ListSessions';

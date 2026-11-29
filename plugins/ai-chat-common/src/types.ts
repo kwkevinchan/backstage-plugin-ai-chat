@@ -598,6 +598,65 @@ export interface ChatToolList {
   items: ChatTool[];
 }
 
+/**
+ * A message of a model input, in the shape of the chat completion APIs: a
+ * `tool` message answers the call `callId` of the `assistant` message before
+ * it. The images are named, not sent: `attachmentId` is an image of the
+ * session.
+ *
+ * @public
+ */
+export type ChatModelMessage =
+  | {
+      role: 'user';
+      content: string;
+      images?: { attachmentId: string; mediaType: string; name: string }[];
+    }
+  | {
+      role: 'assistant';
+      content: string;
+      toolCalls: { callId: string; toolId: string; input: JsonObject }[];
+    }
+  | { role: 'tool'; callId: string; content: string };
+
+/**
+ * What the model got in one step of a run (D-34), made again from the log and
+ * the record of the step.
+ *
+ * - The system prompt of the agent is not given (H-10): `systemPromptChars`
+ *   is its length, with the notice about tool output.
+ * - `instructions` are what the loop added to it (the list of skills, the
+ *   note to plan first); `context` is the text of the context providers.
+ * - `tools` are the tools the model was offered.
+ * - `summarized`: the first message is a summary. `trimmed`: older steps
+ *   (`earlier`) or steps of this answer (`steps`) were left out.
+ *   `shortenedOutputs`: the outputs that became one line. `imagesLeftOut`:
+ *   the messages whose images were left out. `images`: whether the model
+ *   reads images; when false, each image is a line that says it was not
+ *   sent.
+ *
+ * @public
+ */
+export interface ChatStepModelInput {
+  step: number;
+  createdAt: string;
+  systemPromptChars: number;
+  instructions: string[];
+  context?: string;
+  tools: { id: string; description: string; inputSchema: JsonObject }[];
+  messages: ChatModelMessage[];
+  summarized: boolean;
+  trimmed: { earlier: boolean; steps: boolean };
+  shortenedOutputs: number;
+  imagesLeftOut: number;
+  images: boolean;
+}
+
+/** The answer of `GET /sessions/:id/runs/:runId/model-inputs`. @public */
+export interface ChatModelInputList {
+  steps: ChatStepModelInput[];
+}
+
 /** The answer of `GET /toolsets`. @public */
 export interface ChatToolsetList {
   items: ChatToolset[];

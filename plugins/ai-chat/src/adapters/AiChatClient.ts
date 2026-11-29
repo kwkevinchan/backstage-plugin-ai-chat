@@ -20,6 +20,7 @@ import {
   chatPaths,
   type ChatInputConfig,
   type ChatItem,
+  type ChatModelInputList,
   type ChatQueue,
   type ChatQueuedMessage,
   type ChatSession,
@@ -153,6 +154,11 @@ export class AiChatClient implements AiChatApi {
   async listSessionTools(id: string): Promise<ChatTool[]> {
     const response = await this.request(chatPaths.tools(id));
     return (await response.json()).items;
+  }
+
+  async listModelInputs(id: string, runId: string) {
+    const response = await this.request(chatPaths.modelInputs(id, runId));
+    return (await response.json()) as ChatModelInputList;
   }
 
   sendMessage(

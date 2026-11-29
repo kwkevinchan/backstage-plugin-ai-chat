@@ -14,7 +14,12 @@
  * limitations under the License.
  */
 
-import { jsonResponse, mockApi, streamResponse } from '../testData';
+import {
+  busyRefusal,
+  jsonResponse,
+  mockApi,
+  streamResponse,
+} from '../testData';
 import type { ChatUiMessage } from '../domain/types';
 import { AiChatTransport, chunksOf } from './AiChatTransport';
 
@@ -167,6 +172,34 @@ describe('AiChatTransport', () => {
 
     expect(api.resume).toHaveBeenCalledWith('s-1', { page }, undefined);
   });
+
+  it.each([
+    ['resume', { resume: true }],
+    ['resumeQueue', { resumeQueue: true }],
+  ] as const)(
+    'sends %s again while a full backend refuses it, and says when it waits',
+    async (method, body) => {
+      const onBusyWait = jest.fn();
+      const { api, transport } = setup({ onBusyWait });
+      api[method]
+        .mockRejectedValueOnce(await busyRefusal('0'))
+        .mockResolvedValueOnce(
+          streamResponse([{ type: 'start', messageId: 'run_r-1' }]),
+        );
+
+      const chunks = await read(
+        await transport.sendMessages({
+          messages,
+          abortSignal: undefined,
+          body,
+        } as never),
+      );
+
+      expect(api[method]).toHaveBeenCalledTimes(2);
+      expect(chunks).toEqual([{ type: 'start', messageId: 'run_r-1' }]);
+      expect(onBusyWait.mock.calls).toEqual([[true], [false]]);
+    },
+  );
 
   it('says so when the resume has nothing to carry on, and ends without chunks', async () => {
     const onNothingToResume = jest.fn();

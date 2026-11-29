@@ -558,6 +558,45 @@ export type HarnessEvent =
 - 紀錄只有數字、id 和固定的分類詞。錯誤本身、文字和工具的輸入輸出都不交給 observer。observer 不被 `await`，丟的例外被忽略。
 - Run 的截止時間用名稱是 `TimeoutError` 的 reason 中止 signal，紀錄用它分辨 `timeout` 和使用者的停止。
 
+**模型輸入的紀錄**（D-34）：`AdvanceRunDeps.modelInputs`（`ModelInputLog`）收每一步模型輸入裡紀錄推不回的部分。核心不認識表。
+
+```ts
+export type SeqRange = [number, number]; // 兩端都含
+
+/** 縮減的決定：哪些 Item 組成訊息、哪些被拿掉或縮短。不含訊息的文字。 */
+export type ModelInputLayout = {
+  items: SeqRange[]; // 組成訊息的 Item（摘要涵蓋的、沒讀到的插入訊息、摘要本身不在內）
+  summarySeq?: number; // 用到的 summary Item，它的文字是第一則訊息
+  omitted: SeqRange[]; // 被預算拿掉的段落，用段落第一筆 Item 的 seq
+  earlierOmitted: boolean; // 這個 Run 的第一則訊息之前有段落被拿掉；沒有摘要時開頭有一則說明
+  stepsNoticeAfterSeq?: number; // 這次回答有 Step 被拿掉，說明接在這個段落後面
+  shortened: SeqRange[]; // 輸出縮成一行的呼叫，用 tool_call 的 seq
+  imagesLeftOut: SeqRange[]; // 圖片被拿掉的 user_message
+  images: boolean; // 模型讀不讀圖片；false 時每張圖都換成一行說明
+};
+
+export type ModelInputRecord = {
+  system: string; // Agent 的系統提示加工具輸出的提醒
+  instructions: string[]; // 迴圈加的段落：Skills 的清單、先寫計畫的提醒
+  provided?: string; // context provider 的文字（已正規化、裁切）
+  tools: ToolDescriptor[];
+  layout: ModelInputLayout;
+};
+
+export interface ModelInputLog {
+  /** 這一步呼叫模型之前交出。fence 不是租約持有者時丟 LeaseLost。 */
+  record(
+    sessionId: string,
+    input: ModelInputRecord & { step: number },
+    fence: RunFence,
+  ): Promise<void>;
+}
+```
+
+- `modelInputOf` 組輸入時同時記下 `layout`，組法不變。`callModel` 在 `step.started` 之後、呼叫模型之前交出這一筆，等它寫完才呼叫模型。丟的例外照常丟出來（和 `ItemLog` 一樣）。沒有 `modelInputs` 時不記。
+- 摘要的請求不記：它的輸入就是摘要涵蓋的 Item。
+- `modelInputOfRecord(items, record)` 用紀錄和這一筆組回當時的輸入：照 `layout.items` 取 Item，用同一套段落和訊息的寫法，再照 `layout` 的範圍和旗標拿掉段落、縮短輸出、換掉圖片、補提醒。不重算預算，所以預算的算法以後改了，組回來的仍是當時的決定。
+
 ## 5. 宿主：`ai-chat-backend`
 
 ### 5.1 目錄
@@ -711,7 +750,7 @@ export function enabledTools(
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | `CreateSession`                                            | 建立 Session，套用 Toolset 的預設值，綁定 entity                                                                                                                               | SessionRepository、AgentCatalog、EntityReader                                                                       | SE-01、T-01                  |
 | `GetSession`                                               | 檢查權限，回傳 Session、進行中的 Run、看得到的 Item；擁有者另有每個 Run 的用量（D-32）                                                                                         | SessionRepository、RunRepository、ItemLog、AccessControl、ShareRepository                                           | SH-02、SH-05                 |
-| `UpdateSession`                                            | 改名、釘選、封存、開關 Toolset                                                                                                                                                 | SessionRepository、AgentCatalog                                                                                     | SE-03、T-11                  |
+| `UpdateSession`                                            | 改名、釘選、封存、開關 Toolset；封存時取消等核准的 Run                                                                                                                         | SessionRepository、RunRepository、AgentCatalog                                                                      | SE-03、T-11、P-05            |
 | `SendMessage`                                              | 建立 Run、寫入使用者訊息、啟動迴圈、回傳事件串流；啟動失敗設為 `failed` 並通知 `idle`                                                                                          | SessionRepository、RunRepository、ItemLog、RunSupervisor、AgentCatalog、EntityReader、Notifier（P2：AccessControl） | H-01、H-03、B-01、SE-02      |
 | `DecideApproval`                                           | 寫入 `approval`。全部決定後重新啟動迴圈；啟動失敗設為 `failed` 並通知 `idle`                                                                                                   | SessionRepository、ItemLog、RunRepository、RunSupervisor、AgentCatalog、AuditLog、Notifier                          | D-05、T-06、T-07、P-04       |
 | `ResumeRun`                                                | 全部已決定但 Run 還在等核准時接續，不帶新的決定；啟動失敗設為 `failed` 並通知 `idle`                                                                                           | SessionRepository、RunRepository、ItemLog、RunSupervisor、AgentCatalog、Notifier                                    | P-04                         |
@@ -783,11 +822,13 @@ export class SendMessage {
 - **`ResumeRun`**：「全部已決定但迴圈沒有啟動」（決定的請求存下決定後當掉）的接續，不帶新的決定。做擁有者檢查，然後同樣交給 `resumeIfDecided`（含關機中的 `ShuttingDown`）：還有呼叫在等、沒有進行中的 Run、或別的請求先接手，都回傳 `undefined`。接手用這個請求的 `principal`。
 - **`GetSession`**：除了 Item，還回傳 `awaitingDecision`（還在等決定的 `callId`，用 `callsAwaitingDecision`，不受 `afterSeq` 影響，另外讀整段紀錄）和 `resumable`（Run 是 `waiting_approval` 而且沒有呼叫要決定，表示要送接續請求）。路由 `POST /sessions/:id/resume` 對應 `ResumeRun`（SSE，沒有東西可接續時 204）；P1-10 的畫面開啟 Session 看到 `resumable` 時自動送接續請求，但自己剛送出決定之後不要自動接續（見實作規劃 P1-10）。
 - **`CancelRun`**：`requestCancel` 存下停止要求；這一台有迴圈就 `abort`；然後一律再查一次狀態，是 `waiting_approval`（沒有迴圈）就直接 `transition` 成 `cancelled`（`end_reason` 是 `user`，帶 `from: 'waiting_approval'`）；別台的迴圈在下一次續租看到停止要求。查完狀態到寫入之間，最後一個決定可能已經讓 Run 接續成 `running`：這時寫入得到 `InvalidRunTransition` 而略過，Run 交給接續的迴圈，它在續租時看到停止要求而停下。停止要求在迴圈最後一次 `heartbeat` 之後才存進來、迴圈照樣寫成 `waiting_approval` 的情形，由 `RunSupervisor` 收尾時處理（見 5.4）。
+- **`UpdateSession` 封存**（P-05）：存下 `archived_at` 之後，Session 有 `waiting_approval` 的 Run 就 `transition` 成 `cancelled`（`end_reason` 是 `archived`，帶 `from: 'waiting_approval'`），然後通知 `idle`、呼叫 `onRunEnd`，和 `CancelRun` 同一段程式（`cancelWaitingRun`）。不然封存的 Session 會一直佔住每人同時的 Run 數。`running` 的 Run 不動，也不存停止要求。查完狀態到寫入之間，最後一個決定讓 Run 接續成 `running` 的，寫入得到 `InvalidRunTransition` 而略過，Run 照常跑完。取消封存不改任何 Run。
 - **`DeleteSession`**：有進行中的 Run 就丟 `RunAlreadyActive`（鎖的順序見規劃的 P1-08）。`SessionRepository.delete` 鎖住 runs 和 session 之後再查一次 `runs.active_session_id`，檢查之後才開的 Run 也一樣丟 `RunAlreadyActive`，Session 不刪。
 - **`CreateSession`**：一定把 Toolset 存進 `enabled_toolsets`：沒給就用 `default: true` 而且使用者能用的組，也可能是空陣列；不認得的 id 和使用者不能用的 id 都丟 `UnknownToolset`（T-08）。`UpdateSession` 同樣檢查，但使用者不能用的 id 只擋新加入的：原本存著的留著，它的工具在權限恢復前不送給模型。兩者都不檢查 Agent 的 `toolsets`（畫面建立 Session 時不知道 Agent），Agent 的限制在列出工具時才套用。
 - **entity 綁定（SE-02）**：`CreateSession` 收到 `entityRef` 時，正規化成 `kind:namespace/name`（全部小寫，沒有 namespace 補 `default`，沒有 kind 不行），用使用者的 credentials 經過 `EntityReader` 讀一次；不存在和讀不到都丟 `UnknownEntity`（400，訊息相同）。`SendMessage` 在 Run 開始之後、寫入訊息之前，Session 沒有綁定、紀錄是空的、訊息帶 `page.entityRef` 而且讀得到時，用 `bindEntityIfUnbound` 綁定（`UPDATE … WHERE entity_ref IS NULL`）；讀不到或 catalog 失敗時不綁，訊息照常送。綁定之後不改。`ListSessions` 收 `entityRef`，只列自己的、綁定那個 entity 的 Session（SE-06 的後端）。
 - **`ExpireStaleRuns`**：`plugin.ts` 每 30 秒排一次。
 - **`ListSessions`**：自己的 Session。釘選的在前，然後 `updated_at` 新的在前，再以 `id`。`query` 只比對存下的 `title`（不分 ASCII 大小寫的子字串，`%` 和 `_` 是字面字），不比對暫時標題 `previewTitle`；沒有標題的對不上。沒有存下標題的 Session 會由 `SessionPreviewReader.firstUserMessageTexts` 一次查詢各 Session 第一則 `user_message`，截短產生 `previewTitle`（僅在 `GET /sessions` 回傳）。預設不含已封存。`entityRef` 只留綁定那個 entity 的 Session（正規化後比對，SE-06 的後端）。
+- **`ListModelInputs`**（D-34）：只給擁有者（`assertOwner`，分享對象得到 `NotSessionOwner`，路由回 404）。Run 不屬於這段 Session 丟 `RunNotFound`。讀這個 Run 的紀錄，再從紀錄裡最小的 seq 開始讀 Item，每一步用 `modelInputOfRecord` 組回來，另外算出輸入裡縮成一行的輸出數和被拿掉圖片的訊息數。
 - **`NameSession`**（SE-04）：第一輪正常結束（`isNormalEnd`）且 `title` 仍空時，用同一個 `ModelClient` 產生一行標題，只在 `title` 仍空時寫入。失敗只記 log。
 - **`PurgeExpiredSessions`**（SE-05）：`plugin.ts` 每小時排一次（`ai-chat-purge-expired-sessions`，timeout 5 分鐘，跟清沒用到的附件一樣）。期限是 `aiChat.retention.days`：沒設定是 90，`0` 不刪任何 Session，負數或不是整數則 backend 啟動失敗。到期看 `sessions.updated_at` 是否**早於**「現在減 `days` 個整天（每個 24 小時）」；剛好在界線上的留下。`updated_at` 在建立、修改 Session（改名、釘選、封存、開關 Toolset）和寫入 Item 時更新；只排隊或只上傳附件不更新，所以不會因此延後刪除。進行中的 Run（`runs.active_session_id` 還在，也就是 `running` 或 `waiting_approval`）不刪，和 `DeleteSession` 拒絕刪除一樣；Run 結束後，下一次才刪。釘選和封存沒有例外。刪除沿用外鍵的連帶刪除（runs、items、queued messages、attachments）。稽核在 Backstage auditor，不在這些表裡，這項不讀也不寫它。PostgreSQL 上每個 Session 一個 transaction：先依 `id` 對它的 runs 取 `FOR UPDATE SKIP LOCKED`，確認沒有進行中的 Run，再對 session 列取 `FOR UPDATE SKIP LOCKED`（並且 `updated_at` 仍早於期限），然後刪除。別的 transaction 已經鎖住的 run 或 session 直接跳過，不等，所以兩台同時跑不會刪到同一段，也不會和寫入互等而死結。鎖的順序仍是先 runs 再 session（第 13.8 節）。SQLite 沒有列鎖，交易一個接一個。一段 Session 刪除時丟出其他錯誤，記 error log，這一輪接著刪其餘的；它留到下一輪。排程用 Backstage scheduler 的預設 global scope（同一時間只有一台執行這項工作）；列鎖是兩次執行重疊時的第二層。
 
@@ -806,6 +847,7 @@ export class SendMessage {
 - **已用時間**：等核准的時間不算。核心每次呼叫只算這次呼叫內經過的時間，加上 request 帶入的 `usage.elapsedSeconds`；宿主接手時帶入存在 Run 裡的用量（`acquireLease` 回傳的 Run），不用現在時間減 `started_at`。
 - **關機**（H-11）：`shutdown(graceMs = 20 秒)` 先停止接新的 Run（`launch` 丟 `ShuttingDown`，`SendMessage` 在 `start` 之前就檢查），等進行中的 Run 最多 `graceMs`。沒跑完的，只對 Map 裡的 Run 中止迴圈並呼叫 `transition(runId, 'expired', { leaseOwner: fence.leaseOwner })`；得到 `LeaseLost` 表示已被別台接手，略過。不用沒帶 `leaseOwner` 的 `transition` 結束 Run：那會結束別台接手的 Run。外掛把 `shutdown` 掛在 `rootLifecycle.addBeforeShutdownHook`，不掛在外掛的 `lifecycle.addShutdownHook`：到了外掛的 shutdown，各外掛的 HTTP router 已經回 503，經過 Notifications backend 的通知（H-04a）會被拒絕。
 - **當掉的 backend**：靠 `ExpireStaleRuns`（H-04）。
+- **名額**（P-10、D-35）：`reserve()` 在同一步檢查並佔用 `concurrentRunsLimit` 的一個名額，沒有 `await`，所以同時進來的請求不會一起超過上限；滿了丟 `BackendBusy`，關機中丟 `ShuttingDown`。`SendMessage`、`resumeIfDecided`（`DecideApproval` 和 `ResumeRun`）、`StartNextQueued` 在建立 Run 或拿租約之前先 `reserve()`，`launch(run, request, { slot })` 把名額交給迴圈；沒走到 `launch`（啟動失敗、沒有東西可接續）就在 `finally` 呼叫 `release()`，`launch` 之後 `release()` 不做事。迴圈在 Run 的狀態寫入後就還名額，在 `afterRun` 之前，所以佇列的下一個 Run 拿得到；迴圈丟例外時在收尾還。等核准的 Run 沒有迴圈，不佔名額。佔用和歸還記在 `ai_chat.run.active`，被拒絕的記在 `ai_chat.run.refused`（`RunTelemetry`）。`afterRun` 收到 `BackendBusy` 時佇列暫停，不記錯誤。
 
 租約在 `KnexRunRepository` 裡的規則。同時進來的呼叫由資料庫決定：`start` 靠唯一索引，`heartbeat`、`recordUsage`、`acquireLease`、`requestCancel`、`expireStale` 各是一個帶條件的 UPDATE，`transition` 在 transaction 裡先 `SELECT … FOR UPDATE` 再 UPDATE：
 
@@ -1106,6 +1148,26 @@ queued_messages                                  PI（13.6、13.8）
   page                  text         null       JSON
   created_at, updated_at string(32)  not null
   index (session_id, position)
+
+model_input_parts                                D-34：模型輸入裡重複的部分，同一段 Session 內容相同只存一份
+  session_id            string(64)   not null, FK sessions on delete cascade
+  hash                  string(64)   not null   sha256(kind + "\n" + content) 的 hex
+  kind                  string(16)   not null   system | instructions | tools
+  content               text         not null   system：文字；instructions、tools：JSON 陣列
+  created_at            string(32)   not null
+  PK (session_id, hash)
+
+model_inputs                                     D-34：每一步一筆，只存紀錄推不回的部分
+  session_id            string(64)   not null, FK sessions on delete cascade, index
+  run_id                string(64)   not null, FK runs on delete cascade
+  step                  integer      not null
+  system_hash           string(64)   not null   FK (session_id, system_hash) → model_input_parts on delete cascade
+  instructions_hash     string(64)   not null   同上
+  tools_hash            string(64)   not null   同上
+  provided              text         null       context provider 的文字，上限沿用 X-03（全部 16,000 字元）
+  layout                text         not null   JSON：ModelInputLayout
+  created_at            string(32)   not null
+  PK (run_id, step)
 ```
 
 SQLite 和 PostgreSQL 對唯一索引裡的空值的行為相同：空值之間不算重複，只有相同的非空值才算（V-03，測試在 `sessionLogMigration.test.ts`，兩種資料庫都跑）。所以 `active_session_id` 在 Run 結束後設成空值，同一段 Session 可以有任意多個結束的 Run；`dedupe_key` 是空值的 Item 可以有任意多筆。兩個唯一索引都不依賴別的行為。
@@ -1125,6 +1187,13 @@ SQLite 和 PostgreSQL 對唯一索引裡的空值的行為相同：空值之間�
 PI 加兩種寫入：插入的 `user_message` 要求 Run 是 `running` 而且租約沒過期，並在同一個 transaction 標記附件；模型輸出的批次同時更新 `runs.read_up_to_seq`。Run 正常結束的 `transition` 另外檢查有沒有還沒讀的訊息。規則和理由在第 13.4 節。
 
 `dedupe_key` 的唯一索引才是保證：第 3 步擋不到的情況下（例如有人繞過紀錄直接寫表），資料庫仍會拒絕，adapter 把這個錯誤也轉成 `DuplicateItem`。`DecideApproval` 收到這個錯誤時，回傳已經存在的那個決定。
+
+模型輸入的紀錄（`KnexModelInputLog`，D-34）：
+
+- 寫入在一個 transaction 裡：用共享鎖讀 fence 的 Run，確認它屬於這段 Session、是 `running`、`lease_owner` 是 fence 的（不是就丟 `LeaseLost`）；三個部分各算 hash，`insert … on conflict (session_id, hash) do nothing`；最後寫 `model_inputs`，同一個 `(run_id, step)` 已經有就覆蓋（接手的 backend 重做同一步時，留下最後一次送出的）。表的順序是 `runs`、`model_input_parts`、`model_inputs`，和刪除 Session 先鎖 `runs` 的順序相同。
+- 去重只在同一段 Session 內：刪除 Session 時兩張表都跟著刪（外鍵 cascade），過期清除照舊刪 Session，不用另外清。不同 Session 不共用一份，也就不會從 hash 看出別人的 Session 用了同樣的內容。
+- 不存訊息的文字。訊息由 `items` 和 `layout` 組回；`layout` 的範圍用 seq，一個範圍只包含被選中的那幾筆（中間有沒被選中的就斷開），所以讀回時用「seq 落在範圍內」判斷就準確。
+- 讀取：`listOfRun(sessionId, runId)` 依 `step` 排序，和 `model_input_parts` join 取回內容。
 
 ## 8. HTTP 介面
 
@@ -1150,6 +1219,7 @@ PI 加兩種寫入：插入的 `user_message` 要求 Run 是 `running` 而且租
 | `POST /sessions/:id/attachments?name=`                                        | UploadAttachment                                   | 201 JSON：`{ id, mediaType, name, size }`                               | PI                        |
 | `GET /sessions/:id/attachments/:attachmentId`                                 | ReadAttachment                                     | 200 圖片的位元組；304                                                   | PI                        |
 | `POST /sessions/:id/runs/:runId/messages`                                     | InsertMessage                                      | 201 JSON：寫入的 Item                                                   | PI                        |
+| `GET /sessions/:id/runs/:runId/model-inputs`                                  | ListModelInputs                                    | JSON：`{ steps }`，每一步組回的模型輸入；只給擁有者（D-34）             | D-34                      |
 | `GET /sessions/:id/queue`                                                     | ListQueue                                          | JSON：`{ items, paused }`                                               | PI                        |
 | `POST /sessions/:id/queue`                                                    | QueueMessage                                       | 201 JSON：排隊的訊息                                                    | PI                        |
 | `PATCH /sessions/:id/queue/:queuedId`                                         | UpdateQueuedMessage                                | JSON：排隊的訊息                                                        | PI                        |
@@ -1165,16 +1235,17 @@ Controller 只做三件事：把請求轉成 use case 的輸入、呼叫 use cas
 
 **狀態碼和錯誤**。use case 丟的 domain 錯誤由 `errorMapping.ts` 轉成 Backstage 的錯誤，Backstage 的錯誤處理接手，回應是 JSON：
 
-| 情形                                                                                                                      | 狀態碼                                                                                                                                                                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 沒有登入；服務 token                                                                                                      | 401；403                                                                                                                                                                                                                                                        |
-| Session、Run、呼叫不存在；Session 不是這個使用者的（文字和「不存在」相同，不洩漏存在）                                    | 404                                                                                                                                                                                                                                                             |
-| 請求內容不合格；請求指名的 Toolset 或 Agent 不存在                                                                        | 400                                                                                                                                                                                                                                                             |
-| 已有進行中的 Run（也包含停在等核准的 Run）；刪除有進行中 Run 的 Session；呼叫不在等決定、Run 不在等核准；取消已結束的 Run | 409                                                                                                                                                                                                                                                             |
-| 這一台正在關機（送訊息、最後一個決定、接續）                                                                              | 503                                                                                                                                                                                                                                                             |
-| `resume` 沒有東西可接續；`stream` 沒有東西可接                                                                            | 204                                                                                                                                                                                                                                                             |
-| 在你讀取的空檔，Run 被別人接手或結束（`LeaseLost`、`InvalidRunTransition`）                                               | 409                                                                                                                                                                                                                                                             |
-| 其他沒預期的錯誤                                                                                                          | 錯誤原樣交給 Backstage 的錯誤處理：log 有完整訊息和 stack；回應帶原本的名稱和訊息（非 development 不帶 stack；帶有數字 `statusCode`/`status` 的錯誤依其狀態碼回應，其餘為 500）；PostgreSQL 的 `DatabaseError` 和不是 Error 的值由 Backstage 濾掉，只給 `logId` |
+| 情形                                                                                                                                        | 狀態碼                                                                                                                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 沒有登入；服務 token                                                                                                                        | 401；403                                                                                                                                                                                                                                                        |
+| Session、Run、呼叫不存在；Session 不是這個使用者的（文字和「不存在」相同，不洩漏存在）                                                      | 404                                                                                                                                                                                                                                                             |
+| 請求內容不合格；請求指名的 Toolset 或 Agent 不存在                                                                                          | 400                                                                                                                                                                                                                                                             |
+| 已有進行中的 Run（也包含停在等核准的 Run）；刪除有進行中 Run 的 Session；呼叫不在等決定、Run 不在等核准；取消已結束的 Run                   | 409                                                                                                                                                                                                                                                             |
+| 這一台正在關機（送訊息、最後一個決定、接續）                                                                                                | 503                                                                                                                                                                                                                                                             |
+| 這一台跑滿 `aiChat.concurrentRunsLimit` 個 Run（送訊息、最後一個決定、接續、繼續佇列）；`error.name` 是 `BackendBusy`，回應帶 `Retry-After` | 503                                                                                                                                                                                                                                                             |
+| `resume` 沒有東西可接續；`stream` 沒有東西可接                                                                                              | 204                                                                                                                                                                                                                                                             |
+| 在你讀取的空檔，Run 被別人接手或結束（`LeaseLost`、`InvalidRunTransition`）                                                                 | 409                                                                                                                                                                                                                                                             |
+| 其他沒預期的錯誤                                                                                                                            | 錯誤原樣交給 Backstage 的錯誤處理：log 有完整訊息和 stack；回應帶原本的名稱和訊息（非 development 不帶 stack；帶有數字 `statusCode`/`status` 的錯誤依其狀態碼回應，其餘為 500）；PostgreSQL 的 `DatabaseError` 和不是 Error 的值由 Backstage 濾掉，只給 `logId` |
 
 串流開始之後不能再改狀態碼：錯誤不應該發生；真的發生時記 log，送一個固定文字的 `error` 加 `[DONE]`。
 
@@ -1382,6 +1453,7 @@ Session 列表（`threadListAdapter`，實作 `RemoteThreadListAdapter`）。
 - 是最後一個：設 `pendingDecision`，呼叫 `addToolApprovalResponse({ id, approved, options: { body: { callId, approved } } })`。`sendAutomaticallyWhen` 要求 `pendingDecision != null` 和全部有回應。`AiChatTransport.sendMessages` 讀 `body.callId`、`body.approved`，清空 `pendingDecision`，打 `decision` 端點：`text/event-stream` 就是 Run 的串流，接在同一則訊息上；JSON 就是別的請求搶到接續，transport 回傳沒有事件的串流，並通知畫面，畫面在請求結束後用 `resumeStream()` 接 `GET /stream`，接完再讀一次 `GET /sessions/:id`。
 - 有決定在處理時，所有核准卡片的按鈕停用。
 - 決定請求失敗（例如關機中的 503，決定已存下、迴圈沒有啟動）：畫面重新讀取 `GET /sessions/:id`，`resumable` 為真就送一次接續（這是自己的請求，確定沒有別的請求接手；再失敗不重試，直到使用者再操作）。
+- 送訊息、決定、接續、繼續佇列被 503 `BackendBusy` 拒絕時（`adapters/busyRetry.ts`），等 `Retry-After` 秒（讀不到時 3 秒，最多 30 秒）再加 0 到一半的亂數，同一個請求再送，最多 3 次；等待時畫面顯示 `The server is busy. Trying again...`。都被拒絕時顯示 `The server is busy. Try again in a moment.`。關機中的 503 不重試。
 
 **接續**。開啟 Session 時（只有這個時機）`resumable` 為真，送 `sendMessage(undefined, { body: { resume: true } })`，transport 打 `POST /sessions/:id/resume`。串流不重送前面的內容，要帶著還原的訊息（核准是 `approval-requested` 或 `approval-responded`）。`resume` 回 204（兩個分頁同時接續，另一邊搶到）：改用 `GET /stream` 接，接完重新讀取。自己剛送出決定之後不看 `resumable`：那個決定的回應自己會接續（決定請求失敗的例外見「決定」）。
 
@@ -1394,6 +1466,8 @@ Session 列表（`threadListAdapter`，實作 `RemoteThreadListAdapter`）。
 **`data-notice`**。畫面用 `code` 查表顯示英文（`summarizing`、`context_trimmed`）；`text` 不用。`summary` Item 的顯示見「從紀錄還原」。
 
 **用量（D-32）**。`GET /sessions/:id` 給擁有者 `runs`：這段 Session 的每個 Run 和它的 `usage`（`steps`、`toolCalls`、`elapsedSeconds`，模型回報過才有 `inputTokens`、`outputTokens`），不受 `afterSeq` 限制。每個已結束的 Run，它的助理訊息底下顯示一行小字（例如 `2 steps · 1 tool call · 3.0 s · 1,520 input tokens · 48 output tokens`）；進行中和等核准的 Run 不顯示，數字還會變。串流的 `data-run` 說 Run 是 `completed` 時，請求結束後讀一次 `GET /sessions/:id`，只更新 `runs`；其他結束方式本來就重新讀取。分享對象的回應沒有 `runs`，`run` 也沒有 `usage`。
+
+**模型看到什麼（D-34）**。`GET /sessions/:id/runs/:runId/model-inputs` 只給擁有者，分享對象和別人都是 404，Run 不屬於這段 Session 也是 404。後端用 `modelInputOfRecord` 把紀錄加這一筆組回當時的輸入，回傳每一步的 `messages`、`instructions`、`context`、`tools` 和縮減的摘要（`summarized`、`trimmed`、`shortenedOutputs`、`imagesLeftOut`、`images`）。Agent 的系統提示不給（H-10），只給字數 `systemPromptChars`。組回的工作放在後端：前端不能依賴核心套件，自己再寫一份組法會和核心不一致。畫面在用量那一行下面放一個預設收起的「What the model saw」，打開時才讀這個路由，每一步一個收起的區塊，裡面照順序列出訊息（純文字，不轉 Markdown）、工具的 id、context 和縮減的說明。進行中和等核准的 Run 不顯示，和用量一樣。
 
 **頁面上下文（B-01）**。`usePageContext` 從 router 讀路徑，從查詢參數 `entityRef` 讀 entity（entity 頁面連到 `…/ai-chat?entityRef=component:default/x`），每則訊息、決定、接續的請求都帶 `page`。`entityRef` 在導向 Session 網址時保留。`page` 是用戶端給的，模型會讀它，所以兩邊都檢查：前端 `usePageContext` 用 `isEntityRef`、`isPagePath`（`ai-chat-common`）檢查，不合格的值不送，聊天照常；後端的 zod（`requestSchemas.ts`，送訊息、decision、resume 都一樣）不合格回 400，OpenAPI 有同樣的 pattern。後端把送訊息帶的 `page` 存在那則 `user_message`，`buildModelInput` 在那則訊息前加一行讓模型看到（見第 4 節）；決定和接續的 `page` 只給工具的 `CallContext`。
 

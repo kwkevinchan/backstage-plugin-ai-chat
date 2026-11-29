@@ -30,6 +30,11 @@ export interface MetricCounter {
   add(value: number, attributes: MetricAttributes): void;
 }
 
+/** A value that goes up and down, such as the runs going on now. */
+export interface MetricUpDownCounter {
+  add(value: number, attributes: MetricAttributes): void;
+}
+
 export interface MetricHistogram {
   record(value: number, attributes: MetricAttributes): void;
 }
@@ -37,12 +42,17 @@ export interface MetricHistogram {
 /** Where the host sends its metrics (O-01). */
 export interface Metrics {
   counter(name: string, options: MetricOptions): MetricCounter;
+  upDownCounter(name: string, options: MetricOptions): MetricUpDownCounter;
   histogram(name: string, options: MetricOptions): MetricHistogram;
 }
 
 /** Metrics that go nowhere: for a host with no metrics service. */
 export class NoopMetrics implements Metrics {
   counter(_name: string, _options: MetricOptions): MetricCounter {
+    return { add: () => {} };
+  }
+
+  upDownCounter(_name: string, _options: MetricOptions): MetricUpDownCounter {
     return { add: () => {} };
   }
 

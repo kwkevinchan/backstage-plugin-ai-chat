@@ -27,6 +27,7 @@ import type {
   MetricCounter,
   MetricHistogram,
   Metrics,
+  MetricUpDownCounter,
 } from './ports';
 
 /** A title of a session made by the model (SE-04), as `NameSession` measures it. */
@@ -100,6 +101,8 @@ export class RunTelemetry implements RunObserver {
   private readonly runDuration: MetricHistogram;
   private readonly runSteps: MetricHistogram;
   private readonly runToolCalls: MetricHistogram;
+  private readonly activeRuns: MetricUpDownCounter;
+  private readonly refusedRuns: MetricCounter;
   private failed = false;
 
   constructor(metrics: Metrics, private readonly logger: Logger) {
@@ -151,6 +154,26 @@ export class RunTelemetry implements RunObserver {
       unit: '{call}',
       buckets: COUNTS,
     });
+    this.activeRuns = metrics.upDownCounter('ai_chat.run.active', {
+      description:
+        'Runs that hold a place on this backend (concurrentRunsLimit): starting or running',
+      unit: '{run}',
+    });
+    this.refusedRuns = metrics.counter('ai_chat.run.refused', {
+      description:
+        'Runs this backend refused because every place of concurrentRunsLimit was taken',
+      unit: '{run}',
+    });
+  }
+
+  /** A place for a run on this backend was taken (1) or given back (-1). */
+  runPlace(change: 1 | -1): void {
+    this.safely(() => this.activeRuns.add(change, {}));
+  }
+
+  /** A run was refused: every place of this backend was taken. */
+  runRefused(): void {
+    this.safely(() => this.refusedRuns.add(1, {}));
   }
 
   modelCall(record: ModelCallRecord): void {

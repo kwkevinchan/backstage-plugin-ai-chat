@@ -141,6 +141,16 @@ export interface Config {
      */
     runsPerUser?: number;
     /**
+     * Runs this backend runs at the same time. A message, a decision or a
+     * queue that would start one more is refused with 503 and `Retry-After`,
+     * before the run is created, and the screen tries again (the load
+     * balancer may send it to another backend). 0 runs no run here: the
+     * backend only answers the other routes. Defaults to 10, a provisional
+     * value; "Runs per backend" in the README of the repository says how it
+     * was measured and how to pick it.
+     */
+    concurrentRunsLimit?: number;
+    /**
      * Seconds a run may work, not counting the time it waits for an approval.
      * The tools run with the token of the user, and a run also stops before
      * that token expires. At most 600, which is the shortest life of a token
