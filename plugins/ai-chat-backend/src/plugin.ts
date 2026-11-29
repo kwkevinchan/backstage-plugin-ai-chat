@@ -126,7 +126,7 @@ export const aiChatPlugin = createBackendPlugin({
         auth: coreServices.auth,
         httpRouter: coreServices.httpRouter,
         database: coreServices.database,
-        lifecycle: coreServices.lifecycle,
+        rootLifecycle: coreServices.rootLifecycle,
         scheduler: coreServices.scheduler,
         actions: actionsServiceRef,
         metrics: metricsServiceRef,
@@ -143,7 +143,7 @@ export const aiChatPlugin = createBackendPlugin({
         auth,
         httpRouter,
         database,
-        lifecycle,
+        rootLifecycle,
         scheduler,
         actions,
         metrics,
@@ -342,7 +342,10 @@ export const aiChatPlugin = createBackendPlugin({
           expiredRunNotifier,
           notificationLinkPath: aiChat.notifications.linkPath,
         });
-        lifecycle.addShutdownHook(() => host.supervisor.shutdown());
+        // Before shutdown, not at the shutdown of the plugin: by then the
+        // HTTP routers of the plugins answer 503, so a notice sent through
+        // the Notifications backend would be refused.
+        rootLifecycle.addBeforeShutdownHook(() => host.supervisor.shutdown());
         await scheduler.scheduleTask({
           id: 'ai-chat-expire-stale-runs',
           frequency: EXPIRE_STALE_RUNS_EVERY,

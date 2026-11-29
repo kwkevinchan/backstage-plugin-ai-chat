@@ -816,7 +816,9 @@ than one backend and restart them.
   that receives the last decision carries it on, also a different one from the
   backend that started it. The action runs once.
 - When a backend shuts down, it takes no new run, gives the running ones up to
-  20 seconds, and marks the rest `expired`. It touches only its own runs.
+  20 seconds, and marks the rest `expired`. It touches only its own runs. This
+  happens before the plugins of the backend stop taking requests, so the
+  notifications of `aiChatNotificationsModule` can still be sent.
 - When a backend dies without a shutdown, another backend marks its runs
   `expired` once the lease has lapsed (30 seconds, checked every 30 seconds).
   The session is free for a new message then.

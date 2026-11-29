@@ -361,7 +361,7 @@ Run 的狀態在資料庫，不在行程裡，所以可以部署多台，也可�
 - 關掉分頁或斷線不會停止 Run。它會跑完並存檔，重新打開就看得到。
 - 執行中的 Run 在資料庫持有租約，由那一台每 10 秒續約。等核准的 Run 沒有租約，所以收到最後一個決定的那一台
   （不一定是當初開 Run 的）接手繼續，工具只執行一次。
-- 一台 backend 關機時，不再接新的 Run，最多給進行中的 Run 20 秒，沒跑完的標成 `expired`。它只動自己的 Run。
+- 一台 backend 關機時，不再接新的 Run，最多給進行中的 Run 20 秒，沒跑完的標成 `expired`。它只動自己的 Run。這件事在各外掛停止接受請求之前做，所以 `aiChatNotificationsModule` 的通知還送得出去。
 - 一台 backend 沒有關機就當掉時，租約過期（30 秒，每 30 秒檢查一次）後，別台把它的 Run 標成 `expired`，
   那段對話就可以送新訊息。畫面對 `expired` 的 Run 顯示「The last run stopped before it gave an answer.」和重送的按鈕。
 
