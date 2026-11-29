@@ -18,7 +18,7 @@ import type { Item } from '@kwkevinchan/ai-chat-harness';
 import type { QueuedMessage, Run, Session } from '../../domain';
 
 /**
- * What is kept of a session that the retention removes (SE-07, D-37): the
+ * What is kept of a session that the retention removes (SE-07, D-39): the
  * session, its runs, its items and its queued messages, as they were in the
  * transaction that deleted them. The shares and the bytes of the images are
  * not kept.
