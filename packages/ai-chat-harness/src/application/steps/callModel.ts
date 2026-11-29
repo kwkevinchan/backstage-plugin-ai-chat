@@ -314,7 +314,11 @@ export async function* callModel(
             draftId: reasoningDraftId,
             kind: 'reasoning',
           };
-          yield { type: 'item.delta', draftId: reasoningDraftId, text: reasoning };
+          yield {
+            type: 'item.delta',
+            draftId: reasoningDraftId,
+            text: reasoning,
+          };
         } else if (chunk.text.length > 0) {
           yield {
             type: 'item.delta',

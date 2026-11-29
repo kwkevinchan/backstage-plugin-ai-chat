@@ -698,7 +698,15 @@ describe('decideNextAction: messages inserted into the run (IN-10, IN-11)', () =
 describe('decideNextAction: the reasoning of the model (D-33)', () => {
   // Each row is a log without reasoning and the same log with the reasoning
   // of every step before its text or its calls, as `callModel` writes it.
-  it.each<[string, ItemBody[], ItemBody[], Partial<RunUsage>, ReturnType<typeof shape>]>([
+  it.each<
+    [
+      string,
+      ItemBody[],
+      ItemBody[],
+      Partial<RunUsage>,
+      ReturnType<typeof shape>,
+    ]
+  >([
     [
       'complete',
       [user(), call('c1'), result('c1'), agentSays()],
@@ -768,10 +776,13 @@ describe('decideNextAction: the reasoning of the model (D-33)', () => {
       {},
       { type: 'complete' },
     ],
-  ])('%s: the same with reasoning', (_name, without, withReasoning, used, expected) => {
-    expect(decide(without, used)).toEqual(expected);
-    expect(decide(withReasoning, used)).toEqual(expected);
-  });
+  ])(
+    '%s: the same with reasoning',
+    (_name, without, withReasoning, used, expected) => {
+      expect(decide(without, used)).toEqual(expected);
+      expect(decide(withReasoning, used)).toEqual(expected);
+    },
+  );
 });
 
 describe('decisionOf', () => {

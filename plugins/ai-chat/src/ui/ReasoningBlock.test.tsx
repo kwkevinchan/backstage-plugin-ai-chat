@@ -63,9 +63,9 @@ describe('the reasoning of the model', () => {
         ],
       },
     ]);
-    expect(screen.getByText('Reasoning').closest('details')).not.toHaveAttribute(
-      'open',
-    );
+    expect(
+      screen.getByText('Reasoning').closest('details'),
+    ).not.toHaveAttribute('open');
     expect(screen.getByText('Looking it up')).toBeInTheDocument();
   });
 

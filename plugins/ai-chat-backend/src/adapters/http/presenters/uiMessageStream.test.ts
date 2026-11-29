@@ -286,9 +286,9 @@ describe('UiMessageStreamPresenter', () => {
         ],
         { runId: RUN, typing: false },
       );
-      expect(
-        chunks.filter(c => c.type === 'reasoning-delta'),
-      ).toEqual([{ type: 'reasoning-delta', id: 'r1', delta: 'Thinking.' }]);
+      expect(chunks.filter(c => c.type === 'reasoning-delta')).toEqual([
+        { type: 'reasoning-delta', id: 'r1', delta: 'Thinking.' },
+      ]);
     });
 
     it('replays the reasoning of the run, after the inserted message the step read', async () => {
