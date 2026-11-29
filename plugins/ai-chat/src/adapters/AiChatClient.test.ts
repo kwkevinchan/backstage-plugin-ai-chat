@@ -85,6 +85,19 @@ describe('AiChatClient', () => {
     });
   });
 
+  it('lists, reads and copies the expired sessions (SE-07)', async () => {
+    const list = { enabled: true, items: [{ id: 'a/b' }] };
+    const { client, fetch } = setup(() => json(list));
+    expect(await client.listExpiredSessions()).toEqual(list);
+    await client.getExpiredSession('a/b');
+    await client.forkExpiredSession('a/b');
+    expect(urls(fetch)).toEqual([
+      ['GET', 'http://backend/api/ai-chat/expired-sessions'],
+      ['GET', 'http://backend/api/ai-chat/expired-sessions/a%2Fb'],
+      ['POST', 'http://backend/api/ai-chat/expired-sessions/a%2Fb/fork'],
+    ]);
+  });
+
   it('throws the answer of a refused share', async () => {
     const { client } = setup(
       json({ error: { name: 'ShareNotFound', message: 'x' } }, 404),
