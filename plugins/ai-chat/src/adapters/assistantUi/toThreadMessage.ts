@@ -75,9 +75,9 @@ export function toToolCall(part: ToolPart): ToolCallLike {
 /**
  * A message of the chat as a message of assistant-ui. Text, tool calls and
  * the data parts (`data-inserted`, `data-unread`, `data-run`, `data-notice`
- * and the others) keep their order; a data part keeps its name and data.
- * Step boundaries, reasoning and files are left out: the screen does not
- * show them. The images of a user message (`metadata.attachments`) are its
+ * and the others) and the reasoning of an assistant message keep their order;
+ * a data part keeps its name and data. Step boundaries and files are left
+ * out: the screen does not show them. The images of a user message (`metadata.attachments`) are its
  * attachments; they carry our attachment, not a URL. Its references are in
  * `metadata.custom.references`.
  */
@@ -86,6 +86,8 @@ export function toThreadMessage(message: ChatUiMessage): ThreadMessageLike {
   for (const part of message.parts) {
     if (part.type === 'text') {
       content.push({ type: 'text', text: part.text });
+    } else if (part.type === 'reasoning' && message.role === 'assistant') {
+      content.push({ type: 'reasoning', text: part.text });
     } else if (part.type.startsWith('data-')) {
       const data = part as {
         type: `data-${string}`;

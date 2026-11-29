@@ -154,7 +154,8 @@ const STEPS_OMITTED = 'Some earlier steps of this answer were left out.';
  *   its result is unknown, or that it did not run. A call never stands without
  *   an answer, because the model API rejects that.
  * - `approval`, `tool_started`, `plan_update` and `note` items are not
- *   messages.
+ *   messages. Neither is `reasoning`: the reasoning of the model is never sent
+ *   to it again (D-33), here or in the request of a summary.
  * - The output of a tool appears only in a `tool` message, as data (S-03).
  * - The newest `summary` item replaces the items up to its `coversUpToSeq`:
  *   those are not sent, and the text of the summary is the first message.

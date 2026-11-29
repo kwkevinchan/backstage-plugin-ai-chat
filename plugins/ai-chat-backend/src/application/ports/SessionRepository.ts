@@ -68,7 +68,11 @@ export interface SessionRepository {
    */
   setTitleIfAbsent(sessionId: string, title: string): Promise<boolean>;
 
-  /** Deletes the session with its runs and items. Throws `SessionNotFound` when there is none. */
+  /**
+   * Deletes the session with its runs and items. Throws `SessionNotFound`
+   * when there is none, and `RunAlreadyActive` when it has a run that has not
+   * ended.
+   */
   delete(sessionId: string): Promise<void>;
 
   /**
@@ -76,7 +80,8 @@ export interface SessionRepository {
    * a session with a run that has not ended. Returns how many were deleted.
    * On PostgreSQL, a row another transaction holds is skipped, so two calls
    * at the same time do not delete one session twice and do not wait on each
-   * other.
+   * other. A session whose delete fails is logged and left in place; the
+   * others are still deleted.
    */
   purgeExpired(olderThan: Date): Promise<number>;
 }
