@@ -17,6 +17,7 @@
 export { assertSingleSqliteConnection } from './sqliteConnection';
 export type { AttachmentObjects } from './AttachmentObjects';
 export { KnexAttachmentStore } from './KnexAttachmentStore';
+export { KnexExpiredSessionRepository } from './KnexExpiredSessionRepository';
 export { KnexItemLog } from './KnexItemLog';
 export { KnexModelCallLimiter } from './KnexModelCallLimiter';
 export { KnexModelInputLog } from './KnexModelInputLog';

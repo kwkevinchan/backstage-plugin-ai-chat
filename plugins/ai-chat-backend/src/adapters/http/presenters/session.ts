@@ -16,6 +16,8 @@
 
 import type {
   ChatAttachment,
+  ChatExpiredSession,
+  ChatExpiredSessionSummary,
   ChatItem,
   ChatQueue,
   ChatQueuedMessage,
@@ -27,6 +29,10 @@ import type {
   ChatToolset,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { SessionView, ShareView } from '../../../application';
+import type {
+  ExpiredSession,
+  ExpiredSessionEntry,
+} from '../../../application/ports';
 import {
   shareModeOf,
   type QueuedMessage,
@@ -150,6 +156,38 @@ export function toChatSessionDetail(view: SessionView): ChatSessionDetail {
     resumable: view.resumable,
     queue: toChatQueue(view.queue),
     ...(view.shared && { shared: view.shared }),
+  };
+}
+
+/** An expired session in the list of its owner (SE-07); no key of the store. */
+export function toChatExpiredSessionSummary(
+  entry: ExpiredSessionEntry,
+): ChatExpiredSessionSummary {
+  return {
+    id: entry.sessionId,
+    agentId: entry.agentId,
+    ...(entry.title !== undefined && { title: entry.title }),
+    ...(entry.entityRef !== undefined && { entityRef: entry.entityRef }),
+    createdAt: entry.createdAt,
+    updatedAt: entry.updatedAt,
+    expiredAt: entry.expiredAt,
+  };
+}
+
+/**
+ * An expired session for its owner, with the fields an owner gets of a
+ * session that has not expired: the items as stored, the runs with their
+ * usage, the queued messages.
+ */
+export function toChatExpiredSession(
+  expired: ExpiredSession,
+): ChatExpiredSession {
+  return {
+    session: toChatSession(expired.session),
+    expiredAt: expired.expiredAt,
+    runs: expired.runs.map(run => toChatRun(run, { usage: true })),
+    items: expired.items,
+    queue: expired.queue.map(toChatQueuedMessage),
   };
 }
 

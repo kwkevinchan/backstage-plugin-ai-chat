@@ -34,10 +34,13 @@ import {
   DeleteSession,
   ExpireStaleRuns,
   FollowSession,
+  ForkExpiredSession,
   ForkSession,
+  GetExpiredSession,
   GetSession,
   InsertMessage,
   InsertQueuedMessage,
+  ListExpiredSessions,
   ListModelInputs,
   ListQueue,
   ListSessions,
@@ -83,6 +86,8 @@ import {
   type AuditLog,
   type EntityReader,
   type ExpiredRunNotifier,
+  type ExpiredSessionRepository,
+  type ExpiredSessionStore,
   type Logger,
   type Metrics,
   type ModelCallLimiter,
@@ -192,6 +197,15 @@ export type HostPorts = {
    * deleted. 0 keeps every session. Defaults to 90.
    */
   retentionDays?: number;
+  /**
+   * Where a session goes before the retention deletes it, and the list of
+   * those sessions (`aiChat.retention.expired`, SE-07). Without it an
+   * expired session is deleted and nothing is kept.
+   */
+  expiredSessions?: {
+    sessions: ExpiredSessionRepository;
+    store: ExpiredSessionStore;
+  };
   /** `aiChat.sharing.live`; on, 24 hours, at most 72 when not given. */
   liveShares?: LiveShareLimits;
 };
@@ -339,6 +353,9 @@ export function createHost(ports: HostPorts) {
     clock,
     settings,
     logger,
+  });
+  const getExpiredSession = new GetExpiredSession({
+    expired: ports.expiredSessions,
   });
   return {
     supervisor,
@@ -534,6 +551,22 @@ export function createHost(ports: HostPorts) {
         sessions,
         clock,
         retentionDays: ports.retentionDays ?? DEFAULT_RETENTION_DAYS,
+        ...(ports.expiredSessions && {
+          expired: { store: ports.expiredSessions.store, audit },
+        }),
+      }),
+      listExpiredSessions: new ListExpiredSessions({
+        expired: ports.expiredSessions,
+      }),
+      getExpiredSession,
+      forkExpiredSession: new ForkExpiredSession({
+        getExpiredSession,
+        sessions,
+        access,
+        agents,
+        entities,
+        audit,
+        ids: ports.ids,
       }),
       expireStaleRuns: new ExpireStaleRuns({
         runs,

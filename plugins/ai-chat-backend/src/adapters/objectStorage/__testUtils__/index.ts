@@ -20,7 +20,7 @@ import {
   GetObjectCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
-import type { S3Sender } from '../S3AttachmentObjects';
+import type { S3Sender } from '../s3';
 
 /** An error as the SDK throws it for a key without an object. */
 export function noSuchKey(): Error {

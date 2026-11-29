@@ -16,7 +16,9 @@
 
 import { IMAGES } from '../../__testUtils__/images';
 import { RunAlreadyActive, SessionNotFound } from '../../domain';
+import type { ExpiredSession } from '../../application/ports';
 import { NEW_SESSION, createPersistence } from './__testUtils__';
+import { KnexExpiredSessionRepository } from './KnexExpiredSessionRepository';
 
 describe('KnexSessionRepository', () => {
   let p: Awaited<ReturnType<typeof createPersistence>>;
@@ -452,6 +454,115 @@ describe('KnexSessionRepository', () => {
       ).toEqual([]);
       expect(await p.knex('attachments').where({ id: image.id })).toEqual([]);
       await expect(p.sessions.get(fresh.id)).resolves.toBeDefined();
+    });
+
+    describe('with keep (SE-07)', () => {
+      it('gives the session with its runs, items and queued messages to keep, lists it, and deletes it', async () => {
+        const session = await p.sessions.create({
+          ...NEW_SESSION,
+          title: 'Old notes',
+          entityRef: 'component:default/api',
+        });
+        const run = await p.runs.start(session.id);
+        await p.items.append(
+          session.id,
+          [{ kind: 'user_message', text: 'hi' }],
+          run.fence,
+        );
+        await p.items.append(
+          session.id,
+          [{ kind: 'agent_message', text: 'hello', readUpToSeq: 1 }],
+          run.fence,
+        );
+        await p.queue.add(session.id, { text: 'later' }, { max: 5 });
+        await p.runs.transition(run.id, 'completed', {
+          leaseOwner: run.fence.leaseOwner,
+        });
+        await age(session.id, '2020-01-01T00:00:00.000Z');
+        const fresh = await p.sessions.create(NEW_SESSION);
+
+        const kept: ExpiredSession[] = [];
+        const keep = jest.fn(async (expired: ExpiredSession) => {
+          kept.push(expired);
+          return `expired/${expired.session.id}.json`;
+        });
+        expect(await p.sessions.purgeExpired(p.clock.now(), keep)).toBe(1);
+
+        expect(keep).toHaveBeenCalledTimes(1);
+        const [expired] = kept;
+        expect(expired.session).toMatchObject({
+          id: session.id,
+          title: 'Old notes',
+          updatedAt: '2020-01-01T00:00:00.000Z',
+        });
+        expect(expired.runs.map(r => [r.id, r.status])).toEqual([
+          [run.id, 'completed'],
+        ]);
+        expect(expired.items.map(item => [item.seq, item.kind])).toEqual([
+          [1, 'user_message'],
+          [2, 'agent_message'],
+        ]);
+        expect(expired.queue.map(q => q.text)).toEqual(['later']);
+        expect(expired.expiredAt).toBe(p.clock.now().toISOString());
+
+        await expect(p.sessions.get(session.id)).rejects.toBeInstanceOf(
+          SessionNotFound,
+        );
+        await expect(p.sessions.get(fresh.id)).resolves.toBeDefined();
+        expect(
+          await new KnexExpiredSessionRepository(p.knex).get(session.id),
+        ).toEqual({
+          sessionId: session.id,
+          ownerRef: NEW_SESSION.ownerRef,
+          agentId: NEW_SESSION.agentId,
+          title: 'Old notes',
+          entityRef: 'component:default/api',
+          createdAt: session.createdAt,
+          updatedAt: '2020-01-01T00:00:00.000Z',
+          expiredAt: expired.expiredAt,
+          objectKey: `expired/${session.id}.json`,
+        });
+      });
+
+      it('keeps the session and lists nothing when keep throws, and deletes it on the next purge', async () => {
+        const session = await p.sessions.create(NEW_SESSION);
+        await age(session.id, '2020-01-01T00:00:00.000Z');
+        const failing = jest.fn(async () => {
+          throw new Error('bucket unreachable');
+        });
+
+        expect(await p.sessions.purgeExpired(p.clock.now(), failing)).toBe(0);
+        expect(failing).toHaveBeenCalledTimes(1);
+        await expect(p.sessions.get(session.id)).resolves.toBeDefined();
+        expect(await p.knex('expired_sessions')).toEqual([]);
+        expect(p.logger.error).toHaveBeenCalledWith(
+          'Could not delete an expired session',
+          { sessionId: session.id, error: 'bucket unreachable' },
+        );
+
+        expect(
+          await p.sessions.purgeExpired(p.clock.now(), async () => 'k'),
+        ).toBe(1);
+        await expect(p.sessions.get(session.id)).rejects.toBeInstanceOf(
+          SessionNotFound,
+        );
+        expect(
+          await new KnexExpiredSessionRepository(p.knex).listByOwner(
+            NEW_SESSION.ownerRef,
+          ),
+        ).toMatchObject([{ sessionId: session.id, objectKey: 'k' }]);
+      });
+
+      it('does not call keep for a session it leaves in place', async () => {
+        const running = await p.sessions.create(NEW_SESSION);
+        await p.runs.start(running.id);
+        await age(running.id, '2020-01-01T00:00:00.000Z');
+        await p.sessions.create(NEW_SESSION);
+        const keep = jest.fn(async () => 'k');
+
+        expect(await p.sessions.purgeExpired(p.clock.now(), keep)).toBe(0);
+        expect(keep).not.toHaveBeenCalled();
+      });
     });
   });
 });

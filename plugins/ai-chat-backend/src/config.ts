@@ -112,6 +112,8 @@ export interface AiChatConfig {
    * Days a session is kept after its last change (SE-05). 0 deletes nothing.
    */
   retentionDays: number;
+  /** Where a session goes before the retention deletes it (SE-07). */
+  expiredSessions: ExpiredSessionStoreSettings;
   /** What the notices of the Notifications module link to (H-04a). */
   notifications: {
     /** The path of the chat page, without a trailing `/`. */
@@ -131,16 +133,24 @@ export interface AiChatConfig {
  */
 export type AttachmentStoreSettings =
   | { store: 'database' }
-  | {
-      store: 's3';
-      s3: {
-        bucket: string;
-        prefix: string;
-        endpoint?: string;
-        region?: string;
-        forcePathStyle: boolean;
-      };
-    };
+  | { store: 's3'; s3: ObjectStoreS3Settings };
+
+/**
+ * `none` deletes an expired session and keeps nothing. `s3` writes it to a
+ * bucket first, and deletes it only once it is written.
+ */
+export type ExpiredSessionStoreSettings =
+  | { store: 'none' }
+  | { store: 's3'; s3: ObjectStoreS3Settings };
+
+/** A bucket of S3 or of an S3-compatible store. */
+export type ObjectStoreS3Settings = {
+  bucket: string;
+  prefix: string;
+  endpoint?: string;
+  region?: string;
+  forcePathStyle: boolean;
+};
 
 /**
  * The most `input.insert.maxPerRun` may be. A run that is about to end reads
@@ -176,8 +186,9 @@ const MIN_MAX_TOOL_OUTPUT_CHARS = 100;
 const MAX_REDACT_FIELD_LENGTH = 200;
 const MAX_WRITES_PER_MINUTE = 10000;
 /**
- * The longest `attachments.s3.prefix`: the key, with the ids of the session
- * and of the image, fits in `attachments.object_key` (1024).
+ * The longest `s3.prefix`: the key, with the ids of the session and of the
+ * image, fits in `attachments.object_key` and `expired_sessions.object_key`
+ * (1024).
  */
 const MAX_OBJECT_PREFIX_LENGTH = 512;
 /** The tools of the core: `toolOutput` does not apply to them. */
@@ -295,9 +306,7 @@ function readNotifications(config: Config): AiChatConfig['notifications'] {
 
 /**
  * `attachments.store` is `database` (the default) or `s3`. With `s3`, the
- * bucket is required; the prefix does not start with `/`, and the endpoint is
- * an http or https URL. The credentials are not in the configuration: the
- * SDK finds them.
+ * settings of the bucket are read by `readS3Settings`.
  */
 function readAttachmentStore(config: Config): AttachmentStoreSettings {
   const store = config.getOptionalString('attachments.store') ?? 'database';
@@ -309,37 +318,60 @@ function readAttachmentStore(config: Config): AttachmentStoreSettings {
       )}`,
     );
   }
-  const bucket = config.getOptionalString('attachments.s3.bucket')?.trim();
+  return { store, s3: readS3Settings(config, 'attachments') };
+}
+
+/**
+ * `retention.expired.store` is `none` (the default) or `s3`, with the same
+ * settings of the bucket as `attachments.s3`.
+ */
+function readExpiredSessionStore(config: Config): ExpiredSessionStoreSettings {
+  const store = config.getOptionalString('retention.expired.store') ?? 'none';
+  if (store === 'none') return { store };
+  if (store !== 's3') {
+    throw new InputError(
+      `aiChat.retention.expired.store must be none or s3, got ${JSON.stringify(
+        store,
+      )}`,
+    );
+  }
+  return { store, s3: readS3Settings(config, 'retention.expired') };
+}
+
+/**
+ * `<key>.s3` when `<key>.store` is `s3`: the bucket is required; the prefix
+ * does not start with `/`, and the endpoint is an http or https URL. The
+ * credentials are not in the configuration: the SDK finds them.
+ */
+function readS3Settings(config: Config, key: string): ObjectStoreS3Settings {
+  const bucket = config.getOptionalString(`${key}.s3.bucket`)?.trim();
   if (!bucket) {
     throw new InputError(
-      'aiChat.attachments.s3.bucket is required when aiChat.attachments.store is s3',
+      `aiChat.${key}.s3.bucket is required when aiChat.${key}.store is s3`,
     );
   }
-  const prefix = config.getOptionalString('attachments.s3.prefix') ?? '';
+  const prefix = config.getOptionalString(`${key}.s3.prefix`) ?? '';
   if (prefix.startsWith('/') || prefix.length > MAX_OBJECT_PREFIX_LENGTH) {
     throw new InputError(
-      `aiChat.attachments.s3.prefix must not start with / and may have at most ${MAX_OBJECT_PREFIX_LENGTH} characters`,
+      `aiChat.${key}.s3.prefix must not start with / and may have at most ${MAX_OBJECT_PREFIX_LENGTH} characters`,
     );
   }
-  const endpoint = config.getOptionalString('attachments.s3.endpoint');
+  const endpoint = config.getOptionalString(`${key}.s3.endpoint`);
   if (endpoint !== undefined && !isHttpUrl(endpoint)) {
     throw new InputError(
-      `aiChat.attachments.s3.endpoint must be an http or https URL, got ${JSON.stringify(
+      `aiChat.${key}.s3.endpoint must be an http or https URL, got ${JSON.stringify(
         endpoint,
       )}`,
     );
   }
-  const region = config.getOptionalString('attachments.s3.region');
+  const region = config.getOptionalString(`${key}.s3.region`);
   return {
-    store,
-    s3: {
-      bucket,
-      prefix,
-      ...(endpoint !== undefined && { endpoint }),
-      ...(region !== undefined && { region }),
-      forcePathStyle:
-        config.getOptionalBoolean('attachments.s3.forcePathStyle') ?? false,
-    },
+    bucket,
+    prefix,
+    ...(endpoint !== undefined && { endpoint }),
+    ...(region !== undefined && { region }),
+    forcePathStyle:
+      config.getOptionalBoolean(`${key}.s3.forcePathStyle`) ?? false,
   };
 }
 
@@ -622,6 +654,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
       DEFAULT_RETENTION_DAYS,
       0,
     ),
+    expiredSessions: readExpiredSessionStore(config),
     notifications: readNotifications(config),
     skills: readSkillsConfig(config),
     attachments: readAttachmentStore(config),

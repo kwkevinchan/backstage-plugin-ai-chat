@@ -16,6 +16,8 @@
 
 import { createApiRef } from '@backstage/core-plugin-api';
 import type {
+  ChatExpiredSession,
+  ChatExpiredSessionList,
   ChatInputConfig,
   ChatItem,
   ChatModelInputList,
@@ -76,6 +78,15 @@ export interface AiChatApi {
   revokeShare(id: string, shareId: string): Promise<void>;
   /** Copies a readable session into a new session owned by the caller (SH-04). */
   forkSession(id: string): Promise<ChatSession>;
+  /**
+   * The sessions of the user that the retention removed and the backend kept
+   * (SE-07), and whether it keeps any.
+   */
+  listExpiredSessions(): Promise<ChatExpiredSessionList>;
+  /** One expired session of the user, read-only; 404 for any other. */
+  getExpiredSession(id: string): Promise<ChatExpiredSession>;
+  /** Copies an expired session of the user into a new session, without its images. */
+  forkExpiredSession(id: string): Promise<ChatSession>;
   listToolsets(): Promise<ChatToolset[]>;
   /** The tools the session offers now, to show a call with its title and what it does. */
   listSessionTools(id: string): Promise<ChatTool[]>;

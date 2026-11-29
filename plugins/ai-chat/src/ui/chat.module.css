@@ -1219,3 +1219,50 @@
   align-items: center;
   gap: var(--bui-space-1);
 }
+
+/* The tabs of the sidebar and the list of the expired sessions (SE-07) */
+.chat-sidebar-tabs {
+  display: flex;
+  gap: var(--bui-space-1);
+  border-bottom: 1px solid var(--bui-border-1);
+}
+.chat-sidebar-tab {
+  flex: 1;
+  padding: var(--bui-space-2) var(--bui-space-2);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--bui-fg-secondary);
+  font: inherit;
+  font-size: var(--bui-font-size-2);
+  cursor: pointer;
+}
+.chat-sidebar-tab:hover {
+  color: var(--bui-fg-primary);
+}
+.chat-sidebar-tab:focus-visible {
+  outline: 2px solid var(--bui-ring);
+  outline-offset: -2px;
+}
+.chat-sidebar-tab-selected {
+  border-bottom-color: var(--bui-border-info);
+  color: var(--bui-fg-primary);
+  font-weight: var(--bui-font-weight-bold);
+}
+.chat-sidebar-empty {
+  color: var(--bui-fg-secondary);
+  font-size: var(--bui-font-size-2);
+}
+.chat-expired-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chat-conversation-meta {
+  margin: 0 var(--bui-space-3) var(--bui-space-2);
+  color: var(--bui-fg-secondary);
+  font-size: var(--bui-font-size-1);
+}

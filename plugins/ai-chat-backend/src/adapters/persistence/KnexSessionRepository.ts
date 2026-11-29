@@ -22,6 +22,9 @@ import {
   type ItemDraft,
 } from '@kwkevinchan/ai-chat-harness';
 import type { Knex } from 'knex';
+import { KnexItemLog } from './KnexItemLog';
+import { KnexQueuedMessageRepository } from './KnexQueuedMessageRepository';
+import { KnexRunRepository } from './KnexRunRepository';
 import { isPostgres } from './postgres';
 import {
   markAttachmentsUsed,
@@ -29,7 +32,11 @@ import {
   reserveSeq,
   writeItems,
 } from './transactions';
-import type { Logger, SessionRepository } from '../../application/ports';
+import type {
+  ExpiredSession,
+  Logger,
+  SessionRepository,
+} from '../../application/ports';
 import {
   RunAlreadyActive,
   SessionNotFound,
@@ -247,8 +254,18 @@ export class KnexSessionRepository implements SessionRepository {
    * wait on each other. A run inserted after the runs were locked rolls this
    * session's attempt back and starts it again. A session whose delete fails
    * is logged and left for the next purge; the others are still deleted.
+   *
+   * With `keep`, the session is read in that transaction, after its rows are
+   * locked, and given to `keep`; its row in `expired_sessions` is written
+   * there too. The lock is held while `keep` writes the object: what is kept
+   * is what is deleted, and nothing can be added in between. A session past
+   * the retention is not in use, so nobody waits for that lock. When `keep`
+   * throws, the transaction rolls back and the session stays.
    */
-  async purgeExpired(olderThan: Date): Promise<number> {
+  async purgeExpired(
+    olderThan: Date,
+    keep?: (expired: ExpiredSession) => Promise<string>,
+  ): Promise<number> {
     const cutoff = olderThan.toISOString();
     const candidates: { id: string }[] = await this.knex('sessions')
       .where('updated_at', '<', cutoff)
@@ -257,12 +274,11 @@ export class KnexSessionRepository implements SessionRepository {
     let deleted = 0;
     for (const { id } of candidates) {
       try {
-        const released = await deleteExpired(
-          this.knex,
-          id,
-          cutoff,
-          this.clock.now(),
-        );
+        const released = await deleteExpired(this.knex, id, cutoff, {
+          clock: this.clock,
+          ids: this.ids,
+          keep,
+        });
         if (released) {
           deleted += 1;
           await this.releasedObjects?.deleteReleased(released);
@@ -351,7 +367,11 @@ async function deleteExpired(
   knex: Knex,
   sessionId: string,
   cutoff: string,
-  now: Date,
+  opts: {
+    clock: Clock;
+    ids: IdGenerator;
+    keep?: (expired: ExpiredSession) => Promise<string>;
+  },
 ): Promise<string[] | undefined> {
   for (let attempt = 0; attempt < DELETE_ATTEMPTS; attempt++) {
     try {
@@ -378,6 +398,10 @@ async function deleteExpired(
         if (!session) return undefined;
         const after = await runIds(trx, sessionId);
         if (!sameIds(held, after)) throw new DeleteRestart();
+        const now = opts.clock.now();
+        if (opts.keep) {
+          await keepExpired(trx, sessionId, now, { ...opts, keep: opts.keep });
+        }
         const keys = await releaseAttachmentObjects(trx, { sessionId }, now);
         const count = await trx('sessions').where({ id: sessionId }).delete();
         // Rolls the keys back: the images of a session that was not deleted
@@ -399,6 +423,53 @@ async function deleteExpired(
     }
   }
   return undefined;
+}
+
+/**
+ * Reads the session with its runs, items and queued messages in `trx`, gives
+ * it to `keep`, and lists it in `expired_sessions` with the key `keep`
+ * returned.
+ */
+async function keepExpired(
+  trx: Knex.Transaction,
+  sessionId: string,
+  now: Date,
+  opts: {
+    clock: Clock;
+    ids: IdGenerator;
+    keep: (expired: ExpiredSession) => Promise<string>;
+  },
+): Promise<void> {
+  const row = await trx<SessionRow>('sessions')
+    .where({ id: sessionId })
+    .first();
+  if (!row) throw new DeleteRestart();
+  const session = toSession(row);
+  const expired: ExpiredSession = {
+    session,
+    runs: await new KnexRunRepository(trx, opts.clock, opts.ids).listBySession(
+      sessionId,
+    ),
+    items: await new KnexItemLog(trx, opts.clock).read(sessionId),
+    queue: await new KnexQueuedMessageRepository(
+      trx,
+      opts.clock,
+      opts.ids,
+    ).list(sessionId),
+    expiredAt: now.toISOString(),
+  };
+  const objectKey = await opts.keep(expired);
+  await trx('expired_sessions').insert({
+    session_id: session.id,
+    owner_ref: session.ownerRef,
+    agent_id: session.agentId,
+    title: session.title ?? null,
+    entity_ref: session.entityRef ?? null,
+    created_at: session.createdAt,
+    updated_at: session.updatedAt,
+    expired_at: expired.expiredAt,
+    object_key: objectKey,
+  });
 }
 
 /**

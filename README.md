@@ -407,6 +407,11 @@ aiChat:
       maxHours: 72 # longest life, in hours; default 72
   retention:
     days: 90 # delete a session this many days after its last change; 0 keeps every session; default 90
+    expired: # read at startup
+      store: none # keep a session before it is deleted: none or s3; default none
+      s3: # used when store is s3; the same settings as attachments.s3
+        bucket: ai-chat-sessions # required with s3
+        prefix: expired/ # put before every key; default none
   notifications:
     linkPath: /ai-chat # path of the chat page that the notifications link to; default /ai-chat
   attachments: # read at startup
@@ -527,6 +532,23 @@ pin, an archive or a change of toolsets does count as a change, and so does a
 new message. Set `days` to `0` to keep every session. A session changed
 exactly `days` ago is kept.
 
+**Expired sessions.** With `aiChat.retention.expired.store: s3`, the task
+first writes each session it deletes to a bucket, as one JSON object with
+its runs, messages and queued messages, and deletes the session only once
+the object is written. When the write fails, the session stays and the next
+hour tries it again. Each write is recorded in the audit log
+(`session-expire`). The owner finds these sessions in the **Expired** tab of
+the conversation list and reads them, read-only; nothing can be sent to
+them, and **Copy to my sessions** makes a new session to go on with. Only
+the owner sees them: a share does not carry over. The bytes of the images
+are not kept, so an image shows as no longer there. The key of an object is
+`<prefix><session id>.json`; the bucket settings and the credentials work as
+for `attachments.s3`, and the backend needs `s3:PutObject` and
+`s3:GetObject` on the keys. The objects are not deleted by the plugin: use a
+lifecycle rule of the bucket for that. An expired session whose object is
+gone stays in the list and can no longer be opened. With the default `none`,
+nothing is kept.
+
 | Setting                                                  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `llm.images`                                             | Global switch for image attachments (`false` by default): controls the attach button, image uploads, and messages with images (rejected with 400 when `false`), and whether the default model reads images. `models.<id>.images` only controls whether images are sent to that model or replaced with a text description. When sent, attached images leave your organization if the model server is outside it. |
@@ -559,6 +581,8 @@ exactly `days` ago is kept.
 | `sharing.live.maxHours`                                  | Longest life of a live share, in hours. Default 72. A positive integer, at least `defaultHours`.                                                                                                                                                                                                                                                                                                                |
 | `retention.days`                                         | Days after the last change of a session before it is deleted, with its runs, messages, queued messages and images. Default 90. `0` keeps every session. A session with a run that has not ended is kept until the run ends. The audit log is kept.                                                                                                                                                              |
 | `notifications.linkPath`                                 | The path of the chat page in the app, for the link of the notifications of `aiChatNotificationsModule` (the session id is added to it). Default `/ai-chat`. Starts with `/`; a trailing `/` is dropped.                                                                                                                                                                                                         |
+| `retention.expired.store`                                | Where a session goes before the retention deletes it: `none` (default, nothing is kept) or `s3`. With `s3`, the session is written to `retention.expired.s3.bucket` first and deleted only once it is written; its owner reads it in the **Expired** tab.                                                                                                                                                       |
+| `retention.expired.s3.*`                                 | `bucket` (required with `s3`), `prefix`, `endpoint`, `region` and `forcePathStyle`, with the same meaning and checks as `attachments.s3.*`. The key is `<prefix><session id>.json`.                                                                                                                                                                                                                             |
 | `attachments.store`                                      | Where the bytes of the images are kept: `database` (default) or `s3`. With `s3`, the bytes of new images go to `attachments.s3.bucket` and the meta stays in the database; older images are still read from the database. The credentials come from the AWS SDK, not from the configuration.                                                                                                                    |
 | `attachments.s3.bucket`                                  | The bucket of the images. Required when `attachments.store` is `s3`.                                                                                                                                                                                                                                                                                                                                            |
 | `attachments.s3.prefix`                                  | Put before the key of every object, as it is (`<prefix><session id>/<image id>`). Default none. Must not start with `/`; at most 512 characters.                                                                                                                                                                                                                                                                |
@@ -1180,6 +1204,8 @@ The routes are under `/api/ai-chat`; the spec is
 | `GET /sessions/:id/shares`, `POST /sessions/:id/shares`                       | List the shares that are not cancelled, share read-only (the owner only)            |
 | `PATCH /sessions/:id/shares/:shareId`, `DELETE /sessions/:id/shares/:shareId` | Refresh a snapshot, show or hide tool output, give a live share a new life; cancel  |
 | `GET /toolsets`                                                               | The toolsets the user can switch on in a session                                    |
+| `GET /expired-sessions`, `GET /expired-sessions/:id`                          | List and read the sessions the retention removed and kept (the owner only)          |
+| `POST /expired-sessions/:id/fork`                                             | Copy an expired session into a new session of the owner, without its images         |
 | `GET /sessions/:id/tools`                                                     | The tools a session offers now: title, description, `readOnly` (the owner only)     |
 
 The streams are the [AI SDK UI message stream](https://ai-sdk.dev/docs/ai-sdk-ui/stream-protocol)

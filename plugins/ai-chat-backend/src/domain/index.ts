@@ -34,6 +34,7 @@ export {
   AttachmentTooLarge,
   ChatDomainError,
   EmptyMessage,
+  ExpiredSessionNotFound,
   ImagesNotSupported,
   InsertLimitReached,
   InvalidAttachment,

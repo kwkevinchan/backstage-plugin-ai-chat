@@ -77,8 +77,10 @@ describe('the migration that drops the tables of the first version', () => {
 
     // Rolling back brings the three tables back, empty. The migrations of the
     // shares, the attachments, the input phase, the model calls, the write
-    // quota, the references, the tokens of runs, the model inputs and the
-    // objects of images come after it: they go first.
+    // quota, the references, the tokens of runs, the model inputs, the
+    // objects of images and the expired sessions come after it: they go
+    // first.
+    await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);

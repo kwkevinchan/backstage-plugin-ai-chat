@@ -33,6 +33,8 @@ tags:
     description: The groups of tools the user can switch on in a session.
   - name: Shares
     description: Read-only shares of a session. Only the owner of the session lists, makes, changes and cancels them; each change is written to the auditor.
+  - name: Expired sessions
+    description: Sessions that the retention removed and the backend kept in an object store (`aiChat.retention.expired`). Only the owner reads them, read-only; a share does not carry over. Another user's expired session answers 404, like one that does not exist.
 security:
   - JWT: []
 components:
@@ -676,6 +678,55 @@ components:
         shared:
           $ref: '#/components/schemas/ChatSharedView'
       required: [session, items, awaitingDecision, resumable, queue]
+    ChatExpiredSessionSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The ID the session had.
+        agentId:
+          type: string
+        title:
+          type: string
+        entityRef:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: The last change of the session before it expired.
+        expiredAt:
+          type: string
+          format: date-time
+          description: When the retention removed it.
+      required: [id, agentId, createdAt, updatedAt, expiredAt]
+    ChatExpiredSession:
+      type: object
+      description: The session as it was when the retention removed it. Nothing can be sent to it. The bytes of its images are not kept.
+      properties:
+        session:
+          $ref: '#/components/schemas/ChatSession'
+        expiredAt:
+          type: string
+          format: date-time
+          description: When the retention removed it.
+        runs:
+          type: array
+          description: Every run of the session with its usage, the oldest first.
+          items:
+            $ref: '#/components/schemas/ChatRun'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatItem'
+        queue:
+          type: array
+          description: The messages that were still queued.
+          items:
+            $ref: '#/components/schemas/ChatQueuedMessage'
+      required: [session, expiredAt, runs, items, queue]
     ChatQueuedMessage:
       type: object
       properties:
@@ -1783,6 +1834,77 @@ paths:
       responses:
         '201':
           description: The newly created copy of the session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatSession'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /expired-sessions:
+    get:
+      operationId: listExpiredSessions
+      tags: [Expired sessions]
+      summary: List the expired sessions of the user, the most recently removed first.
+      description: '`enabled` is false, and `items` empty, when the backend keeps no expired sessions (`aiChat.retention.expired.store` is `none`).'
+      parameters:
+        - name: limit
+          in: query
+          allowReserved: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        '200':
+          description: The expired sessions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled:
+                    type: boolean
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChatExpiredSessionSummary'
+                required: [enabled, items]
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /expired-sessions/{id}:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+    get:
+      operationId: getExpiredSession
+      tags: [Expired sessions]
+      summary: Read one expired session of the user from the object store.
+      description: 404 (`ExpiredSessionNotFound`) when there is none with this ID, it is another user's (also a sharee's of the session before it expired), its object is gone, or the backend keeps none.
+      responses:
+        '200':
+          description: The expired session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatExpiredSession'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /expired-sessions/{id}/fork:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+    post:
+      operationId: forkExpiredSession
+      tags: [Expired sessions]
+      summary: Copy an expired session of the user into a new session of theirs.
+      description: Copies the `user_message`, `agent_message` and `plan_update` items, as `POST /sessions/{id}/fork` does for an owner, without the images, whose bytes are not kept. The expired session stays as it is. 404 as for `GET /expired-sessions/{id}`.
+      responses:
+        '201':
+          description: The new session.
           content:
             application/json:
               schema:

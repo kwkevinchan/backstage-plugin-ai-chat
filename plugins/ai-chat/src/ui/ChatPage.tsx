@@ -35,6 +35,7 @@ import { useApi } from '@backstage/core-plugin-api';
 import { Container } from '@backstage/ui';
 import type {
   ChatAttachment,
+  ChatExpiredSession,
   ChatReferenceInput,
   ChatSession,
   ChatSessionDetail,
@@ -55,15 +56,20 @@ import {
   useSendContents,
   type SendContentsStore,
 } from '../application/sendContents';
+import {
+  useExpiredSessions,
+  type ExpiredSessions,
+} from '../application/useExpiredSessions';
 import { useInputConfig } from '../application/useInputConfig';
 import { pageContextOf, usePageContext } from '../application/usePageContext';
 import { pageKey } from '../domain/references';
 import type { OutgoingMessage } from '../domain/types';
 import { useToolsets } from '../application/useToolsets';
 import { DraftComposer } from './Composer';
+import { ExpiredSessionView } from './ExpiredSessionView';
 import { SessionView } from './SessionView';
 import { cx } from './styles';
-import { ThreadListSidebar } from './ThreadListSidebar';
+import { ThreadListSidebar, type SidebarTab } from './ThreadListSidebar';
 import { ToolsetPanel } from './ToolsetPanel';
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -189,6 +195,68 @@ function OpenSession({
       liveActivity={liveActivity}
       onChanged={onChanged}
       onForked={forked => {
+        onChanged();
+        navigate(`${basePath}/${encodeURIComponent(forked.id)}`);
+      }}
+    />
+  );
+}
+
+/** The path segment before the id of an expired session: `<page>/expired/<id>`. */
+const EXPIRED_SEGMENT = 'expired';
+
+/** An expired session on its own URL, read-only (SE-07). */
+function OpenExpiredSession({
+  api,
+  basePath,
+  onChanged,
+}: Pick<Basics, 'api' | 'basePath' | 'onChanged'>) {
+  const { sessionId = '' } = useParams();
+  const navigate = useNavigate();
+  const [state, setState] = useState<
+    | { id: string; expired: ChatExpiredSession }
+    | { id: string; error: string }
+    | undefined
+  >();
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getExpiredSession(sessionId)
+      .then(expired => {
+        if (!cancelled) setState({ id: sessionId, expired });
+      })
+      .catch(error => {
+        if (!cancelled)
+          setState({ id: sessionId, error: describeError(error) });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, sessionId]);
+
+  if (!state || state.id !== sessionId) {
+    return (
+      <div className={cx('chat-main')}>
+        <div className={cx('chat-empty')}>Loading the conversation...</div>
+      </div>
+    );
+  }
+  if ('error' in state) {
+    return (
+      <div className={cx('chat-main')}>
+        <div className={cx('chat-error')} role="alert">
+          {state.error}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <ExpiredSessionView
+      key={sessionId}
+      expired={state.expired}
+      onFork={async () => {
+        const forked = await api.forkExpiredSession(sessionId);
         onChanged();
         navigate(`${basePath}/${encodeURIComponent(forked.id)}`);
       }}
@@ -374,6 +442,11 @@ interface ChatPageBodyProps {
   onActionError(error: unknown): void;
   onClearError(): void;
   reloadRef: React.MutableRefObject<(() => void) | undefined>;
+  expired: ExpiredSessions;
+  /** The expired session that is open; empty when none is. */
+  expiredId: string;
+  tab: SidebarTab;
+  onTabChange(tab: SidebarTab): void;
 }
 
 function ChatPageBody(props: ChatPageBodyProps) {
@@ -390,6 +463,10 @@ function ChatPageBody(props: ChatPageBodyProps) {
     onActionError,
     onClearError,
     reloadRef,
+    expired,
+    expiredId,
+    tab,
+    onTabChange,
   } = props;
   const aui = useAui();
   const navigate = useNavigate();
@@ -450,9 +527,25 @@ function ChatPageBody(props: ChatPageBodyProps) {
         onUnarchive={handleUnarchive}
         onNewChat={handleNewChat}
         signalActivities={signalActivities}
+        expired={{
+          enabled: expired.enabled,
+          items: expired.items,
+          error: expired.error,
+          openId: expiredId,
+          onOpen: id =>
+            navigate(
+              `${basePath}/${EXPIRED_SEGMENT}/${encodeURIComponent(id)}`,
+            ),
+        }}
+        tab={tab}
+        onTabChange={onTabChange}
       />
       <Routes>
         <Route index element={<NewSession {...basics} />} />
+        <Route
+          path={`${EXPIRED_SEGMENT}/:sessionId`}
+          element={<OpenExpiredSession {...basics} />}
+        />
         <Route path=":sessionId" element={<OpenSession {...basics} />} />
       </Routes>
     </div>
@@ -474,7 +567,27 @@ export function ChatPageContent() {
     .slice(0, -rest.length || undefined)
     .map(segment => `/${segment}`)
     .join('');
-  const openId = rest[0] ? decodeURIComponent(rest[0]) : '';
+  const onExpired = rest[0] === EXPIRED_SEGMENT;
+  const openId = rest[0] && !onExpired ? decodeURIComponent(rest[0]) : '';
+  const expiredId = onExpired && rest[1] ? decodeURIComponent(rest[1]) : '';
+  const expired = useExpiredSessions(api);
+  const [tab, setTab] = useState<SidebarTab>(
+    onExpired ? 'expired' : 'sessions',
+  );
+  // The list follows what is open: an expired session opens on its tab, and
+  // a session (also a copy just made of an expired one) on the other.
+  useEffect(() => {
+    if (expiredId) setTab('expired');
+    else if (openId) setTab('sessions');
+  }, [expiredId, openId]);
+  const { reload: reloadExpired } = expired;
+  const changeTab = useCallback(
+    (next: SidebarTab) => {
+      setTab(next);
+      if (next === 'expired') reloadExpired();
+    },
+    [reloadExpired],
+  );
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -567,6 +680,10 @@ export function ChatPageContent() {
         onActionError={reportActionError}
         onClearError={clearActionError}
         reloadRef={reloadRef}
+        expired={expired}
+        expiredId={expiredId}
+        tab={tab}
+        onTabChange={changeTab}
       />
     </AssistantRuntimeProvider>
   );

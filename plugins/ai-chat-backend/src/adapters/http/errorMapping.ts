@@ -29,6 +29,7 @@ import {
   AttachmentTooLarge,
   BackendBusy,
   EmptyMessage,
+  ExpiredSessionNotFound,
   ImagesNotSupported,
   InsertLimitReached,
   InvalidAttachment,
@@ -79,7 +80,8 @@ class NamedHttpError extends CustomErrorBase {
  * The error of a use case as the error that Backstage answers with.
  *
  * - Not found, and not the owner: 404, with the same text. Another user's
- *   session looks like a session that does not exist.
+ *   session looks like a session that does not exist. The same holds for an
+ *   expired session (`ExpiredSessionNotFound` in `error.name`).
  * - A run is active, or a call or a run is not in the state the request needs:
  *   409. The errors of the input phase (a message that cannot be inserted or
  *   queued, a queue that changed) keep their own name in `error.name`.
@@ -132,6 +134,9 @@ export function toHttpError(error: unknown): unknown {
   }
   if (error instanceof TooManyActiveRuns) {
     return new NamedHttpError(error.name, 429, error.message);
+  }
+  if (error instanceof ExpiredSessionNotFound) {
+    return new NamedHttpError(error.name, 404, error.message);
   }
   if (error instanceof ShareNotFound) {
     return new NamedHttpError(error.name, 404, error.message);

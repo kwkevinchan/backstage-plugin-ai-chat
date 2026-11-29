@@ -23,6 +23,10 @@ import {
   AttachmentsController,
   type AttachmentUseCases,
 } from './controllers/attachments';
+import {
+  ExpiredSessionsController,
+  type ExpiredSessionUseCases,
+} from './controllers/expiredSessions';
 import { QueueController, type QueueUseCases } from './controllers/queue';
 import { RunsController, type RunUseCases } from './controllers/runs';
 import { SharesController, type ShareUseCases } from './controllers/shares';
@@ -49,7 +53,8 @@ export type RouterOptions = {
     RunUseCases &
     QueueUseCases &
     AttachmentUseCases &
-    ShareUseCases;
+    ShareUseCases &
+    ExpiredSessionUseCases;
   /** The answer of `GET /input-config`. */
   inputConfig: ChatInputConfig;
   logger: Logger;
@@ -82,6 +87,7 @@ export function createRouter(options: RouterOptions): express.Router {
   const queue = new QueueController(useCases);
   const attachments = new AttachmentsController(useCases);
   const shares = new SharesController(useCases);
+  const expired = new ExpiredSessionsController(useCases);
   const router = Router();
   router.use(express.json({ limit: JSON_BODY_LIMIT }));
 
@@ -174,6 +180,24 @@ export function createRouter(options: RouterOptions): express.Router {
     '/sessions/:id/fork',
     route(async (user, req, res) => {
       res.status(201).json(await shares.fork(user, req.params.id));
+    }),
+  );
+  router.get(
+    '/expired-sessions',
+    route(async (user, req, res) => {
+      res.json(await expired.list(user, req.query));
+    }),
+  );
+  router.get(
+    '/expired-sessions/:id',
+    route(async (user, req, res) => {
+      res.json(await expired.get(user, req.params.id));
+    }),
+  );
+  router.post(
+    '/expired-sessions/:id/fork',
+    route(async (user, req, res) => {
+      res.status(201).json(await expired.fork(user, req.params.id));
     }),
   );
   router.get(

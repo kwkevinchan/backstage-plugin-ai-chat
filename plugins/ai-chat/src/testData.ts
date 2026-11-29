@@ -138,6 +138,11 @@ export function mockApi(
     updateShare: jest.fn(),
     revokeShare: jest.fn().mockResolvedValue(undefined),
     forkSession: jest.fn().mockResolvedValue(session),
+    listExpiredSessions: jest
+      .fn()
+      .mockResolvedValue({ enabled: false, items: [] }),
+    getExpiredSession: jest.fn(),
+    forkExpiredSession: jest.fn().mockResolvedValue(session),
     listToolsets: jest.fn().mockResolvedValue([]),
     listSessionTools: jest.fn().mockResolvedValue([]),
     listModelInputs: jest.fn().mockResolvedValue({ steps: [] }),

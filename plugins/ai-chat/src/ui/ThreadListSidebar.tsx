@@ -42,6 +42,7 @@ import {
   RiPushpinFill,
   RiPushpinLine,
 } from '@remixicon/react';
+import type { ChatExpiredSessionSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { readThreadCustom } from '../adapters/assistantUi/threadListAdapter';
 import type { SessionSignalActivity } from '../adapters/signals';
 import { describeError } from '../adapters/describeError';
@@ -273,6 +274,61 @@ function ThreadListItemRow() {
   );
 }
 
+/** Which list the sidebar shows. */
+export type SidebarTab = 'sessions' | 'expired';
+
+export const EXPIRED_EMPTY_TEXT =
+  'No expired conversations. A conversation that the retention removes is kept here, read-only.';
+
+function formatDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString();
+}
+
+/** The expired sessions of the user (SE-07); a row opens one, read-only. */
+function ExpiredSessionList({
+  items,
+  openId,
+  onOpen,
+}: {
+  items: readonly ChatExpiredSessionSummary[];
+  openId: string;
+  onOpen(id: string): void;
+}) {
+  if (items.length === 0) {
+    return <div className={cx('chat-sidebar-empty')}>{EXPIRED_EMPTY_TEXT}</div>;
+  }
+  return (
+    <ul className={cx('chat-expired-list')} aria-label="Expired conversations">
+      {items.map(item => {
+        const selected = item.id === openId;
+        const title = item.title || DEFAULT_TITLE;
+        return (
+          <li
+            key={item.id}
+            className={cx(
+              'chat-conversation',
+              selected && 'chat-conversation-selected',
+            )}
+          >
+            <button
+              type="button"
+              className={cx('chat-conversation-open')}
+              aria-current={selected || undefined}
+              onClick={() => onOpen(item.id)}
+            >
+              <span className={cx('chat-conversation-title')}>{title}</span>
+            </button>
+            <span className={cx('chat-conversation-meta')}>
+              Expired {formatDate(item.expiredAt)}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export interface ThreadListSidebarProps {
   openId: string;
   search: string;
@@ -284,6 +340,20 @@ export interface ThreadListSidebarProps {
   onUnarchive(remoteId: string): void;
   onNewChat(): void;
   signalActivities: Record<string, SessionSignalActivity>;
+  /**
+   * The expired sessions (SE-07). Without it, or when the backend keeps
+   * none, the sidebar has no tabs.
+   */
+  expired?: {
+    enabled: boolean;
+    items: readonly ChatExpiredSessionSummary[];
+    error?: string;
+    /** The expired session that is open. */
+    openId: string;
+    onOpen(id: string): void;
+  };
+  tab?: SidebarTab;
+  onTabChange?(tab: SidebarTab): void;
 }
 
 /** Conversation list built on assistant-ui's ThreadList primitives. */
@@ -299,7 +369,11 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
     onUnarchive,
     onNewChat,
     signalActivities,
+    expired,
+    onTabChange,
   } = props;
+  const tabs = Boolean(expired?.enabled);
+  const tab: SidebarTab = tabs ? props.tab ?? 'sessions' : 'sessions';
   const loadError = useAuiState(s => s.threads.loadError);
   const archivedCount = useAuiState(s => s.threads.archivedThreadIds.length);
   const archivedToggleId = useId();
@@ -329,48 +403,96 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
         >
           New chat
         </Button>
-        <input
-          type="search"
-          className={cx('chat-sidebar-search')}
-          aria-label="Search conversations"
-          placeholder="Search conversations"
-          value={search}
-          onChange={e => {
-            onClearError();
-            onSearchChange(e.target.value);
-          }}
-        />
-        <div className={cx('chat-sidebar-toggle')}>
-          <input
-            id={archivedToggleId}
-            type="checkbox"
-            checked={showArchived}
-            onChange={e => {
-              onClearError();
-              onShowArchivedChange(e.target.checked);
-            }}
-          />
-          <label htmlFor={archivedToggleId}>Show archived</label>
-        </div>
-        {errorText && (
-          <div className={cx('chat-error')} role="alert">
-            {errorText}
+        {tabs && (
+          <div
+            className={cx('chat-sidebar-tabs')}
+            role="tablist"
+            aria-label="Conversation lists"
+          >
+            {(
+              [
+                ['sessions', 'Conversations'],
+                ['expired', 'Expired'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                className={cx(
+                  'chat-sidebar-tab',
+                  tab === id && 'chat-sidebar-tab-selected',
+                )}
+                onClick={() => {
+                  onClearError();
+                  onTabChange?.(id);
+                }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         )}
-        <ThreadListPrimitive.Root>
-          <ThreadListPrimitive.Items
-            components={{ ThreadListItem: ThreadListItemRow }}
-          />
-          {showArchived && archivedCount > 0 && (
-            <>
-              <div className={cx('chat-sidebar-section')}>Archived</div>
+        {tab === 'expired' && expired ? (
+          <>
+            {expired.error && (
+              <div className={cx('chat-error')} role="alert">
+                {expired.error}
+              </div>
+            )}
+            <ExpiredSessionList
+              items={expired.items}
+              openId={expired.openId}
+              onOpen={expired.onOpen}
+            />
+          </>
+        ) : (
+          <>
+            <input
+              type="search"
+              className={cx('chat-sidebar-search')}
+              aria-label="Search conversations"
+              placeholder="Search conversations"
+              value={search}
+              onChange={e => {
+                onClearError();
+                onSearchChange(e.target.value);
+              }}
+            />
+            <div className={cx('chat-sidebar-toggle')}>
+              <input
+                id={archivedToggleId}
+                type="checkbox"
+                checked={showArchived}
+                onChange={e => {
+                  onClearError();
+                  onShowArchivedChange(e.target.checked);
+                }}
+              />
+              <label htmlFor={archivedToggleId}>Show archived</label>
+            </div>
+            {errorText && (
+              <div className={cx('chat-error')} role="alert">
+                {errorText}
+              </div>
+            )}
+            <ThreadListPrimitive.Root>
               <ThreadListPrimitive.Items
-                archived
                 components={{ ThreadListItem: ThreadListItemRow }}
               />
-            </>
-          )}
-        </ThreadListPrimitive.Root>
+              {showArchived && archivedCount > 0 && (
+                <>
+                  <div className={cx('chat-sidebar-section')}>Archived</div>
+                  <ThreadListPrimitive.Items
+                    archived
+                    components={{ ThreadListItem: ThreadListItemRow }}
+                  />
+                </>
+              )}
+            </ThreadListPrimitive.Root>
+          </>
+        )}
       </nav>
     </SidebarContext.Provider>
   );

@@ -96,8 +96,24 @@ export type AttachmentAuditEvent = {
   attachmentId: string;
 };
 
+/**
+ * A session that the retention writes to the object store before it deletes
+ * it (SE-07). No request of a user makes it: the event says whose session
+ * it is.
+ */
+export type ExpireAuditEvent = {
+  eventId: 'session-expire';
+  /** The entity ref of the owner of the session. */
+  actorRef: string;
+  sessionId: string;
+  runs: number;
+  items: number;
+  queuedMessages: number;
+};
+
 export type AuditEvent =
   | ToolAuditEvent
+  | ExpireAuditEvent
   | QueueAuditEvent
   | RunAuditEvent
   | ShareAuditEvent

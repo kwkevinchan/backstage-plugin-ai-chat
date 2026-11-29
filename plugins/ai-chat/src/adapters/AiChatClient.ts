@@ -18,6 +18,8 @@ import { DiscoveryApi, FetchApi } from '@backstage/core-plugin-api';
 import { ResponseError } from '@backstage/errors';
 import {
   chatPaths,
+  type ChatExpiredSession,
+  type ChatExpiredSessionList,
   type ChatInputConfig,
   type ChatItem,
   type ChatModelInputList,
@@ -143,6 +145,21 @@ export class AiChatClient implements AiChatApi {
 
   async forkSession(id: string): Promise<ChatSession> {
     const response = await this.post(chatPaths.forkSession(id), {});
+    return (await response.json()) as ChatSession;
+  }
+
+  async listExpiredSessions(): Promise<ChatExpiredSessionList> {
+    const response = await this.request(chatPaths.expiredSessions());
+    return (await response.json()) as ChatExpiredSessionList;
+  }
+
+  async getExpiredSession(id: string): Promise<ChatExpiredSession> {
+    const response = await this.request(chatPaths.expiredSession(id));
+    return (await response.json()) as ChatExpiredSession;
+  }
+
+  async forkExpiredSession(id: string): Promise<ChatSession> {
+    const response = await this.post(chatPaths.forkExpiredSession(id), {});
     return (await response.json()) as ChatSession;
   }
 

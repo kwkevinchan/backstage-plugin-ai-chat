@@ -16,12 +16,30 @@
 
 import type { Clock } from '@kwkevinchan/ai-chat-harness';
 import { sessionRetentionCutoff } from '../../domain';
-import type { SessionRepository } from '../ports';
+import type {
+  AuditLog,
+  ExpiredSession,
+  ExpiredSessionStore,
+  SessionRepository,
+} from '../ports';
+import { withTimeout } from '../withTimeout';
+
+/**
+ * How long the store may take to write one expired session. The rows of the
+ * session stay locked while it writes, so a store that does not answer must
+ * not hold them for the whole task.
+ */
+export const EXPIRED_SESSION_WRITE_TIMEOUT_MS = 30_000;
 
 /**
  * Deletes sessions past `retentionDays` (SE-05). `plugin.ts` runs it every
  * hour. A retention of 0 deletes nothing. The audit log is not a session and
- * is not read or written here.
+ * is not read or written here, except for the event of an expired session.
+ *
+ * With `expired`, each session is written to `expired.store` first and
+ * deleted only once it is written (SE-07); one `session-expire` event is
+ * recorded for each write. A session whose write fails is not deleted, and
+ * the next purge tries it again. Without `expired`, nothing is kept.
  */
 export class PurgeExpiredSessions {
   constructor(
@@ -29,6 +47,7 @@ export class PurgeExpiredSessions {
       sessions: SessionRepository;
       clock: Clock;
       retentionDays: number;
+      expired?: { store: ExpiredSessionStore; audit: AuditLog };
     },
   ) {}
 
@@ -39,6 +58,35 @@ export class PurgeExpiredSessions {
       this.deps.retentionDays,
     );
     if (!cutoff) return 0;
-    return this.deps.sessions.purgeExpired(cutoff);
+    const { expired } = this.deps;
+    if (!expired) return this.deps.sessions.purgeExpired(cutoff);
+    return this.deps.sessions.purgeExpired(cutoff, session =>
+      keep(expired, session),
+    );
+  }
+}
+
+async function keep(
+  deps: { store: ExpiredSessionStore; audit: AuditLog },
+  expired: ExpiredSession,
+): Promise<string> {
+  const span = await deps.audit.begin({
+    eventId: 'session-expire',
+    actorRef: expired.session.ownerRef,
+    sessionId: expired.session.id,
+    runs: expired.runs.length,
+    items: expired.items.length,
+    queuedMessages: expired.queue.length,
+  });
+  try {
+    const key = await withTimeout(
+      deps.store.write(expired),
+      EXPIRED_SESSION_WRITE_TIMEOUT_MS,
+    );
+    await span.success();
+    return key;
+  } catch (error) {
+    await span.fail(error instanceof Error ? error.message : String(error));
+    throw error;
   }
 }

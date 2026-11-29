@@ -16,6 +16,7 @@
 
 import type { Item, ItemDraft } from '@kwkevinchan/ai-chat-harness';
 import type { NewSession, Session, SessionPatch } from '../../domain';
+import type { ExpiredSession } from './ExpiredSessions';
 
 /** Where the sessions are kept. */
 export interface SessionRepository {
@@ -82,6 +83,15 @@ export interface SessionRepository {
    * at the same time do not delete one session twice and do not wait on each
    * other. A session whose delete fails is logged and left in place; the
    * others are still deleted.
+   *
+   * With `keep`, each session is first read and given to `keep` while its
+   * rows are locked, in the transaction that deletes it (SE-07). The session
+   * is deleted only after `keep` resolved, and the key it resolved with goes
+   * to the list of the expired sessions in the same transaction. When `keep`
+   * throws, the session stays for the next purge.
    */
-  purgeExpired(olderThan: Date): Promise<number>;
+  purgeExpired(
+    olderThan: Date,
+    keep?: (expired: ExpiredSession) => Promise<string>,
+  ): Promise<number>;
 }
