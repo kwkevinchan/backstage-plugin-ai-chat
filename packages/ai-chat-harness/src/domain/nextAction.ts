@@ -54,7 +54,12 @@ export type NextAction =
  *    step is open and the model has read every message inserted into the run:
  *    `complete`. A message inserted while the model answered is not read yet;
  *    the loop goes on to read it (IN-11).
- * 2. The working time is used up: `stop`.
+ * 2. The working time is used up: `stop`. This comes before rules 3 and 4,
+ *    so a run that is out of time ends even with a call that waits for a
+ *    decision or was approved and has no result: such a call does not run.
+ *    The total time of a run is shorter than the lifetime of the token of
+ *    the user (H-05), and a tool that runs after it would act with a token
+ *    that may have expired.
  * 3. A call of the last step needs approval, has no decision and has no
  *    result: `wait_approval`. A call needs approval when its policy is `ask`,
  *    or when it is not read-only whatever its policy says (D-06). Nothing of
