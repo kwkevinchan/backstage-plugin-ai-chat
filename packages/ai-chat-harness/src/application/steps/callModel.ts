@@ -93,7 +93,8 @@ type RequestedCall = {
 
 /**
  * One model call: sends the model input, turns the answer into events, and
- * writes the answer to the log in one append, the text first (D-17).
+ * writes the answer to the log in one append, the reasoning and the text
+ * first (D-17).
  *
  * - `callId` comes from the `IdGenerator`, never from the model, and is taken
  *   when the call arrives: it is the `draftId` of the call in the events. The
@@ -109,8 +110,12 @@ type RequestedCall = {
  *   requested calls of the run. A call that has its result
  *   at once is stored with policy `ask` when it was refused, as the item type
  *   has no `deny`; the result closes it.
+ * - The reasoning the model sent (`reasoning` chunks) is written as one
+ *   `reasoning` item before the text, in the same append, for the reader of
+ *   the session (D-33). It is never part of a model input. Blank reasoning is
+ *   not an item.
  * - A model call with neither text nor calls writes nothing and fails the
- *   run: asking again would give the same input.
+ *   run, its reasoning included: asking again would give the same input.
  * - Each item of the model output has `readUpToSeq`: the largest `seq` of the
  *   log as the loop read it for this call (`items`). The summary this call may
  *   write is not counted: a message inserted while it was made is not read.
@@ -254,6 +259,8 @@ export async function* callModel(
 
   let text = '';
   let textDraftId: string | undefined;
+  let reasoning = '';
+  let reasoningDraftId: string | undefined;
   const requested: RequestedCall[] = [];
   let reported: { inputTokens: number; outputTokens: number } | undefined;
   const startedAt = deps.clock.now().getTime();
@@ -296,6 +303,25 @@ export async function* callModel(
         } else if (chunk.text.length > 0) {
           yield { type: 'item.delta', draftId: textDraftId, text: chunk.text };
         }
+      } else if (chunk.type === 'reasoning') {
+        reasoning += chunk.text;
+        // Held back like the text: blank reasoning is not an item.
+        if (reasoning.trim().length === 0) continue;
+        if (reasoningDraftId === undefined) {
+          reasoningDraftId = deps.ids.next();
+          yield {
+            type: 'item.started',
+            draftId: reasoningDraftId,
+            kind: 'reasoning',
+          };
+          yield { type: 'item.delta', draftId: reasoningDraftId, text: reasoning };
+        } else if (chunk.text.length > 0) {
+          yield {
+            type: 'item.delta',
+            draftId: reasoningDraftId,
+            text: chunk.text,
+          };
+        }
       } else if (chunk.type === 'tool_call') {
         // A chunk of another type, from a newer or a foreign client, is ignored.
         const callId = deps.ids.next();
@@ -337,6 +363,11 @@ export async function* callModel(
 
   const drafts: ItemDraft[] = [];
   const draftIds: (string | undefined)[] = [];
+  const answered = text.trim().length > 0 || requested.length > 0;
+  if (answered && reasoning.trim().length > 0) {
+    drafts.push({ kind: 'reasoning', text: reasoning, readUpToSeq });
+    draftIds.push(reasoningDraftId);
+  }
   if (text.trim().length > 0) {
     drafts.push({ kind: 'agent_message', text, readUpToSeq });
     draftIds.push(textDraftId);

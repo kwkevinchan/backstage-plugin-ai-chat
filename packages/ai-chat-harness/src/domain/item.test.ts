@@ -19,6 +19,7 @@ import {
   approve,
   call,
   note,
+  reasons,
   result,
   started,
   summary,
@@ -34,6 +35,7 @@ describe('dedupeKeyOf (T-07, D-25)', () => {
     ['tool_call', call('c1'), 'tool_call:c1'],
     ['note', note(), undefined],
     ['summary', summary(3), undefined],
+    ['reasoning', reasons(), undefined],
   ])('%s', (_kind, body, expected) => {
     expect(dedupeKeyOf(body)).toBe(expected);
   });

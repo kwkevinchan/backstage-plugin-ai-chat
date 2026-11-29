@@ -59,6 +59,16 @@ export const agentSays = (text = 'answer', readUpToSeq?: number): ItemBody => ({
   ...(readUpToSeq !== undefined ? { readUpToSeq } : {}),
 });
 
+/** The reasoning of a step; it goes before the text or the calls of the step. */
+export const reasons = (
+  text = 'thinking',
+  readUpToSeq?: number,
+): ItemBody => ({
+  kind: 'reasoning',
+  text,
+  ...(readUpToSeq !== undefined ? { readUpToSeq } : {}),
+});
+
 export function call(
   callId: string,
   options: {

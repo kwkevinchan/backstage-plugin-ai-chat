@@ -27,6 +27,7 @@ import {
   limits,
   log,
   note,
+  reasons,
   result,
   started,
   summary,
@@ -691,6 +692,85 @@ describe('decideNextAction: messages inserted into the run (IN-10, IN-11)', () =
     expect(
       decide([user('one'), call('c1'), result('c1'), user('two')]),
     ).toEqual({ type: 'call_model' });
+  });
+});
+
+describe('decideNextAction: the reasoning of the model (D-33)', () => {
+  // Each row is a log without reasoning and the same log with the reasoning
+  // of every step before its text or its calls, as `callModel` writes it.
+  it.each<[string, ItemBody[], ItemBody[], Partial<RunUsage>, ReturnType<typeof shape>]>([
+    [
+      'complete',
+      [user(), call('c1'), result('c1'), agentSays()],
+      [user(), reasons(), call('c1'), result('c1'), reasons(), agentSays()],
+      {},
+      { type: 'complete' },
+    ],
+    [
+      'stop on the working time',
+      [user(), call('c1'), result('c1')],
+      [user(), reasons(), call('c1'), result('c1')],
+      { elapsedSeconds: 300 },
+      { type: 'stop', reason: 'timeout' },
+    ],
+    [
+      'stop on the steps',
+      [user(), call('c1'), result('c1')],
+      [user(), reasons(), call('c1'), result('c1')],
+      { stepsUsed: 10 },
+      { type: 'stop', reason: 'max_steps' },
+    ],
+    [
+      'wait_approval',
+      [user(), agentSays('checking'), call('c1', { policy: 'ask' })],
+      [user(), reasons(), agentSays('checking'), call('c1', { policy: 'ask' })],
+      {},
+      { type: 'wait_approval', pending: ['c1'] },
+    ],
+    [
+      'execute_tools, with a call that was interrupted',
+      [
+        user(),
+        call('c1'),
+        call('c2', { position: 1, policy: 'ask', readOnly: false }),
+        approve('c2'),
+        started('c2'),
+      ],
+      [
+        user(),
+        reasons(),
+        call('c1'),
+        call('c2', { position: 1, policy: 'ask', readOnly: false }),
+        approve('c2'),
+        started('c2'),
+      ],
+      {},
+      { type: 'execute_tools', calls: ['c1'], interrupted: ['c2'] },
+    ],
+    [
+      'call_model after the results',
+      [user(), call('c1'), result('c1')],
+      [user(), reasons(), call('c1'), result('c1')],
+      {},
+      { type: 'call_model' },
+    ],
+    [
+      'call_model for a message inserted after the answer',
+      [user(), agentSays('answer', 1), inserted()],
+      [user(), reasons('thinking', 1), agentSays('answer', 1), inserted()],
+      {},
+      { type: 'call_model' },
+    ],
+    [
+      'complete when the answer read the inserted message',
+      [user(), inserted(), agentSays('answer', 2)],
+      [user(), inserted(), reasons('thinking', 2), agentSays('answer', 2)],
+      {},
+      { type: 'complete' },
+    ],
+  ])('%s: the same with reasoning', (_name, without, withReasoning, used, expected) => {
+    expect(decide(without, used)).toEqual(expected);
+    expect(decide(withReasoning, used)).toEqual(expected);
   });
 });
 
