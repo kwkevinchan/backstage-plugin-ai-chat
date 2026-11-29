@@ -16,7 +16,11 @@
 
 import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
 import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
-import { callTool, say } from '@kwkevinchan/ai-chat-harness/testing';
+import {
+  callTool,
+  say,
+  usedTokens,
+} from '@kwkevinchan/ai-chat-harness/testing';
 import type { ModelChunk, ModelClient } from '@kwkevinchan/ai-chat-harness';
 import express from 'express';
 import { createServer, type Server } from 'node:http';
@@ -316,6 +320,80 @@ describe('sharing a session', () => {
         'session-share',
       ]);
     });
+  });
+
+  describe('the usage of the runs (D-32)', () => {
+    it('gives the owner every run with its usage, the tokens included', async () => {
+      const b = await start([
+        [...read(), usedTokens(100, 20)],
+        [say('done'), usedTokens(150, 5)],
+        [say('again')],
+      ]);
+      const id = await newSession(b);
+      await send(b, id, 'look');
+      await send(b, id, 'more');
+
+      const owner = (
+        await as('jane', request(b.app).get(`/sessions/${id}`)).expect(200)
+      ).body;
+
+      expect(owner.runs).toEqual([
+        expect.objectContaining({
+          status: 'completed',
+          usage: {
+            steps: 2,
+            toolCalls: 1,
+            elapsedSeconds: expect.any(Number),
+            inputTokens: 250,
+            outputTokens: 25,
+          },
+        }),
+        expect.objectContaining({
+          status: 'completed',
+          usage: { steps: 1, toolCalls: 0, elapsedSeconds: expect.any(Number) },
+        }),
+      ]);
+      // `afterSeq` limits the items, not the runs.
+      const later = (
+        await as('jane', request(b.app).get(`/sessions/${id}`))
+          .query({ afterSeq: 1000 })
+          .expect(200)
+      ).body;
+      expect(later.runs).toHaveLength(2);
+    });
+
+    it.each([
+      ['live', { mode: 'live', includeLaterToolOutputs: true }],
+      ['snapshot', {}],
+    ])(
+      'gives a sharee of a %s share no usage, of the active run neither',
+      async (_mode, shape) => {
+        const b = await start([[...write(), usedTokens(40, 4)]]);
+        const id = await newSession(b);
+        await send(b, id, 'change it');
+        await share(b, id, {
+          subjectRef: 'user:default/bob',
+          ...shape,
+        }).expect(201);
+
+        const owner = (
+          await as('jane', request(b.app).get(`/sessions/${id}`)).expect(200)
+        ).body;
+        expect(owner.run).toMatchObject({
+          status: 'waiting_approval',
+          usage: { steps: 1, toolCalls: 1, inputTokens: 40, outputTokens: 4 },
+        });
+
+        const bob = (
+          await as('bob', request(b.app).get(`/sessions/${id}`)).expect(200)
+        ).body;
+        expect(bob.shared).toBeDefined();
+        expect(bob.run).toMatchObject({ status: 'waiting_approval' });
+        expect(bob.run).not.toHaveProperty('usage');
+        expect(bob).not.toHaveProperty('runs');
+        expect(JSON.stringify(bob)).not.toContain('Tokens');
+      },
+    );
   });
 
   describe('what the sharee sees', () => {

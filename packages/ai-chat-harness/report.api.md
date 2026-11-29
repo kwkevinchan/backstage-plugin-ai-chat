@@ -759,6 +759,8 @@ export type RunUsage = {
   stepsUsed: number;
   toolCallsUsed: number;
   elapsedSeconds: number;
+  inputTokens?: number;
+  outputTokens?: number;
 };
 
 // @public

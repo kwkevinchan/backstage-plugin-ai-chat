@@ -56,10 +56,16 @@ export function userMessageId(seq: number): string {
  *   the input box). `unread`: a user message with a `data-unread` part; it has
  *   its own `sendAgain` only when the run gave an answer (`lastRunInterrupted`
  *   is false, which has one button for the run), and only in the last run.
- * - `summary`, `note` and `tool_started` items are not messages.
+ * - A `summary` is a `data-summary` part in the message of its run, where it
+ *   was written, with the number of messages of the user it stands for. Only
+ *   for the owner: a sharee (`detail.shared`) does not get it.
+ * - `note` and `tool_started` items are not messages.
  */
 export function itemsToMessages(
-  detail: Pick<ChatSessionDetail, 'items' | 'run' | 'awaitingDecision'>,
+  detail: Pick<
+    ChatSessionDetail,
+    'items' | 'run' | 'awaitingDecision' | 'shared'
+  >,
 ): ChatUiMessage[] {
   const { items, run } = detail;
   const awaiting = new Set(detail.awaitingDecision);
@@ -200,7 +206,8 @@ export function itemsToMessages(
       });
       continue;
     }
-    if (item.kind === 'summary' || item.kind === 'note') continue;
+    if (item.kind === 'note') continue;
+    if (item.kind === 'summary' && detail.shared) continue;
     const key = item.runId ?? `turn-${turn}`;
     let message = assistant.get(key);
     if (!message) {
@@ -264,6 +271,21 @@ export function itemsToMessages(
         break;
       case 'plan_update':
         plans.set(key, item.plan);
+        break;
+      case 'summary':
+        message.parts.push({
+          type: 'data-summary',
+          id: `summary-${item.seq}`,
+          data: {
+            coversUpToSeq: item.coversUpToSeq,
+            text: item.text,
+            userMessages: items.filter(
+              other =>
+                other.kind === 'user_message' &&
+                other.seq <= item.coversUpToSeq,
+            ).length,
+          },
+        });
         break;
       default:
         break;

@@ -32,12 +32,23 @@ export interface ChatUnreadData {
 }
 
 /**
+ * A `summary` item, as the screen shows it to the owner: its text, and how
+ * many messages of the user it stands for in what the model reads.
+ */
+export interface ChatSummaryData {
+  coversUpToSeq: number;
+  text: string;
+  /** The messages of the user up to `coversUpToSeq`. */
+  userMessages: number;
+}
+
+/**
  * The data parts of the stream, in the shape that `UIMessage` takes, and
- * `unread`, which only the screen makes (from the stored items).
+ * `unread` and `summary`, which only the screen makes (from the stored items).
  */
 export type ChatUiDataParts = {
   [K in keyof ChatDataParts]: ChatDataParts[K];
-} & { unread: ChatUnreadData };
+} & { unread: ChatUnreadData; summary: ChatSummaryData };
 
 /** Images and references of a user message, kept on the message so the screen can draw them. */
 export interface ChatMessageMetadata {

@@ -105,6 +105,44 @@ describe('useSessionChat', () => {
     expect(result.current.activeRun).toBeUndefined();
   });
 
+  it('reads the usage of a run once its stream has ended, and not on opening', async () => {
+    const usage = {
+      steps: 1,
+      toolCalls: 0,
+      elapsedSeconds: 2,
+      inputTokens: 30,
+      outputTokens: 4,
+    };
+    const api = mockApi();
+    api.sendMessage.mockResolvedValue(
+      streamResponse([
+        { type: 'start', messageId: 'run_r-1' },
+        runChunks('running'),
+        { type: 'start-step' },
+        ...text('t1', 'Hello there'),
+        { type: 'finish-step' },
+        runChunks('completed'),
+        { type: 'finish', finishReason: 'stop' },
+      ]),
+    );
+    api.getSession.mockResolvedValue(
+      detail({ runs: [{ ...run('completed'), usage }] }),
+    );
+    const { result } = render(api, detail({ runs: [] }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(api.getSession).not.toHaveBeenCalled();
+    expect(result.current.runUsage).toEqual({});
+
+    await act(() => result.current.send('hi'));
+
+    await waitFor(() =>
+      expect(result.current.runUsage).toEqual({ 'run_r-1': usage }),
+    );
+    expect(api.getSession).toHaveBeenCalledTimes(1);
+  });
+
   it('stores a decision that is not the last one at once and shows only that card changed', async () => {
     const api = mockApi();
     api.decide.mockResolvedValue(jsonResponse({ approved: true }));

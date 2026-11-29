@@ -41,6 +41,9 @@ export interface RunRepository extends RunControl {
   /** The run of the session that has not ended, if any. */
   findActive(sessionId: string): Promise<Run | undefined>;
 
+  /** Every run of the session, the oldest first. */
+  listBySession(sessionId: string): Promise<Run[]>;
+
   /**
    * The runs that have not ended for these sessions, one at most per session.
    * An empty list reads nothing.

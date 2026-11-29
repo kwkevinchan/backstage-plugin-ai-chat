@@ -335,6 +335,7 @@ aiChat:
 | `ai_chat.run.tool_calls`           | histogram | `{call}`   | `agent`、`status`                      |
 
 - token 是模型伺服器回報的數字（`reportUsage`）；沒有回報的伺服器就沒有這兩個欄位。上下文的大小是外掛算預算用的估計值。
+- Session 的擁有者在每個結束的 Run 的回答底下看到一行用量：步數、工具呼叫數、秒數，以及伺服器回報過的 input、output tokens（含摘要那次呼叫）。分享對象看不到。
 - metric 沒有 Session、Run、呼叫和使用者的屬性；log 有這些 id，可以追一個 Run，也可以用 `runId`、`callId` 對照 auditor 的紀錄。
 - meter 的名稱是 `backstage-plugin-ai-chat`。backend 沒有裝 OpenTelemetry SDK 時，meter 不處理 metric，也不送出任何東西；要匯出時，照 Backstage 文件的說明設定 OpenTelemetry。
 - 沒有 trace。

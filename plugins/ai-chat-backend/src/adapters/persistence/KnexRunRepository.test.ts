@@ -131,6 +131,38 @@ describe('KnexRunRepository', () => {
       });
     });
 
+    it('stores the tokens, and none while no call has reported them', async () => {
+      const run = await p.runs.start(sessionId);
+      await p.runs.recordUsage(run.fence, {
+        stepsUsed: 1,
+        toolCallsUsed: 0,
+        elapsedSeconds: 1,
+      });
+      expect((await p.runs.get(run.id)).usage).toEqual({
+        stepsUsed: 1,
+        toolCallsUsed: 0,
+        elapsedSeconds: 1,
+      });
+
+      await p.runs.recordUsage(run.fence, {
+        stepsUsed: 2,
+        toolCallsUsed: 1,
+        elapsedSeconds: 2,
+        inputTokens: 1234,
+        outputTokens: 56,
+      });
+      await p.runs.transition(run.id, 'completed', {
+        leaseOwner: run.leaseOwner,
+      });
+      expect((await p.runs.get(run.id)).usage).toEqual({
+        stepsUsed: 2,
+        toolCallsUsed: 1,
+        elapsedSeconds: 2,
+        inputTokens: 1234,
+        outputTokens: 56,
+      });
+    });
+
     it('throws LeaseLost for an owner that does not hold the lease', async () => {
       const run = await p.runs.start(sessionId);
       const stale = { runId: run.id, leaseOwner: 'backend-b' };
@@ -399,6 +431,25 @@ describe('KnexRunRepository', () => {
         p.runs.transition('nope', 'completed'),
       ).rejects.toBeInstanceOf(RunNotFound);
       await expect(p.runs.get('nope')).rejects.toBeInstanceOf(RunNotFound);
+    });
+  });
+
+  describe('listBySession', () => {
+    it('lists every run of the session, the oldest first, and none of another session', async () => {
+      const first = await p.runs.start(sessionId);
+      await p.runs.transition(first.id, 'completed');
+      p.clock.advance(5);
+      const second = await p.runs.start(sessionId);
+      const other = (await p.sessions.create(NEW_SESSION)).id;
+      await p.runs.start(other);
+
+      const runs = await p.runs.listBySession(sessionId);
+
+      expect(runs.map(run => [run.id, run.status])).toEqual([
+        [first.id, 'completed'],
+        [second.id, 'running'],
+      ]);
+      expect(await p.runs.listBySession('nope')).toEqual([]);
     });
   });
 

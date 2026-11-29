@@ -50,6 +50,7 @@ import {
   lastUserDraft,
   pendingInserts,
 } from '../domain/itemsToMessages';
+import { runUsageByMessage } from '../domain/runUsage';
 import type { ChatUiMessage, OutgoingMessage } from '../domain/types';
 
 export interface UseSessionChatOptions {
@@ -193,6 +194,10 @@ export function useSessionChat(options: UseSessionChatOptions) {
   const [activeRun, setActiveRun] = useState<ChatRun | undefined>(
     initial.detail.run,
   );
+  /** Every run with its usage; only the owner gets them. */
+  const [runs, setRuns] = useState(initial.detail.runs);
+  /** The stream said its run completed: its usage is in the stored session. */
+  const completedRun = useRef(false);
   const [interrupted, setInterrupted] = useState(() =>
     lastRunInterrupted(initial.detail),
   );
@@ -312,6 +317,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
       if (part.type === 'data-run') {
         const { runId, status } = part.data;
         lastRunStatus.current = status;
+        completedRun.current = status === 'completed';
         if (runId === followingNextRef.current) {
           nextRunSeen.current = true;
           following(undefined);
@@ -365,6 +371,23 @@ export function useSessionChat(options: UseSessionChatOptions) {
     },
     onFinish: () => {
       openedRunning.current = false;
+      // A run that ended otherwise, or with messages it did not read, is read
+      // again whole after the request.
+      if (
+        completedRun.current &&
+        !reloadAfterEnd.current &&
+        !initial.detail.shared
+      ) {
+        completedRun.current = false;
+        api.getSession(sessionId).then(
+          detail => {
+            if (mounted.current) setRuns(detail.runs);
+          },
+          () => {
+            // The answer shows no usage.
+          },
+        );
+      }
     },
     onError: error => {
       openedRunning.current = false;
@@ -394,6 +417,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         if (!mounted.current) return;
         chatRef.current.setMessages(itemsToMessages(detail));
         setActiveRun(detail.run);
+        setRuns(detail.runs);
         applyQueue(detail.queue, true);
         setPending(pendingInserts(detail));
         setInterrupted(lastRunInterrupted(detail));
@@ -948,6 +972,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
 
   const messages = chat.messages;
   const awaiting = useMemo(() => awaitingCalls(messages), [messages]);
+  const runUsage = useMemo(() => runUsageByMessage(runs), [runs]);
 
   return {
     messages,
@@ -956,6 +981,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
     awaiting,
     decisions,
     deciding,
+    /** The usage of each run that ended, by the id of its assistant message. */
+    runUsage,
     notice,
     interrupted,
     canResend: hasContent(resendDraft),

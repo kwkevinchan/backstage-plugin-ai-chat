@@ -159,11 +159,18 @@ test('text selected on a page: "Ask AI" opens the chat with the text as a refere
   page,
 }) => {
   watch(page);
+  // An error on the entity page opens the error overlay of the development
+  // server, which covers the button.
+  const pageErrors: string[] = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
   const runs = collectRuns(page);
   await signIn(page);
   await page.goto(entityPage);
   const paragraph = page.getByText(/^Restart the pods one at a time/);
   await expect(paragraph).toBeVisible();
+  // The card is below the fold. The user scrolls to the text before selecting
+  // it, and the button under the selection is placed in the window.
+  await paragraph.scrollIntoViewIfNeeded();
 
   // No selection, no button.
   await expect(
@@ -198,6 +205,7 @@ test('text selected on a page: "Ask AI" opens the chat with the text as a refere
     }),
   ]);
   expect(typeof runs[0].references?.[0].title).toBe('string');
+  expect(pageErrors).toEqual([]);
 });
 
 test('"Ask AI about this service" opens the chat with the entity and the prompt, and sends nothing until the user does', async ({
