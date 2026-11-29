@@ -122,13 +122,13 @@ describe('KnexAttachmentStore on S3', () => {
         'DeleteObjectCommand',
       ]);
       expect(s3.objects.size).toBe(0);
-      expect(await p.knex('attachments').count({ n: '*' })).toEqual([{ n: 0 }]);
+      expect(await p.knex('attachments').pluck('id')).toEqual([]);
     });
 
     it('writes no row when the bucket refuses the bytes', async () => {
       s3.fail.add('PutObjectCommand');
       await expect(put()).rejects.toThrow('PutObjectCommand failed');
-      expect(await p.knex('attachments').count({ n: '*' })).toEqual([{ n: 0 }]);
+      expect(await p.knex('attachments').pluck('id')).toEqual([]);
     });
   });
 
@@ -226,7 +226,7 @@ describe('KnexAttachmentStore on S3', () => {
       const b = await put();
       await storedInRow('old');
       await sessions.delete(sessionId);
-      expect(await p.knex('attachments').count({ n: '*' })).toEqual([{ n: 0 }]);
+      expect(await p.knex('attachments').pluck('id')).toEqual([]);
       expect(s3.objects.size).toBe(0);
       expect(
         s3.sent

@@ -75,7 +75,7 @@ describe('the migration of the objects of images', () => {
       });
       // The foreign key still deletes the images with the session.
       await knex('sessions').where({ id: 's1' }).delete();
-      expect(await knex('attachments').count({ n: '*' })).toEqual([{ n: 0 }]);
+      expect(await knex('attachments').pluck('id')).toEqual([]);
       expect(
         await knex('attachment_object_deletions').pluck('object_key'),
       ).toEqual(['chat/s1/gone']);
