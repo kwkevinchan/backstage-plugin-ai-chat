@@ -15,7 +15,7 @@
  */
 
 import { IMAGES } from '../../__testUtils__/images';
-import { SessionNotFound } from '../../domain';
+import { RunAlreadyActive, SessionNotFound } from '../../domain';
 import { NEW_SESSION, createPersistence } from './__testUtils__';
 
 describe('KnexSessionRepository', () => {
@@ -269,12 +269,40 @@ describe('KnexSessionRepository', () => {
 
   it('deletes a session and what belongs to it', async () => {
     const created = await p.sessions.create(NEW_SESSION);
-    await p.runs.start(created.id);
+    const run = await p.runs.start(created.id);
+    await p.runs.transition(run.id, 'completed', {
+      leaseOwner: run.fence.leaseOwner,
+    });
     await p.sessions.delete(created.id);
     await expect(p.sessions.get(created.id)).rejects.toBeInstanceOf(
       SessionNotFound,
     );
     expect(await p.knex('runs').where({ session_id: created.id })).toEqual([]);
+  });
+
+  it('refuses to delete a session while its run has not ended, also one that waits for an approval', async () => {
+    const created = await p.sessions.create(NEW_SESSION);
+    const run = await p.runs.start(created.id);
+    await expect(p.sessions.delete(created.id)).rejects.toBeInstanceOf(
+      RunAlreadyActive,
+    );
+
+    await p.runs.transition(run.id, 'waiting_approval', {
+      leaseOwner: run.fence.leaseOwner,
+    });
+    await expect(p.sessions.delete(created.id)).rejects.toBeInstanceOf(
+      RunAlreadyActive,
+    );
+    await expect(p.sessions.get(created.id)).resolves.toBeDefined();
+    expect(await p.runs.get(run.id)).toMatchObject({
+      status: 'waiting_approval',
+    });
+
+    await p.runs.transition(run.id, 'cancelled', { endReason: 'user' });
+    await p.sessions.delete(created.id);
+    await expect(p.sessions.get(created.id)).rejects.toBeInstanceOf(
+      SessionNotFound,
+    );
   });
 
   describe('purgeExpired (SE-05)', () => {
@@ -347,6 +375,46 @@ describe('KnexSessionRepository', () => {
       await expect(p.sessions.get(pinnedFresh.id)).resolves.toMatchObject({
         pinned: true,
       });
+    });
+
+    it('logs a session whose delete fails and still deletes the others', async () => {
+      const made = [
+        await p.sessions.create(NEW_SESSION),
+        await p.sessions.create(NEW_SESSION),
+        await p.sessions.create(NEW_SESSION),
+      ];
+      for (const session of made) {
+        await age(session.id, '2020-01-01T00:00:00.000Z');
+      }
+      // The purge goes in the order of the id: the first one fails.
+      const [failing, ...others] = made.map(session => session.id).sort();
+      // Knex defines `transaction` read-only, so `jest.spyOn` cannot replace it.
+      const transaction = p.knex.transaction;
+      let failed = false;
+      Object.defineProperty(p.knex, 'transaction', {
+        configurable: true,
+        value(this: unknown, ...args: unknown[]) {
+          if (failed) return Reflect.apply(transaction, this, args);
+          failed = true;
+          return Promise.reject(new Error('connection reset'));
+        },
+      });
+
+      expect(await p.sessions.purgeExpired(p.clock.now())).toBe(2);
+      await expect(p.sessions.get(failing)).resolves.toBeDefined();
+      for (const id of others) {
+        await expect(p.sessions.get(id)).rejects.toBeInstanceOf(
+          SessionNotFound,
+        );
+      }
+      expect(p.logger.error).toHaveBeenCalledTimes(1);
+      expect(p.logger.error).toHaveBeenCalledWith(
+        'Could not delete an expired session',
+        { sessionId: failing, error: 'connection reset' },
+      );
+
+      // The next purge deletes it.
+      expect(await p.sessions.purgeExpired(p.clock.now())).toBe(1);
     });
 
     it('deletes the runs, items, queued messages and images with the session, and leaves a newer session', async () => {
