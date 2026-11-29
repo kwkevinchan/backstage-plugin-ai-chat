@@ -102,6 +102,36 @@ describe('AdvanceRun: the tokens of the run', () => {
     });
   });
 
+  // The script cannot report usage and then fail, so these calls replace the
+  // stream of the scripted model.
+  it('counts the tokens of a call that reported them and then failed', async () => {
+    const t = await kit({ script: [[say('unused')]] });
+    t.model.stream = async function* failing() {
+      yield usedTokens(9, 1);
+      throw new Error('server error');
+    };
+
+    const { outcome } = await t.execute();
+
+    expect(outcome).toMatchObject({ status: 'failed' });
+    expect(t.lastUsage()).toMatchObject({ inputTokens: 9, outputTokens: 1 });
+  });
+
+  it('counts the tokens of a call that reported them and then was stopped', async () => {
+    const t = await kit({ script: [[say('unused')]] });
+    t.model.stream = async function* stopped(_input, opts) {
+      yield usedTokens(9, 1);
+      t.controller.abort();
+      if (!opts.signal.aborted) throw new Error('the signal did not abort');
+      throw new Error('aborted');
+    };
+
+    const { outcome } = await t.execute();
+
+    expect(outcome).toEqual({ status: 'cancelled' });
+    expect(t.lastUsage()).toMatchObject({ inputTokens: 9, outputTokens: 1 });
+  });
+
   it('counts the tokens of the summary with the tokens of the step', async () => {
     const bodies: ItemBody[] = [user('first question')];
     for (let i = 1; i <= 8; i++) {
