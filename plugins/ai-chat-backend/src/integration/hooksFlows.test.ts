@@ -277,6 +277,44 @@ describe('harness hooks through host and supervisor (X-05)', () => {
       ]);
     });
 
+    it('fires cancelled, and tells the owner the session is idle, when the session of a run that waits for an approval is archived', async () => {
+      const { ends, extensions } = recorder();
+      const activities: string[] = [];
+      const notifier = {
+        notify: async (event: { sessionId: string; activity: string }) => {
+          activities.push(event.activity);
+        },
+      };
+      const a = backend([[writeCall]], { extensions, notifier });
+      const session = await world.newSession();
+      const handle = await a.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'go',
+      });
+      await drain(handle);
+      await until(() => activities.includes('waiting_approval'));
+      await settleHooks();
+      activities.length = 0;
+
+      await a.useCases.updateSession.execute({
+        principal: jane,
+        sessionId: session.id,
+        patch: { archived: true },
+      });
+      await until(() => ends.length === 1 && activities.includes('idle'));
+      await settleHooks();
+      expect(ends).toEqual([
+        expect.objectContaining({
+          runId: handle.runId,
+          userRef: jane.userRef,
+          status: 'cancelled',
+          endReason: 'archived',
+        }),
+      ]);
+      expect(activities).toEqual(['idle']);
+    });
+
     it.each<['before' | 'after']>([['before'], ['after']])(
       'fires once when another backend stores the stop %s the wait for an approval is written',
       async when => {

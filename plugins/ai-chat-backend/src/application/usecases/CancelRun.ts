@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import { InvalidRunTransition } from '@kwkevinchan/ai-chat-harness';
 import { assertOwner, RunNotFound, type Principal } from '../../domain';
-import { notifyActivity, type ActivityNotifier } from '../notifyActivity';
+import { cancelWaitingRun } from '../cancelWaitingRun';
+import type { ActivityNotifier } from '../notifyActivity';
 import type { RunEnded } from '../runEnded';
 import type { RunSupervisor } from '../RunSupervisor';
 import type { Logger, RunRepository, SessionRepository } from '../ports';
@@ -60,23 +60,9 @@ export class CancelRun {
     // A loop that stopped now may still be writing `waiting_approval`: look at
     // the status after the request, whoever runs the loop.
     if ((await runs.get(run.id)).status === 'waiting_approval') {
-      try {
-        // Only from `waiting_approval`: a decision may have resumed the run
-        // since it was read. That loop has the cancel request and stops itself.
-        const cancelled = await runs.transition(run.id, 'cancelled', {
-          from: 'waiting_approval',
-          endReason: 'user',
-        });
-        notifyActivity(this.deps.notify, this.deps.logger, session.id, 'idle');
-        this.deps.runEnded?.({
-          run: cancelled,
-          agentId: session.agentId,
-          userRef: session.ownerRef,
-        });
-      } catch (error) {
-        // Ended or resumed in the meantime.
-        if (!(error instanceof InvalidRunTransition)) throw error;
-      }
+      // A decision that resumed the run since it was read leaves it to its
+      // loop, which has the cancel request and stops itself.
+      await cancelWaitingRun(this.deps, session, run.id, 'user');
     }
     return true;
   }
