@@ -1,0 +1,193 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { Route, Routes, useLocation } from 'react-router-dom';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
+import type { ChatExpiredSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { aiChatApiRef } from '../api';
+import { items, mockApi, run, session, user } from '../testData';
+import { ChatPageContent } from './ChatPage';
+import { EXPIRED_EMPTY_TEXT } from './ThreadListSidebar';
+
+function Where() {
+  const location = useLocation();
+  return <div data-testid="where">{location.pathname}</div>;
+}
+
+function renderPage(api: ReturnType<typeof mockApi>, entry = '/ai-chat') {
+  return renderInTestApp(
+    <TestApiProvider apis={[[aiChatApiRef, api]]}>
+      <Routes>
+        <Route
+          path="/ai-chat/*"
+          element={
+            <>
+              <ChatPageContent />
+              <Where />
+            </>
+          }
+        />
+      </Routes>
+    </TestApiProvider>,
+    { routeEntries: [entry] },
+  );
+}
+
+const where = () => screen.getByTestId('where').textContent;
+
+const summary = {
+  id: 's-old',
+  agentId: 'default',
+  title: 'Old deploy notes',
+  createdAt: '2025-01-01T10:00:00.000Z',
+  updatedAt: '2025-01-02T10:00:00.000Z',
+  expiredAt: '2025-04-03T10:00:00.000Z',
+};
+
+const expired: ChatExpiredSession = {
+  session: {
+    ...session,
+    id: 's-old',
+    title: 'Old deploy notes',
+    updatedAt: summary.updatedAt,
+  },
+  expiredAt: summary.expiredAt,
+  runs: [
+    {
+      ...run('completed'),
+      sessionId: 's-old',
+      usage: { steps: 1, toolCalls: 0, elapsedSeconds: 3 },
+    },
+  ],
+  items: items(
+    {
+      ...user('How did the deploy go?'),
+      attachments: [
+        { id: 'a-1', mediaType: 'image/png', name: 'graph.png', size: 3 },
+      ],
+    },
+    { kind: 'agent_message', text: 'It went well.' },
+  ),
+  queue: [],
+};
+
+const withExpired = (overrides = {}) =>
+  mockApi({
+    listExpiredSessions: jest
+      .fn()
+      .mockResolvedValue({ enabled: true, items: [summary] }),
+    getExpiredSession: jest.fn().mockResolvedValue(expired),
+    ...overrides,
+  });
+
+describe('expired sessions on the chat page (SE-07)', () => {
+  it('has no tabs when the backend keeps no expired sessions', async () => {
+    const api = mockApi();
+    await renderPage(api);
+    expect(
+      await screen.findByRole('searchbox', { name: 'Search conversations' }),
+    ).toBeInTheDocument();
+    expect(api.listExpiredSessions).toHaveBeenCalled();
+    expect(screen.queryByRole('tab', { name: 'Expired' })).toBeNull();
+  });
+
+  it('lists the expired sessions in their own tab and opens one read-only', async () => {
+    const api = withExpired();
+    await renderPage(api);
+
+    await userEvent.click(await screen.findByRole('tab', { name: 'Expired' }));
+    expect(screen.getByRole('tab', { name: 'Expired' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    const list = screen.getByRole('list', { name: 'Expired conversations' });
+    await userEvent.click(within(list).getByText('Old deploy notes'));
+
+    expect(where()).toBe('/ai-chat/expired/s-old');
+    expect(api.getExpiredSession).toHaveBeenCalledWith('s-old');
+    expect(await screen.findByText('It went well.')).toBeInTheDocument();
+    expect(screen.getByText('How did the deploy go?')).toBeInTheDocument();
+    expect(
+      screen.getByRole('status', { name: 'Expired conversation' }),
+    ).toHaveTextContent(/Expired conversation \(removed .+\) — read-only/);
+    // Read-only: no box, no share, no toolsets.
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+    // The bytes of the image are not kept.
+    expect(
+      await screen.findByText(/graph\.png\. The image no longer exists\./),
+    ).toBeInTheDocument();
+    expect(api.readAttachment).not.toHaveBeenCalled();
+    expect(api.getSession).not.toHaveBeenCalled();
+    expect(api.listSessionTools).not.toHaveBeenCalled();
+  });
+
+  it('opens the tab of the expired session that the URL names', async () => {
+    const api = withExpired();
+    await renderPage(api, '/ai-chat/expired/s-old');
+    expect(await screen.findByText('It went well.')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('tab', { name: 'Expired' }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(api.getSession).not.toHaveBeenCalled();
+  });
+
+  it('copies the expired session into a new session and opens it', async () => {
+    const forked = { ...session, id: 's-copy', title: 'Old deploy notes' };
+    const api = withExpired({
+      forkExpiredSession: jest.fn().mockResolvedValue(forked),
+    });
+    await renderPage(api, '/ai-chat/expired/s-old');
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Copy to my sessions' }),
+    );
+    expect(api.forkExpiredSession).toHaveBeenCalledWith('s-old');
+    expect(where()).toBe('/ai-chat/s-copy');
+    expect(api.getSession).toHaveBeenCalledWith('s-copy');
+    expect(
+      await screen.findByRole('tab', { name: 'Conversations' }),
+    ).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('says why an expired session could not be opened or copied', async () => {
+    const api = withExpired({
+      forkExpiredSession: jest.fn().mockRejectedValue(new Error('no room')),
+    });
+    await renderPage(api, '/ai-chat/expired/s-old');
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Copy to my sessions' }),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('no room');
+    expect(where()).toBe('/ai-chat/expired/s-old');
+  });
+
+  it('says so when there is no expired session', async () => {
+    const api = withExpired({
+      listExpiredSessions: jest
+        .fn()
+        .mockResolvedValue({ enabled: true, items: [] }),
+    });
+    await renderPage(api);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Expired' }));
+    expect(screen.getByText(EXPIRED_EMPTY_TEXT)).toBeInTheDocument();
+    // Opening the tab reads the list again.
+    expect(api.listExpiredSessions).toHaveBeenCalledTimes(2);
+  });
+});
