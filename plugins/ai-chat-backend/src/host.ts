@@ -161,6 +161,11 @@ export type HostPorts = {
   /** How often the supervisor renews the lease of a run; 10 seconds by default. */
   heartbeatMs?: number;
   /**
+   * `aiChat.concurrentRunsLimit`: the runs this backend runs at the same
+   * time; 0 runs none. No limit when not given.
+   */
+  concurrentRunsLimit?: number;
+  /**
    * Tells the owner when a run starts, waits, completes, or ends without an
    * answer. Defaults to a notifier that does nothing.
    */
@@ -311,6 +316,8 @@ export function createHost(ports: HostPorts) {
     nameSession: info => nameSession.execute(info),
     notifyExpired,
     sessions,
+    concurrentRunsLimit: ports.concurrentRunsLimit,
+    telemetry,
   });
   const startNext = new StartNextQueued({
     sessions,

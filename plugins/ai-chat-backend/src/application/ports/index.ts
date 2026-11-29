@@ -32,6 +32,7 @@ export type {
   MetricHistogram,
   MetricOptions,
   Metrics,
+  MetricUpDownCounter,
 } from './Metrics';
 export { NoopMetrics } from './Metrics';
 export type { ModelCallLimiter } from './ModelCallLimiter';

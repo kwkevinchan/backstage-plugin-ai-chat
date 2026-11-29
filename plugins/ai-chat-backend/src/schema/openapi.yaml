@@ -101,6 +101,18 @@ components:
             type: string
     NoContent:
       description: There is nothing to stream.
+    Unavailable:
+      description: 'The backend shuts down, or it runs as many runs as `aiChat.concurrentRunsLimit` allows (`BackendBusy` in `error.name`). Nothing was started. A `BackendBusy` answer has `Retry-After`: send the same request again after that many seconds; the load balancer may give it to another backend.'
+      headers:
+        Retry-After:
+          description: Seconds to wait before the request is sent again. Only on `BackendBusy`.
+          schema:
+            type: integer
+            minimum: 0
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
     Error:
       type: object
@@ -110,7 +122,7 @@ components:
           properties:
             name:
               type: string
-              description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes` (400).'
+              description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes` (400), and `BackendBusy` (503).'
             message:
               type: string
           required: [name, message]
@@ -1184,7 +1196,7 @@ paths:
       operationId: sendMessage
       tags: [Runs]
       summary: Send a message, start a run and stream it.
-      description: 409 while a run of the session has not ended (also one that waits for an approval), 429 (`TooManyActiveRuns`) while the user has `aiChat.runsPerUser` runs going on in other sessions, 503 while the backend shuts down. A message that is refused is not stored. A client that goes away does not stop the run. Empty text is accepted when attachmentIds has at least one image; a message with no text and no image is 400.
+      description: 409 while a run of the session has not ended (also one that waits for an approval), 429 (`TooManyActiveRuns`) while the user has `aiChat.runsPerUser` runs going on in other sessions, 503 while the backend shuts down, or (`BackendBusy`, with `Retry-After`) while it runs as many runs as `aiChat.concurrentRunsLimit` allows. A message that is refused is not stored. A client that goes away does not stop the run. Empty text is accepted when attachmentIds has at least one image; a message with no text and no image is 400.
       requestBody:
         required: true
         content:
@@ -1221,7 +1233,7 @@ paths:
         '429':
           $ref: '#/components/responses/Error'
         '503':
-          $ref: '#/components/responses/Error'
+          $ref: '#/components/responses/Unavailable'
   /sessions/{id}/runs/{runId}/cancel:
     parameters:
       - $ref: '#/components/parameters/sessionId'
@@ -1414,7 +1426,7 @@ paths:
       operationId: resumeQueue
       tags: [Queue]
       summary: Send the first queued message now and stream its run.
-      description: For a queue that is paused (`paused` of the queue). The run uses the credentials of this request; their remaining time is not checked. 204 when the queue is empty or the session has a run that has not ended. 429 (`TooManyActiveRuns`) while the user has `aiChat.runsPerUser` runs going on in other sessions; the queue is not changed. 503 while the backend shuts down.
+      description: For a queue that is paused (`paused` of the queue). The run uses the credentials of this request; their remaining time is not checked. 204 when the queue is empty or the session has a run that has not ended. 429 (`TooManyActiveRuns`) while the user has `aiChat.runsPerUser` runs going on in other sessions; the queue is not changed. 503 while the backend shuts down, or (`BackendBusy`, with `Retry-After`) while it runs as many runs as `aiChat.concurrentRunsLimit` allows; the queue is not changed.
       responses:
         '200':
           $ref: '#/components/responses/Stream'
@@ -1427,7 +1439,7 @@ paths:
         '429':
           $ref: '#/components/responses/Error'
         '503':
-          $ref: '#/components/responses/Error'
+          $ref: '#/components/responses/Unavailable'
   /sessions/{id}/queue/{queuedId}:
     parameters:
       - $ref: '#/components/parameters/sessionId'
@@ -1530,7 +1542,7 @@ paths:
       operationId: decideToolCall
       tags: [Runs]
       summary: Allow or deny a call that waits, and carry the run on when it was the last one.
-      description: The decision is stored at once. When other calls of the run still wait, or another request carries the run on, the answer is JSON. When this decision was the last one the run waited for and this request carried the run on, the answer is the stream of the run, which starts with `tool-approval-response`. The action runs the input that was stored, with the credentials of this request. A call that was decided already keeps its decision (the answer says which). 409 when the call does not wait or the run does not wait for an approval, 503 while the backend shuts down (the decision is stored, and another backend carries the run on). Only the owner can decide (404 for anyone else).
+      description: The decision is stored at once. When other calls of the run still wait, or another request carries the run on, the answer is JSON. When this decision was the last one the run waited for and this request carried the run on, the answer is the stream of the run, which starts with `tool-approval-response`. The action runs the input that was stored, with the credentials of this request. A call that was decided already keeps its decision (the answer says which). 409 when the call does not wait or the run does not wait for an approval, 503 while the backend shuts down, or (`BackendBusy`, with `Retry-After`) while it runs as many runs as `aiChat.concurrentRunsLimit` allows. The decision is stored, and the same request sent again (to any backend) carries the run on. Only the owner can decide (404 for anyone else).
       requestBody:
         required: true
         content:
@@ -1566,7 +1578,7 @@ paths:
         '409':
           $ref: '#/components/responses/Error'
         '503':
-          $ref: '#/components/responses/Error'
+          $ref: '#/components/responses/Unavailable'
   /sessions/{id}/resume:
     parameters:
       - $ref: '#/components/parameters/sessionId'
@@ -1574,7 +1586,7 @@ paths:
       operationId: resumeRun
       tags: [Runs]
       summary: Carry on a run that waits for an approval although every call has a decision.
-      description: For a run whose last decision was stored and whose loop did not start (`resumable` of the session). It asks for no decision. 204 when there is nothing to carry on (no run, calls that still wait, another request got there first). 503 while the backend shuts down.
+      description: For a run whose last decision was stored and whose loop did not start (`resumable` of the session). It asks for no decision. 204 when there is nothing to carry on (no run, calls that still wait, another request got there first). 503 while the backend shuts down, or (`BackendBusy`, with `Retry-After`) while it runs as many runs as `aiChat.concurrentRunsLimit` allows.
       requestBody:
         required: false
         content:
@@ -1596,7 +1608,7 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
         '503':
-          $ref: '#/components/responses/Error'
+          $ref: '#/components/responses/Unavailable'
   /sessions/{id}/stream:
     parameters:
       - $ref: '#/components/parameters/sessionId'

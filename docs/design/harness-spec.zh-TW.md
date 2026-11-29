@@ -101,6 +101,8 @@
 | D-32 | 使用者看得到後端為他的 Session 存下的全部內容：紀錄裡的每個 Item（包含 `summary`，畫面顯示成可以展開的區塊，標出它取代到第幾則訊息），每個 Run 的用量（步數、工具呼叫數、工作秒數、模型回報的 input 和 output tokens），以及每一步的模型輸入（D-34）。例外四項：Agent 的系統提示只給字數（H-10）；模型伺服器的錯誤內容不進 log 也不進畫面；`note` Item 不顯示（它是宿主寫給讀紀錄的人的說明，例如「這段對話複製自分享」）；分享對象照分享的界線，用量和摘要的區塊這類給擁有者的內容不給分享對象                                                                                                                                                                                                                                              | 存下來卻看不到，使用者沒辦法知道 Agent 根據什麼回答、花了多少。錯誤內容可能帶著模型伺服器的內部資訊。分享的範圍由擁有者決定，新的內容預設不擴大它                                                   |
 | D-33 | 模型伺服器送來的 reasoning 存成 `reasoning` Item，排在同一個 Step 的 `agent_message` 和 `tool_call` 前面，同一次寫入。它**不送回給模型**：不進下一步的模型輸入，也不進摘要的請求；`decideNextAction` 不看它。只給擁有者看：分享對象看不到，複製也不帶走。畫面顯示成預設收起的區塊。只存文字；加密或只給 id 的 reasoning 略過不存                                                                                                                                                                                                                                                                                                                                                                                                             | 使用者想知道 Agent 根據什麼回答（D-32）。送回模型會改變下一步的輸入，各家伺服器對送回的格式要求也不同。reasoning 可能帶著工具輸出的內容，分享的範圍預設不擴大。加密的內容讀不出來，存了也看不到     |
 | D-34 | 每一步呼叫模型之前，存一筆「模型輸入的紀錄」，只存紀錄推不回的部分：Agent 的系統提示（含工具輸出的提醒）、迴圈加的指示（Skills 的清單、先寫計畫的提醒）、工具清單、context provider 的文字（沿用 X-03 的長度上限），以及縮減的決定（組成訊息的 Item、用到的摘要、被拿掉的段落、縮成一行的輸出、被拿掉的圖片，都用 seq 範圍和旗標）。不存訊息的文字，不進紀錄，不影響 `decideNextAction` 和模型輸入。系統提示、指示和工具清單用 hash 去重，同一段 Session 內容相同只存一份；兩張表跟著 Session 刪除。擁有者用 `GET /sessions/:id/runs/:runId/model-inputs` 讀，後端用紀錄加這一筆組回當時的輸入；Agent 的系統提示不給，只給字數（H-10）。分享對象和別人都是 404。畫面在用量那一行下面放預設收起的「What the model saw」，每一步一個收起的區塊 | 使用者想知道模型根據什麼回答（D-32）。訊息的部分紀錄裡已經有，再存一份是重複的；推不回的部分不存，事後重算也不保證和當時一樣（預算的算法會改）。系統提示可能有管理員不想給使用者看的內容，H-10 照舊 |
+| D-35 | 每台 backend 同時執行的 Run 有上限（`aiChat.concurrentRunsLimit`，預設 10，暫定；0 表示不跑）。滿了時，送訊息、最後一個決定、接續、繼續佇列都在建立 Run 之前回 503（`BackendBusy`）和 `Retry-After`，資料庫不多出 Run；畫面重試最多 3 次，每次再經過負載平衡。自動送出佇列時滿了就暫停。不做跨 backend 的佇列，也不在同一台裡排隊                                                                                                                                                                                                                                                                                                                                                                                                            | Run 主要吃記憶體，沒有上限時一台會被塞爆（量測見 README）。token 只在收到請求那台的記憶體裡，別台搶到 Run 也沒有 token；跨台時串流只能每秒讀紀錄                                                    |
+| D-36 | 這個外掛是短期對話：Run 不跨越使用者 token 的期限（`runTimeoutSeconds` 最多 600 秒，也在 token 到期前結束）。要跑很久的工作交給 Temporal workflow                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Run 用使用者的 token 呼叫工具，token 不存。長時間、要重試、要接著跑的工作是 Temporal 的範圍（D-12）                                                                                                 |
 
 ## 4. 需求
 
@@ -166,6 +168,7 @@
 | P-07 | `delegate`：啟動最多 3 個子任務。每個有自己的上下文和上限，只有唯讀工具，不能再分派                            | 不做                   |
 | P-08 | 子任務只把摘要和來源交回主對話。過程存起來，畫面可以點開看                                                     | 不做                   |
 | P-09 | 子任務的模型呼叫和工具呼叫算在主 Run 的上限裡                                                                  | 不做                   |
+| P-10 | 每台 backend 同時執行的 Run 數有上限（`aiChat.concurrentRunsLimit`），滿了回 503 和 `Retry-After`（D-35）      | 完成                   |
 
 ### 4.5 執行界線（S）
 
@@ -343,6 +346,7 @@ aiChat:
   readConcurrency: 4
   toolTimeoutSeconds: 60
   runsPerUser: 3
+  concurrentRunsLimit: 10 # 這台同時執行的 Run 數，0 表示不跑；預設 10，暫定（P-10）
   context:
     tokenBudget: 24000
     keepRecentSteps: 6
@@ -396,7 +400,7 @@ aiChat:
     days: 90
 ```
 
-各區塊生效的分期：`llm`、`maxTurns`、`maxToolCallsPerRun`、`runTimeoutSeconds`、`context`、`toolsets`、`policy` 是 P1。`input` 和 `llm` 的 `images` 是 PI。`sharing`、`retention` 是 P2。`models`、`parallelToolCalls`、`requestsPerMinute`、`maxToolCallsPerStep`、`readConcurrency`、`toolTimeoutSeconds`、`runsPerUser`、`agents`、`skills`、`toolOutput`、`writesPerMinute` 是 P3。
+各區塊生效的分期：`llm`、`maxTurns`、`maxToolCallsPerRun`、`runTimeoutSeconds`、`context`、`toolsets`、`policy` 是 P1。`input` 和 `llm` 的 `images` 是 PI。`sharing`、`retention` 是 P2。`models`、`parallelToolCalls`、`requestsPerMinute`、`maxToolCallsPerStep`、`readConcurrency`、`toolTimeoutSeconds`、`runsPerUser`、`concurrentRunsLimit`、`agents`、`skills`、`toolOutput`、`writesPerMinute` 是 P3。
 
 ## 7. 擴充點介面
 
@@ -532,6 +536,7 @@ interface Hooks {
 | 2026-11-29 | 1.2  | 分享和權限的界線寫明：SH-02 取消工具輸出時，訊息的 `references`（包含用擁有者的身分讀到的 entity 資料）、`page`、`attachments` 照樣給分享對象；SH-07 分享對話框加一行說明這件事。SH-05 `ai-chat.session.read` 只管讀取的端點，不限制擁有者的寫入和列表；分享對象的即時串流只在建立連線時檢查權限政策和群組，取消和到期在一個輪詢間隔內結束。T-09 錯誤訊息只截斷長度、不做欄位遮蔽，action 的作者不要把機密放進錯誤訊息。H-05 時間用完的檢查排在等核准和執行工具之前，用完時核准的呼叫不執行                                                                                               |
 | 2026-11-29 | 1.2  | P-05 補註：封存 Session 時，它等核准的 Run 轉成 `cancelled`（`end_reason` 是 `archived`），通知 `idle`、呼叫 `onRunEnd`，和使用者自己取消一樣，不再算入每人同時的 Run 數。進行中（`running`）的 Run 不動；取消封存不會把取消的 Run 叫回來                                                                                                                                                                                                                                                                                                                                                 |
 | 2026-11-29 | 1.2  | 新增 D-34：每一步呼叫模型之前存一筆模型輸入的紀錄，只存紀錄推不回的部分（系統提示、迴圈加的指示、工具清單用 hash 去重；context provider 的文字；縮減的決定存成 seq 範圍和旗標），不存訊息的文字。第 5 節加 `model_input_parts`、`model_inputs`，跟著 Session 刪除。擁有者用新路由讀某個 Run 每一步組回的輸入，畫面在用量那一行下面顯示預設收起的「What the model saw」；Agent 的系統提示不給，只給字數（H-10）；分享對象看不到。D-32 的例外加上系統提示                                                                                                                                   |
+| 2026-11-29 | 1.2  | 新增 D-35、D-36 和 P-10：每台 backend 的並行 Run 上限 `aiChat.concurrentRunsLimit`（預設 10，暫定），滿了在建立 Run 之前回 503 `BackendBusy` 和 `Retry-After`，畫面重試最多 3 次；自動送出佇列時滿了就暫停。檢查和佔位在同一步，Run 的狀態寫入後、啟動失敗、關機時釋放名額。指標 `ai_chat.run.active`、`ai_chat.run.refused`。不做跨 backend 的佇列。寫明定位：短期對話，Run 不跨越 token 期限，長時間的工作用 Temporal                                                                                                                                                                   |
 
 ## 12. 對照的開源專案
 

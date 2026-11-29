@@ -58,6 +58,9 @@ export const NOTICE_TEXT: Record<ChatNoticeData['code'], string> = {
   context_trimmed: 'Earlier content was left out of what the assistant reads.',
 };
 
+/** The request waits for a place: a full backend refused it, and it is sent again. */
+export const BUSY_WAIT_TEXT = 'The server is busy. Trying again...';
+
 /** The label of an inserted message that the run ended without reading. */
 export const UNREAD_TEXT = 'The agent did not read this message.';
 
@@ -72,6 +75,8 @@ export interface MessageListProps {
   /** Set while a decision is being sent: the cards cannot be used. */
   disabled: boolean;
   notice?: ChatNoticeData['code'];
+  /** A full backend refused the request, and it waits to be sent again. */
+  busyWait?: boolean;
   /** The tools of the session by id, and who decided which call. */
   tools?: Record<string, ChatTool>;
   decisions?: Record<string, DecisionInfo>;
@@ -299,6 +304,11 @@ export function MessageList(props: MessageListProps) {
               {props.notice && (
                 <div className={cx('chat-notice')}>
                   {NOTICE_TEXT[props.notice]}
+                </div>
+              )}
+              {props.busyWait && (
+                <div className={cx('chat-notice')} role="status">
+                  {BUSY_WAIT_TEXT}
                 </div>
               )}
               {props.interrupted && !props.busy && (

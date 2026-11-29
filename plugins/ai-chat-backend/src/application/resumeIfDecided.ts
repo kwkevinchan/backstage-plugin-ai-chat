@@ -26,7 +26,7 @@ import {
 import { buildRunRequest, type RunSettings } from './buildRunRequest';
 import { notifyActivity, type ActivityNotifier } from './notifyActivity';
 import type { RunEnded } from './runEnded';
-import type { RunHandle, RunSupervisor } from './RunSupervisor';
+import type { RunHandle, RunSlot, RunSupervisor } from './RunSupervisor';
 import type { AgentCatalog, Logger, RunRepository } from './ports';
 
 /**
@@ -35,9 +35,10 @@ import type { AgentCatalog, Logger, RunRepository } from './ports';
  * one that gets the lease starts the loop; the others get `undefined`, as does
  * a caller whose run still has calls to decide.
  *
- * Throws `ShuttingDown` when this backend takes no new loop: the decisions are
- * stored and the run stays `waiting_approval`, so another backend can carry it
- * on. The loop uses the credentials of `principal`.
+ * Throws `ShuttingDown` when this backend takes no new loop, and
+ * `BackendBusy` when it runs as many runs as it may: the decisions are stored
+ * and the run stays `waiting_approval`, so another request (on any backend)
+ * can carry it on. The loop uses the credentials of `principal`.
  */
 export async function resumeIfDecided(
   deps: {
@@ -59,13 +60,28 @@ export async function resumeIfDecided(
     page?: { path: string; entityRef?: string };
   },
 ): Promise<RunHandle | undefined> {
-  const { runs, items, supervisor, agents, models, clock, settings } = deps;
-  const { session, run, principal, page } = input;
+  const { items, supervisor } = deps;
+  const { session, run } = input;
   if (run.status !== 'waiting_approval') return undefined;
   const log = await items.read(session.id);
   if (callsAwaitingDecision(log, run.id).length > 0) return undefined;
-  if (!supervisor.accepting) throw new ShuttingDown();
+  const slot = supervisor.reserve();
+  try {
+    return await carryOn(deps, input, log, slot);
+  } finally {
+    // Nothing once the loop took the place over.
+    slot.release();
+  }
+}
 
+async function carryOn(
+  deps: Parameters<typeof resumeIfDecided>[0],
+  input: Parameters<typeof resumeIfDecided>[1],
+  log: Awaited<ReturnType<ItemLog['read']>>,
+  slot: RunSlot,
+): Promise<RunHandle | undefined> {
+  const { runs, agents, models, clock, settings } = deps;
+  const { session, run, principal, page } = input;
   const leased = await runs.acquireLease(run.id);
   if (!leased) return undefined;
   try {
@@ -76,7 +92,7 @@ export async function resumeIfDecided(
     const initialSeq = log
       .filter(item => item.runId === run.id)
       .reduce((max, item) => Math.max(max, item.seq), 0);
-    return supervisor.launch(leased, request, { initialSeq });
+    return deps.supervisor.launch(leased, request, { initialSeq, slot });
   } catch (error) {
     try {
       if (error instanceof ShuttingDown) {

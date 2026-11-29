@@ -376,6 +376,7 @@ aiChat:
   readConcurrency: 4 # read-only calls that run at the same time; default 4
   toolTimeoutSeconds: 60 # one tool call; default 60, at most 600
   runsPerUser: 3 # runs one user may have going on; default 3
+  concurrentRunsLimit: 10 # runs this backend runs at the same time; 0 runs none; default 10 (provisional)
   # How much of a long session the model gets
   context:
     tokenBudget: 100000 # estimated tokens of the model input; default 100000
@@ -498,6 +499,7 @@ exactly `days` ago is kept.
 | `readConcurrency`                                        | Read-only calls of one answer that run at the same time. A call that is not read-only runs alone, after the calls before it, and still needs an approval. The results reach the model in the order it asked for them. A read-only call does not wait for an earlier call that went over `toolTimeoutSeconds`.                                                                                                   |
 | `toolTimeoutSeconds`                                     | Most seconds of one tool call, at most 600. A call that takes longer gets a timeout result and the run goes on, but the action may still be running. After an action that is not read-only went over its time, the later actions of that answer that are not read-only do not run. `runTimeoutSeconds` still ends the whole run, also during a call.                                                            |
 | `runsPerUser`                                            | Runs one user may have going on at the same time (running or waiting for an approval), over all sessions and backends. A message beyond it is refused with 429, and a queue waits.                                                                                                                                                                                                                              |
+| `concurrentRunsLimit`                                    | Runs this backend runs at the same time. A message, the last decision, a resume or a continue of the queue that would start one more is refused with 503 `BackendBusy` and `Retry-After` before the run is created, and the page sends it again; a queue that would send its next message waits. `0` runs no run on this backend. Default 10, a provisional value: see "Runs per backend".                      |
 | `llm.requestsPerMinute`, `models.<id>.requestsPerMinute` | Most calls of the model per minute, over all backends that share the database (steps, summaries and titles). A call over the limit waits for the next minute.                                                                                                                                                                                                                                                   |
 | `llm.reportUsage`, `models.<id>.reportUsage`             | Whether a streamed request asks the server for its token usage (`stream_options: { include_usage: true }`). The tokens go to the logs and metrics (see "Observability"). Set it to `false` for a server that refuses the field.                                                                                                                                                                                 |
 | `models`                                                 | More models by id, with the fields of `llm`. `llm` is the model `default`. An agent names one with `model`; a backend module can add a model with `addModelClient`.                                                                                                                                                                                                                                             |
@@ -785,18 +787,20 @@ of its error only, as its text may repeat what the conversation said.
 | `Tool call`  | `sessionId`, `runId`, `agentId`, `step`, `position`, `callId`, `toolId` (`unknown` when the model named a tool that is not offered), `readOnly`, `status`, `reason` (why it was denied: `policy`, `run_limit`, `step_limit`, `hook`, `user`, `earlier_write_timed_out`), `durationMs` (calls that ran), `truncated`                                                                                                                    |
 | `Run ended`  | `sessionId`, `runId`, `agentId`, `status`, `endReason`, `stepsUsed`, `toolCallsUsed`, `elapsedSeconds`                                                                                                                                                                                                                                                                                                                                 |
 
-| Metric                             | Type      | Unit       | Attributes                             |
-| ---------------------------------- | --------- | ---------- | -------------------------------------- |
-| `ai_chat.model.duration`           | histogram | `s`        | `agent`, `model`, `purpose`, `outcome` |
-| `ai_chat.model.tokens`             | histogram | `{token}`  | `agent`, `model`, `purpose`, `type`    |
-| `ai_chat.context.tokens`           | histogram | `{token}`  | `agent`, `part`                        |
-| `ai_chat.context_provider.results` | counter   | `{result}` | `agent`, `provider`, `status`          |
-| `ai_chat.tool.calls`               | counter   | `{call}`   | `agent`, `tool`, `status`, `reason`    |
-| `ai_chat.tool.duration`            | histogram | `s`        | `agent`, `tool`, `status`              |
-| `ai_chat.model.rate_limit.wait`    | histogram | `s`        | `model`, `outcome`                     |
-| `ai_chat.run.duration`             | histogram | `s`        | `agent`, `status`, `end_reason`        |
-| `ai_chat.run.steps`                | histogram | `{step}`   | `agent`, `status`                      |
-| `ai_chat.run.tool_calls`           | histogram | `{call}`   | `agent`, `status`                      |
+| Metric                             | Type            | Unit       | Attributes                             |
+| ---------------------------------- | --------------- | ---------- | -------------------------------------- |
+| `ai_chat.model.duration`           | histogram       | `s`        | `agent`, `model`, `purpose`, `outcome` |
+| `ai_chat.model.tokens`             | histogram       | `{token}`  | `agent`, `model`, `purpose`, `type`    |
+| `ai_chat.context.tokens`           | histogram       | `{token}`  | `agent`, `part`                        |
+| `ai_chat.context_provider.results` | counter         | `{result}` | `agent`, `provider`, `status`          |
+| `ai_chat.tool.calls`               | counter         | `{call}`   | `agent`, `tool`, `status`, `reason`    |
+| `ai_chat.tool.duration`            | histogram       | `s`        | `agent`, `tool`, `status`              |
+| `ai_chat.model.rate_limit.wait`    | histogram       | `s`        | `model`, `outcome`                     |
+| `ai_chat.run.duration`             | histogram       | `s`        | `agent`, `status`, `end_reason`        |
+| `ai_chat.run.steps`                | histogram       | `{step}`   | `agent`, `status`                      |
+| `ai_chat.run.tool_calls`           | histogram       | `{call}`   | `agent`, `status`                      |
+| `ai_chat.run.active`               | up-down counter | `{run}`    | none                                   |
+| `ai_chat.run.refused`              | counter         | `{run}`    | none                                   |
 
 - The tokens are the ones the model server reports (`reportUsage`); a server
   that reports none leaves them out. The size of the context is the estimate
@@ -817,6 +821,12 @@ of its error only, as its text may repeat what the conversation said.
 - The metrics have no session, run, call or user attribute; the log lines do
   have the ids, so a run can be followed there and matched with the auditor
   records by `runId` and `callId`.
+- `ai_chat.run.active` is the number of runs of this backend that hold one
+  of the places of `concurrentRunsLimit`: starting or running. A run gives its
+  place back when its status is written; a run that waits for an approval
+  holds none. `ai_chat.run.refused` counts the runs refused with
+  `BackendBusy`. Both are per backend: sum them over the backends for the
+  cluster.
 - The meter is `backstage-plugin-ai-chat`. Without an OpenTelemetry SDK in the
   backend, the meter does nothing with the metrics and sends nothing; to export them, set up
   OpenTelemetry as the Backstage documentation describes.
@@ -842,6 +852,99 @@ than one backend and restart them.
   The session is free for a new message then.
 - The page shows an `expired` run as "The last run stopped before it gave an
   answer." with a button that sends the message again.
+
+The chat is for short conversations. A run does not outlast the token of the
+user: its tools run with that token, which is kept in the memory of the
+backend that received the request and is never stored, so a run ends within
+`runTimeoutSeconds` (at most 600) and before the token expires. Work that
+takes longer belongs in a Temporal workflow.
+
+### Runs per backend
+
+A run works in the backend that received its request, and it uses memory
+there: at each step the backend reads the log of the session and builds the
+input of the model, with every image as a base64 data URL. It uses little CPU;
+most of the time it waits for the model server. `aiChat.concurrentRunsLimit`
+caps the runs of one backend.
+
+- A request that would start a run beyond the limit is refused with 503,
+  `BackendBusy` in `error.name` and the header `Retry-After: 3`, before the
+  run is created: nothing is written. This is checked for a message, for the
+  last decision of a run that waits for an approval (the decision is stored),
+  for a resume and for a continue of the queue. A queue that would send its
+  next message by itself is paused instead.
+- The page waits for `Retry-After` and up to half of it more, at random, and
+  sends the same request again, at most three times. Meanwhile it shows "The
+  server is busy. Trying again...". The load balancer may give the next try to
+  another backend. After the last refusal the page shows "The server is busy.
+  Try again in a moment."
+- The places are counted in the process, at the moment a request asks for
+  one, so requests that come in at the same time never go over the limit.
+  There is no queue across backends and no wait for a place inside one
+  backend: another backend could not use the token of the user, and a client
+  of a run on another backend gets its stream only by reading the log once a
+  second.
+- `0` runs no run on this backend; it answers the other routes.
+
+The default of 10 is provisional. It comes from a measurement of the peak
+memory of one run, and from the rule
+
+```
+concurrentRunsLimit = memory limit of the pod × 0.6 ÷ peak memory of one run
+```
+
+Measured on the development backend (Node.js 22, SQLite in memory), with an
+OpenAI-compatible fake server that answers every call after a fixed 15 seconds.
+For each case a fresh backend started, the sessions were prepared, and then N
+runs were sent at the same time; the resident set size (RSS) of the backend
+process was read every 50 ms. Peak memory of one run is (peak RSS − RSS before
+the runs) ÷ N.
+
+| Case                                    | N   | Peak memory of one run |
+| --------------------------------------- | --- | ---------------------- |
+| Short session, text only                | 10  | 1.5 MB                 |
+| Short session, text only                | 20  | 0.5 MB                 |
+| 30 earlier messages of 8,000 characters | 10  | under 1 MB (1)         |
+| One image of 1 MB                       | 10  | 7 MB                   |
+| Four images of 4.5 MB (18 MB)           | 5   | 95 MB                  |
+| Four images of 4.5 MB (18 MB)           | 10  | 93 MB                  |
+
+(1) A lower bound: the memory used to prepare the long sessions was reused by
+the runs.
+
+A run costs about five to seven times the bytes of its images, and little
+without images. `input.images.maxBytesPerInput` (20 MB by default) caps the
+images of one model call, so about 100 MB is the most one run needs with the
+default image limits. A pod with a memory limit of 2 GiB gives
+2048 × 0.6 ÷ 100 ≈ 12, so 10. Raise the limit when images are off
+(`llm.images: false`) or small, and measure with your own sessions: watch
+`ai_chat.run.active` and the memory of the pods.
+
+### Deployment
+
+- **No sticky sessions.** The load balancer must not send a user back to the
+  same backend: the page sends a refused request again so that another backend
+  can take it.
+- **Set `requestsPerMinute`** on each model (`llm.requestsPerMinute`,
+  `models.<id>.requestsPerMinute`). It is shared by every backend on the
+  database; without it the model calls have no limit, whatever the number of
+  backends.
+- **Set the memory request and limit** of the backend pods, and pick
+  `concurrentRunsLimit` from the limit (see "Runs per backend"). Scale on
+  memory, not on CPU: a run waits for the model server most of the time and
+  uses little CPU.
+- **`terminationGracePeriodSeconds`.** On SIGTERM the backend runs its
+  before-shutdown hooks; the hook of the chat takes no new run (503), waits up
+  to 20 seconds for the runs of this backend, stops the rest and marks them
+  `expired`, waits 2 seconds more for those loops, and then up to 10 seconds
+  for the `onRunEnd` hooks and the notifications of
+  `aiChatNotificationsModule`. That is about 32 seconds, plus what the other
+  plugins do; `backend.lifecycle.serverShutdownDelay` runs at the same time.
+  Give the pod at least 40 seconds. A longer grace period does not keep a run
+  alive: the 20 seconds are fixed, so a run that goes on longer ends as
+  `expired` (the page offers to send its message again), whatever
+  `runTimeoutSeconds` is. A run that waits for an approval holds nothing and
+  any backend carries it on.
 
 ## Security notes
 
@@ -1032,6 +1135,8 @@ Limits of this version:
   and ends the stream when the run leaves `running` (always reporting
   `"The run stopped."` for `failed` or `expired`). A run that waits for an
   approval, a run that ended, or no run answers `204`.
+- A backend that runs `concurrentRunsLimit` runs refuses new ones; there is
+  no queue across backends and no wait for a place inside one.
 - A summary covers the steps before the newest message of the user. Inside one
   run the old steps are shortened and then left out, never summarized.
 - The model server may not report token use, so the size of the input is

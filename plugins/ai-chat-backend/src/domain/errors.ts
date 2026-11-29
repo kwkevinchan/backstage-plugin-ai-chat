@@ -127,6 +127,20 @@ export class UnknownEntity extends ChatDomainError {
   }
 }
 
+/**
+ * This backend runs as many runs as `aiChat.concurrentRunsLimit` allows, and
+ * no run was started. Another backend may have a place: the client tries again
+ * after `retryAfterSeconds`, through the load balancer.
+ */
+export class BackendBusy extends ChatDomainError {
+  constructor(readonly retryAfterSeconds: number) {
+    super(
+      'BACKEND_BUSY',
+      'This backend runs as many runs as it may. Try again.',
+    );
+  }
+}
+
 /** This backend is shutting down and takes no new runs (H-11). */
 export class ShuttingDown extends ChatDomainError {
   constructor() {

@@ -26,6 +26,7 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import { referenceInputOf } from '../domain/references';
+import { retryWhenBusy } from './busyRetry';
 import type { ChatUiMessage } from '../domain/types';
 
 /**
@@ -69,6 +70,11 @@ export interface AiChatTransportOptions {
   onNothingToResume?(): void;
   /** Called when follow returns 204 because the run has already ended. */
   onNoStreamToFollow?(): void;
+  /**
+   * Called when a full backend refused the request and it waits to be sent
+   * again (`true`), and when it no longer waits (`false`).
+   */
+  onBusyWait?(waiting: boolean): void;
 }
 
 function isEventStream(response: Response): boolean {
@@ -128,6 +134,7 @@ function withPage(page: ChatPageContext | undefined) {
  * It sends the last message of the user, not the history, which the backend
  * has; a decision, or a request to carry on, goes to its own route. After a
  * reload it follows the run from its first item, so `resumeStreamIsReplay`.
+ * A request that a full backend refuses is sent again (`retryWhenBusy`).
  */
 export class AiChatTransport implements ChatTransport<ChatUiMessage> {
   readonly resumeStreamIsReplay = true;
@@ -142,13 +149,21 @@ export class AiChatTransport implements ChatTransport<ChatUiMessage> {
     const { api, sessionId, getPage } = this.options;
     const body = (request.body ?? {}) as ChatRequestBody;
     const page = getPage();
+    const retried = <T>(send: () => Promise<T>) =>
+      retryWhenBusy(send, {
+        signal: request.abortSignal,
+        onWait: this.options.onBusyWait,
+      });
     if (body.callId !== undefined && body.approved !== undefined) {
       this.options.onDecisionTaken?.();
-      const response = await api.decide(
-        sessionId,
-        body.callId,
-        { approved: body.approved, ...withPage(page) },
-        request.abortSignal,
+      const { callId, approved } = body;
+      const response = await retried(() =>
+        api.decide(
+          sessionId,
+          callId,
+          { approved, ...withPage(page) },
+          request.abortSignal,
+        ),
       );
       if (isEventStream(response)) return chunksOf(response);
       await response.body?.cancel();
@@ -156,25 +171,24 @@ export class AiChatTransport implements ChatTransport<ChatUiMessage> {
       return emptyStream();
     }
     if (body.resumeQueue) {
-      const response = await api.resumeQueue(sessionId, request.abortSignal);
-      if (response) return chunksOf(response);
-      this.options.onNothingToResume?.();
-      return emptyStream();
-    }
-    if (body.resume) {
-      const response = await api.resume(
-        sessionId,
-        withPage(page),
-        request.abortSignal,
+      const response = await retried(() =>
+        api.resumeQueue(sessionId, request.abortSignal),
       );
       if (response) return chunksOf(response);
       this.options.onNothingToResume?.();
       return emptyStream();
     }
-    const response = await api.sendMessage(
-      sessionId,
-      { ...lastUserSend(request.messages), ...withPage(page) },
-      request.abortSignal,
+    if (body.resume) {
+      const response = await retried(() =>
+        api.resume(sessionId, withPage(page), request.abortSignal),
+      );
+      if (response) return chunksOf(response);
+      this.options.onNothingToResume?.();
+      return emptyStream();
+    }
+    const message = { ...lastUserSend(request.messages), ...withPage(page) };
+    const response = await retried(() =>
+      api.sendMessage(sessionId, message, request.abortSignal),
     );
     return chunksOf(response);
   }

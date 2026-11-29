@@ -21,10 +21,16 @@ import {
   type RunFence,
   type RunOutcome,
 } from '@kwkevinchan/ai-chat-harness';
-import { UnreadMessages, type LeasedRun } from '../domain';
+import {
+  BackendBusy,
+  ShuttingDown,
+  UnreadMessages,
+  type LeasedRun,
+} from '../domain';
 import type { HostEvent } from './hostEvents';
 import { createNotifyExpired } from './notifyExpired';
 import {
+  BUSY_RETRY_AFTER_SECONDS,
   RunSupervisor,
   type LaunchRequest,
   type RunSupervisorDeps,
@@ -996,5 +1002,155 @@ describe('RunSupervisor shutdown notices (H-04a)', () => {
         'The expired-run notifications did not finish in 10000 ms at shutdown',
       );
     });
+  });
+});
+
+describe('RunSupervisor places (concurrentRunsLimit)', () => {
+  const principal = { userRef: 'user:default/jane' } as any;
+  const withPrincipal = { ctx: { principal } } as unknown as LaunchRequest;
+
+  function counting() {
+    const changes: number[] = [];
+    let refused = 0;
+    return {
+      changes,
+      refused: () => refused,
+      telemetry: {
+        runPlace: (change: 1 | -1) => changes.push(change),
+        runRefused: () => {
+          refused += 1;
+        },
+      },
+    };
+  }
+
+  it('takes at most concurrentRunsLimit places and refuses the next with BackendBusy and the wait', () => {
+    const count = counting();
+    const { supervisor } = setup(
+      () => ending({ status: 'completed' }),
+      {},
+      {
+        concurrentRunsLimit: 2,
+        telemetry: count.telemetry,
+      },
+    );
+    const a = supervisor.reserve();
+    supervisor.reserve();
+    let refused: unknown;
+    try {
+      supervisor.reserve();
+    } catch (error) {
+      refused = error;
+    }
+    expect(refused).toBeInstanceOf(BackendBusy);
+    expect((refused as BackendBusy).retryAfterSeconds).toBe(
+      BUSY_RETRY_AFTER_SECONDS,
+    );
+    expect(count.refused()).toBe(1);
+
+    a.release();
+    a.release();
+    expect(() => supervisor.reserve()).not.toThrow();
+    expect(count.changes).toEqual([1, 1, -1, 1]);
+  });
+
+  it('runs nothing with a limit of 0', () => {
+    const { supervisor } = setup(
+      () => ending({ status: 'completed' }),
+      {},
+      {
+        concurrentRunsLimit: 0,
+      },
+    );
+    expect(() => supervisor.reserve()).toThrow(BackendBusy);
+    expect(() =>
+      supervisor.launch(leased('r1', 'lease-1'), withPrincipal),
+    ).toThrow(BackendBusy);
+  });
+
+  it('refuses with ShuttingDown, not BackendBusy, once the shutdown began', async () => {
+    const { supervisor } = setup(
+      () => ending({ status: 'completed' }),
+      {},
+      {
+        concurrentRunsLimit: 0,
+      },
+    );
+    await supervisor.shutdown(0);
+    expect(() => supervisor.reserve()).toThrow(ShuttingDown);
+  });
+
+  it('keeps the place of a launched run until its status is written, and frees it before the queue starts the next run', async () => {
+    let free: boolean | undefined;
+    const box: { supervisor?: RunSupervisor } = {};
+    let releaseLoop!: () => void;
+    const gate = new Promise<void>(resolve => {
+      releaseLoop = resolve;
+    });
+    async function* gated(): AsyncGenerator<HarnessEvent, RunOutcome> {
+      yield { type: 'run.started', runId: 'r1' };
+      await gate;
+      const outcome: RunOutcome = { status: 'completed' };
+      yield { type: 'run.ended', outcome };
+      return outcome;
+    }
+    const { supervisor } = setup(
+      gated,
+      {
+        transition: jest.fn(async (id: string, to: string) => ({
+          id,
+          sessionId: 's1',
+          status: to,
+        })),
+      },
+      {
+        concurrentRunsLimit: 1,
+        afterRun: async () => {
+          // What the queue does: it asks for a place for its next run.
+          box.supervisor!.reserve().release();
+          free = true;
+          return { items: [], paused: false };
+        },
+      },
+    );
+    box.supervisor = supervisor;
+    const slot = supervisor.reserve();
+    const handle = supervisor.launch(leased('r1', 'lease-1'), withPrincipal, {
+      slot,
+    });
+    // A release by the caller after the launch leaves the place to the loop.
+    slot.release();
+    expect(() => supervisor.reserve()).toThrow(BackendBusy);
+
+    releaseLoop();
+    await handle.done;
+    expect(free).toBe(true);
+    expect(() => supervisor.reserve()).not.toThrow();
+  });
+
+  it('frees the place of a loop that throws', async () => {
+    // eslint-disable-next-line require-yield
+    async function* broken(): AsyncGenerator<HarnessEvent, RunOutcome> {
+      throw new Error('port down');
+    }
+    const { supervisor } = setup(broken, {}, { concurrentRunsLimit: 1 });
+    const handle = supervisor.launch(leased('r1', 'lease-1'), withPrincipal);
+    await handle.done;
+    expect(() => supervisor.reserve()).not.toThrow();
+  });
+
+  it('starts a loop on a reserved place only once', () => {
+    const { supervisor } = setup(
+      () => ending({ status: 'completed' }),
+      {},
+      {
+        concurrentRunsLimit: 2,
+      },
+    );
+    const slot = supervisor.reserve();
+    supervisor.launch(leased('r1', 'lease-1'), withPrincipal, { slot });
+    expect(() =>
+      supervisor.launch(leased('r2', 'lease-2'), withPrincipal, { slot }),
+    ).toThrow('A place for a run can start one run only');
   });
 });

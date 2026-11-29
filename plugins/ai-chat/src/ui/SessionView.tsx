@@ -367,6 +367,7 @@ export function SessionView(props: SessionViewProps) {
             busy={chat.busy}
             disabled={chat.deciding || Boolean(shared)}
             notice={chat.notice}
+            busyWait={chat.busyWait}
             tools={tools}
             decisions={chat.decisions}
             toolResults={toolResults}

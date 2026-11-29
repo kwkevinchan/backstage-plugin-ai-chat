@@ -208,6 +208,28 @@ export async function refusal(
   );
 }
 
+/** The refusal of a backend that runs as many runs as it may (503 `BackendBusy`). */
+export async function busyRefusal(
+  retryAfter: string | null = '3',
+): Promise<ResponseError> {
+  return ResponseError.fromResponse(
+    new Response(
+      JSON.stringify({
+        error: { name: 'BackendBusy', message: 'busy' },
+        request: { method: 'POST', url: '/x' },
+        response: { statusCode: 503 },
+      }),
+      {
+        status: 503,
+        headers: {
+          'content-type': 'application/json',
+          ...(retryAfter !== null && { 'Retry-After': retryAfter }),
+        },
+      },
+    ),
+  );
+}
+
 /**
  * A response of a stream that stays open: chunks are pushed when the test
  * says so, and `end` closes it.
