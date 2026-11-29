@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AssistantRuntimeProvider, ThreadPrimitive } from '@assistant-ui/react';
 import { useApiHolder } from '@backstage/core-plugin-api';
 import { Button } from '@backstage/ui';
@@ -31,7 +31,10 @@ import type {
 import type { AiChatApi } from '../api';
 import type { AttachmentSource } from '../adapters/assistantUi/attachmentAdapter';
 import { useQueueAdapter } from '../adapters/assistantUi/queueAdapter';
-import { useSessionRuntime } from '../adapters/assistantUi/sessionRuntime';
+import {
+  putBackIntoBox,
+  useSessionRuntime,
+} from '../adapters/assistantUi/sessionRuntime';
 import { describeError } from '../adapters/describeError';
 import {
   createSendContentsStore,
@@ -212,6 +215,17 @@ export function SessionView(props: SessionViewProps) {
     queue,
     attachments,
   });
+  // The first message goes back into the box with its references, as the
+  // box does with a message that it sent.
+  const { firstNotSent } = chat;
+  const { add: addReferences } = contents;
+  const putBack = useRef<OutgoingMessage>();
+  useEffect(() => {
+    if (!firstNotSent || putBack.current === firstNotSent) return;
+    putBack.current = firstNotSent;
+    if (!putBackIntoBox(runtime, firstNotSent)) return;
+    if (firstNotSent.references) addReferences(firstNotSent.references);
+  }, [addReferences, firstNotSent, runtime]);
   // While a run goes on the box takes messages: Enter inserts, Ctrl or Cmd
   // with Enter queues, and a run that waits for a decision only queues.
   let hint: string | undefined;

@@ -251,6 +251,10 @@ export function useSessionChat(options: UseSessionChatOptions) {
   const onBusyWait = useCallback((waiting: boolean) => {
     if (mounted.current) setBusyWait(waiting);
   }, []);
+  /** The request of the last new message failed before its stream began. */
+  const sendRefused = useRef(false);
+  /** The first message, when the backend did not take it. */
+  const [firstNotSent, setFirstNotSent] = useState<OutgoingMessage>();
 
   const applyQueue = useCallback(
     (next: ChatQueue, keepReason = false) =>
@@ -307,6 +311,9 @@ export function useSessionChat(options: UseSessionChatOptions) {
           openedRunning.current = false;
         },
         onBusyWait,
+        onSendRefused: () => {
+          sendRefused.current = true;
+        },
       }),
     [api, onBusyWait, sessionId],
   );
@@ -550,6 +557,28 @@ export function useSessionChat(options: UseSessionChatOptions) {
     }
   }, [liveActivity, reload]);
 
+  /**
+   * Sends a new message through the chat. Resolves with `false` when its
+   * request failed before the stream began: the message leaves the list, and
+   * the caller gives it back to the user. The error stays on the screen.
+   */
+  const sendNew = useCallback(async (draft: OutgoingMessage) => {
+    sendRefused.current = false;
+    await chatRef.current.sendMessage({
+      text: draft.text,
+      ...draftMetadata(draft),
+    });
+    if (!sendRefused.current) return true;
+    sendRefused.current = false;
+    // The chat added the message before the request; no answer came after it.
+    chatRef.current.setMessages(current =>
+      current[current.length - 1]?.role === 'user'
+        ? current.slice(0, -1)
+        : current,
+    );
+    return false;
+  }, []);
+
   // Opening the session: carry on a run whose decisions are all stored, or
   // send the first message of a new session. Once.
   const started = useRef(false);
@@ -563,12 +592,17 @@ export function useSessionChat(options: UseSessionChatOptions) {
       options.firstMessage ||
       (options.firstAttachments && options.firstAttachments.length > 0)
     ) {
-      chatRef.current.sendMessage({
+      const first: OutgoingMessage = {
         text: options.firstMessage ?? '',
-        ...draftMetadata({
+        ...(options.firstAttachments?.length && {
           attachments: options.firstAttachments,
+        }),
+        ...(options.firstReferences?.length && {
           references: options.firstReferences,
         }),
+      };
+      sendNew(first).then(sent => {
+        if (!sent && mounted.current) setFirstNotSent(first);
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -595,13 +629,9 @@ export function useSessionChat(options: UseSessionChatOptions) {
       setInterrupted(false);
       setResendDraft(draft);
       await waitUntilIdle();
-      await chatRef.current.sendMessage({
-        text: draft.text,
-        ...draftMetadata(draft),
-      });
-      return true;
+      return sendNew(draft);
     },
-    [waitUntilIdle],
+    [sendNew, waitUntilIdle],
   );
 
   /** Sends a message that was not read again; not while a run goes on. */
@@ -997,6 +1027,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
     notice,
     /** A full backend refused the request; it is sent again soon. */
     busyWait,
+    /** The first message of the session, which the backend did not take. */
+    firstNotSent,
     interrupted,
     canResend: hasContent(resendDraft),
     error: failure ?? (chat.error ? describeError(chat.error) : undefined),
