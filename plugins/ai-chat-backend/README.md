@@ -13,6 +13,11 @@ yarn --cwd packages/backend add @kwkevinchan/backstage-plugin-ai-chat-backend
 backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
 ```
 
+Optional modules exported by this package:
+
+- `aiChatSignalsModule`: pushes session activity changes over Backstage Signals (requires `@backstage/plugin-signals-backend`).
+- `aiChatNotificationsModule`: notifies the session owner via Backstage Notifications when a run ends because its lease expired, with a link to `/ai-chat/<session id>` and no conversation content (requires `@backstage/plugin-notifications-backend`).
+
 The plugin keeps its state in its own database (tables `sessions`, `runs` and
 `items`), so you can run more than one backend. It lists the actions through the
 actions service of Backstage (`@alpha`), so add the plugins whose actions the

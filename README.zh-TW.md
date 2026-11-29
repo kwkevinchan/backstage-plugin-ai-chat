@@ -45,6 +45,18 @@ backend.add(aiChatSignalsModule);
 backend.add(import('@backstage/plugin-signals-backend'));
 ```
 
+要在 Run 因租約過期中斷時，透過 Backstage Notifications 通知 Session 擁有者（告知回覆中斷、可以重送，並附 `/ai-chat/<session id>` 連結），安裝 `@backstage/plugin-notifications-backend` 並加上這個選用 module：
+
+```ts
+import { aiChatNotificationsModule } from '@kwkevinchan/backstage-plugin-ai-chat-backend';
+
+backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
+backend.add(aiChatNotificationsModule);
+backend.add(import('@backstage/plugin-notifications-backend'));
+```
+
+通知只會帶 Session 標題（若有設定）和連結，不含對話內容。未安裝這個 module 時不會發送通知。
+
 前端（新前端系統）：`import aiChatPlugin from '@kwkevinchan/backstage-plugin-ai-chat/alpha'`，
 頁面在 `/ai-chat`，每一段對話有自己的網址 `/ai-chat/<session id>`。
 `/ai-chat?entityRef=component:default/my-service` 會以那個 entity 開啟對話。

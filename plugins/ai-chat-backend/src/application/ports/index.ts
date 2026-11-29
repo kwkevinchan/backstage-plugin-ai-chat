@@ -36,6 +36,14 @@ export type {
 export { NoopMetrics } from './Metrics';
 export type { ModelCallLimiter } from './ModelCallLimiter';
 export type { WriteQuota } from './WriteQuota';
+export type {
+  ExpiredRunNotice,
+  ExpiredRunNotifier,
+} from './ExpiredRunNotifier';
+export {
+  DelegatingExpiredRunNotifier,
+  NoopExpiredRunNotifier,
+} from './ExpiredRunNotifier';
 export type { Notifier, SessionActivity } from './Notifier';
 export { DelegatingNotifier, NoopNotifier } from './Notifier';
 export type { QueuedMessageRepository } from './QueuedMessageRepository';

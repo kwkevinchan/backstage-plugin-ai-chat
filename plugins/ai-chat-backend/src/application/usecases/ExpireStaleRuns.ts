@@ -17,17 +17,23 @@
 import type { Run } from '../../domain';
 import { notifyActivity, type ActivityNotifier } from '../notifyActivity';
 import type { RunEnded } from '../runEnded';
-import type { Logger, RunRepository, SessionRepository } from '../ports';
+import type {
+  ExpiredRunNotifier,
+  Logger,
+  RunRepository,
+  SessionRepository,
+} from '../ports';
 
 /**
  * Marks the runs whose lease expired as `expired` (H-04): the backend that
  * ran them stopped. The session can start a new run then.
  *
- * Afterwards, in the background, it tells the owner of each session, and the
- * `onRunEnd` hooks of each run. `expireStale` returns a run only to the call
- * that changed it (on PostgreSQL the `UPDATE` of a second backend waits for
- * the row and then finds it no longer `running`), so the hooks run once, on
- * one backend.
+ * Afterwards, in the background, it tells the owner of each session (via
+ * Signals and, when installed, Backstage Notifications), and the `onRunEnd`
+ * hooks of each run. `expireStale` returns a run only to the call that
+ * changed it (on PostgreSQL the `UPDATE` of a second backend waits for the
+ * row and then finds it no longer `running`), so the hooks and notifications
+ * run once, on one backend.
  */
 export class ExpireStaleRuns {
   constructor(
@@ -37,6 +43,7 @@ export class ExpireStaleRuns {
       notify?: ActivityNotifier;
       sessions?: Pick<SessionRepository, 'get'>;
       runEnded?: RunEnded;
+      expiredRunNotifier?: ExpiredRunNotifier;
     },
   ) {}
 
@@ -48,7 +55,13 @@ export class ExpireStaleRuns {
         `Marked ${ids.length} run(s) expired: the lease was not renewed`,
         { runIds: ids },
       );
-      if (this.deps.notify || this.deps.runEnded) void this.afterExpiry(ids);
+      if (
+        this.deps.notify ||
+        this.deps.runEnded ||
+        this.deps.expiredRunNotifier
+      ) {
+        void this.afterExpiry(ids);
+      }
     }
     return ids;
   }
@@ -67,11 +80,34 @@ export class ExpireStaleRuns {
         continue;
       }
       const run = result.value;
-      if (notify && !seen.has(run.sessionId)) {
+      const firstForSession = !seen.has(run.sessionId);
+      if (firstForSession) {
         seen.add(run.sessionId);
-        notifyActivity(notify, logger, run.sessionId, 'idle');
+        if (notify) {
+          notifyActivity(notify, logger, run.sessionId, 'idle');
+        }
+        await this.notifyOwner(run);
       }
       await this.tellHooks(run);
+    }
+  }
+
+  private async notifyOwner(run: Run): Promise<void> {
+    const { sessions, expiredRunNotifier, logger } = this.deps;
+    if (!sessions || !expiredRunNotifier) return;
+    try {
+      const session = await sessions.get(run.sessionId);
+      await expiredRunNotifier.notifyExpired({
+        ownerRef: session.ownerRef,
+        sessionId: session.id,
+        sessionTitle: session.title,
+      });
+    } catch (error) {
+      logger.warn('Could not send an expired-run notification', {
+        runId: run.id,
+        sessionId: run.sessionId,
+        error: describe(error),
+      });
     }
   }
 

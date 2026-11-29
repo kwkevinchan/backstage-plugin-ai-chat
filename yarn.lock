@@ -2836,6 +2836,26 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@backstage/plugin-notifications-common@npm:0.2.5":
+  version: 0.2.5
+  resolution: "@backstage/plugin-notifications-common@npm:0.2.5"
+  dependencies:
+    "@backstage/config": "npm:^1.3.10"
+    "@backstage/types": "npm:^1.2.2"
+  checksum: 10c0/a7d3a109bc7fa13bc4e54d32a8680b63fbcfde2d4efb759a9d38361340faf376ffbf7d9e2055d122d41d62a7007a8e78dfe10caeaef1c65f6d4372b83ba0861b
+  languageName: node
+  linkType: hard
+
+"@backstage/plugin-notifications-node@npm:0.2.31":
+  version: 0.2.31
+  resolution: "@backstage/plugin-notifications-node@npm:0.2.31"
+  dependencies:
+    "@backstage/backend-plugin-api": "npm:^1.11.0"
+    "@backstage/plugin-notifications-common": "npm:^0.2.5"
+  checksum: 10c0/bdff3fc2307b1a89ec11f8d71b14f15ed95da35c4716dc05b0a91069c391abba956fde97e01c6bf4a88443ff7b6b4532cab1e9bacccae293df86fa6d3a90b76b
+  languageName: node
+  linkType: hard
+
 "@backstage/plugin-permission-common@npm:0.9.12":
   version: 0.9.12
   resolution: "@backstage/plugin-permission-common@npm:0.9.12"
@@ -5299,6 +5319,7 @@ __metadata:
     "@backstage/errors": "backstage:^"
     "@backstage/plugin-catalog-common": "backstage:^"
     "@backstage/plugin-catalog-node": "backstage:^"
+    "@backstage/plugin-notifications-node": "backstage:^"
     "@backstage/plugin-permission-common": "backstage:^"
     "@backstage/plugin-permission-node": "backstage:^"
     "@backstage/plugin-search-backend": "backstage:^"
