@@ -81,6 +81,39 @@ describe('AiChatTransport', () => {
     expect(chunks).toEqual([{ type: 'start', messageId: 'run_r-1' }]);
   });
 
+  it('says so when the request of a message fails before its stream, and not for a stop', async () => {
+    const onSendRefused = jest.fn();
+    const { api, transport } = setup({ onSendRefused });
+    const failure = new TypeError('Failed to fetch');
+    api.sendMessage.mockRejectedValue(failure);
+
+    await expect(
+      transport.sendMessages({ messages, abortSignal: undefined } as never),
+    ).rejects.toBe(failure);
+    expect(onSendRefused).toHaveBeenCalledTimes(1);
+
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      transport.sendMessages({
+        messages,
+        abortSignal: controller.signal,
+      } as never),
+    ).rejects.toBe(failure);
+    expect(onSendRefused).toHaveBeenCalledTimes(1);
+
+    api.sendMessage.mockResolvedValue(
+      streamResponse([{ type: 'start', messageId: 'run_r-1' }]),
+    );
+    await read(
+      await transport.sendMessages({
+        messages,
+        abortSignal: undefined,
+      } as never),
+    );
+    expect(onSendRefused).toHaveBeenCalledTimes(1);
+  });
+
   it('sends the image ids of the last message of the user', async () => {
     const { api, transport } = setup();
     api.sendMessage.mockResolvedValue(

@@ -69,6 +69,24 @@ export interface SessionRuntimeOptions {
   attachments?: AttachmentSource;
 }
 
+/**
+ * Puts a message that was not sent back into the box, unless the box has
+ * something new. Returns whether it did.
+ */
+export function putBackIntoBox(
+  runtime: AssistantRuntime,
+  message: OutgoingMessage,
+): boolean {
+  const composer = runtime.thread.composer;
+  const state = composer.getState();
+  if (state.text || state.attachments.length > 0) return false;
+  composer.setText(message.text);
+  for (const attachment of message.attachments ?? []) {
+    void composer.addAttachment(toCompleteAttachment(attachment));
+  }
+  return true;
+}
+
 /** The call that an approval id belongs to; the stream uses the call id. */
 function callOfApproval(
   messages: readonly ChatUiMessage[],
@@ -102,16 +120,8 @@ export function useSessionRuntime(
   /** A message that was not taken goes back into the box, unless the box has something new. */
   const keepIfNotSent = useCallback(
     (sent: boolean | void, message: AppendMessage) => {
-      if (sent !== false) return;
-      const composer = runtimeRef.current?.thread.composer;
-      if (!composer) return;
-      const state = composer.getState();
-      if (state.text || state.attachments.length > 0) return;
-      const { text, attachments } = outgoingOf(message);
-      composer.setText(text);
-      for (const attachment of attachments ?? []) {
-        void composer.addAttachment(toCompleteAttachment(attachment));
-      }
+      if (sent !== false || !runtimeRef.current) return;
+      putBackIntoBox(runtimeRef.current, outgoingOf(message));
     },
     [],
   );
