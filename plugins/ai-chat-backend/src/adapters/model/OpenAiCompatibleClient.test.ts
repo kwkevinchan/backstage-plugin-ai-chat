@@ -233,6 +233,133 @@ describe('OpenAiCompatibleClient', () => {
     });
   });
 
+  describe('the reasoning of the model (D-33)', () => {
+    it('streams reasoning_content before the text, each piece as it comes', async () => {
+      server = await startLlmServer(() => ({
+        body: sseBody([
+          chunk({ role: 'assistant', content: '', reasoning_content: '' }),
+          chunk({ reasoning_content: 'The user ' }),
+          chunk({ reasoning_content: 'greets.' }),
+          chunk({ content: 'Hello' }),
+          { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+        ]),
+      }));
+      const order: string[] = [];
+      const result = await client().complete({
+        messages: [],
+        tools: [],
+        onText: t => order.push(`text:${t}`),
+        onReasoning: t => order.push(`reasoning:${t}`),
+      });
+      expect(result).toEqual({
+        content: 'Hello',
+        reasoning: 'The user greets.',
+        toolCalls: [],
+      });
+      expect(order).toEqual([
+        'reasoning:The user ',
+        'reasoning:greets.',
+        'text:Hello',
+      ]);
+    });
+
+    it('streams a reasoning field, and reads reasoning_content alone when both come', async () => {
+      server = await startLlmServer(() => ({
+        body: sseBody([
+          chunk({ reasoning: 'Think ' }),
+          chunk({ reasoning: 'twice', reasoning_content: 'twice' }),
+          chunk({ content: 'Done' }),
+        ]),
+      }));
+      const pieces: string[] = [];
+      const result = await client().complete({
+        messages: [],
+        tools: [],
+        onReasoning: t => pieces.push(t),
+      });
+      expect(pieces).toEqual(['Think ', 'twice']);
+      expect(result.reasoning).toBe('Think twice');
+    });
+
+    it('leaves out streamed reasoning that is not text', async () => {
+      server = await startLlmServer(() => ({
+        body: sseBody([
+          chunk({
+            reasoning: { encrypted_content: 'opaque' },
+            reasoning_details: [
+              { type: 'reasoning.encrypted', id: 'rs_1', data: 'opaque' },
+            ],
+          }),
+          chunk({ reasoning_content: { id: 'rs_2' } }),
+          chunk({ content: 'Hi' }),
+        ]),
+      }));
+      const pieces: string[] = [];
+      const result = await client().complete({
+        messages: [],
+        tools: [],
+        onReasoning: t => pieces.push(t),
+      });
+      expect(pieces).toEqual([]);
+      expect(result).toEqual({ content: 'Hi', toolCalls: [] });
+    });
+
+    it.each([
+      ['reasoning_content', { reasoning_content: 'Because.' }],
+      ['reasoning', { reasoning: 'Because.' }],
+    ])(
+      'reads the %s of an answer that is not streamed, before the text',
+      async (_name, fields) => {
+        server = await startLlmServer(() => ({
+          type: 'application/json',
+          body: JSON.stringify({
+            choices: [{ message: { content: 'Yes', ...fields } }],
+          }),
+        }));
+        const order: string[] = [];
+        const result = await client().complete({
+          messages: [],
+          tools: [],
+          onText: t => order.push(`text:${t}`),
+          onReasoning: t => order.push(`reasoning:${t}`),
+        });
+        expect(result).toEqual({
+          content: 'Yes',
+          reasoning: 'Because.',
+          toolCalls: [],
+        });
+        expect(order).toEqual(['reasoning:Because.', 'text:Yes']);
+      },
+    );
+
+    it('leaves out the reasoning of an answer that is not streamed when it is not text', async () => {
+      server = await startLlmServer(() => ({
+        type: 'application/json',
+        body: JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: 'Yes',
+                reasoning: null,
+                reasoning_details: [
+                  { type: 'reasoning.encrypted', id: 'rs_1', data: 'x' },
+                ],
+              },
+            },
+          ],
+        }),
+      }));
+      const pieces: string[] = [];
+      const result = await client().complete({
+        messages: [],
+        tools: [],
+        onReasoning: t => pieces.push(t),
+      });
+      expect(pieces).toEqual([]);
+      expect(result).toEqual({ content: 'Yes', toolCalls: [] });
+    });
+  });
+
   it('asks for the usage of a streamed answer and reads it from the last chunk (O-01)', async () => {
     server = await startLlmServer(() => ({
       body: sseBody([
