@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { mockServices } from '@backstage/backend-test-utils';
 import {
   FakeClock,
   SequentialIdGenerator,
@@ -38,6 +39,7 @@ export async function createPersistence(
   const knex = await createMigratedDb();
   const clock = new FakeClock();
   const ids = new SequentialIdGenerator('id');
+  const logger = mockServices.logger.mock();
   // Another backend on the same database.
   const newRuns = (leaseSeconds?: number) =>
     new KnexRunRepository(knex, clock, ids, { leaseSeconds });
@@ -45,7 +47,8 @@ export async function createPersistence(
     knex,
     clock,
     ids,
-    sessions: new KnexSessionRepository(knex, clock, ids),
+    logger,
+    sessions: new KnexSessionRepository(knex, clock, ids, logger),
     runs: newRuns(),
     newRuns,
     items: new KnexItemLog(knex, clock, {

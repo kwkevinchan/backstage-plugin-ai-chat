@@ -257,6 +257,42 @@ describe('the references of a message', () => {
     }).expect(200);
   });
 
+  it('accepts the longest message and references the schemas allow, in characters of 3 bytes', async () => {
+    const b = await start([[say('answer')]]);
+    const id = await newSession(b);
+    const longest = {
+      kind: 'text',
+      text: '文'.repeat(4000),
+      title: '題'.repeat(200),
+      url: `/${'頁'.repeat(1999)}`,
+    };
+    const body = {
+      text: '中'.repeat(8000),
+      page: { path: '/catalog' },
+      references: Array.from({ length: 5 }, () => longest),
+    };
+    expect(Buffer.byteLength(JSON.stringify(body))).toBeGreaterThan(64 * 1024);
+
+    await send(b, id, body).expect(200);
+    const [message] = await userMessages(id);
+    expect(message).toMatchObject({
+      text: body.text,
+      references: body.references,
+    });
+  });
+
+  it('refuses with 413 a JSON body over 256 KB, and writes nothing', async () => {
+    const b = await start([[say('answer')]]);
+    const id = await newSession(b);
+    const body = { text: '字'.repeat(90_000) };
+    expect(Buffer.byteLength(JSON.stringify(body))).toBeGreaterThan(256 * 1024);
+
+    await send(b, id, body).expect(413);
+    expect(await world.items.read(id)).toEqual([]);
+    expect(await world.knex('runs').where({ session_id: id })).toEqual([]);
+    expect(b.model.inputs).toEqual([]);
+  });
+
   it('refuses with 400 more references than aiChat.input.references.maxPerMessage', async () => {
     const b = await start([[say('answer')]], { maxReferences: 2 });
     const id = await newSession(b);
