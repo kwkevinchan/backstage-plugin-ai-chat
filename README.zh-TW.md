@@ -338,6 +338,9 @@ aiChat:
 - 不是唯讀的 action 執行前先記「開始執行」。後端在執行中途停掉時不會重跑，畫面顯示「Result unknown」。
 - 不是唯讀的 action 的核准、拒絕與執行會寫入 Backstage auditor
   （`tool-call-approve`、`tool-call-deny`、`tool-call-invoke`）；唯讀的 action 執行時不稽核。
+- 誰開始、誰停止 Run 也寫入 auditor：訊息開始 Run 時寫 `run-start`，使用者停止 Run（執行中或等核准）時寫 `run-cancel`。
+  meta 只有使用者（`actor`）、`sessionId` 和 `runId`，沒有訊息內容。開始的紀錄寫不進去時，Run 不會開始；停止已經結束的 Run 記成失敗。
+  從佇列送出的訊息是 `queued-message-send`。Run 的結束不記。
 
 ## 觀測
 

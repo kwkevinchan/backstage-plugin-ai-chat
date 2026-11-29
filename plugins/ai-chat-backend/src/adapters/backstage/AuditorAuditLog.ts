@@ -47,6 +47,13 @@ function metaOf(event: AuditEvent) {
         runId: event.runId,
         queuedMessageId: event.queuedMessageId,
       };
+    case 'run-start':
+    case 'run-cancel':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        runId: event.runId,
+      };
     case 'session-share':
     case 'session-share-update':
     case 'session-share-revoke':
