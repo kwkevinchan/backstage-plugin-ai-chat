@@ -23,12 +23,13 @@ import {
 } from '@kwkevinchan/ai-chat-harness';
 import { UnreadMessages, type LeasedRun } from '../domain';
 import type { HostEvent } from './hostEvents';
+import { createNotifyExpired } from './notifyExpired';
 import {
   RunSupervisor,
   type LaunchRequest,
   type RunSupervisorDeps,
 } from './RunSupervisor';
-import type { Logger, RunRepository } from './ports';
+import type { ExpiredRunNotifier, Logger, RunRepository } from './ports';
 
 // The supervisor against a scripted loop and a recording run repository: the
 // order of what it writes and publishes, and what it does with fences. The
@@ -866,5 +867,134 @@ describe('RunSupervisor activity (B-05)', () => {
     releaseEnd();
     await handle.done;
     expect(supervisor.openDraft('r1')).toBeUndefined();
+  });
+});
+
+describe('RunSupervisor shutdown notices (H-04a)', () => {
+  const inSession = (runId: string, sessionId: string): LeasedRun => ({
+    ...leased(runId, `lease-${runId}`),
+    sessionId,
+  });
+  const sessions = {
+    get: jest.fn(async (id: string) => ({
+      id,
+      agentId: 'guide',
+      ownerRef: 'user:default/jane',
+      title: `Title of ${id}`,
+    })),
+  };
+
+  function expiring(notifier: ExpiredRunNotifier, extra = {}) {
+    const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+    const sessionOf: Record<string, string> = {};
+    const env = setup(
+      (_fence, signal) => blocked(signal),
+      {
+        transition: jest.fn(async (id: string) => {
+          if (id === 'r-lost') throw new LeaseLost(id);
+          return { id, sessionId: sessionOf[id], status: 'expired' };
+        }),
+      },
+      {
+        logger,
+        sessions: sessions as never,
+        notifyExpired: createNotifyExpired({
+          notifier,
+          logger,
+          linkPath: '/chat',
+        }),
+        ...extra,
+      },
+    );
+    const launch = (runId: string, sessionId: string) => {
+      sessionOf[runId] = sessionId;
+      return env.supervisor.launch(inSession(runId, sessionId), request);
+    };
+    return { ...env, logger, launch };
+  }
+
+  it('sends one notice per session whose run it marked expired, and none for a run it does not hold', async () => {
+    const notifier = { notifyExpired: jest.fn(async () => undefined) };
+    const { supervisor, launch } = expiring(notifier);
+    const handles = [
+      launch('r1', 's1'),
+      launch('r2', 's1'),
+      launch('r3', 's2'),
+      launch('r-lost', 's3'),
+    ];
+
+    await supervisor.shutdown(10);
+    await Promise.all(handles.map(handle => handle.done));
+
+    expect(notifier.notifyExpired.mock.calls).toEqual([
+      [
+        {
+          ownerRef: 'user:default/jane',
+          sessionId: 's1',
+          sessionTitle: 'Title of s1',
+          link: '/chat/s1',
+        },
+      ],
+      [
+        {
+          ownerRef: 'user:default/jane',
+          sessionId: 's2',
+          sessionTitle: 'Title of s2',
+          link: '/chat/s2',
+        },
+      ],
+    ]);
+  });
+
+  it('only logs a warning when a notice cannot be sent', async () => {
+    const notifier = {
+      notifyExpired: jest.fn(async () => {
+        throw new Error('notifications down');
+      }),
+    };
+    const { supervisor, launch, logger, runs } = expiring(notifier);
+    const handle = launch('r1', 's1');
+
+    await expect(supervisor.shutdown(10)).resolves.toBeUndefined();
+    await handle.done;
+
+    expect(runs.transition).toHaveBeenCalledWith('r1', 'expired', {
+      leaseOwner: 'lease-r1',
+      endReason: 'shutdown',
+    });
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Could not send an expired-run notification',
+      { sessionId: 's1', error: 'notifications down' },
+    );
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  describe('with a notice that never ends', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('stops waiting after 10 seconds, at the same time as the onRunEnd hooks', async () => {
+      const notifier = { notifyExpired: () => new Promise<void>(() => {}) };
+      const drain = jest.fn(
+        (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)),
+      );
+      const runEnded = Object.assign(() => undefined, { drain });
+      const { supervisor, launch, logger } = expiring(notifier, { runEnded });
+      launch('r1', 's1');
+
+      let finished = false;
+      const shutdown = supervisor.shutdown(10).then(() => {
+        finished = true;
+      });
+      await jest.advanceTimersByTimeAsync(9_000);
+      expect(drain).toHaveBeenCalledWith(10_000);
+      expect(finished).toBe(false);
+      await jest.advanceTimersByTimeAsync(1_100);
+      await shutdown;
+      expect(finished).toBe(true);
+      expect(logger.warn).toHaveBeenCalledWith(
+        'The expired-run notifications did not finish in 10000 ms at shutdown',
+      );
+    });
   });
 });

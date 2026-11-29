@@ -16,6 +16,7 @@
 
 import type { Run } from '../../domain';
 import type { RunRepository } from '../ports';
+import { createNotifyExpired } from '../notifyExpired';
 import type { RunEnded } from '../runEnded';
 import { ExpireStaleRuns } from './ExpireStaleRuns';
 
@@ -75,8 +76,152 @@ describe('ExpireStaleRuns', () => {
       },
     ]);
     expect(logger.warn).toHaveBeenLastCalledWith(
-      'Could not tell the onRunEnd hooks about an expired run',
-      { runId: 'run-2', error: 'no such session' },
+      'Could not read the session of an expired run',
+      { runId: 'run-2', sessionId: 'session-gone', error: 'no such session' },
+    );
+  });
+
+  it('notifies the owner once per session, with the title and the link, and reads each session once per run', async () => {
+    const runs = {
+      expireStale: async () => ['run-1', 'run-2', 'run-3'],
+      get: async (id: string) =>
+        runOf(id, id === 'run-3' ? 'session-2' : 'session-1'),
+    } as unknown as RunRepository;
+    const sessions = {
+      get: jest.fn(async (id: string) => ({
+        id,
+        agentId: 'guide',
+        ownerRef: 'user:default/jane',
+        ...(id === 'session-1' && { title: 'Deploy checks' }),
+      })),
+    };
+    const notifier = { notifyExpired: jest.fn(async () => undefined) };
+    const ended: Parameters<RunEnded>[0][] = [];
+    const runEnded = Object.assign(
+      (info: Parameters<RunEnded>[0]) => void ended.push(info),
+      { drain: async () => undefined },
+    );
+    const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+
+    const ids = await new ExpireStaleRuns({
+      runs,
+      logger,
+      sessions: sessions as never,
+      runEnded,
+      notifyExpired: createNotifyExpired({ notifier, logger }),
+    }).execute();
+
+    expect(ids).toEqual(['run-1', 'run-2', 'run-3']);
+    await until(() => ended.length === 3);
+    expect(notifier.notifyExpired.mock.calls).toEqual([
+      [
+        {
+          ownerRef: 'user:default/jane',
+          sessionId: 'session-1',
+          sessionTitle: 'Deploy checks',
+          link: '/ai-chat/session-1',
+        },
+      ],
+      [
+        {
+          ownerRef: 'user:default/jane',
+          sessionId: 'session-2',
+          link: '/ai-chat/session-2',
+        },
+      ],
+    ]);
+    expect(sessions.get).toHaveBeenCalledTimes(3);
+  });
+
+  it('links to the configured path of the chat page', async () => {
+    const runs = {
+      expireStale: async () => ['run-1'],
+      get: async (id: string) => runOf(id, 'session/1'),
+    } as unknown as RunRepository;
+    const sessions = {
+      get: async (id: string) => ({
+        id,
+        agentId: 'guide',
+        ownerRef: 'user:default/jane',
+      }),
+    } as never;
+    const notifier = { notifyExpired: jest.fn(async () => undefined) };
+    const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+
+    await new ExpireStaleRuns({
+      runs,
+      logger,
+      sessions,
+      notifyExpired: createNotifyExpired({
+        notifier,
+        logger,
+        linkPath: '/tools/chat',
+      }),
+    }).execute();
+
+    await until(() => notifier.notifyExpired.mock.calls.length === 1);
+    expect(notifier.notifyExpired).toHaveBeenCalledWith({
+      ownerRef: 'user:default/jane',
+      sessionId: 'session/1',
+      link: '/tools/chat/session%2F1',
+    });
+  });
+
+  it('does not fail or send notifications when no expiredRunNotifier is installed', async () => {
+    const runs = {
+      expireStale: async () => ['run-1'],
+      get: jest.fn(async (id: string) => runOf(id, 'session-1')),
+    } as unknown as RunRepository;
+    const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+
+    const ids = await new ExpireStaleRuns({
+      runs,
+      logger,
+    }).execute();
+
+    expect(ids).toEqual(['run-1']);
+    expect(runs.get).not.toHaveBeenCalled();
+  });
+
+  it('keeps the run expired, logs a warning, and still runs hooks when the notifier throws', async () => {
+    const runs = {
+      expireStale: async () => ['run-1'],
+      get: async (id: string) => runOf(id, 'session-1'),
+    } as unknown as RunRepository;
+    const sessions = {
+      get: async (id: string) => ({
+        id,
+        agentId: 'guide',
+        ownerRef: 'user:default/jane',
+        title: 'Deploy checks',
+      }),
+    } as never;
+    const notifier = {
+      notifyExpired: jest.fn(async () => {
+        throw new Error('notification service down');
+      }),
+    };
+    const ended: Parameters<RunEnded>[0][] = [];
+    const runEnded = Object.assign(
+      (info: Parameters<RunEnded>[0]) => void ended.push(info),
+      { drain: async () => undefined },
+    );
+    const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+
+    const ids = await new ExpireStaleRuns({
+      runs,
+      logger,
+      sessions,
+      runEnded,
+      notifyExpired: createNotifyExpired({ notifier, logger }),
+    }).execute();
+
+    expect(ids).toEqual(['run-1']);
+    await until(() => ended.length === 1);
+    expect(ended[0].run.status).toBe('expired');
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Could not send an expired-run notification',
+      { sessionId: 'session-1', error: 'notification service down' },
     );
   });
 });

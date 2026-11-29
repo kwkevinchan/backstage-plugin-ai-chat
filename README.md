@@ -88,6 +88,24 @@ backend.add(aiChatSignalsModule);
 backend.add(import('@backstage/plugin-signals-backend'));
 ```
 
+To notify the session owner through Backstage Notifications when a run ends
+as `expired` (its lease expired, or the backend shut down before the run
+finished), so they know the response was interrupted and can be sent again,
+install `@backstage/plugin-notifications-backend` and add the optional module:
+
+```ts
+import { aiChatNotificationsModule } from '@kwkevinchan/backstage-plugin-ai-chat-backend';
+
+backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
+backend.add(aiChatNotificationsModule);
+backend.add(import('@backstage/plugin-notifications-backend'));
+```
+
+The owner gets one notification per session. It includes only the session
+title (when set) and a link to `/ai-chat/<session id>`, never conversation
+content. When the app mounts the chat page at another path, set
+`aiChat.notifications.linkPath`. Without this module, no notification is sent.
+
 The plugin keeps its state in its own database (`ai-chat`; tables
 `sessions`, `runs`, `items`), with migrations that it runs when
 it starts. On SQLite it allows one connection: the pool maximum must be 1,
@@ -388,6 +406,8 @@ aiChat:
       maxHours: 72 # longest life, in hours; default 72
   retention:
     days: 90 # delete a session this many days after its last change; 0 keeps every session; default 90
+  notifications:
+    linkPath: /ai-chat # path of the chat page that the notifications link to; default /ai-chat
 
 backend:
   actions:
@@ -496,6 +516,7 @@ exactly `days` ago is kept.
 | `sharing.live.defaultHours`                              | Hours a live share lasts when nobody picks a life. Default 24. A positive integer, at most `maxHours`.                                                                                                                                                                                                                                                                                                          |
 | `sharing.live.maxHours`                                  | Longest life of a live share, in hours. Default 72. A positive integer, at least `defaultHours`.                                                                                                                                                                                                                                                                                                                |
 | `retention.days`                                         | Days after the last change of a session before it is deleted, with its runs, messages, queued messages and images. Default 90. `0` keeps every session. A session with a run that has not ended is kept until the run ends. The audit log is kept.                                                                                                                                                              |
+| `notifications.linkPath`                                 | The path of the chat page in the app, for the link of the notifications of `aiChatNotificationsModule` (the session id is added to it). Default `/ai-chat`. Starts with `/`; a trailing `/` is dropped.                                                                                                                                                                                                         |
 | `skills.directories`                                     | Directories read at startup; each subdirectory with a `SKILL.md` is a skill whose body `load_skill` reads when called. A relative path starts at the working directory. A missing directory, bad frontmatter, a link out of the directory, or a duplicate id stops the backend.                                                                                                                                 |
 
 When the input is over `tokenBudget`, the old outputs of tools are shortened
@@ -795,7 +816,9 @@ than one backend and restart them.
   that receives the last decision carries it on, also a different one from the
   backend that started it. The action runs once.
 - When a backend shuts down, it takes no new run, gives the running ones up to
-  20 seconds, and marks the rest `expired`. It touches only its own runs.
+  20 seconds, and marks the rest `expired`. It touches only its own runs. This
+  happens before the plugins of the backend stop taking requests, so the
+  notifications of `aiChatNotificationsModule` can still be sent.
 - When a backend dies without a shutdown, another backend marks its runs
   `expired` once the lease has lapsed (30 seconds, checked every 30 seconds).
   The session is free for a new message then.

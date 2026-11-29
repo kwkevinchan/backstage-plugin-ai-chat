@@ -31,6 +31,12 @@ backend.add(import('@backstage/plugin-catalog-backend'));
 // The chat. It lists the actions of the plugins in
 // backend.actions.pluginSources.
 backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
+// Optional: notify session owners via Backstage Notifications when a run ends
+// as expired (lease expired or shutdown). Requires
+// @backstage/plugin-notifications-backend:
+// import { aiChatNotificationsModule } from '@kwkevinchan/backstage-plugin-ai-chat-backend';
+// backend.add(aiChatNotificationsModule);
+// backend.add(import('@backstage/plugin-notifications-backend'));
 // Example of a backend module: one agent (a private example, to copy from).
 backend.add(
   import('@kwkevinchan/backstage-plugin-ai-chat-backend-module-example'),

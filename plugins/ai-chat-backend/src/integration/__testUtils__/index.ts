@@ -58,6 +58,7 @@ import type {
   AuditEvent,
   AuditLog,
   EntityReader,
+  ExpiredRunNotifier,
   MetricAttributes,
   MetricOptions,
   Metrics,
@@ -348,6 +349,8 @@ export async function createWorld(
       models?: ReadonlyMap<string, ModelClient>;
       rateLimits?: HostPorts['rateLimits'];
       notifier?: Notifier;
+      expiredRunNotifier?: ExpiredRunNotifier;
+      notificationLinkPath?: string;
       extensions?: Extensions;
       /** Where the measurements go; nowhere by default. */
       metrics?: Metrics;
@@ -432,6 +435,12 @@ export async function createWorld(
       ids,
       logger,
       ...(extra.notifier && { notifier: extra.notifier }),
+      ...(extra.expiredRunNotifier && {
+        expiredRunNotifier: extra.expiredRunNotifier,
+      }),
+      ...(extra.notificationLinkPath && {
+        notificationLinkPath: extra.notificationLinkPath,
+      }),
       ...(extra.extensions && { extensions: extra.extensions }),
       ...(extra.metrics && { metrics: extra.metrics }),
       settings: {

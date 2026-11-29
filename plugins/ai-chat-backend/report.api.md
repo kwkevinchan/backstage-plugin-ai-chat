@@ -12,6 +12,9 @@ import { PermissionRule } from '@backstage/plugin-permission-node';
 import { ResourcePermission } from '@backstage/plugin-permission-common';
 
 // @public
+export const aiChatNotificationsModule: BackendFeature;
+
+// @public
 const aiChatPlugin: BackendFeature;
 export default aiChatPlugin;
 

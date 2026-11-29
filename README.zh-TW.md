@@ -45,6 +45,18 @@ backend.add(aiChatSignalsModule);
 backend.add(import('@backstage/plugin-signals-backend'));
 ```
 
+要在 Run 以 `expired` 結束時（租約過期，或 backend 在 Run 跑完前關機），透過 Backstage Notifications 通知 Session 擁有者回覆中斷、可以重送，安裝 `@backstage/plugin-notifications-backend` 並加上這個選用 module：
+
+```ts
+import { aiChatNotificationsModule } from '@kwkevinchan/backstage-plugin-ai-chat-backend';
+
+backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
+backend.add(aiChatNotificationsModule);
+backend.add(import('@backstage/plugin-notifications-backend'));
+```
+
+每個 Session 一則通知。通知只帶 Session 標題（若有設定）和 `/ai-chat/<session id>` 連結，不含對話內容。app 把聊天頁掛在別的路徑時，設定 `aiChat.notifications.linkPath`。未安裝這個 module 時不會發送通知。
+
 前端（新前端系統）：`import aiChatPlugin from '@kwkevinchan/backstage-plugin-ai-chat/alpha'`，
 頁面在 `/ai-chat`，每一段對話有自己的網址 `/ai-chat/<session id>`。
 `/ai-chat?entityRef=component:default/my-service` 會以那個 entity 開啟對話。
@@ -186,6 +198,8 @@ aiChat:
       maxHours: 72 # 最長幾小時；預設 72
   retention:
     days: 90 # 最後一次變更超過這麼多天的對話會刪除；0 代表保留；預設 90
+  notifications:
+    linkPath: /ai-chat # 通知的連結開到的聊天頁路徑；預設 /ai-chat
 backend:
   actions:
     pluginSources: [catalog] # 對話只看得到這些外掛的 action
@@ -347,7 +361,7 @@ Run 的狀態在資料庫，不在行程裡，所以可以部署多台，也可�
 - 關掉分頁或斷線不會停止 Run。它會跑完並存檔，重新打開就看得到。
 - 執行中的 Run 在資料庫持有租約，由那一台每 10 秒續約。等核准的 Run 沒有租約，所以收到最後一個決定的那一台
   （不一定是當初開 Run 的）接手繼續，工具只執行一次。
-- 一台 backend 關機時，不再接新的 Run，最多給進行中的 Run 20 秒，沒跑完的標成 `expired`。它只動自己的 Run。
+- 一台 backend 關機時，不再接新的 Run，最多給進行中的 Run 20 秒，沒跑完的標成 `expired`。它只動自己的 Run。這件事在各外掛停止接受請求之前做，所以 `aiChatNotificationsModule` 的通知還送得出去。
 - 一台 backend 沒有關機就當掉時，租約過期（30 秒，每 30 秒檢查一次）後，別台把它的 Run 標成 `expired`，
   那段對話就可以送新訊息。畫面對 `expired` 的 Run 顯示「The last run stopped before it gave an answer.」和重送的按鈕。
 

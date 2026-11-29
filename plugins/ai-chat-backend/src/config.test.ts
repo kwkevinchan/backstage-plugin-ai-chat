@@ -67,6 +67,7 @@ describe('readAiChatConfig', () => {
       writesPerMinute: undefined,
       sharing: { live: { enabled: true, defaultHours: 24, maxHours: 72 } },
       retentionDays: 90,
+      notifications: { linkPath: '/ai-chat' },
       skills: { directories: [] },
     });
   });
@@ -227,6 +228,33 @@ describe('readAiChatConfig', () => {
     expect(() => read({ live: { maxHours: 10 } })).toThrow(
       /sharing\.live\.defaultHours \(24\) must not be greater than sharing\.live\.maxHours \(10\)/,
     );
+  });
+
+  it('reads notifications.linkPath, /ai-chat by default, without a trailing slash, and refuses a value that is not a path', () => {
+    const read = (notifications?: JsonObject) =>
+      readAiChatConfig(
+        mockServices.rootConfig({
+          data: {
+            aiChat: {
+              llm,
+              ...(notifications === undefined ? {} : { notifications }),
+            },
+          },
+        }),
+      ).notifications;
+    expect(read()).toEqual({ linkPath: '/ai-chat' });
+    expect(read({})).toEqual({ linkPath: '/ai-chat' });
+    expect(read({ linkPath: '/tools/chat' })).toEqual({
+      linkPath: '/tools/chat',
+    });
+    expect(read({ linkPath: ' /tools/chat/ ' })).toEqual({
+      linkPath: '/tools/chat',
+    });
+    for (const linkPath of ['chat', 'https://example.com/chat', '//chat']) {
+      expect(() => read({ linkPath })).toThrow(
+        /aiChat\.notifications\.linkPath must be a path in the app/,
+      );
+    }
   });
 
   it('reads the limits of the inserted and the queued messages, and refuses a value that is not a positive integer', () => {

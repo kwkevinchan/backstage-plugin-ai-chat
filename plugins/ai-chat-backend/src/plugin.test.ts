@@ -33,7 +33,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import knex from 'knex';
 import request from 'supertest';
-import { TITLE_PROMPT_MARK } from './application';
+import { RunSupervisor, TITLE_PROMPT_MARK } from './application';
 import {
   parseSse,
   readMessage,
@@ -67,6 +67,7 @@ describe('aiChatPlugin', () => {
   let answers: string[];
   let actions: FakeActions;
   let auditEvents: string[];
+  let stopBackend: () => Promise<void>;
 
   afterEach(async () => {
     await llm?.close();
@@ -111,7 +112,7 @@ describe('aiChatPlugin', () => {
         return { success: async () => {}, fail: async () => {} };
       },
     });
-    const { server } = await startTestBackend({
+    const backend = await startTestBackend({
       features: [
         aiChatPlugin,
         ...features,
@@ -134,7 +135,8 @@ describe('aiChatPlugin', () => {
         }),
       ],
     });
-    return server;
+    stopBackend = () => backend.stop();
+    return backend.server;
   }
 
   const alice = mockCredentials.user.header('user:default/alice');
@@ -333,6 +335,29 @@ describe('aiChatPlugin', () => {
       .get(`/api/ai-chat/sessions/${id}`)
       .set('Authorization', alice)
       .expect(404);
+  });
+
+  it('ends its runs before the plugins stop taking requests, once (H-11, H-04a)', async () => {
+    const statuses: number[] = [];
+    let server: Awaited<ReturnType<typeof startBackend>> | undefined;
+    const shutdown = jest
+      .spyOn(RunSupervisor.prototype, 'shutdown')
+      .mockImplementation(async () => {
+        // A notice sent now goes through the HTTP router of another plugin;
+        // the router of this plugin tells whether the routers still answer.
+        const res = await request(server!)
+          .get('/api/ai-chat/sessions')
+          .set('Authorization', alice);
+        statuses.push(res.status);
+      });
+    try {
+      server = await startBackend();
+      await stopBackend();
+      expect(shutdown).toHaveBeenCalledTimes(1);
+      expect(statuses).toEqual([200]);
+    } finally {
+      shutdown.mockRestore();
+    }
   });
 
   it('streams the answer of a message', async () => {

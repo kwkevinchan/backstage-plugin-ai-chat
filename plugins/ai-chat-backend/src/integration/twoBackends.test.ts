@@ -27,6 +27,7 @@ import type { AddressInfo } from 'node:net';
 import request from 'supertest';
 import { createRouter } from '../adapters/http';
 import { parseSse } from '../adapters/http/__testUtils__/uiMessageStream';
+import { BackstageExpiredRunNotifier } from '../adapters/backstage/BackstageExpiredRunNotifier';
 import { principalFromRequest } from '../adapters/backstage/principalFromRequest';
 import {
   createWorld,
@@ -303,6 +304,38 @@ describe('two backends on one database', () => {
       await onB.handle.done;
       expect((await world.runRow(onB.handle.runId)).status).toBe('expired');
     });
+
+    it('sends the owner one Backstage notification for a run it marks expired, with the configured link path', async () => {
+      const send = jest.fn(async () => {});
+      const expiredRunNotifier = new BackstageExpiredRunNotifier(
+        { send },
+        mockServices.logger.mock(),
+      );
+      const a = backend([waitForAbort], {
+        expiredRunNotifier,
+        notificationLinkPath: '/tools/chat',
+      });
+      const { session, handle } = await startRun(a);
+      await world.sessions.update(session.id, { title: 'Release notes' });
+
+      await a.supervisor.shutdown(30);
+      await handle.done;
+
+      const ended = await world.runRow(handle.runId);
+      expect(ended.status).toBe('expired');
+      expect(ended.end_reason).toBe('shutdown');
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith({
+        recipients: { type: 'entity', entityRef: jane.userRef },
+        payload: {
+          title: 'AI chat reply interrupted',
+          description:
+            'The response in "Release notes" was interrupted. Open the conversation to send your message again.',
+          link: `/tools/chat/${encodeURIComponent(session.id)}`,
+          topic: 'ai-chat',
+        },
+      });
+    });
   });
 
   describe('a backend that stops without a shutdown (H-04, A-06)', () => {
@@ -342,6 +375,79 @@ describe('two backends on one database', () => {
       await next.done;
       expect((await world.runRow(next.runId)).status).toBe('completed');
       expect((await world.runRow(handle.runId)).status).toBe('expired');
+    });
+
+    it('sends one Backstage notification to the owner when two backends expire the same run', async () => {
+      const send = jest.fn(async () => {});
+      const notifyLogger = mockServices.logger.mock();
+      const expiredRunNotifier = new BackstageExpiredRunNotifier(
+        { send },
+        notifyLogger,
+      );
+      const crashed = backend([waitForAbort], { expiredRunNotifier });
+      const b = backend([[say('done')]], { expiredRunNotifier });
+      const c = backend([], { expiredRunNotifier });
+      const { session, handle } = await startRun(crashed);
+      await world.sessions.update(session.id, { title: 'Incident triage' });
+
+      world.clock.advance(31);
+      const [fromB, fromC] = await Promise.all([
+        b.useCases.expireStaleRuns.execute(),
+        c.useCases.expireStaleRuns.execute(),
+      ]);
+      expect([...fromB, ...fromC]).toEqual([handle.runId]);
+      await until(() => send.mock.calls.length === 1);
+      // Let any duplicate in-flight work settle, then confirm only one send.
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith({
+        recipients: { type: 'entity', entityRef: jane.userRef },
+        payload: {
+          title: 'AI chat reply interrupted',
+          description:
+            'The response in "Incident triage" was interrupted. Open the conversation to send your message again.',
+          link: `/ai-chat/${encodeURIComponent(session.id)}`,
+          topic: 'ai-chat',
+        },
+      });
+
+      // Normal completion does not send an expired-run notification.
+      const next = await b.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'try again',
+      });
+      for await (const _event of next.events) {
+        // Reads to the end.
+      }
+      await next.done;
+      expect((await world.runRow(next.runId)).status).toBe('completed');
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it('still marks the run expired and logs a warning when notification delivery fails', async () => {
+      const send = jest.fn(async () => {
+        throw new Error('notifications unavailable');
+      });
+      const notifyLogger = mockServices.logger.mock();
+      const expiredRunNotifier = new BackstageExpiredRunNotifier(
+        { send },
+        notifyLogger,
+      );
+      const crashed = backend([waitForAbort]);
+      const b = backend([], { expiredRunNotifier });
+      const { session, handle } = await startRun(crashed);
+
+      world.clock.advance(31);
+      expect(await b.useCases.expireStaleRuns.execute()).toEqual([
+        handle.runId,
+      ]);
+      expect((await world.runRow(handle.runId)).status).toBe('expired');
+      await until(() => notifyLogger.warn.mock.calls.length === 1);
+      expect(notifyLogger.warn).toHaveBeenCalledWith(
+        'Could not send an expired-run notification',
+        { sessionId: session.id, error: 'notifications unavailable' },
+      );
     });
   });
 

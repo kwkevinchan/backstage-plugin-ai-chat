@@ -67,8 +67,12 @@ import {
   userContextProvider,
 } from './application';
 import type { Principal } from './domain';
-import { DelegatingNotifier } from './application/ports';
+import {
+  DelegatingExpiredRunNotifier,
+  DelegatingNotifier,
+} from './application/ports';
 import { createHost } from './host';
+import { aiChatNotificationsExtensionPoint } from './notifications';
 import { aiChatSignalsExtensionPoint } from './signals';
 
 /** How often the runs whose lease expired are marked `expired`. */
@@ -102,6 +106,12 @@ export const aiChatPlugin = createBackendPlugin({
         notifier.use(next);
       },
     });
+    const expiredRunNotifier = new DelegatingExpiredRunNotifier();
+    env.registerExtensionPoint(aiChatNotificationsExtensionPoint, {
+      setExpiredRunNotifier(next) {
+        expiredRunNotifier.use(next);
+      },
+    });
     // Modules of this plugin run their init before this one, and they add to
     // the registry through the extension point. It has to exist before that.
     const harnessExtensions = new AiChatHarnessRegistry();
@@ -116,7 +126,7 @@ export const aiChatPlugin = createBackendPlugin({
         auth: coreServices.auth,
         httpRouter: coreServices.httpRouter,
         database: coreServices.database,
-        lifecycle: coreServices.lifecycle,
+        rootLifecycle: coreServices.rootLifecycle,
         scheduler: coreServices.scheduler,
         actions: actionsServiceRef,
         metrics: metricsServiceRef,
@@ -133,7 +143,7 @@ export const aiChatPlugin = createBackendPlugin({
         auth,
         httpRouter,
         database,
-        lifecycle,
+        rootLifecycle,
         scheduler,
         actions,
         metrics,
@@ -329,8 +339,13 @@ export const aiChatPlugin = createBackendPlugin({
             skills,
           },
           notifier,
+          expiredRunNotifier,
+          notificationLinkPath: aiChat.notifications.linkPath,
         });
-        lifecycle.addShutdownHook(() => host.supervisor.shutdown());
+        // Before shutdown, not at the shutdown of the plugin: by then the
+        // HTTP routers of the plugins answer 503, so a notice sent through
+        // the Notifications backend would be refused.
+        rootLifecycle.addBeforeShutdownHook(() => host.supervisor.shutdown());
         await scheduler.scheduleTask({
           id: 'ai-chat-expire-stale-runs',
           frequency: EXPIRE_STALE_RUNS_EVERY,
