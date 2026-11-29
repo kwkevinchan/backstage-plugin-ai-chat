@@ -95,6 +95,11 @@ describe('expired sessions', () => {
   async function sessionOfJane(b: Backend) {
     const id = (await as('jane', request(b.app).post('/sessions')).expect(201))
       .body.id as string;
+    // Set a title before the first run so async auto-naming does not race with
+    // reading `before` or expiring the session.
+    await as('jane', request(b.app).patch(`/sessions/${id}`))
+      .send({ title: 'Morning check' })
+      .expect(200);
     const image = await as(
       'jane',
       request(b.app)
