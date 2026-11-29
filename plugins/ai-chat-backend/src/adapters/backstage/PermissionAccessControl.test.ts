@@ -21,6 +21,7 @@ import {
 } from '@backstage/plugin-permission-common';
 import { createConditionAuthorizer } from '@backstage/plugin-permission-node';
 import {
+  aiChatRunCancelPermission,
   aiChatSessionReadPermission,
   aiChatToolsetUsePermission,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -72,6 +73,7 @@ function permissionsReturning(decision: PolicyDecision): PermissionsService {
       if (
         requests.length !== 1 ||
         (requests[0]?.permission !== aiChatSessionReadPermission &&
+          requests[0]?.permission !== aiChatRunCancelPermission &&
           requests[0]?.permission !== aiChatToolsetUsePermission)
       ) {
         throw new Error('authorizeConditional received the wrong permission');
@@ -90,11 +92,12 @@ const authorizer = createConditionAuthorizer([
 ]);
 const toolsetAuthorizer = createConditionAuthorizer([isToolsetRule]);
 
-function control(decision: PolicyDecision) {
+function control(decision: PolicyDecision, permissionsEnabled?: boolean) {
   return new PermissionAccessControl({
     permissions: permissionsReturning(decision),
     authorizer,
     toolsetAuthorizer,
+    ...(permissionsEnabled !== undefined && { permissionsEnabled }),
   });
 }
 
@@ -212,6 +215,89 @@ describe('PermissionAccessControl', () => {
         shares: [share({ subjectRef: 'group:default/team' })],
       }),
     ).toBe(false);
+  });
+
+  describe('canCancelRun (D-38)', () => {
+    const shares = [share({ subjectRef: 'group:default/team' })];
+
+    it('asks for the cancel permission with the credentials of the principal', async () => {
+      const seen: unknown[] = [];
+      const permissions = {
+        authorize: async () => [{ result: AuthorizeResult.DENY }],
+        authorizeConditional: async (requests: unknown, options: unknown) => {
+          seen.push({ requests, options });
+          return [{ result: AuthorizeResult.ALLOW }];
+        },
+      } as unknown as PermissionsService;
+      await new PermissionAccessControl({
+        permissions,
+        authorizer,
+        toolsetAuthorizer,
+      }).canCancelRun({ session, principal: jane, shares: [] });
+      expect(seen).toEqual([
+        {
+          requests: [{ permission: aiChatRunCancelPermission }],
+          options: { credentials: jane.credentials },
+        },
+      ]);
+    });
+
+    it('with the framework off (ALLOW), lets the owner stop a run and not a sharee', async () => {
+      for (const access of [
+        control({ result: AuthorizeResult.ALLOW }),
+        control({ result: AuthorizeResult.ALLOW }, false),
+      ]) {
+        expect(
+          await access.canCancelRun({ session, principal: jane, shares }),
+        ).toBe(true);
+        expect(
+          await access.canCancelRun({ session, principal: bob, shares }),
+        ).toBe(false);
+      }
+    });
+
+    it('ALLOW of a policy lets someone who is not the owner stop a run', async () => {
+      const access = control({ result: AuthorizeResult.ALLOW }, true);
+      expect(
+        await access.canCancelRun({ session, principal: bob, shares }),
+      ).toBe(true);
+      expect(
+        await access.canCancelRun({ session, principal: cara, shares: [] }),
+      ).toBe(true);
+    });
+
+    it('DENY refuses the owner', async () => {
+      for (const permissionsEnabled of [true, false]) {
+        expect(
+          await control(
+            { result: AuthorizeResult.DENY },
+            permissionsEnabled,
+          ).canCancelRun({ session, principal: jane, shares: [] }),
+        ).toBe(false);
+      }
+    });
+
+    it('CONDITIONAL applies the conditions of the policy', async () => {
+      const sharedWithTeam = control(
+        createAiChatConditionalDecision(
+          aiChatRunCancelPermission,
+          aiChatSessionConditions.isSharedWith({
+            subjectRefs: ['user:default/bob', 'group:default/team'],
+          }),
+        ),
+        true,
+      );
+      expect(
+        await sharedWithTeam.canCancelRun({ session, principal: bob, shares }),
+      ).toBe(true);
+      expect(
+        await sharedWithTeam.canCancelRun({
+          session,
+          principal: jane,
+          shares: [],
+        }),
+      ).toBe(false);
+    });
   });
 
   describe('usableToolsets (T-08)', () => {

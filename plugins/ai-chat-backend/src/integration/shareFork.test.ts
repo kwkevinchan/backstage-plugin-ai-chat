@@ -398,6 +398,7 @@ describe('forking a shared session and shared view metadata (P2-05)', () => {
     const b = await start([[say('hi')]], {
       access: {
         canReadSession: async () => false,
+        canCancelRun: async () => false,
         usableToolsets: async ({ toolsetIds }) => [...toolsetIds],
       },
     });

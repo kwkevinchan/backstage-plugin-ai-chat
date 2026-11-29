@@ -30,6 +30,21 @@ export const aiChatSessionReadPermission = createPermission({
 });
 
 /**
+ * Whether the caller may stop a run of one session. The resource is the
+ * session id, as for {@link aiChatSessionReadPermission}; the caller must be
+ * able to read the session first. When the permission framework is off, only
+ * the owner may stop a run. A policy that returns ALLOW lets every user who
+ * can read the session stop its run; DENY refuses even the owner.
+ *
+ * @public
+ */
+export const aiChatRunCancelPermission = createPermission({
+  name: 'ai-chat.run.cancel',
+  attributes: {},
+  resourceType: 'ai-chat-session',
+});
+
+/**
  * Whether the caller may use one toolset: its tools go to the model only
  * then (T-08). The resource is the toolset id. When the permission framework
  * is off, everyone may use every toolset. A policy narrows it with the

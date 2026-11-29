@@ -239,6 +239,12 @@ backend:
   對話也不能新開它。沒有開 permission framework 時（Backstage 預設 `permission.enabled: false`），每個人都能用全部的工具組。
   policy 用 `aiChatToolsetConditions.isToolset({ toolsetIds })` 和 `createAiChatToolsetConditionalDecision`
   （從 `@kwkevinchan/backstage-plugin-ai-chat-backend` 匯入）限定工具組，範例見英文 README。
+- **停止 Run 的權限**：停止 Run（`POST /sessions/{id}/runs/{runId}/cancel`）要先能讀那段對話（`ai-chat.session.read`），
+  讀不到就是 `404`；再看 permission `ai-chat.run.cancel`（resource type 和讀取一樣是 `ai-chat-session`，條件也一樣）。
+  沒有開 permission framework 時，只有擁有者能停止，被分享的人得到 `404`。policy 回 ALLOW 時，讀得到這段對話的人都能停止，
+  例如管理員停掉卡住的 Run；回 DENY 時，連擁有者也不能停止；回 CONDITIONAL 時只套用 policy 給的條件。送訊息和核准仍然只有擁有者能做。
+  有開 permission framework、policy 對所有權限都回 ALLOW 的安裝，升級後被分享的人也能停止擁有者的 Run；
+  要維持只有擁有者，對這個權限回 `aiChatSessionConditions.isSessionOwner` 的條件（範例見英文 README）。
 - **升級前**：有開 permission framework、policy 預設拒絕的安裝，要先允許 `ai-chat.toolset.use`（或回 CONDITIONAL），
   不然升級後對話沒有任何工具；這段期間新建的對話存下的是空的工具組，之後要由使用者自己打開。
 - **輸出上限和遮蔽**：`toolOutput` 的 `redact` 列出的欄位，在任何深度都換成 `"[redacted]"`，先遮蔽再裁切；

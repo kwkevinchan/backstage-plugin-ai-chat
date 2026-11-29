@@ -14,24 +14,32 @@
  * limitations under the License.
  */
 
-import { assertOwner, RunNotFound, type Principal } from '../../domain';
+import { NotSessionOwner, RunNotFound, type Principal } from '../../domain';
 import { cancelWaitingRun } from '../cancelWaitingRun';
 import type { ActivityNotifier } from '../notifyActivity';
 import type { RunEnded } from '../runEnded';
 import type { RunSupervisor } from '../RunSupervisor';
+import { authorizeRead } from '../sessionRead';
 import type {
+  AccessControl,
   AuditLog,
   Logger,
   RunRepository,
   SessionRepository,
+  ShareRepository,
 } from '../ports';
 
-/** The user stops a run (H-06). The results that are stored stay. */
+/**
+ * The user stops a run (H-06). The results that are stored stay. Who may is
+ * `ai-chat.run.cancel` (D-38): by default the owner only.
+ */
 export class CancelRun {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
       runs: RunRepository;
+      shares: ShareRepository;
+      access: AccessControl;
       supervisor: RunSupervisor;
       audit: AuditLog;
       notify?: ActivityNotifier;
@@ -50,6 +58,10 @@ export class CancelRun {
    * only after it wrote `waiting_approval` cancels the run itself
    * (`RunSupervisor`).
    *
+   * Throws `NotSessionOwner` when the principal may not read the session,
+   * or may read it but not stop its run, the same as for a session that
+   * does not exist.
+   *
    * Both ways are one `run-cancel` event. A run that has ended already fails
    * the event: nothing was stopped.
    */
@@ -58,9 +70,21 @@ export class CancelRun {
     sessionId: string;
     runId: string;
   }): Promise<boolean> {
-    const { sessions, runs, supervisor, audit } = this.deps;
-    const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    const { runs, access, supervisor, audit } = this.deps;
+    const { session, shares } = await authorizeRead(
+      this.deps,
+      input.sessionId,
+      input.principal,
+    );
+    if (
+      !(await access.canCancelRun({
+        session,
+        principal: input.principal,
+        shares,
+      }))
+    ) {
+      throw new NotSessionOwner(session.id);
+    }
     const run = await runs.get(input.runId);
     if (run.sessionId !== session.id) throw new RunNotFound(input.runId);
 

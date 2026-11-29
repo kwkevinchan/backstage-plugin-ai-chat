@@ -301,6 +301,7 @@ describe('GetSession', () => {
   it('access without a granting share is NotSessionOwner', async () => {
     const access: AccessControl = {
       canReadSession: async () => true,
+      canCancelRun: async () => false,
       usableToolsets: async ({ toolsetIds }) => [...toolsetIds],
     };
     const { result } = readSession({

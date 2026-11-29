@@ -16,6 +16,7 @@
 
 import {
   allowsSessionRead,
+  isSessionOwner,
   type Principal,
   type Share,
   type Session,
@@ -23,8 +24,8 @@ import {
 import type { AccessControl } from './ports';
 
 /**
- * The owner, or someone a share names, reads a session; everyone uses every
- * toolset. The permission framework is not asked.
+ * The owner, or someone a share names, reads a session; only the owner stops
+ * its run; everyone uses every toolset. The permission framework is not asked.
  * Tests and the integration host use this; the plugin uses
  * `PermissionAccessControl`, which falls back to the same rule.
  */
@@ -36,6 +37,15 @@ export class OwnerOrShareAccessControl implements AccessControl {
   }): Promise<boolean> {
     return Promise.resolve(
       allowsSessionRead(input.session, input.principal, input.shares),
+    );
+  }
+
+  canCancelRun(input: {
+    session: Pick<Session, 'id' | 'ownerRef'>;
+    principal: Principal;
+  }): Promise<boolean> {
+    return Promise.resolve(
+      isSessionOwner(input.session, input.principal.userRef),
     );
   }
 
