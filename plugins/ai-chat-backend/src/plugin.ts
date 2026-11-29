@@ -304,6 +304,7 @@ export const aiChatPlugin = createBackendPlugin({
           ids,
           logger,
           metrics: new BackstageMetrics(metrics),
+          concurrentRunsLimit: aiChat.concurrentRunsLimit,
           queueMaxMessages: aiChat.input.queueMaxMessages,
           insertMaxPerRun: aiChat.input.insertMaxPerRun,
           images: { ...aiChat.input.images, enabled: aiChat.llm.images },

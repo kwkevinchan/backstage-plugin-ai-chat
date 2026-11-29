@@ -58,6 +58,24 @@ describe('the OpenAPI spec', () => {
     expect(operationsOf()).toEqual(routesOf(router));
   });
 
+  it('gives Retry-After to the 503 of every route that starts or carries on a run', () => {
+    const starts = [
+      ['/sessions/{id}/runs', 'post'],
+      ['/sessions/{id}/tool-calls/{callId}/decision', 'post'],
+      ['/sessions/{id}/resume', 'post'],
+      ['/sessions/{id}/queue/resume', 'post'],
+    ];
+    for (const [path, method] of starts) {
+      expect([path, spec.paths[path][method].responses['503'].$ref]).toEqual([
+        path,
+        '#/components/responses/Unavailable',
+      ]);
+    }
+    expect(
+      spec.components.responses.Unavailable.headers['Retry-After'],
+    ).toBeDefined();
+  });
+
   it('has the message limit of the code', () => {
     expect(
       spec.paths['/sessions/{id}/runs'].post.requestBody.content[

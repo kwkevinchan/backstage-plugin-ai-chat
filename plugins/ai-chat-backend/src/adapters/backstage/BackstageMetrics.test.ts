@@ -51,4 +51,27 @@ describe('BackstageMetrics', () => {
     const hist = (service.createHistogram as jest.Mock).mock.results[0].value;
     expect(hist.record).toHaveBeenCalledWith(0.5, { tool: 'a' });
   });
+
+  it('creates an up-down counter that takes a negative value', () => {
+    const service = metricsServiceMock.mock();
+    const metrics = new BackstageMetrics(service);
+
+    const active = metrics.upDownCounter('ai_chat.run.active', {
+      description: 'd',
+      unit: '{run}',
+    });
+    active.add(1, {});
+    active.add(-1, {});
+
+    expect(service.createUpDownCounter).toHaveBeenCalledWith(
+      'ai_chat.run.active',
+      { description: 'd', unit: '{run}' },
+    );
+    const made = (service.createUpDownCounter as jest.Mock).mock.results[0]
+      .value;
+    expect(made.add.mock.calls).toEqual([
+      [1, {}],
+      [-1, {}],
+    ]);
+  });
 });

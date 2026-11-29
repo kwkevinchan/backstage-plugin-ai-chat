@@ -16,6 +16,7 @@
 
 import type { RunOutcome } from '@kwkevinchan/ai-chat-harness';
 import {
+  BackendBusy,
   canAutoStart,
   isNormalEnd,
   TooManyActiveRuns,
@@ -42,8 +43,9 @@ import type { StartNextQueued } from './usecases/StartNextQueued';
  * 6. The first message starts a run with the credentials of the run that
  *    ended. When the queue was emptied or the user started a run first,
  *    nothing starts.
- * 7. The user has as many runs going on as `runsPerUser` allows: paused,
- *    with no reason and nothing logged.
+ * 7. The user has as many runs going on as `runsPerUser` allows, or this
+ *    backend runs as many runs as `concurrentRunsLimit` allows: paused, with
+ *    no reason and nothing logged.
  * 8. An error is logged and counts as a pause. The run that ended is not
  *    affected.
  */
@@ -83,7 +85,13 @@ export function createAfterRun(deps: {
     } catch (error) {
       // The user has as many runs as allowed in other sessions (P-05): the
       // queue waits, and the user can continue it later.
-      if (error instanceof TooManyActiveRuns) return { items, paused: true };
+      if (
+        error instanceof TooManyActiveRuns ||
+        // This backend is full; the user can continue on any backend later.
+        error instanceof BackendBusy
+      ) {
+        return { items, paused: true };
+      }
       throw error;
     }
     if (!started)

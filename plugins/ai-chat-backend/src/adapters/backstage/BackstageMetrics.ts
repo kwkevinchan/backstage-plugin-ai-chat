@@ -20,6 +20,7 @@ import type {
   MetricHistogram,
   MetricOptions,
   Metrics,
+  MetricUpDownCounter,
 } from '../../application/ports';
 
 /**
@@ -32,6 +33,14 @@ export class BackstageMetrics implements Metrics {
 
   counter(name: string, options: MetricOptions): MetricCounter {
     const counter = this.metrics.createCounter(name, {
+      description: options.description,
+      unit: options.unit,
+    });
+    return { add: (value, attributes) => counter.add(value, attributes) };
+  }
+
+  upDownCounter(name: string, options: MetricOptions): MetricUpDownCounter {
+    const counter = this.metrics.createUpDownCounter(name, {
       description: options.description,
       unit: options.unit,
     });

@@ -17,14 +17,14 @@
 import type { ModelCatalog } from '../models';
 import {
   assertOwner,
-  ShuttingDown,
   type Principal,
   type QueuedMessage,
+  type Session,
 } from '../../domain';
 import { abandonRun } from '../abandonRun';
 import { buildRunRequest, type RunSettings } from '../buildRunRequest';
 import type { ActivityNotifier } from '../notifyActivity';
-import type { RunHandle, RunSupervisor } from '../RunSupervisor';
+import type { RunHandle, RunSlot, RunSupervisor } from '../RunSupervisor';
 import type {
   AgentCatalog,
   AuditLog,
@@ -61,8 +61,9 @@ export class StartNextQueued {
    * The run runs with the credentials of `principal`. Returns `undefined`
    * when there is nothing to start: the queue is empty, or the session has a
    * run that has not ended (another start, or a message the user sent).
-   * Throws `NotSessionOwner`, or `ShuttingDown` when this backend takes no new
-   * loop; the queue is not changed then.
+   * Throws `NotSessionOwner`, `ShuttingDown` when this backend takes no new
+   * loop, or `BackendBusy` when it runs as many runs as it may; the queue is
+   * not changed then.
    *
    * The message leaves the queue and enters the log in one transaction
    * (`QueuedMessageRepository.startNext`), so it is sent once. When the loop
@@ -73,21 +74,25 @@ export class StartNextQueued {
     principal: Principal;
     sessionId: string;
   }): Promise<{ run: RunHandle; message: QueuedMessage } | undefined> {
-    const {
-      sessions,
-      runs,
-      queue,
-      supervisor,
-      agents,
-      models,
-      audit,
-      clock,
-      settings,
-    } = this.deps;
+    const { sessions, supervisor } = this.deps;
     const session = await sessions.get(input.sessionId);
     assertOwner(session, input.principal);
-    if (!supervisor.accepting) throw new ShuttingDown();
+    const slot = supervisor.reserve();
+    try {
+      return await this.start(session, input.principal, slot);
+    } finally {
+      // Nothing once the loop took the place over.
+      slot.release();
+    }
+  }
 
+  private async start(
+    session: Session,
+    principal: Principal,
+    slot: RunSlot,
+  ): Promise<{ run: RunHandle; message: QueuedMessage } | undefined> {
+    const { runs, queue, supervisor, agents, models, audit, clock, settings } =
+      this.deps;
     const started = await queue.startNext(session.id);
     if (!started) return undefined;
     const { run, message } = started;
@@ -97,7 +102,7 @@ export class StartNextQueued {
         {
           session,
           run,
-          principal: input.principal,
+          principal,
           ...(message.page && { page: message.page }),
         },
       );
@@ -106,13 +111,13 @@ export class StartNextQueued {
       // the audit log does not know.
       const span = await audit.begin({
         eventId: 'queued-message-send',
-        actorRef: input.principal.userRef,
+        actorRef: principal.userRef,
         sessionId: session.id,
         runId: run.id,
         queuedMessageId: message.id,
       });
       try {
-        const handle = supervisor.launch(run, request);
+        const handle = supervisor.launch(run, request, { slot });
         await span.success();
         return { run: handle, message };
       } catch (error) {

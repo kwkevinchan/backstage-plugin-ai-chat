@@ -17,7 +17,7 @@
 import express from 'express';
 import Router from 'express-promise-router';
 import type { Logger } from '../../application/ports';
-import type { Principal } from '../../domain';
+import { BackendBusy, type Principal } from '../../domain';
 import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   AttachmentsController,
@@ -46,6 +46,19 @@ export type RouterOptions = {
   /** The time between the comment lines that keep an idle stream open; 15 seconds by default. */
   keepAliveMs?: number;
 };
+
+/**
+ * `Retry-After` of a refusal of a full backend. A frontend on another origin
+ * reads the header only when the response exposes it.
+ */
+function retryAfter(res: express.Response, error: BackendBusy): void {
+  res.setHeader('Retry-After', String(error.retryAfterSeconds));
+  const exposed = res.getHeader('Access-Control-Expose-Headers');
+  res.setHeader(
+    'Access-Control-Expose-Headers',
+    exposed ? `${exposed}, Retry-After` : 'Retry-After',
+  );
+}
 
 /**
  * The routes of the plugin (architecture, "HTTP"). A route reads the user,
@@ -78,6 +91,7 @@ export function createRouter(options: RouterOptions): express.Router {
       } catch (error) {
         // After the first byte the response is a stream and cannot change.
         if (res.headersSent) throw error;
+        if (error instanceof BackendBusy) retryAfter(res, error);
         throw toHttpError(error);
       }
     };

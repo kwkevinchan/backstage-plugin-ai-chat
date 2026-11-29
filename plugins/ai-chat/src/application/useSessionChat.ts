@@ -33,6 +33,7 @@ import {
   AiChatTransport,
   type ChatRequestBody,
 } from '../adapters/AiChatTransport';
+import { retryWhenBusy } from '../adapters/busyRetry';
 import {
   describeError,
   errorNameOf,
@@ -245,6 +246,11 @@ export function useSessionChat(options: UseSessionChatOptions) {
       mounted.current = false;
     };
   }, []);
+  /** A full backend refused the request, and it waits to be sent again. */
+  const [busyWait, setBusyWait] = useState(false);
+  const onBusyWait = useCallback((waiting: boolean) => {
+    if (mounted.current) setBusyWait(waiting);
+  }, []);
 
   const applyQueue = useCallback(
     (next: ChatQueue, keepReason = false) =>
@@ -300,8 +306,9 @@ export function useSessionChat(options: UseSessionChatOptions) {
         onNoStreamToFollow: () => {
           openedRunning.current = false;
         },
+        onBusyWait,
       }),
-    [api, sessionId],
+    [api, onBusyWait, sessionId],
   );
 
   const chat = useChat<ChatUiMessage>({
@@ -921,10 +928,14 @@ export function useSessionChat(options: UseSessionChatOptions) {
           });
         } else {
           const page = pageRef.current;
-          const response = await api.decide(sessionId, callId, {
-            approved,
-            ...(page && { page }),
-          });
+          const response = await retryWhenBusy(
+            () =>
+              api.decide(sessionId, callId, {
+                approved,
+                ...(page && { page }),
+              }),
+            { onWait: onBusyWait },
+          );
           // A stream here means the request stored the last decision after
           // all (another tab decided the other calls). The loop runs; follow
           // it through the chat, and not through this body.
@@ -951,7 +962,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         if (mounted.current) setDeciding(false);
       }
     },
-    [api, reload, sessionId],
+    [api, onBusyWait, reload, sessionId],
   );
 
   const stop = useCallback(async () => {
@@ -984,6 +995,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
     /** The usage of each run that ended, by the id of its assistant message. */
     runUsage,
     notice,
+    /** A full backend refused the request; it is sent again soon. */
+    busyWait,
     interrupted,
     canResend: hasContent(resendDraft),
     error: failure ?? (chat.error ? describeError(chat.error) : undefined),
