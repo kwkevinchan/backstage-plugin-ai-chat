@@ -69,6 +69,7 @@ describe('readAiChatConfig', () => {
       retentionDays: 90,
       notifications: { linkPath: '/ai-chat' },
       skills: { directories: [] },
+      attachments: { store: 'database' },
     });
   });
 
@@ -481,6 +482,71 @@ describe('readAiChatConfig', () => {
         }),
       ),
     ).toThrow(/aiChat\.skills\.directories/);
+  });
+});
+
+describe('aiChat.attachments.store (D-27)', () => {
+  const read = (attachments: unknown) =>
+    readAiChatConfig(
+      mockServices.rootConfig({
+        data: { aiChat: { llm, attachments } as any },
+      }),
+    ).attachments;
+
+  it('keeps the bytes in the database unless it is s3', () => {
+    expect(read(undefined)).toEqual({ store: 'database' });
+    expect(read({ store: 'database', s3: { bucket: 'b' } })).toEqual({
+      store: 'database',
+    });
+  });
+
+  it('reads the bucket, the prefix, the endpoint, the region and the path style', () => {
+    expect(read({ store: 's3', s3: { bucket: 'images' } })).toEqual({
+      store: 's3',
+      s3: { bucket: 'images', prefix: '', forcePathStyle: false },
+    });
+    expect(
+      read({
+        store: 's3',
+        s3: {
+          bucket: 'images',
+          prefix: 'ai-chat/',
+          endpoint: 'http://127.0.0.1:9000',
+          region: 'us-east-1',
+          forcePathStyle: true,
+        },
+      }),
+    ).toEqual({
+      store: 's3',
+      s3: {
+        bucket: 'images',
+        prefix: 'ai-chat/',
+        endpoint: 'http://127.0.0.1:9000',
+        region: 'us-east-1',
+        forcePathStyle: true,
+      },
+    });
+  });
+
+  it('stops the backend on a store it does not know, or s3 settings it cannot use', () => {
+    expect(() => read({ store: 'files' })).toThrow(
+      /aiChat\.attachments\.store must be database or s3/,
+    );
+    expect(() => read({ store: 's3' })).toThrow(
+      /aiChat\.attachments\.s3\.bucket is required/,
+    );
+    expect(() => read({ store: 's3', s3: { bucket: '  ' } })).toThrow(
+      /aiChat\.attachments\.s3\.bucket is required/,
+    );
+    expect(() =>
+      read({ store: 's3', s3: { bucket: 'b', prefix: '/images/' } }),
+    ).toThrow(/aiChat\.attachments\.s3\.prefix/);
+    expect(() =>
+      read({ store: 's3', s3: { bucket: 'b', prefix: 'p'.repeat(513) } }),
+    ).toThrow(/aiChat\.attachments\.s3\.prefix/);
+    expect(() =>
+      read({ store: 's3', s3: { bucket: 'b', endpoint: 'minio:9000' } }),
+    ).toThrow(/aiChat\.attachments\.s3\.endpoint/);
   });
 });
 
