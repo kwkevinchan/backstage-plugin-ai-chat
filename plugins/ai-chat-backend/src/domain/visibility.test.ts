@@ -249,6 +249,52 @@ describe('visibleItems', () => {
     );
   });
 
+  it('a user_message keeps its references, with the entity data the owner read, when tool outputs are not shared', () => {
+    const message = item(1, {
+      kind: 'user_message',
+      text: 'why does this fail?',
+      page: { path: '/catalog/default/component/payments' },
+      delivery: 'direct',
+      references: [
+        {
+          kind: 'entity',
+          entityRef: 'component:default/payments',
+          readable: true,
+          entity: {
+            kind: 'Component',
+            namespace: 'default',
+            name: 'payments',
+            description: 'read with the credentials of the owner',
+            owner: 'group:default/finance',
+          },
+        },
+        {
+          kind: 'entity',
+          entityRef: 'component:default/ledger',
+          readable: false,
+        },
+        {
+          kind: 'text',
+          text: 'stack trace the owner pasted',
+          title: 'Error',
+          url: 'https://example.com/logs/1',
+        },
+      ],
+      attachments: [
+        { id: 'a1', mediaType: 'image/png', name: 'a.png', size: 3 },
+      ],
+    });
+    const items = [message, result(2, { secret: true }, { message: 'm' })];
+    for (const bound of [
+      share({ upToSeq: 2, outputsUpToSeq: 0 }),
+      share({ outputsUpToSeq: 0 }),
+    ]) {
+      const seen = see(items, bound);
+      expect(seen[0]).toEqual(message);
+      expect(seen[1]).toMatchObject({ output: NOT_SHARED_OUTPUT });
+    }
+  });
+
   it('after expires_at the share freezes at the last item created at or before that time', () => {
     const expiry = '2026-01-02T00:00:00.000Z';
     const items = [

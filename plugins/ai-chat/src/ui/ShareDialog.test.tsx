@@ -71,6 +71,9 @@ describe('SessionView sharing UI and fork (P2-05)', () => {
     expect(dialog).toHaveTextContent(
       'Recipients can copy this conversation into their own session. Copied messages, plans, and images cannot be taken back.',
     );
+    expect(dialog).toHaveTextContent(
+      'References attached to messages are shared even when tool outputs are not included.',
+    );
     expect(
       screen.queryByText(/anyone who joins the group later/i),
     ).not.toBeInTheDocument();
@@ -107,6 +110,40 @@ describe('SessionView sharing UI and fork (P2-05)', () => {
     await waitFor(() =>
       expect(screen.queryByText(/user:default\/bob/)).not.toBeInTheDocument(),
     );
+  });
+
+  it('keeps the references notice when tool outputs are turned off', async () => {
+    const api = mockApi({
+      listShares: jest.fn().mockResolvedValue([]),
+      createShare: jest.fn().mockResolvedValue(shareFixture()),
+    });
+
+    renderView(
+      <SessionView
+        api={api}
+        detail={detail({ items: items(user('hi'), answer('hello')) })}
+        toolsets={[]}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+    const dialog = screen.getByRole('region', { name: 'Share conversation' });
+    await userEvent.click(screen.getByLabelText('Include tool outputs'));
+    expect(screen.getByLabelText('Include tool outputs')).not.toBeChecked();
+    expect(dialog).toHaveTextContent(
+      'References attached to messages are shared even when tool outputs are not included.',
+    );
+
+    await userEvent.type(
+      screen.getByLabelText('Recipient'),
+      'user:default/bob',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Create share' }));
+    expect(api.createShare).toHaveBeenCalledWith(session.id, {
+      subjectRef: 'user:default/bob',
+      mode: 'snapshot',
+      includeToolOutputs: false,
+    });
   });
 
   it('shows the live-sharing banner at the top for owners and stops live sharing on click (SH-10)', async () => {

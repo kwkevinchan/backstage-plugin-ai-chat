@@ -451,8 +451,10 @@ messages, the plan, the tools that were called with their input, the images of
 the messages they see, and the tool output, unless the owner leaves it out; in a
 live share the tool output written after the share is left out until the owner
 shows it. A tool result that is left out keeps its status with the text "not
-shared". **The sharee sees tool output that was read with the owner's
-permissions**, and a group share is seen by whoever is in the group when they
+shared". Leaving the tool output out does not leave out what the messages
+carry: the sharee still sees their references, with the entity data read with
+the owner's permissions, their page and their images. **The sharee sees tool
+output that was read with the owner's permissions**, and a group share is seen by whoever is in the group when they
 open it. The sharee cannot send a message, decide an approval or change
 anything: every such request answers like a session that does not exist. Anyone
 who can read a session can copy it into their own session (`POST /sessions/{id}/fork`,
@@ -460,7 +462,8 @@ or "Copy to my sessions" in the read-only banner); copying brings the visible
 messages, plans, and images in scope as new attachments, without tool calls or
 tool outputs. Making, changing, cancelling and copying a share are written to
 the auditor (`session-share`, `session-share-update`, `session-share-revoke`,
-`session-fork`). A cancel stops every read at once.
+`session-fork`). A cancel stops every read at once, and a live stream that is
+open ends within one poll interval after a cancel or an expiry.
 
 **Images.** `aiChat.llm.images` is the global switch for image attachments:
 when `true`, the UI shows the attach button (`GET /input-config`), the backend
@@ -897,6 +900,15 @@ The plugin registers this permission and two conditions, `isSessionOwner` and
 3. **CONDITIONAL** applies only the conditions the policy returned. If the
    policy grants only `isSharedWith`, the owner cannot read their own session.
 
+The permission covers the reads of one session: `GET /sessions/:id`, the
+stream of a run, the images and the copy. It does not stop the owner from
+listing their sessions, sending messages, deciding approvals or changing,
+sharing and deleting their sessions; a policy that has to control those needs
+a permission of its own. A sharee's stream of a live share checks the policy
+and the groups once, when it starts: a user who leaves the group, or a policy
+that changes to DENY, does not stop a stream that is already open; it goes on
+until its run ends.
+
 A policy that keeps the default behaviour is an `anyOf` of the two
 conditions, with the caller's identity:
 
@@ -931,6 +943,11 @@ if (isPermission(request.permission, aiChatSessionReadPermission)) {
 - The output of an action that is stored and sent to the model is cut at
   `maxToolOutputChars`, and the cut is stated. The user sees the same result
   that is stored.
+- When an action fails, the text of its error is the result: the model reads
+  it, the log stores it and a sharee who sees tool output sees it. It is only
+  cut to 2,000 characters; `toolOutput.<pattern>.redact` applies to the output
+  of an action, not to its error. An action must not put secrets in the
+  message of an error it throws.
 - The system prompt is never in a response of the backend, and the page shows
   a fixed text when the model server fails, not what the server said.
 - The API key is `@visibility secret`, goes only into the `Authorization`
