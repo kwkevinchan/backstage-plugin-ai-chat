@@ -1500,6 +1500,133 @@ describe('buildModelInput: messages inserted into the run (IN-10)', () => {
     });
   });
 
+  describe('the boundary of a summary', () => {
+    // The old answer is long text, which shortening cannot make smaller, so
+    // the input needs a summary.
+    const before: ItemBody[] = [
+      user('old question'),
+      agentSays('x'.repeat(3000)),
+    ];
+    const small = { tokenBudget: 600, keepRecentSteps: 1 };
+    const fact = (callId: string) =>
+      result(callId, 'ok', { output: { fact: 'FACT-42' } });
+
+    // What the model reads of the old steps after the summary is written:
+    // the request that writes it, and the input that follows it.
+    function afterSummary(bodies: ItemBody[]) {
+      const items = log(...bodies);
+      const plan = planSummary(items, agent, extra, small);
+      expect(plan).toBeDefined();
+      const summaryInput = buildSummaryInput(plan!, small).messages[0].content;
+      const input = buildModelInput(
+        log(...bodies, {
+          kind: 'summary',
+          coversUpToSeq: plan!.coversUpToSeq,
+          text: 'S',
+        }),
+        agent,
+        extra,
+        small,
+      );
+      return { plan: plan!, summaryInput, input };
+    }
+
+    const idsIn = (items: Item[], kind: 'tool_call' | 'tool_result') =>
+      items.flatMap(i => (i.kind === kind ? [i.callId] : [])).sort();
+
+    it('does not cover a call without its result when a message was inserted while the call ran', () => {
+      // 3-6 a step of the previous run, 5 inserted while its call ran, 7-9
+      // the step that read it, 10 the question of this run.
+      const bodies: ItemBody[] = [
+        ...before,
+        agentSays('looking', 2),
+        call('c1', { step: 2, readUpToSeq: 2 }),
+        inserted('change course'),
+        fact('c1'),
+        agentSays('step 3', 6),
+        call('c2', { step: 3, readUpToSeq: 6 }),
+        result('c2'),
+        user('next'),
+      ];
+      const { plan, summaryInput, input } = afterSummary(bodies);
+
+      expect(idsIn(plan.items, 'tool_result')).toEqual(
+        idsIn(plan.items, 'tool_call'),
+      );
+      // The result reaches the model: in the summary, or after it.
+      const sent = input.messages.map(m => m.content).join('\n');
+      expect(`${summaryInput}\n${sent}`).toContain('FACT-42');
+      expectPaired(input.messages);
+      expect(text(input.messages)).toEqual(
+        expect.arrayContaining(['change course', 'next']),
+      );
+    });
+
+    it('keeps a call with the record that it started when a message was inserted before that record', () => {
+      // The run ended before the call wrote a result.
+      const bodies: ItemBody[] = [
+        ...before,
+        agentSays('changing', 2),
+        call('c1', { step: 2, readUpToSeq: 2, readOnly: false }),
+        inserted('stop that'),
+        started('c1'),
+        agentSays('step 3', 6),
+        user('next'),
+      ];
+      const { plan, input } = afterSummary(bodies);
+
+      expect(plan.items.some(i => i.kind === 'tool_call')).toBe(false);
+      const answer = input.messages.find(
+        m => m.role === 'tool' && m.callId === 'c1',
+      );
+      expect(content(answer).status).toBe('unknown');
+      expectPaired(input.messages);
+    });
+
+    it('still ends before an inserted message that came between two steps', () => {
+      // 3-5 a whole step, 6 inserted after its result, 7-9 the step that
+      // read it.
+      const bodies: ItemBody[] = [
+        ...before,
+        agentSays('looking', 2),
+        call('c1', { step: 2, readUpToSeq: 2 }),
+        fact('c1'),
+        inserted('change course'),
+        agentSays('step 3', 6),
+        call('c2', { step: 3, readUpToSeq: 6 }),
+        result('c2'),
+        user('next'),
+      ];
+      const { plan, summaryInput } = afterSummary(bodies);
+
+      expect(plan.coversUpToSeq).toBe(5);
+      expect(idsIn(plan.items, 'tool_call')).toEqual(['c1']);
+      expect(summaryInput).toContain('FACT-42');
+    });
+
+    it('still ends before the first message of the run when a message was inserted while a call of the run ran', () => {
+      const bodies: ItemBody[] = [
+        ...before,
+        user('the first message'),
+        agentSays('looking', 3),
+        call('c1', { step: 1, readUpToSeq: 3 }),
+        inserted('change course'),
+        fact('c1'),
+        agentSays('step 2', 7),
+        call('c2', { step: 2, readUpToSeq: 7 }),
+        result('c2'),
+        agentSays('step 3', 9),
+      ];
+      const { plan, input } = afterSummary(bodies);
+
+      expect(plan.coversUpToSeq).toBe(2);
+      expect(text(input.messages)).toEqual(
+        expect.arrayContaining(['the first message', 'change course']),
+      );
+      expectPaired(input.messages);
+    });
+  });
+
   describe('a message that the model did not read in a run that has ended', () => {
     it('is not sent in the input of a later run', () => {
       const input = build([
