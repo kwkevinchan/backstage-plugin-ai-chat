@@ -16,8 +16,16 @@
 
 import { FakeClock } from '@kwkevinchan/ai-chat-harness/testing';
 import { sessionRetentionCutoff } from '../../domain';
-import type { SessionRepository } from '../ports';
-import { PurgeExpiredSessions } from './PurgeExpiredSessions';
+import type {
+  AuditEvent,
+  ExpiredSession,
+  ExpiredSessionStore,
+  SessionRepository,
+} from '../ports';
+import {
+  EXPIRED_SESSION_WRITE_TIMEOUT_MS,
+  PurgeExpiredSessions,
+} from './PurgeExpiredSessions';
 
 describe('PurgeExpiredSessions (SE-05)', () => {
   const clock = new FakeClock();
@@ -56,5 +64,135 @@ describe('PurgeExpiredSessions (SE-05)', () => {
     const deleted = await useCase({ purgeExpired }, 0).execute();
     expect(deleted).toBe(0);
     expect(purgeExpired).not.toHaveBeenCalled();
+  });
+
+  describe('with an expired session store (SE-07)', () => {
+    const expired = {
+      session: { id: 's1', ownerRef: 'user:default/jane' },
+      runs: [{}],
+      items: [{}, {}],
+      queue: [],
+    } as unknown as ExpiredSession;
+
+    function recordingAudit() {
+      const events: (AuditEvent & { outcome?: string; message?: string })[] =
+        [];
+      return {
+        events,
+        audit: {
+          begin: async (event: AuditEvent) => {
+            const record: (typeof events)[number] = { ...event };
+            events.push(record);
+            return {
+              success: async () => {
+                record.outcome = 'success';
+              },
+              fail: async (message: string) => {
+                record.outcome = 'fail';
+                record.message = message;
+              },
+            };
+          },
+        },
+      };
+    }
+
+    function withStore(
+      store: ExpiredSessionStore,
+      audit: ReturnType<typeof recordingAudit>['audit'],
+    ) {
+      let keptKey: string | undefined;
+      const purgeExpired = jest.fn(
+        async (
+          _olderThan: Date,
+          keep?: (e: ExpiredSession) => Promise<string>,
+        ) => {
+          keptKey = await keep!(expired);
+          return 1;
+        },
+      );
+      const useCase = new PurgeExpiredSessions({
+        sessions: { purgeExpired } as unknown as SessionRepository,
+        clock,
+        retentionDays: 90,
+        expired: { store, audit },
+      });
+      return { useCase, purgeExpired, keptKey: () => keptKey };
+    }
+
+    it('writes each session to the store before it is deleted, and records one session-expire event', async () => {
+      const { events, audit } = recordingAudit();
+      const write = jest.fn(async () => 'expired/s1.json');
+      const { useCase, purgeExpired, keptKey } = withStore(
+        { write, read: jest.fn() },
+        audit,
+      );
+      expect(await useCase.execute()).toBe(1);
+      expect(purgeExpired.mock.calls[0][1]).toEqual(expect.any(Function));
+      expect(write).toHaveBeenCalledWith(expired);
+      expect(keptKey()).toBe('expired/s1.json');
+      expect(events).toEqual([
+        {
+          eventId: 'session-expire',
+          actorRef: 'user:default/jane',
+          sessionId: 's1',
+          runs: 1,
+          items: 2,
+          queuedMessages: 0,
+          outcome: 'success',
+        },
+      ]);
+    });
+
+    it('passes a failed write on, so the session is not deleted, and records the failure', async () => {
+      const { events, audit } = recordingAudit();
+      const { useCase } = withStore(
+        {
+          write: async () => {
+            throw new Error('bucket unreachable');
+          },
+          read: jest.fn(),
+        },
+        audit,
+      );
+      await expect(useCase.execute()).rejects.toThrow('bucket unreachable');
+      expect(events).toMatchObject([
+        {
+          eventId: 'session-expire',
+          outcome: 'fail',
+          message: 'bucket unreachable',
+        },
+      ]);
+    });
+
+    it('gives up on a store that does not answer, so the rows are not held for the whole task', async () => {
+      jest.useFakeTimers();
+      try {
+        const { events, audit } = recordingAudit();
+        const { useCase } = withStore(
+          { write: () => new Promise<string>(() => {}), read: jest.fn() },
+          audit,
+        );
+        const done = expect(useCase.execute()).rejects.toThrow(
+          `no answer within ${EXPIRED_SESSION_WRITE_TIMEOUT_MS} ms`,
+        );
+        await jest.advanceTimersByTimeAsync(EXPIRED_SESSION_WRITE_TIMEOUT_MS);
+        await done;
+        expect(events).toMatchObject([{ outcome: 'fail' }]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('gives no keep and records nothing without a store', async () => {
+      const purgeExpired = jest.fn(async () => 0);
+      await new PurgeExpiredSessions({
+        sessions: { purgeExpired } as unknown as SessionRepository,
+        clock,
+        retentionDays: 90,
+      }).execute();
+      expect(purgeExpired).toHaveBeenCalledWith(expect.any(Date));
+      expect(purgeExpired.mock.calls[0]).toHaveLength(1);
+    });
   });
 });

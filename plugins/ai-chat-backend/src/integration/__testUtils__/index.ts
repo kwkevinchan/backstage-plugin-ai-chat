@@ -38,6 +38,7 @@ import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-comm
 import { ActionsToolGateway } from '../../adapters/backstage/ActionsToolGateway';
 import { ConfigAgentCatalog } from '../../adapters/backstage/ConfigAgentCatalog';
 import { KnexAttachmentStore } from '../../adapters/persistence/KnexAttachmentStore';
+import { KnexExpiredSessionRepository } from '../../adapters/persistence/KnexExpiredSessionRepository';
 import { KnexItemLog } from '../../adapters/persistence/KnexItemLog';
 import { KnexModelInputLog } from '../../adapters/persistence/KnexModelInputLog';
 import { KnexQueuedMessageRepository } from '../../adapters/persistence/KnexQueuedMessageRepository';
@@ -60,6 +61,7 @@ import type {
   AuditLog,
   EntityReader,
   ExpiredRunNotifier,
+  ExpiredSessionStore,
   MetricAttributes,
   MetricOptions,
   Metrics,
@@ -291,6 +293,8 @@ export async function createWorld(
     writesPerMinute?: number;
     /** `aiChat.sharing.live`; the defaults of the plugin when not given. */
     liveShares?: LiveShareLimits;
+    /** Where the retention keeps the expired sessions; nowhere by default. */
+    expiredStore?: ExpiredSessionStore;
   } = {},
 ) {
   const entities = options.entities ?? new FakeEntityReader();
@@ -459,6 +463,12 @@ export async function createWorld(
       heartbeatMs: extra.heartbeatMs ?? 60_000,
       concurrentRunsLimit: extra.concurrentRunsLimit,
       ...(options.liveShares && { liveShares: options.liveShares }),
+      ...(options.expiredStore && {
+        expiredSessions: {
+          sessions: new KnexExpiredSessionRepository(knex),
+          store: options.expiredStore,
+        },
+      }),
     });
     return { ...host, model, runs, logger };
   }

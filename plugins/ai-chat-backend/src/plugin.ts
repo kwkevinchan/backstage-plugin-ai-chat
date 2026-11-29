@@ -42,7 +42,10 @@ import { createRouter } from './adapters/http';
 import { inputConfigOf } from './adapters/http/controllers/attachments';
 import { OpenAiCompatibleClient } from './adapters/model/OpenAiCompatibleClient';
 import { OpenAiCompatibleModelClient } from './adapters/model/OpenAiCompatibleModelClient';
-import { S3AttachmentObjects } from './adapters/objectStorage';
+import {
+  S3AttachmentObjects,
+  S3ExpiredSessionStore,
+} from './adapters/objectStorage';
 import { limitSkillContent } from './adapters/skills/limitSkillContent';
 import {
   loadSkillsFromDirectories,
@@ -51,6 +54,7 @@ import {
 import {
   assertSingleSqliteConnection,
   KnexAttachmentStore,
+  KnexExpiredSessionRepository,
   KnexItemLog,
   KnexModelCallLimiter,
   KnexModelInputLog,
@@ -84,7 +88,8 @@ const EXPIRE_STALE_RUNS_EVERY = { seconds: 30 };
 const PURGE_ATTACHMENTS_EVERY = { hours: 1 };
 
 /**
- * How often sessions past `aiChat.retention.days` are deleted (SE-05).
+ * How often sessions past `aiChat.retention.days` are deleted (SE-05), and
+ * kept in `aiChat.retention.expired` first when it is set (SE-07).
  * The same hour as the unused images: a day is the unit of the retention.
  */
 const PURGE_EXPIRED_SESSIONS_EVERY = { hours: 1 };
@@ -345,6 +350,12 @@ export const aiChatPlugin = createBackendPlugin({
             },
           },
           retentionDays: aiChat.retentionDays,
+          ...(aiChat.expiredSessions.store === 's3' && {
+            expiredSessions: {
+              sessions: new KnexExpiredSessionRepository(db),
+              store: S3ExpiredSessionStore.create(aiChat.expiredSessions.s3),
+            },
+          }),
           liveShares: aiChat.sharing.live,
           extensions: {
             ...harnessExtensions.extensions({
@@ -397,7 +408,13 @@ export const aiChatPlugin = createBackendPlugin({
             const deleted = await host.useCases.purgeExpiredSessions.execute();
             if (deleted > 0) {
               logger.info(
-                `AI chat deleted ${deleted} session(s) past the retention of ${aiChat.retentionDays} day(s)`,
+                `AI chat deleted ${deleted} session(s) past the retention of ${
+                  aiChat.retentionDays
+                } day(s)${
+                  aiChat.expiredSessions.store === 's3'
+                    ? ', each kept in the object store first'
+                    : ''
+                }`,
               );
             }
           },
