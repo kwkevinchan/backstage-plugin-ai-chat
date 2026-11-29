@@ -23,7 +23,12 @@ import {
 } from '@kwkevinchan/ai-chat-harness';
 import type { Knex } from 'knex';
 import { isPostgres } from './postgres';
-import { markAttachmentsUsed, reserveSeq, writeItems } from './transactions';
+import {
+  markAttachmentsUsed,
+  releaseAttachmentObjects,
+  reserveSeq,
+  writeItems,
+} from './transactions';
 import type { Logger, SessionRepository } from '../../application/ports';
 import {
   RunAlreadyActive,
@@ -61,13 +66,21 @@ class DeleteRestart extends Error {
   }
 }
 
-/** The sessions in the `sessions` table. */
+/**
+ * The sessions in the `sessions` table. A delete takes the images of the
+ * session with it (foreign key); the keys of their objects go to
+ * `attachment_object_deletions` in the same transaction, and
+ * `releasedObjects` deletes the objects after it commits.
+ */
 export class KnexSessionRepository implements SessionRepository {
   constructor(
     private readonly knex: Knex,
     private readonly clock: Clock,
     private readonly ids: IdGenerator,
     private readonly logger: Logger,
+    private readonly releasedObjects?: {
+      deleteReleased(keys: string[]): Promise<void>;
+    },
   ) {}
 
   async create(input: NewSession): Promise<Session> {
@@ -186,7 +199,7 @@ export class KnexSessionRepository implements SessionRepository {
   async delete(sessionId: string): Promise<void> {
     for (let attempt = 0; attempt < DELETE_ATTEMPTS; attempt++) {
       try {
-        await this.knex.transaction(async trx => {
+        const released = await this.knex.transaction(async trx => {
           const held = await lockRuns(trx, sessionId);
           const session = await trx('sessions')
             .where({ id: sessionId })
@@ -199,9 +212,16 @@ export class KnexSessionRepository implements SessionRepository {
             .where({ active_session_id: sessionId })
             .first('id');
           if (active) throw new RunAlreadyActive(sessionId);
+          const keys = await releaseAttachmentObjects(
+            trx,
+            { sessionId },
+            this.clock.now(),
+          );
           const count = await trx('sessions').where({ id: sessionId }).delete();
           if (count === 0) throw new SessionNotFound(sessionId);
+          return keys;
         });
+        await this.releasedObjects?.deleteReleased(released);
         return;
       } catch (error) {
         if (
@@ -237,7 +257,16 @@ export class KnexSessionRepository implements SessionRepository {
     let deleted = 0;
     for (const { id } of candidates) {
       try {
-        if (await deleteExpired(this.knex, id, cutoff)) deleted += 1;
+        const released = await deleteExpired(
+          this.knex,
+          id,
+          cutoff,
+          this.clock.now(),
+        );
+        if (released) {
+          deleted += 1;
+          await this.releasedObjects?.deleteReleased(released);
+        }
       } catch (error) {
         this.logger.error('Could not delete an expired session', {
           sessionId: id,
@@ -314,27 +343,29 @@ function isDeadlock(error: unknown): boolean {
 
 /**
  * Deletes one session when it is still older than `cutoff` and has no run
- * that has not ended. Returns false when it is left in place: it is gone,
- * newer, busy with a run, or a row of it is held by another transaction.
+ * that has not ended, and returns the object keys of its images. Returns
+ * undefined when it is left in place: it is gone, newer, busy with a run, or
+ * a row of it is held by another transaction.
  */
 async function deleteExpired(
   knex: Knex,
   sessionId: string,
   cutoff: string,
-): Promise<boolean> {
+  now: Date,
+): Promise<string[] | undefined> {
   for (let attempt = 0; attempt < DELETE_ATTEMPTS; attempt++) {
     try {
       return await knex.transaction(async trx => {
         const held = await lockRunsSkipLocked(trx, sessionId);
         // Another transaction holds a run of this session. Leave it for the
         // next purge instead of waiting.
-        if (!held) return false;
+        if (!held) return undefined;
         const current = await runIds(trx, sessionId);
         if (!sameIds(held, current)) throw new DeleteRestart();
         const active = await trx('runs')
           .where({ active_session_id: sessionId })
           .first('id');
-        if (active) return false;
+        if (active) return undefined;
 
         const sessionQuery = trx('sessions')
           .where({ id: sessionId })
@@ -344,11 +375,15 @@ async function deleteExpired(
           : sessionQuery.forUpdate()
         ).first('id');
         // Gone, changed since the list, or held by another transaction.
-        if (!session) return false;
+        if (!session) return undefined;
         const after = await runIds(trx, sessionId);
         if (!sameIds(held, after)) throw new DeleteRestart();
+        const keys = await releaseAttachmentObjects(trx, { sessionId }, now);
         const count = await trx('sessions').where({ id: sessionId }).delete();
-        return count > 0;
+        // Rolls the keys back: the images of a session that was not deleted
+        // keep their objects. The next attempt finds the session gone.
+        if (count === 0) throw new DeleteRestart();
+        return keys;
       });
     } catch (error) {
       if (
@@ -359,11 +394,11 @@ async function deleteExpired(
       }
       // One busy session does not fail the purge of the others. The next
       // hour tries it again.
-      if (error instanceof DeleteRestart || isDeadlock(error)) return false;
+      if (error instanceof DeleteRestart || isDeadlock(error)) return undefined;
       throw error;
     }
   }
-  return false;
+  return undefined;
 }
 
 /**

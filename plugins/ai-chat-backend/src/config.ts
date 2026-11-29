@@ -121,7 +121,26 @@ export interface AiChatConfig {
   skills: {
     directories: string[];
   };
+  /** Where the bytes of the images are kept (D-27). */
+  attachments: AttachmentStoreSettings;
 }
+
+/**
+ * `database` keeps the bytes in the `attachments` table. `s3` puts the bytes
+ * of new images in a bucket; the meta stays in the table.
+ */
+export type AttachmentStoreSettings =
+  | { store: 'database' }
+  | {
+      store: 's3';
+      s3: {
+        bucket: string;
+        prefix: string;
+        endpoint?: string;
+        region?: string;
+        forcePathStyle: boolean;
+      };
+    };
 
 /**
  * The most `input.insert.maxPerRun` may be. A run that is about to end reads
@@ -156,6 +175,11 @@ const DEFAULT_MAX_TOOL_OUTPUT_CHARS = 20000;
 const MIN_MAX_TOOL_OUTPUT_CHARS = 100;
 const MAX_REDACT_FIELD_LENGTH = 200;
 const MAX_WRITES_PER_MINUTE = 10000;
+/**
+ * The longest `attachments.s3.prefix`: the key, with the ids of the session
+ * and of the image, fits in `attachments.object_key` (1024).
+ */
+const MAX_OBJECT_PREFIX_LENGTH = 512;
 /** The tools of the core: `toolOutput` does not apply to them. */
 const BUILT_IN_TOOL_IDS = [UPDATE_PLAN_TOOL_ID, LOAD_SKILL_TOOL_ID];
 
@@ -267,6 +291,65 @@ function readNotifications(config: Config): AiChatConfig['notifications'] {
     );
   }
   return { linkPath: value.replace(/\/+$/, '') };
+}
+
+/**
+ * `attachments.store` is `database` (the default) or `s3`. With `s3`, the
+ * bucket is required; the prefix does not start with `/`, and the endpoint is
+ * an http or https URL. The credentials are not in the configuration: the
+ * SDK finds them.
+ */
+function readAttachmentStore(config: Config): AttachmentStoreSettings {
+  const store = config.getOptionalString('attachments.store') ?? 'database';
+  if (store === 'database') return { store };
+  if (store !== 's3') {
+    throw new InputError(
+      `aiChat.attachments.store must be database or s3, got ${JSON.stringify(
+        store,
+      )}`,
+    );
+  }
+  const bucket = config.getOptionalString('attachments.s3.bucket')?.trim();
+  if (!bucket) {
+    throw new InputError(
+      'aiChat.attachments.s3.bucket is required when aiChat.attachments.store is s3',
+    );
+  }
+  const prefix = config.getOptionalString('attachments.s3.prefix') ?? '';
+  if (prefix.startsWith('/') || prefix.length > MAX_OBJECT_PREFIX_LENGTH) {
+    throw new InputError(
+      `aiChat.attachments.s3.prefix must not start with / and may have at most ${MAX_OBJECT_PREFIX_LENGTH} characters`,
+    );
+  }
+  const endpoint = config.getOptionalString('attachments.s3.endpoint');
+  if (endpoint !== undefined && !isHttpUrl(endpoint)) {
+    throw new InputError(
+      `aiChat.attachments.s3.endpoint must be an http or https URL, got ${JSON.stringify(
+        endpoint,
+      )}`,
+    );
+  }
+  const region = config.getOptionalString('attachments.s3.region');
+  return {
+    store,
+    s3: {
+      bucket,
+      prefix,
+      ...(endpoint !== undefined && { endpoint }),
+      ...(region !== undefined && { region }),
+      forcePathStyle:
+        config.getOptionalBoolean('attachments.s3.forcePathStyle') ?? false,
+    },
+  };
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -541,5 +624,6 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     ),
     notifications: readNotifications(config),
     skills: readSkillsConfig(config),
+    attachments: readAttachmentStore(config),
   };
 }

@@ -107,11 +107,13 @@ describe('the migration of the session log', () => {
         'migrations',
       ),
     };
-    // Nine later migrations come first: the model inputs, the tokens of runs, the references,
+    // Ten later migrations come first: the objects of images, the model
+    // inputs, the tokens of runs, the references, the write quota, the model
+    // calls, the shares, the attachments, the tables of the input phase, and
+    // the one that drops the tables of the first version (undoing it brings
+    // them back).
     await knex.migrate.down(config);
-    // the write quota, the model calls, the shares, the attachments, the
-    // tables of the input phase, and the one that drops the tables of the
-    // first version (undoing it brings them back).
+    await knex.migrate.down(config);
     await knex.migrate.down(config);
     // Undoing this one drops the tables of the log.
     await knex.migrate.down(config);

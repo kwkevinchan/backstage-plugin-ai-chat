@@ -42,6 +42,7 @@ import { createRouter } from './adapters/http';
 import { inputConfigOf } from './adapters/http/controllers/attachments';
 import { OpenAiCompatibleClient } from './adapters/model/OpenAiCompatibleClient';
 import { OpenAiCompatibleModelClient } from './adapters/model/OpenAiCompatibleModelClient';
+import { S3AttachmentObjects } from './adapters/objectStorage';
 import { limitSkillContent } from './adapters/skills/limitSkillContent';
 import {
   loadSkillsFromDirectories,
@@ -220,9 +221,25 @@ export const aiChatPlugin = createBackendPlugin({
           maxInsertsPerRun: aiChat.input.insertMaxPerRun,
           maxImageBytesPerInput: aiChat.input.images.maxBytesPerInput,
         });
-        const attachments = new KnexAttachmentStore(db, clock, ids);
+        const attachments = new KnexAttachmentStore(
+          db,
+          clock,
+          ids,
+          aiChat.attachments.store === 's3'
+            ? {
+                objects: S3AttachmentObjects.create(aiChat.attachments.s3),
+                logger,
+              }
+            : undefined,
+        );
         const entities = new CatalogEntityReader(catalogService);
-        const sessions = new KnexSessionRepository(db, clock, ids, logger);
+        const sessions = new KnexSessionRepository(
+          db,
+          clock,
+          ids,
+          logger,
+          attachments,
+        );
         const shares = new KnexShareRepository(db, clock, ids);
         const modelInputs = new KnexModelInputLog(db, clock);
         const authorizer = registerSessionAccess(permissionsRegistry, {

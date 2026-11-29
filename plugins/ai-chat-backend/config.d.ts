@@ -454,5 +454,50 @@ export interface Config {
        */
       directories?: string[];
     };
+    /**
+     * Where the bytes of the images of the sessions are kept. The meta of an
+     * image (size, type, SHA-256, whether a message uses it) always stays in
+     * the database. Read at startup.
+     */
+    attachments?: {
+      /**
+       * `database` (the default) keeps the bytes in the database. `s3` puts
+       * the bytes of each new image in a bucket of S3 or of an S3-compatible
+       * store; an image stored before keeps its bytes in the database and is
+       * still read from there. The backend reads the bytes and sends them;
+       * the browser never gets a link to the bucket. Going back from `s3` to
+       * `database` is not supported: an image whose bytes are in the bucket
+       * can then not be read.
+       */
+      store?: 'database' | 's3';
+      /**
+       * The bucket, used when `store` is `s3`. The credentials are not set
+       * here: the AWS SDK finds them (environment variables, shared files,
+       * the role of the instance or of the pod).
+       */
+      s3?: {
+        /** The name of the bucket. Required when `store` is `s3`. */
+        bucket?: string;
+        /**
+         * Put before the key of every object, as it is; the key is
+         * `<prefix><session id>/<image id>`. Must not start with `/`; at most
+         * 512 characters. Defaults to none.
+         */
+        prefix?: string;
+        /**
+         * The URL of an S3-compatible store, for example a MinIO server.
+         * Leave it out for AWS S3.
+         */
+        endpoint?: string;
+        /** The region of the bucket. Defaults to the region the SDK finds. */
+        region?: string;
+        /**
+         * Addresses the bucket in the path (`<endpoint>/<bucket>/<key>`)
+         * instead of the host name. MinIO and other stores without a host
+         * name for each bucket need it. Defaults to false.
+         */
+        forcePathStyle?: boolean;
+      };
+    };
   };
 }

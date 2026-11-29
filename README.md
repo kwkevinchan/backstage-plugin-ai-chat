@@ -409,6 +409,14 @@ aiChat:
     days: 90 # delete a session this many days after its last change; 0 keeps every session; default 90
   notifications:
     linkPath: /ai-chat # path of the chat page that the notifications link to; default /ai-chat
+  attachments: # read at startup
+    store: database # where the bytes of images are kept: database or s3; default database
+    s3: # used when store is s3; the AWS SDK finds the credentials
+      bucket: ai-chat-images # required with s3
+      prefix: ai-chat/ # put before every key; default none
+      endpoint: https://minio.example.com # an S3-compatible store; leave it out for AWS S3
+      region: us-east-1 # default: the region the SDK finds
+      forcePathStyle: true # the bucket in the path, as MinIO needs; default false
 
 backend:
   actions:
@@ -469,7 +477,7 @@ attach button is still shown but images are not sent to that model. **When a
 model has `images: true`, attached images are sent to its server** as part of
 the message, so they leave your organization when the server is outside it.
 Leave `images` off (the default) when they must not. The backend stores the
-images in its database, per session; the owner of the session reads them, and
+images per session, in its database or a bucket (see below); the owner of the session reads them, and
 so does a sharee who sees the message that has the image. Removing an attached
 image before sending deletes the pending upload (`DELETE /sessions/{id}/attachments/{attachmentId}`,
 audited as `attachment-delete`); any unused image that remains is deleted after
@@ -480,6 +488,35 @@ counts in the context budget. It is an estimate, and it has not been measured
 against a real model. Set it for the model you use. Too low, and the input can
 pass the context limit of the model; too high, and older images are left out
 sooner.
+
+**Where the images are kept.** By default the bytes of the images are in the
+database of the plugin. With `aiChat.attachments.store: s3` the backend puts the
+bytes of each new image in a bucket of S3 or of an S3-compatible store (MinIO,
+the S3 API of Google Cloud Storage); the meta of the image (size, type,
+SHA-256, which message uses it) stays in the database. The key of an object is
+`<prefix><session id>/<image id>`. The configuration holds no secret: the AWS
+SDK finds the credentials (`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, the
+shared files, or the role of the instance or the pod). The role needs
+`s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on the keys under the
+prefix. The backend still reads the bytes and sends them itself, after the
+same checks; the browser never gets a link to the bucket. Images stored before
+the change keep their bytes in the database and are read from there; they are
+not moved. Going back from `s3` to `database` is not supported: the images in
+the bucket can then not be read. An object is written before its row, and
+deleted only after its row is deleted: when an image is removed, when an
+unused image is cleaned after 24 hours, and when its session is deleted or
+expires. An object that cannot be deleted then is logged as a warning and
+tried again by the hourly cleaning of the images.
+
+**Use `s3` in production.** The default `database` is for development and
+trials, like the `local` builder and publisher of TechDocs; for production, use
+`s3`, as TechDocs uses S3 or GCS there. Images make the database and its
+backups larger, and in PostgreSQL large values add to the work of vacuum and
+of replication. An estimate: 100 users who each send 2 images of 3 MB a day,
+with the default `retention.days` of 90, add about 54 GB to the database
+(100 × 2 × 3 MB × 90 days). At the default largest image, `maxBytes` of 5 MB,
+the same use adds up to 90 GB. Unused uploads are deleted after 24 hours and
+do not add to this; a copied session adds its own copies of the images.
 
 **Retention.** A task runs every hour and deletes a session whose last change
 is older than `aiChat.retention.days` (default 90; one day is 24 hours),
@@ -522,6 +559,12 @@ exactly `days` ago is kept.
 | `sharing.live.maxHours`                                  | Longest life of a live share, in hours. Default 72. A positive integer, at least `defaultHours`.                                                                                                                                                                                                                                                                                                                |
 | `retention.days`                                         | Days after the last change of a session before it is deleted, with its runs, messages, queued messages and images. Default 90. `0` keeps every session. A session with a run that has not ended is kept until the run ends. The audit log is kept.                                                                                                                                                              |
 | `notifications.linkPath`                                 | The path of the chat page in the app, for the link of the notifications of `aiChatNotificationsModule` (the session id is added to it). Default `/ai-chat`. Starts with `/`; a trailing `/` is dropped.                                                                                                                                                                                                         |
+| `attachments.store`                                      | Where the bytes of the images are kept: `database` (default) or `s3`. With `s3`, the bytes of new images go to `attachments.s3.bucket` and the meta stays in the database; older images are still read from the database. The credentials come from the AWS SDK, not from the configuration.                                                                                                                    |
+| `attachments.s3.bucket`                                  | The bucket of the images. Required when `attachments.store` is `s3`.                                                                                                                                                                                                                                                                                                                                            |
+| `attachments.s3.prefix`                                  | Put before the key of every object, as it is (`<prefix><session id>/<image id>`). Default none. Must not start with `/`; at most 512 characters.                                                                                                                                                                                                                                                                |
+| `attachments.s3.endpoint`                                | The http or https URL of an S3-compatible store. Leave it out for AWS S3.                                                                                                                                                                                                                                                                                                                                       |
+| `attachments.s3.region`                                  | The region of the bucket. Default: the region the AWS SDK finds.                                                                                                                                                                                                                                                                                                                                                |
+| `attachments.s3.forcePathStyle`                          | Addresses the bucket in the path instead of the host name, as MinIO needs. Default false.                                                                                                                                                                                                                                                                                                                       |
 | `skills.directories`                                     | Directories read at startup; each subdirectory with a `SKILL.md` is a skill whose body `load_skill` reads when called. A relative path starts at the working directory. A missing directory, bad frontmatter, a link out of the directory, or a duplicate id stops the backend.                                                                                                                                 |
 
 When the input is over `tokenBudget`, the old outputs of tools are shortened

@@ -1129,10 +1129,15 @@ attachments                                      PI（13.5、13.8）
   size                  integer      not null
   sha256                string(64)   not null
   name                  string(255)  not null
-  bytes                 binary       not null   PostgreSQL bytea、SQLite blob
+  bytes                 binary       null       PostgreSQL bytea、SQLite blob；位元組在物件儲存時是空值
+  object_key            string(1024) null       物件儲存裡的 key（13.5）
   created_at            string(32)   not null, index
   used_seq              integer      null       第一則用到它的 user_message 的序號
   reserved_by           string(64)   null       正在用它的排隊列的 id
+
+attachment_object_deletions                      13.5、13.8
+  object_key            string(1024) PK         列已刪除、物件還要刪的 key
+  created_at            string(32)   not null
 
 queued_messages                                  PI（13.6、13.8）
   id                    string(64)   PK
@@ -1857,6 +1862,19 @@ controller 依序做（`controllers/attachments.ts`；`route()` 先取出身分�
 - 訊息帶圖片時，用例在寫入前先檢查：模型能讀圖片（`ImagesNotSupported`）、張數（`TooManyAttachments`）、附件屬於這段 Session（`UnknownAttachment`）；寫入的 transaction 會再檢查一次最後一項。直接送出和排隊的單則訊息最多 `maxPerMessage` 乘 `maxBytes`，設定載入時已保證不超過 `maxBytesPerInput`，所以 `TooManyImageBytes` 只在插入檢查。
 - 清理：`PurgeUnusedAttachments` 每小時刪除 `used_seq` 和 `reserved_by` 都是空值、`created_at` 早於 24 小時前的列（IN-04）。多台 backend 同時跑也只是重複刪除同樣的列。刪除用 `FOR UPDATE SKIP LOCKED` 先選出要刪的列：正在被訊息標成已用的附件被跳過，不會和插入、送出互等。刪除 Session 時，外鍵連帶刪除。
 
+**位元組放在物件儲存（D-27）**
+
+- 設定 `aiChat.attachments.store`：`database`（預設）或 `s3`。`s3` 時讀 `aiChat.attachments.s3` 的 `bucket`（必填）、`prefix`（預設沒有，不能以 `/` 開頭，最多 512 字）、`endpoint`（http 或 https 網址）、`region`、`forcePathStyle`（MinIO 需要）。值不對 backend 啟動失敗。憑證不在設定檔，`S3Client` 用 AWS SDK 的預設來源。
+- 只換 adapter，port 不變。`KnexAttachmentStore` 多收一個選填的 `AttachmentObjects`（`adapters/persistence/AttachmentObjects.ts`）；實作是 `adapters/objectStorage/S3AttachmentObjects.ts`（`@aws-sdk/client-s3`，`PutObject`、`GetObject`、`CopyObject`、`DeleteObject`；不用多物件刪除，因為有些 S3 相容儲存沒有）。`plugin.ts` 在 `s3` 時把它接上。
+- 中繼資料和保留狀態照舊在 `attachments`、在交易裡改（`startNext`、刪除 Session 的連帶刪除都不變）。位元組在物件儲存的列，`bytes` 是空值，`object_key` 是 `<prefix><session id>/<attachment id>`。
+- 讀（`get`）：列有 `bytes` 就回它，所以換成 `s3` 之前的圖片照舊從資料庫讀，不搬。沒有 `bytes` 就讀 `object_key` 的物件；物件不在（列剛被刪掉）回 `AttachmentNotFound`。設定是 `database` 而列沒有 `bytes`，丟錯誤（換回 `database` 不支援）。`describe` 照舊只讀中繼資料。
+- 上傳（`put`）：先寫物件，再跑原本的交易寫列。交易失敗（`TooManyPendingAttachments`、Session 不在）就刪掉物件；刪之前先確認列真的不在。
+- 複製（`copy`）：每個新附件有自己的物件。來源在物件儲存就 `CopyObject`，來源在資料庫就把位元組 `PutObject` 上去。來源物件不在的那張略過（和讀不到的一樣）。物件都寫好才在一個交易裡寫新列；失敗就刪掉剛寫的物件。
+- 刪除：**先刪列，再刪物件。** 刪除列的交易用 `releaseAttachmentObjects`（`transactions.ts`）把這些列的 `object_key` 寫進 `attachment_object_deletions`；交易提交後才刪物件，刪掉的 key 從表裡移除。用到的地方：`deletePending`、`purgeUnused`、`KnexSessionRepository.delete` 和 `purgeExpired` 的每一段 Session（連帶刪除的附件）。Session 的 repository 拿到 `KnexAttachmentStore`，提交後呼叫它的 `deleteReleased(keys)`。
+- 物件刪不掉：記 warn log，key 留在表裡。`purgeUnused`（每小時）刪完自己的列之後，再處理表裡最舊的 1,000 筆，所以刪 Session 或移除圖片時刪不掉的物件，下一輪會再刪。`deleteReleased` 不丟錯，刪除列的結果不受物件儲存影響。
+- 物件不會比列先消失：只有兩種刪物件的路，一是列已經提交刪除（key 在表裡），二是列從來沒寫進去。key 含附件的 id，id 不重複，所以表裡的 key 不會指到新的列。
+- 前端照舊經過 `GET /sessions/:id/attachments/:attachmentId` 讀，權限檢查和標頭不變，不給物件儲存的網址。
+
 **送給模型**
 
 - 核心的 `ModelMessage` 加 `images`，只放 `{ attachmentId, mediaType, name }`，沒有位元組，所以核心沒有 I/O。
@@ -1995,6 +2013,8 @@ controller 依序做（`controllers/attachments.ts`；`route()` 先取出身分�
 - 每人同時的 Run 數（P-05，`insertRun`）：建立 Run 的 transaction 第一個鎖是這個使用者的 `pg_advisory_xact_lock`，再數他在其他 Session 進行中的 Run，再 INSERT。只有建立 Run 的 transaction 取這個鎖，而且它在所有列鎖之前，所以不會和上表的順序形成循環。SQLite 只有一條連線，不取鎖。
 - 限流（P-06）的 `model_call_windows` 不在任何 transaction 裡：一句 `INSERT … ON CONFLICT DO UPDATE … WHERE calls < 上限 RETURNING` 決定拿到沒有。
 - 寫入配額（T-10）的 `write_quota_windows` 也一樣：不在任何 transaction 裡，`(user_ref, window_start)` 一列一個計數，一句 `INSERT … ON CONFLICT DO UPDATE … WHERE writes < 上限 RETURNING` 決定拿到沒有。
+- migration `20260112000000_attachment_objects.js`：`attachments.bytes` 改成可以是空值，加 `object_key`；新增 `attachment_object_deletions`（`object_key` 是主鍵）。`down` 在有列的位元組在物件儲存時拒絕執行（`bytes` 改回 not null 需要那些位元組）。
+- 寫入 `attachment_object_deletions` 都在刪除列的同一個交易裡、在原本的鎖之後，主鍵是不重複的 key，所以不加新的等待。刪物件和移除那一筆在交易之外。
 - 沒有新的唯一索引：同一則排隊訊息只送一次靠 transaction 內「刪除影響 1 列」和 `runs.active_session_id` 的唯一索引。
 
 ### 13.9 前端
