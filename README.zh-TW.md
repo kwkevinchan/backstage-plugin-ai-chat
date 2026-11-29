@@ -170,6 +170,7 @@ aiChat:
   readConcurrency: 4 # 同時執行的唯讀呼叫數；不是唯讀的一次一個，仍要核准；預設 4
   toolTimeoutSeconds: 60 # 一個工具呼叫的時間，超過時結果是逾時、Run 繼續，但 action 可能還在執行；寫入的逾時後，這一步後面的寫入不執行；預設 60，最大 600
   runsPerUser: 3 # 一個使用者同時進行的 Run 數（含等核准），超過回 429；預設 3
+  concurrentRunsLimit: 10 # 這台 backend 同時執行的 Run 數，滿了回 503；0 表示不跑 Run；預設 10（暫定）
   context:
     tokenBudget: 100000 # 送給模型的內容的 token 預算（估計值）；預設 100000
     keepRecentSteps: 6 # 最近幾步一律保留；預設 6
@@ -338,22 +339,25 @@ aiChat:
 | `Tool call`  | `sessionId`、`runId`、`agentId`、`step`、`position`、`callId`、`toolId`（模型要的工具不在清單裡時是 `unknown`）、`readOnly`、`status`、`reason`（被拒絕的原因：`policy`、`run_limit`、`step_limit`、`hook`、`user`、`earlier_write_timed_out`）、`durationMs`（執行過的才有）、`truncated`                                                                                   |
 | `Run ended`  | `sessionId`、`runId`、`agentId`、`status`、`endReason`、`stepsUsed`、`toolCallsUsed`、`elapsedSeconds`                                                                                                                                                                                                                                                                       |
 
-| metric                             | 類型      | 單位       | 屬性                                   |
-| ---------------------------------- | --------- | ---------- | -------------------------------------- |
-| `ai_chat.model.duration`           | histogram | `s`        | `agent`、`model`、`purpose`、`outcome` |
-| `ai_chat.model.tokens`             | histogram | `{token}`  | `agent`、`model`、`purpose`、`type`    |
-| `ai_chat.context.tokens`           | histogram | `{token}`  | `agent`、`part`                        |
-| `ai_chat.context_provider.results` | counter   | `{result}` | `agent`、`provider`、`status`          |
-| `ai_chat.tool.calls`               | counter   | `{call}`   | `agent`、`tool`、`status`、`reason`    |
-| `ai_chat.tool.duration`            | histogram | `s`        | `agent`、`tool`、`status`              |
-| `ai_chat.model.rate_limit.wait`    | histogram | `s`        | `model`、`outcome`                     |
-| `ai_chat.run.duration`             | histogram | `s`        | `agent`、`status`、`end_reason`        |
-| `ai_chat.run.steps`                | histogram | `{step}`   | `agent`、`status`                      |
-| `ai_chat.run.tool_calls`           | histogram | `{call}`   | `agent`、`status`                      |
+| metric                             | 類型            | 單位       | 屬性                                   |
+| ---------------------------------- | --------------- | ---------- | -------------------------------------- |
+| `ai_chat.model.duration`           | histogram       | `s`        | `agent`、`model`、`purpose`、`outcome` |
+| `ai_chat.model.tokens`             | histogram       | `{token}`  | `agent`、`model`、`purpose`、`type`    |
+| `ai_chat.context.tokens`           | histogram       | `{token}`  | `agent`、`part`                        |
+| `ai_chat.context_provider.results` | counter         | `{result}` | `agent`、`provider`、`status`          |
+| `ai_chat.tool.calls`               | counter         | `{call}`   | `agent`、`tool`、`status`、`reason`    |
+| `ai_chat.tool.duration`            | histogram       | `s`        | `agent`、`tool`、`status`              |
+| `ai_chat.model.rate_limit.wait`    | histogram       | `s`        | `model`、`outcome`                     |
+| `ai_chat.run.duration`             | histogram       | `s`        | `agent`、`status`、`end_reason`        |
+| `ai_chat.run.steps`                | histogram       | `{step}`   | `agent`、`status`                      |
+| `ai_chat.run.tool_calls`           | histogram       | `{call}`   | `agent`、`status`                      |
+| `ai_chat.run.active`               | up-down counter | `{run}`    | 無                                     |
+| `ai_chat.run.refused`              | counter         | `{run}`    | 無                                     |
 
 - token 是模型伺服器回報的數字（`reportUsage`）；沒有回報的伺服器就沒有這兩個欄位。上下文的大小是外掛算預算用的估計值。
 - Session 的擁有者在每個結束的 Run 的回答底下看到一行用量：步數、工具呼叫數、秒數，以及伺服器回報過的 input、output tokens（含摘要那次呼叫）。分享對象看不到。
 - metric 沒有 Session、Run、呼叫和使用者的屬性；log 有這些 id，可以追一個 Run，也可以用 `runId`、`callId` 對照 auditor 的紀錄。
+- `ai_chat.run.active` 是這台 backend 佔用 `concurrentRunsLimit` 名額的 Run 數（啟動中或執行中）。Run 的狀態寫入後就還名額；等核准的 Run 不佔。`ai_chat.run.refused` 是因為滿了回 `BackendBusy` 的次數。兩個都是每台各自的數字，整個叢集要加總。
 - meter 的名稱是 `backstage-plugin-ai-chat`。backend 沒有裝 OpenTelemetry SDK 時，meter 不處理 metric，也不送出任何東西；要匯出時，照 Backstage 文件的說明設定 OpenTelemetry。
 - 沒有 trace。
 
@@ -367,6 +371,26 @@ Run 的狀態在資料庫，不在行程裡，所以可以部署多台，也可�
 - 一台 backend 關機時，不再接新的 Run，最多給進行中的 Run 20 秒，沒跑完的標成 `expired`。它只動自己的 Run。這件事在各外掛停止接受請求之前做，所以 `aiChatNotificationsModule` 的通知還送得出去。
 - 一台 backend 沒有關機就當掉時，租約過期（30 秒，每 30 秒檢查一次）後，別台把它的 Run 標成 `expired`，
   那段對話就可以送新訊息。畫面對 `expired` 的 Run 顯示「The last run stopped before it gave an answer.」和重送的按鈕。
+
+這個外掛是短期對話。Run 用使用者的 token 呼叫工具，token 只放在收到請求那台的記憶體，不存下來，所以 Run 在 `runTimeoutSeconds`（最多 600 秒）內、token 到期前結束。要跑很久的工作交給 Temporal workflow。
+
+### 每台的 Run 數
+
+Run 在收到請求的那台執行，主要吃記憶體：每一步讀整段紀錄組模型輸入，圖片在每次呼叫前轉成 base64 data URL。CPU 用得很少，大多在等模型伺服器。`aiChat.concurrentRunsLimit` 是一台同時執行的 Run 數上限。
+
+- 會多開一個 Run 的請求（送訊息、最後一個決定、接續、繼續佇列）在建立 Run 之前回 503，`error.name` 是 `BackendBusy`，帶 `Retry-After: 3`，什麼都不寫入（決定照樣存下）。佇列自動送下一則時遇到滿了，佇列暫停。
+- 畫面等 `Retry-After` 秒再加最多一半的亂數，送同一個請求，最多 3 次；等待時顯示「The server is busy. Trying again...」。負載平衡可能把下一次交給別台。最後一次也被拒絕時顯示「The server is busy. Try again in a moment.」。
+- 名額在行程裡、請求要名額的那一刻計算，同時進來的請求不會一起超過上限。不做跨台的佇列，也不在同一台裡排隊：別台用不到使用者的 token，跨台執行時串流也只能每秒讀紀錄。
+- `0` 表示這台不跑 Run，只回其他路由。
+
+預設值 10 是暫定的，由量測和這條規則算出：上限 = pod 的記憶體上限 × 0.6 ÷ 一個 Run 的記憶體峰值。量測方法、結果和換算見英文 README 的「Runs per backend」。重點：沒有圖片時一個 Run 不到 2 MB；四張 4.5 MB 的圖片約 95 MB（約圖片位元組的五到七倍）。`input.images.maxBytesPerInput`（預設 20 MB）限制一次呼叫的圖片，所以預設的圖片上限下一個 Run 最多約 100 MB；記憶體上限 2 GiB 的 pod 得到 2048 × 0.6 ÷ 100 ≈ 12，取 10。
+
+### 部署
+
+- **負載平衡不要開 sticky session**：畫面重送被拒絕的請求，是為了讓別台接。
+- **每個模型設 `requestsPerMinute`**：所有 backend 共用；沒設定就不限，不管有幾台。
+- **設 pod 的 memory request 和 limit**，照 limit 算 `concurrentRunsLimit`。HPA 依記憶體擴容，不依 CPU。
+- **`terminationGracePeriodSeconds` 至少 40 秒。** 收到 SIGTERM 時，chat 的 before-shutdown hook 不再接新的 Run（503），等這台的 Run 最多 20 秒，沒跑完的中止並標成 `expired`，再等 2 秒，最後最多 10 秒等 `onRunEnd` hook 和 `aiChatNotificationsModule` 的通知，合計約 32 秒；`backend.lifecycle.serverShutdownDelay` 同時進行。寬限期再長也不會讓 Run 跑完：20 秒是固定的，超過的 Run 以 `expired` 結束（畫面提供重送），和 `runTimeoutSeconds` 無關。等核准的 Run 不佔任何東西，哪一台都能接手。
 
 ## 已知限制
 

@@ -55,6 +55,8 @@ const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
   'ai_chat.run.duration': ['agent', 'status', 'end_reason'],
   'ai_chat.run.steps': ['agent', 'status'],
   'ai_chat.run.tool_calls': ['agent', 'status'],
+  'ai_chat.run.active': [],
+  'ai_chat.run.refused': [],
 };
 
 /** Every call of a logger mock: message and meta. */
@@ -614,6 +616,11 @@ describe('observability of the runs (O-01)', () => {
   it('keeps the run going when the metrics fail, and says so once', async () => {
     const failing: Metrics = {
       counter: () => ({
+        add: () => {
+          throw new Error('metrics down');
+        },
+      }),
+      upDownCounter: () => ({
         add: () => {
           throw new Error('metrics down');
         },

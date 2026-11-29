@@ -280,4 +280,35 @@ describe('aiChatPlugin: models and limits (P3-07)', () => {
       await close();
     }
   });
+
+  it('answers 503 BackendBusy with Retry-After when concurrentRunsLimit is reached, and creates no run', async () => {
+    const llm = await llmServer(() => text('never'));
+    const { server, close } = await start({
+      aiChat: { llm: { baseUrl: llm.url, model: 'm' }, concurrentRunsLimit: 0 },
+    });
+    try {
+      const refused = await send(server, undefined);
+      expect(refused.status).toBe(503);
+      expect(refused.headers['retry-after']).toBe('3');
+      expect(refused.headers['access-control-expose-headers']).toContain(
+        'Retry-After',
+      );
+      expect(refused.body.error).toMatchObject({ name: 'BackendBusy' });
+      expect(llm.requests).toHaveLength(0);
+
+      const sessions = await request(server)
+        .get('/api/ai-chat/sessions')
+        .set('Authorization', alice)
+        .expect(200);
+      const detail = await request(server)
+        .get(`/api/ai-chat/sessions/${sessions.body.items[0].id}`)
+        .set('Authorization', alice)
+        .expect(200);
+      expect(detail.body.run).toBeUndefined();
+      expect(detail.body.runs ?? []).toEqual([]);
+      expect(detail.body.items).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
 });

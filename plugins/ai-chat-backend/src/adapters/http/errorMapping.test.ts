@@ -23,6 +23,7 @@ import {
 import { InvalidRunTransition, LeaseLost } from '@kwkevinchan/ai-chat-harness';
 import {
   AgentNotFound,
+  BackendBusy,
   EmptyMessage,
   InsertLimitReached,
   InvalidShare,
@@ -73,6 +74,7 @@ describe('toHttpError', () => {
     [new QueuedMessageNotFound('q1'), 'QueuedMessageNotFound', 404],
     [new EmptyMessage(), 'EmptyMessage', 400],
     [new TooManyActiveRuns(3), 'TooManyActiveRuns', 429],
+    [new BackendBusy(3), 'BackendBusy', 503],
     [new ShareNotFound('sh1'), 'ShareNotFound', 404],
     [new InvalidShare('hours must be an integer'), 'InvalidShare', 400],
     [new LiveSharingDisabled(), 'LiveSharingDisabled', 400],

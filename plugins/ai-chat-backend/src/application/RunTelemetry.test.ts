@@ -24,7 +24,7 @@ import { RunTelemetry } from './RunTelemetry';
 /** Metrics that keep every instrument and every measurement. */
 class RecordingMetrics implements Metrics {
   readonly instruments: {
-    kind: 'counter' | 'histogram';
+    kind: 'counter' | 'upDownCounter' | 'histogram';
     name: string;
     options: MetricOptions;
   }[] = [];
@@ -36,6 +36,15 @@ class RecordingMetrics implements Metrics {
 
   counter(name: string, options: MetricOptions) {
     this.instruments.push({ kind: 'counter', name, options });
+    return {
+      add: (value: number, attributes: MetricAttributes) => {
+        this.measurements.push({ name, value, attributes: { ...attributes } });
+      },
+    };
+  }
+
+  upDownCounter(name: string, options: MetricOptions) {
+    this.instruments.push({ kind: 'upDownCounter', name, options });
     return {
       add: (value: number, attributes: MetricAttributes) => {
         this.measurements.push({ name, value, attributes: { ...attributes } });
@@ -115,6 +124,8 @@ describe('RunTelemetry (O-01)', () => {
       ['histogram', 'ai_chat.run.duration', 's'],
       ['histogram', 'ai_chat.run.steps', '{step}'],
       ['histogram', 'ai_chat.run.tool_calls', '{call}'],
+      ['upDownCounter', 'ai_chat.run.active', '{run}'],
+      ['counter', 'ai_chat.run.refused', '{run}'],
     ]);
     const duration = metrics.instruments.find(
       i => i.name === 'ai_chat.model.duration',
@@ -351,6 +362,11 @@ describe('RunTelemetry (O-01)', () => {
     const telemetry = new RunTelemetry(
       {
         counter: () => ({
+          add: () => {
+            throw new Error('metrics down with secret text');
+          },
+        }),
+        upDownCounter: () => ({
           add: () => {
             throw new Error('metrics down with secret text');
           },
