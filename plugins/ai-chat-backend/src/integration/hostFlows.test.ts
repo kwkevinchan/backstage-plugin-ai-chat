@@ -895,6 +895,67 @@ describe('the host on a real database', () => {
     });
   });
 
+  describe('a stop request and the last decision at the same time', () => {
+    it('leaves a run that the decision resumed to its loop, which stops for the request', async () => {
+      const session = await world.newSession();
+      const holder: { a?: ReturnType<typeof backend> } = {};
+      let callId = '';
+      let resumed: Promise<unknown> | undefined;
+      let resumedEvents: Promise<any[]> | undefined;
+      let cancelWrite: unknown;
+      // The cancel read `waiting_approval`; the decision resumes the run before
+      // the cancel writes `cancelled`.
+      const a = backend([[writeCall], [say('done')]], {
+        aroundTransition: async (info, call) => {
+          if (info.to !== 'cancelled' || resumed) return call();
+          resumed = holder.a!.useCases.decideApproval.execute({
+            principal: jane,
+            sessionId: session.id,
+            callId,
+            decision: 'allow',
+          });
+          const decided = (await resumed) as { run?: any };
+          resumedEvents = drain(decided.run!);
+          expect((await world.runRow(info.runId)).status).toBe('running');
+          const written = call();
+          cancelWrite = await written.then(
+            run => run.status,
+            error => error.code,
+          );
+          return written;
+        },
+      });
+      holder.a = a;
+      const handle = await a.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'go',
+      });
+      const events = await drain(handle);
+      callId = (events[events.length - 1] as any).outcome.pending[0].callId;
+
+      await expect(
+        a.useCases.cancelRun.execute({
+          principal: jane,
+          sessionId: session.id,
+          runId: handle.runId,
+        }),
+      ).resolves.toBe(true);
+      expect(resumed).toBeDefined();
+      // The cancel does not end the running run itself: its loop does.
+      expect(cancelWrite).toBe('INVALID_RUN_TRANSITION');
+
+      const after = await resumedEvents!;
+      expect(after[after.length - 1]).toMatchObject({
+        type: 'run.ended',
+        outcome: { status: 'cancelled' },
+      });
+      const row = await world.runRow(handle.runId);
+      expect(row.status).toBe('cancelled');
+      expect(row.active_session_id).toBeNull();
+    });
+  });
+
   describe('an approval while this backend shuts down (H-11)', () => {
     async function waiting(a: ReturnType<typeof backend>) {
       const session = await world.newSession();

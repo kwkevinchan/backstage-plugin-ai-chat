@@ -79,11 +79,16 @@ export interface RunRepository extends RunControl {
    * read (IN-11). The check and the change are one transaction on the run, and
    * an insert holds the same row, so each of the two comes first and the other
    * sees it.
+   *
+   * With `from` the change is made only while the run is in that status, in
+   * the same transaction; in any other status it throws
+   * `InvalidRunTransition` and the run stays as it is.
    */
   transition(
     runId: string,
     to: RunTransitionTarget,
     opts?: {
+      from?: RunStatus;
       leaseOwner?: string;
       endReason?: string;
       requireAllRead?: boolean;

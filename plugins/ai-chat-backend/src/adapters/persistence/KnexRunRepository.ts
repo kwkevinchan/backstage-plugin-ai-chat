@@ -15,6 +15,7 @@
  */
 
 import {
+  InvalidRunTransition,
   LeaseLost,
   assertTransition,
   isActiveStatus,
@@ -182,6 +183,7 @@ export class KnexRunRepository implements RunRepository {
     runId: string,
     to: RunTransitionTarget,
     opts: {
+      from?: RunStatus;
       leaseOwner?: string;
       endReason?: string;
       requireAllRead?: boolean;
@@ -198,6 +200,9 @@ export class KnexRunRepository implements RunRepository {
         row.lease_owner !== opts.leaseOwner
       ) {
         throw new LeaseLost(runId);
+      }
+      if (opts.from !== undefined && row.status !== opts.from) {
+        throw new InvalidRunTransition(row.status, to);
       }
       assertTransition(row.status, to);
       if (opts.requireAllRead) {
