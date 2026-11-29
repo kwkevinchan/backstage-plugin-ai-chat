@@ -200,6 +200,14 @@ aiChat:
     days: 90 # 最後一次變更超過這麼多天的對話會刪除；0 代表保留；預設 90
   notifications:
     linkPath: /ai-chat # 通知的連結開到的聊天頁路徑；預設 /ai-chat
+  attachments: # 啟動時讀取
+    store: database # 圖片的位元組放哪裡：database 或 s3；預設 database
+    s3: # store 是 s3 時才用；憑證由 AWS SDK 自己找
+      bucket: ai-chat-images # s3 時必填
+      prefix: ai-chat/ # 加在每個 key 前面；預設沒有
+      endpoint: https://minio.example.com # S3 相容的儲存；用 AWS S3 時不寫
+      region: us-east-1 # 預設是 SDK 找到的 region
+      forcePathStyle: true # bucket 放在路徑裡，MinIO 需要；預設 false
 backend:
   actions:
     pluginSources: [catalog] # 對話只看得到這些外掛的 action
@@ -211,10 +219,12 @@ backend:
 
 **分享。** 擁有者可透過對話上的 Share 對話框或 `/sessions/{id}/shares` 這組路由把對話唯讀分享給使用者或群組。**快照**（預設）只顯示分享當下為止的內容，擁有者按更新才往後移。**持續更新**連之後的內容也顯示，到期後停在到期當下。被分享的人看得到訊息、計畫、用了哪些工具和參數、他看得到的訊息裡的圖片，以及工具輸出（擁有者可以不給）；持續更新時，分享之後才產生的工具輸出預設不給，擁有者可以打開。不給的工具結果保留狀態，內容是「not shared」。**對方看到的工具輸出是用你的權限查到的**；分享給群組時，打開當下在群組裡的人都看得到。被分享的人不能送訊息、不能核准、不能修改任何東西，這些請求的回應和對話不存在時一樣；但能透過「Copy to my sessions」（`POST /sessions/{id}/fork`）把可見範圍內的對話複製成自己的新對話——複製會帶走訊息、計畫、範圍內的圖片（成為新的附件），不帶工具呼叫和工具輸出。建立、修改、取消分享與複製都寫進 auditor（`session-share`、`session-share-update`、`session-share-revoke`、`session-fork`）。取消後立刻讀不到。
 
-**圖片。** `aiChat.llm.images` 是圖片附件的全域開關：設為 `true` 時，畫面顯示附加按鈕（`GET /input-config`）、後端接受 PNG、JPEG、WebP 或 GIF 的上傳與帶圖片的訊息（`false` 時回 400），並將圖片送給預設模型。個別模型的 `aiChat.models.<id>.images`（預設 `false`）只決定送給該模型時要送出圖片還是換成一行文字說明；因此全域開啟但 Agent 使用的模型設為 `images: false` 時，畫面仍會顯示附加按鈕，但圖片不會送給該模型。**當模型開啟 `images: true` 時，圖片會隨訊息送到該模型伺服器**；伺服器在組織之外時，圖片就離開組織。不允許時保持預設（關閉）。圖片存在後端的資料庫、屬於一段對話，擁有者，以及看得到那則訊息的被分享的人讀得到；送出前移除草稿圖片會立刻刪除未使用的附件（`DELETE /sessions/{id}/attachments/{attachmentId}`，稽核事件 `attachment-delete`），其餘沒有進任何訊息的圖片 24 小時後刪除。
+**圖片。** `aiChat.llm.images` 是圖片附件的全域開關：設為 `true` 時，畫面顯示附加按鈕（`GET /input-config`）、後端接受 PNG、JPEG、WebP 或 GIF 的上傳與帶圖片的訊息（`false` 時回 400），並將圖片送給預設模型。個別模型的 `aiChat.models.<id>.images`（預設 `false`）只決定送給該模型時要送出圖片還是換成一行文字說明；因此全域開啟但 Agent 使用的模型設為 `images: false` 時，畫面仍會顯示附加按鈕，但圖片不會送給該模型。**當模型開啟 `images: true` 時，圖片會隨訊息送到該模型伺服器**；伺服器在組織之外時，圖片就離開組織。不允許時保持預設（關閉）。圖片存在後端的資料庫或 bucket（見下面）、屬於一段對話，擁有者，以及看得到那則訊息的被分享的人讀得到；送出前移除草稿圖片會立刻刪除未使用的附件（`DELETE /sessions/{id}/attachments/{attachmentId}`，稽核事件 `attachment-delete`），其餘沒有進任何訊息的圖片 24 小時後刪除。
 
 `input.images.tokensPerImage`（預設 1600）是一張圖片在上下文預算裡算幾個 token。
 它是估計值，沒有對照實際模型量過。請管理員照自己的模型調整：估太低，送給模型的內容可能超過模型的上下文上限；估太高，舊圖片會太早被拿掉。
+
+**圖片放哪裡。** 預設圖片的位元組存在外掛的資料庫。設定 `aiChat.attachments.store: s3` 後，每張新圖片的位元組放到 S3 或 S3 相容儲存（MinIO、Google Cloud Storage 的 S3 API）的 bucket，圖片的中繼資料（大小、型別、SHA-256、被哪則訊息用到）仍在資料庫。物件的 key 是 `<prefix><session id>/<image id>`。設定檔裡沒有密鑰：憑證由 AWS SDK 自己找（`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`、共用設定檔，或機器、pod 的 role）。需要 prefix 底下 key 的 `s3:PutObject`、`s3:GetObject`、`s3:DeleteObject`。後端照樣做完檢查再自己讀出位元組回傳，瀏覽器不會拿到 bucket 的網址。換設定之前存的圖片，位元組留在資料庫，照樣從資料庫讀，不會搬。不支援從 `s3` 換回 `database`：換回去後，bucket 裡的圖片讀不到。物件先寫，再寫資料庫的列；列刪掉之後才刪物件：移除圖片、24 小時後清掉沒用到的圖片、刪除或過期刪除對話時都是這樣。這時刪不掉的物件記一筆警告，由每小時的圖片清理再刪一次。
 
 **保存期限。** 每小時會刪除最後一次變更超過 `aiChat.retention.days`（預設 90，一天是 24 小時）的對話，連同它的 Run、訊息、排隊的訊息和圖片。稽核紀錄會留下。還有 Run 沒結束的對話會留到那個 Run 結束。釘選或封存不會讓對話超過期限還留著；改名、釘選、封存、開關工具組，以及新的訊息，都算一次變更。`days` 設成 `0` 就全部保留。剛好滿 `days` 的對話會留下。
 

@@ -93,7 +93,7 @@
 | D-24 | Toolset 的預設值和可用範圍由管理員在設定檔決定。使用者只能在自己的 Session 裡，在可用範圍內開關                                                                                                                                                                                                                                                                                                                                     | 管理員管上限，使用者管自己這段對話要用什麼                                                                                                                                                      |
 | D-25 | 不是唯讀的工具，執行前先寫一筆「開始執行」的 Item。重新接手時，有「開始」但沒有結果的呼叫標成「結果不明」，不重新執行                                                                                                                                                                                                                                                                                                               | backend 在執行中當掉時，不能讓同一個寫入跑兩次                                                                                                                                                  |
 | D-26 | Agent 和 Skill 先放設定檔和 backend module。做成 catalog entity 留到 P3 之後再評估                                                                                                                                                                                                                                                                                                                                                  | 先把擴充點的介面定下來                                                                                                                                                                          |
-| D-27 | 使用者訊息可以帶圖片。圖片先上傳成附件，訊息只存附件的 id 和中繼資料。位元組存在資料庫，經過 `AttachmentStore` port，之後可以換成物件儲存                                                                                                                                                                                                                                                                                           | Item 只增不改，要小；位元組不進 Item 和串流。附件綁在 Session 上，跟 Session 一起刪；換儲存位置只動 adapter                                                                                     |
+| D-27 | 使用者訊息可以帶圖片。圖片先上傳成附件，訊息只存附件的 id 和中繼資料。位元組存在資料庫，經過 `AttachmentStore` port；設定 `aiChat.attachments.store: s3` 時，新圖片的位元組放在 S3 相容的物件儲存，中繼資料仍在資料庫                                                                                                                                                                                                               | Item 只增不改，要小；位元組不進 Item 和串流。附件綁在 Session 上，跟 Session 一起刪；換儲存位置只動 adapter                                                                                     |
 | D-28 | Run 進行中送出的訊息有兩種。**插入**：交給進行中的 Run，下一次呼叫模型時讀到。**排隊**：等這個 Run 正常結束，再開新的 Run。Run 是 `running` 時預設插入；`waiting_approval` 時只能排隊                                                                                                                                                                                                                                               | 插入讓使用者中途修正方向，不用停止重來。等核准時使用者該做的是決定；這時插入會讓模型在沒有結果的情況下改方向                                                                                    |
 | D-29 | 插入的訊息寫成一般的 `user_message` Item（`delivery` 是 `inserted`）。迴圈每一步先讀紀錄（D-18），所以不需要另外的通道。模型的每筆輸出記下它讀到第幾筆（`readUpToSeq`）。Run 要正常結束時，資料庫確認沒有比它更新的插入訊息，有就不結束                                                                                                                                                                                             | 沿用 D-18，不加狀態，跨 backend 也成立。插入和結束的競爭由資料庫的鎖排序，不靠記憶體                                                                                                            |
 | D-30 | 排隊的訊息存在伺服器的 `queued_messages` 表，不是 Item。Run 正常結束（`completed` 而且沒有 `endReason`）時，宿主用最前面那則開新的 Run。其他結束方式（失敗、取消、過期、因上限結束）佇列暫停，等使用者處理                                                                                                                                                                                                                          | 重新整理、換分頁、換 backend 都不會丟。排隊的訊息還能改、能刪，所以不放進只增不改的紀錄。出錯或被截斷之後自動送下一則，可能讓錯誤擴大                                                           |
@@ -281,7 +281,8 @@ items      session_id, seq, run_id, kind, payload (JSON), dedupe_key, created_at
 shares     id, session_id, subject_ref, up_to_seq, outputs_up_to_seq,
            expires_at, created_by, created_at, revoked_at
 attachments      id, session_id, owner_ref, media_type, size, sha256, name,
-                 bytes, created_at, used_seq, reserved_by
+                 bytes, object_key, created_at, used_seq, reserved_by
+attachment_object_deletions  object_key, created_at
 queued_messages  id, session_id, position, text, attachment_ids (JSON),
                  page (JSON), created_at, updated_at
 ```
@@ -310,6 +311,7 @@ Item 的 `kind`：
 - **計畫不另外存。** 目前的計畫就是最後一筆 `plan_update`。
 - **子任務**是 `parent_run_id` 不是空值的 Run，不佔 `active_session_id`。
 - **附件**：`attachments` 的 `used_seq` 是第一則用到它的 `user_message` 的序號，空值表示還沒進任何訊息。`reserved_by` 是正在用它的排隊列的 id。兩個都是空值而且超過 24 小時的附件會被刪除（IN-04）。
+- **圖片的位元組放在物件儲存時**（D-27）：中繼資料（大小、型別、`sha256`、`used_seq`、`reserved_by`）照舊在 `attachments`，在交易裡改；只有位元組在物件儲存，`bytes` 是空值，`object_key` 是物件的 key，格式是 `<prefix><session id>/<attachment id>`。`bytes` 不是空值的列（換設定之前的圖片）照舊從資料庫讀，不搬。物件先寫，再寫列；寫列失敗就刪掉物件。列刪掉之後才刪物件：刪除列的交易把 key 寫進 `attachment_object_deletions`，交易提交後刪物件，刪掉才移除那一筆。刪除的時機：移除還沒用的圖片、清除沒用到的圖片（IN-04）、刪除 Session 和過期刪除（SE-05）。物件刪不掉只記 log，留給每小時的圖片清除重試。物件不會比列先消失。前端照舊經過後端讀圖片，不拿物件儲存的網址。
 - **插入的訊息讀到沒有**：模型每次呼叫寫入的 `agent_message` 和 `tool_call` 帶 `readUpToSeq`，值是這一輪開始讀紀錄時看到的最大序號（不含這一步自己寫的摘要）。同一個 Run 裡 `delivery` 是 `inserted`、序號比最新的 `readUpToSeq` 大的 `user_message`，就是還沒讀的。`runs.read_up_to_seq` 是同一個值，寫入 Item 的同一個 transaction 更新，給下一條規則用。
 - **Run 正常結束前，資料庫確認沒有還沒讀的使用者訊息**：結束的 transaction 先鎖住 Run 那一列，再檢查有沒有序號比 `read_up_to_seq` 大的 `user_message`；有就不結束（IN-11）。插入的 transaction 對同一列加共享鎖，所以兩者一定有先後。做法見程式架構第 13.4 節。
 - **排隊的訊息不在 `items` 裡。** 順序用 `position`（1 起算）。自動送出時，取出排隊列、建立 Run、寫入 `user_message` 在同一個 transaction（IN-14）。暫停不另外存：Session 沒有進行中的 Run，而且佇列不是空的，就是暫停。
@@ -389,9 +391,19 @@ aiChat:
       maxHours: 72
   retention:
     days: 90
+  attachments:
+    store: s3 # database（預設）或 s3
+    s3:
+      bucket: ai-chat-images
+      prefix: ai-chat/
+      endpoint: https://minio.example.com # S3 相容儲存；AWS S3 不寫
+      region: us-east-1
+      forcePathStyle: true # MinIO 需要
 ```
 
-各區塊生效的分期：`llm`、`maxTurns`、`maxToolCallsPerRun`、`runTimeoutSeconds`、`context`、`toolsets`、`policy` 是 P1。`input` 和 `llm` 的 `images` 是 PI。`sharing`、`retention` 是 P2。`models`、`parallelToolCalls`、`requestsPerMinute`、`maxToolCallsPerStep`、`readConcurrency`、`toolTimeoutSeconds`、`runsPerUser`、`agents`、`skills`、`toolOutput`、`writesPerMinute` 是 P3。
+`attachments` 的憑證不在設定檔裡，由 AWS SDK 的預設來源取得（環境變數、共用設定檔、機器或 pod 的 role）。
+
+各區塊生效的分期：`llm`、`maxTurns`、`maxToolCallsPerRun`、`runTimeoutSeconds`、`context`、`toolsets`、`policy` 是 P1。`input` 和 `llm` 的 `images` 是 PI。`sharing`、`retention` 是 P2。`attachments` 是 D-27 的物件儲存設定。`models`、`parallelToolCalls`、`requestsPerMinute`、`maxToolCallsPerStep`、`readConcurrency`、`toolTimeoutSeconds`、`runsPerUser`、`agents`、`skills`、`toolOutput`、`writesPerMinute` 是 P3。
 
 ## 7. 擴充點介面
 
@@ -524,6 +536,7 @@ interface Hooks {
 | 2026-11-29 | 1.2  | 新增 D-32：使用者看得到後端為他存下的全部內容，例外是模型伺服器的錯誤內容、`note` Item 和分享的界線。`runs` 加 `input_tokens`、`output_tokens`（可以是空值），每次模型呼叫回報的 token 加進這個 Run，摘要那次也算，合併記在同一組數字。`GET /sessions/:id` 給擁有者 `runs`（每個 Run 和它的 `usage`），進行中的 `run` 也帶 `usage`；分享對象都沒有。畫面在每個結束的 Run 的回答底下顯示一行用量，`summary` 顯示成可以展開的區塊，分享對象看不到                                                                                                                                           |
 | 2026-11-29 | 1.2  | H-04a 完成：選用後端模組 `aiChatNotificationsModule`。Run 以 `expired` 結束時（租約過期 `lease_expired`，或關機 `shutdown`），用 Backstage Notifications 通知擁有者回覆中斷、可以重送，一個 Session 一則，連結開到那段 Session，路徑由 `aiChat.notifications.linkPath` 決定（預設 `/ai-chat`）。通知不含對話內容。沒裝模組時不送；只有改到那一列的 backend 送；送失敗只記警告；關機時在各外掛停止接受請求之前送，和 `onRunEnd` hook 同時等，上限 10 秒                                                                                                                                    |
 | 2026-11-29 | 1.2  | 新增 D-33：模型的 reasoning 存成新的 Item 種類 `reasoning`，排在同一個 Step 的文字和呼叫前面，不送回模型，分享對象看不到。模型 client 讀 OpenAI 相容的 `reasoning_content` 和 `reasoning`（串流和非串流），加密或只給 id 的略過。串流送 AI SDK 的 reasoning part，畫面和重新讀取都顯示成預設收起的區塊。第 5 節 Item 的 `kind` 加 `reasoning`                                                                                                                                                                                                                                             |
+| 2026-11-29 | 1.2  | D-27 加物件儲存：`aiChat.attachments.store` 是 `database`（預設）或 `s3`，`s3` 時新圖片的位元組放在 S3 相容的物件儲存（bucket、prefix、endpoint、region、forcePathStyle，憑證走 AWS SDK 的預設來源），中繼資料留在資料庫。物件的 key 是 `<prefix><session id>/<attachment id>`。先寫物件再寫列，先刪列再刪物件；刪除列的交易把 key 記在新表 `attachment_object_deletions`，刪不掉的由每小時的圖片清除重試。舊圖片不搬，照舊從資料庫讀。第 5 節 `attachments` 加 `object_key`、`bytes` 可以是空值                                                                                          |
 
 ## 12. 對照的開源專案
 

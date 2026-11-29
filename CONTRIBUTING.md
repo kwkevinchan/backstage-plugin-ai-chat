@@ -86,17 +86,18 @@ they import no `@backstage/*`, `express`, `knex` or Node.js module, and
 
 ### Backend (`plugins/ai-chat-backend/src`)
 
-| Folder / file           | Holds                                                                                                                                                             |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `domain/`               | Sessions, runs, principals and pure rules of the host; no I/O, no `async`                                                                                         |
-| `application/`          | The use cases, `RunSupervisor` and the ports of the host (`application/ports/`)                                                                                   |
-| `host.ts`               | `createHost()`: wires the loop, the supervisor and the use cases on the ports                                                                                     |
-| `adapters/http/`        | The router, the controllers, `presenters/uiMessageStream.ts` (the only place that knows the stream protocol), `sse.ts`, the request schemas and `errorMapping.ts` |
-| `adapters/persistence/` | `Knex*` implementations of the ports, on the tables of `migrations/`                                                                                              |
-| `adapters/backstage/`   | Tools (Actions Registry), agent catalog (configuration and extension registrations), auditor, `principalFromRequest`                                              |
-| `adapters/model/`       | The `ModelClient` of the core on an OpenAI-compatible server                                                                                                      |
-| `adapters/system/`      | The clock and the UUID generator                                                                                                                                  |
-| `migrations/`           | Knex migrations (a folder of the package, not of `src`)                                                                                                           |
+| Folder / file             | Holds                                                                                                                                                             |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `domain/`                 | Sessions, runs, principals and pure rules of the host; no I/O, no `async`                                                                                         |
+| `application/`            | The use cases, `RunSupervisor` and the ports of the host (`application/ports/`)                                                                                   |
+| `host.ts`                 | `createHost()`: wires the loop, the supervisor and the use cases on the ports                                                                                     |
+| `adapters/http/`          | The router, the controllers, `presenters/uiMessageStream.ts` (the only place that knows the stream protocol), `sse.ts`, the request schemas and `errorMapping.ts` |
+| `adapters/persistence/`   | `Knex*` implementations of the ports, on the tables of `migrations/`                                                                                              |
+| `adapters/backstage/`     | Tools (Actions Registry), agent catalog (configuration and extension registrations), auditor, `principalFromRequest`                                              |
+| `adapters/objectStorage/` | The `AttachmentObjects` of `KnexAttachmentStore` on S3 or an S3-compatible store, for `aiChat.attachments.store: s3`                                              |
+| `adapters/model/`         | The `ModelClient` of the core on an OpenAI-compatible server                                                                                                      |
+| `adapters/system/`        | The clock and the UUID generator                                                                                                                                  |
+| `migrations/`             | Knex migrations (a folder of the package, not of `src`)                                                                                                           |
 
 The tests that matter most for the security rules are in
 `integration/http.test.ts` (every route: status codes, the content of the
