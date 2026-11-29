@@ -25,7 +25,7 @@ import {
 } from './sessionAccess';
 
 describe('registerSessionAccess', () => {
-  it('registers the read permission and the two rules', () => {
+  it('registers the read and cancel permissions and the two rules', () => {
     const added: Array<{
       permissions?: { name: string }[];
       rules: { name: string }[];
@@ -70,6 +70,12 @@ describe('registerSessionAccess', () => {
           {
             name: 'ai-chat.session.read',
             attributes: { action: 'read' },
+            type: 'resource',
+            resourceType: 'ai-chat-session',
+          },
+          {
+            name: 'ai-chat.run.cancel',
+            attributes: {},
             type: 'resource',
             resourceType: 'ai-chat-session',
           },

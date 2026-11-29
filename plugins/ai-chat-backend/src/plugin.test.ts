@@ -31,6 +31,7 @@ import {
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import knex from 'knex';
 import request from 'supertest';
 import { RunSupervisor, TITLE_PROMPT_MARK } from './application';
@@ -76,6 +77,7 @@ describe('aiChatPlugin', () => {
   async function startBackend(
     respond?: Parameters<typeof startLlmServer>[0],
     features: Parameters<typeof startTestBackend>[0]['features'] = [],
+    config: Record<string, unknown> = {},
   ) {
     answers = [];
     // A title call is not one of the scripted answers. It gets a fixed title
@@ -119,6 +121,7 @@ describe('aiChatPlugin', () => {
         mockServices.rootConfig.factory({
           data: {
             aiChat: { llm: { baseUrl: llm.url, model: 'test-model' } },
+            ...config,
           },
         }),
         // The plugin runs its own migrations.
@@ -252,6 +255,76 @@ describe('aiChatPlugin', () => {
         .sort(),
     ).toEqual(['IS_SESSION_OWNER', 'IS_SHARED_WITH']);
   });
+
+  it('registers the run cancel permission on the session resource (D-38)', async () => {
+    const server = await startBackend();
+    const metadata = await request(server)
+      .get('/api/ai-chat/.well-known/backstage/permissions/metadata')
+      .set('Authorization', alice);
+    expect(metadata.status).toBe(200);
+    expect(metadata.body.permissions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'ai-chat.run.cancel',
+          resourceType: 'ai-chat-session',
+        }),
+      ]),
+    );
+  });
+
+  it.each([
+    [false, 404],
+    [true, 202],
+  ])(
+    'with permission.enabled %s and a policy that allows everything, a sharee who stops the run gets %s (D-38)',
+    async (enabled, status) => {
+      // A policy that allows everything: ALLOW to every request.
+      const allowAll = async (requests: unknown[]) =>
+        requests.map(() => ({ result: AuthorizeResult.ALLOW } as const));
+      const server = await startBackend(
+        undefined,
+        [
+          mockServices.permissions.mock({
+            authorize: allowAll,
+            authorizeConditional: allowAll,
+          }).factory,
+        ],
+        { permission: { enabled } },
+      );
+      answers = [call('demo_change-thing', { name: 'x' })];
+      const { body } = await request(server)
+        .post('/api/ai-chat/sessions')
+        .set('Authorization', alice);
+      const base = `/api/ai-chat/sessions/${body.id}`;
+      const sent = await request(server)
+        .post(`${base}/runs`)
+        .set('Authorization', alice)
+        .send({ text: 'change x' });
+      await parseSse(sent.text);
+      await request(server)
+        .post(`${base}/shares`)
+        .set('Authorization', alice)
+        .send({ subjectRef: 'user:default/bob' })
+        .expect(201);
+      const view = await request(server)
+        .get(base)
+        .set('Authorization', alice)
+        .expect(200);
+      expect(view.body.run.status).toBe('waiting_approval');
+      const runId = view.body.run.id;
+      await request(server)
+        .post(`${base}/runs/${runId}/cancel`)
+        .set('Authorization', bob)
+        .expect(status);
+      const after = await request(server)
+        .get(base)
+        .set('Authorization', alice)
+        .expect(200);
+      expect(
+        after.body.runs.find((run: { id: string }) => run.id === runId).status,
+      ).toBe(enabled ? 'cancelled' : 'waiting_approval');
+    },
+  );
 
   it('registers the toolset use permission and its rule (T-08)', async () => {
     const server = await startBackend();

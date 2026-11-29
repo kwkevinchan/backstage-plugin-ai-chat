@@ -416,6 +416,8 @@ export function createHost(ports: HostPorts) {
       cancelRun: new CancelRun({
         sessions,
         runs,
+        shares,
+        access,
         supervisor,
         audit,
         notify,

@@ -756,6 +756,7 @@ describe('sharing a session', () => {
       const b = await start([[say('hi')]], {
         access: {
           canReadSession: async () => false,
+          canCancelRun: async () => false,
           usableToolsets: async ({ toolsetIds }) => [...toolsetIds],
         },
       });
