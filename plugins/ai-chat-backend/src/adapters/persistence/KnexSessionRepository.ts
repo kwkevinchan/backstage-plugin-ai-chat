@@ -24,7 +24,7 @@ import {
 import type { Knex } from 'knex';
 import { isPostgres } from './postgres';
 import { markAttachmentsUsed, reserveSeq, writeItems } from './transactions';
-import type { SessionRepository } from '../../application/ports';
+import type { Logger, SessionRepository } from '../../application/ports';
 import {
   RunAlreadyActive,
   SessionNotFound,
@@ -67,6 +67,7 @@ export class KnexSessionRepository implements SessionRepository {
     private readonly knex: Knex,
     private readonly clock: Clock,
     private readonly ids: IdGenerator,
+    private readonly logger: Logger,
   ) {}
 
   async create(input: NewSession): Promise<Session> {
@@ -179,6 +180,8 @@ export class KnexSessionRepository implements SessionRepository {
    * the session): each would wait for the lock the other holds. A run that is
    * inserted after the runs were locked makes this attempt roll back and
    * start over, so the session lock is never held while waiting for that run.
+   * A run that has not ended, also one that started after the caller looked,
+   * refuses the delete with `RunAlreadyActive`.
    */
   async delete(sessionId: string): Promise<void> {
     for (let attempt = 0; attempt < DELETE_ATTEMPTS; attempt++) {
@@ -192,6 +195,10 @@ export class KnexSessionRepository implements SessionRepository {
           if (!session) throw new SessionNotFound(sessionId);
           const now = await runIds(trx, sessionId);
           if (!sameIds(held, now)) throw new DeleteRestart();
+          const active = await trx('runs')
+            .where({ active_session_id: sessionId })
+            .first('id');
+          if (active) throw new RunAlreadyActive(sessionId);
           const count = await trx('sessions').where({ id: sessionId }).delete();
           if (count === 0) throw new SessionNotFound(sessionId);
         });
@@ -218,7 +225,8 @@ export class KnexSessionRepository implements SessionRepository {
    * session. On PostgreSQL a row another transaction holds is skipped
    * (`SKIP LOCKED`), so two purges do not delete one session twice and do not
    * wait on each other. A run inserted after the runs were locked rolls this
-   * session's attempt back and starts it again.
+   * session's attempt back and starts it again. A session whose delete fails
+   * is logged and left for the next purge; the others are still deleted.
    */
   async purgeExpired(olderThan: Date): Promise<number> {
     const cutoff = olderThan.toISOString();
@@ -228,7 +236,14 @@ export class KnexSessionRepository implements SessionRepository {
       .select('id');
     let deleted = 0;
     for (const { id } of candidates) {
-      if (await deleteExpired(this.knex, id, cutoff)) deleted += 1;
+      try {
+        if (await deleteExpired(this.knex, id, cutoff)) deleted += 1;
+      } catch (error) {
+        this.logger.error('Could not delete an expired session', {
+          sessionId: id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
     return deleted;
   }

@@ -61,7 +61,10 @@ export class CancelRun {
     // the status after the request, whoever runs the loop.
     if ((await runs.get(run.id)).status === 'waiting_approval') {
       try {
+        // Only from `waiting_approval`: a decision may have resumed the run
+        // since it was read. That loop has the cancel request and stops itself.
         const cancelled = await runs.transition(run.id, 'cancelled', {
+          from: 'waiting_approval',
           endReason: 'user',
         });
         notifyActivity(this.deps.notify, this.deps.logger, session.id, 'idle');
@@ -71,7 +74,7 @@ export class CancelRun {
           userRef: session.ownerRef,
         });
       } catch (error) {
-        // Ended in the meantime.
+        // Ended or resumed in the meantime.
         if (!(error instanceof InvalidRunTransition)) throw error;
       }
     }
