@@ -38,6 +38,7 @@ import {
   GetSession,
   InsertMessage,
   InsertQueuedMessage,
+  ListModelInputs,
   ListQueue,
   ListSessions,
   ListSessionTools,
@@ -85,6 +86,7 @@ import {
   type Logger,
   type Metrics,
   type ModelCallLimiter,
+  type ModelInputRepository,
   type Notifier,
   type QueuedMessageRepository,
   type RunRepository,
@@ -116,6 +118,8 @@ export type HostPorts = {
   entities: EntityReader;
   attachments: AttachmentStore;
   shares: ShareRepository;
+  /** The records of the model inputs of the steps (D-34). */
+  modelInputs: ModelInputRepository;
   access: AccessControl;
   tools: ToolGateway;
   /** The client of the model `default` (`aiChat.llm`). */
@@ -257,6 +261,7 @@ export function createHost(ports: HostPorts) {
     ids: ports.ids,
     extensions,
     observer: telemetry,
+    modelInputs: ports.modelInputs,
   });
   // The supervisor calls `afterRun` for the queue, and the queue starts runs
   // on the supervisor: the function is set once both exist.
@@ -437,6 +442,12 @@ export function createHost(ports: HostPorts) {
       deleteQueuedMessage: new DeleteQueuedMessage({ sessions, queue }),
       reorderQueue: new ReorderQueue({ sessions, queue, runs }),
       listQueue: new ListQueue({ sessions, queue, runs }),
+      listModelInputs: new ListModelInputs({
+        sessions,
+        runs,
+        items,
+        modelInputs: ports.modelInputs,
+      }),
       resumeQueue: new ResumeQueue({ sessions, startNext }),
       followSession: new FollowSession({
         sessions,

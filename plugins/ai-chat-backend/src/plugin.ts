@@ -52,6 +52,7 @@ import {
   KnexAttachmentStore,
   KnexItemLog,
   KnexModelCallLimiter,
+  KnexModelInputLog,
   KnexQueuedMessageRepository,
   KnexRunRepository,
   KnexSessionRepository,
@@ -223,6 +224,7 @@ export const aiChatPlugin = createBackendPlugin({
         const entities = new CatalogEntityReader(catalogService);
         const sessions = new KnexSessionRepository(db, clock, ids);
         const shares = new KnexShareRepository(db, clock, ids);
+        const modelInputs = new KnexModelInputLog(db, clock);
         const authorizer = registerSessionAccess(permissionsRegistry, {
           sessions,
           shares,
@@ -265,6 +267,7 @@ export const aiChatPlugin = createBackendPlugin({
             runsPerUser: aiChat.runsPerUser,
           }),
           shares,
+          modelInputs,
           access,
           attachments,
           entities,

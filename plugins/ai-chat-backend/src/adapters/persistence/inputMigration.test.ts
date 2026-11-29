@@ -98,8 +98,9 @@ describe('the migration of the input phase', () => {
   it('can be undone: the queue table and the column go, and the rest stays', async () => {
     await knex.migrate.latest(config);
     // The migrations of the shares, of the attachments, of the model calls,
-    // of the write quota, of the references and of the tokens of runs come
-    // after this one.
+    // of the write quota, of the references, of the tokens of runs and of
+    // the model inputs come after this one.
+    await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);

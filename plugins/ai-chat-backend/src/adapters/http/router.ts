@@ -208,6 +208,12 @@ export function createRouter(options: RouterOptions): express.Router {
         );
     }),
   );
+  router.get(
+    '/sessions/:id/runs/:runId/model-inputs',
+    route(async (user, req, res) => {
+      res.json(await runs.modelInputs(user, req.params.id, req.params.runId));
+    }),
+  );
   router.post(
     '/sessions/:id/runs/:runId/cancel',
     route(async (user, req, res) => {

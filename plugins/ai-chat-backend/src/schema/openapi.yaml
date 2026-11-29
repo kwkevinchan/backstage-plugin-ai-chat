@@ -716,6 +716,142 @@ components:
           type: boolean
           description: Whether the tool only reads. Any other tool asks for approval.
       required: [id, description, readOnly]
+    ChatModelMessage:
+      description: 'A message of a model input, in the shape of the chat completion APIs: a `tool` message answers the call `callId` of the `assistant` message before it.'
+      oneOf:
+        - type: object
+          properties:
+            role:
+              const: user
+            content:
+              type: string
+            images:
+              type: array
+              description: The images of the message, by name; `attachmentId` is an image of the session.
+              items:
+                type: object
+                properties:
+                  attachmentId:
+                    type: string
+                  mediaType:
+                    type: string
+                  name:
+                    type: string
+                required: [attachmentId, mediaType, name]
+          required: [role, content]
+        - type: object
+          properties:
+            role:
+              const: assistant
+            content:
+              type: string
+            toolCalls:
+              type: array
+              items:
+                type: object
+                properties:
+                  callId:
+                    type: string
+                  toolId:
+                    type: string
+                  input:
+                    type: object
+                    additionalProperties: true
+                required: [callId, toolId, input]
+          required: [role, content, toolCalls]
+        - type: object
+          properties:
+            role:
+              const: tool
+            callId:
+              type: string
+            content:
+              type: string
+              description: The answer of the call as JSON text, with its status.
+          required: [role, callId, content]
+    ChatStepModelInput:
+      type: object
+      description: What the model got in one step of a run, made again from the log and the record of the step.
+      properties:
+        step:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+        systemPromptChars:
+          type: integer
+          minimum: 0
+          description: The length of the system prompt of the agent with the notice about tool output. The text is not given (H-10).
+        instructions:
+          type: array
+          items:
+            type: string
+          description: What the loop added to the system prompt, such as the list of skills or the note to write the plan first.
+        context:
+          type: string
+          description: The text of the context providers, as the model got it. Absent when no provider had anything to say.
+        tools:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              description:
+                type: string
+              inputSchema:
+                type: object
+                additionalProperties: true
+            required: [id, description, inputSchema]
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatModelMessage'
+        summarized:
+          type: boolean
+          description: The first message is a summary of the earlier part.
+        trimmed:
+          type: object
+          description: What the budget left out; `earlier` is the part before the first message of the run, `steps` steps of this answer.
+          properties:
+            earlier:
+              type: boolean
+            steps:
+              type: boolean
+          required: [earlier, steps]
+        shortenedOutputs:
+          type: integer
+          minimum: 0
+          description: The tool outputs in the input that became one line.
+        imagesLeftOut:
+          type: integer
+          minimum: 0
+          description: The user messages in the input whose images were left out.
+        images:
+          type: boolean
+          description: Whether the model reads images; when false, each image is a line that says it was not sent.
+      required:
+        [
+          step,
+          createdAt,
+          systemPromptChars,
+          instructions,
+          tools,
+          messages,
+          summarized,
+          trimmed,
+          shortenedOutputs,
+          imagesLeftOut,
+          images,
+        ]
+    ChatModelInputList:
+      type: object
+      properties:
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatStepModelInput'
+      required: [steps]
     ChatToolset:
       type: object
       properties:
@@ -1107,6 +1243,26 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
         '409':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/runs/{runId}/model-inputs:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - $ref: '#/components/parameters/runId'
+    get:
+      operationId: listModelInputs
+      tags: [Runs]
+      summary: Read what the model got in each step of a run.
+      description: 'Only for the owner of the session: a sharee, and any other user, gets 404, as does a run of another session. Each step is made again from the log and the record stored before the model was called (D-34); a step of a run from before the records were kept is not there. The system prompt of the agent is never given (H-10), only its length.'
+      responses:
+        '200':
+          description: The model input of each step, in the order of the steps.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatModelInputList'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
           $ref: '#/components/responses/Error'
   /sessions/{id}/runs/{runId}/messages:
     parameters:

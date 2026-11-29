@@ -21,6 +21,7 @@ import {
 import { createMigratedDb } from '../../../__testUtils__';
 import { KnexAttachmentStore } from '../KnexAttachmentStore';
 import { KnexItemLog } from '../KnexItemLog';
+import { KnexModelInputLog } from '../KnexModelInputLog';
 import { KnexQueuedMessageRepository } from '../KnexQueuedMessageRepository';
 import { KnexRunRepository } from '../KnexRunRepository';
 import { KnexSessionRepository } from '../KnexSessionRepository';
@@ -53,6 +54,7 @@ export async function createPersistence(
     attachments: new KnexAttachmentStore(knex, clock, ids),
     queue: new KnexQueuedMessageRepository(knex, clock, ids),
     shares: new KnexShareRepository(knex, clock, ids),
+    modelInputs: new KnexModelInputLog(knex, clock),
     cleanup: () => knex.destroy(),
   };
 }
