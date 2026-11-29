@@ -26,6 +26,7 @@ import type { Clock } from './ports/Clock';
 import type { IdGenerator } from './ports/IdGenerator';
 import type { ItemLog, RunFence } from './ports/ItemLog';
 import type { ModelClient } from './ports/ModelClient';
+import type { ModelInputLog } from './ports/ModelInputLog';
 import type { RunControl } from './ports/RunControl';
 import type { RunObserver } from './ports/RunObserver';
 import type { CallContext, ToolGateway } from './ports/ToolGateway';
@@ -40,6 +41,8 @@ export type AdvanceRunDeps = {
   extensions: Extensions;
   /** Receives the measurements of the loop (O-01). Nothing is measured without it. */
   observer?: RunObserver;
+  /** Keeps the record of each model input (D-34). Nothing is kept without it. */
+  modelInputs?: ModelInputLog;
 };
 
 /**

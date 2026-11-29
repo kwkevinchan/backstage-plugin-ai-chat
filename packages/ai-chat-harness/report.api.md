@@ -19,6 +19,7 @@ export type AdvanceRunDeps = {
   ids: IdGenerator;
   extensions: Extensions;
   observer?: RunObserver;
+  modelInputs?: ModelInputLog;
 };
 
 // @public
@@ -93,6 +94,9 @@ export type AttachmentRef = {
   name: string;
   size: number;
 };
+
+// @public
+export function baseSystemPromptOf(agent: AgentDefinition): string;
 
 // @public
 export type BeforeToolCallDecision =
@@ -520,6 +524,27 @@ export type ModelInputExtra = {
 };
 
 // @public
+export type ModelInputLayout = {
+  items: SeqRange[];
+  summarySeq?: number;
+  omitted: SeqRange[];
+  earlierOmitted: boolean;
+  stepsNoticeAfterSeq?: number;
+  shortened: SeqRange[];
+  imagesLeftOut: SeqRange[];
+  images: boolean;
+};
+
+// @public
+export interface ModelInputLog {
+  record(
+    sessionId: string,
+    input: StepModelInput,
+    fence: RunFence,
+  ): Promise<void>;
+}
+
+// @public
 export function modelInputOf(
   items: readonly Item[],
   agent: AgentDefinition,
@@ -532,6 +557,22 @@ export function modelInputOf(
     steps: boolean;
   };
   size: ModelInputSize;
+  layout: ModelInputLayout;
+};
+
+// @public
+export function modelInputOfRecord(
+  items: readonly Item[],
+  record: ModelInputRecord,
+): ModelInput;
+
+// @public
+export type ModelInputRecord = {
+  system: string;
+  instructions: string[];
+  provided?: string;
+  tools: ToolDescriptor[];
+  layout: ModelInputLayout;
 };
 
 // @public
@@ -776,6 +817,9 @@ export type RunUsage = {
 };
 
 // @public
+export type SeqRange = [number, number];
+
+// @public
 export function sizeOfModelInput(
   input: ModelInput,
   budget: ContextBudget,
@@ -796,6 +840,11 @@ export interface StepContext extends CallContext {
   signal: AbortSignal;
   step: number;
 }
+
+// @public
+export type StepModelInput = ModelInputRecord & {
+  step: number;
+};
 
 // @public (undocumented)
 export type StopReason = 'max_steps' | 'max_tool_calls' | 'timeout';

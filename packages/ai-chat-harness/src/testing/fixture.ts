@@ -26,9 +26,11 @@ import {
   type HarnessEvent,
   type ItemDraft,
   type ModelCallRecord,
+  type ModelInputLog,
   type RunFence,
   type RunObserver,
   type RunOutcome,
+  type StepModelInput,
   type ToolCallRecord,
 } from '../application';
 import type {
@@ -71,6 +73,15 @@ export class RecordingObserver implements RunObserver {
   }
 }
 
+/** A log of model inputs that keeps every record, in order. */
+export class RecordingModelInputs implements ModelInputLog {
+  readonly records: { sessionId: string; input: StepModelInput }[] = [];
+
+  async record(session: string, input: StepModelInput): Promise<void> {
+    this.records.push({ sessionId: session, input: structuredClone(input) });
+  }
+}
+
 export async function kit(options: {
   script: ScriptedStep[];
   tools?: FakeTool[];
@@ -99,6 +110,8 @@ export async function kit(options: {
   observer?: RunObserver;
   /** The `modelId` of the request. */
   modelId?: string;
+  /** Keeps the model inputs; a `RecordingModelInputs` by default. */
+  modelInputs?: ModelInputLog;
 }) {
   const clock = new FakeClock();
   const items = new InMemoryItemLog({ clock });
@@ -110,7 +123,9 @@ export async function kit(options: {
   const controller = new AbortController();
   const limits = { ...defaultLimits, ...options.limits };
   const recorded = new RecordingObserver();
+  const inputs = new RecordingModelInputs();
   const loop = new AdvanceRun({
+    modelInputs: options.modelInputs ?? inputs,
     // A test that sets `observer` to undefined runs the loop without one.
     observer: 'observer' in options ? options.observer : recorded,
     items,
@@ -191,6 +206,7 @@ export async function kit(options: {
     tools,
     run,
     observed: recorded,
+    modelInputs: inputs,
     clock,
     ids,
     controller,
