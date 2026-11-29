@@ -436,11 +436,11 @@ test('the reasoning of the model is a closed block before the answer, also after
     exact: false,
   });
   await expect(reasoning).toBeHidden();
-  await shot('16-reasoning-closed');
+  await shot('27-reasoning-closed');
 
   await block.locator('summary').click();
   await expect(reasoning).toBeVisible();
-  await shot('16b-reasoning-open');
+  await shot('27b-reasoning-open');
 
   await page.reload();
   const stored = page.locator('details', { hasText: 'Reasoning' });
