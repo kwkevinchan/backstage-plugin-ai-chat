@@ -27,10 +27,11 @@ const baseNotice = {
   ownerRef: 'user:default/jane',
   sessionId: 's/1',
   sessionTitle: 'Release checklist',
+  link: '/ai-chat/s%2F1',
 };
 
 describe('BackstageExpiredRunNotifier', () => {
-  it('sends a notification to the owner with the session title and encoded link', async () => {
+  it('sends a notification to the owner with the session title and the link of the notice', async () => {
     const send = jest.fn(async () => {});
     const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
     const notifier = new BackstageExpiredRunNotifier({ send }, logger);
@@ -60,6 +61,7 @@ describe('BackstageExpiredRunNotifier', () => {
     await notifier.notifyExpired({
       ownerRef: 'user:default/jane',
       sessionId: 's1',
+      link: '/chat/s1',
     });
 
     expect(send).toHaveBeenCalledWith({
@@ -68,7 +70,7 @@ describe('BackstageExpiredRunNotifier', () => {
         title: 'AI chat reply interrupted',
         description:
           'The response was interrupted. Open the conversation to send your message again.',
-        link: '/ai-chat/s1',
+        link: '/chat/s1',
         topic: AI_CHAT_NOTIFICATION_TOPIC,
       },
     });

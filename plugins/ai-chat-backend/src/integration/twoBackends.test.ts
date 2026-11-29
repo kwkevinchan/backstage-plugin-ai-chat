@@ -304,6 +304,38 @@ describe('two backends on one database', () => {
       await onB.handle.done;
       expect((await world.runRow(onB.handle.runId)).status).toBe('expired');
     });
+
+    it('sends the owner one Backstage notification for a run it marks expired, with the configured link path', async () => {
+      const send = jest.fn(async () => {});
+      const expiredRunNotifier = new BackstageExpiredRunNotifier(
+        { send },
+        mockServices.logger.mock(),
+      );
+      const a = backend([waitForAbort], {
+        expiredRunNotifier,
+        notificationLinkPath: '/tools/chat',
+      });
+      const { session, handle } = await startRun(a);
+      await world.sessions.update(session.id, { title: 'Release notes' });
+
+      await a.supervisor.shutdown(30);
+      await handle.done;
+
+      const ended = await world.runRow(handle.runId);
+      expect(ended.status).toBe('expired');
+      expect(ended.end_reason).toBe('shutdown');
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith({
+        recipients: { type: 'entity', entityRef: jane.userRef },
+        payload: {
+          title: 'AI chat reply interrupted',
+          description:
+            'The response in "Release notes" was interrupted. Open the conversation to send your message again.',
+          link: `/tools/chat/${encodeURIComponent(session.id)}`,
+          topic: 'ai-chat',
+        },
+      });
+    });
   });
 
   describe('a backend that stops without a shutdown (H-04, A-06)', () => {

@@ -45,7 +45,7 @@ backend.add(aiChatSignalsModule);
 backend.add(import('@backstage/plugin-signals-backend'));
 ```
 
-要在 Run 因租約過期中斷時，透過 Backstage Notifications 通知 Session 擁有者（告知回覆中斷、可以重送，並附 `/ai-chat/<session id>` 連結），安裝 `@backstage/plugin-notifications-backend` 並加上這個選用 module：
+要在 Run 以 `expired` 結束時（租約過期，或 backend 在 Run 跑完前關機），透過 Backstage Notifications 通知 Session 擁有者回覆中斷、可以重送，安裝 `@backstage/plugin-notifications-backend` 並加上這個選用 module：
 
 ```ts
 import { aiChatNotificationsModule } from '@kwkevinchan/backstage-plugin-ai-chat-backend';
@@ -55,7 +55,7 @@ backend.add(aiChatNotificationsModule);
 backend.add(import('@backstage/plugin-notifications-backend'));
 ```
 
-通知只會帶 Session 標題（若有設定）和連結，不含對話內容。未安裝這個 module 時不會發送通知。
+每個 Session 一則通知。通知只帶 Session 標題（若有設定）和 `/ai-chat/<session id>` 連結，不含對話內容。app 把聊天頁掛在別的路徑時，設定 `aiChat.notifications.linkPath`。未安裝這個 module 時不會發送通知。
 
 前端（新前端系統）：`import aiChatPlugin from '@kwkevinchan/backstage-plugin-ai-chat/alpha'`，
 頁面在 `/ai-chat`，每一段對話有自己的網址 `/ai-chat/<session id>`。
@@ -198,6 +198,8 @@ aiChat:
       maxHours: 72 # 最長幾小時；預設 72
   retention:
     days: 90 # 最後一次變更超過這麼多天的對話會刪除；0 代表保留；預設 90
+  notifications:
+    linkPath: /ai-chat # 通知的連結開到的聊天頁路徑；預設 /ai-chat
 backend:
   actions:
     pluginSources: [catalog] # 對話只看得到這些外掛的 action

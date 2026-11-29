@@ -340,6 +340,7 @@ export const aiChatPlugin = createBackendPlugin({
           },
           notifier,
           expiredRunNotifier,
+          notificationLinkPath: aiChat.notifications.linkPath,
         });
         lifecycle.addShutdownHook(() => host.supervisor.shutdown());
         await scheduler.scheduleTask({

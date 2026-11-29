@@ -15,19 +15,22 @@
  */
 
 /**
- * Facts about a run that ended because its lease expired (H-04). Contains
- * only the session identity and title, never message or tool content.
+ * Facts about a run that ended as `expired`: its lease expired (H-04) or the
+ * backend shut down (H-11). Contains only the session identity, its title and
+ * the link to it, never message or tool content.
  */
 export type ExpiredRunNotice = {
   ownerRef: string;
   sessionId: string;
   sessionTitle?: string;
+  /** The path of the session in the app, such as `/ai-chat/<session id>`. */
+  link: string;
 };
 
 /**
- * Tells the owner of a session when a run ended because its lease expired
- * (H-04), so they know to open the session and send again even when the page
- * was not open.
+ * Tells the owner of a session when a run ended as `expired` (H-04a), so
+ * they know to open the session and send again even when the page was not
+ * open.
  */
 export interface ExpiredRunNotifier {
   notifyExpired(notice: ExpiredRunNotice): Promise<void>;

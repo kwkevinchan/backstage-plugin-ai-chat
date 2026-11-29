@@ -32,7 +32,8 @@ backend.add(import('@backstage/plugin-catalog-backend'));
 // backend.actions.pluginSources.
 backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
 // Optional: notify session owners via Backstage Notifications when a run ends
-// because its lease expired. Requires @backstage/plugin-notifications-backend:
+// as expired (lease expired or shutdown). Requires
+// @backstage/plugin-notifications-backend:
 // import { aiChatNotificationsModule } from '@kwkevinchan/backstage-plugin-ai-chat-backend';
 // backend.add(aiChatNotificationsModule);
 // backend.add(import('@backstage/plugin-notifications-backend'));

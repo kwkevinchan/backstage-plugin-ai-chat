@@ -418,6 +418,18 @@ export interface Config {
       days?: number;
     };
     /**
+     * Notices that `aiChatNotificationsModule` sends through Backstage
+     * Notifications when a run ends as `expired`. Read at startup.
+     */
+    notifications?: {
+      /**
+       * The path of the chat page in the app. The link of a notice is this
+       * path, `/`, and the session id. Starts with `/`. Defaults to
+       * `/ai-chat`. Set it when the app mounts the chat page at another path.
+       */
+      linkPath?: string;
+    };
+    /**
      * Directories of `SKILL.md` skills read at startup (X-04, D-22). Each
      * direct subdirectory with a `SKILL.md` registers one skill whose name and
      * description are placed in step context and whose body is read lazily on

@@ -41,8 +41,9 @@ export const aiChatNotificationsExtensionPoint: ExtensionPoint<AiChatNotificatio
   });
 
 /**
- * Sends a Backstage notification to the session owner when a run expires
- * because its lease was not renewed (H-04). Add it next to the plugin when
+ * Sends a Backstage notification to the session owner when a run ends as
+ * `expired`: its lease was not renewed (H-04), or the backend shut down before
+ * the run finished (H-11). Add it next to the plugin when
  * `@backstage/plugin-notifications-backend` is installed. Without this module
  * the plugin does not call Notifications.
  *

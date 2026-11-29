@@ -21,7 +21,10 @@ import {
   LOAD_SKILL_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
 } from '@kwkevinchan/ai-chat-harness';
-import { DEFAULT_MODEL_ID } from './application';
+import {
+  DEFAULT_MODEL_ID,
+  DEFAULT_NOTIFICATION_LINK_PATH,
+} from './application';
 import {
   DEFAULT_IMAGE_LIMITS,
   DEFAULT_INSERT_MAX_PER_RUN,
@@ -107,6 +110,11 @@ export interface AiChatConfig {
    * Days a session is kept after its last change (SE-05). 0 deletes nothing.
    */
   retentionDays: number;
+  /** What the notices of the Notifications module link to (H-04a). */
+  notifications: {
+    /** The path of the chat page, without a trailing `/`. */
+    linkPath: string;
+  };
   /** Directories scanned for `SKILL.md` skills at startup (X-04, D-22). */
   skills: {
     directories: string[];
@@ -235,6 +243,26 @@ function readSharing(config: Config): AiChatConfig['sharing'] {
     );
   }
   return { live: { enabled, defaultHours, maxHours } };
+}
+
+/**
+ * `notifications.linkPath` is a path in the app that starts with `/`; a
+ * trailing `/` is dropped, since the session id is added after one.
+ */
+function readNotifications(config: Config): AiChatConfig['notifications'] {
+  const key = 'notifications.linkPath';
+  const value = config.getOptionalString(key)?.trim();
+  if (value === undefined) {
+    return { linkPath: DEFAULT_NOTIFICATION_LINK_PATH };
+  }
+  if (!value.startsWith('/') || value.startsWith('//')) {
+    throw new InputError(
+      `aiChat.${key} must be a path in the app that starts with one /, got ${JSON.stringify(
+        value,
+      )}`,
+    );
+  }
+  return { linkPath: value.replace(/\/+$/, '') };
 }
 
 /**
@@ -501,6 +529,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
       DEFAULT_RETENTION_DAYS,
       0,
     ),
+    notifications: readNotifications(config),
     skills: readSkillsConfig(config),
   };
 }

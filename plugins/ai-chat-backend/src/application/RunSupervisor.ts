@@ -34,13 +34,16 @@ import {
 import { EventChannel } from './EventChannel';
 import { modelErrorFields } from './modelErrors';
 import { notifyActivity, type ActivityNotifier } from './notifyActivity';
+import type { NotifyExpired } from './notifyExpired';
 import type { AfterRun, HostEvent } from './hostEvents';
 import { RUN_END_HOOK_TIMEOUT_MS, type RunEnded } from './runEnded';
+import { withTimeout } from './withTimeout';
 import type {
   Logger,
   RunRepository,
   RunTransitionTarget,
   SessionActivity,
+  SessionRepository,
 } from './ports';
 
 /** What `launch` needs besides the run: the request of the loop without what the supervisor adds. */
@@ -92,6 +95,13 @@ export type RunSupervisorDeps = {
    * is logged and does not fail the run. Unset in tests that do not care.
    */
   notify?: ActivityNotifier;
+  /**
+   * Tells the owner of each session whose run the shutdown marked `expired`
+   * (H-04a). Needs `sessions` to read the owner and the title. Unset when
+   * the Notifications module is not installed.
+   */
+  notifyExpired?: NotifyExpired;
+  sessions?: Pick<SessionRepository, 'get'>;
 };
 
 type Loop = {
@@ -245,11 +255,13 @@ export class RunSupervisor {
    * H-11. Takes no new runs, waits up to `graceMs` for the running ones, then
    * aborts what is left and marks each of those runs `expired`. Last, it waits
    * up to `RUN_END_HOOK_TIMEOUT_MS` (10 seconds) for the `onRunEnd` hooks
-   * that still run.
+   * that still run and for the notices to the owners of those runs (H-04a),
+   * one per session, at the same time.
    */
   async shutdown(graceMs: number = DEFAULT_GRACE_MS): Promise<void> {
     this.closed = true;
     await this.settled(graceMs);
+    const expiredSessions = new Set<string>();
     for (const [runId, fence] of [...this.fences]) {
       const loop = this.loops.get(fence.leaseOwner);
       if (loop) {
@@ -261,6 +273,7 @@ export class RunSupervisor {
           leaseOwner: fence.leaseOwner,
           endReason: 'shutdown',
         });
+        expiredSessions.add(run.sessionId);
         if (loop) {
           this.tell(loop, 'idle');
           this.runEnded(loop, run);
@@ -274,8 +287,34 @@ export class RunSupervisor {
         }
       }
     }
+    const notices = this.notifyExpired(expiredSessions);
     await this.settled(ABORT_WAIT_MS);
-    await this.deps.runEnded?.drain(RUN_END_HOOK_TIMEOUT_MS);
+    await Promise.all([
+      this.deps.runEnded?.drain(RUN_END_HOOK_TIMEOUT_MS),
+      withTimeout(notices, RUN_END_HOOK_TIMEOUT_MS).catch(() => {
+        this.deps.logger.warn(
+          `The expired-run notifications did not finish in ${RUN_END_HOOK_TIMEOUT_MS} ms at shutdown`,
+        );
+      }),
+    ]);
+  }
+
+  /** One notice per session; never rejects. */
+  private async notifyExpired(sessionIds: Set<string>): Promise<void> {
+    const { notifyExpired, sessions, logger } = this.deps;
+    if (!notifyExpired || !sessions) return;
+    await Promise.all(
+      [...sessionIds].map(async sessionId => {
+        try {
+          await notifyExpired(await sessions.get(sessionId));
+        } catch (error) {
+          logger.warn('Could not read the session of an expired run', {
+            sessionId,
+            error: describe(error),
+          });
+        }
+      }),
+    );
   }
 
   private async settled(ms: number): Promise<void> {

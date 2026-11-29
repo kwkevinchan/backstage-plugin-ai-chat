@@ -26,7 +26,7 @@ export const AI_CHAT_NOTIFICATION_TOPIC = 'ai-chat';
 
 /**
  * Sends a Backstage notification to the owner of a session when a run ends
- * because its lease expired (H-04). The title and description contain only
+ * as `expired` (H-04a). The title and description contain only
  * the session title and link, never conversation content. A send failure is
  * logged and swallowed so expiring runs is never affected.
  */
@@ -47,7 +47,7 @@ export class BackstageExpiredRunNotifier implements ExpiredRunNotifier {
         payload: {
           title: 'AI chat reply interrupted',
           description,
-          link: `/ai-chat/${encodeURIComponent(notice.sessionId)}`,
+          link: notice.link,
           topic: AI_CHAT_NOTIFICATION_TOPIC,
         },
       });
