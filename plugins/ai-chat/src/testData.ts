@@ -140,6 +140,7 @@ export function mockApi(
     forkSession: jest.fn().mockResolvedValue(session),
     listToolsets: jest.fn().mockResolvedValue([]),
     listSessionTools: jest.fn().mockResolvedValue([]),
+    listModelInputs: jest.fn().mockResolvedValue({ steps: [] }),
     sendMessage: jest.fn(),
     decide: jest.fn(),
     resume: jest.fn(),

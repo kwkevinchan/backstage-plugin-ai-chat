@@ -1083,3 +1083,42 @@ describe('images', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('what the model saw (D-34)', () => {
+  const ended = (shared?: boolean) =>
+    detail({
+      items: items(user('which service?'), answer('service-a', 1)),
+      runs: [
+        {
+          ...run('completed'),
+          usage: { steps: 1, toolCalls: 0, elapsedSeconds: 1 },
+        },
+      ],
+      ...(shared && { shared: { mode: 'live' as const } }),
+    });
+
+  it('reads the model inputs of the run of the session for the owner', async () => {
+    const api = mockApi();
+    await open(api, ended());
+
+    await userEvent.click(await screen.findByText('What the model saw'));
+
+    expect(api.listModelInputs).toHaveBeenCalledWith('s-1', 'r-1');
+    expect(
+      await screen.findByText('Nothing was recorded for this answer.'),
+    ).toBeInTheDocument();
+  });
+
+  it('is not offered to a sharee', async () => {
+    const api = mockApi();
+    // A sharee has no box to write in.
+    await renderInTestApp(
+      <SessionView api={api} detail={ended(true)} toolsets={[]} />,
+      { routeEntries: ['/ai-chat/s-1'] },
+    );
+
+    expect(await screen.findByText('service-a')).toBeInTheDocument();
+    expect(screen.queryByText('What the model saw')).not.toBeInTheDocument();
+    expect(api.listModelInputs).not.toHaveBeenCalled();
+  });
+});

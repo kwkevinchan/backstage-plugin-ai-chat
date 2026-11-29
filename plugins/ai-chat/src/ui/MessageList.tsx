@@ -31,16 +31,19 @@ import type {
   ChatNoticeData,
   ChatPlan,
   ChatRunUsage,
+  ChatStepModelInput,
   ChatTool,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import type { DecisionInfo } from '../domain/itemsToMessages';
+import { runIdOfMessage } from '../domain/modelInputs';
 import type { ShownReference } from '../domain/references';
 import { UPDATE_PLAN_TOOL } from '../domain/plan';
 import type { ChatSummaryData, ChatUnreadData } from '../domain/types';
 import { chatAttachmentsOf } from '../adapters/assistantUi/attachmentAdapter';
 import { ChatImages, messageAttachmentComponents } from './Attachments';
 import { MarkdownText } from './MarkdownText';
+import { ModelInputs, ModelInputsLoaderContext } from './ModelInputs';
 import { PlanList, PlanToolCall } from './PlanCard';
 import { ReasoningBlock } from './ReasoningBlock';
 import { RunUsageLine } from './RunUsage';
@@ -83,6 +86,11 @@ export interface MessageListProps {
   onSendTextAgain?(text: string, attachments?: ChatAttachment[]): void;
   /** The usage of the runs that ended, by the id of their assistant message. */
   runUsage?: Record<string, ChatRunUsage>;
+  /**
+   * Reads what the model got in each step of a run (D-34). Only for the
+   * owner; without it, no "What the model saw" is shown.
+   */
+  loadModelInputs?(runId: string): Promise<ChatStepModelInput[]>;
 }
 
 const RunUsageContext = createContext<Record<string, ChatRunUsage>>({});
@@ -222,11 +230,21 @@ function UserMessage() {
   );
 }
 
-/** What the run of this assistant message used, once the run has ended. */
+/**
+ * What the run of this assistant message used, and what its model saw, once
+ * the run has ended.
+ */
 function AssistantUsage() {
   const id = useAuiState(s => s.message.id);
   const usage = useContext(RunUsageContext)[id];
-  return usage ? <RunUsageLine usage={usage} /> : null;
+  const runId = runIdOfMessage(id);
+  if (!usage) return null;
+  return (
+    <>
+      <RunUsageLine usage={usage} />
+      {runId !== undefined && <ModelInputs runId={runId} />}
+    </>
+  );
 }
 
 function AssistantMessage() {
@@ -268,43 +286,45 @@ export function MessageList(props: MessageListProps) {
     >
       <SendTextAgainContext.Provider value={props.onSendTextAgain}>
         <RunUsageContext.Provider value={props.runUsage ?? NO_USAGE}>
-          <ThreadPrimitive.Viewport
-            className={cx('chat-timeline')}
-            aria-live="polite"
-            aria-busy={props.busy}
-          >
-            {empty && !props.error && (
-              <div className={cx('chat-empty')}>{EMPTY_TEXT}</div>
-            )}
-            <ThreadPrimitive.Messages components={messageComponents} />
-            {props.notice && (
-              <div className={cx('chat-notice')}>
-                {NOTICE_TEXT[props.notice]}
-              </div>
-            )}
-            {props.interrupted && !props.busy && (
-              <div className={cx('chat-notice')} role="status">
-                The last run stopped before it gave an answer.
-                {props.onSendAgain && (
-                  <>
-                    {' '}
-                    <Button
-                      size="small"
-                      variant="tertiary"
-                      onPress={props.onSendAgain}
-                    >
-                      Send the message again
-                    </Button>
-                  </>
-                )}
-              </div>
-            )}
-            {props.error && (
-              <div className={cx('chat-error')} role="alert">
-                {props.error}
-              </div>
-            )}
-          </ThreadPrimitive.Viewport>
+          <ModelInputsLoaderContext.Provider value={props.loadModelInputs}>
+            <ThreadPrimitive.Viewport
+              className={cx('chat-timeline')}
+              aria-live="polite"
+              aria-busy={props.busy}
+            >
+              {empty && !props.error && (
+                <div className={cx('chat-empty')}>{EMPTY_TEXT}</div>
+              )}
+              <ThreadPrimitive.Messages components={messageComponents} />
+              {props.notice && (
+                <div className={cx('chat-notice')}>
+                  {NOTICE_TEXT[props.notice]}
+                </div>
+              )}
+              {props.interrupted && !props.busy && (
+                <div className={cx('chat-notice')} role="status">
+                  The last run stopped before it gave an answer.
+                  {props.onSendAgain && (
+                    <>
+                      {' '}
+                      <Button
+                        size="small"
+                        variant="tertiary"
+                        onPress={props.onSendAgain}
+                      >
+                        Send the message again
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
+              {props.error && (
+                <div className={cx('chat-error')} role="alert">
+                  {props.error}
+                </div>
+              )}
+            </ThreadPrimitive.Viewport>
+          </ModelInputsLoaderContext.Provider>
         </RunUsageContext.Provider>
       </SendTextAgainContext.Provider>
     </ToolCallViewContext.Provider>

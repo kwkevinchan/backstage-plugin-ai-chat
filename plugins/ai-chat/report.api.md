@@ -11,6 +11,7 @@ import { ApiRef } from '@backstage/frontend-plugin-api';
 import { BackstagePlugin } from '@backstage/core-plugin-api';
 import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatItem } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { ChatModelInputList } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatQueue } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatQueuedMessage } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -66,6 +67,7 @@ export interface AiChatApi {
     queuedId: string,
     request: InsertQueuedMessageRequest,
   ): Promise<ChatItem>;
+  listModelInputs(id: string, runId: string): Promise<ChatModelInputList>;
   listSessions(options?: {
     query?: string;
     includeArchived?: boolean;
