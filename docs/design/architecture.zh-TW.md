@@ -1758,7 +1758,7 @@ Run 正常結束（`completed`、沒有 `endReason`）時，`RunSupervisor` 用 
 controller 依序做（`controllers/attachments.ts`；`route()` 先取出身分，沒有登入 401）：
 
 1. `UploadAttachment.authorize`：讀 Session 並做擁有者檢查（不是擁有者 404）；模型不能讀圖片時 400（`ImagesNotSupported`）；`Content-Type`（去掉參數、轉小寫）不是四種之一（SVG 也在這裡）回 415。這時還沒讀請求內容，所以失敗的請求不會讓伺服器讀任何位元組。失敗時回應帶 `Connection: close`：伺服器不把沒讀的內容從 socket 讀掉。
-2. `readLimited(req, maxBytes)`（`rawBody.ts`）：請求有 `Content-Length` 而且超過上限時，在讀內容之前回 413（`AttachmentTooLarge`）。沒有 `Content-Length`（chunked），或內容比標頭說的長時，讀到總量超過上限的那一個 chunk 就停止（`req.pause()`）、回 413 並關閉連線；那個 chunk 丟掉，所以記憶體最多用 `maxBytes` 加一個 chunk。全域的 `express.json({ limit: '64kb' })` 不處理圖片型別。
+2. `readLimited(req, maxBytes)`（`rawBody.ts`）：請求有 `Content-Length` 而且超過上限時，在讀內容之前回 413（`AttachmentTooLarge`）。沒有 `Content-Length`（chunked），或內容比標頭說的長時，讀到總量超過上限的那一個 chunk 就停止（`req.pause()`）、回 413 並關閉連線；那個 chunk 丟掉，所以記憶體最多用 `maxBytes` 加一個 chunk。全域的 `express.json({ limit: '256kb' })` 不處理圖片型別。
 3. `UploadAttachment.execute`：內容是空的、`name` 不合格回 400（`InvalidAttachment`）。`name` 去掉控制字元，路徑分隔字元換成 `_`，最長 255。
 4. `checkImage(mediaType, bytes)`，只看檔頭：PNG 的 8 個位元組標記、JPEG 的 `FF D8 FF`、GIF 的 `GIF87a` 或 `GIF89a`、WebP 的 `RIFF`、4 個位元組的長度、`WEBP`。和宣告的型別不一致回 400。不解碼圖片，所以不檢查像素大小，EXIF 也不會被移除。
 5. `AttachmentStore.put`。Session 已有 `maxPendingPerSession` 個沒用到的附件時，409（`TooManyPendingAttachments`）。回應 201 和 `{ id, mediaType, name, size }`。
