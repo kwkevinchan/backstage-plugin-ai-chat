@@ -75,6 +75,12 @@ export interface AiChatTransportOptions {
    * again (`true`), and when it no longer waits (`false`).
    */
   onBusyWait?(waiting: boolean): void;
+  /**
+   * Called when the request of a new message failed before its stream
+   * began: the backend refused it, or no answer came. The backend started no
+   * run with the message (a refusal), or it may not have it (no answer).
+   */
+  onSendRefused?(): void;
 }
 
 function isEventStream(response: Response): boolean {
@@ -187,9 +193,15 @@ export class AiChatTransport implements ChatTransport<ChatUiMessage> {
       return emptyStream();
     }
     const message = { ...lastUserSend(request.messages), ...withPage(page) };
-    const response = await retried(() =>
-      api.sendMessage(sessionId, message, request.abortSignal),
-    );
+    let response: Response;
+    try {
+      response = await retried(() =>
+        api.sendMessage(sessionId, message, request.abortSignal),
+      );
+    } catch (error) {
+      if (!request.abortSignal?.aborted) this.options.onSendRefused?.();
+      throw error;
+    }
     return chunksOf(response);
   }
 

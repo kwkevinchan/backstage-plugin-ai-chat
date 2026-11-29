@@ -41,6 +41,7 @@ import {
   items,
   jsonResponse,
   mockApi,
+  refusal,
   run,
   session,
   streamResponse,
@@ -225,6 +226,25 @@ describe('ChatPageContent', () => {
     );
     expect(screen.getByLabelText('Message')).toHaveValue('hello');
     expect(where()).toBe('/ai-chat');
+  });
+
+  it('puts the first message back in the box of the new session when the backend did not take it', async () => {
+    const api = mockApi();
+    api.getSession.mockResolvedValue(detail());
+    api.sendMessage.mockRejectedValue(await refusal(429, 'TooManyActiveRuns'));
+    await renderPage(api);
+
+    await userEvent.type(
+      screen.getByLabelText('Message'),
+      'list the services{Enter}',
+    );
+
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
+    expect(where()).toBe('/ai-chat/s-1');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText('Message')).toHaveValue('list the services'),
+    );
   });
 
   it('switches a toolset of the open session and stores it', async () => {

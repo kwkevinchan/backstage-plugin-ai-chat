@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { expect, Page, test } from '@playwright/test';
+import { expect, Page, Route, test } from '@playwright/test';
 import { signIn, snapshot, watch } from './support';
 
 /**
@@ -343,4 +343,60 @@ test('two tabs: one deletes a queued message, the other edits it and is told', a
   await other.close();
   await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0);
   await shot('25b-two-tabs-first-tab');
+});
+
+/**
+ * The refusal of a full backend (503 `BackendBusy`) to every request that
+ * starts a run, on the page's side, so that the backend of the other tests
+ * keeps its limit.
+ */
+async function refuseRuns(page: Page) {
+  const origin = new URL(page.url()).origin;
+  const refuse = (route: Route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          headers: {
+            'access-control-allow-origin': origin,
+            'access-control-allow-credentials': 'true',
+            'access-control-expose-headers': 'Retry-After',
+            'retry-after': '0',
+          },
+          body: JSON.stringify({
+            error: { name: 'BackendBusy', message: 'busy' },
+            request: { method: 'POST', url: '/runs' },
+            response: { statusCode: 503 },
+          }),
+        })
+      : route.fallback();
+  const runs = /\/api\/ai-chat\/sessions\/[^/]+\/runs$/;
+  await page.route(runs, refuse);
+  return () => page.unroute(runs, refuse);
+}
+
+test('a message that a full backend refused stays in the box, and is sent from there', async ({
+  page,
+}) => {
+  await signIn(page);
+  const accept = await refuseRuns(page);
+
+  await enter(page, 'list the services');
+  await expect(
+    page.getByText('The server is busy. Try again in a moment.'),
+  ).toBeVisible();
+  await expect(box(page)).toHaveValue('list the services');
+  await expect(timeline(page)).not.toContainText('list the services');
+  await snapshot(page, '28-busy-kept-in-box');
+
+  await accept();
+  await box(page).press('Enter');
+  await expect(box(page)).toHaveValue('');
+  await expect(
+    page.getByText('Here is the result of the action'),
+  ).toBeVisible();
+  await expect(
+    timeline(page).getByText('list the services', { exact: true }),
+  ).toHaveCount(1);
+  await snapshot(page, '28b-busy-sent-again');
 });

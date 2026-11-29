@@ -50,6 +50,7 @@ import {
 import { IMAGE_GONE_TEXT } from './Attachments';
 import { BUSY_WAIT_TEXT, UNREAD_TEXT } from './MessageList';
 import { BUSY_TEXT } from '../adapters/busyRetry';
+import { createSendContentsStore } from '../application/sendContents';
 import { SessionView } from './SessionView';
 
 const queued = (id: string, text: string, position = 1) => ({
@@ -790,6 +791,161 @@ describe('a backend that runs as many runs as it may', () => {
       expect(screen.queryByText(BUSY_WAIT_TEXT)).not.toBeInTheDocument(),
     );
     expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
+  });
+});
+
+describe('a message that the backend did not take', () => {
+  const userTexts = () =>
+    Array.from(
+      document.querySelectorAll('[class*="chat-message-user"]'),
+      element => element.textContent,
+    );
+  const idle = () => detail({ items: items(user('a'), answer('b', 1)) });
+  const notTaken: Array<[string, () => Promise<Error>]> = [
+    ['a full backend, after every try (503)', () => busyRefusal('0')],
+    [
+      'too many runs of the user (429)',
+      () => refusal(429, 'TooManyActiveRuns'),
+    ],
+    ['a backend that shuts down (503)', () => refusal(503, 'ShuttingDown')],
+    ['no answer (network error)', async () => new TypeError('Failed to fetch')],
+  ];
+
+  it.each(notTaken)(
+    'keeps the text in the box and shows no sent message: %s',
+    async (_name, failure) => {
+      const api = mockApi();
+      api.sendMessage.mockRejectedValue(await failure());
+      // After an error the view reads what the backend stored.
+      api.getSession.mockResolvedValue(idle());
+      const box = await open(api, idle());
+
+      await userEvent.type(box, 'list the services{Enter}');
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      await waitFor(() => expect(box).toHaveValue('list the services'));
+      expect(userTexts()).toEqual(['a']);
+    },
+  );
+
+  it('shows no sent message when the stored session cannot be read either', async () => {
+    const api = mockApi();
+    api.sendMessage.mockRejectedValue(new TypeError('Failed to fetch'));
+    api.getSession.mockRejectedValue(new TypeError('Failed to fetch'));
+    const box = await open(api, idle());
+
+    await userEvent.type(box, 'list the services{Enter}');
+
+    await waitFor(() => expect(box).toHaveValue('list the services'));
+    await waitFor(() => expect(api.getSession).toHaveBeenCalled());
+    expect(userTexts()).toEqual(['a']);
+  });
+
+  it('sends the text again from the box as one message', async () => {
+    const api = mockApi();
+    api.sendMessage
+      .mockRejectedValueOnce(await refusal(429, 'TooManyActiveRuns'))
+      .mockResolvedValueOnce(answerStream());
+    api.getSession.mockResolvedValue(idle());
+    const box = await open(api, idle());
+    await userEvent.type(box, 'list the services{Enter}');
+    await waitFor(() => expect(box).toHaveValue('list the services'));
+
+    await userEvent.type(box, '{Enter}');
+
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(2));
+    expect(api.sendMessage.mock.calls[1][1]).toEqual(
+      api.sendMessage.mock.calls[0][1],
+    );
+    await waitFor(() => expect(box).toHaveValue(''));
+    expect(userTexts()).toEqual(['a', 'list the services']);
+  });
+
+  it('keeps the references of the box', async () => {
+    const api = mockApi();
+    api.sendMessage.mockRejectedValue(await refusal(429, 'TooManyActiveRuns'));
+    const contents = createSendContentsStore();
+    contents.add([{ kind: 'text', text: 'the error log', title: 'Log' }]);
+    await renderInTestApp(
+      <SessionView
+        api={api}
+        detail={idle()}
+        toolsets={[]}
+        contents={contents}
+      />,
+      { routeEntries: ['/ai-chat/s-1'] },
+    );
+    const box = screen.getByLabelText('Message');
+
+    await userEvent.type(box, 'why{Enter}');
+
+    await waitFor(() => expect(box).toHaveValue('why'));
+    expect(api.sendMessage.mock.calls[0][1]).toMatchObject({
+      references: [{ kind: 'text', text: 'the error log', title: 'Log' }],
+    });
+    expect(screen.getByRole('button', { name: 'Remove Log' })).toBeVisible();
+  });
+
+  it('puts the first message of a new session back into the box, with its references and images', async () => {
+    const api = mockApi();
+    api.sendMessage.mockRejectedValue(await busyRefusal('0'));
+    api.getInputConfig.mockResolvedValue({
+      images: {
+        enabled: true,
+        mediaTypes: ['image/png'],
+        maxPerMessage: 4,
+        maxBytes: 1024,
+        maxBytesPerInput: 20 * 1024 * 1024,
+        maxPendingPerSession: 12,
+      },
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5, maxTextLength: 4000 },
+    });
+    stubObjectUrls();
+    await renderInTestApp(
+      <SessionView
+        api={api}
+        detail={detail()}
+        toolsets={[]}
+        firstMessage="list the services"
+        firstAttachments={[
+          { id: 'att-1', mediaType: 'image/png', name: 'dot.png', size: 4 },
+        ]}
+        firstReferences={[
+          { kind: 'entity', entityRef: 'component:default/payments' },
+        ]}
+      />,
+      { routeEntries: ['/ai-chat/s-1'] },
+    );
+    const box = screen.getByLabelText('Message');
+
+    expect(await screen.findByText(BUSY_TEXT)).toBeInTheDocument();
+    await waitFor(() => expect(box).toHaveValue('list the services'));
+    expect(api.sendMessage).toHaveBeenCalledTimes(4);
+    expect(userTexts()).toEqual([]);
+    expect(
+      screen.getByRole('button', { name: 'Remove dot.png' }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Remove payments' }),
+    ).toBeVisible();
+  });
+
+  it('keeps the text of an insert and of a queued message that got no answer', async () => {
+    const api = mockApi();
+    api.insertMessage.mockRejectedValue(new TypeError('Failed to fetch'));
+    api.queueMessage.mockRejectedValue(new TypeError('Failed to fetch'));
+    const box = await open(api, running());
+
+    await userEvent.type(box, 'also this{Enter}');
+    await waitFor(() => expect(api.insertMessage).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(box).toHaveValue('also this'));
+
+    await userEvent.clear(box);
+    await userEvent.type(box, 'and later{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(api.queueMessage).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(box).toHaveValue('and later'));
   });
 });
 
