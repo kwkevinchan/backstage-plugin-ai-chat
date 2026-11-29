@@ -21,16 +21,35 @@ import {
   type Session,
   type SessionPatch,
 } from '../../domain';
-import type { AccessControl, AgentCatalog, SessionRepository } from '../ports';
+import { cancelWaitingRun } from '../cancelWaitingRun';
+import type { ActivityNotifier } from '../notifyActivity';
+import type { RunEnded } from '../runEnded';
+import type {
+  AccessControl,
+  AgentCatalog,
+  Logger,
+  RunRepository,
+  SessionRepository,
+} from '../ports';
 import { usableToolsets } from '../ToolsetScope';
 
-/** Renames, pins or archives a session, or switches its toolsets (SE-03, T-11). */
+/**
+ * Renames, pins or archives a session, or switches its toolsets (SE-03, T-11).
+ *
+ * Archiving cancels a run of the session that waits for an approval
+ * (`end_reason` `archived`), so that it no longer counts against the runs per
+ * user (P-05). A running run goes on.
+ */
 export class UpdateSession {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      runs: RunRepository;
       agents: AgentCatalog;
       access: Pick<AccessControl, 'usableToolsets'>;
+      notify?: ActivityNotifier;
+      logger?: Logger;
+      runEnded?: RunEnded;
     },
   ) {}
 
@@ -59,6 +78,13 @@ export class UpdateSession {
         }
       }
     }
-    return sessions.update(input.sessionId, input.patch);
+    const updated = await sessions.update(input.sessionId, input.patch);
+    if (input.patch.archived === true) {
+      const run = await this.deps.runs.findActive(updated.id);
+      if (run?.status === 'waiting_approval') {
+        await cancelWaitingRun(this.deps, updated, run.id, 'archived');
+      }
+    }
+    return updated;
   }
 }

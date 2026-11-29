@@ -20,7 +20,11 @@ import type {
   ModelInput,
   ModelStreamOptions,
 } from '@kwkevinchan/ai-chat-harness';
-import { callTool, say } from '@kwkevinchan/ai-chat-harness/testing';
+import {
+  callTool,
+  say,
+  waitForAbort,
+} from '@kwkevinchan/ai-chat-harness/testing';
 import { KnexModelCallLimiter } from '../adapters/persistence';
 import { TITLE_PROMPT_MARK } from '../application';
 import { RunAlreadyActive, TooManyActiveRuns } from '../domain';
@@ -345,6 +349,118 @@ describe('models, limits per step and per user, and rate limits (P3-07)', () => 
       expect(
         (await world.queue.list(queued.session.id)).map(m => m.text),
       ).toEqual(['later']);
+    });
+
+    it('cancels the run that waits for an approval when its session is archived, and frees the place', async () => {
+      world = await createWorld({ runsPerUser: 1 });
+      const host = backend([[writeCall], [say('now')]]);
+      const archived = await waitingRun(host);
+      const other = await world.newSession();
+      await expect(
+        host.useCases.sendMessage.execute({
+          principal: jane,
+          sessionId: other.id,
+          text: 'blocked',
+        }),
+      ).rejects.toBeInstanceOf(TooManyActiveRuns);
+
+      await host.useCases.updateSession.execute({
+        principal: jane,
+        sessionId: archived.session.id,
+        patch: { archived: true },
+      });
+      expect(await world.runRow(archived.handle.runId)).toMatchObject({
+        status: 'cancelled',
+        end_reason: 'archived',
+        active_session_id: null,
+      });
+      expect(world.actions.count('demo:write')).toBe(0);
+
+      await drain(
+        await host.useCases.sendMessage.execute({
+          principal: jane,
+          sessionId: other.id,
+          text: 'now',
+        }),
+      );
+      expect((await world.items.read(other.id))[0]).toMatchObject({
+        text: 'now',
+      });
+
+      // Unarchiving brings nothing back.
+      await host.useCases.updateSession.execute({
+        principal: jane,
+        sessionId: archived.session.id,
+        patch: { archived: false },
+      });
+      expect(await world.runRow(archived.handle.runId)).toMatchObject({
+        status: 'cancelled',
+        end_reason: 'archived',
+        active_session_id: null,
+      });
+    });
+
+    it('leaves a running run alone when its session is archived', async () => {
+      world = await createWorld({ runsPerUser: 1 });
+      const host = backend([waitForAbort]);
+      const session = await world.newSession();
+      const handle = await host.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'go',
+      });
+      await until(
+        async () => (await world.runRow(handle.runId)).status === 'running',
+      );
+
+      await host.useCases.updateSession.execute({
+        principal: jane,
+        sessionId: session.id,
+        patch: { archived: true },
+      });
+      const row = await world.runRow(handle.runId);
+      expect(row.status).toBe('running');
+      expect(Boolean(row.cancel_requested)).toBe(false);
+      // It still counts.
+      await expect(
+        host.useCases.sendMessage.execute({
+          principal: jane,
+          sessionId: (await world.newSession()).id,
+          text: 'blocked',
+        }),
+      ).rejects.toBeInstanceOf(TooManyActiveRuns);
+      await host.supervisor.shutdown(0);
+      await handle.done;
+    });
+
+    it('changes no run when a session without an active run is archived', async () => {
+      world = await createWorld({ runsPerUser: 1 });
+      const host = backend([[say('done')]]);
+      const session = await world.newSession();
+      const handle = await host.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'go',
+      });
+      await drain(handle);
+      const before = await world.runRow(handle.runId);
+      expect(before.status).toBe('completed');
+
+      const updated = await host.useCases.updateSession.execute({
+        principal: jane,
+        sessionId: session.id,
+        patch: { archived: true },
+      });
+      expect(updated.archivedAt).toBeDefined();
+      expect(await world.runRow(handle.runId)).toEqual(before);
+
+      const empty = await world.newSession();
+      await host.useCases.updateSession.execute({
+        principal: jane,
+        sessionId: empty.id,
+        patch: { archived: true },
+      });
+      expect(await world.runCount()).toBe(1);
     });
   });
 
