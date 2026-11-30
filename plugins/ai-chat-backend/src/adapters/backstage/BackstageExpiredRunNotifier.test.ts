@@ -76,14 +76,14 @@ describe('BackstageExpiredRunNotifier', () => {
     });
   });
 
-  it('logs a warning and resolves when send fails', async () => {
+  it('logs a warning and resolves false when send fails', async () => {
     const send = jest.fn(async () => {
       throw new Error('notifications down');
     });
     const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
     const notifier = new BackstageExpiredRunNotifier({ send }, logger);
 
-    await expect(notifier.notifyExpired(baseNotice)).resolves.toBeUndefined();
+    await expect(notifier.notifyExpired(baseNotice)).resolves.toBe(false);
     expect(logger.warn).toHaveBeenCalledWith(
       'Could not send an expired-run notification',
       { sessionId: 's/1', error: 'notifications down' },
@@ -98,11 +98,13 @@ describe('NoopExpiredRunNotifier and DelegatingExpiredRunNotifier', () => {
     ).resolves.toBeUndefined();
 
     const delegating = new DelegatingExpiredRunNotifier();
+    expect(delegating.isInstalled()).toBe(false);
     await expect(delegating.notifyExpired(baseNotice)).resolves.toBeUndefined();
 
-    const inner = { notifyExpired: jest.fn(async () => {}) };
+    const inner = { notifyExpired: jest.fn(async () => true) };
     delegating.use(inner);
-    await delegating.notifyExpired(baseNotice);
+    expect(delegating.isInstalled()).toBe(true);
+    await expect(delegating.notifyExpired(baseNotice)).resolves.toBe(true);
     expect(inner.notifyExpired).toHaveBeenCalledWith(baseNotice);
   });
 });

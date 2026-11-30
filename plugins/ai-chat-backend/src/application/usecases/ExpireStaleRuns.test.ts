@@ -224,4 +224,50 @@ describe('ExpireStaleRuns', () => {
       { sessionId: 'session-1', error: 'notification service down' },
     );
   });
+
+  it('records ai_chat.notification.sent for ok and failed deliveries and skips when uninstalled', async () => {
+    const runs = {
+      expireStale: async () => ['run-1'],
+      get: async (id: string) => runOf(id, 'session-1'),
+    } as unknown as RunRepository;
+    const sessions = {
+      get: async (id: string) => ({
+        id,
+        agentId: 'guide',
+        ownerRef: 'user:default/jane',
+        title: 'Deploy checks',
+      }),
+    } as never;
+    const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+    const notificationSent = jest.fn();
+
+    await new ExpireStaleRuns({
+      runs,
+      logger,
+      sessions,
+      notifyExpired: createNotifyExpired({
+        notifier: { notifyExpired: async () => true },
+        logger,
+        telemetry: { notificationSent },
+      }),
+    }).execute();
+    await until(() => notificationSent.mock.calls.length === 1);
+
+    await new ExpireStaleRuns({
+      runs,
+      logger,
+      sessions,
+      notifyExpired: createNotifyExpired({
+        notifier: { notifyExpired: async () => false },
+        logger,
+        telemetry: { notificationSent },
+      }),
+    }).execute();
+    await until(() => notificationSent.mock.calls.length === 2);
+
+    expect(notificationSent.mock.calls).toEqual([
+      ['lease_expired', 'ok'],
+      ['lease_expired', 'failed'],
+    ]);
+  });
 });

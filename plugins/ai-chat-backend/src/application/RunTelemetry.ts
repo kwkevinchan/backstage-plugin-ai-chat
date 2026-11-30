@@ -103,6 +103,9 @@ export class RunTelemetry implements RunObserver {
   private readonly runToolCalls: MetricHistogram;
   private readonly activeRuns: MetricUpDownCounter;
   private readonly refusedRuns: MetricCounter;
+  private readonly notificationsSent: MetricCounter;
+  private readonly storageOperations: MetricCounter;
+  private readonly sessionsExpired: MetricCounter;
   private failed = false;
 
   constructor(metrics: Metrics, private readonly logger: Logger) {
@@ -164,6 +167,20 @@ export class RunTelemetry implements RunObserver {
         'Runs this backend refused because every place of concurrentRunsLimit was taken',
       unit: '{run}',
     });
+    this.notificationsSent = metrics.counter('ai_chat.notification.sent', {
+      description: 'Expired-run notifications sent, by result and reason',
+      unit: '{notification}',
+    });
+    this.storageOperations = metrics.counter('ai_chat.storage.operations', {
+      description:
+        'Object storage operations of the AI chat, by store, operation and result',
+      unit: '{operation}',
+    });
+    this.sessionsExpired = metrics.counter('ai_chat.session.expired', {
+      description:
+        'Expired sessions processed by retention, by whether they were kept and result',
+      unit: '{session}',
+    });
   }
 
   /** A place for a run on this backend was taken (1) or given back (-1). */
@@ -174,6 +191,28 @@ export class RunTelemetry implements RunObserver {
   /** A run was refused: every place of this backend was taken. */
   runRefused(): void {
     this.safely(() => this.refusedRuns.add(1, {}));
+  }
+
+  /** An expired-run notification finished, failed, or timed out at shutdown. */
+  notificationSent(
+    reason: 'lease_expired' | 'shutdown',
+    result: 'ok' | 'failed' | 'timeout',
+  ): void {
+    this.safely(() => this.notificationsSent.add(1, { result, reason }));
+  }
+
+  /** One operation against an object store (images or expired sessions). */
+  storageOperation(
+    store: 's3',
+    op: 'put' | 'get' | 'delete' | 'copy',
+    result: 'ok' | 'failed',
+  ): void {
+    this.safely(() => this.storageOperations.add(1, { store, op, result }));
+  }
+
+  /** One expired session processed by retention, kept in object storage or not. */
+  sessionExpired(kept: boolean, result: 'ok' | 'failed'): void {
+    this.safely(() => this.sessionsExpired.add(1, { kept, result }));
   }
 
   modelCall(record: ModelCallRecord): void {

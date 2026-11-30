@@ -33,7 +33,11 @@ export type ExpiredRunNotice = {
  * open.
  */
 export interface ExpiredRunNotifier {
-  notifyExpired(notice: ExpiredRunNotice): Promise<void>;
+  /**
+   * Sends the notice. Returning `false` reports that delivery failed after the
+   * notifier handled the error itself; `true` or `undefined` means sent.
+   */
+  notifyExpired(notice: ExpiredRunNotice): Promise<boolean | void>;
 }
 
 /** Does nothing. Used when the Notifications module is not installed. */
@@ -53,7 +57,12 @@ export class DelegatingExpiredRunNotifier implements ExpiredRunNotifier {
     this.inner = notifier;
   }
 
-  notifyExpired(notice: ExpiredRunNotice): Promise<void> {
+  /** Whether a real notifier has been installed via {@link use}. */
+  isInstalled(): boolean {
+    return !(this.inner instanceof NoopExpiredRunNotifier);
+  }
+
+  notifyExpired(notice: ExpiredRunNotice): Promise<boolean | void> {
     return this.inner.notifyExpired(notice);
   }
 }

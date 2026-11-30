@@ -22,6 +22,7 @@ import type {
   ExpiredSessionStore,
   SessionRepository,
 } from '../ports';
+import type { RunTelemetry } from '../RunTelemetry';
 import { withTimeout } from '../withTimeout';
 
 /**
@@ -48,6 +49,7 @@ export class PurgeExpiredSessions {
       clock: Clock;
       retentionDays: number;
       expired?: { store: ExpiredSessionStore; audit: AuditLog };
+      telemetry?: Pick<RunTelemetry, 'sessionExpired'>;
     },
   ) {}
 
@@ -58,11 +60,25 @@ export class PurgeExpiredSessions {
       this.deps.retentionDays,
     );
     if (!cutoff) return 0;
-    const { expired } = this.deps;
-    if (!expired) return this.deps.sessions.purgeExpired(cutoff);
-    return this.deps.sessions.purgeExpired(cutoff, session =>
-      keep(expired, session),
-    );
+    const { expired, telemetry } = this.deps;
+    const onResult = telemetry
+      ? (result: 'ok' | 'failed') =>
+          telemetry.sessionExpired(Boolean(expired), result)
+      : undefined;
+    if (!expired) {
+      return onResult
+        ? this.deps.sessions.purgeExpired(cutoff, undefined, onResult)
+        : this.deps.sessions.purgeExpired(cutoff);
+    }
+    return onResult
+      ? this.deps.sessions.purgeExpired(
+          cutoff,
+          session => keep(expired, session),
+          onResult,
+        )
+      : this.deps.sessions.purgeExpired(cutoff, session =>
+          keep(expired, session),
+        );
   }
 }
 

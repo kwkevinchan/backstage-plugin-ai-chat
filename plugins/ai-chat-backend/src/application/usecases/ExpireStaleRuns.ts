@@ -81,7 +81,9 @@ export class ExpireStaleRuns {
       }
       const session = await this.sessionOf(run);
       if (!session) continue;
-      if (firstForSession) await this.deps.notifyExpired?.(session);
+      if (firstForSession) {
+        await this.deps.notifyExpired?.(session, 'lease_expired');
+      }
       this.deps.runEnded?.({
         run,
         agentId: session.agentId,

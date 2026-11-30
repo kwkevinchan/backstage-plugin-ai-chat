@@ -117,4 +117,54 @@ describe('S3AttachmentObjects', () => {
     expect(await objects.delete(['k1', 'k2'])).toEqual(['k1', 'k2']);
     expect(s3.objects.size).toBe(0);
   });
+
+  it('records ok and failed operations and ignores errors from the recorder', async () => {
+    const recorded: Array<[string, string]> = [];
+    const tracked = new S3AttachmentObjects(s3, settings, (op, result) =>
+      recorded.push([op, result]),
+    );
+
+    await tracked.put('k1', new Uint8Array([1]), 'image/png');
+    await tracked.get('k1');
+    await tracked.get('missing');
+    await tracked.copy('k1', 'k2');
+    await tracked.copy('missing', 'k3');
+    await tracked.delete(['k1', 'k2']);
+
+    s3.fail.add('PutObjectCommand');
+    await expect(
+      tracked.put('k3', new Uint8Array([1]), 'image/png'),
+    ).rejects.toThrow();
+    s3.fail.add('GetObjectCommand');
+    await expect(tracked.get('k3')).rejects.toThrow();
+    s3.fail.add('CopyObjectCommand');
+    await expect(tracked.copy('k3', 'k4')).rejects.toThrow();
+    s3.fail.add('DeleteObjectCommand');
+    expect(await tracked.delete(['k3'])).toEqual([]);
+
+    expect(recorded).toEqual([
+      ['put', 'ok'],
+      ['get', 'ok'],
+      ['get', 'ok'],
+      ['copy', 'ok'],
+      ['copy', 'ok'],
+      ['delete', 'ok'],
+      ['delete', 'ok'],
+      ['put', 'failed'],
+      ['get', 'failed'],
+      ['copy', 'failed'],
+      ['delete', 'failed'],
+    ]);
+
+    s3.fail.clear();
+    const brokenRecorder = new S3AttachmentObjects(s3, settings, () => {
+      throw new Error('metrics exploded');
+    });
+    await expect(
+      brokenRecorder.put('k-safe', new Uint8Array([1]), 'image/png'),
+    ).resolves.toBeUndefined();
+    await expect(brokenRecorder.get('k-safe')).resolves.toEqual(
+      new Uint8Array([1]),
+    );
+  });
 });

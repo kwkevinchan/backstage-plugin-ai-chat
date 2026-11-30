@@ -15,10 +15,19 @@
  */
 
 import type { Session } from '../domain';
-import type { ExpiredRunNotifier, Logger } from './ports';
+import {
+  DelegatingExpiredRunNotifier,
+  NoopExpiredRunNotifier,
+  type ExpiredRunNotifier,
+  type Logger,
+} from './ports';
+import type { RunTelemetry } from './RunTelemetry';
 
 /** Where the chat page is when `aiChat.notifications.linkPath` is not set. */
 export const DEFAULT_NOTIFICATION_LINK_PATH = '/ai-chat';
+
+/** Why the run ended as `expired` when its owner is notified (H-04a). */
+export type ExpiredNotificationReason = 'lease_expired' | 'shutdown';
 
 /**
  * Tells the owner of a session that a run of it ended as `expired` (H-04a).
@@ -28,29 +37,48 @@ export const DEFAULT_NOTIFICATION_LINK_PATH = '/ai-chat';
  */
 export type NotifyExpired = (
   session: Pick<Session, 'id' | 'ownerRef' | 'title'>,
+  reason?: ExpiredNotificationReason,
+  /** When `true`, the caller already timed out and recorded the metric. */
+  isTimedOut?: () => boolean,
 ) => Promise<void>;
+
+function isNotifierActive(notifier: ExpiredRunNotifier): boolean {
+  if (notifier instanceof NoopExpiredRunNotifier) return false;
+  if (notifier instanceof DelegatingExpiredRunNotifier) {
+    return notifier.isInstalled();
+  }
+  return true;
+}
 
 export function createNotifyExpired(deps: {
   notifier: ExpiredRunNotifier;
   logger: Logger;
   /** The path of the chat page in the app; the session id is added to it. */
   linkPath?: string;
+  telemetry?: Pick<RunTelemetry, 'notificationSent'>;
 }): NotifyExpired {
-  const { notifier, logger } = deps;
+  const { notifier, logger, telemetry } = deps;
   const linkPath = deps.linkPath ?? DEFAULT_NOTIFICATION_LINK_PATH;
-  return async session => {
+  return async (session, reason = 'lease_expired', isTimedOut) => {
+    if (!isNotifierActive(notifier)) return;
     try {
-      await notifier.notifyExpired({
+      const sent = await notifier.notifyExpired({
         ownerRef: session.ownerRef,
         sessionId: session.id,
         ...(session.title !== undefined && { sessionTitle: session.title }),
         link: `${linkPath}/${encodeURIComponent(session.id)}`,
       });
+      if (!isTimedOut?.()) {
+        telemetry?.notificationSent(reason, sent === false ? 'failed' : 'ok');
+      }
     } catch (error) {
       logger.warn('Could not send an expired-run notification', {
         sessionId: session.id,
         error: error instanceof Error ? error.message : String(error),
       });
+      if (!isTimedOut?.()) {
+        telemetry?.notificationSent(reason, 'failed');
+      }
     }
   };
 }

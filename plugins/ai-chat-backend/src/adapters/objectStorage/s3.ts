@@ -32,6 +32,26 @@ export type S3Settings = {
 /** What the adapters use of `S3Client`, so a test can give a fake one. */
 export type S3Sender = Pick<S3Client, 'send'>;
 
+/** One operation recorded under `ai_chat.storage.operations`. */
+export type StorageOp = 'put' | 'get' | 'delete' | 'copy';
+
+/** Records the outcome of one S3 operation. */
+export type RecordStorageOp = (op: StorageOp, result: 'ok' | 'failed') => void;
+
+/** Calls `record` without ever failing the storage operation. */
+export function safeRecordStorageOp(
+  record: RecordStorageOp | undefined,
+  op: StorageOp,
+  result: 'ok' | 'failed',
+): void {
+  if (!record) return;
+  try {
+    record(op, result);
+  } catch {
+    // Metrics must never affect the storage operation.
+  }
+}
+
 /**
  * The client of a bucket. The SDK finds the credentials itself (environment,
  * shared files, the role of the instance or of the pod); the configuration

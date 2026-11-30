@@ -861,20 +861,23 @@ of its error only, as its text may repeat what the conversation said.
 | `Tool call`  | `sessionId`, `runId`, `agentId`, `step`, `position`, `callId`, `toolId` (`unknown` when the model named a tool that is not offered), `readOnly`, `status`, `reason` (why it was denied: `policy`, `run_limit`, `step_limit`, `hook`, `user`, `earlier_write_timed_out`), `durationMs` (calls that ran), `truncated`                                                                                                                    |
 | `Run ended`  | `sessionId`, `runId`, `agentId`, `status`, `endReason`, `stepsUsed`, `toolCallsUsed`, `elapsedSeconds`                                                                                                                                                                                                                                                                                                                                 |
 
-| Metric                             | Type            | Unit       | Attributes                             |
-| ---------------------------------- | --------------- | ---------- | -------------------------------------- |
-| `ai_chat.model.duration`           | histogram       | `s`        | `agent`, `model`, `purpose`, `outcome` |
-| `ai_chat.model.tokens`             | histogram       | `{token}`  | `agent`, `model`, `purpose`, `type`    |
-| `ai_chat.context.tokens`           | histogram       | `{token}`  | `agent`, `part`                        |
-| `ai_chat.context_provider.results` | counter         | `{result}` | `agent`, `provider`, `status`          |
-| `ai_chat.tool.calls`               | counter         | `{call}`   | `agent`, `tool`, `status`, `reason`    |
-| `ai_chat.tool.duration`            | histogram       | `s`        | `agent`, `tool`, `status`              |
-| `ai_chat.model.rate_limit.wait`    | histogram       | `s`        | `model`, `outcome`                     |
-| `ai_chat.run.duration`             | histogram       | `s`        | `agent`, `status`, `end_reason`        |
-| `ai_chat.run.steps`                | histogram       | `{step}`   | `agent`, `status`                      |
-| `ai_chat.run.tool_calls`           | histogram       | `{call}`   | `agent`, `status`                      |
-| `ai_chat.run.active`               | up-down counter | `{run}`    | none                                   |
-| `ai_chat.run.refused`              | counter         | `{run}`    | none                                   |
+| Metric                             | Type            | Unit             | Attributes                             |
+| ---------------------------------- | --------------- | ---------------- | -------------------------------------- |
+| `ai_chat.model.duration`           | histogram       | `s`              | `agent`, `model`, `purpose`, `outcome` |
+| `ai_chat.model.tokens`             | histogram       | `{token}`        | `agent`, `model`, `purpose`, `type`    |
+| `ai_chat.context.tokens`           | histogram       | `{token}`        | `agent`, `part`                        |
+| `ai_chat.context_provider.results` | counter         | `{result}`       | `agent`, `provider`, `status`          |
+| `ai_chat.tool.calls`               | counter         | `{call}`         | `agent`, `tool`, `status`, `reason`    |
+| `ai_chat.tool.duration`            | histogram       | `s`              | `agent`, `tool`, `status`              |
+| `ai_chat.model.rate_limit.wait`    | histogram       | `s`              | `model`, `outcome`                     |
+| `ai_chat.run.duration`             | histogram       | `s`              | `agent`, `status`, `end_reason`        |
+| `ai_chat.run.steps`                | histogram       | `{step}`         | `agent`, `status`                      |
+| `ai_chat.run.tool_calls`           | histogram       | `{call}`         | `agent`, `status`                      |
+| `ai_chat.run.active`               | up-down counter | `{run}`          | none                                   |
+| `ai_chat.run.refused`              | counter         | `{run}`          | none                                   |
+| `ai_chat.notification.sent`        | counter         | `{notification}` | `result`, `reason`                     |
+| `ai_chat.storage.operations`       | counter         | `{operation}`    | `store`, `op`, `result`                |
+| `ai_chat.session.expired`          | counter         | `{session}`      | `kept`, `result`                       |
 
 - The tokens are the ones the model server reports (`reportUsage`); a server
   that reports none leaves them out. The size of the context is the estimate
@@ -901,10 +904,25 @@ of its error only, as its text may repeat what the conversation said.
   holds none. `ai_chat.run.refused` counts the runs refused with
   `BackendBusy`. Both are per backend: sum them over the backends for the
   cluster.
+- `ai_chat.notification.sent` counts expired-run notifications sent by
+  `aiChatNotificationsModule` (`result`: `ok`, `failed`, or `timeout`;
+  `reason`: `lease_expired` or `shutdown`). `ai_chat.storage.operations`
+  counts S3 object operations (`store: s3`, `op`: `put`, `get`, `delete`, or
+  `copy`, `result`: `ok` or `failed`) for both images and expired sessions.
+  `ai_chat.session.expired` counts sessions processed by retention (`kept`:
+  `true` or `false`, `result`: `ok` or `failed`).
 - The meter is `backstage-plugin-ai-chat`. Without an OpenTelemetry SDK in the
   backend, the meter does nothing with the metrics and sends nothing; to export them, set up
   OpenTelemetry as the Backstage documentation describes.
-- There are no traces.
+
+### Tracing
+
+The plugin does not create custom OpenTelemetry spans. Following Backstage's
+setup, enable OpenTelemetry auto-instrumentation (`instrumentation.js`) at the
+backend app level — see the Backstage
+[Setup OpenTelemetry](https://backstage.io/docs/tutorials/setup-opentelemetry/)
+guide. With auto-instrumentation enabled, HTTP routes, database queries, and
+outgoing requests to the model server (`fetch`) produce spans automatically.
 
 ## Running several backends
 

@@ -985,7 +985,15 @@ describe('RunSupervisor shutdown notices (H-04a)', () => {
         (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)),
       );
       const runEnded = Object.assign(() => undefined, { drain });
-      const { supervisor, launch, logger } = expiring(notifier, { runEnded });
+      const notificationSent = jest.fn();
+      const { supervisor, launch, logger } = expiring(notifier, {
+        runEnded,
+        telemetry: {
+          runPlace: jest.fn(),
+          runRefused: jest.fn(),
+          notificationSent,
+        },
+      });
       launch('r1', 's1');
 
       let finished = false;
@@ -1001,6 +1009,7 @@ describe('RunSupervisor shutdown notices (H-04a)', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         'The expired-run notifications did not finish in 10000 ms at shutdown',
       );
+      expect(notificationSent).toHaveBeenCalledWith('shutdown', 'timeout');
     });
   });
 });
