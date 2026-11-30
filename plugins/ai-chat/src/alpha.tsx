@@ -175,6 +175,11 @@ const entityAiChatContent = EntityContentBlueprint.make({
  */
 export default createFrontendPlugin({
   pluginId: 'ai-chat',
+  title: 'AI chat',
+  icon: <RiChat3Line size="1em" />,
+  info: {
+    packageJson: () => import('../package.json'),
+  },
   extensions: [
     aiChatApi,
     aiChatPanelApi,

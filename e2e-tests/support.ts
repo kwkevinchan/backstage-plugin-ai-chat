@@ -37,6 +37,9 @@ function isIgnoredConsoleError(text: string, statuses: number[]): boolean {
   return text.startsWith('Warning: ') && !fromOurCode;
 }
 
+const STARTUP_WARNING_RE =
+  /App startup encountered warnings|(?:EXTENSION_IGNORED|INVALID_EXTENSION_CONFIG_KEY|EXTENSION_INPUT_DATA_IGNORED|EXTENSION_INPUT_INTERNAL_IGNORED|EXTENSION_OUTPUT_IGNORED|EXTENSION_BOOTSTRAP_PREDICATE_IGNORED|EXTENSION_BOOTSTRAP_API_UNAVAILABLE|FEATURE_FLAG_INVALID):/;
+
 /**
  * Collects the errors of the page. `refusals` are the statuses that the test
  * expects the backend to answer with (a 409 is no error in a test of it).
@@ -46,11 +49,13 @@ function isIgnoredConsoleError(text: string, statuses: number[]): boolean {
 export function watch(page: Page, refusals: number[] = []) {
   const errors: string[] = [];
   page.on('console', msg => {
-    if (
-      msg.type() === 'error' &&
-      !isIgnoredConsoleError(msg.text(), refusals)
-    ) {
-      errors.push(msg.text());
+    const text = msg.text();
+    if (msg.type() === 'warning' && STARTUP_WARNING_RE.test(text)) {
+      errors.push(`console.warn: ${text}`);
+      return;
+    }
+    if (msg.type() === 'error' && !isIgnoredConsoleError(text, refusals)) {
+      errors.push(text);
     }
   });
   page.on('pageerror', error => errors.push(`pageerror: ${error}`));
