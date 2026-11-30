@@ -367,28 +367,35 @@ aiChat:
 | `Tool call`  | `sessionId`、`runId`、`agentId`、`step`、`position`、`callId`、`toolId`（模型要的工具不在清單裡時是 `unknown`）、`readOnly`、`status`、`reason`（被拒絕的原因：`policy`、`run_limit`、`step_limit`、`hook`、`user`、`earlier_write_timed_out`）、`durationMs`（執行過的才有）、`truncated`                                                                                   |
 | `Run ended`  | `sessionId`、`runId`、`agentId`、`status`、`endReason`、`stepsUsed`、`toolCallsUsed`、`elapsedSeconds`                                                                                                                                                                                                                                                                       |
 
-| metric                             | 類型            | 單位       | 屬性                                   |
-| ---------------------------------- | --------------- | ---------- | -------------------------------------- |
-| `ai_chat.model.duration`           | histogram       | `s`        | `agent`、`model`、`purpose`、`outcome` |
-| `ai_chat.model.tokens`             | histogram       | `{token}`  | `agent`、`model`、`purpose`、`type`    |
-| `ai_chat.context.tokens`           | histogram       | `{token}`  | `agent`、`part`                        |
-| `ai_chat.context_provider.results` | counter         | `{result}` | `agent`、`provider`、`status`          |
-| `ai_chat.tool.calls`               | counter         | `{call}`   | `agent`、`tool`、`status`、`reason`    |
-| `ai_chat.tool.duration`            | histogram       | `s`        | `agent`、`tool`、`status`              |
-| `ai_chat.model.rate_limit.wait`    | histogram       | `s`        | `model`、`outcome`                     |
-| `ai_chat.run.duration`             | histogram       | `s`        | `agent`、`status`、`end_reason`        |
-| `ai_chat.run.steps`                | histogram       | `{step}`   | `agent`、`status`                      |
-| `ai_chat.run.tool_calls`           | histogram       | `{call}`   | `agent`、`status`                      |
-| `ai_chat.run.active`               | up-down counter | `{run}`    | 無                                     |
-| `ai_chat.run.refused`              | counter         | `{run}`    | 無                                     |
+| metric                             | 類型            | 單位             | 屬性                                   |
+| ---------------------------------- | --------------- | ---------------- | -------------------------------------- |
+| `ai_chat.model.duration`           | histogram       | `s`              | `agent`、`model`、`purpose`、`outcome` |
+| `ai_chat.model.tokens`             | histogram       | `{token}`        | `agent`、`model`、`purpose`、`type`    |
+| `ai_chat.context.tokens`           | histogram       | `{token}`        | `agent`、`part`                        |
+| `ai_chat.context_provider.results` | counter         | `{result}`       | `agent`、`provider`、`status`          |
+| `ai_chat.tool.calls`               | counter         | `{call}`         | `agent`、`tool`、`status`、`reason`    |
+| `ai_chat.tool.duration`            | histogram       | `s`              | `agent`、`tool`、`status`              |
+| `ai_chat.model.rate_limit.wait`    | histogram       | `s`              | `model`、`outcome`                     |
+| `ai_chat.run.duration`             | histogram       | `s`              | `agent`、`status`、`end_reason`        |
+| `ai_chat.run.steps`                | histogram       | `{step}`         | `agent`、`status`                      |
+| `ai_chat.run.tool_calls`           | histogram       | `{call}`         | `agent`、`status`                      |
+| `ai_chat.run.active`               | up-down counter | `{run}`          | 無                                     |
+| `ai_chat.run.refused`              | counter         | `{run}`          | 無                                     |
+| `ai_chat.notification.sent`        | counter         | `{notification}` | `result`、`reason`                     |
+| `ai_chat.storage.operations`       | counter         | `{operation}`    | `store`、`op`、`result`                |
+| `ai_chat.session.expired`          | counter         | `{session}`      | `kept`、`result`                       |
 
 - token 是模型伺服器回報的數字（`reportUsage`）；沒有回報的伺服器就沒有這兩個欄位。上下文的大小是外掛算預算用的估計值。
 - Session 的擁有者在每個結束的 Run 的回答底下看到一行用量：步數、工具呼叫數、秒數，以及伺服器回報過的 input、output tokens（含摘要那次呼叫）。分享對象看不到。
 - 用量那一行下面的「What the model saw」可以打開這個 Run 每一步模型收到的內容：經過摘要和預算之後的訊息、context provider 的文字、工具，以及哪些被拿掉或縮短。Agent 的系統提示不顯示，只顯示字數。後端在每次呼叫模型之前只存紀錄推不回的部分（系統提示、迴圈加的指示和工具清單每段 Session 各存一份，context provider 的文字，以及哪些 Item 被拿掉或縮短），擁有者打開時再用紀錄組回來。分享對象拿不到。
 - metric 沒有 Session、Run、呼叫和使用者的屬性；log 有這些 id，可以追一個 Run，也可以用 `runId`、`callId` 對照 auditor 的紀錄。
 - `ai_chat.run.active` 是這台 backend 佔用 `concurrentRunsLimit` 名額的 Run 數（啟動中或執行中）。Run 的狀態寫入後就還名額；等核准的 Run 不佔。`ai_chat.run.refused` 是因為滿了回 `BackendBusy` 的次數。兩個都是每台各自的數字，整個叢集要加總。
+- `ai_chat.notification.sent` 記錄 `aiChatNotificationsModule` 送出的過期 Run 通知（`result`：`ok`、`failed`、`timeout`；`reason`：`lease_expired`、`shutdown`）。`ai_chat.storage.operations` 記錄 S3 物件儲存操作（`store: s3`、`op`：`put`、`get`、`delete`、`copy`、`result`：`ok`、`failed`），包含圖片和過期 Session 封存。`ai_chat.session.expired` 記錄過期清除處理的 Session 數（`kept`：`true`、`false`；`result`：`ok`、`failed`）。
 - meter 的名稱是 `backstage-plugin-ai-chat`。backend 沒有裝 OpenTelemetry SDK 時，meter 不處理 metric，也不送出任何東西；要匯出時，照 Backstage 文件的說明設定 OpenTelemetry。
-- 沒有 trace。
+
+### Tracing
+
+外掛不自建 OpenTelemetry span。照 Backstage 的做法，在 backend app 層安裝 OpenTelemetry auto-instrumentation（`instrumentation.js`），作法見 Backstage 官方文件 [Setup OpenTelemetry](https://backstage.io/docs/tutorials/setup-opentelemetry/)。啟用後，HTTP 路由、資料庫查詢、呼叫模型伺服器的對外請求（`fetch`）都會自動產生 span。
 
 ## 多台 backend
 

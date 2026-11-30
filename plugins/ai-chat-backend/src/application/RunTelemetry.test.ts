@@ -126,6 +126,9 @@ describe('RunTelemetry (O-01)', () => {
       ['histogram', 'ai_chat.run.tool_calls', '{call}'],
       ['upDownCounter', 'ai_chat.run.active', '{run}'],
       ['counter', 'ai_chat.run.refused', '{run}'],
+      ['counter', 'ai_chat.notification.sent', '{notification}'],
+      ['counter', 'ai_chat.storage.operations', '{operation}'],
+      ['counter', 'ai_chat.session.expired', '{session}'],
     ]);
     const duration = metrics.instruments.find(
       i => i.name === 'ai_chat.model.duration',
@@ -405,5 +408,77 @@ describe('RunTelemetry (O-01)', () => {
     expect(() =>
       new RunTelemetry(new RecordingMetrics(), broken).modelCall(step),
     ).not.toThrow();
+  });
+
+  it('records notification, storage, and expired session counters and never throws when metrics fail', () => {
+    const metrics = new RecordingMetrics();
+    const log = logger();
+    const telemetry = new RunTelemetry(metrics, log);
+
+    telemetry.notificationSent('lease_expired', 'ok');
+    telemetry.notificationSent('lease_expired', 'failed');
+    telemetry.notificationSent('shutdown', 'timeout');
+    telemetry.storageOperation('s3', 'put', 'ok');
+    telemetry.storageOperation('s3', 'delete', 'failed');
+    telemetry.sessionExpired(true, 'ok');
+    telemetry.sessionExpired(false, 'failed');
+
+    expect(metrics.of('ai_chat.notification.sent')).toEqual([
+      {
+        name: 'ai_chat.notification.sent',
+        value: 1,
+        attributes: { result: 'ok', reason: 'lease_expired' },
+      },
+      {
+        name: 'ai_chat.notification.sent',
+        value: 1,
+        attributes: { result: 'failed', reason: 'lease_expired' },
+      },
+      {
+        name: 'ai_chat.notification.sent',
+        value: 1,
+        attributes: { result: 'timeout', reason: 'shutdown' },
+      },
+    ]);
+    expect(metrics.of('ai_chat.storage.operations')).toEqual([
+      {
+        name: 'ai_chat.storage.operations',
+        value: 1,
+        attributes: { store: 's3', op: 'put', result: 'ok' },
+      },
+      {
+        name: 'ai_chat.storage.operations',
+        value: 1,
+        attributes: { store: 's3', op: 'delete', result: 'failed' },
+      },
+    ]);
+    expect(metrics.of('ai_chat.session.expired')).toEqual([
+      {
+        name: 'ai_chat.session.expired',
+        value: 1,
+        attributes: { kept: true, result: 'ok' },
+      },
+      {
+        name: 'ai_chat.session.expired',
+        value: 1,
+        attributes: { kept: false, result: 'failed' },
+      },
+    ]);
+
+    const failing = new RunTelemetry(
+      {
+        counter: () => ({
+          add: () => {
+            throw new Error('metrics unavailable');
+          },
+        }),
+        upDownCounter: () => ({ add: () => {} }),
+        histogram: () => ({ record: () => {} }),
+      },
+      logger(),
+    );
+    expect(() => failing.notificationSent('shutdown', 'ok')).not.toThrow();
+    expect(() => failing.storageOperation('s3', 'get', 'ok')).not.toThrow();
+    expect(() => failing.sessionExpired(true, 'ok')).not.toThrow();
   });
 });

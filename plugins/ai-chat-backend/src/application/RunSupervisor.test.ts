@@ -35,7 +35,12 @@ import {
   type LaunchRequest,
   type RunSupervisorDeps,
 } from './RunSupervisor';
-import type { ExpiredRunNotifier, Logger, RunRepository } from './ports';
+import {
+  DelegatingExpiredRunNotifier,
+  type ExpiredRunNotifier,
+  type Logger,
+  type RunRepository,
+} from './ports';
 
 // The supervisor against a scripted loop and a recording run repository: the
 // order of what it writes and publishes, and what it does with fences. The
@@ -890,7 +895,10 @@ describe('RunSupervisor shutdown notices (H-04a)', () => {
     })),
   };
 
-  function expiring(notifier: ExpiredRunNotifier, extra = {}) {
+  function expiring(
+    notifier: ExpiredRunNotifier,
+    extra: Partial<RunSupervisorDeps> = {},
+  ) {
     const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
     const sessionOf: Record<string, string> = {};
     const env = setup(
@@ -908,6 +916,9 @@ describe('RunSupervisor shutdown notices (H-04a)', () => {
           notifier,
           logger,
           linkPath: '/chat',
+          telemetry: extra?.telemetry?.notificationSent
+            ? { notificationSent: extra.telemetry.notificationSent }
+            : undefined,
         }),
         ...extra,
       },
@@ -916,12 +927,19 @@ describe('RunSupervisor shutdown notices (H-04a)', () => {
       sessionOf[runId] = sessionId;
       return env.supervisor.launch(inSession(runId, sessionId), request);
     };
-    return { ...env, logger, launch };
+    return { ...env, logger, launch, sessions };
   }
 
   it('sends one notice per session whose run it marked expired, and none for a run it does not hold', async () => {
     const notifier = { notifyExpired: jest.fn(async () => undefined) };
-    const { supervisor, launch } = expiring(notifier);
+    const notificationSent = jest.fn();
+    const { supervisor, launch } = expiring(notifier, {
+      telemetry: {
+        runPlace: jest.fn(),
+        runRefused: jest.fn(),
+        notificationSent,
+      },
+    });
     const handles = [
       launch('r1', 's1'),
       launch('r2', 's1'),
@@ -950,6 +968,10 @@ describe('RunSupervisor shutdown notices (H-04a)', () => {
         },
       ],
     ]);
+    expect(notificationSent.mock.calls).toEqual([
+      ['shutdown', 'ok'],
+      ['shutdown', 'ok'],
+    ]);
   });
 
   it('only logs a warning when a notice cannot be sent', async () => {
@@ -958,7 +980,14 @@ describe('RunSupervisor shutdown notices (H-04a)', () => {
         throw new Error('notifications down');
       }),
     };
-    const { supervisor, launch, logger, runs } = expiring(notifier);
+    const notificationSent = jest.fn();
+    const { supervisor, launch, logger, runs } = expiring(notifier, {
+      telemetry: {
+        runPlace: jest.fn(),
+        runRefused: jest.fn(),
+        notificationSent,
+      },
+    });
     const handle = launch('r1', 's1');
 
     await expect(supervisor.shutdown(10)).resolves.toBeUndefined();
@@ -973,19 +1002,60 @@ describe('RunSupervisor shutdown notices (H-04a)', () => {
       { sessionId: 's1', error: 'notifications down' },
     );
     expect(logger.error).not.toHaveBeenCalled();
+    expect(notificationSent.mock.calls).toEqual([['shutdown', 'failed']]);
+  });
+
+  it('skips session lookup and records no metrics when the notifications module is not installed', async () => {
+    const delegating = new DelegatingExpiredRunNotifier();
+    const notificationSent = jest.fn();
+    const failingSessions = {
+      get: jest.fn(async () => {
+        throw new Error('db closed');
+      }),
+    };
+    const { supervisor, launch, logger } = expiring(delegating, {
+      sessions: failingSessions as never,
+      telemetry: {
+        runPlace: jest.fn(),
+        runRefused: jest.fn(),
+        notificationSent,
+      },
+    });
+    const handle = launch('r1', 's1');
+
+    await expect(supervisor.shutdown(10)).resolves.toBeUndefined();
+    await handle.done;
+
+    expect(failingSessions.get).not.toHaveBeenCalled();
+    expect(notificationSent).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   describe('with a notice that never ends', () => {
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());
 
-    it('stops waiting after 10 seconds, at the same time as the onRunEnd hooks', async () => {
-      const notifier = { notifyExpired: () => new Promise<void>(() => {}) };
+    it('stops waiting after 10 seconds, at the same time as the onRunEnd hooks, without double-counting late settlements', async () => {
+      let settleLate: (() => void) | undefined;
+      const notifier = {
+        notifyExpired: () =>
+          new Promise<void>(resolve => {
+            settleLate = resolve;
+          }),
+      };
       const drain = jest.fn(
         (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)),
       );
       const runEnded = Object.assign(() => undefined, { drain });
-      const { supervisor, launch, logger } = expiring(notifier, { runEnded });
+      const notificationSent = jest.fn();
+      const { supervisor, launch, logger } = expiring(notifier, {
+        runEnded,
+        telemetry: {
+          runPlace: jest.fn(),
+          runRefused: jest.fn(),
+          notificationSent,
+        },
+      });
       launch('r1', 's1');
 
       let finished = false;
@@ -1001,6 +1071,13 @@ describe('RunSupervisor shutdown notices (H-04a)', () => {
       expect(logger.warn).toHaveBeenCalledWith(
         'The expired-run notifications did not finish in 10000 ms at shutdown',
       );
+      expect(notificationSent).toHaveBeenCalledWith('shutdown', 'timeout');
+
+      // Settling after the timeout must not emit a second ok/failed increment.
+      settleLate?.();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(notificationSent.mock.calls).toEqual([['shutdown', 'timeout']]);
     });
   });
 });

@@ -150,4 +150,39 @@ describe('S3ExpiredSessionStore (SE-07)', () => {
       /format version 2/,
     );
   });
+
+  it('records put and get metrics and ignores errors from the recorder', async () => {
+    const recorded: Array<[string, string]> = [];
+    const tracked = new S3ExpiredSessionStore(s3, settings, (op, result) =>
+      recorded.push([op, result]),
+    );
+
+    const key = await tracked.write(EXPIRED);
+    await tracked.read(key);
+    await tracked.read('expired/missing.json');
+
+    s3.fail.add('PutObjectCommand');
+    await expect(tracked.write(EXPIRED)).rejects.toThrow();
+    s3.fail.add('GetObjectCommand');
+    await expect(tracked.read(key)).rejects.toThrow();
+
+    expect(recorded).toEqual([
+      ['put', 'ok'],
+      ['get', 'ok'],
+      ['get', 'ok'],
+      ['put', 'failed'],
+      ['get', 'failed'],
+    ]);
+
+    s3.fail.clear();
+    const brokenRecorder = new S3ExpiredSessionStore(s3, settings, () => {
+      throw new Error('metrics exploded');
+    });
+    await expect(brokenRecorder.write(EXPIRED)).resolves.toBe(
+      'expired/s1.json',
+    );
+    await expect(brokenRecorder.read('expired/s1.json')).resolves.toEqual(
+      EXPIRED,
+    );
+  });
 });

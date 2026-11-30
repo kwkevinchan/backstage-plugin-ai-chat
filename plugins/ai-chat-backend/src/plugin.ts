@@ -68,6 +68,7 @@ import { SystemClock, UuidGenerator } from './adapters/system';
 import { readAiChatConfig, type ModelSettings } from './config';
 import {
   DEFAULT_MODEL_ID,
+  RunTelemetry,
   ToolsetScope,
   entityContextProvider,
   userContextProvider,
@@ -222,6 +223,14 @@ export const aiChatPlugin = createBackendPlugin({
 
         const clock = new SystemClock();
         const ids = new UuidGenerator();
+        const telemetry = new RunTelemetry(
+          new BackstageMetrics(metrics),
+          logger,
+        );
+        const recordS3 = (
+          op: 'put' | 'get' | 'delete' | 'copy',
+          result: 'ok' | 'failed',
+        ) => telemetry.storageOperation('s3', op, result);
         const items = new KnexItemLog(db, clock, {
           maxInsertsPerRun: aiChat.input.insertMaxPerRun,
           maxImageBytesPerInput: aiChat.input.images.maxBytesPerInput,
@@ -232,7 +241,10 @@ export const aiChatPlugin = createBackendPlugin({
           ids,
           aiChat.attachments.store === 's3'
             ? {
-                objects: S3AttachmentObjects.create(aiChat.attachments.s3),
+                objects: S3AttachmentObjects.create(
+                  aiChat.attachments.s3,
+                  recordS3,
+                ),
                 logger,
               }
             : undefined,
@@ -330,7 +342,7 @@ export const aiChatPlugin = createBackendPlugin({
           clock,
           ids,
           logger,
-          metrics: new BackstageMetrics(metrics),
+          telemetry,
           concurrentRunsLimit: aiChat.concurrentRunsLimit,
           queueMaxMessages: aiChat.input.queueMaxMessages,
           insertMaxPerRun: aiChat.input.insertMaxPerRun,
@@ -355,7 +367,10 @@ export const aiChatPlugin = createBackendPlugin({
           ...(aiChat.expiredSessions.store === 's3' && {
             expiredSessions: {
               sessions: new KnexExpiredSessionRepository(db),
-              store: S3ExpiredSessionStore.create(aiChat.expiredSessions.s3),
+              store: S3ExpiredSessionStore.create(
+                aiChat.expiredSessions.s3,
+                recordS3,
+              ),
             },
           }),
           liveShares: aiChat.sharing.live,

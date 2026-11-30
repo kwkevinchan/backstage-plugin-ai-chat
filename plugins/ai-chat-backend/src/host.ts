@@ -150,6 +150,8 @@ export type HostPorts = {
   logger: Logger;
   /** Where the measurements of the runs go (O-01); nowhere when not given. */
   metrics?: Metrics;
+  /** Shared telemetry instance when the caller also measures adapters outside the host. */
+  telemetry?: RunTelemetry;
   settings: RunSettings;
   /** `aiChat.input.queue.maxMessages`; 5 by default. */
   queueMaxMessages?: number;
@@ -244,10 +246,9 @@ export function createHost(ports: HostPorts) {
     throw new Error(`The model ${DEFAULT_MODEL_ID} is the one of \`model\``);
   }
   const rateLimits = ports.rateLimits;
-  const telemetry = new RunTelemetry(
-    ports.metrics ?? new NoopMetrics(),
-    logger,
-  );
+  const telemetry =
+    ports.telemetry ??
+    new RunTelemetry(ports.metrics ?? new NoopMetrics(), logger);
   const models = new ModelCatalog(
     new Map(
       [
@@ -318,6 +319,7 @@ export function createHost(ports: HostPorts) {
       notifier: ports.expiredRunNotifier,
       logger,
       linkPath: ports.notificationLinkPath,
+      telemetry,
     });
   const supervisor = new RunSupervisor({
     advance,
@@ -554,6 +556,7 @@ export function createHost(ports: HostPorts) {
         ...(ports.expiredSessions && {
           expired: { store: ports.expiredSessions.store, audit },
         }),
+        telemetry,
       }),
       listExpiredSessions: new ListExpiredSessions({
         expired: ports.expiredSessions,

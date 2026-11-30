@@ -93,5 +93,6 @@ export interface SessionRepository {
   purgeExpired(
     olderThan: Date,
     keep?: (expired: ExpiredSession) => Promise<string>,
+    onResult?: (result: 'ok' | 'failed') => void,
   ): Promise<number>;
 }

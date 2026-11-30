@@ -36,7 +36,7 @@ export class BackstageExpiredRunNotifier implements ExpiredRunNotifier {
     private readonly logger: Logger,
   ) {}
 
-  async notifyExpired(notice: ExpiredRunNotice): Promise<void> {
+  async notifyExpired(notice: ExpiredRunNotice): Promise<boolean> {
     const title = notice.sessionTitle?.trim();
     const description = title
       ? `The response in "${title}" was interrupted. Open the conversation to send your message again.`
@@ -51,11 +51,13 @@ export class BackstageExpiredRunNotifier implements ExpiredRunNotifier {
           topic: AI_CHAT_NOTIFICATION_TOPIC,
         },
       });
+      return true;
     } catch (error) {
       this.logger.warn('Could not send an expired-run notification', {
         sessionId: notice.sessionId,
         error: error instanceof Error ? error.message : String(error),
       });
+      return false;
     }
   }
 }

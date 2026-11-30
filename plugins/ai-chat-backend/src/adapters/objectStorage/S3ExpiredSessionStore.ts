@@ -22,6 +22,8 @@ import type {
 import {
   createS3Client,
   isMissing,
+  safeRecordStorageOp,
+  type RecordStorageOp,
   type S3Sender,
   type S3Settings,
 } from './s3';
@@ -43,10 +45,18 @@ export class S3ExpiredSessionStore implements ExpiredSessionStore {
   constructor(
     private readonly client: S3Sender,
     private readonly settings: Pick<S3Settings, 'bucket' | 'prefix'>,
+    private readonly record?: RecordStorageOp,
   ) {}
 
-  static create(settings: S3Settings): S3ExpiredSessionStore {
-    return new S3ExpiredSessionStore(createS3Client(settings), settings);
+  static create(
+    settings: S3Settings,
+    record?: RecordStorageOp,
+  ): S3ExpiredSessionStore {
+    return new S3ExpiredSessionStore(
+      createS3Client(settings),
+      settings,
+      record,
+    );
   }
 
   keyOf(sessionId: string): string {
@@ -60,16 +70,22 @@ export class S3ExpiredSessionStore implements ExpiredSessionStore {
       ...expired,
     };
     const body = new TextEncoder().encode(JSON.stringify(object));
-    await this.client.send(
-      new PutObjectCommand({
-        Bucket: this.settings.bucket,
-        Key: key,
-        Body: body,
-        ContentType: 'application/json',
-        ContentLength: body.length,
-      }),
-    );
-    return key;
+    try {
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.settings.bucket,
+          Key: key,
+          Body: body,
+          ContentType: 'application/json',
+          ContentLength: body.length,
+        }),
+      );
+      safeRecordStorageOp(this.record, 'put', 'ok');
+      return key;
+    } catch (error) {
+      safeRecordStorageOp(this.record, 'put', 'failed');
+      throw error;
+    }
   }
 
   async read(key: string): Promise<ExpiredSession | undefined> {
@@ -78,10 +94,18 @@ export class S3ExpiredSessionStore implements ExpiredSessionStore {
       const out = await this.client.send(
         new GetObjectCommand({ Bucket: this.settings.bucket, Key: key }),
       );
-      if (!out.Body) return undefined;
+      if (!out.Body) {
+        safeRecordStorageOp(this.record, 'get', 'ok');
+        return undefined;
+      }
       text = new TextDecoder().decode(await out.Body.transformToByteArray());
+      safeRecordStorageOp(this.record, 'get', 'ok');
     } catch (error) {
-      if (isMissing(error)) return undefined;
+      if (isMissing(error)) {
+        safeRecordStorageOp(this.record, 'get', 'ok');
+        return undefined;
+      }
+      safeRecordStorageOp(this.record, 'get', 'failed');
       throw error;
     }
     const { version, ...expired } = JSON.parse(text) as ExpiredSessionObject;

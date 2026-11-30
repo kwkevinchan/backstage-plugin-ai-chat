@@ -265,7 +265,15 @@ export class KnexSessionRepository implements SessionRepository {
   async purgeExpired(
     olderThan: Date,
     keep?: (expired: ExpiredSession) => Promise<string>,
+    onResult?: (result: 'ok' | 'failed') => void,
   ): Promise<number> {
+    const record = (result: 'ok' | 'failed') => {
+      try {
+        onResult?.(result);
+      } catch {
+        // Metrics must never affect the purge.
+      }
+    };
     const cutoff = olderThan.toISOString();
     const candidates: { id: string }[] = await this.knex('sessions')
       .where('updated_at', '<', cutoff)
@@ -273,21 +281,25 @@ export class KnexSessionRepository implements SessionRepository {
       .select('id');
     let deleted = 0;
     for (const { id } of candidates) {
+      let released: string[] | undefined;
       try {
-        const released = await deleteExpired(this.knex, id, cutoff, {
+        released = await deleteExpired(this.knex, id, cutoff, {
           clock: this.clock,
           ids: this.ids,
           keep,
         });
-        if (released) {
-          deleted += 1;
-          await this.releasedObjects?.deleteReleased(released);
-        }
       } catch (error) {
         this.logger.error('Could not delete an expired session', {
           sessionId: id,
           error: error instanceof Error ? error.message : String(error),
         });
+        record('failed');
+        continue;
+      }
+      if (released) {
+        deleted += 1;
+        record('ok');
+        await this.releasedObjects?.deleteReleased(released);
       }
     }
     return deleted;

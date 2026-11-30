@@ -217,11 +217,11 @@ S-05 到 S-07（`SandboxProvider`）在 0.2 版移除。編號不重用。
 
 ### 4.8 觀測與測試（O）
 
-| 編號 | 需求                                                                                                                             | 分期                   |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| O-01 | 每一步記錄：上下文的組成和大小、token 用量、每個工具的耗時和結果狀態                                                             | P3（完成）             |
-| O-02 | 核准、拒絕、不是唯讀的工具的執行寫進 Auditor                                                                                     | P1（完成；PR #1 已有） |
-| O-03 | （不做）題組測試：每個 Agent 配一組題目，檢查用了哪些工具和答案要點。用假模型或真模型都能跑。業主於 2026-11-27 決定不做（P4-02） | 不做                   |
+| 編號 | 需求                                                                                                                                                                                                                                                                                        | 分期                   |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| O-01 | 每一步記錄：上下文的組成和大小、token 用量、每個工具的耗時和結果狀態；並記錄過期通知（`ai_chat.notification.sent`）、物件儲存操作（`ai_chat.storage.operations`）與過期清除（`ai_chat.session.expired`）的 counter。外掛不自建 span，tracing 走 app 層的 OpenTelemetry auto-instrumentation | P3（完成）             |
+| O-02 | 核准、拒絕、不是唯讀的工具的執行寫進 Auditor                                                                                                                                                                                                                                                | P1（完成；PR #1 已有） |
+| O-03 | （不做）題組測試：每個 Agent 配一組題目，檢查用了哪些工具和答案要點。用假模型或真模型都能跑。業主於 2026-11-27 決定不做（P4-02）                                                                                                                                                            | 不做                   |
 
 ### 4.9 整體結構（A）
 
@@ -565,6 +565,7 @@ interface Hooks {
 | 2026-11-29 | 1.2  | 新增 D-37：使用者開始和停止 Run 寫進 Auditor（`run-start`、`run-cancel`），meta 只有使用者、`sessionId`、`runId`。開始的紀錄失敗時 Run 不開始；停止已經結束的 Run 記成失敗；Run 的結束不記。佇列送出照舊是 `queued-message-send`                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | 2026-11-29 | 1.2  | 新增 D-38：停止 Run 的權限 `ai-chat.run.cancel`（resource 是 Session）。先檢查讀取，再檢查這個權限；框架關閉時只有擁有者，policy 回 ALLOW 時讀得到的人都能停止，DENY 連擁有者都不能。不能停止時回 404                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | 2026-11-29 | 1.2  | 新增 D-39 和 SE-07：保存期限到期的 Session 可以先存到物件儲存再刪除（`aiChat.retention.expired`，`store` 是 `none`（預設）或 `s3`，bucket 設定和 `attachments.s3` 相同）。一個 Session 一個 JSON 物件（版本 1，key `<prefix><session id>.json`），含 Session、Run、Item、排隊的訊息，不含分享和圖片的位元組；在刪除的交易裡、鎖住之後寫，寫好才刪，寫失敗留到下一輪；每次寫入記 `session-expire` 稽核事件。新表 `expired_sessions` 列出擁有者的過期 Session。路由 `GET /expired-sessions`、`GET /expired-sessions/{id}`、`POST /expired-sessions/{id}/fork` 只給擁有者，其他人（包含原本的分享對象）回 404。畫面的對話清單多一個「Expired」分頁，打開是唯讀檢視，可以複製成新的 Session |
+| 2026-11-29 | 1.2  | O-01 補齊三個運維 counter：`ai_chat.notification.sent`（`result`、`reason`）、`ai_chat.storage.operations`（`store`、`op`、`result`，含圖片與過期封存）、`ai_chat.session.expired`（`kept`、`result`）；記錄失敗時不影響主流程。外掛不自建 span，README 中英文補齊 app 層 OpenTelemetry auto-instrumentation 的 Tracing 說明                                                                                                                                                                                                                                                                                                                                                            |
 
 ## 12. 對照的開源專案
 

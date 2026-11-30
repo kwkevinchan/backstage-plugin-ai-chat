@@ -194,5 +194,46 @@ describe('PurgeExpiredSessions (SE-05)', () => {
       expect(purgeExpired).toHaveBeenCalledWith(expect.any(Date));
       expect(purgeExpired.mock.calls[0]).toHaveLength(1);
     });
+
+    it('records ai_chat.session.expired with kept true or false for ok and failed sessions', async () => {
+      const sessionExpired = jest.fn();
+      const purgeExpired = jest.fn(
+        async (
+          _olderThan: Date,
+          _keep?: (e: ExpiredSession) => Promise<string>,
+          onResult?: (result: 'ok' | 'failed') => void,
+        ) => {
+          onResult?.('ok');
+          onResult?.('failed');
+          return 1;
+        },
+      );
+
+      await new PurgeExpiredSessions({
+        sessions: { purgeExpired } as unknown as SessionRepository,
+        clock,
+        retentionDays: 90,
+        telemetry: { sessionExpired },
+      }).execute();
+
+      const { audit } = recordingAudit();
+      await new PurgeExpiredSessions({
+        sessions: { purgeExpired } as unknown as SessionRepository,
+        clock,
+        retentionDays: 90,
+        expired: {
+          store: { write: jest.fn(), read: jest.fn() },
+          audit,
+        },
+        telemetry: { sessionExpired },
+      }).execute();
+
+      expect(sessionExpired.mock.calls).toEqual([
+        [false, 'ok'],
+        [false, 'failed'],
+        [true, 'ok'],
+        [true, 'failed'],
+      ]);
+    });
   });
 });

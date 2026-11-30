@@ -119,8 +119,9 @@ export type RunSupervisorDeps = {
    * time. 0 runs none. No limit when not given.
    */
   concurrentRunsLimit?: number;
-  /** Counts the places that are taken and the runs that were refused. */
-  telemetry?: Pick<RunTelemetry, 'runPlace' | 'runRefused'>;
+  /** Counts the places that are taken, the runs that were refused, and shutdown notification timeouts. */
+  telemetry?: Pick<RunTelemetry, 'runPlace' | 'runRefused'> &
+    Partial<Pick<RunTelemetry, 'notificationSent'>>;
 };
 
 /** The seconds a client waits before it asks again when this backend is full. */
@@ -368,11 +369,21 @@ export class RunSupervisor {
         }
       }
     }
-    const notices = this.notifyExpired(expiredSessions);
+    const pending = new Set<string>();
+    let timedOut = false;
+    const notices = this.notifyExpired(
+      expiredSessions,
+      pending,
+      () => timedOut,
+    );
     await this.settled(ABORT_WAIT_MS);
     await Promise.all([
       this.deps.runEnded?.drain(RUN_END_HOOK_TIMEOUT_MS),
       withTimeout(notices, RUN_END_HOOK_TIMEOUT_MS).catch(() => {
+        timedOut = true;
+        for (const _sessionId of pending) {
+          this.recordNotification('shutdown', 'timeout');
+        }
         this.deps.logger.warn(
           `The expired-run notifications did not finish in ${RUN_END_HOOK_TIMEOUT_MS} ms at shutdown`,
         );
@@ -380,19 +391,46 @@ export class RunSupervisor {
     ]);
   }
 
+  private recordNotification(
+    reason: 'shutdown',
+    result: 'failed' | 'timeout',
+  ): void {
+    try {
+      this.deps.telemetry?.notificationSent?.(reason, result);
+    } catch {
+      // Metrics must never affect shutdown.
+    }
+  }
+
   /** One notice per session; never rejects. */
-  private async notifyExpired(sessionIds: Set<string>): Promise<void> {
+  private async notifyExpired(
+    sessionIds: Set<string>,
+    pending: Set<string>,
+    isTimedOut: () => boolean,
+  ): Promise<void> {
     const { notifyExpired, sessions, logger } = this.deps;
-    if (!notifyExpired || !sessions) return;
+    if (!notifyExpired || !sessions || notifyExpired.isActive?.() === false) {
+      return;
+    }
     await Promise.all(
       [...sessionIds].map(async sessionId => {
+        pending.add(sessionId);
         try {
-          await notifyExpired(await sessions.get(sessionId));
+          await notifyExpired(
+            await sessions.get(sessionId),
+            'shutdown',
+            isTimedOut,
+          );
         } catch (error) {
           logger.warn('Could not read the session of an expired run', {
             sessionId,
             error: describe(error),
           });
+          if (!isTimedOut()) {
+            this.recordNotification('shutdown', 'failed');
+          }
+        } finally {
+          pending.delete(sessionId);
         }
       }),
     );
