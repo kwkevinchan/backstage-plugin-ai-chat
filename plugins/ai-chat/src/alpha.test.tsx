@@ -14,11 +14,19 @@
  * limitations under the License.
  */
 
+import { useEffect, useState } from 'react';
+import { screen } from '@testing-library/react';
 import {
   ApiBlueprint,
+  AppRootElementBlueprint,
+  appTreeApiRef,
   coreExtensionData,
+  useApi,
 } from '@backstage/frontend-plugin-api';
-import { createExtensionTester } from '@backstage/frontend-test-utils';
+import {
+  createExtensionTester,
+  renderTestApp,
+} from '@backstage/frontend-test-utils';
 import { EntityContentBlueprint } from '@backstage/plugin-catalog-react/alpha';
 import type {
   AiChatReferenceSourcesApi,
@@ -28,12 +36,52 @@ import {
   AiChatReferenceSourceBlueprint,
   AiChatToolResultBlueprint,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react/alpha';
+import { aiChatApiRef } from './api';
 import aiChatPlugin from './alpha';
+import { mockApi } from './testData';
+
+function PluginInfoProbe({ nodeId }: { nodeId: string }) {
+  const appTreeApi = useApi(appTreeApiRef);
+  const [packageName, setPackageName] = useState<string>();
+  useEffect(() => {
+    const plugin = appTreeApi.getTree().tree.nodes.get(nodeId)?.spec.plugin;
+    void plugin?.info().then(info => setPackageName(info.packageName));
+  }, [appTreeApi, nodeId]);
+  return packageName ? (
+    <span data-testid="plugin-pkg">{packageName}</span>
+  ) : null;
+}
 
 describe('ai-chat (new frontend system)', () => {
-  it('exports a frontend plugin', () => {
+  it('exports a frontend plugin with title and icon', () => {
     expect(aiChatPlugin.id).toBe('ai-chat');
+    expect(aiChatPlugin.title).toBe('AI chat');
+    expect(aiChatPlugin.icon).toBeTruthy();
   });
+
+  it('renders the AI chat page and resolves package info inside a test app', async () => {
+    renderTestApp({
+      features: [aiChatPlugin],
+      extensions: [
+        AppRootElementBlueprint.make({
+          name: 'info-probe',
+          params: { element: <PluginInfoProbe nodeId="page:ai-chat" /> },
+        }),
+      ],
+      apis: [[aiChatApiRef, mockApi()]],
+      initialRouteEntries: ['/ai-chat'],
+    });
+    expect(
+      await screen.findByLabelText(
+        'Message',
+        { exact: true },
+        { timeout: 10_000 },
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByTestId('plugin-pkg')).toHaveTextContent(
+      '@kwkevinchan/backstage-plugin-ai-chat',
+    );
+  }, 15_000);
 
   it('adds the chat page with a title and icon for the sidebar', () => {
     const tester = createExtensionTester(
