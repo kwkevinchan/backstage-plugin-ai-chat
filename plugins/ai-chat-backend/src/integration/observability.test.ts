@@ -57,6 +57,9 @@ const ALLOWED_ATTRIBUTES: Record<string, string[]> = {
   'ai_chat.run.tool_calls': ['agent', 'status'],
   'ai_chat.run.active': [],
   'ai_chat.run.refused': [],
+  'ai_chat.notification.sent': ['result', 'reason'],
+  'ai_chat.storage.operations': ['store', 'op', 'result'],
+  'ai_chat.session.expired': ['kept', 'result'],
 };
 
 /** Every call of a logger mock: message and meta. */
