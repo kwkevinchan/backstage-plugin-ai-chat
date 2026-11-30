@@ -38,7 +38,7 @@ function isIgnoredConsoleError(text: string, statuses: number[]): boolean {
 }
 
 const STARTUP_WARNING_RE =
-  /App startup encountered warnings|EXTENSION_IGNORED|API_FACTORY_CONFLICT|FEATURE_FLAG_INVALID/;
+  /App startup encountered warnings|(?:EXTENSION_IGNORED|INVALID_EXTENSION_CONFIG_KEY|EXTENSION_INPUT_DATA_IGNORED|EXTENSION_INPUT_INTERNAL_IGNORED|EXTENSION_OUTPUT_IGNORED|EXTENSION_BOOTSTRAP_PREDICATE_IGNORED|EXTENSION_BOOTSTRAP_API_UNAVAILABLE|FEATURE_FLAG_INVALID):/;
 
 /**
  * Collects the errors of the page. `refusals` are the statuses that the test

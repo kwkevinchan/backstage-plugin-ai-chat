@@ -44,8 +44,19 @@ function PluginInfoProbe({ nodeId }: { nodeId: string }) {
   const appTreeApi = useApi(appTreeApiRef);
   const [packageName, setPackageName] = useState<string>();
   useEffect(() => {
+    let cancelled = false;
     const plugin = appTreeApi.getTree().tree.nodes.get(nodeId)?.spec.plugin;
-    void plugin?.info().then(info => setPackageName(info.packageName));
+    void plugin?.info().then(
+      info => {
+        if (!cancelled) setPackageName(info.packageName);
+      },
+      err => {
+        if (!cancelled) setPackageName(`error: ${err}`);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
   }, [appTreeApi, nodeId]);
   return packageName ? (
     <span data-testid="plugin-pkg">{packageName}</span>
