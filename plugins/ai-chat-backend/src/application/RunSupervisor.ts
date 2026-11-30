@@ -382,7 +382,7 @@ export class RunSupervisor {
       withTimeout(notices, RUN_END_HOOK_TIMEOUT_MS).catch(() => {
         timedOut = true;
         for (const _sessionId of pending) {
-          this.deps.telemetry?.notificationSent?.('shutdown', 'timeout');
+          this.recordNotification('shutdown', 'timeout');
         }
         this.deps.logger.warn(
           `The expired-run notifications did not finish in ${RUN_END_HOOK_TIMEOUT_MS} ms at shutdown`,
@@ -391,14 +391,27 @@ export class RunSupervisor {
     ]);
   }
 
+  private recordNotification(
+    reason: 'shutdown',
+    result: 'failed' | 'timeout',
+  ): void {
+    try {
+      this.deps.telemetry?.notificationSent?.(reason, result);
+    } catch {
+      // Metrics must never affect shutdown.
+    }
+  }
+
   /** One notice per session; never rejects. */
   private async notifyExpired(
     sessionIds: Set<string>,
     pending: Set<string>,
     isTimedOut: () => boolean,
   ): Promise<void> {
-    const { notifyExpired, sessions, logger, telemetry } = this.deps;
-    if (!notifyExpired || !sessions) return;
+    const { notifyExpired, sessions, logger } = this.deps;
+    if (!notifyExpired || !sessions || notifyExpired.isActive?.() === false) {
+      return;
+    }
     await Promise.all(
       [...sessionIds].map(async sessionId => {
         pending.add(sessionId);
@@ -414,7 +427,7 @@ export class RunSupervisor {
             error: describe(error),
           });
           if (!isTimedOut()) {
-            telemetry?.notificationSent?.('shutdown', 'failed');
+            this.recordNotification('shutdown', 'failed');
           }
         } finally {
           pending.delete(sessionId);

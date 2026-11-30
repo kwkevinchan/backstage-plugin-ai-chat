@@ -563,6 +563,38 @@ describe('KnexSessionRepository', () => {
         expect(await p.sessions.purgeExpired(p.clock.now(), keep)).toBe(0);
         expect(keep).not.toHaveBeenCalled();
       });
+
+      it('reports ok/failed via onResult, skips active sessions, and survives a throwing callback', async () => {
+        const deleted = await p.sessions.create(NEW_SESSION);
+        await age(deleted.id, '2020-01-01T00:00:00.000Z');
+        const failing = await p.sessions.create(NEW_SESSION);
+        await age(failing.id, '2020-01-01T00:00:00.000Z');
+        const active = await p.sessions.create(NEW_SESSION);
+        await p.runs.start(active.id);
+        await age(active.id, '2020-01-01T00:00:00.000Z');
+
+        const results: Array<'ok' | 'failed'> = [];
+        const onResult = jest.fn((result: 'ok' | 'failed') => {
+          results.push(result);
+          throw new Error('metrics backend down');
+        });
+        const keep = async (expired: ExpiredSession) => {
+          if (expired.session.id === failing.id) {
+            throw new Error('archive error');
+          }
+          return `expired/${expired.session.id}.json`;
+        };
+
+        expect(
+          await p.sessions.purgeExpired(p.clock.now(), keep, onResult),
+        ).toBe(1);
+        expect(results).toEqual(['ok', 'failed']);
+        await expect(p.sessions.get(deleted.id)).rejects.toBeInstanceOf(
+          SessionNotFound,
+        );
+        await expect(p.sessions.get(failing.id)).resolves.toBeDefined();
+        await expect(p.sessions.get(active.id)).resolves.toBeDefined();
+      });
     });
   });
 });

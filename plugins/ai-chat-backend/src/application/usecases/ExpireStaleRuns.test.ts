@@ -15,7 +15,11 @@
  */
 
 import type { Run } from '../../domain';
-import type { RunRepository } from '../ports';
+import {
+  DelegatingExpiredRunNotifier,
+  NoopExpiredRunNotifier,
+  type RunRepository,
+} from '../ports';
 import { createNotifyExpired } from '../notifyExpired';
 import type { RunEnded } from '../runEnded';
 import { ExpireStaleRuns } from './ExpireStaleRuns';
@@ -241,15 +245,44 @@ describe('ExpireStaleRuns', () => {
     const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
     const notificationSent = jest.fn();
 
+    // Uninstalled notifiers must not record metrics.
+    const noopNotify = createNotifyExpired({
+      notifier: new NoopExpiredRunNotifier(),
+      logger,
+      telemetry: { notificationSent },
+    });
+    expect(noopNotify.isActive?.()).toBe(false);
     await new ExpireStaleRuns({
       runs,
       logger,
       sessions,
-      notifyExpired: createNotifyExpired({
-        notifier: { notifyExpired: async () => true },
-        logger,
-        telemetry: { notificationSent },
-      }),
+      notifyExpired: noopNotify,
+    }).execute();
+
+    const delegating = new DelegatingExpiredRunNotifier();
+    const delegatingNotify = createNotifyExpired({
+      notifier: delegating,
+      logger,
+      telemetry: { notificationSent },
+    });
+    expect(delegatingNotify.isActive?.()).toBe(false);
+    await new ExpireStaleRuns({
+      runs,
+      logger,
+      sessions,
+      notifyExpired: delegatingNotify,
+    }).execute();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(notificationSent).not.toHaveBeenCalled();
+
+    // Installing a real notifier activates delivery and metrics.
+    delegating.use({ notifyExpired: async () => true });
+    expect(delegatingNotify.isActive?.()).toBe(true);
+    await new ExpireStaleRuns({
+      runs,
+      logger,
+      sessions,
+      notifyExpired: delegatingNotify,
     }).execute();
     await until(() => notificationSent.mock.calls.length === 1);
 
@@ -265,8 +298,25 @@ describe('ExpireStaleRuns', () => {
     }).execute();
     await until(() => notificationSent.mock.calls.length === 2);
 
+    await new ExpireStaleRuns({
+      runs,
+      logger,
+      sessions,
+      notifyExpired: createNotifyExpired({
+        notifier: {
+          notifyExpired: async () => {
+            throw new Error('notification service down');
+          },
+        },
+        logger,
+        telemetry: { notificationSent },
+      }),
+    }).execute();
+    await until(() => notificationSent.mock.calls.length === 3);
+
     expect(notificationSent.mock.calls).toEqual([
       ['lease_expired', 'ok'],
+      ['lease_expired', 'failed'],
       ['lease_expired', 'failed'],
     ]);
   });

@@ -35,12 +35,15 @@ export type ExpiredNotificationReason = 'lease_expired' | 'shutdown';
  * so that one change gives one notice. It never throws: a failure is logged
  * as a warning, and the run stays as it was written.
  */
-export type NotifyExpired = (
+export type NotifyExpired = ((
   session: Pick<Session, 'id' | 'ownerRef' | 'title'>,
   reason?: ExpiredNotificationReason,
   /** When `true`, the caller already timed out and recorded the metric. */
   isTimedOut?: () => boolean,
-) => Promise<void>;
+) => Promise<void>) & {
+  /** Whether a real notifier is installed; when `false`, callers can skip lookup and metrics. */
+  isActive?: () => boolean;
+};
 
 function isNotifierActive(notifier: ExpiredRunNotifier): boolean {
   if (notifier instanceof NoopExpiredRunNotifier) return false;
@@ -59,8 +62,25 @@ export function createNotifyExpired(deps: {
 }): NotifyExpired {
   const { notifier, logger, telemetry } = deps;
   const linkPath = deps.linkPath ?? DEFAULT_NOTIFICATION_LINK_PATH;
-  return async (session, reason = 'lease_expired', isTimedOut) => {
+  const record = (
+    reason: ExpiredNotificationReason,
+    result: 'ok' | 'failed',
+    isTimedOut?: () => boolean,
+  ) => {
+    if (isTimedOut?.()) return;
+    try {
+      telemetry?.notificationSent(reason, result);
+    } catch {
+      // Metrics must never affect notification delivery.
+    }
+  };
+  const notify = async (
+    session: Pick<Session, 'id' | 'ownerRef' | 'title'>,
+    reason: ExpiredNotificationReason = 'lease_expired',
+    isTimedOut?: () => boolean,
+  ) => {
     if (!isNotifierActive(notifier)) return;
+    let result: 'ok' | 'failed';
     try {
       const sent = await notifier.notifyExpired({
         ownerRef: session.ownerRef,
@@ -68,17 +88,17 @@ export function createNotifyExpired(deps: {
         ...(session.title !== undefined && { sessionTitle: session.title }),
         link: `${linkPath}/${encodeURIComponent(session.id)}`,
       });
-      if (!isTimedOut?.()) {
-        telemetry?.notificationSent(reason, sent === false ? 'failed' : 'ok');
-      }
+      result = sent === false ? 'failed' : 'ok';
     } catch (error) {
       logger.warn('Could not send an expired-run notification', {
         sessionId: session.id,
         error: error instanceof Error ? error.message : String(error),
       });
-      if (!isTimedOut?.()) {
-        telemetry?.notificationSent(reason, 'failed');
-      }
+      result = 'failed';
     }
+    record(reason, result, isTimedOut);
   };
+  return Object.assign(notify, {
+    isActive: () => isNotifierActive(notifier),
+  });
 }
