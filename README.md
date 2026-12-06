@@ -22,6 +22,12 @@ the backend can be used: the catalog, the
 your own plugins. Work that runs for a long time is started through an action;
 the chat shows the link that the action returns.
 
+The backend can also offer tools from MCP servers named in
+`aiChat.mcpServers`, beside those actions. An MCP tool asks for approval unless
+an administrator lists it in `readOnlyTools`. It does not run with the user's
+Backstage credentials. The configuration and the defaults are in the
+[backend README](plugins/ai-chat-backend/README.md#mcp-servers).
+
 | Package                                                                    | Role                                                                       |
 | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | [`@kwkevinchan/backstage-plugin-ai-chat-backend`](plugins/ai-chat-backend) | Backend plugin (`ai-chat`): sessions, the loop, the approval, SSE          |
@@ -32,7 +38,7 @@ the chat shows the link that the action returns.
 ```
 browser ── POST /api/ai-chat/sessions/:id/runs ───▶ ai-chat backend
    ▲                                                 │ 1. start a run, store the message
-   │  text/event-stream                              │ 2. list the actions of the user
+   │  text/event-stream                              │ 2. list the actions and MCP tools of the user
    │  (AI SDK UI message stream: text, tool calls,   │ 3. call the model (streamed)
    │   approval requests)                            │ 4. for each tool call the model asks for:
    │                                                 │      readOnly  → invoke now, as the user
@@ -612,14 +618,17 @@ switches toolsets on and off in their own session (the **Toolsets** list at the 
 of the chat, above the messages), only the ones that you define.
 
 - An action in no toolset is never offered. Without `aiChat.toolsets`, one
-  toolset with every action is on in every session.
+  toolset with every action and every MCP tool is on in every session. A
+  toolset pattern also matches an MCP tool id (`<prefix>:<name>`). `*` matches
+  `:`.
 - `policy` takes complete action IDs only; a key with `*` is refused. `deny`
   never runs an action and never offers it. `ask` asks every time. `allow`
   takes effect only for an action that has `readOnly: true` and is not in an
   `egress` toolset; any other action asks for approval, and the backend logs a
   warning when the policy sets such an action to `allow`. An action that is not
   listed runs at once when it only reads, and asks otherwise.
-- An action without the `readOnly` attribute counts as not read-only.
+- An action without the `readOnly` attribute counts as not read-only. An MCP
+  tool counts as not read-only unless `readOnlyTools` matches its remote name.
 - `egress: true` is for actions that send data out of the organization. They
   ask even when they only read.
 - Who may use a toolset is the permission `ai-chat.toolset.use` (resource type
@@ -1062,7 +1071,11 @@ default image limits. A pod with a memory limit of 2 GiB gives
   `ai-chat.run.cancel`: the owner only, unless a policy allows more.
 - The actions run with the credentials of the user, so the permissions and
   policies of the plugins that own the actions apply as they do on their own
-  pages.
+  pages. An MCP tool does not. It uses the headers or environment of
+  `aiChat.mcpServers`, which are shared by every user unless a later
+  credentials provider supplies a token for the caller. Its output is wrapped
+  as untrusted data before the model sees it. A remote read-only hint does not
+  make the tool read-only.
 
 ### `ai-chat.session.read`
 
@@ -1150,7 +1163,10 @@ if (isPermission(request.permission, aiChatRunCancelPermission)) {
   card is not part of the call.
 - The output of an action that is stored and sent to the model is cut at
   `maxToolOutputChars`, and the cut is stated. The user sees the same result
-  that is stored.
+  that is stored. The output of an MCP tool is redacted and cut the same way,
+  then wrapped in boundary markers before it is stored. Text between those
+  markers is data. A transport failure is a short message from this backend
+  and is not wrapped.
 - When an action fails, the text of its error is the result: the model reads
   it, the log stores it and a sharee who sees tool output sees it. It is only
   cut to 2,000 characters; `toolOutput.<pattern>.redact` applies to the output

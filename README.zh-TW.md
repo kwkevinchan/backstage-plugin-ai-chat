@@ -11,6 +11,10 @@ Backstage actions registry 裡的 action：
 
 對話本身不認識任何 action 來源。後端有註冊 action 的外掛都能用：catalog、
 [Temporal 外掛](https://github.com/kwkevinchan/backstage-plugin-temporal)、自己寫的外掛。
+後端也可以把 `aiChat.mcpServers` 裡的 MCP 伺服器的工具排在這些 action 旁邊。
+沒有列在 `readOnlyTools` 的 MCP 工具會先問使用者。它們不用登入者的 Backstage
+憑證。設定和預設見
+[後端 README](plugins/ai-chat-backend/README.md#mcp-servers)。
 
 迴圈寫在獨立的套件 [`@kwkevinchan/ai-chat-harness`](packages/ai-chat-harness)，不依賴
 Backstage。後端外掛把它接上資料庫、actions service 和 HTTP。設計文件在
@@ -238,9 +242,10 @@ backend:
 
 **過期的對話。** 設定 `aiChat.retention.expired.store: s3` 後，這項工作刪除對話之前，先把對話連同它的 Run、訊息、排隊的訊息寫成 bucket 裡的一個 JSON 物件，寫好了才刪除。寫入失敗時對話留著，下一個小時再試。每次寫入記一筆稽核紀錄（`session-expire`）。擁有者在對話清單的 **Expired** 分頁看得到這些對話，可以唯讀檢視，不能接著送訊息；按 **Copy to my sessions** 複製成新的對話再接著聊。只有擁有者看得到：分享不會延續。圖片的位元組不保存，畫面上圖片顯示成已經不在。物件的 key 是 `<prefix><session id>.json`；bucket 的設定和憑證跟 `attachments.s3` 一樣，後端需要 key 的 `s3:PutObject` 和 `s3:GetObject`。外掛不刪這些物件，要刪請用 bucket 的生命週期規則；物件不在了的對話仍留在清單上，但打不開。預設的 `none` 什麼都不保存。
 
-- **Toolset**：對話只看得到自己開啟的工具組裡的 action。不在任何一組裡的 action 不會出現。
+- **Toolset**：對話只看得到自己開啟的工具組裡的 action 和 MCP 工具。不在任何一組裡的不會出現。
+  樣式比對 MCP 工具 id（`<prefix>:<名稱>`），`*` 會比對到 `:`。
   使用者在自己的對話裡開關工具組（對話欄最上面、訊息列表之上的 **Toolsets**），範圍不超過你定義的。
-  沒設定 `toolsets` 時，所有 action 在同一組，預設開啟。
+  沒設定 `toolsets` 時，所有 action 和 MCP 工具在同一組，預設開啟。
 - **Toolset 的權限**：誰能用哪個工具組由 permission `ai-chat.toolset.use`（resource type 是
   `ai-chat-toolset`，resource 是工具組 id）決定。用不了的工具組，它的工具不送給模型，`GET /toolsets` 不列出，
   對話也不能新開它。沒有開 permission framework 時（Backstage 預設 `permission.enabled: false`），每個人都能用全部的工具組。
@@ -257,13 +262,14 @@ backend:
 - **輸出上限和遮蔽**：`toolOutput` 的 `redact` 列出的欄位，在任何深度都換成 `"[redacted]"`，先遮蔽再裁切；
   遮蔽掉的值不存、不串流、不送給模型。超過 100 層的輸出不保留，結果是錯誤。`maxOutputChars` 是比
   `maxToolOutputChars` 小的上限（至少 100）。樣式重疊時，上限取最小的，欄位全部都遮蔽。`update_plan`、
-  `load_skill` 不是 action，不受影響。遮蔽只套在 action 的輸出：action 失敗時的錯誤訊息只截到 2,000 字，
+  `load_skill` 不是 action，不受影響。遮蔽套在 action 和 MCP 工具的輸出。action 失敗時的錯誤訊息只截到 2,000 字，
   原樣給模型、存進紀錄，看得到工具輸出的被分享的人也看得到。action 丟出的錯誤訊息不要放機密。
 - **寫入配額**：`writesPerMinute` 是一個使用者每分鐘最多執行幾次不是唯讀的 action（1 到 10000，沒寫就不限），
   跨所有對話和後端合計。超過時，即使已經核准也不執行，結果是說明原因的錯誤，Run 繼續。分鐘交界前後最多可能到兩倍。
 - **Policy**：`deny` 永遠不執行也不提供；`ask` 每次都問；`allow` 只對標了
-  `readOnly: true` 而且不在 `egress` 工具組的 action 有效。沒標 `readOnly` 的
-  action 當成不是唯讀，仍然要核准；只有 `policy` 把這種 action（或 `egress` 工具組裡的唯讀 action）設成
+  `readOnly: true` 而且不在 `egress` 工具組的工具有效。沒標 `readOnly` 的
+  action 當成不是唯讀，仍然要核准。MCP 工具只有列在 `readOnlyTools` 才是唯讀，
+  遠端的提示不算。只有 `policy` 把這種工具（或 `egress` 工具組裡的唯讀工具）設成
   `allow` 時，才會在 log 記一筆警告。
 - **上限**：一次 Run 是一則使用者訊息加上之後的核准。步數、工具呼叫數、工作時間任何一個到上限
   就停下來。工作時間不含等核准的時間，而且 Run 會在使用者 token 過期之前結束。
