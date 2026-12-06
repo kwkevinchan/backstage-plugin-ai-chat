@@ -466,6 +466,70 @@ describe('AiSdkModelClient', () => {
       },
     ]);
   });
+
+  it('captures providerMetadata from reasoning-start and reasoning-end chunks', async () => {
+    const model = new MockLanguageModelV4({
+      doStream: {
+        stream: convertArrayToReadableStream([
+          { type: 'stream-start', warnings: [] },
+          {
+            type: 'reasoning-start',
+            id: 'r',
+            providerMetadata: { openai: { itemId: 'rs_1' } },
+          },
+          { type: 'reasoning-delta', id: 'r', delta: 'think' },
+          {
+            type: 'reasoning-end',
+            id: 'r',
+            providerMetadata: { openai: { reasoningEncryptedContent: 'enc' } },
+          },
+          { type: 'text-start', id: 't' },
+          { type: 'text-delta', id: 't', delta: 'Hi' },
+          { type: 'text-end', id: 't' },
+          {
+            type: 'finish',
+            finishReason: 'stop' as const,
+            usage: {
+              inputTokens: {
+                total: 1,
+                noCache: undefined,
+                cacheRead: undefined,
+                cacheWrite: undefined,
+              },
+              outputTokens: {
+                total: 1,
+                text: undefined,
+                reasoning: undefined,
+              },
+            },
+          },
+        ]),
+      } as unknown as MockLanguageModelV4['doStream'],
+    });
+    const chunks = await collect(
+      new AiSdkModelClient(model, {
+        images: false,
+        timeoutMs: 2000,
+        reportUsage: false,
+      }).stream(
+        { system: 's', messages: [{ role: 'user', content: 'x' }], tools: [] },
+        opts,
+      ),
+    );
+    expect(chunks.filter(c => c.type === 'reasoning')).toEqual([
+      {
+        type: 'reasoning',
+        text: '',
+        providerMetadata: { openai: { itemId: 'rs_1' } },
+      },
+      { type: 'reasoning', text: 'think' },
+      {
+        type: 'reasoning',
+        text: '',
+        providerMetadata: { openai: { reasoningEncryptedContent: 'enc' } },
+      },
+    ]);
+  });
 });
 
 describe('ModelRequestError (O-01)', () => {

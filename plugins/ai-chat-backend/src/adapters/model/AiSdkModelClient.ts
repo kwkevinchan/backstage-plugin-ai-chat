@@ -98,6 +98,16 @@ export class AiSdkModelClient implements ModelClient {
           case 'text-delta':
             if (part.text) yield { type: 'text', text: part.text };
             break;
+          case 'reasoning-start':
+          case 'reasoning-end':
+            if (part.providerMetadata) {
+              yield {
+                type: 'reasoning',
+                text: '',
+                providerMetadata: part.providerMetadata as JsonObject,
+              };
+            }
+            break;
           case 'reasoning-delta':
             if (part.text || part.providerMetadata) {
               yield {

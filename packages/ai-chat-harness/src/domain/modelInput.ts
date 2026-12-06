@@ -612,7 +612,7 @@ export function modelInputOfRecord(
   const segments = toSegments(
     inCausalOrder(live),
     lookupOf(live),
-    latestDirectUserSeq(items),
+    latestDirectUserSeq(live),
   );
   const callSeqs = new Map<string, number>();
   for (const item of live) {
