@@ -24,10 +24,15 @@ import {
   metricsServiceRef,
 } from '@backstage/backend-plugin-api/alpha';
 import { InputError } from '@backstage/errors';
+import type { LanguageModel } from 'ai';
 import type { ModelClient } from '@kwkevinchan/ai-chat-harness';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
-import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import {
+  aiChatHarnessExtensionPoint,
+  DEFAULT_MODEL_PROVIDER,
+  type ModelProviderFactory,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { createToolGateway } from './createToolGateway';
 import { AiChatHarnessRegistry } from './adapters/backstage/AiChatHarnessRegistry';
 import { AuditorAuditLog } from './adapters/backstage/AuditorAuditLog';
@@ -40,8 +45,8 @@ import { registerSessionAccess } from './adapters/backstage/sessionAccess';
 import { registerToolsetAccess } from './adapters/backstage/toolsetAccess';
 import { createRouter } from './adapters/http';
 import { inputConfigOf } from './adapters/http/controllers/attachments';
-import { OpenAiCompatibleClient } from './adapters/model/OpenAiCompatibleClient';
-import { OpenAiCompatibleModelClient } from './adapters/model/OpenAiCompatibleModelClient';
+import { AiSdkModelClient } from './adapters/model/AiSdkModelClient';
+import { openaiCompatibleFactory } from './adapters/model/openaiCompatible';
 import {
   S3AttachmentObjects,
   S3ExpiredSessionStore,
@@ -63,6 +68,8 @@ import {
   KnexSessionRepository,
   KnexShareRepository,
   KnexWriteQuota,
+  PgRunCancelSignal,
+  isPostgres,
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
 import { readAiChatConfig, type ModelSettings } from './config';
@@ -78,6 +85,7 @@ import type { Principal } from './domain';
 import {
   DelegatingExpiredRunNotifier,
   DelegatingNotifier,
+  NoopRunCancelSignal,
 } from './application/ports';
 import { createHost } from './host';
 import { aiChatNotificationsExtensionPoint } from './notifications';
@@ -279,16 +287,41 @@ export const aiChatPlugin = createBackendPlugin({
           agents: catalog,
           access,
         });
-        const clientOf = (settings: ModelSettings): ModelClient =>
-          new OpenAiCompatibleModelClient(
-            new OpenAiCompatibleClient(settings),
+        const factories = new Map<string, ModelProviderFactory>([
+          [DEFAULT_MODEL_PROVIDER, openaiCompatibleFactory],
+        ]);
+        for (const [name, factory] of harnessExtensions.modelProviders()) {
+          if (factories.has(name)) {
+            throw new InputError(
+              `model provider ${name} is already registered`,
+            );
+          }
+          factories.set(name, factory);
+        }
+        for (const [id, settings] of configuredModels) {
+          if (!factories.has(settings.provider)) {
+            throw new InputError(
+              `model ${id}: unknown provider ${settings.provider}`,
+            );
+          }
+        }
+        const clientOf = (settings: ModelSettings): ModelClient => {
+          const factory = factories.get(settings.provider);
+          if (!factory) {
+            throw new InputError(
+              `model provider ${settings.provider} is not registered`,
+            );
+          }
+          return new AiSdkModelClient(
+            asLanguageModel(factory(settings), settings.provider),
             {
-              attachments,
               images: settings.images,
               parallelToolCalls: settings.parallelToolCalls,
-              logger,
+              timeoutMs: settings.timeoutMs,
+              reportUsage: settings.reportUsage,
             },
           );
+        };
         const requestsPerMinute = new Map<string, number>();
         for (const [id, settings] of configuredModels) {
           if (settings.requestsPerMinute !== undefined) {
@@ -315,6 +348,11 @@ export const aiChatPlugin = createBackendPlugin({
           }),
           mcp,
         });
+        // A connection of its own, outside the pool. SQLite has no
+        // LISTEN / NOTIFY; the heartbeat is the only signal there.
+        const cancelSignal = isPostgres(db)
+          ? new PgRunCancelSignal(db, logger)
+          : new NoopRunCancelSignal();
         const host = createHost({
           items,
           sessions,
@@ -394,11 +432,17 @@ export const aiChatPlugin = createBackendPlugin({
           notifier,
           expiredRunNotifier,
           notificationLinkPath: aiChat.notifications.linkPath,
+          cancelSignal,
         });
         // Before shutdown, not at the shutdown of the plugin: by then the
         // HTTP routers of the plugins answer 503, so a notice sent through
-        // the Notifications backend would be refused.
-        rootLifecycle.addBeforeShutdownHook(() => host.supervisor.shutdown());
+        // the Notifications backend would be refused. The listener is
+        // released here too, so a test that replaces `shutdown` still drops
+        // the connection.
+        rootLifecycle.addBeforeShutdownHook(async () => {
+          await cancelSignal.close();
+          await host.supervisor.shutdown();
+        });
         // After in-flight runs are stopped, close MCP clients and stdio children.
         rootLifecycle.addShutdownHook(() => toolGateway.close());
         await scheduler.scheduleTask({
@@ -464,9 +508,22 @@ export const aiChatPlugin = createBackendPlugin({
           }),
         );
         logger.info(
-          `AI chat uses the model ${aiChat.llm.model} at ${aiChat.llm.baseUrl}`,
+          `AI chat uses the model ${aiChat.llm.model} (${aiChat.llm.provider}) at ${aiChat.llm.baseUrl}`,
         );
       },
     });
   },
 });
+
+function asLanguageModel(value: unknown, provider: string): LanguageModel {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    typeof (value as { doStream?: unknown }).doStream !== 'function'
+  ) {
+    throw new InputError(
+      `model provider ${provider} must return an AI SDK language model`,
+    );
+  }
+  return value as LanguageModel;
+}

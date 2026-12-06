@@ -24,6 +24,14 @@ export interface Config {
      */
     llm: {
       /**
+       * Model provider factory. The built-in value is `openai-compatible`
+       * (any OpenAI-compatible Chat Completions server). Other names
+       * (`anthropic`, `openai`, `google`, `amazon-bedrock`, `azure`) must be
+       * registered by a backend module with `addModelProvider`. Defaults to
+       * `openai-compatible`.
+       */
+      provider?: string;
+      /**
        * Base URL of the API, without the trailing `/chat/completions`, for
        * example `https://api.openai.com/v1`.
        */
@@ -78,6 +86,8 @@ export interface Config {
      */
     models?: {
       [modelId: string]: {
+        /** As `llm.provider`. Defaults to `openai-compatible`. */
+        provider?: string;
         /** Base URL of the API, without the trailing `/chat/completions`. */
         baseUrl: string;
         /**

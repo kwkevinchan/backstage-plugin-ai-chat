@@ -39,6 +39,8 @@ import {
   DelegatingExpiredRunNotifier,
   type ExpiredRunNotifier,
   type Logger,
+  type RunCancelNotice,
+  type RunCancelSignal,
   type RunRepository,
 } from './ports';
 
@@ -105,9 +107,11 @@ async function* blocked(
   signal: AbortSignal,
 ): AsyncGenerator<HarnessEvent, RunOutcome> {
   yield { type: 'run.started', runId: 'r1' };
-  await new Promise<void>(resolve =>
-    signal.addEventListener('abort', () => resolve()),
-  );
+  // An abort that arrived before this wait still has to end the run.
+  await new Promise<void>(resolve => {
+    if (signal.aborted) resolve();
+    else signal.addEventListener('abort', () => resolve(), { once: true });
+  });
   const outcome: RunOutcome = { status: 'cancelled' };
   yield { type: 'run.ended', outcome };
   return outcome;
@@ -1229,5 +1233,114 @@ describe('RunSupervisor places (concurrentRunsLimit)', () => {
     expect(() =>
       supervisor.launch(leased('r2', 'lease-2'), withPrincipal, { slot }),
     ).toThrow('A place for a run can start one run only');
+  });
+});
+
+/**
+ * A signal the test pushes. `emit` calls the handler even after unsubscribe,
+ * so a notice that races with shutdown is still delivered to the supervisor.
+ */
+class StickyCancelSignal implements RunCancelSignal {
+  private handler?: (notice: RunCancelNotice) => void;
+  unsubscribed = false;
+  readonly notified: string[] = [];
+
+  async notify(runId: string): Promise<void> {
+    this.notified.push(runId);
+  }
+
+  subscribe(handler: (notice: RunCancelNotice) => void): () => void {
+    this.handler = handler;
+    return () => {
+      this.unsubscribed = true;
+    };
+  }
+
+  async close(): Promise<void> {}
+
+  emit(notice: RunCancelNotice): void {
+    this.handler?.(notice);
+  }
+}
+
+describe('RunSupervisor and the cancel signal', () => {
+  it('aborts a run it holds when the signal says that run was cancelled', async () => {
+    let signal!: AbortSignal;
+    const cancelSignal = new StickyCancelSignal();
+    const { supervisor, runs } = setup(
+      (_fence, abort) => {
+        signal = abort;
+        return blocked(abort);
+      },
+      {},
+      { cancelSignal, heartbeatMs: 60_000 },
+    );
+    const handle = supervisor.launch(leased('r1', 'lease-1'), request);
+    cancelSignal.emit({ type: 'cancel', runId: 'r1' });
+    await handle.done;
+    expect(signal.aborted).toBe(true);
+    expect(runs.transition).toHaveBeenCalledWith(
+      'r1',
+      'cancelled',
+      expect.objectContaining({ leaseOwner: 'lease-1', endReason: 'user' }),
+    );
+    expect(supervisor.activeRunIds()).toEqual([]);
+  });
+
+  it('ignores a signal for a run it does not hold', async () => {
+    let signal!: AbortSignal;
+    const cancelSignal = new StickyCancelSignal();
+    const { supervisor } = setup(
+      (_fence, abort) => {
+        signal = abort;
+        return blocked(abort);
+      },
+      {},
+      { cancelSignal, heartbeatMs: 60_000 },
+    );
+    const handle = supervisor.launch(leased('r1', 'lease-1'), request);
+    cancelSignal.emit({ type: 'cancel', runId: 'other' });
+    expect(signal.aborted).toBe(false);
+    expect(supervisor.activeRunIds()).toEqual(['r1']);
+    supervisor.cancel('r1');
+    await handle.done;
+  });
+
+  it('heartbeats the runs it holds when the listener is back, and stops one that was cancelled', async () => {
+    let signal!: AbortSignal;
+    const cancelSignal = new StickyCancelSignal();
+    const { supervisor, runs } = setup(
+      (_fence, abort) => {
+        signal = abort;
+        return blocked(abort);
+      },
+      { heartbeat: jest.fn(async () => ({ cancelRequested: true })) },
+      { cancelSignal, heartbeatMs: 60_000 },
+    );
+    const handle = supervisor.launch(leased('r1', 'lease-1'), request);
+    cancelSignal.emit({ type: 'ready' });
+    await handle.done;
+    expect(signal.aborted).toBe(true);
+    expect(runs.heartbeat).toHaveBeenCalledWith({
+      runId: 'r1',
+      leaseOwner: 'lease-1',
+    });
+    expect(supervisor.activeRunIds()).toEqual([]);
+  });
+
+  it('unsubscribes on shutdown and does not abort from a signal after that', async () => {
+    const cancelSignal = new StickyCancelSignal();
+    const { supervisor } = setup(
+      () => ending({ status: 'completed' }),
+      {},
+      { cancelSignal, heartbeatMs: 60_000 },
+    );
+    await supervisor.launch(leased('r1', 'lease-1'), request).done;
+    const cancel = jest.spyOn(supervisor, 'cancel');
+    await supervisor.shutdown(0);
+    expect(cancelSignal.unsubscribed).toBe(true);
+    cancelSignal.emit({ type: 'cancel', runId: 'r1' });
+    cancelSignal.emit({ type: 'ready' });
+    expect(cancel).not.toHaveBeenCalled();
   });
 });

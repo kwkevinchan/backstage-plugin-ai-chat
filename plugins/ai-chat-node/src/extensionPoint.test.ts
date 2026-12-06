@@ -15,11 +15,16 @@
  */
 
 import { aiChatHarnessExtensionPoint } from './extensionPoint';
+import { DEFAULT_MODEL_PROVIDER } from './modelProvider';
 
 describe('aiChatHarnessExtensionPoint', () => {
   it('is the extension point ai-chat.harness', () => {
     expect(String(aiChatHarnessExtensionPoint)).toBe(
       'extensionPoint{ai-chat.harness}',
     );
+  });
+
+  it('names the built-in model provider openai-compatible', () => {
+    expect(DEFAULT_MODEL_PROVIDER).toBe('openai-compatible');
   });
 });

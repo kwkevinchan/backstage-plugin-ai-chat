@@ -21,6 +21,7 @@ import {
   LOAD_SKILL_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
 } from '@kwkevinchan/ai-chat-harness';
+import { DEFAULT_MODEL_PROVIDER } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   DEFAULT_MODEL_ID,
   DEFAULT_NOTIFICATION_LINK_PATH,
@@ -37,6 +38,8 @@ import {
 
 /** One model server (X-09): `aiChat.llm`, or an entry of `aiChat.models`. */
 export interface ModelSettings {
+  /** Named factory; `openai-compatible` is built in. */
+  provider: string;
   baseUrl: string;
   apiKey?: string;
   model: string;
@@ -412,7 +415,15 @@ function readModel(config: Config, key: string): ModelSettings {
     );
   }
   const rateKey = `${key}.requestsPerMinute`;
+  const provider =
+    config.getOptionalString(`${key}.provider`) ?? DEFAULT_MODEL_PROVIDER;
+  if (!MODEL_ID.test(provider) || provider.length > MAX_MODEL_ID_LENGTH) {
+    throw new InputError(
+      `aiChat.${key}.provider must start with a letter, may only have letters, digits, - and _ between them, and has at most ${MAX_MODEL_ID_LENGTH} characters`,
+    );
+  }
   return {
+    provider,
     baseUrl,
     apiKey: config.getOptionalString(`${key}.apiKey`),
     model: config.getString(`${key}.model`),

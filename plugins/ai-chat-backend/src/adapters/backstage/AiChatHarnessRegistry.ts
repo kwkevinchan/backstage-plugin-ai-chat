@@ -17,7 +17,6 @@
 import { InputError } from '@backstage/errors';
 import type {
   AgentDefinition,
-  AiChatHarnessExtensionPoint,
   ContextProvider,
   Extensions,
   HookName,
@@ -26,6 +25,11 @@ import type {
   Skill,
   ToolResult,
 } from '@kwkevinchan/ai-chat-harness';
+import type {
+  AiChatBackendExtensionPoint,
+  ModelProviderFactory,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { DEFAULT_MODEL_PROVIDER } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { Logger } from '../../application/ports';
 import type { ToolOutputRule } from '../../domain';
 import { limitToolResult, toolOutputLimitsOf } from './ActionsToolGateway';
@@ -47,14 +51,16 @@ function isHookName(value: unknown): value is HookName {
 /**
  * What backend modules add through `aiChatHarnessExtensionPoint` (X-02).
  * The plugin registers this object before the modules run, then reads the
- * agents, hooks, skills, model clients and context providers when it builds
- * the catalog and the host. A repeated agent, skill, model or context provider
- * id is refused and the first registration stays.
+ * agents, hooks, skills, model clients, model providers and context
+ * providers when it builds the catalog and the host. A repeated agent, skill,
+ * model, provider or context provider id is refused and the first
+ * registration stays.
  */
-export class AiChatHarnessRegistry implements AiChatHarnessExtensionPoint {
+export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
   private readonly agentList: AgentDefinition[] = [];
   private readonly skillList: Skill[] = [];
   private readonly modelClientMap = new Map<string, ModelClient>();
+  private readonly modelProviderMap = new Map<string, ModelProviderFactory>();
   private readonly contextProviderList: ContextProvider[] = [];
   private readonly hookLists: {
     [K in HookName]: Hooks[K][];
@@ -122,6 +128,29 @@ export class AiChatHarnessRegistry implements AiChatHarnessExtensionPoint {
     this.modelClientMap.set(id, client);
   }
 
+  /**
+   * Checks the id and that the factory is a function. The backend uses it
+   * when `aiChat.llm.provider` or `aiChat.models.<id>.provider` is this name.
+   */
+  addModelProvider(name: string, factory: ModelProviderFactory): void {
+    if (typeof name !== 'string') {
+      throw new InputError('a model provider needs a string name');
+    }
+    assertExtensionId(name, `model provider ${name}`);
+    if (name === DEFAULT_MODEL_PROVIDER) {
+      throw new InputError(
+        `model provider ${name} is the built-in default; use another name`,
+      );
+    }
+    if (typeof factory !== 'function') {
+      throw new InputError(`model provider ${name} must be a function`);
+    }
+    if (this.modelProviderMap.has(name)) {
+      throw new InputError(`model provider ${name} is already registered`);
+    }
+    this.modelProviderMap.set(name, factory);
+  }
+
   addContextProvider(provider: ContextProvider): void {
     const checked = readExtensionContextProvider(provider);
     if (this.contextProviderList.some(existing => existing.id === checked.id)) {
@@ -142,6 +171,10 @@ export class AiChatHarnessRegistry implements AiChatHarnessExtensionPoint {
 
   modelClients(): ReadonlyMap<string, ModelClient> {
     return new Map(this.modelClientMap);
+  }
+
+  modelProviders(): ReadonlyMap<string, ModelProviderFactory> {
+    return new Map(this.modelProviderMap);
   }
 
   contextProviderCount(): number {

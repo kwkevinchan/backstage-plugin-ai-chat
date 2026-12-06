@@ -471,6 +471,7 @@ export type ModelChunk =
   | {
       type: 'reasoning';
       text: string;
+      providerMetadata?: JsonObject;
     }
   | {
       type: 'tool_call';
@@ -605,12 +606,19 @@ export type ModelMessage =
       role: 'assistant';
       content: string;
       toolCalls: ModelToolCall[];
+      reasoning?: ModelReasoning;
     }
   | {
       role: 'tool';
       callId: string;
       content: string;
     };
+
+// @public
+export type ModelReasoning = {
+  text: string;
+  providerMetadata?: JsonObject;
+};
 
 // @public
 export type ModelStreamOptions = {
@@ -726,6 +734,7 @@ export type ReasoningBody = {
   kind: 'reasoning';
   text: string;
   readUpToSeq?: number;
+  providerMetadata?: JsonObject;
 };
 
 // @public

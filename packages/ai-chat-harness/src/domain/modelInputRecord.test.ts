@@ -31,6 +31,7 @@ import {
   call,
   inserted,
   log,
+  reasons,
   result,
   started,
   summary,
@@ -214,6 +215,18 @@ describe('modelInputOfRecord (D-34)', () => {
       started('lost'),
       call('never', { step: 3, policy: 'ask' }),
     ]);
+    expect(again).toEqual(sent);
+  });
+
+  it('keeps same-turn reasoning and providerMetadata even after a later user turn is appended', () => {
+    const { sent, again } = roundTrip(
+      [
+        user('Q'),
+        reasons('step thought', 1, { anthropic: { signature: 'sig-1' } }),
+        ...step(1, 10),
+      ],
+      { later: [agentSays('done'), user('next turn')] },
+    );
     expect(again).toEqual(sent);
   });
 });

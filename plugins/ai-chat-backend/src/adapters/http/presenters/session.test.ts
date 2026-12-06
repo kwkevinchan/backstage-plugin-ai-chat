@@ -1,0 +1,64 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { Item } from '@kwkevinchan/ai-chat-harness';
+import { toChatSessionDetail } from './session';
+import type { SessionView } from '../../../application';
+
+const session = {
+  id: 's1',
+  ownerRef: 'user:default/jane',
+  agentId: 'default',
+  enabledToolsets: [],
+  pinned: false,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+};
+
+describe('toChatSessionDetail', () => {
+  it('does not send reasoning providerMetadata to the browser (D-33)', () => {
+    const item = {
+      kind: 'reasoning',
+      text: 'think',
+      providerMetadata: { anthropic: { signature: 'secret-sig' } },
+      sessionId: 's1',
+      seq: 2,
+      runId: 'r1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    } as Item;
+    const view = {
+      session,
+      items: [item],
+      insertStates: new Map(),
+      awaitingDecision: [],
+      resumable: false,
+      queue: { items: [], paused: false },
+    } as unknown as SessionView;
+    const detail = toChatSessionDetail(view);
+    expect(detail.items).toEqual([
+      {
+        kind: 'reasoning',
+        text: 'think',
+        sessionId: 's1',
+        seq: 2,
+        runId: 'r1',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]);
+    expect(JSON.stringify(detail)).not.toContain('secret-sig');
+    expect(JSON.stringify(detail)).not.toContain('providerMetadata');
+  });
+});

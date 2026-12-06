@@ -27,7 +27,7 @@ flowchart LR
     http["http：router、SSE presenter"]
     db["persistence：Knex"]
     bs["backstage 與 mcp：Actions、MCP、Permission、Auditor、Signals"]
-    llm["model：OpenAI 相容"]
+    llm["model：AI SDK"]
   end
   subgraph AP["第 2 圈：application"]
     hostuc["宿主的 use case：SendMessage、DecideApproval、ShareSession…"]
@@ -185,7 +185,12 @@ export type ItemBody =
     }
   | { kind: 'plan_update'; plan: Plan }
   | { kind: 'summary'; coversUpToSeq: number; text: string }
-  | { kind: 'reasoning'; text: string; readUpToSeq?: number } // D-33，不送回模型
+  | {
+      kind: 'reasoning';
+      text: string;
+      readUpToSeq?: number;
+      providerMetadata?: JsonObject;
+    } // D-33，同 Turn 送回，跨 Turn 不送
   | { kind: 'note'; text: string };
 
 export type Item = ItemBody & {
@@ -487,7 +492,7 @@ function executeTools(
   - 再用 `planSummary` 判斷輸入會不會超過預算（provider 的段落算在內）。會的話先 `summarize`（見下），再呼叫 `buildModelInput`。
   - 被政策 `deny` 的工具不給模型看。
   - 把模型的串流轉成事件，完成後把 `agent_message` 和所有 `tool_call` 用同一次 `append` 寫入，文字在前；空白文字不寫。
-  - 模型送來的 reasoning（`reasoning` chunk，D-33）收集成一筆 `reasoning` Item，排在同一次 `append` 的最前面，`readUpToSeq` 和同一步的輸出相同。串流時發 `item.started`（`kind: 'reasoning'`）和 `item.delta`；文字開始之後才到的 reasoning 也併進同一筆。空白的不寫。這一步沒有文字也沒有呼叫時，reasoning 也不寫。`decideNextAction` 和 `buildModelInput` 都略過它，所以下一步的模型輸入和沒有 reasoning 時完全相同；摘要的請求也不含它（`summarize` 只讀 `text` chunk）。
+  - 模型送來的 reasoning（`reasoning` chunk，D-33）收集成一筆 `reasoning` Item，排在同一次 `append` 的最前面，`readUpToSeq` 和同一步的輸出相同，並可帶 opaque `providerMetadata`。串流時發 `item.started`（`kind: 'reasoning'`）和 `item.delta`；文字開始之後才到的 reasoning 也併進同一筆。空白的不寫。這一步沒有文字也沒有呼叫時，reasoning 也不寫。`decideNextAction` 略過它。`buildModelInput` 只在同一個 Turn 尚未結束時把該 Turn 的 reasoning 和 `providerMetadata` 放回 assistant 訊息；跨 Turn 和摘要的請求都不含它。
   - 每個呼叫的 `callId` 在收到呼叫時由 `IdGenerator` 產生，不用模型的 id。
   - `policy` 一律由 `decidePolicy` 算。
   - 不能執行的呼叫，結果寫在同一次 `append`，排在所有 `tool_call` 之後：
@@ -517,7 +522,7 @@ function executeTools(
   - 工具丟例外，或沒有回傳結果，寫成 `error`。Run 的 `signal` 中止時，還沒有結果的呼叫什麼都不寫；同一批已經結束的結果照順序寫入，不再開始新的呼叫。
   - 不是唯讀的呼叫逾時後，它可能還在執行：這一步後面不是唯讀的呼叫不開始，寫成 `denied`（D-09）；唯讀呼叫照常。判斷看工具回傳的狀態，接手時看紀錄裡的 `timeout` 結果。
   - 每個 Item 準備好就寫，當掉時已完成的不會丟。
-- **停止**：使用者按停止時，`heartbeat` 回 `cancelRequested`。迴圈在每一輪開頭、每個不是唯讀的呼叫之前、摘要寫入之後呼叫 `heartbeat`，所以一步裡的第二個寫入工具在停止之後不會開始。
+- **停止**：使用者按停止時，`heartbeat` 回 `cancelRequested`。迴圈在每一輪開頭、每個不是唯讀的呼叫之前、摘要寫入之後呼叫 `heartbeat`，所以一步裡的第二個寫入工具在停止之後不會開始。PostgreSQL 上，宿主另外用 `LISTEN` / `NOTIFY` 馬上中止這一台持有的迴圈，模型呼叫不必等到下一次續租；每 10 秒的續租仍是後備。SQLite 沒有這個頻道。
 - **一步之內的時間上限**：迴圈從 `limits.runTimeoutSeconds` 減去 `usage.elapsedSeconds` 算出剩餘時間，設一個計時器，到時候中止傳給模型和工具的 `signal`。因此執行中的模型呼叫或工具在截止時間結束。這時 Run 結束成 `completed`，`endReason: 'timeout'`，不是 `cancelled`。使用者的 `signal` 先中止則是 `cancelled`。每一輪開頭仍用 `Clock` 檢查總時間。計時器已 `unref`，不會讓程序保持運作；宿主要自己讓程序活著，直到 generator 結束。沒有 HTTP server 的宿主（CLI、worker、demo 腳本）要注意：沒有別的 I/O 時，程序會直接結束，Run 沒有收尾。
 - **例外**：port 丟的例外（例如 `LeaseLost`）直接丟出來，沒有 `run.ended`。宿主要自己更新 Run 的狀態。
 
@@ -624,6 +629,7 @@ plugins/ai-chat-backend/
       ports/
         SessionRepository.ts           create、get、listByOwner（搜尋、釘選在前）、update、setTitleIfAbsent、delete
         RunRepository.ts               start、acquireLease、transition、requestCancel、expireStale、hasOtherNormalEnd。也實作核心的 RunControl（heartbeat、recordUsage）
+        RunCancelSignal.ts             notify(runId)、subscribe。PostgreSQL 用 LISTEN/NOTIFY；沒有時是 NoopRunCancelSignal
         ShareRepository.ts             add、get、update、revoke（只改還沒取消的列）、listBySession、listActiveFor
         AccessControl.ts               能不能讀這段 Session（SH-05）、能用哪些 Toolset（usableToolsets，T-08）
         WriteQuota.ts                  tryTake：每個使用者每分鐘的寫入次數（T-10）
@@ -685,6 +691,7 @@ plugins/ai-chat-backend/
         KnexItemLog.ts
         KnexSessionRepository.ts
         KnexRunRepository.ts
+        PgRunCancelSignal.ts           PostgreSQL LISTEN/NOTIFY。頻道固定，內容只有 run id。SQLite 用 NoopRunCancelSignal
         KnexShareRepository.ts
         KnexWriteQuota.ts              `write_quota_windows`，每人每分鐘一格（T-10）
         uniqueViolation.ts             判斷資料庫的唯一性錯誤（SQLite、PostgreSQL 各一種格式）
@@ -706,8 +713,7 @@ plugins/ai-chat-backend/
         principalFromRequest.ts        httpAuth、userInfo、auth（getLimitedUserToken 取 token 的到期時間）轉成 Principal
         BackstageScheduler.ts
       model/
-        OpenAiCompatibleClient.ts      用 `fetch` 呼叫 OpenAI 相容的伺服器
-        OpenAiCompatibleModelClient.ts 把上面的 client 包成核心的 ModelClient
+        AiSdkModelClient.ts            用 Vercel AI SDK `streamText` 實作核心的 ModelClient；預設 `@ai-sdk/openai-compatible`
       system/
         SystemClock.ts
         UuidGenerator.ts
@@ -765,7 +771,7 @@ export function enabledTools(
 | `SendMessage`                                                    | 建立 Run、寫入使用者訊息、啟動迴圈、回傳事件串流；啟動失敗設為 `failed` 並通知 `idle`                                                                                          | SessionRepository、RunRepository、ItemLog、RunSupervisor、AgentCatalog、EntityReader、Notifier（P2：AccessControl）              | H-01、H-03、B-01、SE-02      |
 | `DecideApproval`                                                 | 寫入 `approval`。全部決定後重新啟動迴圈；啟動失敗設為 `failed` 並通知 `idle`                                                                                                   | SessionRepository、ItemLog、RunRepository、RunSupervisor、AgentCatalog、AuditLog、Notifier                                       | D-05、T-06、T-07、P-04       |
 | `ResumeRun`                                                      | 全部已決定但 Run 還在等核准時接續，不帶新的決定；啟動失敗設為 `failed` 並通知 `idle`                                                                                           | SessionRepository、RunRepository、ItemLog、RunSupervisor、AgentCatalog、Notifier                                                 | P-04                         |
-| `CancelRun`                                                      | 設定停止要求。Run 在這一台就直接中止；等核准時直接轉成 `cancelled` 並通知 `idle`                                                                                               | RunRepository、RunSupervisor、Notifier                                                                                           | H-06                         |
+| `CancelRun`                                                      | 設定停止要求。Run 在這一台就直接中止；PostgreSQL 上另外通知持有迴圈的那一台。等核准時直接轉成 `cancelled` 並通知 `idle`                                                        | RunRepository、RunSupervisor、RunCancelSignal、Notifier                                                                          | H-06                         |
 | `FollowSession`                                                  | 從目前 Run 的第一個 Item 重送，再接上新的。這一台送未完成的文字；別台每秒送已完成的 Item。沒有 `running` 的 Run 不接。被分享的人只接未到期的持續更新，一律每秒讀，套分享的規則 | SessionRepository、RunRepository、ItemLog、RunSupervisor、Logger、AccessControl、ShareRepository                                 | A-07、SH-09                  |
 | `ShareSession`、`UpdateShare`、`RevokeShare`、`ListShares`       | 建立、修改、取消、列出分享。只有擁有者。先寫稽核再寫入                                                                                                                         | SessionRepository、ShareRepository、ItemLog、AuditLog                                                                            | SH-01、SH-06 到 SH-11        |
 | `ForkSession`                                                    | 複製成自己的 Session                                                                                                                                                           | SessionRepository、ItemLog、AccessControl、AuditLog、AttachmentStore                                                             | SH-04                        |
@@ -833,7 +839,7 @@ export class SendMessage {
 - **`DecideApproval`**：先讀紀錄。呼叫不存在丟 `ToolCallNotFound`；已經有決定就回傳那個決定（T-07，不再寫稽核）；沒有決定時，呼叫要 `needsApproval`（核心的規則）、沒有結果、而且 Run 是這個呼叫所屬、狀態是 `waiting_approval`，否則丟 `ToolCallNotWaiting` 或 `RunNotWaiting`。決定寫入的前後記稽核（`tool-call-approve` 或 `tool-call-deny`）；寫入時不需要租約（Run 在等核准，沒有人持有）；兩個請求同時決定同一個呼叫時，輸的那個得到先寫入的決定。寫完之後重讀紀錄：`callsAwaitingDecision` 還有呼叫就回傳（P-04，其他的仍在等）；沒有了就交給 `resumeIfDecided`：這一台不接新的 Run（關機中）就丟 `ShuttingDown`，決定已存下，Run 維持 `waiting_approval`，由別台接手；否則 `acquireLease`，只有拿到租約的那個請求啟動迴圈，其他請求（同一台或別台）得到沒有 `run` 的結果。啟動迴圈時丟 `ShuttingDown`（競爭）就用 `leaseOwner` 把 Run 放回 `waiting_approval`，其他錯誤才轉 `failed`。接手用這個請求的 `principal`（工具用這個請求的憑證）。
 - **`ResumeRun`**：「全部已決定但迴圈沒有啟動」（決定的請求存下決定後當掉）的接續，不帶新的決定。做擁有者檢查，然後同樣交給 `resumeIfDecided`（含關機中的 `ShuttingDown`）：還有呼叫在等、沒有進行中的 Run、或別的請求先接手，都回傳 `undefined`。接手用這個請求的 `principal`。
 - **`GetSession`**：除了 Item，還回傳 `awaitingDecision`（還在等決定的 `callId`，用 `callsAwaitingDecision`，不受 `afterSeq` 影響，另外讀整段紀錄）和 `resumable`（Run 是 `waiting_approval` 而且沒有呼叫要決定，表示要送接續請求）。路由 `POST /sessions/:id/resume` 對應 `ResumeRun`（SSE，沒有東西可接續時 204）；P1-10 的畫面開啟 Session 看到 `resumable` 時自動送接續請求，但自己剛送出決定之後不要自動接續（見實作規劃 P1-10）。
-- **`CancelRun`**：`requestCancel` 存下停止要求；這一台有迴圈就 `abort`；然後一律再查一次狀態，是 `waiting_approval`（沒有迴圈）就直接 `transition` 成 `cancelled`（`end_reason` 是 `user`，帶 `from: 'waiting_approval'`）；別台的迴圈在下一次續租看到停止要求。查完狀態到寫入之間，最後一個決定可能已經讓 Run 接續成 `running`：這時寫入得到 `InvalidRunTransition` 而略過，Run 交給接續的迴圈，它在續租時看到停止要求而停下。停止要求在迴圈最後一次 `heartbeat` 之後才存進來、迴圈照樣寫成 `waiting_approval` 的情形，由 `RunSupervisor` 收尾時處理（見 5.4）。
+- **`CancelRun`**：`requestCancel` 存下停止要求；這一台有迴圈就 `abort`；然後在固定頻道送 `NOTIFY`（內容只有 run id）。持有那個迴圈的一台收到就馬上 `abort`，結束方式和續租看到 `cancelRequested` 相同。通知沒送到時（監聽斷線、重連中、或 SQLite 沒有 `LISTEN` / `NOTIFY`），下一次續租仍會看到停止要求。然後一律再查一次狀態，是 `waiting_approval`（沒有迴圈）就直接 `transition` 成 `cancelled`（`end_reason` 是 `user`，帶 `from: 'waiting_approval'`）。查完狀態到寫入之間，最後一個決定可能已經讓 Run 接續成 `running`：這時寫入得到 `InvalidRunTransition` 而略過，Run 交給接續的迴圈，它在續租或通知時看到停止要求而停下。停止要求在迴圈最後一次 `heartbeat` 之後才存進來、迴圈照樣寫成 `waiting_approval` 的情形，由 `RunSupervisor` 收尾時處理（見 5.4）。
 - **`UpdateSession` 封存**（P-05）：存下 `archived_at` 之後，Session 有 `waiting_approval` 的 Run 就 `transition` 成 `cancelled`（`end_reason` 是 `archived`，帶 `from: 'waiting_approval'`），然後通知 `idle`、呼叫 `onRunEnd`，和 `CancelRun` 同一段程式（`cancelWaitingRun`）。不然封存的 Session 會一直佔住每人同時的 Run 數。`running` 的 Run 不動，也不存停止要求。查完狀態到寫入之間，最後一個決定讓 Run 接續成 `running` 的，寫入得到 `InvalidRunTransition` 而略過，Run 照常跑完。取消封存不改任何 Run。
 - **`DeleteSession`**：有進行中的 Run 就丟 `RunAlreadyActive`（鎖的順序見規劃的 P1-08）。`SessionRepository.delete` 鎖住 runs 和 session 之後再查一次 `runs.active_session_id`，檢查之後才開的 Run 也一樣丟 `RunAlreadyActive`，Session 不刪。
 - **`CreateSession`**：一定把 Toolset 存進 `enabled_toolsets`：沒給就用 `default: true` 而且使用者能用的組，也可能是空陣列；不認得的 id 和使用者不能用的 id 都丟 `UnknownToolset`（T-08）。`UpdateSession` 同樣檢查，但使用者不能用的 id 只擋新加入的：原本存著的留著，它的工具在權限恢復前不送給模型。兩者都不檢查 Agent 的 `toolsets`（畫面建立 Session 時不知道 Agent），Agent 的限制在列出工具時才套用。
@@ -852,7 +858,7 @@ export class SendMessage {
 - **啟動**：`launch(run, request)` 用 `start` 或 `acquireLease` 拿到的 fence 呼叫核心的 `AdvanceRun.execute()`，在背景消費事件，回傳 `RunHandle { runId, events, done }`。`events` 是第一個訂閱者，從頭收到所有事件；要讀到最後，或對它的 iterator 呼叫 `return()`（`for await` 裡 `break` 就會），不然它的事件會留在記憶體直到 Run 結束。HTTP 的回應只是其中一個訂閱者。`done` 在迴圈結束、Run 的狀態更新之後完成。supervisor 一定把 generator 跑完或 `return()`：核心的截止計時器已 `unref`，宿主要自己讓程序活著，直到 generator 結束。
 - **fence 表**：`Map<runId, fence>` 記這個程序正在跑的 Run 和它持有的 fence。核准後重新接手時 fence 會換，Map 跟著換。迴圈結束（包括丟出 `LeaseLost`）時只在 Map 裡還是自己的 fence 時移除，所以舊迴圈的收尾不會移掉新迴圈的項目。
 - **訂閱**：每個 Run 可以有多個訂閱者（`subscribe(runId)` 從現在起收事件，`FollowSession` 在 P2 用它）。訂閱者斷線不影響 Run（H-07、A-06）。
-- **續租**：核心每一輪呼叫一次 `heartbeat`；執行不是唯讀的工具之前也會呼叫，讓停止要求在兩個寫入工具之間生效。模型呼叫很久時，另外有計時器每 10 秒續租一次；續租得到 `LeaseLost` 或停止要求時中止迴圈。其他錯誤（資料庫暫時很慢）只記 warn，不中止：一次失敗不代表租約丟了，下一次續租或核心自己的 `heartbeat` 會再試。租約長度 30 秒。
+- **續租**：核心每一輪呼叫一次 `heartbeat`；執行不是唯讀的工具之前也會呼叫，讓停止要求在兩個寫入工具之間生效。模型呼叫很久時，另外有計時器每 10 秒續租一次；續租得到 `LeaseLost` 或停止要求時中止迴圈。PostgreSQL 上，`RunCancelSignal` 的通知會立刻中止這一台持有的迴圈，不必等計時器；計時器仍是後備（監聽沒起來、斷線或重連中都靠它）。監聽重新接上之後，對這一台持有的 Run 各做一次 `heartbeat`，補上斷線期間沒收到的停止要求。SQLite 只有計時器。其他錯誤（資料庫暫時很慢）只記 warn，不中止：一次失敗不代表租約丟了，下一次續租或核心自己的 `heartbeat` 會再試。租約長度 30 秒。
 - **結束**：依照 `RunOutcome` 用 `transition(runId, to, { leaseOwner })` 更新 Run 的狀態（`completed` 的 `end_reason` 是 `endReason`，`failed` 是 `error`，使用者取消是 `user`），清掉 `active_session_id`。先更新狀態，再把 `run.ended` 交給訂閱者：收到串流結束的用戶端馬上送決定時，Run 已經是 `waiting_approval`。`transition` 得到 `LeaseLost` 或 `InvalidRunTransition`（Run 已被別人結束或接手）就略過。`failed` 的 `cause` 和 `summary.failed` 的 `cause` 只記 log，交給訂閱者的事件是拿掉 `cause` 的副本。寫成 `waiting_approval` 之後如果回傳的 Run 帶著 `cancelRequested`（停止要求在迴圈最後一次 `heartbeat` 之後才存進來），再 `transition` 成 `cancelled`（`end_reason` 是 `user`），Run 不會卡在等核准。其餘事件（`summary.started`、`context.trimmed` 等）只交給訂閱者，不影響 Run 的狀態。
 - **自動標題**（SE-04）：狀態寫入、佇列的 `afterRun` 處理完之後，先把 `run.ended` 交給訂閱者並結束訂閱，再若這段 Session 沒有標題、而且沒有更早的正常結束，用同一台的 `ModelClient` 產生一行標題。這一步仍在迴圈裡，關機仍會等到它結束。失敗只記 log，不改 Run 的狀態。使用者已經改名的不蓋掉。
 - **port 丟例外**：核心的 port 丟例外（例如 `LeaseLost`）時迴圈沒有 `run.ended`。supervisor 自己處理：`LeaseLost` 表示租約已在別人手上，Run 的狀態不動；其他例外用 `leaseOwner` 把 Run 標成 `failed`（`end_reason` 是 `error`）並記 log。兩種情形都給訂閱者一個 `run.ended`（`failed`，固定文字 `The run stopped.`，沒有 `cause`）。
@@ -878,23 +884,23 @@ export class SendMessage {
 | ------------------------------------------------------------------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ItemLog`、`SessionRepository`、`RunRepository`、`ShareRepository` | `Knex*`                        | `coreServices.database`                                                                                                                                               |
 | `ToolGateway`                                                      | `CompositeToolGateway`         | 左邊 `ActionsToolGateway`（`actionsServiceRef` 的 `list` 和 `invoke`），右邊 `McpToolGateway`（`aiChat.mcpServers`）。沒有 MCP 伺服器時就是 `ActionsToolGateway` 本身 |
-| `ModelClient`                                                      | `OpenAiCompatibleModelClient`  | 沒有。包住 `llm/` 裡用 `fetch` 的 client                                                                                                                              |
+| `ModelClient`                                                      | `AiSdkModelClient`             | 沒有。Vercel AI SDK `streamText`；預設 `@ai-sdk/openai-compatible`                                                                                                    |
 | `AccessControl`                                                    | `PermissionAccessControl`      | `coreServices.permissions`：`ai-chat.session.read`（SH-05）、`ai-chat.toolset.use`（T-08）                                                                            |
 | `WriteQuota`                                                       | `KnexWriteQuota`               | `coreServices.database`                                                                                                                                               |
 | `AuditLog`                                                         | `AuditorAuditLog`              | `coreServices.auditor`                                                                                                                                                |
 | `Metrics`                                                          | `BackstageMetrics`             | `metricsServiceRef`（`@backstage/backend-plugin-api/alpha`）                                                                                                          |
 | `Notifier`                                                         | `SignalsNotifier`              | `signalsServiceRef`，由 signals module 裝上。沒有安裝時不做事，畫面改為輪詢                                                                                           |
+| `RunCancelSignal`                                                  | `PgRunCancelSignal`            | 沒有。PostgreSQL 的 `LISTEN` / `NOTIFY`；SQLite 用 `NoopRunCancelSignal`，不開連線                                                                                    |
 | `AgentCatalog`                                                     | `ConfigAgentCatalog`           | `coreServices.rootConfig`，加上擴充點註冊的內容                                                                                                                       |
 | `Scheduler`                                                        | `BackstageScheduler`           | `coreServices.scheduler`                                                                                                                                              |
 | `Clock`、`IdGenerator`                                             | `SystemClock`、`UuidGenerator` | 沒有                                                                                                                                                                  |
 | （HTTP 的身分）                                                    | `principalFromRequest`         | `coreServices.httpAuth`、`userInfo`、`auth`                                                                                                                           |
 
-`OpenAiCompatibleClient` 讀模型的 reasoning（D-33），串流和非串流兩條路相同：
+`AiSdkModelClient` 讀模型的 reasoning（D-33），走 AI SDK 的 `fullStream`：
 
-- 讀 `reasoning_content`（串流是 `delta.reasoning_content`，非串流是 `message.reasoning_content`），也讀 `reasoning`。同一個 delta 兩個都有時只讀 `reasoning_content`，因為有的伺服器在兩個欄位放同一段文字。
-- 只讀字串。加密或只給 id 的 reasoning 一律略過，不存也不顯示：例如 `reasoning` 是物件、`reasoning_details` 裡的 `reasoning.encrypted`、只有 id 的項目。用這兩個欄位以外的格式送 reasoning 的伺服器，畫面就沒有 reasoning。
-- 用 `reasoning_content` 的伺服器例如 DeepSeek 的 API、vLLM 和 SGLang 的 reasoning parser、llama.cpp 的 server；用 `reasoning` 的例如 OpenRouter、Ollama 的 OpenAI 相容 API、較新版本的 vLLM。這份清單沒有逐一接真的伺服器確認過；測試用的是照這兩種格式寫的假伺服器。
-- reasoning 不會送回模型：核心給的 `ModelInput` 裡沒有它，所以 assistant 訊息也不帶 `reasoning_content`。
+- 把 `reasoning-delta` 轉成核心的 `reasoning` chunk，並把 opaque 的 `providerMetadata` 一併存進 `reasoning` Item。
+- 同一個 Turn 裡連續的工具呼叫迴圈，會把該 Turn 的 reasoning 和 `providerMetadata` 原樣送回模型（Anthropic Extended Thinking、Gemini Thinking 需要簽名，否則 HTTP 400）。跨 Turn、摘要請求、分享對象都還是不送。
+- `providerMetadata` 不進瀏覽器。加密或只給 id、SDK 讀不成文字的 reasoning 略過。
 
 `ActionsToolGateway` 負責的轉換。它是 adapter 裡唯一用到 `actionsServiceRef` 的檔案（V-02）。`plugin.ts` 的組裝把它交進來：
 
@@ -954,9 +960,12 @@ export const aiChatPlugin = createBackendPlugin({
               (await sessions.get(ctx.sessionId)).enabledToolsets,
             maxOutputChars: config.maxToolOutputChars,
           }),
-          model: new OpenAiCompatibleModelClient(
-            new OpenAiCompatibleClient(config.llm),
-          ),
+          model: new AiSdkModelClient(openaiCompatibleFactory(config.llm), {
+            images,
+            timeoutMs,
+            reportUsage,
+            parallelToolCalls,
+          }),
           audit: new AuditorAuditLog(d.auditor),
           clock,
           ids,
@@ -998,7 +1007,7 @@ export const aiChatPlugin = createBackendPlugin({
 
 ### 6.1 Backend：`ai-chat-node`
 
-擴充點的介面在規格第 7 節。型別定義在核心的 `application/ports/extensions.ts`，`ai-chat-node` 重新匯出它們，並定義 `aiChatHarnessExtensionPoint`。目前公開的是 `addAgent`、`addContextProvider`、`addHook`、`addSkill` 和 `addModelClient`。
+擴充點的介面在規格第 7 節。型別定義在核心的 `application/ports/extensions.ts`，`ai-chat-node` 重新匯出它們，並定義 `aiChatHarnessExtensionPoint`。目前公開的是 `addAgent`、`addContextProvider`、`addHook`、`addSkill`、`addModelClient` 和 `addModelProvider`。
 
 `addModelClient(id, client)` 只新增模型，不換掉設定檔的模型（`default` 是 `aiChat.llm`，其他是 `aiChat.models`）；id 重複就啟動失敗。宿主把每個 client 包成 `HostModelClient`（`application/models.ts`）：給 `readImage`，有 `requestsPerMinute` 的模型先向 `ModelCallLimiter`（`KnexModelCallLimiter`，表 `model_call_windows`）拿額度。`buildRunRequest` 依 Agent 的 `model` 從 `ModelCatalog` 選 client，自動標題也用同一個。
 

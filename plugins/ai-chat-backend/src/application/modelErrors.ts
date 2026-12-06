@@ -30,9 +30,13 @@ export function modelErrorFields(error: unknown): {
   };
 }
 
-/** The HTTP status an error carries in `status`, if it has one. */
+/** The HTTP status an error carries in `status` or `statusCode`, if it has one. */
 export function errorStatusOf(error: unknown): number | undefined {
-  const status = (error as { status?: unknown } | null | undefined)?.status;
+  const record = error as
+    | { status?: unknown; statusCode?: unknown }
+    | null
+    | undefined;
+  const status = record?.status ?? record?.statusCode;
   return typeof status === 'number' &&
     Number.isInteger(status) &&
     status >= 100 &&

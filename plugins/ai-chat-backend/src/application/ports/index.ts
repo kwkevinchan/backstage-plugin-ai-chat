@@ -60,6 +60,8 @@ export type { Notifier, SessionActivity } from './Notifier';
 export { DelegatingNotifier, NoopNotifier } from './Notifier';
 export type { QueuedMessageRepository } from './QueuedMessageRepository';
 export type { RunRepository, RunTransitionTarget } from './RunRepository';
+export type { RunCancelNotice, RunCancelSignal } from './RunCancelSignal';
+export { NoopRunCancelSignal } from './RunCancelSignal';
 export type { AccessControl } from './AccessControl';
 export type { SessionPreviewReader } from './SessionPreviewReader';
 export type { SessionRepository } from './SessionRepository';
