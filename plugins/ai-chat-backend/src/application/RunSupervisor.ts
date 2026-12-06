@@ -40,12 +40,15 @@ import type { AfterRun, HostEvent } from './hostEvents';
 import { RUN_END_HOOK_TIMEOUT_MS, type RunEnded } from './runEnded';
 import { withTimeout } from './withTimeout';
 import type { RunTelemetry } from './RunTelemetry';
-import type {
-  Logger,
-  RunRepository,
-  RunTransitionTarget,
-  SessionActivity,
-  SessionRepository,
+import {
+  NoopRunCancelSignal,
+  type Logger,
+  type RunCancelNotice,
+  type RunCancelSignal,
+  type RunRepository,
+  type RunTransitionTarget,
+  type SessionActivity,
+  type SessionRepository,
 } from './ports';
 
 /** What `launch` needs besides the run: the request of the loop without what the supervisor adds. */
@@ -122,6 +125,11 @@ export type RunSupervisorDeps = {
   /** Counts the places that are taken, the runs that were refused, and shutdown notification timeouts. */
   telemetry?: Pick<RunTelemetry, 'runPlace' | 'runRefused'> &
     Partial<Pick<RunTelemetry, 'notificationSent'>>;
+  /**
+   * A stop request stored on another replica. Absent, or a signal that does
+   * nothing, leaves the heartbeat as the only way the loop hears it.
+   */
+  cancelSignal?: RunCancelSignal;
 };
 
 /** The seconds a client waits before it asks again when this backend is full. */
@@ -187,7 +195,10 @@ const MAX_REREADS = 20;
  *   stop the run (A-06): the loop does not depend on any reader.
  * - It renews the lease with a timer too, so a model call that takes long
  *   does not lose it, and it stops the loop when the lease is lost or the user
- *   asked to stop.
+ *   asked to stop. On PostgreSQL a cancel on another replica aborts the loop
+ *   through `cancelSignal` without waiting for that timer. The timer stays:
+ *   a missed signal is found at the next heartbeat. After the listener
+ *   reconnects it heartbeats the runs it holds, once.
  * - It writes the status of the run before it tells the subscribers that the
  *   run ended, so a client that answers the end of the stream finds the run in
  *   the new status. A port that throws (such as `LeaseLost`) ends the loop
@@ -226,8 +237,14 @@ export class RunSupervisor {
   private closed = false;
   /** The places that are taken: reserved, or held by a loop. */
   private taken = 0;
+  private readonly stopCancelSignal: () => void;
 
-  constructor(private readonly deps: RunSupervisorDeps) {}
+  constructor(private readonly deps: RunSupervisorDeps) {
+    const signal = deps.cancelSignal ?? new NoopRunCancelSignal();
+    this.stopCancelSignal = signal.subscribe(notice =>
+      this.onCancelNotice(notice),
+    );
+  }
 
   /** Whether this supervisor takes new runs; false once `shutdown` began. */
   get accepting(): boolean {
@@ -342,6 +359,12 @@ export class RunSupervisor {
    */
   async shutdown(graceMs: number = DEFAULT_GRACE_MS): Promise<void> {
     this.closed = true;
+    // Before the loops are stopped: a notice that arrives while shutting
+    // down must not abort a run the shutdown is about to mark `expired`.
+    // Unsubscribing starts `close` when this was the last handler; awaiting
+    // `close` finishes releasing the listener.
+    this.stopCancelSignal();
+    await this.deps.cancelSignal?.close();
     await this.settled(graceMs);
     const expiredSessions = new Set<string>();
     for (const [runId, fence] of [...this.fences]) {
@@ -651,6 +674,21 @@ export class RunSupervisor {
         error: describe(error),
       });
     }
+  }
+
+  /**
+   * A cancel announced for a run this process holds aborts that loop, the
+   * same way a heartbeat that finds `cancelRequested` does. A run this
+   * process does not hold is ignored. `ready` is the listener coming back:
+   * one heartbeat per loop catches a cancel that was stored while it was down.
+   */
+  private onCancelNotice(notice: RunCancelNotice): void {
+    if (this.closed) return;
+    if (notice.type === 'ready') {
+      for (const loop of this.loops.values()) void this.renew(loop);
+      return;
+    }
+    this.cancel(notice.runId);
   }
 
   /** Renews the lease between the rounds of the loop; stops the loop when it must stop. */

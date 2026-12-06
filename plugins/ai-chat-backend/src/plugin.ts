@@ -63,6 +63,8 @@ import {
   KnexSessionRepository,
   KnexShareRepository,
   KnexWriteQuota,
+  PgRunCancelSignal,
+  isPostgres,
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
 import { readAiChatConfig, type ModelSettings } from './config';
@@ -77,6 +79,7 @@ import type { Principal } from './domain';
 import {
   DelegatingExpiredRunNotifier,
   DelegatingNotifier,
+  NoopRunCancelSignal,
 } from './application/ports';
 import { createHost } from './host';
 import { aiChatNotificationsExtensionPoint } from './notifications';
@@ -293,6 +296,11 @@ export const aiChatPlugin = createBackendPlugin({
             requestsPerMinute.set(id, settings.requestsPerMinute);
           }
         }
+        // A connection of its own, outside the pool. SQLite has no
+        // LISTEN / NOTIFY; the heartbeat is the only signal there.
+        const cancelSignal = isPostgres(db)
+          ? new PgRunCancelSignal(db, logger)
+          : new NoopRunCancelSignal();
         const host = createHost({
           items,
           sessions,
@@ -390,11 +398,17 @@ export const aiChatPlugin = createBackendPlugin({
           notifier,
           expiredRunNotifier,
           notificationLinkPath: aiChat.notifications.linkPath,
+          cancelSignal,
         });
         // Before shutdown, not at the shutdown of the plugin: by then the
         // HTTP routers of the plugins answer 503, so a notice sent through
-        // the Notifications backend would be refused.
-        rootLifecycle.addBeforeShutdownHook(() => host.supervisor.shutdown());
+        // the Notifications backend would be refused. The listener is
+        // released here too, so a test that replaces `shutdown` still drops
+        // the connection.
+        rootLifecycle.addBeforeShutdownHook(async () => {
+          await cancelSignal.close();
+          await host.supervisor.shutdown();
+        });
         await scheduler.scheduleTask({
           id: 'ai-chat-expire-stale-runs',
           frequency: EXPIRE_STALE_RUNS_EVERY,

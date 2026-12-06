@@ -24,6 +24,7 @@ import type {
   AccessControl,
   AuditLog,
   Logger,
+  RunCancelSignal,
   RunRepository,
   SessionRepository,
   ShareRepository,
@@ -45,6 +46,11 @@ export class CancelRun {
       notify?: ActivityNotifier;
       logger?: Logger;
       runEnded?: RunEnded;
+      /**
+       * Tells the other replicas. A failure is logged: the request is already
+       * stored, and the heartbeat of the replica that runs the loop finds it.
+       */
+      cancelSignal?: RunCancelSignal;
     },
   ) {}
 
@@ -53,10 +59,10 @@ export class CancelRun {
    * has ended already.
    *
    * The request is stored, so the backend that runs the loop sees it at its
-   * next heartbeat. A loop in this process stops now. A run that waits for an
-   * approval has no loop: it is cancelled here. A loop that finds the request
-   * only after it wrote `waiting_approval` cancels the run itself
-   * (`RunSupervisor`).
+   * next heartbeat. On PostgreSQL the signal tells that backend at once. A
+   * loop in this process stops now. A run that waits for an approval has no
+   * loop: it is cancelled here. A loop that finds the request only after it
+   * wrote `waiting_approval` cancels the run itself (`RunSupervisor`).
    *
    * Throws `NotSessionOwner` when the principal may not read the session,
    * or may read it but not stop its run, the same as for a session that
@@ -100,6 +106,9 @@ export class CancelRun {
         return false;
       }
       supervisor.cancel(run.id);
+      // The row is stored. Announcing it must not fail the cancel: the
+      // heartbeat still finds the request when this throws or rejects.
+      await this.announce(run.id);
       // A loop that stopped now may still be writing `waiting_approval`: look
       // at the status after the request, whoever runs the loop.
       if ((await runs.get(run.id)).status === 'waiting_approval') {
@@ -113,5 +122,19 @@ export class CancelRun {
     }
     await span.success();
     return true;
+  }
+
+  /** Tells other replicas. Swallows a failure: the request is already stored. */
+  private async announce(runId: string): Promise<void> {
+    const signal = this.deps.cancelSignal;
+    if (!signal) return;
+    try {
+      await signal.notify(runId);
+    } catch (error) {
+      this.deps.logger?.warn('Could not announce the cancel of a run', {
+        runId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 }
