@@ -957,14 +957,17 @@ describe('the HTTP routes', () => {
         // trailing message and is not part of that prefix.
         expect(step.instructions).toEqual([]);
         expect(sent.system.length).toBe(step.systemPromptChars);
-        if (typeof step.context === 'string') {
+      });
+      steps
+        .map((step, i) => ({ step, sent: b.model.inputs[i] }))
+        .filter(({ step }) => typeof step.context === 'string')
+        .forEach(({ step, sent }) => {
           expect(sent.system).not.toContain(step.context);
           expect(sent.messages.at(-1)).toMatchObject({
             role: 'user',
             content: expect.stringContaining(step.context),
           });
-        }
-      });
+        });
       expect(steps[1].messages.map((m: any) => m.role)).toEqual([
         'user',
         'assistant',
