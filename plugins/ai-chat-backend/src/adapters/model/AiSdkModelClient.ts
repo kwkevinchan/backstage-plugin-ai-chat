@@ -152,8 +152,16 @@ async function toSdkMessages(
   opts: ModelStreamOptions,
 ): Promise<SdkModelMessage[]> {
   const messages: SdkModelMessage[] = [];
+  // Tool results name the tool of their call: native providers (Gemini, for
+  // one) match a result by the function name, not only by the call id.
+  const toolOfCall = new Map<string, string>();
   for (const message of input.messages) {
-    messages.push(await toSdkMessage(message, names, opts));
+    if (message.role === 'assistant') {
+      for (const call of message.toolCalls) {
+        toolOfCall.set(call.callId, names.get(call.toolId) ?? call.toolId);
+      }
+    }
+    messages.push(await toSdkMessage(message, names, toolOfCall, opts));
   }
   return messages;
 }
@@ -161,6 +169,7 @@ async function toSdkMessages(
 async function toSdkMessage(
   message: ModelMessage,
   names: Map<string, string>,
+  toolOfCall: Map<string, string>,
   opts: ModelStreamOptions,
 ): Promise<SdkModelMessage> {
   switch (message.role) {
@@ -173,7 +182,7 @@ async function toSdkMessage(
           {
             type: 'tool-result',
             toolCallId: message.callId,
-            toolName: 'tool',
+            toolName: toolOfCall.get(message.callId) ?? 'tool',
             output: { type: 'text', value: message.content },
           },
         ],

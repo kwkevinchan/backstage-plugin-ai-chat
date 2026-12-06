@@ -399,6 +399,17 @@ describe('AiSdkModelClient', () => {
     );
     expect(JSON.stringify(seen)).toContain('think');
     expect(JSON.stringify(seen)).toContain('sig');
+    // The tool result names the tool of its call, for providers that match
+    // a result by the function name.
+    const prompt = seen[0] as Array<{ role: string; content: unknown }>;
+    const toolMessage = prompt.find(m => m.role === 'tool');
+    expect(toolMessage?.content).toEqual([
+      expect.objectContaining({
+        type: 'tool-result',
+        toolCallId: 'c1',
+        toolName: 't',
+      }),
+    ]);
   });
 
   it('captures providerMetadata from reasoning-delta chunks', async () => {

@@ -157,6 +157,34 @@ describe('AdvanceRun: the reasoning of the model (D-33)', () => {
     });
   });
 
+  it('merges the metadata of reasoning chunks per provider, keeping earlier fields', async () => {
+    const t = await kit({
+      tools: [readTool],
+      script: [
+        [
+          think('Look ', { anthropic: { redactedData: 'r-1' } }),
+          think('it up.', { anthropic: { signature: 'sig-1' } }),
+          callTool('m1', 'catalog:read'),
+        ],
+        [say('Found it.')],
+      ],
+    });
+
+    await t.execute();
+
+    const assistant = t.model.inputs[1].messages.find(
+      m => m.role === 'assistant',
+    );
+    expect(assistant).toMatchObject({
+      reasoning: {
+        text: 'Look it up.',
+        providerMetadata: {
+          anthropic: { redactedData: 'r-1', signature: 'sig-1' },
+        },
+      },
+    });
+  });
+
   it('does not send the previous turn reasoning after a new user message', async () => {
     const t = await kit({
       log: [

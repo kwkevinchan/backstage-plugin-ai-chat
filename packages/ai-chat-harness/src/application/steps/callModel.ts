@@ -328,7 +328,10 @@ export async function* callModel(
       } else if (chunk.type === 'reasoning') {
         reasoning += chunk.text;
         if (chunk.providerMetadata) {
-          reasoningMeta = { ...reasoningMeta, ...chunk.providerMetadata };
+          reasoningMeta = mergeProviderMetadata(
+            reasoningMeta,
+            chunk.providerMetadata,
+          );
         }
         // Held back like the text: blank reasoning is not an item.
         if (reasoning.trim().length === 0) continue;
@@ -661,4 +664,28 @@ async function classify(
       policy: fields.readOnly ? hookDecision.action : 'ask',
     },
   };
+}
+
+/**
+ * Merges the opaque metadata of reasoning chunks one level deep: each
+ * provider keeps its own key, and a later chunk adds to (or replaces single
+ * fields of) the entry of its provider instead of dropping earlier fields.
+ */
+function mergeProviderMetadata(
+  current: JsonObject | undefined,
+  next: JsonObject,
+): JsonObject {
+  const merged: JsonObject = { ...current };
+  for (const [key, value] of Object.entries(next)) {
+    const previous = merged[key];
+    merged[key] =
+      isPlainObject(previous) && isPlainObject(value)
+        ? { ...previous, ...value }
+        : value;
+  }
+  return merged;
+}
+
+function isPlainObject(value: unknown): value is JsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
