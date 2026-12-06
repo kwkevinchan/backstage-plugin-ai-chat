@@ -31,14 +31,26 @@ export { AgentDefinition };
 
 export { AgentLimits };
 
+// @public
+export type AiChatBackendExtensionPoint = AiChatHarnessExtensionPoint &
+  AiChatModelProviders;
+
 export { AiChatHarnessExtensionPoint };
 
 // @public
-export const aiChatHarnessExtensionPoint: ExtensionPoint<AiChatHarnessExtensionPoint>;
+export const aiChatHarnessExtensionPoint: ExtensionPoint<AiChatBackendExtensionPoint>;
+
+// @public
+export interface AiChatModelProviders {
+  addModelProvider(name: string, factory: ModelProviderFactory): void;
+}
 
 export { BeforeToolCallDecision };
 
 export { ContextProvider };
+
+// @public
+export const DEFAULT_MODEL_PROVIDER = 'openai-compatible';
 
 export { HookName };
 
@@ -55,6 +67,19 @@ export { ModelImageData };
 export { ModelInput };
 
 export { ModelMessage };
+
+// @public
+export type ModelProviderFactory = (settings: ModelProviderSettings) => unknown;
+
+// @public
+export type ModelProviderSettings = {
+  model: string;
+  apiKey?: string;
+  baseUrl?: string;
+  headers?: Record<string, string>;
+  reportUsage?: boolean;
+  parallelToolCalls?: boolean;
+};
 
 export { ModelStreamOptions };
 

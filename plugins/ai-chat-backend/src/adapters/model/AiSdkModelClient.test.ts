@@ -1,0 +1,480 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { APICallError } from 'ai';
+import { convertArrayToReadableStream, MockLanguageModelV4 } from 'ai/test';
+import type { ModelChunk, ModelInput } from '@kwkevinchan/ai-chat-harness';
+import { LlmServer, sseBody, startLlmServer } from '../../__testUtils__';
+import { AiSdkModelClient } from './AiSdkModelClient';
+import { ModelRequestError, toModelRequestError } from './errors';
+import { openaiCompatibleFactory } from './openaiCompatible';
+
+const chunk = (delta: unknown) => ({ choices: [{ index: 0, delta }] });
+
+const input: ModelInput = {
+  system: 'sys',
+  tools: [
+    {
+      id: 'catalog:get-entity',
+      description: 'Get an entity',
+      inputSchema: {
+        $schema: 'http://json-schema.org/draft-07/schema#',
+        type: 'object',
+      },
+      schemaHash: 'h',
+      readOnly: true,
+    },
+  ],
+  messages: [
+    { role: 'user', content: 'hi' },
+    {
+      role: 'assistant',
+      content: '',
+      toolCalls: [
+        { callId: 'c1', toolId: 'catalog:get-entity', input: { a: 1 } },
+        { callId: 'c2', toolId: 'old:gone', input: {} },
+      ],
+    },
+    { role: 'tool', callId: 'c1', content: '{"ok":true}' },
+    { role: 'tool', callId: 'c2', content: 'gone' },
+  ],
+};
+
+async function collect(stream: AsyncIterable<ModelChunk>) {
+  const out: ModelChunk[] = [];
+  for await (const part of stream) out.push(part);
+  return out;
+}
+
+const signal = new AbortController().signal;
+const opts = { signal, sessionId: 'session-1' };
+
+function clientOf(
+  server: LlmServer,
+  extra: { reportUsage?: boolean; parallelToolCalls?: boolean } = {},
+) {
+  return new AiSdkModelClient(
+    openaiCompatibleFactory({
+      model: 'test-model',
+      baseUrl: server.url,
+      apiKey: 'secret-key',
+      reportUsage: extra.reportUsage,
+      parallelToolCalls: extra.parallelToolCalls,
+    }),
+    {
+      images: false,
+      timeoutMs: 2000,
+      reportUsage: extra.reportUsage !== false,
+      parallelToolCalls: extra.parallelToolCalls,
+    },
+  );
+}
+
+describe('AiSdkModelClient', () => {
+  let server: LlmServer | undefined;
+  afterEach(async () => {
+    await server?.close();
+    server = undefined;
+  });
+
+  it('streams text and sends the request of the Chat Completions API', async () => {
+    server = await startLlmServer(() => ({
+      body: sseBody([
+        chunk({ role: 'assistant', content: '' }),
+        chunk({ content: 'Hel' }),
+        chunk({ content: 'lo' }),
+        { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+      ]),
+    }));
+    const chunks = await collect(clientOf(server).stream(input, opts));
+    expect(chunks.filter(c => c.type === 'text')).toEqual([
+      { type: 'text', text: 'Hel' },
+      { type: 'text', text: 'lo' },
+    ]);
+    expect(server.requests[0].headers.authorization).toBe('Bearer secret-key');
+    expect(server.requests[0].body).toMatchObject({
+      model: 'test-model',
+      stream: true,
+      messages: expect.arrayContaining([
+        expect.objectContaining({ role: 'user' }),
+      ]),
+    });
+    const tools = server.requests[0].body.tools as Array<{
+      function?: { name: string };
+    }>;
+    expect(tools.map(t => t.function?.name).sort()).toEqual([
+      'catalog_get-entity',
+    ]);
+  });
+
+  it('sends parallel_tool_calls only with tools, when the model declares it (X-09)', async () => {
+    server = await startLlmServer(() => ({
+      body: sseBody([chunk({ content: 'x' })]),
+    }));
+    const withTools = clientOf(server, { parallelToolCalls: true });
+    await collect(withTools.stream(input, opts));
+    await collect(
+      withTools.stream(
+        { system: 's', messages: [{ role: 'user', content: 'x' }], tools: [] },
+        opts,
+      ),
+    );
+    expect(server.requests.map(r => r.body.parallel_tool_calls)).toEqual([
+      true,
+      undefined,
+    ]);
+  });
+
+  it('sends no key and no tools when there are none', async () => {
+    server = await startLlmServer(() => ({
+      body: sseBody([chunk({ content: 'x' })]),
+    }));
+    const model = openaiCompatibleFactory({
+      model: 'test-model',
+      baseUrl: server.url,
+      reportUsage: true,
+    });
+    const client = new AiSdkModelClient(model, {
+      images: false,
+      timeoutMs: 2000,
+      reportUsage: true,
+    });
+    await collect(
+      client.stream(
+        { system: 's', messages: [{ role: 'user', content: 'x' }], tools: [] },
+        opts,
+      ),
+    );
+    expect(server.requests[0].headers.authorization).toBeUndefined();
+    expect(server.requests[0].body.tools).toBeUndefined();
+  });
+
+  it('puts together a tool call that arrives in pieces', async () => {
+    server = await startLlmServer(() => ({
+      body: sseBody([
+        chunk({
+          tool_calls: [
+            {
+              index: 0,
+              id: 'call_a',
+              type: 'function',
+              function: { name: 'catalog_get-entity', arguments: '' },
+            },
+          ],
+        }),
+        chunk({ tool_calls: [{ index: 0, function: { arguments: '{"na' } }] }),
+        chunk({
+          tool_calls: [{ index: 0, function: { arguments: 'me":1}' } }],
+        }),
+      ]),
+    }));
+    const chunks = await collect(clientOf(server).stream(input, opts));
+    expect(chunks.filter(c => c.type === 'tool_call')).toEqual([
+      {
+        type: 'tool_call',
+        modelCallId: 'call_a',
+        toolId: 'catalog:get-entity',
+        input: { name: 1 },
+      },
+    ]);
+  });
+
+  it('maps names the API accepts back to tool ids, and keeps an unknown name', async () => {
+    server = await startLlmServer(() => ({
+      body: sseBody([
+        chunk({
+          tool_calls: [
+            {
+              index: 0,
+              id: 'call_1',
+              function: {
+                name: 'catalog_get-entity',
+                arguments: '{"name":"x"}',
+              },
+            },
+            {
+              index: 1,
+              id: 'call_2',
+              function: { name: 'unknown_tool', arguments: '{}' },
+            },
+          ],
+        }),
+      ]),
+    }));
+    const chunks = await collect(clientOf(server).stream(input, opts));
+    const calls = chunks.filter(c => c.type === 'tool_call');
+    expect(calls).toEqual([
+      {
+        type: 'tool_call',
+        modelCallId: 'call_1',
+        toolId: 'catalog:get-entity',
+        input: { name: 'x' },
+      },
+      {
+        type: 'tool_call',
+        modelCallId: 'call_2',
+        toolId: 'unknown_tool',
+        input: {},
+      },
+    ]);
+  });
+
+  it('passes arguments that are not JSON as text, and empty ones as an empty object', async () => {
+    server = await startLlmServer(() => ({
+      body: sseBody([
+        chunk({
+          tool_calls: [
+            {
+              index: 0,
+              id: 'a',
+              function: { name: 'catalog_get-entity', arguments: '{oops' },
+            },
+            {
+              index: 1,
+              id: 'b',
+              function: { name: 'catalog_get-entity', arguments: '' },
+            },
+          ],
+        }),
+      ]),
+    }));
+    const chunks = await collect(clientOf(server).stream(input, opts));
+    expect(
+      chunks.filter(c => c.type === 'tool_call').map(c => (c as any).input),
+    ).toEqual(['{oops', {}]);
+  });
+
+  it('gives the reasoning and the text as chunks, in the order they came (D-33)', async () => {
+    server = await startLlmServer(() => ({
+      body: sseBody([
+        chunk({ reasoning_content: 'Look ' }),
+        chunk({ reasoning_content: 'first.' }),
+        chunk({ content: 'Hi' }),
+      ]),
+    }));
+    const chunks = await collect(clientOf(server).stream(input, opts));
+    expect(
+      chunks.filter(c => c.type === 'reasoning' || c.type === 'text'),
+    ).toEqual([
+      { type: 'reasoning', text: 'Look ' },
+      { type: 'reasoning', text: 'first.' },
+      { type: 'text', text: 'Hi' },
+    ]);
+  });
+
+  it('asks for the usage of a streamed answer and reads it (O-01)', async () => {
+    server = await startLlmServer(() => ({
+      body: sseBody([
+        chunk({ content: 'Hi' }),
+        { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+        {
+          choices: [],
+          usage: { prompt_tokens: 42, completion_tokens: 7, total_tokens: 49 },
+        },
+      ]),
+    }));
+    const chunks = await collect(clientOf(server).stream(input, opts));
+    expect(chunks.some(c => c.type === 'usage')).toBe(true);
+    const usage = chunks.find(c => c.type === 'usage');
+    expect(usage).toEqual({
+      type: 'usage',
+      inputTokens: 42,
+      outputTokens: 7,
+    });
+    expect(server.requests[0].body.stream_options).toEqual({
+      include_usage: true,
+    });
+  });
+
+  it('sends no stream_options when reportUsage is false', async () => {
+    server = await startLlmServer(() => ({
+      body: sseBody([chunk({ content: 'Hi' })]),
+    }));
+    await collect(clientOf(server, { reportUsage: false }).stream(input, opts));
+    expect(server.requests[0].body).not.toHaveProperty('stream_options');
+  });
+
+  it('reports a refusal without the key or the error body (O-01)', async () => {
+    server = await startLlmServer(() => ({
+      status: 401,
+      type: 'application/json',
+      body: '{"error":"bad key"}',
+    }));
+    const error = await collect(clientOf(server).stream(input, opts)).catch(
+      e => e,
+    );
+    expect(error).toBeInstanceOf(ModelRequestError);
+    expect(error.status).toBe(401);
+    expect(error.message).toBe('The model server answered 401');
+    expect(error.message).not.toContain('bad key');
+    expect(error.message).not.toContain('secret-key');
+    expect(JSON.stringify(error)).not.toContain('bad key');
+  });
+
+  it('stops when the caller aborts', async () => {
+    server = await startLlmServer(() => ({ body: sseBody([]) }));
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      collect(
+        clientOf(server).stream(input, {
+          signal: controller.signal,
+          sessionId: 'session-1',
+        }),
+      ),
+    ).rejects.toThrow('cancelled');
+  });
+
+  it('sends same-turn reasoning and opaque providerMetadata back as reasoning parts', async () => {
+    const seen: unknown[] = [];
+    const model = new MockLanguageModelV4({
+      doStream: (async options => {
+        seen.push(options.prompt);
+        return {
+          stream: convertArrayToReadableStream([
+            { type: 'stream-start', warnings: [] },
+            { type: 'text-start', id: 't' },
+            { type: 'text-delta', id: 't', delta: 'ok' },
+            { type: 'text-end', id: 't' },
+            {
+              type: 'finish',
+              finishReason: 'stop',
+              usage: {
+                inputTokens: {
+                  total: 1,
+                  noCache: undefined,
+                  cacheRead: undefined,
+                  cacheWrite: undefined,
+                },
+                outputTokens: {
+                  total: 1,
+                  text: undefined,
+                  reasoning: undefined,
+                },
+              },
+            },
+          ]),
+        };
+      }) as MockLanguageModelV4['doStream'],
+    });
+    const client = new AiSdkModelClient(model, {
+      images: false,
+      timeoutMs: 2000,
+      reportUsage: true,
+    });
+    await collect(
+      client.stream(
+        {
+          system: 'sys',
+          tools: [],
+          messages: [
+            { role: 'user', content: 'hi' },
+            {
+              role: 'assistant',
+              content: '',
+              toolCalls: [{ callId: 'c1', toolId: 't', input: {} }],
+              reasoning: {
+                text: 'think',
+                providerMetadata: { anthropic: { signature: 'sig' } },
+              },
+            },
+            { role: 'tool', callId: 'c1', content: 'ok' },
+          ],
+        },
+        opts,
+      ),
+    );
+    expect(JSON.stringify(seen)).toContain('think');
+    expect(JSON.stringify(seen)).toContain('sig');
+  });
+
+  it('captures providerMetadata from reasoning-delta chunks', async () => {
+    const model = new MockLanguageModelV4({
+      doStream: {
+        stream: convertArrayToReadableStream([
+          { type: 'stream-start', warnings: [] },
+          { type: 'reasoning-start', id: 'r' },
+          {
+            type: 'reasoning-delta',
+            id: 'r',
+            delta: 'think',
+            providerMetadata: { anthropic: { signature: 'sig' } },
+          },
+          { type: 'reasoning-end', id: 'r' },
+          { type: 'text-start', id: 't' },
+          { type: 'text-delta', id: 't', delta: 'Hi' },
+          { type: 'text-end', id: 't' },
+          {
+            type: 'finish',
+            finishReason: 'stop' as const,
+            usage: {
+              inputTokens: {
+                total: 1,
+                noCache: undefined,
+                cacheRead: undefined,
+                cacheWrite: undefined,
+              },
+              outputTokens: {
+                total: 1,
+                text: undefined,
+                reasoning: undefined,
+              },
+            },
+          },
+        ]),
+      } as unknown as MockLanguageModelV4['doStream'],
+    });
+    const chunks = await collect(
+      new AiSdkModelClient(model, {
+        images: false,
+        timeoutMs: 2000,
+        reportUsage: false,
+      }).stream(
+        { system: 's', messages: [{ role: 'user', content: 'x' }], tools: [] },
+        opts,
+      ),
+    );
+    expect(chunks.filter(c => c.type === 'reasoning')).toEqual([
+      {
+        type: 'reasoning',
+        text: 'think',
+        providerMetadata: { anthropic: { signature: 'sig' } },
+      },
+    ]);
+  });
+});
+
+describe('ModelRequestError (O-01)', () => {
+  it('does not put an APICallError body in the message', () => {
+    const error = toModelRequestError(
+      new APICallError({
+        message: 'Unauthorized: conversation leaked',
+        url: 'https://llm.example/v1/chat/completions?api_key=secret',
+        requestBodyValues: { messages: [{ role: 'user', content: 'hi' }] },
+        statusCode: 401,
+        responseBody: '{"error":"bad key"}',
+      }),
+      AbortSignal.timeout(1000),
+    );
+    expect(error).toBeInstanceOf(ModelRequestError);
+    expect(error.status).toBe(401);
+    expect(error.message).toBe('The model server answered 401');
+    expect(error.message).not.toContain('bad key');
+    expect(error.message).not.toContain('secret');
+    expect(error.message).not.toContain('conversation leaked');
+    expect(JSON.stringify(error)).not.toContain('bad key');
+  });
+});

@@ -93,16 +93,33 @@ export type ModelToolCall = {
 };
 
 /**
+ * The reasoning of one assistant step, sent back only inside the same turn
+ * (D-33). `providerMetadata` is opaque.
+ *
+ * @public
+ */
+export type ModelReasoning = {
+  text: string;
+  providerMetadata?: JsonObject;
+};
+
+/**
  * A message in the shape of the chat completion APIs: `tool` messages carry
  * the id of the call they answer. Every call of an `assistant` message is
  * followed by exactly one `tool` message, in the order of the calls, before
- * the next message of another kind.
+ * the next message of another kind. `reasoning` is set only for a step of
+ * the current turn that has not ended.
  *
  * @public
  */
 export type ModelMessage =
   | { role: 'user'; content: string; images?: ModelImage[] }
-  | { role: 'assistant'; content: string; toolCalls: ModelToolCall[] }
+  | {
+      role: 'assistant';
+      content: string;
+      toolCalls: ModelToolCall[];
+      reasoning?: ModelReasoning;
+    }
   | { role: 'tool'; callId: string; content: string };
 
 /**
@@ -158,8 +175,10 @@ const STEPS_OMITTED = 'Some earlier steps of this answer were left out.';
  *   its result is unknown, or that it did not run. A call never stands without
  *   an answer, because the model API rejects that.
  * - `approval`, `tool_started`, `plan_update` and `note` items are not
- *   messages. Neither is `reasoning`: the reasoning of the model is never sent
- *   to it again (D-33), here or in the request of a summary.
+ *   messages. `reasoning` of the current turn (after the latest user message
+ *   that is not inserted) is sent back on that turn's assistant messages,
+ *   with `providerMetadata` when present (D-33). Reasoning of earlier turns
+ *   is not sent, and neither is reasoning in the request of a summary.
  * - The output of a tool appears only in a `tool` message, as data (S-03).
  * - The newest `summary` item replaces the items up to its `coversUpToSeq`:
  *   those are not sent, and the text of the summary is the first message.
@@ -590,7 +609,11 @@ export function modelInputOfRecord(
   const live = items.filter(
     item => item.kind !== 'summary' && inRanges(layout.items, item.seq),
   );
-  const segments = toSegments(inCausalOrder(live), lookupOf(live));
+  const segments = toSegments(
+    inCausalOrder(live),
+    lookupOf(live),
+    latestDirectUserSeq(items),
+  );
   const callSeqs = new Map<string, number>();
   for (const item of live) {
     if (item.kind === 'tool_call') callSeqs.set(item.callId, item.seq);
@@ -880,7 +903,25 @@ type Segment = {
 
 type AssistantMessage = Extract<ModelMessage, { role: 'assistant' }>;
 
-function toSegments(items: readonly Item[], lookup: Lookup): Segment[] {
+/**
+ * Seq of the latest user message that starts a turn (not inserted). Reasoning
+ * after this seq is sent back in the same turn (D-33).
+ */
+function latestDirectUserSeq(items: readonly Item[]): number | undefined {
+  let seq: number | undefined;
+  for (const item of items) {
+    if (item.kind === 'user_message' && item.delivery !== 'inserted') {
+      seq = item.seq;
+    }
+  }
+  return seq;
+}
+
+function toSegments(
+  items: readonly Item[],
+  lookup: Lookup,
+  includeReasoningAfterSeq?: number,
+): Segment[] {
   const segments: Segment[] = [];
   // Kept in an object: the helpers below change it, which the compiler does
   // not follow for a plain variable.
@@ -890,6 +931,7 @@ function toSegments(items: readonly Item[], lookup: Lookup): Segment[] {
       message: AssistantMessage;
       calls: ToolCallBody[];
     };
+    pendingReasoning?: ModelReasoning;
   } = {};
   const stepOfCall = new Map<string, Segment>();
   const extend = (callId: string, seq: number) => {
@@ -928,7 +970,9 @@ function toSegments(items: readonly Item[], lookup: Lookup): Segment[] {
       role: 'assistant',
       content: text,
       toolCalls: [],
+      ...(state.pendingReasoning && { reasoning: state.pendingReasoning }),
     };
+    state.pendingReasoning = undefined;
     const segment: Segment = {
       role: 'assistant',
       firstSeq,
@@ -945,6 +989,9 @@ function toSegments(items: readonly Item[], lookup: Lookup): Segment[] {
     switch (item.kind) {
       case 'user_message':
         close();
+        if (item.delivery !== 'inserted') {
+          state.pendingReasoning = undefined;
+        }
         segments.push({
           role: 'user',
           firstSeq: item.seq,
@@ -992,6 +1039,20 @@ function toSegments(items: readonly Item[], lookup: Lookup): Segment[] {
       case 'approval':
       case 'tool_started':
         extend(item.callId, item.seq);
+        break;
+      case 'reasoning':
+        // Same-turn tool-call loop (D-33): send this turn's reasoning back.
+        if (
+          includeReasoningAfterSeq !== undefined &&
+          item.seq > includeReasoningAfterSeq
+        ) {
+          state.pendingReasoning = {
+            text: item.text,
+            ...(item.providerMetadata && {
+              providerMetadata: item.providerMetadata,
+            }),
+          };
+        }
         break;
       default:
         break;
@@ -1132,7 +1193,11 @@ function layoutOf(
   const live = items.filter(
     item => item.kind !== 'summary' && item.seq > coveredUpTo,
   );
-  const segments = toSegments(inCausalOrder(live), lookupOf(live));
+  const segments = toSegments(
+    inCausalOrder(live),
+    lookupOf(live),
+    latestDirectUserSeq(items),
+  );
   if (extra.images !== true) {
     for (const segment of segments) {
       replaceImages(segment, 'not sent: the model cannot read images');
@@ -1273,9 +1338,15 @@ function tokensPerImageOf(budget: ContextBudget): number {
 function tokensOfMessage(message: ModelMessage, perImage: number): number {
   const calls =
     message.role === 'assistant' ? JSON.stringify(message.toolCalls) : '';
+  const reasoning =
+    message.role === 'assistant' && message.reasoning
+      ? estimateTokens(message.reasoning.text)
+      : 0;
   const images =
     message.role === 'user' ? (message.images?.length ?? 0) * perImage : 0;
-  return estimateTokens(message.content) + estimateTokens(calls) + images;
+  return (
+    estimateTokens(message.content) + estimateTokens(calls) + reasoning + images
+  );
 }
 
 function tokensOfSegment(segment: Segment, perImage: number): number {

@@ -43,11 +43,17 @@ browser ── POST /api/ai-chat/sessions/:id/runs ───▶ ai-chat backend
                                                      │    on whichever backend gets it
 ```
 
-The model is any server with an OpenAI-compatible Chat Completions API
-(`/chat/completions` with streaming and `tools`). The loop is written by hand,
-with no agent framework. It lives in its own package without any dependency on
-Backstage, [`@kwkevinchan/ai-chat-harness`](packages/ai-chat-harness); the
-backend plugin connects it to the database, the actions service and HTTP.
+The default model is any server with an OpenAI-compatible Chat Completions API
+(`/chat/completions` with streaming and `tools`), through the Vercel AI SDK
+(`@ai-sdk/openai-compatible`). Other providers (Anthropic, OpenAI, Gemini,
+Bedrock, Azure OpenAI) register a named factory on
+`aiChatHarnessExtensionPoint.addModelProvider` and set `aiChat.llm.provider`.
+The loop is written by hand, with no agent framework. It lives in its own
+package without any dependency on Backstage,
+[`@kwkevinchan/ai-chat-harness`](packages/ai-chat-harness); the backend plugin
+connects it to the database, the actions service and HTTP. The harness still
+applies tool policy and approval: the SDK is not given `execute` and does not
+run multi-step tool loops.
 
 A **run** is one user message and the approvals that follow it. It is stored
 as an append-only log of items, so a closed tab does not lose the answer, and
@@ -323,6 +329,7 @@ The development apps show `dev-actions:list-services` as a table.
 # app-config.yaml
 aiChat:
   llm:
+    provider: openai-compatible # default; other names come from addModelProvider
     baseUrl: https://api.openai.com/v1 # any OpenAI-compatible server
     apiKey: ${AI_CHAT_API_KEY} # secret; leave it out for a server without a key
     model: gpt-4o-mini
@@ -560,7 +567,8 @@ nothing is kept.
 | `runsPerUser`                                            | Runs one user may have going on at the same time (running or waiting for an approval), over all sessions and backends. A message beyond it is refused with 429, and a queue waits.                                                                                                                                                                                                                              |
 | `concurrentRunsLimit`                                    | Runs this backend runs at the same time. A message, the last decision, a resume or a continue of the queue that would start one more is refused with 503 `BackendBusy` and `Retry-After` before the run is created, and the page sends it again; a queue that would send its next message waits. `0` runs no run on this backend. Default 10, a provisional value: see "Runs per backend".                      |
 | `llm.requestsPerMinute`, `models.<id>.requestsPerMinute` | Most calls of the model per minute, over all backends that share the database (steps, summaries and titles). A call over the limit waits for the next minute.                                                                                                                                                                                                                                                   |
-| `llm.reportUsage`, `models.<id>.reportUsage`             | Whether a streamed request asks the server for its token usage (`stream_options: { include_usage: true }`). The tokens go to the logs and metrics (see "Observability"). Set it to `false` for a server that refuses the field.                                                                                                                                                                                 |
+| `llm.reportUsage`, `models.<id>.reportUsage`             | Whether a streamed request asks the server for its token usage. The tokens go to the logs and metrics (see "Observability"). Set it to `false` for a server that refuses the field.                                                                                                                                                                                                                             |
+| `llm.provider`, `models.<id>.provider`                   | Named AI SDK factory. Default `openai-compatible`. Other names must be registered with `addModelProvider`.                                                                                                                                                                                                                                                                                                      |
 | `models`                                                 | More models by id, with the fields of `llm`. `llm` is the model `default`. An agent names one with `model`; a backend module can add a model with `addModelClient`.                                                                                                                                                                                                                                             |
 | `runTimeoutSeconds`                                      | Most seconds of work in one run, at most 600. The tools run with the token of the user, so a run also ends before that token expires (the shortest life that Backstage allows is 10 minutes).                                                                                                                                                                                                                   |
 | `context.tokenBudget`                                    | Size of the model input in estimated tokens (one token is a quarter of an ASCII character or one other character). Set it well below the context window of the model.                                                                                                                                                                                                                                           |
@@ -726,11 +734,15 @@ would also stop the backend.
 Any OpenAI-compatible server works, for example a local server: set `baseUrl`
 to `http://localhost:11434/v1` and leave out `apiKey`.
 
-When the server sends the reasoning of the model as text, in
-`reasoning_content` or `reasoning`, the chat stores it and shows it to the
-owner of the session as a closed "Reasoning" block before the answer. It is
-never sent to the model again, and a sharee does not see it. Reasoning that
-the server sends encrypted or as an id only is left out.
+When the server sends the reasoning of the model as text, the chat stores it
+and shows it to the owner of the session as a closed "Reasoning" block before
+the answer. Inside the consecutive tool-call loop of the same turn, that
+reasoning is sent back to the model with any opaque `providerMetadata` the
+server gave (D-33: native Anthropic Extended Thinking and Gemini Thinking
+need the signature, or they answer HTTP 400). Across turns, in a summary, and
+in sharing it is left out. A sharee does not see it. Opaque `providerMetadata`
+is never sent to the browser. Reasoning that the server sends encrypted or as
+an id only is left out.
 
 ### TechDocs search
 

@@ -31,6 +31,7 @@ describe('readAiChatConfig', () => {
     );
     expect(config).toEqual({
       llm: {
+        provider: 'openai-compatible',
         baseUrl: 'https://llm.test/v1',
         apiKey: undefined,
         model: 'm',
@@ -102,6 +103,7 @@ describe('readAiChatConfig', () => {
       [
         'small',
         {
+          provider: 'openai-compatible',
           baseUrl: 'https://small.test/v1',
           apiKey: 'k',
           model: 's',
@@ -112,6 +114,28 @@ describe('readAiChatConfig', () => {
         },
       ],
     ]);
+  });
+
+  it('reads provider of each model: openai-compatible by default, and a bad id stops the backend', () => {
+    const config = readAiChatConfig(
+      mockServices.rootConfig({
+        data: {
+          aiChat: {
+            llm: { ...llm, provider: 'anthropic' },
+            models: { small: { ...llm } },
+          },
+        },
+      }),
+    );
+    expect(config.llm.provider).toBe('anthropic');
+    expect(config.models.get('small')?.provider).toBe('openai-compatible');
+    expect(() =>
+      readAiChatConfig(
+        mockServices.rootConfig({
+          data: { aiChat: { llm: { ...llm, provider: 'bad id' } } },
+        }),
+      ),
+    ).toThrow('aiChat.llm.provider');
   });
 
   it('reads reportUsage of each model (O-01): true by default, and a value that is not a boolean stops the backend', () => {

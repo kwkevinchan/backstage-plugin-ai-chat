@@ -368,6 +368,33 @@ describe('AiChatHarnessRegistry', () => {
     });
   });
 
+  describe('addModelProvider', () => {
+    const factory = () => ({ specificationVersion: 'v4' });
+
+    it('keeps the factories by name', () => {
+      const registry = new AiChatHarnessRegistry();
+      registry.addModelProvider('anthropic', factory);
+      expect([...registry.modelProviders().keys()]).toEqual(['anthropic']);
+    });
+
+    it('refuses the built-in name, a name twice, a bad id, and a factory that is not a function', () => {
+      const registry = new AiChatHarnessRegistry();
+      expect(() =>
+        registry.addModelProvider('openai-compatible', factory),
+      ).toThrow('built-in default');
+      registry.addModelProvider('anthropic', factory);
+      expect(() => registry.addModelProvider('anthropic', factory)).toThrow(
+        'model provider anthropic is already registered',
+      );
+      expect(() => registry.addModelProvider('bad id', factory)).toThrow(
+        'model provider bad id: the id must start with a letter',
+      );
+      expect(() => registry.addModelProvider('google', 'no' as never)).toThrow(
+        'model provider google must be a function',
+      );
+    });
+  });
+
   describe('context providers (X-03)', () => {
     const provider = (id: string, text = `text of ${id}`): ContextProvider => ({
       id,

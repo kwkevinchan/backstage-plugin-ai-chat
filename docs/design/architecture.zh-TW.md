@@ -27,7 +27,7 @@ flowchart LR
     http["http：router、SSE presenter"]
     db["persistence：Knex"]
     bs["backstage：Actions、Permission、Auditor、Signals"]
-    llm["model：OpenAI 相容"]
+    llm["model：AI SDK"]
   end
   subgraph AP["第 2 圈：application"]
     hostuc["宿主的 use case：SendMessage、DecideApproval、ShareSession…"]
@@ -185,7 +185,12 @@ export type ItemBody =
     }
   | { kind: 'plan_update'; plan: Plan }
   | { kind: 'summary'; coversUpToSeq: number; text: string }
-  | { kind: 'reasoning'; text: string; readUpToSeq?: number } // D-33，不送回模型
+  | {
+      kind: 'reasoning';
+      text: string;
+      readUpToSeq?: number;
+      providerMetadata?: JsonObject;
+    } // D-33，同 Turn 送回，跨 Turn 不送
   | { kind: 'note'; text: string };
 
 export type Item = ItemBody & {
@@ -487,7 +492,7 @@ function executeTools(
   - 再用 `planSummary` 判斷輸入會不會超過預算（provider 的段落算在內）。會的話先 `summarize`（見下），再呼叫 `buildModelInput`。
   - 被政策 `deny` 的工具不給模型看。
   - 把模型的串流轉成事件，完成後把 `agent_message` 和所有 `tool_call` 用同一次 `append` 寫入，文字在前；空白文字不寫。
-  - 模型送來的 reasoning（`reasoning` chunk，D-33）收集成一筆 `reasoning` Item，排在同一次 `append` 的最前面，`readUpToSeq` 和同一步的輸出相同。串流時發 `item.started`（`kind: 'reasoning'`）和 `item.delta`；文字開始之後才到的 reasoning 也併進同一筆。空白的不寫。這一步沒有文字也沒有呼叫時，reasoning 也不寫。`decideNextAction` 和 `buildModelInput` 都略過它，所以下一步的模型輸入和沒有 reasoning 時完全相同；摘要的請求也不含它（`summarize` 只讀 `text` chunk）。
+  - 模型送來的 reasoning（`reasoning` chunk，D-33）收集成一筆 `reasoning` Item，排在同一次 `append` 的最前面，`readUpToSeq` 和同一步的輸出相同，並可帶 opaque `providerMetadata`。串流時發 `item.started`（`kind: 'reasoning'`）和 `item.delta`；文字開始之後才到的 reasoning 也併進同一筆。空白的不寫。這一步沒有文字也沒有呼叫時，reasoning 也不寫。`decideNextAction` 略過它。`buildModelInput` 只在同一個 Turn 尚未結束時把該 Turn 的 reasoning 和 `providerMetadata` 放回 assistant 訊息；跨 Turn 和摘要的請求都不含它。
   - 每個呼叫的 `callId` 在收到呼叫時由 `IdGenerator` 產生，不用模型的 id。
   - `policy` 一律由 `decidePolicy` 算。
   - 不能執行的呼叫，結果寫在同一次 `append`，排在所有 `tool_call` 之後：
@@ -699,8 +704,7 @@ plugins/ai-chat-backend/
         principalFromRequest.ts        httpAuth、userInfo、auth（getLimitedUserToken 取 token 的到期時間）轉成 Principal
         BackstageScheduler.ts
       model/
-        OpenAiCompatibleClient.ts      用 `fetch` 呼叫 OpenAI 相容的伺服器
-        OpenAiCompatibleModelClient.ts 把上面的 client 包成核心的 ModelClient
+        AiSdkModelClient.ts            用 Vercel AI SDK `streamText` 實作核心的 ModelClient；預設 `@ai-sdk/openai-compatible`
       system/
         SystemClock.ts
         UuidGenerator.ts
@@ -871,7 +875,7 @@ export class SendMessage {
 | ------------------------------------------------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------ |
 | `ItemLog`、`SessionRepository`、`RunRepository`、`ShareRepository` | `Knex*`                        | `coreServices.database`                                                                    |
 | `ToolGateway`                                                      | `ActionsToolGateway`           | `actionsServiceRef`（`@backstage/backend-plugin-api/alpha`）的 `list` 和 `invoke`          |
-| `ModelClient`                                                      | `OpenAiCompatibleModelClient`  | 沒有。包住 `llm/` 裡用 `fetch` 的 client                                                   |
+| `ModelClient`                                                      | `AiSdkModelClient`             | 沒有。Vercel AI SDK `streamText`；預設 `@ai-sdk/openai-compatible`                         |
 | `AccessControl`                                                    | `PermissionAccessControl`      | `coreServices.permissions`：`ai-chat.session.read`（SH-05）、`ai-chat.toolset.use`（T-08） |
 | `WriteQuota`                                                       | `KnexWriteQuota`               | `coreServices.database`                                                                    |
 | `AuditLog`                                                         | `AuditorAuditLog`              | `coreServices.auditor`                                                                     |
@@ -882,12 +886,11 @@ export class SendMessage {
 | `Clock`、`IdGenerator`                                             | `SystemClock`、`UuidGenerator` | 沒有                                                                                       |
 | （HTTP 的身分）                                                    | `principalFromRequest`         | `coreServices.httpAuth`、`userInfo`、`auth`                                                |
 
-`OpenAiCompatibleClient` 讀模型的 reasoning（D-33），串流和非串流兩條路相同：
+`AiSdkModelClient` 讀模型的 reasoning（D-33），走 AI SDK 的 `fullStream`：
 
-- 讀 `reasoning_content`（串流是 `delta.reasoning_content`，非串流是 `message.reasoning_content`），也讀 `reasoning`。同一個 delta 兩個都有時只讀 `reasoning_content`，因為有的伺服器在兩個欄位放同一段文字。
-- 只讀字串。加密或只給 id 的 reasoning 一律略過，不存也不顯示：例如 `reasoning` 是物件、`reasoning_details` 裡的 `reasoning.encrypted`、只有 id 的項目。用這兩個欄位以外的格式送 reasoning 的伺服器，畫面就沒有 reasoning。
-- 用 `reasoning_content` 的伺服器例如 DeepSeek 的 API、vLLM 和 SGLang 的 reasoning parser、llama.cpp 的 server；用 `reasoning` 的例如 OpenRouter、Ollama 的 OpenAI 相容 API、較新版本的 vLLM。這份清單沒有逐一接真的伺服器確認過；測試用的是照這兩種格式寫的假伺服器。
-- reasoning 不會送回模型：核心給的 `ModelInput` 裡沒有它，所以 assistant 訊息也不帶 `reasoning_content`。
+- 把 `reasoning-delta` 轉成核心的 `reasoning` chunk，並把 opaque 的 `providerMetadata` 一併存進 `reasoning` Item。
+- 同一個 Turn 裡連續的工具呼叫迴圈，會把該 Turn 的 reasoning 和 `providerMetadata` 原樣送回模型（Anthropic Extended Thinking、Gemini Thinking 需要簽名，否則 HTTP 400）。跨 Turn、摘要請求、分享對象都還是不送。
+- `providerMetadata` 不進瀏覽器。加密或只給 id、SDK 讀不成文字的 reasoning 略過。
 
 `ActionsToolGateway` 負責的轉換。它是 adapter 裡唯一用到 `actionsServiceRef` 的檔案（V-02）。`plugin.ts` 的組裝把它交進來：
 
@@ -945,9 +948,12 @@ export const aiChatPlugin = createBackendPlugin({
               (await sessions.get(ctx.sessionId)).enabledToolsets,
             maxOutputChars: config.maxToolOutputChars,
           }),
-          model: new OpenAiCompatibleModelClient(
-            new OpenAiCompatibleClient(config.llm),
-          ),
+          model: new AiSdkModelClient(openaiCompatibleFactory(config.llm), {
+            images,
+            timeoutMs,
+            reportUsage,
+            parallelToolCalls,
+          }),
           audit: new AuditorAuditLog(d.auditor),
           clock,
           ids,
@@ -989,7 +995,7 @@ export const aiChatPlugin = createBackendPlugin({
 
 ### 6.1 Backend：`ai-chat-node`
 
-擴充點的介面在規格第 7 節。型別定義在核心的 `application/ports/extensions.ts`，`ai-chat-node` 重新匯出它們，並定義 `aiChatHarnessExtensionPoint`。目前公開的是 `addAgent`、`addContextProvider`、`addHook`、`addSkill` 和 `addModelClient`。
+擴充點的介面在規格第 7 節。型別定義在核心的 `application/ports/extensions.ts`，`ai-chat-node` 重新匯出它們，並定義 `aiChatHarnessExtensionPoint`。目前公開的是 `addAgent`、`addContextProvider`、`addHook`、`addSkill`、`addModelClient` 和 `addModelProvider`。
 
 `addModelClient(id, client)` 只新增模型，不換掉設定檔的模型（`default` 是 `aiChat.llm`，其他是 `aiChat.models`）；id 重複就啟動失敗。宿主把每個 client 包成 `HostModelClient`（`application/models.ts`）：給 `readImage`，有 `requestsPerMinute` 的模型先向 `ModelCallLimiter`（`KnexModelCallLimiter`，表 `model_call_windows`）拿額度。`buildRunRequest` 依 Agent 的 `model` 從 `ModelCatalog` 選 client，自動標題也用同一個。
 

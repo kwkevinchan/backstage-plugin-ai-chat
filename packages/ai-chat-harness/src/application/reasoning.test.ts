@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import { tool } from '../domain/fixtures';
+import { agentSays, reasons, tool, user } from '../domain/fixtures';
 import { callTool, say, think } from '../testing';
-import type { FakeTool, ScriptedStep } from '../testing';
+import type { FakeTool } from '../testing';
 import { kit as baseKit } from '../testing/fixture';
 import { UPDATE_PLAN_TOOL_ID } from './steps/plan';
 
@@ -30,29 +30,6 @@ const readTool: FakeTool = {
   descriptor: tool({ id: 'catalog:read', readOnly: true }),
   execute: () => ({ status: 'ok', output: { name: 'service-a' } }),
 };
-
-/** The script without its reasoning chunks. */
-const withoutReasoning = (script: ScriptedStep[]): ScriptedStep[] =>
-  script.map(step =>
-    Array.isArray(step)
-      ? step.filter(chunk => chunk.type !== 'reasoning')
-      : step,
-  );
-
-/**
- * The inputs with each call id replaced by the order it first appears in: a
- * reasoning item takes an id of the generator for its draft, so the ids of
- * the calls after it differ.
- */
-function callIdsByOrder(inputs: unknown): unknown {
-  const seen = new Map<string, string>();
-  return JSON.parse(
-    JSON.stringify(inputs).replace(/call-\d+/g, id => {
-      if (!seen.has(id)) seen.set(id, `id-${seen.size + 1}`);
-      return seen.get(id)!;
-    }),
-  );
-}
 
 describe('AdvanceRun: the reasoning of the model (D-33)', () => {
   it('writes the reasoning before the text, in the same append', async () => {
@@ -159,29 +136,46 @@ describe('AdvanceRun: the reasoning of the model (D-33)', () => {
     expect(await t.kinds()).toEqual(['user_message']);
   });
 
-  it('sends the same model input with and without reasoning in the log', async () => {
-    const script: ScriptedStep[] = [
-      [think('Step one.'), say('Checking.'), callTool('m1', 'catalog:read')],
-      [think('Step two.'), callTool('m2', 'catalog:read')],
-      [think('Done now.'), say('It is service-a.')],
-    ];
-    const reasoned = await kit({ tools: [readTool], script });
-    const plain = await kit({
+  it('sends the same-turn reasoning and opaque providerMetadata back on the next model call', async () => {
+    const meta = { anthropic: { signature: 'sig-1' } };
+    const t = await kit({
       tools: [readTool],
-      script: withoutReasoning(script),
+      script: [
+        [think('Look it up.', meta), callTool('m1', 'catalog:read')],
+        [say('Found it.')],
+      ],
     });
 
-    await reasoned.execute();
-    await plain.execute();
+    await t.execute();
 
-    expect(reasoned.model.inputs).toHaveLength(3);
-    expect(callIdsByOrder(reasoned.model.inputs)).toEqual(
-      callIdsByOrder(plain.model.inputs),
-    );
-    for (const text of ['Step one.', 'Step two.', 'Done now.']) {
-      expect(JSON.stringify(reasoned.model.inputs)).not.toContain(text);
-    }
-    const kinds = (await reasoned.read()).map(item => item.kind);
-    expect(kinds.filter(kind => kind === 'reasoning')).toHaveLength(3);
+    expect(t.model.inputs).toHaveLength(2);
+    const second = t.model.inputs[1];
+    const assistant = second.messages.find(m => m.role === 'assistant');
+    expect(assistant).toMatchObject({
+      role: 'assistant',
+      reasoning: { text: 'Look it up.', providerMetadata: meta },
+    });
+  });
+
+  it('does not send the previous turn reasoning after a new user message', async () => {
+    const t = await kit({
+      log: [
+        user('first'),
+        reasons('Old thought.', 1),
+        agentSays('First answer.', 1),
+        user('second'),
+      ],
+      script: [[say('Second answer.')]],
+    });
+
+    await t.execute();
+
+    expect(t.model.inputs).toHaveLength(1);
+    expect(JSON.stringify(t.model.inputs[0])).not.toContain('Old thought.');
+    expect(
+      t.model.inputs[0].messages
+        .filter(message => message.role === 'assistant')
+        .map(message => message.reasoning),
+    ).toEqual([undefined]);
   });
 });

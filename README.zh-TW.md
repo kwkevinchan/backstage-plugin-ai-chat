@@ -298,7 +298,7 @@ backend:
 
 細節見[英文 README](README.md#agents)。
 
-模型伺服器用 `reasoning_content` 或 `reasoning` 送來文字的 reasoning 時，外掛把它存下來，在回答前面給 Session 的擁有者顯示成預設收起的「Reasoning」區塊。它不會再送回模型，分享對象看不到。加密或只給 id 的 reasoning 略過。
+模型伺服器送來文字的 reasoning 時，外掛把它存下來，在回答前面給 Session 的擁有者顯示成預設收起的「Reasoning」區塊。同一個 Turn 裡連續的工具呼叫迴圈，會把該 Turn 的 reasoning 和 opaque `providerMetadata` 原樣送回模型（D-33）。跨 Turn、摘要、分享對象都還是不送；`providerMetadata` 不進瀏覽器。加密或只給 id 的 reasoning 略過。
 
 ## TechDocs 搜尋
 

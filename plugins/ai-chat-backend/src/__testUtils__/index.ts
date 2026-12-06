@@ -157,7 +157,18 @@ export async function startLlmServer(
 
 /** The body of a streamed answer of a model server. */
 export function sseBody(chunks: unknown[]): string {
-  return `${chunks
+  const hasFinish = chunks.some(chunk => {
+    const finish = (chunk as { choices?: { finish_reason?: unknown }[] })
+      ?.choices?.[0]?.finish_reason;
+    return typeof finish === 'string' && finish.length > 0;
+  });
+  const all = hasFinish
+    ? chunks
+    : [
+        ...chunks,
+        { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+      ];
+  return `${all
     .map(c => `data: ${JSON.stringify(c)}\n\n`)
     .join('')}data: [DONE]\n\n`;
 }

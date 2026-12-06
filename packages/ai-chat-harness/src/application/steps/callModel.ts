@@ -113,7 +113,8 @@ type RequestedCall = {
  *   has no `deny`; the result closes it.
  * - The reasoning the model sent (`reasoning` chunks) is written as one
  *   `reasoning` item before the text, in the same append, for the reader of
- *   the session (D-33). It is never part of a model input. Blank reasoning is
+ *   the session (D-33). Opaque `providerMetadata` on those chunks is stored
+ *   with the item and sent back only inside the same turn. Blank reasoning is
  *   not an item.
  * - A model call with neither text nor calls writes nothing and fails the
  *   run, its reasoning included: asking again would give the same input.
@@ -281,6 +282,7 @@ export async function* callModel(
   let textDraftId: string | undefined;
   let reasoning = '';
   let reasoningDraftId: string | undefined;
+  let reasoningMeta: JsonObject | undefined;
   const requested: RequestedCall[] = [];
   let reported: { inputTokens: number; outputTokens: number } | undefined;
   const startedAt = deps.clock.now().getTime();
@@ -325,6 +327,9 @@ export async function* callModel(
         }
       } else if (chunk.type === 'reasoning') {
         reasoning += chunk.text;
+        if (chunk.providerMetadata) {
+          reasoningMeta = { ...reasoningMeta, ...chunk.providerMetadata };
+        }
         // Held back like the text: blank reasoning is not an item.
         if (reasoning.trim().length === 0) continue;
         if (reasoningDraftId === undefined) {
@@ -389,7 +394,12 @@ export async function* callModel(
   const draftIds: (string | undefined)[] = [];
   const answered = text.trim().length > 0 || requested.length > 0;
   if (answered && reasoning.trim().length > 0) {
-    drafts.push({ kind: 'reasoning', text: reasoning, readUpToSeq });
+    drafts.push({
+      kind: 'reasoning',
+      text: reasoning,
+      readUpToSeq,
+      ...(reasoningMeta && { providerMetadata: reasoningMeta }),
+    });
     draftIds.push(reasoningDraftId);
   }
   if (text.trim().length > 0) {
