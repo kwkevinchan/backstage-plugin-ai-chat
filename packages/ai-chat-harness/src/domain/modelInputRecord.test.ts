@@ -75,10 +75,8 @@ function roundTrip(
   const items = log(...bodies);
   const instructions = options.instructions ?? [];
   const extra: ModelInputExtra = {
-    context: [
-      ...instructions,
-      ...(options.provided !== undefined ? [options.provided] : []),
-    ],
+    instructions,
+    context: options.provided !== undefined ? [options.provided] : [],
     tools: [tool()],
     ...options.extra,
   };

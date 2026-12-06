@@ -126,7 +126,9 @@ type RequestedCall = {
  * - Every step offers the built-in `update_plan` with the other tools (X-06).
  *   The current plan comes into the context through the context provider
  *   `plan` (`planContextProvider`), like every other provider: after the
- *   `beforeModelCall` hooks, before the budget is checked (X-03). The first
+ *   `beforeModelCall` hooks, before the budget is checked (X-03). Provider
+ *   text is a message after the newest messages, not part of the system
+ *   prefix. The first
  *   step of a run of an agent with `planning: 'required'` offers only
  *   `update_plan`; a call of another tool there is `invalid` (X-07).
  * - When the input would be over the budget even with the old tool outputs
@@ -196,15 +198,16 @@ export async function* callModel(
       noStep: true,
     };
   }
-  const instructions = [
-    ...(loadSkillOffered && !planFirst
-      ? [skillsContextBlock(activeSkills)]
-      : []),
-    ...(planFirst && planOffered ? [PLAN_FIRST_NOTICE] : []),
-  ];
+  // Skills stay in the system prefix. The plan-first note is step-dependent,
+  // so it joins the provider text in the trailing message instead.
+  const staticInstructions =
+    loadSkillOffered && !planFirst ? [skillsContextBlock(activeSkills)] : [];
+  const planNotice = planFirst && planOffered ? [PLAN_FIRST_NOTICE] : [];
+  const instructions = [...staticInstructions, ...planNotice];
   const extra = {
+    instructions: staticInstructions,
     context: [
-      ...instructions,
+      ...planNotice,
       ...(provided.text !== undefined ? [provided.text] : []),
     ],
     tools: offered,
@@ -273,7 +276,10 @@ export async function* callModel(
       instructions,
       ...(provided.text !== undefined && { provided: provided.text }),
       tools: offered,
-      layout,
+      layout:
+        planNotice.length > 0
+          ? { ...layout, staticInstructions: staticInstructions.length }
+          : layout,
     },
     req.fence,
   );

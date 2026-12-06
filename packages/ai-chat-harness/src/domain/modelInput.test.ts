@@ -16,14 +16,18 @@
 
 import { Item, ItemBody } from './item';
 import {
+  baseSystemPromptOf,
   buildModelInput,
   trimmedPartsOf,
   buildSummaryInput,
   estimateTokens,
   ModelInput,
   ModelMessage,
+  modelInputOf,
+  modelInputOfRecord,
   planSummary,
   SUMMARY_PROMPT,
+  TRAILING_CONTEXT_NOTICE,
   UNTRUSTED_OUTPUT_NOTICE,
 } from './modelInput';
 import {
@@ -271,23 +275,102 @@ describe('buildModelInput', () => {
   });
 
   describe('system and tools', () => {
-    it('puts the prompt of the agent first, then the notice, then the context', () => {
-      expect(build([user()], ['Context A', 'Context B']).system).toBe(
-        `You are a helpful agent.\n\n${UNTRUSTED_OUTPUT_NOTICE}\n\nContext A\n\nContext B`,
+    it('keeps the prompt and the notice in the system prefix, and the context after the messages', () => {
+      const input = build([user('question')], ['Context A', 'Context B']);
+      expect(input.system).toBe(
+        `You are a helpful agent.\n\n${UNTRUSTED_OUTPUT_NOTICE}`,
       );
+      expect(input.messages.map(m => m.content)).toEqual([
+        'question',
+        `${TRAILING_CONTEXT_NOTICE}\n\nContext A\n\nContext B`,
+      ]);
     });
 
     it('leaves out an empty context and an empty prompt', () => {
-      expect(build([user()], ['', 'Context']).system).toBe(
-        `You are a helpful agent.\n\n${UNTRUSTED_OUTPUT_NOTICE}\n\nContext`,
+      const input = build([user('question')], ['', 'Context']);
+      expect(input.system).toBe(
+        `You are a helpful agent.\n\n${UNTRUSTED_OUTPUT_NOTICE}`,
       );
-      const input = buildModelInput(
+      expect(input.messages.map(m => m.content)).toEqual([
+        'question',
+        `${TRAILING_CONTEXT_NOTICE}\n\nContext`,
+      ]);
+      const empty = buildModelInput(
         log(user()),
         { id: 'a', systemPrompt: '' },
         { context: [], tools: [] },
         budget,
       );
-      expect(input.system).toBe(UNTRUSTED_OUTPUT_NOTICE);
+      expect(empty.system).toBe(UNTRUSTED_OUTPUT_NOTICE);
+      expect(empty.messages).toEqual([{ role: 'user', content: 'question' }]);
+    });
+
+    it('puts static instructions in the system prefix and leaves them out of the trailing message', () => {
+      const input = buildModelInput(
+        log(user('question')),
+        agent,
+        {
+          instructions: ['Available skills\n- a: one'],
+          context: ['Context from "entity":\n> shop'],
+          tools: [tool()],
+        },
+        budget,
+      );
+      expect(input.system).toBe(
+        `You are a helpful agent.\n\n${UNTRUSTED_OUTPUT_NOTICE}\n\nAvailable skills\n- a: one`,
+      );
+      expect(input.system).not.toContain('shop');
+      expect(input.messages.at(-1)?.content).toContain('shop');
+      expect(input.messages.at(-1)?.content).not.toContain('Available skills');
+    });
+
+    it('keeps the system prefix and the earlier messages byte-identical when only the context changes', () => {
+      const items = Object.freeze(
+        log(user('question'), agentSays('looking'), call('c1'), result('c1')),
+      ) as readonly Item[];
+      const skills = ['Available skills\n- a: one'];
+      const shared = { instructions: skills, tools: [tool()] };
+      const shop = {
+        ...shared,
+        context: ['Context from "entity":\n> component:default/shop'],
+      };
+      const plan = {
+        ...shared,
+        context: ['Context from "plan":\n> [ ] Read the logs'],
+      };
+      const first = modelInputOf(items, agent, shop, budget);
+      const second = modelInputOf(items, agent, plan, budget);
+      expect(second.input.system).toBe(first.input.system);
+      expect(first.input.system).toBe(
+        `${baseSystemPromptOf(agent)}\n\n${skills[0]}`,
+      );
+      expect(first.input.system).not.toContain('component:default/shop');
+      expect(second.input.system).not.toContain('Read the logs');
+      expect(second.input.messages.slice(0, -1)).toEqual(
+        first.input.messages.slice(0, -1),
+      );
+      expect(first.input.messages.at(-1)?.content).toContain(
+        'component:default/shop',
+      );
+      expect(second.input.messages.at(-1)?.content).toContain('Read the logs');
+      expect(first.input.messages.at(-1)).not.toEqual(
+        second.input.messages.at(-1),
+      );
+      expect(first.size.parts.system).toBe(estimateTokens(first.input.system));
+      expect(first.size.parts.context).toBe(
+        estimateTokens(first.input.messages.at(-1)!.content),
+      );
+      expect(first.size.parts.history).toBe(second.size.parts.history);
+      const again = (made: typeof first, context: string) =>
+        modelInputOfRecord(items, {
+          system: baseSystemPromptOf(agent),
+          instructions: skills,
+          provided: context,
+          tools: shared.tools,
+          layout: made.layout,
+        });
+      expect(again(first, shop.context[0])).toEqual(first.input);
+      expect(again(second, plan.context[0])).toEqual(second.input);
     });
 
     it('keeps the output of a tool out of every message but its own (S-03)', () => {

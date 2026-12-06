@@ -882,15 +882,26 @@ describe('aiChatPlugin', () => {
       .send({ text: 'what is the shop?' })
       .expect(200);
 
-    const systems = llm.requests
+    const conversations = llm.requests
       .map(
-        r =>
-          r.body.messages?.find(
-            (message: { role?: string }) => message.role === 'system',
-          )?.content as string,
+        r => (r.body.messages ?? []) as { role?: string; content?: string }[],
       )
-      .filter(content => !content.startsWith(TITLE_PROMPT_MARK));
-    const last = systems[systems.length - 1];
+      .filter(
+        messages =>
+          !String(
+            messages.find(
+              (message: { role?: string }) => message.role === 'system',
+            )?.content,
+          ).startsWith(TITLE_PROMPT_MARK),
+      );
+    const tailOf = (messages: { role?: string; content?: string }[]) =>
+      [...messages]
+        .reverse()
+        .find(
+          message =>
+            message.role === 'user' && typeof message.content === 'string',
+        )?.content ?? '';
+    const last = tailOf(conversations[conversations.length - 1]);
     const at = (part: string) => last.indexOf(part);
     expect(
       at('Context from "user":\n> The signed-in user is "user:default/alice".'),
@@ -913,7 +924,13 @@ describe('aiChatPlugin', () => {
       at('Context from "docs-site":'),
     );
     expect(last).toContain('of component:default/shop.');
-    expect(systems[0]).not.toContain('Context from "plan":');
+    expect(tailOf(conversations[0])).not.toContain('Context from "plan":');
+    for (const messages of conversations) {
+      const system = String(
+        messages.find(message => message.role === 'system')?.content,
+      );
+      expect(system).not.toContain('Context from');
+    }
 
     const listed = await request(server)
       .get('/api/ai-chat/sessions')

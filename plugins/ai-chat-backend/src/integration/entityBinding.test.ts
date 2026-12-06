@@ -199,10 +199,15 @@ describe('sessions bound to an entity', () => {
       const { body } = await create(b).expect(201);
       await send(b, body.id, { page: SHOP_PAGE }).expect(200);
       expect(await entityOf(b, body.id)).toBe('component:default/shop');
-      expect(b.model.inputs[0].system).toContain(
+      expect(b.model.inputs[0].messages.at(-1)?.content).toContain(
         'The session is about "component:default/shop".',
       );
-      expect(b.model.inputs[0].system).toContain('"title": "Shop"');
+      expect(b.model.inputs[0].messages.at(-1)?.content).toContain(
+        '"title": "Shop"',
+      );
+      expect(b.model.inputs[0].system).not.toContain(
+        'The session is about "component:default/shop".',
+      );
     });
 
     it('binds only at the first message: a later page does not change it', async () => {
@@ -222,12 +227,14 @@ describe('sessions bound to an entity', () => {
         },
       }).expect(200);
       expect(await entityOf(c, second.body.id)).toBe('component:default/shop');
-      expect(c.model.inputs[1].system).toContain(
+      expect(c.model.inputs[1].messages.at(-1)?.content).toContain(
         'The session is about "component:default/shop".',
       );
-      // The page of the message is still in the message, as before.
-      const last = c.model.inputs[1].messages.at(-1)!;
-      expect(last.content).toContain(
+      // The page of the message is still in that message, as before.
+      const pageMessage = c.model.inputs[1].messages.find(message =>
+        message.content.includes('component:default/cart'),
+      );
+      expect(pageMessage?.content).toContain(
         'The user is on the page of "component:default/cart"',
       );
     });
@@ -239,7 +246,7 @@ describe('sessions bound to an entity', () => {
       }).expect(201);
       await send(b, body.id, { page: SHOP_PAGE }).expect(200);
       expect(await entityOf(b, body.id)).toBe('component:default/cart');
-      expect(b.model.inputs[0].system).toContain(
+      expect(b.model.inputs[0].messages.at(-1)?.content).toContain(
         'The session is about "component:default/cart".',
       );
     });
@@ -264,7 +271,13 @@ describe('sessions bound to an entity', () => {
         expect(await entityOf(b, body.id)).toBeUndefined();
         expect(b.model.inputs).toHaveLength(1);
         expect(b.model.inputs[0].system).not.toContain('The session is about');
+        expect(JSON.stringify(b.model.inputs[0].messages)).not.toContain(
+          'The session is about',
+        );
         expect(b.model.inputs[0].system).not.toContain('security team');
+        expect(JSON.stringify(b.model.inputs[0].messages)).not.toContain(
+          'security team',
+        );
       },
     );
   });
@@ -307,10 +320,13 @@ describe('sessions bound to an entity', () => {
       await send(b, body.id, {}).expect(200);
       entities.failing = true;
       await send(b, body.id, {}).expect(200);
-      expect(b.model.inputs[1].system).toContain(
+      expect(b.model.inputs[1].messages.at(-1)?.content).toContain(
         'Context from "entity":\n> (not available in this step)',
       );
       expect(b.model.inputs[1].system).not.toContain(NOT_AVAILABLE);
+      expect(b.model.inputs[1].messages.at(-1)?.content).not.toContain(
+        NOT_AVAILABLE,
+      );
     });
 
     it('does not put the text of a provider in the stream or the log', async () => {
@@ -320,7 +336,10 @@ describe('sessions bound to an entity', () => {
       );
       const { body } = await create(b).expect(201);
       const res = await send(b, body.id, {}).expect(200);
-      expect(b.model.inputs[0].system).toContain('> ONLY FOR THE MODEL');
+      expect(b.model.inputs[0].messages.at(-1)?.content).toContain(
+        '> ONLY FOR THE MODEL',
+      );
+      expect(b.model.inputs[0].system).not.toContain('ONLY FOR THE MODEL');
       expect(res.text).not.toContain('ONLY FOR THE MODEL');
       const detail = await request(b.app)
         .get(`/sessions/${body.id}`)

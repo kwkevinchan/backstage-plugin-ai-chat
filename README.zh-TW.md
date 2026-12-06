@@ -289,7 +289,7 @@ backend:
   `addModelClient` 只新增模型，用了設定檔的 id 時後端無法啟動；client 用 `opts.readImage` 讀圖片的位元組；`requestsPerMinute` 的限流只套在設定檔的模型。
   Hook 丟例外時：`beforeModelCall` 讓 Run 失敗；`beforeToolCall` 讓這個工具呼叫被拒絕，Run 繼續；
   `afterToolCall` 讓這個工具結果變成錯誤，不保留原始輸出，Run 繼續；`onRunEnd` 只記 log，不影響 Run。
-  Context provider 在每次呼叫模型前回傳一段文字（或不回傳），放進系統提示，當成不可信的資料，不是指令。
+  Context provider 在每次呼叫模型前回傳一段文字（或不回傳），接在最新的訊息後面，當成不可信的資料，不是指令，也不放進系統提示。系統提示維持 Agent 的提示、工具輸出的提醒和 Skills 清單，所以頁面或計畫變了，系統提示和較早的訊息仍一字不差。
   排在內建的 `user`（使用者的 ref）、`entity`（綁定的 entity 的幾個欄位，用使用者的身分讀 catalog）和 `plan`（目前的計畫）之後。
   每段最多 8000 字元，全部最多 16000 字元。每個最多等 5 秒；丟例外或逾時時，模型會看到這段內容這一步拿不到，Run 繼續。
   module 用了 `user`、`entity`、`plan` 或重複的 id 時，後端無法啟動。

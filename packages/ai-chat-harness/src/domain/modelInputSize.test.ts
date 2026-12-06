@@ -49,17 +49,22 @@ describe('modelInputOf (O-01)', () => {
     expect(made.trimmed).toEqual(trimmedPartsOf(items, agent, extra, budget));
   });
 
-  it('splits the system prompt into the one of the agent and the context of the step', () => {
+  it('counts the static prefix as system and the trailing context apart from it', () => {
     const items = log(user('one'));
     const { size, input } = modelInputOf(items, agent, extra, budget);
-    expect(size.parts.system).toBe(
-      estimateTokens(`${agent.systemPrompt}\n\n${UNTRUSTED_OUTPUT_NOTICE}`),
+    expect(input.system).toBe(
+      `${agent.systemPrompt}\n\n${UNTRUSTED_OUTPUT_NOTICE}`,
     );
+    expect(input.system).not.toContain('The current plan');
+    expect(size.parts.system).toBe(estimateTokens(input.system));
+    expect(size.parts.context).toBeGreaterThan(0);
     expect(size.parts.system + size.parts.context).toBe(
-      estimateTokens(input.system),
+      estimateTokens(input.system) +
+        estimateTokens(input.messages.at(-1)!.content),
     );
     expect(size.parts.tools).toBe(estimateTokens(JSON.stringify(extra.tools)));
     expect(size.parts.history).toBe(estimateTokens('one'));
+    expect(size.messages).toBe(1);
   });
 
   it('counts the summary apart from the history and says the input starts with one', () => {

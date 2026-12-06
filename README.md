@@ -715,10 +715,14 @@ reads the bytes of an image with `opts.readImage`, and the rate limit of
 
 `addContextProvider` registers a context provider. Before every model call,
 each provider returns text for the context of that step, or nothing. The
-model gets it in the system prompt as untrusted data, not as instructions,
-after the built-in providers: `user` (the entity ref of the user and the refs
-they own through), `entity` (a few fields of the entity the session is bound
-to, read from the catalog as the user) and `plan` (the current plan). Each
+model gets it after the newest messages, as untrusted data, not as
+instructions, and not in the system prompt. The system prompt stays the
+agent prompt, the notice about tool output, and the list of skills, so a
+prefix cache of the system prompt and the earlier messages stays valid when
+the page or the plan changes. The providers come after the built-in ones:
+`user` (the entity ref of the user and the refs they own through), `entity`
+(a few fields of the entity the session is bound to, read from the catalog as
+the user) and `plan` (the current plan). Each
 text is cut to 8000 characters, and all of them together to 16000. The loop
 waits at most 5 seconds for a provider; when one throws or does not answer,
 the model is told that this context is not available, and the run goes on.
