@@ -18,7 +18,9 @@
  * A scripted OpenAI-compatible server for development, tests and the smoke
  * test, so that nothing needs an API key. It answers
  * `POST /v1/chat/completions` (streamed or not) with fixed behavior that
- * depends on the last message of the conversation:
+ * depends on the last message of the conversation (a trailing user
+ * message that starts with the step-context notice is ignored, so the
+ * script still follows the question or the last tool result):
  *
  *   user: "list ..."          -> calls the tool that ends in `list-services`
  *   user: "restart <name>"    -> calls the tool that ends in `restart-service`
@@ -153,9 +155,25 @@ function findTool(tools, suffix) {
     ?.name;
 }
 
+/** First line of the trailing context message the harness appends. */
+const TRAILING_CONTEXT_NOTICE =
+  'Context for this step, placed after the conversation so the earlier messages stay unchanged:';
+
+function isTrailingContextMessage(message) {
+  return (
+    message?.role === 'user' &&
+    contentText(message.content).startsWith(TRAILING_CONTEXT_NOTICE)
+  );
+}
+
+/** Messages without the trailing step-context user message, if one is present. */
+function withoutTrailingContext(messages) {
+  return messages.filter(message => !isTrailingContextMessage(message));
+}
+
 /** The user messages of a request, without the line about the page. */
 function userTexts(messages) {
-  return messages
+  return withoutTrailingContext(messages)
     .filter(m => m.role === 'user')
     .map(m => splitContext(contentText(m.content)).text);
 }
@@ -178,7 +196,7 @@ export function scriptedReply(body) {
     const title = (source?.[1] ?? '').trim().slice(0, 80);
     return { text: title.length > 0 ? title : 'Conversation' };
   }
-  const last = messages[messages.length - 1];
+  const last = withoutTrailingContext(messages).at(-1);
   const tools = body.tools ?? [];
   const call = (suffix, ...argsList) => {
     const name = findTool(tools, suffix);
@@ -212,7 +230,9 @@ export function scriptedReply(body) {
     if (asked?.some(name => name?.endsWith('update_plan'))) {
       return { text: 'The plan is written. I start with the first open step.' };
     }
-    const lastUser = [...messages].reverse().find(m => m.role === 'user');
+    const lastUser = [...withoutTrailingContext(messages)]
+      .reverse()
+      .find(m => m.role === 'user');
     if (/^loop/i.test(splitContext(contentText(lastUser?.content)).text)) {
       return call('list-services', {});
     }
