@@ -378,6 +378,12 @@ export async function createWorld(
        */
       cancelSignal?: RunCancelSignal;
       /**
+       * Opens a dedicated PostgreSQL `LISTEN` connection when running on
+       * PostgreSQL. Off by default so unrelated integration suites do not hold
+       * extra raw connections in parallel.
+       */
+      listenForCancel?: boolean;
+      /**
        * Runs around every `transition` of this backend: `call()` makes the
        * change. For tests that need something to happen just before or after.
        */
@@ -398,7 +404,7 @@ export async function createWorld(
     const logger = mockServices.logger.mock();
     let cancelSignal = extra.cancelSignal;
     if (!cancelSignal) {
-      if (isPostgres(knex)) {
+      if (extra.listenForCancel && isPostgres(knex)) {
         const signal = new PgRunCancelSignal(knex, logger);
         cancelSignals.push(signal);
         cancelSignal = signal;

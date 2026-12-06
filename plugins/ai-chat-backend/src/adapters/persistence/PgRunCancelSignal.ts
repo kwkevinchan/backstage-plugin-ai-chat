@@ -154,15 +154,18 @@ export class PgRunCancelSignal implements RunCancelSignal {
     let failed = false;
     const failFromSocket = (error?: unknown): void => {
       if (failed || this.closed) return;
-      if (this.conn?.generation !== generation) return;
+      if (this.generation !== generation) return;
       failed = true;
-      const open = this.conn.client;
-      this.conn = undefined;
-      this.pid = undefined;
+      const open =
+        this.conn?.generation === generation ? this.conn.client : client;
+      if (this.conn?.generation === generation) {
+        this.conn = undefined;
+        this.pid = undefined;
+      }
       this.logger.warn('The listener for cancellations of runs dropped', {
         ...(error !== undefined && { error: describe(error) }),
       });
-      void this.release(open);
+      if (open) void this.release(open);
       this.scheduleReconnect();
     };
     try {

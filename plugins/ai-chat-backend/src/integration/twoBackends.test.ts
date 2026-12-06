@@ -769,8 +769,14 @@ describe('two backends on one database', () => {
 
     describePostgres('PostgreSQL', () => {
       it('stops the run within milliseconds through LISTEN/NOTIFY', async () => {
-        const a = backend([waitForAbort], { heartbeatMs: 60_000 });
-        const b = backend([], { heartbeatMs: 60_000 });
+        const a = backend([waitForAbort], {
+          heartbeatMs: 60_000,
+          listenForCancel: true,
+        });
+        const b = backend([], {
+          heartbeatMs: 60_000,
+          listenForCancel: true,
+        });
         expect(a.cancelSignal).toBeInstanceOf(PgRunCancelSignal);
         expect(b.cancelSignal).toBeInstanceOf(PgRunCancelSignal);
         await rejectAfter(
@@ -820,7 +826,7 @@ describe('two backends on one database', () => {
 
     describeSqlite('SQLite', () => {
       it('uses no LISTEN/NOTIFY signal', () => {
-        const a = backend([]);
+        const a = backend([], { listenForCancel: true });
         expect(a.cancelSignal).toBeInstanceOf(NoopRunCancelSignal);
       });
     });

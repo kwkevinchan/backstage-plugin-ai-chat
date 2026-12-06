@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { EventEmitter } from 'node:events';
 import type { Knex } from 'knex';
 import type { Logger, RunCancelNotice } from '../../application/ports';
 import { createMigratedDb } from '../../__testUtils__';
@@ -169,6 +170,70 @@ describePostgres('PgRunCancelSignal', () => {
       await new Promise(resolve => setTimeout(resolve, 250));
       expect(log.warn.mock.calls.length).toBe(warns);
       await expect(signal.notify('run-1')).resolves.toBeUndefined();
+    } finally {
+      await signal.close();
+    }
+  });
+});
+
+describe('PgRunCancelSignal handshake drop', () => {
+  it('reconnects instead of keeping a dead client when end fires right after pg_backend_pid resolves', async () => {
+    const clients: Array<
+      EventEmitter & {
+        query: jest.Mock;
+      }
+    > = [];
+    const destroyed: unknown[] = [];
+
+    const makeClient = (dropOnPid: boolean, pid: number) => {
+      const emitter = new EventEmitter() as EventEmitter & { query: jest.Mock };
+      emitter.query = jest.fn((sql: string) => {
+        if (sql.includes('pg_backend_pid')) {
+          const result = Promise.resolve({ rows: [{ pid }] });
+          if (dropOnPid) {
+            // Fires 'end' before connect() resumes after awaiting pg_backend_pid.
+            emitter.emit('end');
+          }
+          return result;
+        }
+        return Promise.resolve({ rows: [] });
+      });
+      clients.push(emitter);
+      return emitter;
+    };
+
+    const acquireRawConnection = jest
+      .fn()
+      .mockImplementationOnce(async () => makeClient(true, 101))
+      .mockImplementationOnce(async () => makeClient(false, 202));
+    const destroyRawConnection = jest.fn(async (c: unknown) => {
+      destroyed.push(c);
+    });
+    const fakeKnex = {
+      client: { acquireRawConnection, destroyRawConnection },
+    } as unknown as Knex;
+    const log = logger();
+    const signal = new PgRunCancelSignal(fakeKnex, log);
+    const seen: string[] = [];
+
+    try {
+      signal.subscribe(notice => {
+        if (notice.type === 'cancel') seen.push(notice.runId);
+      });
+      await rejectAfter(
+        signal.whenListening(),
+        3_000,
+        'did not reconnect after handshake drop',
+      );
+      expect(acquireRawConnection).toHaveBeenCalledTimes(2);
+      expect(destroyed).toContain(clients[0]);
+      expect(signal.listenerPid()).toBe(202);
+
+      clients[1].emit('notification', {
+        channel: RUN_CANCEL_CHANNEL,
+        payload: 'run-after-drop',
+      });
+      expect(seen).toEqual(['run-after-drop']);
     } finally {
       await signal.close();
     }
