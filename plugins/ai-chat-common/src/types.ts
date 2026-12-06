@@ -673,9 +673,14 @@ export type ChatModelMessage =
  * the record of the step.
  *
  * - The system prompt of the agent is not given (H-10): `systemPromptChars`
- *   is its length, with the notice about tool output.
- * - `instructions` are what the loop added to it (the list of skills, the
- *   note to plan first); `context` is the text of the context providers.
+ *   is its length, with the notice about tool output. It is not the skills
+ *   list.
+ * - `instructions` are what the loop added (the list of skills, the note to
+ *   plan first). The skills list is part of the system prefix the model saw.
+ *   The note to plan first is not: it is in the last message, with `context`.
+ * - `context` is the text of the context providers. The model saw it in that
+ *   trailing message, not in the system prompt. `messages` includes the
+ *   trailing message when this step had one.
  * - `tools` are the tools the model was offered.
  * - `summarized`: the first message is a summary. `trimmed`: older steps
  *   (`earlier`) or steps of this answer (`steps`) were left out.

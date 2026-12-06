@@ -952,16 +952,22 @@ describe('the HTTP routes', () => {
             inputSchema: tool.inputSchema,
           })),
         );
-        // The system prompt is the hidden part, then what the step added.
-        const added = [
-          ...step.instructions,
-          ...(step.context !== undefined ? [step.context] : []),
-        ]
-          .map((part: string) => `\n\n${part}`)
-          .join('');
-        expect(sent.system.length).toBe(step.systemPromptChars + added.length);
-        expect(sent.system.endsWith(added)).toBe(true);
+        // No skills and no plan-first note, so the hidden prompt is the whole
+        // system prefix. Provider text, when this step has any, is the
+        // trailing message and is not part of that prefix.
+        expect(step.instructions).toEqual([]);
+        expect(sent.system.length).toBe(step.systemPromptChars);
       });
+      steps
+        .map((step, i) => ({ step, sent: b.model.inputs[i] }))
+        .filter(({ step }) => typeof step.context === 'string')
+        .forEach(({ step, sent }) => {
+          expect(sent.system).not.toContain(step.context);
+          expect(sent.messages.at(-1)).toMatchObject({
+            role: 'user',
+            content: expect.stringContaining(step.context),
+          });
+        });
       expect(steps[1].messages.map((m: any) => m.role)).toEqual([
         'user',
         'assistant',

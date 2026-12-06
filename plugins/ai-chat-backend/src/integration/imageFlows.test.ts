@@ -363,7 +363,11 @@ describe('images in messages, on a database', () => {
         used_seq: sent.seq,
         reserved_by: null,
       });
-      expect(host.model.inputs[2].messages.at(-1)).toMatchObject({
+      expect(
+        host.model.inputs[2].messages.find(
+          message => message.role === 'user' && message.images,
+        ),
+      ).toMatchObject({
         role: 'user',
         images: [{ attachmentId: a.id, name: 'queued.png' }],
       });

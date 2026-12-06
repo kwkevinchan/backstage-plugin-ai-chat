@@ -16,8 +16,10 @@
 
 import {
   SUMMARY_PROMPT,
+  TRAILING_CONTEXT_NOTICE,
   UNTRUSTED_OUTPUT_NOTICE,
   type ItemBody,
+  type ModelInput,
 } from '../domain';
 import { agentSays, call, result, tool, user } from '../domain/fixtures';
 import { kit } from '../testing/fixture';
@@ -58,10 +60,19 @@ const skill: Skill = {
   load: () => 'Roll back with care.',
 };
 
-async function systemOf(
+/** The trailing context message, or `''` when this step added nothing dynamic. */
+function dynamicOf(input: ModelInput): string {
+  const last = input.messages.at(-1);
+  return last?.role === 'user' &&
+    last.content.startsWith(TRAILING_CONTEXT_NOTICE)
+    ? last.content
+    : '';
+}
+
+async function inputOf(
   providers: ContextProvider[],
   extra: Partial<Parameters<typeof kit>[0]> = {},
-): Promise<string> {
+): Promise<ModelInput> {
   const t = await kit({
     script: [[say('done')]],
     extensions: { contextProviders: providers },
@@ -69,12 +80,19 @@ async function systemOf(
   });
   const { outcome } = await t.execute();
   expect(outcome).toMatchObject({ status: 'completed' });
-  return t.model.inputs[0].system;
+  return t.model.inputs[0];
+}
+
+async function systemOf(
+  providers: ContextProvider[],
+  extra: Partial<Parameters<typeof kit>[0]> = {},
+): Promise<string> {
+  return dynamicOf(await inputOf(providers, extra));
 }
 
 describe('AdvanceRun: context providers (X-03)', () => {
   describe('where the text goes', () => {
-    it('puts the notice and one block per provider after the agent prompt, the notice about tool output and the skills, in the order of the list', async () => {
+    it('puts the skills in the system prefix and the providers after the messages, in the order of the list', async () => {
       const t = await kit({
         script: [[say('done')]],
         extensions: {
@@ -89,11 +107,19 @@ describe('AdvanceRun: context providers (X-03)', () => {
         },
       });
       await t.execute();
-      const text = t.model.inputs[0].system;
-      const order = [
+      const input = t.model.inputs[0];
+      const prefix = [
         'You are a helpful agent.',
         UNTRUSTED_OUTPUT_NOTICE,
         'Available skills',
+      ].map(part => input.system.indexOf(part));
+      expect(prefix.every(at => at >= 0)).toBe(true);
+      expect([...prefix].sort((a, b) => a - b)).toEqual(prefix);
+      expect(input.system).not.toContain(CONTEXT_NOTICE);
+      expect(input.system).not.toContain('USER TEXT');
+      const text = dynamicOf(input);
+      const order = [
+        TRAILING_CONTEXT_NOTICE,
         CONTEXT_NOTICE,
         'Context from "user":\n> USER TEXT',
         'Context from "entity":\n> ENTITY TEXT',
@@ -105,7 +131,7 @@ describe('AdvanceRun: context providers (X-03)', () => {
       expect([...order].sort((a, b) => a - b)).toEqual(order);
     });
 
-    it('puts the notice of a run that plans first before the providers', async () => {
+    it('puts the notice of a run that plans first in the trailing section, before the providers', async () => {
       const t = await kit({
         agent: {
           id: 'planner',
@@ -116,7 +142,10 @@ describe('AdvanceRun: context providers (X-03)', () => {
         extensions: { contextProviders: [fixed('module-a', 'A TEXT')] },
       });
       await t.execute();
-      const text = t.model.inputs[0].system;
+      const input = t.model.inputs[0];
+      expect(input.system).not.toContain(PLAN_FIRST_NOTICE);
+      expect(input.system).not.toContain(CONTEXT_NOTICE);
+      const text = dynamicOf(input);
       expect(text.indexOf(PLAN_FIRST_NOTICE)).toBeGreaterThan(0);
       expect(text.indexOf(PLAN_FIRST_NOTICE)).toBeLessThan(
         text.indexOf(CONTEXT_NOTICE),
@@ -147,13 +176,15 @@ describe('AdvanceRun: context providers (X-03)', () => {
     });
 
     it('leaves the system prompt as it is without providers when none has anything to say', async () => {
-      const without = await systemOf([]);
-      const withSilent = await systemOf([
+      const without = await inputOf([]);
+      const withSilent = await inputOf([
         fixed('module-a', undefined),
         fixed('module-b', '  '),
       ]);
-      expect(withSilent).toBe(without);
-      expect(without).not.toContain(CONTEXT_NOTICE);
+      expect(withSilent.system).toBe(without.system);
+      expect(dynamicOf(withSilent)).toBe('');
+      expect(dynamicOf(without)).toBe('');
+      expect(without.system).not.toContain(CONTEXT_NOTICE);
     });
 
     it('turns CRLF, CR, U+2028 and U+2029 into LF and removes control characters but the tab', async () => {
@@ -272,7 +303,12 @@ describe('AdvanceRun: context providers (X-03)', () => {
       expect(await loud.kinds()).toContain('summary');
       // The summary has its own prompt, without the providers.
       expect(loud.model.inputs[0].system).toBe(SUMMARY_PROMPT);
-      expect(loud.model.inputs[1].system).toContain('Context from "module-a"');
+      expect(dynamicOf(loud.model.inputs[1])).toContain(
+        'Context from "module-a"',
+      );
+      expect(loud.model.inputs[1].system).not.toContain(
+        'Context from "module-a"',
+      );
     });
   });
 
@@ -296,12 +332,14 @@ describe('AdvanceRun: context providers (X-03)', () => {
         });
         const { outcome, events } = await t.execute();
         expect(outcome).toMatchObject({ status: 'completed' });
-        const system = t.model.inputs[0].system;
-        expect(system).toContain(
+        const text = dynamicOf(t.model.inputs[0]);
+        expect(t.model.inputs[0].system).not.toContain('Context from');
+        expect(text).toContain(
           'Context from "broken":\n> (not available in this step)',
         );
-        expect(system).toContain('Context from "fine":\n> FINE TEXT');
-        expect(system).not.toContain('secret');
+        expect(text).toContain('Context from "fine":\n> FINE TEXT');
+        expect(text).not.toContain('secret');
+        expect(t.model.inputs[0].system).not.toContain('secret');
         expect(JSON.stringify(events)).not.toContain('secret');
         expect(JSON.stringify(await t.read())).not.toContain('secret');
       },
@@ -324,8 +362,10 @@ describe('AdvanceRun: context providers (X-03)', () => {
       });
       await t.execute();
       expect(calls).toBe(2);
-      expect(t.model.inputs[0].system).toContain('not available');
-      expect(t.model.inputs[1].system).toContain('> SECOND TIME');
+      expect(dynamicOf(t.model.inputs[0])).toContain('not available');
+      expect(dynamicOf(t.model.inputs[1])).toContain('> SECOND TIME');
+      expect(t.model.inputs[0].system).not.toContain('not available');
+      expect(t.model.inputs[1].system).not.toContain('SECOND TIME');
     });
 
     describe('with fake timers', () => {
@@ -356,7 +396,7 @@ describe('AdvanceRun: context providers (X-03)', () => {
         const { outcome } = await running;
         expect(outcome).toMatchObject({ status: 'completed' });
         expect(seen?.aborted).toBe(true);
-        expect(t.model.inputs[0].system).toContain(
+        expect(dynamicOf(t.model.inputs[0])).toContain(
           'Context from "slow":\n> (not available in this step)',
         );
       });
@@ -376,9 +416,9 @@ describe('AdvanceRun: context providers (X-03)', () => {
         const running = t.execute();
         await jest.advanceTimersByTimeAsync(3000);
         await running;
-        const system = t.model.inputs[0].system;
-        expect(system).toContain('> ONE');
-        expect(system).toContain('> TWO');
+        const text = dynamicOf(t.model.inputs[0]);
+        expect(text).toContain('> ONE');
+        expect(text).toContain('> TWO');
       });
     });
 
@@ -538,18 +578,20 @@ describe('AdvanceRun: context providers (X-03)', () => {
     };
 
     it('gives the current plan, and nothing before there is one', async () => {
-      const none = await systemOf([]);
-      expect(none).not.toContain('Context from "plan"');
+      const none = await inputOf([]);
+      expect(dynamicOf(none)).not.toContain('Context from "plan"');
+      expect(none.system).not.toContain('Context from "plan"');
 
       const t = await kit({ script: [[say('done')]] });
       await t.append({ kind: 'plan_update', plan, readUpToSeq: 1 } as never);
       await t.execute();
-      const system = t.model.inputs[0].system;
-      expect(system).toContain(
+      const text = dynamicOf(t.model.inputs[0]);
+      expect(t.model.inputs[0].system).not.toContain('The current plan');
+      expect(text).toContain(
         'Context from "plan":\n> The current plan, as you wrote it',
       );
-      expect(system).toContain('> [~] Find the failed deployment');
-      expect(system.split('The current plan').length - 1).toBe(1);
+      expect(text).toContain('> [~] Find the failed deployment');
+      expect(text.split('The current plan').length - 1).toBe(1);
     });
 
     it('reads the plan of the session it is called for', async () => {
@@ -602,7 +644,12 @@ describe('AdvanceRun: context providers (X-03)', () => {
       expect(input.messages[0].content).toContain(
         'The user is on the page of "component:default/service-b"',
       );
-      expect(input.system).toContain('> bound to component:default/service-a');
+      expect(input.system).not.toContain(
+        'bound to component:default/service-a',
+      );
+      expect(dynamicOf(input)).toContain(
+        '> bound to component:default/service-a',
+      );
     });
   });
 });

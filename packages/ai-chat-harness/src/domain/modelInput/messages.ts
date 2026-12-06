@@ -1,0 +1,359 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type {
+  AttachmentRef,
+  Item,
+  MessageReference,
+  PageContext,
+  ReferencedEntity,
+  ToolCallBody,
+  ToolResultBody,
+  ToolResultStatus,
+  UserMessageBody,
+} from '../item';
+import { REFERENCES_NOTICE, SHORTENED_OUTPUT } from './notices';
+import type { ModelMessage, ModelReasoning } from './types';
+
+/** What the log says about the calls in it. */
+type Lookup = {
+  results: Map<string, ToolResultBody>;
+  decisions: Map<string, 'allow' | 'deny'>;
+  started: Set<string>;
+};
+
+export function lookupOf(items: readonly Item[]): Lookup {
+  const results = new Map<string, ToolResultBody>();
+  // The first decision of a call counts, as in `decisionOf`.
+  const decisions = new Map<string, 'allow' | 'deny'>();
+  const started = new Set<string>();
+  for (const item of items) {
+    if (item.kind === 'tool_result' && !results.has(item.callId)) {
+      results.set(item.callId, item);
+    } else if (item.kind === 'approval' && !decisions.has(item.callId)) {
+      decisions.set(item.callId, item.decision);
+    } else if (item.kind === 'tool_started') {
+      started.add(item.callId);
+    }
+  }
+  return { results, decisions, started };
+}
+
+/**
+ * One piece of the conversation that is cut as a whole: a user message, or a
+ * step (the text of the agent, its calls and the answers to them).
+ */
+export type Segment = {
+  role: 'user' | 'assistant';
+  /** The `seq` of the first item that makes the segment. */
+  firstSeq: number;
+  /**
+   * The `seq` of the last item that makes the segment: for a step, the
+   * results, decisions and starts of its calls too.
+   */
+  lastSeq: number;
+  /** A message of the user that was inserted into a run that was running. */
+  inserted?: true;
+  /** The images of a user message that are still attached to it. */
+  attachments?: AttachmentRef[];
+  messages: ModelMessage[];
+};
+
+type AssistantMessage = Extract<ModelMessage, { role: 'assistant' }>;
+
+/**
+ * Seq of the latest user message that starts a turn (not inserted). Reasoning
+ * after this seq is sent back in the same turn (D-33).
+ */
+export function latestDirectUserSeq(
+  items: readonly Item[],
+): number | undefined {
+  let seq: number | undefined;
+  for (const item of items) {
+    if (item.kind === 'user_message' && item.delivery !== 'inserted') {
+      seq = item.seq;
+    }
+  }
+  return seq;
+}
+
+export function toSegments(
+  items: readonly Item[],
+  lookup: Lookup,
+  includeReasoningAfterSeq?: number,
+): Segment[] {
+  const segments: Segment[] = [];
+  // Kept in an object: the helpers below change it, which the compiler does
+  // not follow for a plain variable.
+  const state: {
+    open?: {
+      segment: Segment;
+      message: AssistantMessage;
+      calls: ToolCallBody[];
+    };
+    pendingReasoning?: ModelReasoning;
+  } = {};
+  const stepOfCall = new Map<string, Segment>();
+  const extend = (callId: string, seq: number) => {
+    const segment = stepOfCall.get(callId);
+    if (segment) segment.lastSeq = Math.max(segment.lastSeq, seq);
+  };
+
+  // Ends the assistant message in progress: sets its calls and adds the
+  // answer of every call right after it.
+  const close = () => {
+    const open = state.open;
+    if (!open) return;
+    const calls = [...open.calls].sort((a, b) => a.position - b.position);
+    open.message.toolCalls = calls.map(({ callId, toolId, input }) => ({
+      callId,
+      toolId,
+      input,
+    }));
+    for (const call of calls) {
+      open.segment.messages.push({
+        role: 'tool',
+        callId: call.callId,
+        content: toolContent(
+          lookup.results.get(call.callId),
+          lookup.decisions.get(call.callId) === 'deny',
+          lookup.started.has(call.callId),
+        ),
+      });
+    }
+    state.open = undefined;
+  };
+
+  const openMessage = (text: string, firstSeq: number) => {
+    close();
+    const message: AssistantMessage = {
+      role: 'assistant',
+      content: text,
+      toolCalls: [],
+      ...(state.pendingReasoning && { reasoning: state.pendingReasoning }),
+    };
+    state.pendingReasoning = undefined;
+    const segment: Segment = {
+      role: 'assistant',
+      firstSeq,
+      lastSeq: firstSeq,
+      messages: [message],
+    };
+    segments.push(segment);
+    const created = { segment, message, calls: [] as ToolCallBody[] };
+    state.open = created;
+    return created;
+  };
+
+  for (const item of items) {
+    switch (item.kind) {
+      case 'user_message':
+        close();
+        if (item.delivery !== 'inserted') {
+          state.pendingReasoning = undefined;
+        }
+        segments.push({
+          role: 'user',
+          firstSeq: item.seq,
+          lastSeq: item.seq,
+          ...(item.delivery === 'inserted' ? { inserted: true as const } : {}),
+          ...(item.attachments && item.attachments.length > 0
+            ? { attachments: item.attachments }
+            : {}),
+          messages: [
+            {
+              role: 'user',
+              content: userContent(item),
+              ...(item.attachments && item.attachments.length > 0
+                ? {
+                    images: item.attachments.map(ref => ({
+                      attachmentId: ref.id,
+                      mediaType: ref.mediaType,
+                      name: ref.name,
+                    })),
+                  }
+                : {}),
+            },
+          ],
+        });
+        break;
+      case 'agent_message':
+        openMessage(item.text, item.seq);
+        break;
+      case 'tool_call': {
+        // The calls of one step follow the text of that step.
+        const open = state.open;
+        const target =
+          open && open.calls.every(c => c.step === item.step)
+            ? open
+            : openMessage('', item.seq);
+        target.calls.push(item);
+        stepOfCall.set(item.callId, target.segment);
+        extend(item.callId, item.seq);
+        break;
+      }
+      case 'tool_result':
+        close();
+        extend(item.callId, item.seq);
+        break;
+      case 'approval':
+      case 'tool_started':
+        extend(item.callId, item.seq);
+        break;
+      case 'reasoning':
+        // Same-turn tool-call loop (D-33): send this turn's reasoning back.
+        if (
+          includeReasoningAfterSeq !== undefined &&
+          item.seq > includeReasoningAfterSeq
+        ) {
+          state.pendingReasoning = {
+            text: item.text,
+            ...(item.providerMetadata && {
+              providerMetadata: item.providerMetadata,
+            }),
+          };
+        }
+        break;
+      default:
+        break;
+    }
+  }
+  close();
+  return segments;
+}
+
+/**
+ * What the model reads for a message of the user: the text, and, when the
+ * message has a page (B-01), one line before it that says where the user is,
+ * then the references of the message (B-04). They are in the message, not in
+ * the system prompt. The client gives the page and the references, so each
+ * value is written as JSON: a line break or a quote in it cannot end the
+ * line and start text that looks like the user's.
+ */
+function userContent(item: UserMessageBody): string {
+  const before = [
+    ...(item.page ? [pageLine(item.page)] : []),
+    ...(item.references && item.references.length > 0
+      ? [referencesBlock(item.references)]
+      : []),
+  ];
+  return before.length > 0 ? `${before.join('\n')}\n\n${item.text}` : item.text;
+}
+
+function pageLine(page: PageContext): string {
+  const path = JSON.stringify(page.path);
+  const where = page.entityRef
+    ? `the page of ${JSON.stringify(page.entityRef)} (${path})`
+    : `the page ${path}`;
+  return `The user is on ${where}.`;
+}
+
+/** The facts in a fixed order, the ones that are not set left out. */
+function entityJson(entity: ReferencedEntity): string {
+  const ordered: Partial<ReferencedEntity> = {
+    kind: entity.kind,
+    namespace: entity.namespace,
+    name: entity.name,
+    title: entity.title,
+    description: entity.description,
+    type: entity.type,
+    lifecycle: entity.lifecycle,
+    owner: entity.owner,
+    system: entity.system,
+    tags: entity.tags && entity.tags.length > 0 ? entity.tags : undefined,
+  };
+  return JSON.stringify(ordered, null, 2);
+}
+
+function referencesBlock(references: MessageReference[]): string {
+  const parts = references.map((reference, index) => {
+    const label = `Reference ${index + 1}:`;
+    if (reference.kind === 'text') {
+      const title =
+        reference.title !== undefined
+          ? ` titled ${JSON.stringify(reference.title)}`
+          : '';
+      const from =
+        reference.url !== undefined
+          ? ` from ${JSON.stringify(reference.url)}`
+          : '';
+      return `${label} a text${title}${from}:\n${JSON.stringify(
+        reference.text,
+      )}`;
+    }
+    const ref = JSON.stringify(reference.entityRef);
+    return reference.readable
+      ? `${label} the entity ${ref}:\n${entityJson(reference.entity)}`
+      : `${label} the entity ${ref}, whose details are not available to this user.`;
+  });
+  return [REFERENCES_NOTICE, ...parts].join('\n');
+}
+
+export function oneLine(content: string): string {
+  const { status } = JSON.parse(content) as { status: string };
+  return render(status as ModelResultStatus, { message: SHORTENED_OUTPUT });
+}
+
+/**
+ * Takes the images off a user message and says so in one line each after its
+ * text, with `reason` (`left out`, or why they are not sent).
+ */
+export function replaceImages(segment: Segment, reason: string): void {
+  const refs = segment.attachments;
+  if (!refs) return;
+  const [message] = segment.messages;
+  if (message?.role !== 'user') return;
+  const lines = refs.map(ref => `[image: ${ref.name}, ${reason}]`);
+  segment.messages = [
+    { role: 'user', content: [message.content, ...lines].join('\n') },
+  ];
+  delete segment.attachments;
+}
+
+type ModelResultStatus = ToolResultStatus | 'not_run';
+
+function toolContent(
+  result: ToolResultBody | undefined,
+  denied: boolean,
+  started: boolean,
+): string {
+  if (result) {
+    return render(result.status, {
+      output: result.output,
+      truncated: result.truncated,
+      message: result.message,
+    });
+  }
+  if (denied) {
+    return render('denied', { message: 'The user denied this call.' });
+  }
+  if (started) {
+    return render('unknown', {
+      message:
+        'The call started but its result was lost. It may or may not have run, and it is not run again.',
+    });
+  }
+  return render('not_run', {
+    message: 'The call did not run: the run ended before it could.',
+  });
+}
+
+function render(
+  status: ModelResultStatus,
+  fields: { output?: unknown; truncated?: boolean; message?: string },
+): string {
+  return JSON.stringify({ status, ...fields });
+}

@@ -128,9 +128,46 @@ describe('AdvanceRun: the record of each model input (D-34)', () => {
     expect(record.input.system).toContain('You plan.');
     expect(record.input.system).not.toContain(PLAN_FIRST_NOTICE);
     expect(record.input.instructions).toEqual([PLAN_FIRST_NOTICE]);
-    expect(modelInputOfRecord(await t.read(), record.input)).toEqual(
-      t.model.inputs[0],
+    expect(record.input.layout.staticInstructions).toBe(0);
+    const sent = t.model.inputs[0];
+    expect(sent.system).not.toContain(PLAN_FIRST_NOTICE);
+    expect(sent.messages.at(-1)?.content).toContain(PLAN_FIRST_NOTICE);
+    expect(modelInputOfRecord(await t.read(), record.input)).toEqual(sent);
+  });
+
+  it('keeps the streamed prefix stable when provider text changes between steps', async () => {
+    const t = await kit({
+      tools: [readTool],
+      script: [[callTool('m1', 'catalog:read')], [say('Found it.')]],
+      extensions: {
+        contextProviders: [
+          {
+            id: 'entity',
+            provide: ctx => `entity at step ${ctx.step}`,
+          },
+        ],
+      },
+    });
+
+    await t.execute();
+
+    const [first, second] = t.model.inputs;
+    expect(second.system).toBe(first.system);
+    expect(first.system).not.toContain('entity at step');
+    expect(second.messages[0]).toEqual(first.messages[0]);
+    expect(first.messages.at(-1)?.content).toContain('entity at step 1');
+    expect(second.messages.at(-1)?.content).toContain('entity at step 2');
+    expect(first.messages.at(-1)?.content).not.toBe(
+      second.messages.at(-1)?.content,
     );
+    // The tool loop keeps the earlier messages; only the trailing section moves.
+    expect(second.messages.slice(0, -1).slice(0, 1)).toEqual([
+      first.messages[0],
+    ]);
+    const log = await t.read();
+    t.modelInputs.records.forEach((record, i) => {
+      expect(modelInputOfRecord(log, record.input)).toEqual(t.model.inputs[i]);
+    });
   });
 
   it('gives the record before the model is called', async () => {

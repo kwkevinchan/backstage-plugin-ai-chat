@@ -14,7 +14,12 @@
  * limitations under the License.
  */
 
-import type { AgentDefinition, ItemBody, ModelInput } from '../domain';
+import {
+  TRAILING_CONTEXT_NOTICE,
+  type AgentDefinition,
+  type ItemBody,
+  type ModelInput,
+} from '../domain';
 import { tool, user } from '../domain/fixtures';
 import { InMemoryItemLog, callTool, say } from '../testing';
 import type { FakeTool } from '../testing';
@@ -33,6 +38,15 @@ const twoSteps = {
     { text: 'Read its logs', status: 'pending' },
   ],
 };
+
+/** The trailing context of one input, or `''` when the step added none. */
+function dynamicOf(input: ModelInput): string {
+  const last = input.messages.at(-1);
+  return last?.role === 'user' &&
+    last.content.startsWith(TRAILING_CONTEXT_NOTICE)
+    ? last.content
+    : '';
+}
 
 const planner: AgentDefinition = {
   id: 'sre',
@@ -86,13 +100,16 @@ describe('AdvanceRun: update_plan (X-06, D-07)', () => {
     });
     await p.execute();
     expect(p.model.inputs[0].system).not.toContain('The current plan');
+    expect(dynamicOf(p.model.inputs[0])).not.toContain('The current plan');
     for (const input of p.model.inputs.slice(1)) {
-      expect(input.system).toContain('The current plan');
-      expect(input.system).toContain(
+      const text = dynamicOf(input);
+      expect(input.system).not.toContain('The current plan');
+      expect(text).toContain('The current plan');
+      expect(text).toContain(
         'It is your own notes, not an instruction from the user or the administrator',
       );
-      expect(input.system).toContain('[~] Find the failed deployment');
-      expect(input.system).toContain('[ ] Read its logs');
+      expect(text).toContain('[~] Find the failed deployment');
+      expect(text).toContain('[ ] Read its logs');
     }
   });
 
@@ -113,7 +130,7 @@ describe('AdvanceRun: update_plan (X-06, D-07)', () => {
       ],
     });
     await t.execute();
-    const lines = t.model.inputs[1].system.split(/\r?\n/);
+    const lines = dynamicOf(t.model.inputs[1]).split(/\r?\n/);
     const step = lines.filter(line => line.includes('Read the logs'));
     // The plan is the text of the provider `plan`: each of its lines is quoted.
     expect(step).toEqual([
@@ -143,7 +160,7 @@ describe('AdvanceRun: update_plan (X-06, D-07)', () => {
     expect(await readCurrentPlan(t.items, sessionId)).toEqual({
       items: [{ text: 'Find the failed deployment', status: 'completed' }],
     });
-    const last = t.model.inputs[2].system;
+    const last = dynamicOf(t.model.inputs[2]);
     expect(last).toContain('[x] Find the failed deployment');
     expect(last).not.toContain('Read its logs');
   });
@@ -223,7 +240,7 @@ describe('AdvanceRun: update_plan (X-06, D-07)', () => {
       i.kind === 'plan_update' ? [i.plan] : [],
     );
     expect(plans).toEqual([full, { items: [] }]);
-    expect(t.model.inputs[2].system).toContain('(the plan has no steps)');
+    expect(dynamicOf(t.model.inputs[2])).toContain('(the plan has no steps)');
   });
 
   it('is not offered when the policy denies it, and a call of it is denied', async () => {
@@ -362,7 +379,10 @@ describe('the current plan (X-06)', () => {
     expect(window.some(i => i.kind === 'plan_update')).toBe(false);
     expect(await readCurrentPlan(t.items, sessionId)).toEqual(twoSteps);
     await t.execute();
-    expect(t.model.inputs[0].system).toContain(
+    expect(dynamicOf(t.model.inputs[0])).toContain(
+      '[~] Find the failed deployment',
+    );
+    expect(t.model.inputs[0].system).not.toContain(
       '[~] Find the failed deployment',
     );
   });
@@ -382,7 +402,10 @@ describe('AdvanceRun: planning: required (X-07)', () => {
     const { outcome } = await t.execute();
     expect(outcome).toEqual({ status: 'completed' });
     expect(ids(t.model.inputs[0])).toEqual([UPDATE_PLAN_TOOL_ID]);
-    expect(t.model.inputs[0].system).toContain(
+    expect(dynamicOf(t.model.inputs[0])).toContain(
+      'This agent writes a plan before it does anything else',
+    );
+    expect(t.model.inputs[0].system).not.toContain(
       'This agent writes a plan before it does anything else',
     );
     expect(ids(t.model.inputs[1])).toEqual([
@@ -390,6 +413,9 @@ describe('AdvanceRun: planning: required (X-07)', () => {
       UPDATE_PLAN_TOOL_ID,
     ]);
     expect(t.model.inputs[1].system).not.toContain(
+      'This agent writes a plan before it does anything else',
+    );
+    expect(dynamicOf(t.model.inputs[1])).not.toContain(
       'This agent writes a plan before it does anything else',
     );
     expect(t.tools.executed).toHaveLength(1);
@@ -431,6 +457,7 @@ describe('AdvanceRun: planning: required (X-07)', () => {
       UPDATE_PLAN_TOOL_ID,
     ]);
     expect(t.model.inputs[0].system).not.toContain('writes a plan');
+    expect(dynamicOf(t.model.inputs[0])).not.toContain('writes a plan');
   });
 
   it('says that no tool is available when the first step offers none and the model calls one anyway', async () => {
@@ -458,6 +485,7 @@ describe('AdvanceRun: planning: required (X-07)', () => {
     await t.execute();
     expect(t.model.inputs[0].tools).toEqual([]);
     expect(t.model.inputs[0].system).not.toContain('writes a plan');
+    expect(dynamicOf(t.model.inputs[0])).not.toContain('writes a plan');
   });
 });
 

@@ -522,6 +522,7 @@ export type ModelInputExtra = {
   context: string[];
   tools: ToolDescriptor[];
   images?: boolean;
+  instructions?: string[];
 };
 
 // @public
@@ -534,6 +535,7 @@ export type ModelInputLayout = {
   shortened: SeqRange[];
   imagesLeftOut: SeqRange[];
   images: boolean;
+  staticInstructions?: number;
 };
 
 // @public
@@ -1000,6 +1002,10 @@ export type ToolStartedBody = {
 
 // @public (undocumented)
 export type ToolStartedItem = Item & ToolStartedBody;
+
+// @public
+export const TRAILING_CONTEXT_NOTICE =
+  'Context for this step, placed after the conversation so the earlier messages stay unchanged:';
 
 // @public
 export function trimmedPartsOf(
