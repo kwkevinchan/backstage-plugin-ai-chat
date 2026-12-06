@@ -45,7 +45,7 @@ harness.addModelProvider('anthropic', settings =>
 aiChat:
   llm:
     provider: anthropic
-    model: claude-sonnet-4-0
+    model: ${ANTHROPIC_MODEL}
     apiKey: ${ANTHROPIC_API_KEY}
     baseUrl: https://api.anthropic.com # still required by the config shape
 ```
