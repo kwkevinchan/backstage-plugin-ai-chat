@@ -135,6 +135,7 @@ class McpEndpoint {
   private client?: Client;
   private transport?: Closable;
   private connecting?: Promise<Client | undefined>;
+  private openingController?: AbortController;
   private tools?: { at: number; items: RawMcpTool[] };
   private failedUntil = 0;
   private backoffMs = INITIAL_BACKOFF_MS;
@@ -159,11 +160,14 @@ class McpEndpoint {
   async close(): Promise<void> {
     this.closed = true;
     this.tools = undefined;
+    this.openingController?.abort();
+    const pending = this.connecting;
     const client = this.client;
     const transport = this.transport;
     this.client = undefined;
     this.transport = undefined;
     await this.closePair(client, transport);
+    await pending?.catch(() => {});
   }
 
   async listTools(signal?: AbortSignal): Promise<RawMcpTool[]> {
@@ -240,7 +244,9 @@ class McpEndpoint {
   private async open(): Promise<Client | undefined> {
     if (this.isClosed() || this.now() < this.failedUntil) return undefined;
     const controller = new AbortController();
+    this.openingController = controller;
     const timer = setTimeout(() => controller.abort(), this.server.timeoutMs);
+    timer.unref?.();
     try {
       const transportConfig = this.server.transport;
       const opened =
@@ -249,7 +255,7 @@ class McpEndpoint {
           : await this.openStdio(transportConfig, controller.signal);
       if (controller.signal.aborted || this.isClosed()) {
         await this.closePair(opened.client, opened.transport);
-        this.armBackoff();
+        if (!this.isClosed()) this.armBackoff();
         return undefined;
       }
       this.attach(opened.client, opened.transport);
@@ -264,6 +270,9 @@ class McpEndpoint {
       return undefined;
     } finally {
       clearTimeout(timer);
+      if (this.openingController === controller) {
+        this.openingController = undefined;
+      }
     }
   }
 

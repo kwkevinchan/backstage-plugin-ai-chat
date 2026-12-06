@@ -852,4 +852,34 @@ describe('McpToolGateway', () => {
       await gateway.close();
     }
   });
+
+  it('aborts an in-flight connect promptly on close without waiting for timeoutMs', async () => {
+    let sawRequest!: () => void;
+    const requested = new Promise<void>(done => {
+      sawRequest = done;
+    });
+    const sockets = new Set<import('node:net').Socket>();
+    const hanging = createServer((req, _res) => {
+      if (req.socket) sockets.add(req.socket);
+      sawRequest();
+    });
+    const port = await listen(hanging);
+    const { gateway } = gatewayFor([
+      httpConfig(`http://127.0.0.1:${port}/mcp`, {
+        id: 'hanging',
+        prefix: 'hanging',
+        timeoutMs: 30_000,
+      }),
+    ]);
+    try {
+      gateway.start();
+      await requested;
+      const started = Date.now();
+      await gateway.close();
+      expect(Date.now() - started).toBeLessThan(2_000);
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      await closeServer(hanging);
+    }
+  });
 });
