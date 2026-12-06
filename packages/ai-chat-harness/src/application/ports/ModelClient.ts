@@ -14,16 +14,23 @@
  * limitations under the License.
  */
 
-import type { JsonValue, ModelImage, ModelInput } from '../../domain';
+import type {
+  JsonObject,
+  JsonValue,
+  ModelImage,
+  ModelInput,
+} from '../../domain';
 
 /**
  * One piece of the answer of the model.
  *
  * - `text`: a piece of the text, in order.
  * - `reasoning`: a piece of the reasoning the model server sent, in order
- *   (D-33). The loop stores it for the reader of the session and never sends
- *   it to the model again. A client leaves out reasoning it cannot read as
- *   text (encrypted, or only an id).
+ *   (D-33). The loop stores it for the reader of the session. Across turns
+ *   it is not sent to the model again; inside the same turn's tool-call loop
+ *   it is sent back with `providerMetadata` when the server gave an opaque
+ *   signature. A client leaves out reasoning it cannot read as text
+ *   (encrypted, or only an id).
  * - `tool_call`: the model asks for a tool. `modelCallId` is the id the model
  *   gave to the call; it is only used to tell the calls of one answer apart
  *   (the loop gives the call its own `callId`). `input` is the arguments,
@@ -38,7 +45,7 @@ import type { JsonValue, ModelImage, ModelInput } from '../../domain';
  */
 export type ModelChunk =
   | { type: 'text'; text: string }
-  | { type: 'reasoning'; text: string }
+  | { type: 'reasoning'; text: string; providerMetadata?: JsonObject }
   | {
       type: 'tool_call';
       modelCallId: string;

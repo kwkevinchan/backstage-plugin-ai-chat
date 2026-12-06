@@ -95,7 +95,7 @@ they import no `@backstage/*`, `express`, `knex` or Node.js module, and
 | `adapters/persistence/`   | `Knex*` implementations of the ports, on the tables of `migrations/`                                                                                                                    |
 | `adapters/backstage/`     | Tools (Actions Registry), agent catalog (configuration and extension registrations), auditor, `principalFromRequest`                                                                    |
 | `adapters/objectStorage/` | On S3 or an S3-compatible store: the `AttachmentObjects` of `KnexAttachmentStore` (`aiChat.attachments.store: s3`) and the `ExpiredSessionStore` (`aiChat.retention.expired.store: s3`) |
-| `adapters/model/`         | The `ModelClient` of the core on an OpenAI-compatible server                                                                                                                            |
+| `adapters/model/`         | The `ModelClient` of the core on the Vercel AI SDK (`streamText`). Default provider `@ai-sdk/openai-compatible`; other providers register a factory through `ai-chat-node`              |
 | `adapters/system/`        | The clock and the UUID generator                                                                                                                                                        |
 | `migrations/`             | Knex migrations (a folder of the package, not of `src`)                                                                                                                                 |
 

@@ -20,12 +20,19 @@
  * harness or the backend plugin.
  *
  * This version exposes `addAgent`, `addContextProvider`, `addHook`,
- * `addModelClient` and `addSkill`.
+ * `addModelClient`, `addModelProvider` and `addSkill`.
  *
  * @packageDocumentation
  */
 
 export { aiChatHarnessExtensionPoint } from './extensionPoint';
+export type { AiChatBackendExtensionPoint } from './extensionPoint';
+export {
+  DEFAULT_MODEL_PROVIDER,
+  type AiChatModelProviders,
+  type ModelProviderFactory,
+  type ModelProviderSettings,
+} from './modelProvider';
 
 export type {
   AgentDefinition,

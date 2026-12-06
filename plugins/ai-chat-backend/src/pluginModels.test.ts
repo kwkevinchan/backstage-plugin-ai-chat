@@ -24,6 +24,7 @@ import {
   mockServices,
   startTestBackend,
 } from '@backstage/backend-test-utils';
+import { convertArrayToReadableStream, MockLanguageModelV4 } from 'ai/test';
 import {
   aiChatHarnessExtensionPoint,
   type ModelClient,
@@ -211,6 +212,84 @@ describe('aiChatPlugin: models and limits (P3-07)', () => {
       expect(fromMain).toHaveLength(1);
       expect(fromMain[0].body.model).toBe('main-model');
       expect(fromMain[0].body.parallel_tool_calls).toBeUndefined();
+    } finally {
+      await close();
+    }
+  });
+
+  it('does not start when provider names a factory that is not registered', async () => {
+    await expect(
+      start({
+        aiChat: {
+          llm: {
+            baseUrl: 'http://127.0.0.1:9',
+            model: 'm',
+            provider: 'anthropic',
+          },
+        },
+      }),
+    ).rejects.toThrow('unknown provider anthropic');
+  });
+
+  it('uses a language model from addModelProvider when provider is set', async () => {
+    const seen: unknown[] = [];
+    const module = createBackendModule({
+      pluginId: 'ai-chat',
+      moduleId: 'provider-echo',
+      register(env) {
+        env.registerInit({
+          deps: { harness: aiChatHarnessExtensionPoint },
+          async init({ harness }) {
+            harness.addModelProvider('echo-lm', () => {
+              return new MockLanguageModelV4({
+                doStream: (async options => {
+                  seen.push(options.prompt);
+                  return {
+                    stream: convertArrayToReadableStream([
+                      { type: 'stream-start', warnings: [] },
+                      { type: 'text-start', id: 't' },
+                      { type: 'text-delta', id: 't', delta: 'from provider' },
+                      { type: 'text-end', id: 't' },
+                      {
+                        type: 'finish',
+                        finishReason: 'stop' as const,
+                        usage: {
+                          inputTokens: {
+                            total: 1,
+                            noCache: undefined,
+                            cacheRead: undefined,
+                            cacheWrite: undefined,
+                          },
+                          outputTokens: {
+                            total: 1,
+                            text: undefined,
+                            reasoning: undefined,
+                          },
+                        },
+                      },
+                    ]),
+                  };
+                }) as MockLanguageModelV4['doStream'],
+              });
+            });
+          },
+        });
+      },
+    });
+    const { server, close } = await start({
+      aiChat: {
+        llm: {
+          baseUrl: 'http://127.0.0.1:9/v1',
+          model: 'm',
+          provider: 'echo-lm',
+        },
+      },
+      features: [module],
+    });
+    try {
+      const res = await send(server, undefined);
+      expect(res.status).toBe(200);
+      expect(seen.length).toBeGreaterThan(0);
     } finally {
       await close();
     }

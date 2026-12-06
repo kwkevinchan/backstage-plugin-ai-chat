@@ -28,6 +28,7 @@ import type {
   ChatShare,
   ChatToolset,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { Item } from '@kwkevinchan/ai-chat-harness';
 import type { SessionView, ShareView } from '../../../application';
 import type {
   ExpiredSession,
@@ -47,6 +48,17 @@ import {
  * `GET /sessions/:id` get the same fields: the share limits the items and
  * the usage, not the metadata of the session.
  */
+/**
+ * The fields of an item that a response carries. Opaque `providerMetadata`
+ * of a reasoning item stays in the log and is never sent to the browser
+ * (D-33).
+ */
+function toChatItem(item: Item): ChatItem {
+  if (item.kind !== 'reasoning') return item;
+  const { providerMetadata: _ignored, ...rest } = item;
+  return rest;
+}
+
 export function toChatSession(
   session: Session,
   activity?: ChatSession['activity'],
@@ -141,7 +153,8 @@ export function toChatSessionDetail(view: SessionView): ChatSessionDetail {
   // the model read it.
   const items: ChatItem[] = view.items.map(item => {
     const insertState = view.insertStates.get(item.seq);
-    return insertState === undefined ? item : { ...item, insertState };
+    const chat = toChatItem(item);
+    return insertState === undefined ? chat : { ...chat, insertState };
   });
   const owner = view.shared === undefined;
   return {
@@ -186,7 +199,7 @@ export function toChatExpiredSession(
     session: toChatSession(expired.session),
     expiredAt: expired.expiredAt,
     runs: expired.runs.map(run => toChatRun(run, { usage: true })),
-    items: expired.items,
+    items: expired.items.map(toChatItem),
     queue: expired.queue.map(toChatQueuedMessage),
   };
 }

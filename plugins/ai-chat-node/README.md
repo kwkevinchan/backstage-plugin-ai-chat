@@ -21,6 +21,35 @@ wait for an approval, and never lets a call run that the policy asks an
 approval for. A hook that throws fails closed. `onRunEnd` gets the stored
 status of a run once it ended, and the user ref without credentials.
 
+`addModelProvider(name, factory)` registers a named factory used when
+`aiChat.llm.provider` or `aiChat.models.<id>.provider` is that name. The
+factory receives `{ model, apiKey, baseUrl, headers, reportUsage,
+parallelToolCalls }` and returns a Vercel AI SDK language model
+(`streamText({ model })`). The return value is typed as `unknown` so this
+package does not depend on `@ai-sdk/provider`. The built-in name
+`openai-compatible` is registered by the backend plugin; a module cannot
+reuse it. Other providers (Anthropic, OpenAI, Gemini, Bedrock, Azure OpenAI)
+are attached this way so the main package does not pull every cloud SDK.
+
+```ts
+import { createAnthropic } from '@ai-sdk/anthropic';
+import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+
+// in registerInit:
+harness.addModelProvider('anthropic', settings =>
+  createAnthropic({ apiKey: settings.apiKey }).languageModel(settings.model),
+);
+```
+
+```yaml
+aiChat:
+  llm:
+    provider: anthropic
+    model: ${ANTHROPIC_MODEL}
+    apiKey: ${ANTHROPIC_API_KEY}
+    baseUrl: https://api.anthropic.com # still required by the config shape
+```
+
 `addModelClient(id, client)` adds a model, which an agent names with `model`.
 The client declares what the model can do in `capabilities`
 (`parallelToolCalls`, `images`); the loop gives images only to a model that

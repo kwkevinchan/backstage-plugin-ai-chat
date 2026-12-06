@@ -16,6 +16,16 @@
 
 import { createExtensionPoint } from '@backstage/backend-plugin-api';
 import type { AiChatHarnessExtensionPoint } from '@kwkevinchan/ai-chat-harness';
+import type { AiChatModelProviders } from './modelProvider';
+
+/**
+ * What a backend module receives: the harness registrations and the named
+ * model-provider factories used when `aiChat.llm.provider` is set.
+ *
+ * @public
+ */
+export type AiChatBackendExtensionPoint = AiChatHarnessExtensionPoint &
+  AiChatModelProviders;
 
 /**
  * The extension point a backend module uses to add an agent (X-02). The
@@ -25,6 +35,6 @@ import type { AiChatHarnessExtensionPoint } from '@kwkevinchan/ai-chat-harness';
  * @public
  */
 export const aiChatHarnessExtensionPoint =
-  createExtensionPoint<AiChatHarnessExtensionPoint>({
+  createExtensionPoint<AiChatBackendExtensionPoint>({
     id: 'ai-chat.harness',
   });

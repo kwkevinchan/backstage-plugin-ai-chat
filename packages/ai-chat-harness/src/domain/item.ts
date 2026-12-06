@@ -248,10 +248,13 @@ export type SummaryBody = {
 
 /**
  * What the model server sent as the reasoning of the model in one step, for
- * the reader of the session (D-33). It is never sent to the model again. It
- * is written in the same append as the `agent_message` and the `tool_call`
- * items of that step, before them, with the same `readUpToSeq`; a step with
- * neither text nor calls writes none.
+ * the reader of the session (D-33). Across turns, in a summary, and in
+ * sharing it is not sent to the model. Inside the consecutive tool-call
+ * loop of the same turn it is sent back unchanged, with `providerMetadata`
+ * when the server gave an opaque signature (Anthropic Extended Thinking,
+ * Gemini Thinking). It is written in the same append as the `agent_message`
+ * and the `tool_call` items of that step, before them, with the same
+ * `readUpToSeq`; a step with neither text nor calls writes none.
  *
  * @public
  */
@@ -260,6 +263,11 @@ export type ReasoningBody = {
   text: string;
   /** See {@link AgentMessageBody}. */
   readUpToSeq?: number;
+  /**
+   * Opaque provider payload (JSON-serialisable). Never inspected: stored and
+   * sent back only in the same turn. Never sent to the browser.
+   */
+  providerMetadata?: JsonObject;
 };
 
 /** A remark for the reader of the session. It is not sent to the model. @public */

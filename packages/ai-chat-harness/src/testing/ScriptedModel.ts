@@ -15,6 +15,7 @@
  */
 
 import type {
+  JsonObject,
   JsonValue,
   ModelChunk,
   ModelClient,
@@ -46,9 +47,13 @@ export const waitForAbort = Symbol('waitForAbort');
 export const say = (text: string): ModelChunk => ({ type: 'text', text });
 
 /** A chunk of the reasoning of the model. @public */
-export const think = (text: string): ModelChunk => ({
+export const think = (
+  text: string,
+  providerMetadata?: JsonObject,
+): ModelChunk => ({
   type: 'reasoning',
   text,
+  ...(providerMetadata && { providerMetadata }),
 });
 
 /** A chunk with the tokens the model server reports. @public */

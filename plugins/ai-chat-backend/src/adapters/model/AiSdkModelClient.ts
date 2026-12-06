@@ -1,0 +1,316 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { randomUUID } from 'node:crypto';
+import type { JSONSchema7 } from 'json-schema';
+import type { LanguageModel, ModelMessage as SdkModelMessage } from 'ai';
+import { stepCountIs } from 'ai';
+import type {
+  JsonObject,
+  JsonValue,
+  ModelChunk,
+  ModelClient,
+  ModelInput,
+  ModelMessage,
+  ModelStreamOptions,
+  ToolDescriptor,
+} from '@kwkevinchan/ai-chat-harness';
+import { jsonSchema, streamText } from './aiSdk';
+import { toModelRequestError } from './errors';
+
+/** The longest function name that OpenAI-compatible servers accept. */
+const MAX_TOOL_NAME_LENGTH = 64;
+const MAX_CALL_ID_LENGTH = 255;
+
+/**
+ * The `ModelClient` of the core on the Vercel AI SDK. Tool execution stays
+ * in the harness: tools are declared with `jsonSchema` and no `execute`, and
+ * `stopWhen` is one step, so `tool-call` chunks are handed back as
+ * `ModelChunk` values.
+ */
+export class AiSdkModelClient implements ModelClient {
+  readonly capabilities: ModelClient['capabilities'];
+
+  constructor(
+    private readonly model: LanguageModel,
+    private readonly deps: {
+      images: boolean;
+      parallelToolCalls?: boolean;
+      timeoutMs: number;
+      reportUsage: boolean;
+    },
+  ) {
+    this.capabilities = {
+      parallelToolCalls: deps.parallelToolCalls ?? false,
+      images: deps.images,
+    };
+  }
+
+  async *stream(
+    input: ModelInput,
+    opts: ModelStreamOptions,
+  ): AsyncIterable<ModelChunk> {
+    const timeout = AbortSignal.timeout(this.deps.timeoutMs);
+    const signal = opts.signal
+      ? AbortSignal.any([opts.signal, timeout])
+      : timeout;
+    const names = toolNames(input);
+    const toolIdOf = new Map([...names].map(([id, name]) => [name, id]));
+
+    try {
+      const result = streamText({
+        model: this.model,
+        system: input.system,
+        messages: await toSdkMessages(input, names, opts),
+        ...(input.tools.length > 0 && {
+          tools: Object.fromEntries(
+            input.tools.map(tool => {
+              const name = names.get(tool.id) ?? tool.id;
+              return [name, toSdkTool(tool)];
+            }),
+          ),
+        }),
+        abortSignal: signal,
+        maxRetries: 0,
+        stopWhen: stepCountIs(1),
+        // The SDK default logs the raw error, which can carry the response body.
+        onError: () => {},
+      });
+
+      for await (const part of result.fullStream) {
+        if (signal.aborted) {
+          throw toModelRequestError(new Error('aborted'), timeout, opts.signal);
+        }
+        switch (part.type) {
+          case 'text-delta':
+            if (part.text) yield { type: 'text', text: part.text };
+            break;
+          case 'reasoning-start':
+          case 'reasoning-end':
+            if (part.providerMetadata) {
+              yield {
+                type: 'reasoning',
+                text: '',
+                providerMetadata: part.providerMetadata as JsonObject,
+              };
+            }
+            break;
+          case 'reasoning-delta':
+            if (part.text || part.providerMetadata) {
+              yield {
+                type: 'reasoning',
+                text: part.text ?? '',
+                ...(part.providerMetadata && {
+                  providerMetadata: part.providerMetadata as JsonObject,
+                }),
+              };
+            }
+            break;
+          case 'tool-call':
+            yield {
+              type: 'tool_call',
+              modelCallId: safeCallId(part.toolCallId),
+              toolId: toolIdOf.get(part.toolName) ?? part.toolName,
+              input: parseToolInput(part.input),
+            };
+            break;
+          case 'finish-step':
+          case 'finish': {
+            if (this.deps.reportUsage === false) break;
+            const usage =
+              part.type === 'finish-step' ? part.usage : part.totalUsage;
+            const reported = usageOf(usage);
+            if (reported) yield { type: 'usage', ...reported };
+            break;
+          }
+          case 'error':
+            throw toModelRequestError(part.error, timeout, opts.signal);
+          default:
+            break;
+        }
+      }
+    } catch (error) {
+      throw toModelRequestError(error, timeout, opts.signal);
+    }
+  }
+}
+
+function toSdkTool(tool: ToolDescriptor) {
+  const { $schema: _ignored, ...parameters } = tool.inputSchema as JSONSchema7;
+  return {
+    description: tool.description,
+    inputSchema: jsonSchema(parameters),
+  };
+}
+
+async function toSdkMessages(
+  input: ModelInput,
+  names: Map<string, string>,
+  opts: ModelStreamOptions,
+): Promise<SdkModelMessage[]> {
+  const messages: SdkModelMessage[] = [];
+  // Tool results name the tool of their call: native providers (Gemini, for
+  // one) match a result by the function name, not only by the call id.
+  const toolOfCall = new Map<string, string>();
+  for (const message of input.messages) {
+    if (message.role === 'assistant') {
+      for (const call of message.toolCalls) {
+        toolOfCall.set(call.callId, names.get(call.toolId) ?? call.toolId);
+      }
+    }
+    messages.push(await toSdkMessage(message, names, toolOfCall, opts));
+  }
+  return messages;
+}
+
+async function toSdkMessage(
+  message: ModelMessage,
+  names: Map<string, string>,
+  toolOfCall: Map<string, string>,
+  opts: ModelStreamOptions,
+): Promise<SdkModelMessage> {
+  switch (message.role) {
+    case 'user':
+      return toUserMessage(message, opts);
+    case 'tool':
+      return {
+        role: 'tool',
+        content: [
+          {
+            type: 'tool-result',
+            toolCallId: message.callId,
+            toolName: toolOfCall.get(message.callId) ?? 'tool',
+            output: { type: 'text', value: message.content },
+          },
+        ],
+      };
+    case 'assistant': {
+      const content: NonNullable<
+        Extract<SdkModelMessage, { role: 'assistant' }>['content']
+      > = [];
+      if (message.reasoning) {
+        content.push({
+          type: 'reasoning',
+          text: message.reasoning.text,
+          ...(message.reasoning.providerMetadata && {
+            providerOptions: message.reasoning.providerMetadata as never,
+          }),
+        });
+      }
+      if (message.content.length > 0) {
+        content.push({ type: 'text', text: message.content });
+      }
+      for (const call of message.toolCalls) {
+        content.push({
+          type: 'tool-call',
+          toolCallId: call.callId,
+          toolName: names.get(call.toolId) ?? call.toolId,
+          input: call.input,
+        });
+      }
+      return { role: 'assistant', content };
+    }
+    default:
+      return message satisfies never;
+  }
+}
+
+async function toUserMessage(
+  message: Extract<ModelMessage, { role: 'user' }>,
+  opts: ModelStreamOptions,
+): Promise<SdkModelMessage> {
+  if (!message.images || message.images.length === 0) {
+    return { role: 'user', content: message.content };
+  }
+  const parts: Array<
+    | { type: 'text'; text: string }
+    | { type: 'file'; mediaType: string; data: Uint8Array }
+  > = [];
+  const missing: string[] = [];
+  for (const image of message.images) {
+    const data = await opts.readImage?.(image);
+    if (!data) {
+      missing.push(`[image: ${image.name}, not available]`);
+      continue;
+    }
+    parts.push({
+      type: 'file',
+      mediaType: data.mediaType,
+      data: data.bytes,
+    });
+  }
+  const text = [message.content, ...missing]
+    .filter(part => part.length > 0)
+    .join('\n');
+  if (parts.length === 0) {
+    return { role: 'user', content: text };
+  }
+  return {
+    role: 'user',
+    content: [...(text ? [{ type: 'text' as const, text }] : []), ...parts],
+  };
+}
+
+function toolNames(input: ModelInput): Map<string, string> {
+  const ids = new Set(input.tools.map(tool => tool.id));
+  for (const message of input.messages) {
+    if (message.role === 'assistant') {
+      for (const call of message.toolCalls) ids.add(call.toolId);
+    }
+  }
+  const byName = new Set<string>();
+  const byId = new Map<string, string>();
+  for (const id of [...ids].sort()) {
+    const base = id.replace(/[^a-zA-Z0-9_-]/g, '_');
+    let name = base.slice(0, MAX_TOOL_NAME_LENGTH);
+    for (let n = 2; byName.has(name); n++) {
+      const suffix = `_${n}`;
+      name = base.slice(0, MAX_TOOL_NAME_LENGTH - suffix.length) + suffix;
+    }
+    byName.add(name);
+    byId.set(id, name);
+  }
+  return byId;
+}
+
+function parseToolInput(value: unknown): JsonValue {
+  if (value === undefined || value === null) return {};
+  if (typeof value === 'string') {
+    if (!value.trim()) return {};
+    try {
+      return JSON.parse(value) as JsonValue;
+    } catch {
+      return value;
+    }
+  }
+  return value as JsonValue;
+}
+
+function usageOf(usage: {
+  inputTokens: number | undefined;
+  outputTokens: number | undefined;
+}): { inputTokens: number; outputTokens: number } | undefined {
+  const count = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0;
+  if (!count(usage.inputTokens) || !count(usage.outputTokens)) return undefined;
+  return { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens };
+}
+
+function safeCallId(id: unknown): string {
+  return typeof id === 'string' && id && id.length <= MAX_CALL_ID_LENGTH
+    ? id
+    : `call_${randomUUID()}`;
+}

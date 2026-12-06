@@ -94,6 +94,7 @@ describe('the example module', () => {
           addModelClient(id, client) {
             models.set(id, client);
           },
+          addModelProvider() {},
           addContextProvider(provider) {
             providers.push(provider);
           },
