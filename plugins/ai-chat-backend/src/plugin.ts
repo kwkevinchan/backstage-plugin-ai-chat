@@ -28,7 +28,7 @@ import type { ModelClient } from '@kwkevinchan/ai-chat-harness';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
 import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import { ActionsToolGateway } from './adapters/backstage/ActionsToolGateway';
+import { createToolGateway } from './createToolGateway';
 import { AiChatHarnessRegistry } from './adapters/backstage/AiChatHarnessRegistry';
 import { AuditorAuditLog } from './adapters/backstage/AuditorAuditLog';
 import { BackstageMetrics } from './adapters/backstage/BackstageMetrics';
@@ -66,6 +66,7 @@ import {
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
 import { readAiChatConfig, type ModelSettings } from './config';
+import { readMcpConfig } from './mcpConfig';
 import {
   DEFAULT_MODEL_ID,
   RunTelemetry,
@@ -160,6 +161,7 @@ export const aiChatPlugin = createBackendPlugin({
         permissionsRegistry,
       }) {
         const aiChat = readAiChatConfig(config);
+        const mcp = readMcpConfig(config);
         const directorySkills = await loadSkillsFromDirectories(
           aiChat.skills.directories,
           logger,
@@ -293,6 +295,26 @@ export const aiChatPlugin = createBackendPlugin({
             requestsPerMinute.set(id, settings.requestsPerMinute);
           }
         }
+        const toolGateway = createToolGateway({
+          actions,
+          catalog,
+          logger,
+          enabledToolsets: ctx =>
+            toolsetScope.offered({
+              sessionId: ctx.sessionId,
+              principal: ctx.principal as Principal,
+            }),
+          maxOutputChars: aiChat.maxToolOutputChars,
+          toolOutput: aiChat.toolOutput,
+          ...(aiChat.writesPerMinute !== undefined && {
+            writeQuota: {
+              quota: new KnexWriteQuota(db),
+              perMinute: aiChat.writesPerMinute,
+              clock,
+            },
+          }),
+          mcp,
+        });
         const host = createHost({
           items,
           sessions,
@@ -308,25 +330,7 @@ export const aiChatPlugin = createBackendPlugin({
           attachments,
           entities,
           agents: catalog,
-          tools: new ActionsToolGateway({
-            actions,
-            catalog,
-            logger,
-            enabledToolsets: ctx =>
-              toolsetScope.offered({
-                sessionId: ctx.sessionId,
-                principal: ctx.principal as Principal,
-              }),
-            maxOutputChars: aiChat.maxToolOutputChars,
-            toolOutput: aiChat.toolOutput,
-            ...(aiChat.writesPerMinute !== undefined && {
-              writeQuota: {
-                quota: new KnexWriteQuota(db),
-                perMinute: aiChat.writesPerMinute,
-                clock,
-              },
-            }),
-          }),
+          tools: toolGateway.gateway,
           model: clientOf(aiChat.llm),
           models: new Map([
             ...[...aiChat.models].map(
@@ -395,6 +399,8 @@ export const aiChatPlugin = createBackendPlugin({
         // HTTP routers of the plugins answer 503, so a notice sent through
         // the Notifications backend would be refused.
         rootLifecycle.addBeforeShutdownHook(() => host.supervisor.shutdown());
+        // After in-flight runs are stopped, close MCP clients and stdio children.
+        rootLifecycle.addShutdownHook(() => toolGateway.close());
         await scheduler.scheduleTask({
           id: 'ai-chat-expire-stale-runs',
           frequency: EXPIRE_STALE_RUNS_EVERY,

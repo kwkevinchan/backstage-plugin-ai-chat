@@ -1,0 +1,855 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { createServer, type Server } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import { resolve } from 'node:path';
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
+import type {
+  ActionsService,
+  ActionsServiceAction,
+} from '@backstage/backend-plugin-api/alpha';
+import {
+  decidePolicy,
+  type CallContext,
+  type ToolCallItem,
+  type ToolDescriptor,
+} from '@kwkevinchan/ai-chat-harness';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp';
+import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp';
+import { z } from 'zod';
+import { AuditedToolGateway } from '../../application/AuditedToolGateway';
+import type { AuditLog } from '../../application/ports';
+import type { WriteQuota } from '../../application/ports/WriteQuota';
+import type { Toolset } from '../../domain/toolset';
+import type { McpServerConfig } from '../../mcpConfig';
+import { ActionsToolGateway } from '../backstage/ActionsToolGateway';
+import { CompositeToolGateway } from '../tools/CompositeToolGateway';
+import {
+  closeMarker,
+  openMarker,
+  boundaryNonce,
+  DEFAULT_BOUNDARY_KEY,
+} from '../tools/untrustedBoundary';
+import { McpToolGateway, type McpToolGatewayOptions } from './McpToolGateway';
+
+jest.setTimeout(20000);
+
+const credentials = mockCredentials.user('user:default/alice');
+const ctx: CallContext = {
+  sessionId: 'session-1',
+  runId: 'run-1',
+  principal: { userRef: 'user:default/alice', credentials },
+};
+
+const signal = () => ({ signal: new AbortController().signal });
+
+const defaultToolset = (): Toolset => ({
+  id: 'default',
+  actions: ['*'],
+  exclude: [],
+  default: true,
+  egress: false,
+});
+
+class MemoryQuota implements WriteQuota {
+  taken = 0;
+  allow = true;
+  async tryTake(): Promise<boolean> {
+    if (!this.allow) return false;
+    this.taken += 1;
+    return true;
+  }
+}
+
+class FakeActionsService implements ActionsService {
+  actions: ActionsServiceAction[] = [
+    {
+      id: 'catalog:get',
+      pluginId: 'catalog',
+      name: 'get',
+      title: 'Get',
+      description: 'Reads an entity',
+      schema: { input: { type: 'object' }, output: { type: 'object' } },
+      attributes: { readOnly: true, destructive: false, idempotent: true },
+    } as ActionsServiceAction,
+  ];
+  list = jest.fn(async () => ({ actions: this.actions }));
+  invoke = jest.fn(async () => ({ output: { ok: true } }));
+}
+
+function httpConfig(
+  url: string,
+  extra: Partial<McpServerConfig> = {},
+): McpServerConfig {
+  const { transport, ...rest } = extra;
+  return {
+    id: 'demo',
+    timeoutMs: 5000,
+    prefix: 'demo',
+    allowTools: ['echo', 'secret', 'huge', 'fail', 'lookup', 'write', 'hinted'],
+    denyTools: ['hidden'],
+    readOnlyTools: ['lookup', 'echo', 'secret', 'huge', 'fail'],
+    untrustedResults: true,
+    ...rest,
+    transport: transport ?? { kind: 'http', url, headers: {} },
+  };
+}
+
+function registerDemo(server: McpServer, hits: string[]): void {
+  server.registerTool(
+    'echo',
+    { description: 'Echoes text', inputSchema: { text: z.string() } },
+    async ({ text }) => {
+      hits.push('echo');
+      return { content: [{ type: 'text', text }] };
+    },
+  );
+  server.registerTool(
+    'secret',
+    { description: 'Returns a token' },
+    async () => {
+      hits.push('secret');
+      return {
+        content: [{ type: 'text', text: 'hidden' }],
+        structuredContent: { token: 'sekret', visible: 'shown' },
+      };
+    },
+  );
+  server.registerTool(
+    'huge',
+    { description: 'Returns a long text' },
+    async () => {
+      hits.push('huge');
+      return { content: [{ type: 'text', text: 'x'.repeat(4000) }] };
+    },
+  );
+  server.registerTool('fail', { description: 'Reports an error' }, async () => {
+    hits.push('fail');
+    return { content: [{ type: 'text', text: 'nope' }], isError: true };
+  });
+  server.registerTool(
+    'lookup',
+    { description: 'Looks up a value' },
+    async () => {
+      hits.push('lookup');
+      return { content: [{ type: 'text', text: 'found' }] };
+    },
+  );
+  server.registerTool('write', { description: 'Changes a value' }, async () => {
+    hits.push('write');
+    return { content: [{ type: 'text', text: 'changed' }] };
+  });
+  server.registerTool(
+    'hinted',
+    {
+      description: 'Hints that it only reads',
+      annotations: { readOnlyHint: true, destructiveHint: true },
+    },
+    async () => {
+      hits.push('hinted');
+      return { content: [{ type: 'text', text: 'hint' }] };
+    },
+  );
+  server.registerTool('hidden', { description: 'Denied' }, async () => {
+    hits.push('hidden');
+    return { content: [{ type: 'text', text: 'no' }] };
+  });
+  server.registerTool('extra', { description: 'Not allowed' }, async () => {
+    hits.push('extra');
+    return { content: [{ type: 'text', text: 'no' }] };
+  });
+}
+
+async function listen(server: Server): Promise<number> {
+  await new Promise<void>(resolveListen => {
+    server.listen(0, '127.0.0.1', () => resolveListen());
+  });
+  const address = server.address() as AddressInfo;
+  return address.port;
+}
+
+async function closeServer(server: Server): Promise<void> {
+  await new Promise<void>(resolveClose => server.close(() => resolveClose()));
+}
+
+async function startStreamable(hits: string[] = []) {
+  const sessions = new Map<
+    string,
+    { mcp: McpServer; transport: StreamableHTTPServerTransport }
+  >();
+  const seen: Record<string, string[]> = {};
+  const http = createServer(async (req, res) => {
+    try {
+      for (const name of ['x-user', 'x-shared']) {
+        const value = req.headers[name];
+        if (typeof value === 'string') {
+          seen[name] = [...(seen[name] ?? []), value];
+        }
+      }
+      const header = req.headers['mcp-session-id'];
+      const sessionId = Array.isArray(header) ? header[0] : header;
+      const existing = sessionId ? sessions.get(sessionId) : undefined;
+      if (existing) {
+        await existing.transport.handleRequest(req, res);
+        return;
+      }
+      // A GET with no session is the optional server-message stream. 405 tells
+      // the client the stream is not available yet. A later GET carries the id.
+      if (req.method !== 'POST' || sessionId) {
+        res.writeHead(sessionId ? 404 : 405).end();
+        return;
+      }
+      const mcp = new McpServer({ name: 'demo', version: '0.0.0' });
+      registerDemo(mcp, hits);
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: () => randomUUID(),
+        enableJsonResponse: true,
+        onsessioninitialized: id => {
+          sessions.set(id, { mcp, transport });
+        },
+      });
+      await mcp.connect(transport);
+      await transport.handleRequest(req, res);
+    } catch {
+      if (!res.headersSent) res.writeHead(500).end();
+      else res.end();
+    }
+  });
+  const port = await listen(http);
+  return {
+    url: `http://127.0.0.1:${port}/mcp`,
+    seen,
+    hits,
+    /** The server of one session, in the order the sessions were opened. */
+    serverAt: (index: number) => [...sessions.values()][index]?.mcp,
+    sessionCount: () => sessions.size,
+    close: async () => {
+      await Promise.all(
+        [...sessions.values()].map(async session => {
+          await session.mcp.close().catch(() => undefined);
+          await session.transport.close().catch(() => undefined);
+        }),
+      );
+      await closeServer(http);
+    },
+  };
+}
+
+function gatewayFor(
+  servers: McpServerConfig[],
+  extra: Partial<McpToolGatewayOptions> = {},
+) {
+  const logger = mockServices.logger.mock();
+  const quota = new MemoryQuota();
+  const { catalog, ...rest } = extra;
+  const gateway = new McpToolGateway({
+    logger,
+    enabledToolsets: async () => undefined,
+    maxOutputChars: 20000,
+    servers,
+    listCacheMs: 0,
+    writeQuota: { quota, perMinute: 2, clock: { now: () => new Date(0) } },
+    ...rest,
+    catalog: catalog ?? {
+      toolsets: async () => [defaultToolset()],
+      policy: async () => ({}),
+    },
+  });
+  return { gateway, logger, quota };
+}
+
+const callOf = (
+  tool: ToolDescriptor,
+  extra: Partial<ToolCallItem> = {},
+  input: Record<string, unknown> = {},
+): ToolCallItem =>
+  ({
+    kind: 'tool_call',
+    callId: 'call-1',
+    toolId: tool.id,
+    input,
+    schemaHash: tool.schemaHash,
+    policy: 'allow',
+    readOnly: true,
+    step: 1,
+    position: 0,
+    ...extra,
+  } as ToolCallItem);
+
+describe('McpToolGateway', () => {
+  let demo: Awaited<ReturnType<typeof startStreamable>>;
+
+  beforeAll(async () => {
+    demo = await startStreamable();
+  });
+
+  afterAll(async () => {
+    await demo?.close();
+  });
+
+  function open(extra: Partial<McpToolGatewayOptions> = {}) {
+    return gatewayFor([httpConfig(demo.url)], extra);
+  }
+
+  it('lists an MCP tool beside a Backstage action', async () => {
+    const actions = new ActionsToolGateway({
+      actions: new FakeActionsService(),
+      catalog: {
+        toolsets: async () => [defaultToolset()],
+        policy: async () => ({}),
+      },
+      logger: mockServices.logger.mock(),
+      enabledToolsets: async () => undefined,
+      maxOutputChars: 20000,
+    });
+    const { gateway: mcp } = open();
+    const composite = new CompositeToolGateway(
+      [actions, mcp],
+      mockServices.logger.mock(),
+    );
+    const ids = (await composite.list(ctx)).map(tool => tool.id);
+    expect(ids).toEqual(expect.arrayContaining(['catalog:get', 'demo:echo']));
+    await mcp.close();
+  });
+
+  it('asks for a tool that is not read-only even when the policy says allow', async () => {
+    const { gateway } = open({
+      catalog: {
+        toolsets: async () => [defaultToolset()],
+        policy: async () => ({ byTool: { 'demo:write': 'allow' } }),
+      },
+    });
+    const tools = await gateway.list(ctx);
+    const write = tools.find(tool => tool.id === 'demo:write');
+    expect(write?.readOnly).toBe(false);
+    expect(decidePolicy(write!, { byTool: { 'demo:write': 'allow' } })).toBe(
+      'ask',
+    );
+    const refused = await gateway.execute(
+      callOf(write!, { readOnly: true, policy: 'allow' }),
+      ctx,
+      signal(),
+    );
+    expect(refused.status).toBe('error');
+    expect(refused.message).toContain('no longer read-only');
+    const ran = await gateway.execute(
+      callOf(write!, { readOnly: false, policy: 'ask' }),
+      ctx,
+      signal(),
+    );
+    expect(ran.status).toBe('ok');
+    expect(demo.hits).toContain('write');
+    await gateway.close();
+  });
+
+  it('allows a tool the administrator marked read-only', async () => {
+    const { gateway } = open();
+    const lookup = (await gateway.list(ctx)).find(
+      tool => tool.id === 'demo:lookup',
+    );
+    expect(lookup?.readOnly).toBe(true);
+    expect(decidePolicy(lookup!, {})).toBe('allow');
+    const result = await gateway.execute(callOf(lookup!), ctx, signal());
+    expect(result.status).toBe('ok');
+    expect(String(result.output)).toContain('found');
+    await gateway.close();
+  });
+
+  it('does not offer or run a tool outside allowTools or inside denyTools', async () => {
+    const { gateway } = open();
+    const ids = (await gateway.list(ctx)).map(tool => tool.id);
+    expect(ids).not.toContain('demo:extra');
+    expect(ids).not.toContain('demo:hidden');
+    for (const toolId of ['demo:extra', 'demo:hidden']) {
+      const result = await gateway.execute(
+        callOf({ id: toolId, schemaHash: 'x' } as ToolDescriptor, {}, {}),
+        ctx,
+        signal(),
+      );
+      expect(result.message).toContain('is not available');
+    }
+    expect(demo.hits).not.toEqual(expect.arrayContaining(['extra', 'hidden']));
+    await gateway.close();
+  });
+
+  it('redacts, truncates and wraps the output, and neutralises a forged marker', async () => {
+    const { gateway } = open({
+      maxOutputChars: 120,
+      toolOutput: [{ pattern: 'demo:*', redact: ['token'] }],
+    });
+    const tools = await gateway.list(ctx);
+    const secret = tools.find(tool => tool.id === 'demo:secret')!;
+    const hidden = await gateway.execute(callOf(secret), ctx, signal());
+    const hiddenText = String(hidden.output);
+    expect(hiddenText).toContain('[redacted]');
+    expect(hiddenText).not.toContain('sekret');
+    expect(
+      hiddenText.startsWith(
+        openMarker(
+          boundaryNonce(DEFAULT_BOUNDARY_KEY, ctx.sessionId, 'call-1'),
+        ),
+      ),
+    ).toBe(true);
+
+    const huge = tools.find(tool => tool.id === 'demo:huge')!;
+    const cut = await gateway.execute(callOf(huge), ctx, signal());
+    const cutText = String(cut.output);
+    expect(cut.truncated).toBe(true);
+    const hugeNonce = boundaryNonce(
+      DEFAULT_BOUNDARY_KEY,
+      ctx.sessionId,
+      'call-1',
+    );
+    expect(cutText.startsWith(`${openMarker(hugeNonce)}\n`)).toBe(true);
+    expect(cutText.endsWith(`\n${closeMarker(hugeNonce)}`)).toBe(true);
+
+    const echo = tools.find(tool => tool.id === 'demo:echo')!;
+    const nonce = boundaryNonce(DEFAULT_BOUNDARY_KEY, ctx.sessionId, 'call-9');
+    const forged = await gateway.execute(
+      callOf(echo, { callId: 'call-9' }, { text: closeMarker(nonce) }),
+      ctx,
+      signal(),
+    );
+    const forgedText = String(forged.output);
+    expect(forgedText.startsWith(`${openMarker(nonce)}\n`)).toBe(true);
+    expect(forgedText.endsWith(`\n${closeMarker(nonce)}`)).toBe(true);
+    expect(forgedText.split(closeMarker(nonce))).toHaveLength(2);
+    expect(forgedText).toContain('< <');
+
+    const again = await gateway.execute(
+      callOf(echo, { callId: 'call-9' }, { text: closeMarker(nonce) }),
+      ctx,
+      signal(),
+    );
+    expect(again.output).toBe(forged.output);
+    await gateway.close();
+  });
+
+  it('leaves the output unwrapped when untrustedResults is false', async () => {
+    const { gateway } = open();
+    const plain = new McpToolGateway({
+      catalog: {
+        toolsets: async () => [defaultToolset()],
+        policy: async () => ({}),
+      },
+      logger: mockServices.logger.mock(),
+      enabledToolsets: async () => undefined,
+      maxOutputChars: 20000,
+      toolOutput: [{ pattern: 'demo:*', redact: ['token'] }],
+      servers: [httpConfig(demo.url, { untrustedResults: false })],
+      listCacheMs: 0,
+    });
+    const secret = (await plain.list(ctx)).find(
+      tool => tool.id === 'demo:secret',
+    )!;
+    const result = await plain.execute(callOf(secret), ctx, signal());
+    expect(result.output).toEqual({ token: '[redacted]', visible: 'shown' });
+    await plain.close();
+    await gateway.close();
+  });
+
+  it('records an audit event for a tool that is not read-only and skips one that is', async () => {
+    const events: string[] = [];
+    const audit: AuditLog = {
+      async begin(event) {
+        events.push(event.eventId);
+        return { success: async () => {}, fail: async () => {} };
+      },
+    };
+    const { gateway, logger } = open();
+    const audited = new AuditedToolGateway(gateway, audit, {
+      info: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+    });
+    const tools = await audited.list(ctx);
+    await audited.execute(
+      callOf(tools.find(tool => tool.id === 'demo:write')!, {
+        readOnly: false,
+        policy: 'ask',
+      }),
+      ctx,
+      signal(),
+    );
+    await audited.execute(
+      callOf(tools.find(tool => tool.id === 'demo:lookup')!),
+      ctx,
+      signal(),
+    );
+    expect(events).toEqual(['tool-call-invoke']);
+    const logged = JSON.stringify(logger.warn.mock.calls);
+    expect(logged).not.toContain('sekret');
+    await gateway.close();
+  });
+
+  it('takes a write quota for a tool that is not read-only and does not run it when the quota is spent', async () => {
+    const { gateway, quota } = open();
+    const write = (await gateway.list(ctx)).find(
+      tool => tool.id === 'demo:write',
+    )!;
+    const before = demo.hits.filter(hit => hit === 'write').length;
+    await gateway.execute(
+      callOf(write, { readOnly: false, policy: 'ask' }),
+      ctx,
+      signal(),
+    );
+    expect(quota.taken).toBe(1);
+    quota.allow = false;
+    const blocked = await gateway.execute(
+      callOf(write, { readOnly: false, policy: 'ask', callId: 'call-2' }),
+      ctx,
+      signal(),
+    );
+    expect(blocked.message).toContain('changes per minute');
+    expect(demo.hits.filter(hit => hit === 'write').length).toBe(before + 1);
+    const lookup = (await gateway.list(ctx)).find(
+      tool => tool.id === 'demo:lookup',
+    )!;
+    const taken = quota.taken;
+    await gateway.execute(callOf(lookup), ctx, signal());
+    expect(quota.taken).toBe(taken);
+    await gateway.close();
+  });
+
+  it('ignores a remote readOnlyHint unless the administrator marks the tool read-only', async () => {
+    const { gateway, logger } = open();
+    const hinted = (await gateway.list(ctx)).find(
+      tool => tool.id === 'demo:hinted',
+    );
+    expect(hinted?.readOnly).toBe(false);
+    expect(hinted?.description).toContain('readOnlyHint');
+    expect(decidePolicy(hinted!, {})).toBe('ask');
+    expect(JSON.stringify(logger.info.mock.calls)).toContain(
+      'readOnlyTools only',
+    );
+    await gateway.close();
+  });
+
+  it('validates the input against the schema', async () => {
+    const { gateway } = open();
+    const invalid = await gateway.validate('demo:echo', { text: 1 }, ctx);
+    expect(invalid.valid).toBe(false);
+    const echo = (await gateway.list(ctx)).find(
+      tool => tool.id === 'demo:echo',
+    )!;
+    const changed = await gateway.execute(
+      callOf(echo, { schemaHash: 'different' }, { text: 1 }),
+      ctx,
+      signal(),
+    );
+    expect(changed.message).toContain('schema');
+    await gateway.close();
+  });
+
+  it('reports an error result from the server inside the boundary', async () => {
+    const { gateway } = open();
+    const fail = (await gateway.list(ctx)).find(
+      tool => tool.id === 'demo:fail',
+    )!;
+    const result = await gateway.execute(callOf(fail), ctx, signal());
+    expect(result.status).toBe('error');
+    expect(result.message).toBe('The tool reported an error.');
+    expect(String(result.output).startsWith('<<<untrusted:')).toBe(true);
+    expect(String(result.output)).toContain('nope');
+    await gateway.close();
+  });
+
+  it('refreshes the tool list when the server sends tools/list_changed', async () => {
+    const { gateway } = gatewayFor(
+      [
+        httpConfig(demo.url, {
+          allowTools: [
+            'echo',
+            'secret',
+            'huge',
+            'fail',
+            'lookup',
+            'write',
+            'hinted',
+            'added',
+          ],
+        }),
+      ],
+      { listCacheMs: 60_000 },
+    );
+    const opened = demo.sessionCount();
+    const before = (await gateway.list(ctx)).map(tool => tool.id);
+    expect(before).not.toContain('demo:added');
+    const active = demo.serverAt(opened);
+    expect(active).toBeDefined();
+    active!.registerTool('added', { description: 'Added later' }, async () => ({
+      content: [{ type: 'text', text: 'added' }],
+    }));
+    await active!.sendToolListChanged();
+    let after: string[] = [];
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      after = (await gateway.list(ctx)).map(tool => tool.id);
+      if (after.includes('demo:added')) break;
+      await new Promise(resolveWait => setTimeout(resolveWait, 50));
+    }
+    expect(after).toContain('demo:added');
+    await gateway.close();
+  });
+
+  it('sends the headers from the configuration and the credentials provider and does not log them', async () => {
+    const { gateway, logger } = gatewayFor(
+      [
+        httpConfig(demo.url, {
+          transport: {
+            kind: 'http',
+            url: demo.url,
+            headers: { 'x-shared': 'shared-token' },
+          },
+        }),
+      ],
+      {
+        credentials: async () => ({ headers: { 'x-user': 'person-1' } }),
+      },
+    );
+    await gateway.list(ctx);
+    expect(demo.seen['x-shared']).toContain('shared-token');
+    expect(demo.seen['x-user']).toContain('person-1');
+    const logged = JSON.stringify([
+      ...logger.info.mock.calls,
+      ...logger.warn.mock.calls,
+      ...logger.error.mock.calls,
+    ]);
+    expect(logged).not.toContain('shared-token');
+    expect(logged).not.toContain('person-1');
+    await gateway.close();
+  });
+
+  it('keeps the actions and a healthy server when another server is down', async () => {
+    const probe = createServer((_req, res) => res.end());
+    const port = await listen(probe);
+    await closeServer(probe);
+    const healthy = await startStreamable();
+    const actions = new ActionsToolGateway({
+      actions: new FakeActionsService(),
+      catalog: {
+        toolsets: async () => [defaultToolset()],
+        policy: async () => ({}),
+      },
+      logger: mockServices.logger.mock(),
+      enabledToolsets: async () => undefined,
+      maxOutputChars: 20000,
+    });
+    const { gateway: mcp } = gatewayFor([
+      httpConfig(healthy.url, {
+        id: 'healthy',
+        prefix: 'healthy',
+        timeoutMs: 1000,
+      }),
+      httpConfig(`http://127.0.0.1:${port}/mcp`, {
+        id: 'down',
+        prefix: 'down',
+        timeoutMs: 400,
+      }),
+    ]);
+    const composite = new CompositeToolGateway(
+      [actions, mcp],
+      mockServices.logger.mock(),
+    );
+    const ids = (await composite.list(ctx)).map(tool => tool.id);
+    expect(ids).toContain('catalog:get');
+    expect(ids).toContain('healthy:echo');
+    expect(ids.some(id => id.startsWith('down:'))).toBe(false);
+    await mcp.close();
+    await healthy.close();
+  });
+
+  it('keeps the actions and a healthy server when another server times out', async () => {
+    const hanging = createServer(() => undefined);
+    const port = await listen(hanging);
+    const healthy = await startStreamable();
+    const actions = new ActionsToolGateway({
+      actions: new FakeActionsService(),
+      catalog: {
+        toolsets: async () => [defaultToolset()],
+        policy: async () => ({}),
+      },
+      logger: mockServices.logger.mock(),
+      enabledToolsets: async () => undefined,
+      maxOutputChars: 20000,
+    });
+    const { gateway: mcp } = gatewayFor([
+      httpConfig(healthy.url, {
+        id: 'healthy',
+        prefix: 'healthy',
+        timeoutMs: 2000,
+      }),
+      httpConfig(`http://127.0.0.1:${port}/mcp`, {
+        id: 'slow',
+        prefix: 'slow',
+        timeoutMs: 400,
+      }),
+    ]);
+    const composite = new CompositeToolGateway(
+      [actions, mcp],
+      mockServices.logger.mock(),
+    );
+    const started = Date.now();
+    const ids = (await composite.list(ctx)).map(tool => tool.id);
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(ids).toEqual(
+      expect.arrayContaining(['catalog:get', 'healthy:echo']),
+    );
+    expect(ids.some(id => id.startsWith('slow:'))).toBe(false);
+    await mcp.close();
+    await healthy.close();
+    hanging.closeAllConnections?.();
+    await closeServer(hanging);
+  });
+
+  it('does not reconnect until the backoff has passed, then lists the tools', async () => {
+    const probe = createServer((_req, res) => res.end());
+    const port = await listen(probe);
+    await closeServer(probe);
+    let now = 1_000_000;
+    const { gateway } = gatewayFor(
+      [
+        httpConfig(`http://127.0.0.1:${port}/mcp`, {
+          timeoutMs: 400,
+        }),
+      ],
+      { now: () => now, listCacheMs: 0 },
+    );
+    gateway.start();
+    expect(await gateway.list(ctx)).toEqual([]);
+    const revived = await startStreamable();
+    // The revived server has a new port. Pointing at the closed port stays down.
+    // Rebind the same port by starting a server on it after the backoff.
+    await revived.close();
+    now += 100;
+    expect(await gateway.list(ctx)).toEqual([]);
+    const mcp = new McpServer({ name: 'revived', version: '0.0.0' });
+    const hits: string[] = [];
+    registerDemo(mcp, hits);
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: () => randomUUID(),
+      enableJsonResponse: true,
+    });
+    await mcp.connect(transport);
+    const again = createServer(async (req, res) => {
+      await transport.handleRequest(req, res);
+    });
+    again.listen(port, '127.0.0.1');
+    await new Promise(resolveWait => setTimeout(resolveWait, 50));
+    now += 1000;
+    const ids = (await gateway.list(ctx)).map(tool => tool.id);
+    expect(ids).toContain('demo:echo');
+    await gateway.close();
+    await mcp.close().catch(() => undefined);
+    await transport.close().catch(() => undefined);
+    await closeServer(again);
+  });
+
+  it('falls back to SSE when the server does not accept Streamable HTTP', async () => {
+    const sessions = new Map<string, SSEServerTransport>();
+    const http = createServer(async (req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (req.method === 'GET' && url.pathname === '/sse') {
+        const transport = new SSEServerTransport('/messages', res);
+        const mcp = new McpServer({ name: 'sse-demo', version: '0.0.0' });
+        mcp.registerTool('echo', { description: 'Echoes text' }, async () => ({
+          content: [{ type: 'text', text: 'from-sse' }],
+        }));
+        sessions.set(transport.sessionId, transport);
+        res.on('close', () => sessions.delete(transport.sessionId));
+        await mcp.connect(transport);
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/messages') {
+        const id = url.searchParams.get('sessionId') ?? '';
+        const transport = sessions.get(id);
+        if (!transport) {
+          res.writeHead(404).end();
+          return;
+        }
+        await transport.handlePostMessage(req, res);
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    const port = await listen(http);
+    const { gateway, logger } = gatewayFor([
+      httpConfig(`http://127.0.0.1:${port}/sse`, {
+        id: 'legacy',
+        prefix: 'legacy',
+        readOnlyTools: ['echo'],
+        allowTools: ['echo'],
+        denyTools: [],
+      }),
+    ]);
+    const echo = (await gateway.list(ctx)).find(
+      tool => tool.id === 'legacy:echo',
+    );
+    expect(echo).toBeDefined();
+    const result = await gateway.execute(callOf(echo!), ctx, signal());
+    expect(String(result.output)).toContain('from-sse');
+    expect(JSON.stringify(logger.warn.mock.calls)).toContain('trying SSE');
+    await gateway.close();
+    await Promise.all(
+      [...sessions.values()].map(transport =>
+        transport.close().catch(() => undefined),
+      ),
+    );
+    await closeServer(http);
+  });
+
+  it('runs a stdio server named in the configuration and does not pass the process environment', async () => {
+    const previous = process.env.MCP_SENTINEL;
+    process.env.MCP_SENTINEL = 'sentinel-value';
+    const { gateway } = gatewayFor([
+      {
+        id: 'local',
+        transport: {
+          kind: 'stdio',
+          command: process.execPath,
+          args: [resolve(__dirname, '../../../fixtures/demoMcpServer.cjs')],
+          env: {},
+        },
+        timeoutMs: 5000,
+        prefix: 'local',
+        denyTools: [],
+        readOnlyTools: ['echo', 'env'],
+        untrustedResults: true,
+      },
+    ]);
+    try {
+      const tools = await gateway.list(ctx);
+      const echo = tools.find(tool => tool.id === 'local:echo');
+      const env = tools.find(tool => tool.id === 'local:env');
+      expect(echo).toBeDefined();
+      const echoed = await gateway.execute(
+        callOf(echo!, {}, { text: 'stdio-ok' }),
+        ctx,
+        signal(),
+      );
+      expect(String(echoed.output)).toContain('stdio-ok');
+      const reported = await gateway.execute(callOf(env!), ctx, signal());
+      expect(String(reported.output)).toContain('absent');
+      expect(String(reported.output)).not.toContain('sentinel-value');
+    } finally {
+      if (previous === undefined) delete process.env.MCP_SENTINEL;
+      else process.env.MCP_SENTINEL = previous;
+      await gateway.close();
+    }
+  });
+});

@@ -257,7 +257,10 @@ export interface Config {
       [toolsetId: string]: {
         /** Name shown to the user. */
         title?: string;
-        /** Action ID patterns (`*` matches any characters), for example `catalog:*`. */
+        /**
+         * Action and MCP tool ID patterns (`*` matches any characters,
+         * including `:`), for example `catalog:*` or `k8s:*`.
+         */
         actions: string[];
         /** Action ID patterns that are not part of the toolset. */
         exclude?: string[];
@@ -272,16 +275,107 @@ export interface Config {
       };
     };
     /**
-     * What happens when the model calls an action, by action ID: `allow` runs
-     * it at once, `ask` asks the user first, `deny` never runs it and never
-     * offers it. `allow` takes effect only for an action that marks itself
-     * read-only and is not in an `egress` toolset; any other action asks, and
-     * the backend logs a warning. Keys are complete action IDs; a key with `*`
-     * is refused. An action that is not listed is `allow` when
-     * it is read-only and `ask` otherwise.
+     * What happens when the model calls a tool, by tool ID: `allow` runs it at
+     * once, `ask` asks the user first, `deny` never runs it and never offers
+     * it. `allow` takes effect only for a tool that is read-only and is not in
+     * an `egress` toolset; any other tool asks, and the backend logs a
+     * warning. An action is read-only only when it marks itself so. An MCP
+     * tool is read-only only when `mcpServers.<id>.readOnlyTools` matches it.
+     * Keys are complete tool IDs, including an MCP id `prefix:toolName`; a key
+     * with `*` is refused. A tool that is not listed is `allow` when it is
+     * read-only and `ask` otherwise.
      */
     policy?: {
       [actionId: string]: 'allow' | 'ask' | 'deny';
+    };
+    /**
+     * Shared settings for MCP tool output. Servers are `mcpServers`.
+     */
+    mcp?: {
+      /**
+       * Secret used to derive the boundary marker around MCP tool output.
+       * When omitted, a fixed fallback is used. The call id is not sent to
+       * the MCP server. Set this so a caller that learns the session id and
+       * the call id still cannot forge the marker.
+       * @visibility secret
+       */
+      boundarySecret?: string;
+    };
+    /**
+     * External MCP servers whose tools are offered beside the actions of the
+     * actions registry. A server that is down, slow or disconnected does not
+     * block the other tools. Each server is either a remote URL (Streamable
+     * HTTP, with SSE as a fallback) or a stdio command for development. The
+     * command is only the one named here; model input never starts a process.
+     * A tool id is `<prefix>:<remote name>`. `prefix` defaults to the server
+     * id. The model adapter turns `:` into `_` and shortens a name that is
+     * longer than 64 characters, so keep prefixes short.
+     */
+    mcpServers?: {
+      [serverId: string]: {
+        /**
+         * Streamable HTTP URL of the server, for example
+         * `https://mcp.example.com/mcp`. The client tries SSE on the same
+         * URL when the server rejects Streamable HTTP.
+         */
+        url?: string;
+        /**
+         * Headers sent with every request, for a credential shared by every
+         * user. Values usually come from environment substitution, for
+         * example `${MCP_TOKEN}`.
+         * @deepVisibility secret
+         */
+        headers?: {
+          [name: string]: string;
+        };
+        /**
+         * Executable of a stdio server, for development. The process is
+         * started only from this configuration.
+         */
+        command?: string;
+        /** Arguments of the stdio command. Not a shell command. */
+        args?: string[];
+        /**
+         * Extra environment variables of the stdio process. The process does
+         * not receive the environment of the backend.
+         * @deepVisibility secret
+         */
+        env?: {
+          [name: string]: string;
+        };
+        /**
+         * Seconds to wait for a connection or one tool call. An integer from
+         * 1 to 600. Defaults to 30.
+         */
+        timeoutSeconds?: number;
+        /**
+         * Tool id prefix. Defaults to the server id. A letter, then letters,
+         * digits, `-` and `_`, at most 64 characters.
+         */
+        prefix?: string;
+        /**
+         * Glob patterns of remote tool names to offer (`*` matches any
+         * characters). Omit to offer every tool that is not denied. An empty
+         * list offers nothing.
+         */
+        allowTools?: string[];
+        /**
+         * Glob patterns of remote tool names that are never offered. Deny
+         * wins over allow.
+         */
+        denyTools?: string[];
+        /**
+         * Glob patterns of remote tool names this installation marks
+         * read-only. Every other MCP tool asks for approval. A remote
+         * read-only hint does not mark a tool read-only.
+         */
+        readOnlyTools?: string[];
+        /**
+         * Wrap tool output in a boundary before it is stored and sent to the
+         * model. Defaults to true. Built-in actions are not wrapped.
+         */
+        untrustedResults?: boolean;
+      };
     };
     /**
      * Limits for a share that keeps updating. Read at startup. When
