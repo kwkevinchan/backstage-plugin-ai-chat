@@ -1,0 +1,60 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { ToolGateway } from '@kwkevinchan/ai-chat-harness';
+import {
+  ActionsToolGateway,
+  type ActionsToolGatewayDeps,
+} from './adapters/backstage/ActionsToolGateway';
+import type { McpCredentialsProvider } from './adapters/mcp/mcpCredentials';
+import { McpToolGateway } from './adapters/mcp/McpToolGateway';
+import { CompositeToolGateway } from './adapters/tools/CompositeToolGateway';
+import type { McpConfig } from './mcpConfig';
+
+export type ToolGatewayHandle = {
+  gateway: ToolGateway;
+  /** Closes MCP clients. Does nothing when no MCP server is configured. */
+  close: () => Promise<void>;
+};
+
+/**
+ * The actions gateway, or that gateway beside the configured MCP servers.
+ * With no MCP servers the actions gateway is returned as itself, so a
+ * deployment that sets none keeps the previous behaviour.
+ */
+export function createToolGateway(
+  deps: ActionsToolGatewayDeps & {
+    mcp: McpConfig;
+    credentials?: McpCredentialsProvider;
+  },
+): ToolGatewayHandle {
+  const { mcp, credentials, ...actionDeps } = deps;
+  const actions = new ActionsToolGateway(actionDeps);
+  if (mcp.servers.length === 0) {
+    return { gateway: actions, close: async () => {} };
+  }
+  const external = new McpToolGateway({
+    ...actionDeps,
+    servers: mcp.servers,
+    boundarySecret: mcp.boundarySecret,
+    credentials,
+  });
+  external.start();
+  return {
+    gateway: new CompositeToolGateway([actions, external], actionDeps.logger),
+    close: () => external.close(),
+  };
+}

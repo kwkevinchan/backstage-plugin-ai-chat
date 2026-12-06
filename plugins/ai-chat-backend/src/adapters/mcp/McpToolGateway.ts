@@ -1,0 +1,304 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type {
+  CallContext,
+  JsonObject,
+  ToolCallItem,
+  ToolDescriptor,
+  ToolGateway,
+  ToolOutput,
+  ValidationResult,
+} from '@kwkevinchan/ai-chat-harness';
+import type { McpServerConfig } from '../../mcpConfig';
+import { isEgress, matchesActionPattern } from '../../domain/toolset';
+import {
+  GuardSettings,
+  SchemaChecker,
+  listWithToolsets,
+  normalizeInputSchema,
+  runGuardedExecute,
+  schemaHashOf,
+} from '../tools/toolGuard';
+import {
+  boundaryKeyOf,
+  boundaryNonce,
+  wrapUntrustedOutput,
+} from '../tools/untrustedBoundary';
+import type {
+  McpCredentialExtras,
+  McpCredentialsProvider,
+} from './mcpCredentials';
+import {
+  McpServerConnection,
+  safeMcpError,
+  type RawMcpTool,
+} from './mcpSession';
+
+const DEFAULT_LIST_CACHE_MS = 30_000;
+
+export type McpToolGatewayOptions = GuardSettings & {
+  servers: readonly McpServerConfig[];
+  /** `aiChat.mcp.boundarySecret`, or absent for the built-in fallback. */
+  boundarySecret?: string;
+  /**
+   * Optional per-call credentials. The plugin does not set one. A later
+   * per-user token can. OAuth itself is not implemented.
+   */
+  credentials?: McpCredentialsProvider;
+  /** How long a tool list is reused. Default 30 seconds. */
+  listCacheMs?: number;
+  /** Milliseconds since the epoch. Tests advance a backoff without waiting. */
+  now?: () => number;
+};
+
+/**
+ * Tools of the configured MCP servers. A tool is `readOnly` only when its
+ * remote name matches `readOnlyTools`. Remote hints are shown and logged, and
+ * never make a tool read-only. One server that is down contributes no tools.
+ */
+export class McpToolGateway implements ToolGateway {
+  private readonly checker = new SchemaChecker();
+  private readonly warned = new Set<string>();
+  private readonly hinted = new Set<string>();
+  private readonly collisions = new Set<string>();
+  private readonly connections: McpServerConnection[];
+  private readonly settings: GuardSettings;
+  private readonly boundarySecret: string | undefined;
+  private readonly credentials: McpCredentialsProvider | undefined;
+
+  constructor(options: McpToolGatewayOptions) {
+    this.settings = options;
+    this.boundarySecret = options.boundarySecret;
+    this.credentials = options.credentials;
+    const now = options.now ?? Date.now;
+    const listCacheMs = options.listCacheMs ?? DEFAULT_LIST_CACHE_MS;
+    this.connections = options.servers.map(
+      server =>
+        new McpServerConnection(server, options.logger, now, listCacheMs),
+    );
+  }
+
+  /** Starts each server in the background. A failure does not throw. */
+  start(): void {
+    for (const connection of this.connections) connection.start();
+  }
+
+  /** Closes every client and every stdio child. */
+  async close(): Promise<void> {
+    await Promise.all(this.connections.map(connection => connection.close()));
+  }
+
+  async list(ctx: CallContext): Promise<ToolDescriptor[]> {
+    try {
+      return await listWithToolsets(
+        this.settings,
+        ctx,
+        callCtx => this.describeAll(callCtx),
+        this.warned,
+        'tool',
+      );
+    } catch (error) {
+      this.settings.logger.warn(
+        `MCP tools could not be listed: ${safeMcpError(error)}`,
+      );
+      return [];
+    }
+  }
+
+  async validate(
+    toolId: string,
+    input: JsonObject,
+    ctx: CallContext,
+  ): Promise<ValidationResult> {
+    const tool = (await this.list(ctx)).find(item => item.id === toolId);
+    if (!tool) {
+      return { valid: false, message: `The tool ${toolId} is not available.` };
+    }
+    return this.checker.check(tool, input);
+  }
+
+  async execute(
+    call: ToolCallItem,
+    ctx: CallContext,
+    opts: { signal: AbortSignal },
+  ): Promise<ToolOutput> {
+    return runGuardedExecute({
+      settings: this.settings,
+      checker: this.checker,
+      call,
+      ctx,
+      signal: opts.signal,
+      tools: () => this.list(ctx),
+      invoke: () => this.invoke(call, ctx, opts.signal),
+      finish: result => this.finish(call, ctx, result),
+    });
+  }
+
+  private async describeAll(ctx: CallContext): Promise<ToolDescriptor[]> {
+    const toolsets = await this.settings.catalog.toolsets();
+    const groups = await Promise.all(
+      this.connections.map(async connection => {
+        try {
+          const extras = await this.extrasFor(connection.server.id, ctx);
+          const raw = await connection.listTools(extras);
+          return raw
+            .filter(tool => offered(connection.server, tool.name))
+            .map(tool => this.describe(connection.server, tool, toolsets));
+        } catch (error) {
+          this.settings.logger.warn(
+            `MCP server ${
+              connection.server.id
+            } is not available: ${safeMcpError(error)}`,
+          );
+          return [];
+        }
+      }),
+    );
+    return this.dedupe(groups.flat());
+  }
+
+  private async invoke(
+    call: ToolCallItem,
+    ctx: CallContext,
+    signal: AbortSignal,
+  ): Promise<ToolOutput> {
+    const connection = this.connectionFor(call.toolId);
+    if (!connection) {
+      return {
+        status: 'error',
+        message: `The tool ${call.toolId} is not available.`,
+      };
+    }
+    const name = call.toolId.slice(connection.server.prefix.length + 1);
+    if (!offered(connection.server, name)) {
+      return {
+        status: 'error',
+        message: `The tool ${call.toolId} is not available.`,
+      };
+    }
+    const extras = await this.extrasFor(connection.server.id, ctx);
+    return connection.callTool(name, call.input, extras, signal);
+  }
+
+  private finish(
+    call: ToolCallItem,
+    ctx: CallContext,
+    result: ToolOutput,
+  ): ToolOutput {
+    if (result.output === undefined) return result;
+    const connection = this.connectionFor(call.toolId);
+    if (!connection?.server.untrustedResults) return result;
+    const nonce = boundaryNonce(
+      boundaryKeyOf(this.boundarySecret),
+      ctx.sessionId,
+      call.callId,
+    );
+    return { ...result, output: wrapUntrustedOutput(result.output, nonce) };
+  }
+
+  private describe(
+    server: McpServerConfig,
+    tool: RawMcpTool,
+    toolsets: Parameters<typeof isEgress>[1],
+  ): ToolDescriptor {
+    const id = `${server.prefix}:${tool.name}`;
+    const inputSchema = normalizeInputSchema(tool.inputSchema);
+    const hints: string[] = [];
+    if (tool.readOnlyHint === true) hints.push('readOnlyHint');
+    if (tool.destructiveHint === true) hints.push('destructiveHint');
+    if (hints.length > 0 && !this.hinted.has(id)) {
+      this.hinted.add(id);
+      this.settings.logger.info(
+        `MCP tool ${id} reports ${hints.join(
+          ' and ',
+        )}; read-only follows aiChat.mcpServers.${
+          server.id
+        }.readOnlyTools only`,
+      );
+    }
+    const summary = tool.description?.trim() || tool.name;
+    const title = tool.title?.trim();
+    const base = title ? `${title}: ${summary}` : summary;
+    const description =
+      hints.length > 0
+        ? `${base}. Remote annotations, not used for the policy: ${hints.join(
+            ', ',
+          )}.`
+        : base;
+    return {
+      id,
+      ...(title ? { title } : {}),
+      description,
+      inputSchema,
+      schemaHash: schemaHashOf(inputSchema),
+      readOnly: server.readOnlyTools.some(pattern =>
+        matchesActionPattern(pattern, tool.name),
+      ),
+      ...(isEgress(id, toolsets) ? { egress: true } : {}),
+    };
+  }
+
+  private connectionFor(toolId: string): McpServerConnection | undefined {
+    return this.connections.find(connection =>
+      toolId.startsWith(`${connection.server.prefix}:`),
+    );
+  }
+
+  private async extrasFor(
+    serverId: string,
+    ctx: CallContext,
+  ): Promise<McpCredentialExtras | undefined> {
+    if (!this.credentials) return undefined;
+    try {
+      return await this.credentials(serverId, ctx);
+    } catch (error) {
+      this.settings.logger.warn(
+        `MCP server ${serverId}: credentials provider failed: ${safeMcpError(
+          error,
+        )}`,
+      );
+      throw new Error('credentials are not available');
+    }
+  }
+
+  private dedupe(tools: ToolDescriptor[]): ToolDescriptor[] {
+    const seen = new Set<string>();
+    const out: ToolDescriptor[] = [];
+    for (const tool of tools) {
+      if (seen.has(tool.id)) {
+        if (!this.collisions.has(tool.id)) {
+          this.collisions.add(tool.id);
+          this.settings.logger.warn(
+            `MCP tool ${tool.id} is provided by more than one server; the first one is used`,
+          );
+        }
+        continue;
+      }
+      seen.add(tool.id);
+      out.push(tool);
+    }
+    return out;
+  }
+}
+
+function offered(server: McpServerConfig, name: string): boolean {
+  if (server.denyTools.some(pattern => matchesActionPattern(pattern, name))) {
+    return false;
+  }
+  if (server.allowTools === undefined) return true;
+  return server.allowTools.some(pattern => matchesActionPattern(pattern, name));
+}
