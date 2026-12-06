@@ -15,6 +15,8 @@
  */
 
 export { assertSingleSqliteConnection } from './sqliteConnection';
+export { isPostgres } from './postgres';
+export { PgRunCancelSignal, RUN_CANCEL_CHANNEL } from './PgRunCancelSignal';
 export type { AttachmentObjects } from './AttachmentObjects';
 export { KnexAttachmentStore } from './KnexAttachmentStore';
 export { KnexExpiredSessionRepository } from './KnexExpiredSessionRepository';

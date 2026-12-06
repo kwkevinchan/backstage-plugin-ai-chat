@@ -81,6 +81,7 @@ import {
   NoopMetrics,
   NoopNotifier,
   type AccessControl,
+  type RunCancelSignal,
   type AgentCatalog,
   type AttachmentStore,
   type AuditLog,
@@ -167,6 +168,12 @@ export type HostPorts = {
   references?: ReferenceSettings;
   /** How often the supervisor renews the lease of a run; 10 seconds by default. */
   heartbeatMs?: number;
+  /**
+   * Tells other replicas that a run was asked to stop. Omitted, the supervisor
+   * hears a cancel only at the next heartbeat. PostgreSQL passes a
+   * `LISTEN` / `NOTIFY` signal; SQLite passes one that does nothing.
+   */
+  cancelSignal?: RunCancelSignal;
   /**
    * `aiChat.concurrentRunsLimit`: the runs this backend runs at the same
    * time; 0 runs none. No limit when not given.
@@ -334,6 +341,7 @@ export function createHost(ports: HostPorts) {
     sessions,
     concurrentRunsLimit: ports.concurrentRunsLimit,
     telemetry,
+    cancelSignal: ports.cancelSignal,
   });
   const startNext = new StartNextQueued({
     sessions,
@@ -442,6 +450,7 @@ export function createHost(ports: HostPorts) {
         notify,
         logger,
         runEnded,
+        cancelSignal: ports.cancelSignal,
       }),
       insertMessage: new InsertMessage({
         sessions,

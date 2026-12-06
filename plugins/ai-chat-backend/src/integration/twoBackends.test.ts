@@ -25,7 +25,9 @@ import express from 'express';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import request from 'supertest';
+import { PgRunCancelSignal } from '../adapters/persistence/PgRunCancelSignal';
 import { createRouter } from '../adapters/http';
+import { NoopRunCancelSignal } from '../application/ports';
 import { parseSse } from '../adapters/http/__testUtils__/uiMessageStream';
 import { BackstageExpiredRunNotifier } from '../adapters/backstage/BackstageExpiredRunNotifier';
 import { principalFromRequest } from '../adapters/backstage/principalFromRequest';
@@ -40,6 +42,19 @@ import {
 
 type World = Awaited<ReturnType<typeof createWorld>>;
 type Backend = ReturnType<World['backend']>;
+
+/** Rejects when `work` is still pending after `ms`, and clears that timer. */
+function rejectAfter<T>(
+  work: Promise<T>,
+  ms: number,
+  message: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+}
 
 const JANE = mockCredentials.user.header('user:default/jane');
 const BOB = mockCredentials.user.header('user:default/bob');
@@ -719,6 +734,95 @@ describe('two backends on one database', () => {
         .delete(`/sessions/${id}/shares/${shared.body.id}`)
         .set('Authorization', JANE)
         .expect(404);
+    });
+  });
+
+  describe('a cancel from the other backend', () => {
+    async function blockingRun(host: Backend) {
+      const session = await world.newSession();
+      const handle = await host.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'long',
+      });
+      await until(() => host.model.inputs.length === 1);
+      return { session, handle };
+    }
+
+    function cancelledLikeHeartbeat(row: {
+      status: string;
+      end_reason: string | null;
+      active_session_id: string | null;
+      cancel_requested: unknown;
+    }) {
+      expect(row.status).toBe('cancelled');
+      expect(row.end_reason).toBe('user');
+      expect(row.active_session_id).toBeNull();
+      expect(row.cancel_requested).toBeTruthy();
+    }
+
+    const onPostgres = Boolean(
+      process.env.BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING,
+    );
+    const describePostgres = onPostgres ? describe : describe.skip;
+    const describeSqlite = onPostgres ? describe.skip : describe;
+
+    describePostgres('PostgreSQL', () => {
+      it('stops the run within milliseconds through LISTEN/NOTIFY', async () => {
+        const a = backend([waitForAbort], { heartbeatMs: 60_000 });
+        const b = backend([], { heartbeatMs: 60_000 });
+        expect(a.cancelSignal).toBeInstanceOf(PgRunCancelSignal);
+        expect(b.cancelSignal).toBeInstanceOf(PgRunCancelSignal);
+        await rejectAfter(
+          (a.cancelSignal as PgRunCancelSignal).whenListening(),
+          5_000,
+          'the listener did not start',
+        );
+        const { session, handle } = await blockingRun(a);
+        const started = Date.now();
+        expect(
+          await b.useCases.cancelRun.execute({
+            principal: jane,
+            sessionId: session.id,
+            runId: handle.runId,
+          }),
+        ).toBe(true);
+        await handle.done;
+        expect(Date.now() - started).toBeLessThan(500);
+        cancelledLikeHeartbeat(await world.runRow(handle.runId));
+      });
+    });
+
+    it('stops the run through the heartbeat when the signal does nothing', async () => {
+      const silent = new NoopRunCancelSignal();
+      const a = backend([waitForAbort], {
+        heartbeatMs: 40,
+        cancelSignal: silent,
+      });
+      const b = backend([], { heartbeatMs: 40, cancelSignal: silent });
+      const { session, handle } = await blockingRun(a);
+      const started = Date.now();
+      expect(
+        await b.useCases.cancelRun.execute({
+          principal: jane,
+          sessionId: session.id,
+          runId: handle.runId,
+        }),
+      ).toBe(true);
+      await rejectAfter(
+        handle.done,
+        3_000,
+        'the heartbeat did not stop the run',
+      );
+      expect(Date.now() - started).toBeLessThan(3_000);
+      cancelledLikeHeartbeat(await world.runRow(handle.runId));
+    });
+
+    describeSqlite('SQLite', () => {
+      it('uses no LISTEN/NOTIFY signal', () => {
+        const a = backend([]);
+        expect(a.cancelSignal).toBeInstanceOf(NoopRunCancelSignal);
+      });
     });
   });
 });

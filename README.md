@@ -935,6 +935,9 @@ than one backend and restart them.
   every 10 seconds. A run that waits for an approval holds none, so the backend
   that receives the last decision carries it on, also a different one from the
   backend that started it. The action runs once.
+- On PostgreSQL, stopping a run reaches the backend that runs it within
+  milliseconds (`LISTEN` / `NOTIFY`; the payload is the run id only). The 10
+  second heartbeat remains the fallback. SQLite does not use it.
 - When a backend shuts down, it takes no new run, gives the running ones up to
   20 seconds, and marks the rest `expired`. It touches only its own runs. This
   happens before the plugins of the backend stop taking requests, so the

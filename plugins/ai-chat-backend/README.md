@@ -19,7 +19,12 @@ Optional modules exported by this package:
 - `aiChatNotificationsModule`: notifies the session owner via Backstage Notifications when a run ends as `expired` (its lease expired, or the backend shut down), with a link to `/ai-chat/<session id>` (`aiChat.notifications.linkPath` changes the path) and no conversation content (requires `@backstage/plugin-notifications-backend`).
 
 The plugin keeps its state in its own database (tables `sessions`, `runs` and
-`items`), so you can run more than one backend. It lists the actions through the
+`items`), so you can run more than one backend. On PostgreSQL a cancel reaches
+the replica that runs the loop within milliseconds: that replica `LISTEN`s,
+and the replica that stored the request sends `NOTIFY` with the run id only.
+The 10 second heartbeat remains the fallback, so a cancel is still found when
+the listener is down or reconnecting. SQLite, used for local development, does
+not use `LISTEN` / `NOTIFY`. It lists the actions through the
 actions service of Backstage (`@alpha`), so add the plugins whose actions the
 chat should offer to `backend.actions.pluginSources`. The settings (`llm`,
 `toolsets`, `policy`, `agents`, the limits of a run and the context budget),

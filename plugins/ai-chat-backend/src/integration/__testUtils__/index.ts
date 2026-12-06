@@ -46,6 +46,8 @@ import { KnexRunRepository } from '../../adapters/persistence/KnexRunRepository'
 import { KnexSessionRepository } from '../../adapters/persistence/KnexSessionRepository';
 import { KnexShareRepository } from '../../adapters/persistence/KnexShareRepository';
 import { KnexWriteQuota } from '../../adapters/persistence/KnexWriteQuota';
+import { PgRunCancelSignal } from '../../adapters/persistence/PgRunCancelSignal';
+import { isPostgres } from '../../adapters/persistence/postgres';
 import {
   CreateSession,
   OwnerOrShareAccessControl,
@@ -55,6 +57,7 @@ import {
   type ImageSettings,
   type RunHandle,
 } from '../../application';
+import { NoopRunCancelSignal } from '../../application/ports';
 import type {
   AccessControl,
   AuditEvent,
@@ -66,6 +69,7 @@ import type {
   MetricOptions,
   Metrics,
   Notifier,
+  RunCancelSignal,
 } from '../../application/ports';
 import {
   DEFAULT_IMAGE_LIMITS,
@@ -339,6 +343,7 @@ export async function createWorld(
   );
   const access = options.access ?? new OwnerOrShareAccessControl();
   const toolsetScope = new ToolsetScope({ sessions, agents: catalog, access });
+  const cancelSignals: PgRunCancelSignal[] = [];
   const limits: Limits = {
     maxSteps: 10,
     maxToolCallsPerRun: 30,
@@ -368,6 +373,11 @@ export async function createWorld(
       /** `aiChat.concurrentRunsLimit`; no limit by default. */
       concurrentRunsLimit?: number;
       /**
+       * Replaces the cancel signal. A no-op keeps the heartbeat as the only
+       * way another backend hears a cancel.
+       */
+      cancelSignal?: RunCancelSignal;
+      /**
        * Runs around every `transition` of this backend: `call()` makes the
        * change. For tests that need something to happen just before or after.
        */
@@ -386,6 +396,16 @@ export async function createWorld(
       runsPerUser: options.runsPerUser,
     });
     const logger = mockServices.logger.mock();
+    let cancelSignal = extra.cancelSignal;
+    if (!cancelSignal) {
+      if (isPostgres(knex)) {
+        const signal = new PgRunCancelSignal(knex, logger);
+        cancelSignals.push(signal);
+        cancelSignal = signal;
+      } else {
+        cancelSignal = new NoopRunCancelSignal();
+      }
+    }
     const hooked = extra.aroundTransition
       ? (new Proxy(runs, {
           get(target, prop) {
@@ -462,6 +482,7 @@ export async function createWorld(
       },
       heartbeatMs: extra.heartbeatMs ?? 60_000,
       concurrentRunsLimit: extra.concurrentRunsLimit,
+      cancelSignal,
       ...(options.liveShares && { liveShares: options.liveShares }),
       ...(options.expiredStore && {
         expiredSessions: {
@@ -470,7 +491,7 @@ export async function createWorld(
         },
       }),
     });
-    return { ...host, model, runs, logger };
+    return { ...host, model, runs, logger, cancelSignal };
   }
 
   return {
@@ -505,7 +526,10 @@ export async function createWorld(
     async runningRows() {
       return knex('runs').whereIn('status', ['running']).select('id');
     },
-    cleanup: () => knex.destroy(),
+    cleanup: async () => {
+      await Promise.all(cancelSignals.map(signal => signal.close()));
+      await knex.destroy();
+    },
   };
 }
 
