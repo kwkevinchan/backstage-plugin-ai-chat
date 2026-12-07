@@ -100,6 +100,14 @@ backend.add(aiChatSignalsModule);
 backend.add(import('@backstage/plugin-signals-backend'));
 ```
 
+On the new frontend system with `app.packages: all`, Backstage auto-discovers
+`@backstage/plugin-app-module-user-settings`, whose storage API depends on
+`plugin.signal.service`. Install `@backstage/plugin-signals` in `packages/app`
+and `@backstage/plugin-signals-backend` in `packages/backend` at the versions
+listed in the Backstage 1.56 release manifest (for example `0.0.36` and
+`0.3.20`); otherwise the app fails to start with
+`No API factory available for dependency apiRef{plugin.signal.service} of dependent apiRef{core.storage}`.
+
 To notify the session owner through Backstage Notifications when a run ends
 as `expired` (its lease expired, or the backend shut down before the run
 finished), so they know the response was interrupted and can be sent again,
