@@ -283,7 +283,9 @@ function lineOf(snapshot: AsyncTaskSnapshot): string {
     status: snapshot.status,
     ...(summary ? { summary } : {}),
     ...(error ? { error } : {}),
-    ...(snapshot.awaited ? { awaited: snapshot.awaited } : {}),
+    ...(snapshot.status === 'input-required' && snapshot.awaited
+      ? { awaited: snapshot.awaited }
+      : {}),
   });
 }
 

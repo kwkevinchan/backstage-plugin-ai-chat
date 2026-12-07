@@ -392,6 +392,7 @@ export function createHost(ports: HostPorts) {
         shares,
         access,
         items,
+        clock,
         refresher: ports.asyncTasks?.refresher,
         limiter: ports.asyncTasks?.limiter,
       }),

@@ -24,7 +24,10 @@ import type {
   ToolGateway,
   ToolOutput,
 } from '@kwkevinchan/ai-chat-harness';
-import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
+import {
+  temporalAsyncTaskPreset,
+  type AsyncTaskSourceConfig,
+} from '../../asyncTasksConfig';
 import type { AuditEvent, AuditLog, Logger } from '../../application/ports';
 import { AsyncTaskToolGateway } from './AsyncTaskToolGateway';
 import { mapStartOutput, mapStatusOutput } from './mapTask';
@@ -492,6 +495,110 @@ describe('task mapping', () => {
     expect(failed.snapshot.status).toBe('failed');
     expect(failed.snapshot.error).toBe('boom');
     expect(failed.snapshot.error).not.toContain('at worker');
+  });
+
+  it('clears stale awaited, error and progress fields when status advances', () => {
+    const started = mapStartOutput({
+      output: {
+        workflowId: 'wf-1',
+        runId: 'run-1',
+        namespace: 'default',
+        workflowUrl: 'https://temporal.example/wf-1',
+      },
+      source: src,
+      sessionId: 's1',
+      now: '2026-01-01T00:00:00.000Z',
+    });
+    if (!started.ok) throw new Error('expected start snapshot');
+    const waiting = mapStatusOutput({
+      current: started.snapshot,
+      output: {
+        status: 'Running',
+        awaited: 'group:default/sre',
+        failure: 'transient warning',
+      },
+      source: src,
+      now: '2026-01-01T00:00:01.000Z',
+    });
+    expect(waiting.snapshot.status).toBe('input-required');
+    expect(waiting.snapshot.awaited).toBe('group:default/sre');
+    expect(waiting.snapshot.error).toBe('transient warning');
+
+    const completed = mapStatusOutput({
+      current: waiting.snapshot,
+      output: { status: 'Completed', summary: 'All checks passed.' },
+      source: src,
+      now: '2026-01-01T00:00:02.000Z',
+    });
+    expect(completed.snapshot.status).toBe('completed');
+    expect(completed.snapshot.summary).toBe('All checks passed.');
+    expect(completed.snapshot.awaited).toBeUndefined();
+    expect(completed.snapshot.error).toBeUndefined();
+    expect(completed.snapshot.progress).toBeUndefined();
+  });
+
+  it('maps Temporal get-workflow steps, workflowUrl and failure message with the preset', () => {
+    const temporal: AsyncTaskSourceConfig = {
+      id: 'temporal',
+      ...temporalAsyncTaskPreset(),
+    };
+    const started = mapStartOutput({
+      output: {
+        workflowId: 'wf-2',
+        runId: 'run-1',
+        namespace: 'default',
+        workflowUrl: 'https://temporal.example/wf-2/run-1',
+      },
+      source: temporal,
+      sessionId: 's1',
+      now: '2026-01-01T00:00:00.000Z',
+    });
+    if (!started.ok) throw new Error('expected start snapshot');
+
+    const working = mapStatusOutput({
+      current: started.snapshot,
+      output: {
+        status: 'Running',
+        workflowUrl: 'https://temporal.example/wf-2/run-2',
+        steps: {
+          completed: 2,
+          running: 1,
+          failed: 0,
+          seen: 3,
+          truncated: false,
+          currentSteps: ['review'],
+          current: 'Waiting on review',
+        },
+      },
+      source: temporal,
+      now: '2026-01-01T00:00:01.000Z',
+    });
+    expect(working.snapshot).toMatchObject({
+      status: 'working',
+      detailUrl: 'https://temporal.example/wf-2/run-2',
+      summary: 'Waiting on review',
+      progress: {
+        completed: 2,
+        total: 3,
+      },
+    });
+
+    const failed = mapStatusOutput({
+      current: working.snapshot,
+      output: {
+        status: 'Failed',
+        workflowUrl: 'https://temporal.example/wf-2/run-2',
+        failure: {
+          message: 'activity failed\n    at step (worker.js:12:3)',
+          type: 'ApplicationFailure',
+        },
+      },
+      source: temporal,
+      now: '2026-01-01T00:00:02.000Z',
+    });
+    expect(failed.snapshot.status).toBe('failed');
+    expect(failed.snapshot.error).toBe('activity failed');
+    expect(failed.snapshot.progress).toBeUndefined();
   });
 
   it('appends an envelope onto an args array', () => {

@@ -90,7 +90,9 @@ export function noteFromSnapshot(
     status: snapshot.status,
     ...(snapshot.summary ? { summary: snapshot.summary } : {}),
     ...(snapshot.error ? { error: snapshot.error } : {}),
-    ...(snapshot.awaited ? { awaited: snapshot.awaited } : {}),
+    ...(snapshot.status === 'input-required' && snapshot.awaited
+      ? { awaited: snapshot.awaited }
+      : {}),
     ...(snapshot.detailUrl ? { detailUrl: snapshot.detailUrl } : {}),
     at,
   };
@@ -120,13 +122,20 @@ export function applyAsyncTaskNote(
   snapshot: AsyncTaskSnapshot,
   note: AsyncTaskNote,
 ): AsyncTaskSnapshot {
+  const {
+    awaited: _previousAwaited,
+    error: _previousError,
+    ...base
+  } = snapshot;
   return publicAsyncTask({
-    ...snapshot,
+    ...base,
     status: note.status,
     updatedAt: note.at,
     ...(note.summary ? { summary: note.summary } : {}),
     ...(note.error ? { error: note.error } : {}),
-    ...(note.awaited ? { awaited: note.awaited } : {}),
+    ...(note.status === 'input-required' && note.awaited
+      ? { awaited: note.awaited }
+      : {}),
     ...(note.detailUrl ? { detailUrl: note.detailUrl } : {}),
   });
 }

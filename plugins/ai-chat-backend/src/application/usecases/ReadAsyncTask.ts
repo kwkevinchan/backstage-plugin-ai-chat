@@ -19,7 +19,7 @@ import {
   isTerminalAsyncTaskStatus,
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { ItemLog } from '@kwkevinchan/ai-chat-harness';
+import type { Clock, Item, ItemLog } from '@kwkevinchan/ai-chat-harness';
 import {
   AsyncTaskNotFound,
   AsyncTaskPollLimited,
@@ -33,12 +33,14 @@ import type {
   SessionRepository,
   ShareRepository,
 } from '../ports';
-import { authorizeRead } from '../sessionRead';
+import { authorizeRead, shareeView } from '../sessionRead';
 
 /**
  * The status of one task this session dispatched. The caller must be allowed
- * to read the session. A task that is not in the session's tool results is
- * not found. A failing status source returns the stored snapshot.
+ * to read the session. A task that is not visible to the caller in the
+ * session's tool results is not found. A bounded or frozen share returns the
+ * stored snapshot without refreshing live status. A failing status source
+ * returns the stored snapshot.
  */
 export class ReadAsyncTask {
   constructor(
@@ -47,6 +49,7 @@ export class ReadAsyncTask {
       shares: ShareRepository;
       access: AccessControl;
       items: ItemLog;
+      clock: Clock;
       refresher?: AsyncTaskRefresher;
       limiter?: AsyncTaskPollLimiter;
     },
@@ -57,11 +60,34 @@ export class ReadAsyncTask {
     sessionId: string;
     taskId: string;
   }): Promise<AsyncTaskSnapshot> {
-    await authorizeRead(this.deps, input.sessionId, input.principal);
-    const stored = latestAsyncTask(
-      await this.deps.items.read(input.sessionId),
-      input.taskId,
+    const reader = await authorizeRead(
+      this.deps,
+      input.sessionId,
+      input.principal,
     );
+    let visible: Item[];
+    let allowLiveRefresh = true;
+    if (reader.isOwner) {
+      visible = await this.deps.items.read(input.sessionId);
+    } else {
+      const view = await shareeView(
+        this.deps,
+        reader.session,
+        input.principal,
+        reader.shares,
+      );
+      const outputLimit = view.share.outputsUpToSeq;
+      visible =
+        outputLimit === undefined
+          ? view.visible
+          : view.visible.filter(
+              item => item.kind !== 'note' || item.seq <= outputLimit,
+            );
+      allowLiveRefresh =
+        view.share.upToSeq === undefined &&
+        view.share.outputsUpToSeq === undefined;
+    }
+    const stored = latestAsyncTask(visible, input.taskId);
     if (!stored) throw new AsyncTaskNotFound(input.taskId);
     if (
       this.deps.limiter &&
@@ -69,7 +95,11 @@ export class ReadAsyncTask {
     ) {
       throw new AsyncTaskPollLimited();
     }
-    if (!this.deps.refresher || isTerminalAsyncTaskStatus(stored.status)) {
+    if (
+      !allowLiveRefresh ||
+      !this.deps.refresher ||
+      isTerminalAsyncTaskStatus(stored.status)
+    ) {
       return publicAsyncTask(stored);
     }
     try {

@@ -118,8 +118,14 @@ export function mapStatusOutput(args: {
       : undefined;
   const ids = { ...args.current.ids };
   if (follow) ids.runId = follow;
+  const {
+    awaited: _previousAwaited,
+    error: _previousError,
+    progress: _previousProgress,
+    ...base
+  } = args.current;
   const snapshot: AsyncTaskSnapshot = {
-    ...args.current,
+    ...base,
     status,
     updatedAt: args.now,
     ...(Object.keys(ids).length > 0 ? { ids } : {}),
@@ -129,7 +135,7 @@ export function mapStatusOutput(args: {
     ...(detailUrl ? { detailUrl } : {}),
     ...(summary ? { summary } : {}),
     ...(error ? { error } : {}),
-    ...(awaited ? { awaited } : {}),
+    ...(status === 'input-required' && awaited ? { awaited } : {}),
     ...(progress ? { progress } : {}),
     ...(artifacts ? { artifacts } : {}),
   };

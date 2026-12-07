@@ -171,6 +171,7 @@ export class AsyncTaskToolGateway implements ToolGateway {
       output = await this.deps.inner.execute(forwarded, ctx, opts);
     } catch (error) {
       await this.record(auditBase, 'fail');
+      if (opts.signal.aborted) throw error;
       const message =
         error instanceof Error ? error.message : 'The dispatch action failed.';
       return {

@@ -225,7 +225,9 @@ function referenceText(task: AsyncTaskSnapshot): string {
     `Status: ${task.status}`,
     task.summary,
     task.error ? stripStackTrace(task.error) : undefined,
-    task.awaited ? `Waiting for ${task.awaited}` : undefined,
+    task.status === 'input-required' && task.awaited
+      ? `Waiting for ${task.awaited}`
+      : undefined,
   ]
     .filter(
       (part): part is string => typeof part === 'string' && part.length > 0,

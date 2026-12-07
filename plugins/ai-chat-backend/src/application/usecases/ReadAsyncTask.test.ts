@@ -19,7 +19,8 @@ import {
   ASYNC_TASK_KIND,
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { Item, ItemLog } from '@kwkevinchan/ai-chat-harness';
+import type { Clock, Item, ItemLog } from '@kwkevinchan/ai-chat-harness';
+import { encodeAsyncTaskNote } from '../asyncTaskNotes';
 import { OwnerOrShareAccessControl } from '../OwnerOrShareAccessControl';
 import {
   AsyncTaskNotFound,
@@ -27,6 +28,7 @@ import {
   NotSessionOwner,
   type Principal,
   type Session,
+  type Share,
 } from '../../domain';
 import { ReadAsyncTask } from './ReadAsyncTask';
 
@@ -64,6 +66,8 @@ const snapshot: AsyncTaskSnapshot = {
 function reader(
   options: {
     items?: Item[];
+    shares?: Share[];
+    now?: string;
     refresh?: () => Promise<AsyncTaskSnapshot | undefined>;
     take?: () => boolean;
   } = {},
@@ -71,12 +75,16 @@ function reader(
   const items = {
     read: async () => options.items ?? [],
   } as unknown as ItemLog;
+  const clock: Clock = {
+    now: () => new Date(options.now ?? '2026-01-01T00:10:00.000Z'),
+  };
   let refreshed = 0;
   const useCase = new ReadAsyncTask({
     sessions: { get: async () => session } as never,
-    shares: { listBySession: async () => [] } as never,
+    shares: { listBySession: async () => options.shares ?? [] } as never,
     access: new OwnerOrShareAccessControl(),
     items,
+    clock,
     refresher: options.refresh
       ? {
           refresh: async () => {
@@ -158,5 +166,108 @@ describe('ReadAsyncTask', () => {
       useCase.execute({ principal: jane, sessionId: 's1', taskId: 'wf-1' }),
     ).resolves.toMatchObject({ status: 'completed', summary: 'Done' });
     expect(refreshed()).toBe(0);
+  });
+
+  it('respects share bounds and skips live refresh on bounded or expired shares', async () => {
+    const noteAfterOutputBound: Item = {
+      kind: 'note',
+      text: encodeAsyncTaskNote({
+        v: 1,
+        sourceId: 'demo',
+        taskId: 'wf-1',
+        status: 'completed',
+        summary: 'Secret later summary',
+        at: '2026-01-01T00:05:00.000Z',
+      }),
+      sessionId: 's1',
+      seq: 5,
+      createdAt: '2026-01-01T00:05:00.000Z',
+    };
+    const laterTask: Item = {
+      kind: 'tool_result',
+      callId: 'c2',
+      status: 'ok',
+      output: { ...snapshot, taskId: 'wf-later' },
+      sessionId: 's1',
+      seq: 6,
+      createdAt: '2026-01-01T00:06:00.000Z',
+    };
+    const shareBase: Share = {
+      id: 'sh-1',
+      sessionId: 's1',
+      subjectRef: mallory.userRef,
+      createdBy: jane.userRef,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    };
+
+    const bounded = reader({
+      items: [...stored, noteAfterOutputBound, laterTask],
+      shares: [{ ...shareBase, upToSeq: 5, outputsUpToSeq: 3 }],
+    });
+    await expect(
+      bounded.useCase.execute({
+        principal: mallory,
+        sessionId: 's1',
+        taskId: 'wf-later',
+      }),
+    ).rejects.toBeInstanceOf(AsyncTaskNotFound);
+    await expect(
+      bounded.useCase.execute({
+        principal: mallory,
+        sessionId: 's1',
+        taskId: 'wf-1',
+      }),
+    ).resolves.toMatchObject({ status: 'working', summary: 'Looking' });
+    expect(bounded.refreshed()).toBe(0);
+
+    const redactedOutput = reader({
+      items: stored,
+      shares: [{ ...shareBase, outputsUpToSeq: 2 }],
+    });
+    await expect(
+      redactedOutput.useCase.execute({
+        principal: mallory,
+        sessionId: 's1',
+        taskId: 'wf-1',
+      }),
+    ).rejects.toBeInstanceOf(AsyncTaskNotFound);
+    expect(redactedOutput.refreshed()).toBe(0);
+
+    const expired = reader({
+      items: [...stored, laterTask],
+      shares: [{ ...shareBase, expiresAt: '2026-01-01T00:02:00.000Z' }],
+      now: '2026-01-01T00:10:00.000Z',
+    });
+    await expect(
+      expired.useCase.execute({
+        principal: mallory,
+        sessionId: 's1',
+        taskId: 'wf-later',
+      }),
+    ).rejects.toBeInstanceOf(AsyncTaskNotFound);
+    await expect(
+      expired.useCase.execute({
+        principal: mallory,
+        sessionId: 's1',
+        taskId: 'wf-1',
+      }),
+    ).resolves.toMatchObject({ status: 'working', summary: 'Looking' });
+    expect(expired.refreshed()).toBe(0);
+
+    const live = reader({
+      items: stored,
+      shares: [shareBase],
+    });
+    await expect(
+      live.useCase.execute({
+        principal: mallory,
+        sessionId: 's1',
+        taskId: 'wf-1',
+      }),
+    ).resolves.toMatchObject({
+      status: 'completed',
+      summary: 'The investigation finished.',
+    });
+    expect(live.refreshed()).toBe(1);
   });
 });
