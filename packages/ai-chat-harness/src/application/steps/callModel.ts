@@ -275,7 +275,7 @@ export async function* callModel(
       system: baseSystemPromptOf(req.agent),
       instructions,
       ...(provided.text !== undefined && { provided: provided.text }),
-      tools: offered,
+      tools: input.tools,
       layout:
         planNotice.length > 0
           ? { ...layout, staticInstructions: staticInstructions.length }
