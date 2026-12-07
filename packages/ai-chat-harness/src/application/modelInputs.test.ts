@@ -201,4 +201,33 @@ describe('AdvanceRun: the record of each model input (D-34)', () => {
     expect(t.model.inputs).toEqual([]);
     expect(await t.kinds()).toEqual(['user_message']);
   });
+
+  it('records tools in the same sorted order sent to the model', async () => {
+    const zetaTool: FakeTool = {
+      descriptor: tool({ id: 'zeta:read', readOnly: true }),
+      execute: () => ({ status: 'ok', output: {} }),
+    };
+    const alphaTool: FakeTool = {
+      descriptor: tool({ id: 'alpha:read', readOnly: true }),
+      execute: () => ({ status: 'ok', output: {} }),
+    };
+    const t = await kit({
+      tools: [zetaTool, alphaTool],
+      script: [[say('done')]],
+    });
+
+    await t.execute();
+
+    const [record] = t.modelInputs.records;
+    const sent = t.model.inputs[0];
+    expect(sent.tools.map(item => item.id)).toEqual([
+      'alpha:read',
+      UPDATE_PLAN_TOOL_ID,
+      'zeta:read',
+    ]);
+    expect(record.input.tools.map(item => item.id)).toEqual(
+      sent.tools.map(item => item.id),
+    );
+    expect(modelInputOfRecord(await t.read(), record.input)).toEqual(sent);
+  });
 });
