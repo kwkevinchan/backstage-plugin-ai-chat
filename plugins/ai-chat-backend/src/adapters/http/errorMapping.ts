@@ -51,6 +51,8 @@ import {
   TooManyImageBytes,
   TooManyReferences,
   TooManyPendingAttachments,
+  AsyncTaskNotFound,
+  AsyncTaskPollLimited,
   ToolCallNotFound,
   ToolCallNotWaiting,
   TooManyActiveRuns,
@@ -134,6 +136,12 @@ export function toHttpError(error: unknown): unknown {
   }
   if (error instanceof TooManyActiveRuns) {
     return new NamedHttpError(error.name, 429, error.message);
+  }
+  if (error instanceof AsyncTaskPollLimited) {
+    return new NamedHttpError(error.name, 429, error.message);
+  }
+  if (error instanceof AsyncTaskNotFound) {
+    return new NotFoundError(error.message);
   }
   if (error instanceof ExpiredSessionNotFound) {
     return new NamedHttpError(error.name, 404, error.message);

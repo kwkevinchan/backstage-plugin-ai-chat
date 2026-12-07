@@ -73,6 +73,7 @@ describe('readAiChatConfig', () => {
       notifications: { linkPath: '/ai-chat' },
       skills: { directories: [] },
       attachments: { store: 'database' },
+      asyncTasks: { sources: [] },
     });
   });
 

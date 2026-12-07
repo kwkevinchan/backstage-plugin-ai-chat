@@ -27,6 +27,7 @@ export const BUILT_IN_CONTEXT_PROVIDER_IDS: readonly string[] = [
   'user',
   'entity',
   'plan',
+  'async-tasks',
 ];
 
 function principalOf(value: unknown): Principal | undefined {

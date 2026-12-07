@@ -637,5 +637,150 @@ export interface Config {
         forcePathStyle?: boolean;
       };
     };
+    /**
+     * Long-running tasks the chat hands to existing actions and does not
+     * wait for. The chat does not talk to Temporal itself. `preset: temporal`
+     * fills the paths for the public Temporal plugin actions
+     * `temporal:start-workflow` (dispatch) and `temporal:get-workflow`
+     * (status). `workflowUrl` is the detail link. A worker should use a
+     * least-privilege service account. The user's token is never written
+     * into the action input.
+     */
+    asyncTasks?: {
+      [sourceId: string]: {
+        /**
+         * `temporal` fills the action ids and the field paths below. An
+         * explicit field replaces the preset.
+         */
+        preset?: 'temporal';
+        /**
+         * Action ids or patterns (`*` matches any characters) that dispatch
+         * a task. The call returns immediately with the task reference.
+         */
+        dispatchActions?: string[];
+        /** Read-only action that returns the status of a task. */
+        statusAction?: string;
+        /**
+         * JSON pointer in the start-action input where the chat writes
+         * `requestedBy`, `approvedBy`, `requestedAt`, `approvedAt`,
+         * `correlationId` and `policy`. For the Temporal preset this is
+         * `/args/aiChat`. Values the model supplies for those names are
+         * discarded.
+         */
+        envelopeKey?: string;
+        /**
+         * JSON pointer where a human-identity grant is written when that
+         * mode is on. For the Temporal preset this is `/args/aiChatGrant`.
+         * The grant is not stored.
+         */
+        grantKey?: string;
+        /** Where the start action's output is read. Pointers, not code. */
+        startOutput?: {
+          /** Becomes `taskId`. The Temporal preset reads `/workflowId`. */
+          taskId?: string;
+          /** Becomes `detailUrl`. The Temporal preset reads `/workflowUrl`. */
+          detailUrl?: string;
+          ids?: {
+            workflowId?: string;
+            runId?: string;
+            namespace?: string;
+          };
+        };
+        /**
+         * Fields of the status-action input. Each value is a JSON pointer
+         * into the stored task. The Temporal preset sends `namespace`,
+         * `workflowId` and `runId`.
+         */
+        statusInput?: {
+          [field: string]: string;
+        };
+        /** Where the status action's output is read. */
+        statusOutput?: {
+          status?: string;
+          summary?: string;
+          error?: string;
+          detailUrl?: string;
+          awaited?: string;
+          inputRequired?: string;
+          continuedAsNewRunId?: string;
+          progressCurrent?: string;
+          progressCompleted?: string;
+          progressTotal?: string;
+          progressPercent?: string;
+          artifacts?: string;
+        };
+        /**
+         * Maps a status string from the action to `submitted`, `working`,
+         * `input-required`, `completed`, `failed`, `canceled` or `unknown`.
+         * The Temporal preset maps Running to working, Completed to
+         * completed, Failed, TimedOut and Terminated to failed, Canceled to
+         * canceled, and ContinuedAsNew to working (the chat then follows
+         * `continuedAsNewRunId` once). Waiting and WaitingForApproval map to
+         * input-required.
+         */
+        statusMap?: {
+          [status: string]:
+            | 'submitted'
+            | 'working'
+            | 'input-required'
+            | 'completed'
+            | 'failed'
+            | 'canceled'
+            | 'unknown';
+        };
+        /**
+         * Off by default. When on, the chat mints a short-lived HMAC grant
+         * at dispatch and passes it only in `grantKey`. This is not OAuth
+         * and not a token exchange. The secret stays on the backend.
+         */
+        humanIdentity?: {
+          enabled?: boolean;
+          /**
+           * HMAC secret. Required when `enabled` is true. At least 32
+           * characters. Do not send it to the browser.
+           * @visibility secret
+           */
+          secret?: string;
+          /**
+           * Life of a grant in seconds. At most 300. Defaults to 300.
+           */
+          ttlSeconds?: number;
+          /** Bound into the grant. Required when `enabled` is true. */
+          audience?: string;
+          /**
+           * JSON pointer in the start input whose value is the task id the
+           * grant is bound to. The Temporal preset uses `/workflowId`.
+           */
+          taskIdPath?: string;
+        };
+        /** How the chat asks for status while a run is starting. */
+        refresh?: {
+          /** Tasks asked about in one run. 1 to 20. Defaults to 8. */
+          maxTasksPerRun?: number;
+          /** Characters kept of one summary. 40 to 2000. Defaults to 500. */
+          maxSummaryChars?: number;
+          /**
+           * Seconds before the same task is asked again in a later step of
+           * the same run. The first step of a run always asks. 0 to 3600.
+           * Defaults to 30.
+           */
+          minIntervalSeconds?: number;
+          /**
+           * Milliseconds before a status read is skipped. 100 to 4000.
+           * Defaults to 1500. A slow source does not fail the run.
+           */
+          timeoutMs?: number;
+        };
+        /** How often the progress card may read the status route. */
+        polling?: {
+          /** Milliseconds before the first read. 200 to 60000. Defaults to 1000. */
+          initialDelayMs?: number;
+          /** Longest gap between reads. Defaults to 20000. */
+          maxDelayMs?: number;
+          /** Reads per user per minute. 1 to 600. Defaults to 60. */
+          maxPerMinute?: number;
+        };
+      };
+    };
   };
 }

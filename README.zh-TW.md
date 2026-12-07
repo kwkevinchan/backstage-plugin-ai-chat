@@ -416,7 +416,7 @@ Run 的狀態在資料庫，不在行程裡，所以可以部署多台，也可�
 - 一台 backend 沒有關機就當掉時，租約過期（30 秒，每 30 秒檢查一次）後，別台把它的 Run 標成 `expired`，
   那段對話就可以送新訊息。畫面對 `expired` 的 Run 顯示「The last run stopped before it gave an answer.」和重送的按鈕。
 
-這個外掛是短期對話。Run 用使用者的 token 呼叫工具，token 只放在收到請求那台的記憶體，不存下來，所以 Run 在 `runTimeoutSeconds`（最多 600 秒）內、token 到期前結束。要跑很久的工作交給 Temporal workflow。
+這個外掛是短期對話。Run 用使用者的 token 呼叫工具，token 只放在收到請求那台的記憶體，不存下來，所以 Run 在 `runTimeoutSeconds`（最多 600 秒）內、token 到期前結束。要跑很久的工作是非同步任務：`aiChat.asyncTasks` 把它交給既有的 action 並立刻回傳。Temporal workflow 是常見的對象（`preset: temporal`）。進度卡接著看，下一個 Run 不用按按鈕也看得到結果。使用者的 bearer token 不會寫進任務。
 
 ### 每台的 Run 數
 

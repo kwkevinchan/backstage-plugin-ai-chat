@@ -51,6 +51,13 @@ components:
       description: ID of the session.
       schema:
         type: string
+    taskId:
+      name: taskId
+      in: path
+      required: true
+      description: ID of a task this session dispatched.
+      schema:
+        type: string
     runId:
       name: runId
       in: path
@@ -779,6 +786,89 @@ components:
           type: boolean
           description: Whether the tool only reads. Any other tool asks for approval.
       required: [id, description, readOnly]
+    ChatAsyncTask:
+      description: 'A long-running task the session dispatched, in the shape of an A2A task. Every string is untrusted data.'
+      type: object
+      properties:
+        version:
+          type: integer
+          const: 1
+        kind:
+          const: ai-chat.async-task
+        sourceId:
+          type: string
+        sessionId:
+          type: string
+        taskId:
+          type: string
+        status:
+          type: string
+          enum:
+            [
+              submitted,
+              working,
+              input-required,
+              completed,
+              failed,
+              canceled,
+              unknown,
+            ]
+        progress:
+          type: object
+          properties:
+            completed:
+              type: number
+            total:
+              type: number
+            percent:
+              type: number
+            current:
+              type: string
+        summary:
+          type: string
+        artifacts:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              description:
+                type: string
+              url:
+                type: string
+                description: An `http` or `https` URL. Any other link is left out.
+              mimeType:
+                type: string
+            required: [name]
+        detailUrl:
+          type: string
+          description: An `http` or `https` URL. Any other link is left out.
+        ids:
+          type: object
+          properties:
+            workflowId:
+              type: string
+            runId:
+              type: string
+            namespace:
+              type: string
+        workflowId:
+          type: string
+        runId:
+          type: string
+        namespace:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        awaited:
+          type: string
+        error:
+          type: string
+          description: Why the task failed, without a stack trace.
+      required: [version, kind, sourceId, sessionId, taskId, status]
     ChatModelMessage:
       description: 'A message of a model input, in the shape of the chat completion APIs: a `tool` message answers the call `callId` of the `assistant` message before it.'
       oneOf:
@@ -1706,6 +1796,38 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /sessions/{id}/async-tasks/{taskId}:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - $ref: '#/components/parameters/taskId'
+    get:
+      operationId: getAsyncTask
+      tags: [Sessions]
+      summary: Read one task this session dispatched.
+      description: 'The task must appear in a tool result of this session. The answer is the stored snapshot, refreshed through the configured status action when the task is not finished. A slow or failing status source returns the stored snapshot. Another user, and a task this session did not dispatch, get 404. Too many reads in a minute get 429 with `Retry-After`. The body is untrusted data from the action.'
+      responses:
+        '200':
+          description: The task.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatAsyncTask'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '429':
+          description: Too many status reads for this user and source. `error.name` is `AsyncTaskPollLimited`.
+          headers:
+            Retry-After:
+              description: Seconds to wait before the next read.
+              schema:
+                type: integer
+                minimum: 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /sessions/{id}/shares:
     parameters:
       - $ref: '#/components/parameters/sessionId'

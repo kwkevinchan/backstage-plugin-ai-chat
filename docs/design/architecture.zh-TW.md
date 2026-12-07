@@ -682,6 +682,7 @@ plugins/ai-chat-backend/
           sessions.ts                  JSON 路由：Session 的建立、讀取、修改、刪除、Toolset 清單
           runs.ts                      串流路由：送訊息、決定、接續、取消、接回
           shares.ts                    分享的列出、建立、修改、取消
+          asyncTasks.ts                讀一段 Session 交出去的任務（D-41）
         presenters/
           uiMessageStream.ts           HarnessEvent 轉成 UI message stream（協定只出現在這個檔案、uiMessageChunk.ts 和 sse.ts）
           uiMessageChunk.ts            送出的事件的型別
@@ -702,6 +703,9 @@ plugins/ai-chat-backend/
       mcp/
         McpToolGateway.ts              aiChat.mcpServers 轉成 ToolGateway（D-40）
         mcpSession.ts                  Streamable HTTP、SSE 後援、stdio；斷線重試
+      asyncTasks/
+        AsyncTaskToolGateway.ts       設定好的 action 立刻交出去，不輪詢（D-41）
+        syncSessionTasks.ts            下一個 Run 之前把任務狀態放進動態上下文
       tools/
         toolGuard.ts                   兩邊共用的工具組、政策、schema、輸出和寫入配額檢查
         CompositeToolGateway.ts        actions 在左、MCP 在右
@@ -1005,6 +1009,16 @@ export const aiChatPlugin = createBackendPlugin({
 - 設定的 `aiChat.runTimeoutSeconds` 預設 300，上限 600：Backstage 的 `auth.backstageTokenExpiration` 預設 1 小時，最短 10 分鐘，所以 600 秒內不會超過任何合法設定的 token 壽命。
 - 等核准時 token 可以過期：核准的請求帶著新的憑證，迴圈用它接續，用量（已用時間）只含工作的時間。
 
+### 5.7 非同步任務（D-41）
+
+長時間的工作不把 Run 拉長。`aiChat.asyncTasks.<sourceId>` 沒有這一段時，行為和以前一樣。有的時候，`plugin.ts` 把 `ActionsToolGateway` 包進 `AsyncTaskToolGateway`（仍在 `AuditedToolGateway` 裡面，仍走既有的工具組、政策、遮蔽、裁切和稽核）。交出去的 action 立刻回傳對應過的任務參考（`taskId`、Temporal 的 `workflowId` / `runId`、`detailUrl`），不在呼叫裡輪詢或睡眠。
+
+狀態讀取用同一個閘道打設定的 status action（必須唯讀、政策允許）。Context provider `async-tasks` 在組 `ModelInput` 之前跑，文字接在動態上下文的尾巴，系統提示和較早的歷史一字不差。尚未結束的任務才問；問到的變化寫成一筆有上限的 `note`，下一輪看同一段文字。一次最多問 `refresh.maxTasksPerRun` 個（預設 8），摘要最多 `maxSummaryChars`（預設 500），同一個 Run 的後續步驟遵守 `minIntervalSeconds`（預設 30 秒；一個 Run 的第一步一定問）。逾時（預設 1500 毫秒，最多 4000）或失敗就略過，Run 不失敗。
+
+`GET /sessions/:id/async-tasks/:taskId` 只讀這段 Session 的工具結果裡有的任務，用和別的 Session 路由一樣的身分和讀取檢查。這個路由另有每個人、每個來源每分鐘的上限（預設 60，超過回 429 和 `Retry-After`）。進度卡不把輪詢寫進紀錄。
+
+交出去時深層掃描參數：目前這次 Run 的 bearer、`Bearer …` 和 JWT 形狀的字串會拒絕，呼叫不送出。模型填的 `requestedBy`、`approvedBy`、`requestedAt`、`approvedAt`、`correlationId`、`policy` 丟掉，改由登入的主體和核准寫進 `envelopeKey`（Temporal 預設是 `/args/aiChat`）。Auditor 的 `async-task-dispatch` 記下這兩個身分和 task id。Worker 應用最小權限的服務帳號。human-identity 預設關；打開時用安裝的密鑰簽 HMAC grant（最多 300 秒），只放進 `grantKey`，紀錄、稽核、模型輸入和 log 只留 id、指紋和到期時間。這不是 OAuth，也不是 token exchange。
+
 ## 6. 擴充點
 
 ### 6.1 Backend：`ai-chat-node`
@@ -1013,7 +1027,7 @@ export const aiChatPlugin = createBackendPlugin({
 
 `addModelClient(id, client)` 只新增模型，不換掉設定檔的模型（`default` 是 `aiChat.llm`，其他是 `aiChat.models`）；id 重複就啟動失敗。宿主把每個 client 包成 `HostModelClient`（`application/models.ts`）：給 `readImage`，有 `requestsPerMinute` 的模型先向 `ModelCallLimiter`（`KnexModelCallLimiter`，表 `model_call_windows`）拿額度。`buildRunRequest` 依 Agent 的 `model` 從 `ModelCatalog` 選 client，自動標題也用同一個。
 
-Context provider 的清單由宿主組好：內建的 `user`（使用者的 ref，`application/entityContext.ts`）、`entity`（Session 綁定的 entity，用使用者的 credentials 經過 `EntityReader` port 讀 catalog，adapter 是 `CatalogEntityReader`）、`plan`（核心的 `planContextProvider`），然後是 module 註冊的，照註冊順序。module 不能用這三個 id。Session 綁定的 entity 在 `CallContext.sessionEntityRef`，由 `buildRunRequest` 從 Session 帶入。
+Context provider 的清單由宿主組好：內建的 `user`（使用者的 ref，`application/entityContext.ts`）、`entity`（Session 綁定的 entity，用使用者的 credentials 經過 `EntityReader` port 讀 catalog，adapter 是 `CatalogEntityReader`）、`plan`（核心的 `planContextProvider`），有設定 `aiChat.asyncTasks` 時再加上 `async-tasks`（5.7），然後是 module 註冊的，照註冊順序。module 不能用這幾個 id。Session 綁定的 entity 在 `CallContext.sessionEntityRef`，由 `buildRunRequest` 從 Session 帶入。
 
 別的團隊的 module 長這樣：
 
@@ -1252,6 +1266,7 @@ PI 加兩種寫入：插入的 `user_message` 要求 Run 是 `running` 而且租
 | `POST /sessions/:id/fork`                                                     | ForkSession                                        | JSON                                                                    | P2                        |
 | `GET /toolsets`                                                               | ListToolsets                                       | JSON                                                                    | P1                        |
 | `GET /sessions/:id/tools`                                                     | ListSessionTools                                   | JSON：這個 Session 現在給模型的工具（id、title、description、readOnly） | P1                        |
+| `GET /sessions/:id/async-tasks/:taskId`                                       | ReadAsyncTask                                      | JSON：這段 Session 交出去的一個任務；太頻繁回 429                       | D-41                      |
 | `GET /agents`                                                                 | AgentCatalog                                       | JSON                                                                    | P3                        |
 | `POST /sessions/:id/attachments?name=`                                        | UploadAttachment                                   | 201 JSON：`{ id, mediaType, name, size }`                               | PI                        |
 | `GET /sessions/:id/attachments/:attachmentId`                                 | ReadAttachment                                     | 200 圖片的位元組；304                                                   | PI                        |

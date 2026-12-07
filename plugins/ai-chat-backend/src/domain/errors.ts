@@ -354,3 +354,25 @@ export class LiveSharingDisabled extends ChatDomainError {
     );
   }
 }
+
+/** The session has no dispatched task with this id. */
+export class AsyncTaskNotFound extends ChatDomainError {
+  constructor(taskId: string) {
+    super('ASYNC_TASK_NOT_FOUND', `There is no task ${taskId}`);
+  }
+}
+
+/**
+ * The caller asked for task status more often than the source allows.
+ * `retryAfterSeconds` is how long to wait.
+ */
+export class AsyncTaskPollLimited extends ChatDomainError {
+  readonly retryAfterSeconds = 60;
+
+  constructor() {
+    super(
+      'ASYNC_TASK_POLL_LIMITED',
+      'Too many task status requests. Try again in a minute.',
+    );
+  }
+}

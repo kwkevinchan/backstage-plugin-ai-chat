@@ -136,6 +136,7 @@ describe('the OpenAPI spec', () => {
       chatPaths.share('{id}', '{shareId}'),
       chatPaths.forkSession('{id}'),
       chatPaths.tools('{id}'),
+      chatPaths.asyncTask('{id}', '{taskId}'),
       chatPaths.toolsets(),
       chatPaths.expiredSessions(),
       chatPaths.expiredSession('{id}'),

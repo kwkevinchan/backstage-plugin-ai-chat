@@ -17,7 +17,11 @@
 import express from 'express';
 import Router from 'express-promise-router';
 import type { Logger } from '../../application/ports';
-import { BackendBusy, type Principal } from '../../domain';
+import {
+  AsyncTaskPollLimited,
+  BackendBusy,
+  type Principal,
+} from '../../domain';
 import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   AttachmentsController,
@@ -34,6 +38,10 @@ import {
   SessionsController,
   type SessionUseCases,
 } from './controllers/sessions';
+import {
+  AsyncTasksController,
+  type AsyncTaskUseCases,
+} from './controllers/asyncTasks';
 import { toHttpError } from './errorMapping';
 
 /**
@@ -54,7 +62,8 @@ export type RouterOptions = {
     QueueUseCases &
     AttachmentUseCases &
     ShareUseCases &
-    ExpiredSessionUseCases;
+    ExpiredSessionUseCases &
+    AsyncTaskUseCases;
   /** The answer of `GET /input-config`. */
   inputConfig: ChatInputConfig;
   logger: Logger;
@@ -66,8 +75,8 @@ export type RouterOptions = {
  * `Retry-After` of a refusal of a full backend. A frontend on another origin
  * reads the header only when the response exposes it.
  */
-function retryAfter(res: express.Response, error: BackendBusy): void {
-  res.setHeader('Retry-After', String(error.retryAfterSeconds));
+function retryAfter(res: express.Response, seconds: number): void {
+  res.setHeader('Retry-After', String(seconds));
   const exposed = res.getHeader('Access-Control-Expose-Headers');
   res.setHeader(
     'Access-Control-Expose-Headers',
@@ -83,6 +92,7 @@ function retryAfter(res: express.Response, error: BackendBusy): void {
 export function createRouter(options: RouterOptions): express.Router {
   const { principal, useCases, logger, keepAliveMs, inputConfig } = options;
   const sessions = new SessionsController(useCases);
+  const asyncTasks = new AsyncTasksController(useCases);
   const runs = new RunsController(useCases, logger, keepAliveMs);
   const queue = new QueueController(useCases);
   const attachments = new AttachmentsController(useCases);
@@ -107,7 +117,11 @@ export function createRouter(options: RouterOptions): express.Router {
       } catch (error) {
         // After the first byte the response is a stream and cannot change.
         if (res.headersSent) throw error;
-        if (error instanceof BackendBusy) retryAfter(res, error);
+        if (error instanceof BackendBusy)
+          retryAfter(res, error.retryAfterSeconds);
+        if (error instanceof AsyncTaskPollLimited) {
+          retryAfter(res, error.retryAfterSeconds);
+        }
         throw toHttpError(error);
       }
     };
@@ -147,6 +161,12 @@ export function createRouter(options: RouterOptions): express.Router {
     '/sessions/:id/tools',
     route(async (user, req, res) => {
       res.json(await sessions.tools(user, req.params.id));
+    }),
+  );
+  router.get(
+    '/sessions/:id/async-tasks/:taskId',
+    route(async (user, req, res) => {
+      res.json(await asyncTasks.get(user, req.params.id, req.params.taskId));
     }),
   );
   router.get(

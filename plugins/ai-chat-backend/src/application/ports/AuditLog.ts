@@ -111,6 +111,31 @@ export type ExpireAuditEvent = {
   queuedMessages: number;
 };
 
+/**
+ * A long-running task the chat handed to an action (the dispatch). The record
+ * names who asked and who approved. It does not contain the user's token, the
+ * action input, or a human-identity grant (at most the grant id, its expiry
+ * and a fingerprint).
+ */
+export type AsyncTaskAuditEvent = {
+  eventId: 'async-task-dispatch';
+  /** The entity ref of the user the task is for. */
+  actorRef: string;
+  sessionId: string;
+  runId: string;
+  callId: string;
+  toolId: string;
+  sourceId: string;
+  taskId?: string;
+  requestedBy: string;
+  approvedBy: string;
+  approval: 'allow' | 'approval';
+  /** Set when a human-identity grant was minted. Never the grant itself. */
+  grantId?: string;
+  grantExpiresAt?: string;
+  grantFingerprint?: string;
+};
+
 export type AuditEvent =
   | ToolAuditEvent
   | ExpireAuditEvent
@@ -118,7 +143,8 @@ export type AuditEvent =
   | RunAuditEvent
   | ShareAuditEvent
   | ForkAuditEvent
-  | AttachmentAuditEvent;
+  | AttachmentAuditEvent
+  | AsyncTaskAuditEvent;
 
 /** An event that has begun; end it with `success` or `fail`. */
 export interface AuditSpan {
