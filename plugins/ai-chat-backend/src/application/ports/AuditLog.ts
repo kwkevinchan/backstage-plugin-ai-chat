@@ -136,6 +136,25 @@ export type AsyncTaskAuditEvent = {
   grantFingerprint?: string;
 };
 
+/**
+ * A tool of an external MCP server whose definition changed after it was first
+ * seen, or does not match the hashes the administrator pinned. No request of a
+ * user makes it. It carries hashes only, never the description or the schema.
+ */
+export type McpToolChangeAuditEvent = {
+  eventId: 'mcp-tool-change';
+  serverId: string;
+  /** The remote tool name, without the id prefix. */
+  toolName: string;
+  kind: 'changed' | 'pin-mismatch' | 'not-pinned';
+  /** `blocked`: the tool is not offered and cannot be called. */
+  decision: 'blocked' | 'accepted';
+  /** SHA-256 (hex) of the definition now served. */
+  hash: string;
+  /** SHA-256 (hex) of the definition it was compared with. */
+  expected?: string;
+};
+
 export type AuditEvent =
   | ToolAuditEvent
   | ExpireAuditEvent
@@ -144,7 +163,8 @@ export type AuditEvent =
   | ShareAuditEvent
   | ForkAuditEvent
   | AttachmentAuditEvent
-  | AsyncTaskAuditEvent;
+  | AsyncTaskAuditEvent
+  | McpToolChangeAuditEvent;
 
 /** An event that has begun; end it with `success` or `fail`. */
 export interface AuditSpan {

@@ -23,6 +23,7 @@ export type {
   AuditLog,
   AuditSpan,
   ExpireAuditEvent,
+  McpToolChangeAuditEvent,
   QueueAuditEvent,
   ShareAuditEvent,
   ToolAuditEvent,

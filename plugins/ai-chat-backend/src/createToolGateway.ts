@@ -19,6 +19,7 @@ import {
   ActionsToolGateway,
   type ActionsToolGatewayDeps,
 } from './adapters/backstage/ActionsToolGateway';
+import type { AuditLog } from './application/ports';
 import type { McpCredentialsProvider } from './adapters/mcp/mcpCredentials';
 import { McpToolGateway } from './adapters/mcp/McpToolGateway';
 import { CompositeToolGateway } from './adapters/tools/CompositeToolGateway';
@@ -39,9 +40,10 @@ export function createToolGateway(
   deps: ActionsToolGatewayDeps & {
     mcp: McpConfig;
     credentials?: McpCredentialsProvider;
+    audit?: AuditLog;
   },
 ): ToolGatewayHandle {
-  const { mcp, credentials, ...actionDeps } = deps;
+  const { mcp, credentials, audit, ...actionDeps } = deps;
   const actions = new ActionsToolGateway(actionDeps);
   if (mcp.servers.length === 0) {
     return { gateway: actions, close: async () => {} };
@@ -51,6 +53,7 @@ export function createToolGateway(
     servers: mcp.servers,
     boundarySecret: mcp.boundarySecret,
     credentials,
+    audit,
   });
   external.start();
   return {

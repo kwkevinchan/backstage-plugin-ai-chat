@@ -385,6 +385,26 @@ export interface Config {
          * model. Defaults to true. Built-in actions are not wrapped.
          */
         untrustedResults?: boolean;
+        /**
+         * SHA-256 hashes of the tools you reviewed, by remote tool name, as
+         * 64 hex digits with or without a `sha256:` prefix. The hash covers
+         * the name, title, description and input schema as the server sends
+         * them; the backend logs it at `info` when it first sees a tool.
+         * When set, only a listed tool whose definition matches is offered
+         * and callable; any other tool is not offered. An empty object offers
+         * nothing. Omit to trust the first definition seen in each process.
+         */
+        toolHashes?: {
+          [toolName: string]: string;
+        };
+        /**
+         * What happens when a tool's description or input schema differs from
+         * the first one seen (not used with `toolHashes`, which always
+         * blocks). `block` (default) stops offering the tool while it
+         * differs. `warn` logs, audits and accepts the new definition. Both
+         * write the Auditor event `mcp-tool-change`.
+         */
+        onToolChange?: 'block' | 'warn';
       };
     };
     /**

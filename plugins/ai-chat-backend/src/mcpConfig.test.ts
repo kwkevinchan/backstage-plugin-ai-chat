@@ -78,6 +78,7 @@ describe('readMcpConfig', () => {
         denyTools: ['delete_*'],
         readOnlyTools: ['get_*'],
         untrustedResults: true,
+        onToolChange: 'block',
       },
       {
         id: 'local',
@@ -92,6 +93,7 @@ describe('readMcpConfig', () => {
         denyTools: [],
         readOnlyTools: [],
         untrustedResults: true,
+        onToolChange: 'block',
       },
     ]);
   });
@@ -116,6 +118,53 @@ describe('readMcpConfig', () => {
       untrustedResults: false,
       allowTools: [],
     });
+  });
+
+  it('reads pinned tool hashes with or without the sha256 prefix and lowercases them', () => {
+    const hash = 'A'.repeat(64);
+    const [server] = read({
+      mcpServers: {
+        k8s: {
+          url: 'https://mcp.example.com/mcp',
+          toolHashes: { 'get.pods': `sha256:${hash}`, list: 'b'.repeat(64) },
+          onToolChange: 'warn',
+        },
+      },
+    }).servers;
+    expect(server.toolHashes).toEqual(
+      new Map([
+        ['get.pods', 'a'.repeat(64)],
+        ['list', 'b'.repeat(64)],
+      ]),
+    );
+    expect(server.onToolChange).toBe('warn');
+  });
+
+  it('keeps an empty toolHashes as a pin list that offers nothing', () => {
+    const [server] = read({
+      mcpServers: {
+        k8s: { url: 'https://mcp.example.com/mcp', toolHashes: {} },
+      },
+    }).servers;
+    expect(server.toolHashes).toEqual(new Map());
+  });
+
+  it('rejects a tool hash that is not a SHA-256, and an unknown onToolChange', () => {
+    const url = 'https://mcp.example.com/mcp';
+    expect(
+      rejected({ mcpServers: { k8s: { url, toolHashes: { get: 'abc' } } } }),
+    ).toContain('toolHashes.get');
+    expect(
+      rejected({
+        mcpServers: { k8s: { url, toolHashes: { get: 'z'.repeat(64) } } },
+      }),
+    ).toContain('SHA-256');
+    expect(
+      rejected({ mcpServers: { k8s: { url, toolHashes: ['a'.repeat(64)] } } }),
+    ).toContain('toolHashes');
+    expect(
+      rejected({ mcpServers: { k8s: { url, onToolChange: 'ignore' } } }),
+    ).toContain('onToolChange');
   });
 
   it('rejects a server with both a url and a command', () => {
