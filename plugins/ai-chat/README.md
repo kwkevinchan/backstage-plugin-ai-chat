@@ -16,7 +16,11 @@ opens the chat for an entity: every message carries the entity to the backend.
 
 - New frontend system: `import aiChatPlugin from '@kwkevinchan/backstage-plugin-ai-chat/alpha'`;
   the page is on `/ai-chat`, and the plugin registers `aiChatPanelApiRef` and
-  mounts the side panel at the app root.
+  mounts the side panel at the app root. When `app.packages: all` is enabled on
+  Backstage 1.56, also install `@backstage/plugin-signals` and
+  `@backstage/plugin-signals-backend` (versions matching the Backstage 1.56
+  manifest) so `apiRef{plugin.signal.service}` is available for
+  `@backstage/plugin-app-module-user-settings`.
 - Legacy frontend system: `AiChatPage` and `aiChatPlugin` from the package;
   `aiChatPlugin` registers `aiChatPanelApiRef`, and the page mounts with
   `path="/ai-chat/*"` (`FlatRoutes` adds the `/*`). Render `AiChatPanel` once

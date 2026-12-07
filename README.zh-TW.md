@@ -49,6 +49,8 @@ backend.add(aiChatSignalsModule);
 backend.add(import('@backstage/plugin-signals-backend'));
 ```
 
+使用新前端系統並開啟 `app.packages: all` 時，Backstage 會自動載入 `@backstage/plugin-app-module-user-settings`，其儲存 API 依賴 `plugin.signal.service`。請在 `packages/app` 安裝 `@backstage/plugin-signals`、在 `packages/backend` 安裝 `@backstage/plugin-signals-backend`，版本對齊 Backstage 1.56 release manifest（例如 `0.0.36` 與 `0.3.20`），否則前端啟動會報錯 `No API factory available for dependency apiRef{plugin.signal.service} of dependent apiRef{core.storage}`。
+
 要在 Run 以 `expired` 結束時（租約過期，或 backend 在 Run 跑完前關機），透過 Backstage Notifications 通知 Session 擁有者回覆中斷、可以重送，安裝 `@backstage/plugin-notifications-backend` 並加上這個選用 module：
 
 ```ts
