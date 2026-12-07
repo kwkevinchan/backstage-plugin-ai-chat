@@ -29,6 +29,7 @@ import {
   sumTokens,
   tokensOfSegment,
 } from './trim';
+import { sortToolsById } from './tools';
 import type {
   ContextBudget,
   ModelInput,
@@ -143,7 +144,7 @@ export function modelInputOf(
     {
       system: estimateTokens(input.system),
       context: estimateTokens(contextText),
-      tools: estimateTokens(JSON.stringify(extra.tools)),
+      tools: estimateTokens(JSON.stringify(input.tools)),
       summary: input.messages
         .slice(0, summary)
         .reduce((sum, m) => sum + tokensOfMessage(m, 0), 0),
@@ -292,7 +293,11 @@ function assemble(
     if (item.kind === 'tool_call') callSeqs.set(item.callId, item.seq);
   }
   return {
-    input: { system: layout.system, messages, tools: [...extra.tools] },
+    input: {
+      system: layout.system,
+      messages,
+      tools: sortToolsById(extra.tools),
+    },
     earlier,
     steps,
     summaryMessages: layout.summaryMessages,

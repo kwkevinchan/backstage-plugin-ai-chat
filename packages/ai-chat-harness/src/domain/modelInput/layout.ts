@@ -27,6 +27,7 @@ import {
 import { SUMMARY_NOTICE } from './notices';
 import { systemPromptOf, trailingContent } from './system';
 import { estimateTokens, tokensOfMessage } from './tokens';
+import { sortToolsById } from './tools';
 import { limitImageBytes } from './trim';
 import type { ContextBudget, ModelInputExtra, ModelMessage } from './types';
 
@@ -115,7 +116,7 @@ export function layoutOf(
   const fixedTokens =
     estimateTokens(system) +
     estimateTokens(trailingContent(extra.context)) +
-    estimateTokens(JSON.stringify(extra.tools)) +
+    estimateTokens(JSON.stringify(sortToolsById(extra.tools))) +
     summaryMessages.reduce((sum, m) => sum + tokensOfMessage(m, 0), 0);
 
   const imagesLeftOut = limitImageBytes(segments, budget);

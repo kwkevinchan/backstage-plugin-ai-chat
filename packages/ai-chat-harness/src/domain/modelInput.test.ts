@@ -388,6 +388,34 @@ describe('buildModelInput', () => {
     it('passes the tools of this step on', () => {
       expect(build([user()]).tools).toEqual([tool()]);
     });
+
+    it('sorts the tools by id, whatever order they arrived in', () => {
+      const zeta = tool({ id: 'zeta', description: 'Z' });
+      const alpha = tool({ id: 'alpha', description: 'A' });
+      const mid = tool({ id: 'mid', description: 'M' });
+      const items = Object.freeze(log(user())) as readonly Item[];
+      const expected = [alpha, mid, zeta];
+      const orders = [
+        [zeta, alpha, mid],
+        [mid, zeta, alpha],
+        [alpha, mid, zeta],
+      ];
+      const results = orders.map(tools => {
+        const copy = [...tools];
+        const made = modelInputOf(items, agent, { context: [], tools }, budget);
+        expect(tools).toEqual(copy);
+        return made;
+      });
+      for (const { input, size } of results) {
+        expect(input.tools).toEqual(expected);
+        expect(size.parts.tools).toBe(estimateTokens(JSON.stringify(expected)));
+      }
+      const serialized = results.map(({ input }) =>
+        JSON.stringify(input.tools),
+      );
+      expect(new Set(serialized).size).toBe(1);
+      expect(serialized[0]).toBe(JSON.stringify(expected));
+    });
   });
 
   describe('messages', () => {
