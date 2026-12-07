@@ -17,6 +17,127 @@ export const aiChatSessionReadPermission: ResourcePermission<'ai-chat-session'>;
 export const aiChatToolsetUsePermission: ResourcePermission<'ai-chat-toolset'>;
 
 // @public
+export const ASYNC_TASK_CONTRACT_VERSION = 1;
+
+// @public
+export const ASYNC_TASK_GRANT_MAX_TTL_SECONDS = 300;
+
+// @public
+export const ASYNC_TASK_KIND = 'ai-chat.async-task';
+
+// @public
+export const ASYNC_TASK_POLL_INITIAL_MS = 1000;
+
+// @public
+export const ASYNC_TASK_POLL_MAX_MS = 20000;
+
+// @public
+export const ASYNC_TASK_STATUSES: readonly [
+  'submitted',
+  'working',
+  'input-required',
+  'completed',
+  'failed',
+  'canceled',
+  'unknown',
+];
+
+// @public
+export const ASYNC_TASK_TERMINAL_STATUSES: readonly [
+  'completed',
+  'failed',
+  'canceled',
+];
+
+// @public
+export type AsyncTaskArtifact = {
+  name: string;
+  description?: string;
+  url?: string;
+  mimeType?: string;
+};
+
+// @public
+export type AsyncTaskGrantBinding = {
+  taskId?: string;
+  requestedBy?: string;
+  approvedBy?: string;
+  action?: string;
+  audience?: string;
+};
+
+// @public
+export type AsyncTaskGrantClaims = {
+  jti: string;
+  taskId: string;
+  requestedBy: string;
+  approvedBy: string;
+  action: string;
+  audience: string;
+  issuedAt: string;
+  expiresAt: string;
+  correlationId: string;
+};
+
+// @public
+export type AsyncTaskGrantFailure =
+  | 'malformed'
+  | 'signature'
+  | 'expired'
+  | 'binding';
+
+// @public
+export function asyncTaskGrantFingerprint(token: string): Promise<string>;
+
+// @public (undocumented)
+export type AsyncTaskGrantResult =
+  | {
+      ok: true;
+      claims: AsyncTaskGrantClaims;
+    }
+  | {
+      ok: false;
+      reason: AsyncTaskGrantFailure;
+    };
+
+// @public
+export type AsyncTaskProgress = {
+  completed?: number;
+  total?: number;
+  percent?: number;
+  current?: string;
+};
+
+// @public
+export type AsyncTaskSnapshot = {
+  version: typeof ASYNC_TASK_CONTRACT_VERSION;
+  kind: typeof ASYNC_TASK_KIND;
+  sourceId: string;
+  sessionId: string;
+  taskId: string;
+  status: AsyncTaskStatus;
+  progress?: AsyncTaskProgress;
+  summary?: string;
+  artifacts?: AsyncTaskArtifact[];
+  detailUrl?: string;
+  ids?: {
+    workflowId?: string;
+    runId?: string;
+    namespace?: string;
+  };
+  workflowId?: string;
+  runId?: string;
+  namespace?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  awaited?: string;
+  error?: string;
+};
+
+// @public (undocumented)
+export type AsyncTaskStatus = (typeof ASYNC_TASK_STATUSES)[number];
+
+// @public
 export interface ChatAttachment {
   // (undocumented)
   id: string;
@@ -296,6 +417,7 @@ export const chatPaths: {
   share: (id: string, shareId: string) => string;
   forkSession: (id: string) => string;
   tools: (id: string) => string;
+  asyncTask: (id: string, taskId: string) => string;
   toolsets: () => string;
   expiredSessions: () => string;
   expiredSession: (id: string) => string;
@@ -659,14 +781,26 @@ export interface InsertQueuedMessageRequest {
   runId: string;
 }
 
+// @public (undocumented)
+export function isAsyncTaskSnapshot(value: unknown): value is AsyncTaskSnapshot;
+
+// @public (undocumented)
+export function isAsyncTaskStatus(value: unknown): value is AsyncTaskStatus;
+
 // @public
 export function isEntityRef(value: string): boolean;
+
+// @public
+export function isHttpUrl(value: string): boolean;
 
 // @public
 export function isPagePath(value: string): boolean;
 
 // @public
 export function isReferenceUrl(value: string): boolean;
+
+// @public (undocumented)
+export function isTerminalAsyncTaskStatus(status: string): boolean;
 
 // @public
 export const MAX_MESSAGE_LENGTH = 8000;
@@ -688,6 +822,15 @@ export const MAX_TITLE_LENGTH = 200;
 
 // @public
 export function messageIdOfRun(runId: string): string;
+
+// @public
+export function mintAsyncTaskGrant(args: {
+  secret: string;
+  claims: AsyncTaskGrantClaims;
+}): Promise<string>;
+
+// @public
+export function publicAsyncTask(value: AsyncTaskSnapshot): AsyncTaskSnapshot;
 
 // @public
 export interface QueueChatMessageRequest {
@@ -722,6 +865,9 @@ export interface SendChatMessageRequest {
 }
 
 // @public
+export function stripStackTrace(text: string): string;
+
+// @public
 export const TOOL_RESULT_NOT_KNOWN = 'The result of the call is not known.';
 
 // @public
@@ -754,4 +900,12 @@ export interface UpdateQueuedMessageRequest {
   // (undocumented)
   text?: string;
 }
+
+// @public
+export function verifyAsyncTaskGrant(args: {
+  secret: string;
+  token: string;
+  now: Date;
+  binding?: AsyncTaskGrantBinding;
+}): Promise<AsyncTaskGrantResult>;
 ```
