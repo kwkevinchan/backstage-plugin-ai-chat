@@ -18,21 +18,19 @@ import * as published from './index';
 import pkg from '../package.json';
 
 describe('ai-chat-react package', () => {
-  it('is a web library that does not depend on other repository packages', () => {
+  it('is a web library that depends only on ai-chat-common of this repository', () => {
     expect(pkg.name).toBe('@kwkevinchan/backstage-plugin-ai-chat-react');
     expect(pkg.backstage.role).toBe('web-library');
     expect(pkg.dependencies).toEqual({
       '@backstage/core-plugin-api': 'backstage:^',
       '@backstage/frontend-plugin-api': 'backstage:^',
+      '@kwkevinchan/backstage-plugin-ai-chat-common': 'workspace:^',
     });
     expect(pkg.dependencies).not.toHaveProperty(
       '@kwkevinchan/backstage-plugin-ai-chat',
     );
     expect(pkg.dependencies).not.toHaveProperty(
       '@kwkevinchan/backstage-plugin-ai-chat-backend',
-    );
-    expect(pkg.dependencies).not.toHaveProperty(
-      '@kwkevinchan/backstage-plugin-ai-chat-common',
     );
     expect(pkg.dependencies).not.toHaveProperty('@kwkevinchan/ai-chat-harness');
   });
@@ -41,9 +39,11 @@ describe('ai-chat-react package', () => {
     expect(Object.keys(published).sort()).toEqual([
       'AiChatLauncher',
       'AiChatSafeLink',
+      'AsyncTaskResult',
       'aiChatPanelApiRef',
       'aiChatReferenceSourcesApiRef',
       'aiChatToolResultsApiRef',
+      'asyncTaskToolResults',
       'isSafeLinkHref',
       'useAiChatPanel',
     ]);
@@ -57,6 +57,8 @@ describe('ai-chat-react package', () => {
     expect('AiChatReferenceSourceBlueprint' in published).toBe(false);
     expect('createAiChatReferenceSourcesApi' in published).toBe(false);
     expect(typeof published.AiChatLauncher).toBe('function');
+    expect(typeof published.AsyncTaskResult).toBe('function');
+    expect(typeof published.asyncTaskToolResults).toBe('function');
     expect(typeof published.useAiChatPanel).toBe('function');
     expect('AiChatPanelProvider' in published).toBe(false);
     expect('createAiChatPanelStore' in published).toBe(false);

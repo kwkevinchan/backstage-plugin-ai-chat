@@ -7,6 +7,7 @@ import type { ComponentType } from 'react';
 import { ConfigurableExtensionDataRef } from '@backstage/frontend-plugin-api';
 import { ExtensionBlueprint } from '@backstage/frontend-plugin-api';
 import { ExtensionDataRef } from '@backstage/frontend-plugin-api';
+import { OverridableExtensionDefinition } from '@backstage/frontend-plugin-api';
 
 // @public
 export type AiChatReference =
@@ -94,6 +95,19 @@ export type AiChatToolResultStatus =
   | 'failed'
   | 'denied'
   | 'unknown';
+
+// @alpha
+export function asyncTaskToolResultBlueprints(
+  actionIds: readonly string[],
+): OverridableExtensionDefinition<{
+  kind: 'ai-chat-tool-result';
+  name: string;
+  config: {};
+  configInput: {};
+  output: ExtensionDataRef<AiChatToolResult, 'ai-chat.tool-result', {}>;
+  inputs: {};
+  params: AiChatToolResult;
+}>[];
 
 // (No @packageDocumentation comment for this package)
 ```

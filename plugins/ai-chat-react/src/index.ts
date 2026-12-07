@@ -33,6 +33,8 @@ export {
   type AiChatPanelApi,
 } from './api';
 export { useAiChatPanel } from './application/useAiChatPanel';
+export { asyncTaskToolResults } from './asyncTaskResults';
+export { AsyncTaskResult } from './ui/AsyncTaskResult';
 export { AiChatLauncher, type AiChatLauncherProps } from './ui/AiChatLauncher';
 export {
   aiChatToolResultsApiRef,

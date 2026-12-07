@@ -144,6 +144,58 @@ Rules:
   and `mailto:` addresses. `AiChatSafeLink` does that and shows any other
   value as plain text; `isSafeLinkHref` is the same check.
 
+### A progress card for an async task
+
+`AsyncTaskResult` draws the task a dispatch action returned
+(`@kwkevinchan/backstage-plugin-ai-chat-common`). It shows the result at once,
+then reads `GET /api/ai-chat/sessions/:id/async-tasks/:taskId` until the task
+is completed, failed or canceled. The wait starts at one second and doubles up
+to 20 seconds. A hidden tab does not poll. The states are working,
+input-required (who is awaited, when the status says so), completed (summary
+and artifact links), failed (the error, without stack frames) and canceled.
+`detailUrl` and artifact links are `http` or `https` only, through
+`AiChatSafeLink`. Every field is text. Nothing is rendered as HTML.
+
+"Bring back into the chat" calls `useAiChatPanel().open({ references })` with
+a text reference to the task.
+
+Register it for the action ids that dispatch. The backend's `preset: temporal`
+uses `temporal:start-workflow`.
+
+Legacy frontend system:
+
+```tsx
+import { createApiFactory } from '@backstage/core-plugin-api';
+import { createAiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat';
+import {
+  aiChatToolResultsApiRef,
+  asyncTaskToolResults,
+} from '@kwkevinchan/backstage-plugin-ai-chat-react';
+
+const app = createApp({
+  apis: [
+    createApiFactory({
+      api: aiChatToolResultsApiRef,
+      deps: {},
+      factory: () =>
+        createAiChatToolResultsApi(
+          asyncTaskToolResults(['temporal:start-workflow']),
+        ),
+    }),
+  ],
+});
+```
+
+New frontend system, from the `/alpha` entry point:
+
+```tsx
+import { asyncTaskToolResultBlueprints } from '@kwkevinchan/backstage-plugin-ai-chat-react/alpha';
+
+export const temporalTaskResults = asyncTaskToolResultBlueprints([
+  'temporal:start-workflow',
+]);
+```
+
 ## References
 
 A message can carry references: `{ kind: 'entity', entityRef }` (the ref has a

@@ -27,6 +27,7 @@ import {
 } from '@backstage/frontend-plugin-api';
 import type { AiChatReferenceSource } from './references';
 import type { AiChatToolResult } from './toolResults';
+import { AsyncTaskResult } from './ui/AsyncTaskResult';
 
 export type {
   AiChatReference,
@@ -71,6 +72,30 @@ export const AiChatToolResultBlueprint = createExtensionBlueprint({
     });
   },
 });
+
+/**
+ * One blueprint per dispatch action, each showing `AsyncTaskResult`.
+ * Register these from the app or from a frontend plugin. `actionIds` are the
+ * dispatch actions in `aiChat.asyncTasks`.
+ *
+ * @alpha
+ */
+export function asyncTaskToolResultBlueprints(actionIds: readonly string[]) {
+  return actionIds.map((actionId, index) =>
+    AiChatToolResultBlueprint.make({
+      name: blueprintName(actionId, index),
+      params: { actionId, component: AsyncTaskResult },
+    }),
+  );
+}
+
+function blueprintName(actionId: string, index: number): string {
+  const slug = actionId
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `async-task-${index + 1}-${slug || 'action'}`.slice(0, 80);
+}
 
 const referenceSourceDataRef =
   createExtensionDataRef<AiChatReferenceSource>().with({

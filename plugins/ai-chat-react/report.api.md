@@ -114,6 +114,14 @@ export type AiChatToolResultStatus =
   | 'unknown';
 
 // @public
+export function AsyncTaskResult(props: AiChatToolResultProps): JSX.Element;
+
+// @public
+export function asyncTaskToolResults(
+  actionIds: readonly string[],
+): AiChatToolResult[];
+
+// @public
 export function isSafeLinkHref(href: unknown): href is string;
 
 // @public
