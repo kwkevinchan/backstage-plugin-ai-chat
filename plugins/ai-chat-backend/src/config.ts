@@ -15,6 +15,7 @@
  */
 
 import { Config } from '@backstage/config';
+import { readAsyncTasks, type AsyncTasksConfig } from './asyncTasksConfig';
 import { InputError } from '@backstage/errors';
 import { MAX_REFERENCES_PER_MESSAGE } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
@@ -128,6 +129,11 @@ export interface AiChatConfig {
   };
   /** Where the bytes of the images are kept (D-27). */
   attachments: AttachmentStoreSettings;
+  /**
+   * Long-running tasks handed to actions. Empty when `aiChat.asyncTasks`
+   * is not set.
+   */
+  asyncTasks: AsyncTasksConfig;
 }
 
 /**
@@ -669,5 +675,6 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     notifications: readNotifications(config),
     skills: readSkillsConfig(config),
     attachments: readAttachmentStore(config),
+    asyncTasks: readAsyncTasks(root),
   };
 }

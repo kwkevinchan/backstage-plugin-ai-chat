@@ -90,6 +90,7 @@ export { ListToolsets } from './usecases/ListToolsets';
 export { PurgeExpiredSessions } from './usecases/PurgeExpiredSessions';
 export { PurgeUnusedAttachments } from './usecases/PurgeUnusedAttachments';
 export { QueueMessage } from './usecases/QueueMessage';
+export { ReadAsyncTask } from './usecases/ReadAsyncTask';
 export { ReadAttachment, etagOf } from './usecases/ReadAttachment';
 export { ReorderQueue } from './usecases/ReorderQueue';
 export { RevokeShare } from './usecases/RevokeShare';

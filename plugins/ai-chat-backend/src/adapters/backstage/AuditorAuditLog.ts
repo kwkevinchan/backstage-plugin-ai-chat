@@ -89,6 +89,22 @@ function metaOf(event: AuditEvent) {
         sessionId: event.sessionId,
         attachmentId: event.attachmentId,
       };
+    case 'async-task-dispatch':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        runId: event.runId,
+        toolCallId: event.callId,
+        actionId: event.toolId,
+        sourceId: event.sourceId,
+        taskId: event.taskId ?? null,
+        requestedBy: event.requestedBy,
+        approvedBy: event.approvedBy,
+        approval: event.approval,
+        grantId: event.grantId ?? null,
+        grantExpiresAt: event.grantExpiresAt ?? null,
+        grantFingerprint: event.grantFingerprint ?? null,
+      };
     default:
       return {
         actor: event.actorRef,

@@ -34,6 +34,9 @@ import {
   type ModelProviderFactory,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { createToolGateway } from './createToolGateway';
+import { AsyncTaskToolGateway } from './adapters/asyncTasks/AsyncTaskToolGateway';
+import { MemoryAsyncTaskPollLimit } from './adapters/asyncTasks/MemoryAsyncTaskPollLimit';
+import { asyncTaskContextProvider } from './adapters/asyncTasks/syncSessionTasks';
 import { AiChatHarnessRegistry } from './adapters/backstage/AiChatHarnessRegistry';
 import { AuditorAuditLog } from './adapters/backstage/AuditorAuditLog';
 import { BackstageMetrics } from './adapters/backstage/BackstageMetrics';
@@ -348,6 +351,23 @@ export const aiChatPlugin = createBackendPlugin({
           }),
           mcp,
         });
+        const runs = new KnexRunRepository(db, clock, ids, {
+          runsPerUser: aiChat.runsPerUser,
+        });
+        const audit = new AuditorAuditLog(auditor);
+        const asyncSources = aiChat.asyncTasks.sources;
+        const asyncTools =
+          asyncSources.length > 0
+            ? new AsyncTaskToolGateway({
+                inner: toolGateway.gateway,
+                sources: asyncSources,
+                items,
+                audit,
+                clock,
+                logger,
+                policy: () => catalog.policy(),
+              })
+            : undefined;
         // A connection of its own, outside the pool. SQLite has no
         // LISTEN / NOTIFY; the heartbeat is the only signal there.
         const cancelSignal = isPostgres(db)
@@ -356,9 +376,7 @@ export const aiChatPlugin = createBackendPlugin({
         const host = createHost({
           items,
           sessions,
-          runs: new KnexRunRepository(db, clock, ids, {
-            runsPerUser: aiChat.runsPerUser,
-          }),
+          runs,
           queue: new KnexQueuedMessageRepository(db, clock, ids, {
             runsPerUser: aiChat.runsPerUser,
           }),
@@ -368,7 +386,7 @@ export const aiChatPlugin = createBackendPlugin({
           attachments,
           entities,
           agents: catalog,
-          tools: toolGateway.gateway,
+          tools: asyncTools ?? toolGateway.gateway,
           model: clientOf(aiChat.llm),
           models: new Map([
             ...[...aiChat.models].map(
@@ -380,7 +398,7 @@ export const aiChatPlugin = createBackendPlugin({
             limiter: new KnexModelCallLimiter(db),
             requestsPerMinute,
           },
-          audit: new AuditorAuditLog(auditor),
+          audit,
           clock,
           ids,
           logger,
@@ -424,6 +442,18 @@ export const aiChatPlugin = createBackendPlugin({
                 userContextProvider(),
                 entityContextProvider(entities),
                 planContextProvider(items),
+                ...(asyncTools
+                  ? [
+                      asyncTaskContextProvider({
+                        gateway: asyncTools,
+                        items,
+                        runs,
+                        sources: asyncSources,
+                        logger,
+                        now: () => clock.now(),
+                      }),
+                    ]
+                  : []),
               ],
               toolOutput: aiChat.toolOutput,
             }),
@@ -433,6 +463,31 @@ export const aiChatPlugin = createBackendPlugin({
           expiredRunNotifier,
           notificationLinkPath: aiChat.notifications.linkPath,
           cancelSignal,
+          ...(asyncTools && {
+            asyncTasks: {
+              refresher: {
+                refresh: args =>
+                  asyncTools.refresh({
+                    snapshot: args.snapshot,
+                    signal: args.signal,
+                    ctx: {
+                      sessionId: args.sessionId,
+                      runId: 'async-task-poll',
+                      principal: args.principal,
+                    },
+                  }),
+              },
+              limiter: new MemoryAsyncTaskPollLimit(
+                new Map(
+                  asyncSources.map(source => [
+                    source.id,
+                    source.polling.maxPerMinute,
+                  ]),
+                ),
+                () => clock.now().getTime(),
+              ),
+            },
+          }),
         });
         // Before shutdown, not at the shutdown of the plugin: by then the
         // HTTP routers of the plugins answer 503, so a notice sent through

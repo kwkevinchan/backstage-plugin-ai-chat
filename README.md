@@ -977,7 +977,11 @@ The chat is for short conversations. A run does not outlast the token of the
 user: its tools run with that token, which is kept in the memory of the
 backend that received the request and is never stored, so a run ends within
 `runTimeoutSeconds` (at most 600) and before the token expires. Work that
-takes longer belongs in a Temporal workflow.
+takes longer is an async task: `aiChat.asyncTasks` hands it to an existing
+action and returns at once. A Temporal workflow is the usual target
+(`preset: temporal`). The progress card follows the task, and the next run
+learns the result without the user pressing a button. The user's bearer token
+is not written into the task.
 
 ### Runs per backend
 
@@ -1239,6 +1243,23 @@ add `temporal` to `backend.actions.pluginSources`, and the chat can use them:
 signalling and updating wait for the approval. A started workflow comes back
 with `workflowUrl`, which the chat shows as a link.
 
+To hand a long workflow off and keep watching it, set `preset: temporal`. The
+chat maps `temporal:start-workflow` to a task reference (`workflowId`, `runId`,
+`detailUrl` from `workflowUrl`) and returns it immediately. It does not poll
+inside that call. `temporal:get-workflow` is the status action. The progress
+card is `AsyncTaskResult` from `@kwkevinchan/backstage-plugin-ai-chat-react`
+(see that package's README). The worker should use a least-privilege service
+account. The chat adds `requestedBy` and `approvedBy` under `args.aiChat` and
+discards any values the model supplied for those names. The user's token is
+not part of the workflow input.
+
+```yaml
+aiChat:
+  asyncTasks:
+    workflows:
+      preset: temporal
+```
+
 ## HTTP API
 
 The routes are under `/api/ai-chat`; the spec is
@@ -1260,6 +1281,7 @@ The routes are under `/api/ai-chat`; the spec is
 | `GET /expired-sessions`, `GET /expired-sessions/:id`                          | List and read the sessions the retention removed and kept (the owner only)          |
 | `POST /expired-sessions/:id/fork`                                             | Copy an expired session into a new session of the owner, without its images         |
 | `GET /sessions/:id/tools`                                                     | The tools a session offers now: title, description, `readOnly` (the owner only)     |
+| `GET /sessions/:id/async-tasks/:taskId`                                       | One task this session dispatched. Too many reads in a minute return 429             |
 
 The streams are the [AI SDK UI message stream](https://ai-sdk.dev/docs/ai-sdk-ui/stream-protocol)
 (`ai@7`): a call that needs approval is a `tool-approval-request`, and the

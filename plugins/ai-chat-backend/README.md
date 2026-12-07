@@ -80,6 +80,75 @@ environment variables. The plugin does not set one. A later change can supply a
 token for the signed-in user there. Those values override the configured
 headers, and they are added after `env`.
 
+## Async tasks
+
+`aiChat.asyncTasks.<sourceId>` hands long work to an action that already
+exists and returns at once. The chat does not wait, poll or sleep inside that
+call, and it does not talk to Temporal itself. No block means the chat behaves
+as before.
+
+`preset: temporal` fills the mapping for the public Temporal plugin:
+`temporal:start-workflow` dispatches, `temporal:get-workflow` is the status
+action, and `workflowUrl` becomes `detailUrl`. A worker should use a
+least-privilege service account.
+
+```yaml
+aiChat:
+  asyncTasks:
+    workflows:
+      preset: temporal
+      # Optional. Off by default. Not OAuth and not a token exchange.
+      # humanIdentity:
+      #   enabled: true
+      #   secret: ${AI_CHAT_ASYNC_TASK_GRANT_SECRET} # at least 32 characters
+      #   audience: temporal-workers
+      #   ttlSeconds: 300 # at most 300
+```
+
+What the chat adds, from the signed-in user and the approval, never from the
+model:
+
+- `requestedBy`, `approvedBy`, `requestedAt`, `approvedAt`, `correlationId`
+  and `policy`, written at `envelopeKey` (the Temporal preset uses
+  `/args/aiChat`). Names the model supplies for those fields are discarded.
+  An auto-allowed read records the policy decision and the user as
+  `approvedBy`.
+- The same two identities and the task id go to the Auditor event
+  `async-task-dispatch`.
+
+The user's bearer token, any `Bearer …` string and any JWT-shaped string in
+the arguments are refused. They are not written into the action input, the
+session history, the audit record, the model input or the logs.
+
+Before the next run builds its model input, tasks in this session that are
+not finished are read through the status action (the same toolset, policy,
+redaction, truncation and untrusted-output boundary as any other read-only
+call). The text is dynamic context at the tail of the conversation, so the
+system prefix and the earlier history stay byte-identical. A compact note is
+stored so the following turns see the same text. Finished tasks are not asked
+again. Caps: tasks per run (default 8), characters per summary (default 500)
+and a per-task interval (default 30 seconds; the first step of a run always
+asks). A failing or slow status source is skipped and does not fail the run.
+
+`GET /sessions/:id/async-tasks/:taskId` returns one task referenced by that
+session. It uses the same authentication and session read check as the other
+session routes, and its own per-user limit (default 60 a minute, then 429 with
+`Retry-After`). The progress card polls this route.
+
+Human identity is optional and off by default. When a later step must know who
+approved, the backend mints a short-lived HMAC grant (a per-install secret,
+at most 5 minutes, bound to the task id, the two people, the action and an
+audience) and passes it only in `grantKey` (the Temporal preset uses
+`/args/aiChatGrant`). The grant is not stored in history, the audit record,
+the model input or the logs. Those keep its id, its fingerprint and its
+expiry. `mintAsyncTaskGrant` and `verifyAsyncTaskGrant` in
+`@kwkevinchan/backstage-plugin-ai-chat-common` are the helpers a worker can
+reuse. They check the signature first, with a constant-time compare, then the
+expiry and the binding. Do not send the secret to the browser.
+
+Field paths are JSON pointers. There is no code evaluation. Dispatch and
+status still go through the actions gateway and every existing guard.
+
 Optional modules exported by this package:
 
 - `aiChatSignalsModule`: pushes session activity changes over Backstage Signals (requires `@backstage/plugin-signals-backend`).

@@ -1041,13 +1041,15 @@ export type UserMessageBody = {
   delivery?: Delivery;
 };
 
-// @public (undocumented)
+// @public
 export type ValidationResult =
   | {
       valid: true;
+      input?: JsonObject;
     }
   | {
       valid: false;
       message: string;
+      input?: JsonObject;
     };
 ```

@@ -44,10 +44,19 @@ export interface CallContext {
   sessionEntityRef?: string;
 }
 
-/** @public */
+/**
+ * The result of checking a tool input.
+ *
+ * `input`, when set, is what the loop stores and passes to `beforeToolCall`
+ * instead of the model's object. A gateway uses it to drop or redact fields
+ * before they are written. When it is absent, the model's object is stored,
+ * as before.
+ *
+ * @public
+ */
 export type ValidationResult =
-  | { valid: true }
-  | { valid: false; message: string };
+  | { valid: true; input?: JsonObject }
+  | { valid: false; message: string; input?: JsonObject };
 
 /**
  * What a tool gave back. `timeout` and `error` are results of the tool; the

@@ -35,6 +35,10 @@ import type {
   ModelClient,
 } from '@kwkevinchan/ai-chat-harness';
 import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { AsyncTaskToolGateway } from '../../adapters/asyncTasks/AsyncTaskToolGateway';
+import { MemoryAsyncTaskPollLimit } from '../../adapters/asyncTasks/MemoryAsyncTaskPollLimit';
+import { asyncTaskContextProvider } from '../../adapters/asyncTasks/syncSessionTasks';
+import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
 import { ActionsToolGateway } from '../../adapters/backstage/ActionsToolGateway';
 import { ConfigAgentCatalog } from '../../adapters/backstage/ConfigAgentCatalog';
 import { KnexAttachmentStore } from '../../adapters/persistence/KnexAttachmentStore';
@@ -391,6 +395,8 @@ export async function createWorld(
         info: { runId: string; to: string },
         call: () => Promise<Run>,
       ) => Promise<Run>;
+      /** Wraps dispatch actions and syncs their status before each model call. */
+      asyncTasks?: { sources: readonly AsyncTaskSourceConfig[] };
     } = {},
   ) {
     const model = new ScriptedModel(script, { images: images.enabled });
@@ -426,6 +432,58 @@ export async function createWorld(
           },
         }) as KnexRunRepository)
       : runs;
+    const actionsGateway = new ActionsToolGateway({
+      actions,
+      catalog,
+      logger,
+      enabledToolsets: ctx =>
+        toolsetScope.offered({
+          sessionId: ctx.sessionId,
+          principal: ctx.principal as Principal,
+        }),
+      maxOutputChars: options.maxToolOutputChars ?? 20000,
+      ...(options.toolOutput && { toolOutput: options.toolOutput }),
+      ...(options.writesPerMinute !== undefined && {
+        writeQuota: {
+          quota: new KnexWriteQuota(knex),
+          perMinute: options.writesPerMinute,
+          clock,
+        },
+      }),
+    });
+    const asyncSources = extra.asyncTasks?.sources ?? [];
+    const asyncTools =
+      asyncSources.length > 0
+        ? new AsyncTaskToolGateway({
+            inner: actionsGateway,
+            sources: asyncSources,
+            items,
+            audit,
+            clock,
+            logger,
+            policy: () => catalog.policy(),
+          })
+        : undefined;
+    const asyncProvider = asyncTools
+      ? asyncTaskContextProvider({
+          gateway: asyncTools,
+          items,
+          runs: hooked,
+          sources: asyncSources,
+          logger,
+          now: () => clock.now(),
+        })
+      : undefined;
+    const extensions =
+      extra.extensions || asyncProvider
+        ? {
+            ...extra.extensions,
+            contextProviders: [
+              ...(extra.extensions?.contextProviders ?? []),
+              ...(asyncProvider ? [asyncProvider] : []),
+            ],
+          }
+        : undefined;
     const host = createHost({
       items: extra.items
         ? Object.assign(extra.items(items), {
@@ -447,25 +505,7 @@ export async function createWorld(
         references: { maxPerMessage: options.maxReferences },
       }),
       agents: catalog,
-      tools: new ActionsToolGateway({
-        actions,
-        catalog,
-        logger,
-        enabledToolsets: ctx =>
-          toolsetScope.offered({
-            sessionId: ctx.sessionId,
-            principal: ctx.principal as Principal,
-          }),
-        maxOutputChars: options.maxToolOutputChars ?? 20000,
-        ...(options.toolOutput && { toolOutput: options.toolOutput }),
-        ...(options.writesPerMinute !== undefined && {
-          writeQuota: {
-            quota: new KnexWriteQuota(knex),
-            perMinute: options.writesPerMinute,
-            clock,
-          },
-        }),
-      }),
+      tools: asyncTools ?? actionsGateway,
       model: extra.model ?? modelForHost,
       ...(extra.models && { models: extra.models }),
       ...(extra.rateLimits && { rateLimits: extra.rateLimits }),
@@ -480,7 +520,32 @@ export async function createWorld(
       ...(extra.notificationLinkPath && {
         notificationLinkPath: extra.notificationLinkPath,
       }),
-      ...(extra.extensions && { extensions: extra.extensions }),
+      ...(extensions && { extensions }),
+      ...(asyncTools && {
+        asyncTasks: {
+          refresher: {
+            refresh: args =>
+              asyncTools.refresh({
+                snapshot: args.snapshot,
+                signal: args.signal,
+                ctx: {
+                  sessionId: args.sessionId,
+                  runId: 'async-task-poll',
+                  principal: args.principal,
+                },
+              }),
+          },
+          limiter: new MemoryAsyncTaskPollLimit(
+            new Map(
+              asyncSources.map(source => [
+                source.id,
+                source.polling.maxPerMinute,
+              ]),
+            ),
+            () => clock.now().getTime(),
+          ),
+        },
+      }),
       ...(extra.metrics && { metrics: extra.metrics }),
       settings: {
         limits,

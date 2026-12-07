@@ -51,6 +51,7 @@ import {
   PurgeExpiredSessions,
   PurgeUnusedAttachments,
   QueueMessage,
+  ReadAsyncTask,
   ReadAttachment,
   ReorderQueue,
   ResumeQueue,
@@ -81,6 +82,8 @@ import {
   NoopMetrics,
   NoopNotifier,
   type AccessControl,
+  type AsyncTaskPollLimiter,
+  type AsyncTaskRefresher,
   type RunCancelSignal,
   type AgentCatalog,
   type AttachmentStore,
@@ -217,6 +220,14 @@ export type HostPorts = {
   };
   /** `aiChat.sharing.live`; on, 24 hours, at most 72 when not given. */
   liveShares?: LiveShareLimits;
+  /**
+   * Status reads for long-running tasks. Without a refresher the status
+   * route returns the snapshot stored in the session.
+   */
+  asyncTasks?: {
+    refresher?: AsyncTaskRefresher;
+    limiter?: AsyncTaskPollLimiter;
+  };
 };
 
 /**
@@ -375,6 +386,15 @@ export function createHost(ports: HostPorts) {
         agents,
         entities,
         access,
+      }),
+      readAsyncTask: new ReadAsyncTask({
+        sessions,
+        shares,
+        access,
+        items,
+        clock,
+        refresher: ports.asyncTasks?.refresher,
+        limiter: ports.asyncTasks?.limiter,
       }),
       getSession: new GetSession({
         sessions,
