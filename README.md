@@ -25,7 +25,9 @@ the chat shows the link that the action returns.
 The backend can also offer tools from MCP servers named in
 `aiChat.mcpServers`, beside those actions. An MCP tool asks for approval unless
 an administrator lists it in `readOnlyTools`. It does not run with the user's
-Backstage credentials. The configuration and the defaults are in the
+Backstage credentials. An MCP tool whose description or input schema changes
+after it was first seen is not offered, and an administrator can pin the
+hashes of the tools they reviewed. The configuration and the defaults are in the
 [backend README](plugins/ai-chat-backend/README.md#mcp-servers).
 
 | Package                                                                    | Role                                                                       |
@@ -878,6 +880,8 @@ Rules that the backend enforces, whatever the model or the browser sends:
   does not start. A stop of a run that has ended already is recorded as
   failed. A message sent from the queue is `queued-message-send`. The end of
   a run is not recorded.
+- A tool of an MCP server whose definition changed, or does not match
+  `toolHashes`, is recorded as `mcp-tool-change`, with hashes only.
 
 ## Observability
 

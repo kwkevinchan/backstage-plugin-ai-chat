@@ -89,6 +89,16 @@ function metaOf(event: AuditEvent) {
         sessionId: event.sessionId,
         attachmentId: event.attachmentId,
       };
+    case 'mcp-tool-change':
+      return {
+        actor: 'system',
+        serverId: event.serverId,
+        toolName: event.toolName,
+        kind: event.kind,
+        decision: event.decision,
+        hash: event.hash,
+        expected: event.expected ?? null,
+      };
     case 'async-task-dispatch':
       return {
         actor: event.actorRef,

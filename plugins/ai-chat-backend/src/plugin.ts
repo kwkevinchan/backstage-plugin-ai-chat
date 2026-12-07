@@ -331,6 +331,7 @@ export const aiChatPlugin = createBackendPlugin({
             requestsPerMinute.set(id, settings.requestsPerMinute);
           }
         }
+        const audit = new AuditorAuditLog(auditor);
         const toolGateway = createToolGateway({
           actions,
           catalog,
@@ -350,11 +351,11 @@ export const aiChatPlugin = createBackendPlugin({
             },
           }),
           mcp,
+          audit,
         });
         const runs = new KnexRunRepository(db, clock, ids, {
           runsPerUser: aiChat.runsPerUser,
         });
-        const audit = new AuditorAuditLog(auditor);
         const asyncSources = aiChat.asyncTasks.sources;
         const asyncTools =
           asyncSources.length > 0

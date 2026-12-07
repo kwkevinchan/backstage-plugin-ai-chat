@@ -16,6 +16,7 @@
 
 import type { Config } from '@backstage/config';
 import { InputError } from '@backstage/errors';
+import { matchesActionPattern } from './domain/toolset';
 
 /** Same shape as a toolset id: a letter, then letters, digits, `-` and `_`. */
 const SERVER_ID = /^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$/i;
@@ -38,7 +39,31 @@ export type McpServerConfig = {
   readOnlyTools: readonly string[];
   /** Wrap tool output before it is stored. Default true. */
   untrustedResults: boolean;
+  /**
+   * Pinned SHA-256 (lowercase hex) of the definition of each remote tool, by
+   * remote name. When set, only a pinned tool whose definition matches is
+   * offered. An empty map offers nothing.
+   */
+  toolHashes?: ReadonlyMap<string, string>;
+  /**
+   * What happens when a tool's description or input schema differs from the
+   * first one seen (no `toolHashes`): `block` stops offering it, `warn` logs
+   * and accepts the new definition. Default `block`.
+   */
+  onToolChange: 'block' | 'warn';
 };
+
+/** True when the allow and deny lists of the server offer the remote tool. */
+export function isMcpToolOffered(
+  server: McpServerConfig,
+  name: string,
+): boolean {
+  if (server.denyTools.some(pattern => matchesActionPattern(pattern, name))) {
+    return false;
+  }
+  if (server.allowTools === undefined) return true;
+  return server.allowTools.some(pattern => matchesActionPattern(pattern, name));
+}
 
 export type McpHttpTransport = {
   kind: 'http';
@@ -112,6 +137,7 @@ function readServer(server: Config, id: string): McpServerConfig {
     );
   }
   const allowTools = readPatterns(server, 'allowTools', path);
+  const toolHashes = readToolHashes(server, path);
   return {
     id,
     transport:
@@ -124,7 +150,62 @@ function readServer(server: Config, id: string): McpServerConfig {
     denyTools: readPatterns(server, 'denyTools', path) ?? [],
     readOnlyTools: readPatterns(server, 'readOnlyTools', path) ?? [],
     untrustedResults: server.getOptionalBoolean('untrustedResults') ?? true,
+    ...(toolHashes !== undefined ? { toolHashes } : {}),
+    onToolChange: readOnToolChange(server, path),
   };
+}
+
+const TOOL_HASH = /^(?:sha256:)?([0-9a-f]{64})$/i;
+
+/** Reads `toolHashes`: remote tool name to a SHA-256, with or without `sha256:`. */
+function readToolHashes(
+  server: Config,
+  path: string,
+): ReadonlyMap<string, string> | undefined {
+  const raw = server.getOptional('toolHashes');
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new InputError(
+      `${path}.toolHashes must map tool names to SHA-256 hashes`,
+    );
+  }
+  const hashes = new Map<string, string>();
+  for (const [name, value] of Object.entries(raw)) {
+    if (
+      name.length === 0 ||
+      name.length > MAX_PATTERN_LENGTH ||
+      hasControlCharacter(name)
+    ) {
+      throw new InputError(`${path}.toolHashes has an invalid tool name`);
+    }
+    const match = typeof value === 'string' ? TOOL_HASH.exec(value) : null;
+    if (!match) {
+      throw new InputError(
+        `${path}.toolHashes.${showId(
+          name,
+        )} must be a SHA-256 as 64 hex digits, optionally after "sha256:"`,
+      );
+    }
+    hashes.set(name, match[1].toLowerCase());
+  }
+  return hashes;
+}
+
+function hasControlCharacter(text: string): boolean {
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function readOnToolChange(server: Config, path: string): 'block' | 'warn' {
+  const value = server.getOptionalString('onToolChange');
+  if (value === undefined) return 'block';
+  if (value !== 'block' && value !== 'warn') {
+    throw new InputError(`${path}.onToolChange must be "block" or "warn"`);
+  }
+  return value;
 }
 
 function readHttp(server: Config, url: string, path: string): McpHttpTransport {

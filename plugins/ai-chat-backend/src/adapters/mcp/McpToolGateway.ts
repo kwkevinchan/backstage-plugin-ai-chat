@@ -23,8 +23,9 @@ import type {
   ToolOutput,
   ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
-import type { McpServerConfig } from '../../mcpConfig';
+import { isMcpToolOffered, type McpServerConfig } from '../../mcpConfig';
 import { isEgress, matchesActionPattern } from '../../domain/toolset';
+import type { AuditLog } from '../../application/ports';
 import {
   GuardSettings,
   SchemaChecker,
@@ -42,6 +43,7 @@ import type {
   McpCredentialExtras,
   McpCredentialsProvider,
 } from './mcpCredentials';
+import type { McpToolIntegrityEvent } from './mcpToolIntegrity';
 import {
   McpServerConnection,
   safeMcpError,
@@ -61,6 +63,11 @@ export type McpToolGatewayOptions = GuardSettings & {
   credentials?: McpCredentialsProvider;
   /** How long a tool list is reused. Default 30 seconds. */
   listCacheMs?: number;
+  /**
+   * Where a tool whose definition changed, or does not match `toolHashes`, is
+   * recorded. Absent: only the log.
+   */
+  audit?: AuditLog;
   /** Milliseconds since the epoch. Tests advance a backoff without waiting. */
   now?: () => number;
 };
@@ -79,16 +86,24 @@ export class McpToolGateway implements ToolGateway {
   private readonly settings: GuardSettings;
   private readonly boundarySecret: string | undefined;
   private readonly credentials: McpCredentialsProvider | undefined;
+  private readonly audit: AuditLog | undefined;
 
   constructor(options: McpToolGatewayOptions) {
     this.settings = options;
     this.boundarySecret = options.boundarySecret;
     this.credentials = options.credentials;
+    this.audit = options.audit;
     const now = options.now ?? Date.now;
     const listCacheMs = options.listCacheMs ?? DEFAULT_LIST_CACHE_MS;
     this.connections = options.servers.map(
       server =>
-        new McpServerConnection(server, options.logger, now, listCacheMs),
+        new McpServerConnection(
+          server,
+          options.logger,
+          now,
+          listCacheMs,
+          event => this.recordIntegrity(event),
+        ),
     );
   }
 
@@ -156,7 +171,7 @@ export class McpToolGateway implements ToolGateway {
           const extras = await this.extrasFor(connection.server.id, ctx);
           const raw = await connection.listTools(extras);
           return raw
-            .filter(tool => offered(connection.server, tool.name))
+            .filter(tool => isMcpToolOffered(connection.server, tool.name))
             .map(tool => this.describe(connection.server, tool, toolsets));
         } catch (error) {
           this.settings.logger.warn(
@@ -169,6 +184,24 @@ export class McpToolGateway implements ToolGateway {
       }),
     );
     return this.dedupe(groups.flat());
+  }
+
+  /** Writes the audit event of a changed or unpinned tool. Never throws. */
+  private recordIntegrity(event: McpToolIntegrityEvent): void {
+    if (!this.audit) return;
+    void (async () => {
+      try {
+        const span = await this.audit!.begin({
+          eventId: 'mcp-tool-change',
+          ...event,
+        });
+        await span.success();
+      } catch {
+        this.settings.logger.warn(
+          `MCP server ${event.serverId}: the audit event for a tool change was not written`,
+        );
+      }
+    })();
   }
 
   private async invoke(
@@ -184,7 +217,7 @@ export class McpToolGateway implements ToolGateway {
       };
     }
     const name = call.toolId.slice(connection.server.prefix.length + 1);
-    if (!offered(connection.server, name)) {
+    if (!isMcpToolOffered(connection.server, name)) {
       return {
         status: 'error',
         message: `The tool ${call.toolId} is not available.`,
@@ -293,12 +326,4 @@ export class McpToolGateway implements ToolGateway {
     }
     return out;
   }
-}
-
-function offered(server: McpServerConfig, name: string): boolean {
-  if (server.denyTools.some(pattern => matchesActionPattern(pattern, name))) {
-    return false;
-  }
-  if (server.allowTools === undefined) return true;
-  return server.allowTools.some(pattern => matchesActionPattern(pattern, name));
 }

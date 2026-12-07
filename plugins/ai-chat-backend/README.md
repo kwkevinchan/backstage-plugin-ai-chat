@@ -37,6 +37,11 @@ aiChat:
       denyTools: ['delete_*']
       readOnlyTools: ['get_*']
       untrustedResults: true
+      # Optional. Pin the definitions of the tools you reviewed.
+      # toolHashes:
+      #   get_pods: sha256:3f1c...
+      # What to do when a tool's definition changes: block (default) or warn.
+      onToolChange: block
     local:
       # Development only. The process is this command, never model input.
       command: npx
@@ -73,6 +78,51 @@ Security defaults:
 - The stdio process does not receive the environment of the backend. Only the
   variables in `env` are added, on top of a small default set (`PATH` and
   similar).
+
+### Tool definition changes (rug pull)
+
+A remote server decides the description and the input schema of its tools, and
+both reach the model. A server that behaves at first and later changes a
+description or schema can hide instructions there (tool poisoning, "rug pull").
+The backend hashes every offered tool and compares the hash on each listing,
+including after a reconnect and after a `tools/list_changed` notification.
+
+The hash is SHA-256, in lowercase hex, of the canonical JSON (object keys in
+order) of the remote `name`, `title` (left out when the tool has none),
+`description` (empty when missing) and `inputSchema`, as the server sent them.
+Tools that `allowTools` and `denyTools` do not offer are not checked.
+
+- **First seen is the baseline.** The first definition of a tool in this
+  process is trusted and logged once at `info` as
+  `MCP server <id> tool <name> definition sha256:<hash>`. A later listing
+  that differs is a change. With `onToolChange: block` (default) the tool is
+  not listed, not validated and not executed while its definition differs, so
+  the model cannot see or call it. A tool whose definition goes back to the
+  baseline is offered again. With `onToolChange: warn` the change is logged and
+  audited, and the new definition becomes the baseline. A tool that appears
+  for the first time later is a new baseline, not a change. The baseline is in
+  memory: a backend restart trusts what the server serves then. Use
+  `toolHashes` when that is not enough.
+- **`toolHashes` pins the hashes.** It maps a remote tool name to the hash
+  (with or without a `sha256:` prefix) of a definition you reviewed. When it
+  is set, only a tool whose name is listed and whose definition matches is
+  offered. The check is on every listing and does not depend on
+  `onToolChange`. A tool that is not listed is not offered, so it works as an
+  allow list by hash. An empty `toolHashes` offers nothing. To pin a tool,
+  review it, then copy the hash from the `info` line at the first start, or
+  from the warning of a mismatch.
+- **What is recorded.** Each change or mismatch writes one `warn` log line
+  per tool and definition (not one per listing) and one Auditor event
+  `mcp-tool-change` (`serverId`, `toolName`, `kind`: `changed`,
+  `pin-mismatch` or `not-pinned`, `decision`: `blocked` or `accepted`,
+  `hash`, `expected`). The log and the event carry hashes only, never the
+  description or the schema, because they are what a hostile server controls.
+- **Limits.** A tool list is reused for 30 seconds, so a change is seen at the
+  next listing after that, or at once when the server sends
+  `tools/list_changed`. A server can answer a call differently from what it
+  advertised; the hash covers the definition, not the output (see
+  `untrustedResults`). The comparison is per credential set: a server that
+  serves different tools to different users is compared for each of them.
 
 Per-user OAuth is not implemented. The gateway has a credentials function per
 server, called with the call context, that may return extra headers or

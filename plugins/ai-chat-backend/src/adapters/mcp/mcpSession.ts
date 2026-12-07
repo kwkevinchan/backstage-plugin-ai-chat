@@ -36,13 +36,18 @@ import {
   ErrorCode,
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import type {
-  McpHttpTransport,
-  McpServerConfig,
-  McpStdioTransport,
+import {
+  isMcpToolOffered,
+  type McpHttpTransport,
+  type McpServerConfig,
+  type McpStdioTransport,
 } from '../../mcpConfig';
 import { stableStringify, throwIfAborted, toolError } from '../tools/toolGuard';
 import type { McpCredentialExtras } from './mcpCredentials';
+import {
+  McpToolIntegrity,
+  type McpToolIntegrityEvent,
+} from './mcpToolIntegrity';
 
 const INITIAL_BACKOFF_MS = 500;
 const MAX_BACKOFF_MS = 30_000;
@@ -75,6 +80,9 @@ export class McpServerConnection {
     private readonly logger: LoggerService,
     private readonly now: () => number,
     private readonly listCacheMs: number,
+    private readonly onIntegrity: (
+      event: McpToolIntegrityEvent,
+    ) => void = () => {},
   ) {}
 
   /** Connects the shared credential in the background. Does not throw. */
@@ -124,6 +132,7 @@ export class McpServerConnection {
         this.now,
         this.listCacheMs,
         () => this.closed,
+        this.onIntegrity,
       );
       this.endpoints.set(key, endpoint);
     }
@@ -143,6 +152,7 @@ class McpEndpoint {
   private closed = false;
   private warnedSkip = false;
   private warnedPages = false;
+  private readonly integrity: McpToolIntegrity;
 
   constructor(
     private readonly server: McpServerConfig,
@@ -151,7 +161,12 @@ class McpEndpoint {
     private readonly now: () => number,
     private readonly listCacheMs: number,
     private readonly parentClosed: () => boolean,
-  ) {}
+    onIntegrity: (event: McpToolIntegrityEvent) => void,
+  ) {
+    this.integrity = new McpToolIntegrity(server, logger, onIntegrity, name =>
+      isMcpToolOffered(server, name),
+    );
+  }
 
   start(): void {
     void this.ensure().catch(() => {});
@@ -179,7 +194,10 @@ class McpEndpoint {
     const client = await this.ensure(signal);
     if (!client) return [];
     try {
-      const items = await this.fetchTools(client, signal);
+      // A changed or unpinned tool is dropped here, so no later layer sees it.
+      const items = this.integrity.review(
+        await this.fetchTools(client, signal),
+      );
       this.tools = { at: this.now(), items };
       this.backoffMs = INITIAL_BACKOFF_MS;
       this.failedUntil = 0;
@@ -198,6 +216,10 @@ class McpEndpoint {
     signal: AbortSignal,
   ): Promise<ToolOutput> {
     throwIfAborted(signal);
+    // The same check as the listing, for a call that skips the listing.
+    if (!this.integrity.allows(name)) {
+      return toolError(`The tool ${name} is not available.`);
+    }
     const client = await this.ensure(signal);
     if (!client) {
       return toolError(`The MCP server ${this.server.id} is not available.`);

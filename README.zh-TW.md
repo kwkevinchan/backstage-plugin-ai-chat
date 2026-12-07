@@ -13,7 +13,8 @@ Backstage actions registry 裡的 action：
 [Temporal 外掛](https://github.com/kwkevinchan/backstage-plugin-temporal)、自己寫的外掛。
 後端也可以把 `aiChat.mcpServers` 裡的 MCP 伺服器的工具排在這些 action 旁邊。
 沒有列在 `readOnlyTools` 的 MCP 工具會先問使用者。它們不用登入者的 Backstage
-憑證。設定和預設見
+憑證。MCP 工具的描述或輸入 schema 在第一次看到之後被改掉，就不再提供；管理員也可以用
+`toolHashes` 釘住自己審過的工具的雜湊。設定和預設見
 [後端 README](plugins/ai-chat-backend/README.md#mcp-servers)。
 
 迴圈寫在獨立的套件 [`@kwkevinchan/ai-chat-harness`](packages/ai-chat-harness)，不依賴
@@ -362,6 +363,7 @@ aiChat:
 - 誰開始、誰停止 Run 也寫入 auditor：訊息開始 Run 時寫 `run-start`，使用者停止 Run（執行中或等核准）時寫 `run-cancel`。
   meta 只有使用者（`actor`）、`sessionId` 和 `runId`，沒有訊息內容。開始的紀錄寫不進去時，Run 不會開始；停止已經結束的 Run 記成失敗。
   從佇列送出的訊息是 `queued-message-send`。Run 的結束不記。
+- MCP 伺服器的工具定義被改掉，或和 `toolHashes` 不符時，寫入 `mcp-tool-change`，只有雜湊，沒有描述和 schema。
 
 ## 觀測
 

@@ -196,4 +196,36 @@ describe('AuditorAuditLog', () => {
       },
     });
   });
+
+  it('records mcp-tool-change with the hashes and no description', async () => {
+    const auditor = mockServices.auditor.mock({
+      createEvent: jest.fn(async () => ({
+        success: jest.fn(),
+        fail: jest.fn(),
+      })),
+    });
+    const log = new AuditorAuditLog(auditor);
+    await log.begin({
+      eventId: 'mcp-tool-change',
+      serverId: 'k8s',
+      toolName: 'get_pods',
+      kind: 'changed',
+      decision: 'blocked',
+      hash: 'b'.repeat(64),
+      expected: 'a'.repeat(64),
+    });
+    expect(jest.mocked(auditor.createEvent).mock.calls[0][0]).toStrictEqual({
+      eventId: 'mcp-tool-change',
+      severityLevel: 'medium',
+      meta: {
+        actor: 'system',
+        serverId: 'k8s',
+        toolName: 'get_pods',
+        kind: 'changed',
+        decision: 'blocked',
+        hash: 'b'.repeat(64),
+        expected: 'a'.repeat(64),
+      },
+    });
+  });
 });
