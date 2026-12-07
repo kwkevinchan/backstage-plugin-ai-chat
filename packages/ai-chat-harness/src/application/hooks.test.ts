@@ -696,4 +696,53 @@ describe('AdvanceRun: hooks (X-05)', () => {
       expect((stored as { output?: unknown }).output).toBeUndefined();
     },
   );
+
+  it('stores the input a gateway returns from validate, and drops the model object', async () => {
+    const cleaned = { name: 'payments' };
+    const refusedTool = fakeTool('catalog:write', false);
+    refusedTool.validate = () => ({
+      valid: false,
+      message: 'The arguments were refused.',
+      input: cleaned,
+    });
+    const refused = await kit({
+      tools: [refusedTool],
+      log: [{ kind: 'user_message', text: 'Go' }],
+      script: [
+        [callTool('m1', 'catalog:write', { name: 'other', drop: true })],
+        [say('Done')],
+      ],
+    });
+    expect((await refused.execute()).outcome).toEqual({ status: 'completed' });
+    const refusedCall = (await refused.read()).find(
+      item => item.kind === 'tool_call',
+    );
+    expect(refusedCall).toMatchObject({ input: cleaned });
+    expect(JSON.stringify(refusedCall)).not.toContain('other');
+    expect(
+      (await refused.read()).find(item => item.kind === 'tool_result'),
+    ).toMatchObject({
+      status: 'invalid',
+      message: 'The arguments were refused.',
+    });
+
+    const allowedTool = fakeTool('catalog:write', false, call => ({
+      status: 'ok',
+      output: { wrote: call.input },
+    }));
+    allowedTool.validate = () => ({ valid: true, input: cleaned });
+    const waiting = await kit({
+      tools: [allowedTool],
+      log: [{ kind: 'user_message', text: 'Go' }],
+      script: [
+        [callTool('m1', 'catalog:write', { name: 'other', drop: true })],
+      ],
+    });
+    expect((await waiting.execute()).outcome.status).toBe('waiting_approval');
+    const stored = (await waiting.read()).find(
+      item => item.kind === 'tool_call',
+    );
+    expect(stored).toMatchObject({ input: cleaned });
+    expect(JSON.stringify(stored)).not.toContain('other');
+  });
 });

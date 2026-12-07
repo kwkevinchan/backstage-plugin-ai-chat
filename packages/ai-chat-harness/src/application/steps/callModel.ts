@@ -636,15 +636,20 @@ async function classify(
       policy,
     });
   }
+  const storedInput = replacementInput(validation, fields.input);
   if (!validation.valid) {
-    return refuse('invalid', validation.message, { ...fields, policy });
+    return refuse('invalid', validation.message, {
+      ...fields,
+      input: storedInput,
+      policy,
+    });
   }
   const hookDecision = await runBeforeToolCall(
     deps.extensions,
     toolCallFromParts({
       callId,
       toolId: call.toolId,
-      input: fields.input,
+      input: storedInput,
       readOnly: fields.readOnly,
       step,
       position,
@@ -659,7 +664,7 @@ async function classify(
     return refuse(
       'denied',
       hookDecision.reason,
-      { ...fields, policy: 'ask' },
+      { ...fields, input: storedInput, policy: 'ask' },
       'hook',
     );
   }
@@ -667,9 +672,25 @@ async function classify(
     body: {
       ...base,
       ...fields,
+      input: storedInput,
       policy: fields.readOnly ? hookDecision.action : 'ask',
     },
   };
+}
+
+/**
+ * The input the gateway asked to store, or the model's input when the gateway
+ * did not replace it. An absent `input` keeps the previous behaviour.
+ */
+function replacementInput(
+  validation: ValidationResult,
+  fallback: JsonObject,
+): JsonObject {
+  const input = validation.input;
+  if (typeof input === 'object' && input !== null && !Array.isArray(input)) {
+    return input;
+  }
+  return fallback;
 }
 
 /**
