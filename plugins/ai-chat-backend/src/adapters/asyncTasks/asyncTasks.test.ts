@@ -89,7 +89,7 @@ function source(
       minIntervalSeconds: 30,
       timeoutMs: 1500,
     },
-    polling: { initialDelayMs: 1000, maxDelayMs: 20000, maxPerMinute: 60 },
+    polling: { maxPerMinute: 60 },
     ...over,
   };
 }
@@ -328,6 +328,22 @@ describe('async task dispatch', () => {
       approval: 'approval',
       taskId: 'wf-1',
     });
+  });
+
+  it('refuses a token-sized bearer value but lets prose about bearer auth through', async () => {
+    const { wrapped, ctx } = gateway();
+    const refused = await wrapped.validate(
+      'demo:start',
+      { args: { note: 'Authorization: Bearer abcdef0123456789abcdef' } },
+      ctx,
+    );
+    expect(refused.valid).toBe(false);
+    const allowed = await wrapped.validate(
+      'demo:start',
+      { args: { note: 'Review the bearer auth flow of the login service' } },
+      ctx,
+    );
+    expect(allowed.valid).toBe(true);
   });
 
   it('refuses a bearer, a JWT-shaped string and the current token, and stores a redacted input', async () => {

@@ -33,8 +33,6 @@ const DEFAULT_MAX_TASKS = 8;
 const DEFAULT_SUMMARY_CHARS = 500;
 const DEFAULT_INTERVAL_SECONDS = 30;
 const DEFAULT_TIMEOUT_MS = 1500;
-const DEFAULT_POLL_INITIAL_MS = 1000;
-const DEFAULT_POLL_MAX_MS = 20000;
 const DEFAULT_POLL_PER_MINUTE = 60;
 
 /** Where one field of an action output is read, as a JSON pointer. */
@@ -115,8 +113,6 @@ export type AsyncTaskSourceConfig = {
     timeoutMs: number;
   };
   polling: {
-    initialDelayMs: number;
-    maxDelayMs: number;
     maxPerMinute: number;
   };
 };
@@ -199,8 +195,6 @@ export function temporalAsyncTaskPreset(): Omit<AsyncTaskSourceConfig, 'id'> {
       timeoutMs: DEFAULT_TIMEOUT_MS,
     },
     polling: {
-      initialDelayMs: DEFAULT_POLL_INITIAL_MS,
-      maxDelayMs: DEFAULT_POLL_MAX_MS,
       maxPerMinute: DEFAULT_POLL_PER_MINUTE,
     },
   };
@@ -552,23 +546,7 @@ function readPolling(
 ): AsyncTaskSourceConfig['polling'] {
   const block = config.getOptionalConfig('polling');
   const base = preset?.polling;
-  const initialDelayMs = boundedInt(
-    block?.getOptionalNumber('initialDelayMs') ?? base?.initialDelayMs,
-    `${path}.polling.initialDelayMs`,
-    DEFAULT_POLL_INITIAL_MS,
-    200,
-    60_000,
-  );
-  const maxDelayMs = boundedInt(
-    block?.getOptionalNumber('maxDelayMs') ?? base?.maxDelayMs,
-    `${path}.polling.maxDelayMs`,
-    DEFAULT_POLL_MAX_MS,
-    initialDelayMs,
-    120_000,
-  );
   return {
-    initialDelayMs,
-    maxDelayMs,
     maxPerMinute: boundedInt(
       block?.getOptionalNumber('maxPerMinute') ?? base?.maxPerMinute,
       `${path}.polling.maxPerMinute`,

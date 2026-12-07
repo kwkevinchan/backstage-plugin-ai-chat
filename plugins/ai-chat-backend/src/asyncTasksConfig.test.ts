@@ -57,7 +57,7 @@ describe('readAsyncTasks', () => {
       statusInput: preset.statusInput,
       statusMap: preset.statusMap,
       humanIdentity: { enabled: false, taskIdPath: '/workflowId' },
-      polling: { maxPerMinute: 12, initialDelayMs: 1000 },
+      polling: { maxPerMinute: 12 },
     });
     expect(sources[0].statusMap).toMatchObject({
       Running: 'working',

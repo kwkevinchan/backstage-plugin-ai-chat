@@ -34,7 +34,9 @@ const SECRET_KEYS = new Set([
 ]);
 
 const JWT = /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/;
-const BEARER = /Bearer\s+\S+/i;
+// A `Bearer` word followed by a token-sized value. Plain prose such as
+// "check the bearer auth flow" is not a credential.
+const BEARER = /\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*/i;
 
 export const REDACTED = '[redacted]';
 

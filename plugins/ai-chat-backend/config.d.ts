@@ -771,12 +771,11 @@ export interface Config {
            */
           timeoutMs?: number;
         };
-        /** How often the progress card may read the status route. */
+        /**
+         * How often the progress card may read the status route. The card
+         * backs off from 1 to 20 seconds by itself; only the rate is set here.
+         */
         polling?: {
-          /** Milliseconds before the first read. 200 to 60000. Defaults to 1000. */
-          initialDelayMs?: number;
-          /** Longest gap between reads. Defaults to 20000. */
-          maxDelayMs?: number;
           /** Reads per user per minute. 1 to 600. Defaults to 60. */
           maxPerMinute?: number;
         };
