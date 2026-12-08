@@ -328,6 +328,27 @@ describe('KnexSessionRepository', () => {
       await expect(p.sessions.get(after.id)).resolves.toBeDefined();
     });
 
+    it('deletes more sessions than one read of the candidates takes, and leaves the busy one in place', async () => {
+      const created = '2026-01-01T00:00:00.000Z';
+      const rows = Array.from({ length: 1030 }, (_, i) => ({
+        id: `old-${String(i).padStart(5, '0')}`,
+        owner_ref: 'user:default/jane',
+        agent_id: 'default',
+        enabled_toolsets: '[]',
+        created_at: created,
+        updated_at: '2020-01-01T00:00:00.000Z',
+      }));
+      for (let at = 0; at < rows.length; at += 100) {
+        await p.knex('sessions').insert(rows.slice(at, at + 100));
+      }
+      // The first of them has a run that has not ended: it stays, and the
+      // ones after it are still reached.
+      await p.runs.start('old-00000');
+
+      expect(await p.sessions.purgeExpired(p.clock.now())).toBe(1029);
+      expect(await p.knex('sessions').pluck('id')).toEqual(['old-00000']);
+    });
+
     it('keeps a session while its run has not ended, and deletes it once the run has ended', async () => {
       const running = await p.sessions.create(NEW_SESSION);
       await p.runs.start(running.id);
@@ -595,6 +616,114 @@ describe('KnexSessionRepository', () => {
         await expect(p.sessions.get(failing.id)).resolves.toBeDefined();
         await expect(p.sessions.get(active.id)).resolves.toBeDefined();
       });
+    });
+  });
+
+  describe('pages with a cursor', () => {
+    const jane = 'user:default/jane';
+    const cursorOf = (s: {
+      pinned: boolean;
+      updatedAt: string;
+      id: string;
+    }) => ({
+      pinned: s.pinned,
+      updatedAt: s.updatedAt,
+      id: s.id,
+    });
+
+    it('reads every session once, in the order of the list, page by page', async () => {
+      // Pinned and not pinned, and several with the same time of update: the
+      // tie is broken by the id, so no page repeats a session or skips one.
+      const ids: string[] = [];
+      for (let i = 0; i < 9; i++) {
+        const created = await p.sessions.create(NEW_SESSION);
+        ids.push(created.id);
+        if (i % 3 === 2) p.clock.advance(1);
+      }
+      await p.sessions.update(ids[1], { pinned: true });
+      await p.sessions.update(ids[7], { pinned: true });
+      const all = await p.sessions.listByOwner(jane);
+      expect(all).toHaveLength(9);
+      expect(all[0].pinned && all[1].pinned && !all[2].pinned).toBe(true);
+
+      const seen: string[] = [];
+      let after: ReturnType<typeof cursorOf> | undefined;
+      for (;;) {
+        const page = await p.sessions.listByOwner(jane, {
+          limit: 4,
+          ...(after && { after }),
+        });
+        seen.push(...page.map(s => s.id));
+        if (page.length < 4) break;
+        after = cursorOf(page[page.length - 1]);
+      }
+      expect(seen).toEqual(all.map(s => s.id));
+    });
+
+    it('goes on from a pinned row into the rest of the pinned ones, then the others', async () => {
+      const a = await p.sessions.create(NEW_SESSION);
+      p.clock.advance(1);
+      const b = await p.sessions.create(NEW_SESSION);
+      p.clock.advance(1);
+      const c = await p.sessions.create(NEW_SESSION);
+      await p.sessions.update(a.id, { pinned: true });
+      p.clock.advance(1);
+      await p.sessions.update(c.id, { pinned: true });
+      // Order: c (pinned, newest), a (pinned), b.
+      const first = await p.sessions.listByOwner(jane, { limit: 1 });
+      expect(first.map(s => s.id)).toEqual([c.id]);
+      const second = await p.sessions.listByOwner(jane, {
+        limit: 1,
+        after: cursorOf(first[0]),
+      });
+      expect(second.map(s => s.id)).toEqual([a.id]);
+      const third = await p.sessions.listByOwner(jane, {
+        limit: 5,
+        after: cursorOf(second[0]),
+      });
+      expect(third.map(s => s.id)).toEqual([b.id]);
+    });
+
+    it('keeps the filters while it pages', async () => {
+      const ids: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        p.clock.advance(1);
+        ids.push(
+          (await p.sessions.create({ ...NEW_SESSION, title: `build ${i}` })).id,
+        );
+      }
+      p.clock.advance(1);
+      await p.sessions.create({ ...NEW_SESSION, title: 'other' });
+      const first = await p.sessions.listByOwner(jane, {
+        query: 'build',
+        limit: 2,
+      });
+      const second = await p.sessions.listByOwner(jane, {
+        query: 'build',
+        limit: 2,
+        after: cursorOf(first[1]),
+      });
+      expect([...first, ...second].map(s => s.id)).toEqual(ids.reverse());
+    });
+  });
+
+  it('copies a log of more rows than one statement takes (seedItems)', async () => {
+    const created = await p.sessions.create(NEW_SESSION);
+    const drafts = Array.from({ length: 1250 }, (_, i) => ({
+      kind: 'user_message' as const,
+      text: `message ${i}`,
+    }));
+    const written = await p.sessions.seedItems(created.id, drafts);
+    expect(written).toHaveLength(1250);
+    expect(written[0].seq).toBe(1);
+    expect(written[1249].seq).toBe(1250);
+    const read = await p.items.read(created.id);
+    expect(read.map(item => item.seq)).toEqual(
+      Array.from({ length: 1250 }, (_, i) => i + 1),
+    );
+    expect(read[1249]).toMatchObject({
+      kind: 'user_message',
+      text: 'message 1249',
     });
   });
 });

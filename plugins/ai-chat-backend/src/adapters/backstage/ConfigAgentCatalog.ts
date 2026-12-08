@@ -27,7 +27,7 @@ import { AgentNotFound } from '../../domain/errors';
 import { buildSystemPrompt } from '../../domain/systemPrompt';
 import type { Toolset } from '../../domain/toolset';
 import {
-  assertExtensionId,
+  assertAgentId,
   assertKnownModel,
   assertKnownSkills,
   assertKnownToolsets,
@@ -184,7 +184,7 @@ function readConfiguredAgents(
     throw new InputError('aiChat.agents must be a map of agent ids');
   }
   return agents.keys().map(id => {
-    assertExtensionId(id, `aiChat.agents.${id}`);
+    assertAgentId(id, `aiChat.agents.${id}`);
     const body = readAgentBody(agents.get(id), `aiChat.agents.${id}`);
     assertKnownToolsets(body.toolsets, knownToolsets, `aiChat.agents.${id}`);
     if (knownSkills) {

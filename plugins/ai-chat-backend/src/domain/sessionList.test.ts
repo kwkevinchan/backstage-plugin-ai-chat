@@ -42,6 +42,35 @@ describe('shouldAutoTitle', () => {
   });
 });
 
+describe('titles and the text for the model with emoji (6-03)', () => {
+  it('does not cut a generated title in the middle of an emoji', () => {
+    const title = titleFromModelAnswer(`${'x'.repeat(79)}😀 more`);
+    expect(title).toBe('x'.repeat(79));
+    expect(Buffer.from(title ?? '').toString()).toBe(title);
+    expect(titleFromModelAnswer(`${'x'.repeat(78)}😀 more`)).toBe(
+      `${'x'.repeat(78)}😀`,
+    );
+  });
+
+  it('does not cut the text for the model in the middle of an emoji', () => {
+    const text = conversationForTitle(
+      [
+        {
+          sessionId: 's',
+          seq: 1,
+          createdAt: 't',
+          runId: 'r',
+          kind: 'user_message',
+          text: `${'x'.repeat(499)}😀`,
+        } as never,
+      ],
+      'r',
+    );
+    expect(Buffer.from(text ?? '').toString()).toBe(text);
+    expect(text).toContain(`User: ${'x'.repeat(499)}\n`);
+  });
+});
+
 describe('titleFromModelAnswer', () => {
   it('keeps the first line, drops one pair of quotes, and clips the length', () => {
     expect(titleFromModelAnswer('  Build is red  \nmore')).toBe('Build is red');

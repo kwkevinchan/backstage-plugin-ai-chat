@@ -31,6 +31,7 @@ export type {
 export type { EntityReader } from './EntityReader';
 export type {
   ExpiredSession,
+  ExpiredSessionCursor,
   ExpiredSessionEntry,
   ExpiredSessionRepository,
   ExpiredSessionStore,
@@ -67,5 +68,5 @@ export type { RunCancelNotice, RunCancelSignal } from './RunCancelSignal';
 export { NoopRunCancelSignal } from './RunCancelSignal';
 export type { AccessControl } from './AccessControl';
 export type { SessionPreviewReader } from './SessionPreviewReader';
-export type { SessionRepository } from './SessionRepository';
+export type { SessionListCursor, SessionRepository } from './SessionRepository';
 export type { ShareRepository } from './ShareRepository';

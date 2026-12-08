@@ -25,6 +25,7 @@ import type {
   ChatQueuedMessage,
   ChatSession,
   ChatSessionDetail,
+  ChatSessionList,
   ChatShare,
   ChatTool,
   ChatToolset,
@@ -51,12 +52,30 @@ import type {
  * @public
  */
 export interface AiChatApi {
-  /** `entityRef` keeps the sessions bound to that entity. */
+  /**
+   * The first page of the sessions (the backend sends 50 unless `limit` says
+   * less). `entityRef` keeps the sessions bound to that entity. Use
+   * {@link AiChatApi.listSessionPage} to read the pages after it.
+   */
   listSessions(options?: {
     query?: string;
     includeArchived?: boolean;
     entityRef?: string;
+    limit?: number;
   }): Promise<ChatSession[]>;
+  /**
+   * One page of the sessions, and the `nextCursor` to read the one after it.
+   * Pass the cursor as `cursor`, with the same other options. A page can have
+   * fewer sessions than `limit` and still have a `nextCursor`; go on until it
+   * is absent.
+   */
+  listSessionPage(options?: {
+    query?: string;
+    includeArchived?: boolean;
+    entityRef?: string;
+    limit?: number;
+    cursor?: string;
+  }): Promise<ChatSessionList>;
   createSession(request?: CreateChatSessionRequest): Promise<ChatSession>;
   getSession(id: string): Promise<ChatSessionDetail>;
   updateSession(
@@ -82,7 +101,14 @@ export interface AiChatApi {
    * The sessions of the user that the retention removed and the backend kept
    * (SE-07), and whether it keeps any.
    */
-  listExpiredSessions(): Promise<ChatExpiredSessionList>;
+  /**
+   * One page of the expired sessions (50 unless `limit` says less). Read the
+   * next page with the `nextCursor` of the answer, as `cursor`.
+   */
+  listExpiredSessions(options?: {
+    limit?: number;
+    cursor?: string;
+  }): Promise<ChatExpiredSessionList>;
   /** One expired session of the user, read-only; 404 for any other. */
   getExpiredSession(id: string): Promise<ChatExpiredSession>;
   /** Copies an expired session of the user into a new session, without its images. */

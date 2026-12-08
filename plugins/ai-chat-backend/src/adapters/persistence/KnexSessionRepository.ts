@@ -35,6 +35,7 @@ import {
 import type {
   ExpiredSession,
   Logger,
+  SessionListCursor,
   SessionRepository,
 } from '../../application/ports';
 import {
@@ -61,6 +62,9 @@ type SessionRow = {
   created_at: string;
   updated_at: string;
 };
+
+/** How many sessions past the retention one query of `purgeExpired` reads. */
+const CANDIDATE_BATCH = 500;
 
 /** How often a delete starts over when a run is inserted while it locks. */
 const DELETE_ATTEMPTS = 8;
@@ -123,6 +127,7 @@ export class KnexSessionRepository implements SessionRepository {
     opts: {
       includeArchived?: boolean;
       limit?: number;
+      after?: SessionListCursor;
       query?: string;
       entityRef?: string;
     } = {},
@@ -141,6 +146,26 @@ export class KnexSessionRepository implements SessionRepository {
       query.whereRaw("lower(title) like lower(?) escape '!'", [
         searchLikePattern(opts.query ?? ''),
       ]);
+    }
+    if (opts.after) {
+      // Keyset: the rows after the cursor in the order below. Pinned rows
+      // come first, so after a pinned row come the rest of the pinned ones
+      // and then every row that is not pinned.
+      const { pinned, updatedAt, id } = opts.after;
+      query.where(outer => {
+        outer.where(inner =>
+          inner
+            .where('pinned', pinned)
+            .andWhere(rest =>
+              rest
+                .where('updated_at', '<', updatedAt)
+                .orWhere(tie =>
+                  tie.where('updated_at', updatedAt).andWhere('id', '>', id),
+                ),
+            ),
+        );
+        if (pinned) outer.orWhere('pinned', false);
+      });
     }
     query.orderBy([
       { column: 'pinned', order: 'desc' },
@@ -275,32 +300,42 @@ export class KnexSessionRepository implements SessionRepository {
       }
     };
     const cutoff = olderThan.toISOString();
-    const candidates: { id: string }[] = await this.knex('sessions')
-      .where('updated_at', '<', cutoff)
-      .orderBy('id', 'asc')
-      .select('id');
     let deleted = 0;
-    for (const { id } of candidates) {
-      let released: string[] | undefined;
-      try {
-        released = await deleteExpired(this.knex, id, cutoff, {
-          clock: this.clock,
-          ids: this.ids,
-          keep,
-        });
-      } catch (error) {
-        this.logger.error('Could not delete an expired session', {
-          sessionId: id,
-          error: error instanceof Error ? error.message : String(error),
-        });
-        record('failed');
-        continue;
+    // The candidates are read in parts of CANDIDATE_BATCH, by `id`, so a
+    // large backlog is not read in one query. A session that is skipped or
+    // fails stays; the next part starts after the last `id` read.
+    let after = '';
+    for (;;) {
+      const candidates: { id: string }[] = await this.knex('sessions')
+        .where('updated_at', '<', cutoff)
+        .where('id', '>', after)
+        .orderBy('id', 'asc')
+        .limit(CANDIDATE_BATCH)
+        .select('id');
+      for (const { id } of candidates) {
+        after = id;
+        let released: string[] | undefined;
+        try {
+          released = await deleteExpired(this.knex, id, cutoff, {
+            clock: this.clock,
+            ids: this.ids,
+            keep,
+          });
+        } catch (error) {
+          this.logger.error('Could not delete an expired session', {
+            sessionId: id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          record('failed');
+          continue;
+        }
+        if (released) {
+          deleted += 1;
+          record('ok');
+          await this.releasedObjects?.deleteReleased(released);
+        }
       }
-      if (released) {
-        deleted += 1;
-        record('ok');
-        await this.releasedObjects?.deleteReleased(released);
-      }
+      if (candidates.length < CANDIDATE_BATCH) break;
     }
     return deleted;
   }
@@ -374,6 +409,13 @@ function isDeadlock(error: unknown): boolean {
  * that has not ended, and returns the object keys of its images. Returns
  * undefined when it is left in place: it is gone, newer, busy with a run, or
  * a row of it is held by another transaction.
+ *
+ * With `keep` the transaction stays open while the object is written to the
+ * store, up to the write timeout. PostgreSQL has a connection for each
+ * transaction, so only the rows of this session wait. SQLite has one
+ * connection (the pool maximum is 1): every other query of the backend waits
+ * for it until the write ends. That is fine for a development backend and a
+ * short write, and the reason to keep the expired sessions on PostgreSQL.
  */
 async function deleteExpired(
   knex: Knex,

@@ -286,6 +286,12 @@ export type ChatItem = ChatItemBody & {
 /** The answer of `GET /sessions`. @public */
 export interface ChatSessionList {
   items: ChatSession[];
+  /**
+   * Opaque text to send as `cursor` to get the page after this one. Absent on
+   * the last page. A page can have fewer items than `limit` and still have a
+   * `nextCursor`, so go on until it is absent.
+   */
+  nextCursor?: string;
 }
 
 /**
@@ -363,6 +369,11 @@ export interface ChatExpiredSessionList {
   enabled: boolean;
   /** The most recently removed first. */
   items: ChatExpiredSessionSummary[];
+  /**
+   * Opaque text to send as `cursor` to get the page after this one. Absent on
+   * the last page; see `ChatSessionList.nextCursor`.
+   */
+  nextCursor?: string;
 }
 
 /**

@@ -91,4 +91,14 @@ describe('cleanAttachmentName', () => {
     expect(cleanAttachmentName('\n\t ')).toBeUndefined();
     expect(cleanAttachmentName('')).toBeUndefined();
   });
+
+  it('does not cut an emoji in two at the end of the name (6-03)', () => {
+    // The pair of the emoji is at 254-255, so a cut at 255 would keep half.
+    const cut = cleanAttachmentName(`${'x'.repeat(254)}😀tail`);
+    expect(cut).toBe('x'.repeat(254));
+    expect(Buffer.from(cut ?? '').toString()).toBe(cut);
+    const kept = cleanAttachmentName(`${'x'.repeat(253)}😀tail`);
+    expect(kept).toBe(`${'x'.repeat(253)}😀`);
+    expect(Buffer.from(kept ?? '').toString()).toBe(kept);
+  });
 });

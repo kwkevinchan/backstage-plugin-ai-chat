@@ -19,7 +19,7 @@ import {
   type Item,
   type ItemBody,
 } from '@kwkevinchan/ai-chat-harness';
-import type { Principal, Session } from '../../domain';
+import { AgentNotFound, type Principal, type Session } from '../../domain';
 import type { AuditEvent } from '../ports';
 import { ForkSession } from './ForkSession';
 
@@ -44,6 +44,10 @@ function makeHarness(opts: {
   sourceItems?: Item[];
   seedItems?: (sessionId: string, drafts: ItemBody[]) => Promise<Item[]>;
   deleteSession?: jest.Mock;
+  source?: Session;
+  /** The agents that the catalog no longer has. */
+  removedAgents?: string[];
+  agentError?: Error;
 }) {
   const auditEvents: Array<AuditEvent & { outcome?: string; reason?: string }> =
     [];
@@ -53,7 +57,7 @@ function makeHarness(opts: {
 
   const usecase = new ForkSession({
     sessions: {
-      get: jest.fn(async () => sourceSession),
+      get: jest.fn(async () => opts.source ?? sourceSession),
       listByOwner: jest.fn(async () => []),
       create: jest.fn(async input => {
         const created: Session = {
@@ -94,6 +98,12 @@ function makeHarness(opts: {
     agents: {
       default: { id: 'default' },
       find: jest.fn(() => ({ id: 'default' })),
+      agent: jest.fn(async (id: string) => {
+        if (opts.agentError) throw opts.agentError;
+        if (opts.removedAgents?.includes(id)) throw new AgentNotFound(id);
+        return { id };
+      }),
+      defaultAgentId: () => 'default',
       toolsets: jest.fn(() => [{ id: 'read', title: 'Read', default: true }]),
     } as never,
     entities: {
@@ -128,6 +138,40 @@ function makeHarness(opts: {
 }
 
 describe('ForkSession', () => {
+  describe('the agent of the copy (6-02)', () => {
+    const source: Session = { ...sourceSession, agentId: 'reviewer' };
+
+    it('keeps the agent of the source while the catalog has it', async () => {
+      const { usecase, createdSessions } = makeHarness({ source });
+      await usecase.execute({ principal: bob, sessionId: source.id });
+      expect(createdSessions[0].agentId).toBe('reviewer');
+    });
+
+    it('uses the default agent when the source agent was removed, so the copy can send a message', async () => {
+      const { usecase, createdSessions } = makeHarness({
+        source,
+        removedAgents: ['reviewer'],
+      });
+      const forked = await usecase.execute({
+        principal: bob,
+        sessionId: source.id,
+      });
+      expect(forked.agentId).toBe('default');
+      expect(createdSessions.map(s => s.agentId)).toEqual(['default']);
+    });
+
+    it('does not hide another failure of the catalog behind the default agent', async () => {
+      const { usecase, createdSessions } = makeHarness({
+        source,
+        agentError: new Error('catalog unreachable'),
+      });
+      await expect(
+        usecase.execute({ principal: bob, sessionId: source.id }),
+      ).rejects.toThrow('catalog unreachable');
+      expect(createdSessions).toEqual([]);
+    });
+  });
+
   it('deletes the created session, fails the audit span with the same id, and rethrows when seedItems fails', async () => {
     const boom = new Error(
       `insert into items values ('{"kind":"user_message","text":"my private question"}') - disk full`,

@@ -25,6 +25,7 @@ import type {
   ListExpiredSessions,
 } from '../../../application';
 import type { Principal } from '../../../domain';
+import { encodeExpiredSessionCursor } from '../listCursor';
 import {
   toChatExpiredSession,
   toChatExpiredSessionSummary,
@@ -47,14 +48,18 @@ export class ExpiredSessionsController {
     principal: Principal,
     query: unknown,
   ): Promise<ChatExpiredSessionList> {
-    const { limit } = parse(expiredListQuery, query);
+    const { limit, cursor } = parse(expiredListQuery, query);
     const list = await this.useCases.listExpiredSessions.execute({
       principal,
       ...(limit !== undefined && { limit }),
+      ...(cursor !== undefined && { after: cursor }),
     });
     return {
       enabled: list.enabled,
       items: list.items.map(toChatExpiredSessionSummary),
+      ...(list.next !== undefined && {
+        nextCursor: encodeExpiredSessionCursor(list.next),
+      }),
     };
   }
 

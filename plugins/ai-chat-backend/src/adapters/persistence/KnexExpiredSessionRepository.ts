@@ -16,6 +16,7 @@
 
 import type { Knex } from 'knex';
 import type {
+  ExpiredSessionCursor,
   ExpiredSessionEntry,
   ExpiredSessionRepository,
 } from '../../application/ports';
@@ -42,14 +43,27 @@ export class KnexExpiredSessionRepository implements ExpiredSessionRepository {
 
   async listByOwner(
     ownerRef: string,
-    opts: { limit?: number } = {},
+    opts: { limit?: number; after?: ExpiredSessionCursor } = {},
   ): Promise<ExpiredSessionEntry[]> {
-    const query = this.knex<ExpiredSessionRow>('expired_sessions')
-      .where({ owner_ref: ownerRef })
-      .orderBy([
-        { column: 'expired_at', order: 'desc' },
-        { column: 'session_id', order: 'asc' },
-      ]);
+    const query = this.knex<ExpiredSessionRow>('expired_sessions').where({
+      owner_ref: ownerRef,
+    });
+    if (opts.after) {
+      const { expiredAt, sessionId } = opts.after;
+      query.where(rest =>
+        rest
+          .where('expired_at', '<', expiredAt)
+          .orWhere(tie =>
+            tie
+              .where('expired_at', expiredAt)
+              .andWhere('session_id', '>', sessionId),
+          ),
+      );
+    }
+    query.orderBy([
+      { column: 'expired_at', order: 'desc' },
+      { column: 'session_id', order: 'asc' },
+    ]);
     if (opts.limit !== undefined) query.limit(opts.limit);
     return (await query).map(toEntry);
   }

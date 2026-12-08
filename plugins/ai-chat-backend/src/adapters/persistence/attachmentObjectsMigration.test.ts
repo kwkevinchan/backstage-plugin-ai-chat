@@ -80,6 +80,8 @@ describe('the migration of the objects of images', () => {
         await knex('attachment_object_deletions').pluck('object_key'),
       ).toEqual(['chat/s1/gone']);
 
+      // The list of the objects to delete is empty by now.
+      await knex('attachment_object_deletions').delete();
       await knex.migrate.down(config);
       expect(await knex.schema.hasTable('attachment_object_deletions')).toBe(
         false,
@@ -121,6 +123,41 @@ describe('the migration of the objects of images', () => {
         /bytes in an object store/,
       );
       expect(await knex('attachments').pluck('id')).toEqual(['new']);
+    } finally {
+      await knex.destroy();
+    }
+  });
+
+  it('cannot be undone while an object of a deleted image is still to be deleted', async () => {
+    const knex = await createDb();
+    try {
+      await knex.migrate.latest(config);
+      for (;;) {
+        const done = (await knex.migrate.list(config))[0] as {
+          name: string;
+        }[];
+        if (
+          done[done.length - 1].name === '20260112000000_attachment_objects.js'
+        )
+          break;
+        await knex.migrate.down(config);
+      }
+      await knex('attachment_object_deletions').insert({
+        object_key: 'chat/s1/gone',
+        created_at: NOW,
+      });
+      await expect(knex.migrate.down(config)).rejects.toThrow(
+        /attachment_object_deletions is empty/,
+      );
+      expect(
+        await knex('attachment_object_deletions').pluck('object_key'),
+      ).toEqual(['chat/s1/gone']);
+      // Once the object is deleted, it can be undone.
+      await knex('attachment_object_deletions').delete();
+      await knex.migrate.down(config);
+      expect(await knex.schema.hasTable('attachment_object_deletions')).toBe(
+        false,
+      );
     } finally {
       await knex.destroy();
     }

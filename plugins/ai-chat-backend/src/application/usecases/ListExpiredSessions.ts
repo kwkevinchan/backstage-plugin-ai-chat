@@ -17,10 +17,12 @@
 import type { Principal } from '../../domain';
 import type {
   AccessControl,
+  ExpiredSessionCursor,
   ExpiredSessionEntry,
   ExpiredSessionRepository,
   ExpiredSessionStore,
 } from '../ports';
+import { collectPage, DEFAULT_LIST_LIMIT } from '../collectPage';
 import { readableOwnRows } from '../sessionRead';
 
 /** The expired sessions, and whether the backend keeps them at all. */
@@ -28,6 +30,8 @@ export type ExpiredSessionList = {
   /** `aiChat.retention.expired.store` is not `none`. */
   enabled: boolean;
   items: ExpiredSessionEntry[];
+  /** The cursor of the next page; absent on the last one. */
+  next?: ExpiredSessionCursor;
 };
 
 /**
@@ -35,7 +39,10 @@ export type ExpiredSessionList = {
  * first (SE-07). Only the owner's own are listed; a share does not carry
  * over to an expired session. Empty when the backend keeps none. A session
  * that the policy does not let the caller read (`ai-chat.session.read`) is
- * left out.
+ * left out. One page at a time: `DEFAULT_LIST_LIMIT` rows unless `limit` says
+ * less, and `after` is the cursor of the page before. The cursor is the key
+ * of the last row read, so a page can hold fewer rows than `limit`, even
+ * none, and still have a `next`.
  */
 export class ListExpiredSessions {
   constructor(
@@ -51,21 +58,32 @@ export class ListExpiredSessions {
   async execute(input: {
     principal: Principal;
     limit?: number;
+    after?: ExpiredSessionCursor;
   }): Promise<ExpiredSessionList> {
     const { expired } = this.deps;
     if (!expired) return { enabled: false, items: [] };
-    const entries = await expired.sessions.listByOwner(
-      input.principal.userRef,
-      { ...(input.limit !== undefined && { limit: input.limit }) },
-    );
+    const page = await collectPage<ExpiredSessionEntry, ExpiredSessionCursor>({
+      limit: input.limit ?? DEFAULT_LIST_LIMIT,
+      ...(input.after !== undefined && { after: input.after }),
+      read: (after, count) =>
+        expired.sessions.listByOwner(input.principal.userRef, {
+          limit: count,
+          ...(after !== undefined && { after }),
+        }),
+      keep: rows =>
+        readableOwnRows(this.deps.access, input.principal, rows, entry => ({
+          id: entry.sessionId,
+          ownerRef: entry.ownerRef,
+        })),
+      cursorOf: entry => ({
+        expiredAt: entry.expiredAt,
+        sessionId: entry.sessionId,
+      }),
+    });
     return {
       enabled: true,
-      items: await readableOwnRows(
-        this.deps.access,
-        input.principal,
-        entries,
-        entry => ({ id: entry.sessionId, ownerRef: entry.ownerRef }),
-      ),
+      items: page.items,
+      ...(page.next !== undefined && { next: page.next }),
     };
   }
 }

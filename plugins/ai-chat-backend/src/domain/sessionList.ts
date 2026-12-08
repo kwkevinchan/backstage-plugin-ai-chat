@@ -15,6 +15,7 @@
  */
 
 import type { Item } from '@kwkevinchan/ai-chat-harness';
+import { truncateText } from './text';
 /**
  * How long a generated title may be, in characters. A title a person sets may
  * be longer (the API allows 200); a generated one has to fit the list.
@@ -84,7 +85,7 @@ export function titleFromModelAnswer(raw: string): string | undefined {
       break;
     }
   }
-  text = text.slice(0, GENERATED_TITLE_MAX_CHARS).trim();
+  text = truncateText(text, GENERATED_TITLE_MAX_CHARS).trim();
   return text.length > 0 ? text : undefined;
 }
 
@@ -119,5 +120,5 @@ function clip(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim();
   return flat.length <= TITLE_SOURCE_MAX_CHARS
     ? flat
-    : flat.slice(0, TITLE_SOURCE_MAX_CHARS).trim();
+    : truncateText(flat, TITLE_SOURCE_MAX_CHARS).trim();
 }

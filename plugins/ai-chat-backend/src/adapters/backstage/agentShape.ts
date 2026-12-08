@@ -56,6 +56,26 @@ export type AgentBody = {
   planning?: PlanningMode;
 };
 
+/**
+ * The longest id of an agent. A session stores it in `agent_id`, a
+ * `varchar(64)`, and PostgreSQL refuses a longer value on the first session.
+ */
+export const MAX_AGENT_ID_LENGTH = 64;
+
+/**
+ * `assertExtensionId`, and the id is at most {@link MAX_AGENT_ID_LENGTH}
+ * characters, so the backend does not start with an agent that no session can
+ * use.
+ */
+export function assertAgentId(id: string, path: string): void {
+  assertExtensionId(id, path);
+  if (id.length > MAX_AGENT_ID_LENGTH) {
+    throw new InputError(
+      `${path}: the id of an agent may have at most ${MAX_AGENT_ID_LENGTH} characters`,
+    );
+  }
+}
+
 /** `path` is where the id is written, so the error can name it. */
 export function assertExtensionId(id: string, path: string): void {
   if (!EXTENSION_ID.test(id)) {
@@ -119,7 +139,7 @@ export function readExtensionAgent(value: unknown): AgentDefinition {
   const id = (value as { id?: unknown }).id;
   if (typeof id !== 'string')
     throw new InputError('agent: id must be a string');
-  assertExtensionId(id, `agent ${id}`);
+  assertAgentId(id, `agent ${id}`);
   const body = readAgentBody(value, `agent ${id}`);
   if (typeof body.systemPrompt !== 'string') {
     throw new InputError(`agent ${id}: systemPrompt must be a string`);

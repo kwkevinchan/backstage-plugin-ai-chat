@@ -27,6 +27,7 @@ import {
   TooManyPendingAttachments,
   type AttachmentMeta,
 } from '../../domain';
+import { batchesOf, selectInBatches } from './batches';
 import {
   ATTACHMENT_META_COLUMNS,
   releaseAttachmentObjects,
@@ -34,8 +35,12 @@ import {
   type AttachmentRow,
 } from './transactions';
 
-/** The most released objects one call of `deleteReleased` deletes. */
-const DELETE_BATCH = 1000;
+/**
+ * The most released objects one call of `deleteReleased` deletes, and the
+ * most unused images one purge deletes. Under the parameters of one statement
+ * of SQLite; the next purge takes the rest.
+ */
+const DELETE_BATCH = 500;
 
 /**
  * The `AttachmentStore` on the `attachments` table.
@@ -141,10 +146,12 @@ export class KnexAttachmentStore implements AttachmentStore {
 
   async describe(sessionId: string, ids: string[]): Promise<AttachmentMeta[]> {
     if (ids.length === 0) return [];
-    const rows = await this.knex<AttachmentRow>('attachments')
-      .where({ session_id: sessionId })
-      .whereIn('id', [...new Set(ids)])
-      .select(...ATTACHMENT_META_COLUMNS);
+    const rows = await selectInBatches([...new Set(ids)], part =>
+      this.knex<AttachmentRow>('attachments')
+        .where({ session_id: sessionId })
+        .whereIn('id', part)
+        .select(...ATTACHMENT_META_COLUMNS),
+    );
     const byId = new Map(rows.map(row => [row.id, row]));
     return ids.map(id => {
       const row = byId.get(id);
@@ -160,10 +167,12 @@ export class KnexAttachmentStore implements AttachmentStore {
     if (this.store) return this.copyToObjects(input, this.store.objects);
     const copies = new Map<string, AttachmentMeta>();
     await this.knex.transaction(async trx => {
-      const rows = await trx<AttachmentRow>('attachments')
-        .where({ session_id: input.fromSessionId })
-        .whereIn('id', [...new Set(input.ids)])
-        .select(...ATTACHMENT_META_COLUMNS, 'bytes', 'object_key');
+      const rows = await selectInBatches([...new Set(input.ids)], ids =>
+        trx<AttachmentRow>('attachments')
+          .where({ session_id: input.fromSessionId })
+          .whereIn('id', ids)
+          .select(...ATTACHMENT_META_COLUMNS, 'bytes', 'object_key'),
+      );
       const createdAt = this.clock.now().toISOString();
       for (const row of rows) {
         // Two rows on one object: deleting one would take the bytes of both.
@@ -192,10 +201,12 @@ export class KnexAttachmentStore implements AttachmentStore {
     input: Parameters<AttachmentStore['copy']>[0],
     objects: AttachmentObjects,
   ): Promise<Map<string, AttachmentMeta>> {
-    const rows = await this.knex<AttachmentRow>('attachments')
-      .where({ session_id: input.fromSessionId })
-      .whereIn('id', [...new Set(input.ids)])
-      .select(...ATTACHMENT_META_COLUMNS, 'bytes', 'object_key');
+    const rows = await selectInBatches([...new Set(input.ids)], ids =>
+      this.knex<AttachmentRow>('attachments')
+        .where({ session_id: input.fromSessionId })
+        .whereIn('id', ids)
+        .select(...ATTACHMENT_META_COLUMNS, 'bytes', 'object_key'),
+    );
     const createdAt = this.clock.now().toISOString();
     const written: { id: string; key: string }[] = [];
     const copies: { from: string; row: AttachmentRow }[] = [];
@@ -268,18 +279,37 @@ export class KnexAttachmentStore implements AttachmentStore {
   }
 
   async purgeUnused(olderThan: Date): Promise<number> {
-    const deleted = await this.knex.transaction(async trx => {
+    // A part of at most DELETE_BATCH rows in each transaction, until a part
+    // comes back short: the statements stay small, and no transaction holds
+    // the rows of a whole backlog.
+    let deleted = 0;
+    for (;;) {
+      const { count, full } = await this.purgeUnusedBatch(olderThan);
+      deleted += count;
+      // The objects of this part, and also those that an earlier delete could
+      // not remove and those of deleted sessions: one part of them at a time.
+      await this.deleteReleased();
+      if (!full || count === 0) break;
+    }
+    return deleted;
+  }
+
+  private async purgeUnusedBatch(
+    olderThan: Date,
+  ): Promise<{ count: number; full: boolean }> {
+    return this.knex.transaction(async trx => {
       const candidates = trx<AttachmentRow>('attachments')
         .whereNull('used_seq')
         .whereNull('reserved_by')
         .andWhere('created_at', '<', olderThan.toISOString())
-        .orderBy('id', 'asc');
+        .orderBy('id', 'asc')
+        .limit(DELETE_BATCH);
       // SQLite has no row locks: its transactions go one after the other.
       const rows = await (isPostgres(trx)
         ? candidates.forUpdate().skipLocked()
         : candidates
       ).select('id');
-      if (rows.length === 0) return 0;
+      if (rows.length === 0) return { count: 0, full: false };
       const ids = rows.map(row => row.id);
       // The rows are held, so the keys are of the rows deleted below.
       await releaseAttachmentObjects(trx, { ids }, this.clock.now());
@@ -290,12 +320,8 @@ export class KnexAttachmentStore implements AttachmentStore {
         .whereNull('used_seq')
         .whereNull('reserved_by')
         .delete();
-      return count;
+      return { count, full: rows.length === DELETE_BATCH };
     });
-    // Also the objects that an earlier delete could not remove, and those of
-    // deleted sessions.
-    await this.deleteReleased();
-    return deleted;
   }
 
   /**
@@ -307,17 +333,22 @@ export class KnexAttachmentStore implements AttachmentStore {
     if (!this.store || keys?.length === 0) return;
     const { objects, logger } = this.store;
     try {
-      const listed = this.knex('attachment_object_deletions');
-      const rows: { object_key: string }[] = await (keys
-        ? listed.whereIn('object_key', keys)
-        : listed.orderBy('created_at', 'asc').limit(DELETE_BATCH)
-      ).select('object_key');
+      const rows: { object_key: string }[] = keys
+        ? await selectInBatches(keys, part =>
+            this.knex('attachment_object_deletions')
+              .whereIn('object_key', part)
+              .select('object_key'),
+          )
+        : await this.knex('attachment_object_deletions')
+            .orderBy('created_at', 'asc')
+            .limit(DELETE_BATCH)
+            .select('object_key');
       if (rows.length === 0) return;
       const wanted = rows.map(row => row.object_key);
       const gone = await objects.delete(wanted);
-      if (gone.length > 0) {
+      for (const part of batchesOf(gone)) {
         await this.knex('attachment_object_deletions')
-          .whereIn('object_key', gone)
+          .whereIn('object_key', part)
           .delete();
       }
       if (gone.length < wanted.length) {
@@ -344,12 +375,13 @@ export class KnexAttachmentStore implements AttachmentStore {
     try {
       const kept = new Set(
         (
-          await this.knex<AttachmentRow>('attachments')
-            .whereIn(
-              'id',
-              written.map(w => w.id),
-            )
-            .select('id')
+          await selectInBatches(
+            written.map(w => w.id),
+            ids =>
+              this.knex<AttachmentRow>('attachments')
+                .whereIn('id', ids)
+                .select('id'),
+          )
         ).map(row => row.id),
       );
       const keys = written.filter(w => !kept.has(w.id)).map(w => w.key);

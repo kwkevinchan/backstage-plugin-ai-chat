@@ -41,6 +41,14 @@ export interface ThreadListAdapterOptions {
   includeArchived?: boolean;
   /** Optional entity ref filter sent to `GET /sessions?entityRef=`. */
   entityRef?: string;
+  /**
+   * How many pages of the list one `list()` reads: 1 to start, and one more
+   * each time the user asks for more. Every refresh of the list reads that
+   * many pages again, so what the user loaded stays.
+   */
+  getPageCount?(): number;
+  /** Called after each `list()`: whether the backend has sessions after the last page read. */
+  onListed?(info: { hasMore: boolean }): void;
   /** Called right before a mutating action starts (to clear stale errors). */
   onActionStart?(): void;
   /** Called after a mutating action succeeds. */
@@ -187,6 +195,8 @@ export function createThreadListAdapter(
     query,
     includeArchived = false,
     entityRef,
+    getPageCount,
+    onListed,
     onActionStart,
     onActionSuccess,
     onActionError,
@@ -213,11 +223,24 @@ export function createThreadListAdapter(
     storeKey: 'ai-chat',
 
     async list() {
-      const sessions = await api.listSessions({
+      const filters = {
         ...(trimmedQuery && { query: trimmedQuery }),
         ...(includeArchived && { includeArchived: true }),
         ...(entityRef && { entityRef }),
-      });
+      };
+      const pages = Math.max(1, getPageCount?.() ?? 1);
+      const sessions: ChatSession[] = [];
+      let cursor: string | undefined;
+      for (let read = 0; read < pages; read++) {
+        const page = await api.listSessionPage({
+          ...filters,
+          ...(cursor !== undefined && { cursor }),
+        });
+        sessions.push(...page.items);
+        cursor = page.nextCursor;
+        if (cursor === undefined) break;
+      }
+      onListed?.({ hasMore: cursor !== undefined });
       return {
         threads: sessions.map(toRemoteThreadMetadata),
       };

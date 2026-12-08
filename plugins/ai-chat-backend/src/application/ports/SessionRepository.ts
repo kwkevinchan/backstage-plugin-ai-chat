@@ -18,7 +18,19 @@ import type { Item, ItemDraft } from '@kwkevinchan/ai-chat-harness';
 import type { NewSession, Session, SessionPatch } from '../../domain';
 import type { ExpiredSession } from './ExpiredSessions';
 
+/**
+ * Where a page of `listByOwner` starts: the key of the last row the caller
+ * has. The list is ordered by `pinned` (pinned first), `updatedAt` (newest
+ * first), then `id`.
+ */
+export type SessionListCursor = {
+  pinned: boolean;
+  updatedAt: string;
+  id: string;
+};
+
 /** Where the sessions are kept. */
+
 export interface SessionRepository {
   /** Makes a session with a new id and an empty log. */
   create(input: NewSession): Promise<Session>;
@@ -40,13 +52,15 @@ export interface SessionRepository {
    * sides of the match passed through SQL `lower()`. A session with no title
    * is left out. `%` and `_` match themselves. `entityRef` keeps the
    * sessions bound to that entity, compared as stored (normalized, see
-   * `normalizeEntityRef`).
+   * `normalizeEntityRef`). `after` leaves out the rows up to that key, so a
+   * list is read in pages with `limit`.
    */
   listByOwner(
     ownerRef: string,
     opts?: {
       includeArchived?: boolean;
       limit?: number;
+      after?: SessionListCursor;
       query?: string;
       entityRef?: string;
     },

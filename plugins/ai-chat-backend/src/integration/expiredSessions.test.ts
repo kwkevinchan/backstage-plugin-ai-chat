@@ -195,6 +195,45 @@ describe('expired sessions', () => {
     ).expect(404);
   });
 
+  it('lists the expired sessions in pages with a cursor, every one once (6-01)', async () => {
+    const b = await start([]);
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      ids.push(
+        (await as('jane', request(b.app).post('/sessions')).expect(201)).body
+          .id,
+      );
+    }
+    await world
+      .knex('sessions')
+      .update({ updated_at: '2020-01-01T00:00:00.000Z' });
+    expect(await b.useCases.purgeExpiredSessions.execute()).toBe(5);
+
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (let pages = 0; pages < 10; pages++) {
+      const page = await as(
+        'jane',
+        request(b.app)
+          .get('/expired-sessions')
+          .query({ limit: 2, ...(cursor && { cursor }) }),
+      ).expect(200);
+      expect(page.body.enabled).toBe(true);
+      seen.push(...page.body.items.map((e: { id: string }) => e.id));
+      cursor = page.body.nextCursor;
+      if (!cursor) break;
+    }
+    expect([...seen].sort()).toEqual([...ids].sort());
+    expect(new Set(seen).size).toBe(5);
+    // Without a limit all five come, in one page, with no cursor.
+    const whole = await as(
+      'jane',
+      request(b.app).get('/expired-sessions'),
+    ).expect(200);
+    expect(whole.body.items.map((e: { id: string }) => e.id)).toEqual(seen);
+    expect(whole.body.nextCursor).toBeUndefined();
+  });
+
   it('answers 404 to everyone but the owner, also to a sharee of the session (SE-07)', async () => {
     const b = await start([[say('All quiet.')]]);
     const id = await sessionOfJane(b);

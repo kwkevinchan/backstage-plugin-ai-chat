@@ -74,6 +74,13 @@ describe('KnexWriteQuota (T-10)', () => {
       { user_ref: jane, window_start: '2026-01-01T00:02:00.000Z', writes: 1 },
     ]);
   });
+
+  it('lets no write through for a quota of 0, and does not write the first one', async () => {
+    const quota = new KnexWriteQuota(knex);
+    expect(await quota.tryTake(jane, 0, at('00:00:10'))).toBe(false);
+    expect(await quota.tryTake(jane, -1, at('00:00:10'))).toBe(false);
+    expect(await knex('write_quota_windows').select()).toEqual([]);
+  });
 });
 
 describe('the migration of the quota of changes', () => {

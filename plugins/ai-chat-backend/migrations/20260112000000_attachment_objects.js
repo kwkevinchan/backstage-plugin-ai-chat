@@ -42,7 +42,10 @@ exports.up = async function up(knex) {
 
 /**
  * Refuses while an image has its bytes in an object store: the column of the
- * bytes cannot be required again without them.
+ * bytes cannot be required again without them. Also refuses while
+ * `attachment_object_deletions` has a row: each one is an object that is
+ * still to be deleted, and dropping the table would leave it in the store
+ * with nothing that points to it.
  *
  * @param {import('knex').Knex} knex
  */
@@ -53,6 +56,12 @@ exports.down = async function down(knex) {
   if (inStore) {
     throw new Error(
       'Some images have their bytes in an object store; the migration cannot be undone',
+    );
+  }
+  const pending = await knex('attachment_object_deletions').first('object_key');
+  if (pending) {
+    throw new Error(
+      'Some deleted images still have an object to delete; the migration cannot be undone until attachment_object_deletions is empty',
     );
   }
   await knex.schema.dropTable('attachment_object_deletions');
