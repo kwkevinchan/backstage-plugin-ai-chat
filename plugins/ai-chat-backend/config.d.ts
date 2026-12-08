@@ -685,8 +685,12 @@ export interface Config {
          * JSON pointer in the start-action input where the chat writes
          * `requestedBy`, `approvedBy`, `requestedAt`, `approvedAt`,
          * `correlationId` and `policy`. For the Temporal preset this is
-         * `/args/aiChat`. Values the model supplies for those names are
-         * discarded.
+         * `/args/aiChat`. What the model supplies at that slot, and under
+         * those names in the object that holds it, is discarded; the same
+         * names deeper in the input are kept. The Temporal `args` field is an
+         * argument list: for an array, a single value or no `args`, the chat
+         * appends one object as the last argument and writes this slot (and
+         * `grantKey`) inside it.
          */
         envelopeKey?: string;
         /**
@@ -733,7 +737,7 @@ export interface Config {
         /**
          * Maps a status string from the action to `submitted`, `working`,
          * `input-required`, `completed`, `failed`, `canceled` or `unknown`.
-         * The Temporal preset maps Running to working, Completed to
+         * The Temporal preset maps Running and Paused to working, Completed to
          * completed, Failed, TimedOut and Terminated to failed, Canceled to
          * canceled, and ContinuedAsNew to working (the chat then follows
          * `continuedAsNewRunId` once). Waiting and WaitingForApproval map to
@@ -770,7 +774,9 @@ export interface Config {
           audience?: string;
           /**
            * JSON pointer in the start input whose value is the task id the
-           * grant is bound to. The Temporal preset uses `/workflowId`.
+           * grant is bound to. The Temporal preset uses `/workflowId`. A call
+           * whose input has no task id there is refused before the user is
+           * asked.
            */
           taskIdPath?: string;
         };
@@ -797,7 +803,11 @@ export interface Config {
          * backs off from 1 to 20 seconds by itself; only the rate is set here.
          */
         polling?: {
-          /** Reads per user per minute. 1 to 600. Defaults to 60. */
+          /**
+           * Reads per user per minute. 1 to 600. Defaults to 60. Each backend
+           * process counts for itself, so with N replicas one user can read
+           * up to N times this in a minute.
+           */
           maxPerMinute?: number;
         };
       };

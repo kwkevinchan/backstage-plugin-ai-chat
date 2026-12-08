@@ -29,6 +29,10 @@
  * The compact form is v1, then the base64url payload, then the base64url HMAC.
  * The signature covers the payload bytes. Verification checks the signature
  * before the expiry and the binding.
+ *
+ * What a worker must do besides {@link verifyAsyncTaskGrant}: the check is
+ * stateless, so a grant that is still valid can be presented again. Keep the
+ * `jti` of each grant you accepted until it expires and refuse a second use.
  */
 
 /** The longest life of a grant, in seconds. Five minutes. @public */
@@ -52,18 +56,24 @@ export type AsyncTaskGrantClaims = {
 };
 
 /**
- * The claims a worker requires. A field that is set must equal the grant.
- * A field that is left out is not checked.
+ * The claims a worker requires. `audience` (who the grant is for) and
+ * `action` (the dispatch action it was issued for) are required, so a grant
+ * made for another worker or another action is refused even when both share a
+ * secret. Any other field that is set must equal the grant; a field that is
+ * left out is not checked.
  *
  * @public
  */
 export type AsyncTaskGrantBinding = {
+  audience: string;
+  action: string;
   taskId?: string;
   requestedBy?: string;
   approvedBy?: string;
-  action?: string;
-  audience?: string;
 };
+
+/** How far in the future `issuedAt` may be, for clocks that differ a little. */
+const CLOCK_SKEW_MS = 60_000;
 
 /** Why {@link verifyAsyncTaskGrant} refused a grant. @public */
 export type AsyncTaskGrantFailure =
@@ -128,13 +138,22 @@ export async function mintAsyncTaskGrant(args: {
  * Checks `token`. The signature is checked first. An expired or rebound grant
  * with a bad signature is `signature`, not `expired` or `binding`.
  *
+ * `binding` is required and must name the `audience` and the `action` the
+ * worker serves; without them the call is refused as `binding` (also from
+ * code that does not check types). Beyond the signature and the binding the
+ * function checks the expiry, that `issuedAt` is not in the future (a minute
+ * of clock difference is allowed) and that the life is not longer than
+ * {@link ASYNC_TASK_GRANT_MAX_TTL_SECONDS}. It keeps no state: to stop a
+ * replay inside the life of the grant, remember the `jti` of each accepted
+ * grant until `expiresAt` and refuse it a second time.
+ *
  * @public
  */
 export async function verifyAsyncTaskGrant(args: {
   secret: string;
   token: string;
   now: Date;
-  binding?: AsyncTaskGrantBinding;
+  binding: AsyncTaskGrantBinding;
 }): Promise<AsyncTaskGrantResult> {
   if (args.secret.length < 32) return { ok: false, reason: 'malformed' };
   const parts = args.token.split('.');
@@ -158,6 +177,14 @@ export async function verifyAsyncTaskGrant(args: {
   const expires = Date.parse(claims.expiresAt);
   if (!Number.isFinite(expires) || args.now.getTime() >= expires) {
     return { ok: false, reason: 'expired' };
+  }
+  // No minter makes a grant that starts in the future or lives too long.
+  const issued = Date.parse(claims.issuedAt);
+  if (
+    issued > args.now.getTime() + CLOCK_SKEW_MS ||
+    expires - issued > ASYNC_TASK_GRANT_MAX_TTL_SECONDS * 1000
+  ) {
+    return { ok: false, reason: 'malformed' };
   }
   if (!bindingHolds(claims, args.binding)) {
     return { ok: false, reason: 'binding' };
@@ -218,7 +245,17 @@ function bindingHolds(
   claims: AsyncTaskGrantClaims,
   binding: AsyncTaskGrantBinding | undefined,
 ): boolean {
-  if (!binding) return true;
+  // Required by the type; checked again for a caller without types.
+  if (
+    typeof binding !== 'object' ||
+    binding === null ||
+    typeof binding.audience !== 'string' ||
+    binding.audience.length === 0 ||
+    typeof binding.action !== 'string' ||
+    binding.action.length === 0
+  ) {
+    return false;
+  }
   const keys: (keyof AsyncTaskGrantBinding)[] = [
     'taskId',
     'requestedBy',

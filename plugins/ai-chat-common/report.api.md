@@ -59,11 +59,11 @@ export type AsyncTaskArtifact = {
 
 // @public
 export type AsyncTaskGrantBinding = {
+  audience: string;
+  action: string;
   taskId?: string;
   requestedBy?: string;
   approvedBy?: string;
-  action?: string;
-  audience?: string;
 };
 
 // @public
@@ -908,6 +908,6 @@ export function verifyAsyncTaskGrant(args: {
   secret: string;
   token: string;
   now: Date;
-  binding?: AsyncTaskGrantBinding;
+  binding: AsyncTaskGrantBinding;
 }): Promise<AsyncTaskGrantResult>;
 ```

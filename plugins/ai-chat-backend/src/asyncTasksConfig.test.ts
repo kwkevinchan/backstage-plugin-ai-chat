@@ -69,6 +69,7 @@ describe('readAsyncTasks', () => {
     });
     expect(sources[0].statusMap).toMatchObject({
       Running: 'working',
+      Paused: 'working',
       Completed: 'completed',
       Failed: 'failed',
       TimedOut: 'failed',
@@ -159,5 +160,14 @@ describe('readAsyncTasks', () => {
       audience: 'workers',
       taskIdPath: '/workflowId',
     });
+  });
+});
+
+describe('temporalAsyncTaskPreset', () => {
+  it('treats args as the argument list and maps Paused to working', () => {
+    const preset = temporalAsyncTaskPreset();
+    expect(preset.argumentsPointer).toBe('/args');
+    expect(preset.envelopeKey.startsWith('/args/')).toBe(true);
+    expect(preset.statusMap.Paused).toBe('working');
   });
 });

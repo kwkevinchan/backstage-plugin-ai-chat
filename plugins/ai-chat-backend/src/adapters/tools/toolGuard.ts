@@ -39,6 +39,12 @@ import {
   type ToolOutputLimits,
   type ToolOutputRule,
 } from '../../domain/toolOutput';
+import { withoutUnsafePatterns } from './safePattern';
+import {
+  closeMarker,
+  openMarker,
+  wrapUntrustedOutput,
+} from './untrustedBoundary';
 import {
   defaultToolsetIds,
   enabledTools,
@@ -73,8 +79,18 @@ export type GuardSettings = {
   writeQuota?: { quota: WriteQuota; perMinute: number; clock: Clock };
 };
 
-/** Checks an input against a tool schema and caches the compiled schema (T-05). */
+/** Most compiled schemas one checker keeps. The least recently used goes first. */
+const MAX_COMPILED_SCHEMAS = 256;
+
+/**
+ * Checks an input against a tool schema and caches the compiled schema (T-05).
+ * With `untrustedSchemas` the schema comes from an outside server: a `pattern`
+ * that could backtrack without bound is not run (the server still checks it),
+ * and a schema nested too deep cannot be checked.
+ */
 export class SchemaChecker {
+  constructor(private readonly options: { untrustedSchemas?: boolean } = {}) {}
+
   private readonly ajv = new Ajv({
     strict: false,
     validateFormats: false,
@@ -82,21 +98,39 @@ export class SchemaChecker {
     // The same `$id` in a second schema must not make `compile` throw.
     addUsedSchema: false,
   });
-  private readonly validators = new Map<string, ValidateFunction>();
+  private readonly validators = new Map<
+    string,
+    { validate: ValidateFunction; schema: JsonObject }
+  >();
 
   check(tool: ToolDescriptor, input: JsonObject): ValidationResult {
-    let validate = this.validators.get(tool.schemaHash);
-    if (!validate) {
+    let entry = this.validators.get(tool.schemaHash);
+    if (entry) {
+      // Move it to the end: the map is ordered by last use.
+      this.validators.delete(tool.schemaHash);
+    } else {
       try {
-        validate = this.ajv.compile(tool.inputSchema);
+        const schema = this.options.untrustedSchemas
+          ? (withoutUnsafePatterns(tool.inputSchema) as JsonObject | undefined)
+          : tool.inputSchema;
+        if (schema === undefined) throw new Error('too deep');
+        entry = { validate: this.ajv.compile(schema), schema };
       } catch {
         return {
           valid: false,
           message: `The input schema of ${tool.id} cannot be checked.`,
         };
       }
-      this.validators.set(tool.schemaHash, validate);
+      while (this.validators.size >= MAX_COMPILED_SCHEMAS) {
+        const oldest = this.validators.entries().next();
+        if (oldest.done) break;
+        this.validators.delete(oldest.value[0]);
+        // Ajv keeps every schema it compiled until it is told to forget it.
+        this.ajv.removeSchema(oldest.value[1].schema);
+      }
     }
+    this.validators.set(tool.schemaHash, entry);
+    const { validate } = entry;
     if (validate(input)) return { valid: true };
     return {
       valid: false,
@@ -310,6 +344,8 @@ export function limitToolResult(
   limits: ToolOutputLimits,
 ): ToolOutput {
   if (result.output === undefined) return result;
+  const wrapped = splitUntrusted(result.output);
+  if (wrapped) return limitWrapped(result, wrapped, limits.maxChars);
   let redacted: JsonValue;
   try {
     redacted = redactFields(result.output, limits.redact);
@@ -327,6 +363,61 @@ export function limitToolResult(
     output: limited.output,
     truncated: true,
     message: limited.message,
+  };
+}
+
+/** An output that already sits inside an untrusted boundary: the nonce and the body. */
+function splitUntrusted(
+  output: JsonValue,
+): { nonce: string; body: string } | undefined {
+  if (typeof output !== 'string') return undefined;
+  const match =
+    /^<<<untrusted:([0-9a-f]{32})>>>\n([\s\S]*)\n<<<\/untrusted:\1>>>$/.exec(
+      output,
+    );
+  if (!match) return undefined;
+  const [, nonce, body] = match;
+  // The markers must be exactly the ones `wrapUntrustedOutput` writes, and
+  // the body must hold no other marker (it neutralizes them).
+  if (output !== `${openMarker(nonce)}\n${body}\n${closeMarker(nonce)}`) {
+    return undefined;
+  }
+  return { nonce, body };
+}
+
+/**
+ * Cuts the body of an output that is inside an untrusted boundary and wraps
+ * the cut body again, so the closing marker is never the part that is cut.
+ * Fields to hide were already applied before the output was wrapped.
+ */
+function limitWrapped(
+  result: ToolOutput,
+  wrapped: { nonce: string; body: string },
+  maxChars: number,
+): ToolOutput {
+  const { nonce, body } = wrapped;
+  const fits = (text: string) => JSON.stringify(text).length <= maxChars;
+  if (fits(wrapUntrustedOutput(body, nonce))) return result;
+  const wrap = (length: number) =>
+    wrapUntrustedOutput(
+      { text: body.slice(0, length), originalLength: body.length },
+      nonce,
+    );
+  // The longest prefix whose wrapped, serialized form fits.
+  let low = 0;
+  let high = body.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (fits(wrap(mid))) low = mid;
+    else high = mid - 1;
+  }
+  return {
+    ...result,
+    output: wrap(low),
+    truncated: true,
+    message: `The output was cut: the stored output is at most ${maxChars} characters of ${
+      JSON.stringify(wrapUntrustedOutput(body, nonce)).length
+    }.`,
   };
 }
 

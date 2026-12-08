@@ -24,7 +24,6 @@ export type ModelProviderSettings = {
   model: string;
   apiKey?: string;
   baseUrl?: string;
-  headers?: Record<string, string>;
   /** Ask the server for token usage of a streamed answer. */
   reportUsage?: boolean;
   /** Ask the server for parallel tool calls when tools are sent. */

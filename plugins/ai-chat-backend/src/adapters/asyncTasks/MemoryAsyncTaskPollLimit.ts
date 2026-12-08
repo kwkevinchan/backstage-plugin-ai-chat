@@ -16,7 +16,15 @@
 
 import type { AsyncTaskPollLimiter } from '../../application/ports/AsyncTasks';
 
-/** A per-process count of status reads for one user and one source. */
+/** Most user and source pairs kept before the idle ones are dropped. */
+const MAX_KEYS = 10_000;
+
+/**
+ * A per-process count of status reads for one user and one source. Each
+ * backend process counts for itself, so with N replicas a user may read up to
+ * N times the limit in a minute. The map is cleaned of idle users and has an
+ * upper bound.
+ */
 export class MemoryAsyncTaskPollLimit implements AsyncTaskPollLimiter {
   private readonly hits = new Map<string, number[]>();
 
@@ -29,13 +37,29 @@ export class MemoryAsyncTaskPollLimit implements AsyncTaskPollLimiter {
     const limit = this.perMinute.get(sourceId) ?? 60;
     const key = `${userRef}\0${sourceId}`;
     const start = this.now() - 60_000;
+    if (this.hits.size >= MAX_KEYS && !this.hits.has(key)) this.sweep(start);
     const recent = (this.hits.get(key) ?? []).filter(at => at >= start);
     if (recent.length >= limit) {
+      this.hits.delete(key);
       this.hits.set(key, recent);
       return false;
     }
     recent.push(this.now());
+    this.hits.delete(key);
     this.hits.set(key, recent);
     return true;
+  }
+
+  /** Drops the pairs with no read in the last minute, then the oldest. */
+  private sweep(start: number): void {
+    for (const [key, times] of this.hits) {
+      if ((times[times.length - 1] ?? 0) < start) this.hits.delete(key);
+    }
+    // Map keeps insertion order, and `take` re-inserts the key it updates.
+    while (this.hits.size >= MAX_KEYS) {
+      const oldest = this.hits.keys().next();
+      if (oldest.done) break;
+      this.hits.delete(oldest.value);
+    }
   }
 }

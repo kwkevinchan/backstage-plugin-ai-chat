@@ -92,6 +92,7 @@ import {
 } from './application/ports';
 import { createHost } from './host';
 import { aiChatNotificationsExtensionPoint } from './notifications';
+import { urlForLog } from './safeUrl';
 import { aiChatSignalsExtensionPoint } from './signals';
 
 /** How often the runs whose lease expired are marked `expired`. */
@@ -564,7 +565,9 @@ export const aiChatPlugin = createBackendPlugin({
           }),
         );
         logger.info(
-          `AI chat uses the model ${aiChat.llm.model} (${aiChat.llm.provider}) at ${aiChat.llm.baseUrl}`,
+          `AI chat uses the model ${aiChat.llm.model} (${
+            aiChat.llm.provider
+          }) at ${urlForLog(aiChat.llm.baseUrl)}`,
         );
       },
     });
