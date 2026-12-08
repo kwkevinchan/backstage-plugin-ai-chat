@@ -22,8 +22,14 @@ export interface AttachmentObjects {
   /** The key of the object of an image. */
   keyOf(sessionId: string, attachmentId: string): string;
   put(key: string, bytes: Uint8Array, mediaType: string): Promise<void>;
-  /** Undefined when there is no object at `key`. */
-  get(key: string): Promise<Uint8Array | undefined>;
+  /**
+   * Undefined when there is no object at `key`. The read stops when the
+   * signal aborts.
+   */
+  get(
+    key: string,
+    opts?: { signal?: AbortSignal },
+  ): Promise<Uint8Array | undefined>;
   /** False when there is no object at `from`. */
   copy(from: string, to: string): Promise<boolean>;
   /**

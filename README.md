@@ -529,7 +529,10 @@ shared files, or the role of the instance or the pod). The role needs
 prefix. The backend still reads the bytes and sends them itself, after the
 same checks; the browser never gets a link to the bucket. Images stored before
 the change keep their bytes in the database and are read from there; they are
-not moved. Going back from `s3` to `database` is not supported: the images in
+not moved. Requests to the bucket do not wait for ever: a connection that does
+not open in 10 seconds, a socket that stays silent for 30 seconds, and a request
+that takes more than 120 seconds in all fail, and reading an image for the
+model stops as soon as the run is stopped. Going back from `s3` to `database` is not supported: the images in
 the bucket can then not be read. An object is written before its row, and
 deleted only after its row is deleted: when an image is removed, when an
 unused image is cleaned after 24 hours, and when its session is deleted or

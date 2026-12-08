@@ -237,7 +237,7 @@ backend:
 `input.images.tokensPerImage`（預設 1600）是一張圖片在上下文預算裡算幾個 token。
 它是估計值，沒有對照實際模型量過。請管理員照自己的模型調整：估太低，送給模型的內容可能超過模型的上下文上限；估太高，舊圖片會太早被拿掉。
 
-**圖片放哪裡。** 預設圖片的位元組存在外掛的資料庫。設定 `aiChat.attachments.store: s3` 後，每張新圖片的位元組放到 S3 或 S3 相容儲存（MinIO、Google Cloud Storage 的 S3 API）的 bucket，圖片的中繼資料（大小、型別、SHA-256、被哪則訊息用到）仍在資料庫。物件的 key 是 `<prefix><session id>/<image id>`。設定檔裡沒有密鑰：憑證由 AWS SDK 自己找（`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`、共用設定檔，或機器、pod 的 role）。需要 prefix 底下 key 的 `s3:PutObject`、`s3:GetObject`、`s3:DeleteObject`。後端照樣做完檢查再自己讀出位元組回傳，瀏覽器不會拿到 bucket 的網址。換設定之前存的圖片，位元組留在資料庫，照樣從資料庫讀，不會搬。不支援從 `s3` 換回 `database`：換回去後，bucket 裡的圖片讀不到。物件先寫，再寫資料庫的列；列刪掉之後才刪物件：移除圖片、24 小時後清掉沒用到的圖片、刪除或過期刪除對話時都是這樣。這時刪不掉的物件記一筆警告，由每小時的圖片清理再刪一次。
+**圖片放哪裡。** 預設圖片的位元組存在外掛的資料庫。設定 `aiChat.attachments.store: s3` 後，每張新圖片的位元組放到 S3 或 S3 相容儲存（MinIO、Google Cloud Storage 的 S3 API）的 bucket，圖片的中繼資料（大小、型別、SHA-256、被哪則訊息用到）仍在資料庫。物件的 key 是 `<prefix><session id>/<image id>`。設定檔裡沒有密鑰：憑證由 AWS SDK 自己找（`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY`、共用設定檔，或機器、pod 的 role）。需要 prefix 底下 key 的 `s3:PutObject`、`s3:GetObject`、`s3:DeleteObject`。後端照樣做完檢查再自己讀出位元組回傳，瀏覽器不會拿到 bucket 的網址。換設定之前存的圖片，位元組留在資料庫，照樣從資料庫讀，不會搬。對 bucket 的請求不會一直等：連線 10 秒內開不起來、連線 30 秒沒有任何位元組、或整個請求超過 120 秒都會失敗；讀圖片給模型時，Run 一停止就跟著停止。不支援從 `s3` 換回 `database`：換回去後，bucket 裡的圖片讀不到。物件先寫，再寫資料庫的列；列刪掉之後才刪物件：移除圖片、24 小時後清掉沒用到的圖片、刪除或過期刪除對話時都是這樣。這時刪不掉的物件記一筆警告，由每小時的圖片清理再刪一次。
 
 **正式環境建議用 `s3`。** 預設的 `database` 給開發和試用，就像 TechDocs 開發時用 `local` 的 builder 和 publisher；正式環境請用 `s3`，就像 TechDocs 正式環境用 S3 或 GCS。圖片會讓資料庫和備份變大；PostgreSQL 的大欄位也會加重 vacuum 和複製的負擔。估算：100 人，每人每天傳 2 張 3 MB 的圖片，用預設的 `retention.days` 90 天，資料庫大約多 54 GB（100 × 2 × 3 MB × 90 天）。每張都到預設的單張上限 `maxBytes` 5 MB 時，同樣的用量最多多 90 GB。沒有用到的上傳 24 小時後刪除，不算在內；複製的對話會多一份自己的圖片。
 

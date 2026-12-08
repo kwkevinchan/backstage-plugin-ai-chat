@@ -24,6 +24,7 @@ import {
 import type { HarnessEvent } from '../events';
 import type { ModelCallOutcome } from '../ports/RunObserver';
 import type { AdvanceRunDeps, AdvanceRunRequest } from '../types';
+import { untilAborted } from './abortable';
 import {
   abortedOutcome,
   countTokens,
@@ -89,10 +90,13 @@ export async function* summarize(
   };
   let text = '';
   try {
-    for await (const chunk of req.model.stream(input, {
-      signal: req.signal,
-      sessionId: req.ctx.sessionId,
-    })) {
+    for await (const chunk of untilAborted(
+      req.model.stream(input, {
+        signal: req.signal,
+        sessionId: req.ctx.sessionId,
+      }),
+      req.signal,
+    )) {
       // The request offers no tools, so a call in the answer is ignored.
       if (chunk.type === 'text') text += chunk.text;
       else if (chunk.type === 'usage') reported = usageOf(chunk) ?? reported;

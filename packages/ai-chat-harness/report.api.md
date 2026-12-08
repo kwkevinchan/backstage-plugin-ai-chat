@@ -952,11 +952,19 @@ export interface ToolGateway {
       signal: AbortSignal;
     },
   ): Promise<ToolOutput>;
-  list(ctx: CallContext): Promise<ToolDescriptor[]>;
+  list(
+    ctx: CallContext,
+    opts?: {
+      signal: AbortSignal;
+    },
+  ): Promise<ToolDescriptor[]>;
   validate(
     toolId: string,
     input: JsonObject,
     ctx: CallContext,
+    opts?: {
+      signal: AbortSignal;
+    },
   ): Promise<ValidationResult>;
 }
 

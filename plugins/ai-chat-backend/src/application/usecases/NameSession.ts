@@ -142,17 +142,25 @@ export class NameSession {
       });
     };
     let text = '';
+    const collected = collectText(
+      model,
+      modelInput,
+      session.id,
+      signal,
+      answer,
+    );
+    // The call may fail after the race is over (a timeout, the shutdown): the
+    // failure is of no interest then, and must not reach the process as an
+    // unhandled rejection.
+    collected.catch(() => {});
+    let onAbort = () => {};
+    const aborted = new Promise<string>(resolve => {
+      onAbort = () => resolve('');
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    });
     try {
-      text = await Promise.race([
-        collectText(model, modelInput, session.id, signal, answer),
-        new Promise<string>(resolve => {
-          if (signal.aborted) {
-            resolve('');
-            return;
-          }
-          signal.addEventListener('abort', () => resolve(''), { once: true });
-        }),
-      ]);
+      text = await Promise.race([collected, aborted]);
     } catch (error) {
       if (timeout.aborted) {
         measure('timeout');
@@ -175,6 +183,8 @@ export class NameSession {
         ...fields,
       });
       return;
+    } finally {
+      signal.removeEventListener('abort', onAbort);
     }
     if (timeout.aborted) measure('timeout');
     else if (signal.aborted) measure('cancelled');

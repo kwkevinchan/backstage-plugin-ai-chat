@@ -168,9 +168,10 @@ function lastFlowItem(items: readonly Item[]): Item | undefined {
  * message of the user that is not inserted), in the order of their position.
  * A message inserted between the calls and their results does not move the
  * start: the calls still have to run. The newest step is the one of the last
- * `tool_call` in the log, in its run: two runs can follow one message of the
- * user (for example a run that expired and a resend), and step numbers start
- * again in each run. Calls of older steps have their results or are closed
+ * `tool_call` in the log, in its run. Every new run writes its own
+ * `user_message` first, so the calls after that message normally belong to one
+ * run; step numbers start again in each run, so the run is compared as well in
+ * case a log has two. Calls of older steps have their results or are closed
  * when the model input is built.
  */
 function callsOfLastStep(items: readonly Item[]): ToolCallItem[] {

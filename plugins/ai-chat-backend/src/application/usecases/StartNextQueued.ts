@@ -116,14 +116,24 @@ export class StartNextQueued {
         runId: run.id,
         queuedMessageId: message.id,
       });
+      let handle: RunHandle;
       try {
-        const handle = supervisor.launch(run, request, { slot });
-        await span.success();
-        return { run: handle, message };
+        handle = supervisor.launch(run, request, { slot });
       } catch (error) {
         await span.fail(error instanceof Error ? error.message : String(error));
         throw error;
       }
+      // The run is going on now: a failed record is only a log line, as ending
+      // the run for it would kill work that has started.
+      try {
+        await span.success();
+      } catch (error) {
+        this.deps.logger?.warn('Could not record the start of a run', {
+          runId: run.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      return { run: handle, message };
     } catch (error) {
       await abandonRun(runs, run, {
         notify: this.deps.notify,

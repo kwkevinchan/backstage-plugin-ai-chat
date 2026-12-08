@@ -239,3 +239,56 @@ describe('PgRunCancelSignal handshake drop', () => {
     }
   });
 });
+
+describe('PgRunCancelSignal close on a half-open connection', () => {
+  function halfOpen(over: { destroyHangs?: boolean } = {}) {
+    const emitter = new EventEmitter() as EventEmitter & { query: jest.Mock };
+    // `UNLISTEN` never answers, as on a connection that is half open.
+    emitter.query = jest.fn((sql: string) => {
+      if (sql.includes('pg_backend_pid')) {
+        return Promise.resolve({ rows: [{ pid: 101 }] });
+      }
+      if (sql.startsWith('UNLISTEN')) return new Promise(() => {});
+      return Promise.resolve({ rows: [] });
+    });
+    const destroyRawConnection = jest.fn(() =>
+      over.destroyHangs ? new Promise<void>(() => {}) : Promise.resolve(),
+    );
+    const fakeKnex = {
+      client: {
+        acquireRawConnection: jest.fn(async () => emitter),
+        destroyRawConnection,
+      },
+    } as unknown as Knex;
+    return { emitter, destroyRawConnection, fakeKnex };
+  }
+
+  it('does not wait for UNLISTEN for ever: the connection is destroyed after the time limit', async () => {
+    const { fakeKnex, destroyRawConnection } = halfOpen();
+    const log = logger();
+    const signal = new PgRunCancelSignal(fakeKnex, log, { endTimeoutMs: 30 });
+    signal.subscribe(() => {});
+    await rejectAfter(signal.whenListening(), 3_000, 'never listened');
+
+    const startedAt = Date.now();
+    await rejectAfter(signal.close(), 3_000, 'close did not finish');
+
+    expect(Date.now() - startedAt).toBeLessThan(1_500);
+    expect(destroyRawConnection).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait for the end of a connection that never ends either', async () => {
+    const { fakeKnex } = halfOpen({ destroyHangs: true });
+    const log = logger();
+    const signal = new PgRunCancelSignal(fakeKnex, log, { endTimeoutMs: 30 });
+    signal.subscribe(() => {});
+    await rejectAfter(signal.whenListening(), 3_000, 'never listened');
+
+    await rejectAfter(signal.close(), 3_000, 'close did not finish');
+
+    expect(log.warn).toHaveBeenCalledWith(
+      'Could not close the listener for cancellations of runs',
+      expect.objectContaining({ error: expect.stringContaining('no answer') }),
+    );
+  });
+});

@@ -78,6 +78,7 @@ export class HostModelClient implements ModelClient {
         const { bytes, meta } = await attachments.get(
           opts.sessionId,
           image.attachmentId,
+          { signal: opts.signal },
         );
         return { mediaType: meta.mediaType, bytes };
       } catch (error) {

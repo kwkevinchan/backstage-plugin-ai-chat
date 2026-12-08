@@ -79,6 +79,39 @@ describe('HostModelClient (X-09, P-06)', () => {
     ).toBeUndefined();
   });
 
+  it('reads an image with the signal of the call, so a stuck store cannot hold the run', async () => {
+    const { client, calls } = inner();
+    const get = jest.fn(async () => {
+      return {
+        bytes: new Uint8Array([1]),
+        meta: { mediaType: 'image/png' },
+      } as never;
+    });
+    const host = new HostModelClient(client, {
+      modelId: 'default',
+      clock: new FakeClock(),
+      attachments: { get },
+    });
+    const controller = new AbortController();
+
+    for await (const _chunk of host.stream(
+      { system: '', messages: [], tools: [] },
+      { signal: controller.signal, sessionId: 's1' },
+    )) {
+      // read to the end
+    }
+    const opts = calls[0] as { readImage: Function };
+    await opts.readImage({
+      mediaType: 'image/png',
+      name: 'a.png',
+      attachmentId: 'a1',
+    });
+
+    expect(get).toHaveBeenCalledWith('s1', 'a1', {
+      signal: controller.signal,
+    });
+  });
+
   it('waits until the next minute when the limiter gives no turn, then asks again', async () => {
     const { client, calls } = inner();
     const clock = new FakeClock(new Date('2026-01-01T00:00:45.000Z'));
