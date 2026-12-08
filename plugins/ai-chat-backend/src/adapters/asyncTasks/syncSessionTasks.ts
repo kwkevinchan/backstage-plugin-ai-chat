@@ -38,6 +38,7 @@ import {
 } from '../../application/asyncTaskNotes';
 import type { Logger } from '../../application/ports';
 import type { RunRepository } from '../../application/ports/RunRepository';
+import { matchesActionPattern } from '../../domain/toolset';
 import { boundaryNonce, wrapUntrustedOutput } from '../tools/untrustedBoundary';
 import type { AsyncTaskToolGateway } from './AsyncTaskToolGateway';
 
@@ -70,6 +71,7 @@ export function asyncTaskContextProvider(deps: {
     id: 'async-tasks',
     async provide(ctx) {
       try {
+        pruneRefreshedAt(refreshedAt, deps.sources, deps.now().getTime());
         return await syncAsyncTasks(deps, ctx, refreshedAt);
       } catch (error) {
         deps.logger.warn('async task sync was skipped', {
@@ -94,7 +96,7 @@ async function syncAsyncTasks(
   refreshedAt: Map<string, number>,
 ): Promise<string | undefined> {
   const items = await deps.items.read(ctx.sessionId);
-  const views = collect(items);
+  const views = collect(items, deps.sources);
   if (views.length === 0) return undefined;
   const nowMs = deps.now().getTime();
   const due = capTasks(
@@ -124,12 +126,29 @@ async function syncAsyncTasks(
   return contextText(views, deps.sources);
 }
 
-function collect(items: readonly Item[]): TaskView[] {
+/**
+ * The tasks of the session. A tool result counts only when the call it
+ * answers is a dispatch action of the source the result names, so a result of
+ * another tool that has the shape of a task is not taken for one.
+ */
+function collect(
+  items: readonly Item[],
+  sources: readonly AsyncTaskSourceConfig[],
+): TaskView[] {
   const byId = new Map<string, TaskView>();
+  const dispatched = new Map<string, string>();
+  for (const item of items) {
+    if (item.kind === 'tool_call') dispatched.set(item.callId, item.toolId);
+  }
   for (const item of items) {
     if (
       item.kind === 'tool_result' &&
       isAsyncTaskSnapshot(item.output) &&
+      isDispatchResult(
+        sources,
+        item.output.sourceId,
+        dispatched.get(item.callId),
+      ) &&
       item.seq >= (byId.get(item.output.taskId)?.seq ?? -1)
     ) {
       const previous = byId.get(item.output.taskId);
@@ -155,6 +174,21 @@ function collect(items: readonly Item[]): TaskView[] {
       : view.snapshot;
   }
   return [...byId.values()];
+}
+
+function isDispatchResult(
+  sources: readonly AsyncTaskSourceConfig[],
+  sourceId: string,
+  toolId: string | undefined,
+): boolean {
+  if (toolId === undefined) return false;
+  const source = sourceOf(sources, sourceId);
+  return (
+    source !== undefined &&
+    source.dispatchActions.some(pattern =>
+      matchesActionPattern(pattern, toolId),
+    )
+  );
 }
 
 /** Oldest first, at most `maxTasksPerRun` of each source. */
@@ -277,15 +311,16 @@ function lineOf(snapshot: AsyncTaskSnapshot): string {
   const error = snapshot.error
     ? wrapUntrustedOutput(stripStackTrace(snapshot.error), nonce)
     : undefined;
+  const awaited = snapshot.awaited
+    ? wrapUntrustedOutput(snapshot.awaited, nonce)
+    : undefined;
   return JSON.stringify({
     sourceId: snapshot.sourceId,
     taskId: snapshot.taskId,
     status: snapshot.status,
     ...(summary ? { summary } : {}),
     ...(error ? { error } : {}),
-    ...(snapshot.status === 'input-required' && snapshot.awaited
-      ? { awaited: snapshot.awaited }
-      : {}),
+    ...(snapshot.status === 'input-required' && awaited ? { awaited } : {}),
   });
 }
 
@@ -302,6 +337,33 @@ function sourceOf(
   id: string,
 ): AsyncTaskSourceConfig | undefined {
   return sources.find(source => source.id === id);
+}
+
+/** Most keys of `refreshedAt` kept before the old ones are dropped. */
+const MAX_REFRESH_KEYS = 5000;
+
+/**
+ * Drops the entries that no longer matter: an entry older than the longest
+ * `minIntervalSeconds` would not stop a refresh anyway. When the map is still
+ * too large, the oldest entries go first.
+ */
+function pruneRefreshedAt(
+  refreshedAt: Map<string, number>,
+  sources: readonly AsyncTaskSourceConfig[],
+  nowMs: number,
+): void {
+  if (refreshedAt.size <= MAX_REFRESH_KEYS) return;
+  const keep =
+    Math.max(...sources.map(source => source.refresh.minIntervalSeconds), 1) *
+    1000;
+  for (const [key, at] of refreshedAt) {
+    if (nowMs - at >= keep) refreshedAt.delete(key);
+  }
+  if (refreshedAt.size <= MAX_REFRESH_KEYS) return;
+  const oldest = [...refreshedAt.entries()].sort((a, b) => a[1] - b[1]);
+  for (const [key] of oldest.slice(0, refreshedAt.size - MAX_REFRESH_KEYS)) {
+    refreshedAt.delete(key);
+  }
 }
 
 function refreshKey(sessionId: string, taskId: string): string {

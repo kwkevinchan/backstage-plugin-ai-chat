@@ -21,6 +21,12 @@ import type {
   StepContext,
   ToolCall,
 } from '@kwkevinchan/ai-chat-harness';
+import {
+  boundaryNonce,
+  closeMarker,
+  openMarker,
+  wrapUntrustedOutput,
+} from '../tools/untrustedBoundary';
 import { AiChatHarnessRegistry } from './AiChatHarnessRegistry';
 
 const logger = mockServices.logger.mock();
@@ -214,6 +220,57 @@ describe('AiChatHarnessRegistry', () => {
 
     const short = { status: 'ok' as const, output: { a: 1 } };
     expect(await afterToolCall![1](toolCall, short)).toBe(short);
+  });
+
+  it('keeps the closing untrusted marker when the output is cut after a hook', async () => {
+    const registry = new AiChatHarnessRegistry();
+    registry.addHook('afterToolCall', (_call, result) => result);
+    const { afterToolCall } = registry.extensions({
+      logger: mockServices.logger.mock(),
+      maxToolOutputChars: 400,
+    }).hooks!;
+    const nonce = boundaryNonce('key', 's', 'c');
+    const wrapped = wrapUntrustedOutput(
+      { rows: Array.from({ length: 500 }, (_, id) => ({ id })) },
+      nonce,
+    );
+    expect(wrapped.length).toBeGreaterThan(400);
+
+    let result = await afterToolCall![0](toolCall, {
+      status: 'ok',
+      output: wrapped,
+    });
+    result = await afterToolCall![1](toolCall, result);
+    const text = String(result.output);
+    expect(result).toMatchObject({ status: 'ok', truncated: true });
+    expect(text.startsWith(`${openMarker(nonce)}\n`)).toBe(true);
+    expect(text.endsWith(`\n${closeMarker(nonce)}`)).toBe(true);
+    expect(JSON.stringify(text).length).toBeLessThanOrEqual(400);
+
+    const short = {
+      status: 'ok' as const,
+      output: wrapUntrustedOutput('small', nonce),
+    };
+    expect(await afterToolCall![1](toolCall, short)).toBe(short);
+  });
+
+  it('cuts a string that only looks like an untrusted boundary as plain output', async () => {
+    const registry = new AiChatHarnessRegistry();
+    registry.addHook('afterToolCall', (_call, result) => result);
+    const { afterToolCall } = registry.extensions({
+      logger: mockServices.logger.mock(),
+      maxToolOutputChars: 200,
+    }).hooks!;
+    const nonce = boundaryNonce('key', 's', 'c');
+    const forged = `${openMarker(nonce)}\n${'y'.repeat(500)}\n${closeMarker(
+      nonce,
+    )}\n${'tail'.repeat(100)}`;
+    const result = await afterToolCall![1](toolCall, {
+      status: 'ok',
+      output: forged,
+    });
+    expect(result.truncated).toBe(true);
+    expect(JSON.stringify(result.output).length).toBeLessThanOrEqual(200);
   });
 
   it('hides the fields and cuts to the limit of the tool after the last afterToolCall hook (T-09)', async () => {

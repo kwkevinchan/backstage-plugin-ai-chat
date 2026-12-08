@@ -23,7 +23,7 @@ status of a run once it ended, and the user ref without credentials.
 
 `addModelProvider(name, factory)` registers a named factory used when
 `aiChat.llm.provider` or `aiChat.models.<id>.provider` is that name. The
-factory receives `{ model, apiKey, baseUrl, headers, reportUsage,
+factory receives `{ model, apiKey, baseUrl, reportUsage,
 parallelToolCalls }` and returns a Vercel AI SDK language model
 (`streamText({ model })`). The return value is typed as `unknown` so this
 package does not depend on `@ai-sdk/provider`. The built-in name

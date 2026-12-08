@@ -1262,8 +1262,12 @@ inside that call. `temporal:get-workflow` is the status action. The progress
 card is `AsyncTaskResult` from `@kwkevinchan/backstage-plugin-ai-chat-react`
 (see that package's README). The worker should use a least-privilege service
 account. The chat adds `requestedBy` and `approvedBy` under `args.aiChat` and
-discards any values the model supplied for those names. The user's token is
-not part of the workflow input.
+discards any values the model supplied for those names next to it. The user's
+token is not part of the workflow input. Temporal reads `args` as an argument
+list: an object (the usual case) carries `aiChat` inside it; for an array, a
+single value or no `args`, the chat appends one object with `aiChat` as the
+last argument. With `humanIdentity` on, the call needs a `workflowId`; the chat
+refuses it before the approval when the model left it out.
 
 ```yaml
 aiChat:

@@ -23,6 +23,7 @@ import {
 } from './asyncTaskGrant';
 
 const SECRET = 'test-secret-that-is-at-least-32-chars';
+const BIND = { audience: 'temporal', action: 'temporal:start-workflow' };
 
 function claims(
   overrides: Partial<AsyncTaskGrantClaims> = {},
@@ -53,7 +54,7 @@ describe('async task grant', () => {
         secret: SECRET,
         token,
         now,
-        binding: { taskId: 'wf-1', action: 'temporal:start-workflow' },
+        binding: { ...BIND, taskId: 'wf-1' },
       }),
     ).toMatchObject({ ok: true, claims: claims() });
 
@@ -66,6 +67,7 @@ describe('async task grant', () => {
         secret: SECRET,
         token: `${version}.${flipped}.${signature}`,
         now,
+        binding: BIND,
       }),
     ).toEqual({ ok: false, reason: 'signature' });
     expect(
@@ -73,6 +75,7 @@ describe('async task grant', () => {
         secret: SECRET,
         token: `${version}.${payload}.${signature.slice(0, -1)}A`,
         now,
+        binding: BIND,
       }),
     ).toEqual({ ok: false, reason: 'signature' });
     expect(
@@ -80,6 +83,7 @@ describe('async task grant', () => {
         secret: 'another-secret-that-is-at-least-32',
         token,
         now,
+        binding: BIND,
       }),
     ).toEqual({ ok: false, reason: 'signature' });
   });
@@ -94,6 +98,7 @@ describe('async task grant', () => {
         secret: SECRET,
         token,
         now: new Date('2026-01-01T00:05:00.000Z'),
+        binding: BIND,
       }),
     ).toEqual({ ok: false, reason: 'expired' });
   });
@@ -109,6 +114,7 @@ describe('async task grant', () => {
         secret: SECRET,
         token: `${version}.${payload}.${signature.slice(0, -1)}A`,
         now: new Date('2026-02-01T00:00:00.000Z'),
+        binding: BIND,
       }),
     ).toEqual({ ok: false, reason: 'signature' });
   });
@@ -124,7 +130,7 @@ describe('async task grant', () => {
         secret: SECRET,
         token,
         now,
-        binding: { taskId: 'wf-2' },
+        binding: { ...BIND, taskId: 'wf-2' },
       }),
     ).toEqual({ ok: false, reason: 'binding' });
     expect(
@@ -132,7 +138,7 @@ describe('async task grant', () => {
         secret: SECRET,
         token,
         now,
-        binding: { approvedBy: 'user:default/mallory' },
+        binding: { ...BIND, approvedBy: 'user:default/mallory' },
       }),
     ).toEqual({ ok: false, reason: 'binding' });
     expect(
@@ -140,9 +146,115 @@ describe('async task grant', () => {
         secret: SECRET,
         token,
         now,
-        binding: { action: 'temporal:get-workflow' },
+        binding: { ...BIND, action: 'temporal:get-workflow' },
       }),
     ).toEqual({ ok: false, reason: 'binding' });
+  });
+
+  it('refuses a grant for another audience or action, and a call without a binding', async () => {
+    const token = await mintAsyncTaskGrant({
+      secret: SECRET,
+      claims: claims(),
+    });
+    const now = new Date('2026-01-01T00:01:00.000Z');
+    const verify = (binding: unknown) =>
+      verifyAsyncTaskGrant({
+        secret: SECRET,
+        token,
+        now,
+        binding: binding as typeof BIND,
+      });
+    expect(await verify({ ...BIND, audience: 'worker-b' })).toEqual({
+      ok: false,
+      reason: 'binding',
+    });
+    expect(
+      await verify({ ...BIND, action: 'temporal:signal-workflow' }),
+    ).toEqual({ ok: false, reason: 'binding' });
+    // A caller without types may leave the binding out or leave a field out.
+    for (const missing of [
+      undefined,
+      null,
+      {},
+      { audience: 'temporal' },
+      { action: 'temporal:start-workflow' },
+      { audience: '', action: '' },
+    ]) {
+      expect(await verify(missing)).toEqual({ ok: false, reason: 'binding' });
+    }
+    expect(await verify(BIND)).toMatchObject({ ok: true });
+  });
+
+  it('refuses a grant that starts in the future or lives longer than five minutes', async () => {
+    const secret = SECRET;
+    const early = await mintAsyncTaskGrant({
+      secret,
+      claims: claims({
+        issuedAt: '2026-01-01T01:00:00.000Z',
+        expiresAt: '2026-01-01T01:05:00.000Z',
+      }),
+    });
+    expect(
+      await verifyAsyncTaskGrant({
+        secret,
+        token: early,
+        now: new Date('2026-01-01T00:00:00.000Z'),
+        binding: BIND,
+      }),
+    ).toEqual({ ok: false, reason: 'malformed' });
+    // A little clock difference between the chat and the worker is fine.
+    expect(
+      await verifyAsyncTaskGrant({
+        secret,
+        token: await mintAsyncTaskGrant({ secret, claims: claims() }),
+        now: new Date('2025-12-31T23:59:30.000Z'),
+        binding: BIND,
+      }),
+    ).toMatchObject({ ok: true });
+  });
+
+  it('refuses a signed grant whose life is longer than the longest one', async () => {
+    // The minter refuses such a grant, so sign one by hand.
+    const long = claims({ expiresAt: '2026-01-01T00:10:00.000Z' });
+    const payload = new TextEncoder().encode(
+      `{${[
+        'action',
+        'approvedBy',
+        'audience',
+        'correlationId',
+        'expiresAt',
+        'issuedAt',
+        'jti',
+        'requestedBy',
+        'taskId',
+      ]
+        .map(
+          key =>
+            `${JSON.stringify(key)}:${JSON.stringify(
+              long[key as keyof typeof long],
+            )}`,
+        )
+        .join(',')}}`,
+    );
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(SECRET),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['sign'],
+    );
+    const signature = new Uint8Array(
+      await crypto.subtle.sign('HMAC', key, payload),
+    );
+    const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url');
+    expect(
+      await verifyAsyncTaskGrant({
+        secret: SECRET,
+        token: `v1.${b64(payload)}.${b64(signature)}`,
+        now: new Date('2026-01-01T00:01:00.000Z'),
+        binding: BIND,
+      }),
+    ).toEqual({ ok: false, reason: 'malformed' });
   });
 
   it('refuses a life longer than five minutes and a short secret', async () => {
@@ -160,6 +272,7 @@ describe('async task grant', () => {
         secret: SECRET,
         token: 'not-a-grant',
         now: new Date(),
+        binding: BIND,
       }),
     ).toEqual({ ok: false, reason: 'malformed' });
   });

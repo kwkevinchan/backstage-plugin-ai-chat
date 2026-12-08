@@ -76,7 +76,6 @@ export type ModelProviderSettings = {
   model: string;
   apiKey?: string;
   baseUrl?: string;
-  headers?: Record<string, string>;
   reportUsage?: boolean;
   parallelToolCalls?: boolean;
 };

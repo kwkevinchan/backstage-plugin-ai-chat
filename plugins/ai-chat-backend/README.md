@@ -70,11 +70,28 @@ Security defaults:
   first, then wrapped in markers that carry a nonce. The nonce is an HMAC of
   the session id and the call id, so the same history is byte-identical on a
   later model call. Marker text inside the output is neutralised, and
-  truncation does not cut a marker. Built-in actions are not wrapped. Set
+  truncation does not cut a marker, including the cut that follows an
+  `afterToolCall` hook of a module. Built-in actions are not wrapped. Set
   `aiChat.mcp.boundarySecret`. Without it the key is a fixed fallback; a caller
   that learns the session id and the call id could forge the marker.
 - `headers` and `env` are secrets (usually `${MCP_TOKEN}`). They are not
-  logged, and neither is tool output.
+  logged, and neither is tool output. A failure message keeps no URL query or
+  user name, no `Bearer` or `Basic` value, no `Authorization` header and no
+  `ws://` or `wss://` URL.
+- Outside input is bounded. A tool description reaches the model cut to 2,000
+  characters (a title to 200). A result is read up to 1,000,000 characters and
+  then cut, with `truncated` set, before the redaction and the
+  `maxToolOutputChars` limit apply. The input schema of a tool is compiled
+  once and at most 256 compiled schemas are kept. A `pattern` or
+  `patternProperties` entry that could backtrack without bound (a long
+  pattern, a back reference, a lookaround, a repeated group that repeats or
+  branches inside) is not run by the chat, so a hostile schema cannot stall
+  the backend; the server still checks its own input. A schema nested more than
+  50 levels deep cannot be checked and the call is refused.
+- A connection for a set of extra credentials is closed after 15 minutes
+  without use, and the least recently used one is closed when a server has more
+  than 32. A rotating token therefore does not leave a connection, or a stdio
+  child process, behind for every value it had. The shared connection stays.
 - The stdio process does not receive the environment of the backend. Only the
   variables in `env` are added, on top of a small default set (`PATH` and
   similar).
@@ -124,9 +141,10 @@ Tools that `allowTools` and `denyTools` do not offer are not checked.
   `untrustedResults`). The comparison is per credential set: a server that
   serves different tools to different users is compared for each of them.
 
-Per-user OAuth is not implemented. The gateway has a credentials function per
-server, called with the call context, that may return extra headers or
-environment variables. The plugin does not set one. A later change can supply a
+Per-user OAuth is not implemented. The gateway has an internal credentials
+function per server, called with the call context, that may return extra
+headers or environment variables. It is not exported and the plugin does not
+set one. A later change can supply a
 token for the signed-in user there. Those values override the configured
 headers, and they are added after `env`.
 
@@ -160,15 +178,27 @@ model:
 
 - `requestedBy`, `approvedBy`, `requestedAt`, `approvedAt`, `correlationId`
   and `policy`, written at `envelopeKey` (the Temporal preset uses
-  `/args/aiChat`). Names the model supplies for those fields are discarded.
-  An auto-allowed read records the policy decision and the user as
-  `approvedBy`.
+  `/args/aiChat`). What the model supplies at that slot, and under those six
+  names in the same object, is discarded. A field with one of those names
+  deeper in the input (a workflow's own `policy`, say) is left alone. An
+  auto-allowed read records the policy decision and the user as `approvedBy`.
+- The Temporal `args` field is an argument list: an array is the list, any
+  other value is the only argument. For the preset, an object argument carries
+  `aiChat` (and `aiChatGrant`) inside it. For an array, a primitive or no
+  `args`, the chat appends one object as the last argument and puts the slots
+  in that object, so the workflow gets `[…arguments, { aiChat }]`. A workflow
+  that takes a fixed number of arguments should read the last one.
 - The same two identities and the task id go to the Auditor event
   `async-task-dispatch`.
 
 The user's bearer token, any `Bearer …` string and any JWT-shaped string in
-the arguments are refused. They are not written into the action input, the
-session history, the audit record, the model input or the logs.
+the arguments are refused, and so is a value nested more than 12 levels deep,
+where the scan would stop looking. They are not written into the action input,
+the session history, the audit record, the model input or the logs. The token
+of the signed-in user is found even though Backstage keeps it in a property
+that is not enumerable, and an error message from a dispatch action has JWTs,
+`Bearer` values and the token removed. A failed dispatch also has the grant and
+credentials removed from the output the action returned.
 
 Before the next run builds its model input, tasks in this session that are
 not finished are read through the status action (the same toolset, policy,
@@ -183,7 +213,14 @@ asks). A failing or slow status source is skipped and does not fail the run.
 `GET /sessions/:id/async-tasks/:taskId` returns one task referenced by that
 session. It uses the same authentication and session read check as the other
 session routes, and its own per-user limit (default 60 a minute, then 429 with
-`Retry-After`). The progress card polls this route.
+`Retry-After`). The limit is counted in each backend process, so with N
+replicas one user can read up to N times the limit in a minute. The progress
+card polls this route.
+
+Only the result of a configured dispatch action becomes a task: a tool result
+that has the shape of a task counts when the call it answers is one of
+`dispatchActions` of the source it names. The `awaited` text, like the summary
+and the error, reaches the model inside the untrusted-output markers.
 
 Human identity is optional and off by default. When a later step must know who
 approved, the backend mints a short-lived HMAC grant (a per-install secret,
@@ -194,7 +231,19 @@ the model input or the logs. Those keep its id, its fingerprint and its
 expiry. `mintAsyncTaskGrant` and `verifyAsyncTaskGrant` in
 `@kwkevinchan/backstage-plugin-ai-chat-common` are the helpers a worker can
 reuse. They check the signature first, with a constant-time compare, then the
-expiry and the binding. Do not send the secret to the browser.
+expiry and the binding. `binding` is required and must name the `audience`
+and the `action` of the worker, so a grant made for another worker or action
+is refused even when both share a secret. The helper keeps no state: a grant
+can be shown again while it is valid, so a worker that must not run a task
+twice keeps the `jti` of each grant it accepted until `expiresAt` and refuses
+a second one. A grant that starts in the future (more than a minute) or lives
+longer than 5 minutes is refused as `malformed`. Do not send the secret to
+the browser.
+
+When human identity is on, the start input needs a task id at `taskIdPath`
+(for the Temporal preset, `workflowId`). A call without one is refused before
+the user is asked, so the model can add it, instead of failing after the user
+approved.
 
 Field paths are JSON pointers. There is no code evaluation. Dispatch and
 status still go through the actions gateway and every existing guard.

@@ -44,6 +44,7 @@ import type { WriteQuota } from '../../application/ports/WriteQuota';
 import type { Toolset } from '../../domain/toolset';
 import type { McpServerConfig } from '../../mcpConfig';
 import { ActionsToolGateway } from '../backstage/ActionsToolGateway';
+import { AiChatHarnessRegistry } from '../backstage/AiChatHarnessRegistry';
 import { CompositeToolGateway } from '../tools/CompositeToolGateway';
 import {
   closeMarker,
@@ -51,7 +52,18 @@ import {
   boundaryNonce,
   DEFAULT_BOUNDARY_KEY,
 } from '../tools/untrustedBoundary';
-import { McpToolGateway, type McpToolGatewayOptions } from './McpToolGateway';
+import {
+  MAX_DESCRIPTION_CHARS,
+  McpToolGateway,
+  type McpToolGatewayOptions,
+} from './McpToolGateway';
+import {
+  ENDPOINT_IDLE_MS,
+  MAX_ENDPOINTS,
+  MAX_RESULT_CHARS,
+  McpServerConnection,
+  safeMcpError,
+} from './mcpSession';
 import { hashMcpTool } from './mcpToolIntegrity';
 
 jest.setTimeout(20000);
@@ -145,6 +157,18 @@ function registerDemo(server: McpServer, hits: string[]): void {
       hits.push('huge');
       return { content: [{ type: 'text', text: 'x'.repeat(4000) }] };
     },
+  );
+  server.registerTool(
+    'longdesc',
+    { description: `Does a thing. ${'d'.repeat(5000)}` },
+    async () => ({ content: [{ type: 'text', text: 'ok' }] }),
+  );
+  server.registerTool(
+    'giant',
+    { description: 'Returns far too much text' },
+    async () => ({
+      content: [{ type: 'text', text: 'g'.repeat(MAX_RESULT_CHARS + 5000) }],
+    }),
   );
   server.registerTool('fail', { description: 'Reports an error' }, async () => {
     hits.push('fail');
@@ -445,6 +469,63 @@ describe('McpToolGateway', () => {
       signal(),
     );
     expect(again.output).toBe(forged.output);
+    await gateway.close();
+  });
+
+  it('cuts a very long tool description before it reaches the model', async () => {
+    const { gateway } = gatewayFor([
+      httpConfig(demo.url, { allowTools: ['longdesc'], readOnlyTools: [] }),
+    ]);
+    const [tool] = await gateway.list(ctx);
+    expect(tool.id).toBe('demo:longdesc');
+    expect(tool.description.length).toBeLessThanOrEqual(
+      MAX_DESCRIPTION_CHARS + 3,
+    );
+    expect(tool.description.startsWith('Does a thing.')).toBe(true);
+    await gateway.close();
+  });
+
+  it('cuts a result of any size to a bounded length and says so', async () => {
+    const { gateway } = gatewayFor(
+      [
+        httpConfig(demo.url, {
+          allowTools: ['giant'],
+          readOnlyTools: ['giant'],
+          untrustedResults: false,
+        }),
+      ],
+      { maxOutputChars: 100_000_000 },
+    );
+    const [tool] = await gateway.list(ctx);
+    const result = await gateway.execute(callOf(tool), ctx, signal());
+    expect(result).toMatchObject({ status: 'ok', truncated: true });
+    expect(
+      (result.output as { text: string; originalLength: number }).text,
+    ).toHaveLength(MAX_RESULT_CHARS);
+    await gateway.close();
+  });
+
+  it('keeps the closing untrusted marker of a long result when a module registers afterToolCall', async () => {
+    const { gateway } = open({ maxOutputChars: 600 });
+    const registry = new AiChatHarnessRegistry();
+    registry.addHook('afterToolCall', (_call, result) => result);
+    const { afterToolCall } = registry.extensions({
+      logger: mockServices.logger.mock(),
+      maxToolOutputChars: 600,
+    }).hooks!;
+    const tools = await gateway.list(ctx);
+    const huge = tools.find(tool => tool.id === 'demo:huge')!;
+    const call = callOf(huge);
+    let result = await gateway.execute(call, ctx, signal());
+    for (const hook of afterToolCall!) {
+      result = await hook(call as never, result);
+    }
+    const nonce = boundaryNonce(DEFAULT_BOUNDARY_KEY, ctx.sessionId, 'call-1');
+    const text = String(result.output);
+    expect(result.truncated).toBe(true);
+    expect(text.startsWith(`${openMarker(nonce)}\n`)).toBe(true);
+    expect(text.endsWith(`\n${closeMarker(nonce)}`)).toBe(true);
+    expect(JSON.stringify(text).length).toBeLessThanOrEqual(600);
     await gateway.close();
   });
 
@@ -1158,5 +1239,82 @@ describe('McpToolGateway tool definition integrity', () => {
     const { gateway } = gatewayFor([configFor({ toolHashes: new Map() })]);
     expect(await idsOf(gateway)).toEqual([]);
     await gateway.close();
+  });
+});
+
+describe('McpServerConnection connections for extra credentials', () => {
+  let demo: Awaited<ReturnType<typeof startStreamable>>;
+  let now = 0;
+
+  beforeAll(async () => {
+    demo = await startStreamable();
+  });
+
+  afterAll(async () => {
+    await demo?.close();
+  });
+
+  const connectionTo = () =>
+    new McpServerConnection(
+      httpConfig(demo.url),
+      mockServices.logger.mock(),
+      () => now,
+      0,
+    );
+  const endpointsOf = (connection: McpServerConnection) =>
+    (connection as unknown as { endpoints: Map<string, unknown> }).endpoints;
+  const withUser = (name: string) => ({ headers: { 'x-user': name } });
+
+  it('closes the oldest connection when a rotating credential makes too many', async () => {
+    now = 0;
+    const connection = connectionTo();
+    await connection.listTools(undefined);
+    for (let index = 0; index < MAX_ENDPOINTS + 8; index += 1) {
+      now += 1;
+      await connection.listTools(withUser(`token-${index}`));
+    }
+    const endpoints = endpointsOf(connection);
+    // The shared connection stays, and the others are at most the cap.
+    expect(endpoints.size).toBeLessThanOrEqual(MAX_ENDPOINTS);
+    expect(endpoints.has('')).toBe(true);
+    await connection.close();
+  });
+
+  it('closes a connection that was idle for long and keeps the shared one', async () => {
+    now = 0;
+    const connection = connectionTo();
+    await connection.listTools(undefined);
+    await connection.listTools(withUser('first'));
+    expect(endpointsOf(connection).size).toBe(2);
+    now += ENDPOINT_IDLE_MS + 1;
+    await connection.listTools(withUser('second'));
+    const endpoints = endpointsOf(connection);
+    expect(endpoints.size).toBe(2);
+    expect(endpoints.has('')).toBe(true);
+    await connection.close();
+  });
+});
+
+describe('safeMcpError', () => {
+  it('removes credentials, Authorization headers and ws URLs from a message', () => {
+    const text = safeMcpError(
+      new Error(
+        'failed https://user:pw@host.example/path?key=1 wss://host.example/socket?token=abc Bearer abc.def Basic dXNlcjpwYXNz Authorization: Token secret-value',
+      ),
+    );
+    expect(text).toContain('https://host.example/path');
+    for (const leaked of [
+      'user:pw',
+      'key=1',
+      'token=abc',
+      'abc.def',
+      'dXNlcjpwYXNz',
+      'secret-value',
+      'wss://host.example',
+    ]) {
+      expect(text).not.toContain(leaked);
+    }
+    expect(text).toContain('Bearer [redacted]');
+    expect(text).toContain('Basic [redacted]');
   });
 });
