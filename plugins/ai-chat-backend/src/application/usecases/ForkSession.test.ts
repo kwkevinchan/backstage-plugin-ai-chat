@@ -129,7 +129,9 @@ function makeHarness(opts: {
 
 describe('ForkSession', () => {
   it('deletes the created session, fails the audit span with the same id, and rethrows when seedItems fails', async () => {
-    const boom = new Error('disk full');
+    const boom = new Error(
+      `insert into items values ('{"kind":"user_message","text":"my private question"}') - disk full`,
+    );
     const t = '2026-11-26T00:00:00.000Z';
     const { usecase, auditEvents, deleteSession } = makeHarness({
       sourceItems: [
@@ -164,9 +166,11 @@ describe('ForkSession', () => {
         sessionId: 's-fork-pre',
         sourceSessionId: 's-src',
         outcome: 'fail',
-        reason: 'disk full',
+        reason: 'Error',
       }),
     ]);
+    expect(JSON.stringify(auditEvents)).not.toContain('private question');
+    expect(JSON.stringify(auditEvents)).not.toContain('insert into');
   });
 
   it('notes cleanup failure in the audit fail reason when deleting the orphan session also fails', async () => {
@@ -182,10 +186,10 @@ describe('ForkSession', () => {
         },
       ],
       seedItems: jest.fn(async () => {
-        throw new Error('insert failed');
+        throw new Error('insert failed: my private question');
       }),
       deleteSession: jest.fn(async () => {
-        throw new Error('db unreachable');
+        throw new TypeError('db unreachable at 10.0.0.5');
       }),
     });
 
@@ -198,8 +202,7 @@ describe('ForkSession', () => {
       sessionId: 's-fork-pre',
       outcome: 'fail',
     });
-    expect(auditEvents[0].reason).toContain('insert failed');
-    expect(auditEvents[0].reason).toContain('cleanup failed');
+    expect(auditEvents[0].reason).toBe('Error; cleanup failed: TypeError');
   });
 
   it('keeps an unread inserted message unread after remapping readUpToSeq', async () => {

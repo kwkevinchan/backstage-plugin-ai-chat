@@ -16,6 +16,7 @@
 
 import { ExpiredSessionNotFound, type Principal } from '../../domain';
 import type {
+  AccessControl,
   ExpiredSession,
   ExpiredSessionRepository,
   ExpiredSessionStore,
@@ -25,11 +26,12 @@ import type {
  * One expired session of the signed-in user, read from the store (SE-07). It
  * is read-only: nothing can be sent to it. `ExpiredSessionNotFound` when it
  * does not exist, is not the caller's, its object is gone, or the backend
- * keeps none; a sharee of the session before it expired gets the same.
+ * keeps none, or the policy denies `ai-chat.session.read`; a sharee of the session before it expired gets the same.
  */
 export class GetExpiredSession {
   constructor(
     private readonly deps: {
+      access: AccessControl;
       expired?: {
         sessions: ExpiredSessionRepository;
         store: ExpiredSessionStore;
@@ -47,6 +49,13 @@ export class GetExpiredSession {
     if (!entry || entry.ownerRef !== input.principal.userRef) {
       throw new ExpiredSessionNotFound(input.sessionId);
     }
+    // The same `ai-chat.session.read` check as for a live session (SH-05).
+    const allowed = await this.deps.access.canReadSession({
+      session: { id: entry.sessionId, ownerRef: entry.ownerRef },
+      principal: input.principal,
+      shares: [],
+    });
+    if (!allowed) throw new ExpiredSessionNotFound(input.sessionId);
     const content = await expired.store.read(entry.objectKey);
     if (!content) {
       throw new ExpiredSessionNotFound(input.sessionId);

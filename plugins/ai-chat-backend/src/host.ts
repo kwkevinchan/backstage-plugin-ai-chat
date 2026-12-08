@@ -376,6 +376,7 @@ export function createHost(ports: HostPorts) {
     logger,
   });
   const getExpiredSession = new GetExpiredSession({
+    access,
     expired: ports.expiredSessions,
   });
   return {
@@ -405,7 +406,7 @@ export function createHost(ports: HostPorts) {
         access,
         clock,
       }),
-      listSessions: new ListSessions({ sessions, runs, items }),
+      listSessions: new ListSessions({ sessions, access, runs, items }),
       updateSession: new UpdateSession({
         sessions,
         runs,
@@ -508,9 +509,11 @@ export function createHost(ports: HostPorts) {
       }),
       deleteQueuedMessage: new DeleteQueuedMessage({ sessions, queue }),
       reorderQueue: new ReorderQueue({ sessions, queue, runs }),
-      listQueue: new ListQueue({ sessions, queue, runs }),
+      listQueue: new ListQueue({ sessions, shares, access, queue, runs }),
       listModelInputs: new ListModelInputs({
         sessions,
+        shares,
+        access,
         runs,
         items,
         modelInputs: ports.modelInputs,
@@ -588,6 +591,7 @@ export function createHost(ports: HostPorts) {
         telemetry,
       }),
       listExpiredSessions: new ListExpiredSessions({
+        access,
         expired: ports.expiredSessions,
       }),
       getExpiredSession,

@@ -43,6 +43,7 @@ import type {
   RunRepository,
   SessionRepository,
 } from '../ports';
+import { auditFailureReason } from '../auditFailure';
 
 /** What a decision led to. */
 export type DecisionResult = {
@@ -173,7 +174,7 @@ export class DecideApproval {
         );
         if (existing) return existing;
       } else {
-        await span.fail(error instanceof Error ? error.message : String(error));
+        await span.fail(auditFailureReason(error));
       }
       throw error;
     }

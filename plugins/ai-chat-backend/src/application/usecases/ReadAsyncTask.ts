@@ -76,13 +76,8 @@ export class ReadAsyncTask {
         input.principal,
         reader.shares,
       );
-      const outputLimit = view.share.outputsUpToSeq;
-      visible =
-        outputLimit === undefined
-          ? view.visible
-          : view.visible.filter(
-              item => item.kind !== 'note' || item.seq <= outputLimit,
-            );
+      // `visibleItems` leaves a note past the output bound out already.
+      visible = view.visible;
       allowLiveRefresh =
         view.share.upToSeq === undefined &&
         view.share.outputsUpToSeq === undefined;

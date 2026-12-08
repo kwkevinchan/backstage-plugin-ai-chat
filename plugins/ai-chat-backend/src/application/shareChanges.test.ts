@@ -90,12 +90,12 @@ describe('auditedShareWrite', () => {
         audit,
         event,
         async () => {
-          throw new Error('database down');
+          throw new Error('insert into shares values (my private text)');
         },
         () => new Error('missing'),
       ),
-    ).rejects.toThrow('database down');
-    expect(calls).toEqual(['begin session-share-revoke', 'fail database down']);
+    ).rejects.toThrow('insert into shares');
+    expect(calls).toEqual(['begin session-share-revoke', 'fail Error']);
   });
 
   it('does not write when the event cannot be recorded', async () => {

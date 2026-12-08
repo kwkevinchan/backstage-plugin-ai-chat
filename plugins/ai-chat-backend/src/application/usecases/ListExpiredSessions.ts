@@ -16,10 +16,12 @@
 
 import type { Principal } from '../../domain';
 import type {
+  AccessControl,
   ExpiredSessionEntry,
   ExpiredSessionRepository,
   ExpiredSessionStore,
 } from '../ports';
+import { readableOwnRows } from '../sessionRead';
 
 /** The expired sessions, and whether the backend keeps them at all. */
 export type ExpiredSessionList = {
@@ -31,11 +33,14 @@ export type ExpiredSessionList = {
 /**
  * The expired sessions of the signed-in user, the most recently removed
  * first (SE-07). Only the owner's own are listed; a share does not carry
- * over to an expired session. Empty when the backend keeps none.
+ * over to an expired session. Empty when the backend keeps none. A session
+ * that the policy does not let the caller read (`ai-chat.session.read`) is
+ * left out.
  */
 export class ListExpiredSessions {
   constructor(
     private readonly deps: {
+      access: AccessControl;
       expired?: {
         sessions: ExpiredSessionRepository;
         store: ExpiredSessionStore;
@@ -49,11 +54,18 @@ export class ListExpiredSessions {
   }): Promise<ExpiredSessionList> {
     const { expired } = this.deps;
     if (!expired) return { enabled: false, items: [] };
+    const entries = await expired.sessions.listByOwner(
+      input.principal.userRef,
+      { ...(input.limit !== undefined && { limit: input.limit }) },
+    );
     return {
       enabled: true,
-      items: await expired.sessions.listByOwner(input.principal.userRef, {
-        ...(input.limit !== undefined && { limit: input.limit }),
-      }),
+      items: await readableOwnRows(
+        this.deps.access,
+        input.principal,
+        entries,
+        entry => ({ id: entry.sessionId, ownerRef: entry.ownerRef }),
+      ),
     };
   }
 }

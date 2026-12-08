@@ -480,16 +480,24 @@ messages, the plan, the tools that were called with their input, the images of
 the messages they see, and the tool output, unless the owner leaves it out; in a
 live share the tool output written after the share is left out until the owner
 shows it. A tool result that is left out keeps its status with the text "not
-shared". Leaving the tool output out does not leave out what the messages
-carry: the sharee still sees their references, with the entity data read with
-the owner's permissions, their page and their images. **The sharee sees tool
+shared". The bound of the tool output also applies to what is derived from
+tool output: a summary that covers output past the bound, and the note of an
+async task past it (its summary, error and link), are left out of the answer
+whole, not only hidden in the page. Leaving the tool output out does not leave
+out what the messages carry: the sharee still sees their references, with the
+entity data read with the owner's permissions, their page and their images.
+A sharee does get the summaries inside the bound through the API, which the
+page does not show; the usage of the runs is only for the owner. **The sharee sees tool
 output that was read with the owner's permissions**, and a group share is seen by whoever is in the group when they
 open it. The sharee cannot send a message, decide an approval or change
 anything: every such request answers like a session that does not exist. Anyone
 who can read a session can copy it into their own session (`POST /sessions/{id}/fork`,
 or "Copy to my sessions" in the read-only banner); copying brings the visible
-messages, plans, and images in scope as new attachments, without tool calls or
-tool outputs. Making, changing, cancelling and copying a share are written to
+messages, plans, and images in scope as new attachments, together with the
+references of those messages (with the entity data that was read with the
+owner's permissions) and the page they were sent from, without tool calls or
+tool outputs. The copy belongs to the person who made it, and what it holds
+cannot be taken back. Making, changing, cancelling and copying a share are written to
 the auditor (`session-share`, `session-share-update`, `session-share-revoke`,
 `session-fork`). A cancel stops every read at once, and a live stream that is
 open ends within one poll interval after a cancel or an expiry.
@@ -879,7 +887,16 @@ Rules that the backend enforces, whatever the model or the browser sends:
   `runId`, not the text of the message. A run whose start cannot be recorded
   does not start. A stop of a run that has ended already is recorded as
   failed. A message sent from the queue is `queued-message-send`. The end of
-  a run is not recorded.
+  a run is not recorded. Archiving a session also stops a run that waits for
+  an approval, and deleting a session removes it: neither writes its own
+  event (the retention writes `session-expire` before it removes a session).
+- A record that ends as failed carries only the name of the error class, such
+  as `Error`, never the message of the error: a database error holds the SQL
+  with the text of the user, and the error of a tool holds what the tool wrote.
+  The log of the backend may still show the message. The auditor takes the
+  actor from an HTTP request, and these events do not run inside one, so the
+  user is in the meta (`actor`) and the actor of the auditor is the identity of
+  the plugin.
 - A tool of an MCP server whose definition changed, or does not match
   `toolHashes`, is recorded as `mcp-tool-change`, with hashes only.
 
@@ -1110,11 +1127,15 @@ The plugin registers this permission and two conditions, `isSessionOwner` and
 3. **CONDITIONAL** applies only the conditions the policy returned. If the
    policy grants only `isSharedWith`, the owner cannot read their own session.
 
-The permission covers the reads of one session: `GET /sessions/:id`, the
-stream of a run, the images and the copy. It does not stop the owner from
-listing their sessions, sending messages, deciding approvals or changing,
-sharing and deleting their sessions; a policy that has to control those needs
-a permission of its own. A sharee's stream of a live share checks the policy
+The permission covers the reads of a session: `GET /sessions/:id`, the stream
+of a run, the images, the copy, the queue, the model inputs of a run, and an
+expired session (reading it and copying it). A denied read answers `404`, for
+the owner too. The lists, `GET /sessions` and `GET /expired-sessions`, leave
+out a session that the policy does not let the caller read, so a title or a
+preview does not show what the session itself refuses. It does not stop the
+owner from sending messages, deciding approvals or changing, sharing and
+deleting their sessions; a policy that has to control those needs a permission
+of its own. A sharee's stream of a live share checks the policy
 and the groups once, when it starts: a user who leaves the group, or a policy
 that changes to DENY, does not stop a stream that is already open; it goes on
 until its run ends.
@@ -1153,7 +1174,10 @@ session first: a caller who cannot read it gets `404`. Then the plugin asks
 4. **CONDITIONAL** applies only the conditions the policy returned.
 
 Sending messages and deciding approvals stay with the owner; this permission
-does not change them.
+does not change them. With the permission framework on, **ALLOW** also lets a
+sharee stop the run of the owner: that is how an administrator stops a run
+that hangs, so a policy that wants the owner only must return the condition
+below.
 
 **Before you upgrade** with the permission framework on: a policy that returns
 ALLOW for every permission lets a sharee stop the run of the owner. To keep

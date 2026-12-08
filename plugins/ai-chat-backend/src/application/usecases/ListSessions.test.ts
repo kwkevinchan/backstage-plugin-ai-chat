@@ -15,6 +15,7 @@
  */
 
 import type { Session } from '../../domain';
+import { OwnerOrShareAccessControl } from '../OwnerOrShareAccessControl';
 import { ListSessions } from './ListSessions';
 
 const jane = { userRef: 'user:default/jane' } as any;
@@ -49,6 +50,7 @@ describe('ListSessions', () => {
       sessions: {
         listByOwner: async () => sessions,
       } as any,
+      access: new OwnerOrShareAccessControl(),
       runs: { findActiveForSessions } as any,
       items: { firstUserMessageTexts: async () => new Map() },
     });
@@ -81,6 +83,7 @@ describe('ListSessions', () => {
 
     const useCase = new ListSessions({
       sessions: { listByOwner: async () => sessions } as any,
+      access: new OwnerOrShareAccessControl(),
       runs: { findActiveForSessions: async () => [] } as any,
       items: { firstUserMessageTexts },
     });
@@ -100,5 +103,43 @@ describe('ListSessions', () => {
       ],
       ['s-empty', undefined, undefined],
     ]);
+  });
+
+  it('leaves out the sessions the policy does not let the caller read, with no preview read for them', async () => {
+    const sessions = [session('s-ok'), session('s-denied')];
+    const firstUserMessageTexts = jest.fn(
+      async (_ids: readonly string[]) =>
+        new Map([
+          ['s-ok', 'fine'],
+          ['s-denied', 'a private question'],
+        ]),
+    );
+    const findActiveForSessions = jest.fn(
+      async (_ids: readonly string[]) => [],
+    );
+    const useCase = new ListSessions({
+      sessions: { listByOwner: async () => sessions } as any,
+      access: {
+        canReadSession: async (input: { session: { id: string } }) =>
+          input.session.id !== 's-denied',
+      } as any,
+      runs: { findActiveForSessions } as any,
+      items: { firstUserMessageTexts },
+    });
+
+    const listed = await useCase.execute({ principal: jane });
+
+    expect(listed.map(item => item.id)).toEqual(['s-ok']);
+    expect(firstUserMessageTexts).toHaveBeenCalledWith(['s-ok']);
+    expect(findActiveForSessions).toHaveBeenCalledWith(['s-ok']);
+    expect(JSON.stringify(listed)).not.toContain('private question');
+
+    const denyAll = new ListSessions({
+      sessions: { listByOwner: async () => sessions } as any,
+      access: { canReadSession: async () => false } as any,
+      runs: { findActiveForSessions } as any,
+      items: { firstUserMessageTexts },
+    });
+    await expect(denyAll.execute({ principal: jane })).resolves.toEqual([]);
   });
 });

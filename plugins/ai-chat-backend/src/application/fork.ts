@@ -35,6 +35,7 @@ import type {
   SessionRepository,
 } from './ports';
 import { usableToolsets } from './ToolsetScope';
+import { auditFailureReason } from './auditFailure';
 
 /** The items a fork copies: messages of the user and of the model, and plans. */
 export type ForkedItem =
@@ -199,16 +200,14 @@ export async function writeFork(
     await span.success();
     return forked;
   } catch (error) {
-    let reason = error instanceof Error ? error.message : 'fork failed';
+    let reason = auditFailureReason(error);
     if (created) {
       try {
         await deps.sessions.delete(forkedId);
       } catch (cleanupError) {
-        const detail =
-          cleanupError instanceof Error
-            ? cleanupError.message
-            : String(cleanupError);
-        reason = `${reason}; cleanup failed: ${detail}`;
+        reason = `${reason}; cleanup failed: ${auditFailureReason(
+          cleanupError,
+        )}`;
       }
     }
     await span.fail(reason);

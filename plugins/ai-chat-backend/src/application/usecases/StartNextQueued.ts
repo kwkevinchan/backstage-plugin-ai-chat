@@ -34,6 +34,7 @@ import type {
   SessionRepository,
 } from '../ports';
 import type { Clock } from '@kwkevinchan/ai-chat-harness';
+import { auditFailureReason } from '../auditFailure';
 
 /**
  * Starts a run with the first message of the queue (IN-14). The queue sends
@@ -121,7 +122,7 @@ export class StartNextQueued {
         await span.success();
         return { run: handle, message };
       } catch (error) {
-        await span.fail(error instanceof Error ? error.message : String(error));
+        await span.fail(auditFailureReason(error));
         throw error;
       }
     } catch (error) {
