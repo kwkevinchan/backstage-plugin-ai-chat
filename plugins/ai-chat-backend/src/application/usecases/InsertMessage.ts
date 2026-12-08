@@ -20,7 +20,17 @@ import {
   type ItemLog,
   type PageContext,
 } from '@kwkevinchan/ai-chat-harness';
-import { assertOwner, RunNotRunning, type Principal } from '../../domain';
+import {
+  DEFAULT_AGENT_RUNTIME,
+  type AgentRuntime,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import {
+  AgentNotFound,
+  assertOwner,
+  InsertNotSupported,
+  RunNotRunning,
+  type Principal,
+} from '../../domain';
 import {
   bindAttachments,
   toAttachmentRef,
@@ -32,6 +42,7 @@ import {
   type ReferenceSettings,
 } from '../references';
 import type {
+  AgentCatalog,
   AttachmentStore,
   EntityReader,
   Logger,
@@ -54,16 +65,18 @@ export class InsertMessage {
       images: ImageSettings;
       entities: EntityReader;
       references: ReferenceSettings;
+      agents?: Pick<AgentCatalog, 'agent'>;
+      runtimes?: ReadonlyMap<string, AgentRuntime>;
       logger?: Logger;
     },
   ) {}
 
   /**
    * Returns the item that was written. Throws `NotSessionOwner`,
-   * `RunNotRunning` (the run waits for an approval, has ended, is another run
-   * or has no live lease), `InsertLimitReached`, or, for the images,
-   * `ImagesNotSupported`, `TooManyAttachments`, `UnknownAttachment` or
-   * `TooManyImageBytes` (the images of the messages of the run, with these,
+   * `InsertNotSupported`, `RunNotRunning` (the run waits for an approval, has
+   * ended, is another run or has no live lease), `InsertLimitReached`, or, for
+   * the images, `ImagesNotSupported`, `TooManyAttachments`, `UnknownAttachment`
+   * or `TooManyImageBytes` (the images of the messages of the run, with these,
    * are over the limit; checked in the transaction of the write), or
    * `TooManyReferences`.
    */
@@ -79,10 +92,25 @@ export class InsertMessage {
     const { sessions, items } = this.deps;
     const session = await sessions.get(input.sessionId);
     assertOwner(session, input.principal);
+    if (this.deps.agents && this.deps.runtimes) {
+      let agent;
+      try {
+        agent = await this.deps.agents.agent(session.agentId);
+      } catch (error) {
+        if (!(error instanceof AgentNotFound)) throw error;
+      }
+      if (agent?.runtime && agent.runtime !== DEFAULT_AGENT_RUNTIME) {
+        const runtime = this.deps.runtimes.get(agent.runtime);
+        if (runtime?.capabilities?.insertMessage !== true) {
+          throw new InsertNotSupported();
+        }
+      }
+    }
     const attachments = await bindAttachments(
       this.deps,
       session.id,
       input.attachmentIds,
+      session.agentId,
     );
     const references = await resolveReferences(
       this.deps,

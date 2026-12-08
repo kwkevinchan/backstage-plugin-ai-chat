@@ -2,6 +2,15 @@
 
 Types and definitions shared by the frontend and the backend of the unofficial
 [AI chat for Backstage](https://github.com/kwkevinchan/backstage-plugin-ai-chat).
-It has the types of the HTTP API and of the response stream (the AI SDK
-UI message stream), the paths of the routes, the permission to read a
-session, and the permission to use a toolset.
+
+It provides:
+
+- HTTP API request/response types, page context, message references, and AI SDK
+  UI message stream helpers.
+- Route path builders and shared message ID helpers.
+- Permission definitions: `aiChatSessionReadPermission`,
+  `aiChatRunCancelPermission`, and `aiChatToolsetUsePermission`.
+- Async task contracts (`AsyncTaskDispatchResult`, `AsyncTaskStatusResult`,
+  `AsyncTaskProgress`, `AsyncTaskArtifact`, status helpers, and polling
+  constants) and HMAC human-identity grant verification helpers
+  (`verifyAsyncTaskGrant`, `verifyAsyncTaskGrantAsync`).

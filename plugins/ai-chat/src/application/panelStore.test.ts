@@ -115,4 +115,17 @@ describe('createAiChatPanelStore', () => {
     await expect(store.start(1, task)).rejects.toThrow('nope');
     expect(runs).toBe(2);
   });
+
+  it('cleans up settled launch promises so the map does not grow unbounded', async () => {
+    const store = getAiChatPanelStore(createAiChatPanelStore());
+    let runs = 0;
+    const task = () => {
+      runs += 1;
+      return Promise.resolve(`ok-${runs}`);
+    };
+    await expect(store.start(1, task)).resolves.toBe('ok-1');
+    // Once settled, the entry is removed rather than retained indefinitely.
+    await expect(store.start(1, task)).resolves.toBe('ok-2');
+    expect(runs).toBe(2);
+  });
 });

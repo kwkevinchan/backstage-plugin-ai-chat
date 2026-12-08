@@ -26,7 +26,6 @@ import {
 } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
 import type {
-  ChatAttachment,
   ChatInsertedData,
   ChatNoticeData,
   ChatPlan,
@@ -37,9 +36,13 @@ import type {
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import type { DecisionInfo } from '../domain/itemsToMessages';
 import { runIdOfMessage } from '../domain/modelInputs';
-import type { ShownReference } from '../domain/references';
+import { referenceInputOf, type ShownReference } from '../domain/references';
 import { UPDATE_PLAN_TOOL } from '../domain/plan';
-import type { ChatSummaryData, ChatUnreadData } from '../domain/types';
+import type {
+  ChatSummaryData,
+  ChatUnreadData,
+  OutgoingMessage,
+} from '../domain/types';
 import { chatAttachmentsOf } from '../adapters/assistantUi/attachmentAdapter';
 import { ChatImages, messageAttachmentComponents } from './Attachments';
 import { MarkdownText } from './MarkdownText';
@@ -89,8 +92,8 @@ export interface MessageListProps {
   interrupted?: boolean;
   /** Sends the first message of the run again (the run gave no answer). */
   onSendAgain?(): void;
-  /** Sends a message that the run did not read again, with its images. */
-  onSendTextAgain?(text: string, attachments?: ChatAttachment[]): void;
+  /** Sends a message that the run did not read again, with its images and references. */
+  onSendTextAgain?(message: OutgoingMessage): void;
   /** The usage of the runs that ended, by the id of their assistant message. */
   runUsage?: Record<string, ChatRunUsage>;
   /**
@@ -100,10 +103,13 @@ export interface MessageListProps {
   loadModelInputs?(runId: string): Promise<ChatStepModelInput[]>;
 }
 
+const NO_REFERENCES: ShownReference[] = [];
+const NO_USAGE: Record<string, ChatRunUsage> = {};
+
 const RunUsageContext = createContext<Record<string, ChatRunUsage>>({});
 
 const SendTextAgainContext = createContext<
-  ((text: string, attachments?: ChatAttachment[]) => void) | undefined
+  ((message: OutgoingMessage) => void) | undefined
 >(undefined);
 
 function UserText({ text }: TextMessagePartProps) {
@@ -153,6 +159,12 @@ function Unread({ data }: DataMessagePartProps<ChatUnreadData>) {
     return part?.type === 'text' ? part.text : undefined;
   });
   const attachments = useAuiState(s => s.message.attachments);
+  const references = useAuiState(
+    s =>
+      (s.message.metadata?.custom?.references as
+        | ShownReference[]
+        | undefined) ?? NO_REFERENCES,
+  );
   return (
     <div className={cx('chat-unread')} role="status">
       {UNREAD_TEXT}
@@ -164,7 +176,12 @@ function Unread({ data }: DataMessagePartProps<ChatUnreadData>) {
             variant="tertiary"
             onPress={() => {
               const images = chatAttachmentsOf(attachments);
-              onSendTextAgain(text, images.length > 0 ? images : undefined);
+              const refs = references.map(referenceInputOf);
+              onSendTextAgain({
+                text,
+                ...(images.length > 0 ? { attachments: images } : {}),
+                ...(refs.length > 0 ? { references: refs } : {}),
+              });
             }}
           >
             Send this message again
@@ -206,9 +223,6 @@ const data = {
   },
   Fallback: Hidden,
 };
-
-const NO_REFERENCES: ShownReference[] = [];
-const NO_USAGE: Record<string, ChatRunUsage> = {};
 
 /** The references of the user message, as `toThreadMessage` keeps them. */
 function UserReferences() {
@@ -297,7 +311,8 @@ export function MessageList(props: MessageListProps) {
           <ModelInputsLoaderContext.Provider value={props.loadModelInputs}>
             <ThreadPrimitive.Viewport
               className={cx('chat-timeline')}
-              aria-live="polite"
+              role="region"
+              aria-label="Conversation"
               aria-busy={props.busy}
             >
               {empty && !props.error && (
@@ -305,7 +320,7 @@ export function MessageList(props: MessageListProps) {
               )}
               <ThreadPrimitive.Messages components={messageComponents} />
               {props.notice && (
-                <div className={cx('chat-notice')}>
+                <div className={cx('chat-notice')} role="status">
                   {NOTICE_TEXT[props.notice]}
                 </div>
               )}

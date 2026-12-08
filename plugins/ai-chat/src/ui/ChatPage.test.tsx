@@ -334,7 +334,7 @@ describe('ChatPageContent', () => {
     expect(api.cancelRun).toHaveBeenCalledWith('s-1', 'r-1');
   });
 
-  it('deletes a session and goes to the new chat when it was open', async () => {
+  it('deletes a session after confirmation and goes to the new chat when it was open', async () => {
     const api = mockApi({
       listSessions: jest
         .fn()
@@ -347,6 +347,23 @@ describe('ChatPageContent', () => {
       await screen.findByRole('button', {
         name: 'Delete conversation Earlier chat',
       }),
+    );
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(api.deleteSession).not.toHaveBeenCalled();
+
+    // Cancel closes the dialog without deleting.
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(api.deleteSession).not.toHaveBeenCalled();
+
+    // Confirming deletes permanently.
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Delete conversation Earlier chat',
+      }),
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Delete permanently' }),
     );
 
     await waitFor(() => expect(api.deleteSession).toHaveBeenCalledWith('s-1'));
@@ -843,6 +860,9 @@ describe('session list controls and live status', () => {
         name: 'Delete conversation Keep me',
       }),
     );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Delete permanently' }),
+    );
     expect(await screen.findByRole('alert')).toHaveTextContent('Delete denied');
     expect(await screen.findByText('Keep me')).toBeInTheDocument();
 
@@ -1137,6 +1157,9 @@ describe('session list controls and live status', () => {
     await userEvent.click(
       screen.getByRole('button', { name: 'Delete conversation Second chat' }),
     );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Delete permanently' }),
+    );
     await waitFor(() => expect(api.deleteSession).toHaveBeenCalledWith('s-2'));
     await waitFor(() => expect(where()).toBe('/ai-chat'));
   });
@@ -1199,6 +1222,9 @@ describe('session list controls and live status', () => {
         name: 'Delete conversation Archive then delete',
       }),
     );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Delete permanently' }),
+    );
     await waitFor(() => expect(api.deleteSession).toHaveBeenCalledWith('s-1'));
     await waitFor(() => expect(where()).toBe('/ai-chat'));
   });
@@ -1227,10 +1253,86 @@ describe('session list controls and live status', () => {
         name: 'Delete conversation Direct archived',
       }),
     );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Delete permanently' }),
+    );
     await waitFor(() =>
       expect(api.deleteSession).toHaveBeenCalledWith('s-arch'),
     );
     await waitFor(() => expect(where()).toBe('/ai-chat'));
+  });
+
+  it('offers archiving instead of permanent deletion and warns before archiving a waiting-approval session', async () => {
+    const waitingSession = {
+      ...session,
+      id: 's-wait',
+      title: 'Pending approval chat',
+      activity: 'waiting_approval' as const,
+    };
+    const api = mockApi({
+      listSessions: jest.fn().mockResolvedValue([waitingSession]),
+      updateSession: jest.fn().mockResolvedValue({
+        ...waitingSession,
+        archivedAt: '2026-12-08T00:00:00.000Z',
+      }),
+    });
+
+    await renderPage(api);
+    expect(
+      await screen.findByText('Pending approval chat'),
+    ).toBeInTheDocument();
+
+    // Archiving a waiting_approval session shows a warning before calling updateSession.
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Archive conversation Pending approval chat',
+      }),
+    );
+    const archiveDialog = screen.getByRole('alertdialog');
+    expect(archiveDialog).toHaveTextContent(/cancels the pending approval/i);
+    expect(api.updateSession).not.toHaveBeenCalled();
+
+    // Cancelling leaves it untouched.
+    await userEvent.click(
+      within(archiveDialog).getByRole('button', { name: 'Cancel' }),
+    );
+    expect(api.updateSession).not.toHaveBeenCalled();
+
+    // Clicking Delete offers "Archive instead".
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Delete conversation Pending approval chat',
+      }),
+    );
+    const deleteDialog = screen.getByRole('alertdialog');
+    expect(deleteDialog).toHaveTextContent(/pending approval/i);
+    await userEvent.click(
+      within(deleteDialog).getByRole('button', { name: 'Archive instead' }),
+    );
+    await waitFor(() =>
+      expect(api.updateSession).toHaveBeenCalledWith('s-wait', {
+        archived: true,
+      }),
+    );
+    expect(api.deleteSession).not.toHaveBeenCalled();
+  });
+
+  it('does not silently truncate pasted messages over 8000 characters and disables Send with an alert', async () => {
+    const api = mockApi();
+    await renderPage(api);
+
+    const input = (await screen.findByLabelText(
+      'Message',
+    )) as HTMLTextAreaElement;
+    expect(input).not.toHaveAttribute('maxLength');
+
+    const longText = 'a'.repeat(8050);
+    await userEvent.click(input);
+    await userEvent.paste(longText);
+
+    expect(input.value).toHaveLength(8050);
+    expect(screen.getByRole('alert')).toHaveTextContent(/8,050.*8,000/);
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   });
 
   it('shows previewTitle for untitled sessions with messages and falls back to New conversation when empty', async () => {

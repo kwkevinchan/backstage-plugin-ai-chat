@@ -52,6 +52,12 @@ import {
 const INITIAL_BACKOFF_MS = 500;
 const MAX_BACKOFF_MS = 30_000;
 const MAX_LIST_PAGES = 20;
+/** Most connections one server keeps for different sets of extra credentials. */
+export const MAX_ENDPOINTS = 32;
+/** A connection for extra credentials that was idle this long is closed. */
+export const ENDPOINT_IDLE_MS = 15 * 60_000;
+/** Most characters of one result that are read from a server before it is cut. */
+export const MAX_RESULT_CHARS = 1_000_000;
 const CLIENT_INFO = { name: 'backstage-ai-chat', version: '0.0.0' };
 
 /** A remote tool, before allow and deny lists and before toolsets. */
@@ -72,7 +78,10 @@ type Closable = Transport;
  * throw out of `listTools`.
  */
 export class McpServerConnection {
-  private readonly endpoints = new Map<string, McpEndpoint>();
+  private readonly endpoints = new Map<
+    string,
+    { endpoint: McpEndpoint; lastUsed: number; busy: number }
+  >();
   private closed = false;
 
   constructor(
@@ -93,7 +102,7 @@ export class McpServerConnection {
   async close(): Promise<void> {
     this.closed = true;
     await Promise.all(
-      [...this.endpoints.values()].map(endpoint => endpoint.close()),
+      [...this.endpoints.values()].map(entry => entry.endpoint.close()),
     );
   }
 
@@ -102,7 +111,7 @@ export class McpServerConnection {
     signal?: AbortSignal,
   ): Promise<RawMcpTool[]> {
     if (this.closed) return Promise.resolve([]);
-    return this.endpointFor(extras).listTools(signal);
+    return this.using(extras, endpoint => endpoint.listTools(signal));
   }
 
   callTool(
@@ -116,16 +125,41 @@ export class McpServerConnection {
         toolError(`The MCP server ${this.server.id} is not available.`),
       );
     }
-    return this.endpointFor(extras).callTool(name, input, signal);
+    return this.using(extras, endpoint =>
+      endpoint.callTool(name, input, signal),
+    );
+  }
+
+  /**
+   * Runs `use` on the connection of `extras`, and keeps it from being closed
+   * for idleness or to make room while `use` is running.
+   */
+  private async using<T>(
+    extras: McpCredentialExtras | undefined,
+    use: (endpoint: McpEndpoint) => Promise<T>,
+  ): Promise<T> {
+    const entry = this.entryFor(extras);
+    entry.busy += 1;
+    try {
+      return await use(entry.endpoint);
+    } finally {
+      entry.busy -= 1;
+      entry.lastUsed = this.now();
+    }
   }
 
   private endpointFor(extras: McpCredentialExtras | undefined): McpEndpoint {
+    return this.entryFor(extras).endpoint;
+  }
+
+  private entryFor(extras: McpCredentialExtras | undefined) {
     const key = credentialKey(extras);
-    let endpoint = this.endpoints.get(key);
-    if (!endpoint) {
+    this.evict(key);
+    let entry = this.endpoints.get(key);
+    if (!entry) {
       // Defined below: the private connection of one credential set.
       // eslint-disable-next-line @typescript-eslint/no-use-before-define
-      endpoint = new McpEndpoint(
+      const endpoint = new McpEndpoint(
         this.server,
         extras,
         this.logger,
@@ -134,9 +168,41 @@ export class McpServerConnection {
         () => this.closed,
         this.onIntegrity,
       );
-      this.endpoints.set(key, endpoint);
+      entry = { endpoint, lastUsed: this.now(), busy: 0 };
+      this.endpoints.set(key, entry);
     }
-    return endpoint;
+    entry.lastUsed = this.now();
+    return entry;
+  }
+
+  /**
+   * Closes the connections of extra credentials that sat idle, and the least
+   * recently used ones when there are too many. A rotating credential would
+   * otherwise leave a connection, and for a stdio server a child process,
+   * behind for every value it ever had. The shared connection (key `''`), the
+   * one asked for and a busy one stay.
+   */
+  private evict(keep: string): void {
+    const now = this.now();
+    const candidates = [...this.endpoints.entries()]
+      .filter(([key, entry]) => key !== '' && key !== keep && entry.busy === 0)
+      .sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+    const drop = new Set<string>();
+    for (const [key, entry] of candidates) {
+      if (now - entry.lastUsed >= ENDPOINT_IDLE_MS) drop.add(key);
+    }
+    let size = this.endpoints.size - drop.size;
+    for (const [key] of candidates) {
+      if (size < MAX_ENDPOINTS) break;
+      if (drop.has(key)) continue;
+      drop.add(key);
+      size -= 1;
+    }
+    for (const key of drop) {
+      const entry = this.endpoints.get(key);
+      this.endpoints.delete(key);
+      void entry?.endpoint.close().catch(() => {});
+    }
   }
 }
 
@@ -512,7 +578,11 @@ class McpEndpoint {
   }
 }
 
-/** A short message with the URL query, userinfo and bearer tokens removed. */
+/**
+ * A short message with the URL query, userinfo, `Bearer` and `Basic`
+ * credentials and `Authorization` headers removed. `ws://` and `wss://`
+ * URLs are dropped whole.
+ */
 export function safeMcpError(error: unknown): string {
   const raw = error instanceof Error ? error.message : 'unknown error';
   return raw
@@ -524,7 +594,10 @@ export function safeMcpError(error: unknown): string {
         return 'url';
       }
     })
+    .replace(/wss?:\/\/[^\s]+/gi, 'url')
     .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(/Basic\s+[A-Za-z0-9+/=_-]{8,}/g, 'Basic [redacted]')
+    .replace(/Authorization\s*[:=]\s*[^\r\n]*/gi, 'Authorization: [redacted]')
     .replace(/[\r\n]+/g, ' ')
     .slice(0, 300);
 }
@@ -574,7 +647,8 @@ function outputFromCall(result: unknown): ToolOutput {
     structuredContent?: Record<string, unknown>;
     isError?: boolean;
   };
-  const output = contentToOutput(body);
+  const capped = capResult(contentToOutput(body));
+  const output = capped.output;
   if (body.isError) {
     return output === undefined
       ? toolError('The tool reported an error.')
@@ -584,7 +658,38 @@ function outputFromCall(result: unknown): ToolOutput {
           message: 'The tool reported an error.',
         };
   }
-  return output === undefined ? { status: 'ok' } : { status: 'ok', output };
+  if (output === undefined) return { status: 'ok' };
+  return capped.truncated
+    ? {
+        status: 'ok',
+        output,
+        truncated: true,
+        message: `The result was cut at ${MAX_RESULT_CHARS} characters.`,
+      }
+    : { status: 'ok', output };
+}
+
+/**
+ * A result longer than {@link MAX_RESULT_CHARS} characters becomes the first
+ * part of its text, so the layers after it do not copy and measure a result
+ * of any size.
+ */
+function capResult(output: JsonValue | undefined): {
+  output: JsonValue | undefined;
+  truncated: boolean;
+} {
+  if (output === undefined) return { output, truncated: false };
+  const text = typeof output === 'string' ? output : JSON.stringify(output);
+  if (text === undefined || text.length <= MAX_RESULT_CHARS) {
+    return { output, truncated: false };
+  }
+  return {
+    output: {
+      text: text.slice(0, MAX_RESULT_CHARS),
+      originalLength: text.length,
+    },
+    truncated: true,
+  };
 }
 
 function contentToOutput(body: {

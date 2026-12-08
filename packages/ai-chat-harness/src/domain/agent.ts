@@ -23,26 +23,9 @@
 export type PlanningMode = 'required';
 
 /**
- * Limits recorded on an agent (X-01). A missing field uses the limit of the
- * installation. 0 allows nothing. The loop still uses the limits of the run;
- * applying these is later.
- *
- * @public
- */
-export type AgentLimits = {
-  /** Model calls. */
-  maxSteps?: number;
-  /** Tool calls the model requested, over the whole run. */
-  maxToolCallsPerRun?: number;
-  /** Seconds of working time. At most 600, like the installation. */
-  runTimeoutSeconds?: number;
-};
-
-/**
  * One agent (X-01). The loop applies `systemPrompt`, `skills` (which skills
  * `load_skill` offers) and `planning`; the host chooses the model client of
  * the run by `model` (X-09) and offers only the tools of its `toolsets`.
- * `limits` are recorded here; applying them is later work.
  *
  * @public
  */
@@ -52,12 +35,18 @@ export type AgentDefinition = {
   systemPrompt: string;
   /** Toolset ids this agent names. */
   toolsets?: readonly string[];
-  /** Skill ids. The text of a skill is loaded later (P3-04). */
+  /** Skill ids. */
   skills?: readonly string[];
   /** Id of a model; `default` when absent. The host gives its client to the run. */
   model?: string;
-  limits?: AgentLimits;
   planning?: PlanningMode;
+  /**
+   * Execution runtime id (`harness` when absent). External runtimes are
+   * registered by backend modules through `addAgentRuntime`.
+   */
+  runtime?: string;
+  /** Agent-level options forwarded to an external runtime. */
+  runtimeOptions?: Readonly<Record<string, unknown>>;
 };
 
 /**

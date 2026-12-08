@@ -41,7 +41,7 @@ import {
  * is covered whole or not at all: when a message was inserted while a call
  * ran, the answers to the call come after it by `seq`, and the summary ends
  * before the step of the call. The arguments are the ones of
- * {@link buildModelInput}.
+ * `buildModelInput`.
  *
  * @public
  */

@@ -50,6 +50,10 @@ import {
   type RawMcpTool,
 } from './mcpSession';
 
+/** The longest tool description from an outside server that reaches the model. */
+export const MAX_DESCRIPTION_CHARS = 2000;
+const MAX_TITLE_CHARS = 200;
+
 const DEFAULT_LIST_CACHE_MS = 30_000;
 
 export type McpToolGatewayOptions = GuardSettings & {
@@ -78,7 +82,7 @@ export type McpToolGatewayOptions = GuardSettings & {
  * never make a tool read-only. One server that is down contributes no tools.
  */
 export class McpToolGateway implements ToolGateway {
-  private readonly checker = new SchemaChecker();
+  private readonly checker = new SchemaChecker({ untrustedSchemas: true });
   private readonly warned = new Set<string>();
   private readonly hinted = new Set<string>();
   private readonly collisions = new Set<string>();
@@ -272,8 +276,9 @@ export class McpToolGateway implements ToolGateway {
         }.readOnlyTools only`,
       );
     }
-    const summary = tool.description?.trim() || tool.name;
-    const title = tool.title?.trim();
+    const summary =
+      clip(tool.description?.trim(), MAX_DESCRIPTION_CHARS) || tool.name;
+    const title = clip(tool.title?.trim(), MAX_TITLE_CHARS);
     const base = title ? `${title}: ${summary}` : summary;
     const description =
       hints.length > 0
@@ -335,4 +340,9 @@ export class McpToolGateway implements ToolGateway {
     }
     return out;
   }
+}
+
+function clip(text: string | undefined, max: number): string | undefined {
+  if (text === undefined || text.length <= max) return text;
+  return `${text.slice(0, max)}...`;
 }

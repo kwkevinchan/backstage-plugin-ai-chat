@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   assertOwner,
   AttachmentTooLarge,
@@ -26,8 +27,15 @@ import {
   type AttachmentMeta,
   type Principal,
 } from '../../domain';
-import type { ImageSettings } from '../attachments';
-import type { AttachmentStore, SessionRepository } from '../ports';
+import {
+  assertRuntimeSupportsImages,
+  type ImageSettings,
+} from '../attachments';
+import type {
+  AgentCatalog,
+  AttachmentStore,
+  SessionRepository,
+} from '../ports';
 
 /** The user adds an image to a session (IN-01 to IN-04). */
 export class UploadAttachment {
@@ -36,6 +44,8 @@ export class UploadAttachment {
       sessions: SessionRepository;
       attachments: AttachmentStore;
       images: ImageSettings;
+      agents?: Pick<AgentCatalog, 'agent'>;
+      runtimes?: ReadonlyMap<string, AgentRuntime>;
     },
   ) {}
 
@@ -54,6 +64,7 @@ export class UploadAttachment {
     const session = await sessions.get(input.sessionId);
     assertOwner(session, input.principal);
     if (!images.enabled) throw new ImagesNotSupported();
+    await assertRuntimeSupportsImages(this.deps, session.agentId);
     if (!isImageMediaType(input.mediaType)) {
       throw new UnsupportedAttachmentType(input.mediaType);
     }

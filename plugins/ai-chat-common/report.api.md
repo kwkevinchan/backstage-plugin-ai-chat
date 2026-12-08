@@ -46,13 +46,6 @@ export const ASYNC_TASK_STATUSES: readonly [
 ];
 
 // @public
-export const ASYNC_TASK_TERMINAL_STATUSES: readonly [
-  'completed',
-  'failed',
-  'canceled',
-];
-
-// @public
 export type AsyncTaskArtifact = {
   name: string;
   description?: string;
@@ -62,11 +55,11 @@ export type AsyncTaskArtifact = {
 
 // @public
 export type AsyncTaskGrantBinding = {
+  audience: string;
+  action: string;
   taskId?: string;
   requestedBy?: string;
   approvedBy?: string;
-  action?: string;
-  audience?: string;
 };
 
 // @public
@@ -699,6 +692,7 @@ export type ChatToolDeniedReason =
 
 // @public
 export interface ChatToolList {
+  externalRuntime?: boolean;
   // (undocumented)
   items: ChatTool[];
 }
@@ -726,18 +720,6 @@ export interface ChatToolset {
 export interface ChatToolsetList {
   // (undocumented)
   items: ChatToolset[];
-}
-
-// @public
-export interface ChatUploadedAttachment {
-  // (undocumented)
-  id: string;
-  // (undocumented)
-  mediaType: string;
-  // (undocumented)
-  name: string;
-  // (undocumented)
-  size: number;
 }
 
 // @public
@@ -928,6 +910,6 @@ export function verifyAsyncTaskGrant(args: {
   secret: string;
   token: string;
   now: Date;
-  binding?: AsyncTaskGrantBinding;
+  binding: AsyncTaskGrantBinding;
 }): Promise<AsyncTaskGrantResult>;
 ```

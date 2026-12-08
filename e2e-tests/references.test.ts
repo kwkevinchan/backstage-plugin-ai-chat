@@ -104,7 +104,7 @@ test('references from the catalog and from a source: tags before sending, on the
   // The box is empty after the send, except for the page.
   await expect(box.getByText('example-payments')).toHaveCount(0);
 
-  const timeline = page.locator('[aria-live="polite"]');
+  const timeline = page.getByRole('region', { name: 'Conversation' });
   await expect(timeline).toContainText(
     'Reference 1: the entity "component:default/example-payments"',
   );
@@ -195,7 +195,7 @@ test('text selected on a page: "Ask AI" opens the chat with the text as a refere
   expect(runs).toHaveLength(0);
 
   await say(panel, 'refs explain this');
-  const timeline = panel.locator('[aria-live="polite"]');
+  const timeline = panel.getByRole('region', { name: 'Conversation' });
   await expect(timeline).toContainText(`from "${entityPage}":`);
   await expect(timeline).toContainText('Restart the pods one at a time.');
   expect(runs).toHaveLength(1);

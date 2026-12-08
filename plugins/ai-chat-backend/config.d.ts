@@ -33,9 +33,10 @@ export interface Config {
       provider?: string;
       /**
        * Base URL of the API, without the trailing `/chat/completions`, for
-       * example `https://api.openai.com/v1`.
+       * example `https://api.openai.com/v1`. Required when `provider` is
+       * `openai-compatible` (the default).
        */
-      baseUrl: string;
+      baseUrl?: string;
       /**
        * Sent as `Authorization: Bearer <apiKey>`. Leave it out for a server
        * that needs no key.
@@ -88,8 +89,11 @@ export interface Config {
       [modelId: string]: {
         /** As `llm.provider`. Defaults to `openai-compatible`. */
         provider?: string;
-        /** Base URL of the API, without the trailing `/chat/completions`. */
-        baseUrl: string;
+        /**
+         * Base URL of the API, without the trailing `/chat/completions`.
+         * Required when `provider` is `openai-compatible` (the default).
+         */
+        baseUrl?: string;
         /**
          * Sent as `Authorization: Bearer <apiKey>`.
          * @visibility secret
@@ -119,7 +123,7 @@ export interface Config {
      * Most model calls in one run. A run is one message of the user and the
      * approvals that follow it. Defaults to 10.
      */
-    maxTurns?: number;
+    maxSteps?: number;
     /**
      * Most tool calls the model may request in one run. A run is one message
      * of the user, with the approvals that follow it. Defaults to 30.
@@ -242,26 +246,11 @@ export interface Config {
      */
     systemPrompt?: string;
     /**
-     * Which actions of the actions registry the chat can use.
-     * @deprecated `toolsets` replaces these two lists. Without `toolsets` they
-     * make the one `default` toolset; with `toolsets` they are ignored. The
-     * backend logs a warning when they are set.
-     */
-    actions?: {
-      /**
-       * Action ID patterns (`*` matches any characters), for example
-       * `catalog:*`. When set, only the matching actions are offered.
-       */
-      include?: string[];
-      /** Action ID patterns that are never offered. */
-      exclude?: string[];
-    };
-    /**
      * Groups of actions, by toolset id. A session offers the actions of the
      * toolsets that are switched on for it; the user switches toolsets on and
      * off in their own session, but only these. An action in no toolset is
-     * never offered. When this is not set, one toolset with every action (or
-     * the ones left by the deprecated `actions`) is on for every session.
+     * never offered. When this is not set, one toolset with every action is on
+     * for every session.
      */
     toolsets?: {
       [toolsetId: string]: {
@@ -445,12 +434,13 @@ export interface Config {
      * skills; an empty list offers none). `planning: required` gives the
      * agent only `update_plan` in the first step of every run. `model`
      * chooses the model of the agent's runs and titles. `toolsets` limits
-     * the tools of the agent. `limits` are recorded; the loop still uses the
-     * limits of the installation. A value that is not valid stops the
+     * the tools of the agent. A value that is not valid stops the
      * backend at startup.
      *
      * A backend module can register further agents and skills through
-     * `@kwkevinchan/backstage-plugin-ai-chat-node`. An id that both this block
+     * `@kwkevinchan/backstage-plugin-ai-chat-node`. Registering an agent with
+     * id `default` in a module replaces the built-in agent when
+     * `agents.default` is not configured. An id that both this block
      * (or `skills.directories`) and a module define stops the backend.
      */
     agents?: {
@@ -485,17 +475,17 @@ export interface Config {
          */
         planning?: 'required';
         /**
-         * Limits recorded for this agent. They do not replace `maxTurns`,
-         * `maxToolCallsPerRun` or `runTimeoutSeconds`. 0 allows nothing.
-         * `runTimeoutSeconds` is at most 600.
+         * Execution runtime id. Defaults to `harness` (the built-in loop).
+         * Any other value must match an external runtime registered via
+         * `aiChatHarnessExtensionPoint.addAgentRuntime`, and cannot be combined
+         * with `toolsets`, `skills`, `model`, or `planning`.
          */
-        limits?: {
-          /** Model calls. */
-          maxSteps?: number;
-          /** Tool calls the model may ask for. */
-          maxToolCallsPerRun?: number;
-          /** Seconds of working time, at most 600. */
-          runTimeoutSeconds?: number;
+        runtime?: string;
+        /**
+         * Runtime-specific options passed to an external `AgentRuntime`.
+         */
+        runtimeOptions?: {
+          [key: string]: unknown;
         };
       };
     };
@@ -685,8 +675,12 @@ export interface Config {
          * JSON pointer in the start-action input where the chat writes
          * `requestedBy`, `approvedBy`, `requestedAt`, `approvedAt`,
          * `correlationId` and `policy`. For the Temporal preset this is
-         * `/args/aiChat`. Values the model supplies for those names are
-         * discarded.
+         * `/args/aiChat`. What the model supplies at that slot, and under
+         * those names in the object that holds it, is discarded; the same
+         * names deeper in the input are kept. The Temporal `args` field is an
+         * argument list: for an array, a single value or no `args`, the chat
+         * appends one object as the last argument and writes this slot (and
+         * `grantKey`) inside it.
          */
         envelopeKey?: string;
         /**
@@ -733,7 +727,7 @@ export interface Config {
         /**
          * Maps a status string from the action to `submitted`, `working`,
          * `input-required`, `completed`, `failed`, `canceled` or `unknown`.
-         * The Temporal preset maps Running to working, Completed to
+         * The Temporal preset maps Running and Paused to working, Completed to
          * completed, Failed, TimedOut and Terminated to failed, Canceled to
          * canceled, and ContinuedAsNew to working (the chat then follows
          * `continuedAsNewRunId` once). Waiting and WaitingForApproval map to
@@ -770,7 +764,9 @@ export interface Config {
           audience?: string;
           /**
            * JSON pointer in the start input whose value is the task id the
-           * grant is bound to. The Temporal preset uses `/workflowId`.
+           * grant is bound to. The Temporal preset uses `/workflowId`. A call
+           * whose input has no task id there is refused before the user is
+           * asked.
            */
           taskIdPath?: string;
         };
@@ -797,7 +793,11 @@ export interface Config {
          * backs off from 1 to 20 seconds by itself; only the rate is set here.
          */
         polling?: {
-          /** Reads per user per minute. 1 to 600. Defaults to 60. */
+          /**
+           * Reads per user per minute. 1 to 600. Defaults to 60. Each backend
+           * process counts for itself, so with N replicas one user can read
+           * up to N times this in a minute.
+           */
           maxPerMinute?: number;
         };
       };

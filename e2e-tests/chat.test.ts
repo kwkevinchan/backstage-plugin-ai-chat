@@ -260,7 +260,7 @@ test('the answer arrives word by word', async ({ page }) => {
   await signIn(page);
 
   await say(page, 'story');
-  const answer = page.locator('[aria-live="polite"]');
+  const answer = page.getByRole('region', { name: 'Conversation' });
   const seen = new Set<number>();
   await expect
     .poll(
@@ -496,7 +496,7 @@ test('the conversation follows the answer to its end, and shows a table', async 
   await page.setViewportSize({ width: 1024, height: 700 });
   await signIn(page);
 
-  const timeline = page.locator('[aria-live="polite"]');
+  const timeline = page.getByRole('region', { name: 'Conversation' });
   const atEnd = () =>
     timeline.evaluate(
       element =>
@@ -673,9 +673,14 @@ test('session list: search, pin, rename, archive and stay archived after reload,
   await nav.getByLabel('Show archived').uncheck();
   await expect(nav.getByText('Beta Billing')).toBeVisible();
 
-  // Deleting the currently open conversation returns to /ai-chat.
+  // Deleting the currently open conversation requires confirmation and returns to /ai-chat.
   await nav
     .getByRole('button', { name: 'Delete conversation Beta Billing' })
+    .click();
+  const deleteDialog = page.getByRole('alertdialog');
+  await expect(deleteDialog).toBeVisible();
+  await deleteDialog
+    .getByRole('button', { name: 'Delete permanently' })
     .click();
   await expect(page).toHaveURL(/\/ai-chat$/);
   await expect(nav.getByText('Beta Billing')).toHaveCount(0);

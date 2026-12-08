@@ -33,12 +33,8 @@ export {
   type ToolCall,
   type ToolResult,
 } from './ports/extensions';
-export { planContextProvider, readCurrentPlan } from './plan';
-export {
-  CONTEXT_PROVIDER_MAX_CHARS,
-  CONTEXT_PROVIDER_TIMEOUT_MS,
-  CONTEXT_PROVIDERS_MAX_CHARS,
-} from './steps/contextProviders';
+export { planContextProvider } from './plan';
+export { CONTEXT_PROVIDER_TIMEOUT_MS } from './steps/contextProviders';
 export { UPDATE_PLAN_TOOL_ID, updatePlanDescriptor } from './steps/plan';
 export {
   LOAD_SKILL_TOOL_ID,

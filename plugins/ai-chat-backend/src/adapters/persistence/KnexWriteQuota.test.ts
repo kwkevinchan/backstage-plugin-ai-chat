@@ -105,6 +105,7 @@ describe('the migration of the quota of changes', () => {
       await knex.migrate.down(config);
       await knex.migrate.down(config);
       await knex.migrate.down(config);
+      await knex.migrate.down(config);
       expect(await knex.schema.hasTable('write_quota_windows')).toBe(false);
       expect(await knex.schema.hasTable('model_call_windows')).toBe(true);
       expect(await knex.schema.hasTable('sessions')).toBe(true);

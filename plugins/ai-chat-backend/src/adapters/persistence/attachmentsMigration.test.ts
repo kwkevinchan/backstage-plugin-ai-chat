@@ -104,6 +104,7 @@ describe('the migration of the attachments', () => {
     await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);
+    await knex.migrate.down(config);
     expect(await knex.schema.hasTable('attachments')).toBe(false);
     expect(await knex.schema.hasTable('queued_messages')).toBe(true);
     await knex.migrate.latest(config);

@@ -47,7 +47,7 @@ import { useInputConfig } from '../application/useInputConfig';
 import { usePageContext } from '../application/usePageContext';
 import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
 import { Composer } from './Composer';
-import { ComposerQueue } from './ComposerQueue';
+import { ComposerQueue, DRAFT_RECOVERED_TEXT } from './ComposerQueue';
 import type { OutgoingMessage } from '../domain/types';
 import { MessageList } from './MessageList';
 import { ShareDialog } from './ShareDialog';
@@ -291,6 +291,18 @@ export function SessionView(props: SessionViewProps) {
     }
   };
 
+  const [recoveredNotice, setRecoveredNotice] = useState<string>();
+  const recoverQueueDraft = useCallback(
+    (draft: string) => {
+      const existing = runtime.thread.composer.getState().text;
+      runtime.thread.composer.setText(
+        existing.trim().length > 0 ? `${existing}\n\n${draft}` : draft,
+      );
+      setRecoveredNotice(DRAFT_RECOVERED_TEXT);
+    },
+    [runtime],
+  );
+
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <AttachmentLoaderContext.Provider value={loadAttachment}>
@@ -401,8 +413,11 @@ export function SessionView(props: SessionViewProps) {
                 queue={queue}
                 paused={chat.queuePaused}
                 pausedReason={chat.queuePausedReason}
-                notice={chat.queueNotice}
-                onContinue={chat.continueQueue}
+                notice={recoveredNotice ?? chat.queueNotice}
+                onContinue={() => {
+                  setRecoveredNotice(undefined);
+                  chat.continueQueue();
+                }}
                 moving={chat.queueMoving}
                 canSendNow={
                   chat.activeRun?.status === 'running' &&
@@ -410,6 +425,7 @@ export function SessionView(props: SessionViewProps) {
                   !chat.sendingNow
                 }
                 maxMessages={queueMax}
+                onRecoverDraft={recoverQueueDraft}
               />
               <Composer
                 hint={hint}

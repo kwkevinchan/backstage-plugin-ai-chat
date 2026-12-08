@@ -41,7 +41,7 @@ describe('readAiChatConfig', () => {
         reportUsage: true,
       },
       models: new Map(),
-      maxTurns: 10,
+      maxSteps: 10,
       maxToolCallsPerRun: 30,
       maxToolCallsPerStep: 8,
       readConcurrency: 4,
@@ -63,7 +63,6 @@ describe('readAiChatConfig', () => {
         references: { maxPerMessage: 5 },
       },
       systemPrompt: undefined,
-      actions: { include: [], exclude: [] },
       maxToolOutputChars: 20000,
       toolOutput: [],
       writesPerMinute: undefined,
@@ -419,11 +418,10 @@ describe('readAiChatConfig', () => {
         data: {
           aiChat: {
             llm: { ...llm, apiKey: 'k', timeoutSeconds: 5 },
-            maxTurns: 3,
+            maxSteps: 3,
             maxToolCallsPerRun: 7,
             runTimeoutSeconds: 600,
             systemPrompt: 'Be brief.',
-            actions: { include: ['a:*'], exclude: ['a:b'] },
             maxToolOutputChars: 150,
           },
         },
@@ -431,13 +429,57 @@ describe('readAiChatConfig', () => {
     );
     expect(config).toMatchObject({
       llm: { apiKey: 'k', timeoutMs: 5000 },
-      maxTurns: 3,
+      maxSteps: 3,
       maxToolCallsPerRun: 7,
       runTimeoutSeconds: 600,
       systemPrompt: 'Be brief.',
-      actions: { include: ['a:*'], exclude: ['a:b'] },
       maxToolOutputChars: 150,
     });
+  });
+
+  it('allows omitting baseUrl for non-openai-compatible providers and requires it for openai-compatible', () => {
+    const config = readAiChatConfig(
+      mockServices.rootConfig({
+        data: {
+          aiChat: {
+            llm: { provider: 'anthropic', model: 'claude-sonnet-4' },
+            models: {
+              fast: { provider: 'google', model: 'gemini-2.5-flash' },
+            },
+          },
+        },
+      }),
+    );
+    expect(config.llm.provider).toBe('anthropic');
+    expect(config.llm.baseUrl).toBeUndefined();
+    expect(config.models.get('fast')).toMatchObject({
+      provider: 'google',
+      model: 'gemini-2.5-flash',
+    });
+    expect(config.models.get('fast')?.baseUrl).toBeUndefined();
+
+    expect(() =>
+      readAiChatConfig(
+        mockServices.rootConfig({
+          data: { aiChat: { llm: { model: 'm' } } },
+        }),
+      ),
+    ).toThrow(/baseUrl/);
+    expect(() =>
+      readAiChatConfig(
+        mockServices.rootConfig({
+          data: {
+            aiChat: {
+              llm: {
+                provider: 'anthropic',
+                model: 'claude-sonnet-4',
+                baseUrl: 'ftp://bad',
+              },
+            },
+          },
+        }),
+      ),
+    ).toThrow(/http/);
   });
 
   it('refuses a missing section, a bad URL and a bad number', () => {
@@ -453,9 +495,9 @@ describe('readAiChatConfig', () => {
     ).toThrow(/http/);
     expect(() =>
       readAiChatConfig(
-        mockServices.rootConfig({ data: { aiChat: { llm, maxTurns: 0 } } }),
+        mockServices.rootConfig({ data: { aiChat: { llm, maxSteps: 0 } } }),
       ),
-    ).toThrow(/maxTurns/);
+    ).toThrow(/maxSteps/);
     expect(() =>
       readAiChatConfig(
         mockServices.rootConfig({
@@ -753,7 +795,7 @@ describe('the configuration in the READMEs', () => {
       const config = readAiChatConfig(root);
       expect(config).toMatchObject({
         llm: { model: 'gpt-4o-mini', images: false },
-        maxTurns: 10,
+        maxSteps: 10,
         maxToolCallsPerRun: 30,
         runTimeoutSeconds: 300,
         context: { tokenBudget: 100000, keepRecentSteps: 6 },
@@ -772,7 +814,7 @@ describe('the configuration in the READMEs', () => {
         sharing: { live: { enabled: true, defaultHours: 24, maxHours: 72 } },
         retentionDays: 90,
       });
-      const catalog = new ConfigAgentCatalog(root, logger);
+      const catalog = new ConfigAgentCatalog(root, logger, [], new Set());
       expect((await catalog.toolsets()).map(t => t.id)).toEqual(
         expect.arrayContaining(['catalog', 'web']),
       );
@@ -785,14 +827,9 @@ describe('the configuration in the READMEs', () => {
       expect(sre.systemPrompt).toContain('Rules that always apply');
       expect(sre.systemPrompt).toContain('example.com');
       expect(sre.toolsets).toEqual(expect.arrayContaining(['catalog']));
-      expect(sre.skills).toEqual(['deploy-failure', 'rollback']);
+      expect(sre.skills).toBeUndefined();
       expect(sre.model).toBe('default');
       expect(sre.planning).toBe('required');
-      expect(sre.limits).toEqual({
-        maxSteps: 8,
-        maxToolCallsPerRun: 20,
-        runTimeoutSeconds: 300,
-      });
       const fallback = await catalog.agent('default');
       expect(fallback.title).toBe('Backstage Agent');
       expect(fallback.toolsets).toEqual(['catalog']);

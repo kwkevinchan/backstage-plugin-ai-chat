@@ -23,7 +23,6 @@ import {
   type ChatPageContext,
   type ChatReferenceInput,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { AiChatReference } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 
 /** A reference in the box: what is sent, and what the tag shows. */
 export interface DraftReference {
@@ -91,7 +90,7 @@ const withoutNul = (value: string) => value.replace(/\0/g, '');
  * `undefined` when there is nothing the backend would take.
  */
 export function referenceOf(
-  input: AiChatReference,
+  input: ChatReferenceInput,
   maxTextLength: number = MAX_REFERENCE_TEXT_LENGTH,
 ): { reference: ChatReferenceInput; truncated: boolean } | undefined {
   if (input?.kind === 'entity') {

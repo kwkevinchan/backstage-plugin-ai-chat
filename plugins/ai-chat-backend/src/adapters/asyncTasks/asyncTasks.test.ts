@@ -19,6 +19,7 @@ import type {
   Clock,
   ItemLog,
   JsonObject,
+  JsonValue,
   ToolCallItem,
   ToolDescriptor,
   ToolGateway,
@@ -32,7 +33,12 @@ import type { AuditEvent, AuditLog, Logger } from '../../application/ports';
 import { AsyncTaskToolGateway } from './AsyncTaskToolGateway';
 import { mapStartOutput, mapStatusOutput } from './mapTask';
 import { writePointer } from './pointer';
-import { containsCredential, redactCredentials } from './tokenGuard';
+import {
+  collectSecrets,
+  containsCredential,
+  redactCredentials,
+  scrubCredentialText,
+} from './tokenGuard';
 
 const TOKEN = [
   'eyJhbGciOiJub25lIn0',
@@ -434,6 +440,256 @@ describe('async task dispatch', () => {
     });
     expect(output).toMatchObject({ status: 'error' });
     expect(inner.executed).toHaveLength(0);
+  });
+});
+
+describe('async task dispatch with an argument list', () => {
+  const temporal = () => source({ argumentsPointer: '/args' });
+
+  async function dispatched(args: JsonValue | undefined, extra = {}) {
+    const { wrapped, inner, ctx } = gateway({
+      sources: [temporal()],
+      ...extra,
+    });
+    const input: JsonObject = { workflowId: 'wf-1' };
+    if (args !== undefined) input.args = args;
+    const validation = await wrapped.validate('demo:start', input, ctx);
+    expect(validation.valid).toBe(true);
+    const output = await wrapped.execute(
+      call(validation.input as JsonObject),
+      ctx,
+      { signal: AbortSignal.timeout(1000) },
+    );
+    expect(output.status).toBe('ok');
+    return inner.executed[0].input;
+  }
+
+  const envelope = expect.objectContaining({
+    requestedBy: 'user:default/jane',
+    correlationId: 'c1',
+    policy: 'allow',
+  });
+
+  it('writes the envelope inside an object argument, as before', async () => {
+    expect(await dispatched({ query: 'q' })).toMatchObject({
+      args: { query: 'q', aiChat: envelope },
+    });
+  });
+
+  it('appends the envelope as the last argument of an array', async () => {
+    const input = await dispatched(['one', { two: 2 }]);
+    expect(input.args).toEqual(['one', { two: 2 }, { aiChat: envelope }]);
+  });
+
+  it('makes the only argument and the envelope of a primitive', async () => {
+    expect((await dispatched('text')).args).toEqual([
+      'text',
+      { aiChat: envelope },
+    ]);
+    expect((await dispatched(7)).args).toEqual([7, { aiChat: envelope }]);
+  });
+
+  it('sends the envelope alone when the model gave no args', async () => {
+    expect((await dispatched(undefined)).args).toEqual([{ aiChat: envelope }]);
+  });
+
+  it('keeps an empty array as an argument list with the envelope', async () => {
+    expect((await dispatched([])).args).toEqual([{ aiChat: envelope }]);
+  });
+
+  it('puts the grant next to the envelope in the appended argument', async () => {
+    const { wrapped, inner, ctx } = gateway({
+      sources: [
+        source({
+          argumentsPointer: '/args',
+          humanIdentity: {
+            enabled: true,
+            secret: SECRET,
+            ttlSeconds: 60,
+            audience: 'workers',
+            taskIdPath: '/workflowId',
+          },
+        }),
+      ],
+    });
+    const output = await wrapped.execute(
+      call({ workflowId: 'wf-1', args: ['a'] }),
+      ctx,
+      { signal: AbortSignal.timeout(1000) },
+    );
+    expect(output.status).toBe('ok');
+    const args = inner.executed[0].input.args as unknown[];
+    expect(args[0]).toBe('a');
+    expect(args).toHaveLength(2);
+    expect(Object.keys(args[1] as object).sort()).toEqual([
+      'aiChat',
+      'aiChatGrant',
+    ]);
+  });
+
+  it('keeps business fields such as policy below the envelope slot', async () => {
+    const { wrapped, ctx } = gateway({ sources: [temporal()] });
+    const validation = await wrapped.validate(
+      'demo:start',
+      {
+        workflowId: 'wf-1',
+        args: {
+          retry: { policy: 'fast', correlationId: 'mine' },
+          nested: [{ approvedBy: 'someone' }],
+          aiChat: { requestedBy: 'user:default/mallory' },
+        },
+      },
+      ctx,
+    );
+    expect(validation).toEqual({
+      valid: true,
+      input: {
+        workflowId: 'wf-1',
+        args: {
+          retry: { policy: 'fast', correlationId: 'mine' },
+          nested: [{ approvedBy: 'someone' }],
+        },
+      },
+    });
+  });
+});
+
+describe('async task dispatch with human identity', () => {
+  const identity = () =>
+    source({
+      humanIdentity: {
+        enabled: true,
+        secret: SECRET,
+        ttlSeconds: 60,
+        audience: 'workers',
+        taskIdPath: '/workflowId',
+      },
+    });
+
+  it('refuses a call without a task id before it is approved', async () => {
+    const { wrapped, inner, ctx } = gateway({ sources: [identity()] });
+    const missing = await wrapped.validate('demo:start', { args: {} }, ctx);
+    expect(missing.valid).toBe(false);
+    expect(missing).toMatchObject({
+      message: expect.stringContaining('/workflowId'),
+    });
+    const blank = await wrapped.validate(
+      'demo:start',
+      { workflowId: '  ' },
+      ctx,
+    );
+    expect(blank.valid).toBe(false);
+    expect(
+      (await wrapped.validate('demo:start', { workflowId: 'wf-9' }, ctx)).valid,
+    ).toBe(true);
+    expect(inner.executed).toHaveLength(0);
+  });
+
+  it('does not ask for a task id when human identity is off', async () => {
+    const { wrapped, ctx } = gateway();
+    expect(
+      (await wrapped.validate('demo:start', { args: {} }, ctx)).valid,
+    ).toBe(true);
+  });
+});
+
+describe('async task dispatch failures', () => {
+  it('redacts the grant from the output of a failed dispatch', async () => {
+    let seenGrant = '';
+    class Failing extends Inner {
+      async execute(requested: ToolCallItem): Promise<ToolOutput> {
+        const args = requested.input.args as JsonObject;
+        seenGrant = String(args.aiChatGrant);
+        return {
+          status: 'error',
+          message: `rejected ${seenGrant}`,
+          output: {
+            echoed: requested.input,
+            note: `grant ${seenGrant} refused`,
+          },
+        };
+      }
+    }
+    const { wrapped, ctx } = gateway({
+      inner: new Failing(),
+      sources: [
+        source({
+          humanIdentity: {
+            enabled: true,
+            secret: SECRET,
+            ttlSeconds: 60,
+            audience: 'workers',
+            taskIdPath: '/workflowId',
+          },
+        }),
+      ],
+    });
+    const output = await wrapped.execute(call({ workflowId: 'wf-1' }), ctx, {
+      signal: AbortSignal.timeout(1000),
+    });
+    expect(seenGrant).toMatch(/^v1\./);
+    expect(output.status).toBe('error');
+    expect(JSON.stringify(output)).not.toContain(seenGrant);
+    expect(JSON.stringify(output)).not.toContain('v1.');
+  });
+
+  it('scrubs a JWT or a bearer value out of the message of a failed dispatch', async () => {
+    class Leaking extends Inner {
+      async execute(): Promise<ToolOutput> {
+        throw new Error(
+          `upstream said Bearer abcdefghijklmnopqrstuvwxyz and ${TOKEN}`,
+        );
+      }
+    }
+    const { wrapped, ctx } = gateway({ inner: new Leaking() });
+    ctx.principal = {
+      userRef: 'user:default/jane',
+      credentials: { token: 'a-different-user-token-0123456789' },
+    };
+    const output = await wrapped.execute(call({ workflowId: 'wf-1' }), ctx, {
+      signal: AbortSignal.timeout(1000),
+    });
+    expect(output.status).toBe('error');
+    expect(output.message).not.toContain(TOKEN);
+    expect(output.message).not.toContain('abcdefghijklmnopqrstuvwxyz');
+  });
+});
+
+describe('token guard', () => {
+  it('finds the token of a credentials object whose token is not enumerable', () => {
+    const credentials = { $$type: 'creds', principal: { userEntityRef: 'u' } };
+    Object.defineProperty(credentials, 'token', {
+      value: 'not-enumerable-user-token-123456',
+      enumerable: false,
+    });
+    const secrets = collectSecrets({ userRef: 'u', credentials });
+    expect(secrets).toContain('not-enumerable-user-token-123456');
+    expect(
+      containsCredential(
+        { a: 'x not-enumerable-user-token-123456 y' },
+        secrets,
+      ),
+    ).toBe(true);
+  });
+
+  it('scrubs secrets, JWTs and bearer values out of a text and keeps the rest', () => {
+    const text = `failed for ${TOKEN}: Bearer abcdefghijklmnopqrstuvwxyz and plain-secret-value-1 (code 7)`;
+    expect(scrubCredentialText(text, ['plain-secret-value-1'])).toBe(
+      'failed for [redacted]: [redacted] and [redacted] (code 7)',
+    );
+    expect(scrubCredentialText('bearer auth flow', [])).toBe(
+      'bearer auth flow',
+    );
+  });
+
+  it('treats a value nested deeper than the scan as a credential', () => {
+    let deep: unknown = TOKEN;
+    for (let i = 0; i < 14; i += 1) deep = { next: deep };
+    expect(containsCredential(deep, [])).toBe(true);
+    const redacted = JSON.stringify(redactCredentials(deep, []));
+    expect(redacted).not.toContain(TOKEN);
+    expect(redacted).toContain('[redacted]');
+    expect(containsCredential({ a: { b: { c: 'fine' } } }, [])).toBe(false);
   });
 });
 

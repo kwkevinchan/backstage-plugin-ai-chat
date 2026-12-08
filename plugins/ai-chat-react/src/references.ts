@@ -16,25 +16,7 @@
 
 import type { ComponentType } from 'react';
 import { createApiRef } from '@backstage/core-plugin-api';
-
-/**
- * Something the user adds to a message for the assistant to read: an entity
- * of the catalog, which the chat reads with the credentials of the user, or a
- * text snippet with the title and the link of where it is from.
- *
- * - `entityRef` has a kind: `kind:namespace/name` or `kind:name`.
- * - `text` longer than the limit of the backend (4,000 characters by
- *   default) is cut, and the chat marks it as truncated.
- * - `url` is an `http:` or `https:` URL or a path of this site that starts
- *   with `/`; another link is left out.
- *
- * The text is sent to the model provider. Do not put secrets in it.
- *
- * @public
- */
-export type AiChatReference =
-  | { kind: 'entity'; entityRef: string }
-  | { kind: 'text'; text: string; title?: string; url?: string };
+import type { ChatReferenceInput } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 
 /**
  * What the component of a reference source receives. The chat shows the
@@ -47,7 +29,7 @@ export interface AiChatReferenceSourceProps {
    * Adds references to the message the user writes. References over the
    * limit of one message are not added. It can be called more than once.
    */
-  onAdd(references: AiChatReference[]): void;
+  onAdd(references: ChatReferenceInput[]): void;
   /** Closes the dialog. */
   onClose(): void;
 }

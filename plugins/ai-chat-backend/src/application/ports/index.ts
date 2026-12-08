@@ -36,6 +36,10 @@ export type {
   ExpiredSessionRepository,
   ExpiredSessionStore,
 } from './ExpiredSessions';
+export type {
+  ExternalThread,
+  ExternalThreadRepository,
+} from './ExternalThreadRepository';
 export type { Logger } from './Logger';
 export type {
   MetricAttributes,

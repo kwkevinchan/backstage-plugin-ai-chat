@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import type { ItemBody, ToolResultItem } from '../domain';
+import type { ItemBody } from '../domain';
+import type { ToolResultItem } from '../domain/item';
 import { agentSays, call, result, tool, user } from '../domain/fixtures';
 import { callTool, say, usedTokens, waitForAbort } from '../testing';
 import type { FakeTool } from '../testing';

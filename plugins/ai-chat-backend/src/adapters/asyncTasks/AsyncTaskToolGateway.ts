@@ -38,6 +38,7 @@ import type { AuditLog, Logger } from '../../application/ports';
 import type { Principal } from '../../domain';
 import { matchesActionPattern } from '../../domain/toolset';
 import {
+  prepareArgumentList,
   stripEnvelopeKeys,
   stripGrantKey,
   type TaskEnvelope,
@@ -45,10 +46,10 @@ import {
 import { mapStartOutput, mapStatusOutput, statusInputOf } from './mapTask';
 import { readPointer, writePointer } from './pointer';
 import {
-  REDACTED,
   collectSecrets,
   containsCredential,
   redactCredentials,
+  scrubCredentialText,
 } from './tokenGuard';
 
 const REFUSAL =
@@ -96,7 +97,25 @@ export class AsyncTaskToolGateway implements ToolGateway {
         input: redactCredentials(input, secrets),
       };
     }
-    const cleaned = stripGrantKey(stripEnvelopeKeys(input), source.grantKey);
+    const cleaned = stripGrantKey(
+      stripEnvelopeKeys(input, source.envelopeKey),
+      source.grantKey,
+    );
+    // The grant is bound to a task id, and a missing one fails only after the
+    // user approved the call. Refuse it now, while the model can still add it.
+    if (source.humanIdentity.enabled) {
+      const taskId = readPointer(
+        cleaned,
+        source.humanIdentity.taskIdPath ?? '',
+      );
+      if (typeof taskId !== 'string' || taskId.trim().length === 0) {
+        return {
+          valid: false,
+          message: `${toolId} needs a task id at ${source.humanIdentity.taskIdPath} in its input (for the Temporal preset, workflowId), because the approval is bound to that task. Add one and call it again.`,
+          input: cleaned,
+        };
+      }
+    }
     const inner = await this.deps.inner.validate(toolId, cleaned, ctx, opts);
     if (!inner.valid) return { ...inner, input: cleaned };
     return { valid: true, input: cleaned };
@@ -118,7 +137,10 @@ export class AsyncTaskToolGateway implements ToolGateway {
     if (!principal) {
       return { status: 'error', message: 'The call has no signed-in user.' };
     }
-    let input = stripGrantKey(stripEnvelopeKeys(call.input), source.grantKey);
+    let input = stripGrantKey(
+      stripEnvelopeKeys(call.input, source.envelopeKey),
+      source.grantKey,
+    );
     const approval = await this.approvalOf(ctx.sessionId, call.callId);
     const needsDecision = call.policy === 'ask' || call.readOnly !== true;
     if (needsDecision && !approval) {
@@ -138,12 +160,30 @@ export class AsyncTaskToolGateway implements ToolGateway {
     };
     const grant = await this.mintGrant(source, call, input, envelope);
     if (!grant.ok) return { status: 'error', message: grant.message };
+    // The grant is bound to the task id the model gave, so read it before the
+    // argument list is rearranged.
+    const slots = prepareArgumentList(
+      input,
+      source.argumentsPointer,
+      source.grantKey
+        ? [source.envelopeKey, source.grantKey]
+        : [source.envelopeKey],
+    );
+    input = slots.input;
     if (grant.token) {
-      const withGrant = writePointer(input, source.grantKey ?? '', grant.token);
+      const withGrant = writePointer(
+        input,
+        slots.rebase(source.grantKey ?? ''),
+        grant.token,
+      );
       if (!withGrant.ok) return { status: 'error', message: withGrant.message };
       input = withGrant.value as JsonObject;
     }
-    const withEnvelope = writePointer(input, source.envelopeKey, envelope);
+    const withEnvelope = writePointer(
+      input,
+      slots.rebase(source.envelopeKey),
+      envelope,
+    );
     if (!withEnvelope.ok) {
       return { status: 'error', message: withEnvelope.message };
     }
@@ -185,10 +225,16 @@ export class AsyncTaskToolGateway implements ToolGateway {
     }
     if (output.status !== 'ok') {
       await this.record(auditBase, 'fail');
+      // A failing action may echo its input, which holds the grant. The
+      // output is scrubbed as well as the message.
+      const known = [...secrets, ...(grant.token ? [grant.token] : [])];
       return {
         ...output,
         ...(output.message
           ? { message: scrubText(output.message, secrets, grant.token) }
+          : {}),
+        ...(output.output !== undefined
+          ? { output: redactCredentials(output.output, known) }
           : {}),
       };
     }
@@ -413,11 +459,10 @@ function scrubText(
   secrets: readonly string[],
   grant: string | undefined,
 ): string {
-  let text = message;
-  for (const secret of [...secrets, ...(grant ? [grant] : [])]) {
-    if (secret.length >= 8) text = text.split(secret).join(REDACTED);
-  }
-  return text.slice(0, 2000);
+  return scrubCredentialText(
+    message,
+    grant ? [...secrets, grant] : secrets,
+  ).slice(0, 2000);
 }
 
 function scrubSnapshot(

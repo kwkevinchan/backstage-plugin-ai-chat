@@ -19,14 +19,23 @@
  * in the harness and re-exported here, so a module does not import the
  * harness or the backend plugin.
  *
- * This version exposes `addAgent`, `addContextProvider`, `addHook`,
- * `addModelClient`, `addModelProvider` and `addSkill`.
+ * This version exposes `addAgent`, `addAgentRuntime`, `addContextProvider`,
+ * `addHook`, `addModelClient`, `addModelProvider` and `addSkill`.
  *
  * @packageDocumentation
  */
 
 export { aiChatHarnessExtensionPoint } from './extensionPoint';
 export type { AiChatBackendExtensionPoint } from './extensionPoint';
+export {
+  DEFAULT_AGENT_RUNTIME,
+  type AgentRuntime,
+  type AgentRuntimeCapabilities,
+  type AgentRuntimeTurnInput,
+  type AiChatAgentRuntimes,
+  type ExternalRuntimeAsyncTaskStatus,
+  type ExternalRuntimeEvent,
+} from './agentRuntime';
 export {
   DEFAULT_MODEL_PROVIDER,
   type AiChatModelProviders,
@@ -36,7 +45,6 @@ export {
 
 export type {
   AgentDefinition,
-  AgentLimits,
   AiChatHarnessExtensionPoint,
   BeforeToolCallDecision,
   ContextProvider,

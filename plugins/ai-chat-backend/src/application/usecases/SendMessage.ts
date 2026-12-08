@@ -20,6 +20,7 @@ import {
   type Clock,
   type ItemLog,
 } from '@kwkevinchan/ai-chat-harness';
+import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { assertOwner, type Principal, type Session } from '../../domain';
 import { abandonRun } from '../abandonRun';
 import { buildRunRequest, type RunSettings } from '../buildRunRequest';
@@ -69,6 +70,7 @@ export class SendMessage {
       entities: EntityReader;
       references: ReferenceSettings;
       audit: AuditLog;
+      runtimes?: ReadonlyMap<string, AgentRuntime>;
       notify?: ActivityNotifier;
       logger?: Logger;
     },
@@ -121,6 +123,7 @@ export class SendMessage {
       this.deps,
       session.id,
       input.attachmentIds,
+      session.agentId,
     );
     const references = await resolveReferences(
       this.deps,

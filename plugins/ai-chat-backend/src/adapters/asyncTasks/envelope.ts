@@ -15,20 +15,7 @@
  */
 
 import type { JsonObject } from '@kwkevinchan/ai-chat-harness';
-import { deletePointer } from './pointer';
-
-/**
- * Fields the chat writes from the authenticated principal. A value the model
- * supplies under one of these names is discarded, at any depth.
- */
-export const ENVELOPE_KEYS = [
-  'requestedBy',
-  'approvedBy',
-  'requestedAt',
-  'approvedAt',
-  'correlationId',
-  'policy',
-] as const;
+import { deletePointer, readPointer, writePointer } from './pointer';
 
 export type TaskEnvelope = {
   requestedBy: string;
@@ -39,9 +26,36 @@ export type TaskEnvelope = {
   policy: 'allow' | 'approval';
 };
 
-/** A deep copy with the envelope keys removed. The model's values do not stay. */
-export function stripEnvelopeKeys(value: JsonObject): JsonObject {
-  return strip(value, 0) as JsonObject;
+/**
+ * Fields the chat writes from the authenticated principal. A value the model
+ * supplies under one of these names next to the envelope slot is discarded.
+ */
+export const ENVELOPE_KEYS = [
+  'requestedBy',
+  'approvedBy',
+  'requestedAt',
+  'approvedAt',
+  'correlationId',
+  'policy',
+] as const;
+
+/**
+ * Removes whatever the model wrote at the envelope slot, and the envelope
+ * field names next to it (in the object that holds the slot). The chat writes
+ * the envelope from the signed-in user and the approval, so a value from the
+ * model does not stay. Fields deeper in the input are left as they are: a
+ * workflow may have its own `policy` or `correlationId` field there.
+ */
+export function stripEnvelopeKeys(
+  value: JsonObject,
+  envelopeKey: string,
+): JsonObject {
+  let out = deletePointer(value, envelopeKey) as JsonObject;
+  const parent = envelopeKey.slice(0, envelopeKey.lastIndexOf('/'));
+  for (const key of ENVELOPE_KEYS) {
+    out = deletePointer(out, `${parent}/${key}`) as JsonObject;
+  }
+  return out;
 }
 
 /** Removes the configured grant slot so a model cannot supply one. */
@@ -53,14 +67,44 @@ export function stripGrantKey(
   return deletePointer(value, grantKey) as JsonObject;
 }
 
-function strip(value: unknown, depth: number): unknown {
-  if (depth > 12) return value;
-  if (Array.isArray(value)) return value.map(item => strip(item, depth + 1));
-  if (typeof value !== 'object' || value === null) return value;
-  const copy: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-    if ((ENVELOPE_KEYS as readonly string[]).includes(key)) continue;
-    copy[key] = strip(child, depth + 1);
+/**
+ * Makes room for the envelope and the grant when the start action takes an
+ * argument list (the Temporal `args` field). An object is the only argument,
+ * so the slots go inside it. An array is the argument list, any other value
+ * is the only argument and no value is no argument; for those the chat
+ * appends one object as the last argument and the slots go inside that
+ * object. `rebase` gives the pointer to use for a slot after the move.
+ */
+export function prepareArgumentList(
+  input: JsonObject,
+  argumentsPointer: string | undefined,
+  slots: readonly string[],
+): { input: JsonObject; rebase: (pointer: string) => string } {
+  const same = { input, rebase: (pointer: string) => pointer };
+  if (!argumentsPointer) return same;
+  const prefix = `${argumentsPointer}/`;
+  if (!slots.some(slot => slot.startsWith(prefix))) return same;
+  const current = readPointer(input, argumentsPointer);
+  if (
+    typeof current === 'object' &&
+    current !== null &&
+    !Array.isArray(current)
+  ) {
+    return same;
   }
-  return copy;
+  let list: unknown[];
+  if (Array.isArray(current)) list = [...current];
+  else if (current === undefined) list = [];
+  else list = [current];
+  list.push({});
+  const written = writePointer(input, argumentsPointer, list);
+  if (!written.ok) return same;
+  const index = list.length - 1;
+  return {
+    input: written.value as JsonObject,
+    rebase: pointer =>
+      pointer.startsWith(prefix)
+        ? `${argumentsPointer}/${index}/${pointer.slice(prefix.length)}`
+        : pointer,
+  };
 }

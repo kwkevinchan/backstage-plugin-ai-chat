@@ -31,7 +31,7 @@ import {
   type ChatShare,
   type ChatTool,
   type ChatToolset,
-  type ChatUploadedAttachment,
+  type ChatAttachment,
   type CreateChatSessionRequest,
   type CreateChatShareRequest,
   type DecideToolCallRequest,
@@ -337,7 +337,7 @@ export class AiChatClient implements AiChatApi {
       },
     );
     onProgress?.(total, total);
-    return (await response.json()) as ChatUploadedAttachment;
+    return (await response.json()) as ChatAttachment;
   }
 
   async readAttachment(sessionId: string, attachmentId: string) {

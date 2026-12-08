@@ -697,17 +697,29 @@ describe('useSessionChat', () => {
     });
   });
 
-  it('follows a run that becomes active while the session is open and idle', async () => {
+  it('reloads the session before and after following a run that becomes active from another tab', async () => {
     const api = mockApi();
-    api.follow.mockResolvedValue(
-      streamResponse([
+    const order: string[] = [];
+    api.getSession.mockImplementation(async () => {
+      order.push('getSession');
+      return detail({
+        run: run('running'),
+        items: items(user('from another tab')),
+      });
+    });
+    api.follow.mockImplementation(async () => {
+      order.push('follow');
+      return streamResponse([
         { type: 'start', messageId: 'run_r-1' },
         runChunks('running'),
+        { type: 'text-start', id: 't-1' },
+        { type: 'text-delta', id: 't-1', delta: 'reply' },
+        { type: 'text-end', id: 't-1' },
         runChunks('completed'),
         { type: 'finish', finishReason: 'stop' },
-      ]),
-    );
-    const { rerender } = renderHook(
+      ]);
+    });
+    const { result, rerender } = renderHook(
       ({ liveActivity }: { liveActivity?: 'running' | 'waiting_approval' }) =>
         useSessionChat({ api, detail: detail(), page, liveActivity }),
       {
@@ -723,6 +735,19 @@ describe('useSessionChat', () => {
 
     rerender({ liveActivity: 'running' });
     await waitFor(() => expect(api.follow).toHaveBeenCalledTimes(1));
+    expect(order[0]).toBe('getSession');
+    expect(order[1]).toBe('follow');
+    await waitFor(() =>
+      expect(
+        result.current.messages.some(
+          m =>
+            m.role === 'user' &&
+            m.parts.some(
+              p => p.type === 'text' && p.text === 'from another tab',
+            ),
+        ),
+      ).toBe(true),
+    );
   });
 
   it('does not follow again a run that was already running when the page opened', async () => {

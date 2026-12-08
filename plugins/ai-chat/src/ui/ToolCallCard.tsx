@@ -310,7 +310,9 @@ export function ApprovalCard(props: ApprovalCardProps) {
             Input that will run, exactly as shown
           </div>
           <InvisibleWarning input={call.args} />
-          <pre className={cx('chat-code')}>{formatJson(call.args)}</pre>
+          <pre className={cx('chat-code', 'chat-approval-input')}>
+            {formatJson(call.args)}
+          </pre>
         </div>
       ) : (
         <details>

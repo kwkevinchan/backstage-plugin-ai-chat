@@ -30,10 +30,14 @@ after it was first seen is not offered, and an administrator can pin the
 hashes of the tools they reviewed. The configuration and the defaults are in the
 [backend README](plugins/ai-chat-backend/README.md#mcp-servers).
 
-| Package                                                                    | Role                                                                       |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| [`@kwkevinchan/backstage-plugin-ai-chat-backend`](plugins/ai-chat-backend) | Backend plugin (`ai-chat`): sessions, the loop, the approval, SSE          |
-| [`@kwkevinchan/backstage-plugin-ai-chat`](plugins/ai-chat)                 | Frontend plugin: the chat page, for the new and the legacy frontend system |
+| Package                                                                    | Role                                                                                    |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend`](plugins/ai-chat-backend) | Backend plugin (`ai-chat`): sessions, the loop, approvals, SSE, Signals, Notifications  |
+| [`@kwkevinchan/backstage-plugin-ai-chat`](plugins/ai-chat)                 | Frontend plugin: the chat page and side panel, for the new and legacy frontend systems  |
+| [`@kwkevinchan/backstage-plugin-ai-chat-common`](plugins/ai-chat-common)   | Shared HTTP API types, route paths, permissions, async task contracts, and grant checks |
+| [`@kwkevinchan/backstage-plugin-ai-chat-node`](plugins/ai-chat-node)       | Backend module extension point (`aiChatHarnessExtensionPoint`) and model provider types |
+| [`@kwkevinchan/backstage-plugin-ai-chat-react`](plugins/ai-chat-react)     | Frontend extension APIs, launcher, tool result components, and reference source APIs    |
+| [`@kwkevinchan/ai-chat-harness`](packages/ai-chat-harness)                 | Standalone agent loop, tool policy, context budgeting, and model input builder          |
 
 ## How it works
 
@@ -65,7 +69,7 @@ run multi-step tool loops.
 
 A **run** is one user message and the approvals that follow it. It is stored
 as an append-only log of items, so a closed tab does not lose the answer, and
-it has limits: at most `aiChat.maxTurns` model calls, at most
+it has limits: at most `aiChat.maxSteps` model calls, at most
 `aiChat.maxToolCallsPerRun` tool calls, and at most `aiChat.runTimeoutSeconds`
 of work (the time spent waiting for an approval does not count). A session has
 one run at a time. A session can be searched by title, pinned, renamed or
@@ -396,15 +400,11 @@ aiChat:
       title: SRE Agent
       systemPrompt: You help the on-call engineer of example.com. Write a plan first, and cite the source.
       toolsets: [catalog, temporal]
-      skills: [deploy-failure, rollback]
+      # skills: [deploy-failure, rollback] # uncomment after registering matching skills via aiChat.skills.directories or a module
       model: default
       planning: required
-      limits:
-        maxSteps: 8
-        maxToolCallsPerRun: 20
-        runTimeoutSeconds: 300
   # Limits of one run (a message and the approvals after it)
-  maxTurns: 10 # model calls; default 10
+  maxSteps: 10 # model calls; default 10
   maxToolCallsPerRun: 30 # tool calls the model may ask for; default 30
   runTimeoutSeconds: 300 # work time without the wait for approvals; default 300, at most 600
   maxToolCallsPerStep: 8 # tool calls in one answer of the model; default 8
@@ -607,7 +607,7 @@ deployment with traffic uses PostgreSQL for this.
 | Setting                                                  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `llm.images`                                             | Global switch for image attachments (`false` by default): controls the attach button, image uploads, and messages with images (rejected with 400 when `false`), and whether the default model reads images. `models.<id>.images` only controls whether images are sent to that model or replaced with a text description. When sent, attached images leave your organization if the model server is outside it. |
-| `maxTurns`                                               | Most model calls in one run.                                                                                                                                                                                                                                                                                                                                                                                    |
+| `maxSteps`                                               | Most model calls in one run.                                                                                                                                                                                                                                                                                                                                                                                    |
 | `maxToolCallsPerRun`                                     | Most tool calls the model may ask for in one run. A call beyond the limit is answered with "tool call limit" and does not run.                                                                                                                                                                                                                                                                                  |
 | `maxToolCallsPerStep`                                    | Most tool calls in one answer of the model. A call beyond it is answered with "tool call limit per step", does not run, and counts toward `maxToolCallsPerRun`.                                                                                                                                                                                                                                                 |
 | `readConcurrency`                                        | Read-only calls of one answer that run at the same time. A call that is not read-only runs alone, after the calls before it, and still needs an approval. The results reach the model in the order it asked for them. A read-only call does not wait for an earlier call that went over `toolTimeoutSeconds`.                                                                                                   |
@@ -710,11 +710,6 @@ if (isResourcePermission(request.permission, 'ai-chat-toolset')) {
 }
 ```
 
-`actions.include` and `actions.exclude` are deprecated. Without `toolsets`
-they make the one default toolset, with `toolsets` they are ignored, and the
-backend logs a warning when either is set. They will be removed in a later
-version.
-
 ### Agents
 
 Without `aiChat.agents` there is one agent, `default`: the built-in rules plus
@@ -734,8 +729,8 @@ below); an id that no skill has stops the backend. `planning: required`
 gives the agent only the `update_plan` tool in the first step of every run, so
 it writes a plan before it does anything else. `model` chooses the model of the
 agent's runs and titles: `default` (`aiChat.llm`), a key of `aiChat.models`,
-or a model client a module added; an unknown id stops the backend. `limits`
-are recorded on the agent. A wrong value stops the backend at startup.
+or a model client a module added; an unknown id stops the backend. A wrong
+value stops the backend at startup.
 
 Every agent has the read-only built-in `update_plan` tool (`allow` by default;
 `policy: { update_plan: deny }` turns it off). Each call replaces the whole plan
@@ -743,8 +738,8 @@ Every agent has the read-only built-in `update_plan` tool (`allow` by default;
 plan is in the context of every step, and the chat shows each update as a
 checklist.
 
-The loop still uses the limits of the installation. When skills
-are registered through `aiChat.skills.directories` (`SKILL.md`) or `addSkill`,
+When skills are registered through `aiChat.skills.directories` (`SKILL.md`) or
+`addSkill`,
 the prompt lists only each allowed skill's `id` and short `description`; the
 full instructions are loaded on demand by the read-only built-in `load_skill`
 tool (`allow` by default; `agent.skills` restricts which skills that agent sees,
@@ -765,6 +760,19 @@ with the stored status, and the run does not wait for it. `addModelClient`
 adds a model only; an id of the configuration stops the backend. The client
 reads the bytes of an image with `opts.readImage`, and the rate limit of
 `requestsPerMinute` applies only to the models of the configuration.
+
+`addAgentRuntime(runtime)` registers a pluggable external agent or workflow
+runtime referenced by `aiChat.agents.<id>.runtime` (default `harness`) with
+optional `runtimeOptions`. An agent using an external runtime cannot set
+`toolsets`, `skills`, `model`, or `planning` (fail-fast at startup). External
+runtimes reuse permissions, concurrency limits, rate limits, auditing,
+`toolOutput` redaction, PostgreSQL `ItemLog` persistence, and safe error
+boundaries, and store remote conversation/task pointers in
+`ai_chat_external_threads` (not copied on session fork). `GET /sessions/:id/tools`
+returns `{ items: [], externalRuntime: true }`, `GET /sessions/:id/runs/:runId/model-inputs`
+returns an empty list, and `InsertMessage` (`409 InsertNotSupported`) / image
+attachments (`400 ImagesNotSupported`) are rejected unless the runtime declares
+those capabilities.
 
 `addContextProvider` registers a context provider. Before every model call,
 each provider returns text for the context of that step, or nothing. The
@@ -1321,8 +1329,12 @@ inside that call. `temporal:get-workflow` is the status action. The progress
 card is `AsyncTaskResult` from `@kwkevinchan/backstage-plugin-ai-chat-react`
 (see that package's README). The worker should use a least-privilege service
 account. The chat adds `requestedBy` and `approvedBy` under `args.aiChat` and
-discards any values the model supplied for those names. The user's token is
-not part of the workflow input.
+discards any values the model supplied for those names next to it. The user's
+token is not part of the workflow input. Temporal reads `args` as an argument
+list: an object (the usual case) carries `aiChat` inside it; for an array, a
+single value or no `args`, the chat appends one object with `aiChat` as the
+last argument. With `humanIdentity` on, the call needs a `workflowId`; the chat
+refuses it before the approval when the model left it out.
 
 ```yaml
 aiChat:
@@ -1371,14 +1383,6 @@ Backstage upgrade can break this plugin until it is updated.
 
 ## Not in this version
 
-A sidebar widget of the sessions of an entity, sessions shared with the user
-in the list of an entity, file uploads,
-several model providers at once, MCP servers outside Backstage, an agent's model
-and limits (those fields can be set, and a module can register them; the loop
-does not use them yet), and a session list that can search, pin or archive (the
-page still lists recent sessions; a title is stored after the first round ends
-normally).
-
 Limits of this version:
 
 - A client can follow a run that is still going on any backend. The backend
@@ -1403,8 +1407,13 @@ Limits of this version:
   run the old steps are shortened and then left out, never summarized.
 - The model server may not report token use, so the size of the input is
   estimated from the characters.
-- The page uses `ai@7` and the AI SDK UI message stream. The plugin is
-  pre-release: minor versions may change the API.
+- The entity page tab lists only the current user's sessions (not sessions
+  shared with them). The main session list also omits shared sessions; a
+  recipient following a live shared run receives completed items on a ~1s poll.
+- The plugins pin exact versions of the Vercel AI SDK (`ai@7`, `@ai-sdk/react`,
+  `@ai-sdk/openai-compatible`, `@assistant-ui/react`) because their wire and
+  provider interfaces can change across patch/minor releases. The plugin is
+  pre-release (`0.1.x`): minor versions may change the API.
 
 ## Development
 

@@ -31,6 +31,7 @@ import {
   EmptyMessage,
   ExpiredSessionNotFound,
   ImagesNotSupported,
+  InsertNotSupported,
   InsertLimitReached,
   InvalidAttachment,
   InvalidShare,
@@ -181,7 +182,8 @@ export function toHttpError(error: unknown): unknown {
   }
   if (
     error instanceof TooManyPendingAttachments ||
-    error instanceof AttachmentInUse
+    error instanceof AttachmentInUse ||
+    error instanceof InsertNotSupported
   ) {
     return new NamedHttpError(error.name, 409, error.message);
   }

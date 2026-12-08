@@ -17,9 +17,9 @@
 import { InputError } from '@backstage/errors';
 import type {
   AgentDefinition,
-  AgentLimits,
   PlanningMode,
 } from '@kwkevinchan/ai-chat-harness';
+import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 
 /**
  * The same shape as a toolset id: a letter, then letters, digits, and `-` or
@@ -35,14 +35,9 @@ const AGENT_FIELDS = new Set([
   'toolsets',
   'skills',
   'model',
-  'limits',
   'planning',
-]);
-
-const LIMIT_FIELDS = new Set([
-  'maxSteps',
-  'maxToolCallsPerRun',
-  'runTimeoutSeconds',
+  'runtime',
+  'runtimeOptions',
 ]);
 
 /** The fields of an agent, before the catalog decides the system prompt. */
@@ -52,8 +47,9 @@ export type AgentBody = {
   toolsets?: readonly string[];
   skills?: readonly string[];
   model?: string;
-  limits?: AgentLimits;
   planning?: PlanningMode;
+  runtime?: string;
+  runtimeOptions?: Readonly<Record<string, unknown>>;
 };
 
 /**
@@ -126,8 +122,23 @@ export function readAgentBody(value: unknown, path: string): AgentBody {
     }
     body.planning = 'required';
   }
-  if ('limits' in record)
-    body.limits = readLimits(record.limits, `${path}.limits`);
+  if ('runtime' in record) {
+    if (typeof record.runtime !== 'string') {
+      throw new InputError(`${path}.runtime must be an id`);
+    }
+    assertExtensionId(record.runtime, `${path}.runtime`);
+    body.runtime = record.runtime;
+  }
+  if ('runtimeOptions' in record) {
+    if (
+      typeof record.runtimeOptions !== 'object' ||
+      record.runtimeOptions === null ||
+      Array.isArray(record.runtimeOptions)
+    ) {
+      throw new InputError(`${path}.runtimeOptions must be an object`);
+    }
+    body.runtimeOptions = record.runtimeOptions as Record<string, unknown>;
+  }
   return body;
 }
 
@@ -141,10 +152,12 @@ export function readExtensionAgent(value: unknown): AgentDefinition {
     throw new InputError('agent: id must be a string');
   assertAgentId(id, `agent ${id}`);
   const body = readAgentBody(value, `agent ${id}`);
-  if (typeof body.systemPrompt !== 'string') {
+  const isExternal =
+    body.runtime !== undefined && body.runtime !== DEFAULT_AGENT_RUNTIME;
+  if (!isExternal && typeof body.systemPrompt !== 'string') {
     throw new InputError(`agent ${id}: systemPrompt must be a string`);
   }
-  return definitionFrom(id, body, body.systemPrompt);
+  return definitionFrom(id, body, body.systemPrompt ?? '');
 }
 
 /** Puts the present optional fields on the definition and leaves the rest off. */
@@ -160,9 +173,47 @@ export function definitionFrom(
     ...(body.toolsets !== undefined && { toolsets: body.toolsets }),
     ...(body.skills !== undefined && { skills: body.skills }),
     ...(body.model !== undefined && { model: body.model }),
-    ...(body.limits !== undefined && { limits: body.limits }),
     ...(body.planning !== undefined && { planning: body.planning }),
+    ...(body.runtime !== undefined && { runtime: body.runtime }),
+    ...(body.runtimeOptions !== undefined && {
+      runtimeOptions: body.runtimeOptions,
+    }),
   };
+}
+
+/**
+ * Fail-fast validation for agents targeting an external runtime:
+ * - `runtime` must exist in `knownRuntimes` when runtime validation is active.
+ * - Harness-only fields (`toolsets`, `skills`, `model`, `planning`) are
+ *   refused so administrators are not misled into thinking local tools or
+ *   models still apply.
+ */
+export function assertExternalRuntime(
+  body: Pick<
+    AgentBody,
+    'runtime' | 'toolsets' | 'skills' | 'model' | 'planning'
+  >,
+  knownRuntimes: ReadonlySet<string> | undefined,
+  path: string,
+): void {
+  if (body.runtime === undefined || body.runtime === DEFAULT_AGENT_RUNTIME) {
+    return;
+  }
+  const forbidden: string[] = [];
+  if (body.toolsets !== undefined) forbidden.push('toolsets');
+  if (body.skills !== undefined) forbidden.push('skills');
+  if (body.model !== undefined) forbidden.push('model');
+  if (body.planning !== undefined) forbidden.push('planning');
+  if (forbidden.length > 0) {
+    throw new InputError(
+      `${path}: external runtime ${
+        body.runtime
+      } cannot be combined with ${forbidden.join(', ')}`,
+    );
+  }
+  if (knownRuntimes && !knownRuntimes.has(body.runtime)) {
+    throw new InputError(`${path}.runtime: unknown runtime ${body.runtime}`);
+  }
 }
 
 /**
@@ -233,54 +284,6 @@ function readIdList(
       throw new InputError(`${path}: ${label} ${id} is repeated`);
     }
     seen.add(id);
-  }
-  return value;
-}
-
-function readLimits(value: unknown, path: string): AgentLimits {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new InputError(`${path} must be an object`);
-  }
-  const record = value as Record<string, unknown>;
-  for (const key of Object.keys(record)) {
-    if (!LIMIT_FIELDS.has(key)) {
-      throw new InputError(`${path}.${key} is not a limit`);
-    }
-  }
-  const limits: AgentLimits = {};
-  if ('maxSteps' in record) {
-    limits.maxSteps = readCount(record.maxSteps, `${path}.maxSteps`);
-  }
-  if ('maxToolCallsPerRun' in record) {
-    limits.maxToolCallsPerRun = readCount(
-      record.maxToolCallsPerRun,
-      `${path}.maxToolCallsPerRun`,
-    );
-  }
-  if ('runTimeoutSeconds' in record) {
-    limits.runTimeoutSeconds = readCount(
-      record.runTimeoutSeconds,
-      `${path}.runTimeoutSeconds`,
-      600,
-    );
-  }
-  return limits;
-}
-
-/** An integer from 0. `max` is the installation cap on the run timeout. */
-function readCount(value: unknown, path: string, max?: number): number {
-  const above = typeof value === 'number' && max !== undefined && value > max;
-  if (
-    typeof value !== 'number' ||
-    !Number.isInteger(value) ||
-    value < 0 ||
-    above
-  ) {
-    throw new InputError(
-      max === undefined
-        ? `${path} must be an integer greater than or equal to 0`
-        : `${path} must be an integer from 0 to ${max}`,
-    );
   }
   return value;
 }

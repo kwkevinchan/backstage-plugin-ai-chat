@@ -16,11 +16,63 @@
 
 export * from './agent';
 export * from './errors';
-export * from './item';
-export { insertStatesOf, unreadInserted, type ReadState } from './inputs';
-export * from './modelInput';
+export {
+  dedupeKeyOf,
+  type AgentMessageBody,
+  type ApprovalBody,
+  type AttachmentRef,
+  type Delivery,
+  type Item,
+  type ItemBody,
+  type ItemKind,
+  type JsonArray,
+  type JsonObject,
+  type JsonPrimitive,
+  type JsonValue,
+  type MessageReference,
+  type NoteBody,
+  type PageContext,
+  type PlanUpdateBody,
+  type PlanUpdateItem,
+  type ReasoningBody,
+  type ReferencedEntity,
+  type SummaryBody,
+  type ToolCallBody,
+  type ToolCallItem,
+  type ToolDeniedReason,
+  type ToolResultBody,
+  type ToolResultStatus,
+  type ToolStartedBody,
+  type UserMessageBody,
+} from './item';
+export { insertStatesOf, unreadInserted } from './inputs';
+export {
+  baseSystemPromptOf,
+  buildSummaryInput,
+  modelInputOf,
+  modelInputOfRecord,
+  planSummary,
+  sizeOfModelInput,
+  type ContextBudget,
+  type ModelImage,
+  type ModelInput,
+  type ModelInputExtra,
+  type ModelInputLayout,
+  type ModelInputRecord,
+  type ModelInputSize,
+  type ModelMessage,
+  type ModelReasoning,
+  type ModelToolCall,
+  type SeqRange,
+  type SummaryPlan,
+} from './modelInput';
 export * from './nextAction';
 export * from './plan';
 export * from './policy';
-export * from './run';
+export {
+  assertTransition,
+  isActiveStatus,
+  type RunStatus,
+  type RunUsage,
+} from './run';
 export * from './tool';

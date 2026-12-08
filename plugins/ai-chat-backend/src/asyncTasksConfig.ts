@@ -79,6 +79,14 @@ export type AsyncTaskSourceConfig = {
    */
   envelopeKey: string;
   /**
+   * JSON pointer of an argument list inside the start input. Set by the
+   * Temporal preset (`/args`), where an array is the argument list and any
+   * other value is the only argument. When the envelope or the grant slot is
+   * inside it and the value is not an object, the chat appends one object as
+   * the last argument and writes the slots there.
+   */
+  argumentsPointer?: string;
+  /**
    * JSON pointer where a human-identity grant is written, when that mode is
    * on. The model cannot set this value. For the Temporal preset this is
    * `/args/aiChatGrant`.
@@ -92,7 +100,7 @@ export type AsyncTaskSourceConfig = {
   statusInput: Readonly<Record<string, string>>;
   statusOutput: AsyncTaskStatusOutputPaths;
   /**
-   * Status text from the action to an A2A state. `Running` becomes `working`,
+   * Status text from the action to an A2A state. `Running` and `Paused` become `working`,
    * `Completed` becomes `completed`, `Failed`, `TimedOut` and `Terminated`
    * become `failed`, `Canceled` becomes `canceled`. `ContinuedAsNew` stays
    * `working` and the chat follows `continuedAsNewRunId` once.
@@ -143,6 +151,7 @@ export function temporalAsyncTaskPreset(): Omit<AsyncTaskSourceConfig, 'id'> {
     statusAction: 'temporal:get-workflow',
     envelopeKey: '/args/aiChat',
     grantKey: '/args/aiChatGrant',
+    argumentsPointer: '/args',
     startOutput: {
       taskId: '/workflowId',
       detailUrl: '/workflowUrl',
@@ -173,6 +182,7 @@ export function temporalAsyncTaskPreset(): Omit<AsyncTaskSourceConfig, 'id'> {
     },
     statusMap: {
       Running: 'working',
+      Paused: 'working',
       Completed: 'completed',
       Failed: 'failed',
       TimedOut: 'failed',
@@ -255,6 +265,9 @@ function readSource(config: Config, id: string): AsyncTaskSourceConfig {
     statusAction,
     envelopeKey,
     ...(grantKey ? { grantKey } : {}),
+    ...(preset?.argumentsPointer
+      ? { argumentsPointer: preset.argumentsPointer }
+      : {}),
     startOutput: readStartOutput(config, path, preset),
     statusInput: readStatusInput(config, path, preset),
     statusOutput: readStatusOutput(config, path, preset),

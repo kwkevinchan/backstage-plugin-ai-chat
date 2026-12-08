@@ -50,6 +50,13 @@ describe('matchesActionPattern', () => {
     ['catalog:get-entity', 'catalog:get-entity', true],
     ['catalog:get-entity', 'catalog:get-entity-2', false],
     ['a.b:*', 'axb:c', false],
+    ['a*b*c', 'a-b-c', true],
+    ['a*b*c', 'ac', false],
+    ['a*b*c', 'abc', true],
+    ['ab*ba', 'aba', false],
+    ['*:get:*', 'x:get:y', true],
+    ['**:get', 'x:get', true],
+    ['a**b', 'ab', true],
   ])('%s against %s is %s', (pattern, id, expected) => {
     expect(matchesActionPattern(pattern, id)).toBe(expected);
   });
@@ -168,5 +175,14 @@ describe('offeredToolsetIds (T-08, X-01)', () => {
 
   it('never adds a toolset the session did not switch on', () => {
     expect(offeredToolsetIds(['a'], ['a', 'b'], ['a', 'b'])).toEqual(['a']);
+  });
+});
+
+describe('matchesActionPattern with many stars', () => {
+  it('answers at once for a pattern that would make a regular expression backtrack', () => {
+    const pattern = `${'a*'.repeat(30)}b`;
+    const started = Date.now();
+    expect(matchesActionPattern(pattern, 'a'.repeat(5000))).toBe(false);
+    expect(Date.now() - started).toBeLessThan(500);
   });
 });

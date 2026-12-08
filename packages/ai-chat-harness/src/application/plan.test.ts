@@ -14,17 +14,14 @@
  * limitations under the License.
  */
 
-import {
-  TRAILING_CONTEXT_NOTICE,
-  type AgentDefinition,
-  type ItemBody,
-  type ModelInput,
-} from '../domain';
+import type { AgentDefinition, ItemBody, ModelInput } from '../domain';
+import { TRAILING_CONTEXT_NOTICE } from '../domain/modelInput';
 import { tool, user } from '../domain/fixtures';
 import { InMemoryItemLog, callTool, say } from '../testing';
 import type { FakeTool } from '../testing';
 import { fence, kit, sessionId } from '../testing/fixture';
-import { readCurrentPlan, UPDATE_PLAN_TOOL_ID } from './index';
+import { UPDATE_PLAN_TOOL_ID } from './index';
+import { readCurrentPlan } from './plan';
 import type { ItemDraft } from './ports/ItemLog';
 
 const readTool: FakeTool = {

@@ -725,4 +725,24 @@ describe('the references of a user message', () => {
       ],
     });
   });
+
+  it('keeps an undecided tool call as approval-requested for a sharee when the run waits for approval', () => {
+    const messages = itemsToMessages(
+      detail({
+        shared: { mode: 'live', expiresAt: '2026-12-09T00:00:00Z' },
+        run: run('waiting_approval'),
+        awaitingDecision: [],
+        items: items(user('restart it'), call('c1')),
+      }),
+    );
+    expect(messages[1].parts).toEqual([
+      { type: 'step-start' },
+      expect.objectContaining({
+        type: 'tool-dev-actions:restart-service',
+        toolCallId: 'c1',
+        state: 'approval-requested',
+        approval: { id: 'c1' },
+      }),
+    ]);
+  });
 });

@@ -15,7 +15,8 @@
  */
 
 import { LeaseLost } from '../domain';
-import type { Item, ToolCallItem, ToolResultItem } from '../domain';
+import type { Item, ToolCallItem } from '../domain';
+import type { ToolResultItem } from '../domain/item';
 import type { HarnessEvent } from './events';
 import type { Extensions } from './ports/extensions';
 import type { ToolOutput } from './ports/ToolGateway';

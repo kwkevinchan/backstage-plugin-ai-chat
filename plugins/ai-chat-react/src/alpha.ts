@@ -30,7 +30,6 @@ import type { AiChatToolResult } from './toolResults';
 import { AsyncTaskResult } from './ui/AsyncTaskResult';
 
 export type {
-  AiChatReference,
   AiChatReferenceSource,
   AiChatReferenceSourceProps,
 } from './references';

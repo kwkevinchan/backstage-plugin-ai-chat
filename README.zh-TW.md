@@ -169,14 +169,10 @@ aiChat:
       title: SRE Agent
       systemPrompt: 你協助 example.com 的值班工程師排查問題。動手前先寫計畫，回答附上來源。
       toolsets: [catalog]
-      skills: [deploy-failure, rollback]
+      # skills: [deploy-failure, rollback] # 在 aiChat.skills.directories 或 module 註冊對應 Skill 後取消註解
       model: default
       planning: required
-      limits:
-        maxSteps: 8
-        maxToolCallsPerRun: 20
-        runTimeoutSeconds: 300
-  maxTurns: 10 # 一次 Run 的模型呼叫數；預設 10
+  maxSteps: 10 # 一次 Run 的模型呼叫數；預設 10
   maxToolCallsPerRun: 30 # 一次 Run 的工具呼叫數；預設 30
   runTimeoutSeconds: 300 # 一次 Run 的工作時間（不含等核准）；預設 300，最大 600
   maxToolCallsPerStep: 8 # 模型一次回答的工具呼叫數，超過的被拒絕；預設 8
@@ -286,8 +282,6 @@ backend:
   就停下來。工作時間不含等核准的時間，而且 Run 會在使用者 token 過期之前結束。
 - **上下文**：超過 `tokenBudget` 時，先把舊的工具輸出縮成一行；還是超過，就把舊的步驟換成模型寫的摘要，
   畫面會提示較早的內容被省略。紀錄本身不變。
-- `actions.include`、`actions.exclude` 已淘汰：沒設定 `toolsets` 時它們組成預設的那一組，
-  有設定時被忽略，啟動時會記警告。
 - **Agent**：沒有 `aiChat.agents` 時只有 `default`（內建規則加上 `aiChat.systemPrompt`）。Agent 的 id 最多 64 個字元；設定檔裡更長的 id 會讓後端啟動失敗，後端 module 註冊更長的 id 會被拒絕。
   設定檔裡的 Agent，系統提示是內建規則再加上該 Agent 的 `systemPrompt`；沒寫就改用全站的
   `aiChat.systemPrompt`，兩段額外說明不疊加。`toolsets` 必須是已經定義的工具組，只有這些工具組的工具送給模型（`[]` 就是沒有，沒填就是全部）；
@@ -295,13 +289,13 @@ backend:
   Agent 的 `skills` 已經生效：決定這個 Agent 能用哪些已註冊的 Skill（沒填就是全部，`[]` 就是沒有），
   填了不存在的 Skill id 時後端無法啟動。`planning: required` 已經生效：這個 Agent 每個 Run 的第一步只拿得到
   `update_plan`，先寫計畫再做事。`model` 決定這個 Agent 的 Run 和自動標題用哪個模型：`default`（`aiChat.llm`）、
-  `aiChat.models` 的 id，或 module 加的 model client；不存在的 id 讓後端無法啟動。`limits`
-  只記在 Agent 上，這一版還不執行：迴圈仍用全站的上限。
+  `aiChat.models` 的 id，或 module 加的 model client；不存在的 id 讓後端無法啟動。
 - **計畫**：每個 Agent 都有唯讀的內建工具 `update_plan`（預設 `allow`，`policy` 設成 `update_plan: deny` 就關掉）。
   每次呼叫取代整份計畫（最多 20 項，狀態是 `pending`、`in_progress`、`completed`），目前的計畫每一步都放進上下文，畫面把每次更新顯示成清單。
   `aiChat.skills.directories` 可載入子目錄內的 `SKILL.md`（上下文只含 id 與一句說明，由唯讀內建工具 `load_skill` 延遲載入全文；相對路徑以後端的工作目錄為基準；符號連結會跟過去，但子目錄或 `SKILL.md` 解析後在設定的目錄外面時，後端無法啟動）。值不對會讓後端無法啟動。
-- 別的 backend module 透過 `@kwkevinchan/backstage-plugin-ai-chat-node` 註冊 Agent、Hook、Skill、model client 與 Context provider（`addAgent`、`addHook`、`addSkill`、`addModelClient`、`addContextProvider`），不必
+- 別的 backend module 透過 `@kwkevinchan/backstage-plugin-ai-chat-node` 註冊 Agent、外部 Runtime、Hook、Skill、model client 與 Context provider（`addAgent`、`addAgentRuntime`、`addHook`、`addSkill`、`addModelClient`、`addContextProvider`），不必
   import 宿主。模組註冊的 Agent 也套同一套內建規則。設定檔和 module 用了同一個 id 時，後端無法啟動。
+  `addAgentRuntime` 註冊外部 Agent／Workflow Runtime，由 `aiChat.agents.<id>.runtime`（預設 `harness`）與 `runtimeOptions` 指定；外部 runtime 不可同時設定 `toolsets`、`skills`、`model` 或 `planning`（啟動時立即失敗）。遠端對話指標存在 `ai_chat_external_threads`（複製對話時不複製），`GET /sessions/:id/tools` 回傳空清單並標註 `externalRuntime: true`，`model-inputs` 回傳空陣列，且未宣告能力的外部 runtime 會拒絕 mid-run 插話（`409 InsertNotSupported`）與圖片附件（`400 ImagesNotSupported`）。
   `addHook` 支援 `beforeModelCall`、`beforeToolCall`、`afterToolCall` 與 `onRunEnd`。`beforeToolCall` 只能調嚴（`ask`／`deny`），不能放寬。
   `addModelClient` 只新增模型，用了設定檔的 id 時後端無法啟動；client 用 `opts.readImage` 讀圖片的位元組；`requestsPerMinute` 的限流只套在設定檔的模型。
   Hook 丟例外時：`beforeModelCall` 讓 Run 失敗；`beforeToolCall` 讓這個工具呼叫被拒絕，Run 繼續；
@@ -429,7 +423,7 @@ Run 的狀態在資料庫，不在行程裡，所以可以部署多台，也可�
 - 一台 backend 沒有關機就當掉時，租約過期（30 秒，每 30 秒檢查一次）後，別台把它的 Run 標成 `expired`，
   那段對話就可以送新訊息。畫面對 `expired` 的 Run 顯示「The last run stopped before it gave an answer.」和重送的按鈕。
 
-這個外掛是短期對話。Run 用使用者的 token 呼叫工具，token 只放在收到請求那台的記憶體，不存下來，所以 Run 在 `runTimeoutSeconds`（最多 600 秒）內、token 到期前結束。要跑很久的工作是非同步任務：`aiChat.asyncTasks` 把它交給既有的 action 並立刻回傳。Temporal workflow 是常見的對象（`preset: temporal`）。進度卡接著看，下一個 Run 不用按按鈕也看得到結果。使用者的 bearer token 不會寫進任務。
+這個外掛是短期對話。Run 用使用者的 token 呼叫工具，token 只放在收到請求那台的記憶體，不存下來，所以 Run 在 `runTimeoutSeconds`（最多 600 秒）內、token 到期前結束。要跑很久的工作是非同步任務：`aiChat.asyncTasks` 把它交給既有的 action 並立刻回傳。Temporal workflow 是常見的對象（`preset: temporal`）。進度卡接著看，下一個 Run 不用按按鈕也看得到結果。使用者的 bearer token 不會寫進任務。Temporal 的 `args` 當參數列看：物件就把信封（`aiChat`）寫在物件裡；陣列、單一值或沒給時，在最後附加一個含信封的物件。打開 `humanIdentity` 時要有 `workflowId`，模型沒給就在使用者核准之前退回。
 
 ### 每台的 Run 數
 

@@ -37,16 +37,35 @@ export type Toolset = {
   egress: boolean;
 };
 
-/** `*` matches any characters, including `:`; everything else matches itself. */
+/**
+ * `*` matches any characters, including `:`; everything else matches itself.
+ * The match walks the text once, with no regular expression, so a pattern
+ * with many `*` cannot make it backtrack.
+ */
 export function matchesActionPattern(
   pattern: string,
   actionId: string,
 ): boolean {
-  const source = pattern
-    .split('*')
-    .map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-    .join('.*');
-  return new RegExp(`^${source}$`).test(actionId);
+  const parts = pattern.split('*');
+  if (parts.length === 1) return pattern === actionId;
+  const first = parts[0];
+  const last = parts[parts.length - 1];
+  if (
+    actionId.length < first.length + last.length ||
+    !actionId.startsWith(first) ||
+    !actionId.endsWith(last)
+  ) {
+    return false;
+  }
+  let position = first.length;
+  const end = actionId.length - last.length;
+  for (const part of parts.slice(1, -1)) {
+    if (part === '') continue;
+    const found = actionId.indexOf(part, position);
+    if (found === -1 || found + part.length > end) return false;
+    position = found + part.length;
+  }
+  return true;
 }
 
 /** The toolsets that contain an action. */

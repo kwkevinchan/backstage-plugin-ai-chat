@@ -144,7 +144,7 @@ Rules:
   and the output can contain text that the action read from anywhere. Never
   render them with `dangerouslySetInnerHTML`, and link only `http:`, `https:`
   and `mailto:` addresses. `AiChatSafeLink` does that and shows any other
-  value as plain text; `isSafeLinkHref` is the same check.
+  value as plain text.
 
 ### A progress card for an async task
 

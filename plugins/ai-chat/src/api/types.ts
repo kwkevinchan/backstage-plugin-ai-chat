@@ -29,7 +29,7 @@ import type {
   ChatShare,
   ChatTool,
   ChatToolset,
-  ChatUploadedAttachment,
+  ChatAttachment,
   CreateChatSessionRequest,
   CreateChatShareRequest,
   DecideToolCallRequest,
@@ -197,7 +197,7 @@ export interface AiChatApi {
     body: Blob,
     name: string,
     onProgress?: (loaded: number, total: number) => void,
-  ): Promise<ChatUploadedAttachment>;
+  ): Promise<ChatAttachment>;
   /** The bytes of one image of the session. */
   readAttachment(sessionId: string, attachmentId: string): Promise<Blob>;
   /** Deletes a pending (unused, unreserved) image of the session. */

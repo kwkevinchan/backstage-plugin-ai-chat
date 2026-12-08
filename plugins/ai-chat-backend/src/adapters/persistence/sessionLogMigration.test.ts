@@ -125,6 +125,7 @@ describe('the migration of the session log', () => {
     await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);
+    await knex.migrate.down(config);
     for (const table of ['sessions', 'runs', 'items']) {
       expect(await knex.schema.hasTable(table)).toBe(false);
     }

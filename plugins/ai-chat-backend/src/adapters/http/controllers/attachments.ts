@@ -17,7 +17,7 @@
 import {
   MAX_REFERENCE_TEXT_LENGTH,
   type ChatInputConfig,
-  type ChatUploadedAttachment,
+  type ChatAttachment,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { Request, Response } from 'express';
 import type {
@@ -64,7 +64,7 @@ export class AttachmentsController {
     sessionId: string,
     req: Request,
     res: Response,
-  ): Promise<ChatUploadedAttachment> {
+  ): Promise<ChatAttachment> {
     const { name } = parse(uploadAttachmentQuery, req.query);
     const mediaType = mediaTypeOf(req.headers['content-type']);
     let bytes: Buffer;

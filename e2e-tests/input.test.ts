@@ -30,7 +30,8 @@ const queue = (page: Page) => page.getByRole('region', { name: 'Queue' });
 const rows = (page: Page) => queue(page).getByRole('listitem');
 const waitingToBeRead = (page: Page) =>
   page.getByRole('list', { name: 'Waiting to be read' });
-const timeline = (page: Page) => page.locator('[aria-live="polite"]');
+const timeline = (page: Page) =>
+  page.getByRole('region', { name: 'Conversation' });
 
 async function enter(page: Page, text: string) {
   await box(page).fill(text);

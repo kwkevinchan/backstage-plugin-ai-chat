@@ -105,7 +105,9 @@ function AiChatPanelInner() {
     store.getSnapshot,
     store.getSnapshot,
   );
-  const showConversation = state.open || state.sessionId !== undefined;
+  const [starting, setStarting] = useState(false);
+  const showConversation =
+    state.open || state.sessionId !== undefined || starting;
   const tabRef = useRef<HTMLButtonElement>(null);
   const asideRef = useRef<HTMLElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -200,6 +202,7 @@ function AiChatPanelInner() {
               store={store}
               state={state}
               asideRef={asideRef}
+              onStartingChange={setStarting}
             />
           </div>
         </aside>
@@ -213,8 +216,9 @@ function PanelConversation(props: {
   store: AiChatPanelStore;
   state: PanelState;
   asideRef: React.RefObject<HTMLElement>;
+  onStartingChange: (starting: boolean) => void;
 }) {
-  const { store, state, asideRef } = props;
+  const { store, state, asideRef, onStartingChange } = props;
   const api = useApi(aiChatApiRef);
   const toolsets = useToolsets(api);
   const inputConfig = useInputConfig(api);
@@ -230,6 +234,14 @@ function PanelConversation(props: {
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string>();
   const creating = useRef<Promise<ChatSession>>();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      onStartingChange(false);
+    };
+  }, [onStartingChange]);
   const active = held && held.sessionId === state.sessionId ? held : undefined;
 
   // Keep focus in the panel composer when DraftComposer swaps to SessionView
@@ -353,10 +365,12 @@ function PanelConversation(props: {
 
   const send = async (message: OutgoingMessage) => {
     setOpening(true);
+    onStartingChange(true);
     setError(undefined);
     try {
       const created = await ensureDraftSession();
       const loaded = await api.getSession(created.id);
+      if (!mounted.current) return false;
       creating.current = undefined;
       const box = contents.take();
       setHeld({
@@ -374,10 +388,11 @@ function PanelConversation(props: {
       setSession(created.id);
       return true;
     } catch (cause) {
-      setError(describeError(cause));
+      if (mounted.current) setError(describeError(cause));
       return false;
     } finally {
-      setOpening(false);
+      if (mounted.current) setOpening(false);
+      onStartingChange(false);
     }
   };
 

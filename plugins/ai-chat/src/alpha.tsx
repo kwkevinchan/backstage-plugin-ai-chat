@@ -107,10 +107,7 @@ const aiChatToolResultsApi = ApiBlueprint.makeWithOverrides({
   },
 });
 
-/**
- * The side panel, once, at the app root. A page change does not unmount it,
- * and the app does not render it again.
- */
+/** The reference sources API collecting plugin reference sources. */
 const aiChatReferenceSourcesApi = ApiBlueprint.makeWithOverrides({
   name: 'reference-sources',
   inputs: {
@@ -136,6 +133,10 @@ const aiChatReferenceSourcesApi = ApiBlueprint.makeWithOverrides({
   },
 });
 
+/**
+ * The side panel, once, at the app root. A page change does not unmount it,
+ * and the app does not render it again.
+ */
 const aiChatPanel = AppRootElementBlueprint.make({
   name: 'panel',
   params: { element: <AiChatPanel /> },

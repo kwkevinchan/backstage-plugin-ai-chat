@@ -72,6 +72,7 @@ import {
   KnexShareRepository,
   KnexWriteQuota,
   PgRunCancelSignal,
+  KnexExternalThreadRepository,
   isPostgres,
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
@@ -92,6 +93,7 @@ import {
 } from './application/ports';
 import { createHost } from './host';
 import { aiChatNotificationsExtensionPoint } from './notifications';
+import { urlForLog } from './safeUrl';
 import { aiChatSignalsExtensionPoint } from './signals';
 
 /** How often the runs whose lease expired are marked `expired`. */
@@ -199,6 +201,8 @@ export const aiChatPlugin = createBackendPlugin({
           ...configuredModels.keys(),
           ...moduleModels.keys(),
         ]);
+        const agentRuntimes = harnessExtensions.agentRuntimes();
+        const knownRuntimes = new Set(agentRuntimes.keys());
         // Reads and checks the toolsets, the policy and the agents, and warns
         // about the deprecated include and exclude lists.
         const catalog = new ConfigAgentCatalog(
@@ -207,11 +211,12 @@ export const aiChatPlugin = createBackendPlugin({
           harnessExtensions.agents(),
           knownSkills,
           knownModels,
+          knownRuntimes,
         );
         logger.info(
-          `AI chat extensions: ${
-            harnessExtensions.agents().length
-          } agent(s), ${harnessExtensions.hookCount()} hook(s), ${
+          `AI chat extensions: ${harnessExtensions.agents().length} agent(s), ${
+            agentRuntimes.size
+          } runtime(s), ${harnessExtensions.hookCount()} hook(s), ${
             skills.length
           } skill(s), ${
             moduleModels.size
@@ -383,6 +388,12 @@ export const aiChatPlugin = createBackendPlugin({
           }),
           shares,
           modelInputs,
+          externalThreads: new KnexExternalThreadRepository(db),
+          agentRuntimes,
+          toolOutput: {
+            rules: aiChat.toolOutput,
+            maxChars: aiChat.maxToolOutputChars,
+          },
           access,
           attachments,
           entities,
@@ -411,7 +422,7 @@ export const aiChatPlugin = createBackendPlugin({
           references: aiChat.input.references,
           settings: {
             limits: {
-              maxSteps: aiChat.maxTurns,
+              maxSteps: aiChat.maxSteps,
               maxToolCallsPerRun: aiChat.maxToolCallsPerRun,
               runTimeoutSeconds: aiChat.runTimeoutSeconds,
               maxToolCallsPerStep: aiChat.maxToolCallsPerStep,
@@ -563,8 +574,11 @@ export const aiChatPlugin = createBackendPlugin({
             logger,
           }),
         );
+        const endpoint = aiChat.llm.baseUrl
+          ? ` at ${urlForLog(aiChat.llm.baseUrl)}`
+          : '';
         logger.info(
-          `AI chat uses the model ${aiChat.llm.model} (${aiChat.llm.provider}) at ${aiChat.llm.baseUrl}`,
+          `AI chat uses the model ${aiChat.llm.model} (${aiChat.llm.provider})${endpoint}`,
         );
       },
     });

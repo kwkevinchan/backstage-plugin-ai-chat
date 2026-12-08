@@ -4,6 +4,7 @@
 
 ```ts
 import { ApiRef } from '@backstage/frontend-plugin-api';
+import type { ChatReferenceInput } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ComponentType } from 'react';
 import type { ReactNode } from 'react';
 
@@ -16,14 +17,14 @@ export interface AiChatLauncherProps {
   className?: string;
   entityRef?: string;
   prompt?: string;
-  references?: AiChatReference[];
+  references?: ChatReferenceInput[];
 }
 
 // @public
 export interface AiChatLaunchRequest {
   entityRef?: string;
   prompt?: string;
-  references?: AiChatReference[];
+  references?: ChatReferenceInput[];
 }
 
 // @public
@@ -38,19 +39,6 @@ export interface AiChatPanelApi {
 export const aiChatPanelApiRef: ApiRef<AiChatPanelApi>;
 
 // @public
-export type AiChatReference =
-  | {
-      kind: 'entity';
-      entityRef: string;
-    }
-  | {
-      kind: 'text';
-      text: string;
-      title?: string;
-      url?: string;
-    };
-
-// @public
 export interface AiChatReferenceSource {
   component: ComponentType<AiChatReferenceSourceProps>;
   id: string;
@@ -59,7 +47,7 @@ export interface AiChatReferenceSource {
 
 // @public
 export interface AiChatReferenceSourceProps {
-  onAdd(references: AiChatReference[]): void;
+  onAdd(references: ChatReferenceInput[]): void;
   onClose(): void;
 }
 
@@ -121,9 +109,6 @@ export function AsyncTaskResult(props: AiChatToolResultProps): JSX.Element;
 export function asyncTaskToolResults(
   actionIds: readonly string[],
 ): AiChatToolResult[];
-
-// @public
-export function isSafeLinkHref(href: unknown): href is string;
 
 // @public
 export function useAiChatPanel(): {

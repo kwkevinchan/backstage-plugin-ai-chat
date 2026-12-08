@@ -23,7 +23,7 @@ status of a run once it ended, and the user ref without credentials.
 
 `addModelProvider(name, factory)` registers a named factory used when
 `aiChat.llm.provider` or `aiChat.models.<id>.provider` is that name. The
-factory receives `{ model, apiKey, baseUrl, headers, reportUsage,
+factory receives `{ model, apiKey, baseUrl, reportUsage,
 parallelToolCalls }` and returns a Vercel AI SDK language model
 (`streamText({ model })`). The return value is typed as `unknown` so this
 package does not depend on `@ai-sdk/provider`. The built-in name
@@ -59,6 +59,15 @@ session, or `undefined` for an image that was deleted. It only adds a model:
 an id of the configuration (`default`, or a key of `aiChat.models`) or of
 another module stops the backend. The rate limit of `requestsPerMinute`
 applies to the models of the configuration only.
+
+`addAgentRuntime(runtime)` registers an external agent or workflow runtime used
+when `aiChat.agents.<id>.runtime` matches `runtime.id`. The built-in id
+`harness` cannot be overridden. The runtime implements `runTurn(input)` yielding
+`ExternalRuntimeEvent` items (`text.delta`, `reasoning.delta`, `tool.progress`,
+`artifact`, `thread.state`, or `async.task` handoff) and an optional best-effort
+`cancel(input)` hook. The host still enforces permissions, concurrency limits,
+rate limits, auditing, PostgreSQL `ItemLog` persistence, `toolOutput` redaction,
+and safe error boundaries.
 
 `addContextProvider` registers a context provider: before every model call,
 `provide(ctx)` returns text for the context of that step, or `undefined`. The
