@@ -25,7 +25,8 @@ const PNG = Buffer.from(
 
 const box = (page: Page) => page.getByLabel('Message', { exact: true });
 /** The conversation; the list of sessions can show an answer as a title. */
-const timeline = (page: Page) => page.locator('[aria-live="polite"]');
+const timeline = (page: Page) =>
+  page.getByRole('region', { name: 'Conversation' });
 
 /** Chooses an image with the Attach button and waits until it is uploaded. */
 async function attach(page: Page, name = 'dot.png') {

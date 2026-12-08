@@ -308,6 +308,8 @@ export function MessageList(props: MessageListProps) {
           <ModelInputsLoaderContext.Provider value={props.loadModelInputs}>
             <ThreadPrimitive.Viewport
               className={cx('chat-timeline')}
+              role="region"
+              aria-label="Conversation"
               aria-busy={props.busy}
             >
               {empty && !props.error && (

@@ -260,7 +260,7 @@ test('the answer arrives word by word', async ({ page }) => {
   await signIn(page);
 
   await say(page, 'story');
-  const answer = page.locator('[aria-live="polite"]');
+  const answer = page.getByRole('region', { name: 'Conversation' });
   const seen = new Set<number>();
   await expect
     .poll(
@@ -496,7 +496,7 @@ test('the conversation follows the answer to its end, and shows a table', async 
   await page.setViewportSize({ width: 1024, height: 700 });
   await signIn(page);
 
-  const timeline = page.locator('[aria-live="polite"]');
+  const timeline = page.getByRole('region', { name: 'Conversation' });
   const atEnd = () =>
     timeline.evaluate(
       element =>
