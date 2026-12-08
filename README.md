@@ -774,9 +774,20 @@ returns an empty list, and `InsertMessage` (`409 InsertNotSupported`) / image
 attachments (`400 ImagesNotSupported`) are rejected unless the runtime declares
 those capabilities.
 
-For [Agent2Agent (A2A) Protocol](https://a2a-protocol.org/) servers (v0.3 and
-v1.0), install the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`
-module and register `runtime: a2a` in `app-config.yaml`:
+Optional external runtime modules included in this repository:
+
+- **`@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`** (`runtime: a2a`):
+  Connects to [Agent2Agent (A2A) Protocol](https://a2a-protocol.org/) servers
+  (v0.3 and v1.0) with streaming, `input-required` continuation, cancellation,
+  and SSRF protection. See [plugins/ai-chat-backend-module-a2a/README.md](plugins/ai-chat-backend-module-a2a/README.md).
+- **`@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`** (`runtime: workflow-webhook`):
+  Sync-first + Async Fallback direct dispatch to HTTP workflow engines (no SSE;
+  short runs reply immediately, slow runs hand off to `async.task` cards after
+  `syncWaitSeconds`). See [plugins/ai-chat-backend-module-workflow/README.md](plugins/ai-chat-backend-module-workflow/README.md).
+- **`@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`** (`runtime: dify`):
+  Connects to Dify `/v1/chat-messages` with first-turn `inputs` injection,
+  `conversation_id` persistence, blocking/streaming modes, and `/stop`
+  cancellation. See [plugins/ai-chat-backend-module-dify/README.md](plugins/ai-chat-backend-module-dify/README.md).
 
 ```yaml
 aiChat:
@@ -789,11 +800,24 @@ aiChat:
         auth:
           type: bearer
           token: ${A2A_AGENT_TOKEN}
+    ops-workflow:
+      title: Ops Workflow
+      runtime: workflow-webhook
+      runtimeOptions:
+        endpoint: https://workflows.example.com/hooks/ops
+        syncWaitSeconds: 10
+        auth:
+          type: bearer
+          token: ${WORKFLOW_WEBHOOK_TOKEN}
+    dify-assistant:
+      title: Dify Assistant
+      runtime: dify
+      runtimeOptions:
+        baseUrl: https://api.dify.ai
+        apiKey: ${DIFY_APP_API_KEY}
+        responseMode: streaming
+        entityContextInputKey: backstage_context
 ```
-
-See [plugins/ai-chat-backend-module-a2a/README.md](plugins/ai-chat-backend-module-a2a/README.md)
-for streaming, `input-required` continuation, cancellation, and SSRF protection
-details.
 
 `addContextProvider` registers a context provider. Before every model call,
 each provider returns text for the context of that step, or nothing. The
