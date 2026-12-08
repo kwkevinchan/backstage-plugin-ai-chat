@@ -774,6 +774,27 @@ returns an empty list, and `InsertMessage` (`409 InsertNotSupported`) / image
 attachments (`400 ImagesNotSupported`) are rejected unless the runtime declares
 those capabilities.
 
+For [Agent2Agent (A2A) Protocol](https://a2a-protocol.org/) servers (v0.3 and
+v1.0), install the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`
+module and register `runtime: a2a` in `app-config.yaml`:
+
+```yaml
+aiChat:
+  agents:
+    deploy-assistant:
+      title: Deploy Assistant
+      runtime: a2a
+      runtimeOptions:
+        agentCardUrl: https://agent.example.com
+        auth:
+          type: bearer
+          token: ${A2A_AGENT_TOKEN}
+```
+
+See [plugins/ai-chat-backend-module-a2a/README.md](plugins/ai-chat-backend-module-a2a/README.md)
+for streaming, `input-required` continuation, cancellation, and SSRF protection
+details.
+
 `addContextProvider` registers a context provider. Before every model call,
 each provider returns text for the context of that step, or nothing. The
 model gets it after the newest messages, as untrusted data, not as
