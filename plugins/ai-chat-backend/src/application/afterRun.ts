@@ -19,6 +19,7 @@ import {
   BackendBusy,
   canAutoStart,
   isNormalEnd,
+  ShuttingDown,
   TooManyActiveRuns,
   type Principal,
   type Run,
@@ -91,6 +92,10 @@ export function createAfterRun(deps: {
         error instanceof BackendBusy
       ) {
         return { items, paused: true };
+      }
+      // The shutdown began after the check above: not an error of the queue.
+      if (error instanceof ShuttingDown) {
+        return { items, paused: true, pausedReason: 'shutting_down' };
       }
       throw error;
     }

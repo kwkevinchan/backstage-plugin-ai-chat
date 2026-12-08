@@ -371,11 +371,16 @@ export type ToolOutput = {
 };
 
 export interface ToolGateway {
-  list(ctx: CallContext): Promise<ToolDescriptor[]>;
+  // opts.signal 是這個 Run 的 signal；core 另外會在 signal 中止時不再等 list／validate
+  list(
+    ctx: CallContext,
+    opts?: { signal: AbortSignal },
+  ): Promise<ToolDescriptor[]>;
   validate(
     toolId: string,
     input: JsonObject,
     ctx: CallContext,
+    opts?: { signal: AbortSignal },
   ): Promise<ValidationResult>;
   execute(
     call: ToolCallItem,
@@ -524,7 +529,7 @@ function executeTools(
   - 不是唯讀的呼叫逾時後，它可能還在執行：這一步後面不是唯讀的呼叫不開始，寫成 `denied`（D-09）；唯讀呼叫照常。判斷看工具回傳的狀態，接手時看紀錄裡的 `timeout` 結果。
   - 每個 Item 準備好就寫，當掉時已完成的不會丟。
 - **停止**：使用者按停止時，`heartbeat` 回 `cancelRequested`。迴圈在每一輪開頭、每個不是唯讀的呼叫之前、摘要寫入之後呼叫 `heartbeat`，所以一步裡的第二個寫入工具在停止之後不會開始。PostgreSQL 上，宿主另外用 `LISTEN` / `NOTIFY` 馬上中止這一台持有的迴圈，模型呼叫不必等到下一次續租；每 10 秒的續租仍是後備。SQLite 沒有這個頻道。
-- **一步之內的時間上限**：迴圈從 `limits.runTimeoutSeconds` 減去 `usage.elapsedSeconds` 算出剩餘時間，設一個計時器，到時候中止傳給模型和工具的 `signal`。因此執行中的模型呼叫或工具在截止時間結束。這時 Run 結束成 `completed`，`endReason: 'timeout'`，不是 `cancelled`。使用者的 `signal` 先中止則是 `cancelled`。每一輪開頭仍用 `Clock` 檢查總時間。計時器已 `unref`，不會讓程序保持運作；宿主要自己讓程序活著，直到 generator 結束。沒有 HTTP server 的宿主（CLI、worker、demo 腳本）要注意：沒有別的 I/O 時，程序會直接結束，Run 沒有收尾。
+- **一步之內的時間上限**：迴圈從 `limits.runTimeoutSeconds` 減去 `usage.elapsedSeconds` 算出剩餘時間，設一個計時器，到時候中止傳給模型和工具的 `signal`。因此執行中的模型呼叫或工具在截止時間結束。這時 Run 結束成 `completed`，`endReason: 'timeout'`，不是 `cancelled`。使用者的 `signal` 先中止則是 `cancelled`。每一輪開頭仍用 `Clock` 檢查總時間。計時器已 `unref`，不會讓程序保持運作；宿主要自己讓程序活著，直到 generator 結束。沒有 HTTP server 的宿主（CLI、worker、demo 腳本）要注意：沒有別的 I/O 時，程序會直接結束，Run 沒有收尾。模型串流的每一次 `next()`、`tools.list`、`tools.validate` 都和這個 `signal` 賽跑：模型或工具閘道不理會 `signal` 也不會卡住迴圈，中止之後不再送出 `item.*` 事件，被丟下的串流在背景 `return()`，它之後的結果或錯誤都忽略。`ToolGateway.list` 和 `validate` 另外收到這個 `signal`，能自己停下來的閘道（例如 MCP 的 `tools/list`）就會停。
 - **例外**：port 丟的例外（例如 `LeaseLost`）直接丟出來，沒有 `run.ended`。宿主要自己更新 Run 的狀態。
 
 **事件**（A-03）：
@@ -764,7 +769,7 @@ export function enabledTools(
 | 持續更新     | 全部                             | 同上。預設 `outputs_up_to_seq` 是分享當下的序號                         |
 | 過了到期時間 | 當成快照，停在到期當下的最後一筆 | 同上                                                                    |
 
-`reasoning` Item 只給擁有者：任何分享都看不到，複製（fork）也不帶走（D-33）。
+`reasoning` Item 只給擁有者：任何分享都看不到，複製（fork）也不帶走（D-33）。`summary` 和 `note` 不是工具輸出，但也跟著 `outputs_up_to_seq`：序號或涵蓋的範圍超過它就整筆不給，不是只改成「沒有分享」。
 
 ### 5.3 Use case
 
@@ -784,7 +789,7 @@ export function enabledTools(
 | `ForkSession`                                                    | 複製成自己的 Session                                                                                                                                                           | SessionRepository、ItemLog、AccessControl、AuditLog、AttachmentStore                                                             | SH-04                        |
 | `ExpireStaleRuns`                                                | 租約過期的 Run 標成 `expired`，並通知 `idle`                                                                                                                                   | RunRepository、Notifier                                                                                                          | H-04                         |
 | `PurgeExpiredSessions`                                           | 刪除超過保存期限的 Session；設定時先存到物件儲存，記 `session-expire`                                                                                                          | SessionRepository（設定時另加 ExpiredSessionStore、AuditLog）                                                                    | SE-05                        |
-| `ListExpiredSessions`、`GetExpiredSession`、`ForkExpiredSession` | 列出、唯讀檢視、複製過期的 Session。只有擁有者，其他人 `ExpiredSessionNotFound`（404）                                                                                         | ExpiredSessionRepository、ExpiredSessionStore（複製另加 SessionRepository、AccessControl、AgentCatalog、EntityReader、AuditLog） | SE-07                        |
+| `ListExpiredSessions`、`GetExpiredSession`、`ForkExpiredSession` | 列出、唯讀檢視、複製過期的 Session。只有擁有者，其他人 `ExpiredSessionNotFound`（404）；`ai-chat.session.read` 回 DENY 時，讀取和複製一樣 404，列表略過                        | ExpiredSessionRepository、ExpiredSessionStore（複製另加 SessionRepository、AccessControl、AgentCatalog、EntityReader、AuditLog） | SE-07                        |
 | `UploadAttachment`、`ReadAttachment`                             | 上傳和讀取圖片附件（PI，13.3）。被分享的人讀得到他看得到的訊息裡的圖片（13.5）                                                                                                 | SessionRepository、AttachmentStore（讀取另加 AccessControl、ShareRepository、ItemLog）                                           | IN-01 到 IN-04、IN-08、IN-19 |
 | `InsertMessage`                                                  | Run 進行中插入訊息（PI，13.4）                                                                                                                                                 | SessionRepository、ItemLog、AttachmentStore、AgentCatalog                                                                        | IN-10、IN-11、IN-17          |
 | `QueueMessage` 等                                                | 排隊、修改、刪除、重排、列出（PI，13.6）                                                                                                                                       | SessionRepository、QueuedMessageRepository、AttachmentStore                                                                      | IN-13                        |
@@ -852,8 +857,8 @@ export class SendMessage {
 - **`CreateSession`**：一定把 Toolset 存進 `enabled_toolsets`：沒給就用 `default: true` 而且使用者能用的組，也可能是空陣列；不認得的 id 和使用者不能用的 id 都丟 `UnknownToolset`（T-08）。`UpdateSession` 同樣檢查，但使用者不能用的 id 只擋新加入的：原本存著的留著，它的工具在權限恢復前不送給模型。兩者都不檢查 Agent 的 `toolsets`（畫面建立 Session 時不知道 Agent），Agent 的限制在列出工具時才套用。
 - **entity 綁定（SE-02）**：`CreateSession` 收到 `entityRef` 時，正規化成 `kind:namespace/name`（全部小寫，沒有 namespace 補 `default`，沒有 kind 不行），用使用者的 credentials 經過 `EntityReader` 讀一次；不存在和讀不到都丟 `UnknownEntity`（400，訊息相同）。`SendMessage` 在 Run 開始之後、寫入訊息之前，Session 沒有綁定、紀錄是空的、訊息帶 `page.entityRef` 而且讀得到時，用 `bindEntityIfUnbound` 綁定（`UPDATE … WHERE entity_ref IS NULL`）；讀不到或 catalog 失敗時不綁，訊息照常送。綁定之後不改。`ListSessions` 收 `entityRef`，只列自己的、綁定那個 entity 的 Session（SE-06 的後端）。
 - **`ExpireStaleRuns`**：`plugin.ts` 每 30 秒排一次。
-- **`ListSessions`**：自己的 Session。釘選的在前，然後 `updated_at` 新的在前，再以 `id`。`query` 只比對存下的 `title`（不分 ASCII 大小寫的子字串，`%` 和 `_` 是字面字），不比對暫時標題 `previewTitle`；沒有標題的對不上。沒有存下標題的 Session 會由 `SessionPreviewReader.firstUserMessageTexts` 一次查詢各 Session 第一則 `user_message`，截短產生 `previewTitle`（僅在 `GET /sessions` 回傳）。預設不含已封存。`entityRef` 只留綁定那個 entity 的 Session（正規化後比對，SE-06 的後端）。
-- **`ListModelInputs`**（D-34）：只給擁有者（`assertOwner`，分享對象得到 `NotSessionOwner`，路由回 404）。Run 不屬於這段 Session 丟 `RunNotFound`。讀這個 Run 的紀錄，再從紀錄裡最小的 seq 開始讀 Item，每一步用 `modelInputOfRecord` 組回來，另外算出輸入裡縮成一行的輸出數和被拿掉圖片的訊息數。
+- **`ListSessions`**：自己的 Session。釘選的在前，然後 `updated_at` 新的在前，再以 `id`。`query` 只比對存下的 `title`（不分 ASCII 大小寫的子字串，`%` 和 `_` 是字面字），不比對暫時標題 `previewTitle`；沒有標題的對不上。沒有存下標題的 Session 會由 `SessionPreviewReader.firstUserMessageTexts` 一次查詢各 Session 第一則 `user_message`，截短產生 `previewTitle`（僅在 `GET /sessions` 回傳）。預設不含已封存。`entityRef` 只留綁定那個 entity 的 Session（正規化後比對，SE-06 的後端）。`ai-chat.session.read` 回 DENY 或條件不成立的 Session 略過（每次最多十個一起問 `AccessControl`），所以標題和預覽不會洩漏；`limit` 在略過之前套用，被略過的會讓這一頁比 `limit` 少。
+- **`ListModelInputs`**（D-34）：只給擁有者（先走 `authorizeRead`，`ai-chat.session.read` 回 DENY 時和分享對象一樣得到 `NotSessionOwner`，路由回 404）。Run 不屬於這段 Session 丟 `RunNotFound`。讀這個 Run 的紀錄，再從紀錄裡最小的 seq 開始讀 Item，每一步用 `modelInputOfRecord` 組回來，另外算出輸入裡縮成一行的輸出數和被拿掉圖片的訊息數。
 - **`NameSession`**（SE-04）：第一輪正常結束（`isNormalEnd`）且 `title` 仍空時，用同一個 `ModelClient` 產生一行標題，只在 `title` 仍空時寫入。失敗只記 log。
 - **`PurgeExpiredSessions`**（SE-05）：`plugin.ts` 每小時排一次（`ai-chat-purge-expired-sessions`，timeout 5 分鐘，跟清沒用到的附件一樣）。期限是 `aiChat.retention.days`：沒設定是 90，`0` 不刪任何 Session，負數或不是整數則 backend 啟動失敗。到期看 `sessions.updated_at` 是否**早於**「現在減 `days` 個整天（每個 24 小時）」；剛好在界線上的留下。`updated_at` 在建立、修改 Session（改名、釘選、封存、開關 Toolset）和寫入 Item 時更新；只排隊或只上傳附件不更新，所以不會因此延後刪除。進行中的 Run（`runs.active_session_id` 還在，也就是 `running` 或 `waiting_approval`）不刪，和 `DeleteSession` 拒絕刪除一樣；Run 結束後，下一次才刪。釘選和封存沒有例外。刪除沿用外鍵的連帶刪除（runs、items、queued messages、attachments）。稽核在 Backstage auditor，不在這些表裡，這項不讀也不寫它。PostgreSQL 上每個 Session 一個 transaction：先依 `id` 對它的 runs 取 `FOR UPDATE SKIP LOCKED`，確認沒有進行中的 Run，再對 session 列取 `FOR UPDATE SKIP LOCKED`（並且 `updated_at` 仍早於期限），然後刪除。別的 transaction 已經鎖住的 run 或 session 直接跳過，不等，所以兩台同時跑不會刪到同一段，也不會和寫入互等而死結。鎖的順序仍是先 runs 再 session（第 13.8 節）。SQLite 沒有列鎖，交易一個接一個。一段 Session 刪除時丟出其他錯誤，記 error log，這一輪接著刪其餘的；它留到下一輪。排程用 Backstage scheduler 的預設 global scope（同一時間只有一台執行這項工作）；列鎖是兩次執行重疊時的第二層。
 - **過期的 Session**（SE-07、D-39）：`aiChat.retention.expired.store` 是 `s3` 時，`plugin.ts` 把 `S3ExpiredSessionStore`（`adapters/objectStorage/`，和圖片共用 `s3.ts` 的 client 和設定檢查）和 `KnexExpiredSessionRepository` 交給 host。`PurgeExpiredSessions` 呼叫 `purgeExpired(cutoff, keep)`；`keep` 先開 `session-expire` 稽核事件，再寫物件（最多 30 秒，`withTimeout`），成功回 key。`KnexSessionRepository` 在每段 Session 的交易裡、鎖住 runs 和 session 之後，用同一個交易讀出 Session、Run、Item、佇列，呼叫 `keep`，寫 `expired_sessions`，才刪除。`keep` 丟錯就整個回滾，Session 留著，照原本的錯誤處理記 error log，下一輪再試。物件寫入時一直握著這段 Session 的鎖：過期的 Session 沒有人在用，而且這樣存下的就是刪掉的內容，中間不會多寫東西。提交失敗時物件可能已經寫了但沒有列，下一輪用同一個 key 覆蓋；沒有列的物件不會出現在清單。讀取（`GetExpiredSession`）先看列的 `owner_ref`，不是自己的就和不存在一樣；再讀物件，物件不在也回 404。複製（`ForkExpiredSession`）用 `fork.ts` 的 `writeFork`，和 `ForkSession` 擁有者的情形相同，只是沒有圖片可以複製。沒設定時 `purgeExpired` 不帶 `keep`，行為和以前一樣，路由回 `enabled: false` 和空清單。
@@ -865,7 +870,7 @@ export class SendMessage {
 - **啟動**：`launch(run, request)` 用 `start` 或 `acquireLease` 拿到的 fence 呼叫核心的 `AdvanceRun.execute()`，在背景消費事件，回傳 `RunHandle { runId, events, done }`。`events` 是第一個訂閱者，從頭收到所有事件；要讀到最後，或對它的 iterator 呼叫 `return()`（`for await` 裡 `break` 就會），不然它的事件會留在記憶體直到 Run 結束。HTTP 的回應只是其中一個訂閱者。`done` 在迴圈結束、Run 的狀態更新之後完成。supervisor 一定把 generator 跑完或 `return()`：核心的截止計時器已 `unref`，宿主要自己讓程序活著，直到 generator 結束。
 - **fence 表**：`Map<runId, fence>` 記這個程序正在跑的 Run 和它持有的 fence。核准後重新接手時 fence 會換，Map 跟著換。迴圈結束（包括丟出 `LeaseLost`）時只在 Map 裡還是自己的 fence 時移除，所以舊迴圈的收尾不會移掉新迴圈的項目。
 - **訂閱**：每個 Run 可以有多個訂閱者（`subscribe(runId)` 從現在起收事件，`FollowSession` 在 P2 用它）。訂閱者斷線不影響 Run（H-07、A-06）。
-- **續租**：核心每一輪呼叫一次 `heartbeat`；執行不是唯讀的工具之前也會呼叫，讓停止要求在兩個寫入工具之間生效。模型呼叫很久時，另外有計時器每 10 秒續租一次；續租得到 `LeaseLost` 或停止要求時中止迴圈。PostgreSQL 上，`RunCancelSignal` 的通知會立刻中止這一台持有的迴圈，不必等計時器；計時器仍是後備（監聽沒起來、斷線或重連中都靠它）。監聽重新接上之後，對這一台持有的 Run 各做一次 `heartbeat`，補上斷線期間沒收到的停止要求。SQLite 只有計時器。其他錯誤（資料庫暫時很慢）只記 warn，不中止：一次失敗不代表租約丟了，下一次續租或核心自己的 `heartbeat` 會再試。租約長度 30 秒。
+- **續租**：核心每一輪呼叫一次 `heartbeat`；執行不是唯讀的工具之前也會呼叫，讓停止要求在兩個寫入工具之間生效。模型呼叫很久時，另外有計時器每 10 秒續租一次；續租得到 `LeaseLost` 或停止要求時中止迴圈。PostgreSQL 上，`RunCancelSignal` 的通知會立刻中止這一台持有的迴圈，不必等計時器；計時器仍是後備（監聽沒起來、斷線或重連中都靠它）。監聽重新接上之後，對這一台持有的 Run 各做一次 `heartbeat`，補上斷線期間沒收到的停止要求。SQLite 只有計時器。其他錯誤（資料庫暫時很慢）只記 warn，不中止：一次失敗不代表租約丟了，下一次續租或核心自己的 `heartbeat` 會再試。租約長度 30 秒。Run 的狀態寫成終態後立刻停止計時器，已經送出的續租結果也不再中止迴圈，所以後面的自動標題不會被收尾時的 `LeaseLost` 中止。迴圈被告知要停（停止要求、租約遺失）之後，步驟超過 `stopGraceMs`（預設 10 秒）還沒結束，supervisor 放棄這一步：停止續租、放出名額、用迴圈持有的租約把 Run 寫成 `cancelled`（租約已遺失或在關機時不寫，由別人或關機流程處理），並給訂閱者 `run.ended`；被丟下的迴圈事後的寫入會被租約擋掉。
 - **結束**：依照 `RunOutcome` 用 `transition(runId, to, { leaseOwner })` 更新 Run 的狀態（`completed` 的 `end_reason` 是 `endReason`，`failed` 是 `error`，使用者取消是 `user`），清掉 `active_session_id`。先更新狀態，再把 `run.ended` 交給訂閱者：收到串流結束的用戶端馬上送決定時，Run 已經是 `waiting_approval`。`transition` 得到 `LeaseLost` 或 `InvalidRunTransition`（Run 已被別人結束或接手）就略過。`failed` 的 `cause` 和 `summary.failed` 的 `cause` 只記 log，交給訂閱者的事件是拿掉 `cause` 的副本。寫成 `waiting_approval` 之後如果回傳的 Run 帶著 `cancelRequested`（停止要求在迴圈最後一次 `heartbeat` 之後才存進來），再 `transition` 成 `cancelled`（`end_reason` 是 `user`），Run 不會卡在等核准。其餘事件（`summary.started`、`context.trimmed` 等）只交給訂閱者，不影響 Run 的狀態。
 - **自動標題**（SE-04）：狀態寫入、佇列的 `afterRun` 處理完之後，先把 `run.ended` 交給訂閱者並結束訂閱，再若這段 Session 沒有標題、而且沒有更早的正常結束，用同一台的 `ModelClient` 產生一行標題。這一步仍在迴圈裡，關機仍會等到它結束。失敗只記 log，不改 Run 的狀態。使用者已經改名的不蓋掉。
 - **port 丟例外**：核心的 port 丟例外（例如 `LeaseLost`）時迴圈沒有 `run.ended`。supervisor 自己處理：`LeaseLost` 表示租約已在別人手上，Run 的狀態不動；其他例外用 `leaseOwner` 把 Run 標成 `failed`（`end_reason` 是 `error`）並記 log。兩種情形都給訂閱者一個 `run.ended`（`failed`，固定文字 `The run stopped.`，沒有 `cause`）。

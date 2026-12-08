@@ -14,12 +14,15 @@
  * limitations under the License.
  */
 
-import { assertOwner, type Principal, type QueuedMessage } from '../../domain';
+import type { Principal, QueuedMessage } from '../../domain';
 import type {
+  AccessControl,
   QueuedMessageRepository,
   RunRepository,
   SessionRepository,
+  ShareRepository,
 } from '../ports';
+import { authorizeOwnerRead } from '../sessionRead';
 
 /** The queue of a session, and whether it waits for the user. */
 export type QueueView = { items: QueuedMessage[]; paused: boolean };
@@ -47,18 +50,23 @@ export class ListQueue {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      shares: ShareRepository;
+      access: AccessControl;
       queue: QueuedMessageRepository;
       runs: RunRepository;
     },
   ) {}
 
-  /** Throws `NotSessionOwner`. */
+  /** Throws `NotSessionOwner`, also when the policy denies `ai-chat.session.read`. */
   async execute(input: {
     principal: Principal;
     sessionId: string;
   }): Promise<QueueView> {
-    const session = await this.deps.sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    const session = await authorizeOwnerRead(
+      this.deps,
+      input.sessionId,
+      input.principal,
+    );
     return queueViewOf(this.deps, session.id);
   }
 }

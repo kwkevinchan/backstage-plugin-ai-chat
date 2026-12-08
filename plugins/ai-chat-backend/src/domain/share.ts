@@ -211,7 +211,7 @@ export type ShareChange = {
  * `includeToolOutputs: false` hides every output. `true` shows every output
  * of a snapshot, and the output up to now of a live share.
  * `includeLaterToolOutputs: true` shows every output of a live share, and
- * `false` stops at now. Throws `InvalidShare` for a change that does not fit
+ * `false` stops at now, never later than a bound the share already has. Throws `InvalidShare` for a change that does not fit
  * the mode.
  */
 export function updatedShareScope(
@@ -242,7 +242,11 @@ export function updatedShareScope(
     outputsUpToSeq = mode === 'snapshot' ? undefined : atSeq;
   }
   if (change.includeLaterToolOutputs === true) outputsUpToSeq = undefined;
-  if (change.includeLaterToolOutputs === false) outputsUpToSeq = atSeq;
+  if (change.includeLaterToolOutputs === false) {
+    // Never widen: a bound of 0 (or below `atSeq`) set earlier stays.
+    outputsUpToSeq =
+      outputsUpToSeq === undefined ? atSeq : Math.min(outputsUpToSeq, atSeq);
+  }
   return {
     ...(upToSeq !== undefined && { upToSeq }),
     ...(outputsUpToSeq !== undefined && { outputsUpToSeq }),

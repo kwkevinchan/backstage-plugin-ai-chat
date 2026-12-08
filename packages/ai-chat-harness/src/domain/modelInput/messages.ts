@@ -20,7 +20,7 @@ import type {
   MessageReference,
   PageContext,
   ReferencedEntity,
-  ToolCallBody,
+  ToolCallItem,
   ToolResultBody,
   ToolResultStatus,
   UserMessageBody,
@@ -102,7 +102,7 @@ export function toSegments(
     open?: {
       segment: Segment;
       message: AssistantMessage;
-      calls: ToolCallBody[];
+      calls: ToolCallItem[];
     };
     pendingReasoning?: ModelReasoning;
   } = {};
@@ -153,7 +153,7 @@ export function toSegments(
       messages: [message],
     };
     segments.push(segment);
-    const created = { segment, message, calls: [] as ToolCallBody[] };
+    const created = { segment, message, calls: [] as ToolCallItem[] };
     state.open = created;
     return created;
   };
@@ -194,10 +194,12 @@ export function toSegments(
         openMessage(item.text, item.seq);
         break;
       case 'tool_call': {
-        // The calls of one step follow the text of that step.
+        // The calls of one step follow the text of that step. Step numbers
+        // start again in every run, so the run has to match too.
         const open = state.open;
         const target =
-          open && open.calls.every(c => c.step === item.step)
+          open &&
+          open.calls.every(c => c.step === item.step && c.runId === item.runId)
             ? open
             : openMessage('', item.seq);
         target.calls.push(item);

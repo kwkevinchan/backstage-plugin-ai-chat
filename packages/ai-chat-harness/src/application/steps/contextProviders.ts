@@ -68,6 +68,8 @@ async function callProvider(
 ): Promise<Provided> {
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), CONTEXT_PROVIDER_TIMEOUT_MS);
+  // The timer alone must not keep the process alive.
+  timer.unref?.();
   try {
     const signal = AbortSignal.any([ctx.signal, timeout.signal]);
     const settled = await settle(

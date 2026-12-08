@@ -71,6 +71,60 @@ export async function authorizeRead(
   };
 }
 
+/**
+ * The read check for what only the owner reads (queue, model inputs): the
+ * same `ai-chat.session.read` check as `authorizeRead`, then the owner. A
+ * policy that denies the read refuses the owner too, as for `GET
+ * /sessions/:id`. Throws `NotSessionOwner` for a denied read and for a sharee.
+ */
+export async function authorizeOwnerRead(
+  deps: {
+    sessions: SessionRepository;
+    shares: ShareRepository;
+    access: AccessControl;
+  },
+  sessionId: string,
+  principal: Principal,
+): Promise<Session> {
+  const reader = await authorizeRead(deps, sessionId, principal);
+  if (!reader.isOwner) throw new NotSessionOwner(reader.session.id);
+  return reader.session;
+}
+
+const READ_CHECKS_AT_ONCE = 10;
+
+/**
+ * The rows of a list of the caller's own sessions that the policy lets them
+ * read (SH-05): the same `ai-chat.session.read` check as `authorizeRead`,
+ * for a session that the caller owns. A denied row is left out, as if it did
+ * not exist, so a list does not give a title or a preview that `GET
+ * /sessions/:id` refuses. At most {@link READ_CHECKS_AT_ONCE} checks run at once.
+ */
+export async function readableOwnRows<T>(
+  access: AccessControl,
+  principal: Principal,
+  rows: readonly T[],
+  sessionOf: (row: T) => Pick<Session, 'id' | 'ownerRef'>,
+): Promise<T[]> {
+  const kept: T[] = [];
+  for (let i = 0; i < rows.length; i += READ_CHECKS_AT_ONCE) {
+    const chunk = rows.slice(i, i + READ_CHECKS_AT_ONCE);
+    const allowed = await Promise.all(
+      chunk.map(row =>
+        access.canReadSession({
+          session: sessionOf(row),
+          principal,
+          shares: [],
+        }),
+      ),
+    );
+    chunk.forEach((row, index) => {
+      if (allowed[index]) kept.push(row);
+    });
+  }
+  return kept;
+}
+
 /** What a sharee sees of the log at one moment. */
 export type ShareeView = {
   /** The union of the shares that name the principal and are not cancelled. */

@@ -90,7 +90,9 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
  *   order, and no call starts.
  * - `update_plan` runs in the core: a valid call writes a `plan_update` item
  *   and its result in one append, at the place of the call. Its
- *   `afterToolCall` hooks run before that append.
+ *   `afterToolCall` hooks run before that append; when they fail or change
+ *   the result to anything but `ok`, only the error result is written and the
+ *   plan stays as it was.
  * - The `afterToolCall` hooks may change the result before it is written. They
  *   run when the tool of their call ended, so the hooks of the calls of one
  *   stretch may run at the same time. The tool has run by then, so a stop
@@ -344,7 +346,9 @@ async function settleCall(
     return {
       kind: 'write',
       drafts: [
-        ...(updated.plan
+        // A hook that failed or changed the result to an error leaves the plan
+        // as it was: the model sees an error and must not find a new plan.
+        ...(updated.plan && output.status === 'ok'
           ? [{ kind: 'plan_update' as const, plan: updated.plan }]
           : []),
         resultOf(call, output),

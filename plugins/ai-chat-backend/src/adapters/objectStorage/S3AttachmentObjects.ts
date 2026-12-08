@@ -78,10 +78,14 @@ export class S3AttachmentObjects implements AttachmentObjects {
     }
   }
 
-  async get(key: string): Promise<Uint8Array | undefined> {
+  async get(
+    key: string,
+    opts?: { signal?: AbortSignal },
+  ): Promise<Uint8Array | undefined> {
     try {
       const out = await this.client.send(
         new GetObjectCommand({ Bucket: this.settings.bucket, Key: key }),
+        opts?.signal ? { abortSignal: opts.signal } : undefined,
       );
       const bytes = out.Body
         ? await out.Body.transformToByteArray()

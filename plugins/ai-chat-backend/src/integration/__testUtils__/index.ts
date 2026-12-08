@@ -152,6 +152,8 @@ export class FakeActions implements ActionsService {
 
 export class RecordingAuditLog implements AuditLog {
   readonly events: (AuditEvent & { outcome?: 'success' | 'fail' })[] = [];
+  /** The reason of every failed event, in the order they ended. */
+  readonly failures: string[] = [];
 
   async begin(event: AuditEvent) {
     const record: AuditEvent & { outcome?: 'success' | 'fail' } = {
@@ -162,8 +164,9 @@ export class RecordingAuditLog implements AuditLog {
       success: async () => {
         record.outcome = 'success';
       },
-      fail: async () => {
+      fail: async (reason: string) => {
         record.outcome = 'fail';
+        this.failures.push(reason);
       },
     };
   }

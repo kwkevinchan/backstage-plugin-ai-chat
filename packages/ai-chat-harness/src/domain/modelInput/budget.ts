@@ -247,7 +247,7 @@ function assemble(
   const omitted = new Set<number>();
   total = shortenOutputs(old, total, budget.tokenBudget, shortened);
   total = shortenOutputs(mid, total, budget.tokenBudget, shortened);
-  total = leaveOutImages(old, mid, total, budget, imagesLeftOut);
+  total = leaveOutImages(old, total, budget, imagesLeftOut);
   // Still too big: leave the oldest steps out, and say so in a message that
   // is part of the size. Without a summary, the earlier part is announced
   // first (which also keeps the input starting with a user message); the steps

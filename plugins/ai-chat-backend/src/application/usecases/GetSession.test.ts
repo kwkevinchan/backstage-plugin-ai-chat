@@ -166,12 +166,38 @@ describe('GetSession', () => {
       shares: [share({ subjectRef: 'user:default/bob', outputsUpToSeq: 1 })],
     });
     const view = await result;
-    expect(view.items.map(row => row.seq)).toEqual([1, 2, 3]);
+    expect(view.items.map(row => row.seq)).toEqual([1, 2]);
     expect(view.items[1]).toMatchObject({
       status: 'ok',
       output: 'not shared',
     });
     expect(view.items[1]).not.toHaveProperty('message');
+  });
+
+  it('a note past the output bound is not returned to a sharee, and the owner still gets it', async () => {
+    const taskNote = item(3, {
+      kind: 'note',
+      text: 'ai-chat.async-task {"summary":"owner only"}',
+    });
+    const items = [item(1, { kind: 'note', text: 'a' }), secret, taskNote];
+    const bounded = share({
+      subjectRef: 'user:default/bob',
+      outputsUpToSeq: 1,
+    });
+    const sharee = await readSession({
+      principal: bobAlone,
+      items,
+      shares: [bounded],
+    }).result;
+    expect(JSON.stringify(sharee.items)).not.toContain('owner only');
+    const hidden = await readSession({
+      principal: bobAlone,
+      items,
+      shares: [{ ...bounded, outputsUpToSeq: 0 }],
+    }).result;
+    expect(hidden.items.map(row => row.kind)).toEqual(['tool_result']);
+    const owner = await readSession({ items, shares: [bounded] }).result;
+    expect(owner.items).toEqual(items);
   });
 
   it.each([

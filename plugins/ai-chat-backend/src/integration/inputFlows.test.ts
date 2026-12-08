@@ -568,6 +568,40 @@ describe('inserted messages and the queue on a database', () => {
       return { session, events, runId: decided.run!.runId };
     }
 
+    it('does not end the run of a queued message when the audit log cannot record the success after the start', async () => {
+      const a = backend([
+        [writeCall],
+        [say('done')],
+        [say('the next answer')],
+        [say('the last answer')],
+      ]);
+      const begin = world.audit.begin.bind(world.audit);
+      jest.spyOn(world.audit, 'begin').mockImplementation(async event => {
+        const span = await begin(event);
+        if (event.eventId !== 'queued-message-send') return span;
+        return {
+          ...span,
+          success: async () => {
+            throw new Error('auditor down');
+          },
+        };
+      });
+
+      const { session, events } = await queuedAfterApproval(a, janeFresh);
+
+      const next = queueStateOf(events)!.nextRunId!;
+      expect(next).toEqual(expect.any(String));
+      await until(async () => (await world.runCount()) === 3);
+      await until(async () => (await world.runningRows()).length === 0);
+      // The run of the first queued message went on and ended well, and its
+      // model was called: it was not ended as not started.
+      expect((await runRow(next)).status).toBe('completed');
+      const log = await world.items.read(session.id);
+      expect(
+        log.filter(i => i.kind === 'agent_message').map(i => i.text),
+      ).toEqual(expect.arrayContaining(['the next answer']));
+    });
+
     it('starts a run with the first queued message: delivery queued, the page it was queued with, one row less; the stream says which run follows; the audit log has the event', async () => {
       const a = backend([
         [writeCall],

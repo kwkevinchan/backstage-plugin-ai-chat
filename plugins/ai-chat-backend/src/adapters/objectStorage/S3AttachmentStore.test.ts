@@ -133,6 +133,23 @@ describe('KnexAttachmentStore on S3', () => {
   });
 
   describe('read', () => {
+    it('passes the signal of the caller on to the GetObject of the bucket', async () => {
+      const meta = await put();
+      const controller = new AbortController();
+
+      const read = await store.get(sessionId, meta.id, {
+        signal: controller.signal,
+      });
+
+      expect(read.bytes).toEqual(new Uint8Array(PNG));
+      const getIndex = s3.sent.findIndex(
+        sent => sent.command === 'GetObjectCommand',
+      );
+      expect(s3.sentOptions[getIndex]).toEqual({
+        abortSignal: controller.signal,
+      });
+    });
+
     it('reads the bytes from the bucket', async () => {
       const meta = await put();
       const read = await store.get(sessionId, meta.id);
