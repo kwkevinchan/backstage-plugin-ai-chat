@@ -47,6 +47,7 @@ import type {
   RunRepository,
   SessionRepository,
 } from '../ports';
+import { auditFailureReason } from '../auditFailure';
 
 /**
  * The message of the user starts a run, and the loop works on it in the
@@ -168,7 +169,7 @@ export class SendMessage {
       await span.success();
       return handle;
     } catch (error) {
-      await span?.fail(error instanceof Error ? error.message : String(error));
+      await span?.fail(auditFailureReason(error));
       await abandonRun(runs, run, {
         notify: this.deps.notify,
         logger: this.deps.logger,

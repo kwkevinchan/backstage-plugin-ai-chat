@@ -16,10 +16,12 @@
 
 import type { Principal, Session } from '../../domain';
 import type {
+  AccessControl,
   RunRepository,
   SessionPreviewReader,
   SessionRepository,
 } from '../ports';
+import { readableOwnRows } from '../sessionRead';
 
 const MAX_PREVIEW_TITLE_CHARS = 60;
 
@@ -44,12 +46,15 @@ function previewOf(text: string): string | undefined {
 /**
  * The sessions of the signed-in user. Pinned ones come first, then the most
  * recently updated. `query` matches the title (SE-03). `entityRef` keeps the
- * sessions bound to that entity (SE-06), a ref normalized by the caller.
+ * sessions bound to that entity (SE-06), a ref normalized by the caller. A
+ * session that the policy does not let the caller read
+ * (`ai-chat.session.read`) is left out, with its title and preview.
  */
 export class ListSessions {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      access: AccessControl;
       runs: RunRepository;
       items: SessionPreviewReader;
     },
@@ -62,7 +67,7 @@ export class ListSessions {
     query?: string;
     entityRef?: string;
   }): Promise<ListedSession[]> {
-    const sessions = await this.deps.sessions.listByOwner(
+    const owned = await this.deps.sessions.listByOwner(
       input.principal.userRef,
       {
         includeArchived: input.includeArchived,
@@ -70,6 +75,12 @@ export class ListSessions {
         query: input.query,
         ...(input.entityRef !== undefined && { entityRef: input.entityRef }),
       },
+    );
+    const sessions = await readableOwnRows(
+      this.deps.access,
+      input.principal,
+      owned,
+      session => session,
     );
     const active = await this.deps.runs.findActiveForSessions(
       sessions.map(session => session.id),

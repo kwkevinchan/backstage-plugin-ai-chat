@@ -160,7 +160,7 @@ describe('PurgeExpiredSessions (SE-05)', () => {
         {
           eventId: 'session-expire',
           outcome: 'fail',
-          message: 'bucket unreachable',
+          message: 'Error',
         },
       ]);
     });

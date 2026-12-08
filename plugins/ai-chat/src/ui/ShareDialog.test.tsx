@@ -69,7 +69,7 @@ describe('SessionView sharing UI and fork (P2-05)', () => {
       'Recipients will see tool outputs retrieved with your permissions.',
     );
     expect(dialog).toHaveTextContent(
-      'Recipients can copy this conversation into their own session. Copied messages, plans, and images cannot be taken back.',
+      'Recipients can copy this conversation into their own session. Copied messages, plans, images, references, and the page each message was sent from cannot be taken back.',
     );
     expect(dialog).toHaveTextContent(
       'References attached to messages are shared even when tool outputs are not included.',

@@ -111,7 +111,7 @@ describe('AuditedToolGateway (O-02)', () => {
       }),
       tool('a:throw', false, {
         execute: () => {
-          throw new Error('boom');
+          throw new Error('boom: the text the tool read');
         },
       }),
     ]);
@@ -121,7 +121,7 @@ describe('AuditedToolGateway (O-02)', () => {
     ).rejects.toThrow('boom');
     expect(events.map(e => e.outcome)).toEqual([
       'fail: The tool ended with status error',
-      'fail: boom',
+      'fail: Error',
     ]);
   });
 

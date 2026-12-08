@@ -135,7 +135,8 @@ export function ShareDialog(props: ShareDialogProps) {
         </p>
         <p>
           Recipients can copy this conversation into their own session. Copied
-          messages, plans, and images cannot be taken back.
+          messages, plans, images, references, and the page each message was
+          sent from cannot be taken back.
         </p>
         {isGroupTarget && (
           <p role="note">

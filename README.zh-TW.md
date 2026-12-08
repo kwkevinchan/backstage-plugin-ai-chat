@@ -230,7 +230,7 @@ backend:
 
 **分享的上限。** `aiChat.sharing.live` 在啟動時讀取。`enabled`（預設 true）是分享能不能持續更新。`defaultHours`（預設 24）是沒有指定時，持續更新的分享維持幾小時；`maxHours`（預設 72）是最長的時數。沒寫 `sharing` 或 `live` 就用這些預設。`enabled: false` 時仍然可以分享快照，但不能建立持續更新的分享，也不能延長它。兩個小時數都必須是正整數，而且 `defaultHours` 不能大於 `maxHours`，否則後端無法啟動。
 
-**分享。** 擁有者可透過對話上的 Share 對話框或 `/sessions/{id}/shares` 這組路由把對話唯讀分享給使用者或群組。**快照**（預設）只顯示分享當下為止的內容，擁有者按更新才往後移。**持續更新**連之後的內容也顯示，到期後停在到期當下。被分享的人看得到訊息、計畫、用了哪些工具和參數、他看得到的訊息裡的圖片，以及工具輸出（擁有者可以不給）；持續更新時，分享之後才產生的工具輸出預設不給，擁有者可以打開。不給的工具結果保留狀態，內容是「not shared」。不給工具輸出時，訊息帶的東西照樣給：參考（包含用你的權限讀到的 entity 資料）、頁面和圖片。**對方看到的工具輸出是用你的權限查到的**；分享給群組時，打開當下在群組裡的人都看得到。被分享的人不能送訊息、不能核准、不能修改任何東西，這些請求的回應和對話不存在時一樣；但能透過「Copy to my sessions」（`POST /sessions/{id}/fork`）把可見範圍內的對話複製成自己的新對話——複製會帶走訊息、計畫、範圍內的圖片（成為新的附件），不帶工具呼叫和工具輸出。建立、修改、取消分享與複製都寫進 auditor（`session-share`、`session-share-update`、`session-share-revoke`、`session-fork`）。取消後立刻讀不到；已經開著的持續更新串流，在取消或到期後的一個輪詢間隔內結束。權限政策和群組只在串流開始時檢查：之後被移出群組或政策改成 DENY，已經開著的串流繼續到那個 Run 結束。`ai-chat.session.read` 只管讀一段對話（`GET /sessions/:id`、串流、圖片、複製），不限制擁有者列出對話、送訊息、核准、修改、分享和刪除自己的對話；要控制這些，另外加 permission。
+**分享。** 擁有者可透過對話上的 Share 對話框或 `/sessions/{id}/shares` 這組路由把對話唯讀分享給使用者或群組。**快照**（預設）只顯示分享當下為止的內容，擁有者按更新才往後移。**持續更新**連之後的內容也顯示，到期後停在到期當下。被分享的人看得到訊息、計畫、用了哪些工具和參數、他看得到的訊息裡的圖片，以及工具輸出（擁有者可以不給）；持續更新時，分享之後才產生的工具輸出預設不給，擁有者可以打開。不給的工具結果保留狀態，內容是「not shared」。工具輸出的界線也管由工具輸出衍生的內容：涵蓋界線外輸出的摘要，以及界線外的非同步任務 note（裡面的摘要、錯誤和連結），回應裡整筆不給，不只是畫面上藏起來。界線內的摘要，被分享的人透過 API 拿得到、畫面不顯示；Run 的用量只給擁有者。不給工具輸出時，訊息帶的東西照樣給：參考（包含用你的權限讀到的 entity 資料）、頁面和圖片。**對方看到的工具輸出是用你的權限查到的**；分享給群組時，打開當下在群組裡的人都看得到。被分享的人不能送訊息、不能核准、不能修改任何東西，這些請求的回應和對話不存在時一樣；但能透過「Copy to my sessions」（`POST /sessions/{id}/fork`）把可見範圍內的對話複製成自己的新對話——複製會帶走訊息、計畫、範圍內的圖片（成為新的附件），以及那些訊息的參考（包含用擁有者的權限讀到的 entity 資料）和送出時所在的頁面，不帶工具呼叫和工具輸出。複製出來的對話屬於複製的人，裡面的內容收不回來。建立、修改、取消分享與複製都寫進 auditor（`session-share`、`session-share-update`、`session-share-revoke`、`session-fork`）。取消後立刻讀不到；已經開著的持續更新串流，在取消或到期後的一個輪詢間隔內結束。權限政策和群組只在串流開始時檢查：之後被移出群組或政策改成 DENY，已經開著的串流繼續到那個 Run 結束。`ai-chat.session.read` 管讀取：`GET /sessions/:id`、串流、圖片、複製、佇列、Run 的模型輸入，以及過期的對話（讀取和複製）；讀取被拒絕時，連擁有者也回 `404`。對話列表（`GET /sessions`、`GET /expired-sessions`）會略過 policy 不讓呼叫者讀的對話，標題和預覽不會洩漏對話本身拒絕給的內容。它不限制擁有者送訊息、核准、修改、分享和刪除自己的對話；要控制這些，另外加 permission。
 
 **圖片。** `aiChat.llm.images` 是圖片附件的全域開關：設為 `true` 時，畫面顯示附加按鈕（`GET /input-config`）、後端接受 PNG、JPEG、WebP 或 GIF 的上傳與帶圖片的訊息（`false` 時回 400），並將圖片送給預設模型。個別模型的 `aiChat.models.<id>.images`（預設 `false`）只決定送給該模型時要送出圖片還是換成一行文字說明；因此全域開啟但 Agent 使用的模型設為 `images: false` 時，畫面仍會顯示附加按鈕，但圖片不會送給該模型。**當模型開啟 `images: true` 時，圖片會隨訊息送到該模型伺服器**；伺服器在組織之外時，圖片就離開組織。不允許時保持預設（關閉）。圖片存在後端的資料庫或 bucket（見下面）、屬於一段對話，擁有者，以及看得到那則訊息的被分享的人讀得到；送出前移除草稿圖片會立刻刪除未使用的附件（`DELETE /sessions/{id}/attachments/{attachmentId}`，稽核事件 `attachment-delete`），其餘沒有進任何訊息的圖片 24 小時後刪除。
 
@@ -259,7 +259,7 @@ backend:
   沒有開 permission framework 時，只有擁有者能停止，被分享的人得到 `404`。policy 回 ALLOW 時，讀得到這段對話的人都能停止，
   例如管理員停掉卡住的 Run；回 DENY 時，連擁有者也不能停止；回 CONDITIONAL 時只套用 policy 給的條件。送訊息和核准仍然只有擁有者能做。
   有開 permission framework、policy 對所有權限都回 ALLOW 的安裝，升級後被分享的人也能停止擁有者的 Run；
-  要維持只有擁有者，對這個權限回 `aiChatSessionConditions.isSessionOwner` 的條件（範例見英文 README）。
+  要維持只有擁有者，對這個權限回 `aiChatSessionConditions.isSessionOwner` 的條件（範例見英文 README）。這是刻意的設計：讓管理員能停掉卡住的 Run。
 - **升級前**：有開 permission framework、policy 預設拒絕的安裝，要先允許 `ai-chat.toolset.use`（或回 CONDITIONAL），
   不然升級後對話沒有任何工具；這段期間新建的對話存下的是空的工具組，之後要由使用者自己打開。
 - **輸出上限和遮蔽**：`toolOutput` 的 `redact` 列出的欄位，在任何深度都換成 `"[redacted]"`，先遮蔽再裁切；
@@ -362,7 +362,8 @@ aiChat:
   （`tool-call-approve`、`tool-call-deny`、`tool-call-invoke`）；唯讀的 action 執行時不稽核。
 - 誰開始、誰停止 Run 也寫入 auditor：訊息開始 Run 時寫 `run-start`，使用者停止 Run（執行中或等核准）時寫 `run-cancel`。
   meta 只有使用者（`actor`）、`sessionId` 和 `runId`，沒有訊息內容。開始的紀錄寫不進去時，Run 不會開始；停止已經結束的 Run 記成失敗。
-  從佇列送出的訊息是 `queued-message-send`。Run 的結束不記。
+  從佇列送出的訊息是 `queued-message-send`。Run 的結束不記。封存對話時會一併結束等核准的 Run、刪除對話會把它移除，這兩種都不另外寫事件（保存期限刪除對話之前會寫 `session-expire`）。
+- 以失敗結束的稽核紀錄只帶錯誤類別的名稱（例如 `Error`），不帶錯誤訊息：資料庫錯誤的訊息含代入使用者文字的 SQL，工具的錯誤是工具自己寫的內容。後端的 log 仍可能看到訊息。Auditor 從 HTTP request 取得 actor，這些事件不在 request 裡執行，所以使用者在 meta 的 `actor`，Auditor 的 actor 是外掛自己的身分。
 - MCP 伺服器的工具定義被改掉，或和 `toolHashes` 不符時，寫入 `mcp-tool-change`，只有雜湊，沒有描述和 schema。
 
 ## 觀測
