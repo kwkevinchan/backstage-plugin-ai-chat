@@ -40,6 +40,13 @@ export type AgentDefinition = {
   /** Id of a model; `default` when absent. The host gives its client to the run. */
   model?: string;
   planning?: PlanningMode;
+  /**
+   * Execution runtime id (`harness` when absent). External runtimes are
+   * registered by backend modules through `addAgentRuntime`.
+   */
+  runtime?: string;
+  /** Agent-level options forwarded to an external runtime. */
+  runtimeOptions?: Readonly<Record<string, unknown>>;
 };
 
 /**

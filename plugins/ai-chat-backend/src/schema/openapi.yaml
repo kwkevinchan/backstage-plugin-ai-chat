@@ -1803,6 +1803,8 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/ChatTool'
+                  externalRuntime:
+                    type: boolean
                 required: [items]
         '403':
           $ref: '#/components/responses/Error'

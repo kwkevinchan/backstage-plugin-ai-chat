@@ -26,10 +26,14 @@ import type {
   ToolResult,
 } from '@kwkevinchan/ai-chat-harness';
 import type {
+  AgentRuntime,
   AiChatBackendExtensionPoint,
   ModelProviderFactory,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import { DEFAULT_MODEL_PROVIDER } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import {
+  DEFAULT_AGENT_RUNTIME,
+  DEFAULT_MODEL_PROVIDER,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { Logger } from '../../application/ports';
 import type { ToolOutputRule } from '../../domain';
 import { limitToolResult, toolOutputLimitsOf } from './ActionsToolGateway';
@@ -51,16 +55,17 @@ function isHookName(value: unknown): value is HookName {
 /**
  * What backend modules add through `aiChatHarnessExtensionPoint` (X-02).
  * The plugin registers this object before the modules run, then reads the
- * agents, hooks, skills, model clients, model providers and context
- * providers when it builds the catalog and the host. A repeated agent, skill,
- * model, provider or context provider id is refused and the first
- * registration stays.
+ * agents, hooks, skills, model clients, model providers, agent runtimes and
+ * context providers when it builds the catalog and the host. A repeated agent,
+ * skill, model, provider, runtime or context provider id is refused and the
+ * first registration stays.
  */
 export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
   private readonly agentList: AgentDefinition[] = [];
   private readonly skillList: Skill[] = [];
   private readonly modelClientMap = new Map<string, ModelClient>();
   private readonly modelProviderMap = new Map<string, ModelProviderFactory>();
+  private readonly agentRuntimeMap = new Map<string, AgentRuntime>();
   private readonly contextProviderList: ContextProvider[] = [];
   private readonly hookLists: {
     [K in HookName]: Hooks[K][];
@@ -151,6 +156,37 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
     this.modelProviderMap.set(name, factory);
   }
 
+  /**
+   * Registers an external agent runtime used when `aiChat.agents.<id>.runtime`
+   * matches `runtime.id`.
+   */
+  addAgentRuntime(runtime: AgentRuntime): void {
+    const shape = runtime as Partial<AgentRuntime> | null | undefined;
+    if (!shape || typeof shape !== 'object' || typeof shape.id !== 'string') {
+      throw new InputError('an agent runtime needs a string id');
+    }
+    assertExtensionId(shape.id, `agent runtime ${shape.id}`);
+    if (shape.id === DEFAULT_AGENT_RUNTIME) {
+      throw new InputError(
+        `agent runtime ${shape.id} is the built-in default; use another id`,
+      );
+    }
+    if (typeof shape.runTurn !== 'function') {
+      throw new InputError(
+        `agent runtime ${shape.id} must have a runTurn function`,
+      );
+    }
+    if (shape.cancel !== undefined && typeof shape.cancel !== 'function') {
+      throw new InputError(
+        `agent runtime ${shape.id}: cancel must be a function when provided`,
+      );
+    }
+    if (this.agentRuntimeMap.has(shape.id)) {
+      throw new InputError(`agent runtime ${shape.id} is already registered`);
+    }
+    this.agentRuntimeMap.set(shape.id, runtime);
+  }
+
   addContextProvider(provider: ContextProvider): void {
     const checked = readExtensionContextProvider(provider);
     if (this.contextProviderList.some(existing => existing.id === checked.id)) {
@@ -175,6 +211,10 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
 
   modelProviders(): ReadonlyMap<string, ModelProviderFactory> {
     return new Map(this.modelProviderMap);
+  }
+
+  agentRuntimes(): ReadonlyMap<string, AgentRuntime> {
+    return new Map(this.agentRuntimeMap);
   }
 
   contextProviderCount(): number {

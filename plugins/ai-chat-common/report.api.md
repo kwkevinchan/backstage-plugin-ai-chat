@@ -689,6 +689,7 @@ export type ChatToolDeniedReason =
 
 // @public
 export interface ChatToolList {
+  externalRuntime?: boolean;
   // (undocumented)
   items: ChatTool[];
 }

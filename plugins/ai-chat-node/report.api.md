@@ -29,8 +29,71 @@ import { ToolResult } from '@kwkevinchan/ai-chat-harness';
 export { AgentDefinition };
 
 // @public
+export interface AgentRuntime {
+  cancel?(input: {
+    externalConversationId?: string;
+    externalTaskId?: string;
+    options?: Readonly<Record<string, unknown>>;
+  }): Promise<void>;
+  // (undocumented)
+  readonly capabilities?: AgentRuntimeCapabilities;
+  readonly id: string;
+  runTurn(input: AgentRuntimeTurnInput): AsyncIterable<ExternalRuntimeEvent>;
+}
+
+// @public
+export type AgentRuntimeCapabilities = {
+  images?: boolean;
+  insertMessage?: boolean;
+  cancel?: boolean;
+};
+
+// @public
+export type AgentRuntimeTurnInput = {
+  sessionId: string;
+  runId: string;
+  agentId: string;
+  message: {
+    text: string;
+    attachments?: readonly {
+      id: string;
+      mediaType: string;
+      bytes: () => Promise<Buffer>;
+    }[];
+  };
+  isFirstTurn: boolean;
+  context: {
+    userEntityRef: string;
+    sessionEntityRef?: string;
+    page?: {
+      path: string;
+      entityRef?: string;
+    };
+    entitySummary?: string;
+    references?: readonly {
+      ref: string;
+      summary: string;
+    }[];
+  };
+  thread?: {
+    externalConversationId?: string;
+    externalTaskId?: string;
+    awaitingInput?: boolean;
+    state?: Record<string, unknown>;
+  };
+  options?: Readonly<Record<string, unknown>>;
+  signal: AbortSignal;
+};
+
+// @public
+export interface AiChatAgentRuntimes {
+  addAgentRuntime(runtime: AgentRuntime): void;
+}
+
+// @public
 export type AiChatBackendExtensionPoint = AiChatHarnessExtensionPoint &
-  AiChatModelProviders;
+  AiChatModelProviders &
+  AiChatAgentRuntimes;
 
 export { AiChatHarnessExtensionPoint };
 
@@ -47,7 +110,65 @@ export { BeforeToolCallDecision };
 export { ContextProvider };
 
 // @public
+export const DEFAULT_AGENT_RUNTIME = 'harness';
+
+// @public
 export const DEFAULT_MODEL_PROVIDER = 'openai-compatible';
+
+// @public
+export type ExternalRuntimeAsyncTaskStatus =
+  | 'submitted'
+  | 'working'
+  | 'input-required'
+  | 'completed'
+  | 'failed'
+  | 'canceled'
+  | 'unknown';
+
+// @public
+export type ExternalRuntimeEvent =
+  | {
+      type: 'text.delta';
+      text: string;
+    }
+  | {
+      type: 'reasoning.delta';
+      text: string;
+    }
+  | {
+      type: 'tool.progress';
+      callId: string;
+      toolName: string;
+      status: 'started' | 'completed' | 'failed';
+      input?: Record<string, unknown>;
+      output?: unknown;
+    }
+  | {
+      type: 'artifact';
+      name?: string;
+      mimeType?: string;
+      data: unknown;
+    }
+  | {
+      type: 'thread.state';
+      externalConversationId?: string;
+      externalTaskId?: string;
+      awaitingInput?: boolean;
+      state?: Record<string, unknown>;
+    }
+  | {
+      type: 'async.task';
+      source: string;
+      taskId: string;
+      status: ExternalRuntimeAsyncTaskStatus;
+      detailUrl?: string;
+      summary?: string;
+      ids?: {
+        workflowId?: string;
+        runId?: string;
+        namespace?: string;
+      };
+    };
 
 export { HookName };
 

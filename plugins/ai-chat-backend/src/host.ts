@@ -24,6 +24,11 @@ import {
   type ModelClient,
   type ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
+import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { AgentRuntimeDispatcher } from './application/AgentRuntimeDispatcher';
+import { ExternalRuntimeRunner } from './application/ExternalRuntimeRunner';
+import type { ExternalThreadRepository } from './application/ports';
+import type { ToolOutputRule } from './domain';
 import {
   AuditedToolGateway,
   CancelRun,
@@ -129,6 +134,15 @@ export type HostPorts = {
   shares: ShareRepository;
   /** The records of the model inputs of the steps (D-34). */
   modelInputs: ModelInputRepository;
+  /** Stored remote thread pointers for external agent runtimes. */
+  externalThreads?: ExternalThreadRepository;
+  /** External agent runtimes registered by backend modules. */
+  agentRuntimes?: ReadonlyMap<string, AgentRuntime>;
+  /** Redaction and truncation rules applied to external tool progress and artifacts. */
+  toolOutput?: {
+    rules: readonly ToolOutputRule[];
+    maxChars: number;
+  };
   access: AccessControl;
   tools: ToolGateway;
   /** The client of the model `default` (`aiChat.llm`). */
@@ -291,7 +305,7 @@ export function createHost(ports: HostPorts) {
       }),
     ),
   );
-  const advance = new AdvanceRun({
+  const advanceHarness = new AdvanceRun({
     items,
     tools: new AuditedToolGateway(ports.tools, audit, logger),
     run: runs,
@@ -301,6 +315,30 @@ export function createHost(ports: HostPorts) {
     observer: telemetry,
     modelInputs: ports.modelInputs,
   });
+  const advance =
+    ports.agentRuntimes && ports.agentRuntimes.size > 0 && ports.externalThreads
+      ? new AgentRuntimeDispatcher({
+          harness: advanceHarness,
+          external: new ExternalRuntimeRunner({
+            runtimes: ports.agentRuntimes,
+            items,
+            externalThreads: ports.externalThreads,
+            attachments,
+            entities,
+            ...(rateLimits && {
+              modelLimiter: {
+                limiter: rateLimits.limiter,
+                requestsPerMinute:
+                  rateLimits.requestsPerMinute.get(DEFAULT_MODEL_ID),
+              },
+            }),
+            ...(ports.toolOutput && { toolOutput: ports.toolOutput }),
+            clock,
+            ids: ports.ids,
+            logger,
+          }),
+        })
+      : advanceHarness;
   // The supervisor calls `afterRun` for the queue, and the queue starts runs
   // on the supervisor: the function is set once both exist.
   const afterRun: { current?: AfterRun } = {};
@@ -431,6 +469,7 @@ export function createHost(ports: HostPorts) {
         entities,
         references,
         audit,
+        runtimes: ports.agentRuntimes,
         notify,
         logger,
       }),
@@ -480,6 +519,8 @@ export function createHost(ports: HostPorts) {
         images,
         entities,
         references,
+        agents,
+        runtimes: ports.agentRuntimes,
         logger,
       }),
       insertQueuedMessage: new InsertQueuedMessage({
@@ -567,7 +608,13 @@ export function createHost(ports: HostPorts) {
         agents,
         skills: extensions.skills,
       }),
-      uploadAttachment: new UploadAttachment({ sessions, attachments, images }),
+      uploadAttachment: new UploadAttachment({
+        sessions,
+        attachments,
+        images,
+        agents,
+        runtimes: ports.agentRuntimes,
+      }),
       readAttachment: new ReadAttachment({
         sessions,
         attachments,

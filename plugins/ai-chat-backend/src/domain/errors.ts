@@ -316,6 +316,16 @@ export class ImagesNotSupported extends ChatDomainError {
   }
 }
 
+/** The session's external agent runtime does not support mid-run message insertion. */
+export class InsertNotSupported extends ChatDomainError {
+  constructor() {
+    super(
+      'INSERT_NOT_SUPPORTED',
+      'This agent runtime does not support inserting messages into a running turn',
+    );
+  }
+}
+
 /** The images of the messages of the run, with this one, are over `maxBytesPerInput` (IN-06). */
 export class TooManyImageBytes extends ChatDomainError {
   constructor(runId: string, max: number) {

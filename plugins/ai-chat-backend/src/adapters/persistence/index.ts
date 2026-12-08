@@ -20,6 +20,7 @@ export { PgRunCancelSignal, RUN_CANCEL_CHANNEL } from './PgRunCancelSignal';
 export type { AttachmentObjects } from './AttachmentObjects';
 export { KnexAttachmentStore } from './KnexAttachmentStore';
 export { KnexExpiredSessionRepository } from './KnexExpiredSessionRepository';
+export { KnexExternalThreadRepository } from './KnexExternalThreadRepository';
 export { KnexItemLog } from './KnexItemLog';
 export { KnexModelCallLimiter } from './KnexModelCallLimiter';
 export { KnexModelInputLog } from './KnexModelInputLog';

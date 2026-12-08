@@ -26,6 +26,7 @@ import {
   type ToolDescriptor,
   type ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
+import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { AgentNotFound, assertOwner, type Principal } from '../../domain';
 import type { AgentCatalog, SessionRepository } from '../ports';
 
@@ -35,6 +36,12 @@ export type SessionTool = {
   title?: string;
   description: string;
   readOnly: boolean;
+};
+
+/** Tool list plus metadata for `GET /sessions/:id/tools`. */
+export type SessionToolList = {
+  items: SessionTool[];
+  externalRuntime?: boolean;
 };
 
 /**
@@ -56,9 +63,22 @@ export class ListSessionTools {
     principal: Principal;
     sessionId: string;
   }): Promise<SessionTool[]> {
+    return (await this.describe(input)).items;
+  }
+
+  async describe(input: {
+    principal: Principal;
+    sessionId: string;
+  }): Promise<SessionToolList> {
     const { sessions, tools, agents, skills } = this.deps;
     const session = await sessions.get(input.sessionId);
     assertOwner(session, input.principal);
+    const agent = agents
+      ? await agentOrUndefined(agents, session.agentId)
+      : undefined;
+    if (agent?.runtime && agent.runtime !== DEFAULT_AGENT_RUNTIME) {
+      return { items: [], externalRuntime: true };
+    }
     const policy: PolicySettings = agents ? await agents.policy() : {};
     const listed = (
       await tools.list({
@@ -92,7 +112,6 @@ export class ListSessionTools {
     };
 
     if (agents && skills && skills.length > 0) {
-      const agent = await agentOrUndefined(agents, session.agentId);
       // An agent removed from the configuration offers no skill; the session
       // still lists its other tools.
       const activeSkills = agent ? resolveAgentSkills(agent, skills) : [];
@@ -103,7 +122,7 @@ export class ListSessionTools {
     // Every agent may write a plan (D-07), in the order the model gets it.
     builtIn(updatePlanDescriptor());
 
-    return result;
+    return { items: result };
   }
 }
 

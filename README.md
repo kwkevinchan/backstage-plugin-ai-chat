@@ -761,6 +761,19 @@ adds a model only; an id of the configuration stops the backend. The client
 reads the bytes of an image with `opts.readImage`, and the rate limit of
 `requestsPerMinute` applies only to the models of the configuration.
 
+`addAgentRuntime(runtime)` registers a pluggable external agent or workflow
+runtime referenced by `aiChat.agents.<id>.runtime` (default `harness`) with
+optional `runtimeOptions`. An agent using an external runtime cannot set
+`toolsets`, `skills`, `model`, or `planning` (fail-fast at startup). External
+runtimes reuse permissions, concurrency limits, rate limits, auditing,
+`toolOutput` redaction, PostgreSQL `ItemLog` persistence, and safe error
+boundaries, and store remote conversation/task pointers in
+`ai_chat_external_threads` (not copied on session fork). `GET /sessions/:id/tools`
+returns `{ items: [], externalRuntime: true }`, `GET /sessions/:id/runs/:runId/model-inputs`
+returns an empty list, and `InsertMessage` (`409 InsertNotSupported`) / image
+attachments (`400 ImagesNotSupported`) are rejected unless the runtime declares
+those capabilities.
+
 `addContextProvider` registers a context provider. Before every model call,
 each provider returns text for the context of that step, or nothing. The
 model gets it after the newest messages, as untrusted data, not as

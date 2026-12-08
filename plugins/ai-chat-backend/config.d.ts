@@ -474,6 +474,19 @@ export interface Config {
          * `update_plan`, so the agent writes a plan first.
          */
         planning?: 'required';
+        /**
+         * Execution runtime id. Defaults to `harness` (the built-in loop).
+         * Any other value must match an external runtime registered via
+         * `aiChatHarnessExtensionPoint.addAgentRuntime`, and cannot be combined
+         * with `toolsets`, `skills`, `model`, or `planning`.
+         */
+        runtime?: string;
+        /**
+         * Runtime-specific options passed to an external `AgentRuntime`.
+         */
+        runtimeOptions?: {
+          [key: string]: unknown;
+        };
       };
     };
     /**
