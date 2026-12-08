@@ -471,7 +471,9 @@ function ChatPageBody(props: ChatPageBodyProps) {
   const aui = useAui();
   const navigate = useNavigate();
   const threadItems = useAuiState(s => s.threads.threadItems);
-  const { signalActivities, reloadList } = useThreadListLiveUpdates(openId);
+  const { signalActivities, reloadList } = useThreadListLiveUpdates(openId, {
+    paused: tab === 'expired',
+  });
 
   reloadRef.current = reloadList;
 

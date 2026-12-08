@@ -8,6 +8,9 @@ import type { JsonValue } from '@backstage/types';
 import { ResourcePermission } from '@backstage/plugin-permission-common';
 
 // @public
+export const AI_CHAT_SIGNAL_CHANNEL = 'ai-chat';
+
+// @public
 export const aiChatRunCancelPermission: ResourcePermission<'ai-chat-session'>;
 
 // @public
@@ -863,6 +866,23 @@ export interface SendChatMessageRequest {
   // (undocumented)
   text: string;
 }
+
+// @public
+export const SESSION_SIGNAL_ACTIVITIES: readonly [
+  'running',
+  'waiting_approval',
+  'replied',
+  'idle',
+];
+
+// @public
+export type SessionActivitySignal = {
+  sessionId: string;
+  activity: SessionSignalActivity;
+};
+
+// @public
+export type SessionSignalActivity = (typeof SESSION_SIGNAL_ACTIVITIES)[number];
 
 // @public
 export function stripStackTrace(text: string): string;

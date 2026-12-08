@@ -20,6 +20,7 @@ import type { Logger } from '../../application/ports';
 import {
   AsyncTaskPollLimited,
   BackendBusy,
+  ShuttingDown,
   type Principal,
 } from '../../domain';
 import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -72,8 +73,16 @@ export type RouterOptions = {
 };
 
 /**
- * `Retry-After` of a refusal of a full backend. A frontend on another origin
- * reads the header only when the response exposes it.
+ * How long a backend that shuts down asks the client to wait. The load
+ * balancer takes it out of the rotation soon; the same request sent again
+ * then reaches a backend that is up.
+ */
+const SHUTTING_DOWN_RETRY_AFTER_SECONDS = 1;
+
+/**
+ * `Retry-After` of a refusal of a full backend or of one that shuts down. A
+ * frontend on another origin reads the header only when the response exposes
+ * it.
  */
 function retryAfter(res: express.Response, seconds: number): void {
   res.setHeader('Retry-After', String(seconds));
@@ -119,6 +128,9 @@ export function createRouter(options: RouterOptions): express.Router {
         if (res.headersSent) throw error;
         if (error instanceof BackendBusy)
           retryAfter(res, error.retryAfterSeconds);
+        if (error instanceof ShuttingDown) {
+          retryAfter(res, SHUTTING_DOWN_RETRY_AFTER_SECONDS);
+        }
         if (error instanceof AsyncTaskPollLimited) {
           retryAfter(res, error.retryAfterSeconds);
         }

@@ -66,11 +66,15 @@ export async function sendUiMessageStream(
 ): Promise<void> {
   const iterator = stream.events[Symbol.asyncIterator]();
   let gone = false;
-  res.on('close', () => {
-    if (res.writableEnded) return;
+  const onGone = () => {
+    if (gone || res.writableEnded) return;
     gone = true;
     void iterator.return?.();
-  });
+  };
+  res.on('close', onGone);
+  // A client that left while the use case read the log: the socket is closed
+  // already, so `close` does not come again (8-02).
+  if (res.destroyed) onGone();
   res.status(200);
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');

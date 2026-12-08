@@ -17,10 +17,16 @@
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ApiRef } from '@backstage/core-plugin-api';
 import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
+import {
+  aiChatToolResultsApiRef,
+  type AiChatToolResultProps,
+} from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import type { ChatExpiredSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { aiChatApiRef } from '../api';
-import { items, mockApi, run, session } from '../testData';
+import { createAiChatToolResultsApi } from '../application/toolResultsApi';
+import { call, items, mockApi, run, session } from '../testData';
 import { ChatPageContent } from './ChatPage';
 import { EXPIRED_EMPTY_TEXT } from './ThreadListSidebar';
 
@@ -29,9 +35,13 @@ function Where() {
   return <div data-testid="where">{location.pathname}</div>;
 }
 
-function renderPage(api: ReturnType<typeof mockApi>, entry = '/ai-chat') {
+function renderPage(
+  api: ReturnType<typeof mockApi>,
+  entry = '/ai-chat',
+  more: [ApiRef<any>, unknown][] = [],
+) {
   return renderInTestApp(
-    <TestApiProvider apis={[[aiChatApiRef, api]]}>
+    <TestApiProvider apis={[[aiChatApiRef, api], ...more] as never}>
       <Routes>
         <Route
           path="/ai-chat/*"
@@ -137,6 +147,41 @@ describe('expired sessions on the chat page (SE-07)', () => {
     expect(api.readAttachment).not.toHaveBeenCalled();
     expect(api.getSession).not.toHaveBeenCalled();
     expect(api.listSessionTools).not.toHaveBeenCalled();
+  });
+
+  it('tells the result components of an expired session that the screen is read-only', async () => {
+    const received: AiChatToolResultProps[] = [];
+    function Result(props: AiChatToolResultProps) {
+      received.push(props);
+      return <p>Result shown</p>;
+    }
+    const api = withExpired({
+      getExpiredSession: jest.fn().mockResolvedValue({
+        ...expired,
+        items: items(
+          { kind: 'user_message', text: 'restart payments' },
+          call('c1'),
+          {
+            kind: 'tool_result',
+            callId: 'c1',
+            status: 'ok',
+            output: { status: 'restarting' },
+          },
+        ),
+      }),
+    });
+    await renderPage(api, '/ai-chat/expired/s-old', [
+      [
+        aiChatToolResultsApiRef,
+        createAiChatToolResultsApi([
+          { actionId: 'dev-actions:restart-service', component: Result },
+        ]),
+      ],
+    ]);
+
+    expect(await screen.findByText('Result shown')).toBeInTheDocument();
+    expect(received.length).toBeGreaterThan(0);
+    expect(received.every(props => props.readOnly === true)).toBe(true);
   });
 
   it('opens the tab of the expired session that the URL names', async () => {

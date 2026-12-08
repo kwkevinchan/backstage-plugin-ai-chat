@@ -15,21 +15,17 @@
  */
 
 import { createApiRef } from '@backstage/core-plugin-api';
+import {
+  AI_CHAT_SIGNAL_CHANNEL,
+  SESSION_SIGNAL_ACTIVITIES,
+  type SessionActivitySignal,
+  type SessionSignalActivity,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 
-/** The Signals channel published by the chat backend for session activity. */
-export const AI_CHAT_SIGNAL_CHANNEL = 'ai-chat';
-
-/** Activity states pushed over the Signals channel. */
-export type SessionSignalActivity =
-  | 'running'
-  | 'waiting_approval'
-  | 'replied'
-  | 'idle';
-
-/** One activity message sent on {@link AI_CHAT_SIGNAL_CHANNEL}. */
-export type SessionActivitySignal = {
-  sessionId: string;
-  activity: SessionSignalActivity;
+export {
+  AI_CHAT_SIGNAL_CHANNEL,
+  type SessionActivitySignal,
+  type SessionSignalActivity,
 };
 
 /**
@@ -50,12 +46,7 @@ export const signalApiRef = createApiRef<SignalApi>({
   id: 'plugin.signal.service',
 });
 
-const ACTIVITIES = new Set<string>([
-  'running',
-  'waiting_approval',
-  'replied',
-  'idle',
-]);
+const ACTIVITIES = new Set<string>(SESSION_SIGNAL_ACTIVITIES);
 
 /** Validates an incoming Signals payload; returns `undefined` when malformed. */
 export function parseSessionActivitySignal(

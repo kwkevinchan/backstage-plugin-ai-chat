@@ -15,10 +15,13 @@
  */
 
 import type { SignalsService } from '@backstage/plugin-signals-node';
+import {
+  AI_CHAT_SIGNAL_CHANNEL,
+  type SessionActivitySignal,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { Notifier, SessionActivity } from '../../application/ports';
 
-/** The Signals channel the page listens on. */
-export const AI_CHAT_SIGNAL_CHANNEL = 'ai-chat';
+export { AI_CHAT_SIGNAL_CHANNEL };
 
 /**
  * Publishes the activity of a session to its owner (B-05). A failure of
@@ -40,7 +43,7 @@ export class SignalsNotifier implements Notifier {
         message: {
           sessionId: input.sessionId,
           activity: input.activity,
-        },
+        } satisfies SessionActivitySignal,
       });
     } catch {
       // The page still learns the state from the list.

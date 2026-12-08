@@ -61,6 +61,12 @@ export interface AiChatToolResultProps {
   output?: unknown;
   /** Why the call failed, set when `status` is `failed` or `unknown`. */
   errorText?: string;
+  /**
+   * `true` on a screen that cannot change anything and may not read for the
+   * user: an expired session, or a session that someone shared. A component
+   * shows what it was given and sends no request of its own.
+   */
+  readOnly?: boolean;
 }
 
 /**

@@ -96,7 +96,9 @@ class NamedHttpError extends CustomErrorBase {
  * - A toolset or an agent that the request names and does not exist: 400.
  * - The user has as many runs going on as `aiChat.runsPerUser` allows: 429,
  *   with `TooManyActiveRuns` in `error.name`.
- * - The backend is shutting down: 503.
+ * - The backend is shutting down: 503. The route adds `Retry-After`, so a
+ *   client sends the request again and the load balancer can give it to a
+ *   backend that is up.
  * - The backend runs as many runs as `aiChat.concurrentRunsLimit` allows:
  *   503, with `BackendBusy` in `error.name`. The route adds `Retry-After`.
  * - The run was taken over or ended by someone else in the meantime

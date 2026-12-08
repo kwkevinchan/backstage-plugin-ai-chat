@@ -92,6 +92,7 @@ export interface AiChatToolResultProps {
   errorText?: string;
   input: unknown;
   output?: unknown;
+  readOnly?: boolean;
   status: AiChatToolResultStatus;
 }
 

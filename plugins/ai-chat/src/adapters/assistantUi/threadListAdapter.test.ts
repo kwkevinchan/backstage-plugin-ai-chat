@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { detail, mockApi, session } from '../../testData';
+import { detail, mockApi, refusal, session } from '../../testData';
 import {
   createThreadListAdapter,
   readThreadCustom,
@@ -224,6 +224,48 @@ describe('threadListAdapter', () => {
     const chunks = await readChunks(stream as unknown as ReadableStream);
 
     expect(chunks).toEqual([]);
+  });
+
+  it.each([401, 403, 404, 429])(
+    'generateTitle stops asking at once after a %s',
+    async status => {
+      const api = mockApi({
+        getSession: jest.fn().mockRejectedValue(await refusal(status, 'Nope')),
+      });
+      const adapter = createThreadListAdapter({
+        api,
+        generateTitlePollMs: 1,
+        generateTitleTimeoutMs: 500,
+      });
+
+      const stream = await adapter.generateTitle('s-1', []);
+      const chunks = await readChunks(stream as unknown as ReadableStream);
+
+      expect(chunks).toEqual([]);
+      expect(api.getSession).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('generateTitle keeps asking after a 500 until the title appears', async () => {
+    const api = mockApi({
+      getSession: jest
+        .fn()
+        .mockRejectedValueOnce(await refusal(500, 'Oops'))
+        .mockResolvedValueOnce(
+          detail({ session: { ...session, title: 'Backend title' } }),
+        ),
+    });
+    const adapter = createThreadListAdapter({
+      api,
+      generateTitlePollMs: 1,
+      generateTitleTimeoutMs: 500,
+    });
+
+    const stream = await adapter.generateTitle('s-1', []);
+    const chunks = await readChunks(stream as unknown as ReadableStream);
+
+    expect(api.getSession).toHaveBeenCalledTimes(2);
+    expect(chunks).toHaveLength(3);
   });
 
   it('readThreadCustom extracts pinned and valid activity values', () => {

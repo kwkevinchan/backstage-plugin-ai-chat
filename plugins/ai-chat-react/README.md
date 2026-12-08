@@ -95,7 +95,9 @@ The component receives `actionId`, `input`, `status` (`running`, `complete`,
 `errorText` when it failed or its result is not known. An output longer than
 the limit of the backend is replaced by `{ text, originalLength }` (the first
 part of its JSON and the full length), and a field that the administrator
-hides arrives as the string `[redacted]`.
+hides arrives as the string `[redacted]`. `readOnly` is `true` on a screen
+that cannot change anything (an expired session, a session that someone
+shared): show what you were given and send no request of your own.
 
 New frontend system: add an extension of `AiChatToolResultBlueprint` from the
 `/alpha` entry point to your plugin. It attaches to the chat plugin, so the app
@@ -150,7 +152,12 @@ Rules:
 (`@kwkevinchan/backstage-plugin-ai-chat-common`). It shows the result at once,
 then reads `GET /api/ai-chat/sessions/:id/async-tasks/:taskId` until the task
 is completed, failed or canceled. The wait starts at one second and doubles up
-to 20 seconds. A hidden tab does not poll. The states are working,
+to 20 seconds. A hidden tab does not poll. A 429 is waited out for as long as
+its `Retry-After` says (at most five minutes); a refusal that will not change
+(401, 403, 404 and other 4xx except 408 and 429) stops the polling; a task
+whose status is `unknown` is read once a minute. A screen that cannot change
+anything (an expired session, a session that someone shared) passes
+`readOnly: true` to the component, and `AsyncTaskResult` does not poll there. The states are working,
 input-required (who is awaited, when the status says so), completed (summary
 and artifact links), failed (the error, without stack frames) and canceled.
 `detailUrl` and artifact links are `http` or `https` only, through

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { ResponseError } from '@backstage/errors';
 import { busyRefusal, refusal } from '../testData';
 import {
   BackendBusyError,
@@ -22,7 +23,34 @@ import {
   retryWhenBusy,
 } from './busyRetry';
 
+/** The 503 of a backend that shuts down: it asks to send the request again. */
+function shuttingDown(retryAfter: string | null = '1') {
+  return ResponseError.fromResponse(
+    new Response(
+      JSON.stringify({
+        error: {
+          name: 'ServiceUnavailableError',
+          message: 'The backend is shutting down',
+        },
+        request: { method: 'POST', url: '/x' },
+        response: { statusCode: 503 },
+      }),
+      {
+        status: 503,
+        headers: {
+          'content-type': 'application/json',
+          ...(retryAfter !== null && { 'Retry-After': retryAfter }),
+        },
+      },
+    ),
+  );
+}
+
 describe('busyWaitSeconds', () => {
+  it('reads Retry-After of the 503 of a backend that shuts down', async () => {
+    expect(busyWaitSeconds(await shuttingDown('1'))).toBe(1);
+  });
+
   it('reads Retry-After of a refusal of a full backend', async () => {
     expect(busyWaitSeconds(await busyRefusal('5'))).toBe(5);
   });
@@ -33,7 +61,7 @@ describe('busyWaitSeconds', () => {
     expect(busyWaitSeconds(await busyRefusal('600'))).toBe(30);
   });
 
-  it('does not retry another error: a backend that shuts down, a 429, or no response', async () => {
+  it('does not retry another error: a 503 without Retry-After, a 429, or no response', async () => {
     expect(busyWaitSeconds(await refusal(503, 'ServiceUnavailableError'))).toBe(
       undefined,
     );
@@ -67,6 +95,21 @@ describe('retryWhenBusy', () => {
     await expect(result).resolves.toBe('started');
     expect(send).toHaveBeenCalledTimes(2);
     expect(onWait.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it('sends again to another backend after the 503 of one that shuts down', async () => {
+    const send = jest
+      .fn()
+      .mockRejectedValueOnce(await shuttingDown('1'))
+      .mockResolvedValueOnce('started');
+
+    const result = retryWhenBusy(send, { random: () => 0 });
+    await jest.advanceTimersByTimeAsync(999);
+    expect(send).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1);
+
+    await expect(result).resolves.toBe('started');
+    expect(send).toHaveBeenCalledTimes(2);
   });
 
   it('gives up after three retries with the busy text', async () => {

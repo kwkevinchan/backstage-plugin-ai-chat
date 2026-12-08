@@ -37,6 +37,31 @@ import { AiChatSafeLink } from './AiChatSafeLink';
 
 const REFERENCE_TEXT_MAX = 4000;
 
+/** How long to wait between reads while the status of the task is `unknown`. */
+const UNKNOWN_POLL_MS = 60_000;
+/** A `Retry-After` longer than this is not waited for in full. */
+const RETRY_AFTER_MAX_MS = 5 * 60_000;
+
+/**
+ * The wait that a 429 asks for, in milliseconds; `undefined` when the answer
+ * has no usable `Retry-After` in seconds.
+ */
+function retryAfterMs(response: Response): number | undefined {
+  const header = response.headers.get('Retry-After');
+  if (header === null) return undefined;
+  const seconds = Number(header);
+  if (!Number.isFinite(seconds) || seconds < 0) return undefined;
+  return Math.min(seconds * 1000, RETRY_AFTER_MAX_MS);
+}
+
+/**
+ * An answer that will not change on its own: a refusal such as 401, 403 or
+ * 404 (no access, or the task is gone). 408 and 429 are asked to try later.
+ */
+function isFinalRefusal(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 const STATUS_LABEL: Record<AsyncTaskSnapshot['status'], string> = {
   submitted: 'Submitted',
   working: 'Working',
@@ -62,13 +87,14 @@ export function AsyncTaskResult(props: AiChatToolResultProps): JSX.Element {
     setSeen(identity);
     setLive(parsed);
   }
-  useTaskPolling(live, setLive);
+  useTaskPolling(live, setLive, !props.readOnly);
 
   const task = live ?? parsed;
   if (!task) {
+    const failed = props.status === 'failed';
     return (
-      <div data-testid="async-task" data-status="working">
-        <p>{props.status === 'failed' ? 'Failed' : 'Working'}</p>
+      <div data-testid="async-task" data-status={failed ? 'failed' : 'working'}>
+        <p>{failed ? 'Failed' : 'Working'}</p>
         {props.errorText ? <p>{stripStackTrace(props.errorText)}</p> : null}
       </div>
     );
@@ -135,6 +161,7 @@ function AsyncTaskCard(props: { task: AsyncTaskSnapshot }): JSX.Element {
 function useTaskPolling(
   task: AsyncTaskSnapshot | undefined,
   setLive: (task: AsyncTaskSnapshot) => void,
+  enabled: boolean,
 ): void {
   const discovery = useApi(discoveryApiRef);
   const fetchApi = useApi(fetchApiRef);
@@ -142,37 +169,52 @@ function useTaskPolling(
   const taskId = task?.taskId;
   const terminal = task ? isTerminalAsyncTaskStatus(task.status) : true;
   useEffect(() => {
-    if (!sessionId || !taskId || terminal) return undefined;
+    if (!enabled || !sessionId || !taskId || terminal) return undefined;
     const session = sessionId;
     const id = taskId;
     let stopped = false;
     let delay = ASYNC_TASK_POLL_INITIAL_MS;
+    // The wait that the last read asked for, used again when the tab shows.
+    let pendingWait = delay;
     let timer = 0;
     let schedule: (ms: number) => void = () => undefined;
     async function readStatus(): Promise<void> {
       if (stopped || document.hidden) return;
+      // The wait before the next read; `delay` is the backoff of the reads.
+      let next: number;
       try {
         const base = await discovery.getBaseUrl('ai-chat');
         const response = await fetchApi.fetch(
           `${base}${chatPaths.asyncTask(session, id)}`,
         );
         if (stopped) return;
+        delay = Math.min(delay * 2, ASYNC_TASK_POLL_MAX_MS);
+        next = delay;
         if (response.ok) {
           const body: unknown = await response.json();
           if (isAsyncTaskSnapshot(body)) {
-            const next = publicAsyncTask(body);
-            setLive(next);
-            if (isTerminalAsyncTaskStatus(next.status)) {
+            const snapshot = publicAsyncTask(body);
+            setLive(snapshot);
+            if (isTerminalAsyncTaskStatus(snapshot.status)) {
               stopped = true;
               return;
             }
+            // The source does not know the task: ask less often.
+            if (snapshot.status === 'unknown') next = UNKNOWN_POLL_MS;
           }
+        } else if (isFinalRefusal(response.status)) {
+          // No access, or the task is gone: asking again will not change it.
+          stopped = true;
+          return;
+        } else if (response.status === 429) {
+          next = Math.max(delay, retryAfterMs(response) ?? delay);
         }
-        delay = Math.min(delay * 2, ASYNC_TASK_POLL_MAX_MS);
       } catch {
         delay = Math.min(delay * 2, ASYNC_TASK_POLL_MAX_MS);
+        next = delay;
       }
-      if (!stopped && !document.hidden) schedule(delay);
+      pendingWait = next;
+      if (!stopped && !document.hidden) schedule(next);
     }
     schedule = (ms: number) => {
       window.clearTimeout(timer);
@@ -181,7 +223,7 @@ function useTaskPolling(
       }, ms);
     };
     const onVisibility = () => {
-      if (!document.hidden && !stopped) schedule(delay);
+      if (!document.hidden && !stopped) schedule(pendingWait);
     };
     document.addEventListener('visibilitychange', onVisibility);
     schedule(delay);
@@ -190,7 +232,7 @@ function useTaskPolling(
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [discovery, fetchApi, sessionId, setLive, taskId, terminal]);
+  }, [discovery, enabled, fetchApi, sessionId, setLive, taskId, terminal]);
 }
 
 function snapshotOf(output: unknown): AsyncTaskSnapshot | undefined {

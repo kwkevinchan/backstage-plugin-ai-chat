@@ -631,6 +631,17 @@ describe('the HTTP routes', () => {
       expect(res.headers['content-type']).toMatch(/json/);
       expect(await world.items.read(id)).toEqual([]);
     });
+
+    it('tells a client that is refused because the backend shuts down to send the request again', async () => {
+      const b = backend([[say('x')]]);
+      const id = await newSession(b);
+      await b.supervisor.shutdown(0);
+      const res = await send(b, id).expect(503);
+      expect(res.headers['retry-after']).toBe('1');
+      expect(res.headers['access-control-expose-headers']).toContain(
+        'Retry-After',
+      );
+    });
   });
 
   describe('POST /sessions/:id/tool-calls/:callId/decision', () => {
@@ -822,7 +833,8 @@ describe('the HTTP routes', () => {
         ),
       )
         .send({ approved: true })
-        .expect(503);
+        .expect(503)
+        .expect('Retry-After', '1');
       const detail = await world.items.read(id);
       expect(detail.filter(i => i.kind === 'approval')).toHaveLength(1);
       expect(world.actions.count('demo:write')).toBe(0);
@@ -909,7 +921,9 @@ describe('the HTTP routes', () => {
       const b = backend([[write()]]);
       const { id } = await decidedButNotResumed(b);
       await b.supervisor.shutdown(0);
-      await as(JANE, request(b.app).post(`/sessions/${id}/resume`)).expect(503);
+      await as(JANE, request(b.app).post(`/sessions/${id}/resume`))
+        .expect(503)
+        .expect('Retry-After', '1');
       const detail = await as(JANE, request(b.app).get(`/sessions/${id}`));
       expect(detail.body.run.status).toBe('waiting_approval');
       expect(detail.body.resumable).toBe(true);

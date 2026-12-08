@@ -403,6 +403,67 @@ describe('ChatPageContent', () => {
       await screen.findByRole('group', { name: 'Result: Restart service' }),
     ).toHaveTextContent('Service is restarting');
   });
+
+  it('gives readOnly to a result component on a session that was shared', async () => {
+    const seen: Record<string, boolean | undefined> = {};
+    function Restarted(props: AiChatToolResultProps) {
+      seen[props.status] = props.readOnly;
+      return <p>Result shown</p>;
+    }
+    const toolResults = createAiChatToolResultsApi([
+      { actionId: 'dev-actions:restart-service', component: Restarted },
+    ]);
+    const withResult = (extra = {}) =>
+      mockApi({
+        getSession: jest.fn().mockResolvedValue(
+          detail({
+            items: items(user('restart payments'), call('c1'), {
+              kind: 'tool_result',
+              callId: 'c1',
+              status: 'ok',
+              output: { status: 'restarting' },
+            }),
+            ...extra,
+          }),
+        ),
+      });
+
+    await renderPage(withResult({ shared: { mode: 'live' } }), '/ai-chat/s-1', [
+      [aiChatToolResultsApiRef, toolResults] as never,
+    ]);
+    await screen.findByText('Result shown');
+    expect(seen.complete).toBe(true);
+  });
+
+  it('does not give readOnly to a result component on a session of the user', async () => {
+    const seen: Record<string, boolean | undefined> = {};
+    function Restarted(props: AiChatToolResultProps) {
+      seen[props.status] = props.readOnly;
+      return <p>Result shown</p>;
+    }
+    const api = mockApi({
+      getSession: jest.fn().mockResolvedValue(
+        detail({
+          items: items(user('restart payments'), call('c1'), {
+            kind: 'tool_result',
+            callId: 'c1',
+            status: 'ok',
+            output: { status: 'restarting' },
+          }),
+        }),
+      ),
+    });
+    await renderPage(api, '/ai-chat/s-1', [
+      [
+        aiChatToolResultsApiRef,
+        createAiChatToolResultsApi([
+          { actionId: 'dev-actions:restart-service', component: Restarted },
+        ]),
+      ] as never,
+    ]);
+    await screen.findByText('Result shown');
+    expect(seen.complete).toBeFalsy();
+  });
 });
 
 describe('the new conversation with images', () => {

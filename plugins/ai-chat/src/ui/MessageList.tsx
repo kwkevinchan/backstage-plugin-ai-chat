@@ -82,6 +82,8 @@ export interface MessageListProps {
   decisions?: Record<string, DecisionInfo>;
   /** The result components of the plugins, by action id. */
   toolResults?: AiChatToolResultsApi;
+  /** The screen cannot change anything: an expired or a shared session. */
+  toolResultsReadOnly?: boolean;
   error?: string;
   /** The last run stopped before it gave an answer. */
   interrupted?: boolean;
@@ -287,6 +289,7 @@ export function MessageList(props: MessageListProps) {
         decisions: props.decisions,
         disabled: props.disabled || props.busy,
         toolResults: props.toolResults,
+        toolResultsReadOnly: props.toolResultsReadOnly,
       }}
     >
       <SendTextAgainContext.Provider value={props.onSendTextAgain}>
