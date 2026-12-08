@@ -19,6 +19,7 @@ import type {
   AgentDefinition,
   PlanningMode,
 } from '@kwkevinchan/ai-chat-harness';
+import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 
 /**
  * The same shape as a toolset id: a letter, then letters, digits, and `-` or
@@ -35,6 +36,8 @@ const AGENT_FIELDS = new Set([
   'skills',
   'model',
   'planning',
+  'runtime',
+  'runtimeOptions',
 ]);
 
 /** The fields of an agent, before the catalog decides the system prompt. */
@@ -45,6 +48,8 @@ export type AgentBody = {
   skills?: readonly string[];
   model?: string;
   planning?: PlanningMode;
+  runtime?: string;
+  runtimeOptions?: Readonly<Record<string, unknown>>;
 };
 
 /**
@@ -117,6 +122,23 @@ export function readAgentBody(value: unknown, path: string): AgentBody {
     }
     body.planning = 'required';
   }
+  if ('runtime' in record) {
+    if (typeof record.runtime !== 'string') {
+      throw new InputError(`${path}.runtime must be an id`);
+    }
+    assertExtensionId(record.runtime, `${path}.runtime`);
+    body.runtime = record.runtime;
+  }
+  if ('runtimeOptions' in record) {
+    if (
+      typeof record.runtimeOptions !== 'object' ||
+      record.runtimeOptions === null ||
+      Array.isArray(record.runtimeOptions)
+    ) {
+      throw new InputError(`${path}.runtimeOptions must be an object`);
+    }
+    body.runtimeOptions = record.runtimeOptions as Record<string, unknown>;
+  }
   return body;
 }
 
@@ -130,10 +152,12 @@ export function readExtensionAgent(value: unknown): AgentDefinition {
     throw new InputError('agent: id must be a string');
   assertAgentId(id, `agent ${id}`);
   const body = readAgentBody(value, `agent ${id}`);
-  if (typeof body.systemPrompt !== 'string') {
+  const isExternal =
+    body.runtime !== undefined && body.runtime !== DEFAULT_AGENT_RUNTIME;
+  if (!isExternal && typeof body.systemPrompt !== 'string') {
     throw new InputError(`agent ${id}: systemPrompt must be a string`);
   }
-  return definitionFrom(id, body, body.systemPrompt);
+  return definitionFrom(id, body, body.systemPrompt ?? '');
 }
 
 /** Puts the present optional fields on the definition and leaves the rest off. */
@@ -150,7 +174,46 @@ export function definitionFrom(
     ...(body.skills !== undefined && { skills: body.skills }),
     ...(body.model !== undefined && { model: body.model }),
     ...(body.planning !== undefined && { planning: body.planning }),
+    ...(body.runtime !== undefined && { runtime: body.runtime }),
+    ...(body.runtimeOptions !== undefined && {
+      runtimeOptions: body.runtimeOptions,
+    }),
   };
+}
+
+/**
+ * Fail-fast validation for agents targeting an external runtime:
+ * - `runtime` must exist in `knownRuntimes` when runtime validation is active.
+ * - Harness-only fields (`toolsets`, `skills`, `model`, `planning`) are
+ *   refused so administrators are not misled into thinking local tools or
+ *   models still apply.
+ */
+export function assertExternalRuntime(
+  body: Pick<
+    AgentBody,
+    'runtime' | 'toolsets' | 'skills' | 'model' | 'planning'
+  >,
+  knownRuntimes: ReadonlySet<string> | undefined,
+  path: string,
+): void {
+  if (body.runtime === undefined || body.runtime === DEFAULT_AGENT_RUNTIME) {
+    return;
+  }
+  const forbidden: string[] = [];
+  if (body.toolsets !== undefined) forbidden.push('toolsets');
+  if (body.skills !== undefined) forbidden.push('skills');
+  if (body.model !== undefined) forbidden.push('model');
+  if (body.planning !== undefined) forbidden.push('planning');
+  if (forbidden.length > 0) {
+    throw new InputError(
+      `${path}: external runtime ${
+        body.runtime
+      } cannot be combined with ${forbidden.join(', ')}`,
+    );
+  }
+  if (knownRuntimes && !knownRuntimes.has(body.runtime)) {
+    throw new InputError(`${path}.runtime: unknown runtime ${body.runtime}`);
+  }
 }
 
 /**

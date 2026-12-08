@@ -52,7 +52,8 @@ export type SessionUseCases = {
   updateSession: Pick<UpdateSession, 'execute'>;
   deleteSession: Pick<DeleteSession, 'execute'>;
   listToolsets: Pick<ListToolsets, 'execute'>;
-  listSessionTools: Pick<ListSessionTools, 'execute'>;
+  listSessionTools: Pick<ListSessionTools, 'execute'> &
+    Partial<Pick<ListSessionTools, 'describe'>>;
 };
 
 /**
@@ -128,6 +129,9 @@ export class SessionsController {
   }
 
   async tools(principal: Principal, sessionId: string): Promise<ChatToolList> {
+    if (this.useCases.listSessionTools.describe) {
+      return this.useCases.listSessionTools.describe({ principal, sessionId });
+    }
     return {
       items: await this.useCases.listSessionTools.execute({
         principal,

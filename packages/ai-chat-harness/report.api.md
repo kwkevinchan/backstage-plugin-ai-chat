@@ -45,6 +45,8 @@ export type AgentDefinition = {
   skills?: readonly string[];
   model?: string;
   planning?: PlanningMode;
+  runtime?: string;
+  runtimeOptions?: Readonly<Record<string, unknown>>;
 };
 
 // @public

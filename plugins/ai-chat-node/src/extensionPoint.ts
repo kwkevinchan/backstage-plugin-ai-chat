@@ -16,16 +16,19 @@
 
 import { createExtensionPoint } from '@backstage/backend-plugin-api';
 import type { AiChatHarnessExtensionPoint } from '@kwkevinchan/ai-chat-harness';
+import type { AiChatAgentRuntimes } from './agentRuntime';
 import type { AiChatModelProviders } from './modelProvider';
 
 /**
- * What a backend module receives: the harness registrations and the named
- * model-provider factories used when `aiChat.llm.provider` is set.
+ * What a backend module receives: the harness registrations, named
+ * model-provider factories used when `aiChat.llm.provider` is set, and
+ * external agent runtimes used when `aiChat.agents.<id>.runtime` is set.
  *
  * @public
  */
 export type AiChatBackendExtensionPoint = AiChatHarnessExtensionPoint &
-  AiChatModelProviders;
+  AiChatModelProviders &
+  AiChatAgentRuntimes;
 
 /**
  * The extension point a backend module uses to add an agent (X-02). The

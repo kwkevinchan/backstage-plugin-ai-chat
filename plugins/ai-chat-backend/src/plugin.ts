@@ -72,6 +72,7 @@ import {
   KnexShareRepository,
   KnexWriteQuota,
   PgRunCancelSignal,
+  KnexExternalThreadRepository,
   isPostgres,
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
@@ -200,6 +201,8 @@ export const aiChatPlugin = createBackendPlugin({
           ...configuredModels.keys(),
           ...moduleModels.keys(),
         ]);
+        const agentRuntimes = harnessExtensions.agentRuntimes();
+        const knownRuntimes = new Set(agentRuntimes.keys());
         // Reads and checks the toolsets, the policy and the agents, and warns
         // about the deprecated include and exclude lists.
         const catalog = new ConfigAgentCatalog(
@@ -208,11 +211,12 @@ export const aiChatPlugin = createBackendPlugin({
           harnessExtensions.agents(),
           knownSkills,
           knownModels,
+          knownRuntimes,
         );
         logger.info(
-          `AI chat extensions: ${
-            harnessExtensions.agents().length
-          } agent(s), ${harnessExtensions.hookCount()} hook(s), ${
+          `AI chat extensions: ${harnessExtensions.agents().length} agent(s), ${
+            agentRuntimes.size
+          } runtime(s), ${harnessExtensions.hookCount()} hook(s), ${
             skills.length
           } skill(s), ${
             moduleModels.size
@@ -384,6 +388,12 @@ export const aiChatPlugin = createBackendPlugin({
           }),
           shares,
           modelInputs,
+          externalThreads: new KnexExternalThreadRepository(db),
+          agentRuntimes,
+          toolOutput: {
+            rules: aiChat.toolOutput,
+            maxChars: aiChat.maxToolOutputChars,
+          },
           access,
           attachments,
           entities,

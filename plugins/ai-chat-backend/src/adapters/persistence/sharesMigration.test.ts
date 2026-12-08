@@ -155,6 +155,7 @@ describe('the migration of the shares', () => {
     await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);
+    await knex.migrate.down(config);
     expect(await knex.schema.hasTable('shares')).toBe(false);
     expect(await knex.schema.hasTable('sessions')).toBe(true);
     expect(await knex.schema.hasTable('attachments')).toBe(true);

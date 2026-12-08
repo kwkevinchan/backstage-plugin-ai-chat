@@ -649,6 +649,8 @@ export interface ChatTool {
 /** The answer of `GET /sessions/:id/tools`. @public */
 export interface ChatToolList {
   items: ChatTool[];
+  /** True when the session's agent delegates execution to an external runtime. */
+  externalRuntime?: boolean;
 }
 
 /**

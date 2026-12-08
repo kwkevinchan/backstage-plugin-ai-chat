@@ -91,6 +91,7 @@ describe('the migration that drops the tables of the first version', () => {
     await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);
+    await knex.migrate.down(config);
     expect(await has(OLD_TABLES)).toEqual([true, true, true]);
     expect(await knex('conversations').count({ n: '*' })).toHaveLength(1);
     expect(Number((await knex('conversations').count({ n: '*' }))[0].n)).toBe(

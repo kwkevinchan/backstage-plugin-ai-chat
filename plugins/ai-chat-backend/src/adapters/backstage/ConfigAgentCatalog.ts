@@ -28,6 +28,7 @@ import { buildSystemPrompt } from '../../domain/systemPrompt';
 import type { Toolset } from '../../domain/toolset';
 import {
   assertAgentId,
+  assertExternalRuntime,
   assertKnownModel,
   assertKnownSkills,
   assertKnownToolsets,
@@ -77,6 +78,7 @@ export class ConfigAgentCatalog implements AgentCatalog {
     registeredAgents: readonly AgentDefinition[] = [],
     knownSkills?: ReadonlySet<string>,
     knownModels?: ReadonlySet<string>,
+    knownRuntimes?: ReadonlySet<string>,
   ) {
     const config = root.getOptionalConfig('aiChat');
     const toolsetsConfig = config?.getOptionalConfig('toolsets');
@@ -101,12 +103,14 @@ export class ConfigAgentCatalog implements AgentCatalog {
       knownToolsets,
       knownSkills,
       knownModels,
+      knownRuntimes,
       globalPrompt,
     )) {
       this.agents.set(agent.id, agent);
     }
     for (const registered of registeredAgents) {
       const agent = readExtensionAgent(registered);
+      assertExternalRuntime(agent, knownRuntimes, `agent ${agent.id}`);
       assertKnownToolsets(agent.toolsets, knownToolsets, `agent ${agent.id}`);
       if (knownSkills) {
         assertKnownSkills(agent.skills, knownSkills, `agent ${agent.id}`);
@@ -159,6 +163,7 @@ function readConfiguredAgents(
   knownToolsets: ReadonlySet<string>,
   knownSkills: ReadonlySet<string> | undefined,
   knownModels: ReadonlySet<string> | undefined,
+  knownRuntimes: ReadonlySet<string> | undefined,
   globalPrompt: string | undefined,
 ): AgentDefinition[] {
   if (!config) return [];
@@ -174,6 +179,7 @@ function readConfiguredAgents(
   return agents.keys().map(id => {
     assertAgentId(id, `aiChat.agents.${id}`);
     const body = readAgentBody(agents.get(id), `aiChat.agents.${id}`);
+    assertExternalRuntime(body, knownRuntimes, `aiChat.agents.${id}`);
     assertKnownToolsets(body.toolsets, knownToolsets, `aiChat.agents.${id}`);
     if (knownSkills) {
       assertKnownSkills(body.skills, knownSkills, `aiChat.agents.${id}`);

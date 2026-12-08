@@ -16,6 +16,11 @@
 
 import type { AttachmentRef } from '@kwkevinchan/ai-chat-harness';
 import {
+  DEFAULT_AGENT_RUNTIME,
+  type AgentRuntime,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import {
+  AgentNotFound,
   AttachmentNotFound,
   ImagesNotSupported,
   TooManyAttachments,
@@ -23,7 +28,7 @@ import {
   type AttachmentMeta,
   type ImageLimits,
 } from '../domain';
-import type { AttachmentStore } from './ports';
+import type { AgentCatalog, AttachmentStore } from './ports';
 
 /**
  * What the use cases need to know about images: whether the model reads them
@@ -42,6 +47,32 @@ export function toAttachmentRef(meta: AttachmentMeta): AttachmentRef {
 }
 
 /**
+ * Rejects image attachments for a session whose agent uses an external runtime
+ * that does not declare `capabilities.images: true`.
+ */
+export async function assertRuntimeSupportsImages(
+  deps: {
+    agents?: Pick<AgentCatalog, 'agent'>;
+    runtimes?: ReadonlyMap<string, AgentRuntime>;
+  },
+  agentId: string,
+): Promise<void> {
+  if (!deps.agents || !deps.runtimes) return;
+  let agent;
+  try {
+    agent = await deps.agents.agent(agentId);
+  } catch (error) {
+    if (error instanceof AgentNotFound) return;
+    throw error;
+  }
+  if (!agent.runtime || agent.runtime === DEFAULT_AGENT_RUNTIME) return;
+  const runtime = deps.runtimes.get(agent.runtime);
+  if (runtime?.capabilities?.images !== true) {
+    throw new ImagesNotSupported();
+  }
+}
+
+/**
  * Checks the images a message names before anything is written: the model
  * reads images (`ImagesNotSupported`), there are at most `maxPerMessage`
  * (`TooManyAttachments`), and each one is in the session
@@ -49,13 +80,22 @@ export function toAttachmentRef(meta: AttachmentMeta): AttachmentRef {
  * transaction. Returns the meta in the order of `ids`.
  */
 export async function bindAttachments(
-  deps: { attachments: AttachmentStore; images: ImageSettings },
+  deps: {
+    attachments: AttachmentStore;
+    images: ImageSettings;
+    agents?: Pick<AgentCatalog, 'agent'>;
+    runtimes?: ReadonlyMap<string, AgentRuntime>;
+  },
   sessionId: string,
   ids: string[] | undefined,
+  agentId?: string,
 ): Promise<AttachmentMeta[]> {
   if (!ids || ids.length === 0) return [];
   const { attachments, images } = deps;
   if (!images.enabled) throw new ImagesNotSupported();
+  if (agentId !== undefined) {
+    await assertRuntimeSupportsImages(deps, agentId);
+  }
   if (ids.length > images.maxPerMessage) {
     throw new TooManyAttachments(images.maxPerMessage);
   }

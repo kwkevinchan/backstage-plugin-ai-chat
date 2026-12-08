@@ -60,6 +60,15 @@ an id of the configuration (`default`, or a key of `aiChat.models`) or of
 another module stops the backend. The rate limit of `requestsPerMinute`
 applies to the models of the configuration only.
 
+`addAgentRuntime(runtime)` registers an external agent or workflow runtime used
+when `aiChat.agents.<id>.runtime` matches `runtime.id`. The built-in id
+`harness` cannot be overridden. The runtime implements `runTurn(input)` yielding
+`ExternalRuntimeEvent` items (`text.delta`, `reasoning.delta`, `tool.progress`,
+`artifact`, `thread.state`, or `async.task` handoff) and an optional best-effort
+`cancel(input)` hook. The host still enforces permissions, concurrency limits,
+rate limits, auditing, PostgreSQL `ItemLog` persistence, `toolOutput` redaction,
+and safe error boundaries.
+
 `addContextProvider` registers a context provider: before every model call,
 `provide(ctx)` returns text for the context of that step, or `undefined`. The
 model gets the text as untrusted data, not as instructions, after the text of

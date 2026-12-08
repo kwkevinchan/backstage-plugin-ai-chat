@@ -39,6 +39,7 @@ export {
   ExpiredSessionNotFound,
   ImagesNotSupported,
   InsertLimitReached,
+  InsertNotSupported,
   InvalidAttachment,
   InvalidShare,
   LiveSharingDisabled,
