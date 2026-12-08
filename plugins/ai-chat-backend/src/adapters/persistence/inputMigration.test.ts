@@ -111,6 +111,7 @@ describe('the migration of the input phase', () => {
     await knex.migrate.down(config);
     await knex.migrate.down(config);
     await knex.migrate.down(config);
+    await knex.migrate.down(config);
     expect(await knex.schema.hasTable('queued_messages')).toBe(false);
     expect(await knex.schema.hasColumn('runs', 'read_up_to_seq')).toBe(false);
     expect(await knex.schema.hasTable('runs')).toBe(true);
