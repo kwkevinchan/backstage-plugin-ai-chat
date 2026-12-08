@@ -123,9 +123,10 @@ export function createAiChatPanelStore(): AiChatPanelApi {
     start<T>(launchId: number, task: () => Promise<T>): Promise<T> {
       const existing = started.get(launchId);
       if (existing) return existing as Promise<T>;
-      const promise = task().catch(error => {
-        started.delete(launchId);
-        throw error;
+      const promise = task().finally(() => {
+        if (started.get(launchId) === promise) {
+          started.delete(launchId);
+        }
       });
       // Stored before the first await, so a remount that runs at once shares it.
       started.set(launchId, promise);

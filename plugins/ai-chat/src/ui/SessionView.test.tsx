@@ -332,9 +332,10 @@ describe('the queue list', () => {
 
     expect(
       await within(queue).findByText(
-        'That message was sent or removed already.',
+        /That message was sent or removed already.*moved to the message box/i,
       ),
     ).toBeInTheDocument();
+    expect(screen.getByLabelText('Message')).toHaveValue('send this next more');
     await waitFor(() =>
       expect(within(queue).queryByText('send this next')).toBeNull(),
     );

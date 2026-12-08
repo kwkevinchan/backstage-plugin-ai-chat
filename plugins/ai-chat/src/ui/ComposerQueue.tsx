@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ComposerPrimitive,
   QueueItemPrimitive,
@@ -42,6 +42,8 @@ export const PAUSED_TEXT: Record<ChatQueuePausedReason | 'unknown', string> = {
 export const QUEUE_FIRST_NOTE = 'New messages go first, the queue follows';
 export const WAITING_TEXT =
   'The agent has not read this yet. It will at the next step.';
+export const DRAFT_RECOVERED_TEXT =
+  'That message was sent or removed already. Your draft was moved to the message box.';
 export const queueFullText = (max: number) =>
   `The queue is full: it holds at most ${max} messages.`;
 
@@ -59,6 +61,8 @@ export interface ComposerQueueProps {
   canSendNow: boolean;
   /** Most messages in the queue. */
   maxMessages: number;
+  /** Called when an in-progress queue edit cannot be saved because the item left the queue. */
+  onRecoverDraft?(draft: string): void;
 }
 
 /** A message inserted into the run: no Delete and no Send now, it is in the run already. */
@@ -80,8 +84,9 @@ function QueuedRow(props: {
   queue: SessionQueueAdapter;
   moving?: boolean;
   canSendNow: boolean;
+  onRecoverDraft?: (draft: string) => void;
 }) {
-  const { queue } = props;
+  const { queue, onRecoverDraft } = props;
   const aui = useAui();
   const id = useAuiState(s => s.queueItem.id);
   const text = useAuiState(s =>
@@ -90,31 +95,90 @@ function QueuedRow(props: {
       .join(''),
   );
   const [draft, setDraft] = useState<string>();
+  const draftRef = useRef<string | undefined>(undefined);
+  draftRef.current = draft;
+  const originalRef = useRef(text);
+  originalRef.current = text;
+  const recoverRef = useRef(onRecoverDraft);
+  recoverRef.current = onRecoverDraft;
   const ids = queue.items.map(item => item.id);
   const index = ids.indexOf(id);
 
+  // If this row unmounts while the user has unsaved edits (for example, the
+  // queued message was sent automatically), move the draft back to the main
+  // composer so their edits are not silently lost.
+  useEffect(
+    () => () => {
+      const current = draftRef.current;
+      if (
+        current !== undefined &&
+        current.trim().length > 0 &&
+        current.trim() !== originalRef.current.trim()
+      ) {
+        recoverRef.current?.(current);
+      }
+    },
+    [],
+  );
+
   if (draft !== undefined) {
+    const overLimit = draft.length > MAX_MESSAGE_LENGTH;
     const save = async () => {
-      if (!draft.trim()) return;
-      if (draft.trim() === text || (await queue.editText(id, draft))) {
+      if (!draft.trim() || overLimit) return;
+      if (draft.trim() === text) {
+        draftRef.current = undefined;
         setDraft(undefined);
+        return;
+      }
+      const saved = await queue.editText(id, draft);
+      if (saved) {
+        draftRef.current = undefined;
+        setDraft(undefined);
+      } else {
+        const failedDraft = draft;
+        draftRef.current = undefined;
+        setDraft(undefined);
+        recoverRef.current?.(failedDraft);
       }
     };
+    const cancel = () => {
+      draftRef.current = undefined;
+      setDraft(undefined);
+    };
     return (
-      <li className={cx('chat-queue-item')}>
-        <textarea
-          className={cx('chat-composer-input')}
-          aria-label="Queued message"
-          rows={2}
-          maxLength={MAX_MESSAGE_LENGTH}
-          value={draft}
-          onChange={event => setDraft(event.target.value)}
-        />
+      <li className={cx('chat-queue-item', 'chat-queue-item-editing')}>
+        <div className={cx('chat-queue-edit-field')}>
+          <textarea
+            className={cx('chat-composer-input')}
+            aria-label="Queued message"
+            aria-invalid={overLimit || undefined}
+            rows={2}
+            value={draft}
+            onChange={event => setDraft(event.target.value)}
+          />
+          {overLimit && (
+            <div
+              className={cx(
+                'chat-composer-limit',
+                'chat-composer-limit-exceeded',
+              )}
+              role="alert"
+            >
+              Message exceeds the {MAX_MESSAGE_LENGTH.toLocaleString()}
+              -character limit ({draft.length.toLocaleString()} /{' '}
+              {MAX_MESSAGE_LENGTH.toLocaleString()}).
+            </div>
+          )}
+        </div>
         <span className={cx('chat-queue-actions')}>
-          <button type="button" onClick={save} disabled={!draft.trim()}>
+          <button
+            type="button"
+            onClick={save}
+            disabled={!draft.trim() || overLimit}
+          >
             Save
           </button>
-          <button type="button" onClick={() => setDraft(undefined)}>
+          <button type="button" onClick={cancel}>
             Cancel
           </button>
         </span>
@@ -213,6 +277,7 @@ export function ComposerQueue(props: ComposerQueueProps) {
                       queue={queue}
                       moving={props.moving}
                       canSendNow={props.canSendNow}
+                      onRecoverDraft={props.onRecoverDraft}
                     />
                   ) : null
                 }

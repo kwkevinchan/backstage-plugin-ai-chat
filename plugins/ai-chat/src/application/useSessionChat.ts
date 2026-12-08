@@ -273,22 +273,24 @@ export function useSessionChat(options: UseSessionChatOptions) {
 
   /** Reads the queue again: what a run that ended or another tab did to it. */
   const refreshQueue = useCallback(async () => {
+    if (initial.detail.shared) return;
     try {
       const next = await api.getQueue(sessionId);
       if (mounted.current) applyQueue(next);
     } catch {
       // The queue shows what it showed.
     }
-  }, [api, applyQueue, sessionId]);
+  }, [api, applyQueue, initial.detail.shared, sessionId]);
   const refreshQueueRef = useRef(refreshQueue);
   refreshQueueRef.current = refreshQueue;
 
   // Another tab may have changed the queue.
   useEffect(() => {
+    if (initial.detail.shared) return undefined;
     const onFocus = () => refreshQueueRef.current();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, []);
+  }, [initial.detail.shared]);
 
   const openedRunning = useRef(initial.detail.run?.status === 'running');
 
@@ -545,7 +547,15 @@ export function useSessionChat(options: UseSessionChatOptions) {
         openedRunning.current = false;
         return;
       }
-      void chatRef.current.resumeStream();
+      void (async () => {
+        await reload();
+        if (!mounted.current) return;
+        try {
+          await chatRef.current.resumeStream();
+        } finally {
+          if (mounted.current) await reload();
+        }
+      })();
       return;
     }
     if (
@@ -636,13 +646,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
 
   /** Sends a message that was not read again; not while a run goes on. */
   const sendTextAgain = useCallback(
-    async (text: string, attachments?: ChatAttachment[]): Promise<boolean> =>
-      activeRunRef.current
-        ? false
-        : sendDirect({
-            text,
-            ...(attachments && attachments.length > 0 ? { attachments } : {}),
-          }),
+    async (draft: OutgoingMessage): Promise<boolean> =>
+      activeRunRef.current ? false : sendDirect(draft),
     [sendDirect],
   );
 
@@ -936,6 +941,28 @@ export function useSessionChat(options: UseSessionChatOptions) {
     setFailure(undefined);
     setQueueNotice(undefined);
     await waitUntilIdle();
+    const first = queueRef.current.items[0];
+    if (first) {
+      const hasMeta =
+        Boolean(first.attachments?.length) || Boolean(first.references?.length);
+      const queuedMessage: ChatUiMessage = {
+        id: `queued_${first.id}`,
+        role: 'user',
+        ...(hasMeta && {
+          metadata: {
+            ...(first.attachments?.length
+              ? { attachments: first.attachments }
+              : {}),
+            ...(first.references?.length
+              ? { references: first.references }
+              : {}),
+          },
+        }),
+        parts: [{ type: 'text', text: first.text }],
+      };
+      chatRef.current.setMessages(current => [...current, queuedMessage]);
+    }
+    reloadAfterEnd.current = true;
     const body: ChatRequestBody = { resumeQueue: true };
     await chatRef.current.sendMessage(undefined, { body });
   }, [waitUntilIdle]);

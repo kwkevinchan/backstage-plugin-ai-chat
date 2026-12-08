@@ -67,10 +67,9 @@ export function watch(page: Page, refusals: number[] = []) {
   mkdirSync(shotDir, { recursive: true });
   return async (name: string) => {
     // Wait until the answer is complete.
-    await expect(page.locator('[aria-live="polite"]')).toHaveAttribute(
-      'aria-busy',
-      'false',
-    );
+    await expect(
+      page.getByRole('region', { name: 'Conversation' }),
+    ).toHaveAttribute('aria-busy', 'false');
     await page.screenshot({
       path: join(shotDir, `${name}${shotSuffix}.png`),
       fullPage: true,
