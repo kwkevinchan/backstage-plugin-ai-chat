@@ -408,7 +408,7 @@ function NewSession({
         enabled={chosen}
         onChange={setEnabled}
       />
-      <div className={cx('chat-timeline')} aria-live="polite" aria-busy="false">
+      <div className={cx('chat-timeline')} aria-busy="false">
         <div className={cx('chat-empty')}>
           Ask a question. The assistant can use the actions of Backstage as you.
           Actions that only read run at once; every action that changes

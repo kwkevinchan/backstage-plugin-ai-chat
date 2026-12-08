@@ -673,9 +673,14 @@ test('session list: search, pin, rename, archive and stay archived after reload,
   await nav.getByLabel('Show archived').uncheck();
   await expect(nav.getByText('Beta Billing')).toBeVisible();
 
-  // Deleting the currently open conversation returns to /ai-chat.
+  // Deleting the currently open conversation requires confirmation and returns to /ai-chat.
   await nav
     .getByRole('button', { name: 'Delete conversation Beta Billing' })
+    .click();
+  const deleteDialog = page.getByRole('alertdialog');
+  await expect(deleteDialog).toBeVisible();
+  await deleteDialog
+    .getByRole('button', { name: 'Delete permanently' })
     .click();
   await expect(page).toHaveURL(/\/ai-chat$/);
   await expect(nav.getByText('Beta Billing')).toHaveCount(0);

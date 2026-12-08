@@ -149,6 +149,13 @@ export function itemsToMessages(
           approval: { id: call.callId, approved: decided },
         } as Part;
       }
+      if (detail.shared && run.status === 'waiting_approval') {
+        return {
+          ...base,
+          state: 'approval-requested',
+          approval: { id: call.callId },
+        } as Part;
+      }
       return { ...base, state: 'input-available' } as Part;
     }
     return {

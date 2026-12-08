@@ -806,4 +806,51 @@ describe('the box of the panel (B-04)', () => {
       references: [{ kind: 'entity', entityRef: 'system:default/billing' }],
     });
   });
+
+  it('still sends the first message and its references when the panel closes before createSession finishes', async () => {
+    let resolveCreate!: (s: typeof session) => void;
+    const api = mockApi({
+      createSession: jest.fn(
+        () =>
+          new Promise<typeof session>(resolve => {
+            resolveCreate = resolve;
+          }),
+      ),
+    });
+    api.sendMessage.mockResolvedValue(answer('Deployed'));
+    await renderPanel(api, {
+      launcher: (
+        <AiChatLauncher
+          prompt="deploy the thing"
+          references={[{ kind: 'entity', entityRef: 'system:default/billing' }]}
+        >
+          Ask now
+        </AiChatLauncher>
+      ),
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+    const aside = screen.getByRole('complementary', { name: 'AI chat' });
+    const input = within(aside).getByLabelText('Message');
+    await waitFor(() => expect(input).toHaveValue('deploy the thing'));
+
+    // Submit the first message and immediately close the panel while createSession is still pending.
+    await userEvent.type(input, '{Enter}');
+    await waitFor(() => expect(api.createSession).toHaveBeenCalledTimes(1));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Close AI chat' }),
+    );
+
+    await act(async () => {
+      resolveCreate({ ...session, id: 's-1' });
+    });
+
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
+    expect(api.sendMessage.mock.calls[0][0]).toBe('s-1');
+    expect(api.sendMessage.mock.calls[0][1]).toStrictEqual({
+      text: 'deploy the thing',
+      page: { path: '/catalog' },
+      references: [{ kind: 'entity', entityRef: 'system:default/billing' }],
+    });
+  });
 });

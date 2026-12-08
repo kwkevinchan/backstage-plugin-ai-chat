@@ -623,23 +623,37 @@ describe('useSessionChat: the queue after a run', () => {
     expect(api.resumeQueue).not.toHaveBeenCalled();
   });
 
-  it('continues the paused queue: the response is the stream of the new run', async () => {
+  it('continues the paused queue without duplicating the previous answer', async () => {
     const api = mockApi();
     api.resumeQueue.mockResolvedValue(
       streamResponse([
         { type: 'start', messageId: 'run_r-2' },
         runChunks('running', 'r-2'),
+        { type: 'text-start', id: 't-2' },
+        { type: 'text-delta', id: 't-2', delta: 'answer to queued' },
+        { type: 'text-end', id: 't-2' },
         runChunks('completed', 'r-2'),
         { type: 'finish', finishReason: 'stop' },
       ]),
     );
     api.getQueue.mockResolvedValue({ items: [], paused: false });
+    api.getSession.mockResolvedValue(
+      detail({
+        items: items(
+          user('go'),
+          answer('answer one', 1),
+          user('next'),
+          answer('answer to queued', 2, 'r-2'),
+        ),
+        queue: { items: [], paused: false },
+      }),
+    );
     const { result } = renderHook(() =>
       useSessionChat({
         api,
         page,
         detail: detail({
-          items: items(user('go')),
+          items: items(user('go'), answer('answer one', 1)),
           queue: { items: [queued('q1', 'next')], paused: true },
         }),
       }),
@@ -650,6 +664,33 @@ describe('useSessionChat: the queue after a run', () => {
     expect(api.resumeQueue).toHaveBeenCalledWith('s-1', expect.anything());
     expect(api.sendMessage).not.toHaveBeenCalled();
     await waitFor(() => expect(result.current.queue).toEqual([]));
+    await waitFor(() => expect(result.current.messages).toHaveLength(4));
+    const texts = result.current.messages.map(m =>
+      m.parts
+        .filter(p => p.type === 'text')
+        .map(p => (p as { text: string }).text)
+        .join(''),
+    );
+    expect(texts).toEqual(['go', 'answer one', 'next', 'answer to queued']);
+  });
+
+  it('does not poll getQueue on a shared read-only session', async () => {
+    const api = mockApi();
+    renderHook(() =>
+      useSessionChat({
+        api,
+        page,
+        detail: detail({
+          shared: { mode: 'live', expiresAt: '2026-12-09T00:00:00Z' },
+        }),
+      }),
+    );
+
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    expect(api.getQueue).not.toHaveBeenCalled();
   });
 });
 
@@ -697,7 +738,7 @@ describe('useSessionChat: messages the run did not read', () => {
     expect(result.current.interrupted).toBe(false);
   });
 
-  it('sends a message that was not read again as a new message', async () => {
+  it('sends a message that was not read again as a new message with its references', async () => {
     const api = mockApi();
     api.sendMessage.mockImplementation(async () =>
       streamResponse([
@@ -708,12 +749,15 @@ describe('useSessionChat: messages the run did not read', () => {
     const { result } = renderHook(() =>
       useSessionChat({ api, page, detail: detail() }),
     );
+    const references = [
+      { kind: 'entity' as const, entityRef: 'component:default/payments' },
+    ];
 
-    await act(() => result.current.sendTextAgain('late'));
+    await act(() => result.current.sendTextAgain({ text: 'late', references }));
 
     expect(api.sendMessage).toHaveBeenCalledWith(
       's-1',
-      { text: 'late', page },
+      { text: 'late', page, references },
       expect.anything(),
     );
   });

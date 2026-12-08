@@ -75,7 +75,10 @@ export function Composer(props: ComposerProps) {
   const uploading = useAuiState(s =>
     s.composer.attachments.some(a => a.status.type === 'running'),
   );
-  const canSend = useAuiState(s => s.composer.canSend) && !uploading;
+  const textLength = useAuiState(s => s.composer.text.length);
+  const overLimit = textLength > MAX_MESSAGE_LENGTH;
+  const canSend =
+    useAuiState(s => s.composer.canSend) && !uploading && !overLimit;
   const canCancel = useAuiState(s => s.composer.canCancel);
 
   const enqueue = () => {
@@ -88,7 +91,7 @@ export function Composer(props: ComposerProps) {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
       return;
     }
-    if (uploading && !event.shiftKey) {
+    if ((uploading || overLimit) && !event.shiftKey) {
       event.preventDefault();
       return;
     }
@@ -112,10 +115,10 @@ export function Composer(props: ComposerProps) {
           <ComposerPrimitive.Input
             className={cx('chat-composer-input')}
             aria-label="Message"
+            aria-invalid={overLimit || undefined}
             placeholder={props.placeholder ?? DEFAULT_PLACEHOLDER}
             minRows={2}
             maxRows={6}
-            maxLength={MAX_MESSAGE_LENGTH}
             // Escape does not stop a run; only the Stop button does.
             cancelOnEscape={false}
             onKeyDown={onKeyDown}
@@ -138,6 +141,19 @@ export function Composer(props: ComposerProps) {
             </Button>
           </ComposerPrimitive.Send>
         </ComposerPrimitive.Root>
+        {textLength > 0 && (
+          <div
+            className={cx(
+              'chat-composer-limit',
+              overLimit && 'chat-composer-limit-exceeded',
+            )}
+            role={overLimit ? 'alert' : undefined}
+          >
+            {overLimit
+              ? `Message exceeds the ${MAX_MESSAGE_LENGTH.toLocaleString()}-character limit (${textLength.toLocaleString()} / ${MAX_MESSAGE_LENGTH.toLocaleString()}). Shorten it before sending.`
+              : `${textLength.toLocaleString()} / ${MAX_MESSAGE_LENGTH.toLocaleString()}`}
+          </div>
+        )}
       </ComposerPrimitive.AttachmentDropzone>
     </>
   );

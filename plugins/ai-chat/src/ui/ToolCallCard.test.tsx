@@ -456,4 +456,17 @@ describe('ToolCallRow', () => {
       screen.getByText('Output (cut: the first part of 5000 characters)'),
     ).toBeInTheDocument();
   });
+
+  it('wraps approval input so long whitespace cannot hide trailing arguments off-screen', () => {
+    const padded = part({
+      state: 'approval-requested',
+      input: { command: `ls${' '.repeat(300)}; rm -rf /` },
+      approval: { id: 'c1' },
+    });
+    const { container } = render(<ApprovalCard call={callOf(padded)} />);
+    const pre = container.querySelector('pre');
+    expect(pre).not.toBeNull();
+    expect(pre?.className).toContain('chat-approval-input');
+    expect(pre?.textContent).toContain('; rm -rf /');
+  });
 });

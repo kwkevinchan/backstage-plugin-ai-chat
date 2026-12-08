@@ -48,11 +48,27 @@ import type { SessionSignalActivity } from '../adapters/signals';
 import { describeError } from '../adapters/describeError';
 import { cx } from './styles';
 
+type PendingConfirm =
+  | {
+      kind: 'delete';
+      title: string;
+      isArchived: boolean;
+      waitingApproval: boolean;
+      onDelete(): void;
+      onArchive?(): void;
+    }
+  | {
+      kind: 'archive';
+      title: string;
+      onArchive(): void;
+    };
+
 type SidebarContextValue = {
   openId: string;
   signalActivities: Record<string, SessionSignalActivity>;
   onClearError(): void;
   onUnarchive(remoteId: string): void;
+  onRequestConfirm(confirm: PendingConfirm): void;
 };
 
 const SidebarContext = createContext<SidebarContextValue>({
@@ -60,6 +76,7 @@ const SidebarContext = createContext<SidebarContextValue>({
   signalActivities: {},
   onClearError: () => {},
   onUnarchive: () => {},
+  onRequestConfirm: () => {},
 });
 
 const DEFAULT_TITLE = 'New conversation';
@@ -97,8 +114,13 @@ const BADGE_CLASS: Record<DisplayBadge, string> = {
 function ThreadListItemRow() {
   const aui = useAui();
   const item = useAuiState(s => s.threadListItem);
-  const { openId, signalActivities, onClearError, onUnarchive } =
-    useContext(SidebarContext);
+  const {
+    openId,
+    signalActivities,
+    onClearError,
+    onUnarchive,
+    onRequestConfirm,
+  } = useContext(SidebarContext);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -109,6 +131,7 @@ function ThreadListItemRow() {
   const custom = readThreadCustom(item.custom);
   const displayTitle = item.title || custom.previewTitle || DEFAULT_TITLE;
   const badge = badgeFor(remoteId, openId, custom.activity, signalActivities);
+  const waitingApproval = badge === 'waiting_approval';
 
   useEffect(() => {
     if (renaming) {
@@ -247,21 +270,46 @@ function ThreadListItemRow() {
                 <RiInboxUnarchiveLine size="1em" />
               </button>
             ) : (
-              <ThreadListItemPrimitive.Archive
+              <button
+                type="button"
                 className={cx('chat-icon-button')}
                 aria-label={`Archive conversation ${displayTitle}`}
-                onClick={onClearError}
+                onClick={() => {
+                  onClearError();
+                  if (waitingApproval) {
+                    onRequestConfirm({
+                      kind: 'archive',
+                      title: displayTitle,
+                      onArchive: () => aui.threadListItem.archive(),
+                    });
+                  } else {
+                    aui.threadListItem.archive();
+                  }
+                }}
               >
                 <RiArchiveLine size="1em" />
-              </ThreadListItemPrimitive.Archive>
+              </button>
             )}
-            <ThreadListItemPrimitive.Delete
+            <button
+              type="button"
               className={cx('chat-icon-button')}
               aria-label={`Delete conversation ${displayTitle}`}
-              onClick={onClearError}
+              onClick={() => {
+                onClearError();
+                onRequestConfirm({
+                  kind: 'delete',
+                  title: displayTitle,
+                  isArchived,
+                  waitingApproval,
+                  onDelete: () => aui.threadListItem.delete(),
+                  ...(!isArchived && {
+                    onArchive: () => aui.threadListItem.archive(),
+                  }),
+                });
+              }}
             >
               <RiDeleteBinLine size="1em" />
-            </ThreadListItemPrimitive.Delete>
+            </button>
           </div>
         </div>
       )}
@@ -399,12 +447,29 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
   const errorText =
     actionError ?? (loadError ? describeError(loadError) : undefined);
 
+  const [confirm, setConfirm] = useState<PendingConfirm>();
+  const confirmTitleId = useId();
+  const confirmBodyId = useId();
+
+  useEffect(() => {
+    if (!confirm) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setConfirm(undefined);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirm]);
+
   const contextValue = useMemo<SidebarContextValue>(
     () => ({
       openId,
       signalActivities,
       onClearError,
       onUnarchive,
+      onRequestConfirm: setConfirm,
     }),
     [openId, signalActivities, onClearError, onUnarchive],
   );
@@ -517,6 +582,87 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
           </>
         )}
       </nav>
+      {confirm && (
+        <div className={cx('chat-confirm-backdrop')}>
+          <div
+            className={cx('chat-confirm-dialog')}
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={confirmTitleId}
+            aria-describedby={confirmBodyId}
+          >
+            <h2 id={confirmTitleId} className={cx('chat-confirm-title')}>
+              {confirm.kind === 'delete'
+                ? 'Delete conversation?'
+                : 'Archive conversation with pending approval?'}
+            </h2>
+            <p id={confirmBodyId} className={cx('chat-confirm-body')}>
+              {confirm.kind === 'delete' ? (
+                <>
+                  This permanently deletes &ldquo;{confirm.title}&rdquo;,
+                  including all messages and attachments. This cannot be undone.
+                  {!confirm.isArchived &&
+                    ' You can archive it instead to hide it from your active list.'}
+                  {confirm.waitingApproval &&
+                    ' This conversation has a pending approval that will be cancelled.'}
+                </>
+              ) : (
+                <>
+                  &ldquo;{confirm.title}&rdquo; has an action waiting for your
+                  approval. Archiving it cancels the pending approval.
+                </>
+              )}
+            </p>
+            <div className={cx('chat-confirm-actions')}>
+              <Button
+                variant="secondary"
+                size="small"
+                onPress={() => setConfirm(undefined)}
+              >
+                Cancel
+              </Button>
+              {confirm.kind === 'delete' && confirm.onArchive && (
+                <Button
+                  variant="secondary"
+                  size="small"
+                  onPress={() => {
+                    const runArchive = confirm.onArchive;
+                    setConfirm(undefined);
+                    runArchive?.();
+                  }}
+                >
+                  Archive instead
+                </Button>
+              )}
+              {confirm.kind === 'delete' ? (
+                <Button
+                  variant="primary"
+                  size="small"
+                  onPress={() => {
+                    const runDelete = confirm.onDelete;
+                    setConfirm(undefined);
+                    runDelete();
+                  }}
+                >
+                  Delete permanently
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  size="small"
+                  onPress={() => {
+                    const runArchive = confirm.onArchive;
+                    setConfirm(undefined);
+                    runArchive();
+                  }}
+                >
+                  Archive and cancel approval
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </SidebarContext.Provider>
   );
 }
