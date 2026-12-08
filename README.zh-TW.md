@@ -296,6 +296,21 @@ backend:
 - 別的 backend module 透過 `@kwkevinchan/backstage-plugin-ai-chat-node` 註冊 Agent、外部 Runtime、Hook、Skill、model client 與 Context provider（`addAgent`、`addAgentRuntime`、`addHook`、`addSkill`、`addModelClient`、`addContextProvider`），不必
   import 宿主。模組註冊的 Agent 也套同一套內建規則。設定檔和 module 用了同一個 id 時，後端無法啟動。
   `addAgentRuntime` 註冊外部 Agent／Workflow Runtime，由 `aiChat.agents.<id>.runtime`（預設 `harness`）與 `runtimeOptions` 指定；外部 runtime 不可同時設定 `toolsets`、`skills`、`model` 或 `planning`（啟動時立即失敗）。遠端對話指標存在 `ai_chat_external_threads`（複製對話時不複製），`GET /sessions/:id/tools` 回傳空清單並標註 `externalRuntime: true`，`model-inputs` 回傳空陣列，且未宣告能力的外部 runtime 會拒絕 mid-run 插話（`409 InsertNotSupported`）與圖片附件（`400 ImagesNotSupported`）。
+  選用模組 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` 提供 `runtime: a2a`（支援 A2A v0.3／v1.0、串流、`input-required` 多輪續跑、取消與 SSRF 防護），設定範例見 [plugins/ai-chat-backend-module-a2a/README.md](plugins/ai-chat-backend-module-a2a/README.md)：
+
+  ```yaml
+  aiChat:
+    agents:
+      deploy-assistant:
+        title: Deploy Assistant
+        runtime: a2a
+        runtimeOptions:
+          agentCardUrl: https://agent.example.com
+          auth:
+            type: bearer
+            token: ${A2A_AGENT_TOKEN}
+  ```
+
   `addHook` 支援 `beforeModelCall`、`beforeToolCall`、`afterToolCall` 與 `onRunEnd`。`beforeToolCall` 只能調嚴（`ask`／`deny`），不能放寬。
   `addModelClient` 只新增模型，用了設定檔的 id 時後端無法啟動；client 用 `opts.readImage` 讀圖片的位元組；`requestsPerMinute` 的限流只套在設定檔的模型。
   Hook 丟例外時：`beforeModelCall` 讓 Run 失敗；`beforeToolCall` 讓這個工具呼叫被拒絕，Run 繼續；
