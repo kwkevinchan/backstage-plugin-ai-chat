@@ -176,7 +176,7 @@ jobs:
 
       - name: Changeset config
         if: steps.workspace.outputs.present == 'true' && needs.changes.outputs.docs_only != 'true'
-        run: yarn changeset status
+        run: yarn changeset status --since=HEAD
 
       - name: Config schema
         if: steps.workspace.outputs.present == 'true' && needs.changes.outputs.docs_only != 'true'
