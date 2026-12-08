@@ -17,6 +17,7 @@
 import type { RemoteThreadListAdapter } from '@assistant-ui/react';
 import type { ChatSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../../api';
+import { statusOf } from '../describeError';
 
 type RemoteThreadMetadata = Awaited<
   ReturnType<RemoteThreadListAdapter['fetch']>
@@ -66,6 +67,9 @@ export interface ThreadListAdapterOptions {
 }
 
 const DEFAULT_TITLE_POLL_MS = 500;
+
+/** The statuses after which the wait for a title stops at once. */
+const TITLE_POLL_STOP_STATUSES = new Set([401, 403, 404, 429]);
 const DEFAULT_TITLE_TIMEOUT_MS = 10_000;
 
 /** Extracts typed custom fields from a `RemoteThreadMetadata.custom` record. */
@@ -165,7 +169,13 @@ function createTitlePollingStream(
               } as never);
               break;
             }
-          } catch {
+          } catch (error) {
+            // A refusal that will not change (no access, the session is gone,
+            // too many requests) ends the wait: asking again only adds load.
+            const status = statusOf(error);
+            if (status !== undefined && TITLE_POLL_STOP_STATUSES.has(status)) {
+              break;
+            }
             // Keep polling until the deadline; the session may still be settling.
           }
           const remaining = deadline - Date.now();

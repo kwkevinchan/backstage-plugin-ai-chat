@@ -16,7 +16,10 @@
 
 import { ResponseError } from '@backstage/errors';
 
-/** How often a request that a full backend refused is sent again. */
+/**
+ * How often a request that a full backend, or one that shuts down, refused is
+ * sent again.
+ */
 export const BUSY_RETRIES = 3;
 
 /** The text of the error once every try was refused. */
@@ -37,9 +40,11 @@ export class BackendBusyError extends Error {
 
 /**
  * The seconds to wait before a request is sent again, when `error` is the
- * refusal of a backend that runs as many runs as it may: a 503 with
- * `BackendBusy` or with `Retry-After`. `undefined` for any other error, also
- * for the 503 of a backend that shuts down.
+ * refusal of a backend that cannot take it now: a 503 with `BackendBusy` (it
+ * runs as many runs as it may) or with `Retry-After` (also the 503 of a
+ * backend that shuts down, in a rolling deployment: the load balancer gives
+ * the next try to a backend that is up). `undefined` for any other error,
+ * also for a 503 without `Retry-After` that is not `BackendBusy`.
  */
 export function busyWaitSeconds(error: unknown): number | undefined {
   if (!(error instanceof ResponseError) || error.response.status !== 503) {
@@ -79,7 +84,7 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
 
 /**
  * Sends a request that starts or carries on a run, and sends it again, up to
- * `BUSY_RETRIES` times, while a full backend refuses it. Each wait is the
+ * `BUSY_RETRIES` times, while a full backend or one that shuts down refuses it. Each wait is the
  * `Retry-After` of the refusal and up to half of it more, at random, so that
  * the screens that were refused together do not come back together; the load
  * balancer may give the next try to another backend. `onWait` is told when a

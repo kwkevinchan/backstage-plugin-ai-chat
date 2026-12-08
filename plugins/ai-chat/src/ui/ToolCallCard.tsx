@@ -357,6 +357,8 @@ export interface ToolCallView {
   disabled: boolean;
   /** The result components of the plugins. */
   toolResults?: AiChatToolResultsApi;
+  /** The screen cannot change anything (expired or shared session). */
+  toolResultsReadOnly?: boolean;
 }
 
 export const ToolCallViewContext = createContext<ToolCallView>({
@@ -387,6 +389,7 @@ export function ToolCall(props: ToolCallMessagePartProps) {
         status={statusOfCall(props)}
         title={tool?.title ?? titleOfTool(props.toolName)}
         toolResults={view.toolResults}
+        readOnly={view.toolResultsReadOnly}
       />
     </>
   );

@@ -397,6 +397,7 @@ export function SessionView(props: SessionViewProps) {
             tools={tools}
             decisions={chat.decisions}
             toolResults={toolResults}
+            toolResultsReadOnly={Boolean(shared)}
             error={chat.error}
             interrupted={!shared && chat.interrupted && chat.canResend}
             onSendAgain={shared ? undefined : chat.sendAgain}

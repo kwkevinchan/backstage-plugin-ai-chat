@@ -72,6 +72,7 @@ function renderTask(
     fetch?: FetchApi['fetch'];
     status?: 'running' | 'complete' | 'failed';
     errorText?: string;
+    readOnly?: boolean;
   } = {},
 ) {
   const panel = panelApi();
@@ -93,6 +94,7 @@ function renderTask(
         status={options.status ?? 'complete'}
         output={output}
         errorText={options.errorText}
+        readOnly={options.readOnly}
       />
     </TestApiProvider>,
   );
@@ -298,6 +300,104 @@ describe('AsyncTaskResult', () => {
 
     if (original) Object.defineProperty(document, 'hidden', original);
     jest.useRealTimers();
+  });
+
+  describe('polling that is refused or does not help', () => {
+    const answer = (
+      status: number,
+      body: unknown = {},
+      headers: Record<string, string> = {},
+    ) => ({
+      ok: status >= 200 && status < 300,
+      status,
+      headers: new Headers(headers),
+      json: async () => body,
+    });
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    async function advance(ms: number) {
+      await act(async () => {
+        jest.advanceTimersByTime(ms);
+      });
+    }
+
+    it('waits as long as Retry-After of a 429 asks', async () => {
+      const fetch = jest
+        .fn()
+        .mockResolvedValueOnce(answer(429, {}, { 'Retry-After': '60' }))
+        .mockResolvedValue(answer(200, task('completed')));
+      renderTask(task('working'), {
+        fetch: fetch as unknown as FetchApi['fetch'],
+      });
+      await advance(1000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      // Nothing for 59 seconds, although the backoff alone would ask again.
+      await advance(58_000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await advance(2000);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Completed')).toBeTruthy();
+    });
+
+    it.each([401, 403, 404])('stops asking after a %s', async status => {
+      const fetch = jest.fn().mockResolvedValue(answer(status));
+      renderTask(task('working'), {
+        fetch: fetch as unknown as FetchApi['fetch'],
+      });
+      await advance(1000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await advance(10 * 60_000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      // The card keeps what it has.
+      expect(screen.getByText('Working')).toBeTruthy();
+    });
+
+    it('keeps asking, with a backoff, after a 500', async () => {
+      const fetch = jest.fn().mockResolvedValue(answer(500));
+      renderTask(task('working'), {
+        fetch: fetch as unknown as FetchApi['fetch'],
+      });
+      await advance(1000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await advance(2000);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      await advance(4000);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
+    it('asks less often while the status is unknown', async () => {
+      const fetch = jest.fn().mockResolvedValue(answer(200, task('unknown')));
+      renderTask(task('working'), {
+        fetch: fetch as unknown as FetchApi['fetch'],
+      });
+      await advance(1000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await advance(30_000);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await advance(30_000);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not ask on a screen that is read only', async () => {
+      const fetch = jest.fn().mockResolvedValue(answer(200, task('completed')));
+      renderTask(task('working'), {
+        fetch: fetch as unknown as FetchApi['fetch'],
+        readOnly: true,
+      });
+      await advance(10 * 60_000);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(screen.getByText('Working')).toBeTruthy();
+    });
+  });
+
+  it('marks a failed call that has no task as failed', () => {
+    renderTask(undefined, { status: 'failed', errorText: 'The call failed' });
+    expect(screen.getByTestId('async-task').getAttribute('data-status')).toBe(
+      'failed',
+    );
+    expect(screen.getByText('Failed')).toBeTruthy();
   });
 
   it('registers one result component per action id', () => {

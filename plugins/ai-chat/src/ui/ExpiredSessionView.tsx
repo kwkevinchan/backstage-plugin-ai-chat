@@ -118,6 +118,7 @@ export function ExpiredSessionView({
             disabled
             decisions={decisions}
             toolResults={toolResults}
+            toolResultsReadOnly
             runUsage={runUsage}
           />
         </ThreadPrimitive.Root>

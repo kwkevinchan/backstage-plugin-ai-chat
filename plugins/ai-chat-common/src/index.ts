@@ -30,3 +30,4 @@ export * from './references';
 export * from './permissions';
 export * from './asyncTask';
 export * from './asyncTaskGrant';
+export * from './signals';

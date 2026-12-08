@@ -104,7 +104,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Stream:
-      description: 'A UI message stream, `text/event-stream`, with the response header `x-vercel-ai-ui-message-stream: v1`. The parts: `start`, `start-step`, `text-start`, `text-delta`, `text-end`, `tool-input-available`, `tool-approval-request`, `tool-approval-response`, `tool-output-available`, `tool-output-error`, `tool-output-denied`, `finish-step`, `finish`, `error`, `abort`, and the data parts `data-run`, `data-item`, `data-notice` (all three transient) and `data-plan`, and the data parts `data-inserted` (a message that was inserted into the run, read by the model; it is part of the message and has the id `inserted-<seq>`) and `data-queue` (transient; the queue when the run ended, before `data-run`).'
+      description: 'A UI message stream, `text/event-stream`, with the response header `x-vercel-ai-ui-message-stream: v1`. The parts: `start`, `start-step`, `text-start`, `text-delta`, `text-end`, `reasoning-start`, `reasoning-delta`, `reasoning-end`, `tool-input-available`, `tool-approval-request`, `tool-approval-response`, `tool-output-available`, `tool-output-error`, `tool-output-denied`, `finish-step`, `finish`, `error`, `abort`, and the data parts `data-run`, `data-item`, `data-notice` (all three transient) and `data-plan`, and the data parts `data-inserted` (a message that was inserted into the run, read by the model; it is part of the message and has the id `inserted-<seq>`) and `data-queue` (transient; the queue when the run ended, before `data-run`).'
       content:
         text/event-stream:
           schema:
@@ -112,10 +112,10 @@ components:
     NoContent:
       description: There is nothing to stream.
     Unavailable:
-      description: 'The backend shuts down, or it runs as many runs as `aiChat.concurrentRunsLimit` allows (`BackendBusy` in `error.name`). Nothing was started. A `BackendBusy` answer has `Retry-After`: send the same request again after that many seconds; the load balancer may give it to another backend.'
+      description: 'The backend shuts down, or it runs as many runs as `aiChat.concurrentRunsLimit` allows (`BackendBusy` in `error.name`). Nothing was started. Both answers have `Retry-After`: send the same request again after that many seconds; the load balancer may give it to another backend (a backend that shuts down is taken out of the rotation soon).'
       headers:
         Retry-After:
-          description: Seconds to wait before the request is sent again. Only on `BackendBusy`.
+          description: Seconds to wait before the request is sent again. On `BackendBusy` and on the 503 of a backend that shuts down.
           schema:
             type: integer
             minimum: 0
@@ -132,7 +132,7 @@ components:
           properties:
             name:
               type: string
-              description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes` (400), and `BackendBusy` (503).'
+              description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes` (400), `BackendBusy` (503), and the ones of the sections that follow: `TooManyActiveRuns`, `AsyncTaskPollLimited` (429), `ExpiredSessionNotFound`, `ShareNotFound` (404), `InvalidShare`, `LiveSharingDisabled`, `TooManyReferences`, `EmptyMessage` (400), and `AttachmentInUse` (409).'
             message:
               type: string
           required: [name, message]

@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { useApiHolder } from '@backstage/core-plugin-api';
+import { ResponseError } from '@backstage/errors';
 import {
   AI_CHAT_SIGNAL_CHANNEL,
   parseSessionActivitySignal,
@@ -31,6 +32,28 @@ import {
 const ACTIVE_POLL_MS = 3_000;
 const FALLBACK_POLL_MS = 15_000;
 const TITLE_FOLLOWUP_POLL_MS = 2_000;
+/** The longest pause of the polling after the list could not be read. */
+const MAX_BACKOFF_MS = 5 * 60_000;
+
+/**
+ * How long to leave the list alone after it could not be read `failures`
+ * times in a row: the interval doubled each time, and at least the
+ * `Retry-After` of a 429, up to `MAX_BACKOFF_MS`.
+ */
+function backoffMs(
+  error: unknown,
+  failures: number,
+  intervalMs: number,
+): number {
+  let wait = intervalMs * 2 ** Math.min(failures, 10);
+  if (error instanceof ResponseError && error.response.status === 429) {
+    const seconds = Number(error.response.headers.get('Retry-After'));
+    if (Number.isFinite(seconds) && seconds > 0) {
+      wait = Math.max(wait, seconds * 1000);
+    }
+  }
+  return Math.min(wait, MAX_BACKOFF_MS);
+}
 
 /**
  * Keeps the thread list of the surrounding `AssistantRuntimeProvider` fresh:
@@ -38,8 +61,15 @@ const TITLE_FOLLOWUP_POLL_MS = 2_000;
  * is hidden, and the "New reply" mark of sessions that finish in the
  * background. `openId` is the session shown next to the list; it gets no
  * "New reply" mark. Pass an empty string when no session is open.
+ *
+ * The polling backs off while the list cannot be read (401, 403, 429, or any
+ * other failure), and `paused` stops it, for a screen that does not show the
+ * list (the tab of the expired sessions).
  */
-export function useThreadListLiveUpdates(openId: string): {
+export function useThreadListLiveUpdates(
+  openId: string,
+  options: { paused?: boolean } = {},
+): {
   signalActivities: Record<string, SessionSignalActivity>;
   reloadList(): void;
 } {
@@ -47,6 +77,14 @@ export function useThreadListLiveUpdates(openId: string): {
   const apiHolder = useApiHolder();
   const signals = apiHolder.get(signalApiRef);
   const threadItems = useAuiState(s => s.threads.threadItems);
+  const loadError = useAuiState(s => s.threads.loadError);
+  const isLoading = useAuiState(s => s.threads.isLoading);
+  const paused = options.paused === true;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  // No poll before this time, after the list could not be read.
+  const quietUntilRef = useRef(0);
+  const failuresRef = useRef(0);
   const [signalActivities, setSignalActivities] = useState<
     Record<string, SessionSignalActivity>
   >({});
@@ -171,13 +209,37 @@ export function useThreadListLiveUpdates(openId: string): {
   // session is actively running so Processing / New reply stays fresh.
   const pollIntervalMs =
     !signals && hasActiveSession ? ACTIVE_POLL_MS : FALLBACK_POLL_MS;
+  const pollReload = useCallback(() => {
+    if (pausedRef.current || Date.now() < quietUntilRef.current) return;
+    reloadList();
+  }, [reloadList]);
+
+  useEffect(() => {
+    if (isLoading) return;
+    if (loadError === undefined || loadError === null) {
+      failuresRef.current = 0;
+      quietUntilRef.current = 0;
+      return;
+    }
+    failuresRef.current += 1;
+    quietUntilRef.current =
+      Date.now() + backoffMs(loadError, failuresRef.current, pollIntervalMs);
+  }, [isLoading, loadError, pollIntervalMs]);
+
+  // The list is read once when the screen that shows it comes back.
+  const wasPausedRef = useRef(paused);
+  useEffect(() => {
+    if (wasPausedRef.current && !paused) reloadList();
+    wasPausedRef.current = paused;
+  }, [paused, reloadList]);
+
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
     const start = () => {
       if (timer !== undefined) return;
       timer = setInterval(() => {
         if (document.visibilityState !== 'hidden') {
-          reloadList();
+          pollReload();
         }
       }, pollIntervalMs);
     };
@@ -191,7 +253,7 @@ export function useThreadListLiveUpdates(openId: string): {
       if (document.visibilityState === 'hidden') {
         stop();
       } else {
-        reloadList();
+        pollReload();
         start();
       }
     };
@@ -203,7 +265,7 @@ export function useThreadListLiveUpdates(openId: string): {
       stop();
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [reloadList, pollIntervalMs]);
+  }, [pollReload, pollIntervalMs]);
 
   return { signalActivities, reloadList };
 }

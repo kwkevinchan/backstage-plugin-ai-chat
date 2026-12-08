@@ -76,6 +76,58 @@ describe('the OpenAPI spec', () => {
     ).toBeDefined();
   });
 
+  it('also says that a backend that shuts down asks for a new try', () => {
+    const unavailable = spec.components.responses.Unavailable;
+    expect(unavailable.description).toContain('shuts down');
+    expect(unavailable.headers['Retry-After'].description).toContain(
+      'shuts down',
+    );
+  });
+
+  it('names every error that the routes answer with in the description of Error.name', () => {
+    const description: string =
+      spec.components.schemas.Error.properties.error.properties.name
+        .description;
+    const names = [
+      'RunNotRunning',
+      'InsertLimitReached',
+      'NoActiveRun',
+      'QueueFull',
+      'QueueChanged',
+      'TooManyPendingAttachments',
+      'QueuedMessageNotFound',
+      'AttachmentNotFound',
+      'UnsupportedAttachmentType',
+      'AttachmentTooLarge',
+      'InvalidAttachment',
+      'TooManyAttachments',
+      'ImagesNotSupported',
+      'TooManyImageBytes',
+      'BackendBusy',
+      'TooManyActiveRuns',
+      'AsyncTaskPollLimited',
+      'ExpiredSessionNotFound',
+      'ShareNotFound',
+      'InvalidShare',
+      'LiveSharingDisabled',
+      'TooManyReferences',
+      'EmptyMessage',
+      'AttachmentInUse',
+    ];
+    for (const name of names) expect(description).toContain(`\`${name}\``);
+  });
+
+  it('lists the reasoning parts of the stream', () => {
+    const description: string = spec.components.responses.Stream.description;
+    for (const part of [
+      'reasoning-start',
+      'reasoning-delta',
+      'reasoning-end',
+    ]) {
+      expect(description).toContain(`\`${part}\``);
+    }
+  });
+
   it('has the message limit of the code', () => {
     expect(
       spec.paths['/sessions/{id}/runs'].post.requestBody.content[

@@ -21,11 +21,16 @@ import {
   items,
   jsonResponse,
   mockApi,
+  refusal,
   run,
   streamResponse,
   user,
 } from '../testData';
-import { useSessionChat } from './useSessionChat';
+import {
+  MAX_STREAM_RECONNECTS,
+  RECONNECT_FIRST_WAIT_MS,
+  useSessionChat,
+} from './useSessionChat';
 
 const page = { path: '/ai-chat/s-1', entityRef: 'component:default/shop' };
 const approver = {
@@ -566,6 +571,130 @@ describe('useSessionChat', () => {
     expect(assistants[0].parts.filter(part => part.type === 'text')).toEqual([
       expect.objectContaining({ type: 'text', text: 'Hello' }),
     ]);
+  });
+
+  describe('when the connection drops while the run goes on', () => {
+    /** A stream that sends the chunks and then fails like a lost connection. */
+    function droppingStream(chunks: object[]): Response {
+      const encoder = new TextEncoder();
+      let sent = false;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (!sent) {
+              sent = true;
+              for (const chunk of chunks) {
+                controller.enqueue(
+                  encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`),
+                );
+              }
+              return;
+            }
+            controller.error(new TypeError('network error'));
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'text/event-stream' } },
+      );
+    }
+
+    const startOfRun = [
+      { type: 'start', messageId: 'run_r-1' },
+      runChunks('running'),
+      { type: 'start-step' },
+      ...text('t1', 'Hel'),
+    ];
+    const stillRunning = () =>
+      detail({ run: run('running'), items: items(user('hi')) });
+
+    it('joins the stream again, and shows the whole answer without an error', async () => {
+      const api = mockApi();
+      api.sendMessage.mockResolvedValue(droppingStream(startOfRun));
+      api.getSession.mockResolvedValue(stillRunning());
+      api.follow.mockResolvedValue(
+        streamResponse([
+          { type: 'start', messageId: 'run_r-1' },
+          runChunks('running'),
+          { type: 'start-step' },
+          ...text('t1', 'Hello again'),
+          { type: 'finish-step' },
+          runChunks('completed'),
+          { type: 'finish', finishReason: 'stop' },
+        ]),
+      );
+      const { result } = render(api);
+
+      await act(() => result.current.send('hi'));
+
+      await waitFor(() => expect(api.follow).toHaveBeenCalledTimes(1), {
+        timeout: RECONNECT_FIRST_WAIT_MS * 4,
+      });
+      await waitFor(() => {
+        expect(result.current.busy).toBe(false);
+        expect(result.current.activeRun).toBeUndefined();
+      });
+      expect(result.current.error).toBeUndefined();
+      const assistants = result.current.messages.filter(
+        m => m.role === 'assistant',
+      );
+      expect(assistants).toHaveLength(1);
+      expect(assistants[0].parts.filter(part => part.type === 'text')).toEqual([
+        expect.objectContaining({ type: 'text', text: 'Hello again' }),
+      ]);
+    });
+
+    it('does not join a run that has ended', async () => {
+      const api = mockApi();
+      api.sendMessage.mockResolvedValue(droppingStream(startOfRun));
+      api.getSession.mockResolvedValue(
+        detail({ run: run('completed'), items: items(user('hi')) }),
+      );
+      const { result } = render(api);
+
+      await act(() => result.current.send('hi'));
+      await new Promise(resolve =>
+        setTimeout(resolve, RECONNECT_FIRST_WAIT_MS * 1.5),
+      );
+
+      expect(api.follow).not.toHaveBeenCalled();
+    });
+
+    it('does not join the stream again after a refusal of the backend', async () => {
+      const api = mockApi();
+      api.sendMessage.mockRejectedValue(await refusal(500, 'Oops'));
+      api.getSession.mockResolvedValue(stillRunning());
+      const { result } = render(api);
+
+      await act(() => result.current.send('hi'));
+      await new Promise(resolve =>
+        setTimeout(resolve, RECONNECT_FIRST_WAIT_MS * 1.5),
+      );
+
+      expect(api.follow).not.toHaveBeenCalled();
+    });
+
+    it('stops after a number of tries and keeps the error on the screen', async () => {
+      jest.useFakeTimers({ advanceTimers: true });
+      try {
+        const api = mockApi();
+        api.sendMessage.mockResolvedValue(droppingStream(startOfRun));
+        api.getSession.mockResolvedValue(stillRunning());
+        api.follow.mockImplementation(async () => droppingStream(startOfRun));
+        const { result } = render(api);
+
+        await act(() => result.current.send('hi'));
+        for (let i = 0; i < 40; i += 1) {
+          await act(async () => {
+            jest.advanceTimersByTime(5000);
+            await Promise.resolve();
+          });
+        }
+
+        expect(api.follow).toHaveBeenCalledTimes(MAX_STREAM_RECONNECTS);
+        expect(result.current.error).toBeDefined();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   it('reloads the session before and after following a run that becomes active from another tab', async () => {

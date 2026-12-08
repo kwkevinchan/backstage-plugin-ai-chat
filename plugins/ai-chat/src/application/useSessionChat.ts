@@ -105,6 +105,27 @@ export const INSERT_LIMIT_TEXT =
 /** The time that a direct send waits for the stream of an ended run to close. */
 const IDLE_WAIT_MS = 3000;
 
+/**
+ * How often the page joins the stream of a run again after the connection
+ * dropped while the run still ran, and the wait before the first try; the wait
+ * doubles each time, up to `RECONNECT_MAX_WAIT_MS`.
+ */
+export const MAX_STREAM_RECONNECTS = 5;
+export const RECONNECT_FIRST_WAIT_MS = 1000;
+export const RECONNECT_MAX_WAIT_MS = 15_000;
+
+/**
+ * The connection dropped: `fetch` and the reader of a body throw a
+ * `TypeError` for it (`network error`, `Failed to fetch`, `terminated`). An
+ * answer of the backend (`ResponseError`) or an abort is not one.
+ */
+function isConnectionDrop(error: unknown): boolean {
+  return (
+    error instanceof TypeError ||
+    (error instanceof Error && error.name === 'TypeError')
+  );
+}
+
 function draftOf(input: string | OutgoingMessage): OutgoingMessage {
   return typeof input === 'string' ? { text: input } : input;
 }
@@ -239,11 +260,20 @@ export function useSessionChat(options: UseSessionChatOptions) {
   activeRunRef.current = activeRun;
   const [deciding, setDeciding] = useState(false);
   const decidingRef = useRef(false);
+  /** The tries to join the stream of a run again since the connection dropped. */
+  const reconnects = useRef(0);
+  const reconnectTimer = useRef<ReturnType<typeof setTimeout>>();
+  const stopReconnecting = useCallback(() => {
+    clearTimeout(reconnectTimer.current);
+    reconnectTimer.current = undefined;
+    reconnects.current = 0;
+  }, []);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      clearTimeout(reconnectTimer.current);
     };
   }, []);
   /** A full backend refused the request, and it waits to be sent again. */
@@ -334,6 +364,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
         const { runId, status } = part.data;
         lastRunStatus.current = status;
         completedRun.current = status === 'completed';
+        // The run is over: the next drop of a connection starts a new count.
+        if (status !== 'running') reconnects.current = 0;
         if (runId === followingNextRef.current) {
           nextRunSeen.current = true;
           following(undefined);
@@ -420,14 +452,17 @@ export function useSessionChat(options: UseSessionChatOptions) {
    * took it over. One try to carry it on, until the user acts again.
    */
   const carryOnTried = useRef(false);
+  const scheduleReconnectRef = useRef<() => void>(() => undefined);
 
   /**
    * Reads the session again and shows what is stored. With `carryOn`, a run
    * that is left with all its decisions stored is carried on, once: the request
    * that failed is this page's own, so no other request has taken it over.
+   * With `reconnect`, a run that is still `running` is joined again (the
+   * stream dropped, not the run): see `scheduleReconnect`.
    */
   const reload = useCallback(
-    async (opts?: { carryOn?: boolean }) => {
+    async (opts?: { carryOn?: boolean; reconnect?: boolean }) => {
       try {
         const detail = await api.getSession(sessionId);
         if (!mounted.current) return;
@@ -443,6 +478,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
           carryOnTried.current = true;
           const body: ChatRequestBody = { resume: true };
           chatRef.current.sendMessage(undefined, { body });
+        } else if (opts?.reconnect && detail.run?.status === 'running') {
+          scheduleReconnectRef.current();
         }
       } catch (error) {
         if (mounted.current) setFailure(describeError(error));
@@ -450,6 +487,39 @@ export function useSessionChat(options: UseSessionChatOptions) {
     },
     [api, applyQueue, sessionId],
   );
+
+  /**
+   * The connection dropped while the run was still running (a network change,
+   * a laptop that slept, a proxy that cut a long connection). After a wait
+   * that doubles each time, the page joins the stream again: the backend
+   * replays the whole run, and the page shows it without repeating. After
+   * `MAX_STREAM_RECONNECTS` tries the error stays on the screen, with what is
+   * stored; a new message, a decision or a stop starts a new count.
+   */
+  const scheduleReconnect = () => {
+    if (reconnectTimer.current !== undefined) return;
+    if (reconnects.current >= MAX_STREAM_RECONNECTS) return;
+    const wait = Math.min(
+      RECONNECT_FIRST_WAIT_MS * 2 ** reconnects.current,
+      RECONNECT_MAX_WAIT_MS,
+    );
+    reconnects.current += 1;
+    reconnectTimer.current = setTimeout(() => {
+      reconnectTimer.current = undefined;
+      if (!mounted.current) return;
+      const current = chatRef.current.status;
+      // Something else joined the stream or sent a request in the meantime.
+      if (current === 'streaming' || current === 'submitted') return;
+      // The error of the dropped connection is old news once we try again; a
+      // try that fails sets it again.
+      setFailure(undefined);
+      chatRef.current.resumeStream().then(
+        () => undefined,
+        () => undefined,
+      );
+    }, wait);
+  };
+  scheduleReconnectRef.current = scheduleReconnect;
 
   /**
    * The queue started the next run on this backend: read the session, which
@@ -516,7 +586,9 @@ export function useSessionChat(options: UseSessionChatOptions) {
     ) {
       lastRunStatus.current = undefined;
       reloadAfterEnd.current = false;
-      reload({ carryOn: status === 'error' });
+      const dropped =
+        status === 'error' && isConnectionDrop(chatRef.current.error);
+      reload({ carryOn: status === 'error', reconnect: dropped });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
@@ -572,22 +644,26 @@ export function useSessionChat(options: UseSessionChatOptions) {
    * request failed before the stream began: the message leaves the list, and
    * the caller gives it back to the user. The error stays on the screen.
    */
-  const sendNew = useCallback(async (draft: OutgoingMessage) => {
-    sendRefused.current = false;
-    await chatRef.current.sendMessage({
-      text: draft.text,
-      ...draftMetadata(draft),
-    });
-    if (!sendRefused.current) return true;
-    sendRefused.current = false;
-    // The chat added the message before the request; no answer came after it.
-    chatRef.current.setMessages(current =>
-      current[current.length - 1]?.role === 'user'
-        ? current.slice(0, -1)
-        : current,
-    );
-    return false;
-  }, []);
+  const sendNew = useCallback(
+    async (draft: OutgoingMessage) => {
+      stopReconnecting();
+      sendRefused.current = false;
+      await chatRef.current.sendMessage({
+        text: draft.text,
+        ...draftMetadata(draft),
+      });
+      if (!sendRefused.current) return true;
+      sendRefused.current = false;
+      // The chat added the message before the request; no answer came after it.
+      chatRef.current.setMessages(current =>
+        current[current.length - 1]?.role === 'user'
+          ? current.slice(0, -1)
+          : current,
+      );
+      return false;
+    },
+    [stopReconnecting],
+  );
 
   // Opening the session: carry on a run whose decisions are all stored, or
   // send the first message of a new session. Once.
@@ -972,6 +1048,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
       if (decidingRef.current) return;
       decidingRef.current = true;
       carryOnTried.current = false;
+      stopReconnecting();
       setDeciding(true);
       setFailure(undefined);
       try {
@@ -1019,12 +1096,13 @@ export function useSessionChat(options: UseSessionChatOptions) {
         if (mounted.current) setDeciding(false);
       }
     },
-    [api, onBusyWait, reload, sessionId],
+    [api, onBusyWait, reload, sessionId, stopReconnecting],
   );
 
   const stop = useCallback(async () => {
     const run = activeRun;
     if (!run) return;
+    stopReconnecting();
     try {
       await api.cancelRun(sessionId, run.id);
     } catch (error) {
@@ -1036,7 +1114,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
     // for a decision) nothing else tells the screen.
     const current = chatRef.current.status;
     if (current !== 'streaming' && current !== 'submitted') await reload();
-  }, [activeRun, api, reload, sessionId]);
+  }, [activeRun, api, reload, sessionId, stopReconnecting]);
 
   const messages = chat.messages;
   const awaiting = useMemo(() => awaitingCalls(messages), [messages]);

@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import type { SessionSignalActivity } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+
 /**
  * What the owner of a session is told when a run changes (B-05).
  *
@@ -24,11 +26,7 @@
  *   three names in the spec; without it a screen that only listens would
  *   stay on "processing".
  */
-export type SessionActivity =
-  | 'running'
-  | 'waiting_approval'
-  | 'replied'
-  | 'idle';
+export type SessionActivity = SessionSignalActivity;
 
 /** Tells the owner that the activity of a session changed. */
 export interface Notifier {

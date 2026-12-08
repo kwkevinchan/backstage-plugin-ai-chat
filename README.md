@@ -1086,6 +1086,13 @@ caps the runs of one backend.
   server is busy. Trying again...". The load balancer may give the next try to
   another backend. After the last refusal the page shows "The server is busy.
   Try again in a moment."
+- A backend that shuts down answers the same requests with 503 and
+  `Retry-After: 1` as well (it takes no new run), and the page sends them again
+  the same way. In a rolling deployment, a request that reached the backend
+  that was stopping is taken by one that is up, as long as the load balancer
+  takes the stopping one out of its rotation within those few seconds. The
+  header is also listed in `Access-Control-Expose-Headers`, so a page on
+  another origin can read it.
 - The places are counted in the process, at the moment a request asks for
   one, so requests that come in at the same time never go over the limit.
   There is no queue across backends and no wait for a place inside one
@@ -1409,6 +1416,14 @@ Limits of this version:
   approval, a run that ended, or no run answers `204`.
 - A backend that runs `concurrentRunsLimit` runs refuses new ones; there is
   no queue across backends and no wait for a place inside one.
+- When the connection of the stream drops while its run still goes on (a
+  network change, a laptop that sleeps, a proxy that cuts a long connection),
+  the page reads the session, and if the run is still `running` it joins the
+  stream again, after 1, 2, 4, 8 and 15 seconds at most five times. The backend
+  replays the run from its first item and the page shows it without
+  repeating. After the last try the error stays on the screen with what is
+  stored; sending a message, a decision or a stop starts a new count. This
+  holds on the chat page and in the side panel.
 - A summary covers the steps before the newest message of the user. Inside one
   run the old steps are shortened and then left out, never summarized.
 - The model server may not report token use, so the size of the input is

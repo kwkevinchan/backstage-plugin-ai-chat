@@ -61,12 +61,15 @@ export function ToolResult({
   status: callStatus,
   title,
   toolResults,
+  readOnly,
 }: {
   call: Pick<ToolCallMessagePartProps, 'toolName' | 'args' | 'result'>;
   /** The status of the call, as its row or card shows it. */
   status: ToolStatus;
   title: string;
   toolResults?: AiChatToolResultsApi;
+  /** The screen cannot change anything: an expired or a shared session. */
+  readOnly?: boolean;
 }) {
   const actionId = call.toolName;
   if (isBuiltInTool(actionId)) return null;
@@ -85,6 +88,7 @@ export function ToolResult({
           actionId={actionId}
           input={call.args}
           status={status}
+          readOnly={readOnly}
           output={status === 'complete' ? call.result : undefined}
           errorText={
             status === 'failed' || status === 'unknown'
