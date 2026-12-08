@@ -85,6 +85,77 @@ describe('threadListAdapter', () => {
     ]);
   });
 
+  describe('pages (6-01)', () => {
+    const page = (n: number, nextCursor?: string) => ({
+      items: [{ ...session, id: `s-${n}`, title: `Chat ${n}` }],
+      ...(nextCursor && { nextCursor }),
+    });
+    const pagesOf = (...pages: ReturnType<typeof page>[]) =>
+      jest.fn(async (options?: { cursor?: string }) => {
+        const at = options?.cursor ? Number(options.cursor) : 0;
+        return pages[at];
+      });
+
+    it('reads one page by default and tells whether more follow', async () => {
+      const listSessionPage = pagesOf(page(1, '1'), page(2));
+      const onListed = jest.fn();
+      const adapter = createThreadListAdapter({
+        api: mockApi({ listSessionPage }),
+        onListed,
+      });
+
+      const result = await adapter.list();
+
+      expect(result.threads.map(t => t.remoteId)).toEqual(['s-1']);
+      expect(listSessionPage).toHaveBeenCalledTimes(1);
+      expect(listSessionPage).toHaveBeenCalledWith({});
+      expect(onListed).toHaveBeenCalledWith({ hasMore: true });
+    });
+
+    it('reads as many pages as it is asked for, with the cursor of each, and keeps the filters', async () => {
+      const listSessionPage = pagesOf(page(1, '1'), page(2, '2'), page(3));
+      const onListed = jest.fn();
+      let wanted = 2;
+      const adapter = createThreadListAdapter({
+        api: mockApi({ listSessionPage }),
+        query: 'chat',
+        getPageCount: () => wanted,
+        onListed,
+      });
+
+      expect((await adapter.list()).threads.map(t => t.remoteId)).toEqual([
+        's-1',
+        's-2',
+      ]);
+      expect(listSessionPage.mock.calls).toEqual([
+        [{ query: 'chat' }],
+        [{ query: 'chat', cursor: '1' }],
+      ]);
+      expect(onListed).toHaveBeenLastCalledWith({ hasMore: true });
+
+      wanted = 3;
+      expect((await adapter.list()).threads.map(t => t.remoteId)).toEqual([
+        's-1',
+        's-2',
+        's-3',
+      ]);
+      expect(onListed).toHaveBeenLastCalledWith({ hasMore: false });
+    });
+
+    it('stops at the last page even when more were asked for', async () => {
+      const listSessionPage = pagesOf(page(1));
+      const onListed = jest.fn();
+      const adapter = createThreadListAdapter({
+        api: mockApi({ listSessionPage }),
+        getPageCount: () => 5,
+        onListed,
+      });
+      await adapter.list();
+      expect(listSessionPage).toHaveBeenCalledTimes(1);
+      expect(onListed).toHaveBeenCalledWith({ hasMore: false });
+    });
+  });
+
   it('fetches a single session via GET /sessions/:id', async () => {
     const api = mockApi({
       getSession: jest.fn().mockResolvedValue(

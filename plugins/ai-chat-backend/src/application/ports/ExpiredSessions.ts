@@ -28,11 +28,13 @@ export type ExpiredSession = {
   runs: Run[];
   items: Item[];
   queue: QueuedMessage[];
+
   /** ISO 8601; when the retention removed the session. */
   expiredAt: string;
 };
 
 /** One expired session in the list of its owner; the content is in the store. */
+
 export type ExpiredSessionEntry = {
   sessionId: string;
   ownerRef: string;
@@ -42,24 +44,53 @@ export type ExpiredSessionEntry = {
   createdAt: string;
   updatedAt: string;
   expiredAt: string;
+
   /** Where `ExpiredSessionStore` keeps it. */
   objectKey: string;
 };
 
 /** The object store that holds the content of the expired sessions. */
+
 export interface ExpiredSessionStore {
-  /** Writes one expired session and returns its key. Throws when it was not written. */
-  write(expired: ExpiredSession): Promise<string>;
+  /**
+   * Writes one expired session and returns its key. Throws when it was not
+   * written. `signal` aborts a write that is under way (the caller stopped
+   * waiting for it), so it does not go on after the session was kept.
+   */
+  write(
+    expired: ExpiredSession,
+    options?: {
+      signal?: AbortSignal;
+    },
+  ): Promise<string>;
+
   /** Undefined when there is no object at `key`. */
   read(key: string): Promise<ExpiredSession | undefined>;
 }
 
+/**
+ * Where a page of `ExpiredSessionRepository.listByOwner` starts: the key of
+ * the last row the caller has. The list is ordered by `expiredAt` (newest
+ * first), then `sessionId`.
+ */
+export type ExpiredSessionCursor = {
+  expiredAt: string;
+  sessionId: string;
+};
+
 /** The list of the expired sessions; `SessionRepository.purgeExpired` adds to it. */
+
 export interface ExpiredSessionRepository {
-  /** The expired sessions of an owner, the most recently removed first. */
+  /**
+   * The expired sessions of an owner, the most recently removed first, then
+   * by `sessionId`. `after` leaves out the rows up to that key.
+   */
   listByOwner(
     ownerRef: string,
-    opts?: { limit?: number },
+    opts?: {
+      limit?: number;
+      after?: ExpiredSessionCursor;
+    },
   ): Promise<ExpiredSessionEntry[]>;
   get(sessionId: string): Promise<ExpiredSessionEntry | undefined>;
 }

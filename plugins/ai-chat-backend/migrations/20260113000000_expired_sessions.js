@@ -43,7 +43,20 @@ exports.up = async function up(knex) {
   });
 };
 
-/** @param {import('knex').Knex} knex */
+/**
+ * Refuses while `expired_sessions` has a row: each one points to the object of
+ * a session that the retention removed, and it is the only list of them.
+ * Dropping the table would leave the objects in the store, with nothing that
+ * says whose they are.
+ *
+ * @param {import('knex').Knex} knex
+ */
 exports.down = async function down(knex) {
+  const kept = await knex('expired_sessions').first('session_id');
+  if (kept) {
+    throw new Error(
+      'Some expired sessions are listed in expired_sessions; the migration cannot be undone until the table is empty',
+    );
+  }
   await knex.schema.dropTable('expired_sessions');
 };

@@ -18,6 +18,7 @@ import type { ChatQueue } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatQueuedMessage } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatSessionDetail } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { ChatSessionList } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatShare } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatTool } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatToolset } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -71,12 +72,23 @@ export interface AiChatApi {
     queuedId: string,
     request: InsertQueuedMessageRequest,
   ): Promise<ChatItem>;
-  listExpiredSessions(): Promise<ChatExpiredSessionList>;
+  listExpiredSessions(options?: {
+    limit?: number;
+    cursor?: string;
+  }): Promise<ChatExpiredSessionList>;
   listModelInputs(id: string, runId: string): Promise<ChatModelInputList>;
+  listSessionPage(options?: {
+    query?: string;
+    includeArchived?: boolean;
+    entityRef?: string;
+    limit?: number;
+    cursor?: string;
+  }): Promise<ChatSessionList>;
   listSessions(options?: {
     query?: string;
     includeArchived?: boolean;
     entityRef?: string;
+    limit?: number;
   }): Promise<ChatSession[]>;
   listSessionTools(id: string): Promise<ChatTool[]>;
   listShares(id: string): Promise<ChatShare[]>;

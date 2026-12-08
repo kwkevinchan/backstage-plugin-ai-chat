@@ -94,14 +94,20 @@ async function keep(
     items: expired.items.length,
     queuedMessages: expired.queue.length,
   });
+  // When the write takes too long the transaction rolls back and the object
+  // of the session must not land after it: the write is aborted, not only
+  // left to run. (An object that a store had already accepted stays; the
+  // next purge writes the same key again.)
+  const abort = new AbortController();
   try {
     const key = await withTimeout(
-      deps.store.write(expired),
+      deps.store.write(expired, { signal: abort.signal }),
       EXPIRED_SESSION_WRITE_TIMEOUT_MS,
     );
     await span.success();
     return key;
   } catch (error) {
+    abort.abort();
     await span.fail(error instanceof Error ? error.message : String(error));
     throw error;
   }

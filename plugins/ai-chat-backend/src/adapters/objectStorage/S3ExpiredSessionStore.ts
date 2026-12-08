@@ -63,7 +63,10 @@ export class S3ExpiredSessionStore implements ExpiredSessionStore {
     return `${this.settings.prefix}${sessionId}.json`;
   }
 
-  async write(expired: ExpiredSession): Promise<string> {
+  async write(
+    expired: ExpiredSession,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<string> {
     const key = this.keyOf(expired.session.id);
     const object: ExpiredSessionObject = {
       version: EXPIRED_SESSION_FORMAT_VERSION,
@@ -79,6 +82,7 @@ export class S3ExpiredSessionStore implements ExpiredSessionStore {
           ContentType: 'application/json',
           ContentLength: body.length,
         }),
+        options.signal ? { abortSignal: options.signal } : undefined,
       );
       safeRecordStorageOp(this.record, 'put', 'ok');
       return key;

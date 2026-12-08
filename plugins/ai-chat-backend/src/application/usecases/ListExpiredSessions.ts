@@ -16,22 +16,28 @@
 
 import type { Principal } from '../../domain';
 import type {
+  ExpiredSessionCursor,
   ExpiredSessionEntry,
   ExpiredSessionRepository,
   ExpiredSessionStore,
 } from '../ports';
+import { collectPage, DEFAULT_LIST_LIMIT } from '../collectPage';
 
 /** The expired sessions, and whether the backend keeps them at all. */
 export type ExpiredSessionList = {
   /** `aiChat.retention.expired.store` is not `none`. */
   enabled: boolean;
   items: ExpiredSessionEntry[];
+  /** The cursor of the next page; absent on the last one. */
+  next?: ExpiredSessionCursor;
 };
 
 /**
  * The expired sessions of the signed-in user, the most recently removed
  * first (SE-07). Only the owner's own are listed; a share does not carry
- * over to an expired session. Empty when the backend keeps none.
+ * over to an expired session. Empty when the backend keeps none. One page at
+ * a time: `DEFAULT_LIST_LIMIT` rows unless `limit` says less, and `after` is
+ * the cursor of the page before.
  */
 export class ListExpiredSessions {
   constructor(
@@ -46,14 +52,27 @@ export class ListExpiredSessions {
   async execute(input: {
     principal: Principal;
     limit?: number;
+    after?: ExpiredSessionCursor;
   }): Promise<ExpiredSessionList> {
     const { expired } = this.deps;
     if (!expired) return { enabled: false, items: [] };
+    const page = await collectPage<ExpiredSessionEntry, ExpiredSessionCursor>({
+      limit: input.limit ?? DEFAULT_LIST_LIMIT,
+      ...(input.after !== undefined && { after: input.after }),
+      read: (after, count) =>
+        expired.sessions.listByOwner(input.principal.userRef, {
+          limit: count,
+          ...(after !== undefined && { after }),
+        }),
+      cursorOf: entry => ({
+        expiredAt: entry.expiredAt,
+        sessionId: entry.sessionId,
+      }),
+    });
     return {
       enabled: true,
-      items: await expired.sessions.listByOwner(input.principal.userRef, {
-        ...(input.limit !== undefined && { limit: input.limit }),
-      }),
+      items: page.items,
+      ...(page.next !== undefined && { next: page.next }),
     };
   }
 }

@@ -78,4 +78,33 @@ describe('KnexExpiredSessionRepository (SE-07)', () => {
     });
     expect(await repo.get('none')).toBeUndefined();
   });
+
+  it('pages with a cursor, the most recently removed first and then by id, without a repeat or a gap', async () => {
+    await p
+      .knex('expired_sessions')
+      .insert([
+        row('s1', 'user:default/jane', '2026-04-01T00:00:00.000Z'),
+        row('s2', 'user:default/jane', '2026-04-03T00:00:00.000Z'),
+        row('s3', 'user:default/jane', '2026-04-03T00:00:00.000Z'),
+        row('s4', 'user:default/jane', '2026-04-02T00:00:00.000Z'),
+        row('s5', 'user:default/bob', '2026-04-02T12:00:00.000Z'),
+        row('s6', 'user:default/jane', '2026-04-03T00:00:00.000Z'),
+      ]);
+    const all = await repo.listByOwner('user:default/jane');
+    expect(all.map(e => e.sessionId)).toEqual(['s2', 's3', 's6', 's4', 's1']);
+
+    const seen: string[] = [];
+    let after: { expiredAt: string; sessionId: string } | undefined;
+    for (;;) {
+      const page = await repo.listByOwner('user:default/jane', {
+        limit: 2,
+        ...(after && { after }),
+      });
+      seen.push(...page.map(e => e.sessionId));
+      if (page.length < 2) break;
+      const last = page[page.length - 1];
+      after = { expiredAt: last.expiredAt, sessionId: last.sessionId };
+    }
+    expect(seen).toEqual(['s2', 's3', 's6', 's4', 's1']);
+  });
 });

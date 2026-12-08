@@ -37,6 +37,12 @@ backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
 
 外掛用到 Backstage 的 actions 服務和 metrics 服務（`actionsServiceRef`、`metricsServiceRef`，在 `@backstage/backend-plugin-api/alpha`，`@alpha`），`createBackend()` 會提供。不是用 `createBackend()` 建的 backend 要自己裝上 `@backstage/backend-defaults/alpha` 的 `actionsServiceFactory` 和 `metricsServiceFactory`，否則外掛無法啟動。
 
+`GET /sessions` 和 `GET /expired-sessions` 一次回一頁：`limit`（1 到 200，預設 50）
+決定每頁筆數，回應裡的 `nextCursor` 就是下一頁要帶的 `cursor` 查詢參數。一頁的筆數可能少於
+`limit`、甚至是空的，仍然帶 `nextCursor`；請一直讀到沒有 `nextCursor` 為止。不認得或被改過的
+`cursor` 回 `400`。對話清單的畫面有 **Load more** 按鈕。這個版本之前，`GET /sessions` 回傳使用者
+的全部對話，所以自己讀清單的用戶端要跟著 `nextCursor` 才拿得到全部。
+
 `GET /sessions` 在 Run 尚未結束時會帶 `activity`（`running` 或
 `waiting_approval`）。要將活動變化（`running`、`waiting_approval`、
 `replied`、`idle`）推送到擁有者的 `ai-chat` Signals 頻道，依這個 Backstage
@@ -124,7 +130,7 @@ plugin 不能放機密。訊息在文字上方顯示它帶的參考，被分享�
 
 開發用 app 沒有安裝 TechDocs，所以反白的範例放在 entity 頁的卡片上；TechDocs 的 addon 用同樣的方式呼叫 `open()`。
 
-後端用自己的資料庫存狀態（`sessions`、`runs`、`items` 三張表），啟動時自己跑 migration。SQLite 只允許一條連線（連線池的上限必須是 1，這是 Knex 對 SQLite 的預設，除非設定改過）。需要多條連線時用 PostgreSQL。
+後端用自己的資料庫存狀態（`sessions`、`runs`、`items` 三張表），啟動時自己跑 migration。SQLite 只允許一條連線（連線池的上限必須是 1，這是 Knex 對 SQLite 的預設，除非設定改過）。需要多條連線時用 PostgreSQL。圖片的 migration 和過期對話的 migration，在 `attachment_object_deletions` 或 `expired_sessions` 還有資料時拒絕 down（down 會讓資料遺失），請先清空資料表。
 
 ## 設定
 
@@ -230,7 +236,7 @@ backend:
 
 **分享的上限。** `aiChat.sharing.live` 在啟動時讀取。`enabled`（預設 true）是分享能不能持續更新。`defaultHours`（預設 24）是沒有指定時，持續更新的分享維持幾小時；`maxHours`（預設 72）是最長的時數。沒寫 `sharing` 或 `live` 就用這些預設。`enabled: false` 時仍然可以分享快照，但不能建立持續更新的分享，也不能延長它。兩個小時數都必須是正整數，而且 `defaultHours` 不能大於 `maxHours`，否則後端無法啟動。
 
-**分享。** 擁有者可透過對話上的 Share 對話框或 `/sessions/{id}/shares` 這組路由把對話唯讀分享給使用者或群組。**快照**（預設）只顯示分享當下為止的內容，擁有者按更新才往後移。**持續更新**連之後的內容也顯示，到期後停在到期當下。被分享的人看得到訊息、計畫、用了哪些工具和參數、他看得到的訊息裡的圖片，以及工具輸出（擁有者可以不給）；持續更新時，分享之後才產生的工具輸出預設不給，擁有者可以打開。不給的工具結果保留狀態，內容是「not shared」。不給工具輸出時，訊息帶的東西照樣給：參考（包含用你的權限讀到的 entity 資料）、頁面和圖片。**對方看到的工具輸出是用你的權限查到的**；分享給群組時，打開當下在群組裡的人都看得到。被分享的人不能送訊息、不能核准、不能修改任何東西，這些請求的回應和對話不存在時一樣；但能透過「Copy to my sessions」（`POST /sessions/{id}/fork`）把可見範圍內的對話複製成自己的新對話——複製會帶走訊息、計畫、範圍內的圖片（成為新的附件），不帶工具呼叫和工具輸出。建立、修改、取消分享與複製都寫進 auditor（`session-share`、`session-share-update`、`session-share-revoke`、`session-fork`）。取消後立刻讀不到；已經開著的持續更新串流，在取消或到期後的一個輪詢間隔內結束。權限政策和群組只在串流開始時檢查：之後被移出群組或政策改成 DENY，已經開著的串流繼續到那個 Run 結束。`ai-chat.session.read` 只管讀一段對話（`GET /sessions/:id`、串流、圖片、複製），不限制擁有者列出對話、送訊息、核准、修改、分享和刪除自己的對話；要控制這些，另外加 permission。
+**分享。** 擁有者可透過對話上的 Share 對話框或 `/sessions/{id}/shares` 這組路由把對話唯讀分享給使用者或群組。**快照**（預設）只顯示分享當下為止的內容，擁有者按更新才往後移。**持續更新**連之後的內容也顯示，到期後停在到期當下。被分享的人看得到訊息、計畫、用了哪些工具和參數、他看得到的訊息裡的圖片，以及工具輸出（擁有者可以不給）；持續更新時，分享之後才產生的工具輸出預設不給，擁有者可以打開。不給的工具結果保留狀態，內容是「not shared」。不給工具輸出時，訊息帶的東西照樣給：參考（包含用你的權限讀到的 entity 資料）、頁面和圖片。**對方看到的工具輸出是用你的權限查到的**；分享給群組時，打開當下在群組裡的人都看得到。被分享的人不能送訊息、不能核准、不能修改任何東西，這些請求的回應和對話不存在時一樣；但能透過「Copy to my sessions」（`POST /sessions/{id}/fork`）把可見範圍內的對話複製成自己的新對話——複製會帶走訊息、計畫、範圍內的圖片（成為新的附件），不帶工具呼叫和工具輸出。對話的 Agent 已經不在設定裡時，複製出來的對話改用預設的 Agent。建立、修改、取消分享與複製都寫進 auditor（`session-share`、`session-share-update`、`session-share-revoke`、`session-fork`）。取消後立刻讀不到；已經開著的持續更新串流，在取消或到期後的一個輪詢間隔內結束。權限政策和群組只在串流開始時檢查：之後被移出群組或政策改成 DENY，已經開著的串流繼續到那個 Run 結束。`ai-chat.session.read` 只管讀一段對話（`GET /sessions/:id`、串流、圖片、複製），不限制擁有者列出對話、送訊息、核准、修改、分享和刪除自己的對話；要控制這些，另外加 permission。
 
 **圖片。** `aiChat.llm.images` 是圖片附件的全域開關：設為 `true` 時，畫面顯示附加按鈕（`GET /input-config`）、後端接受 PNG、JPEG、WebP 或 GIF 的上傳與帶圖片的訊息（`false` 時回 400），並將圖片送給預設模型。個別模型的 `aiChat.models.<id>.images`（預設 `false`）只決定送給該模型時要送出圖片還是換成一行文字說明；因此全域開啟但 Agent 使用的模型設為 `images: false` 時，畫面仍會顯示附加按鈕，但圖片不會送給該模型。**當模型開啟 `images: true` 時，圖片會隨訊息送到該模型伺服器**；伺服器在組織之外時，圖片就離開組織。不允許時保持預設（關閉）。圖片存在後端的資料庫或 bucket（見下面）、屬於一段對話，擁有者，以及看得到那則訊息的被分享的人讀得到；送出前移除草稿圖片會立刻刪除未使用的附件（`DELETE /sessions/{id}/attachments/{attachmentId}`，稽核事件 `attachment-delete`），其餘沒有進任何訊息的圖片 24 小時後刪除。
 
@@ -244,6 +250,8 @@ backend:
 **保存期限。** 每小時會刪除最後一次變更超過 `aiChat.retention.days`（預設 90，一天是 24 小時）的對話，連同它的 Run、訊息、排隊的訊息和圖片。稽核紀錄會留下。還有 Run 沒結束的對話會留到那個 Run 結束。釘選或封存不會讓對話超過期限還留著；改名、釘選、封存、開關工具組，以及新的訊息，都算一次變更。`days` 設成 `0` 就全部保留。剛好滿 `days` 的對話會留下。
 
 **過期的對話。** 設定 `aiChat.retention.expired.store: s3` 後，這項工作刪除對話之前，先把對話連同它的 Run、訊息、排隊的訊息寫成 bucket 裡的一個 JSON 物件，寫好了才刪除。寫入失敗時對話留著，下一個小時再試。每次寫入記一筆稽核紀錄（`session-expire`）。擁有者在對話清單的 **Expired** 分頁看得到這些對話，可以唯讀檢視，不能接著送訊息；按 **Copy to my sessions** 複製成新的對話再接著聊。只有擁有者看得到：分享不會延續。圖片的位元組不保存，畫面上圖片顯示成已經不在。物件的 key 是 `<prefix><session id>.json`；bucket 的設定和憑證跟 `attachments.s3` 一樣，後端需要 key 的 `s3:PutObject` 和 `s3:GetObject`。外掛不刪這些物件，要刪請用 bucket 的生命週期規則；物件不在了的對話仍留在清單上，但打不開。預設的 `none` 什麼都不保存。
+
+寫入超過這項工作允許的時間就會取消，對話留到下一個小時再試。bucket 已經收下的物件，或寫好之後資料庫才拒絕刪除的物件，可能留在 bucket 裡；下一次執行會用同一個 key 再寫一次，剩下的由 bucket 的生命週期規則清掉。SQLite 只有一條連線，這項工作寫 bucket 時佔著它，其他請求要等寫完；有流量的部署請用 PostgreSQL。
 
 - **Toolset**：對話只看得到自己開啟的工具組裡的 action 和 MCP 工具。不在任何一組裡的不會出現。
   樣式比對 MCP 工具 id（`<prefix>:<名稱>`），`*` 會比對到 `:`。
@@ -280,7 +288,7 @@ backend:
   畫面會提示較早的內容被省略。紀錄本身不變。
 - `actions.include`、`actions.exclude` 已淘汰：沒設定 `toolsets` 時它們組成預設的那一組，
   有設定時被忽略，啟動時會記警告。
-- **Agent**：沒有 `aiChat.agents` 時只有 `default`（內建規則加上 `aiChat.systemPrompt`）。
+- **Agent**：沒有 `aiChat.agents` 時只有 `default`（內建規則加上 `aiChat.systemPrompt`）。Agent 的 id 最多 64 個字元；設定檔裡更長的 id 會讓後端啟動失敗，後端 module 註冊更長的 id 會被拒絕。
   設定檔裡的 Agent，系統提示是內建規則再加上該 Agent 的 `systemPrompt`；沒寫就改用全站的
   `aiChat.systemPrompt`，兩段額外說明不疊加。`toolsets` 必須是已經定義的工具組，只有這些工具組的工具送給模型（`[]` 就是沒有，沒填就是全部）；
   對話開著別的工具組也不會給這個 Agent。

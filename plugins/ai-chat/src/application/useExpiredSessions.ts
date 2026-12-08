@@ -24,16 +24,27 @@ export type ExpiredSessions = {
   enabled: boolean;
   items: ChatExpiredSessionSummary[];
   error?: string;
-  /** Reads the list again, for example after the user opened its tab. */
+  /** The backend has expired sessions after the ones in `items`. */
+  hasMore: boolean;
+  /** Reads the list again from the first page, for example after the user opened its tab. */
   reload(): void;
+  /** Reads the next page and adds it to `items`. */
+  loadMore(): void;
 };
 
 /** The expired sessions of the user (SE-07), read when the page opens. */
 export function useExpiredSessions(api: AiChatApi): ExpiredSessions {
-  const [state, setState] = useState<Omit<ExpiredSessions, 'reload'>>({
+  const [state, setState] = useState<
+    Omit<ExpiredSessions, 'reload' | 'loadMore'>
+  >({
     enabled: false,
     items: [],
+    hasMore: false,
   });
+  const nextCursor = useRef<string | undefined>();
+  // The newest request wins: a list that is read again while a page is on its
+  // way does not get that page added to it.
+  const generation = useRef(0);
   const mounted = useRef(true);
   useEffect(
     () => () => {
@@ -41,20 +52,39 @@ export function useExpiredSessions(api: AiChatApi): ExpiredSessions {
     },
     [],
   );
-  const reload = useCallback(() => {
-    api.listExpiredSessions().then(
-      list => {
-        if (mounted.current) {
-          setState({ enabled: list.enabled, items: list.items });
-        }
-      },
-      error => {
-        if (mounted.current) {
-          setState(previous => ({ ...previous, error: describeError(error) }));
-        }
-      },
-    );
-  }, [api]);
+  const read = useCallback(
+    (append: boolean) => {
+      const mine = ++generation.current;
+      const cursor = append ? nextCursor.current : undefined;
+      (cursor
+        ? api.listExpiredSessions({ cursor })
+        : api.listExpiredSessions()
+      ).then(
+        list => {
+          if (!mounted.current || mine !== generation.current) return;
+          nextCursor.current = list.nextCursor;
+          setState(previous => ({
+            enabled: list.enabled,
+            items: append ? [...previous.items, ...list.items] : list.items,
+            hasMore: list.nextCursor !== undefined,
+          }));
+        },
+        error => {
+          if (mounted.current && mine === generation.current) {
+            setState(previous => ({
+              ...previous,
+              error: describeError(error),
+            }));
+          }
+        },
+      );
+    },
+    [api],
+  );
+  const reload = useCallback(() => read(false), [read]);
+  const loadMore = useCallback(() => {
+    if (nextCursor.current !== undefined) read(true);
+  }, [read]);
   useEffect(reload, [reload]);
-  return { ...state, reload };
+  return { ...state, reload, loadMore };
 }

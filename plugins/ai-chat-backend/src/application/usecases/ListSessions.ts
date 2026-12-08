@@ -14,12 +14,14 @@
  * limitations under the License.
  */
 
-import type { Principal, Session } from '../../domain';
+import { truncateText, type Principal, type Session } from '../../domain';
 import type {
   RunRepository,
+  SessionListCursor,
   SessionPreviewReader,
   SessionRepository,
 } from '../ports';
+import { collectPage, DEFAULT_LIST_LIMIT } from '../collectPage';
 
 const MAX_PREVIEW_TITLE_CHARS = 60;
 
@@ -33,17 +35,24 @@ export type ListedSession = Session & {
   previewTitle?: string;
 };
 
+/** A page of the list, and the cursor of the next page when there is one. */
+export type ListedSessionPage = {
+  items: ListedSession[];
+  next?: SessionListCursor;
+};
+
 function previewOf(text: string): string | undefined {
   const collapsed = text.replace(/\s+/g, ' ').trim();
   if (!collapsed) return undefined;
   return collapsed.length > MAX_PREVIEW_TITLE_CHARS
-    ? `${collapsed.slice(0, MAX_PREVIEW_TITLE_CHARS).trimEnd()}…`
+    ? `${truncateText(collapsed, MAX_PREVIEW_TITLE_CHARS).trimEnd()}…`
     : collapsed;
 }
 
 /**
- * The sessions of the signed-in user. Pinned ones come first, then the most
- * recently updated. `query` matches the title (SE-03). `entityRef` keeps the
+ * One page of the sessions of the signed-in user (`DEFAULT_LIST_LIMIT` rows
+ * unless `limit` says less; `after` is the cursor of the page before).
+ * Pinned ones come first, then the most recently updated. `query` matches the title (SE-03). `entityRef` keeps the
  * sessions bound to that entity (SE-06), a ref normalized by the caller.
  */
 export class ListSessions {
@@ -59,18 +68,28 @@ export class ListSessions {
     principal: Principal;
     includeArchived?: boolean;
     limit?: number;
+    after?: SessionListCursor;
     query?: string;
     entityRef?: string;
-  }): Promise<ListedSession[]> {
-    const sessions = await this.deps.sessions.listByOwner(
-      input.principal.userRef,
-      {
-        includeArchived: input.includeArchived,
-        limit: input.limit,
-        query: input.query,
-        ...(input.entityRef !== undefined && { entityRef: input.entityRef }),
-      },
-    );
+  }): Promise<ListedSessionPage> {
+    const page = await collectPage<Session, SessionListCursor>({
+      limit: input.limit ?? DEFAULT_LIST_LIMIT,
+      ...(input.after !== undefined && { after: input.after }),
+      read: (after, count) =>
+        this.deps.sessions.listByOwner(input.principal.userRef, {
+          includeArchived: input.includeArchived,
+          limit: count,
+          ...(after !== undefined && { after }),
+          query: input.query,
+          ...(input.entityRef !== undefined && { entityRef: input.entityRef }),
+        }),
+      cursorOf: session => ({
+        pinned: session.pinned,
+        updatedAt: session.updatedAt,
+        id: session.id,
+      }),
+    });
+    const sessions = page.items;
     const active = await this.deps.runs.findActiveForSessions(
       sessions.map(session => session.id),
     );
@@ -86,7 +105,7 @@ export class ListSessions {
       }
     }
 
-    return sessions.map(session => {
+    const items = sessions.map(session => {
       const status = bySession.get(session.id)?.status;
       const previewTitle = previews.get(session.id);
       return {
@@ -97,5 +116,6 @@ export class ListSessions {
         ...(previewTitle !== undefined && { previewTitle }),
       };
     });
+    return { items, ...(page.next !== undefined && { next: page.next }) };
   }
 }

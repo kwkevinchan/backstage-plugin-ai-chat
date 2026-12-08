@@ -363,6 +363,23 @@ describe('ConfigAgentCatalog', () => {
       ).toThrow(/agent guide is already defined/);
     });
 
+    it('accepts an agent id of 64 characters and rejects one of 65, as the column of the session holds 64 (7-04)', () => {
+      const ok = `a${'b'.repeat(63)}`;
+      const tooLong = `a${'b'.repeat(64)}`;
+      expect(() =>
+        catalogFor({ agents: { [ok]: { title: 'x' } } }),
+      ).not.toThrow();
+      expect(() =>
+        catalogFor({ agents: { [tooLong]: { title: 'x' } } }),
+      ).toThrow(/aiChat\.agents\..*at most 64 characters/);
+      expect(() =>
+        catalogFor({}, [{ id: ok, systemPrompt: 'x' }]),
+      ).not.toThrow();
+      expect(() =>
+        catalogFor({}, [{ id: tooLong, systemPrompt: 'x' }]),
+      ).toThrow(/agent .*at most 64 characters/);
+    });
+
     it('rejects an extension that registers the default agent', () => {
       expect(() =>
         catalogFor({}, [{ id: 'default', systemPrompt: 'no' }]),

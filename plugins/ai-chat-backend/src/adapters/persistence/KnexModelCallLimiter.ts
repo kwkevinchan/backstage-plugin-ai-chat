@@ -41,6 +41,11 @@ export class KnexModelCallLimiter implements ModelCallLimiter {
     now: Date,
   ): Promise<{ acquired: true } | { acquired: false; retryAt: Date }> {
     const startMs = Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS;
+    // A limit of 0 (or less) lets no call through. The insert below would
+    // write the first call of the minute before it looks at the limit.
+    if (perMinute <= 0) {
+      return { acquired: false, retryAt: new Date(startMs + MINUTE_MS) };
+    }
     const windowStart = new Date(startMs).toISOString();
     if (this.cleaned.get(modelId) !== windowStart) {
       this.cleaned.set(modelId, windowStart);

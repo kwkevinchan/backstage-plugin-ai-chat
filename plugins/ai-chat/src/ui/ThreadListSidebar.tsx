@@ -285,6 +285,15 @@ function formatDate(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString();
 }
 
+/** The button under a list that has more pages: it reads the next one. */
+function LoadMore({ onLoadMore }: { onLoadMore(): void }) {
+  return (
+    <Button variant="secondary" onPress={onLoadMore}>
+      Load more
+    </Button>
+  );
+}
+
 /** The expired sessions of the user (SE-07); a row opens one, read-only. */
 function ExpiredSessionList({
   items,
@@ -348,10 +357,18 @@ export interface ThreadListSidebarProps {
     enabled: boolean;
     items: readonly ChatExpiredSessionSummary[];
     error?: string;
+    /** The backend has expired sessions after the ones listed. */
+    hasMore?: boolean;
+    /** Reads the next page of the expired sessions. */
+    onLoadMore?(): void;
     /** The expired session that is open. */
     openId: string;
     onOpen(id: string): void;
   };
+  /** The backend has sessions after the ones listed. */
+  hasMore?: boolean;
+  /** Reads the next page of the sessions. */
+  onLoadMore?(): void;
   tab?: SidebarTab;
   onTabChange?(tab: SidebarTab): void;
 }
@@ -371,6 +388,8 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
     signalActivities,
     expired,
     onTabChange,
+    hasMore,
+    onLoadMore,
   } = props;
   const tabs = Boolean(expired?.enabled);
   const tab: SidebarTab = tabs ? props.tab ?? 'sessions' : 'sessions';
@@ -446,6 +465,9 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
               openId={expired.openId}
               onOpen={expired.onOpen}
             />
+            {expired.hasMore && expired.onLoadMore && (
+              <LoadMore onLoadMore={expired.onLoadMore} />
+            )}
           </>
         ) : (
           <>
@@ -491,6 +513,7 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
                 </>
               )}
             </ThreadListPrimitive.Root>
+            {hasMore && onLoadMore && <LoadMore onLoadMore={onLoadMore} />}
           </>
         )}
       </nav>

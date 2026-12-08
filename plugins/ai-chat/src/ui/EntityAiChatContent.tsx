@@ -28,6 +28,7 @@ import { useEntity } from '@backstage/plugin-catalog-react';
 import { aiChatApiRef } from '../api';
 import { createThreadListAdapter } from '../adapters/assistantUi/threadListAdapter';
 import { describeError } from '../adapters/describeError';
+import { useSessionListPaging } from '../adapters/assistantUi/useSessionListPaging';
 import { useThreadListLiveUpdates } from '../adapters/assistantUi/useThreadListLiveUpdates';
 import { rootRouteRef } from '../routes';
 import { cx } from './styles';
@@ -55,6 +56,8 @@ function EntityThreadListBody({
   onClearError,
   onActionError,
   reloadRef,
+  hasMore,
+  onLoadMore,
 }: {
   entityRef: string;
   chatBasePath: string;
@@ -66,6 +69,8 @@ function EntityThreadListBody({
   onClearError(): void;
   onActionError(error: unknown): void;
   reloadRef: React.MutableRefObject<(() => void) | undefined>;
+  hasMore: boolean;
+  onLoadMore(): void;
 }) {
   const api = useApi(aiChatApiRef);
   const navigate = useNavigate();
@@ -103,6 +108,8 @@ function EntityThreadListBody({
         onUnarchive={handleUnarchive}
         onNewChat={handleNewChat}
         signalActivities={signalActivities}
+        hasMore={hasMore}
+        onLoadMore={onLoadMore}
       />
     </div>
   );
@@ -147,6 +154,11 @@ export function EntityAiChatContentView() {
     setActionError(describeError(error));
   }, []);
 
+  const paging = useSessionListPaging(
+    `${entityRef}\n${debouncedSearch}\n${showArchived}`,
+  );
+  const { getPageCount, onListed } = paging;
+
   const adapter = useMemo(
     () =>
       createThreadListAdapter({
@@ -154,6 +166,8 @@ export function EntityAiChatContentView() {
         entityRef,
         query: debouncedSearch,
         includeArchived: showArchived,
+        getPageCount,
+        onListed,
         onActionStart: clearActionError,
         onActionSuccess: clearActionError,
         onActionError: reportActionError,
@@ -164,6 +178,8 @@ export function EntityAiChatContentView() {
       entityRef,
       debouncedSearch,
       showArchived,
+      getPageCount,
+      onListed,
       clearActionError,
       reportActionError,
     ],
@@ -197,6 +213,8 @@ export function EntityAiChatContentView() {
         onClearError={clearActionError}
         onActionError={reportActionError}
         reloadRef={reloadRef}
+        hasMore={paging.hasMore}
+        onLoadMore={() => paging.loadMore(reloadRef.current)}
       />
     </AssistantRuntimeProvider>
   );

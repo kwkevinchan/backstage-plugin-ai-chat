@@ -816,10 +816,10 @@ describe('the host on a real database', () => {
         });
       }
       expect(
-        await a.useCases.listSessions.execute({ principal: mallory }),
+        (await a.useCases.listSessions.execute({ principal: mallory })).items,
       ).toEqual([]);
       expect(
-        (await a.useCases.listSessions.execute({ principal: jane })).map(
+        (await a.useCases.listSessions.execute({ principal: jane })).items.map(
           s => s.id,
         ),
       ).toEqual([session.id]);

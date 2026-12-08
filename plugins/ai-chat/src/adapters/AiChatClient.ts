@@ -27,6 +27,7 @@ import {
   type ChatQueuedMessage,
   type ChatSession,
   type ChatSessionDetail,
+  type ChatSessionList,
   type ChatShare,
   type ChatTool,
   type ChatToolset,
@@ -78,16 +79,31 @@ export class AiChatClient implements AiChatApi {
     query?: string;
     includeArchived?: boolean;
     entityRef?: string;
+    limit?: number;
   }): Promise<ChatSession[]> {
+    return (await this.listSessionPage(options)).items;
+  }
+
+  async listSessionPage(options?: {
+    query?: string;
+    includeArchived?: boolean;
+    entityRef?: string;
+    limit?: number;
+    cursor?: string;
+  }): Promise<ChatSessionList> {
     const params = new URLSearchParams();
     if (options?.query) params.set('q', options.query);
     if (options?.includeArchived) params.set('includeArchived', 'true');
     if (options?.entityRef) params.set('entityRef', options.entityRef);
+    if (options?.limit !== undefined) {
+      params.set('limit', String(options.limit));
+    }
+    if (options?.cursor) params.set('cursor', options.cursor);
     const search = params.toString();
     const response = await this.request(
       `${chatPaths.sessions()}${search ? `?${search}` : ''}`,
     );
-    return (await response.json()).items;
+    return (await response.json()) as ChatSessionList;
   }
 
   async createSession(request?: CreateChatSessionRequest) {
@@ -148,8 +164,19 @@ export class AiChatClient implements AiChatApi {
     return (await response.json()) as ChatSession;
   }
 
-  async listExpiredSessions(): Promise<ChatExpiredSessionList> {
-    const response = await this.request(chatPaths.expiredSessions());
+  async listExpiredSessions(options?: {
+    limit?: number;
+    cursor?: string;
+  }): Promise<ChatExpiredSessionList> {
+    const params = new URLSearchParams();
+    if (options?.limit !== undefined) {
+      params.set('limit', String(options.limit));
+    }
+    if (options?.cursor) params.set('cursor', options.cursor);
+    const search = params.toString();
+    const response = await this.request(
+      `${chatPaths.expiredSessions()}${search ? `?${search}` : ''}`,
+    );
     return (await response.json()) as ChatExpiredSessionList;
   }
 

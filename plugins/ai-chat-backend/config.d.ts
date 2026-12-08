@@ -433,7 +433,8 @@ export interface Config {
     /**
      * Agents. Without this, the only agent is `default`: the built-in system
      * prompt plus `systemPrompt`. An agent here is added next to that one.
-     * An agent whose id is `default` replaces the built-in agent.
+     * An agent whose id is `default` replaces the built-in agent. An agent id
+     * has at most 64 characters.
      *
      * The system prompt of a configured agent is the built-in rules plus this
      * agent's `systemPrompt`, or plus the installation `systemPrompt` when the

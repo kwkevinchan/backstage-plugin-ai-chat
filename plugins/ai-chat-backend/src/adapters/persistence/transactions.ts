@@ -24,6 +24,7 @@ import {
   type RunStatus,
 } from '@kwkevinchan/ai-chat-harness';
 import type { Knex } from 'knex';
+import { batchesOf, ITEM_INSERT_BATCH, selectInBatches } from './batches';
 import { isPostgres } from './postgres';
 import {
   InsertLimitReached,
@@ -201,7 +202,11 @@ export async function writeItems(
       created_at: createdAt,
     };
   });
-  await trx('items').insert(rows);
+  // In parts: one statement with every row passes the limit of parameters of
+  // the database for a long session (a copy of one, for example).
+  for (const part of batchesOf(rows, ITEM_INSERT_BATCH)) {
+    await trx('items').insert(part);
+  }
   await trx('sessions')
     .where({ id: sessionId })
     .update({ updated_at: createdAt });
@@ -219,12 +224,13 @@ async function refuseDuplicates(
     if (seen.has(key)) throw new DuplicateItem(key);
     seen.add(key);
   }
-  if (wanted.length === 0) return;
-  const existing = await trx('items')
-    .where({ session_id: sessionId })
-    .whereIn('dedupe_key', wanted)
-    .first<{ dedupe_key: string }>('dedupe_key');
-  if (existing) throw new DuplicateItem(existing.dedupe_key);
+  for (const part of batchesOf(wanted)) {
+    const existing = await trx('items')
+      .where({ session_id: sessionId })
+      .whereIn('dedupe_key', part)
+      .first<{ dedupe_key: string }>('dedupe_key');
+    if (existing) throw new DuplicateItem(existing.dedupe_key);
+  }
 }
 
 export type AttachmentRow = {
@@ -269,8 +275,6 @@ export function toAttachmentMeta(row: AttachmentMetaRow): AttachmentMeta {
   };
 }
 
-const RELEASE_BATCH = 500;
-
 /**
  * Lists the objects of the attachments that `scope` selects in
  * `attachment_object_deletions`, in the transaction that deletes their rows.
@@ -282,17 +286,22 @@ export async function releaseAttachmentObjects(
   scope: { sessionId: string } | { ids: string[] },
   now: Date,
 ): Promise<string[]> {
-  const query = trx<AttachmentRow>('attachments').whereNotNull('object_key');
-  const rows = await ('sessionId' in scope
-    ? query.where({ session_id: scope.sessionId })
-    : query.whereIn('id', scope.ids)
-  ).select('object_key');
-  const keys = rows.map(row => row.object_key as string);
+  const selectKeys = () =>
+    trx<AttachmentRow>('attachments').whereNotNull('object_key');
   // In parts, within the number of parameters a statement of SQLite takes.
-  for (let at = 0; at < keys.length; at += RELEASE_BATCH) {
+  const rows =
+    'sessionId' in scope
+      ? await selectKeys()
+          .where({ session_id: scope.sessionId })
+          .select('object_key')
+      : await selectInBatches(scope.ids, ids =>
+          selectKeys().whereIn('id', ids).select('object_key'),
+        );
+  const keys = rows.map(row => row.object_key as string);
+  for (const part of batchesOf(keys)) {
     await trx('attachment_object_deletions')
       .insert(
-        keys.slice(at, at + RELEASE_BATCH).map(key => ({
+        part.map(key => ({
           object_key: key,
           created_at: now.toISOString(),
         })),
