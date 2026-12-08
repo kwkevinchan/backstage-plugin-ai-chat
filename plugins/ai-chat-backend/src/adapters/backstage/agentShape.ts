@@ -17,7 +17,6 @@
 import { InputError } from '@backstage/errors';
 import type {
   AgentDefinition,
-  AgentLimits,
   PlanningMode,
 } from '@kwkevinchan/ai-chat-harness';
 
@@ -35,14 +34,7 @@ const AGENT_FIELDS = new Set([
   'toolsets',
   'skills',
   'model',
-  'limits',
   'planning',
-]);
-
-const LIMIT_FIELDS = new Set([
-  'maxSteps',
-  'maxToolCallsPerRun',
-  'runTimeoutSeconds',
 ]);
 
 /** The fields of an agent, before the catalog decides the system prompt. */
@@ -52,7 +44,6 @@ export type AgentBody = {
   toolsets?: readonly string[];
   skills?: readonly string[];
   model?: string;
-  limits?: AgentLimits;
   planning?: PlanningMode;
 };
 
@@ -126,8 +117,6 @@ export function readAgentBody(value: unknown, path: string): AgentBody {
     }
     body.planning = 'required';
   }
-  if ('limits' in record)
-    body.limits = readLimits(record.limits, `${path}.limits`);
   return body;
 }
 
@@ -160,7 +149,6 @@ export function definitionFrom(
     ...(body.toolsets !== undefined && { toolsets: body.toolsets }),
     ...(body.skills !== undefined && { skills: body.skills }),
     ...(body.model !== undefined && { model: body.model }),
-    ...(body.limits !== undefined && { limits: body.limits }),
     ...(body.planning !== undefined && { planning: body.planning }),
   };
 }
@@ -233,54 +221,6 @@ function readIdList(
       throw new InputError(`${path}: ${label} ${id} is repeated`);
     }
     seen.add(id);
-  }
-  return value;
-}
-
-function readLimits(value: unknown, path: string): AgentLimits {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new InputError(`${path} must be an object`);
-  }
-  const record = value as Record<string, unknown>;
-  for (const key of Object.keys(record)) {
-    if (!LIMIT_FIELDS.has(key)) {
-      throw new InputError(`${path}.${key} is not a limit`);
-    }
-  }
-  const limits: AgentLimits = {};
-  if ('maxSteps' in record) {
-    limits.maxSteps = readCount(record.maxSteps, `${path}.maxSteps`);
-  }
-  if ('maxToolCallsPerRun' in record) {
-    limits.maxToolCallsPerRun = readCount(
-      record.maxToolCallsPerRun,
-      `${path}.maxToolCallsPerRun`,
-    );
-  }
-  if ('runTimeoutSeconds' in record) {
-    limits.runTimeoutSeconds = readCount(
-      record.runTimeoutSeconds,
-      `${path}.runTimeoutSeconds`,
-      600,
-    );
-  }
-  return limits;
-}
-
-/** An integer from 0. `max` is the installation cap on the run timeout. */
-function readCount(value: unknown, path: string, max?: number): number {
-  const above = typeof value === 'number' && max !== undefined && value > max;
-  if (
-    typeof value !== 'number' ||
-    !Number.isInteger(value) ||
-    value < 0 ||
-    above
-  ) {
-    throw new InputError(
-      max === undefined
-        ? `${path} must be an integer greater than or equal to 0`
-        : `${path} must be an integer from 0 to ${max}`,
-    );
   }
   return value;
 }

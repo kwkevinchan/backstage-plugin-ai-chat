@@ -43,13 +43,6 @@ export const ASYNC_TASK_STATUSES: readonly [
 ];
 
 // @public
-export const ASYNC_TASK_TERMINAL_STATUSES: readonly [
-  'completed',
-  'failed',
-  'canceled',
-];
-
-// @public
 export type AsyncTaskArtifact = {
   name: string;
   description?: string;
@@ -723,18 +716,6 @@ export interface ChatToolset {
 export interface ChatToolsetList {
   // (undocumented)
   items: ChatToolset[];
-}
-
-// @public
-export interface ChatUploadedAttachment {
-  // (undocumented)
-  id: string;
-  // (undocumented)
-  mediaType: string;
-  // (undocumented)
-  name: string;
-  // (undocumented)
-  size: number;
 }
 
 // @public

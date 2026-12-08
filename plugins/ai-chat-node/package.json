@@ -62,8 +62,6 @@
     "@kwkevinchan/ai-chat-harness": "workspace:^"
   },
   "devDependencies": {
-    "@backstage/cli": "backstage:^",
-    "@types/eslint": "^8.56.0",
-    "eslint": "^8.57.0"
+    "@backstage/cli": "backstage:^"
   }
 }

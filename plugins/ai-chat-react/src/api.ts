@@ -15,7 +15,7 @@
  */
 
 import { createApiRef } from '@backstage/core-plugin-api';
-import type { AiChatReference } from './references';
+import type { ChatReferenceInput } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 
 /**
  * What a plugin asks the panel to open with. A missing field is left out.
@@ -38,7 +38,7 @@ export interface AiChatLaunchRequest {
    * references, a prompt is not sent: it goes into the input of a new
    * conversation, and the user sends it.
    */
-  references?: AiChatReference[];
+  references?: ChatReferenceInput[];
 }
 
 /**

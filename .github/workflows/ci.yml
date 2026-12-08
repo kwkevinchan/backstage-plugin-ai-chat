@@ -174,6 +174,10 @@ jobs:
         if: steps.workspace.outputs.present == 'true' && needs.changes.outputs.docs_only != 'true'
         run: yarn backstage-cli repo fix --check --publish
 
+      - name: Changeset config
+        if: steps.workspace.outputs.present == 'true' && needs.changes.outputs.docs_only != 'true'
+        run: yarn changeset status
+
       - name: Config schema
         if: steps.workspace.outputs.present == 'true' && needs.changes.outputs.docs_only != 'true'
         run: yarn backstage-cli config:check --lax

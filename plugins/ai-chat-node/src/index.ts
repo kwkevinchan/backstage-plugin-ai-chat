@@ -36,7 +36,6 @@ export {
 
 export type {
   AgentDefinition,
-  AgentLimits,
   AiChatHarnessExtensionPoint,
   BeforeToolCallDecision,
   ContextProvider,

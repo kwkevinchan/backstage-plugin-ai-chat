@@ -73,8 +73,8 @@ export function unreadInserted(items: readonly Item[]): Item[] {
  */
 export function insertStatesOf(
   items: readonly Item[],
-): ReadonlyMap<number, ReadState> {
-  const states = new Map<number, ReadState>();
+): ReadonlyMap<number, 'read' | 'unread'> {
+  const states = new Map<number, 'read' | 'unread'>();
   for (const range of rangesOf(items)) {
     for (const item of range.inserted) {
       states.set(item.seq, item.seq > range.readUpTo ? 'unread' : 'read');

@@ -767,7 +767,7 @@ describe('aiChatPlugin', () => {
     ).rejects.toThrow(/aiChat\.agents/);
   });
 
-  it('does not start when a module registers the default agent', async () => {
+  it('does not start when a module registers the default agent that config also defines', async () => {
     const clash = createBackendModule({
       pluginId: 'ai-chat',
       moduleId: 'clash',
@@ -780,9 +780,12 @@ describe('aiChatPlugin', () => {
         });
       },
     });
-    await expect(startConfigured({ features: [clash] })).rejects.toThrow(
-      /already defined/,
-    );
+    await expect(
+      startConfigured({
+        aiChat: { agents: { default: { title: 'Configured' } } },
+        features: [clash],
+      }),
+    ).rejects.toThrow(/already defined/);
   });
 
   it('does not start when a module registers the same agent twice', async () => {

@@ -41,7 +41,8 @@ import {
 export interface ModelSettings {
   /** Named factory; `openai-compatible` is built in. */
   provider: string;
-  baseUrl: string;
+  /** Required when `provider` is `openai-compatible`; optional for other providers. */
+  baseUrl?: string;
   apiKey?: string;
   model: string;
   timeoutMs: number;
@@ -60,7 +61,7 @@ export interface AiChatConfig {
   llm: ModelSettings;
   /** The models of `aiChat.models`, by id; `default` is not among them. */
   models: ReadonlyMap<string, ModelSettings>;
-  maxTurns: number;
+  maxSteps: number;
   /** Most tool calls the model requests in one run. */
   maxToolCallsPerRun: number;
   /** Most tool calls the model requests in one step (P-05). */
@@ -89,10 +90,6 @@ export interface AiChatConfig {
     references: { maxPerMessage: number };
   };
   systemPrompt?: string;
-  actions: {
-    include: string[];
-    exclude: string[];
-  };
   maxToolOutputChars: number;
   /** Lower limits and fields to hide for the output of actions (T-09). */
   toolOutput: ToolOutputRule[];
@@ -167,7 +164,7 @@ export type ObjectStoreS3Settings = {
  * reads (`MAX_REREADS`), at least one for each inserted message.
  */
 const MAX_INSERT_MAX_PER_RUN = 20;
-const DEFAULT_MAX_TURNS = 10;
+const DEFAULT_MAX_STEPS = 10;
 const DEFAULT_TIMEOUT_SECONDS = 120;
 const DEFAULT_CONTEXT_TOKEN_BUDGET = 100_000;
 const DEFAULT_KEEP_RECENT_STEPS = 6;
@@ -414,12 +411,6 @@ function readSkillsConfig(config: Config): AiChatConfig['skills'] {
  * `models.<id>`.
  */
 function readModel(config: Config, key: string): ModelSettings {
-  const baseUrl = config.getString(`${key}.baseUrl`).replace(/\/+$/, '');
-  if (!/^https?:\/\//.test(baseUrl)) {
-    throw new InputError(
-      `aiChat.${key}.baseUrl must start with http:// or https://`,
-    );
-  }
   const rateKey = `${key}.requestsPerMinute`;
   const provider =
     config.getOptionalString(`${key}.provider`) ?? DEFAULT_MODEL_PROVIDER;
@@ -428,9 +419,19 @@ function readModel(config: Config, key: string): ModelSettings {
       `aiChat.${key}.provider must start with a letter, may only have letters, digits, - and _ between them, and has at most ${MAX_MODEL_ID_LENGTH} characters`,
     );
   }
+  const rawBaseUrl =
+    provider === DEFAULT_MODEL_PROVIDER
+      ? config.getString(`${key}.baseUrl`)
+      : config.getOptionalString(`${key}.baseUrl`);
+  const baseUrl = rawBaseUrl?.replace(/\/+$/, '');
+  if (baseUrl !== undefined && !/^https?:\/\//.test(baseUrl)) {
+    throw new InputError(
+      `aiChat.${key}.baseUrl must start with http:// or https://`,
+    );
+  }
   return {
     provider,
-    baseUrl,
+    ...(baseUrl !== undefined && { baseUrl }),
     apiKey: config.getOptionalString(`${key}.apiKey`),
     model: config.getString(`${key}.model`),
     timeoutMs:
@@ -584,7 +585,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
   return {
     llm: readModel(config, 'llm'),
     models: readModels(config),
-    maxTurns: positiveInt(config, 'maxTurns', DEFAULT_MAX_TURNS),
+    maxSteps: positiveInt(config, 'maxSteps', DEFAULT_MAX_STEPS),
     maxToolCallsPerRun: positiveInt(
       config,
       'maxToolCallsPerRun',
@@ -653,10 +654,6 @@ export function readAiChatConfig(root: Config): AiChatConfig {
       },
     },
     systemPrompt: config.getOptionalString('systemPrompt'),
-    actions: {
-      include: config.getOptionalStringArray('actions.include') ?? [],
-      exclude: config.getOptionalStringArray('actions.exclude') ?? [],
-    },
     maxToolOutputChars,
     toolOutput: readToolOutput(
       config.getOptional('toolOutput'),

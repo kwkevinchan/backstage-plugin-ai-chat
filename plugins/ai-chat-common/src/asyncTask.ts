@@ -52,18 +52,6 @@ export const ASYNC_TASK_STATUSES = [
 /** @public */
 export type AsyncTaskStatus = (typeof ASYNC_TASK_STATUSES)[number];
 
-/**
- * A task in one of these states does not change. The card stops polling and
- * the chat does not ask the status action again.
- *
- * @public
- */
-export const ASYNC_TASK_TERMINAL_STATUSES = [
-  'completed',
-  'failed',
-  'canceled',
-] as const;
-
 /** How long the card waits before the first status read. @public */
 export const ASYNC_TASK_POLL_INITIAL_MS = 1000;
 

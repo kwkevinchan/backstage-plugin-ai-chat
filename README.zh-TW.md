@@ -169,14 +169,10 @@ aiChat:
       title: SRE Agent
       systemPrompt: 你協助 example.com 的值班工程師排查問題。動手前先寫計畫，回答附上來源。
       toolsets: [catalog]
-      skills: [deploy-failure, rollback]
+      # skills: [deploy-failure, rollback] # 在 aiChat.skills.directories 或 module 註冊對應 Skill 後取消註解
       model: default
       planning: required
-      limits:
-        maxSteps: 8
-        maxToolCallsPerRun: 20
-        runTimeoutSeconds: 300
-  maxTurns: 10 # 一次 Run 的模型呼叫數；預設 10
+  maxSteps: 10 # 一次 Run 的模型呼叫數；預設 10
   maxToolCallsPerRun: 30 # 一次 Run 的工具呼叫數；預設 30
   runTimeoutSeconds: 300 # 一次 Run 的工作時間（不含等核准）；預設 300，最大 600
   maxToolCallsPerStep: 8 # 模型一次回答的工具呼叫數，超過的被拒絕；預設 8
@@ -286,8 +282,6 @@ backend:
   就停下來。工作時間不含等核准的時間，而且 Run 會在使用者 token 過期之前結束。
 - **上下文**：超過 `tokenBudget` 時，先把舊的工具輸出縮成一行；還是超過，就把舊的步驟換成模型寫的摘要，
   畫面會提示較早的內容被省略。紀錄本身不變。
-- `actions.include`、`actions.exclude` 已淘汰：沒設定 `toolsets` 時它們組成預設的那一組，
-  有設定時被忽略，啟動時會記警告。
 - **Agent**：沒有 `aiChat.agents` 時只有 `default`（內建規則加上 `aiChat.systemPrompt`）。Agent 的 id 最多 64 個字元；設定檔裡更長的 id 會讓後端啟動失敗，後端 module 註冊更長的 id 會被拒絕。
   設定檔裡的 Agent，系統提示是內建規則再加上該 Agent 的 `systemPrompt`；沒寫就改用全站的
   `aiChat.systemPrompt`，兩段額外說明不疊加。`toolsets` 必須是已經定義的工具組，只有這些工具組的工具送給模型（`[]` 就是沒有，沒填就是全部）；
@@ -295,8 +289,7 @@ backend:
   Agent 的 `skills` 已經生效：決定這個 Agent 能用哪些已註冊的 Skill（沒填就是全部，`[]` 就是沒有），
   填了不存在的 Skill id 時後端無法啟動。`planning: required` 已經生效：這個 Agent 每個 Run 的第一步只拿得到
   `update_plan`，先寫計畫再做事。`model` 決定這個 Agent 的 Run 和自動標題用哪個模型：`default`（`aiChat.llm`）、
-  `aiChat.models` 的 id，或 module 加的 model client；不存在的 id 讓後端無法啟動。`limits`
-  只記在 Agent 上，這一版還不執行：迴圈仍用全站的上限。
+  `aiChat.models` 的 id，或 module 加的 model client；不存在的 id 讓後端無法啟動。
 - **計畫**：每個 Agent 都有唯讀的內建工具 `update_plan`（預設 `allow`，`policy` 設成 `update_plan: deny` 就關掉）。
   每次呼叫取代整份計畫（最多 20 項，狀態是 `pending`、`in_progress`、`completed`），目前的計畫每一步都放進上下文，畫面把每次更新顯示成清單。
   `aiChat.skills.directories` 可載入子目錄內的 `SKILL.md`（上下文只含 id 與一句說明，由唯讀內建工具 `load_skill` 延遲載入全文；相對路徑以後端的工作目錄為基準；符號連結會跟過去，但子目錄或 `SKILL.md` 解析後在設定的目錄外面時，後端無法啟動）。值不對會讓後端無法啟動。

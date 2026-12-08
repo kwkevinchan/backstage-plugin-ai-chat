@@ -59,4 +59,4 @@ aiChat:
     baseUrl: ${AI_CHAT_BASE_URL:-http://127.0.0.1:4010/v1}
     model: ${AI_CHAT_MODEL:-fake-model}
     apiKey: ${AI_CHAT_API_KEY}
-  maxTurns: 10
+  maxSteps: 10

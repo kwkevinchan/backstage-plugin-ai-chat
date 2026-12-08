@@ -194,7 +194,7 @@ export interface Skill {
  *
  * The loop calls `provide` before each model call, with a copy of the
  * `StepContext`, and waits for it at most `CONTEXT_PROVIDER_TIMEOUT_MS`. The
- * text is cut to `CONTEXT_PROVIDER_MAX_CHARS`, and is given to the model as
+ * text is cut to 8,000 characters, and is given to the model as
  * untrusted data, not as instructions. `undefined` or blank text adds
  * nothing. When `provide` throws, times out or returns something else than a
  * string, the step goes on and the model is told that this context is not

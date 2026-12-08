@@ -33,9 +33,10 @@ export interface Config {
       provider?: string;
       /**
        * Base URL of the API, without the trailing `/chat/completions`, for
-       * example `https://api.openai.com/v1`.
+       * example `https://api.openai.com/v1`. Required when `provider` is
+       * `openai-compatible` (the default).
        */
-      baseUrl: string;
+      baseUrl?: string;
       /**
        * Sent as `Authorization: Bearer <apiKey>`. Leave it out for a server
        * that needs no key.
@@ -88,8 +89,11 @@ export interface Config {
       [modelId: string]: {
         /** As `llm.provider`. Defaults to `openai-compatible`. */
         provider?: string;
-        /** Base URL of the API, without the trailing `/chat/completions`. */
-        baseUrl: string;
+        /**
+         * Base URL of the API, without the trailing `/chat/completions`.
+         * Required when `provider` is `openai-compatible` (the default).
+         */
+        baseUrl?: string;
         /**
          * Sent as `Authorization: Bearer <apiKey>`.
          * @visibility secret
@@ -119,7 +123,7 @@ export interface Config {
      * Most model calls in one run. A run is one message of the user and the
      * approvals that follow it. Defaults to 10.
      */
-    maxTurns?: number;
+    maxSteps?: number;
     /**
      * Most tool calls the model may request in one run. A run is one message
      * of the user, with the approvals that follow it. Defaults to 30.
@@ -242,26 +246,11 @@ export interface Config {
      */
     systemPrompt?: string;
     /**
-     * Which actions of the actions registry the chat can use.
-     * @deprecated `toolsets` replaces these two lists. Without `toolsets` they
-     * make the one `default` toolset; with `toolsets` they are ignored. The
-     * backend logs a warning when they are set.
-     */
-    actions?: {
-      /**
-       * Action ID patterns (`*` matches any characters), for example
-       * `catalog:*`. When set, only the matching actions are offered.
-       */
-      include?: string[];
-      /** Action ID patterns that are never offered. */
-      exclude?: string[];
-    };
-    /**
      * Groups of actions, by toolset id. A session offers the actions of the
      * toolsets that are switched on for it; the user switches toolsets on and
      * off in their own session, but only these. An action in no toolset is
-     * never offered. When this is not set, one toolset with every action (or
-     * the ones left by the deprecated `actions`) is on for every session.
+     * never offered. When this is not set, one toolset with every action is on
+     * for every session.
      */
     toolsets?: {
       [toolsetId: string]: {
@@ -445,12 +434,13 @@ export interface Config {
      * skills; an empty list offers none). `planning: required` gives the
      * agent only `update_plan` in the first step of every run. `model`
      * chooses the model of the agent's runs and titles. `toolsets` limits
-     * the tools of the agent. `limits` are recorded; the loop still uses the
-     * limits of the installation. A value that is not valid stops the
+     * the tools of the agent. A value that is not valid stops the
      * backend at startup.
      *
      * A backend module can register further agents and skills through
-     * `@kwkevinchan/backstage-plugin-ai-chat-node`. An id that both this block
+     * `@kwkevinchan/backstage-plugin-ai-chat-node`. Registering an agent with
+     * id `default` in a module replaces the built-in agent when
+     * `agents.default` is not configured. An id that both this block
      * (or `skills.directories`) and a module define stops the backend.
      */
     agents?: {
@@ -484,19 +474,6 @@ export interface Config {
          * `update_plan`, so the agent writes a plan first.
          */
         planning?: 'required';
-        /**
-         * Limits recorded for this agent. They do not replace `maxTurns`,
-         * `maxToolCallsPerRun` or `runTimeoutSeconds`. 0 allows nothing.
-         * `runTimeoutSeconds` is at most 600.
-         */
-        limits?: {
-          /** Model calls. */
-          maxSteps?: number;
-          /** Tool calls the model may ask for. */
-          maxToolCallsPerRun?: number;
-          /** Seconds of working time, at most 600. */
-          runTimeoutSeconds?: number;
-        };
       };
     };
     /**

@@ -30,7 +30,7 @@ import type { ModelInput, ModelInputRecord, ModelMessage } from './types';
 
 /**
  * The model input that `record` was made for, from the log (D-34): the items
- * of `record.layout.items`, made into messages as {@link buildModelInput}
+ * of `record.layout.items`, made into messages as `buildModelInput`
  * does, with the decisions of the layout applied instead of the budget. The
  * log of the session may have more items; only those of the layout count.
  *

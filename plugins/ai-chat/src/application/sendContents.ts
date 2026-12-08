@@ -22,7 +22,6 @@ import {
   type ChatPageContext,
   type ChatReferenceInput,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { AiChatReference } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import {
   cutText,
   pageKey,
@@ -60,7 +59,7 @@ export interface SendContentsStore {
    * Adds the references that the backend would take and that are not in the
    * box yet, up to the limit.
    */
-  add(references: readonly AiChatReference[]): void;
+  add(references: readonly ChatReferenceInput[]): void;
   /** Removes references from the box, by `DraftReference.id`. */
   remove(ids: readonly string[]): void;
   /** Leaves the page with this key out of the messages. */
@@ -187,7 +186,7 @@ export interface SendContents {
   maxReferences: number;
   /** References were left out because the box was full. */
   overflowed: boolean;
-  add(references: readonly AiChatReference[]): void;
+  add(references: readonly ChatReferenceInput[]): void;
   remove(id: string): void;
   /**
    * The references of the next message, and a function that removes those
@@ -239,7 +238,7 @@ export function useSendContents(options: UseSendContentsOptions): SendContents {
   const includePage = useCallback(() => store.openPage(), [store]);
   const excludePage = useCallback(() => store.closePage(key), [store, key]);
   const add = useCallback(
-    (references: readonly AiChatReference[]) => store.add(references),
+    (references: readonly ChatReferenceInput[]) => store.add(references),
     [store],
   );
   const remove = useCallback((id: string) => store.remove([id]), [store]);

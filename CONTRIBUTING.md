@@ -131,7 +131,7 @@ and the types in `plugins/ai-chat-common`.
 
 Releases are cut by the maintainer from `main`, with
 [changesets](https://github.com/changesets/changesets). The first release takes
-both published packages from `0.0.0` to `0.1.0`.
+all six published packages from `0.0.0` to `0.1.0`.
 
 1. `yarn changeset version`, then `yarn install` (not `--immutable`: the
    workspace versions are in `yarn.lock`). Review and commit both in a pull

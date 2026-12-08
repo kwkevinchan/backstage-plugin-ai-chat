@@ -17,11 +17,11 @@
 import {
   decideNextAction,
   insertStatesOf,
-  SUMMARY_PROMPT,
   type Item,
   type ItemBody,
   type ModelInput,
 } from '../domain';
+import { SUMMARY_PROMPT } from '../domain/modelInput';
 import {
   agentSays,
   approve,

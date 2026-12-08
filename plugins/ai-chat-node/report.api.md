@@ -4,7 +4,6 @@
 
 ```ts
 import { AgentDefinition } from '@kwkevinchan/ai-chat-harness';
-import { AgentLimits } from '@kwkevinchan/ai-chat-harness';
 import { AiChatHarnessExtensionPoint } from '@kwkevinchan/ai-chat-harness';
 import { BeforeToolCallDecision } from '@kwkevinchan/ai-chat-harness';
 import { ContextProvider } from '@kwkevinchan/ai-chat-harness';
@@ -28,8 +27,6 @@ import { ToolDescriptor } from '@kwkevinchan/ai-chat-harness';
 import { ToolResult } from '@kwkevinchan/ai-chat-harness';
 
 export { AgentDefinition };
-
-export { AgentLimits };
 
 // @public
 export type AiChatBackendExtensionPoint = AiChatHarnessExtensionPoint &

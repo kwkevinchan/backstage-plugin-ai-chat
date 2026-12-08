@@ -114,7 +114,7 @@ export function trimmedPartsOf(
 }
 
 /**
- * {@link buildModelInput} and {@link trimmedPartsOf} in one pass, with the
+ * Builds the model input and reports what was trimmed in one pass, with the
  * size of the input (O-01) and what the budget decided (`layout`, D-34).
  *
  * @public
