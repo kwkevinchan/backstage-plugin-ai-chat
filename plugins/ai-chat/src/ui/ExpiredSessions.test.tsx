@@ -237,4 +237,35 @@ describe('expired sessions on the chat page (SE-07)', () => {
     // Opening the tab reads the list again.
     expect(api.listExpiredSessions).toHaveBeenCalledTimes(2);
   });
+
+  it('reads the expired sessions page by page: Load more adds the next page, and the button goes with the last one (6-01)', async () => {
+    const second = { ...summary, id: 's-older', title: 'Older notes' };
+    // The list is read again when its tab opens: a read without a cursor is
+    // always the first page.
+    const listExpiredSessions = jest.fn(async (options?: { cursor?: string }) =>
+      options?.cursor
+        ? { enabled: true, items: [second] }
+        : { enabled: true, items: [summary], nextCursor: 'c1' },
+    );
+    const api = withExpired({ listExpiredSessions });
+    await renderPage(api);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Expired' }));
+    expect(await screen.findByText('Old deploy notes')).toBeInTheDocument();
+    expect(listExpiredSessions).toHaveBeenLastCalledWith();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+
+    expect(await screen.findByText('Older notes')).toBeInTheDocument();
+    expect(screen.getByText('Old deploy notes')).toBeInTheDocument();
+    expect(listExpiredSessions).toHaveBeenLastCalledWith({ cursor: 'c1' });
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it('shows no Load more on the last page', async () => {
+    const api = withExpired();
+    await renderPage(api);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Expired' }));
+    expect(await screen.findByText('Old deploy notes')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
 });

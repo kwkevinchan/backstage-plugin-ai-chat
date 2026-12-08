@@ -127,8 +127,12 @@ export function detail(
 export function mockApi(
   overrides: Partial<AiChatApi> = {},
 ): jest.Mocked<AiChatApi> {
-  return {
+  const api: jest.Mocked<AiChatApi> = {
     listSessions: jest.fn().mockResolvedValue([]),
+    // One page that is the whole list, from whatever `listSessions` answers.
+    listSessionPage: jest.fn(async options => ({
+      items: await api.listSessions(options),
+    })),
     createSession: jest.fn().mockResolvedValue(session),
     getSession: jest.fn().mockResolvedValue(detail()),
     updateSession: jest.fn().mockResolvedValue(session),
@@ -177,6 +181,7 @@ export function mockApi(
     deleteAttachment: jest.fn().mockResolvedValue(undefined),
     ...overrides,
   } as jest.Mocked<AiChatApi>;
+  return api;
 }
 
 /** A response of the stream of a run: `data:` lines for the chunks, and the end. */

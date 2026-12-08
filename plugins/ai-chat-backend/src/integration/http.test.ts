@@ -275,6 +275,76 @@ describe('the HTTP routes', () => {
       await handle.done;
     });
 
+    it('lists the sessions in pages of 50 unless limit says less, with a cursor to the next page (6-01)', async () => {
+      const b = backend([]);
+      const ids: string[] = [];
+      for (let i = 0; i < 53; i++) {
+        ids.push(
+          (await as(JANE, request(b.app).post('/sessions')).expect(201)).body
+            .id,
+        );
+      }
+      await as(JANE, request(b.app).patch(`/sessions/${ids[0]}`))
+        .send({ pinned: true })
+        .expect(200);
+      const idsOf = (res: request.Response) =>
+        res.body.items.map((s: { id: string }) => s.id);
+
+      const all = await as(JANE, request(b.app).get('/sessions')).expect(200);
+      expect(all.body.items).toHaveLength(50);
+      expect(all.body.nextCursor).toEqual(expect.any(String));
+      const rest = await as(
+        JANE,
+        request(b.app).get('/sessions').query({ cursor: all.body.nextCursor }),
+      ).expect(200);
+      expect(rest.body.items).toHaveLength(3);
+      expect(rest.body.nextCursor).toBeUndefined();
+      expect(new Set([...idsOf(all), ...idsOf(rest)])).toEqual(new Set(ids));
+      expect(idsOf(all)[0]).toBe(ids[0]);
+
+      // Pages of 2: every session once, the pinned one first, the cursor
+      // of a page is the key to go on from.
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      for (let pages = 0; pages < 40; pages++) {
+        const page = await as(
+          JANE,
+          request(b.app)
+            .get('/sessions')
+            .query({ limit: 2, ...(cursor && { cursor }) }),
+        ).expect(200);
+        seen.push(...idsOf(page));
+        cursor = page.body.nextCursor;
+        if (!cursor) break;
+      }
+      expect(seen).toEqual([...idsOf(all), ...idsOf(rest)]);
+
+      // The cursor is for the user's own list: another user gets their own.
+      const mallory = await as(
+        MALLORY,
+        request(b.app).get('/sessions').query({ cursor: all.body.nextCursor }),
+      ).expect(200);
+      expect(mallory.body.items).toEqual([]);
+    });
+
+    it('refuses a cursor that is not one of the list, a limit out of range and an afterSeq past the integer (6-01, 8-04)', async () => {
+      const b = backend([]);
+      const id = await newSession(b);
+      const get = (path: string, query: Record<string, string>) =>
+        statusOf(as(JANE, request(b.app).get(path).query(query)));
+      expect([
+        await get('/sessions', { cursor: 'nope' }),
+        await get('/sessions', { limit: '0' }),
+        await get('/sessions', { limit: '201' }),
+        await get('/expired-sessions', { cursor: 'nope' }),
+        await get(`/sessions/${id}`, { afterSeq: '2147483648' }),
+        await get(`/sessions/${id}/stream`, { afterSeq: '99999999999' }),
+      ]).toEqual([400, 400, 400, 400, 400, 400]);
+      expect(await get(`/sessions/${id}`, { afterSeq: '2147483647' })).toBe(
+        200,
+      );
+    });
+
     it('searches titles, lists a pin before a newer session, and hides archived ones', async () => {
       const b = backend([]);
       const alpha = await as(JANE, request(b.app).post('/sessions'))

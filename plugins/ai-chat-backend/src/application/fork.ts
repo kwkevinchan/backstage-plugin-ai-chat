@@ -21,6 +21,7 @@ import type {
   ItemBody,
 } from '@kwkevinchan/ai-chat-harness';
 import {
+  AgentNotFound,
   defaultToolsetIds,
   type Principal,
   type Session,
@@ -72,10 +73,29 @@ export function forkedAttachmentIds(kept: readonly ForkedItem[]): string[] {
 }
 
 /**
+ * The agent of a copy: the one of the source while it is still in the catalog,
+ * else the default agent. An administrator may remove or rename an agent; a
+ * copy that keeps its id could not send a message (`AgentNotFound`).
+ */
+async function forkedAgentId(
+  agents: AgentCatalog,
+  sourceAgentId: string,
+): Promise<string> {
+  try {
+    await agents.agent(sourceAgentId);
+    return sourceAgentId;
+  } catch (error) {
+    if (error instanceof AgentNotFound) return agents.defaultAgentId();
+    throw error;
+  }
+}
+
+/**
  * Writes a new session of the caller with the copied items (SH-04, SH-06,
  * IN-19, SE-07). The toolsets are those of the source the caller may use, or
  * the defaults when none is left; the entity stays when the caller can read
- * it. `copyAttachments` copies the images into the new session and returns
+ * it; the agent stays when the catalog still has it, else it is the default
+ * agent. `copyAttachments` copies the images into the new session and returns
  * their new meta by the old id; an image it leaves out is left out of its
  * message. A failure deletes the new session again, and the audit event
  * `session-fork` records how it ended.
@@ -130,6 +150,8 @@ export async function writeFork(
     return latest ?? 0;
   };
 
+  const agentId = await forkedAgentId(deps.agents, source.agentId);
+
   const forkedId = deps.ids.next();
   const span = await deps.audit.begin({
     eventId: 'session-fork',
@@ -145,7 +167,7 @@ export async function writeFork(
     const forked = await deps.sessions.create({
       id: forkedId,
       ownerRef: principal.userRef,
-      agentId: source.agentId,
+      agentId,
       ...(source.title !== undefined && { title: source.title }),
       ...(entityRef !== undefined && { entityRef }),
       enabledToolsets,

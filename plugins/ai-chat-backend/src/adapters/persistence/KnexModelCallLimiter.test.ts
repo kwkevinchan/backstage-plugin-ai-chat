@@ -75,4 +75,16 @@ describe('KnexModelCallLimiter (P-06)', () => {
       { model_id: 'm', window_start: '2026-01-01T00:02:00.000Z', calls: 1 },
     ]);
   });
+
+  it('lets no call through for a limit of 0, and does not write the first one', async () => {
+    const limiter = new KnexModelCallLimiter(knex);
+    expect(await limiter.tryAcquire('m', 0, at('00:00:10'))).toEqual({
+      acquired: false,
+      retryAt: at('00:01:00'),
+    });
+    expect(await limiter.tryAcquire('m', -1, at('00:00:10'))).toMatchObject({
+      acquired: false,
+    });
+    expect(await knex('model_call_windows').select()).toEqual([]);
+  });
 });

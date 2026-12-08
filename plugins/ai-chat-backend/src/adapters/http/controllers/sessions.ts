@@ -31,6 +31,7 @@ import type {
   UpdateSession,
 } from '../../../application';
 import type { Principal } from '../../../domain';
+import { encodeSessionCursor } from '../listCursor';
 import {
   toChatSession,
   toChatSessionDetail,
@@ -62,20 +63,27 @@ export class SessionsController {
   constructor(private readonly useCases: SessionUseCases) {}
 
   async list(principal: Principal, query: unknown): Promise<ChatSessionList> {
-    const { includeArchived, limit, q, entityRef } = parse(listQuery, query);
-    const sessions = await this.useCases.listSessions.execute({
+    const { includeArchived, limit, cursor, q, entityRef } = parse(
+      listQuery,
+      query,
+    );
+    const page = await this.useCases.listSessions.execute({
       principal,
       ...(includeArchived !== undefined && {
         includeArchived: includeArchived === 'true',
       }),
       ...(limit !== undefined && { limit }),
+      ...(cursor !== undefined && { after: cursor }),
       ...(q && { query: q }),
       ...(entityRef !== undefined && { entityRef }),
     });
     return {
-      items: sessions.map(session =>
+      items: page.items.map(session =>
         toChatSession(session, session.activity, session.previewTitle),
       ),
+      ...(page.next !== undefined && {
+        nextCursor: encodeSessionCursor(page.next),
+      }),
     };
   }
 

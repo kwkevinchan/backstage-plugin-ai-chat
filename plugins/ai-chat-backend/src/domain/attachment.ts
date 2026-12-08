@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { truncateText } from './text';
+
 /** The formats of an image the chat takes (IN-01). SVG and any other format that can run content are not among them. */
 export const IMAGE_MEDIA_TYPES = [
   'image/png',
@@ -114,7 +116,7 @@ export function cleanAttachmentName(name: string): string | undefined {
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '')
     .replace(/[\\/]/g, '_')
-    .trim()
-    .slice(0, MAX_NAME_LENGTH);
-  return cleaned.length > 0 ? cleaned : undefined;
+    .trim();
+  const cut = truncateText(cleaned, MAX_NAME_LENGTH);
+  return cut.length > 0 ? cut : undefined;
 }

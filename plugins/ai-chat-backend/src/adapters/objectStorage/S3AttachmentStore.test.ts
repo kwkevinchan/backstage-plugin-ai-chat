@@ -293,6 +293,66 @@ describe('KnexAttachmentStore on S3', () => {
       expect(await released()).toEqual([]);
     });
   });
+
+  describe('more rows than one statement takes', () => {
+    const MANY = 1100;
+
+    async function manyUnused() {
+      const created = p.clock.now().toISOString();
+      const rows = Array.from({ length: MANY }, (_, i) => ({
+        id: `many-${String(i).padStart(5, '0')}`,
+        session_id: sessionId,
+        owner_ref: 'user:default/jane',
+        media_type: 'image/png',
+        size: PNG.length,
+        sha256: 'x'.repeat(64),
+        name: 'many.png',
+        bytes: null,
+        object_key: `chat/${sessionId}/many-${i}`,
+        created_at: created,
+      }));
+      for (let at = 0; at < rows.length; at += 50) {
+        await p.knex('attachments').insert(rows.slice(at, at + 50));
+      }
+      return rows;
+    }
+
+    it('purges every unused image, in parts, and deletes every object', async () => {
+      const rows = await manyUnused();
+      for (const row of rows) {
+        s3.objects.set(row.object_key, { bytes: PNG });
+      }
+      p.clock.advance(2 * DAY);
+
+      expect(await store.purgeUnused(p.clock.now())).toBe(MANY);
+
+      expect(await p.knex('attachments').pluck('id')).toEqual([]);
+      expect(await released()).toEqual([]);
+      expect(s3.objects.size).toBe(0);
+    });
+
+    it('deletes the objects of every key it is given, in parts', async () => {
+      const rows = await manyUnused();
+      const keys = rows.map(row => row.object_key);
+      for (const key of keys) s3.objects.set(key, { bytes: PNG });
+      // The rows go first: an object is deleted after its row.
+      await p.knex('attachments').delete();
+      const createdAt = p.clock.now().toISOString();
+      for (let at = 0; at < keys.length; at += 100) {
+        await p.knex('attachment_object_deletions').insert(
+          keys.slice(at, at + 100).map(key => ({
+            object_key: key,
+            created_at: createdAt,
+          })),
+        );
+      }
+
+      await store.deleteReleased(keys);
+
+      expect(await released()).toEqual([]);
+      expect(s3.objects.size).toBe(0);
+    });
+  });
 });
 
 describe('KnexAttachmentStore on the database', () => {

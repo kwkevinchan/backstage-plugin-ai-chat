@@ -129,7 +129,9 @@ describe('PurgeExpiredSessions (SE-05)', () => {
       );
       expect(await purge.execute()).toBe(1);
       expect(purgeExpired.mock.calls[0][1]).toEqual(expect.any(Function));
-      expect(write).toHaveBeenCalledWith(expired);
+      expect(write).toHaveBeenCalledWith(expired, {
+        signal: expect.any(AbortSignal),
+      });
       expect(keptKey()).toBe('expired/s1.json');
       expect(events).toEqual([
         {
@@ -169,15 +171,30 @@ describe('PurgeExpiredSessions (SE-05)', () => {
       jest.useFakeTimers();
       try {
         const { events, audit } = recordingAudit();
+        // The signal the store was given: it must be aborted once the wait
+        // is over, so an object does not land after the transaction rolled
+        // back.
+        let signal: AbortSignal | undefined;
         const { purge } = withStore(
-          { write: () => new Promise<string>(() => {}), read: jest.fn() },
+          {
+            write: (_expired, options) => {
+              signal = options?.signal;
+              return new Promise<string>(() => {});
+            },
+            read: jest.fn(),
+          },
           audit,
         );
         const failure = purge.execute().catch((error: Error) => error);
-        await jest.advanceTimersByTimeAsync(EXPIRED_SESSION_WRITE_TIMEOUT_MS);
+        await jest.advanceTimersByTimeAsync(
+          EXPIRED_SESSION_WRITE_TIMEOUT_MS - 1,
+        );
+        expect(signal?.aborted).toBe(false);
+        await jest.advanceTimersByTimeAsync(1);
         expect((await failure) as Error).toEqual(
           new Error(`no answer within ${EXPIRED_SESSION_WRITE_TIMEOUT_MS} ms`),
         );
+        expect(signal?.aborted).toBe(true);
         expect(events).toMatchObject([{ outcome: 'fail' }]);
       } finally {
         jest.useRealTimers();

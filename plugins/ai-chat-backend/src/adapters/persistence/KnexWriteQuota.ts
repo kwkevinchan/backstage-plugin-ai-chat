@@ -41,6 +41,9 @@ export class KnexWriteQuota implements WriteQuota {
     now: Date,
   ): Promise<boolean> {
     const startMs = Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS;
+    // A quota of 0 (or less) lets no write through. The insert below would
+    // write the first one of the minute before it looks at the quota.
+    if (perMinute <= 0) return false;
     const windowStart = new Date(startMs).toISOString();
     if (this.cleaned !== windowStart) {
       this.cleaned = windowStart;

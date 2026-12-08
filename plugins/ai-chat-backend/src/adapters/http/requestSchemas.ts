@@ -27,6 +27,11 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { z } from 'zod';
 import { normalizeEntityRef } from '../../domain';
+import {
+  decodeExpiredSessionCursor,
+  decodeSessionCursor,
+  MAX_CURSOR_LENGTH,
+} from './listCursor';
 
 // PostgreSQL cannot store a NUL character in a text column.
 const noNul = (text: string) => !text.includes('\u0000');
@@ -214,9 +219,32 @@ export const decisionBody = z.object({
 
 export const resumeBody = z.object({ page: page.optional() });
 
+/**
+ * A cursor of a list: the text the last page gave as `nextCursor`. Text that
+ * is not a cursor of that list is a 400.
+ */
+function cursorOf<T>(decode: (text: string) => T | undefined) {
+  return z
+    .string()
+    .max(MAX_CURSOR_LENGTH)
+    .transform((text, ctx) => {
+      const cursor = decode(text);
+      if (cursor === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'must be the nextCursor of an earlier page of this list',
+        });
+        return z.NEVER;
+      }
+      return cursor;
+    })
+    .optional();
+}
+
 /** The query of `GET /expired-sessions`. */
 export const expiredListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional(),
+  cursor: cursorOf(decodeExpiredSessionCursor),
 });
 
 export const listQuery = z.object({
@@ -234,6 +262,7 @@ export const listQuery = z.object({
     .transform(value => normalizeEntityRef(value)!)
     .optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
+  cursor: cursorOf(decodeSessionCursor),
   q: z
     .string()
     .trim()
@@ -264,8 +293,11 @@ export const updateShareBody = z
     message: 'must change at least one field',
   });
 
+/** The largest value of a PostgreSQL `integer`, the type of `seq`. */
+const MAX_AFTER_SEQ = 2147483647;
+
 export const afterSeqQuery = z.object({
-  afterSeq: z.coerce.number().int().min(0).optional(),
+  afterSeq: z.coerce.number().int().min(0).max(MAX_AFTER_SEQ).optional(),
 });
 
 /** The parsed value, or an `InputError` (400) that names the fields. */

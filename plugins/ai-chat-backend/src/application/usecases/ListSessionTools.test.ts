@@ -118,4 +118,32 @@ describe('ListSessionTools', () => {
       list.execute({ principal: jane, sessionId: 's1' }),
     ).rejects.toThrow('catalog down');
   });
+
+  it('leaves out a tool from outside that the policy denies, as it does a built-in one (6-04)', async () => {
+    const external = (id: string) => ({
+      id,
+      title: id,
+      description: `${id}: Does it.`,
+      inputSchema: { type: 'object' },
+      schemaHash: 'h',
+      readOnly: true,
+    });
+    const gateway = {
+      list: async () => [
+        external('demo:list-things'),
+        external('crm:delete-all'),
+      ],
+    } as unknown as ToolGateway;
+    const agents: Pick<AgentCatalog, 'agent' | 'policy'> = {
+      agent: async id => ({ id, systemPrompt: 'Help.' }),
+      policy: async () => ({ byTool: { 'crm:delete-all': 'deny' } }),
+    };
+    const list = new ListSessionTools({ sessions, tools: gateway, agents });
+
+    expect(
+      (await list.execute({ principal: jane, sessionId: 's1' })).map(
+        tool => tool.id,
+      ),
+    ).toEqual(['demo:list-things', 'update_plan']);
+  });
 });

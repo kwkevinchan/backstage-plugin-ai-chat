@@ -173,6 +173,52 @@ describe('forking a shared session and shared view metadata (P2-05)', () => {
     });
   });
 
+  it('copies a session of more messages than one insert takes (7-01)', async () => {
+    const b = await start([]);
+    const id = await newSession(b);
+    const drafts = Array.from({ length: 650 }, (_, i) =>
+      i % 2 === 0
+        ? { kind: 'user_message' as const, text: `question ${i}` }
+        : { kind: 'agent_message' as const, text: `answer ${i}` },
+    );
+    await world.sessions.seedItems!(id, drafts);
+
+    const forked = (
+      await as('jane', request(b.app).post(`/sessions/${id}/fork`)).expect(201)
+    ).body;
+    const detail = (
+      await as('jane', request(b.app).get(`/sessions/${forked.id}`)).expect(200)
+    ).body;
+    expect(detail.items).toHaveLength(650);
+    expect(detail.items.map((item: { seq: number }) => item.seq)).toEqual(
+      Array.from({ length: 650 }, (_, i) => i + 1),
+    );
+    expect(detail.items[649]).toMatchObject({ text: 'answer 649' });
+    expect(
+      world.audit.events.filter(e => e.eventId === 'session-fork'),
+    ).toMatchObject([{ copiedItems: 650, outcome: 'success' }]);
+  });
+
+  it('gives a copy the default agent when the agent of the source is gone, so the copy takes a message (6-02)', async () => {
+    const b = await start([[say('Hello again.')]]);
+    const id = await newSession(b);
+    await world.sessions.seedItems!(id, [
+      { kind: 'user_message', text: 'Before the agent went' },
+    ]);
+    await world.knex('sessions').where({ id }).update({ agent_id: 'removed' });
+
+    const forked = (
+      await as('jane', request(b.app).post(`/sessions/${id}/fork`)).expect(201)
+    ).body;
+    expect(forked.agentId).toBe('default');
+    // The source keeps what it has.
+    expect(
+      (await as('jane', request(b.app).get(`/sessions/${id}`)).expect(200)).body
+        .session.agentId,
+    ).toBe('removed');
+    await send(b, forked.id, 'And now?');
+  });
+
   it('copies visible images as new isolated attachments owned by the forker and omits out-of-scope or unused images (IN-19, section 5)', async () => {
     const b = await start([
       [say('Got first image.')],

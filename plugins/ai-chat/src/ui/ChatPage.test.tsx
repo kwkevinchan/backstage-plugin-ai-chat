@@ -1411,6 +1411,59 @@ describe('session list controls and live status', () => {
     expect(await within(nav).findByText('Processing')).toBeInTheDocument();
     closeStream?.();
   });
+
+  describe('the pages of the session list (6-01)', () => {
+    const named = (id: string, title: string) => ({ ...session, id, title });
+
+    it('reads the next page with Load more, keeps the first one, and the button goes with the last page', async () => {
+      const listSessionPage = jest.fn(async (options?: { cursor?: string }) =>
+        options?.cursor
+          ? { items: [named('s-2', 'Beta chat')] }
+          : { items: [named('s-1', 'Alpha chat')], nextCursor: 'c1' },
+      );
+      const api = mockApi({ listSessionPage });
+      await renderPage(api);
+      expect(await screen.findByText('Alpha chat')).toBeInTheDocument();
+      expect(listSessionPage).toHaveBeenLastCalledWith({});
+
+      await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+
+      expect(await screen.findByText('Beta chat')).toBeInTheDocument();
+      expect(screen.getByText('Alpha chat')).toBeInTheDocument();
+      expect(listSessionPage).toHaveBeenLastCalledWith({ cursor: 'c1' });
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull(),
+      );
+    });
+
+    it('starts from the first page again when the search changes', async () => {
+      const listSessionPage = jest.fn(
+        async (options?: { cursor?: string; query?: string }) => {
+          if (options?.query === 'Gamma') {
+            return { items: [named('s-3', 'Gamma chat')], nextCursor: 'g1' };
+          }
+          return options?.cursor
+            ? { items: [named('s-2', 'Beta chat')] }
+            : { items: [named('s-1', 'Alpha chat')], nextCursor: 'c1' };
+        },
+      );
+      const api = mockApi({ listSessionPage });
+      await renderPage(api);
+      await screen.findByText('Alpha chat');
+      await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+      await screen.findByText('Beta chat');
+
+      await userEvent.type(
+        screen.getByRole('searchbox', { name: 'Search conversations' }),
+        'Gamma',
+      );
+
+      expect(await screen.findByText('Gamma chat')).toBeInTheDocument();
+      // The search read its first page only, with no cursor of the old list.
+      expect(listSessionPage).toHaveBeenLastCalledWith({ query: 'Gamma' });
+      expect(screen.queryByText('Beta chat')).toBeNull();
+    });
+  });
 });
 
 describe('the box of the chat page (B-04)', () => {

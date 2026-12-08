@@ -49,6 +49,7 @@ import {
   readThreadCustom,
   type SessionListActivity,
 } from '../adapters/assistantUi/threadListAdapter';
+import { useSessionListPaging } from '../adapters/assistantUi/useSessionListPaging';
 import { useThreadListLiveUpdates } from '../adapters/assistantUi/useThreadListLiveUpdates';
 import { describeError } from '../adapters/describeError';
 import {
@@ -443,6 +444,9 @@ interface ChatPageBodyProps {
   onClearError(): void;
   reloadRef: React.MutableRefObject<(() => void) | undefined>;
   expired: ExpiredSessions;
+  /** The backend has sessions after the ones in the list. */
+  hasMoreSessions: boolean;
+  onLoadMoreSessions(): void;
   /** The expired session that is open; empty when none is. */
   expiredId: string;
   tab: SidebarTab;
@@ -467,6 +471,8 @@ function ChatPageBody(props: ChatPageBodyProps) {
     expiredId,
     tab,
     onTabChange,
+    hasMoreSessions,
+    onLoadMoreSessions,
   } = props;
   const aui = useAui();
   const navigate = useNavigate();
@@ -533,6 +539,8 @@ function ChatPageBody(props: ChatPageBodyProps) {
           enabled: expired.enabled,
           items: expired.items,
           error: expired.error,
+          hasMore: expired.hasMore,
+          onLoadMore: expired.loadMore,
           openId: expiredId,
           onOpen: id =>
             navigate(
@@ -541,6 +549,8 @@ function ChatPageBody(props: ChatPageBodyProps) {
         }}
         tab={tab}
         onTabChange={onTabChange}
+        hasMore={hasMoreSessions}
+        onLoadMore={onLoadMoreSessions}
       />
       <Routes>
         <Route index element={<NewSession {...basics} />} />
@@ -633,19 +643,32 @@ export function ChatPageContent() {
     }
   };
 
+  const paging = useSessionListPaging(`${debouncedSearch}\n${showArchived}`);
+  const { getPageCount, onListed } = paging;
+
   const adapter = useMemo(
     () =>
       createThreadListAdapter({
         api,
         query: debouncedSearch,
         includeArchived: showArchived,
+        getPageCount,
+        onListed,
         onActionStart: clearActionError,
         onActionSuccess: clearActionError,
         onActionError: reportActionError,
         onCustomUpdated: () => reloadRef.current?.(),
         onDeleted: id => handleDeletedRef.current(id),
       }),
-    [api, debouncedSearch, showArchived, clearActionError, reportActionError],
+    [
+      api,
+      debouncedSearch,
+      showArchived,
+      getPageCount,
+      onListed,
+      clearActionError,
+      reportActionError,
+    ],
   );
 
   const onThreadIdChange = useCallback(
@@ -686,6 +709,8 @@ export function ChatPageContent() {
         expiredId={expiredId}
         tab={tab}
         onTabChange={changeTab}
+        hasMoreSessions={paging.hasMore}
+        onLoadMoreSessions={() => paging.loadMore(reloadRef.current)}
       />
     </AssistantRuntimeProvider>
   );

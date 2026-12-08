@@ -59,6 +59,7 @@ export class ListSessionTools {
     const { sessions, tools, agents, skills } = this.deps;
     const session = await sessions.get(input.sessionId);
     assertOwner(session, input.principal);
+    const policy: PolicySettings = agents ? await agents.policy() : {};
     const listed = (
       await tools.list({
         sessionId: input.sessionId,
@@ -66,7 +67,12 @@ export class ListSessionTools {
         principal: input.principal,
       })
     ).filter(
-      tool => tool.id !== LOAD_SKILL_TOOL_ID && tool.id !== UPDATE_PLAN_TOOL_ID,
+      // The tools the model is not offered are not listed: not the ones the
+      // policy denies either, as in `callModel`.
+      tool =>
+        tool.id !== LOAD_SKILL_TOOL_ID &&
+        tool.id !== UPDATE_PLAN_TOOL_ID &&
+        decidePolicy(tool, policy) !== 'deny',
     );
     const result: SessionTool[] = listed.map(tool => ({
       id: tool.id,
@@ -75,7 +81,6 @@ export class ListSessionTools {
       readOnly: tool.readOnly === true,
     }));
 
-    const policy: PolicySettings = agents ? await agents.policy() : {};
     const builtIn = (descriptor: ToolDescriptor) => {
       if (decidePolicy(descriptor, policy) === 'deny') return;
       result.push({

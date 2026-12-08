@@ -87,6 +87,15 @@ yarn --cwd packages/backend add @kwkevinchan/backstage-plugin-ai-chat-backend
 backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
 ```
 
+`GET /sessions` and `GET /expired-sessions` return one page at a time: `limit`
+(1 to 200, default 50) sets the page size, and `nextCursor` in the answer is
+the `cursor` query parameter of the next page. A page can hold fewer than
+`limit` sessions, or none (for example when the policy leaves sessions out), and
+still carry a `nextCursor`; keep reading until there is none. An unknown or damaged `cursor` is answered with `400`. The
+conversation list of the page has a **Load more** button for this. Before this
+release, `GET /sessions` returned every session of the user, so a client that
+reads the list itself must follow `nextCursor` to get them all.
+
 `GET /sessions` includes `activity` (`running` or `waiting_approval`) while a
 run has not ended, and `previewTitle` (the truncated opening of the first user
 message) while `title` is still unset. To push activity changes (`running`,
@@ -132,7 +141,10 @@ The plugin keeps its state in its own database (`ai-chat`; tables
 `sessions`, `runs`, `items`), with migrations that it runs when
 it starts. On SQLite it allows one connection: the pool maximum must be 1,
 which is what Knex uses for SQLite unless the configuration says otherwise.
-A deployment that needs more than one connection uses PostgreSQL. It uses the
+A deployment that needs more than one connection uses PostgreSQL. The migration
+of the images and the one of the expired sessions refuse to go down while
+`attachment_object_deletions` or `expired_sessions` still has rows, because
+going down would lose them: empty the table first. The plugin uses the
 actions service and the metrics service of Backstage (`actionsServiceRef` and
 `metricsServiceRef`, `@alpha` in `@backstage/backend-plugin-api/alpha`), which
 `createBackend()` provides. A backend that is not made with `createBackend()`
@@ -497,7 +509,8 @@ messages, plans, and images in scope as new attachments, together with the
 references of those messages (with the entity data that was read with the
 owner's permissions) and the page they were sent from, without tool calls or
 tool outputs. The copy belongs to the person who made it, and what it holds
-cannot be taken back. Making, changing, cancelling and copying a share are written to
+cannot be taken back. When the agent of the session is no longer defined, the
+copy goes to the default agent. Making, changing, cancelling and copying a share are written to
 the auditor (`session-share`, `session-share-update`, `session-share-revoke`,
 `session-fork`). A cancel stops every read at once, and a live stream that is
 open ends within one poll interval after a cancel or an expiry.
@@ -582,6 +595,14 @@ for `attachments.s3`, and the backend needs `s3:PutObject` and
 lifecycle rule of the bucket for that. An expired session whose object is
 gone stays in the list and can no longer be opened. With the default `none`,
 nothing is kept.
+
+The write of an object is cancelled when it takes longer than the task allows,
+and the session stays for the next hour. An object that the bucket had already
+accepted, or one written just before the database refused the delete, can stay
+behind; the next run writes the same key again, and the lifecycle rule of the
+bucket removes what is left. SQLite has one connection, and the task holds it
+while it writes to the bucket, so other requests wait for the writes; a
+deployment with traffic uses PostgreSQL for this.
 
 | Setting                                                  | Meaning                                                                                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -698,7 +719,9 @@ version.
 
 Without `aiChat.agents` there is one agent, `default`: the built-in rules plus
 `aiChat.systemPrompt`. An entry in `aiChat.agents` is another agent. An entry
-whose id is `default` replaces the built-in one.
+whose id is `default` replaces the built-in one. An agent id has at most 64
+characters; a longer one stops the backend at startup, and a longer id from a
+backend module is refused.
 
 The system prompt of a configured agent is the built-in rules plus that
 agent's `systemPrompt`. When the agent omits `systemPrompt`, the installation
@@ -1142,7 +1165,9 @@ of a run, the images, the copy, the queue, the model inputs of a run, and an
 expired session (reading it and copying it). A denied read answers `404`, for
 the owner too. The lists, `GET /sessions` and `GET /expired-sessions`, leave
 out a session that the policy does not let the caller read, so a title or a
-preview does not show what the session itself refuses. It does not stop the
+preview does not show what the session itself refuses. The page is cut before
+the policy leaves sessions out, so a page can hold fewer sessions than `limit`,
+even none, and still have a `nextCursor`. It does not stop the
 owner from sending messages, deciding approvals or changing, sharing and
 deleting their sessions; a policy that has to control those needs a permission
 of its own. A sharee's stream of a live share checks the policy
@@ -1313,7 +1338,7 @@ The routes are under `/api/ai-chat`; the spec is
 
 | Route                                                                         | Does                                                                                |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `GET /sessions`, `POST /sessions`                                             | List, create                                                                        |
+| `GET /sessions`, `POST /sessions`                                             | List (`limit`, `cursor`), create                                                    |
 | `GET /sessions/:id`                                                           | Read with the items, the run that has not ended, `awaitingDecision` and `resumable` |
 | `PATCH /sessions/:id`, `DELETE /sessions/:id`                                 | Change title, pin, archive or toolsets; delete                                      |
 | `POST /sessions/:id/runs`                                                     | Send a message and stream the run; `text/event-stream`                              |

@@ -95,6 +95,7 @@ components:
       schema:
         type: integer
         minimum: 0
+        maximum: 2147483647
   responses:
     Error:
       description: An error, with the body of the Backstage backend.
@@ -1090,11 +1091,19 @@ paths:
             maxLength: 200
         - name: limit
           in: query
+          description: How many sessions a page holds, at most. Defaults to 50. A page can hold fewer, or none, and still have a `nextCursor`; read on until there is none.
           allowReserved: true
           schema:
             type: integer
             minimum: 1
             maximum: 200
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page, to read the page after it. It is an opaque text; send it back as it came. 400 for a text that is not a cursor of this list.
+          allowReserved: true
+          schema:
+            type: string
+            maxLength: 512
       responses:
         '200':
           description: The sessions.
@@ -1107,6 +1116,9 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/ChatSession'
+                  nextCursor:
+                    type: string
+                    description: The `cursor` of the next page. Absent on the last page.
                 required: [items]
         '400':
           $ref: '#/components/responses/Error'
@@ -1973,11 +1985,19 @@ paths:
       parameters:
         - name: limit
           in: query
+          description: How many expired sessions a page holds, at most. Defaults to 50. A page can hold fewer, or none, and still have a `nextCursor`; read on until there is none.
           allowReserved: true
           schema:
             type: integer
             minimum: 1
             maximum: 200
+        - name: cursor
+          in: query
+          description: The `nextCursor` of the previous page, to read the page after it. It is an opaque text; send it back as it came. 400 for a text that is not a cursor of this list.
+          allowReserved: true
+          schema:
+            type: string
+            maxLength: 512
       responses:
         '200':
           description: The expired sessions.
@@ -1992,6 +2012,9 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/ChatExpiredSessionSummary'
+                  nextCursor:
+                    type: string
+                    description: The `cursor` of the next page. Absent on the last page.
                 required: [enabled, items]
         '400':
           $ref: '#/components/responses/Error'

@@ -191,6 +191,7 @@ export interface ChatExpiredSession {
 export interface ChatExpiredSessionList {
   enabled: boolean;
   items: ChatExpiredSessionSummary[];
+  nextCursor?: string;
 }
 
 // @public
@@ -607,6 +608,7 @@ export interface ChatSessionDetail {
 export interface ChatSessionList {
   // (undocumented)
   items: ChatSession[];
+  nextCursor?: string;
 }
 
 // @public

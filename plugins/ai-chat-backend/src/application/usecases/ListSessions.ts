@@ -14,13 +14,15 @@
  * limitations under the License.
  */
 
-import type { Principal, Session } from '../../domain';
+import { truncateText, type Principal, type Session } from '../../domain';
 import type {
   AccessControl,
   RunRepository,
+  SessionListCursor,
   SessionPreviewReader,
   SessionRepository,
 } from '../ports';
+import { collectPage, DEFAULT_LIST_LIMIT } from '../collectPage';
 import { readableOwnRows } from '../sessionRead';
 
 const MAX_PREVIEW_TITLE_CHARS = 60;
@@ -35,20 +37,30 @@ export type ListedSession = Session & {
   previewTitle?: string;
 };
 
+/** A page of the list, and the cursor of the next page when there is one. */
+export type ListedSessionPage = {
+  items: ListedSession[];
+  next?: SessionListCursor;
+};
+
 function previewOf(text: string): string | undefined {
   const collapsed = text.replace(/\s+/g, ' ').trim();
   if (!collapsed) return undefined;
   return collapsed.length > MAX_PREVIEW_TITLE_CHARS
-    ? `${collapsed.slice(0, MAX_PREVIEW_TITLE_CHARS).trimEnd()}…`
+    ? `${truncateText(collapsed, MAX_PREVIEW_TITLE_CHARS).trimEnd()}…`
     : collapsed;
 }
 
 /**
- * The sessions of the signed-in user. Pinned ones come first, then the most
- * recently updated. `query` matches the title (SE-03). `entityRef` keeps the
- * sessions bound to that entity (SE-06), a ref normalized by the caller. A
- * session that the policy does not let the caller read
- * (`ai-chat.session.read`) is left out, with its title and preview.
+ * One page of the sessions of the signed-in user (`DEFAULT_LIST_LIMIT` rows
+ * unless `limit` says less; `after` is the cursor of the page before).
+ * Pinned ones come first, then the most recently updated. `query` matches
+ * the title (SE-03). `entityRef` keeps the sessions bound to that entity
+ * (SE-06), a ref normalized by the caller. A session that the policy does not
+ * let the caller read (`ai-chat.session.read`) is left out, with its title
+ * and preview. The cursor is the key of the last row read, not of the last
+ * one kept, so a left-out row is not read again: a page can hold fewer than
+ * `limit` sessions, even none, and still have a `next`.
  */
 export class ListSessions {
   constructor(
@@ -64,24 +76,35 @@ export class ListSessions {
     principal: Principal;
     includeArchived?: boolean;
     limit?: number;
+    after?: SessionListCursor;
     query?: string;
     entityRef?: string;
-  }): Promise<ListedSession[]> {
-    const owned = await this.deps.sessions.listByOwner(
-      input.principal.userRef,
-      {
-        includeArchived: input.includeArchived,
-        limit: input.limit,
-        query: input.query,
-        ...(input.entityRef !== undefined && { entityRef: input.entityRef }),
-      },
-    );
-    const sessions = await readableOwnRows(
-      this.deps.access,
-      input.principal,
-      owned,
-      session => session,
-    );
+  }): Promise<ListedSessionPage> {
+    const page = await collectPage<Session, SessionListCursor>({
+      limit: input.limit ?? DEFAULT_LIST_LIMIT,
+      ...(input.after !== undefined && { after: input.after }),
+      read: (after, count) =>
+        this.deps.sessions.listByOwner(input.principal.userRef, {
+          includeArchived: input.includeArchived,
+          limit: count,
+          ...(after !== undefined && { after }),
+          query: input.query,
+          ...(input.entityRef !== undefined && { entityRef: input.entityRef }),
+        }),
+      keep: rows =>
+        readableOwnRows(
+          this.deps.access,
+          input.principal,
+          rows,
+          session => session,
+        ),
+      cursorOf: session => ({
+        pinned: session.pinned,
+        updatedAt: session.updatedAt,
+        id: session.id,
+      }),
+    });
+    const sessions = page.items;
     const active = await this.deps.runs.findActiveForSessions(
       sessions.map(session => session.id),
     );
@@ -97,7 +120,7 @@ export class ListSessions {
       }
     }
 
-    return sessions.map(session => {
+    const items = sessions.map(session => {
       const status = bySession.get(session.id)?.status;
       const previewTitle = previews.get(session.id);
       return {
@@ -108,5 +131,6 @@ export class ListSessions {
         ...(previewTitle !== undefined && { previewTitle }),
       };
     });
+    return { items, ...(page.next !== undefined && { next: page.next }) };
   }
 }

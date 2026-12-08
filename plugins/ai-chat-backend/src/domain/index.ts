@@ -78,6 +78,7 @@ export {
   type QueuedMessage,
 } from './queue';
 export { CREDENTIALS_MARGIN_SECONDS, runLimits } from './runLimits';
+export { truncateText } from './text';
 export type { LeasedRun, Run } from './run';
 export {
   DEFAULT_RETENTION_DAYS,

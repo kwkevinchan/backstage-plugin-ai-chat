@@ -118,6 +118,40 @@ describe('AiChatClient', () => {
     ]);
   });
 
+  it('sends the limit and the cursor of a page, and reads the cursor of the next one (6-01)', async () => {
+    const { client, fetch } = setup(
+      json({ items: [{ id: 'a' }], nextCursor: 'next-1' }),
+    );
+    expect(
+      await client.listSessionPage({
+        query: 'Build',
+        limit: 20,
+        cursor: 'c 1',
+      }),
+    ).toEqual({ items: [{ id: 'a' }], nextCursor: 'next-1' });
+    expect(urls(fetch)).toEqual([
+      [
+        'GET',
+        'http://backend/api/ai-chat/sessions?q=Build&limit=20&cursor=c+1',
+      ],
+    ]);
+  });
+
+  it('lists the expired sessions with a limit and a cursor when it is given one (6-01)', async () => {
+    const first = setup(json({ enabled: true, items: [] }));
+    await first.client.listExpiredSessions();
+    const next = setup(json({ enabled: true, items: [], nextCursor: 'n' }));
+    expect(
+      await next.client.listExpiredSessions({ limit: 10, cursor: 'c1' }),
+    ).toEqual({ enabled: true, items: [], nextCursor: 'n' });
+    expect(urls(first.fetch)).toEqual([
+      ['GET', 'http://backend/api/ai-chat/expired-sessions'],
+    ]);
+    expect(urls(next.fetch)).toEqual([
+      ['GET', 'http://backend/api/ai-chat/expired-sessions?limit=10&cursor=c1'],
+    ]);
+  });
+
   it('sends the entity of the sessions to list, encoded (SE-06)', async () => {
     const { client, fetch } = setup(json({ items: [] }));
     await client.listSessions({ entityRef: 'component:default/a b&c' });
