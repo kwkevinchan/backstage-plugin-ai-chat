@@ -45,13 +45,8 @@ export {
 } from './toolResults';
 export {
   aiChatReferenceSourcesApiRef,
-  type AiChatReference,
   type AiChatReferenceSource,
   type AiChatReferenceSourceProps,
   type AiChatReferenceSourcesApi,
 } from './references';
-export {
-  AiChatSafeLink,
-  isSafeLinkHref,
-  type AiChatSafeLinkProps,
-} from './ui/AiChatSafeLink';
+export { AiChatSafeLink, type AiChatSafeLinkProps } from './ui/AiChatSafeLink';

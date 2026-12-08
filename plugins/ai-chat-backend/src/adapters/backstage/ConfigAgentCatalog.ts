@@ -61,12 +61,10 @@ const POLICY_NAMES: readonly string[] = ['allow', 'ask', 'deny'];
  * only `update_plan` in the first step of every run. `model` names the model
  * of the agent's runs; an id that is not a model of the installation stops
  * the backend. `toolsets` limits the tools of the agent's sessions
- * (`ToolsetScope`). `limits` are recorded; the loop does not apply them yet.
+ * (`ToolsetScope`).
  *
  * Without `aiChat.toolsets` it builds one toolset, `default`, switched on for
- * every session, from the deprecated `aiChat.actions.include` and
- * `aiChat.actions.exclude` (all actions when both are empty), and warns when
- * either is set.
+ * every session with all actions.
  */
 export class ConfigAgentCatalog implements AgentCatalog {
   private readonly toolsetList: readonly Toolset[];
@@ -75,31 +73,21 @@ export class ConfigAgentCatalog implements AgentCatalog {
 
   constructor(
     root: Config,
-    logger: LoggerService,
+    _logger: LoggerService,
     registeredAgents: readonly AgentDefinition[] = [],
     knownSkills?: ReadonlySet<string>,
     knownModels?: ReadonlySet<string>,
   ) {
     const config = root.getOptionalConfig('aiChat');
-    const include = config?.getOptionalStringArray('actions.include') ?? [];
-    const exclude = config?.getOptionalStringArray('actions.exclude') ?? [];
     const toolsetsConfig = config?.getOptionalConfig('toolsets');
-
-    if (include.length > 0 || exclude.length > 0) {
-      logger.warn(
-        toolsetsConfig
-          ? 'aiChat.actions.include and aiChat.actions.exclude are deprecated, and ignored because aiChat.toolsets is set.'
-          : 'aiChat.actions.include and aiChat.actions.exclude are deprecated. They make the default toolset; define aiChat.toolsets instead.',
-      );
-    }
 
     this.toolsetList = toolsetsConfig
       ? readToolsets(toolsetsConfig)
       : [
           {
             id: 'default',
-            actions: include.length > 0 ? include : ['*'],
-            exclude,
+            actions: ['*'],
+            exclude: [],
             default: true,
             egress: false,
           },
@@ -117,12 +105,6 @@ export class ConfigAgentCatalog implements AgentCatalog {
     )) {
       this.agents.set(agent.id, agent);
     }
-    if (!this.agents.has(DEFAULT_AGENT_ID)) {
-      this.agents.set(DEFAULT_AGENT_ID, {
-        id: DEFAULT_AGENT_ID,
-        systemPrompt: buildSystemPrompt(globalPrompt),
-      });
-    }
     for (const registered of registeredAgents) {
       const agent = readExtensionAgent(registered);
       assertKnownToolsets(agent.toolsets, knownToolsets, `agent ${agent.id}`);
@@ -138,6 +120,12 @@ export class ConfigAgentCatalog implements AgentCatalog {
       this.agents.set(agent.id, {
         ...agent,
         systemPrompt: buildSystemPrompt(agent.systemPrompt),
+      });
+    }
+    if (!this.agents.has(DEFAULT_AGENT_ID)) {
+      this.agents.set(DEFAULT_AGENT_ID, {
+        id: DEFAULT_AGENT_ID,
+        systemPrompt: buildSystemPrompt(globalPrompt),
       });
     }
   }

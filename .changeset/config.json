@@ -7,5 +7,5 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["app", "app-next", "backend", "example-worker"]
+  "ignore": ["app", "app-next", "backend"]
 }

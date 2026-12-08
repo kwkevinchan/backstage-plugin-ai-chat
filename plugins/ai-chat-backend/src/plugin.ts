@@ -412,7 +412,7 @@ export const aiChatPlugin = createBackendPlugin({
           references: aiChat.input.references,
           settings: {
             limits: {
-              maxSteps: aiChat.maxTurns,
+              maxSteps: aiChat.maxSteps,
               maxToolCallsPerRun: aiChat.maxToolCallsPerRun,
               runTimeoutSeconds: aiChat.runTimeoutSeconds,
               maxToolCallsPerStep: aiChat.maxToolCallsPerStep,
@@ -564,10 +564,11 @@ export const aiChatPlugin = createBackendPlugin({
             logger,
           }),
         );
+        const endpoint = aiChat.llm.baseUrl
+          ? ` at ${urlForLog(aiChat.llm.baseUrl)}`
+          : '';
         logger.info(
-          `AI chat uses the model ${aiChat.llm.model} (${
-            aiChat.llm.provider
-          }) at ${urlForLog(aiChat.llm.baseUrl)}`,
+          `AI chat uses the model ${aiChat.llm.model} (${aiChat.llm.provider})${endpoint}`,
         );
       },
     });

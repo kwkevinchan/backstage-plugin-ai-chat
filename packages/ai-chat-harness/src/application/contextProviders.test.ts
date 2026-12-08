@@ -14,13 +14,12 @@
  * limitations under the License.
  */
 
+import type { ItemBody, ModelInput } from '../domain';
 import {
   SUMMARY_PROMPT,
   TRAILING_CONTEXT_NOTICE,
   UNTRUSTED_OUTPUT_NOTICE,
-  type ItemBody,
-  type ModelInput,
-} from '../domain';
+} from '../domain/modelInput';
 import { agentSays, call, result, tool, user } from '../domain/fixtures';
 import { kit } from '../testing/fixture';
 import type { FakeTool } from '../testing/FakeToolGateway';

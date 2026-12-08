@@ -14,12 +14,8 @@
  * limitations under the License.
  */
 
-import {
-  LeaseLost,
-  modelInputOfRecord,
-  SUMMARY_PROMPT,
-  type ItemBody,
-} from '../domain';
+import { LeaseLost, modelInputOfRecord, type ItemBody } from '../domain';
+import { SUMMARY_PROMPT } from '../domain/modelInput';
 import { agentSays, call, result, tool, user } from '../domain/fixtures';
 import { callTool, say, think } from '../testing';
 import type { FakeTool } from '../testing';

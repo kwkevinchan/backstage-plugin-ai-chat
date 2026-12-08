@@ -139,8 +139,9 @@ export type ChatDelivery = 'direct' | 'inserted' | 'queued';
 export type ChatInsertState = 'read' | 'pending' | 'unread';
 
 /**
- * An image of a message: what the screen needs to draw it. The bytes are read
- * with `GET /sessions/:id/attachments/:attachmentId`.
+ * An image of a message: what the screen needs to draw it. Also returned by
+ * `POST /sessions/:id/attachments`. The bytes are read with
+ * `GET /sessions/:id/attachments/:attachmentId`.
  *
  * @public
  */
@@ -149,14 +150,6 @@ export interface ChatAttachment {
   mediaType: string;
   name: string;
   /** Size in bytes. */
-  size: number;
-}
-
-/** The answer of `POST /sessions/:id/attachments`. @public */
-export interface ChatUploadedAttachment {
-  id: string;
-  mediaType: string;
-  name: string;
   size: number;
 }
 

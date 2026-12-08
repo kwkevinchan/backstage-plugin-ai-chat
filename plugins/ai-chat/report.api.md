@@ -9,6 +9,7 @@ import type { AiChatToolResult } from '@kwkevinchan/backstage-plugin-ai-chat-rea
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { ApiRef } from '@backstage/frontend-plugin-api';
 import { BackstagePlugin } from '@backstage/core-plugin-api';
+import type { ChatAttachment } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatExpiredSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatExpiredSessionList } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -22,7 +23,6 @@ import type { ChatSessionList } from '@kwkevinchan/backstage-plugin-ai-chat-comm
 import type { ChatShare } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatTool } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatToolset } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { ChatUploadedAttachment } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { CreateChatSessionRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { CreateChatShareRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { DecideToolCallRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -133,7 +133,7 @@ export interface AiChatApi {
     body: Blob,
     name: string,
     onProgress?: (loaded: number, total: number) => void,
-  ): Promise<ChatUploadedAttachment>;
+  ): Promise<ChatAttachment>;
 }
 
 // @public

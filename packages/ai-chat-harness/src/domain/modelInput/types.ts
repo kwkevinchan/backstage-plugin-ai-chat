@@ -27,7 +27,7 @@ import type { ToolDescriptor } from '../tool';
  * which take more tokens per character than prose, so set `tokenBudget` well
  * below the context window of the model.
  *
- * An image counts `tokensPerImage` tokens (IN-06; {@link DEFAULT_TOKENS_PER_IMAGE}
+ * An image counts `tokensPerImage` tokens (IN-06; `1600`
  * when not set): the size is a setting, not a measure. `maxImageBytesPerInput`
  * is the most image bytes one input may carry; there is no limit when it is
  * not set. When the images of the older messages are over it, or over the
@@ -163,7 +163,7 @@ export type ModelInput = {
 export const SUMMARY_RESERVE_TOKENS = 600;
 
 /**
- * The size of a model input, estimated by {@link estimateTokens} (O-01).
+ * The size of a model input, estimated from character counts (O-01).
  *
  * - `parts` are in tokens: `system` is the static prefix (the system prompt
  *   of the agent, the notice about tool output, and the list of skills),
@@ -177,7 +177,7 @@ export const SUMMARY_RESERVE_TOKENS = 600;
  *   is not among `messages`, and neither is the trailing context message
  *   (its tokens are `parts.context`).
  * - `summarized` says the input starts with a summary; `trimmed` what the
- *   budget left out (see {@link trimmedPartsOf}).
+ *   budget left out.
  *
  * @public
  */

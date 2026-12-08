@@ -44,7 +44,6 @@ describe('ai-chat-react package', () => {
       'aiChatReferenceSourcesApiRef',
       'aiChatToolResultsApiRef',
       'asyncTaskToolResults',
-      'isSafeLinkHref',
       'useAiChatPanel',
     ]);
     expect(published.aiChatToolResultsApiRef.id).toBe(

@@ -15,13 +15,12 @@
  */
 
 import {
-  estimateTokens,
   LeaseLost,
-  SUMMARY_PROMPT,
   type Item,
   type ItemBody,
   type ModelInput,
 } from '../domain';
+import { estimateTokens, SUMMARY_PROMPT } from '../domain/modelInput';
 import { agentSays, call, result, tool, user } from '../domain/fixtures';
 import { callTool, say, waitForAbort } from '../testing';
 import { kit as baseKit } from '../testing/fixture';

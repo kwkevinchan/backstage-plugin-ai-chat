@@ -121,36 +121,6 @@ describe('ConfigAgentCatalog', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it('turns the deprecated include and exclude into one toolset and warns', async () => {
-    const { catalog, logger } = catalogFor({
-      actions: { include: ['catalog:*'], exclude: ['catalog:delete'] },
-    });
-    expect(await catalog.toolsets()).toEqual([
-      {
-        id: 'default',
-        actions: ['catalog:*'],
-        exclude: ['catalog:delete'],
-        default: true,
-        egress: false,
-      },
-    ]);
-    expect(logger.warn).toHaveBeenCalledTimes(1);
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('deprecated'),
-    );
-  });
-
-  it('warns that the deprecated lists are ignored when toolsets are set', async () => {
-    const { catalog, logger } = catalogFor({
-      actions: { include: ['x:*'] },
-      toolsets: { a: { actions: ['a:*'] } },
-    });
-    expect((await catalog.toolsets()).map(t => t.id)).toEqual(['a']);
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('ignored because aiChat.toolsets is set'),
-    );
-  });
-
   it('rejects a policy key that is a pattern', () => {
     expect(() => catalogFor({ policy: { 'catalog:*': 'deny' } })).toThrow(
       'complete action id',
@@ -199,11 +169,6 @@ describe('ConfigAgentCatalog', () => {
             skills: ['deploy-failure', 'rollback'],
             model: 'default',
             planning: 'required',
-            limits: {
-              maxSteps: 8,
-              maxToolCallsPerRun: 20,
-              runTimeoutSeconds: 300,
-            },
           },
         },
       });
@@ -218,7 +183,6 @@ describe('ConfigAgentCatalog', () => {
         skills: ['deploy-failure', 'rollback'],
         model: 'default',
         planning: 'required',
-        limits: { maxSteps: 8, maxToolCallsPerRun: 20, runTimeoutSeconds: 300 },
       });
       expect(sre.systemPrompt).toContain('Rules that always apply');
       expect(sre.systemPrompt).not.toContain('Be brief.');
@@ -242,7 +206,6 @@ describe('ConfigAgentCatalog', () => {
       expect(sre.toolsets).toBeUndefined();
       expect(sre.skills).toBeUndefined();
       expect(sre.model).toBeUndefined();
-      expect(sre.limits).toBeUndefined();
       expect(sre.planning).toBeUndefined();
     });
 
@@ -269,27 +232,7 @@ describe('ConfigAgentCatalog', () => {
       expect(agent.systemPrompt).not.toContain('Global only.');
       expect(agent.skills).toBeUndefined();
       expect(agent.model).toBeUndefined();
-      expect(agent.limits).toBeUndefined();
       expect(agent.planning).toBeUndefined();
-    });
-
-    it('stores a limit of 0', async () => {
-      const { catalog } = catalogFor({
-        agents: {
-          sre: {
-            limits: {
-              maxSteps: 0,
-              maxToolCallsPerRun: 0,
-              runTimeoutSeconds: 0,
-            },
-          },
-        },
-      });
-      expect((await catalog.agent('sre')).limits).toEqual({
-        maxSteps: 0,
-        maxToolCallsPerRun: 0,
-        runTimeoutSeconds: 0,
-      });
     });
 
     it.each<[string, unknown]>([
@@ -302,14 +245,9 @@ describe('ConfigAgentCatalog', () => {
         'a planning mode that is not required',
         { agents: { sre: { planning: 'optional' } } },
       ],
-      ['a limit below zero', { agents: { sre: { limits: { maxSteps: -1 } } } }],
       [
-        'a limit that is not an integer',
-        { agents: { sre: { limits: { maxToolCallsPerRun: 1.5 } } } },
-      ],
-      [
-        'a timeout above 600',
-        { agents: { sre: { limits: { runTimeoutSeconds: 601 } } } },
+        'an unknown field such as limits',
+        { agents: { sre: { limits: { maxSteps: 5 } } } },
       ],
       [
         'a repeated skill',
@@ -380,9 +318,25 @@ describe('ConfigAgentCatalog', () => {
       ).toThrow(/agent .*at most 64 characters/);
     });
 
-    it('rejects an extension that registers the default agent', () => {
+    it('lets an extension replace the built-in default agent when aiChat.agents.default is not configured', async () => {
+      const { catalog } = catalogFor({}, [
+        {
+          id: 'default',
+          title: 'Module Default',
+          systemPrompt: 'From the module.',
+        },
+      ]);
+      const agent = await catalog.agent('default');
+      expect(agent.title).toBe('Module Default');
+      expect(agent.systemPrompt).toContain('Rules that always apply');
+      expect(agent.systemPrompt).toContain('From the module.');
+    });
+
+    it('rejects an extension registering default when aiChat.agents.default is also configured', () => {
       expect(() =>
-        catalogFor({}, [{ id: 'default', systemPrompt: 'no' }]),
+        catalogFor({ agents: { default: { title: 'From config' } } }, [
+          { id: 'default', systemPrompt: 'From module.' },
+        ]),
       ).toThrow(/agent default is already defined/);
     });
 

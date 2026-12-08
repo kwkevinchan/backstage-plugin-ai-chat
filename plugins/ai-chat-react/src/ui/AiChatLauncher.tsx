@@ -16,8 +16,8 @@
 
 import type { ReactNode } from 'react';
 import { useApiHolder } from '@backstage/core-plugin-api';
+import type { ChatReferenceInput } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { aiChatPanelApiRef } from '../api';
-import type { AiChatReference } from '../references';
 import { useAiChatPanel } from '../application/useAiChatPanel';
 
 /**
@@ -34,7 +34,7 @@ export interface AiChatLauncherProps {
   /** The entity this conversation is about, `kind:namespace/name`. */
   entityRef?: string;
   /** References for the next message: entities and text snippets. */
-  references?: AiChatReference[];
+  references?: ChatReferenceInput[];
   /** CSS class applied to the button. */
   className?: string;
   /** The button label. Defaults to "Ask AI chat". */

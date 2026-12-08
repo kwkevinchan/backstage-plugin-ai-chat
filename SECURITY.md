@@ -21,9 +21,11 @@ project supports one Backstage release line at a time (see the
 
 ## Scope
 
-In scope: the published packages in `plugins/` (the backend and frontend
-plugins). The development packages in `packages/` are examples and are not
-published.
+In scope: the published packages in `plugins/` (`ai-chat`, `ai-chat-backend`,
+`ai-chat-common`, `ai-chat-node`, `ai-chat-react`) and
+`packages/ai-chat-harness`. The development app and backend packages in
+`packages/` (`app`, `app-next`, `backend`) and `plugins/ai-chat-backend-module-example`
+are examples and are not published.
 
 Examples of what is in scope: an action that is not read-only that runs
 without the approval of the owner of the conversation; an approval that runs
@@ -35,7 +37,7 @@ Before you report: the chat gives the model the tools that the actions service
 lists for the user, and every action runs with the permissions of that user.
 An action that the user may run, and that the user approves on the card, is
 not a vulnerability of this plugin. Restrict what the chat can offer with
-`aiChat.actions.include` and `exclude` and with `backend.actions.filter`.
+`aiChat.toolsets`, `aiChat.policy`, and `backend.actions.filter`.
 Text that a model writes next to the card is not part of the call; the card is.
 
 Problems in Backstage, in the model server or in other dependencies should be
