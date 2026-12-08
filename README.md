@@ -774,6 +774,39 @@ returns an empty list, and `InsertMessage` (`409 InsertNotSupported`) / image
 attachments (`400 ImagesNotSupported`) are rejected unless the runtime declares
 those capabilities.
 
+Optional external runtime modules included in this repository:
+
+- **`@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`** (`runtime: workflow-webhook`):
+  Sync-first + Async Fallback direct dispatch to HTTP workflow engines (no SSE;
+  short runs reply immediately, slow runs hand off to `async.task` cards after
+  `syncWaitSeconds`). See [plugins/ai-chat-backend-module-workflow/README.md](plugins/ai-chat-backend-module-workflow/README.md).
+- **`@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`** (`runtime: dify`):
+  Connects to Dify `/v1/chat-messages` with first-turn `inputs` injection,
+  `conversation_id` persistence, blocking/streaming modes, and `/stop`
+  cancellation. See [plugins/ai-chat-backend-module-dify/README.md](plugins/ai-chat-backend-module-dify/README.md).
+
+```yaml
+aiChat:
+  agents:
+    ops-workflow:
+      title: Ops Workflow
+      runtime: workflow-webhook
+      runtimeOptions:
+        endpoint: https://workflows.example.com/hooks/ops
+        syncWaitSeconds: 10
+        auth:
+          type: bearer
+          token: ${WORKFLOW_WEBHOOK_TOKEN}
+    dify-assistant:
+      title: Dify Assistant
+      runtime: dify
+      runtimeOptions:
+        baseUrl: https://api.dify.ai
+        apiKey: ${DIFY_APP_API_KEY}
+        responseMode: streaming
+        entityContextInputKey: backstage_context
+```
+
 `addContextProvider` registers a context provider. Before every model call,
 each provider returns text for the context of that step, or nothing. The
 model gets it after the newest messages, as untrusted data, not as
