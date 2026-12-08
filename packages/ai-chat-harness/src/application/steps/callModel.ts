@@ -37,6 +37,7 @@ import type { ValidationResult } from '../ports/ToolGateway';
 import type { AdvanceRunDeps, AdvanceRunRequest } from '../types';
 import {
   runBeforeModelCall,
+  settle,
   runBeforeToolCall,
   toolCallFromParts,
 } from './hooks';
@@ -64,6 +65,7 @@ import {
   usageOf,
   type ResultMeasure,
 } from './observe';
+import { untilAborted } from './abortable';
 import { stepContextOf } from './stepContext';
 import { summarize } from './summarize';
 
@@ -166,7 +168,20 @@ export async function* callModel(
     };
   }
   const activeSkills = resolveAgentSkills(req.agent, deps.extensions.skills);
-  const externalTools = (await deps.tools.list(req.ctx)).filter(
+  // The gateway may not look at the signal: stop waiting for it on an abort.
+  const listed = await settle(
+    () => deps.tools.list(req.ctx, { signal: req.signal }),
+    req.signal,
+  );
+  if (listed.aborted) {
+    return {
+      toolCallsRequested: 0,
+      outcome: { status: 'cancelled' },
+      noStep: true,
+    };
+  }
+  if (!listed.ok) throw listed.error;
+  const externalTools = listed.value.filter(
     tool => tool.id !== LOAD_SKILL_TOOL_ID && tool.id !== UPDATE_PLAN_TOOL_ID,
   );
   const loadSkillTool =
@@ -310,10 +325,14 @@ export async function* callModel(
     });
   };
   try {
-    for await (const chunk of req.model.stream(input, {
-      signal: req.signal,
-      sessionId: req.ctx.sessionId,
-    })) {
+    // A client that does not look at the signal must not keep the run going.
+    for await (const chunk of untilAborted(
+      req.model.stream(input, {
+        signal: req.signal,
+        sessionId: req.ctx.sessionId,
+      }),
+      req.signal,
+    )) {
       if (chunk.type === 'usage') {
         reported = usageOf(chunk) ?? reported;
       } else if (chunk.type === 'text') {
@@ -402,7 +421,11 @@ export async function* callModel(
   const drafts: ItemDraft[] = [];
   const draftIds: (string | undefined)[] = [];
   const answered = text.trim().length > 0 || requested.length > 0;
-  if (answered && reasoning.trim().length > 0) {
+  // Reasoning that is sealed (metadata without text) is kept as well.
+  if (
+    answered &&
+    (reasoning.trim().length > 0 || reasoningMeta !== undefined)
+  ) {
     drafts.push({
       kind: 'reasoning',
       text: reasoning,
@@ -624,11 +647,16 @@ async function classify(
     } else if (call.toolId === UPDATE_PLAN_TOOL_ID) {
       validation = validateUpdatePlanInput(fields.input);
     } else {
-      validation = await deps.tools.validate(
-        call.toolId,
-        fields.input,
-        req.ctx,
+      const checked = await settle(
+        () =>
+          deps.tools.validate(call.toolId, fields.input, req.ctx, {
+            signal: req.signal,
+          }),
+        req.signal,
       );
+      if (checked.aborted) return { aborted: true };
+      if (!checked.ok) throw checked.error;
+      validation = checked.value;
     }
   } catch {
     return refuse('invalid', 'The input could not be checked.', {

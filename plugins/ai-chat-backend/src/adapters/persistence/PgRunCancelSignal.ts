@@ -40,6 +40,9 @@ const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const RECONNECT_MIN_MS = 100;
 const RECONNECT_MAX_MS = 5_000;
 
+/** How long `close` waits for `UNLISTEN` and for the end of the connection. */
+const END_TIMEOUT_MS = 3000;
+
 /**
  * The connection `LISTEN` holds. It is a raw `pg` client from Knex, not a
  * connection of the pool: a pooled connection kept for the life of the
@@ -87,7 +90,11 @@ export class PgRunCancelSignal implements RunCancelSignal {
   private resolveListening: () => void = () => {};
   private readonly listening: Promise<void>;
 
-  constructor(private readonly knex: Knex, private readonly logger: Logger) {
+  constructor(
+    private readonly knex: Knex,
+    private readonly logger: Logger,
+    private readonly opts: { endTimeoutMs?: number } = {},
+  ) {
     this.listening = new Promise(resolve => {
       this.resolveListening = resolve;
     });
@@ -282,13 +289,16 @@ export class PgRunCancelSignal implements RunCancelSignal {
   }
 
   private async endClient(client: ListenClient): Promise<void> {
+    const limitMs = this.opts.endTimeoutMs ?? END_TIMEOUT_MS;
     try {
-      await client.query(listenSql('UNLISTEN'));
+      // A half-open connection never answers: the shutdown must not wait for
+      // it, and the connection is destroyed either way.
+      await within(client.query(listenSql('UNLISTEN')), limitMs);
     } catch {
-      // The connection is already gone.
+      // The connection is already gone, or it does not answer.
     }
     try {
-      await this.knex.client.destroyRawConnection(client);
+      await within(this.knex.client.destroyRawConnection(client), limitMs);
     } catch (error) {
       this.logger.warn(
         'Could not close the listener for cancellations of runs',
@@ -316,4 +326,23 @@ function listenSql(command: 'LISTEN' | 'UNLISTEN'): string {
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** `work`, or a rejection once `ms` passed first. The timer does not keep the process alive. */
+async function within<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`no answer within ${ms} ms`)),
+          ms,
+        );
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }

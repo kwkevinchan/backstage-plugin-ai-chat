@@ -52,6 +52,15 @@ export function safeRecordStorageOp(
   }
 }
 
+/** How long a connection to the store may take to open. */
+export const S3_CONNECTION_TIMEOUT_MS = 10_000;
+
+/** How long a socket to the store may stay silent. */
+export const S3_SOCKET_TIMEOUT_MS = 30_000;
+
+/** How long one request may take in all, whatever flows. */
+export const S3_REQUEST_TIMEOUT_MS = 120_000;
+
 /**
  * The client of a bucket. The SDK finds the credentials itself (environment,
  * shared files, the role of the instance or of the pod); the configuration
@@ -62,6 +71,16 @@ export function createS3Client(settings: S3Settings): S3Client {
     ...(settings.region !== undefined && { region: settings.region }),
     ...(settings.endpoint !== undefined && { endpoint: settings.endpoint }),
     forcePathStyle: settings.forcePathStyle,
+    // A store that stops answering must not hold a run: without these the SDK
+    // waits for ever. A silent socket fails after `socketTimeout`; the
+    // request as a whole is cut at `requestTimeout`, which fails the call
+    // (without `throwOnRequestTimeout` the SDK only logs a warning).
+    requestHandler: {
+      connectionTimeout: S3_CONNECTION_TIMEOUT_MS,
+      socketTimeout: S3_SOCKET_TIMEOUT_MS,
+      requestTimeout: S3_REQUEST_TIMEOUT_MS,
+      throwOnRequestTimeout: true,
+    },
     // Checksums only where S3 requires them: other S3-compatible stores
     // refuse the headers of the newer default.
     requestChecksumCalculation: 'WHEN_REQUIRED',

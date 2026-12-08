@@ -43,16 +43,20 @@ export class AuditedToolGateway implements ToolGateway {
     private readonly logger: Logger,
   ) {}
 
-  list(ctx: CallContext): Promise<ToolDescriptor[]> {
-    return this.inner.list(ctx);
+  list(
+    ctx: CallContext,
+    opts?: { signal: AbortSignal },
+  ): Promise<ToolDescriptor[]> {
+    return this.inner.list(ctx, opts);
   }
 
   validate(
     toolId: string,
     input: JsonObject,
     ctx: CallContext,
+    opts?: { signal: AbortSignal },
   ): Promise<ValidationResult> {
-    return this.inner.validate(toolId, input, ctx);
+    return this.inner.validate(toolId, input, ctx, opts);
   }
 
   async execute(

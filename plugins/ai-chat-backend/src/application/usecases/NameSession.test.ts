@@ -71,7 +71,7 @@ function setup(
   over: {
     title?: string;
     earlier?: boolean;
-    reply?: string | Error | 'hang';
+    reply?: string | Error | 'hang' | 'fail-late';
     timeoutMs?: number;
     onStream?: () => void | Promise<void>;
     /** Tokens the model reports after its text. */
@@ -109,6 +109,11 @@ function setup(
       inputs.push(input);
       signals.push(opts.signal);
       if (over.onStream) await over.onStream();
+      if (over.reply === 'fail-late') {
+        // A model that does not look at the signal and fails after the race.
+        await new Promise(resolve => setTimeout(resolve, 60));
+        throw new Error('late failure');
+      }
       if (over.reply === 'hang') {
         await new Promise((_resolve, reject) => {
           if (opts.signal.aborted) {
@@ -158,6 +163,36 @@ function setup(
 }
 
 describe('NameSession', () => {
+  it.each([
+    ['the time is up', { timeoutMs: 20 }],
+    ['the run is aborted', { timeoutMs: 5000 }],
+  ])(
+    'does not leave an unhandled rejection when the model fails after %s',
+    async (_name, over) => {
+      const unhandled = jest.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        const t = setup({ reply: 'fail-late', ...over });
+        const controller = new AbortController();
+        const done = t.name.execute({
+          run,
+          outcome: normal,
+          signal: controller.signal,
+        });
+        if (over.timeoutMs === 5000) {
+          setTimeout(() => controller.abort(), 10);
+        }
+        await done;
+        // The model fails 60 ms in, after the call of the use case returned.
+        await new Promise(resolve => setTimeout(resolve, 120));
+        expect(unhandled).not.toHaveBeenCalled();
+        expect(t.sessions.setTitleIfAbsent).not.toHaveBeenCalled();
+      } finally {
+        process.off('unhandledRejection', unhandled);
+      }
+    },
+  );
+
   it('writes a title from the model after the first normal end', async () => {
     const t = setup();
     await t.name.execute({ run, outcome: normal });

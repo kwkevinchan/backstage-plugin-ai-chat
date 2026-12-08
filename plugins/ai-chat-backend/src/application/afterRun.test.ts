@@ -17,6 +17,7 @@
 import type { RunOutcome } from '@kwkevinchan/ai-chat-harness';
 import { FakeClock } from '@kwkevinchan/ai-chat-harness/testing';
 import {
+  ShuttingDown,
   TooManyActiveRuns,
   type Principal,
   type QueuedMessage,
@@ -215,6 +216,22 @@ describe('afterRun', () => {
       principal: principalWith(ENOUGH),
     });
     expect(state).toEqual({ items: t.items, paused: true });
+    expect(t.logger.error).not.toHaveBeenCalled();
+  });
+
+  it('pauses the queue as shutting down, without an error, when the shutdown begins during the start', async () => {
+    const t = setup();
+    t.startNext.execute.mockRejectedValue(new ShuttingDown());
+    const state = await t.afterRun({
+      run,
+      outcome: { status: 'completed' },
+      principal: principalWith(ENOUGH),
+    });
+    expect(state).toEqual({
+      items: t.items,
+      paused: true,
+      pausedReason: 'shutting_down',
+    });
     expect(t.logger.error).not.toHaveBeenCalled();
   });
 

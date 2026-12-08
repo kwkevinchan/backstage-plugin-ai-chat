@@ -55,6 +55,17 @@ describe('S3AttachmentObjects', () => {
     expect(await objects.get('ai-chat/s1/a1')).toEqual(bytes);
   });
 
+  it('passes the signal of the caller to the read, and none when there is none', async () => {
+    await objects.put('ai-chat/s1/a1', new Uint8Array([1]), 'image/png');
+    const controller = new AbortController();
+
+    await objects.get('ai-chat/s1/a1', { signal: controller.signal });
+    await objects.get('ai-chat/s1/a1');
+
+    expect(s3.sentOptions[1]).toEqual({ abortSignal: controller.signal });
+    expect(s3.sentOptions[2]).toBeUndefined();
+  });
+
   it('reads a missing object as undefined, and passes other errors on', async () => {
     expect(await objects.get('ai-chat/s1/none')).toBeUndefined();
     s3.fail.add('GetObjectCommand');

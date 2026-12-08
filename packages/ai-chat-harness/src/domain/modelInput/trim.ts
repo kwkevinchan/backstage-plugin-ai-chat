@@ -60,13 +60,11 @@ export function sumTokens(segments: Segment[], perImage: number): number {
 
 /**
  * The messages whose images may be left out, oldest first: the user messages
- * of `old`, and those of `mid` that were not inserted into the run (`mid`
- * holds the messages of the run, which stay).
+ * of `old`. The messages between the first message of the run and the newest
+ * steps (`mid`) are all inserted into the run, so they stay.
  */
-function leavable(old: Segment[], mid: Segment[]): Segment[] {
-  return [...old, ...mid.filter(segment => !segment.inserted)].filter(
-    segment => segment.role === 'user' && segment.attachments,
-  );
+function leavable(old: Segment[]): Segment[] {
+  return old.filter(segment => segment.role === 'user' && segment.attachments);
 }
 
 function bytesOf(segment: Segment): number {
@@ -114,14 +112,13 @@ export function limitImageBytes(
  */
 export function leaveOutImages(
   old: Segment[],
-  mid: Segment[],
   total: number,
   budget: ContextBudget,
   leftOut?: Set<number>,
 ): number {
   const perImage = tokensPerImageOf(budget);
   let size = total;
-  for (const segment of leavable(old, mid)) {
+  for (const segment of leavable(old)) {
     if (size <= budget.tokenBudget) return size;
     const before = tokensOfSegment(segment, perImage);
     replaceImages(segment, 'left out');

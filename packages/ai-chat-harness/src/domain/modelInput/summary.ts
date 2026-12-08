@@ -15,7 +15,7 @@
  */
 
 import type { AgentDefinition } from '../agent';
-import { withoutLostInserts } from '../inputs';
+import { inCausalOrder, withoutLostInserts } from '../inputs';
 import type { Item } from '../item';
 import { lookupOf, toSegments, type Segment } from './messages';
 import { layoutOf } from './layout';
@@ -81,7 +81,7 @@ export function planSummary(
     sumTokens(layout.recent, perImage);
   total = shortenOutputs(old, total, budget.tokenBudget);
   total = shortenOutputs(mid, total, budget.tokenBudget);
-  total = leaveOutImages(old, mid, total, budget);
+  total = leaveOutImages(old, total, budget);
   if (total <= budget.tokenBudget) return undefined;
 
   // The first message of the run is never covered: the summary stops before
@@ -119,7 +119,7 @@ export function buildSummaryInput(
   const lookup = lookupOf(plan.items);
   const lines: string[] = [];
   const toolOf = new Map<string, string>();
-  for (const segment of toSegments(plan.items, lookup)) {
+  for (const segment of toSegments(inCausalOrder(plan.items), lookup)) {
     for (const message of segment.messages) {
       if (message.role === 'user') {
         const images = (segment.attachments ?? []).map(

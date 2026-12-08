@@ -61,6 +61,39 @@ class FakeGateway implements ToolGateway {
 }
 
 describe('CompositeToolGateway', () => {
+  it('passes the signal of the run to every gateway for list, validate and execute', async () => {
+    const seen: (AbortSignal | undefined)[] = [];
+    class Watching extends FakeGateway {
+      async list(_ctx?: CallContext, opts?: { signal: AbortSignal }) {
+        seen.push(opts?.signal);
+        return super.list();
+      }
+      async validate(
+        toolId: string,
+        _input?: JsonObject,
+        _ctx?: CallContext,
+        opts?: { signal: AbortSignal },
+      ) {
+        seen.push(opts?.signal);
+        return super.validate(toolId);
+      }
+    }
+    const gateway = new CompositeToolGateway(
+      [new Watching([tool('a')]), new Watching([tool('b')])],
+      mockServices.logger.mock(),
+    );
+    const opts = { signal: new AbortController().signal };
+
+    await gateway.list(ctx, opts);
+    expect(seen).toEqual([opts.signal, opts.signal]);
+    seen.length = 0;
+    await gateway.validate('b', {}, ctx, opts);
+    // `owner` lists the gateways one by one until it finds the tool; the
+    // gateway that owns the tool then validates.
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(signal => signal === opts.signal)).toBe(true);
+  });
+
   it('merges tools and keeps the first id when two gateways share one', async () => {
     const logger = mockServices.logger.mock();
     const gateway = new CompositeToolGateway(

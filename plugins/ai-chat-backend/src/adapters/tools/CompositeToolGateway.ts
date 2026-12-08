@@ -42,11 +42,14 @@ export class CompositeToolGateway implements ToolGateway {
     private readonly logger: LoggerService,
   ) {}
 
-  async list(ctx: CallContext): Promise<ToolDescriptor[]> {
+  async list(
+    ctx: CallContext,
+    opts?: { signal: AbortSignal },
+  ): Promise<ToolDescriptor[]> {
     const results = await Promise.all(
       this.gateways.map(async (gateway, index) => {
         try {
-          return { tools: await gateway.list(ctx) };
+          return { tools: await gateway.list(ctx, opts) };
         } catch (error) {
           return { index, error };
         }
@@ -85,12 +88,13 @@ export class CompositeToolGateway implements ToolGateway {
     toolId: string,
     input: JsonObject,
     ctx: CallContext,
+    opts?: { signal: AbortSignal },
   ): Promise<ValidationResult> {
-    const gateway = await this.owner(toolId, ctx);
+    const gateway = await this.owner(toolId, ctx, opts);
     if (!gateway) {
       return { valid: false, message: `The tool ${toolId} is not available.` };
     }
-    return gateway.validate(toolId, input, ctx);
+    return gateway.validate(toolId, input, ctx, opts);
   }
 
   async execute(
@@ -98,7 +102,7 @@ export class CompositeToolGateway implements ToolGateway {
     ctx: CallContext,
     opts: { signal: AbortSignal },
   ): Promise<ToolOutput> {
-    const gateway = await this.owner(call.toolId, ctx);
+    const gateway = await this.owner(call.toolId, ctx, opts);
     if (!gateway) return toolError(`The tool ${call.toolId} is not available.`);
     return gateway.execute(call, ctx, opts);
   }
@@ -106,12 +110,13 @@ export class CompositeToolGateway implements ToolGateway {
   private async owner(
     toolId: string,
     ctx: CallContext,
+    opts?: { signal: AbortSignal },
   ): Promise<ToolGateway | undefined> {
     for (let index = 0; index < this.gateways.length; index++) {
       const gateway = this.gateways[index];
       let tools: readonly ToolDescriptor[];
       try {
-        tools = await gateway.list(ctx);
+        tools = await gateway.list(ctx, opts);
       } catch (error) {
         if (index === 0) throw error;
         this.logger.warn(
