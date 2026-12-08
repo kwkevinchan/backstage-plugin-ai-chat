@@ -17,6 +17,7 @@
 import type { Clock, ItemLog } from '@kwkevinchan/ai-chat-harness';
 import { isShareExpired, shareModeOf, type Share } from '../domain';
 import type { AuditLog, ShareAuditEvent } from './ports';
+import { auditFailureReason } from './auditFailure';
 
 /** A share as its owner sees it. */
 export type ShareView = {
@@ -86,7 +87,7 @@ export async function auditedShareWrite(
   try {
     written = await write();
   } catch (error) {
-    await span.fail(error instanceof Error ? error.message : String(error));
+    await span.fail(auditFailureReason(error));
     throw error;
   }
   if (written === undefined) {

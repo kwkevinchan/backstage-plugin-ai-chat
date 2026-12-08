@@ -302,6 +302,30 @@ describe('updatedShareScope', () => {
       { includeToolOutputs: false },
       { outputsUpToSeq: 0 },
     ],
+    [
+      'stopping at now keeps a live share with hidden output hidden',
+      { outputsUpToSeq: 0 },
+      { includeLaterToolOutputs: false },
+      { outputsUpToSeq: 0 },
+    ],
+    [
+      'stopping at now keeps a bound that is already earlier',
+      live,
+      { includeLaterToolOutputs: false },
+      { outputsUpToSeq: 3 },
+    ],
+    [
+      'hiding the output wins over stopping at now',
+      { outputsUpToSeq: 7 },
+      { includeToolOutputs: false, includeLaterToolOutputs: false },
+      { outputsUpToSeq: 0 },
+    ],
+    [
+      'showing the output up to now and stopping there is now',
+      { outputsUpToSeq: 0 },
+      { includeToolOutputs: true, includeLaterToolOutputs: false },
+      { outputsUpToSeq: 9 },
+    ],
     ['changes nothing for an empty change', live, {}, live],
   ])('%s', (_name, current, change, scope) => {
     expect(updatedShareScope(current, change, 9)).toEqual(scope);

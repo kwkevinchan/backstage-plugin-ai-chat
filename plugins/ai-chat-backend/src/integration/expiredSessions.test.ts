@@ -20,6 +20,8 @@ import { say } from '@kwkevinchan/ai-chat-harness/testing';
 import express from 'express';
 import request from 'supertest';
 import { createRouter } from '../adapters/http';
+import { OwnerOrShareAccessControl } from '../application/OwnerOrShareAccessControl';
+import type { AccessControl } from '../application/ports';
 import { S3ExpiredSessionStore } from '../adapters/objectStorage';
 import { FakeS3 } from '../adapters/objectStorage/__testUtils__';
 import { IMAGES } from '../__testUtils__/images';
@@ -55,19 +57,18 @@ describe('expired sessions', () => {
 
   async function start(
     script: Parameters<World['backend']>[0],
-    options: { keep?: boolean } = {},
+    options: { keep?: boolean; access?: AccessControl } = {},
   ) {
     s3 = new FakeS3('sessions');
-    world = await createWorld(
-      options.keep === false
-        ? {}
-        : {
-            expiredStore: new S3ExpiredSessionStore(s3, {
-              bucket: 'sessions',
-              prefix: 'expired/',
-            }),
-          },
-    );
+    world = await createWorld({
+      ...(options.access && { access: options.access }),
+      ...(options.keep !== false && {
+        expiredStore: new S3ExpiredSessionStore(s3, {
+          bucket: 'sessions',
+          prefix: 'expired/',
+        }),
+      }),
+    });
     const b = world.backend(script);
     open.push(b.supervisor);
     const app = express()
@@ -357,5 +358,37 @@ describe('expired sessions', () => {
       (await as('jane', request(b.app).get('/expired-sessions'))).body,
     ).toEqual({ enabled: false, items: [] });
     await as('jane', request(b.app).get(`/expired-sessions/${id}`)).expect(404);
+  });
+
+  it('answers 404 to the owner, and lists nothing, when the policy denies ai-chat.session.read', async () => {
+    let deny = false;
+    const base = new OwnerOrShareAccessControl();
+    const b = await start([[say('All quiet.')]], {
+      access: {
+        canReadSession: async input => !deny && base.canReadSession(input),
+        canCancelRun: input => base.canCancelRun(input),
+        usableToolsets: input => base.usableToolsets(input),
+      },
+    });
+    const id = await sessionOfJane(b);
+    await expire(b, id);
+    await as('jane', request(b.app).get(`/expired-sessions/${id}`)).expect(200);
+    expect(
+      (await as('jane', request(b.app).get('/expired-sessions'))).body.items,
+    ).toHaveLength(1);
+
+    deny = true;
+    const read = await as(
+      'jane',
+      request(b.app).get(`/expired-sessions/${id}`),
+    ).expect(404);
+    expect(read.body.error.name).toBe('ExpiredSessionNotFound');
+    await as('jane', request(b.app).post(`/expired-sessions/${id}/fork`))
+      .send({})
+      .expect(404);
+    expect(
+      (await as('jane', request(b.app).get('/expired-sessions'))).body,
+    ).toEqual({ enabled: true, items: [] });
+    expect(world.audit.ids()).not.toContain('session-fork');
   });
 });

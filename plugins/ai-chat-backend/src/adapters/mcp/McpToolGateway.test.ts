@@ -471,6 +471,37 @@ describe('McpToolGateway', () => {
     await gateway.close();
   });
 
+  it('stops listing when the signal aborts, although the server never answers, and does not blame the server', async () => {
+    // A server that accepts the request and never answers.
+    const silent = createServer(() => {});
+    await new Promise<void>(resolveListen =>
+      silent.listen(0, '127.0.0.1', resolveListen),
+    );
+    const { port } = silent.address() as AddressInfo;
+    const { gateway, logger } = gatewayFor([
+      httpConfig(`http://127.0.0.1:${port}/mcp`, { timeoutMs: 15000 }),
+    ]);
+    try {
+      const controller = new AbortController();
+      const startedAt = Date.now();
+      setTimeout(() => controller.abort(), 100);
+
+      const tools = await gateway.list(ctx, { signal: controller.signal });
+
+      expect(tools).toEqual([]);
+      expect(Date.now() - startedAt).toBeLessThan(5000);
+      expect(logger.warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('is not available'),
+      );
+    } finally {
+      await gateway.close();
+      silent.closeAllConnections();
+      await new Promise<void>(resolveClose =>
+        silent.close(() => resolveClose()),
+      );
+    }
+  });
+
   it('records an audit event for a tool that is not read-only and skips one that is', async () => {
     const events: string[] = [];
     const audit: AuditLog = {

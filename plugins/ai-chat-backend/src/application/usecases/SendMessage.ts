@@ -47,6 +47,7 @@ import type {
   RunRepository,
   SessionRepository,
 } from '../ports';
+import { auditFailureReason } from '../auditFailure';
 
 /**
  * The message of the user starts a run, and the loop works on it in the
@@ -165,10 +166,19 @@ export class SendMessage {
         run.fence,
       );
       const handle = supervisor.launch(run, request, { slot });
-      await span.success();
+      // The run is going on now: a failed record is only a log line, as ending
+      // the run for it would kill work that has started.
+      try {
+        await span.success();
+      } catch (error) {
+        this.deps.logger?.warn('Could not record the start of a run', {
+          runId: run.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
       return handle;
     } catch (error) {
-      await span?.fail(error instanceof Error ? error.message : String(error));
+      await span?.fail(auditFailureReason(error));
       await abandonRun(runs, run, {
         notify: this.deps.notify,
         logger: this.deps.logger,

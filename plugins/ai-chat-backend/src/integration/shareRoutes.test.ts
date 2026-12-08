@@ -30,6 +30,7 @@ import request from 'supertest';
 import { createRouter } from '../adapters/http';
 import { parseSse } from '../adapters/http/__testUtils__/uiMessageStream';
 import { TITLE_PROMPT_MARK } from '../application';
+import { OwnerOrShareAccessControl } from '../application/OwnerOrShareAccessControl';
 import { IMAGES } from '../__testUtils__/images';
 import type { Principal } from '../domain';
 import { createWorld, testInputConfig, until } from './__testUtils__';
@@ -771,6 +772,117 @@ describe('sharing a session', () => {
         const res = await as('jane', request(b.app).get(path));
         expect({ path, status: res.status }).toEqual({ path, status: 404 });
       }
+    });
+  });
+
+  describe('what the policy and the output bound keep from a reader', () => {
+    it('keeps the note of an async task past the output bound from a sharee (SH-02, SH-09)', async () => {
+      const b = await start([read(), [say('done')]]);
+      const id = await newSession(b);
+      await send(b, id, 'look');
+      const created = await share(b, id, {
+        subjectRef: 'user:default/bob',
+        mode: 'live',
+      }).expect(201);
+      const last = (await items(b, id, 'jane')).at(-1).seq as number;
+      await world.knex('items').insert({
+        session_id: id,
+        seq: last + 1,
+        run_id: null,
+        kind: 'note',
+        payload: JSON.stringify({
+          text: 'ai-chat.async-task {"v":1,"summary":"owner only summary"}',
+        }),
+        dedupe_key: null,
+        created_at: world.clock.now().toISOString(),
+      });
+
+      const notes = (list: any[]) => list.filter(i => i.kind === 'note');
+      expect(notes(await items(b, id, 'jane'))).toHaveLength(1);
+      const bob = await items(b, id, 'bob');
+      expect(notes(bob)).toEqual([]);
+      expect(JSON.stringify(bob)).not.toContain('owner only summary');
+
+      await as(
+        'jane',
+        request(b.app).patch(`/sessions/${id}/shares/${created.body.id}`),
+      )
+        .send({ includeLaterToolOutputs: true })
+        .expect(200);
+      expect(notes(await items(b, id, 'bob'))).toHaveLength(1);
+    });
+
+    it('never widens the output bound of a live share when the owner stops it at now (SH-09)', async () => {
+      const b = await start([read('one'), [say('a')], read('two'), [say('b')]]);
+      const id = await newSession(b);
+      await send(b, id, 'first');
+      const created = await share(b, id, {
+        subjectRef: 'user:default/bob',
+        mode: 'live',
+        includeToolOutputs: false,
+      }).expect(201);
+      await send(b, id, 'second');
+      const results = async () =>
+        (await items(b, id))
+          .filter(item => item.kind === 'tool_result')
+          .map(r => r.output);
+      expect(await results()).toEqual(['not shared', 'not shared']);
+
+      await as(
+        'jane',
+        request(b.app).patch(`/sessions/${id}/shares/${created.body.id}`),
+      )
+        .send({ includeLaterToolOutputs: false })
+        .expect(200);
+      expect(await results()).toEqual(['not shared', 'not shared']);
+      await as(
+        'jane',
+        request(b.app).patch(`/sessions/${id}/shares/${created.body.id}`),
+      )
+        .send({ includeToolOutputs: false, includeLaterToolOutputs: false })
+        .expect(200);
+      expect(await results()).toEqual(['not shared', 'not shared']);
+    });
+
+    it('answers 404 to the owner on the queue, the model inputs and the list when the policy denies ai-chat.session.read', async () => {
+      let deny = false;
+      const base = new OwnerOrShareAccessControl();
+      const b = await start([[say('hi')]], {
+        access: {
+          canReadSession: async input => !deny && base.canReadSession(input),
+          canCancelRun: input => base.canCancelRun(input),
+          usableToolsets: input => base.usableToolsets(input),
+        },
+      });
+      const id = await newSession(b);
+      await send(b, id, 'a private question');
+      const detail = await as(
+        'jane',
+        request(b.app).get(`/sessions/${id}`),
+      ).expect(200);
+      const runId = detail.body.runs[0].id;
+      const paths = [
+        `/sessions/${id}/queue`,
+        `/sessions/${id}/runs/${runId}/model-inputs`,
+      ];
+      for (const path of paths) {
+        await as('jane', request(b.app).get(path)).expect(200);
+      }
+      const listed = await as('jane', request(b.app).get('/sessions')).expect(
+        200,
+      );
+      expect(listed.body.items.map((s: any) => s.id)).toEqual([id]);
+
+      deny = true;
+      for (const path of paths) {
+        const res = await as('jane', request(b.app).get(path));
+        expect({ path, status: res.status }).toEqual({ path, status: 404 });
+      }
+      const denied = await as('jane', request(b.app).get('/sessions')).expect(
+        200,
+      );
+      expect(denied.body.items).toEqual([]);
+      expect(JSON.stringify(denied.body)).not.toContain('private question');
     });
   });
 

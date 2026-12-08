@@ -15,6 +15,7 @@
  */
 
 import type { Session } from '../../domain';
+import { OwnerOrShareAccessControl } from '../OwnerOrShareAccessControl';
 import { ListSessions } from './ListSessions';
 
 const jane = { userRef: 'user:default/jane' } as any;
@@ -49,6 +50,7 @@ describe('ListSessions', () => {
       sessions: {
         listByOwner: async () => sessions,
       } as any,
+      access: new OwnerOrShareAccessControl(),
       runs: { findActiveForSessions } as any,
       items: { firstUserMessageTexts: async () => new Map() },
     });
@@ -81,6 +83,7 @@ describe('ListSessions', () => {
 
     const useCase = new ListSessions({
       sessions: { listByOwner: async () => sessions } as any,
+      access: new OwnerOrShareAccessControl(),
       runs: { findActiveForSessions: async () => [] } as any,
       items: { firstUserMessageTexts },
     });
@@ -133,6 +136,7 @@ describe('ListSessions', () => {
     function useCaseOver(listByOwner: jest.Mock) {
       return new ListSessions({
         sessions: { listByOwner } as any,
+        access: { canReadSession: async () => true } as any,
         runs: { findActiveForSessions: async () => [] } as any,
         items: { firstUserMessageTexts: async () => new Map() },
       });
@@ -190,6 +194,7 @@ describe('ListSessions', () => {
       );
       await new ListSessions({
         sessions: { listByOwner } as any,
+        access: { canReadSession: async () => true } as any,
         runs: { findActiveForSessions } as any,
         items: { firstUserMessageTexts },
       }).execute({ principal: jane, limit: 200 });
@@ -201,6 +206,7 @@ describe('ListSessions', () => {
       const text = `${'x'.repeat(59)}😀 and more`;
       const useCase = new ListSessions({
         sessions: { listByOwner: async () => [session('s-emoji')] } as any,
+        access: { canReadSession: async () => true } as any,
         runs: { findActiveForSessions: async () => [] } as any,
         items: {
           firstUserMessageTexts: async () => new Map([['s-emoji', text]]),
@@ -211,6 +217,122 @@ describe('ListSessions', () => {
       expect(Buffer.from(items[0].previewTitle ?? '').toString()).toBe(
         items[0].previewTitle,
       );
+    });
+
+    describe('with sessions the policy does not let the caller read', () => {
+      const denyOdd = {
+        canReadSession: async (input: { session: { id: string } }) =>
+          Number(input.session.id.slice(2)) % 2 === 0,
+      };
+      const make = (listByOwner: jest.Mock) =>
+        new ListSessions({
+          sessions: { listByOwner } as any,
+          access: denyOdd as any,
+          runs: { findActiveForSessions: async () => [] } as any,
+          items: { firstUserMessageTexts: async () => new Map() },
+        });
+
+      it('fills a page from the next read, and the cursor is the last row read', async () => {
+        const { listByOwner } = repository(40);
+        const page = await make(listByOwner).execute({
+          principal: jane,
+          limit: 5,
+        });
+        // s-000 s-002 ... s-008 are the five that are readable.
+        expect(page.items.map(s => s.id)).toEqual([
+          's-000',
+          's-002',
+          's-004',
+          's-006',
+          's-008',
+        ]);
+        expect(page.next?.id).toBe('s-008');
+      });
+
+      it('reaches every readable session once, whatever the page size, and never gets stuck', async () => {
+        for (const limit of [1, 3, 7, 50]) {
+          const { all, listByOwner } = repository(40);
+          const useCase = make(listByOwner);
+          const seen: string[] = [];
+          let after;
+          let reads = 0;
+          for (; reads < 200; reads++) {
+            const page: Awaited<ReturnType<ListSessions['execute']>> =
+              await useCase.execute({ principal: jane, limit, after });
+            seen.push(...page.items.map(s => s.id));
+            if (!page.next) break;
+            after = page.next;
+          }
+          expect(reads).toBeLessThan(200);
+          expect(seen).toEqual(
+            all.filter((_, i) => i % 2 === 0).map(s => s.id),
+          );
+        }
+      });
+
+      it('returns an empty page with a cursor when a long run of sessions is denied, and goes on from it', async () => {
+        const { all, listByOwner } = repository(60);
+        const denyFirst = {
+          canReadSession: async (input: { session: { id: string } }) =>
+            Number(input.session.id.slice(2)) >= 50,
+        };
+        const useCase = new ListSessions({
+          sessions: { listByOwner } as any,
+          access: denyFirst as any,
+          runs: { findActiveForSessions: async () => [] } as any,
+          items: { firstUserMessageTexts: async () => new Map() },
+        });
+        const first = await useCase.execute({ principal: jane, limit: 2 });
+        // Five reads of two rows (one more is read to see what follows), all denied: the page is empty, the cursor moves on.
+        expect(first.items).toEqual([]);
+        expect(first.next?.id).toBe(all[9].id);
+        const next = await useCase.execute({
+          principal: jane,
+          limit: 2,
+          after: first.next,
+        });
+        expect(next.next?.id).toBe(all[19].id);
+      });
+    });
+  });
+
+  it('leaves out the sessions the policy does not let the caller read, with no preview read for them', async () => {
+    const sessions = [session('s-ok'), session('s-denied')];
+    const firstUserMessageTexts = jest.fn(
+      async (_ids: readonly string[]) =>
+        new Map([
+          ['s-ok', 'fine'],
+          ['s-denied', 'a private question'],
+        ]),
+    );
+    const findActiveForSessions = jest.fn(
+      async (_ids: readonly string[]) => [],
+    );
+    const useCase = new ListSessions({
+      sessions: { listByOwner: async () => sessions } as any,
+      access: {
+        canReadSession: async (input: { session: { id: string } }) =>
+          input.session.id !== 's-denied',
+      } as any,
+      runs: { findActiveForSessions } as any,
+      items: { firstUserMessageTexts },
+    });
+
+    const listed = await useCase.execute({ principal: jane });
+
+    expect(listed.items.map(item => item.id)).toEqual(['s-ok']);
+    expect(firstUserMessageTexts).toHaveBeenCalledWith(['s-ok']);
+    expect(findActiveForSessions).toHaveBeenCalledWith(['s-ok']);
+    expect(JSON.stringify(listed.items)).not.toContain('private question');
+
+    const denyAll = new ListSessions({
+      sessions: { listByOwner: async () => sessions } as any,
+      access: { canReadSession: async () => false } as any,
+      runs: { findActiveForSessions } as any,
+      items: { firstUserMessageTexts },
+    });
+    await expect(denyAll.execute({ principal: jane })).resolves.toEqual({
+      items: [],
     });
   });
 });

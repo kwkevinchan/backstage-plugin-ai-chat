@@ -117,12 +117,15 @@ export class McpToolGateway implements ToolGateway {
     await Promise.all(this.connections.map(connection => connection.close()));
   }
 
-  async list(ctx: CallContext): Promise<ToolDescriptor[]> {
+  async list(
+    ctx: CallContext,
+    opts?: { signal: AbortSignal },
+  ): Promise<ToolDescriptor[]> {
     try {
       return await listWithToolsets(
         this.settings,
         ctx,
-        callCtx => this.describeAll(callCtx),
+        callCtx => this.describeAll(callCtx, opts?.signal),
         this.warned,
         'tool',
       );
@@ -138,8 +141,9 @@ export class McpToolGateway implements ToolGateway {
     toolId: string,
     input: JsonObject,
     ctx: CallContext,
+    opts?: { signal: AbortSignal },
   ): Promise<ValidationResult> {
-    const tool = (await this.list(ctx)).find(item => item.id === toolId);
+    const tool = (await this.list(ctx, opts)).find(item => item.id === toolId);
     if (!tool) {
       return { valid: false, message: `The tool ${toolId} is not available.` };
     }
@@ -157,23 +161,28 @@ export class McpToolGateway implements ToolGateway {
       call,
       ctx,
       signal: opts.signal,
-      tools: () => this.list(ctx),
+      tools: () => this.list(ctx, opts),
       invoke: () => this.invoke(call, ctx, opts.signal),
       finish: result => this.finish(call, ctx, result),
     });
   }
 
-  private async describeAll(ctx: CallContext): Promise<ToolDescriptor[]> {
+  private async describeAll(
+    ctx: CallContext,
+    signal?: AbortSignal,
+  ): Promise<ToolDescriptor[]> {
     const toolsets = await this.settings.catalog.toolsets();
     const groups = await Promise.all(
       this.connections.map(async connection => {
         try {
           const extras = await this.extrasFor(connection.server.id, ctx);
-          const raw = await connection.listTools(extras);
+          const raw = await connection.listTools(extras, signal);
           return raw
             .filter(tool => isMcpToolOffered(connection.server, tool.name))
             .map(tool => this.describe(connection.server, tool, toolsets));
         } catch (error) {
+          // A stop is not a failure of the server.
+          if (signal?.aborted) return [];
           this.settings.logger.warn(
             `MCP server ${
               connection.server.id

@@ -21,13 +21,16 @@ import {
   type ModelInput,
   type SeqRange,
 } from '@kwkevinchan/ai-chat-harness';
-import { assertOwner, RunNotFound, type Principal } from '../../domain';
+import { RunNotFound, type Principal } from '../../domain';
 import type {
+  AccessControl,
   ModelInputRepository,
   RunRepository,
   SessionRepository,
+  ShareRepository,
   StoredModelInput,
 } from '../ports';
+import { authorizeOwnerRead } from '../sessionRead';
 
 /**
  * The model input of one step, made again from the log and its record, with
@@ -98,21 +101,29 @@ export class ListModelInputs {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      shares: ShareRepository;
+      access: AccessControl;
       runs: RunRepository;
       items: ItemLog;
       modelInputs: ModelInputRepository;
     },
   ) {}
 
-  /** Throws `NotSessionOwner`, and `RunNotFound` for a run of another session. */
+  /**
+   * Throws `NotSessionOwner`, also when the policy denies
+   * `ai-chat.session.read`, and `RunNotFound` for a run of another session.
+   */
   async execute(input: {
     principal: Principal;
     sessionId: string;
     runId: string;
   }): Promise<StepModelInputView[]> {
-    const { sessions, runs, items, modelInputs } = this.deps;
-    const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    const { runs, items, modelInputs } = this.deps;
+    const session = await authorizeOwnerRead(
+      this.deps,
+      input.sessionId,
+      input.principal,
+    );
     const run = await runs.get(input.runId);
     if (run.sessionId !== session.id) throw new RunNotFound(input.runId);
     const records = await modelInputs.listOfRun(session.id, run.id);

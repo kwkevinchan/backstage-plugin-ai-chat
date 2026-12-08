@@ -35,10 +35,14 @@ export interface AttachmentStore {
     maxPending: number;
   }): Promise<AttachmentMeta>;
 
-  /** Throws `AttachmentNotFound`: there is none, or it is in another session. */
+  /**
+   * Throws `AttachmentNotFound`: there is none, or it is in another session.
+   * The read of an object store stops when the signal aborts.
+   */
   get(
     sessionId: string,
     id: string,
+    opts?: { signal?: AbortSignal },
   ): Promise<{ meta: AttachmentMeta; bytes: Uint8Array }>;
 
   /** Throws `AttachmentNotFound` when one of the ids is not in the session; no bytes are read. */

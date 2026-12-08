@@ -41,14 +41,20 @@ export class FakeS3 implements S3Sender {
     { bytes: Uint8Array; contentType?: string }
   >();
   readonly sent: { command: string; input: Record<string, unknown> }[] = [];
+  /** The options of each command, in the order of `sent`. */
+  readonly sentOptions: ({ abortSignal?: AbortSignal } | undefined)[] = [];
   readonly fail = new Set<string>();
   onDelete?: (key: string) => Promise<void>;
 
   constructor(private readonly bucket = 'images') {}
 
-  send = (async (command: { input: Record<string, unknown> }) => {
+  send = (async (
+    command: { input: Record<string, unknown> },
+    options?: { abortSignal?: AbortSignal },
+  ) => {
     const name = command.constructor.name;
     this.sent.push({ command: name, input: command.input });
+    this.sentOptions.push(options);
     if (this.fail.has(name)) throw new Error(`${name} failed`);
     const input = command.input as { Bucket: string; Key: string };
     if (input.Bucket !== this.bucket) throw new Error('wrong bucket');

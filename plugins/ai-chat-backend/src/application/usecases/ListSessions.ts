@@ -16,12 +16,14 @@
 
 import { truncateText, type Principal, type Session } from '../../domain';
 import type {
+  AccessControl,
   RunRepository,
   SessionListCursor,
   SessionPreviewReader,
   SessionRepository,
 } from '../ports';
 import { collectPage, DEFAULT_LIST_LIMIT } from '../collectPage';
+import { readableOwnRows } from '../sessionRead';
 
 const MAX_PREVIEW_TITLE_CHARS = 60;
 
@@ -52,13 +54,19 @@ function previewOf(text: string): string | undefined {
 /**
  * One page of the sessions of the signed-in user (`DEFAULT_LIST_LIMIT` rows
  * unless `limit` says less; `after` is the cursor of the page before).
- * Pinned ones come first, then the most recently updated. `query` matches the title (SE-03). `entityRef` keeps the
- * sessions bound to that entity (SE-06), a ref normalized by the caller.
+ * Pinned ones come first, then the most recently updated. `query` matches
+ * the title (SE-03). `entityRef` keeps the sessions bound to that entity
+ * (SE-06), a ref normalized by the caller. A session that the policy does not
+ * let the caller read (`ai-chat.session.read`) is left out, with its title
+ * and preview. The cursor is the key of the last row read, not of the last
+ * one kept, so a left-out row is not read again: a page can hold fewer than
+ * `limit` sessions, even none, and still have a `next`.
  */
 export class ListSessions {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      access: AccessControl;
       runs: RunRepository;
       items: SessionPreviewReader;
     },
@@ -83,6 +91,13 @@ export class ListSessions {
           query: input.query,
           ...(input.entityRef !== undefined && { entityRef: input.entityRef }),
         }),
+      keep: rows =>
+        readableOwnRows(
+          this.deps.access,
+          input.principal,
+          rows,
+          session => session,
+        ),
       cursorOf: session => ({
         pinned: session.pinned,
         updatedAt: session.updatedAt,

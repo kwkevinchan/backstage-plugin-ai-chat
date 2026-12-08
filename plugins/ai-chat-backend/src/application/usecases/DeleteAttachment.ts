@@ -16,6 +16,7 @@
 
 import { assertOwner, type Principal } from '../../domain';
 import type { AttachmentStore, AuditLog, SessionRepository } from '../ports';
+import { auditFailureReason } from '../auditFailure';
 
 /** The owner deletes a pending (unused, unreserved) image from a session. */
 export class DeleteAttachment {
@@ -54,7 +55,7 @@ export class DeleteAttachment {
       });
       await span.success();
     } catch (error) {
-      await span.fail(error instanceof Error ? error.message : String(error));
+      await span.fail(auditFailureReason(error));
       throw error;
     }
   }

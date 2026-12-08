@@ -88,8 +88,10 @@ export class PermissionAccessControl implements AccessControl {
   /**
    * `ai-chat.run.cancel`, asked after the read. DENY refuses even the owner.
    * CONDITIONAL applies the conditions of the policy. ALLOW of a policy lets
-   * every caller who can read the session stop its run; with the framework
-   * off, only the owner may.
+   * every caller who can read the session stop its run, a sharee included.
+   * That is on purpose, so an administrator can stop a run that hangs; a
+   * policy that wants the owner only returns the `isSessionOwner` condition.
+   * With the framework off, only the owner may.
    */
   async canCancelRun(input: {
     session: Pick<Session, 'id' | 'ownerRef'>;

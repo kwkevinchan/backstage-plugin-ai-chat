@@ -106,7 +106,7 @@ export function effectiveShare(
  * The items `viewer` may see at `now` (SH-08, SH-09, SH-11). The owner sees
  * every item. Anyone else sees the items of `share`: seq at most the limit
  * from {@link visibleSeqLimit}, tool results past `outputsUpToSeq` reduced to
- * a status, and summaries past that bound left out whole. A `reasoning`
+ * a status, and summaries and notes past that bound left out whole. A `reasoning`
  * item is never shown to anyone else (D-33): no share includes it. The input
  * is not changed.
  */
@@ -130,6 +130,15 @@ export function visibleItems(
         continue;
       }
       visible.push({ ...item });
+      continue;
+    }
+    if (
+      item.kind === 'note' &&
+      outputLimit !== undefined &&
+      item.seq > outputLimit
+    ) {
+      // An async task note carries a summary, an error and a link that were
+      // read with the credentials of the owner, like a tool output.
       continue;
     }
     if (

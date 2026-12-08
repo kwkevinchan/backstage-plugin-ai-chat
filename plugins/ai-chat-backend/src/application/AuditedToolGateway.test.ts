@@ -80,6 +80,27 @@ function setup(tools: FakeTool[], broken = false) {
 const opts = { signal: new AbortController().signal };
 
 describe('AuditedToolGateway (O-02)', () => {
+  it('passes the signal on to list and validate', async () => {
+    const options = { signal: new AbortController().signal };
+    const inner = {
+      list: jest.fn(async () => []),
+      validate: jest.fn(async () => ({ valid: true as const })),
+      execute: jest.fn(),
+    };
+    const audit: AuditLog = { begin: jest.fn() };
+    const gateway = new AuditedToolGateway(inner, audit, {
+      info: jest.fn(),
+      warn: jest.fn(),
+      error: jest.fn(),
+    });
+
+    await gateway.list(ctx, options);
+    await gateway.validate('a:read', {}, ctx, options);
+
+    expect(inner.list).toHaveBeenCalledWith(ctx, options);
+    expect(inner.validate).toHaveBeenCalledWith('a:read', {}, ctx, options);
+  });
+
   it('records the run of a tool that is not read-only, with the user', async () => {
     const { events, gateway, inner } = setup([tool('a:write', false)]);
     await gateway.execute(call('a:write', false), ctx, opts);
@@ -111,7 +132,7 @@ describe('AuditedToolGateway (O-02)', () => {
       }),
       tool('a:throw', false, {
         execute: () => {
-          throw new Error('boom');
+          throw new Error('boom: the text the tool read');
         },
       }),
     ]);
@@ -121,7 +142,7 @@ describe('AuditedToolGateway (O-02)', () => {
     ).rejects.toThrow('boom');
     expect(events.map(e => e.outcome)).toEqual([
       'fail: The tool ended with status error',
-      'fail: boom',
+      'fail: Error',
     ]);
   });
 

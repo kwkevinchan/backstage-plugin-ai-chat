@@ -24,6 +24,7 @@ import type {
 } from '../ports';
 import type { RunTelemetry } from '../RunTelemetry';
 import { withTimeout } from '../withTimeout';
+import { auditFailureReason } from '../auditFailure';
 
 /**
  * How long the store may take to write one expired session. The rows of the
@@ -108,7 +109,7 @@ async function keep(
     return key;
   } catch (error) {
     abort.abort();
-    await span.fail(error instanceof Error ? error.message : String(error));
+    await span.fail(auditFailureReason(error));
     throw error;
   }
 }

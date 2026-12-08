@@ -24,6 +24,7 @@ import type {
   ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
 import type { AuditLog, AuditSpan, Logger } from './ports';
+import { auditFailureReason } from './auditFailure';
 
 /**
  * A `ToolGateway` that records every run of a tool that is not read-only with
@@ -42,16 +43,20 @@ export class AuditedToolGateway implements ToolGateway {
     private readonly logger: Logger,
   ) {}
 
-  list(ctx: CallContext): Promise<ToolDescriptor[]> {
-    return this.inner.list(ctx);
+  list(
+    ctx: CallContext,
+    opts?: { signal: AbortSignal },
+  ): Promise<ToolDescriptor[]> {
+    return this.inner.list(ctx, opts);
   }
 
   validate(
     toolId: string,
     input: JsonObject,
     ctx: CallContext,
+    opts?: { signal: AbortSignal },
   ): Promise<ValidationResult> {
-    return this.inner.validate(toolId, input, ctx);
+    return this.inner.validate(toolId, input, ctx, opts);
   }
 
   async execute(
@@ -73,11 +78,7 @@ export class AuditedToolGateway implements ToolGateway {
     try {
       output = await this.inner.execute(call, ctx, opts);
     } catch (error) {
-      await this.close(
-        span,
-        'fail',
-        error instanceof Error ? error.message : String(error),
-      );
+      await this.close(span, 'fail', auditFailureReason(error));
       throw error;
     }
     if (output.status === 'ok') {

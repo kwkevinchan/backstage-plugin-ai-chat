@@ -72,17 +72,21 @@ export class AsyncTaskToolGateway implements ToolGateway {
     },
   ) {}
 
-  list(ctx: CallContext): Promise<ToolDescriptor[]> {
-    return this.deps.inner.list(ctx);
+  list(
+    ctx: CallContext,
+    opts?: { signal: AbortSignal },
+  ): Promise<ToolDescriptor[]> {
+    return this.deps.inner.list(ctx, opts);
   }
 
   async validate(
     toolId: string,
     input: JsonObject,
     ctx: CallContext,
+    opts?: { signal: AbortSignal },
   ): Promise<ValidationResult> {
     const source = this.sourceOf(toolId);
-    if (!source) return this.deps.inner.validate(toolId, input, ctx);
+    if (!source) return this.deps.inner.validate(toolId, input, ctx, opts);
     const secrets = collectSecrets(ctx.principal);
     if (containsCredential(input, secrets)) {
       this.deps.logger.warn('async task dispatch refused a credential');
@@ -93,7 +97,7 @@ export class AsyncTaskToolGateway implements ToolGateway {
       };
     }
     const cleaned = stripGrantKey(stripEnvelopeKeys(input), source.grantKey);
-    const inner = await this.deps.inner.validate(toolId, cleaned, ctx);
+    const inner = await this.deps.inner.validate(toolId, cleaned, ctx, opts);
     if (!inner.valid) return { ...inner, input: cleaned };
     return { valid: true, input: cleaned };
   }

@@ -78,13 +78,24 @@ export type ToolOutput = {
  * @public
  */
 export interface ToolGateway {
-  /** The tools this session may use now. */
-  list(ctx: CallContext): Promise<ToolDescriptor[]>;
-  /** Checks the input of a call against the schema of the tool (T-05). */
+  /**
+   * The tools this session may use now. The loop passes the signal of the run:
+   * a gateway that can stop its work should do so when it aborts. A gateway
+   * that does not is still safe, as the loop stops waiting for it.
+   */
+  list(
+    ctx: CallContext,
+    opts?: { signal: AbortSignal },
+  ): Promise<ToolDescriptor[]>;
+  /**
+   * Checks the input of a call against the schema of the tool (T-05). The
+   * signal is the one of `list`.
+   */
   validate(
     toolId: string,
     input: JsonObject,
     ctx: CallContext,
+    opts?: { signal: AbortSignal },
   ): Promise<ValidationResult>;
   /**
    * Runs the call. A failure of the tool is a result with status `error`;

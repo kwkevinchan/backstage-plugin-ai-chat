@@ -34,7 +34,10 @@ const entry = (n: number): ExpiredSessionEntry => ({
   objectKey: `s-${n}.json`,
 });
 
-function useCaseOver(total: number) {
+function useCaseOver(
+  total: number,
+  canRead: (id: string) => boolean = () => true,
+) {
   const all = Array.from({ length: total }, (_, i) => entry(i));
   const listByOwner = jest.fn(
     async (
@@ -48,6 +51,10 @@ function useCaseOver(total: number) {
     },
   );
   const useCase = new ListExpiredSessions({
+    access: {
+      canReadSession: async (input: { session: { id: string } }) =>
+        canRead(input.session.id),
+    } as any,
     expired: {
       sessions: { listByOwner, get: jest.fn() },
       store: { write: jest.fn(), read: jest.fn() },
@@ -59,7 +66,9 @@ function useCaseOver(total: number) {
 describe('ListExpiredSessions', () => {
   it('is disabled and empty without a store', async () => {
     expect(
-      await new ListExpiredSessions({}).execute({ principal: jane }),
+      await new ListExpiredSessions({
+        access: { canReadSession: async () => true } as any,
+      }).execute({ principal: jane }),
     ).toEqual({ enabled: false, items: [] });
   });
 
@@ -93,5 +102,26 @@ describe('ListExpiredSessions', () => {
   it('has no cursor on the last page', async () => {
     const { useCase } = useCaseOver(5);
     expect((await useCase.execute({ principal: jane })).next).toBeUndefined();
+  });
+
+  it('leaves out the entries the policy does not let the caller read, and still reaches every other one once', async () => {
+    const { all, useCase } = useCaseOver(
+      40,
+      id => Number(id.slice(2)) % 3 !== 0,
+    );
+    const seen: string[] = [];
+    let after;
+    let pages = 0;
+    for (; pages < 100; pages++) {
+      const page: Awaited<ReturnType<ListExpiredSessions['execute']>> =
+        await useCase.execute({ principal: jane, limit: 4, after });
+      seen.push(...page.items.map(e => e.sessionId));
+      if (!page.next) break;
+      after = page.next;
+    }
+    expect(pages).toBeLessThan(100);
+    expect(seen).toEqual(
+      all.filter((_, i) => i % 3 !== 0).map(e => e.sessionId),
+    );
   });
 });

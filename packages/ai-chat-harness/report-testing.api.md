@@ -79,12 +79,20 @@ export class FakeToolGateway implements ToolGateway {
   ): Promise<ToolOutput>;
   readonly executed: ToolCallItem[];
   // (undocumented)
-  list(_ctx: CallContext): Promise<ToolDescriptor[]>;
+  list(
+    _ctx: CallContext,
+    _opts?: {
+      signal: AbortSignal;
+    },
+  ): Promise<ToolDescriptor[]>;
   // (undocumented)
   validate(
     toolId: string,
     input: JsonObject,
     _ctx: CallContext,
+    _opts?: {
+      signal: AbortSignal;
+    },
   ): Promise<ValidationResult>;
   readonly validated: {
     toolId: string;

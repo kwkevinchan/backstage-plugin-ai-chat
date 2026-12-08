@@ -127,6 +127,7 @@ export class KnexAttachmentStore implements AttachmentStore {
   async get(
     sessionId: string,
     id: string,
+    opts?: { signal?: AbortSignal },
   ): Promise<{ meta: AttachmentMeta; bytes: Uint8Array }> {
     const row = await this.knex<AttachmentRow>('attachments')
       .where({ id, session_id: sessionId })
@@ -134,7 +135,10 @@ export class KnexAttachmentStore implements AttachmentStore {
     if (!row) throw new AttachmentNotFound(id);
     const meta = toAttachmentMeta(row);
     if (row.bytes !== null) return { meta, bytes: new Uint8Array(row.bytes) };
-    const bytes = await this.objectsFor(row).get(row.object_key as string);
+    const bytes = await this.objectsFor(row).get(
+      row.object_key as string,
+      opts,
+    );
     // The row was deleted after it was read: the object goes after the row.
     if (!bytes) throw new AttachmentNotFound(id);
     return { meta, bytes };

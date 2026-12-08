@@ -136,6 +136,38 @@ describe('the host on a real database', () => {
       expect(a.model.inputs).toHaveLength(0);
     });
 
+    it('does not end the run that has started when the audit log cannot record its success', async () => {
+      const a = backend([[say('Hello')]]);
+      const session = await world.newSession();
+      const begin = world.audit.begin.bind(world.audit);
+      jest.spyOn(world.audit, 'begin').mockImplementationOnce(async event => {
+        const span = await begin(event);
+        return {
+          ...span,
+          success: async () => {
+            throw new Error('auditor down');
+          },
+        };
+      });
+
+      const handle = await a.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'Hi',
+      });
+      const events = await drain(handle);
+
+      expect(events[events.length - 1]).toMatchObject({
+        type: 'run.ended',
+        outcome: { status: 'completed' },
+      });
+      expect((await world.runRow(handle.runId)).status).toBe('completed');
+      expect(kinds(await world.items.read(session.id))).toEqual([
+        'user_message',
+        'agent_message',
+      ]);
+    });
+
     it('keeps the page of the message with it, and the model reads where the user is (B-01)', async () => {
       const a = backend([[say('Hello')]]);
       const session = await world.newSession();

@@ -106,6 +106,13 @@ export type RunSupervisorDeps = {
   /** How often the lease is renewed while a model call takes long. 10 seconds by default. */
   heartbeatMs?: number;
   /**
+   * How long a step may take to end after the loop was told to stop (a stop
+   * request, a lost lease, the shutdown). A step that is still going on then
+   * is given up: the lease is no longer renewed, the place is given back and
+   * the run is ended. 10 seconds by default.
+   */
+  stopGraceMs?: number;
+  /**
    * Tells the owner that the activity of the session changed (B-05). A failure
    * is logged and does not fail the run. Unset in tests that do not care.
    */
@@ -174,11 +181,21 @@ type Loop = {
   draft?: { draftId: string; text: string };
   /** Highest item `seq` published as `item.completed` in this loop (or before resume). */
   emittedSeq: number;
+  /**
+   * Set when the status of the run is written: the lease is not renewed any
+   * more, and a heartbeat that is still on its way must not stop the loop
+   * (what follows, such as the title, is no work of the run).
+   */
+  finished: boolean;
+  /** Set before the loop is stopped because the lease is not held any more. */
+  leaseLost: boolean;
 };
 
 const DEFAULT_HEARTBEAT_MS = 10_000;
 const DEFAULT_GRACE_MS = 20_000;
 const ABORT_WAIT_MS = 2_000;
+const DEFAULT_STOP_GRACE_MS = 10_000;
+const STUCK = Symbol('stuck');
 /**
  * How often one loop starts again because a message came in after the model
  * read the log. Every round reads at least one more inserted message, and a
@@ -298,6 +315,8 @@ export class RunSupervisor {
       shuttingDown: false,
       done: Promise.resolve(),
       emittedSeq: opts?.initialSeq ?? 0,
+      finished: false,
+      leaseLost: false,
     };
     const events = this.addSubscriber(loop);
     this.fences.set(run.id, run.fence);
@@ -561,9 +580,19 @@ export class RunSupervisor {
     });
     let ended = false;
     let rereads = 0;
+    let stuck = false;
+    const stop = this.stopWatch(loop);
     try {
       for (;;) {
-        const next = await generator.next();
+        const next = await Promise.race([generator.next(), stop.stuck]);
+        if (next === STUCK) {
+          // The generator is stuck in a step that does not look at the signal.
+          // It is left behind: `return()` would wait for that step too.
+          stuck = true;
+          ended = true;
+          await this.giveUp(loop);
+          break;
+        }
         if (next.done) break;
         let event: HarnessEvent = next.value;
         // The run began already: the second round of the loop is no new run.
@@ -579,8 +608,10 @@ export class RunSupervisor {
             continue;
           }
           ended = true;
-          // The status is written: the place may go to the next run of the
-          // queue, which `reportQueue` may start.
+          // The status is written: no more renewing, and the place may go to
+          // the next run of the queue, which `reportQueue` may start.
+          loop.finished = true;
+          clearInterval(timer);
           loop.slot.free();
           if (settled.outcome !== event.outcome) {
             event = { ...event, outcome: settled.outcome };
@@ -605,12 +636,88 @@ export class RunSupervisor {
       if (!ended) await this.settleError(loop, error);
     } finally {
       clearInterval(timer);
-      await generator.return(undefined as never).catch(() => undefined);
+      stop.dispose();
+      if (stuck) {
+        void generator.return(undefined as never).catch(() => undefined);
+      } else {
+        await generator.return(undefined as never).catch(() => undefined);
+      }
       if (this.fences.get(run.id) === run.fence) this.fences.delete(run.id);
       this.loops.delete(run.fence.leaseOwner);
       loop.slot.free();
       this.endSubscribers(loop);
     }
+  }
+
+  /**
+   * A promise that settles with `STUCK` when the loop was told to stop and
+   * `stopGraceMs` passed without the generator giving the next event. The
+   * timer is `unref`ed and `dispose` clears it.
+   */
+  private stopWatch(loop: Loop): {
+    stuck: Promise<typeof STUCK>;
+    dispose(): void;
+  } {
+    const { signal } = loop.controller;
+    const graceMs = this.deps.stopGraceMs ?? DEFAULT_STOP_GRACE_MS;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort = () => {};
+    const stuck = new Promise<typeof STUCK>(resolve => {
+      onAbort = () => {
+        timer = setTimeout(() => resolve(STUCK), graceMs);
+        timer.unref?.();
+      };
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    });
+    return {
+      stuck,
+      dispose: () => {
+        signal.removeEventListener('abort', onAbort);
+        clearTimeout(timer);
+      },
+    };
+  }
+
+  /**
+   * Ends a run whose step did not stop after the abort: the place is given
+   * back and the status is written with the lease the loop holds (a stop
+   * request gives `cancelled`). The shutdown writes `expired` itself, and a
+   * lost lease is someone else's run, so neither is written here.
+   */
+  private async giveUp(loop: Loop): Promise<void> {
+    loop.finished = true;
+    this.deps.logger.warn(
+      'A step did not stop after the run was aborted; the run is ended without it',
+      { runId: loop.run.id },
+    );
+    let run: Run | undefined;
+    if (!loop.shuttingDown && !loop.leaseLost) {
+      try {
+        run = await this.end(loop, 'cancelled', 'user');
+        loop.slot.free();
+        if (run) {
+          this.tell(loop, 'idle');
+          this.runEnded(loop, run);
+        }
+        await this.reportQueue(loop, {
+          run,
+          outcome: { status: 'cancelled' },
+        });
+      } catch (error) {
+        this.deps.logger.error('Could not end a run that did not stop', {
+          runId: loop.run.id,
+          error: describe(error),
+        });
+      }
+    }
+    loop.slot.free();
+    this.publish(loop, {
+      type: 'run.ended',
+      outcome: run
+        ? { status: 'cancelled' }
+        : { status: 'failed', message: 'The run stopped.' },
+    });
   }
 
   /** The loop again, on the same lease, with the usage the run has now. */
@@ -693,13 +800,17 @@ export class RunSupervisor {
 
   /** Renews the lease between the rounds of the loop; stops the loop when it must stop. */
   private async renew(loop: Loop): Promise<void> {
+    if (loop.finished) return;
     try {
       const { cancelRequested } = await this.deps.runs.heartbeat(
         loop.run.fence,
       );
-      if (cancelRequested) loop.controller.abort();
+      if (cancelRequested && !loop.finished) loop.controller.abort();
     } catch (error) {
       if (error instanceof LeaseLost) {
+        // A run whose status is written has no lease any more, by design.
+        if (loop.finished) return;
+        loop.leaseLost = true;
         loop.controller.abort();
         return;
       }

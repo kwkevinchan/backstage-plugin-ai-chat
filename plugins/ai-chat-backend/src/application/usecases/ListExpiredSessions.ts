@@ -16,12 +16,14 @@
 
 import type { Principal } from '../../domain';
 import type {
+  AccessControl,
   ExpiredSessionCursor,
   ExpiredSessionEntry,
   ExpiredSessionRepository,
   ExpiredSessionStore,
 } from '../ports';
 import { collectPage, DEFAULT_LIST_LIMIT } from '../collectPage';
+import { readableOwnRows } from '../sessionRead';
 
 /** The expired sessions, and whether the backend keeps them at all. */
 export type ExpiredSessionList = {
@@ -35,13 +37,17 @@ export type ExpiredSessionList = {
 /**
  * The expired sessions of the signed-in user, the most recently removed
  * first (SE-07). Only the owner's own are listed; a share does not carry
- * over to an expired session. Empty when the backend keeps none. One page at
- * a time: `DEFAULT_LIST_LIMIT` rows unless `limit` says less, and `after` is
- * the cursor of the page before.
+ * over to an expired session. Empty when the backend keeps none. A session
+ * that the policy does not let the caller read (`ai-chat.session.read`) is
+ * left out. One page at a time: `DEFAULT_LIST_LIMIT` rows unless `limit` says
+ * less, and `after` is the cursor of the page before. The cursor is the key
+ * of the last row read, so a page can hold fewer rows than `limit`, even
+ * none, and still have a `next`.
  */
 export class ListExpiredSessions {
   constructor(
     private readonly deps: {
+      access: AccessControl;
       expired?: {
         sessions: ExpiredSessionRepository;
         store: ExpiredSessionStore;
@@ -64,6 +70,11 @@ export class ListExpiredSessions {
           limit: count,
           ...(after !== undefined && { after }),
         }),
+      keep: rows =>
+        readableOwnRows(this.deps.access, input.principal, rows, entry => ({
+          id: entry.sessionId,
+          ownerRef: entry.ownerRef,
+        })),
       cursorOf: entry => ({
         expiredAt: entry.expiredAt,
         sessionId: entry.sessionId,

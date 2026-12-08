@@ -29,6 +29,7 @@ import type {
   SessionRepository,
   ShareRepository,
 } from '../ports';
+import { auditFailureReason } from '../auditFailure';
 
 /**
  * The user stops a run (H-06). The results that are stored stay. Who may is
@@ -117,7 +118,7 @@ export class CancelRun {
         await cancelWaitingRun(this.deps, session, run.id, 'user');
       }
     } catch (error) {
-      await span.fail(error instanceof Error ? error.message : String(error));
+      await span.fail(auditFailureReason(error));
       throw error;
     }
     await span.success();

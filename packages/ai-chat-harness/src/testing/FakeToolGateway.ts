@@ -53,7 +53,10 @@ export class FakeToolGateway implements ToolGateway {
 
   constructor(private readonly tools: FakeTool[]) {}
 
-  async list(_ctx: CallContext): Promise<ToolDescriptor[]> {
+  async list(
+    _ctx: CallContext,
+    _opts?: { signal: AbortSignal },
+  ): Promise<ToolDescriptor[]> {
     return this.tools.map(tool => tool.descriptor);
   }
 
@@ -61,6 +64,7 @@ export class FakeToolGateway implements ToolGateway {
     toolId: string,
     input: JsonObject,
     _ctx: CallContext,
+    _opts?: { signal: AbortSignal },
   ): Promise<ValidationResult> {
     this.validated.push({ toolId, input });
     return this.find(toolId).validate?.(input) ?? { valid: true };

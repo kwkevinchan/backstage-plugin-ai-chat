@@ -157,7 +157,10 @@ describe('visibleItems', () => {
   });
 
   it('outputs_up_to_seq 0 leaves every tool result in range as status only', () => {
-    const items = [result(1, 'one', { message: 'm' }), note(2)];
+    const items = [
+      result(1, 'one', { message: 'm' }),
+      item(2, { kind: 'agent_message', text: 'ok', readUpToSeq: 1 }),
+    ];
     const seen = see(items, share({ upToSeq: 2, outputsUpToSeq: 0 }));
     expect(seen[0]).toMatchObject({
       kind: 'tool_result',
@@ -218,7 +221,7 @@ describe('visibleItems', () => {
     );
   });
 
-  it('user_message, agent_message, approval, tool_started, plan_update and note stay whole inside the seq range', () => {
+  it('user_message, agent_message, approval, tool_started and plan_update stay whole inside the seq range', () => {
     const items: Item[] = [
       item(1, {
         kind: 'user_message',
@@ -241,12 +244,30 @@ describe('visibleItems', () => {
         kind: 'plan_update',
         plan: { items: [{ text: 'look', status: 'pending' }] },
       }),
-      item(6, { kind: 'note', text: 'aside' }),
-      note(7),
+      note(6),
     ];
-    expect(see(items, share({ upToSeq: 6, outputsUpToSeq: 0 }))).toEqual(
-      items.slice(0, 6),
+    expect(see(items, share({ upToSeq: 5, outputsUpToSeq: 0 }))).toEqual(
+      items.slice(0, 5),
     );
+  });
+
+  it('a note past outputs_up_to_seq is left out whole, and one at or before it stays', () => {
+    const task = (seq: number) =>
+      item(seq, {
+        kind: 'note',
+        text: 'ai-chat.async-task {"summary":"owner only"}',
+      });
+    const items = [task(1), task(2), task(3)];
+    expect(see(items, share({ upToSeq: 3, outputsUpToSeq: 0 }))).toEqual([]);
+    expect(
+      see(items, share({ upToSeq: 3, outputsUpToSeq: 2 })).map(row => row.seq),
+    ).toEqual([1, 2]);
+    expect(
+      see(items, share({ outputsUpToSeq: 1 })).map(row => row.seq),
+    ).toEqual([1]);
+    expect(see(items, share({ upToSeq: 3 })).map(row => row.seq)).toEqual([
+      1, 2, 3,
+    ]);
   });
 
   it('a user_message keeps its references, with the entity data the owner read, when tool outputs are not shared', () => {
@@ -428,7 +449,7 @@ describe('visibleItems', () => {
       visibleItems(items, { isOwner: false, share: withLive! }, NOW).map(
         row => row.seq,
       ),
-    ).toEqual([1, 2, 3, 4]);
+    ).toEqual([1, 2, 3]);
 
     expect(effectiveShare([revoked], items, NOW)).toBeUndefined();
   });
