@@ -31,9 +31,8 @@ Every file committed to this repository is public:
 
 ## 2. Layered Bilingual Architecture (EN `docs/` + `docs/zh-TW/`)
 
-Every English documentation page under `docs/` (excluding legacy notes under
-`docs/design/`) has a mirrored Traditional Chinese counterpart under
-`docs/zh-TW/` with top-of-file language switcher links
+Every English documentation page under `docs/` has a mirrored Traditional
+Chinese counterpart under `docs/zh-TW/` with top-of-file language switcher links
 (`English | [繁體中文](...)` and `[English](...) | 繁體中文`).
 
 ### 2.1 Entry & Concept Guides (`Plain` STE mode)
