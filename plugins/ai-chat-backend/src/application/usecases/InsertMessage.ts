@@ -26,7 +26,6 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   AgentNotFound,
-  assertOwner,
   InsertNotSupported,
   RunNotRunning,
   type Principal,
@@ -41,7 +40,9 @@ import {
   type ReferenceInput,
   type ReferenceSettings,
 } from '../references';
+import { assertOwnerCanRead } from '../sessionRead';
 import type {
+  AccessControl,
   AgentCatalog,
   AttachmentStore,
   EntityReader,
@@ -60,6 +61,7 @@ export class InsertMessage {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      access: Pick<AccessControl, 'canReadSession'>;
       items: ItemLog;
       attachments: AttachmentStore;
       images: ImageSettings;
@@ -91,7 +93,7 @@ export class InsertMessage {
   }): Promise<Item> {
     const { sessions, items } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     if (this.deps.agents && this.deps.runtimes) {
       let agent;
       try {

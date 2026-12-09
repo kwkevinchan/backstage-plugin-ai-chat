@@ -486,8 +486,11 @@ describe('External runtime application degradation rules', () => {
     };
     const runtimes = new Map<string, AgentRuntime>([['a2a', sampleRuntime]]);
 
+    const allowRead = { canReadSession: async () => true };
+
     const listTools = new ListSessionTools({
       sessions: sessions as never,
+      access: allowRead,
       tools: { list: jest.fn().mockResolvedValue([]) } as never,
       agents,
     });
@@ -509,6 +512,7 @@ describe('External runtime application degradation rules', () => {
 
     const insert = new InsertMessage({
       sessions: sessions as never,
+      access: allowRead,
       items: makeItemLog(),
       attachments: {} as never,
       images: imageSettings,
@@ -528,6 +532,7 @@ describe('External runtime application degradation rules', () => {
 
     const upload = new UploadAttachment({
       sessions: sessions as never,
+      access: allowRead,
       attachments: {} as never,
       images: imageSettings,
       agents,

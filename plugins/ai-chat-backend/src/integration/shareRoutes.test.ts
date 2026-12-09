@@ -754,9 +754,11 @@ describe('sharing a session', () => {
     );
 
     it('refuses the owner too, on every read, when the policy denies ai-chat.session.read', async () => {
+      let deny = false;
+      const base = new OwnerOrShareAccessControl();
       const b = await start([[say('hi')]], {
         access: {
-          canReadSession: async () => false,
+          canReadSession: async input => !deny && base.canReadSession(input),
           canCancelRun: async () => false,
           usableToolsets: async ({ toolsetIds }) => [...toolsetIds],
         },
@@ -764,6 +766,7 @@ describe('sharing a session', () => {
       const id = await newSession(b);
       const image = await upload(b, id, 'image/png');
       await send(b, id, 'look', { attachmentIds: [image] });
+      deny = true;
       for (const path of [
         `/sessions/${id}`,
         `/sessions/${id}/attachments/${image}`,

@@ -15,13 +15,15 @@
  */
 
 import type { ModelCatalog } from '../models';
-import { assertOwner, type Principal } from '../../domain';
+import type { Principal } from '../../domain';
 import type { RunSettings } from '../buildRunRequest';
 import type { ActivityNotifier } from '../notifyActivity';
 import { resumeIfDecided } from '../resumeIfDecided';
 import type { RunEnded } from '../runEnded';
 import type { RunHandle, RunSupervisor } from '../RunSupervisor';
+import { assertOwnerCanRead } from '../sessionRead';
 import type {
+  AccessControl,
   AgentCatalog,
   Logger,
   RunRepository,
@@ -39,6 +41,7 @@ export class ResumeRun {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      access: Pick<AccessControl, 'canReadSession'>;
       runs: RunRepository;
       items: ItemLog;
       supervisor: RunSupervisor;
@@ -64,7 +67,7 @@ export class ResumeRun {
     page?: { path: string; entityRef?: string };
   }): Promise<RunHandle | undefined> {
     const session = await this.deps.sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     const run = await this.deps.runs.findActive(session.id);
     if (!run) return undefined;
     return resumeIfDecided(this.deps, {

@@ -21,7 +21,7 @@
 - **設定鍵**都在 `aiChat` 底下，例如「`maxSteps`」是 `aiChat.maxSteps`。每個鍵的說明在 [`config.d.ts`](../../plugins/ai-chat-backend/config.d.ts)。
 - **路由**都在 `/api/ai-chat` 底下。路由的完整規格在 [`openapi.yaml`](../../plugins/ai-chat-backend/src/schema/openapi.yaml)。
 - **檢查**欄寫後端在這條路由上檢查什麼：
-  - 「擁有者」：只有對話的擁有者可以。其他人收到 404，和對話不存在一樣。
+  - 「擁有者」：只有對話的擁有者可以，而且後端也會問 `ai-chat.session.read`。其他人或讀取被拒絕時都收到 404，和對話不存在一樣。
   - 「讀取」：`ai-chat.session.read`。權限框架關著時，擁有者和被分享的人可以。
   - 「擁有者讀取」：先問 `ai-chat.session.read`，再確認是擁有者。
 - **前端**欄只寫套件匯出的元件和 API。畫面的內部元件不在這裡列出。

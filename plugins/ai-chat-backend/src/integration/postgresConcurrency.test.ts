@@ -220,8 +220,10 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
     db.queue = new KnexQueuedMessageRepository(db.knex, clock, ids, unlimited);
     db.clock = clock;
     db.attachments = new KnexAttachmentStore(db.knex, clock, ids);
+    const allowRead = { canReadSession: async () => true };
     db.insertMessage = new InsertMessage({
       sessions: db.sessions,
+      access: allowRead,
       items: db.items,
       attachments: db.attachments,
       images: { ...DEFAULT_IMAGE_LIMITS, enabled: false },
@@ -230,6 +232,7 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
     });
     db.insertImages = new InsertMessage({
       sessions: db.sessions,
+      access: allowRead,
       items: db.items,
       attachments: db.attachments,
       images: { ...DEFAULT_IMAGE_LIMITS, enabled: true },
@@ -646,6 +649,7 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
         });
         const insert = new InsertMessage({
           sessions: db.sessions,
+          access: { canReadSession: async () => true },
           items: limited,
           attachments: db.attachments,
           images: { ...DEFAULT_IMAGE_LIMITS, enabled: true },
@@ -1122,6 +1126,7 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
         const outcomes: string[] = [];
         const revoke = new RevokeShare({
           sessions: db.sessions,
+          access: { canReadSession: async () => true },
           shares,
           audit: {
             begin: async (_event: AuditEvent) => ({

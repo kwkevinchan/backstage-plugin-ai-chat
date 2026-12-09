@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-import { assertOwner, RunAlreadyActive, type Principal } from '../../domain';
-import type { RunRepository, SessionRepository } from '../ports';
+import { RunAlreadyActive, type Principal } from '../../domain';
+import { assertOwnerCanRead } from '../sessionRead';
+import type { AccessControl, RunRepository, SessionRepository } from '../ports';
 
 /**
  * Deletes a session of the signed-in user with its runs, items, queued
@@ -28,6 +29,7 @@ export class DeleteSession {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      access: Pick<AccessControl, 'canReadSession'>;
       runs: RunRepository;
     },
   ) {}
@@ -38,7 +40,8 @@ export class DeleteSession {
     sessionId: string;
   }): Promise<void> {
     const { sessions, runs } = this.deps;
-    assertOwner(await sessions.get(input.sessionId), input.principal);
+    const session = await sessions.get(input.sessionId);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     if (await runs.findActive(input.sessionId)) {
       throw new RunAlreadyActive(input.sessionId);
     }

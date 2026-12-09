@@ -14,8 +14,14 @@
  * limitations under the License.
  */
 
-import { assertOwner, type Principal } from '../../domain';
-import type { AttachmentStore, AuditLog, SessionRepository } from '../ports';
+import type { Principal } from '../../domain';
+import { assertOwnerCanRead } from '../sessionRead';
+import type {
+  AccessControl,
+  AttachmentStore,
+  AuditLog,
+  SessionRepository,
+} from '../ports';
 import { auditFailureReason } from '../auditFailure';
 
 /** The owner deletes a pending (unused, unreserved) image from a session. */
@@ -23,6 +29,7 @@ export class DeleteAttachment {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      access: Pick<AccessControl, 'canReadSession'>;
       attachments: AttachmentStore;
       audit: AuditLog;
     },
@@ -40,7 +47,7 @@ export class DeleteAttachment {
   }): Promise<void> {
     const { sessions, attachments, audit } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     const span = await audit.begin({
       eventId: 'attachment-delete',
       actorRef: input.principal.userRef,

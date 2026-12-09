@@ -15,17 +15,14 @@
  */
 
 import type { ModelCatalog } from '../models';
-import {
-  assertOwner,
-  type Principal,
-  type QueuedMessage,
-  type Session,
-} from '../../domain';
+import type { Principal, QueuedMessage, Session } from '../../domain';
 import { abandonRun } from '../abandonRun';
 import { buildRunRequest, type RunSettings } from '../buildRunRequest';
 import type { ActivityNotifier } from '../notifyActivity';
 import type { RunHandle, RunSlot, RunSupervisor } from '../RunSupervisor';
+import { assertOwnerCanRead } from '../sessionRead';
 import type {
+  AccessControl,
   AgentCatalog,
   AuditLog,
   Logger,
@@ -45,6 +42,7 @@ export class StartNextQueued {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      access: Pick<AccessControl, 'canReadSession'>;
       runs: RunRepository;
       queue: QueuedMessageRepository;
       supervisor: RunSupervisor;
@@ -77,7 +75,7 @@ export class StartNextQueued {
   }): Promise<{ run: RunHandle; message: QueuedMessage } | undefined> {
     const { sessions, supervisor } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     const slot = supervisor.reserve();
     try {
       return await this.start(session, input.principal, slot);

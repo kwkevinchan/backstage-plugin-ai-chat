@@ -27,8 +27,9 @@ import {
   type ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
 import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import { AgentNotFound, assertOwner, type Principal } from '../../domain';
-import type { AgentCatalog, SessionRepository } from '../ports';
+import { AgentNotFound, type Principal } from '../../domain';
+import { assertOwnerCanRead } from '../sessionRead';
+import type { AccessControl, AgentCatalog, SessionRepository } from '../ports';
 
 /** A tool of a session, as the screen shows it. */
 export type SessionTool = {
@@ -53,6 +54,7 @@ export class ListSessionTools {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      access: Pick<AccessControl, 'canReadSession'>;
       tools: ToolGateway;
       agents?: Pick<AgentCatalog, 'agent' | 'policy'>;
       skills?: readonly Skill[];
@@ -72,7 +74,7 @@ export class ListSessionTools {
   }): Promise<SessionToolList> {
     const { sessions, tools, agents, skills } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     const agent = agents
       ? await agentOrUndefined(agents, session.agentId)
       : undefined;

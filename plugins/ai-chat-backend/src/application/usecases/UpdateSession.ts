@@ -15,7 +15,6 @@
  */
 
 import {
-  assertOwner,
   UnknownToolset,
   type Principal,
   type Session,
@@ -24,6 +23,7 @@ import {
 import { cancelWaitingRun } from '../cancelWaitingRun';
 import type { ActivityNotifier } from '../notifyActivity';
 import type { RunEnded } from '../runEnded';
+import { assertOwnerCanRead } from '../sessionRead';
 import type {
   AccessControl,
   AgentCatalog,
@@ -46,7 +46,7 @@ export class UpdateSession {
       sessions: SessionRepository;
       runs: RunRepository;
       agents: AgentCatalog;
-      access: Pick<AccessControl, 'usableToolsets'>;
+      access: Pick<AccessControl, 'canReadSession' | 'usableToolsets'>;
       notify?: ActivityNotifier;
       logger?: Logger;
       runEnded?: RunEnded;
@@ -60,7 +60,7 @@ export class UpdateSession {
   }): Promise<Session> {
     const { sessions, agents } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     if (input.patch.enabledToolsets !== undefined) {
       // The user chooses among the toolsets the administrator defined, no more.
       const known = await agents.toolsets();

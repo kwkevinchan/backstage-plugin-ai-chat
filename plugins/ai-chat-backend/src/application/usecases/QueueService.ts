@@ -18,7 +18,6 @@ import type { Item, PageContext } from '@kwkevinchan/ai-chat-harness';
 import {
   EmptyMessage,
   QueuedMessageNotFound,
-  assertOwner,
   type Principal,
   type QueuedMessage,
 } from '../../domain';
@@ -39,7 +38,7 @@ import {
   type ReferenceSettings,
 } from '../references';
 import type { RunHandle } from '../RunSupervisor';
-import { authorizeOwnerRead } from '../sessionRead';
+import { assertOwnerCanRead, authorizeOwnerRead } from '../sessionRead';
 import type { StartNextQueued } from './StartNextQueued';
 
 /** The queue of a session, and whether it waits for the user. */
@@ -97,8 +96,8 @@ export interface QueueServiceDeps {
 
 /**
  * Domain service converging session queue operations: list, queue, insert,
- * update, remove, reorder, and resume. Preserves all ownership (`assertOwner`)
- * and permission (`authorizeOwnerRead`) checks.
+ * update, remove, reorder, and resume. Every operation verifies ownership and
+ * `ai-chat.session.read` (`authorizeOwnerRead` / `assertOwnerCanRead`).
  */
 export class QueueService {
   constructor(private readonly deps: QueueServiceDeps) {}
@@ -135,7 +134,7 @@ export class QueueService {
   }): Promise<QueuedMessage> {
     const { sessions, queue, maxMessages } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     await bindAttachments(this.deps, session.id, input.attachmentIds);
     const references = await resolveReferences(
       this.deps,
@@ -168,7 +167,7 @@ export class QueueService {
     const { sessions, queue, maxInsertsPerRun, maxImageBytesPerInput } =
       this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     return queue.insert(session.id, input.queuedId, input.runId, {
       maxInsertsPerRun,
       maxImageBytesPerInput,
@@ -194,7 +193,7 @@ export class QueueService {
   }): Promise<QueuedMessage> {
     const { sessions, queue } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     const current = (await queue.list(session.id)).find(
       message => message.id === input.queuedId,
     );
@@ -228,7 +227,7 @@ export class QueueService {
   }): Promise<void> {
     const { sessions, queue } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     await queue.remove(session.id, input.queuedId);
   }
 
@@ -243,7 +242,7 @@ export class QueueService {
   }): Promise<QueueView> {
     const { sessions, queue } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     await queue.reorder(session.id, input.ids);
     return queueViewOf(this.deps, session.id);
   }
@@ -258,7 +257,7 @@ export class QueueService {
   }): Promise<RunHandle | undefined> {
     const { sessions, startNext } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     const started = await startNext.execute({
       principal: input.principal,
       sessionId: session.id,

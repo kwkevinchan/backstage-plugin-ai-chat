@@ -41,7 +41,7 @@ The core loop keeps no state. Each round reads the records from the database. Th
 1. The route identifies the user with `plugins/ai-chat-backend/src/adapters/backstage/principalFromRequest.ts#principalFromRequest`. It accepts only user tokens, not service tokens. It also reads when the token expires.
 2. If the request body is larger than 256 KB, the route returns 413. If the format is incorrect, it returns 400.
 3. `SendMessage` checks these items in this order:
-   1. The Session exists, and the user is the owner. If the user is not the owner, the response is 404, the same as for a Session that does not exist.
+   1. The Session exists, the user is the owner, and `ai-chat.session.read` allows the user. Otherwise the response is 404, the same as for a Session that does not exist.
    2. This backend has a free slot (`RunSupervisor.reserve`). If it is full, the response is 503 `BackendBusy`. During shutdown, the response is 503. Both have `Retry-After`.
    3. The images and references are within the limits. The backend reads the referenced entities with the identity of the user.
    4. It creates the Run (`KnexRunRepository.start`). If this Session already has a Run that has not ended, the response is 409. If the user already has `runsPerUser` Runs that have not ended, the response is 429.
@@ -121,7 +121,7 @@ In the next round, `decideNextAction` finds a call without a result. It gives th
 
 1. The page sends `POST /api/ai-chat/sessions/:id/tool-calls/:callId/decision`.
 2. `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval` does these things in this order:
-   1. It checks that the user is the owner.
+   1. It checks that the user is the owner and that `ai-chat.session.read` allows the user.
    2. It checks that this call needs approval, that it has no result, and that the Run is in `waiting_approval`. If not, the response is 409.
    3. It writes the audit event `tool-call-approve` or `tool-call-deny`, and then writes one `approval` record. If two requests decide the same call at the same time, the decision that is written first applies.
 3. `plugins/ai-chat-backend/src/application/resumeIfDecided.ts#resumeIfDecided` checks whether all calls of this Step that need approval have a decision.
