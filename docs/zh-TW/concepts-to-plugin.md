@@ -40,7 +40,7 @@
 | Skill            | `skills.directories`、`agents.<id>.skills`         | —                                                           | —                     | —                                                         |
 | 工具輸出         | `maxToolOutputChars`、`toolOutput`                 | —                                                           | —                     | `AiChatToolResultBlueprint`、`createAiChatToolResultsApi` |
 
-- 模型的 API key 只在後端。前端只從 `GET /input-config` 知道圖片的開關和上限。
+- 模型的 API key 只在後端。前端從 `GET /input-config` 讀輸入的上限：圖片的開關和上限、插入訊息、佇列和引用的上限。
 - `GET /toolsets` 只列出使用者有 `ai-chat.toolset.use` 的工具集。
 - 每個工具呼叫都有一列，顯示狀態、標題、原始的輸入和輸出。某個 action 要多一個結果元件時，新前端系統用 `@kwkevinchan/backstage-plugin-ai-chat-react/alpha` 的 `AiChatToolResultBlueprint`，舊前端系統用 `createAiChatToolResultsApi` 換掉 API。結果元件顯示在那一列下面，不取代核准卡片。
 
@@ -120,7 +120,7 @@
 | Run 被標成 `expired` 時的通知 | `notifications.linkPath` | —                                                                                       | —                |
 
 - 通知要另外安裝後端模組 `aiChatNotificationsModule`，它透過 Backstage Notifications 送出。
-- 對話狀態改變時（開始跑、等核准、回覆完），後端模組 `aiChatSignalsModule` 透過 Backstage Signals 告訴擁有者的其他分頁。
+- 對話的狀態改變時，後端模組 `aiChatSignalsModule` 透過 Backstage Signals 的 `ai-chat` 頻道告訴擁有者。狀態有四種：`running`、`waiting_approval`、`replied`、`idle`（Run 失敗、被停止或 `expired`）。沒有裝這個模組時，頁面定時重新讀對話列表。
 
 ## 長任務和外部 AgentRuntime
 
@@ -139,7 +139,7 @@
 | -------------------- | --------------------------------------------------------------------------- | ------------ |
 | `addAgent`           | 一個 Agent                                                                  | Agent        |
 | `addModelClient`     | 一個模型，用 id 讓 Agent 的 `model` 指定                                    | 模型         |
-| `addModelProvider`   | 一個 provider 名稱，讓 `llm.provider` 使用                                  | 模型         |
+| `addModelProvider`   | 一個 provider 名稱，讓 `llm.provider` 或 `models.<id>.provider` 使用        | 模型         |
 | `addSkill`           | 一個 Skill                                                                  | Skill        |
 | `addHook`            | 一個 hook：`beforeModelCall`、`beforeToolCall`、`afterToolCall`、`onRunEnd` | Step、Run    |
 | `addContextProvider` | 每個 Step 加進模型輸入的背景資料                                            | Step         |
@@ -153,8 +153,8 @@
 ## 外掛不做的事
 
 - **不提供模型。** 你要自己準備 OpenAI 相容的伺服器，或安裝註冊其他 provider 的模組。
-- **不提供 action。** 工具來自你安裝的其他外掛和 MCP server。
-- **不判斷 action 安不安全。** action 有沒有標 `readOnly: true`，由提供它的外掛決定。外掛只依這個標記決定要不要核准。
+- **不提供 action。** 除了內建工具（例如 `load_skill`），工具都來自你安裝的其他外掛和 MCP server。
+- **不判斷 action 安不安全。** action 有沒有標 `readOnly: true`，由提供它的外掛決定。沒標的 action 一律要核准。
 - **不讓服務呼叫路由。** 路由只接受使用者的 token。
 - **不連 Temporal。** 長任務透過既有的 action 啟動和查詢。
 - **不刪 S3 裡的過期對話。** 要刪就用 bucket 的生命週期規則。
