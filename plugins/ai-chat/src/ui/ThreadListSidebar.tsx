@@ -30,7 +30,7 @@ import {
   useAui,
   useAuiState,
 } from '@assistant-ui/react';
-import { Button, SearchField, Switch } from '@backstage/ui';
+import { Button, SearchField } from '@backstage/ui';
 import {
   RiAddLine,
   RiArchiveLine,
@@ -450,6 +450,7 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
   const tab: SidebarTab = tabs ? props.tab ?? 'sessions' : 'sessions';
   const loadError = useAuiState(s => s.threads.loadError);
   const archivedCount = useAuiState(s => s.threads.archivedThreadIds.length);
+  const archivedToggleId = useId();
   const errorText =
     actionError ?? (loadError ? describeError(loadError) : undefined);
 
@@ -556,14 +557,18 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
               />
             </div>
             <div className={cx('chat-sidebar-toggle')}>
-              <Switch
-                label="Show archived"
-                isSelected={showArchived}
-                onChange={selected => {
+              <input
+                id={archivedToggleId}
+                type="checkbox"
+                role="switch"
+                className={cx('chat-switch-input')}
+                checked={showArchived}
+                onChange={e => {
                   onClearError();
-                  onShowArchivedChange(selected);
+                  onShowArchivedChange(e.target.checked);
                 }}
               />
+              <label htmlFor={archivedToggleId}>Show archived</label>
             </div>
             {errorText && (
               <div className={cx('chat-error')} role="alert">

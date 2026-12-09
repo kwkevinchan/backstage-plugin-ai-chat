@@ -94,12 +94,52 @@
 .chat-sidebar-toggle {
   display: flex;
   align-items: center;
+  gap: var(--bui-space-2);
   padding: var(--bui-space-1) 2px;
   flex-shrink: 0;
 }
 .chat-sidebar-toggle label {
   font-size: var(--bui-font-size-2);
   color: var(--bui-fg-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+/* Visible role="switch" checkbox so both pointer users and Playwright .check() interact cleanly. */
+.chat-switch-input {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 32px;
+  height: 18px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--bui-radius-full);
+  background: var(--bui-bg-neutral-3);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.chat-switch-input::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--bui-radius-full);
+  background: var(--bui-bg-app);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 150ms ease;
+}
+.chat-switch-input:checked {
+  background: var(--bui-bg-solid);
+}
+.chat-switch-input:checked::before {
+  background: var(--bui-fg-solid);
+  transform: translateX(14px);
+}
+.chat-switch-input:focus-visible {
+  outline: 2px solid var(--bui-ring);
+  outline-offset: 2px;
 }
 .chat-sidebar-list {
   display: flex;
