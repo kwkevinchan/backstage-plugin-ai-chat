@@ -15,9 +15,31 @@
  * limitations under the License.
  */
 
+/*
+ * Besides the format checks, this script checks the `aiChat` configuration
+ * that the docs describe against plugins/ai-chat-backend/config.d.ts:
+ *
+ *  1. Every ```yaml block that contains an `aiChat:` key in README files and
+ *     docs/ (design notes excluded) is validated against the schema built from
+ *     config.d.ts. Unknown keys, wrong types and wrong enum values fail.
+ *     Missing required keys do not fail, because examples show a subset.
+ *     A block can opt out with `<!-- check-docs: skip-config -->` on the line
+ *     before the fence (blank lines in between are allowed).
+ *  2. Every key path in config.d.ts is compared with the key paths that
+ *     docs/reference/configuration.md and its zh-TW mirror mention. Keys the
+ *     docs do not mention and keys the docs mention that do not exist are
+ *     listed.
+ *
+ * Check 2 only reports. Set ENFORCE_CONFIG_KEY_COVERAGE to true to make it
+ * fail the run.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadConfigSchema } from '@backstage/config-loader';
+import { LineCounter, parseDocument } from 'yaml';
+
+const ENFORCE_CONFIG_KEY_COVERAGE = false;
 
 const PUBLIC_PACKAGES = [
   {
@@ -395,6 +417,273 @@ function checkPublicInterfacesAlignment(rootDir, errors) {
   }
 }
 
+const SKIP_CONFIG_MARKER = '<!-- check-docs: skip-config -->';
+const BACKEND_PACKAGE_JSON = 'plugins/ai-chat-backend/package.json';
+const CONFIG_REFERENCE_DOCS = [
+  'docs/reference/configuration.md',
+  'docs/zh-TW/reference/configuration.md',
+];
+
+function stripRequired(node) {
+  if (Array.isArray(node)) return node.map(stripRequired);
+  if (node && typeof node === 'object') {
+    const out = {};
+    for (const [key, value] of Object.entries(node)) {
+      if (key === 'required' && Array.isArray(value)) continue;
+      out[key] = stripRequired(value);
+    }
+    return out;
+  }
+  return node;
+}
+
+/**
+ * Builds the `aiChat` JSON schema from config.d.ts through config-loader, then
+ * drops every `required` list and rejects undeclared keys.
+ */
+export async function loadAiChatSchema(rootDir) {
+  const collected = await loadConfigSchema({
+    dependencies: [],
+    packagePaths: [path.join(rootDir, BACKEND_PACKAGE_JSON)],
+  });
+  const own = collected
+    .serialize()
+    .schemas.find(entry => entry.value?.properties?.aiChat);
+  if (!own) {
+    throw new Error(
+      `No aiChat config schema found for ${BACKEND_PACKAGE_JSON}`,
+    );
+  }
+  const aiChat = stripRequired(own.value.properties.aiChat);
+  const strict = await loadConfigSchema({
+    serialized: {
+      backstageConfigSchemaVersion: 1,
+      schemas: [
+        {
+          path: own.path,
+          value: {
+            $schema: own.value.$schema,
+            type: 'object',
+            properties: { aiChat },
+          },
+        },
+      ],
+    },
+    noUndeclaredProperties: true,
+  });
+  return {
+    aiChat,
+    validate: data => strict.process([{ data, context: 'docs' }]),
+  };
+}
+
+/** Lists every key path of the schema. Map entries use `*` as the key. */
+export function listConfigKeyPaths(aiChatSchema) {
+  const out = [];
+  const walk = (node, prefix) => {
+    for (const [key, child] of Object.entries(node.properties ?? {})) {
+      out.push(`${prefix}.${key}`);
+      walk(child, `${prefix}.${key}`);
+    }
+    if (
+      node.additionalProperties &&
+      typeof node.additionalProperties === 'object'
+    ) {
+      out.push(`${prefix}.*`);
+      walk(node.additionalProperties, `${prefix}.*`);
+    }
+  };
+  walk(aiChatSchema, 'aiChat');
+  return out;
+}
+
+function parseValidationMessage(message) {
+  const problems = [];
+  for (const part of message.split('; ')) {
+    const m = part.match(
+      /^(?:Config validation failed, )?Config (.*?) \{ (\w+)=(.*?) \} at (\/\S*)$/,
+    );
+    if (!m) continue;
+    const [, text, param, value, pointer] = m;
+    const segments = pointer.split('/').slice(1);
+    if (param === 'additionalProperty') segments.push(value);
+    problems.push({ text, param, segments });
+  }
+  return problems;
+}
+
+function findConfigYamlBlocks(text) {
+  const lines = text.split('\n');
+  const blocks = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*```ya?ml\s*$/.test(lines[i])) continue;
+    const start = i + 1;
+    let end = start;
+    while (end < lines.length && !/^\s*```\s*$/.test(lines[end])) end++;
+    const body = lines.slice(start, end);
+    let prev = i - 1;
+    while (prev >= 0 && lines[prev].trim() === '') prev--;
+    const skipped = prev >= 0 && lines[prev].trim() === SKIP_CONFIG_MARKER;
+    if (body.some(l => /^aiChat:/.test(l)) && !skipped) {
+      blocks.push({ firstLine: start + 1, body: body.join('\n') });
+    }
+    i = end;
+  }
+  return blocks;
+}
+
+function listConfigExampleFiles(rootDir) {
+  const files = [];
+  for (const name of fs.readdirSync(rootDir)) {
+    if (/^README.*\.md$/.test(name)) files.push(path.join(rootDir, name));
+  }
+  walkFiles(
+    path.join(rootDir, 'docs'),
+    full =>
+      full.endsWith('.md') &&
+      !toPosix(path.relative(path.join(rootDir, 'docs'), full)).startsWith(
+        'design/',
+      ),
+    files,
+  );
+  const pluginsDir = path.join(rootDir, 'plugins');
+  if (fs.existsSync(pluginsDir)) {
+    for (const entry of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
+      const readme = path.join(pluginsDir, entry.name, 'README.md');
+      if (entry.isDirectory() && fs.existsSync(readme)) files.push(readme);
+    }
+  }
+  return files;
+}
+
+/** Validates the `aiChat:` YAML examples of the docs against the schema. */
+export function checkConfigExamples(rootDir, schema) {
+  const errors = [];
+  for (const file of listConfigExampleFiles(rootDir)) {
+    const relFile = toPosix(path.relative(rootDir, file));
+    for (const block of findConfigYamlBlocks(fs.readFileSync(file, 'utf8'))) {
+      const lineCounter = new LineCounter();
+      const doc = parseDocument(block.body, { lineCounter });
+      if (doc.errors.length > 0) {
+        const pos = doc.errors[0].linePos?.[0];
+        const line = block.firstLine + (pos ? pos.line - 1 : 0);
+        errors.push(
+          `${relFile}:${line}: invalid YAML: ${
+            doc.errors[0].message.split('\n')[0]
+          }`,
+        );
+        continue;
+      }
+      const data = doc.toJS();
+      if (!data || typeof data !== 'object' || !('aiChat' in data)) continue;
+      try {
+        schema.validate({ aiChat: data.aiChat });
+      } catch (error) {
+        const problems = parseValidationMessage(String(error.message));
+        if (problems.length === 0) {
+          errors.push(`${relFile}:${block.firstLine}: ${error.message}`);
+        }
+        for (const { text, segments } of problems) {
+          const node = doc.getIn(['aiChat', ...segments.slice(1)], true);
+          const parent = doc.getIn(['aiChat', ...segments.slice(1, -1)], true);
+          let offset = node?.range?.[0];
+          if (offset === undefined && parent?.items) {
+            const pair = parent.items.find(
+              item => String(item.key?.value) === segments[segments.length - 1],
+            );
+            offset = pair?.key?.range?.[0];
+          }
+          const line =
+            offset === undefined
+              ? block.firstLine
+              : block.firstLine + lineCounter.linePos(offset).line - 1;
+          errors.push(`${relFile}:${line}: ${segments.join('.')} ${text}`);
+        }
+      }
+    }
+  }
+  return errors;
+}
+
+function resolveToSchemaPath(aiChatSchema, segments) {
+  let node = aiChatSchema;
+  const out = ['aiChat'];
+  for (const segment of segments) {
+    if (node.properties && segment in node.properties) {
+      node = node.properties[segment];
+      out.push(segment);
+    } else if (
+      node.additionalProperties &&
+      typeof node.additionalProperties === 'object'
+    ) {
+      node = node.additionalProperties;
+      out.push('*');
+    } else {
+      return null;
+    }
+  }
+  return out.join('.');
+}
+
+/** Compares the schema key paths with the key paths a reference page mentions. */
+export function compareConfigKeyCoverage(aiChatSchema, docText) {
+  const schemaPaths = listConfigKeyPaths(aiChatSchema);
+  const mentioned = new Set();
+  const unknown = new Set();
+  const note = segments => {
+    const resolved = resolveToSchemaPath(aiChatSchema, segments);
+    if (resolved) mentioned.add(resolved);
+    else unknown.add(['aiChat', ...segments].join('.'));
+  };
+
+  for (const m of docText.matchAll(/`aiChat((?:\.[A-Za-z0-9_*<>-]+)*)`/g)) {
+    const segments = m[1].split('.').slice(1);
+    note(segments.map(s => (/^[*<].*[>*]?$/.test(s) ? '*' : s)));
+  }
+
+  for (const block of findConfigYamlBlocks(docText)) {
+    const data = parseDocument(block.body).toJS();
+    const walk = (value, segments) => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+      for (const [key, child] of Object.entries(value)) {
+        note([...segments, key]);
+        const resolved = resolveToSchemaPath(aiChatSchema, [...segments, key]);
+        if (resolved) walk(child, [...segments, key]);
+      }
+    };
+    walk(data?.aiChat, []);
+  }
+
+  return {
+    missingInDocs: schemaPaths.filter(p => !mentioned.has(p)),
+    unknownInDocs: [...unknown].sort(),
+  };
+}
+
+export function checkConfigKeyCoverage(rootDir, schema) {
+  const reports = [];
+  for (const docRel of CONFIG_REFERENCE_DOCS) {
+    const docFull = path.join(rootDir, docRel);
+    if (!fs.existsSync(docFull)) {
+      reports.push({
+        docRel,
+        missingInDocs: [],
+        unknownInDocs: [],
+        absent: true,
+      });
+      continue;
+    }
+    reports.push({
+      docRel,
+      ...compareConfigKeyCoverage(
+        schema.aiChat,
+        fs.readFileSync(docFull, 'utf8'),
+      ),
+    });
+  }
+  return reports;
+}
+
 export function checkDocs(rootDir) {
   const errors = [];
   checkBilingualMirrors(rootDir, errors);
@@ -416,6 +705,26 @@ if (isMain) {
     '..',
   );
   const errors = checkDocs(rootDir);
+  const schema = await loadAiChatSchema(rootDir);
+  errors.push(...checkConfigExamples(rootDir, schema));
+  for (const report of checkConfigKeyCoverage(rootDir, schema)) {
+    if (report.absent) {
+      errors.push(`Missing ${report.docRel}`);
+      continue;
+    }
+    const total = report.missingInDocs.length + report.unknownInDocs.length;
+    console.log(
+      `check-docs: ${report.docRel}: ${report.missingInDocs.length} schema key(s) not mentioned, ${report.unknownInDocs.length} mentioned key(s) not in config.d.ts` +
+        (ENFORCE_CONFIG_KEY_COVERAGE ? '' : ' (report only)'),
+    );
+    for (const key of report.missingInDocs)
+      console.log(`  not in docs: ${key}`);
+    for (const key of report.unknownInDocs)
+      console.log(`  not in config.d.ts: ${key}`);
+    if (ENFORCE_CONFIG_KEY_COVERAGE && total > 0) {
+      errors.push(`${report.docRel}: ${total} configuration key mismatch(es)`);
+    }
+  }
   if (errors.length > 0) {
     for (const err of errors) {
       console.error(`check-docs FAIL: ${err}`);

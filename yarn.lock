@@ -12223,6 +12223,7 @@ __metadata:
     node-gyp: "npm:^10.0.0"
     prettier: "npm:^2.3.2"
     typescript: "npm:~5.8.0"
+    yaml: "npm:^2.8.2"
   dependenciesMeta:
     "@openapitools/openapi-generator-cli":
       built: false

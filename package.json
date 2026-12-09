@@ -70,7 +70,8 @@
     "lint-staged": "^15.2.0",
     "node-gyp": "^10.0.0",
     "prettier": "^2.3.2",
-    "typescript": "~5.8.0"
+    "typescript": "~5.8.0",
+    "yaml": "^2.8.2"
   },
   "dependenciesMeta": {
     "@openapitools/openapi-generator-cli": {
