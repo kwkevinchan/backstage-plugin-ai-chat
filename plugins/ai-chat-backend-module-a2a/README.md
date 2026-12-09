@@ -55,8 +55,6 @@ aiChat:
 
 When you want the built-in Backstage AI Chat harness to keep its local Catalog / TechDocs / MCP tools and approval flow while delegating long-running tasks to external A2A agents, configure allowlisted targets under `aiChat.a2a.targets` and enable `preset: a2a` under `aiChat.asyncTasks`:
 
-<!-- check-docs: skip-config -->
-
 ```yaml
 aiChat:
   a2a:

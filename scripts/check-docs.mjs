@@ -17,10 +17,11 @@
 
 /*
  * Besides the format checks, this script checks the `aiChat` configuration
- * that the docs describe against plugins/ai-chat-backend/config.d.ts:
+ * that the docs describe against the config.d.ts of plugins/ai-chat-backend
+ * and of the modules that declare `aiChat` keys:
  *
  *  1. Every ```yaml block that contains an `aiChat:` key in README files and
- *     docs/ (design notes excluded) is validated against the schema built from
+ *     docs/ is validated against the schema built from
  *     config.d.ts. Unknown keys, wrong types and wrong enum values fail.
  *     Missing required keys do not fail, because examples show a subset.
  *     A block can opt out with `<!-- check-docs: skip-config -->` on the line
@@ -414,7 +415,11 @@ function checkPublicInterfacesAlignment(rootDir, errors) {
 }
 
 const SKIP_CONFIG_MARKER = '<!-- check-docs: skip-config -->';
-const BACKEND_PACKAGE_JSON = 'plugins/ai-chat-backend/package.json';
+// Packages whose config.d.ts declares keys under `aiChat`.
+const CONFIG_SCHEMA_PACKAGE_JSONS = [
+  'plugins/ai-chat-backend/package.json',
+  'plugins/ai-chat-backend-module-a2a/package.json',
+];
 const CONFIG_REFERENCE_DOCS = [
   'docs/reference/configuration.md',
   'docs/zh-TW/reference/configuration.md',
@@ -440,17 +445,29 @@ function stripRequired(node) {
 export async function loadAiChatSchema(rootDir) {
   const collected = await loadConfigSchema({
     dependencies: [],
-    packagePaths: [path.join(rootDir, BACKEND_PACKAGE_JSON)],
+    packagePaths: CONFIG_SCHEMA_PACKAGE_JSONS.map(file =>
+      path.join(rootDir, file),
+    ),
   });
-  const own = collected
+  const entries = collected
     .serialize()
-    .schemas.find(entry => entry.value?.properties?.aiChat);
-  if (!own) {
+    .schemas.filter(entry => entry.value?.properties?.aiChat);
+  if (entries.length === 0) {
     throw new Error(
-      `No aiChat config schema found for ${BACKEND_PACKAGE_JSON}`,
+      `No aiChat config schema found for ${CONFIG_SCHEMA_PACKAGE_JSONS.join(
+        ', ',
+      )}`,
     );
   }
-  const aiChat = stripRequired(own.value.properties.aiChat);
+  const own = entries[0];
+  // Each package declares its own keys under `aiChat`: merge the key maps.
+  const aiChat = stripRequired({
+    ...own.value.properties.aiChat,
+    properties: Object.assign(
+      {},
+      ...entries.map(entry => entry.value.properties.aiChat.properties),
+    ),
+  });
   const strict = await loadConfigSchema({
     serialized: {
       backstageConfigSchemaVersion: 1,
@@ -533,15 +550,7 @@ function listConfigExampleFiles(rootDir) {
   for (const name of fs.readdirSync(rootDir)) {
     if (/^README.*\.md$/.test(name)) files.push(path.join(rootDir, name));
   }
-  walkFiles(
-    path.join(rootDir, 'docs'),
-    full =>
-      full.endsWith('.md') &&
-      !toPosix(path.relative(path.join(rootDir, 'docs'), full)).startsWith(
-        'design/',
-      ),
-    files,
-  );
+  walkFiles(path.join(rootDir, 'docs'), full => full.endsWith('.md'), files);
   const pluginsDir = path.join(rootDir, 'plugins');
   if (fs.existsSync(pluginsDir)) {
     for (const entry of fs.readdirSync(pluginsDir, { withFileTypes: true })) {
