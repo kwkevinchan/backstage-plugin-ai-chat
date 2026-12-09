@@ -17,6 +17,7 @@
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import type { Knex } from 'knex';
 import { createDb } from '../../__testUtils__';
+import { rollbackPast } from './migrationTestUtils';
 
 const config = {
   directory: resolvePackagePath(
@@ -92,19 +93,7 @@ describe('the migration of the attachments', () => {
 
   it('can be undone: the table goes and the rest stays', async () => {
     await knex.migrate.latest(config);
-    // The migrations of the shares, of the model calls, of the write quota, of
-    // the references, of the tokens of runs, of the model inputs, of the
-    // objects of images and of the expired sessions come after this one.
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
+    await rollbackPast(knex, config, '20260105000000_attachments.js');
     expect(await knex.schema.hasTable('attachments')).toBe(false);
     expect(await knex.schema.hasTable('queued_messages')).toBe(true);
     await knex.migrate.latest(config);

@@ -16,6 +16,7 @@
 
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { createDb } from '../../__testUtils__';
+import { rollbackPast } from './migrationTestUtils';
 
 const config = {
   directory: resolvePackagePath(
@@ -75,23 +76,8 @@ describe('the migration that drops the tables of the first version', () => {
     await knex.migrate.latest(config);
     expect(await has(OLD_TABLES)).toEqual([false, false, false]);
 
-    // Rolling back brings the three tables back, empty. The migrations of the
-    // shares, the attachments, the input phase, the model calls, the write
-    // quota, the references, the tokens of runs, the model inputs, the
-    // objects of images and the expired sessions come after it: they go
-    // first.
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
+    // Rolling back brings the three tables back, empty.
+    await rollbackPast(knex, config, '20260103000000_drop_conversations.js');
     expect(await has(OLD_TABLES)).toEqual([true, true, true]);
     expect(await knex('conversations').count({ n: '*' })).toHaveLength(1);
     expect(Number((await knex('conversations').count({ n: '*' }))[0].n)).toBe(

@@ -16,6 +16,7 @@
 
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { createDb } from '../../__testUtils__';
+import { rollbackPast } from './migrationTestUtils';
 
 const config = {
   directory: resolvePackagePath(
@@ -101,17 +102,7 @@ describe('the migration of the input phase', () => {
     // of the write quota, of the references, of the tokens of runs, of the
     // model inputs, of the objects of images and of the expired sessions come
     // after this one.
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
+    await rollbackPast(knex, config, '20260104000000_input.js');
     expect(await knex.schema.hasTable('queued_messages')).toBe(false);
     expect(await knex.schema.hasColumn('runs', 'read_up_to_seq')).toBe(false);
     expect(await knex.schema.hasTable('runs')).toBe(true);
