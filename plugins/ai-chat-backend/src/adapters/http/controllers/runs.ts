@@ -22,7 +22,7 @@ import type {
   FollowSession,
   InsertMessage,
   ListModelInputs,
-  ResumeQueue,
+  QueueService,
   ResumeRun,
   RunHandle,
   SendMessage,
@@ -51,7 +51,7 @@ export type RunUseCases = {
   decideApproval: Pick<DecideApproval, 'execute'>;
   resumeRun: Pick<ResumeRun, 'execute'>;
   insertMessage: Pick<InsertMessage, 'execute'>;
-  resumeQueue: Pick<ResumeQueue, 'execute'>;
+  resumeQueue: { execute: QueueService['resume'] };
   cancelRun: Pick<CancelRun, 'execute'>;
   followSession: Pick<FollowSession, 'execute'>;
   listModelInputs: Pick<ListModelInputs, 'execute'>;

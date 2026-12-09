@@ -19,14 +19,7 @@ import type {
   ChatQueue,
   ChatQueuedMessage,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type {
-  DeleteQueuedMessage,
-  InsertQueuedMessage,
-  ListQueue,
-  QueueMessage,
-  ReorderQueue,
-  UpdateQueuedMessage,
-} from '../../../application';
+import type { QueueService } from '../../../application';
 import type { Principal } from '../../../domain';
 import { toChatQueue, toChatQueuedMessage } from '../presenters/session';
 import {
@@ -38,12 +31,12 @@ import {
 } from '../requestSchemas';
 
 export type QueueUseCases = {
-  listQueue: Pick<ListQueue, 'execute'>;
-  queueMessage: Pick<QueueMessage, 'execute'>;
-  updateQueuedMessage: Pick<UpdateQueuedMessage, 'execute'>;
-  deleteQueuedMessage: Pick<DeleteQueuedMessage, 'execute'>;
-  reorderQueue: Pick<ReorderQueue, 'execute'>;
-  insertQueuedMessage: Pick<InsertQueuedMessage, 'execute'>;
+  listQueue: { execute: QueueService['list'] };
+  queueMessage: { execute: QueueService['queue'] };
+  updateQueuedMessage: { execute: QueueService['update'] };
+  deleteQueuedMessage: { execute: QueueService['remove'] };
+  reorderQueue: { execute: QueueService['reorder'] };
+  insertQueuedMessage: { execute: QueueService['insert'] };
 };
 
 /** The JSON routes of the queue of a session. */
