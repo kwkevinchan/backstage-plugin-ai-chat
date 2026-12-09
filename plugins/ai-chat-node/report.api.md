@@ -105,15 +105,35 @@ export interface AiChatModelProviders {
   addModelProvider(name: string, factory: ModelProviderFactory): void;
 }
 
+// @public
+export function assertSafeExternalUrl(
+  rawUrl: string,
+  options?: SafeExternalUrlOptions,
+): Promise<URL>;
+
 export { BeforeToolCallDecision };
 
 export { ContextProvider };
+
+// @public
+export function createSafeExternalFetch(
+  baseFetch: typeof fetch,
+  options?: SafeExternalFetchOptions,
+): typeof fetch;
 
 // @public
 export const DEFAULT_AGENT_RUNTIME = 'harness';
 
 // @public
 export const DEFAULT_MODEL_PROVIDER = 'openai-compatible';
+
+// @public
+export type DnsLookupFn = (hostname: string) => Promise<
+  readonly {
+    address: string;
+    family: number;
+  }[]
+>;
 
 // @public
 export type ExternalRuntimeAsyncTaskStatus =
@@ -174,6 +194,9 @@ export { HookName };
 
 export { Hooks };
 
+// @public
+export function isBlockedIpAddress(address: string): boolean;
+
 export { ModelChunk };
 
 export { ModelClient };
@@ -206,6 +229,34 @@ export { PlanningMode };
 
 export { RunSummary };
 
+// @public
+export function safeExternalFetch(
+  baseFetch: typeof fetch,
+  rawUrl: string,
+  init?: RequestInit,
+  options?: SafeExternalFetchOptions,
+): Promise<Response>;
+
+// @public
+export type SafeExternalFetchOptions = SafeExternalUrlOptions & {
+  authHeaders?: Readonly<Record<string, string>>;
+  maxRedirects?: number;
+};
+
+// @public
+export type SafeExternalUrlOptions = {
+  allowHttp?: boolean;
+  allowPrivateNetwork?: boolean;
+  dnsLookup?: DnsLookupFn;
+  label?: string;
+};
+
+// @public
+export function sanitizeErrorForLog(
+  err: unknown,
+  secrets?: readonly string[],
+): string;
+
 export { Skill };
 
 export { StepContext };
@@ -215,4 +266,7 @@ export { ToolCall };
 export { ToolDescriptor };
 
 export { ToolResult };
+
+// @public
+export function urlForLog(value: string): string;
 ```

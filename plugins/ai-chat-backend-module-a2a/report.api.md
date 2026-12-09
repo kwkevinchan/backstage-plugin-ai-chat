@@ -6,6 +6,7 @@
 import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { BackendFeature } from '@backstage/backend-plugin-api';
+import { DnsLookupFn } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { LoggerService } from '@backstage/backend-plugin-api';
 import type { RootConfigService } from '@backstage/backend-plugin-api';
 
@@ -62,13 +63,7 @@ export function assertSafeA2AUrl(
 // @public
 export function createA2AAgentRuntime(deps?: A2AAgentRuntimeDeps): AgentRuntime;
 
-// @public
-export type DnsLookupFn = (hostname: string) => Promise<
-  readonly {
-    address: string;
-    family: number;
-  }[]
->;
+export { DnsLookupFn };
 
 // @public
 export function parseA2ARuntimeOptions(

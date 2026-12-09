@@ -30,14 +30,17 @@ after it was first seen is not offered, and an administrator can pin the
 hashes of the tools they reviewed. The configuration and the defaults are in the
 [backend README](plugins/ai-chat-backend/README.md#mcp-servers).
 
-| Package                                                                    | Role                                                                                    |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| [`@kwkevinchan/backstage-plugin-ai-chat-backend`](plugins/ai-chat-backend) | Backend plugin (`ai-chat`): sessions, the loop, approvals, SSE, Signals, Notifications  |
-| [`@kwkevinchan/backstage-plugin-ai-chat`](plugins/ai-chat)                 | Frontend plugin: the chat page and side panel, for the new and legacy frontend systems  |
-| [`@kwkevinchan/backstage-plugin-ai-chat-common`](plugins/ai-chat-common)   | Shared HTTP API types, route paths, permissions, async task contracts, and grant checks |
-| [`@kwkevinchan/backstage-plugin-ai-chat-node`](plugins/ai-chat-node)       | Backend module extension point (`aiChatHarnessExtensionPoint`) and model provider types |
-| [`@kwkevinchan/backstage-plugin-ai-chat-react`](plugins/ai-chat-react)     | Frontend extension APIs, launcher, tool result components, and reference source APIs    |
-| [`@kwkevinchan/ai-chat-harness`](packages/ai-chat-harness)                 | Standalone agent loop, tool policy, context budgeting, and model input builder          |
+| Package                                                                                                    | Role                                                                                    |
+| ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend`](plugins/ai-chat-backend)                                 | Backend plugin (`ai-chat`): sessions, the loop, approvals, SSE, Signals, Notifications  |
+| [`@kwkevinchan/backstage-plugin-ai-chat`](plugins/ai-chat)                                                 | Frontend plugin: the chat page and side panel, for the new and legacy frontend systems  |
+| [`@kwkevinchan/backstage-plugin-ai-chat-common`](plugins/ai-chat-common)                                   | Shared HTTP API types, route paths, permissions, async task contracts, and grant checks |
+| [`@kwkevinchan/backstage-plugin-ai-chat-node`](plugins/ai-chat-node)                                       | Backend module extension point (`aiChatHarnessExtensionPoint`) and model provider types |
+| [`@kwkevinchan/backstage-plugin-ai-chat-react`](plugins/ai-chat-react)                                     | Frontend extension APIs, launcher, tool result components, and reference source APIs    |
+| [`@kwkevinchan/ai-chat-harness`](packages/ai-chat-harness)                                                 | Standalone agent loop, tool policy, context budgeting, and model input builder          |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`](plugins/ai-chat-backend-module-a2a)           | Optional backend module registering the `a2a` external `AgentRuntime` (v0.3 & v1.0)     |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`](plugins/ai-chat-backend-module-workflow) | Optional backend module registering the `workflow-webhook` Sync-first + Async runtime   |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`](plugins/ai-chat-backend-module-dify)         | Optional backend module registering the `dify` external `AgentRuntime`                  |
 
 ## How it works
 

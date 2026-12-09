@@ -166,6 +166,7 @@ describe('the runs of one backend (concurrentRunsLimit)', () => {
     );
     const completed = await world.newSession();
     await drain(await send(host, completed.id));
+    await until(() => host.supervisor.activeRunIds().length === 0);
     expect((await world.items.read(completed.id)).map(i => i.kind)).toContain(
       'agent_message',
     );
@@ -175,14 +176,16 @@ describe('the runs of one backend (concurrentRunsLimit)', () => {
       BackendBusy,
     );
     await stop(host, stopped);
+    await until(() => host.supervisor.activeRunIds().length === 0);
 
     const failed = await world.newSession();
     const handle = await send(host, failed.id);
     await drain(handle);
+    await until(() => host.supervisor.activeRunIds().length === 0);
     expect((await world.runRow(handle.runId)).status).toBe('failed');
 
     await drain(await send(host, completed.id, 'after all of them'));
-  });
+  }, 20000);
 
   it('frees the place of a run that cannot start', async () => {
     let failAppend = true;

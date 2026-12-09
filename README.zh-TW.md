@@ -23,6 +23,18 @@ Backstage。後端外掛把它接上資料庫、actions service 和 HTTP。設�
 [p1-coverage.zh-TW.md](docs/design/p1-coverage.zh-TW.md)，PI 見
 [pi-coverage.zh-TW.md](docs/design/pi-coverage.zh-TW.md)。
 
+| 套件                                                                                                       | 角色                                                                                     |
+| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend`](plugins/ai-chat-backend)                                 | 後端外掛（`ai-chat`）：對話、迴圈、核准、SSE、Signals、Notifications 與外部 Runtime 分派 |
+| [`@kwkevinchan/backstage-plugin-ai-chat`](plugins/ai-chat)                                                 | 前端外掛：完整對話頁與側邊面板（支援新舊前端系統）                                       |
+| [`@kwkevinchan/backstage-plugin-ai-chat-common`](plugins/ai-chat-common)                                   | 共用 HTTP API／Signals 型別、路由路徑、權限、非同步任務契約與 grant 驗證                 |
+| [`@kwkevinchan/backstage-plugin-ai-chat-node`](plugins/ai-chat-node)                                       | 後端模組擴充點（`aiChatHarnessExtensionPoint`）、外部 Runtime 與模型提供者型別           |
+| [`@kwkevinchan/backstage-plugin-ai-chat-react`](plugins/ai-chat-react)                                     | 前端擴充 API、啟動器、自訂工具結果卡片與參考來源 API                                     |
+| [`@kwkevinchan/ai-chat-harness`](packages/ai-chat-harness)                                                 | 獨立 Agent 迴圈、工具政策、上下文預算與模型輸入組裝                                      |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`](plugins/ai-chat-backend-module-a2a)           | 選用後端模組：註冊 `a2a` 外部 `AgentRuntime`（A2A v0.3／v1.0）                           |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`](plugins/ai-chat-backend-module-workflow) | 選用後端模組：註冊 `workflow-webhook`（Sync-first + Async Fallback）外部 Runtime         |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`](plugins/ai-chat-backend-module-dify)         | 選用後端模組：註冊 `dify` 外部 `AgentRuntime`（`/v1/chat-messages`）                     |
+
 ## 安裝
 
 ```sh

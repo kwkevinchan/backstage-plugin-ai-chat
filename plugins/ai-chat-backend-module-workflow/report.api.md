@@ -5,6 +5,7 @@
 ```ts
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { BackendFeature } from '@backstage/backend-plugin-api';
+import { DnsLookupFn } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { LoggerService } from '@backstage/backend-plugin-api';
 
 // @public
@@ -23,13 +24,7 @@ export function createWorkflowWebhookRuntime(
   deps?: WorkflowWebhookRuntimeDeps,
 ): AgentRuntime;
 
-// @public
-export type DnsLookupFn = (hostname: string) => Promise<
-  readonly {
-    address: string;
-    family: number;
-  }[]
->;
+export { DnsLookupFn };
 
 // @public
 export function parseWorkflowRuntimeOptions(

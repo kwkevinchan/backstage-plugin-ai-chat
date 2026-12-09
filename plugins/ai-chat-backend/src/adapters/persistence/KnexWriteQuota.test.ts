@@ -18,6 +18,7 @@ import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import type { Knex } from 'knex';
 import { createDb, createMigratedDb } from '../../__testUtils__';
 import { KnexWriteQuota } from './KnexWriteQuota';
+import { rollbackPast } from './migrationTestUtils';
 
 describe('KnexWriteQuota (T-10)', () => {
   let knex: Knex;
@@ -96,16 +97,7 @@ describe('the migration of the quota of changes', () => {
     try {
       await knex.migrate.latest(config);
       expect(await knex.schema.hasTable('write_quota_windows')).toBe(true);
-      // The migrations of the references, of the tokens of runs, of the model
-      // inputs, of the objects of images and of the expired sessions come
-      // after this one.
-      await knex.migrate.down(config);
-      await knex.migrate.down(config);
-      await knex.migrate.down(config);
-      await knex.migrate.down(config);
-      await knex.migrate.down(config);
-      await knex.migrate.down(config);
-      await knex.migrate.down(config);
+      await rollbackPast(knex, config, '20260108000000_write_quota.js');
       expect(await knex.schema.hasTable('write_quota_windows')).toBe(false);
       expect(await knex.schema.hasTable('model_call_windows')).toBe(true);
       expect(await knex.schema.hasTable('sessions')).toBe(true);
