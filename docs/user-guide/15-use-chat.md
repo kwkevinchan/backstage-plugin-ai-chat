@@ -2,4 +2,203 @@ English | [繁體中文](../zh-TW/user-guide/15-use-chat.md)
 
 # 15 — Use the Chat
 
-This page is not translated yet. Read the [Traditional Chinese version](../zh-TW/user-guide/15-use-chat.md).
+## Goal
+
+Use AI Chat on the chat page, in the floating panel and in the entity tab. Send messages, read tool results, approve or deny, stop a Run, queue and insert messages, switch toolsets, and add images and references.
+
+## Prerequisites
+
+- The administrator completed [01 — Install and Connect](01-install-and-connect.md), and you are signed in to Backstage.
+- To attach images, the administrator must set `aiChat.llm.images: true`. The default is `false`.
+
+## Steps
+
+### Send a message on the chat page
+
+1. Open `/ai-chat`. The Session list is on the left. The open Session is on the right.
+
+   ![The empty chat page: the Session list on the left, a help text in the middle, and the message box at the bottom.](../images/chat-01-home-empty.png)
+
+2. Type a message in the message box. Press Enter or select **Send**. Press Shift+Enter to start a new line.
+3. A message has at most 8000 characters. The box shows the count, for example `12 / 8,000`. Over the limit, **Send** is disabled and a note appears under the box.
+4. Wait for the reply. The reply appears word by word.
+
+### Read tool results
+
+The model can call tools. Each tool call is a card in the Session.
+
+1. Read the status at the top right of the card:
+
+   | Status                   | Meaning                                                |
+   | ------------------------ | ------------------------------------------------------ |
+   | **Waiting for approval** | The tool waits for your decision                       |
+   | **Allowed**              | You allowed the call. The tool did not start yet       |
+   | **Running**              | The tool is running                                    |
+   | **Done**                 | The tool finished                                      |
+   | **Failed**               | The tool failed                                        |
+   | **Denied**               | You denied the call                                    |
+   | **Blocked**              | The system stopped the call. The card gives the reason |
+   | **Result unknown**       | The tool may have run, but its result was not stored   |
+   | **Did not run**          | The Run ended before the call ran                      |
+
+2. A card is closed by default. If a tool plugin has its own result view, the Session shows it under the card, for example a table.
+3. Select the card to open it. **Input** is the input of the call. **Output** is the result of the tool. If the output is long, the title is `Output (cut: the first part of N characters)`. If the tool fails, the title is **Error**.
+
+   ![An open tool card: Input, Output, and the result table under the card.](../images/chat-03-tool-expanded.png)
+
+4. The small text under a reply gives the number of Steps, the number of tool calls and the time of the reply.
+5. Select **What the model saw** to read what the model read in each Step. Only the owner of the Session can see it.
+
+### Approve or deny
+
+A tool that changes the system waits for your approval before it runs. A tool that the tool policy marks as "ask" also waits.
+
+1. Find the card with the status **Waiting for approval**. **Input that will run, exactly as shown** is the input that will run.
+2. Read the input. Select **Allow** to run the tool, or **Deny** to not run it.
+
+   ![A card that waits for approval: the input, and the Allow and Deny buttons.](../images/chat-04-approval-waiting.png)
+
+3. After you select **Allow**, the card shows `Allowed by <user> at <time>.`. The tool runs and the Run continues.
+
+   ![The card after approval: the status is Done, and the card shows who approved and when.](../images/chat-05-approval-allowed.png)
+
+4. After you select **Deny**, the card shows `Denied by <user> at <time>.`. The tool does not run. The model gets a denied result and says that it did nothing.
+
+   ![The card after a denial: the status is Denied, and the model says that it did not run the action.](../images/chat-06-approval-denied.png)
+
+Rules:
+
+- Only the owner of the Session can approve.
+- In the Session list, a Session that waits for approval has the label **Waiting for approval**.
+- If you do not decide within `aiChat.approvalTimeoutSeconds` seconds, the Run ends and the call does not run. The card shows `Approval expired before the call ran.`. The default is 86400 seconds.
+- If `aiChat.writesPerMinute` is set, a write call over the limit does not run, even after you approve it.
+
+### Stop a Run
+
+1. While a Run is active, select **Stop** at the bottom right of the message box.
+2. The Session shows `The last run stopped before it gave an answer.`. Sometimes the **Send the message again** button appears next to it. Select it to send the last message again.
+3. If you select **Stop** while a call waits for approval, the call that you did not decide shows **Did not run**.
+
+The Esc key does not stop a Run.
+
+![The Session after a stop: it shows The last run stopped before it gave an answer.](../images/chat-09-stopped.png)
+
+### Send a message while a Run is active: insert and queue
+
+While a Run is active, you can still type. There are two ways to send.
+
+1. Press Enter to insert the message. The message goes into the same Run. The model reads it in the next Step.
+2. In the dashed box above the message box, the message shows `The agent has not read this yet. It will at the next step.`. After the model reads it, the message moves into the Session.
+3. Press Ctrl+Enter (Cmd+Enter on macOS) or select **Queue** to queue the message. The message goes out by itself after the Run ends.
+4. The queue shows `Queued (n)` above the message box. Each queued message has five buttons: **Up**, **Down**, **Edit**, **Delete** and **Send now**.
+5. Select **Send now** to move that message into the active Run. This button works only while the Run is running.
+
+![The queue and an inserted message: Queued (1) is above the message box, and an inserted message waits to be read.](../images/chat-08-message-inserted.png)
+
+Rules:
+
+- While a Run waits for approval, you can only queue. The text above the message box is `An action waits for your decision. New messages can only be queued; they are sent when the run ends.`. The main button is named **Queue**.
+- One Run takes at most 5 inserted messages. The config key is `aiChat.input.insert.maxPerRun`.
+- The queue holds at most 5 messages. The config key is `aiChat.input.queue.maxMessages`. When the queue is full, the page shows `The queue is full: it holds at most 5 messages.`.
+- If a Run does not end normally, the queue pauses. The page shows `Queue paused.` and the reason. Select **Continue** to continue the queue.
+
+### Switch toolsets
+
+1. Select `Toolsets (1 of 1 on)` above the message box.
+2. Each toolset has a check box. Clear the box. The Session no longer gives the tools of that toolset to the model.
+3. A toolset with the label `sends data out` sends data out of the organization.
+4. While a Run is active, the check boxes are disabled.
+
+![The open toolset list: each toolset has a check box.](../images/chat-10-toolsets.png)
+
+In a new Session, choose the toolsets before you send the first message. The administrator's configuration and the permission `ai-chat.toolset.use` decide which toolsets you can use.
+
+### Attach images
+
+1. Select **Attach** and choose an image. You can also drop an image on the message box.
+2. JPEG, PNG, WebP and GIF are supported. By default, a message has at most 4 images, and each image has at most 5 MB.
+3. After the upload, the box shows a thumbnail and **Remove**. Select **Remove** to remove the image.
+4. Send the message. The image appears above the message.
+
+Images go to the model server. If the server is outside your organization, the images leave the organization.
+
+### Add references
+
+The list `Sent with the message` above the message box shows what the message carries.
+
+1. The **Page** tag is the page that you are on. The model uses it to know what you look at. Select `×` on the tag to send the message without the page. Select `＋ Current page` to add the page again.
+2. Select **Add reference** and choose an item: **Current page**, **Catalog entity**, or a source from another plugin.
+
+   ![The Add reference menu: Current page, Catalog entity, and a source from another plugin.](../images/chat-11-reference-menu.png)
+
+3. Choose **Catalog entity**, type a name or a title in the search box, and select the entity to add.
+
+   ![The Catalog entity picker: the result of a search for payments.](../images/chat-12-reference-picker.png)
+
+4. The entity tag appears in the list. Select `×` on the tag to remove it.
+5. Send the message. The references appear above the message.
+
+![A draft with one image and one entity reference.](../images/chat-13-draft-with-image-and-reference.png)
+
+![The sent message: the image and the entity reference appear above the message.](../images/chat-14-message-with-image-and-reference.png)
+
+Rules:
+
+- A message has at most 5 references. The config key is `aiChat.input.references.maxPerMessage`. At the limit, the page shows `A message carries at most 5 references.`.
+- The backend reads the entity as you. If you cannot read it, the tag shows `Not readable`.
+- Users that the Session is shared with can see the references of a message.
+
+### Manage the Session list
+
+1. Each row of the Session list has four buttons: pin, rename, archive and delete.
+2. Pinned Sessions are at the top.
+3. Type text in **Search conversations** to search by title.
+4. Turn on **Show archived** to see archived Sessions in the `Archived` section. Select the unarchive button of a row to move the Session back to the list.
+5. Select the delete button. The page shows `Delete conversation?`. Choose **Cancel**, **Archive instead** or **Delete permanently**. A permanent delete also deletes all messages and attachments. You cannot undo it.
+6. If the Session has an approval that waits, archiving cancels the approval. The page asks first. Select **Archive and cancel approval** to archive.
+7. The label on a row shows the state of the Session: **Processing**, **Waiting for approval** or **New reply**.
+8. If the list is long, select **Load more**.
+
+![The Session list: one pinned Session, and an archived Session in the Archived section.](../images/chat-15-session-list.png)
+
+Pinning and archiving do not extend the retention period of a Session. See [16 — Share and Copy a Conversation](16-share-and-fork.md).
+
+### Use the floating panel
+
+1. On a page that mounts the panel, the **AI chat** tab button is on the right edge. Select it to open the panel. The button is not shown on the `/ai-chat` page.
+
+   ![The AI chat tab button on the right edge of an entity page.](../images/chat-22-panel-closed.png)
+
+2. The panel has one Session and no Session list. Typing, approval, stop, queue, toolsets and references work as on the chat page.
+3. The messages of the panel carry the page that you are on.
+
+   ![The floating panel on an entity page: the reply, the result table, and the message box with the entity page tag.](../images/chat-23-floating-panel.png)
+
+4. Select **Close** or press Esc to close the panel. The Session and the active Run continue.
+
+### Use the entity tab
+
+1. Open an entity page and select the **AI CHAT** tab.
+2. The tab lists the Sessions that are bound to this entity. You can search, pin, rename and archive.
+3. Select **New chat** to open a new Session on the chat page, bound to this entity. The model knows which entity you ask about.
+4. Select a row in the list to open that Session.
+
+![The AI CHAT tab of an entity page: the Sessions that are bound to this entity.](../images/chat-24-entity-tab.png)
+
+## Result
+
+You can talk to AI Chat on the chat page, in the floating panel and in the entity tab. You can see the input and the result of every tool call. A tool that changes the system runs only after you approve it.
+
+## Troubleshooting
+
+- If there is no **Attach** button, the administrator did not set `aiChat.llm.images: true`.
+- If **Send** is disabled, check three things: the message is empty, the message is over 8000 characters, or an image is still uploading.
+- If you do not see `Toolsets`, you have no usable toolset. Ask the administrator to check `aiChat.toolsets` and the permission `ai-chat.toolset.use`.
+- If a card shows **Blocked**, read the reason on the card. For the tool policy, see [03 — Configure Permissions and Approvals](03-configure-permissions-and-approvals.md).
+- If the queue shows `Queue paused.`, read the reason, then select **Continue**.
+- If **Stop** has no effect, ask the administrator to check that you have the permission `ai-chat.run.cancel`.
+- If the entity tab does not carry the entity, check that the component is inside the Backstage `EntityProvider`.
+
+---
+
+Previous: [07 — Configure Storage and Retention](07-configure-storage-and-retention.md) | Next: [16 — Share and Copy a Conversation](16-share-and-fork.md) | Back to [User Guide](README.md)
