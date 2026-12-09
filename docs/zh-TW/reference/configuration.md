@@ -242,7 +242,7 @@ aiChat:
   writesPerMinute: 30
 ```
 
-`config.d.ts` 的說明寫 `toolOutput` 和 `maxToolOutputChars` 套用在 action。實際上 MCP 工具的閘道用同一組設定，所以符合樣式的 MCP 工具也套用。
+`toolOutput` 的樣式比對 action 和 MCP 工具的 id。
 
 ## MCP server
 
