@@ -201,7 +201,7 @@ The plugin has three Backstage permissions:
 - **If the permission policy returns ALLOW.** Read a Session: still only the owner and the users that it is shared with. An administrator does not get access to the Sessions of other users from this. Stop a Run: each user that can read the Session.
 - **If the permission policy returns DENY.** Read a Session and stop a Run: the owner is also refused.
 - **CONDITIONAL.** Read a Session and stop a Run use two rules: `IS_SESSION_OWNER` and `IS_SHARED_WITH`. Toolsets use `IS_TOOLSET`.
-- For these requests, the backend only checks that the user is the owner, and does not ask `ai-chat.session.read`: send a message, decide an approval, resume a Run, insert a message, change the Session, share, and upload an image.
+- Owner-only requests (send a message, decide an approval, resume a Run, insert or queue a message, change or delete the Session, manage shares, upload or delete an image, and list Session tools) check that the user is the owner and also ask `ai-chat.session.read`. If the policy denies read, these requests return 404 too.
 - A permission does not decide whether a tool call needs approval. The tool policy decides that.
 
 ## Session, Run, Step

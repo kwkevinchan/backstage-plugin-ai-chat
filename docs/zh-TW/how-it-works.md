@@ -41,7 +41,7 @@
 1. 路由用 `plugins/ai-chat-backend/src/adapters/backstage/principalFromRequest.ts#principalFromRequest` 認出使用者。只接受使用者的 token，不接受服務的 token。它也讀出 token 什麼時候到期。
 2. 請求內容超過 256 KB 時回 413。格式不對時回 400。
 3. `SendMessage` 依序檢查：
-   1. 對話存在，而且使用者是擁有者。不是擁有者時回 404，和對話不存在的回應一樣。
+   1. 對話存在、使用者是擁有者，而且 `ai-chat.session.read` 允許這個使用者。否則回 404，和對話不存在的回應一樣。
    2. 這個後端還有空位（`RunSupervisor.reserve`）。滿了回 503 `BackendBusy`，關機中回 503，兩者都帶 `Retry-After`。
    3. 圖片和引用合乎上限。引用的實體用使用者的身分讀取。
    4. 建立 Run（`KnexRunRepository.start`）。這個對話已經有沒結束的 Run 時回 409。使用者沒結束的 Run 已經有 `runsPerUser` 個時回 429。
@@ -121,7 +121,7 @@
 
 1. 畫面送出 `POST /api/ai-chat/sessions/:id/tool-calls/:callId/decision`。
 2. `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval` 依序做：
-   1. 確認使用者是擁有者。
+   1. 確認使用者是擁有者，而且 `ai-chat.session.read` 允許這個使用者。
    2. 確認這個呼叫要核准、還沒有結果，而且 Run 正在 `waiting_approval`。否則回 409。
    3. 寫稽核紀錄 `tool-call-approve` 或 `tool-call-deny`，再寫一筆 `approval` 紀錄。兩個請求同時決定同一個呼叫時，先寫進去的決定有效。
 3. `plugins/ai-chat-backend/src/application/resumeIfDecided.ts#resumeIfDecided` 檢查：這個 Step 所有要核准的呼叫都有決定了嗎？

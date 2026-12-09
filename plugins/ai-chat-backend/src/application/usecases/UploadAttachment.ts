@@ -16,7 +16,6 @@
 
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
-  assertOwner,
   AttachmentTooLarge,
   checkImage,
   cleanAttachmentName,
@@ -31,7 +30,9 @@ import {
   assertRuntimeSupportsImages,
   type ImageSettings,
 } from '../attachments';
+import { assertOwnerCanRead } from '../sessionRead';
 import type {
+  AccessControl,
   AgentCatalog,
   AttachmentStore,
   SessionRepository,
@@ -42,6 +43,7 @@ export class UploadAttachment {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      access: Pick<AccessControl, 'canReadSession'>;
       attachments: AttachmentStore;
       images: ImageSettings;
       agents?: Pick<AgentCatalog, 'agent'>;
@@ -62,7 +64,7 @@ export class UploadAttachment {
   }): Promise<{ maxBytes: number }> {
     const { sessions, images } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     if (!images.enabled) throw new ImagesNotSupported();
     await assertRuntimeSupportsImages(this.deps, session.agentId);
     if (!isImageMediaType(input.mediaType)) {

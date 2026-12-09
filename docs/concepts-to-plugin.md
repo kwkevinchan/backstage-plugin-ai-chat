@@ -21,7 +21,7 @@ This page answers one question: for each concept in the [AI Chat primer](primer.
 - **Config keys** are all under `aiChat`. For example, `maxSteps` is `aiChat.maxSteps`. [`config.d.ts`](../plugins/ai-chat-backend/config.d.ts) describes each key.
 - **Routes** are all under `/api/ai-chat`. [`openapi.yaml`](../plugins/ai-chat-backend/src/schema/openapi.yaml) has the full specification of the routes.
 - The **Check** column tells what the backend checks on this route:
-  - "Owner": only the owner of the Session can do it. Other users get 404, the same as for a Session that does not exist.
+  - "Owner": only the owner of the Session can do it, and the backend also asks `ai-chat.session.read`. Other users or a denied read get 404, the same as for a Session that does not exist.
   - "Read": `ai-chat.session.read`. If the permission framework is off, the owner and the users that the Session is shared with can do it.
   - "Owner read": the backend first asks `ai-chat.session.read`, and then checks that the user is the owner.
 - The **Frontend** column names only the components and APIs that the packages export. It does not list the internal components of the page.

@@ -201,7 +201,7 @@ Before you restart a service, list the services and tell the user its status.
 - **權限政策回 ALLOW 時。** 讀對話還是只限擁有者和被分享的人，管理者不會因此讀到別人的對話。停止 Run：讀得到這個對話的人都可以。
 - **權限政策回 DENY 時。** 讀對話和停止 Run：擁有者也被拒絕。
 - **CONDITIONAL。** 讀對話和停止 Run 用 `IS_SESSION_OWNER`、`IS_SHARED_WITH` 兩個規則，工具集用 `IS_TOOLSET`。
-- 送訊息、做核准決定、繼續 Run、插入訊息、改對話、分享、上傳圖片時，後端只確認使用者是擁有者，不問 `ai-chat.session.read`。
+- 限擁有者的請求（送訊息、做核准決定、繼續 Run、插入或排隊訊息、修改或刪除對話、管理分享、上傳或刪除圖片、列對話工具）在確認擁有者後，也會問 `ai-chat.session.read`。政策拒絕讀取時，這些請求一樣回 404。
 - 權限不決定一個工具呼叫要不要核准。那是工具政策的事。
 
 ## 對話、Run、Step
