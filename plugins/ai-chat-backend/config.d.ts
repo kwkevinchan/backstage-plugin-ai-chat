@@ -172,6 +172,15 @@ export interface Config {
      */
     runTimeoutSeconds?: number;
     /**
+     * Seconds a run may wait in `waiting_approval` before it expires. When it
+     * expires, the run ends with status `expired` and end reason
+     * `approval_timeout`, pending tool calls do not run, and the run no longer
+     * counts toward `runsPerUser`. Separate from `runTimeoutSeconds`, which
+     * counts only working time. Integer from 60 to 2592000 (30 days).
+     * Defaults to 86400 (1 day).
+     */
+    approvalTimeoutSeconds?: number;
+    /**
      * How much of a long session the model gets (H-09). Old tool outputs are
      * shortened first, then old steps are replaced by a summary.
      */

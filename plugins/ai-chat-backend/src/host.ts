@@ -656,6 +656,7 @@ export function createHost(ports: HostPorts) {
         sessions,
         runEnded,
         notifyExpired,
+        audit,
       }),
     },
   };

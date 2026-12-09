@@ -17,6 +17,7 @@
 import type { ModelCatalog } from '../models';
 import {
   DuplicateItem,
+  LeaseLost,
   decisionOf,
   needsApproval,
   type Clock,
@@ -175,6 +176,9 @@ export class DecideApproval {
           input.callId,
         );
         if (existing) return existing;
+      } else if (error instanceof LeaseLost) {
+        await span.fail(auditFailureReason(error));
+        throw new RunNotWaiting(runId);
       } else {
         await span.fail(auditFailureReason(error));
       }

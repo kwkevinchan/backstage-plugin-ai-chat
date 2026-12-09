@@ -114,7 +114,7 @@ describe('AuditorAuditLog', () => {
     });
   });
 
-  it.each(['run-start', 'run-cancel'] as const)(
+  it.each(['run-start', 'run-cancel', 'run-approval-timeout'] as const)(
     'records %s with the user, the session and the run',
     async eventId => {
       const auditor = mockServices.auditor.mock({

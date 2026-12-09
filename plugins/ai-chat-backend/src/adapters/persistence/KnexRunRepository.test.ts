@@ -531,11 +531,168 @@ describe('KnexRunRepository', () => {
       expect(await p.runs.expireStale()).toEqual([]);
     });
 
-    it('leaves a run that waits for an approval alone', async () => {
+    it('leaves a run that waits for an approval alone within approvalTimeoutSeconds, then expires it afterwards', async () => {
       const run = await p.runs.start(sessionId);
       await p.runs.transition(run.id, 'waiting_approval');
-      p.clock.advance(3600);
+      p.clock.advance(86400);
       expect(await p.runs.expireStale()).toEqual([]);
+      expect((await p.runs.get(run.id)).status).toBe('waiting_approval');
+
+      p.clock.advance(1);
+      expect(await p.runs.expireStale()).toEqual([run.id]);
+      expect(await p.runs.get(run.id)).toMatchObject({
+        status: 'expired',
+        endReason: 'approval_timeout',
+      });
+      expect(await p.runs.findActive(sessionId)).toBeUndefined();
+      // Session slot is freed.
+      await expect(p.runs.start(sessionId)).resolves.toBeDefined();
+    });
+
+    it('respects a configured approvalTimeoutSeconds and resets waiting_since on resume', async () => {
+      const repo = p.newRuns(30, { approvalTimeoutSeconds: 60 });
+      const run = await repo.start(sessionId);
+      p.clock.advance(10);
+      await repo.transition(run.id, 'waiting_approval');
+
+      // Resumed before timeout: waiting_since is cleared.
+      p.clock.advance(50);
+      const resumed = await repo.acquireLease(run.id);
+      expect(resumed).toBeDefined();
+      expect(
+        (await p.knex('runs').where({ id: run.id }).first()).waiting_since,
+      ).toBeNull();
+
+      // Enters waiting_approval a second time and gets a fresh 60s window.
+      await repo.transition(run.id, 'waiting_approval', {
+        leaseOwner: resumed!.fence.leaseOwner,
+      });
+      p.clock.advance(60);
+      expect(await repo.expireStale()).toEqual([]);
+      p.clock.advance(1);
+      expect(await repo.expireStale()).toEqual([run.id]);
+      expect(await repo.get(run.id)).toMatchObject({
+        status: 'expired',
+        endReason: 'approval_timeout',
+      });
+    });
+
+    it('falls back to started_at when a pre-migration waiting_approval row has null waiting_since', async () => {
+      const repo = p.newRuns(30, { approvalTimeoutSeconds: 60 });
+      const run = await repo.start(sessionId);
+      await repo.transition(run.id, 'waiting_approval');
+      await p
+        .knex('runs')
+        .where({ id: run.id })
+        .update({ waiting_since: null });
+
+      p.clock.advance(61);
+      expect(await repo.expireStale()).toEqual([run.id]);
+      expect(await repo.get(run.id)).toMatchObject({
+        status: 'expired',
+        endReason: 'approval_timeout',
+      });
+    });
+
+    it('skips expiring a waiting_approval run whose pending calls were just decided within the window', async () => {
+      const repo = p.newRuns(30, { approvalTimeoutSeconds: 60 });
+      const run = await repo.start(sessionId);
+      await p.items.append(
+        sessionId,
+        [
+          {
+            kind: 'tool_call',
+            callId: 'c1',
+            toolId: 'demo:write',
+            input: {},
+            schemaHash: 'h',
+            policy: 'ask',
+            readOnly: false,
+            step: 1,
+            position: 0,
+          },
+        ],
+        run.fence,
+      );
+      await repo.transition(run.id, 'waiting_approval', {
+        leaseOwner: run.fence.leaseOwner,
+      });
+
+      // Right after the timeout boundary, the user approves c1 before acquireLease runs.
+      p.clock.advance(61);
+      await p.items.append(
+        sessionId,
+        [
+          {
+            kind: 'approval',
+            callId: 'c1',
+            decision: 'allow',
+            decidedBy: 'user:default/jane',
+          },
+        ],
+        { runId: run.id, leaseOwner: '' },
+      );
+
+      // expireStale sees the fresh decision and leaves the run for acquireLease.
+      expect(await repo.expireStale()).toEqual([]);
+      expect((await repo.get(run.id)).status).toBe('waiting_approval');
+      expect(await repo.acquireLease(run.id)).toBeDefined();
+    });
+
+    it('expires a multi-call waiting_approval run if another call is still undecided', async () => {
+      const repo = p.newRuns(30, { approvalTimeoutSeconds: 60 });
+      const run = await repo.start(sessionId);
+      await p.items.append(
+        sessionId,
+        [
+          {
+            kind: 'tool_call',
+            callId: 'c1',
+            toolId: 'demo:write',
+            input: {},
+            schemaHash: 'h',
+            policy: 'ask',
+            readOnly: false,
+            step: 1,
+            position: 0,
+          },
+          {
+            kind: 'tool_call',
+            callId: 'c2',
+            toolId: 'demo:write',
+            input: {},
+            schemaHash: 'h',
+            policy: 'ask',
+            readOnly: false,
+            step: 1,
+            position: 1,
+          },
+        ],
+        run.fence,
+      );
+      await repo.transition(run.id, 'waiting_approval', {
+        leaseOwner: run.fence.leaseOwner,
+      });
+
+      p.clock.advance(61);
+      await p.items.append(
+        sessionId,
+        [
+          {
+            kind: 'approval',
+            callId: 'c1',
+            decision: 'allow',
+            decidedBy: 'user:default/jane',
+          },
+        ],
+        { runId: run.id, leaseOwner: '' },
+      );
+
+      expect(await repo.expireStale()).toEqual([run.id]);
+      expect(await repo.get(run.id)).toMatchObject({
+        status: 'expired',
+        endReason: 'approval_timeout',
+      });
     });
   });
 });

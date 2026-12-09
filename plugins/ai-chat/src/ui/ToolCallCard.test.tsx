@@ -285,6 +285,23 @@ describe('ApprovalCard', () => {
     expect(
       screen.getByText('The run ended before the call ran.'),
     ).toBeInTheDocument();
+
+    rerender(
+      <ApprovalCard
+        call={callOf(
+          part({
+            state: 'output-error',
+            errorText: 'The call did not run.',
+            approval: { id: 'c1', reason: 'approval_timeout' },
+          }),
+        )}
+      />,
+    );
+    expect(screen.getByText('Did not run')).toBeInTheDocument();
+    expect(
+      screen.getByText('Approval expired before the call ran.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull();
   });
 });
 

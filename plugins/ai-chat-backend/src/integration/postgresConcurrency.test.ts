@@ -15,6 +15,7 @@
  */
 
 import { mockServices } from '@backstage/backend-test-utils';
+import { LeaseLost } from '@kwkevinchan/ai-chat-harness';
 import {
   FakeClock,
   SequentialIdGenerator,
@@ -878,6 +879,186 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
       const returned = [...a, ...b].filter(id => ids.includes(id));
       expect(returned.sort()).toEqual([...ids].sort());
     });
+
+    it('two backends at the same time expire each timed-out waiting_approval run once', async () => {
+      const prefix = Math.random().toString(36).slice(2, 8);
+      const repoA = new KnexRunRepository(
+        db.knex,
+        db.clock,
+        new SequentialIdGenerator(`exp-a-${prefix}`),
+        { runsPerUser: Number.MAX_SAFE_INTEGER, approvalTimeoutSeconds: 60 },
+      );
+      const repoB = new KnexRunRepository(
+        db.knex,
+        db.clock,
+        new SequentialIdGenerator(`exp-b-${prefix}`),
+        { runsPerUser: Number.MAX_SAFE_INTEGER, approvalTimeoutSeconds: 60 },
+      );
+      const ids: string[] = [];
+      for (let i = 0; i < 20; i++) {
+        const session = await db.sessions.create({
+          ownerRef: owner.userRef,
+          agentId: 'default',
+        });
+        const run = await repoA.start(session.id);
+        await db.items.append(
+          session.id,
+          [
+            {
+              kind: 'tool_call',
+              callId: `wait-call-${i}`,
+              toolId: 'demo:write',
+              input: {},
+              schemaHash: 'h',
+              policy: 'ask',
+              readOnly: false,
+              step: 1,
+              position: 0,
+            },
+          ],
+          run.fence,
+        );
+        await repoA.transition(run.id, 'waiting_approval', {
+          leaseOwner: run.fence.leaseOwner,
+        });
+        ids.push(run.id);
+      }
+      db.clock.advance(61);
+
+      const [a, b] = await Promise.all([
+        repoA.expireStale(),
+        repoB.expireStale(),
+      ]);
+
+      const returned = [...a, ...b].filter(id => ids.includes(id));
+      expect(returned.sort()).toEqual([...ids].sort());
+      for (const id of ids) {
+        expect(await repoA.get(id)).toMatchObject({
+          status: 'expired',
+          endReason: 'approval_timeout',
+        });
+      }
+    });
+
+    it(
+      'approval and approval_timeout at the same time, 40 rounds: only one outcome takes effect, with no deadlock',
+      async () => {
+        const prefix = Math.random().toString(36).slice(2, 8);
+        const repoA = new KnexRunRepository(
+          db.knex,
+          db.clock,
+          new SequentialIdGenerator(`race-a-${prefix}`),
+          { runsPerUser: Number.MAX_SAFE_INTEGER, approvalTimeoutSeconds: 60 },
+        );
+        const repoB = new KnexRunRepository(
+          db.knex,
+          db.clock,
+          new SequentialIdGenerator(`race-b-${prefix}`),
+          { runsPerUser: Number.MAX_SAFE_INTEGER, approvalTimeoutSeconds: 60 },
+        );
+
+        for (let round = 0; round < 40; round++) {
+          const session = await db.sessions.create({
+            ownerRef: owner.userRef,
+            agentId: 'default',
+          });
+          const run = await repoA.start(session.id);
+          const callId = `race-call-${round}`;
+          await db.items.append(
+            session.id,
+            [
+              {
+                kind: 'tool_call',
+                callId,
+                toolId: 'demo:write',
+                input: {},
+                schemaHash: 'h',
+                policy: 'ask',
+                readOnly: false,
+                step: 1,
+                position: 0,
+              },
+            ],
+            run.fence,
+          );
+          await repoA.transition(run.id, 'waiting_approval', {
+            leaseOwner: run.fence.leaseOwner,
+          });
+          db.clock.advance(61);
+
+          const [approvalResult, expireResult] = await Promise.allSettled([
+            jitter().then(async () => {
+              await db.items.append(
+                session.id,
+                [
+                  {
+                    kind: 'approval',
+                    callId,
+                    decision: 'allow',
+                    decidedBy: owner.userRef,
+                  },
+                ],
+                { runId: run.id, leaseOwner: '' },
+              );
+              return repoA.acquireLease(run.id);
+            }),
+            jitter().then(() => repoB.expireStale()),
+          ]);
+
+          expect(expireResult.status).toBe('fulfilled');
+          const expiredIds = (expireResult as PromiseFulfilledResult<string[]>)
+            .value;
+          const timedOut = expiredIds.includes(run.id);
+          const finalRun = await repoA.get(run.id);
+          const approvals = (await db.items.read(session.id)).filter(
+            i => i.kind === 'approval',
+          );
+
+          const outcome = {
+            timedOut,
+            approvalStatus: approvalResult.status,
+            approvalErrorIsLeaseLost:
+              approvalResult.status === 'rejected' &&
+              approvalResult.reason instanceof LeaseLost,
+            approvalGotLease:
+              approvalResult.status === 'fulfilled' &&
+              approvalResult.value !== undefined,
+            runStatus: finalRun.status,
+            endReason: finalRun.endReason,
+            approvalCount: approvals.length,
+          };
+
+          expect(outcome).toEqual(
+            timedOut
+              ? {
+                  timedOut: true,
+                  approvalStatus: 'rejected',
+                  approvalErrorIsLeaseLost: true,
+                  approvalGotLease: false,
+                  runStatus: 'expired',
+                  endReason: 'approval_timeout',
+                  approvalCount: 0,
+                }
+              : {
+                  timedOut: false,
+                  approvalStatus: 'fulfilled',
+                  approvalErrorIsLeaseLost: false,
+                  approvalGotLease: true,
+                  runStatus: 'running',
+                  endReason: undefined,
+                  approvalCount: 1,
+                },
+          );
+          if (!timedOut) {
+            // Release active run so runsPerUser does not block later rounds.
+            await repoA.transition(run.id, 'completed', {
+              leaseOwner: finalRun.leaseOwner,
+            });
+          }
+        }
+      },
+      ROUNDS_TIMEOUT_MS,
+    );
   });
 
   describe('purgeExpired (SE-05)', () => {
