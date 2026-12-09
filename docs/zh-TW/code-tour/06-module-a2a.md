@@ -2,17 +2,17 @@
 
 # 06 — A2A 模組（`a2a`）
 
-- **Covered paths**: `plugins/ai-chat-backend-module-a2a/src/module.ts`, `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts`, `plugins/ai-chat-backend-module-a2a/src/ssrf.ts`
+- **Covered paths**: `plugins/ai-chat-backend-module-a2a/src/module.ts`, `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts`, `plugins/ai-chat-backend-module-a2a/src/actions.ts`, `plugins/ai-chat-backend-module-a2a/src/ssrf.ts`
 - **Reference commit**: `main`
 - **Reading depth**: 選用模組專篇（等密度）
 
 ## Question
 
-`@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` 如何串流遠端 A2A v0.3／v1.0 Agent 回覆、續接 `input-required` 任務並防止 SSRF？
+`@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` 如何串流遠端 A2A v0.3／v1.0 Agent 回覆、註冊白名單化 A2A Backstage Actions、續接 `input-required` 任務並防止 SSRF？
 
 ## Summary
 
-`plugins/ai-chat-backend-module-a2a/src/module.ts#aiChatA2AModule` 以識別碼 `a2a` 註冊 `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts#createA2AAgentRuntime`，並以 `plugins/ai-chat-backend-module-a2a/src/ssrf.ts#createSafeFetch` 包裝 `@a2a-js/sdk` 請求。
+`plugins/ai-chat-backend-module-a2a/src/module.ts#aiChatA2AModule` 以識別碼 `a2a` 註冊 `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts#createA2AAgentRuntime`，並透過 `plugins/ai-chat-backend-module-a2a/src/actions.ts#registerA2AActions` 註冊白名單化的 `a2a:send-message` 與 `a2a:get-task` Backstage Actions，所有請求均以 `plugins/ai-chat-backend-module-a2a/src/ssrf.ts#createSafeFetch` 包裝 `@a2a-js/sdk`。
 
 ## Narrative
 

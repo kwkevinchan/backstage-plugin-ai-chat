@@ -34,7 +34,7 @@
 | `aiChat.notifications`       | 否   | 與 Backstage Notifications 整合，發送完成與待核准通知。                              |
 | `aiChat.skills`              | 否   | 提供 Markdown Skill 套件的本機目錄或來源設定。                                       |
 | `aiChat.attachments`         | 否   | 附件儲存後端（`database` 或 `s3`）、儲存桶設定與檔案大小上限。                       |
-| `aiChat.asyncTasks`          | 否   | 長任務預設範本（如 `temporal`）、自訂工具對應與輪詢間隔。                            |
+| `aiChat.asyncTasks`          | 否   | 長任務預設範本（`temporal`、`a2a`）、自訂工具對應與輪詢間隔。                        |
 
 ## 安全限制
 

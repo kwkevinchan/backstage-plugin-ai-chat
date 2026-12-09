@@ -2,7 +2,7 @@ English | [繁體中文](../zh-TW/code-tour/04-async-tasks.md)
 
 # 04 — AsyncTasks
 
-- **Covered paths**: `plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts`, `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts`
+- **Covered paths**: `plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts`, `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts`, `plugins/ai-chat-backend/src/asyncTasksConfig.ts`
 - **Reference commit**: `main`
 - **Reading depth**: Core flow
 
@@ -12,7 +12,7 @@ How does Backstage AI Chat convert long-running tool calls into live AsyncTask c
 
 ## Summary
 
-`plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway` intercepts configured start tools, redacts secrets via `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#redactCredentials`, and persists an `async_task` item polled through `GET /sessions/{id}/async-tasks/{taskId}`.
+`plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway` intercepts configured start tools (including `temporal` and `plugins/ai-chat-backend/src/asyncTasksConfig.ts#a2aAsyncTaskPreset`), redacts secrets via `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#redactCredentials`, and persists an `async_task` item polled through `GET /sessions/{id}/async-tasks/{taskId}`.
 
 ## Narrative
 

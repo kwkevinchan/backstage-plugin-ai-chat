@@ -22,3 +22,15 @@ Backstage AI Chat enforces defense-in-depth controls at the backend boundary.
 - Do not set `allowPrivateAddresses: true` in production. Allowing private addresses exposes internal services to SSRF.
 - Do not grant `ai-chat.toolset.use` for write-capable toolsets to untrusted principals.
 - Audit all `tool-call-approve`, `tool-call-invoke`, `session-share`, and `mcp-tool-change` events through Backstage Auditor.
+
+## Automated Invariant Verification (`fast-check`)
+
+Seven deterministic-seed (`20261209`) `fast-check` suites continuously test core security and concurrency invariants:
+
+- `plugins/ai-chat-node/src/safeExternalUrl.property.test.ts` — SSRF IPv4, IPv6, and IPv4-mapped CIDR blocking plus credential redaction.
+- `packages/ai-chat-harness/src/domain/modelInput/messages.property.test.ts` — Tool-call and tool-result pairing across arbitrary token budgets.
+- `packages/ai-chat-harness/src/application/approvalGate.model.test.ts` — Stateful model checking (`fc.commands`) ensuring zero unapproved write executions.
+- `plugins/ai-chat-backend/src/domain/visibility.property.test.ts` — Share boundary invariants and `reasoning` isolation.
+- `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.property.test.ts` — Fail-closed credential scrubbing and ReDoS pattern rejection.
+- `plugins/ai-chat-backend/src/integration/collectPage.property.test.ts` — Cursor round-trip encoding and monotonic pagination.
+- `plugins/ai-chat-backend/src/application/RunSupervisor.model.test.ts` — Stateful concurrency slot conservation under `concurrentRunsLimit`.

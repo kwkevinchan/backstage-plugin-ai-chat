@@ -2,7 +2,7 @@ English | [繁體中文](../zh-TW/code-tour/03-sse-and-reconnect.md)
 
 # 03 — SSE Streaming and Reconnect
 
-- **Covered paths**: `plugins/ai-chat-backend/src/application/usecases/FollowSession.ts`
+- **Covered paths**: `plugins/ai-chat-backend/src/application/usecases/FollowSession.ts`, `plugins/ai-chat/src/application/useStreamReconnect.ts`, `plugins/ai-chat/src/application/useCrossTabSync.ts`
 - **Reference commit**: `main`
 - **Reading depth**: Core flow
 
@@ -12,7 +12,7 @@ How does the SSE stream recover cleanly after a network drop or rolling backend 
 
 ## Summary
 
-`plugins/ai-chat-backend/src/application/usecases/FollowSession.ts#FollowSession` replays committed `ItemLog` rows with `seq > afterSeq` and then tails live events from the local `RunSupervisor` or database polling.
+`plugins/ai-chat-backend/src/application/usecases/FollowSession.ts#FollowSession` replays committed `ItemLog` rows with `seq > afterSeq` and then tails live events, while `plugins/ai-chat/src/application/useStreamReconnect.ts#useStreamReconnect` and `plugins/ai-chat/src/application/useCrossTabSync.ts#useCrossTabSync` manage exponential-backoff reconnection and cross-tab sync on the browser.
 
 ## Narrative
 
