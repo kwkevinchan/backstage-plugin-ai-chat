@@ -19,22 +19,16 @@ import type {
   ChatShare,
   ChatShareList,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type {
-  ForkSession,
-  ListShares,
-  RevokeShare,
-  ShareSession,
-  UpdateShare,
-} from '../../../application';
+import type { ForkSession, ShareService } from '../../../application';
 import type { Principal } from '../../../domain';
 import { toChatSession, toChatShare } from '../presenters/session';
 import { createShareBody, parse, updateShareBody } from '../requestSchemas';
 
 export type ShareUseCases = {
-  listShares: Pick<ListShares, 'execute'>;
-  shareSession: Pick<ShareSession, 'execute'>;
-  updateShare: Pick<UpdateShare, 'execute'>;
-  revokeShare: Pick<RevokeShare, 'execute'>;
+  listShares: { execute: ShareService['list'] };
+  shareSession: { execute: ShareService['share'] };
+  updateShare: { execute: ShareService['update'] };
+  revokeShare: { execute: ShareService['revoke'] };
   forkSession: Pick<ForkSession, 'execute'>;
 };
 

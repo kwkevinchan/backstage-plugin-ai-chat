@@ -38,7 +38,7 @@ import type {
   ShareRepository,
 } from '../ports';
 import { authorizeRead, shareeView } from '../sessionRead';
-import { queueViewOf, type QueueView } from './ListQueue';
+import { queueViewOf, type QueueView } from './QueueService';
 
 /** What a screen needs to show a session. */
 export type SessionView = {
