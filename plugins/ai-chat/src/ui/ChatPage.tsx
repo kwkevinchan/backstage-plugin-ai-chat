@@ -30,9 +30,9 @@ import {
   useRemoteThreadListRuntime,
   type ThreadMessage,
 } from '@assistant-ui/react';
-import { Content, Header, Page } from '@backstage/core-components';
 import { useApi } from '@backstage/core-plugin-api';
-import { Container } from '@backstage/ui';
+import { FullPage, PluginHeader } from '@backstage/ui';
+import { RiChat3Line, RiSparkling2Line } from '@remixicon/react';
 import type {
   ChatAttachment,
   ChatExpiredSession,
@@ -403,34 +403,47 @@ function NewSession({
 
   return (
     <div className={cx('chat-main')}>
-      <ToolsetPanel
-        toolsets={toolsets}
-        enabled={chosen}
-        onChange={setEnabled}
-      />
+      {toolsets.length > 0 && (
+        <div className={cx('session-toolbar')}>
+          <ToolsetPanel
+            toolsets={toolsets}
+            enabled={chosen}
+            onChange={setEnabled}
+          />
+        </div>
+      )}
       <div
         className={cx('chat-timeline')}
         role="region"
         aria-label="Conversation"
         aria-busy="false"
       >
-        <div className={cx('chat-empty')}>
-          Ask a question. The assistant can use the actions of Backstage as you.
-          Actions that only read run at once; every action that changes
-          something waits for your approval here.
-        </div>
-        {error && (
-          <div className={cx('chat-error')} role="alert">
-            {error}
+        <div className={cx('chat-timeline-inner')}>
+          <div className={cx('chat-empty')}>
+            <div className={cx('chat-empty-icon')} aria-hidden="true">
+              <RiSparkling2Line size={24} />
+            </div>
+            <p className={cx('chat-empty-text')}>
+              Ask a question. The assistant can use the actions of Backstage as
+              you. Actions that only read run at once; every action that changes
+              something waits for your approval here.
+            </p>
           </div>
-        )}
+          {error && (
+            <div className={cx('chat-error')} role="alert">
+              {error}
+            </div>
+          )}
+        </div>
       </div>
-      <DraftComposer
-        onSend={send}
-        disabled={false}
-        attachments={attachments}
-        contents={contents}
-      />
+      <div className={cx('chat-composer-dock')}>
+        <DraftComposer
+          onSend={send}
+          disabled={false}
+          attachments={attachments}
+          contents={contents}
+        />
+      </div>
     </div>
   );
 }
@@ -724,20 +737,24 @@ export function ChatPageContent() {
 /** The page for the new frontend system, under the page header of the app. */
 export function ChatPageInContainer() {
   return (
-    <Container>
+    <FullPage className={cx('chat-full-page')}>
       <ChatPageContent />
-    </Container>
+    </FullPage>
   );
 }
 
 /** The page with its own header, for the legacy frontend system. */
 export function ChatPageWithHeader() {
   return (
-    <Page themeId="tool">
-      <Header title="AI chat" subtitle="Ask, and approve what changes" />
-      <Content>
+    <div className={cx('chat-page')}>
+      <PluginHeader
+        icon={<RiChat3Line />}
+        title="AI chat"
+        className={cx('chat-plugin-header')}
+      />
+      <FullPage className={cx('chat-full-page')}>
         <ChatPageContent />
-      </Content>
-    </Page>
+      </FullPage>
+    </div>
   );
 }

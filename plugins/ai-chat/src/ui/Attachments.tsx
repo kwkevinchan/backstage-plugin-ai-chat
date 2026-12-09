@@ -22,6 +22,7 @@ import {
   useAuiState,
 } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
+import { RiAttachment2 } from '@remixicon/react';
 import type { ChatAttachment } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   WRONG_TYPE_TEXT,
@@ -181,7 +182,13 @@ export function AttachButton() {
   if (!enabled) return null;
   return (
     <ComposerPrimitive.AddAttachment asChild>
-      <Button variant="secondary">Attach</Button>
+      <Button
+        variant="tertiary"
+        size="small"
+        iconStart={<RiAttachment2 size="1em" />}
+      >
+        Attach
+      </Button>
     </ComposerPrimitive.AddAttachment>
   );
 }

@@ -24,7 +24,6 @@ aiChat:
   agents:
     dify-assistant:
       title: Dify Assistant
-      description: Connects to a Dify Chat App with multi-turn conversation state.
       runtime: dify
       runtimeOptions:
         baseUrl: https://api.dify.ai

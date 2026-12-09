@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { RiArrowRightSLine, RiToolsLine } from '@remixicon/react';
 import type { ChatToolset } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { cx } from './styles';
 
@@ -37,8 +38,16 @@ export function ToolsetPanel(props: ToolsetPanelProps) {
   return (
     <details className={cx('chat-toolsets')}>
       <summary>
-        Toolsets ({toolsets.filter(t => enabled.includes(t.id)).length} of{' '}
-        {toolsets.length} on)
+        <RiToolsLine size="1em" aria-hidden="true" />
+        <span>
+          Toolsets ({toolsets.filter(t => enabled.includes(t.id)).length} of{' '}
+          {toolsets.length} on)
+        </span>
+        <RiArrowRightSLine
+          size="1em"
+          className={cx('chat-tool-chevron')}
+          aria-hidden="true"
+        />
       </summary>
       <div className={cx('chat-toolsets-list')}>
         {toolsets.map(toolset => (
