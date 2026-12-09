@@ -217,7 +217,7 @@ This table puts the two messages of the example into the three levels:
 ### Session
 
 - **What it is.** A list of messages that one user owns. A Session keeps its Agent, its enabled toolsets, its bound entity and its title.
-- **Bound entity.** A new Session that the user opens on an entity page binds to this entity when the first message is sent. The condition is that the user can read the entity. At each step, the model gets a summary of this entity.
+- **Bound entity.** A new Session that the user opens on an entity page binds to this entity when the first message is sent. The condition is that the user can read the entity. In each Step, the model gets a summary of this entity.
 - **Retention.** A scheduled job runs every hour. It deletes Sessions that did not change for more than `aiChat.retention.days` (default 90) days. 0 deletes none. If you set `aiChat.retention.expired.store: s3`, the plugin first writes the Session to S3, and then deletes it. The owner can still read it, read-only, under `/expired-sessions`.
 
 ### Run
