@@ -23,6 +23,7 @@ import {
   RiCheckLine,
   RiCloseLine,
   RiShieldCheckLine,
+  RiShieldCrossLine,
 } from '@remixicon/react';
 import type { ChatTool } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
@@ -282,6 +283,16 @@ function whyAsks(tool?: ChatTool): string | undefined {
     : 'This action changes something. It runs only after you approve it.';
 }
 
+function ApprovalIcon({ status }: { status: ToolStatus }) {
+  if (status === 'done' || status === 'allowed' || status === 'running') {
+    return <RiShieldCheckLine size="1.1em" />;
+  }
+  if (status === 'rejected' || status === 'blocked' || status === 'failed') {
+    return <RiShieldCrossLine size="1.1em" />;
+  }
+  return <RiAlertLine size="1.1em" />;
+}
+
 function approvalToneClass(status: ToolStatus): string {
   if (status === 'waiting' || status === 'unknown') {
     return 'chat-approval-warning';
@@ -324,11 +335,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
     >
       <div className={cx('chat-approval-head')}>
         <span className={cx('chat-approval-icon')} aria-hidden="true">
-          {waiting ? (
-            <RiAlertLine size="1.1em" />
-          ) : (
-            <RiShieldCheckLine size="1.1em" />
-          )}
+          <ApprovalIcon status={status} />
         </span>
         <span className={cx('chat-approval-title')}>{title}</span>
         <span className={cx('chat-id')}>{toolId}</span>
