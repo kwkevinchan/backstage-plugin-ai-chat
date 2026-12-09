@@ -2,9 +2,13 @@
 
 # 參考文件
 
-參考文件列出精確的設定鍵、權限定義、安全防線與公開介面契約。
+參考文件列出精確的設定鍵、權限、HTTP 路由和安全行為。每一項都對照程式碼。要查一個值或一個行為時讀這些文件。
 
-- [設定參考](configuration.md) — 對齊 `plugins/ai-chat-backend/config.d.ts` 的全部 `aiChat` 頂層鍵。
-- [權限參考](permissions.md) — Backstage 權限與 Permission Policy 範例。
-- [安全參考](security.md) — 威脅模型、核准閘門、遮蔽機制、SSRF 防護與 O-01 錯誤邊界。
-- [公開介面契約](../public-interfaces.md) — 九個公開套件的匯出數量與 OpenAPI 路由表。
+| 文件                                | 內容                                                         |
+| ----------------------------------- | ------------------------------------------------------------ |
+| [設定參考](configuration.md)        | 每個 `aiChat` 設定鍵，以加註解的 YAML 寫出預設值、範圍和行為 |
+| [權限參考](permissions.md)          | 3 個權限、每個權限擋的路由、和分享的關係、權限政策範例       |
+| [HTTP API 參考](http-api.md)        | 34 條路由的請求、回應、錯誤和 `Retry-After`                  |
+| [安全參考](security.md)             | 威脅模型：每項防禦防止什麼、程式在哪裡、不防止什麼           |
+| [公開介面](../public-interfaces.md) | 9 個 npm 套件的每個匯出和範例                                |
+| [可觀測性](../observability.md)     | 指標、稽核事件和日誌訊息                                     |
