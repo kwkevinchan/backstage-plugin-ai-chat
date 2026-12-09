@@ -35,11 +35,11 @@
 
 長任務執行中，卡片顯示 `Working`，並附上 **Open details** 連結和 **Bring back into the chat** 按鈕：
 
-![長任務進度卡片，狀態為 Working。](../images/async-task-card-working.png)
+![長任務進度卡片，狀態為 Working。](../../images/async-task-card-working.png)
 
 任務完成後，卡片顯示 `Completed`、報告摘要與附件連結：
 
-![長任務進度卡片，狀態為 Completed，附有報告摘要。](../images/async-task-card-completed.png)
+![長任務進度卡片，狀態為 Completed，附有報告摘要。](../../images/async-task-card-completed.png)
 
 ## 出問題時
 
