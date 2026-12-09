@@ -17,6 +17,13 @@
 import { createContext, useContext } from 'react';
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
+import {
+  RiAlertLine,
+  RiArrowRightSLine,
+  RiCheckLine,
+  RiCloseLine,
+  RiShieldCheckLine,
+} from '@remixicon/react';
 import type { ChatTool } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import type { DecisionInfo } from '../domain/itemsToMessages';
@@ -200,8 +207,15 @@ export function ToolCallRow({
   return (
     <details className={cx('chat-tool')}>
       <summary>
+        <RiArrowRightSLine
+          size="1.1em"
+          className={cx('chat-tool-chevron')}
+          aria-hidden="true"
+        />
         <StatusBadge status={statusOfCall(call)} />
-        <span>{tool?.title ?? titleOfTool(toolId)}</span>
+        <span className={cx('chat-tool-title')}>
+          {tool?.title ?? titleOfTool(toolId)}
+        </span>
         <span className={cx('chat-id')}>{toolId}</span>
       </summary>
       <div className={cx('chat-tool-body')}>
@@ -268,6 +282,19 @@ function whyAsks(tool?: ChatTool): string | undefined {
     : 'This action changes something. It runs only after you approve it.';
 }
 
+function approvalToneClass(status: ToolStatus): string {
+  if (status === 'waiting' || status === 'unknown') {
+    return 'chat-approval-warning';
+  }
+  if (status === 'done' || status === 'allowed' || status === 'running') {
+    return 'chat-approval-success';
+  }
+  if (status === 'rejected' || status === 'blocked' || status === 'failed') {
+    return 'chat-approval-danger';
+  }
+  return 'chat-approval-neutral';
+}
+
 /**
  * The card for an action that is not read-only. While the call waits it
  * shows the exact input that will run and the Allow and Deny buttons; after
@@ -288,13 +315,26 @@ export function ApprovalCard(props: ApprovalCardProps) {
       .catch(() => undefined);
   return (
     <section
-      className={cx('chat-approval', !waiting && 'chat-approval-decided')}
+      className={cx(
+        'chat-approval',
+        approvalToneClass(status),
+        !waiting && 'chat-approval-decided',
+      )}
       aria-label={`Approval: ${title}`}
     >
       <div className={cx('chat-approval-head')}>
-        <span>{title}</span>
+        <span className={cx('chat-approval-icon')} aria-hidden="true">
+          {waiting ? (
+            <RiAlertLine size="1.1em" />
+          ) : (
+            <RiShieldCheckLine size="1.1em" />
+          )}
+        </span>
+        <span className={cx('chat-approval-title')}>{title}</span>
         <span className={cx('chat-id')}>{toolId}</span>
-        <StatusBadge status={status} />
+        <span className={cx('chat-approval-status')}>
+          <StatusBadge status={status} />
+        </span>
       </div>
       {props.tool?.description && (
         <p className={cx('chat-approval-description')}>
@@ -305,7 +345,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
         <p className={cx('chat-approval-description')}>{whyAsks(props.tool)}</p>
       )}
       {waiting ? (
-        <div>
+        <div className={cx('chat-approval-payload')}>
           <div className={cx('chat-tool-label')}>
             Input that will run, exactly as shown
           </div>
@@ -315,8 +355,15 @@ export function ApprovalCard(props: ApprovalCardProps) {
           </pre>
         </div>
       ) : (
-        <details>
-          <summary className={cx('chat-tool-label')}>Input and result</summary>
+        <details className={cx('chat-approval-details')}>
+          <summary className={cx('chat-approval-details-summary')}>
+            <RiArrowRightSLine
+              size="1em"
+              className={cx('chat-tool-chevron')}
+              aria-hidden="true"
+            />
+            <span className={cx('chat-tool-label')}>Input and result</span>
+          </summary>
           <div className={cx('chat-tool-body')}>
             <ToolCallDetails call={call} />
           </div>
@@ -326,6 +373,8 @@ export function ApprovalCard(props: ApprovalCardProps) {
         <div className={cx('chat-approval-actions')}>
           <Button
             variant="primary"
+            size="small"
+            iconStart={<RiCheckLine size="1em" />}
             isDisabled={disabled}
             onPress={() => decide(true)}
           >
@@ -333,6 +382,8 @@ export function ApprovalCard(props: ApprovalCardProps) {
           </Button>
           <Button
             variant="secondary"
+            size="small"
+            iconStart={<RiCloseLine size="1em" />}
             isDisabled={disabled}
             onPress={() => decide(false)}
           >

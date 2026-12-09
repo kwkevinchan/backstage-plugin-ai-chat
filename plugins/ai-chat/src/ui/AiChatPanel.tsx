@@ -21,11 +21,14 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   identityApiRef,
   useApi,
   useApiHolder,
 } from '@backstage/core-plugin-api';
+import { Button } from '@backstage/ui';
+import { RiChat3Line, RiCloseLine, RiSparkling2Line } from '@remixicon/react';
 import type {
   ChatAttachment,
   ChatReferenceInput,
@@ -98,6 +101,7 @@ export function AiChatPanel(): JSX.Element | null {
 }
 
 function AiChatPanelInner() {
+  const location = useLocation();
   const panelApi = useApi(aiChatPanelApiRef);
   const store = getAiChatPanelStore(panelApi);
   const state = useSyncExternalStore(
@@ -106,6 +110,7 @@ function AiChatPanelInner() {
     store.getSnapshot,
   );
   const [starting, setStarting] = useState(false);
+  const onChatPage = /^\/ai-chat(?:\/|$)/.test(location.pathname);
   const showConversation =
     state.open || state.sessionId !== undefined || starting;
   const tabRef = useRef<HTMLButtonElement>(null);
@@ -165,7 +170,7 @@ function AiChatPanelInner() {
 
   return (
     <>
-      {!state.open && (
+      {!state.open && !onChatPage && (
         <button
           ref={tabRef}
           type="button"
@@ -177,7 +182,8 @@ function AiChatPanelInner() {
             panelApi.open();
           }}
         >
-          AI chat
+          <RiChat3Line size="1em" aria-hidden="true" />
+          <span>AI chat</span>
         </button>
       )}
       {showConversation && (
@@ -188,14 +194,19 @@ function AiChatPanelInner() {
           aria-label="AI chat"
         >
           <div className={cx('panel-bar')}>
-            <span>AI chat</span>
-            <button
-              type="button"
+            <span className={cx('panel-bar-title')}>
+              <RiChat3Line size="1.1em" aria-hidden="true" />
+              <span>AI chat</span>
+            </span>
+            <Button
+              variant="tertiary"
+              size="small"
+              iconStart={<RiCloseLine size="1em" />}
               aria-label="Close AI chat"
-              onClick={() => panelApi.close()}
+              onPress={() => panelApi.close()}
             >
               Close
-            </button>
+            </Button>
           </div>
           <div className={cx('panel-body')}>
             <PanelConversation
@@ -414,24 +425,35 @@ function PanelConversation(props: {
 
   return (
     <div className={cx('chat-main')}>
-      <div className={cx('chat-empty')}>
-        Ask a question. The assistant can use the actions of Backstage as you.
-        Actions that only read run at once; every action that changes something
-        waits for your approval here.
-      </div>
-      {error && (
-        <div className={cx('chat-error')} role="alert">
-          {error}
+      <div className={cx('chat-timeline')}>
+        <div className={cx('chat-timeline-inner')}>
+          <div className={cx('chat-empty')}>
+            <div className={cx('chat-empty-icon')} aria-hidden="true">
+              <RiSparkling2Line size={24} />
+            </div>
+            <p className={cx('chat-empty-text')}>
+              Ask a question. The assistant can use the actions of Backstage as
+              you. Actions that only read run at once; every action that changes
+              something waits for your approval here.
+            </p>
+          </div>
+          {error && (
+            <div className={cx('chat-error')} role="alert">
+              {error}
+            </div>
+          )}
         </div>
-      )}
-      <DraftComposer
-        onSend={send}
-        disabled={opening}
-        attachments={attachments}
-        contents={contents}
-        text={draftPrompt}
-        textKey={launchId}
-      />
+      </div>
+      <div className={cx('chat-composer-dock')}>
+        <DraftComposer
+          onSend={send}
+          disabled={opening}
+          attachments={attachments}
+          contents={contents}
+          text={draftPrompt}
+          textKey={launchId}
+        />
+      </div>
     </div>
   );
 }

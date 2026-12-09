@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AssistantRuntimeProvider, ThreadPrimitive } from '@assistant-ui/react';
 import { useApiHolder } from '@backstage/core-plugin-api';
 import { Button } from '@backstage/ui';
+import { RiShareForwardLine } from '@remixicon/react';
 import { aiChatToolResultsApiRef } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import type {
   ChatAttachment,
@@ -367,8 +368,9 @@ export function SessionView(props: SessionViewProps) {
                 onChange={changeToolsets}
               />
               <Button
-                variant="secondary"
+                variant="tertiary"
                 size="small"
+                iconStart={<RiShareForwardLine size="1em" />}
                 onPress={() => setShareOpen(open => !open)}
               >
                 Share
@@ -408,7 +410,7 @@ export function SessionView(props: SessionViewProps) {
             loadModelInputs={shared ? undefined : loadModelInputs}
           />
           {!shared && (
-            <>
+            <div className={cx('chat-composer-dock')}>
               <ComposerQueue
                 queue={queue}
                 paused={chat.queuePaused}
@@ -437,7 +439,7 @@ export function SessionView(props: SessionViewProps) {
                 onRemoveAttachment={attachments?.remove}
                 contents={contents}
               />
-            </>
+            </div>
           )}
         </ThreadPrimitive.Root>
       </AttachmentLoaderContext.Provider>
