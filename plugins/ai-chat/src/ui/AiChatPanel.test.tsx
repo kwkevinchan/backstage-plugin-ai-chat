@@ -479,12 +479,17 @@ describe('AiChatPanel', () => {
       { routeEntries: ['/ai-chat/s-shared'] },
     );
 
-    // Full page loads the shared session.
+    // Full page loads the shared session, and the duplicate edge tab is hidden on /ai-chat.
     expect(await screen.findByText('hello from history')).toBeInTheDocument();
     expect(screen.getByText('existing answer')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Open AI chat' }),
+    ).not.toBeInTheDocument();
 
-    // Open the side panel and send a message on the same session.
-    await userEvent.click(screen.getByRole('button', { name: 'Open AI chat' }));
+    // Opening the side panel programmatically still keeps both runtimes independent.
+    act(() => {
+      panelApi.open();
+    });
     const aside = screen.getByRole('complementary', { name: 'AI chat' });
     await userEvent.type(
       within(aside).getByLabelText('Message'),
@@ -503,6 +508,22 @@ describe('AiChatPanel', () => {
     expect(api.sendMessage.mock.calls[1][0]).toBe('s-shared');
     expect(aside).not.toHaveTextContent('page reply');
     expect(within(aside).getByText('panel reply')).toBeInTheDocument();
+  });
+
+  it('hides the edge tab on /ai-chat routes but keeps it on entity /ai-chat tabs', async () => {
+    const api = mockApi();
+    const { unmount } = await renderPanel(api, { entry: '/ai-chat' });
+    expect(
+      screen.queryByRole('button', { name: 'Open AI chat' }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    await renderPanel(api, {
+      entry: '/catalog/default/component/example-payments/ai-chat',
+    });
+    expect(
+      screen.getByRole('button', { name: 'Open AI chat' }),
+    ).toBeInTheDocument();
   });
 
   it('ignores Escape outside the panel and during IME composition', async () => {

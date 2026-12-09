@@ -29,7 +29,6 @@ aiChat:
   agents:
     ops-workflow:
       title: Ops Workflow
-      description: Triggers operational workflows directly without an LLM loop.
       runtime: workflow-webhook
       runtimeOptions:
         endpoint: https://workflows.example.com/hooks/ops

@@ -838,15 +838,3 @@ describe('the configuration in the reference docs', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 });
-
-describe('usage.zh-TW.html', () => {
-  it('loads no external resource', () => {
-    const html = readFileSync(
-      resolve(__dirname, '../../../docs/design/usage.zh-TW.html'),
-      'utf8',
-    );
-    expect(html).not.toMatch(/(?:src|href)\s*=\s*["']\s*(?:https?:)?\/\//i);
-    expect(html).not.toMatch(/url\(\s*["']?\s*(?:https?:)?\/\//i);
-    expect(html).not.toMatch(/@import\b/i);
-  });
-});

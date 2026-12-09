@@ -22,6 +22,7 @@ import {
   useAuiState,
 } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
+import { RiArrowUpLine, RiStopFill } from '@remixicon/react';
 import { MAX_MESSAGE_LENGTH } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AttachmentSource } from '../adapters/assistantUi/attachmentAdapter';
 import { useSessionRuntime } from '../adapters/assistantUi/sessionRuntime';
@@ -111,7 +112,6 @@ export function Composer(props: ComposerProps) {
         {props.rejections && <AttachmentRejections notes={props.rejections} />}
         <DraftImages onRemove={props.onRemoveAttachment} />
         <ComposerPrimitive.Root className={cx('chat-composer')}>
-          <AttachButton />
           <ComposerPrimitive.Input
             className={cx('chat-composer-input')}
             aria-label="Message"
@@ -123,35 +123,65 @@ export function Composer(props: ComposerProps) {
             cancelOnEscape={false}
             onKeyDown={onKeyDown}
           />
-          {props.canStop && (
-            <ComposerPrimitive.Cancel asChild>
-              <Button variant="secondary" isDisabled={!canCancel}>
-                Stop
-              </Button>
-            </ComposerPrimitive.Cancel>
-          )}
-          {props.canQueue && (
-            <Button variant="secondary" isDisabled={!canSend} onPress={enqueue}>
-              Queue
-            </Button>
-          )}
-          <ComposerPrimitive.Send asChild>
-            <Button variant="primary" isDisabled={!canSend}>
-              {props.sendLabel ?? 'Send'}
-            </Button>
-          </ComposerPrimitive.Send>
+          <div className={cx('chat-composer-toolbar')}>
+            <div className={cx('chat-composer-toolbar-left')}>
+              <AttachButton />
+              {textLength > 0 && !overLimit && (
+                <span className={cx('chat-composer-limit')}>
+                  {textLength.toLocaleString()} /{' '}
+                  {MAX_MESSAGE_LENGTH.toLocaleString()}
+                </span>
+              )}
+            </div>
+            <div className={cx('chat-composer-toolbar-right')}>
+              {props.canStop && (
+                <ComposerPrimitive.Cancel asChild>
+                  <Button
+                    variant="secondary"
+                    size="small"
+                    iconStart={<RiStopFill size="1em" />}
+                    isDisabled={!canCancel}
+                  >
+                    Stop
+                  </Button>
+                </ComposerPrimitive.Cancel>
+              )}
+              {props.canQueue && (
+                <Button
+                  variant="secondary"
+                  size="small"
+                  isDisabled={!canSend}
+                  onPress={enqueue}
+                >
+                  Queue
+                </Button>
+              )}
+              <ComposerPrimitive.Send asChild>
+                <Button
+                  variant="primary"
+                  size="small"
+                  iconStart={
+                    props.sendLabel ? undefined : <RiArrowUpLine size="1em" />
+                  }
+                  isDisabled={!canSend}
+                >
+                  {props.sendLabel ?? 'Send'}
+                </Button>
+              </ComposerPrimitive.Send>
+            </div>
+          </div>
         </ComposerPrimitive.Root>
-        {textLength > 0 && (
+        {overLimit && (
           <div
             className={cx(
               'chat-composer-limit',
-              overLimit && 'chat-composer-limit-exceeded',
+              'chat-composer-limit-exceeded',
             )}
-            role={overLimit ? 'alert' : undefined}
+            role="alert"
           >
-            {overLimit
-              ? `Message exceeds the ${MAX_MESSAGE_LENGTH.toLocaleString()}-character limit (${textLength.toLocaleString()} / ${MAX_MESSAGE_LENGTH.toLocaleString()}). Shorten it before sending.`
-              : `${textLength.toLocaleString()} / ${MAX_MESSAGE_LENGTH.toLocaleString()}`}
+            Message exceeds the {MAX_MESSAGE_LENGTH.toLocaleString()}-character
+            limit ({textLength.toLocaleString()} /{' '}
+            {MAX_MESSAGE_LENGTH.toLocaleString()}). Shorten it before sending.
           </div>
         )}
       </ComposerPrimitive.AttachmentDropzone>
