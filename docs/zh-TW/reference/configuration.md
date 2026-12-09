@@ -40,3 +40,112 @@
 
 - 正式環境不得在 MCP 伺服器或外部 `AgentRuntime` 端點設定 `allowPrivateAddresses: true`。開放私網位址會繞過 SSRF 防護。
 - `aiChat.llm.apiKey` 與外部執行時期權杖必須透過環境變數（`${...}`）注入，不得寫死在 YAML 檔案中。
+
+## 完整設定範例
+
+後端測試套件（`plugins/ai-chat-backend/src/config.test.ts`）會直接以 `readAiChatConfig` 與 `ConfigAgentCatalog` 驗證下列 YAML 區塊：
+
+```yaml
+# app-config.yaml
+aiChat:
+  llm:
+    provider: openai-compatible
+    baseUrl: https://api.openai.com/v1
+    apiKey: ${AI_CHAT_API_KEY}
+    model: gpt-4o-mini
+    timeoutSeconds: 120
+    images: false
+    parallelToolCalls: false
+    requestsPerMinute: 60
+    reportUsage: true
+  models:
+    small:
+      baseUrl: https://llm.example.com/v1
+      apiKey: ${AI_CHAT_SMALL_API_KEY}
+      model: some-small-model
+  systemPrompt: |
+    You help the platform team of example.com.
+  toolsets:
+    catalog:
+      title: Catalog
+      actions: ['catalog:*']
+      exclude: ['catalog:unregister-*']
+      default: true
+    temporal:
+      actions: ['temporal:*']
+      default: true
+    web:
+      actions: ['web:*']
+      egress: true
+  policy:
+    'catalog:get-entity': allow
+    'temporal:terminate-workflow': deny
+  agents:
+    default:
+      title: Backstage Agent
+      toolsets: [catalog]
+    sre:
+      title: SRE Agent
+      systemPrompt: You help the on-call engineer of example.com. Write a plan first, and cite the source.
+      toolsets: [catalog, temporal]
+      # skills: [deploy-failure, rollback]
+      model: default
+      planning: required
+  maxSteps: 10
+  maxToolCallsPerRun: 30
+  runTimeoutSeconds: 300
+  maxToolCallsPerStep: 8
+  readConcurrency: 4
+  toolTimeoutSeconds: 60
+  runsPerUser: 3
+  concurrentRunsLimit: 10
+  context:
+    tokenBudget: 100000
+    keepRecentSteps: 6
+  maxToolOutputChars: 20000
+  toolOutput:
+    '*':
+      redact: [password, token]
+    'catalog:get-entity':
+      maxOutputChars: 4000
+  writesPerMinute: 20
+  input:
+    insert:
+      maxPerRun: 5
+    queue:
+      maxMessages: 5
+    images:
+      maxPerMessage: 4
+      maxBytes: 5242880
+      maxBytesPerInput: 20971520
+      maxPendingPerSession: 12
+      tokensPerImage: 1600
+  sharing:
+    live:
+      enabled: true
+      defaultHours: 24
+      maxHours: 72
+  retention:
+    days: 90
+    expired:
+      store: none
+      s3:
+        bucket: ai-chat-sessions
+        prefix: expired/
+  notifications:
+    linkPath: /ai-chat
+  attachments:
+    store: database
+    s3:
+      bucket: ai-chat-images
+      prefix: ai-chat/
+      endpoint: https://minio.example.com
+      region: us-east-1
+      forcePathStyle: true
+
+backend:
+  actions:
+    pluginSources:
+      - catalog
+      - temporal
+```

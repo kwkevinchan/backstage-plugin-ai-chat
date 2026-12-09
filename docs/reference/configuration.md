@@ -40,3 +40,112 @@ All backend configuration lives under the `aiChat` key in `app-config.yaml` and 
 
 - Do not set `allowPrivateAddresses: true` in production on MCP servers or external `AgentRuntime` endpoints. Allowing private addresses bypasses SSRF protection.
 - Keep `aiChat.llm.apiKey` and external runtime tokens in environment variables (`${...}`), never in committed YAML files.
+
+## Complete Configuration Example
+
+The backend test suite (`plugins/ai-chat-backend/src/config.test.ts`) validates this YAML block directly against `readAiChatConfig` and `ConfigAgentCatalog`:
+
+```yaml
+# app-config.yaml
+aiChat:
+  llm:
+    provider: openai-compatible # default; other names come from addModelProvider
+    baseUrl: https://api.openai.com/v1 # any OpenAI-compatible server
+    apiKey: ${AI_CHAT_API_KEY} # secret; leave it out for a server without a key
+    model: gpt-4o-mini
+    timeoutSeconds: 120 # per model answer; default 120
+    images: false # global image-attachment switch & default model capability; default false
+    parallelToolCalls: false # ask the server for parallel tool calls; default false
+    requestsPerMinute: 60 # optional; calls per minute over all backends
+    reportUsage: true # ask for the tokens of each answer (stream_options); default true
+  models: # optional; more models that an agent names with `model`
+    small:
+      baseUrl: https://llm.example.com/v1
+      apiKey: ${AI_CHAT_SMALL_API_KEY}
+      model: some-small-model
+  systemPrompt: | # optional, added to the built-in rules
+    You help the platform team of example.com.
+  toolsets: # groups of actions
+    catalog:
+      title: Catalog
+      actions: ['catalog:*'] # * matches any characters
+      exclude: ['catalog:unregister-*'] # optional; not part of the toolset
+      default: true # on in a new session; default false
+    temporal:
+      actions: ['temporal:*']
+      default: true
+    web:
+      actions: ['web:*']
+      egress: true # sends data out of the organization: always asks
+  policy: # by complete action ID: allow, ask or deny
+    'catalog:get-entity': allow
+    'temporal:terminate-workflow': deny
+  agents: # optional; without this block the only agent is default
+    default:
+      title: Backstage Agent
+      toolsets: [catalog]
+    sre:
+      title: SRE Agent
+      systemPrompt: You help the on-call engineer of example.com. Write a plan first, and cite the source.
+      toolsets: [catalog, temporal]
+      # skills: [deploy-failure, rollback]
+      model: default
+      planning: required
+  maxSteps: 10
+  maxToolCallsPerRun: 30
+  runTimeoutSeconds: 300
+  maxToolCallsPerStep: 8
+  readConcurrency: 4
+  toolTimeoutSeconds: 60
+  runsPerUser: 3
+  concurrentRunsLimit: 10
+  context:
+    tokenBudget: 100000
+    keepRecentSteps: 6
+  maxToolOutputChars: 20000
+  toolOutput:
+    '*':
+      redact: [password, token]
+    'catalog:get-entity':
+      maxOutputChars: 4000
+  writesPerMinute: 20
+  input:
+    insert:
+      maxPerRun: 5
+    queue:
+      maxMessages: 5
+    images:
+      maxPerMessage: 4
+      maxBytes: 5242880
+      maxBytesPerInput: 20971520
+      maxPendingPerSession: 12
+      tokensPerImage: 1600
+  sharing:
+    live:
+      enabled: true
+      defaultHours: 24
+      maxHours: 72
+  retention:
+    days: 90
+    expired:
+      store: none
+      s3:
+        bucket: ai-chat-sessions
+        prefix: expired/
+  notifications:
+    linkPath: /ai-chat
+  attachments:
+    store: database
+    s3:
+      bucket: ai-chat-images
+      prefix: ai-chat/
+      endpoint: https://minio.example.com
+      region: us-east-1
+      forcePathStyle: true
+
+backend:
+  actions:
+    pluginSources:
+      - catalog
+      - temporal
+```

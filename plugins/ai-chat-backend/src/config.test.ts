@@ -773,10 +773,10 @@ describe('aiChat.writesPerMinute (T-10)', () => {
   });
 });
 
-describe('the configuration in the READMEs', () => {
-  // The first YAML block of each README is the example of the settings. It is
-  // what a reader pastes, so the backend has to accept it.
-  const readme = (name: string) =>
+describe('the configuration in the reference docs', () => {
+  // The first YAML block of each configuration reference is the example of the
+  // settings. It is what a reader pastes, so the backend has to accept it.
+  const docFile = (name: string) =>
     readFileSync(resolve(__dirname, '../../..', name), 'utf8');
   const exampleOf = (text: string) => {
     const block = /```yaml\n([\s\S]*?)```/.exec(
@@ -785,58 +785,58 @@ describe('the configuration in the READMEs', () => {
     return parse(block![1]);
   };
 
-  it.each(['README.md', 'README.zh-TW.md'])(
-    'is accepted by the backend: %s',
-    async name => {
-      const data = exampleOf(readme(name));
-      const root = mockServices.rootConfig({ data });
-      const logger = mockServices.logger.mock();
+  it.each([
+    'docs/reference/configuration.md',
+    'docs/zh-TW/reference/configuration.md',
+  ])('is accepted by the backend: %s', async name => {
+    const data = exampleOf(docFile(name));
+    const root = mockServices.rootConfig({ data });
+    const logger = mockServices.logger.mock();
 
-      const config = readAiChatConfig(root);
-      expect(config).toMatchObject({
-        llm: { model: 'gpt-4o-mini', images: false },
-        maxSteps: 10,
-        maxToolCallsPerRun: 30,
-        runTimeoutSeconds: 300,
-        context: { tokenBudget: 100000, keepRecentSteps: 6 },
-        input: {
-          insertMaxPerRun: 5,
-          queueMaxMessages: 5,
-          images: {
-            maxPerMessage: 4,
-            maxBytes: 5242880,
-            maxBytesPerInput: 20971520,
-            maxPendingPerSession: 12,
-            tokensPerImage: 1600,
-          },
+    const config = readAiChatConfig(root);
+    expect(config).toMatchObject({
+      llm: { model: 'gpt-4o-mini', images: false },
+      maxSteps: 10,
+      maxToolCallsPerRun: 30,
+      runTimeoutSeconds: 300,
+      context: { tokenBudget: 100000, keepRecentSteps: 6 },
+      input: {
+        insertMaxPerRun: 5,
+        queueMaxMessages: 5,
+        images: {
+          maxPerMessage: 4,
+          maxBytes: 5242880,
+          maxBytesPerInput: 20971520,
+          maxPendingPerSession: 12,
+          tokensPerImage: 1600,
         },
-        maxToolOutputChars: 20000,
-        sharing: { live: { enabled: true, defaultHours: 24, maxHours: 72 } },
-        retentionDays: 90,
-      });
-      const catalog = new ConfigAgentCatalog(root, logger, [], new Set());
-      expect((await catalog.toolsets()).map(t => t.id)).toEqual(
-        expect.arrayContaining(['catalog', 'web']),
-      );
-      expect((await catalog.policy()).byTool).toMatchObject({
-        'catalog:get-entity': 'allow',
-        'temporal:terminate-workflow': 'deny',
-      });
-      const sre = await catalog.agent('sre');
-      expect(sre.title).toBe('SRE Agent');
-      expect(sre.systemPrompt).toContain('Rules that always apply');
-      expect(sre.systemPrompt).toContain('example.com');
-      expect(sre.toolsets).toEqual(expect.arrayContaining(['catalog']));
-      expect(sre.skills).toBeUndefined();
-      expect(sre.model).toBe('default');
-      expect(sre.planning).toBe('required');
-      const fallback = await catalog.agent('default');
-      expect(fallback.title).toBe('Backstage Agent');
-      expect(fallback.toolsets).toEqual(['catalog']);
-      expect(fallback.systemPrompt).toContain('Rules that always apply');
-      expect(logger.warn).not.toHaveBeenCalled();
-    },
-  );
+      },
+      maxToolOutputChars: 20000,
+      sharing: { live: { enabled: true, defaultHours: 24, maxHours: 72 } },
+      retentionDays: 90,
+    });
+    const catalog = new ConfigAgentCatalog(root, logger, [], new Set());
+    expect((await catalog.toolsets()).map(t => t.id)).toEqual(
+      expect.arrayContaining(['catalog', 'web']),
+    );
+    expect((await catalog.policy()).byTool).toMatchObject({
+      'catalog:get-entity': 'allow',
+      'temporal:terminate-workflow': 'deny',
+    });
+    const sre = await catalog.agent('sre');
+    expect(sre.title).toBe('SRE Agent');
+    expect(sre.systemPrompt).toContain('Rules that always apply');
+    expect(sre.systemPrompt).toContain('example.com');
+    expect(sre.toolsets).toEqual(expect.arrayContaining(['catalog']));
+    expect(sre.skills).toBeUndefined();
+    expect(sre.model).toBe('default');
+    expect(sre.planning).toBe('required');
+    const fallback = await catalog.agent('default');
+    expect(fallback.title).toBe('Backstage Agent');
+    expect(fallback.toolsets).toEqual(['catalog']);
+    expect(fallback.systemPrompt).toContain('Rules that always apply');
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
 });
 
 describe('usage.zh-TW.html', () => {
