@@ -62,6 +62,7 @@
     "@kwkevinchan/ai-chat-harness": "workspace:^"
   },
   "devDependencies": {
-    "@backstage/cli": "backstage:^"
+    "@backstage/cli": "backstage:^",
+    "fast-check": "^4.11.0"
   }
 }
