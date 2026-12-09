@@ -71,6 +71,11 @@ const describePostgres = onPostgres ? describe : describe.skip;
 
 const ROUNDS = 100;
 
+// A test of ROUNDS rounds makes thousands of queries one after the other: it
+// takes about 1 to 3 seconds on a quiet machine and more on a shared one, so
+// it gets more time than the 5 seconds of the default.
+const ROUNDS_TIMEOUT_MS = 30_000;
+
 const owner = {
   userRef: 'user:default/jane',
   ownershipRefs: ['user:default/jane'],
@@ -285,94 +290,113 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
     );
   });
 
-  it(`an insert and the end of the run at the same time, ${ROUNDS} rounds: each round, the message is written and the run goes on, or the run ended and the insert got RunNotRunning; no message is lost`, async () => {
-    const rounds: {
-      insertFirst: boolean;
-      endedRefused: boolean;
-      insertRefused: boolean;
-      status: string;
-      unread: number;
-    }[] = [];
-    for (let round = 0; round < ROUNDS; round++) {
+  it(
+    `an insert and the end of the run at the same time, ${ROUNDS} rounds: each round, the message is written and the run goes on, or the run ended and the insert got RunNotRunning; no message is lost`,
+    async () => {
+      const rounds: {
+        insertFirst: boolean;
+        endedRefused: boolean;
+        insertRefused: boolean;
+        status: string;
+        unread: number;
+      }[] = [];
+      for (let round = 0; round < ROUNDS; round++) {
+        const { sessionId, run } = await runningRun(db);
+        const [inserted, ended] = await Promise.allSettled([
+          insertText(db, sessionId, run.id, `round ${round}`),
+          endRun(db, run),
+        ]);
+        const row = await db.knex('runs').where({ id: run.id }).first();
+        const unread = await db
+          .knex('items')
+          .where({
+            session_id: sessionId,
+            run_id: run.id,
+            kind: 'user_message',
+          })
+          .andWhere('seq', '>', row.read_up_to_seq);
+        rounds.push({
+          insertFirst: inserted.status === 'fulfilled',
+          endedRefused:
+            ended.status === 'rejected' &&
+            ended.reason instanceof UnreadMessages,
+          insertRefused:
+            inserted.status === 'rejected' &&
+            inserted.reason instanceof RunNotRunning,
+          status: row.status,
+          unread: unread.length,
+        });
+      }
+      // Insert first: the end was refused, the run goes on, one message waits.
+      expect(
+        rounds
+          .filter(r => r.insertFirst)
+          .every(
+            r => r.endedRefused && r.status === 'running' && r.unread === 1,
+          ),
+      ).toBe(true);
+      // End first: the insert saw it and wrote nothing.
+      expect(
+        rounds
+          .filter(r => !r.insertFirst)
+          .every(
+            r => r.insertRefused && r.status === 'completed' && r.unread === 0,
+          ),
+      ).toBe(true);
+      // A run that ended the normal way has no message beyond what was read.
+      expect(
+        rounds.filter(r => r.status === 'completed').every(r => r.unread === 0),
+      ).toBe(true);
+      expect(rounds).toHaveLength(ROUNDS);
+    },
+    ROUNDS_TIMEOUT_MS,
+  );
+
+  it(
+    `an insert and the output of a model call at the same time, ${ROUNDS} rounds: both finish, no deadlock, and runs.read_up_to_seq only goes up`,
+    async () => {
       const { sessionId, run } = await runningRun(db);
-      const [inserted, ended] = await Promise.allSettled([
-        insertText(db, sessionId, run.id, `round ${round}`),
-        endRun(db, run),
-      ]);
-      const row = await db.knex('runs').where({ id: run.id }).first();
-      const unread = await db
-        .knex('items')
-        .where({ session_id: sessionId, run_id: run.id, kind: 'user_message' })
-        .andWhere('seq', '>', row.read_up_to_seq);
-      rounds.push({
-        insertFirst: inserted.status === 'fulfilled',
-        endedRefused:
-          ended.status === 'rejected' && ended.reason instanceof UnreadMessages,
-        insertRefused:
-          inserted.status === 'rejected' &&
-          inserted.reason instanceof RunNotRunning,
-        status: row.status,
-        unread: unread.length,
-      });
-    }
-    // Insert first: the end was refused, the run goes on, one message waits.
-    expect(
-      rounds
-        .filter(r => r.insertFirst)
-        .every(r => r.endedRefused && r.status === 'running' && r.unread === 1),
-    ).toBe(true);
-    // End first: the insert saw it and wrote nothing.
-    expect(
-      rounds
-        .filter(r => !r.insertFirst)
-        .every(
-          r => r.insertRefused && r.status === 'completed' && r.unread === 0,
-        ),
-    ).toBe(true);
-    // A run that ended the normal way has no message beyond what was read.
-    expect(
-      rounds.filter(r => r.status === 'completed').every(r => r.unread === 0),
-    ).toBe(true);
-    expect(rounds).toHaveLength(ROUNDS);
-  });
+      const marks = [await readUpToSeqOf(db, run.id)];
+      const failures: string[] = [];
+      for (let round = 0; round < ROUNDS; round++) {
+        const results = await Promise.allSettled([
+          insertText(db, sessionId, run.id, `round ${round}`),
+          appendOutput(db, sessionId, run),
+        ]);
+        failures.push(...failuresOf(results));
+        marks.push(await readUpToSeqOf(db, run.id));
+      }
+      expect(failures).toEqual([]);
+      expect(marks).toEqual([...marks].sort((a, b) => a - b));
+      expect(marks[marks.length - 1]).toBeGreaterThan(marks[0]);
+    },
+    ROUNDS_TIMEOUT_MS,
+  );
 
-  it(`an insert and the output of a model call at the same time, ${ROUNDS} rounds: both finish, no deadlock, and runs.read_up_to_seq only goes up`, async () => {
-    const { sessionId, run } = await runningRun(db);
-    const marks = [await readUpToSeqOf(db, run.id)];
-    const failures: string[] = [];
-    for (let round = 0; round < ROUNDS; round++) {
-      const results = await Promise.allSettled([
-        insertText(db, sessionId, run.id, `round ${round}`),
-        appendOutput(db, sessionId, run),
-      ]);
-      failures.push(...failuresOf(results));
-      marks.push(await readUpToSeqOf(db, run.id));
-    }
-    expect(failures).toEqual([]);
-    expect(marks).toEqual([...marks].sort((a, b) => a - b));
-    expect(marks[marks.length - 1]).toBeGreaterThan(marks[0]);
-  });
-
-  it(`a queued message and the output of a model call at the same time, ${ROUNDS} rounds: both finish, no deadlock, and runs.read_up_to_seq only goes up`, async () => {
-    const { sessionId, run } = await runningRun(db);
-    const marks = [await readUpToSeqOf(db, run.id)];
-    const failures: string[] = [];
-    for (let round = 0; round < ROUNDS; round++) {
-      const results = await Promise.allSettled([
-        addToQueue(db, sessionId, `q${round}`, 3),
-        appendOutput(db, sessionId, run),
-      ]);
-      failures.push(...failuresOf(results));
-      marks.push(await readUpToSeqOf(db, run.id));
-      // Keep room in the queue.
-      await db
-        .knex('queued_messages')
-        .where({ session_id: sessionId })
-        .delete();
-    }
-    expect(failures).toEqual([]);
-    expect(marks).toEqual([...marks].sort((a, b) => a - b));
-  });
+  it(
+    `a queued message and the output of a model call at the same time, ${ROUNDS} rounds: both finish, no deadlock, and runs.read_up_to_seq only goes up`,
+    async () => {
+      const { sessionId, run } = await runningRun(db);
+      const marks = [await readUpToSeqOf(db, run.id)];
+      const failures: string[] = [];
+      for (let round = 0; round < ROUNDS; round++) {
+        const results = await Promise.allSettled([
+          addToQueue(db, sessionId, `q${round}`, 3),
+          appendOutput(db, sessionId, run),
+        ]);
+        failures.push(...failuresOf(results));
+        marks.push(await readUpToSeqOf(db, run.id));
+        // Keep room in the queue.
+        await db
+          .knex('queued_messages')
+          .where({ session_id: sessionId })
+          .delete();
+      }
+      expect(failures).toEqual([]);
+      expect(marks).toEqual([...marks].sort((a, b) => a - b));
+    },
+    ROUNDS_TIMEOUT_MS,
+  );
 
   it('many inserts, queued messages and outputs at once: no deadlock, and the numbers of the items stay one after the other', async () => {
     const { sessionId, run } = await runningRun(db);
@@ -416,29 +440,36 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
     );
   });
 
-  it(`a queued message and the end of the run at the same time, ${ROUNDS} rounds: it is in the queue when the run ended, or it got NoActiveRun`, async () => {
-    const rounds: { added: boolean; refused: boolean; inQueue: number }[] = [];
-    for (let round = 0; round < ROUNDS; round++) {
-      const { sessionId, run } = await runningRun(db);
-      const [added, ended] = await Promise.allSettled([
-        jitter().then(() => db.queue.add(sessionId, { text: 'q' }, { max: 5 })),
-        endRun(db, run),
-      ]);
-      expect(ended.status).toBe('fulfilled');
-      rounds.push({
-        added: added.status === 'fulfilled',
-        refused:
-          added.status === 'rejected' && added.reason instanceof NoActiveRun,
-        inQueue: (await db.queue.list(sessionId)).length,
-      });
-    }
-    // Added: the message waits for the next start. Refused: nothing was left.
-    expect(
-      rounds.every(r =>
-        r.added ? r.inQueue === 1 : r.refused && r.inQueue === 0,
-      ),
-    ).toBe(true);
-  });
+  it(
+    `a queued message and the end of the run at the same time, ${ROUNDS} rounds: it is in the queue when the run ended, or it got NoActiveRun`,
+    async () => {
+      const rounds: { added: boolean; refused: boolean; inQueue: number }[] =
+        [];
+      for (let round = 0; round < ROUNDS; round++) {
+        const { sessionId, run } = await runningRun(db);
+        const [added, ended] = await Promise.allSettled([
+          jitter().then(() =>
+            db.queue.add(sessionId, { text: 'q' }, { max: 5 }),
+          ),
+          endRun(db, run),
+        ]);
+        expect(ended.status).toBe('fulfilled');
+        rounds.push({
+          added: added.status === 'fulfilled',
+          refused:
+            added.status === 'rejected' && added.reason instanceof NoActiveRun,
+          inQueue: (await db.queue.list(sessionId)).length,
+        });
+      }
+      // Added: the message waits for the next start. Refused: nothing was left.
+      expect(
+        rounds.every(r =>
+          r.added ? r.inQueue === 1 : r.refused && r.inQueue === 0,
+        ),
+      ).toBe(true);
+    },
+    ROUNDS_TIMEOUT_MS,
+  );
   describe('images (IN-03, IN-04, IN-06)', () => {
     const upload = (
       sessionId: string,
@@ -471,46 +502,52 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
         }),
       );
 
-    it(`the cleaning and an insert that uses the same old image at the same time, ${ROUNDS} rounds: the message is written and its image is there and marked, or the image was deleted and nothing was written`, async () => {
-      const outcomes: { written: boolean; refused: boolean; ok: boolean }[] =
-        [];
-      for (let round = 0; round < ROUNDS; round++) {
-        const { sessionId, run } = await runningRun(db);
-        const image = await upload(sessionId);
-        await age(image.id);
-        const [inserted, purged] = await Promise.allSettled([
-          insertWith(sessionId, run.id, [image.id]),
-          // The insert takes several queries before it reaches the image, so
-          // the cleaning is started after a random number of milliseconds:
-          // sometimes before the insert holds the image, sometimes after.
-          new Promise<void>(resolve =>
-            setTimeout(resolve, Math.floor(Math.random() * 15)),
-          ).then(() => db.attachments.purgeUnused(db.clock.now())),
-        ]);
-        expect(purged.status).toBe('fulfilled');
-        const row = await db
-          .knex('attachments')
-          .where({ id: image.id })
-          .first('used_seq');
-        const messages = (await db.items.read(sessionId)).filter(
-          item => item.kind === 'user_message' && item.attachments,
+    it(
+      `the cleaning and an insert that uses the same old image at the same time, ${ROUNDS} rounds: the message is written and its image is there and marked, or the image was deleted and nothing was written`,
+      async () => {
+        const outcomes: { written: boolean; refused: boolean; ok: boolean }[] =
+          [];
+        for (let round = 0; round < ROUNDS; round++) {
+          const { sessionId, run } = await runningRun(db);
+          const image = await upload(sessionId);
+          await age(image.id);
+          const [inserted, purged] = await Promise.allSettled([
+            insertWith(sessionId, run.id, [image.id]),
+            // The insert takes several queries before it reaches the image, so
+            // the cleaning is started after a random number of milliseconds:
+            // sometimes before the insert holds the image, sometimes after.
+            new Promise<void>(resolve =>
+              setTimeout(resolve, Math.floor(Math.random() * 15)),
+            ).then(() => db.attachments.purgeUnused(db.clock.now())),
+          ]);
+          expect(purged.status).toBe('fulfilled');
+          const row = await db
+            .knex('attachments')
+            .where({ id: image.id })
+            .first('used_seq');
+          const messages = (await db.items.read(sessionId)).filter(
+            item => item.kind === 'user_message' && item.attachments,
+          );
+          outcomes.push({
+            written: inserted.status === 'fulfilled',
+            refused:
+              inserted.status === 'rejected' &&
+              inserted.reason instanceof UnknownAttachment,
+            // A message with the image: the image exists and says which message
+            // used it. No message: the image may be there (unused) or deleted.
+            ok:
+              messages.length === 1
+                ? row !== undefined && row.used_seq === messages[0].seq
+                : messages.length === 0,
+          });
+        }
+        expect(outcomes.every(o => o.ok && (o.written || o.refused))).toBe(
+          true,
         );
-        outcomes.push({
-          written: inserted.status === 'fulfilled',
-          refused:
-            inserted.status === 'rejected' &&
-            inserted.reason instanceof UnknownAttachment,
-          // A message with the image: the image exists and says which message
-          // used it. No message: the image may be there (unused) or deleted.
-          ok:
-            messages.length === 1
-              ? row !== undefined && row.used_seq === messages[0].seq
-              : messages.length === 0,
-        });
-      }
-      expect(outcomes.every(o => o.ok && (o.written || o.refused))).toBe(true);
-      expect(outcomes).toHaveLength(ROUNDS);
-    });
+        expect(outcomes).toHaveLength(ROUNDS);
+      },
+      ROUNDS_TIMEOUT_MS,
+    );
 
     it('the cleaning does not wait for a transaction that holds an image, and does not delete it', async () => {
       const session = await db.sessions.create({
@@ -686,105 +723,109 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
   });
 
   describe('insertQueuedMessage and startNext at the same time (IN-20)', () => {
-    it(`turning a queued message into an insert vs endRun + startNext, ${ROUNDS} rounds: exactly one sends it, no deadlock`, async () => {
-      const rounds: {
-        insertFirst: boolean;
-        insertRefused: boolean;
-        ended: boolean;
-        startedQueuedId: string | undefined;
-        sentCount: number;
-        sentDelivery: string | undefined;
-        sentRunId: string | undefined;
-        originalRunId: string;
-        startedRunId: string | undefined;
-        remainingIds: string[];
-        q1Id: string;
-        q2Id: string;
-      }[] = [];
-      for (let round = 0; round < ROUNDS; round++) {
-        const { sessionId, run } = await runningRun(db);
-        const q1 = await db.queue.add(
-          sessionId,
-          { text: `q1-${round}` },
-          { max: 5 },
-        );
-        const q2 = await db.queue.add(
-          sessionId,
-          { text: `q2-${round}` },
-          { max: 5 },
-        );
+    it(
+      `turning a queued message into an insert vs endRun + startNext, ${ROUNDS} rounds: exactly one sends it, no deadlock`,
+      async () => {
+        const rounds: {
+          insertFirst: boolean;
+          insertRefused: boolean;
+          ended: boolean;
+          startedQueuedId: string | undefined;
+          sentCount: number;
+          sentDelivery: string | undefined;
+          sentRunId: string | undefined;
+          originalRunId: string;
+          startedRunId: string | undefined;
+          remainingIds: string[];
+          q1Id: string;
+          q2Id: string;
+        }[] = [];
+        for (let round = 0; round < ROUNDS; round++) {
+          const { sessionId, run } = await runningRun(db);
+          const q1 = await db.queue.add(
+            sessionId,
+            { text: `q1-${round}` },
+            { max: 5 },
+          );
+          const q2 = await db.queue.add(
+            sessionId,
+            { text: `q2-${round}` },
+            { max: 5 },
+          );
 
-        const [ins, endAndNext] = await Promise.allSettled([
-          jitter().then(() => db.queue.insert(sessionId, q1.id, run.id)),
-          jitter().then(async () => {
-            try {
-              await db.runs.transition(run.id, 'completed', {
-                leaseOwner: run.fence.leaseOwner,
-                requireAllRead: true,
-              });
-            } catch (err) {
-              if (err instanceof UnreadMessages) {
-                return { ended: false as const, started: undefined };
+          const [ins, endAndNext] = await Promise.allSettled([
+            jitter().then(() => db.queue.insert(sessionId, q1.id, run.id)),
+            jitter().then(async () => {
+              try {
+                await db.runs.transition(run.id, 'completed', {
+                  leaseOwner: run.fence.leaseOwner,
+                  requireAllRead: true,
+                });
+              } catch (err) {
+                if (err instanceof UnreadMessages) {
+                  return { ended: false as const, started: undefined };
+                }
+                throw err;
               }
-              throw err;
-            }
-            const started = await db.queue.startNext(sessionId);
-            return { ended: true as const, started };
-          }),
-        ]);
+              const started = await db.queue.startNext(sessionId);
+              return { ended: true as const, started };
+            }),
+          ]);
 
-        expect(endAndNext.status).toBe('fulfilled');
-        const side = (endAndNext as PromiseFulfilledResult<any>).value;
-        const log = await db.items.read(sessionId);
-        const sent = log.filter(
-          i => i.kind === 'user_message' && i.text === `q1-${round}`,
-        );
-        const remaining = await db.queue.list(sessionId);
-        rounds.push({
-          insertFirst: ins.status === 'fulfilled',
-          insertRefused:
-            ins.status === 'rejected' && ins.reason instanceof RunNotRunning,
-          ended: side.ended,
-          startedQueuedId: side.started?.message.id,
-          sentCount: sent.length,
-          sentDelivery: (sent[0] as any)?.delivery,
-          sentRunId: sent[0]?.runId,
-          originalRunId: run.id,
-          startedRunId: side.started?.run.id,
-          remainingIds: remaining.map(m => m.id),
-          q1Id: q1.id,
-          q2Id: q2.id,
-        });
-      }
-      expect(rounds).toHaveLength(ROUNDS);
-      expect(
-        rounds.every(
-          r => r.sentCount === 1 && r.remainingIds.join(',') === r.q2Id,
-        ),
-      ).toBe(true);
-      expect(
-        rounds
-          .filter(r => r.insertFirst)
-          .every(
-            r =>
-              !r.ended &&
-              r.sentDelivery === 'inserted' &&
-              r.sentRunId === r.originalRunId,
+          expect(endAndNext.status).toBe('fulfilled');
+          const side = (endAndNext as PromiseFulfilledResult<any>).value;
+          const log = await db.items.read(sessionId);
+          const sent = log.filter(
+            i => i.kind === 'user_message' && i.text === `q1-${round}`,
+          );
+          const remaining = await db.queue.list(sessionId);
+          rounds.push({
+            insertFirst: ins.status === 'fulfilled',
+            insertRefused:
+              ins.status === 'rejected' && ins.reason instanceof RunNotRunning,
+            ended: side.ended,
+            startedQueuedId: side.started?.message.id,
+            sentCount: sent.length,
+            sentDelivery: (sent[0] as any)?.delivery,
+            sentRunId: sent[0]?.runId,
+            originalRunId: run.id,
+            startedRunId: side.started?.run.id,
+            remainingIds: remaining.map(m => m.id),
+            q1Id: q1.id,
+            q2Id: q2.id,
+          });
+        }
+        expect(rounds).toHaveLength(ROUNDS);
+        expect(
+          rounds.every(
+            r => r.sentCount === 1 && r.remainingIds.join(',') === r.q2Id,
           ),
-      ).toBe(true);
-      expect(
-        rounds
-          .filter(r => !r.insertFirst)
-          .every(
-            r =>
-              r.insertRefused &&
-              r.ended &&
-              r.startedQueuedId === r.q1Id &&
-              r.sentDelivery === 'queued' &&
-              r.sentRunId === r.startedRunId,
-          ),
-      ).toBe(true);
-    });
+        ).toBe(true);
+        expect(
+          rounds
+            .filter(r => r.insertFirst)
+            .every(
+              r =>
+                !r.ended &&
+                r.sentDelivery === 'inserted' &&
+                r.sentRunId === r.originalRunId,
+            ),
+        ).toBe(true);
+        expect(
+          rounds
+            .filter(r => !r.insertFirst)
+            .every(
+              r =>
+                r.insertRefused &&
+                r.ended &&
+                r.startedQueuedId === r.q1Id &&
+                r.sentDelivery === 'queued' &&
+                r.sentRunId === r.startedRunId,
+            ),
+        ).toBe(true);
+      },
+      ROUNDS_TIMEOUT_MS,
+    );
 
     it('two concurrent queue.insert calls for the same queuedId, 20 rounds: one wins, the other gets QueuedMessageNotFound', async () => {
       for (let round = 0; round < 20; round++) {
@@ -1017,24 +1058,30 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
   });
 
   describe('bindEntityIfUnbound (SE-02)', () => {
-    it(`two bindings of one session at the same time, ${ROUNDS} rounds: exactly one is written, and it stays`, async () => {
-      for (let round = 0; round < ROUNDS; round++) {
-        const session = await db.sessions.create({
-          ownerRef: owner.userRef,
-          agentId: 'default',
-        });
-        const bind = (ref: string) =>
-          jitter().then(() => db.sessions.bindEntityIfUnbound(session.id, ref));
-        const [a, b] = await Promise.all([
-          bind('component:default/a'),
-          bind('component:default/b'),
-        ]);
-        expect([a, b].filter(Boolean)).toHaveLength(1);
-        expect((await db.sessions.get(session.id)).entityRef).toBe(
-          a ? 'component:default/a' : 'component:default/b',
-        );
-      }
-    });
+    it(
+      `two bindings of one session at the same time, ${ROUNDS} rounds: exactly one is written, and it stays`,
+      async () => {
+        for (let round = 0; round < ROUNDS; round++) {
+          const session = await db.sessions.create({
+            ownerRef: owner.userRef,
+            agentId: 'default',
+          });
+          const bind = (ref: string) =>
+            jitter().then(() =>
+              db.sessions.bindEntityIfUnbound(session.id, ref),
+            );
+          const [a, b] = await Promise.all([
+            bind('component:default/a'),
+            bind('component:default/b'),
+          ]);
+          expect([a, b].filter(Boolean)).toHaveLength(1);
+          expect((await db.sessions.get(session.id)).entityRef).toBe(
+            a ? 'component:default/a' : 'component:default/b',
+          );
+        }
+      },
+      ROUNDS_TIMEOUT_MS,
+    );
   });
 
   describe('the quota of changes (T-10)', () => {
@@ -1106,36 +1153,40 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
       }
     });
 
-    it(`a cancel and a change of a share at the same time, ${ROUNDS} rounds: the share ends cancelled, and a change after the cancel finds nothing`, async () => {
-      const shares = new KnexShareRepository(
-        db.knex,
-        db.clock,
-        new SequentialIdGenerator(`sh${Math.random().toString(36).slice(2)}`),
-      );
-      for (let round = 0; round < ROUNDS; round++) {
-        const session = await db.sessions.create({
-          ownerRef: owner.userRef,
-          agentId: 'default',
-        });
-        const share = await shares.add({
-          sessionId: session.id,
-          subjectRef: 'user:default/bob',
-          upToSeq: 1,
-          createdBy: owner.userRef,
-        });
-        const [revoked, updated] = await Promise.all([
-          jitter().then(() => shares.revoke(session.id, share.id)),
-          jitter().then(() =>
-            shares.update(session.id, share.id, { upToSeq: 5 }),
-          ),
-        ]);
-        expect(revoked?.revokedAt).toBeDefined();
-        const stored = await shares.get(session.id, share.id);
-        expect(stored?.revokedAt).toBeDefined();
-        // The change either came first (and the cancel kept it) or found the
-        // share cancelled and changed nothing.
-        expect(stored?.upToSeq).toBe(updated === undefined ? 1 : 5);
-      }
-    });
+    it(
+      `a cancel and a change of a share at the same time, ${ROUNDS} rounds: the share ends cancelled, and a change after the cancel finds nothing`,
+      async () => {
+        const shares = new KnexShareRepository(
+          db.knex,
+          db.clock,
+          new SequentialIdGenerator(`sh${Math.random().toString(36).slice(2)}`),
+        );
+        for (let round = 0; round < ROUNDS; round++) {
+          const session = await db.sessions.create({
+            ownerRef: owner.userRef,
+            agentId: 'default',
+          });
+          const share = await shares.add({
+            sessionId: session.id,
+            subjectRef: 'user:default/bob',
+            upToSeq: 1,
+            createdBy: owner.userRef,
+          });
+          const [revoked, updated] = await Promise.all([
+            jitter().then(() => shares.revoke(session.id, share.id)),
+            jitter().then(() =>
+              shares.update(session.id, share.id, { upToSeq: 5 }),
+            ),
+          ]);
+          expect(revoked?.revokedAt).toBeDefined();
+          const stored = await shares.get(session.id, share.id);
+          expect(stored?.revokedAt).toBeDefined();
+          // The change either came first (and the cancel kept it) or found the
+          // share cancelled and changed nothing.
+          expect(stored?.upToSeq).toBe(updated === undefined ? 1 : 5);
+        }
+      },
+      ROUNDS_TIMEOUT_MS,
+    );
   });
 });
