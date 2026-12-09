@@ -211,7 +211,7 @@ jobs:
 
       - name: Test
         if: needs.changes.outputs.docs_only != 'true'
-        run: yarn backstage-cli repo test --maxWorkers=3
+        run: yarn backstage-cli repo test --maxWorkers=2
 
       - name: Build
         if: needs.changes.outputs.docs_only != 'true'
@@ -273,7 +273,7 @@ jobs:
           HUSKY: 0
 
       - name: Test the backend plugin on PostgreSQL
-        run: yarn workspace @kwkevinchan/backstage-plugin-ai-chat-backend test --maxWorkers=3
+        run: yarn workspace @kwkevinchan/backstage-plugin-ai-chat-backend test --maxWorkers=2
 
   e2e:
     name: Smoke (${{ matrix.app }}, ${{ matrix.shard }}/2)
