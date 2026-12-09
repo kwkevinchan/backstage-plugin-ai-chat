@@ -660,10 +660,10 @@ export interface Config {
     asyncTasks?: {
       [sourceId: string]: {
         /**
-         * `temporal` fills the action ids and the field paths below. An
-         * explicit field replaces the preset.
+         * `temporal` or `a2a` fills the action ids and the field paths below.
+         * An explicit field replaces the preset.
          */
-        preset?: 'temporal';
+        preset?: 'temporal' | 'a2a';
         /**
          * Action ids or patterns (`*` matches any characters) that dispatch
          * a task. The call returns immediately with the task reference.

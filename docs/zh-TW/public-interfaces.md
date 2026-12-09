@@ -17,7 +17,7 @@
 | `@kwkevinchan/backstage-plugin-ai-chat`                         | `plugins/ai-chat/report.api.md`                         | 8      |
 | `@kwkevinchan/backstage-plugin-ai-chat`（`/alpha`）             | `plugins/ai-chat/report-alpha.api.md`                   | 1      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend`                 | `plugins/ai-chat-backend/report.api.md`                 | 11     |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`      | `plugins/ai-chat-backend-module-a2a/report.api.md`      | 11     |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`      | `plugins/ai-chat-backend-module-a2a/report.api.md`      | 15     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow` | `plugins/ai-chat-backend-module-workflow/report.api.md` | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`     | `plugins/ai-chat-backend-module-dify/report.api.md`     | 11     |
 

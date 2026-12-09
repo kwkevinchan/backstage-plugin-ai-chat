@@ -16,7 +16,11 @@
 
 import { mockServices } from '@backstage/backend-test-utils';
 import { InputError } from '@backstage/errors';
-import { readAsyncTasks, temporalAsyncTaskPreset } from './asyncTasksConfig';
+import {
+  a2aAsyncTaskPreset,
+  readAsyncTasks,
+  temporalAsyncTaskPreset,
+} from './asyncTasksConfig';
 
 const SECRET = 'human-identity-test-secret-value32';
 
@@ -77,6 +81,39 @@ describe('readAsyncTasks', () => {
       Canceled: 'canceled',
       ContinuedAsNew: 'working',
       WaitingForApproval: 'input-required',
+    });
+  });
+
+  it('fills the A2A preset and lets explicit fields override it', () => {
+    const preset = a2aAsyncTaskPreset();
+    const { sources } = read({
+      'a2a-agents': {
+        preset: 'a2a',
+        polling: { maxPerMinute: 20 },
+      },
+    });
+    expect(sources).toHaveLength(1);
+    expect(sources[0]).toMatchObject({
+      id: 'a2a-agents',
+      dispatchActions: ['a2a:send-message'],
+      statusAction: 'a2a:get-task',
+      envelopeKey: '/aiChat',
+      grantKey: '/aiChatGrant',
+      startOutput: {
+        taskId: '/taskId',
+        detailUrl: '/detailUrl',
+        ids: {
+          namespace: '/target',
+          workflowId: '/contextId',
+        },
+      },
+      statusInput: {
+        target: '/ids/namespace',
+        taskId: '/taskId',
+      },
+      statusOutput: preset.statusOutput,
+      statusMap: preset.statusMap,
+      polling: { maxPerMinute: 20 },
     });
   });
 
