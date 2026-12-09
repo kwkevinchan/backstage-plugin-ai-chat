@@ -2,150 +2,664 @@
 
 # 設定參考
 
-所有後端設定都位於 `app-config.yaml` 的 `aiChat` 鍵下，並由 `plugins/ai-chat-backend/config.d.ts` 驗證。
+本頁列出 `app-config.yaml` 裡 `aiChat:` 底下的每一個設定鍵。每個鍵都寫出用途、預設值、範圍和安全限制。名詞的寫法以[名詞表](../glossary.md)為準。
 
-## `aiChat` 頂層設定鍵
+- 鍵的定義在 `plugins/ai-chat-backend/config.d.ts` 和 `plugins/ai-chat-backend-module-a2a/config.d.ts`。
+- 後端在啟動時讀取並檢查這些鍵。值不合法時，後端拋出錯誤並停止啟動。例外寫在各鍵的註解裡。
+- 唯一必填的鍵是 `aiChat.llm.model`。`aiChat.llm.provider` 是預設的 `openai-compatible` 時，`aiChat.llm.baseUrl` 也必填。
+- 下面的 YAML 依主題分成九段。每一段都是合法的設定，可以單獨照抄。
 
-| 鍵名                         | 必填 | 用途                                                                                 |
-| ---------------------------- | ---- | ------------------------------------------------------------------------------------ |
-| `aiChat.llm`                 | 是   | 主 LLM 供應商（`openai`、`anthropic` 或自訂供應商）、API 金鑰、端點與模型名稱。      |
-| `aiChat.models`              | 否   | 具名模型設定檔，可指定 token 預算、速率限制與推理參數。                              |
-| `aiChat.maxSteps`            | 否   | 單次 `Run` 最多執行的模型與工具迭代步數。                                            |
-| `aiChat.maxToolCallsPerRun`  | 否   | 單次 `Run` 最多呼叫的工具總次數。                                                    |
-| `aiChat.maxToolCallsPerStep` | 否   | 單一步驟內最多同時呼叫的工具數。                                                     |
-| `aiChat.readConcurrency`     | 否   | 單一步驟內唯讀工具的最大並行數。                                                     |
-| `aiChat.toolTimeoutSeconds`  | 否   | 單一工具執行的逾時秒數。                                                             |
-| `aiChat.runsPerUser`         | 否   | 每位使用者同時可執行的最大 Run 數量。                                                |
-| `aiChat.concurrentRunsLimit` | 否   | 單一後端 replica 同時可執行的最大 Run 數量。超出上限回傳 HTTP 503 與 `Retry-After`。 |
-| `aiChat.runTimeoutSeconds`   | 否   | 單次 `Run` 最長執行秒數，逾時即自動取消。                                            |
-| `aiChat.context`             | 否   | 上下文 token 預算、近期步驟保留數與 Context Provider 開關。                          |
-| `aiChat.input`               | 否   | 輸入長度限制、訊息佇列上限與附件上傳限制。                                           |
-| `aiChat.systemPrompt`        | 否   | Agent 未覆寫時套用的預設系統提示詞。                                                 |
-| `aiChat.toolsets`            | 否   | 內建工具與 Backstage Actions 工具集的啟用與公開規則。                                |
-| `aiChat.policy`              | 否   | 工具核准策略（`allow`、`ask`、`deny`），支援全域預設與逐工具設定。                   |
-| `aiChat.mcp`                 | 否   | 全域 MCP 用戶端逾時、重試限制與工具結構異動稽核設定。                                |
-| `aiChat.mcpServers`          | 否   | 遠端 MCP 伺服器清冊（`streamable-http` 或 `sse`）與驗證標頭。                        |
-| `aiChat.sharing`             | 否   | 對話分享開關、受分享人數上限與工具輸出分享預設值。                                   |
-| `aiChat.agents`              | 否   | 具名 Agent 定義、系統提示詞、工具集，以及選用 `runtime`／`runtimeConfig`。           |
-| `aiChat.maxToolOutputChars`  | 否   | 單筆 `tool_result` 寫入前的字元數硬上限。                                            |
-| `aiChat.toolOutput`          | 否   | `tool_result` 儲存與送往模型前的 PII 與密鑰遮蔽規則。                                |
-| `aiChat.writesPerMinute`     | 否   | 每位使用者每分鐘的寫入核准與寫入操作滑動視窗上限。                                   |
-| `aiChat.retention`           | 否   | Session 保存天數、過期快照保留天數與背景清理排程。                                   |
-| `aiChat.notifications`       | 否   | 與 Backstage Notifications 整合，發送完成與待核准通知。                              |
-| `aiChat.skills`              | 否   | 提供 Markdown Skill 套件的本機目錄或來源設定。                                       |
-| `aiChat.attachments`         | 否   | 附件儲存後端（`database` 或 `s3`）、儲存桶設定與檔案大小上限。                       |
-| `aiChat.asyncTasks`          | 否   | 長任務預設範本（`temporal`、`a2a`）、自訂工具對應與輪詢間隔。                        |
+目錄：
 
-## 安全限制
+1. [模型](#模型)
+2. [Run 的上限](#run-的上限)
+3. [模型輸入與使用者輸入](#模型輸入與使用者輸入)
+4. [工具集與工具政策](#工具集與工具政策)
+5. [工具輸出](#工具輸出)
+6. [MCP server](#mcp-server)
+7. [Agent 與 Skill](#agent-與-skill)
+8. [分享、保存期限、附件與通知](#分享保存期限附件與通知)
+9. [長任務](#長任務)
+10. [A2A 目標（`aiChat.a2a`）](#a2a-目標aichata2a)
+11. [外部 AgentRuntime 的 `runtimeOptions`](#外部-agentruntime-的-runtimeoptions)
+12. [密鑰欄位](#密鑰欄位)
 
-- 正式環境不得在 MCP 伺服器或外部 `AgentRuntime` 端點設定 `allowPrivateAddresses: true`。開放私網位址會繞過 SSRF 防護。
-- `aiChat.llm.apiKey` 與外部執行時期權杖必須透過環境變數（`${...}`）注入，不得寫死在 YAML 檔案中。
+## 模型
 
-## 完整設定範例
-
-後端測試套件（`plugins/ai-chat-backend/src/config.test.ts`）會直接以 `readAiChatConfig` 與 `ConfigAgentCatalog` 驗證下列 YAML 區塊：
+`aiChat.llm` 是 id 為 `default` 的模型。沒有設 `model` 的 Agent 用這個模型。`aiChat.models` 加其他模型，每個模型的欄位和 `aiChat.llm` 相同。
 
 ```yaml
-# app-config.yaml
 aiChat:
   llm:
+    # 模型的建立方式。內建的值只有 openai-compatible（任何 OpenAI 相容的
+    # Chat Completions 伺服器）。其他名稱（例如 anthropic、openai）必須由後端模組
+    # 用 addModelProvider 註冊。名稱沒有註冊時，後端停止啟動。
+    # 預設：openai-compatible。
     provider: openai-compatible
+    # API 的 base URL，不含結尾的 /chat/completions。必須以 http:// 或 https:// 開頭，
+    # 結尾的 / 會被去掉。provider 是 openai-compatible 時必填。
+    # 後端不檢查這個位址是不是內部網路位址。
     baseUrl: https://api.openai.com/v1
-    apiKey: ${AI_CHAT_API_KEY}
+    # 以 Authorization: Bearer <apiKey> 送出。伺服器不需要金鑰時，不要設。密鑰欄位。
+    apiKey: ${OPENAI_API_KEY}
+    # 每個請求送出的模型名稱。必填。
     model: gpt-4o-mini
+    # 等待模型完成一次回答的秒數。正整數。預設：120。
     timeoutSeconds: 120
+    # 圖片附件的總開關（JPEG、PNG、WebP、GIF），也決定預設模型讀不讀圖片。
+    # false 時，GET /input-config 回報不能附加圖片，上傳圖片和帶圖片的訊息回 400。
+    # true 時，圖片會隨訊息送到模型伺服器。伺服器在組織外時，圖片會離開組織。
+    # 預設：false。
     images: false
+    # true 時，帶工具的請求加上 parallel_tool_calls: true，模型一次回答可以要求多個工具。
+    # 不管這個值，同一次回答裡的唯讀呼叫都會同時執行。預設：false（請求不帶這個欄位）。
     parallelToolCalls: false
+    # 這個模型每分鐘最多被呼叫幾次，所有共用資料庫的後端一起算。
+    # Step、摘要、標題都算一次。超過時，呼叫等到下一分鐘。正整數。預設：不限制。
+    # 設成等於或低於模型伺服器或閘道的速率上限。
     requestsPerMinute: 60
+    # 串流請求是否帶 stream_options: { include_usage: true }，向伺服器要用掉的 token 數。
+    # token 數寫進 log 和指標。伺服器拒絕這個欄位時，設成 false。預設：true。
     reportUsage: true
   models:
-    small:
+    # 鍵是模型 id：字母開頭，只能有字母、數字，以及夾在中間的 - 和 _，最多 64 字元。
+    # id 不得是 default（那是 aiChat.llm）。後端模組用同一個 id 加模型時，後端停止啟動。
+    fast:
+      # 和 aiChat.llm.provider 相同。預設：openai-compatible。
+      provider: openai-compatible
+      # 和 aiChat.llm.baseUrl 相同。provider 是 openai-compatible 時必填。
       baseUrl: https://llm.example.com/v1
-      apiKey: ${AI_CHAT_SMALL_API_KEY}
-      model: some-small-model
-  systemPrompt: |
-    You help the platform team of example.com.
-  toolsets:
-    catalog:
-      title: Catalog
-      actions: ['catalog:*']
-      exclude: ['catalog:unregister-*']
-      default: true
-    temporal:
-      actions: ['temporal:*']
-      default: true
-    web:
-      actions: ['web:*']
-      egress: true
-  policy:
-    'catalog:get-entity': allow
-    'temporal:terminate-workflow': deny
-  agents:
-    default:
-      title: Backstage Agent
-      toolsets: [catalog]
-    sre:
-      title: SRE Agent
-      systemPrompt: You help the on-call engineer of example.com. Write a plan first, and cite the source.
-      toolsets: [catalog, temporal]
-      # skills: [deploy-failure, rollback]
-      model: default
-      planning: required
+      # 和 aiChat.llm.apiKey 相同。密鑰欄位。
+      apiKey: ${FAST_LLM_KEY}
+      # 必填。
+      model: small-model
+      # 預設：120。
+      timeoutSeconds: 60
+      # 這個模型讀不讀圖片。只決定圖片要送給這個模型，還是換成一行文字。
+      # 它不決定能不能上傳圖片；那由 aiChat.llm.images 決定。預設：false。
+      images: false
+      # 預設：false。
+      parallelToolCalls: false
+      # 預設：不限制。
+      requestsPerMinute: 120
+      # 預設：true。
+      reportUsage: true
+```
+
+`aiChat.llm.images` 是全域開關。它同時控制畫面上的附加按鈕、後端收不收圖片，以及預設模型讀不讀圖片。`aiChat.models.<id>.images` 只控制那個模型讀不讀圖片。
+
+## Run 的上限
+
+這些鍵限制一個 Run 能做多少事、跑多久，以及同時能有幾個 Run。
+
+```yaml
+aiChat:
+  # 一個 Run 最多呼叫模型幾次（Step 數）。正整數。預設：10。
   maxSteps: 10
+  # 一個 Run 裡，模型最多要求幾次工具呼叫。正整數。預設：30。
   maxToolCallsPerRun: 30
-  runTimeoutSeconds: 300
+  # 模型一次回答最多要求幾次工具呼叫。多出來的呼叫被拒絕，而且仍算進 maxToolCallsPerRun。
+  # 正整數。預設：8。
   maxToolCallsPerStep: 8
+  # 同一次回答裡，同時執行的唯讀呼叫數。不是唯讀的呼叫一律單獨執行。正整數。預設：4。
   readConcurrency: 4
+  # 一次工具呼叫最多執行幾秒。超過時，模型在下一個 Step 收到逾時結果，Run 繼續。
+  # 這時 action 可能還在執行：後面的唯讀呼叫不等它，同一次回答裡後面不是唯讀的呼叫不執行。
+  # 1 到 600 的整數。預設：60。
   toolTimeoutSeconds: 60
+  # 一位使用者同時最多有幾個沒結束的 Run，所有對話和後端一起算，等待核准的 Run 也算。
+  # 超過時，送出訊息回 429（TooManyActiveRuns）。正整數。預設：3。
   runsPerUser: 3
+  # 這個後端同時執行的 Run 數。滿了時，新的訊息、核准決定和佇列在建立 Run 前回 503
+  # （BackendBusy）和 Retry-After。0 表示這個後端不執行 Run，只回答其他路由。
+  # 0 或正整數。預設：10。
   concurrentRunsLimit: 10
+  # 一個 Run 最多工作幾秒，不算等待核准的時間。工具用使用者的 token 執行，
+  # Run 也會在 token 到期前停止。1 到 600 的整數。預設：300。
+  runTimeoutSeconds: 300
+  # 一個 Run 停在 waiting_approval 最多幾秒。到期時，Run 結束，狀態是 expired，
+  # 結束原因是 approval_timeout。等待中的工具呼叫不執行，Run 不再算進 runsPerUser。
+  # 和 runTimeoutSeconds 分開計算。60 到 2592000（30 天）的整數。預設：86400（1 天）。
+  approvalTimeoutSeconds: 86400
+```
+
+- `runTimeoutSeconds` 的上限 600 是 `auth.backstageTokenExpiration` 允許的最短 token 壽命。
+- 後端每 30 秒檢查一次租約過期的 Run 和等待核准逾時的 Run。所以 `approvalTimeoutSeconds` 到期後，最多再過約 30 秒，Run 才被標成 `expired`。
+- `concurrentRunsLimit` 是每個後端各自計算。`runsPerUser` 和 `requestsPerMinute` 是所有共用資料庫的後端一起計算。
+
+## 模型輸入與使用者輸入
+
+`aiChat.context` 決定長對話裡模型能看到多少內容。`aiChat.input` 決定一則訊息能帶什麼，以及 Run 進行中使用者能加什麼。
+
+```yaml
+aiChat:
+  # 加在內建 system prompt 後面的指示。它不能移除內建規則。
+  # 有設 systemPrompt 的 Agent 用自己的，不用這個。預設：不加。
+  systemPrompt: 回答時使用繁體中文。
   context:
+    # 模型輸入的大小上限，以估算的 token 數計算。超過時，後端先縮短舊的工具輸出，
+    # 再把舊的 Step 換成摘要。設成明顯低於模型的 context window。正整數。預設：100000。
     tokenBudget: 100000
+    # 最新的幾個 Step 永遠不縮短、不省略。正整數。預設：6。
     keepRecentSteps: 6
-  maxToolOutputChars: 20000
-  toolOutput:
-    '*':
-      redact: [password, token]
-    'catalog:get-entity':
-      maxOutputChars: 4000
-  writesPerMinute: 20
   input:
     insert:
+      # 一個 Run 最多收幾則插入訊息。1 到 20 的整數。預設：5。
       maxPerRun: 5
     queue:
+      # 一個對話的佇列最多幾則訊息。正整數。預設：5。
       maxMessages: 5
+    references:
+      # 一則訊息最多幾個引用（catalog 實體或一段文字），圖片不算。
+      # 後端用使用者的身分讀實體。引用的內容會隨訊息送到模型伺服器。
+      # 1 到 5 的整數。預設：5。
+      maxPerMessage: 5
     images:
+      # 以下圖片的限制需要 aiChat.llm.images: true 才有作用。
+      # 一則訊息最多幾張圖片。正整數。預設：4。
       maxPerMessage: 4
+      # 一張圖片最多幾個位元組。正整數。預設：5242880（5 MB）。
       maxBytes: 5242880
+      # 一次模型呼叫裡、以及一個 Run 的所有訊息裡，圖片的位元組總數上限。
+      # 必須大於或等於 maxPerMessage 乘以 maxBytes，否則後端停止啟動。
+      # 正整數。預設：20971520（20 MB）。
       maxBytesPerInput: 20971520
+      # 一個對話裡，已上傳但還沒用在訊息裡的圖片最多幾張。正整數。預設：12。
       maxPendingPerSession: 12
+      # 一張圖片在 tokenBudget 裡算幾個 token。這是估計值，沒有對真實模型量過。
+      # 太低時，輸入可能超過模型的上限；太高時，舊圖片會比較早被省略。
+      # 依你用的模型設定。正整數。預設：1600。
       tokensPerImage: 1600
+```
+
+- 沒有用在任何訊息裡的圖片，在上傳 24 小時後被刪除。後端每小時刪一次。
+- 插入訊息的上限是 20，因為快結束的 Run 會重新讀取插入訊息，`RunSupervisor` 最多重讀 20 次。
+
+## 工具集與工具政策
+
+`aiChat.toolsets` 決定哪些工具可以給模型。`aiChat.policy` 決定模型呼叫工具時，直接執行、先問使用者，還是不准。
+
+```yaml
+aiChat:
+  toolsets:
+    # 鍵是工具集 id：字母開頭，只能有字母、數字，以及夾在中間的 - 和 _。
+    catalog:
+      # 顯示給使用者的名稱。預設：沒有名稱。
+      title: Catalog
+      # action id 和 MCP 工具 id 的樣式。* 比對任何字元，包含 :。必填，不能是空清單。
+      actions: ['catalog:*']
+      # 不屬於這個工具集的 id 樣式。預設：[]。
+      exclude: ['catalog:delete-*']
+      # 新對話是否預設開啟這個工具集。預設：false。
+      default: true
+      # 這個工具集的工具會把資料送出組織時，設成 true。
+      # 這種工具即使是唯讀的，也一律要核准。預設：false。
+      egress: false
+    kubernetes:
+      title: Kubernetes
+      actions: ['k8s:*', 'k8s-mcp:*']
+      default: false
+      egress: false
+  policy:
+    # 鍵是完整的工具 id（MCP 工具是 <prefix>:<遠端名稱>）。鍵含有 * 時，後端停止啟動。
+    # 值是 allow、ask 或 deny：
+    #   allow：直接執行。只對唯讀、而且不在 egress 工具集裡的工具有效；
+    #          其他工具仍要核准，後端記一則 warn log。
+    #   ask：先問使用者。
+    #   deny：不執行，也不提供給模型。
+    # 沒有列出的工具：唯讀的是 allow，其他是 ask。
+    catalog:get-catalog-entity: allow
+    k8s:delete-pod: deny
+```
+
+- 沒有設 `aiChat.toolsets` 時，後端建立一個 id 為 `default` 的工具集。它包含所有工具（`actions: ['*']`），每個對話都開著。
+- 不在任何開著的工具集裡的工具，不會給模型。
+- action 只有自己標 `readOnly: true` 時才是唯讀。MCP 工具只有符合 `aiChat.mcpServers.<id>.readOnlyTools` 時才是唯讀。
+- 使用者在自己的對話裡開關工具集，只能在 `aiChat.toolsets` 定義的範圍內，而且只能開權限 `ai-chat.toolset.use` 允許的工具集。見[權限參考](permissions.md)。
+- 判斷規則見 `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`。
+
+## 工具輸出
+
+這些鍵限制工具輸出存進資料庫和送給模型的長度，並遮蔽指定的欄位。
+
+```yaml
+aiChat:
+  # action、MCP 工具和 load_skill 的輸出，最多保留幾個字元，其餘截掉。
+  # 至少 100，小於 100 時後端停止啟動。預設：20000。
+  maxToolOutputChars: 20000
+  toolOutput:
+    # 鍵是工具 id 樣式（* 比對任何字元）。多個樣式都符合時，取最小的上限，所有 redact 欄位都套用。
+    # 鍵不得是 update_plan 或 load_skill，否則後端停止啟動。
+    'catalog:*':
+      # 最多保留幾個字元。100 到 maxToolOutputChars 的整數。預設：maxToolOutputChars。
+      maxOutputChars: 5000
+      # 欄位名稱。這些欄位在任何深度的值都換成 "[redacted]"，在截斷之前處理。
+      # 原值不存進資料庫、不送進串流、不送給模型。每個名稱 1 到 200 字元。預設：[]。
+      # 輸出巢狀超過 100 層時，整個輸出不保留。
+      redact: [password, token]
+  # 一位使用者每分鐘最多執行幾次不是唯讀的工具，所有對話和後端一起算。
+  # 超過時，那次呼叫不執行（即使已經核准），Run 繼續。1 到 10000 的整數。預設：不限制。
+  writesPerMinute: 30
+```
+
+`config.d.ts` 的說明寫 `toolOutput` 和 `maxToolOutputChars` 套用在 action。實際上 MCP 工具的閘道用同一組設定，所以符合樣式的 MCP 工具也套用。
+
+## MCP server
+
+`aiChat.mcpServers` 加外部 MCP server 的工具。`aiChat.mcp` 是所有 MCP server 共用的設定。
+
+```yaml
+aiChat:
+  mcp:
+    # 產生 MCP 工具輸出邊界標記用的密鑰。沒有設或是空字串時，後端用固定的預設值。
+    # 設了以後，知道對話 id 和呼叫 id 的人也偽造不了標記。不得含 NUL 字元。密鑰欄位。
+    boundarySecret: ${MCP_BOUNDARY_SECRET}
+  mcpServers:
+    # 鍵是 server id：字母開頭，只能有字母、數字，以及夾在中間的 - 和 _，最多 64 字元。
+    # url 和 command 必須設一個，不能兩個都設。
+    k8s:
+      # Streamable HTTP 的網址。server 拒絕 Streamable HTTP 時，用 SSE 連同一個網址。
+      # 必須是 http 或 https，不得含換行或 NUL。後端不檢查這個位址是不是內部網路位址。
+      url: https://mcp.example.com/mcp
+      # 每個請求都帶的標頭，給所有使用者共用的憑證。不能和 command 一起用。
+      # 名稱和值不得含換行或 NUL。密鑰欄位（每個值）。
+      headers:
+        Authorization: Bearer ${MCP_TOKEN}
+      # 等待連線或一次工具呼叫的秒數。1 到 600 的整數。預設：30。
+      timeoutSeconds: 30
+      # 工具 id 的前綴，工具 id 是 <prefix>:<遠端名稱>。規則和 server id 相同。
+      # 兩個 server 的前綴不得相同。預設：server id。
+      # 模型轉接器把 : 換成 _，名稱超過 64 字元時會縮短，所以前綴要短。
+      prefix: k8s-mcp
+      # 要提供的遠端工具名稱樣式（* 比對任何字元）。不設時提供所有沒有被 denyTools 擋掉的工具。
+      # 空清單 [] 不提供任何工具。每個樣式 1 到 256 字元。
+      allowTools: ['get_*', 'list_*', 'delete_pod']
+      # 永遠不提供的遠端工具名稱樣式。和 allowTools 衝突時，denyTools 優先。預設：[]。
+      denyTools: ['exec_*']
+      # 這個安裝標為唯讀的遠端工具名稱樣式。其他 MCP 工具一律要核准。
+      # 遠端 server 自己宣告的唯讀提示不算數。預設：[]。
+      readOnlyTools: ['get_*', 'list_*']
+      # true 時，工具輸出在存進資料庫和送給模型前包上邊界標記。預設：true。
+      untrustedResults: true
+      # 你審查過的工具的 SHA-256，鍵是遠端工具名稱。值是 64 個十六進位字元，可以加 sha256: 前綴。
+      # 雜湊涵蓋 server 送來的名稱、標題、說明和輸入 schema。後端第一次看到工具時，以 info log 記下雜湊。
+      # 設了以後，只提供有列出、而且定義相符的工具。空物件 {} 不提供任何工具。
+      # 不設時，每個程序信任它第一次看到的定義。
+      toolHashes:
+        get_pods: sha256:0000000000000000000000000000000000000000000000000000000000000000
+      # 工具的說明或輸入 schema 和第一次看到的不同時怎麼做（有設 toolHashes 時不使用，一律擋下）。
+      #   block：定義不同的期間不提供這個工具。
+      #   warn：記 log、寫稽核事件，接受新的定義。
+      # 兩者都寫稽核事件 mcp-tool-change。預設：block。
+      onToolChange: block
+    local-dev:
+      # stdio server 的執行檔，只用於開發。後端只從這個設定啟動程序，模型的輸入不會啟動程序。
+      # 不得是空字串或含 NUL。不能和 url、headers 一起用。
+      command: npx
+      # stdio 指令的參數清單，不經過 shell。不得含 NUL。預設：[]。
+      args: ['-y', 'example-mcp-server']
+      # stdio 程序額外的環境變數。程序不會拿到後端的環境變數。
+      # 名稱必須符合 [A-Za-z_][A-Za-z0-9_]*，值不得含 NUL。密鑰欄位（每個值）。
+      env:
+        EXAMPLE_TOKEN: ${EXAMPLE_TOKEN}
+```
+
+- 一個 MCP server 停機、太慢或斷線時，其他工具不受影響。
+- 內建的 action 輸出不包邊界標記。
+
+## Agent 與 Skill
+
+`aiChat.agents` 定義使用者建立對話時可以選的 Agent。`aiChat.skills` 指定 `SKILL.md` 所在的目錄。
+
+```yaml
+aiChat:
+  agents:
+    # 鍵是 Agent id：字母開頭，只能有字母、數字，以及夾在中間的 - 和 _，最多 64 字元。
+    # 不設 aiChat.agents 時，唯一的 Agent 是 default：內建 system prompt 加 aiChat.systemPrompt。
+    # id 為 default 的 Agent 取代內建的 Agent。
+    # 這裡和後端模組定義同一個 id 時，後端停止啟動。
+    reviewer:
+      # 顯示給使用者的名稱。預設：沒有名稱。
+      title: Code reviewer
+      # 加在內建規則後面的指示，取代 aiChat.systemPrompt（兩者不合併）。
+      # 預設：用 aiChat.systemPrompt。
+      systemPrompt: 你審查 pull request，只指出錯誤。
+      # 這個 Agent 能用的工具集 id。每個 id 都必須在 aiChat.toolsets 裡
+      # （沒有設 aiChat.toolsets 時只能是 default）。[] 不給任何工具。
+      # 預設：所有工具集。
+      toolsets: [catalog]
+      # 這個 Agent 能用 load_skill 讀的 Skill id。[] 停用 Skill。不存在的 id 讓後端停止啟動。
+      # 預設：所有已註冊的 Skill。
+      skills: [code-review]
+      # 模型 id：default（aiChat.llm）、aiChat.models 的鍵，或後端模組加的模型。
+      # 這個 Agent 的 Run 和標題都用這個模型。不存在的 id 讓後端停止啟動。預設：default。
+      model: fast
+      # 唯一的值是 required：每個 Run 的第一個 Step 只提供 update_plan，Agent 先寫計畫。
+      # 預設：不設。
+      planning: required
+    support-bot:
+      title: Support bot
+      # 執行的 runtime id。預設：harness（內建迴圈）。其他值必須是後端模組用
+      # aiChatHarnessExtensionPoint.addAgentRuntime 註冊的 runtime，否則後端停止啟動。
+      # 外部 runtime 不能和 toolsets、skills、model、planning 一起設。
+      runtime: a2a
+      # 交給外部 AgentRuntime 的選項，內容由各 runtime 定義，見下方一節。
+      # 後端啟動時只檢查它是物件；內容在每個 Run 開始時由 runtime 檢查。
+      runtimeOptions:
+        agentCardUrl: https://agent.example.com
+  skills:
+    # 目錄清單。每個目錄底下、直接含有 SKILL.md 的子目錄註冊成一個 Skill。
+    # 相對路徑以後端程序的工作目錄為準。會跟隨符號連結，但子目錄或 SKILL.md
+    # 解析到目錄外面時，後端停止啟動。路徑不得是空字串。預設：[]。
+    directories: [./skills]
+```
+
+- 後端模組也可以透過 `@kwkevinchan/backstage-plugin-ai-chat-node` 註冊 Agent 和 Skill。模組註冊 id 為 `default` 的 Agent，而且設定沒有 `aiChat.agents.default` 時，它取代內建的 Agent。
+- Skill 的名稱和說明放進每個 Step 的背景資料。全文在模型呼叫 `load_skill` 時才讀，長度受 `aiChat.maxToolOutputChars` 限制。
+
+## 分享、保存期限、附件與通知
+
+這一段的鍵都只在啟動時讀一次。
+
+```yaml
+aiChat:
   sharing:
     live:
+      # 是否允許即時分享。false 時，拒絕新的即時分享，也拒絕延長即時分享。預設：true。
       enabled: true
+      # 建立即時分享時沒有指定時數，用這個時數。正整數，不得大於 maxHours。預設：24。
       defaultHours: 24
+      # 即時分享最長的時數。正整數。預設：72。
       maxHours: 72
   retention:
+    # 對話最後一次變動後保存幾天。一天是 24 小時。剛好滿這個時間的對話保留。
+    # 0 保留所有對話。0 或正整數。預設：90。
+    # 後端每小時刪除一次過期對話，連同它的 Run、紀錄、佇列訊息和圖片。稽核紀錄不刪。
+    # 有沒結束的 Run 的對話，保留到 Run 結束。釘選或封存不會延長期限，但算一次變動。
     days: 90
     expired:
-      store: none
+      # none：刪除時不保留任何東西。
+      # s3：刪除前把對話寫成一個 JSON 物件存進 bucket，寫入成功才刪除；
+      #     寫入失敗的對話留到下一小時再試。擁有者可以在 /expired-sessions 唯讀地讀它。
+      # JSON 包含對話、Run、紀錄和佇列訊息，不含分享和圖片的位元組。
+      # 外掛不刪除 bucket 裡的物件；要刪除，請設 bucket 的生命週期規則。預設：none。
+      store: s3
       s3:
-        bucket: ai-chat-sessions
-        prefix: expired/
-  notifications:
-    linkPath: /ai-chat
+        # bucket 名稱。store 是 s3 時必填。
+        bucket: ai-chat-expired
+        # 物件鍵的前綴，原樣加在前面。物件鍵是 <prefix><對話 id>.json。
+        # 不得以 / 開頭，最多 512 字元。預設：沒有前綴。
+        prefix: sessions/
+        # S3 相容儲存的網址，必須是 http 或 https。使用 AWS S3 時不設。
+        endpoint: https://minio.example.com
+        # bucket 的區域。預設：AWS SDK 找到的區域。
+        region: us-east-1
+        # 用路徑定址 bucket（MinIO 需要）。預設：false。
+        forcePathStyle: true
   attachments:
-    store: database
+    # database：圖片的位元組存在資料庫。
+    # s3：新圖片的位元組存在 bucket；之前存的圖片仍從資料庫讀。
+    # 圖片的中繼資料（大小、類型、SHA-256、有沒有被訊息使用）一律存在資料庫。
+    # 後端讀出位元組再送出；瀏覽器拿不到 bucket 的連結。
+    # 從 s3 改回 database 不支援：位元組在 bucket 裡的圖片之後讀不到。預設：database。
+    store: s3
     s3:
+      # bucket 名稱。store 是 s3 時必填。
       bucket: ai-chat-images
-      prefix: ai-chat/
+      # 物件鍵的前綴。物件鍵是 <prefix><對話 id>/<圖片 id>。
+      # 不得以 / 開頭，最多 512 字元。預設：沒有前綴。
+      prefix: images/
+      # S3 相容儲存的網址，必須是 http 或 https。使用 AWS S3 時不設。
       endpoint: https://minio.example.com
+      # 預設：AWS SDK 找到的區域。
       region: us-east-1
+      # 用路徑定址 bucket（<endpoint>/<bucket>/<key>）。MinIO 這類沒有每個 bucket 主機名稱的儲存需要它。
+      # 預設：false。
       forcePathStyle: true
-
-backend:
-  actions:
-    pluginSources:
-      - catalog
-      - temporal
+  notifications:
+    # 聊天頁在 app 裡的路徑。aiChatNotificationsModule 在 Run 以 expired 結束時發通知，
+    # 通知的連結是這個路徑、/ 和對話 id。必須以一個 / 開頭，結尾的 / 會被去掉。
+    # app 把聊天頁掛在別的路徑時才要設。預設：/ai-chat。
+    linkPath: /ai-chat
 ```
+
+- 兩個 `s3` 區塊都不放憑證。AWS SDK 自己找憑證：環境變數、共用設定檔、執行個體或 pod 的角色。
+- `aiChatNotificationsModule` 是 `@kwkevinchan/backstage-plugin-ai-chat-backend` 匯出的另一個後端模組，要另外安裝，也需要 Backstage Notifications。
+
+## 長任務
+
+`aiChat.asyncTasks` 把長時間的工作交給既有的 action，Run 不等它結束。聊天外掛本身不連 Temporal。
+
+```yaml
+aiChat:
+  asyncTasks:
+    # 鍵是來源 id：小寫字母開頭，只能有小寫字母、數字和 -，最多 64 字元。
+    # 兩個來源的 dispatchActions 不得重疊；一個來源的 statusAction 不得是任何來源的 dispatchActions。
+    temporal:
+      # temporal 或 a2a，填入下面欄位的預設值。明確寫出的欄位取代預設值。預設：不用預設值。
+      #   temporal：派發 temporal:start-workflow，狀態用 temporal:get-workflow。
+      #   a2a：派發 a2a:send-message，狀態用 a2a:get-task。
+      preset: temporal
+      # 派發任務的 action id 或樣式（* 比對任何字元）。呼叫會立刻回傳任務的參照。
+      # 不得是空清單。每個樣式最多 256 字元，只能有字母、數字、:、_、-、. 和 *。
+      dispatchActions: ['temporal:start-workflow']
+      # 回傳任務狀態的唯讀 action id，不得含 *。
+      statusAction: temporal:get-workflow
+      # JSON pointer，指向派發 action 輸入裡、聊天寫入 requestedBy、approvedBy、requestedAt、
+      # approvedAt、correlationId 和 policy 的位置。模型在這個位置填的值會被丟掉。
+      # temporal 預設：/args/aiChat。a2a 預設：/aiChat。
+      envelopeKey: /args/aiChat
+      # JSON pointer，開啟 humanIdentity 時寫入授權的位置。授權不存進資料庫。
+      # temporal 預設：/args/aiChatGrant。a2a 預設：/aiChatGrant。
+      grantKey: /args/aiChatGrant
+      # 從派發 action 的輸出讀取的位置，都是 JSON pointer，不是程式碼。
+      startOutput:
+        # 成為 taskId。temporal 預設：/workflowId。a2a 預設：/taskId。必填（可由 preset 提供）。
+        taskId: /workflowId
+        # 成為 detailUrl。temporal 預設：/workflowUrl。a2a 預設：/detailUrl。
+        detailUrl: /workflowUrl
+        ids:
+          # temporal 預設：/workflowId。a2a 預設：/contextId。
+          workflowId: /workflowId
+          # temporal 預設：/runId。a2a 預設：不設。
+          runId: /runId
+          # temporal 預設：/namespace。a2a 預設：/target。
+          namespace: /namespace
+      # 狀態 action 的輸入欄位。每個值是指向已存任務的 JSON pointer。
+      # 設了這個區塊時，整個取代預設值。欄位名稱：字母開頭，最多 64 字元。
+      # temporal 預設：namespace、workflowId、runId。a2a 預設：target、taskId。
+      statusInput:
+        namespace: /ids/namespace
+        workflowId: /ids/workflowId
+        runId: /ids/runId
+      # 從狀態 action 的輸出讀取的位置，都是 JSON pointer。沒寫的欄位用預設值。
+      statusOutput:
+        # temporal 預設：/status。
+        status: /status
+        # temporal 預設：/summary。
+        summary: /summary
+        # temporal 預設：/failure/message。a2a 預設：/error。
+        error: /failure/message
+        # temporal 預設：/workflowUrl。a2a 預設：/detailUrl。
+        detailUrl: /workflowUrl
+        # temporal 預設：/awaited。a2a 預設：不設。
+        awaited: /awaited
+        # 兩個預設都是：/inputRequired。
+        inputRequired: /inputRequired
+        # temporal 預設：/continuedAsNewRunId。a2a 預設：不設。
+        continuedAsNewRunId: /continuedAsNewRunId
+        # temporal 預設：/steps/current。a2a 預設：不設。
+        progressCurrent: /steps/current
+        # temporal 預設：/steps/completed。a2a 預設：不設。
+        progressCompleted: /steps/completed
+        # temporal 預設：/steps/seen。a2a 預設：不設。
+        progressTotal: /steps/seen
+        # temporal 預設：/progress/percent。a2a 預設：不設。
+        progressPercent: /progress/percent
+        # 兩個預設都是：/artifacts。
+        artifacts: /artifacts
+      # 把 action 回傳的狀態字串對到 submitted、working、input-required、completed、
+      # failed、canceled 或 unknown。寫出的鍵加進預設的對照表，同名的鍵取代預設值。
+      # temporal 預設：Running、Paused、ContinuedAsNew → working；Completed → completed；
+      #   Failed、TimedOut、Terminated → failed；Canceled、Cancelled → canceled；
+      #   Waiting、WaitingForApproval → input-required。
+      statusMap:
+        Suspended: working
+      # 預設關閉。開啟時，聊天在派發時產生一個短效的 HMAC 授權，只寫在 grantKey。
+      # 這不是 OAuth，也不是 token exchange。密鑰只留在後端。
+      humanIdentity:
+        # 預設：false。
+        enabled: true
+        # HMAC 密鑰。enabled 時必填，至少 32 字元。不得送到瀏覽器。密鑰欄位。
+        secret: ${ASYNC_TASK_GRANT_SECRET}
+        # 授權的有效秒數。1 到 300 的整數。預設：300。
+        ttlSeconds: 300
+        # 綁進授權的對象。enabled 時必填，最多 200 字元，不得含空白。
+        audience: temporal-worker
+        # JSON pointer，指向派發輸入裡、授權要綁定的任務 id。
+        # 輸入在這個位置沒有任務 id 時，呼叫在詢問使用者之前就被拒絕。
+        # temporal 預設：/workflowId。a2a 預設：/taskId。
+        taskIdPath: /workflowId
+      # Run 開始時，聊天怎麼讀取任務狀態。
+      refresh:
+        # 一個 Run 最多查詢幾個任務。1 到 20 的整數。預設：8。
+        maxTasksPerRun: 8
+        # 每個摘要最多保留幾個字元。40 到 2000 的整數。預設：500。
+        maxSummaryChars: 500
+        # 同一個 Run 的後續 Step 再查同一個任務前，至少間隔幾秒。Run 的第一個 Step 一定查。
+        # 0 到 3600 的整數。預設：30。
+        minIntervalSeconds: 30
+        # 讀取狀態最多等幾毫秒，超過就略過。來源太慢不會讓 Run 失敗。
+        # 100 到 4000 的整數。預設：1500。
+        timeoutMs: 1500
+      # 進度卡片讀取狀態路由的頻率。卡片自己在 1 到 20 秒之間退避，這裡只設上限。
+      polling:
+        # 每位使用者每分鐘最多讀幾次。每個後端程序各自計算，N 個 replica 時，
+        # 一位使用者一分鐘最多可以讀 N 倍。1 到 600 的整數。預設：60。
+        maxPerMinute: 60
+```
+
+- 執行任務的 worker 應該用最小權限的服務帳號。使用者的 token 不會寫進 action 的輸入。
+- `preset: temporal` 時，`args` 是參數清單。`args` 是陣列、單一值或不存在時，聊天在最後加一個物件，把 `envelopeKey` 和 `grantKey` 寫在裡面。
+- `statusMap` 的預設對照表比 `config.d.ts` 的說明多一個 `Cancelled`（對到 `canceled`）。
+
+## A2A 目標（`aiChat.a2a`）
+
+這一段只在安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` 時有用。設了 `aiChat.a2a.targets` 時，模組註冊 action `a2a:send-message`（會寫入）和 `a2a:get-task`（唯讀）。這兩個 action 只接受這裡列出的目標 id。
+
+```yaml
+aiChat:
+  a2a:
+    targets:
+      # 鍵是目標 id。模組在啟動時讀取並檢查每個目標。
+      billing-agent:
+        # Agent 的 base URL，或完整的 Agent Card 網址。必填。
+        # 路徑以 .json 結尾時，視為完整的 Agent Card 網址。
+        agentCardUrl: https://agent.example.com
+        # agentCardUrl 是 base URL 時，Agent Card 的路徑。
+        # 預設：A2A SDK 的預設路徑 .well-known/agent-card.json。
+        agentCardPath: .well-known/agent-card.json
+        # 送給 Agent 的固定憑證。Backstage 使用者的 token 永遠不轉送。預設：不送憑證。
+        auth:
+          # bearer 或 apiKey。設了 auth 時必填。
+          type: apiKey
+          # type 是 bearer 時必填，以 Authorization: Bearer <token> 送出。密鑰欄位。
+          token: ${A2A_TOKEN}
+          # type 是 apiKey 時必填。密鑰欄位。
+          apiKey: ${A2A_API_KEY}
+          # type 是 apiKey 時，放 API key 的標頭。預設：X-API-Key。
+          headerName: X-API-Key
+        # false 時，即使 Agent Card 宣告支援串流，也用同步的 SendMessage。預設：true。
+        streaming: true
+        # Agent Card 的快取秒數，0 或正數。預設：300。
+        cardCacheTtlSeconds: 300
+        # true 時，除了 https: 也允許 http:。預設：false。
+        allowHttp: false
+        # true 時，允許 loopback 和私有網路位址。預設：false。
+        # 只在受控的內部測試或開發環境開啟。
+        allowPrivateNetwork: false
+        # 任務在 Agent 自己畫面上的網址樣板。{taskId} 換成 URL 編碼後的任務 id。
+        # 預設：沒有連結。
+        detailUrlTemplate: https://agent.example.com/tasks/{taskId}
+```
+
+- 對外的請求經過 SSRF 檢查。見[安全參考](security.md#外部呼叫的-ssrf-防護)。
+- 憑證只加在第一個來源（origin）的請求上。重新導向到別的來源時，不帶憑證。
+
+## 外部 AgentRuntime 的 `runtimeOptions`
+
+`aiChat.agents.<id>.runtimeOptions` 的內容由 `runtime` 決定。後端啟動時只檢查它是物件。各 runtime 在每個 Run 開始時檢查欄位，欄位不合法時，那個 Run 失敗。
+
+<!-- check-docs: skip-config -->
+
+```yaml
+aiChat:
+  agents:
+    a2a-agent:
+      # 需要 @kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a。
+      runtime: a2a
+      runtimeOptions:
+        # 欄位和 aiChat.a2a.targets.<id> 相同，但沒有 detailUrlTemplate。
+        agentCardUrl: https://agent.example.com
+        agentCardPath: .well-known/agent-card.json
+        auth: { type: bearer, token: '${A2A_TOKEN}' }
+        streaming: true
+        cardCacheTtlSeconds: 300
+        allowHttp: false
+        allowPrivateNetwork: false
+    workflow-agent:
+      # 需要 @kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow。
+      runtime: workflow-webhook
+      runtimeOptions:
+        # 接收每則訊息的 HTTP 端點（POST）。必填。
+        endpoint: https://workflows.example.com/hooks/chat
+        # 同步等待立即回答的秒數。超過時，改成長任務的進度卡片，並釋放 Run 的位置。
+        # 正數。預設：10。
+        syncWaitSeconds: 10
+        # 長任務快照上的來源 id。預設：workflow-webhook。
+        source: workflow-webhook
+        # bearer 或 apiKey，欄位和 A2A 的 auth 相同。apiKey 的預設標頭是 X-API-Key。
+        auth: { type: apiKey, apiKey: '${WORKFLOW_KEY}' }
+        # 逾時改成進度卡片時，組出 detailUrl 的樣板。
+        detailUrlTemplate: https://workflows.example.com/runs/{taskId}
+        # 預設：false。
+        allowHttp: false
+        # 預設：false。
+        allowPrivateNetwork: false
+    dify-agent:
+      # 需要 @kwkevinchan/backstage-plugin-ai-chat-backend-module-dify。
+      runtime: dify
+      runtimeOptions:
+        # Dify API 的 base URL，結尾的 / 會被去掉。必填。
+        baseUrl: https://api.dify.ai
+        # Dify App 的 API key，以 Authorization: Bearer 送出。必填。
+        apiKey: ${DIFY_API_KEY}
+        # streaming 或 blocking。預設：streaming。
+        responseMode: streaming
+        # 第一則訊息時，填入 Backstage 實體背景資料的 Dify inputs 變數名稱。預設：不填。
+        entityContextInputKey: entity
+        # 第一則訊息時，併進 inputs 的固定鍵值。值必須是字串。預設：不加。
+        defaultInputs:
+          team: platform
+        # 預設：false。
+        allowHttp: false
+        # 預設：false。
+        allowPrivateNetwork: false
+```
+
+上面這段標了 `check-docs: skip-config`，因為 `runtimeOptions` 的內容不在 `config.d.ts` 裡。三個 runtime 的網址都經過和 A2A 相同的 SSRF 檢查。
+
+## 密鑰欄位
+
+下列欄位在 `config.d.ts` 標成 `@visibility secret` 或 `@deepVisibility secret`。Backstage 不把它們送到前端。請用環境變數代入，不要寫進版本庫。
+
+| 設定鍵                                                     | 用途                       |
+| ---------------------------------------------------------- | -------------------------- |
+| `aiChat.llm.apiKey`、`aiChat.models.<id>.apiKey`           | 模型伺服器的金鑰           |
+| `aiChat.mcp.boundarySecret`                                | MCP 輸出邊界標記的密鑰     |
+| `aiChat.mcpServers.<id>.headers.<name>`                    | 送給 MCP server 的標頭     |
+| `aiChat.mcpServers.<id>.env.<name>`                        | stdio MCP 程序的環境變數   |
+| `aiChat.asyncTasks.<id>.humanIdentity.secret`              | 長任務授權的 HMAC 密鑰     |
+| `aiChat.a2a.targets.<id>.auth.token`、`auth.apiKey`        | 送給 A2A Agent 的憑證      |
+
+`runtimeOptions` 裡的 `auth.token`、`auth.apiKey`、`apiKey` 沒有標成密鑰，因為 `runtimeOptions` 的型別是任意物件。這些值也請用環境變數代入。
