@@ -19,11 +19,37 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
+  checkConfigExamples,
   checkDocs,
+  compareConfigKeyCoverage,
   countApiReportExports,
   extractOpenApiRoutes,
+  listConfigKeyPaths,
+  loadAiChatSchema,
 } from './check-docs.mjs';
+
+const repoRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+);
+
+function withTempDocs(files, fn) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-docs-config-'));
+  try {
+    for (const [rel, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true });
+      fs.writeFileSync(path.join(tmp, rel), content);
+    }
+    return fn(tmp);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+const yamlDoc = (body, before = '') =>
+  `# Title\n\n${before}\`\`\`yaml\n${body}\`\`\`\n`;
 
 test('extractOpenApiRoutes parses HTTP methods and paths', () => {
   const yaml = [
@@ -86,4 +112,106 @@ test('checkDocs catches missing zh-TW mirror, mermaid blocks, broken refs, and r
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('config examples: a valid partial example passes, including env substitution', async () => {
+  const schema = await loadAiChatSchema(repoRoot);
+  const body =
+    'aiChat:\n  llm:\n    model: gpt-4o-mini\n    apiKey: ${AI_CHAT_API_KEY}\n  maxSteps: 5\n';
+  withTempDocs({ 'docs/a.md': yamlDoc(body) }, tmp => {
+    assert.deepEqual(checkConfigExamples(tmp, schema), []);
+  });
+});
+
+test('config examples: unknown key, wrong type and wrong enum fail with file, line and key path', async () => {
+  const schema = await loadAiChatSchema(repoRoot);
+  const body = [
+    'aiChat:',
+    '  llm:',
+    '    model: gpt-4o-mini',
+    '  maxStepz: 5',
+    '  maxSteps: many',
+    '  retention:',
+    '    expired:',
+    '      store: tape',
+    '',
+  ].join('\n');
+  withTempDocs({ 'README.md': 'intro\n\n' + yamlDoc(body) }, tmp => {
+    const errors = checkConfigExamples(tmp, schema);
+    // The fence is on line 5, so the block body starts on line 6.
+    assert.ok(
+      errors.some(
+        e => e.startsWith('README.md:9:') && e.includes('aiChat.maxStepz'),
+      ),
+      errors.join('\n'),
+    );
+    assert.ok(
+      errors.some(
+        e => e.startsWith('README.md:10:') && e.includes('aiChat.maxSteps '),
+      ),
+      errors.join('\n'),
+    );
+    assert.ok(
+      errors.some(
+        e =>
+          e.startsWith('README.md:13:') &&
+          e.includes('aiChat.retention.expired.store'),
+      ),
+      errors.join('\n'),
+    );
+    assert.equal(errors.length, 3);
+  });
+});
+
+test('config examples: skip marker and design notes are ignored', async () => {
+  const schema = await loadAiChatSchema(repoRoot);
+  const bad = 'aiChat:\n  nope: 1\n';
+  withTempDocs(
+    {
+      'docs/skipped.md': yamlDoc(bad, '<!-- check-docs: skip-config -->\n'),
+      'docs/skipped-blank.md': yamlDoc(
+        bad,
+        '<!-- check-docs: skip-config -->\n\n',
+      ),
+      'docs/design/note.md': yamlDoc(bad),
+      'docs/no-aichat.md': yamlDoc('backend:\n  nope: 1\n'),
+    },
+    tmp => {
+      assert.deepEqual(checkConfigExamples(tmp, schema), []);
+    },
+  );
+});
+
+test('config key coverage: lists keys missing from the docs and keys the docs invent', async () => {
+  const schema = await loadAiChatSchema(repoRoot);
+  const paths = listConfigKeyPaths(schema.aiChat);
+  assert.ok(paths.includes('aiChat.input.images.maxBytes'));
+  assert.ok(paths.includes('aiChat.agents.*.runtime'));
+
+  const doc = [
+    '| `aiChat.llm` | Yes |',
+    '| `aiChat.input.images.maxBytes` | No |',
+    '| `aiChat.agents.<id>.runtime` | No |',
+    '| `aiChat.notAKey` | No |',
+    '```yaml',
+    'aiChat:',
+    '  mcpServers:',
+    '    github:',
+    '      url: https://example.com',
+    '      bogus: true',
+    '```',
+  ].join('\n');
+  const { missingInDocs, unknownInDocs } = compareConfigKeyCoverage(
+    schema.aiChat,
+    doc,
+  );
+  assert.ok(!missingInDocs.includes('aiChat.llm'));
+  assert.ok(!missingInDocs.includes('aiChat.input.images.maxBytes'));
+  assert.ok(!missingInDocs.includes('aiChat.agents.*.runtime'));
+  assert.ok(!missingInDocs.includes('aiChat.mcpServers.*.url'));
+  assert.ok(missingInDocs.includes('aiChat.maxSteps'));
+  assert.deepEqual(unknownInDocs, [
+    'aiChat.mcpServers.github.bogus',
+    'aiChat.notAKey',
+  ]);
 });
