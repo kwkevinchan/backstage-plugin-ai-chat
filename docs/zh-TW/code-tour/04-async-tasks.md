@@ -2,7 +2,7 @@
 
 # 04 — AsyncTask 長任務派工與輪詢
 
-- **Covered paths**: `plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts`, `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts`
+- **Covered paths**: `plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts`, `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts`, `plugins/ai-chat-backend/src/asyncTasksConfig.ts`
 - **Reference commit**: `main`
 - **Reading depth**: 核心流程
 
@@ -12,7 +12,7 @@ Backstage AI Chat 如何將長時執行的工具呼叫轉成即時 AsyncTask 卡
 
 ## Summary
 
-`plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway` 攔截已設定的啟動工具，透過 `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#redactCredentials` 遮蔽敏感憑證，並寫入供 `GET /sessions/{id}/async-tasks/{taskId}` 輪詢的 `async_task` 項目。
+`plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway` 攔截已設定的啟動工具（包含 `temporal` 與 `plugins/ai-chat-backend/src/asyncTasksConfig.ts#a2aAsyncTaskPreset`），透過 `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#redactCredentials` 遮蔽敏感憑證，並寫入供 `GET /sessions/{id}/async-tasks/{taskId}` 輪詢的 `async_task` 項目。
 
 ## Narrative
 

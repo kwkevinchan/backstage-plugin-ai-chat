@@ -2,17 +2,17 @@ English | [繁體中文](../zh-TW/code-tour/06-module-a2a.md)
 
 # 06 — Module: A2A (`a2a`)
 
-- **Covered paths**: `plugins/ai-chat-backend-module-a2a/src/module.ts`, `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts`, `plugins/ai-chat-backend-module-a2a/src/ssrf.ts`
+- **Covered paths**: `plugins/ai-chat-backend-module-a2a/src/module.ts`, `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts`, `plugins/ai-chat-backend-module-a2a/src/actions.ts`, `plugins/ai-chat-backend-module-a2a/src/ssrf.ts`
 - **Reference commit**: `main`
 - **Reading depth**: Optional module (equal density)
 
 ## Question
 
-How does `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` stream turns from remote A2A v0.3/v1.0 agents, continue `input-required` tasks, and prevent SSRF?
+How does `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` stream turns from remote A2A v0.3/v1.0 agents, expose allowlisted A2A Backstage Actions, continue `input-required` tasks, and prevent SSRF?
 
 ## Summary
 
-`plugins/ai-chat-backend-module-a2a/src/module.ts#aiChatA2AModule` registers `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts#createA2AAgentRuntime` under runtime ID `a2a`, wrapping `@a2a-js/sdk` with SSRF-checked fetch (`plugins/ai-chat-backend-module-a2a/src/ssrf.ts#createSafeFetch`).
+`plugins/ai-chat-backend-module-a2a/src/module.ts#aiChatA2AModule` registers `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts#createA2AAgentRuntime` under runtime ID `a2a` and wires allowlisted `a2a:send-message` and `a2a:get-task` Backstage Actions via `plugins/ai-chat-backend-module-a2a/src/actions.ts#registerA2AActions`, wrapping `@a2a-js/sdk` with SSRF-checked fetch (`plugins/ai-chat-backend-module-a2a/src/ssrf.ts#createSafeFetch`).
 
 ## Narrative
 

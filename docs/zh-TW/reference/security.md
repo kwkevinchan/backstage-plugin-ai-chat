@@ -22,3 +22,15 @@ Backstage AI Chat 在後端邊界實施多層縱深防禦。
 - 正式環境不得設定 `allowPrivateAddresses: true`。開放私網位址會使內部服務暴露於 SSRF 風險。
 - 不得將具備寫入能力的工具集 `ai-chat.toolset.use` 權限授予不受信任的主體。
 - 必須透過 Backstage Auditor 持續稽核 `tool-call-approve`、`tool-call-invoke`、`session-share` 與 `mcp-tool-change` 事件。
+
+## 自動化不變量驗證（`fast-check`）
+
+七套固定種子（`20261209`）的 `fast-check` 測試套件持續驗證核心安全與並發不變量：
+
+- `plugins/ai-chat-node/src/safeExternalUrl.property.test.ts` — SSRF IPv4、IPv6 與 IPv4-mapped CIDR 封鎖及網址憑證遮蔽。
+- `packages/ai-chat-harness/src/domain/modelInput/messages.property.test.ts` — 任意 token 預算下的工具呼叫與結果嚴格成對。
+- `packages/ai-chat-harness/src/application/approvalGate.model.test.ts` — 狀態機模型檢查（`fc.commands`），確保未獲精準核准的寫入工具零執行。
+- `plugins/ai-chat-backend/src/domain/visibility.property.test.ts` — 分享可見性邊界與 `reasoning` 永不外洩。
+- `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.property.test.ts` — 憑證 fail-closed 遮蔽與 ReDoS 規則拒絕。
+- `plugins/ai-chat-backend/src/integration/collectPage.property.test.ts` — 游標編解碼往返與分頁單調遞增。
+- `plugins/ai-chat-backend/src/application/RunSupervisor.model.test.ts` — `concurrentRunsLimit` 並發名額守恆模型檢查。

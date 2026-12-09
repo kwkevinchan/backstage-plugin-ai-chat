@@ -21,11 +21,13 @@
        enabled: true
        entries:
          - preset: temporal
+         - preset: a2a
    ```
 
-2. 若要對應自訂工具，改填 `startTool`、`statusTool`、`taskIdField` 與 `stateField`。
-3. 重新啟動後端。
-4. 在對話中請 Agent 呼叫啟動工具。
+2. 若要使用 `preset: a2a`，請安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` 並在 `aiChat.a2a.targets` 設定白名單目標，以註冊 `a2a:send-message` 與 `a2a:get-task` Backstage Actions。
+3. 若要對應自訂工具，改填 `startTool`、`statusTool`、`taskIdField` 與 `stateField`。
+4. 重新啟動後端。
+5. 在對話中請 Agent 呼叫啟動工具。
 
 ## 結果
 

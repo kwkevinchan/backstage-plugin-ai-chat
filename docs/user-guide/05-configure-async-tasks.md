@@ -21,11 +21,13 @@ Configure `aiChat.asyncTasks` so long-running external jobs render live status c
        enabled: true
        entries:
          - preset: temporal
+         - preset: a2a
    ```
 
-2. To map a custom tool pair, define `startTool`, `statusTool`, `taskIdField`, and `stateField` instead of a preset.
-3. Restart the backend.
-4. Ask the agent to invoke the start tool.
+2. To use `preset: a2a`, install `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` and configure allowlisted targets under `aiChat.a2a.targets` so `a2a:send-message` and `a2a:get-task` register as Backstage Actions.
+3. To map a custom tool pair, define `startTool`, `statusTool`, `taskIdField`, and `stateField` instead of a preset.
+4. Restart the backend.
+5. Ask the agent to invoke the start tool.
 
 ## Result
 

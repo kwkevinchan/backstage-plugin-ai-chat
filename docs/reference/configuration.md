@@ -34,7 +34,7 @@ All backend configuration lives under the `aiChat` key in `app-config.yaml` and 
 | `aiChat.notifications`       | No       | Backstage Notifications integration for completed runs and pending approvals.                       |
 | `aiChat.skills`              | No       | Local directories or catalogs supplying Markdown skill bundles.                                     |
 | `aiChat.attachments`         | No       | Attachment storage backend (`database` or `s3`), bucket settings, and size caps.                    |
-| `aiChat.asyncTasks`          | No       | Long-running task presets (such as `temporal`), custom tool mappings, and polling intervals.        |
+| `aiChat.asyncTasks`          | No       | Long-running task presets (`temporal`, `a2a`), custom tool mappings, and polling intervals.         |
 
 ## Security Constraints
 

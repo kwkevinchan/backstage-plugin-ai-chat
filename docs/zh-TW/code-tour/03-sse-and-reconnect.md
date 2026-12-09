@@ -2,7 +2,7 @@
 
 # 03 — SSE 串流與滾動部署重連
 
-- **Covered paths**: `plugins/ai-chat-backend/src/application/usecases/FollowSession.ts`
+- **Covered paths**: `plugins/ai-chat-backend/src/application/usecases/FollowSession.ts`, `plugins/ai-chat/src/application/useStreamReconnect.ts`, `plugins/ai-chat/src/application/useCrossTabSync.ts`
 - **Reference commit**: `main`
 - **Reading depth**: 核心流程
 
@@ -12,7 +12,7 @@
 
 ## Summary
 
-`plugins/ai-chat-backend/src/application/usecases/FollowSession.ts#FollowSession` 會先重播已提交且 `seq > afterSeq` 的 `ItemLog` 紀錄，再續接本機 `RunSupervisor` 或跨 replica 輪詢的即時事件。
+`plugins/ai-chat-backend/src/application/usecases/FollowSession.ts#FollowSession` 會先重播已提交且 `seq > afterSeq` 的 `ItemLog` 紀錄再續接即時事件，前端則由 `plugins/ai-chat/src/application/useStreamReconnect.ts#useStreamReconnect` 與 `plugins/ai-chat/src/application/useCrossTabSync.ts#useCrossTabSync` 負責指數退避重連與跨分頁同步。
 
 ## Narrative
 
