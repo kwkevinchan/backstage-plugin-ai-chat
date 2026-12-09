@@ -68,10 +68,13 @@ describe('the runs of one backend (concurrentRunsLimit)', () => {
 
   /** A run that goes on until it is stopped; it holds its place. */
   async function runningRun(host: Backend) {
+    const callsBefore = host.model.inputs.length;
     const session = await world.newSession();
     const handle = await send(host, session.id);
     await until(
-      async () => (await world.runRow(handle.runId)).status === 'running',
+      async () =>
+        (await world.runRow(handle.runId)).status === 'running' &&
+        host.model.inputs.length > callsBefore,
     );
     return { session, handle };
   }
