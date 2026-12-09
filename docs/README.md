@@ -26,6 +26,8 @@ This index organizes all public documentation for Backstage AI Chat by reader go
 - [05 — Configure AsyncTasks](user-guide/05-configure-async-tasks.md)
 - [06 — Connect External Agent Runtimes](user-guide/06-connect-external-agent-runtimes.md)
 - [07 — Configure Storage and Retention](user-guide/07-configure-storage-and-retention.md)
+- [15 — Use the Chat](user-guide/15-use-chat.md)
+- [16 — Share and Copy a Conversation](user-guide/16-share-and-fork.md)
 
 ## Reference and Contracts
 

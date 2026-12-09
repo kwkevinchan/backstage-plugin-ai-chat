@@ -17,7 +17,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { expect, Locator, Page, test } from '@playwright/test';
+import { expect, Page, test } from '@playwright/test';
 
 /**
  * The screenshots of the user guide pages 15 (use the chat) and 16 (share and
@@ -43,7 +43,7 @@ const shotDir = process.env.DOCS_SHOT_DIR ?? join('docs', 'images');
 
 const box = (page: Page) => page.getByLabel('Message', { exact: true });
 const timeline = (page: Page) =>
-  page.getByRole('region', { name: 'Conversation' });
+  page.getByRole('region', { name: 'Conversation', exact: true });
 const sidebar = (page: Page) =>
   page.getByRole('navigation', { name: 'Conversations' });
 const approvalCard = (page: Page, title = 'Restart a service') =>
@@ -71,11 +71,14 @@ async function signIn(page: Page) {
   await expect(box(page)).toBeVisible();
 }
 
-/** Takes one picture of the window, once the conversation has stopped moving. */
-async function shot(page: Page, name: string) {
+/**
+ * Takes one picture of the window, once the conversation has stopped moving.
+ * `settle` false takes it while a run goes on.
+ */
+async function shot(page: Page, name: string, settle = true) {
   mkdirSync(shotDir, { recursive: true });
   const conversation = timeline(page);
-  if (await conversation.count()) {
+  if (settle && (await conversation.count())) {
     await expect(conversation).toHaveAttribute('aria-busy', 'false');
   }
   // Leave the pointer on no row: a hovered row shows more buttons.
@@ -136,26 +139,21 @@ function sessionIdOf(page: Page): string {
   return id;
 }
 
-const SESSION_URL = /\/api\/ai-chat\/sessions\/([^/?]+)(\?.*)?$/;
 const EXPIRED_LIST_URL = /\/api\/ai-chat\/expired-sessions(\?.*)?$/;
 const EXPIRED_ITEM_URL = /\/api\/ai-chat\/expired-sessions\/([^/?]+)(\?.*)?$/;
 
-/** Renames the conversation of the open page, as the rename button of its row does. */
-async function rename(page: Page, row: Locator, title: string) {
+/** Renames the open conversation with the rename button of its row. */
+async function renameOpen(page: Page, title: string) {
+  const row = sidebar(page)
+    .locator('button[aria-current="true"]')
+    .locator('..')
+    .locator('..');
   await row.getByRole('button', { name: /^Rename conversation / }).click();
   await sidebar(page)
     .getByRole('textbox', { name: 'Conversation title' })
     .fill(title);
   await sidebar(page).getByRole('button', { name: 'Save title' }).click();
   await expect(sidebar(page).getByText(title)).toBeVisible();
-}
-
-/** The row of the conversation in the list, by its title. */
-function rowOf(page: Page, title: string) {
-  return sidebar(page)
-    .getByRole('button', { name: title, exact: true })
-    .locator('..')
-    .locator('..');
 }
 
 test('screenshots of the user guide', async ({ page }) => {
@@ -201,19 +199,21 @@ test('screenshots of the user guide', async ({ page }) => {
 
   // 15: a message while a run goes on: inserted, then queued.
   await newChat(page);
-  await say(page, 'hold 8');
+  await say(page, 'hold 12');
   await expect(page.getByText(/\bheld3\b/)).toBeVisible();
-  await say(page, 'also use the staging cluster');
-  await expect(
-    page.getByRole('list', { name: 'Waiting to be read' }),
-  ).toContainText('also use the staging cluster');
-  await shot(page, 'chat-07-message-inserted');
   await box(page).fill('then list the services');
   await box(page).press('Control+Enter');
   await expect(page.getByRole('region', { name: 'Queue' })).toContainText(
     'Queued (1)',
   );
-  await shot(page, 'chat-08-message-queued');
+  await shot(page, 'chat-07-message-queued', false);
+  // The run goes on, so Enter inserts the message into it.
+  await box(page).fill('also use the staging cluster');
+  await box(page).press('Enter');
+  await expect(
+    page.getByRole('list', { name: 'Waiting to be read' }),
+  ).toContainText('also use the staging cluster');
+  await shot(page, 'chat-08-message-inserted', false);
   await expect(page.getByText('then list the services').first()).toBeVisible();
   await expect(page.getByRole('region', { name: 'Queue' })).toBeHidden({
     timeout: 60_000,
@@ -276,7 +276,7 @@ test('screenshots of the user guide', async ({ page }) => {
       .getByRole('list', { name: 'Sent with the message' })
       .getByText('example-payments'),
   ).toBeVisible();
-  await box(page).fill('refs what is on this dashboard?');
+  await box(page).fill('what is on this dashboard?');
   await shot(page, 'chat-13-draft-with-image-and-reference');
   await box(page).press('Enter');
   await expect(
@@ -287,16 +287,12 @@ test('screenshots of the user guide', async ({ page }) => {
   await shot(page, 'chat-14-message-with-image-and-reference');
 
   // 15: the list of conversations, with a pinned one and the archived ones.
-  await rename(
-    page,
-    rowOf(page, 'refs what is on this dashboard?'),
-    'Dashboard question',
-  );
+  await renameOpen(page, 'Dashboard question');
   await page.goto(`/ai-chat/${readOnlyId}`);
   await expect(
     page.getByText('Here is the result of the action'),
   ).toBeVisible();
-  await rename(page, rowOf(page, 'list services'), 'Service overview');
+  await renameOpen(page, 'Service overview');
   await sidebar(page)
     .getByRole('button', { name: 'Pin conversation Service overview' })
     .click();
@@ -458,7 +454,8 @@ test('screenshots of the user guide', async ({ page }) => {
   await expect(
     page.locator('details', { hasText: 'List services' }).getByText('Done'),
   ).toBeVisible();
-  await rename(page, rowOf(page, 'list services'), 'Payments restart check');
+  await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0);
+  await renameOpen(page, 'Payments restart check');
   await page.goto(`${entityPage}/ai-chat`);
   await expect(sidebar(page).getByText('Payments restart check')).toBeVisible();
   await shot(page, 'chat-24-entity-tab');

@@ -12,3 +12,5 @@
 6. [05 — 設定 AsyncTasks 長任務卡片](05-configure-async-tasks.md)
 7. [06 — 連接外部 AgentRuntime 模組](06-connect-external-agent-runtimes.md)
 8. [07 — 設定資料庫、S3 附件與資料保存](07-configure-storage-and-retention.md)
+9. [15 — 使用對話畫面](15-use-chat.md)
+10. [16 — 分享與複製對話](16-share-and-fork.md)
