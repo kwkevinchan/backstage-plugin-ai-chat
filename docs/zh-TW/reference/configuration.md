@@ -653,13 +653,13 @@ aiChat:
 
 下列欄位在 `config.d.ts` 標成 `@visibility secret` 或 `@deepVisibility secret`。Backstage 不把它們送到前端。請用環境變數代入，不要寫進版本庫。
 
-| 設定鍵                                                     | 用途                       |
-| ---------------------------------------------------------- | -------------------------- |
-| `aiChat.llm.apiKey`、`aiChat.models.<id>.apiKey`           | 模型伺服器的金鑰           |
-| `aiChat.mcp.boundarySecret`                                | MCP 輸出邊界標記的密鑰     |
-| `aiChat.mcpServers.<id>.headers.<name>`                    | 送給 MCP server 的標頭     |
-| `aiChat.mcpServers.<id>.env.<name>`                        | stdio MCP 程序的環境變數   |
-| `aiChat.asyncTasks.<id>.humanIdentity.secret`              | 長任務授權的 HMAC 密鑰     |
-| `aiChat.a2a.targets.<id>.auth.token`、`auth.apiKey`        | 送給 A2A Agent 的憑證      |
+| 設定鍵                                              | 用途                     |
+| --------------------------------------------------- | ------------------------ |
+| `aiChat.llm.apiKey`、`aiChat.models.<id>.apiKey`    | 模型伺服器的金鑰         |
+| `aiChat.mcp.boundarySecret`                         | MCP 輸出邊界標記的密鑰   |
+| `aiChat.mcpServers.<id>.headers.<name>`             | 送給 MCP server 的標頭   |
+| `aiChat.mcpServers.<id>.env.<name>`                 | stdio MCP 程序的環境變數 |
+| `aiChat.asyncTasks.<id>.humanIdentity.secret`       | 長任務授權的 HMAC 密鑰   |
+| `aiChat.a2a.targets.<id>.auth.token`、`auth.apiKey` | 送給 A2A Agent 的憑證    |
 
 `runtimeOptions` 裡的 `auth.token`、`auth.apiKey`、`apiKey` 沒有標成密鑰，因為 `runtimeOptions` 的型別是任意物件。這些值也請用環境變數代入。

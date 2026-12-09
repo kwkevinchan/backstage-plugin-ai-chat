@@ -1,0 +1,614 @@
+[English](../../reference/http-api.md) | 繁體中文
+
+# HTTP API 參考
+
+本頁列出 AI Chat 後端的 34 條 HTTP 路由。每條路由寫出方法、路徑、誰可以呼叫、請求、回應、會回的錯誤和 `Retry-After`。名詞的寫法以[名詞表](../glossary.md)為準。
+
+- 欄位的完整定義在 `plugins/ai-chat-backend/src/schema/openapi.yaml`。本頁寫出每個欄位的限制和行為，不重複每個回應物件的所有欄位。
+- 路由的實作在 `plugins/ai-chat-backend/src/adapters/http/router.ts`。
+- 每條路由詢問哪個權限，見[權限參考](permissions.md)。
+
+## 共通規則
+
+### 路徑和憑證
+
+- 路徑都相對於後端外掛的基底 URL。預設的後端是 `/api/ai-chat`。
+- 每條路由都需要已登入使用者的 Backstage 憑證（identity API 給的使用者 token）。
+- 沒有憑證時，Backstage 回 401 `AuthenticationError`。
+- 服務 token 回 403 `NotAllowedError`。
+
+### 擁有者和 404
+
+- 對話屬於建立它的使用者。
+- 別的使用者讀這個對話時，後端回 404。回應和對話不存在時一樣。
+- 被分享的人只能用 6 條讀取路由，見[被分享的人能用的路由](#被分享的人能用的路由)。其他路由對被分享的人回 404。
+- 權限政策沒有通過時，路由也回 404。
+
+### 請求本文
+
+- 請求本文是 JSON。上傳圖片的路由例外，它的本文是圖片的位元組。
+- JSON 本文最大 256 KB。超過時回 413。
+- 每個文字欄位都不能有 NUL 字元（`\u0000`）。有時回 400。
+- 本文不符合規則時，回 400 `InputError`。訊息的格式是 `Invalid request: <欄位>: <原因>`，多個原因用 `; ` 分開。
+
+### 錯誤本文
+
+錯誤的本文是 Backstage 後端的格式：
+
+```json
+{
+  "error": { "name": "QueueFull", "message": "..." },
+  "request": { "method": "POST", "url": "/sessions/s1/queue" },
+  "response": { "statusCode": 409 }
+}
+```
+
+- `error.name` 分辨同一個狀態碼的不同原因。名稱的清單見[錯誤名稱](#錯誤名稱)。
+- `error.message` 給人看。不要依賴它的文字。
+
+### `Retry-After`
+
+下列回應帶 `Retry-After` 標頭。標頭的值是秒數。後端也把 `Retry-After` 加進 `Access-Control-Expose-Headers`，所以瀏覽器裡的程式讀得到它。
+
+| 狀態 | `error.name`              | `Retry-After` | 原因                                                     |
+| ---- | ------------------------- | ------------- | -------------------------------------------------------- |
+| 503  | `BackendBusy`             | `3`           | 這個後端執行中的 Run 已經到 `aiChat.concurrentRunsLimit` |
+| 503  | `ServiceUnavailableError` | `1`           | 這個後端正在關閉                                         |
+| 429  | `AsyncTaskPollLimited`    | `60`          | 同一位使用者一分鐘內讀同一個長任務來源的次數超過上限     |
+
+- 收到 503 時，在 `Retry-After` 秒後送同一個請求。負載平衡器可能把它送到別的後端。後端沒有開始任何事。
+- 429 `TooManyActiveRuns` 不帶 `Retry-After`。等其他對話的 Run 結束再送。
+
+### 串流回應
+
+送訊息、核准、繼續、跟隨等路由用串流回應。串流是 AI SDK 的 UI message stream：
+
+- `Content-Type: text/event-stream`。
+- `X-Vercel-AI-UI-Message-Stream: v1`。
+- `Cache-Control: no-cache, no-transform` 和 `X-Accel-Buffering: no`，讓代理伺服器不壓縮、不緩衝串流。
+- 每一個 chunk 是一行 `data: <JSON>`。最後一行是 `data: [DONE]`。
+- 15 秒沒有 chunk 時，後端送一行註解 `: keep-alive`。註解不是事件。
+- 用戶端斷線時，Run 不停止。
+- 串流開始後，後端不能再改狀態碼。串流在中途失敗時，後端送 `{ "type": "error", "errorText": "The run stopped." }` 和 `[DONE]`，錯誤的內容只寫進日誌。
+
+串流的 chunk 類型：`start`、`start-step`、`text-start`、`text-delta`、`text-end`、`reasoning-start`、`reasoning-delta`、`reasoning-end`、`tool-input-available`、`tool-approval-request`、`tool-approval-response`、`tool-output-available`、`tool-output-error`、`tool-output-denied`、`finish-step`、`finish`、`error`、`abort`。資料 chunk：`data-run`、`data-item`、`data-notice`、`data-queue`（這四個不存進訊息）、`data-plan`、`data-inserted`。
+
+### 分頁
+
+`GET /sessions` 和 `GET /expired-sessions` 分頁回傳：
+
+- `limit`：一頁最多幾列。範圍 1 到 200。預設 50。
+- `cursor`：上一頁的 `nextCursor`。原樣送回。最長 512 字元。不是這個清單的 cursor 時回 400。
+- 一頁可能比 `limit` 少，甚至是空的，但仍有 `nextCursor`。讀到沒有 `nextCursor` 為止。
+
+### 訊息本文
+
+送訊息、插入訊息、排入佇列的本文相同：
+
+| 欄位            | 型別     | 限制                                                                             |
+| --------------- | -------- | -------------------------------------------------------------------------------- |
+| `text`          | string   | 最長 8000 字元，前後空白會去掉。只有圖片時可以是空字串                           |
+| `attachmentIds` | string[] | 最多 100 個，不能重複。每個 id 是這個對話裡、還沒用過的圖片                      |
+| `page`          | object   | `{ path, entityRef? }`。`path` 以 `/` 開頭，最長 2000 字元，不能有空白或控制字元 |
+| `references`    | object[] | 最多 5 個，而且不超過 `aiChat.input.references.maxPerMessage`。見下表            |
+
+- `text` 是空的、而且沒有圖片時，回 400 `Invalid request: text: must have text or at least one image`。
+- `references` 的每一項是下列兩種之一：
+
+| `kind`   | 欄位                                                                        | 說明                                                                     |
+| -------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `entity` | `entityRef`：要有 kind 的實體 ref，例如 `component:default/name`            | 後端用使用者的憑證讀這個實體。讀不到時不回錯誤，紀錄寫 `readable: false` |
+| `text`   | `text`（1 到 4000 字元）、`title`（1 到 200 字元，可省略）、`url`（可省略） | `url` 是 http 或 https 的 URL，或以 `/` 開頭的路徑                       |
+
+## 路由總覽
+
+| 方法     | 路徑                                          | 成功            | 誰可以呼叫                      |
+| -------- | --------------------------------------------- | --------------- | ------------------------------- |
+| `GET`    | `/sessions`                                   | 200             | 使用者，只列自己的對話          |
+| `POST`   | `/sessions`                                   | 201             | 使用者                          |
+| `GET`    | `/sessions/{id}`                              | 200             | 擁有者、被分享的人              |
+| `PATCH`  | `/sessions/{id}`                              | 200             | 擁有者                          |
+| `DELETE` | `/sessions/{id}`                              | 204             | 擁有者                          |
+| `GET`    | `/sessions/{id}/tools`                        | 200             | 擁有者                          |
+| `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | 200             | 擁有者、被分享的人              |
+| `GET`    | `/sessions/{id}/shares`                       | 200             | 擁有者                          |
+| `POST`   | `/sessions/{id}/shares`                       | 201             | 擁有者                          |
+| `PATCH`  | `/sessions/{id}/shares/{shareId}`             | 200             | 擁有者                          |
+| `DELETE` | `/sessions/{id}/shares/{shareId}`             | 204             | 擁有者                          |
+| `POST`   | `/sessions/{id}/fork`                         | 201             | 擁有者、被分享的人              |
+| `GET`    | `/expired-sessions`                           | 200             | 使用者，只列自己的過期對話      |
+| `GET`    | `/expired-sessions/{id}`                      | 200             | 擁有者                          |
+| `POST`   | `/expired-sessions/{id}/fork`                 | 201             | 擁有者                          |
+| `GET`    | `/toolsets`                                   | 200             | 使用者                          |
+| `GET`    | `/input-config`                               | 200             | 使用者                          |
+| `POST`   | `/sessions/{id}/attachments`                  | 201             | 擁有者                          |
+| `GET`    | `/sessions/{id}/attachments/{attachmentId}`   | 200、304        | 擁有者、被分享的人              |
+| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`   | 204             | 擁有者                          |
+| `POST`   | `/sessions/{id}/runs`                         | 200 串流        | 擁有者                          |
+| `POST`   | `/sessions/{id}/runs/{runId}/messages`        | 201             | 擁有者                          |
+| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`    | 200             | 擁有者                          |
+| `POST`   | `/sessions/{id}/runs/{runId}/cancel`          | 202             | 讀得到對話、而且能停止 Run 的人 |
+| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision` | 200 JSON 或串流 | 擁有者                          |
+| `POST`   | `/sessions/{id}/resume`                       | 200 串流、204   | 擁有者                          |
+| `GET`    | `/sessions/{id}/queue`                        | 200             | 擁有者                          |
+| `POST`   | `/sessions/{id}/queue`                        | 201             | 擁有者                          |
+| `PUT`    | `/sessions/{id}/queue/order`                  | 200             | 擁有者                          |
+| `POST`   | `/sessions/{id}/queue/resume`                 | 200 串流、204   | 擁有者                          |
+| `PATCH`  | `/sessions/{id}/queue/{queuedId}`             | 200             | 擁有者                          |
+| `DELETE` | `/sessions/{id}/queue/{queuedId}`             | 204             | 擁有者                          |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`      | 201             | 擁有者                          |
+| `GET`    | `/sessions/{id}/stream`                       | 200 串流、204   | 擁有者、被分享的人              |
+
+### 被分享的人能用的路由
+
+被分享的人只能用下列 6 條路由，而且只看到分享範圍內的內容：
+
+- `GET /sessions/{id}`
+- `GET /sessions/{id}/stream`
+- `GET /sessions/{id}/attachments/{attachmentId}`
+- `GET /sessions/{id}/async-tasks/{taskId}`
+- `POST /sessions/{id}/fork`
+- `POST /sessions/{id}/runs/{runId}/cancel`（只在權限框架開啟、而且權限政策允許被分享的人時）
+
+## 對話
+
+### `GET /sessions`
+
+列出自己的對話。釘選的在前，其他依最後變更時間排列。
+
+- 誰可以呼叫：任何使用者。只列自己擁有的對話。分享給自己的對話不列出。
+- 查詢參數：
+
+| 參數              | 說明                                                                           |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `includeArchived` | `true` 時也列出封存的對話。預設不列                                            |
+| `entityRef`       | 只列綁定這個實體的對話。要有 kind。後端轉成小寫，沒寫 namespace 時用 `default` |
+| `q`               | 只列標題包含這段文字的對話。最長 200 字元                                      |
+| `limit`、`cursor` | 見[分頁](#分頁)                                                                |
+
+- 回應 200：`{ items: ChatSession[], nextCursor? }`。
+- 錯誤：400（參數不符合規則）。
+- 權限：每一列各詢問一次 `ai-chat.session.read`。沒通過的列不列出。
+
+### `POST /sessions`
+
+建立一個空的對話。
+
+- 請求本文：
+
+| 欄位              | 說明                                                       |
+| ----------------- | ---------------------------------------------------------- |
+| `agentId`         | 1 到 255 字元。省略時用預設的 Agent                        |
+| `title`           | 1 到 200 字元，前後空白會去掉                              |
+| `entityRef`       | 綁定一個實體，之後不能改。要有 kind                        |
+| `enabledToolsets` | 最多 100 個工具集 id。省略時，開啟使用者可以用的預設工具集 |
+
+- 回應 201：`ChatSession`。
+- 錯誤：
+  - 400 `InputError`：工具集不存在，或使用者不能用它。
+  - 400 `InputError`：Agent 不存在。
+  - 400 `InputError`：實體不存在，或使用者讀不到它。兩種情況的訊息相同。
+
+### `GET /sessions/{id}`
+
+讀一個對話，包含紀錄和還沒結束的 Run。
+
+- 誰可以呼叫：擁有者、被分享的人。
+- 查詢參數：`afterSeq`（0 到 2147483647）只回傳序號大於它的紀錄。它不會讓被分享的人看到分享以外的紀錄。
+- 回應 200：`ChatSessionDetail`。
+- 被分享的人：
+  - 只看到分享範圍內的紀錄：快照到 `upToSeq`，即時分享到到期時間。
+  - 超過 `outputsUpToSeq` 的工具結果只留狀態，輸出寫 `not shared`。
+  - 佇列和等待核准的呼叫是空的，`resumable` 是 `false`。
+- 錯誤：400（`afterSeq` 不符合規則）、404。
+
+### `PATCH /sessions/{id}`
+
+改標題、釘選、封存狀態或工具集。只改本文裡有的欄位。
+
+- 請求本文：`title`（1 到 200 字元；`null` 移除標題）、`pinned`、`archived`、`enabledToolsets`（最多 100 個）。
+- 回應 200：改過的 `ChatSession`。
+- 錯誤：
+  - 400 `InputError`：工具集不存在。
+  - 400 `InputError`：新加進 `enabledToolsets` 的工具集，使用者不能用。已經開著的工具集保留。
+  - 404。
+
+### `DELETE /sessions/{id}`
+
+刪除對話和它的 Run、紀錄。
+
+- 回應 204。
+- 錯誤：404；409 `ConflictError`（對話有還沒結束的 Run）。
+
+### `GET /sessions/{id}/tools`
+
+列出對話提供給模型的工具。後端用目前使用者的憑證，從對話開著的工具集列出工具。
+
+- 回應 200：`{ items: ChatTool[], externalRuntime }`。
+- 錯誤：404。
+
+### `GET /sessions/{id}/async-tasks/{taskId}`
+
+讀這個對話派出的一個長任務。
+
+- 誰可以呼叫：擁有者、被分享的人。任務必須出現在呼叫者看得到的工具結果裡。
+- 回應 200：`ChatAsyncTask`。任務還沒結束時，後端先用設定的狀態動作更新它，最多等 4 秒。狀態來源太慢或失敗時，回傳儲存的快照。
+- 被分享的人：分享有 `upToSeq` 或 `outputsUpToSeq` 時，後端不更新，只回傳儲存的快照。
+- 本文是動作回傳的資料，請當作不可信的資料處理。
+- 錯誤：
+  - 404：任務不存在，或不是這個對話派出的。
+  - 429 `AsyncTaskPollLimited`，`Retry-After: 60`：同一位使用者在一分鐘內讀同一個來源超過 `polling.maxPerMinute` 次。計數在每個後端各自保存。
+
+## 分享與複製
+
+### `GET /sessions/{id}/shares`
+
+列出對話沒取消的分享，舊的在前。
+
+- 回應 200：`ChatShareList`。
+- 錯誤：404。
+
+### `POST /sessions/{id}/shares`
+
+把對話唯讀地分享給一位使用者或一個群組。
+
+- 請求本文：
+
+| 欄位                      | 說明                                                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `subjectRef`              | `user:<namespace>/<name>` 或 `group:<namespace>/<name>`。不能是擁有者自己                                           |
+| `mode`                    | `snapshot`（預設）或 `live`                                                                                         |
+| `includeToolOutputs`      | 快照是否包含工具輸出。預設包含                                                                                      |
+| `includeLaterToolOutputs` | 即時分享是否包含分享之後的工具輸出。預設不包含                                                                      |
+| `hours`                   | 即時分享的有效時數，1 到 100000，而且不超過 `aiChat.sharing.live.maxHours`。預設 `aiChat.sharing.live.defaultHours` |
+
+- 回應 201：`ChatShare`。
+- 錯誤：
+  - 400 `InvalidShare`：`subjectRef` 不是 `user:` 或 `group:`、是擁有者自己，或欄位和模式不合。
+  - 400 `LiveSharingDisabled`：要建立即時分享，但管理者關閉了即時分享。
+  - 404。
+
+### `PATCH /sessions/{id}/shares/{shareId}`
+
+改一個分享。本文至少要有一個欄位。
+
+- 請求本文：
+  - `refresh: true`：把快照移到現在。只用於快照。
+  - `includeToolOutputs`：`false` 隱藏每個工具輸出；`true` 顯示快照的每個輸出，或即時分享到現在為止的輸出。
+  - `includeLaterToolOutputs`：即時分享之後的輸出要不要顯示。
+  - `hours`：即時分享從現在起的新有效時數。
+- 回應 200：改過的 `ChatShare`。
+- 錯誤：400；404 `ShareNotFound`（分享已取消或不存在）。
+
+### `DELETE /sessions/{id}/shares/{shareId}`
+
+取消一個分享。被分享的人從下一個請求起讀不到對話。
+
+- 回應 204。
+- 錯誤：404 `ShareNotFound`。
+
+### `POST /sessions/{id}/fork`
+
+把讀得到的對話複製成呼叫者擁有的新對話。
+
+- 誰可以呼叫：擁有者、被分享的人。
+- 只複製呼叫者看得到的 `user_message`、`agent_message`、`plan_update` 紀錄。
+- 不複製工具呼叫、工具輸出、核准、摘要、推理、註記、佇列和分享。
+- 複製的使用者訊息引用的圖片，複製成呼叫者擁有的新圖片。
+- 新對話只保留呼叫者能用的工具集。一個都沒有時，用呼叫者能用的預設工具集。
+- 回應 201：新的 `ChatSession`。
+- 錯誤：404。
+
+## 過期對話
+
+過期對話是保存期限到了、從資料庫移到物件儲存的對話。設定見[設定參考](configuration.md)的 `aiChat.retention`。
+
+### `GET /expired-sessions`
+
+列出自己的過期對話，最近移除的在前。
+
+- 查詢參數：`limit`、`cursor`，見[分頁](#分頁)。
+- 回應 200：`{ enabled, items: ChatExpiredSessionSummary[], nextCursor? }`。`aiChat.retention.expired.store` 是 `none` 時，`enabled` 是 `false`，`items` 是空的。
+- 錯誤：400。
+
+### `GET /expired-sessions/{id}`
+
+從物件儲存讀一個自己的過期對話。
+
+- 回應 200：`ChatExpiredSession`。
+- 錯誤：404 `ExpiredSessionNotFound`。下列情況都回這個錯誤：
+  - 沒有這個 id。
+  - 是別的使用者的。對話過期前的被分享的人也一樣。
+  - 物件已不在儲存裡。
+  - 後端不保存過期對話。
+
+### `POST /expired-sessions/{id}/fork`
+
+把自己的過期對話複製成新對話。
+
+- 複製 `user_message`、`agent_message`、`plan_update` 紀錄，和擁有者用 `POST /sessions/{id}/fork` 相同。
+- 不複製圖片，因為後端不保存圖片的位元組。
+- 過期對話不變。
+- 回應 201：新的 `ChatSession`。
+- 錯誤：404 `ExpiredSessionNotFound`，情況同 `GET /expired-sessions/{id}`。
+
+## 工具集和輸入設定
+
+### `GET /toolsets`
+
+列出管理者定義、而且使用者可以用的工具集。
+
+- 回應 200：`{ items: ChatToolset[] }`。`default` 表示新對話是否預設開啟這個工具集。
+- `ai-chat.toolset.use` 不允許的工具集不列出。
+
+### `GET /input-config`
+
+讀一則訊息可以帶什麼。用戶端上傳圖片前，用它檢查圖片。
+
+- 回應 200：`ChatInputConfig`。內容包含圖片的上限、模型是否讀圖片、插入訊息和佇列的上限、引用的上限。
+- 錯誤：只有共通的 401、403。
+
+## 圖片
+
+### `POST /sessions/{id}/attachments`
+
+上傳一張圖片到對話。
+
+- 請求：
+  - 本文是圖片的位元組，不是 multipart 表單。
+  - `Content-Type` 是 `image/png`、`image/jpeg`、`image/webp` 或 `image/gif`。
+  - 查詢參數 `name`：檔名，1 到 1000 字元。
+- 後端先檢查擁有者和類型，再讀本文。
+- 沒有訊息使用的圖片，24 小時後刪除。
+- 回應 201：`ChatAttachment`。
+- 錯誤：
+
+| 狀態 | `error.name`                | 原因                                                                                                                               |
+| ---- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 400  | `InvalidAttachment`         | 本文是空的、檔頭和類型不合，或 `name` 是空的                                                                                       |
+| 400  | `ImagesNotSupported`        | `aiChat.llm.images` 不是 `true`，或 Agent 的外部執行環境不支援圖片                                                                 |
+| 404  | `NotFoundError`             | 對話不是呼叫者的                                                                                                                   |
+| 409  | `TooManyPendingAttachments` | 對話已有 `aiChat.input.images.maxPendingPerSession` 張還沒用的圖片                                                                 |
+| 413  | `AttachmentTooLarge`        | `Content-Length` 超過 `aiChat.input.images.maxBytes`（不讀本文），或沒有 `Content-Length` 的本文讀到超過上限（停止讀取並關閉連線） |
+| 415  | `UnsupportedAttachmentType` | 其他類型，包含 SVG                                                                                                                 |
+
+### `GET /sessions/{id}/attachments/{attachmentId}`
+
+讀對話的一張圖片。
+
+- 誰可以呼叫：擁有者；被分享的人只能讀分享範圍內訊息的圖片。
+- 回應 200：圖片的位元組，類型是上傳時的類型。回應標頭：
+  - `X-Content-Type-Options: nosniff`
+  - `Content-Disposition: inline`
+  - `Content-Security-Policy: default-src 'none'; sandbox`
+  - `Cache-Control: private, no-cache`
+  - `ETag`：位元組的 SHA-256，加引號。
+- 回應 304：請求的 `If-None-Match` 等於 `ETag`，而且圖片還在。後端每次都先檢查權限。
+- 錯誤：404。下列情況都回 404：別的使用者、分享範圍外的訊息的圖片、沒有訊息使用的圖片（對被分享的人）、別的對話的圖片、已刪除的圖片。
+
+### `DELETE /sessions/{id}/attachments/{attachmentId}`
+
+刪除一張還沒用的圖片，空出一個名額。
+
+- 回應 204。
+- 錯誤：404（對話或圖片不存在，或屬於別人）；409 `AttachmentInUse`（圖片已在訊息或佇列訊息裡）。
+
+## Run
+
+### `POST /sessions/{id}/runs`
+
+送一則訊息，開始一個 Run，回傳串流。
+
+- 請求本文：見[訊息本文](#訊息本文)。
+- 回應 200：串流。見[串流回應](#串流回應)。
+- 被拒絕的訊息不儲存。
+- 錯誤：
+
+| 狀態 | `error.name`              | 原因                                                                   |
+| ---- | ------------------------- | ---------------------------------------------------------------------- |
+| 400  | `InputError`              | 本文不符合規則，或沒有文字也沒有圖片                                   |
+| 400  | `AttachmentNotFound`      | `attachmentIds` 的圖片不存在，或不在這個對話                           |
+| 400  | `TooManyAttachments`      | 圖片超過 `aiChat.input.images.maxPerMessage`                           |
+| 400  | `ImagesNotSupported`      | 帶了圖片，但 `aiChat.llm.images` 不是 `true`，或外部執行環境不支援圖片 |
+| 400  | `TooManyImageBytes`       | 圖片的總位元組超過 `aiChat.input.images.maxBytesPerInput`              |
+| 400  | `TooManyReferences`       | 引用超過 `aiChat.input.references.maxPerMessage`                       |
+| 404  | `NotFoundError`           | 對話不是呼叫者的                                                       |
+| 409  | `ConflictError`           | 對話有還沒結束的 Run，包含等待核准的 Run                               |
+| 429  | `TooManyActiveRuns`       | 使用者在其他對話已有 `aiChat.runsPerUser` 個執行中的 Run               |
+| 503  | `BackendBusy`             | 這個後端已到 `aiChat.concurrentRunsLimit`。`Retry-After: 3`            |
+| 503  | `ServiceUnavailableError` | 後端正在關閉。`Retry-After: 1`                                         |
+
+### `POST /sessions/{id}/runs/{runId}/messages`
+
+在執行中的 Run 插入一則訊息。模型在下一次呼叫讀到它。不開始新的 Run，也不開串流。
+
+- 請求本文：見[訊息本文](#訊息本文)。
+- 回應 201：寫進紀錄的 `UserMessageItem`，`delivery` 是 `inserted`。
+- 結果只有兩種：訊息寫入，或回錯誤、什麼都不寫。
+- 錯誤：
+  - 400：同 `POST /sessions/{id}/runs` 的 400。`TooManyImageBytes` 算的是這個 Run 所有訊息的圖片加上這一則。
+  - 404。
+  - 409 `RunNotRunning`：Run 在等待核准、已經結束、不是這個對話的 Run，或沒有有效的租約。
+  - 409 `InsertLimitReached`：Run 已收到 `aiChat.input.insert.maxPerRun` 則插入訊息。
+  - 409 `InsertNotSupported`：對話的 Agent 用外部執行環境，而且執行環境不支援插入訊息。
+
+### `GET /sessions/{id}/runs/{runId}/model-inputs`
+
+讀一個 Run 每個 Step 給模型的輸入。
+
+- 誰可以呼叫：只有擁有者。被分享的人和別的使用者收到 404。
+- 回應 200：`ChatModelInputList`，依 Step 的順序。
+- 每個 Step 由紀錄和呼叫模型前存的資料重建。開始保存這些資料之前的 Run，沒有對應的 Step。
+- 回應不包含 Agent 的系統提示，只包含它的長度。
+- 錯誤：404（也包含別的對話的 Run）。
+
+### `POST /sessions/{id}/runs/{runId}/cancel`
+
+要求 Run 停止。後端立刻回應。Run 在下一個 Step 停止，已儲存的結果保留。
+
+- 誰可以呼叫：讀得到對話、而且通過 `ai-chat.run.cancel` 的人。權限框架關閉時只有擁有者。
+- 回應 202：`{}`。
+- 錯誤：
+  - 404：讀不到對話、不能停止 Run，或 Run 不是這個對話的。
+  - 409 `ConflictError`：Run 已經結束。
+
+## 核准
+
+### `POST /sessions/{id}/tool-calls/{callId}/decision`
+
+核准或拒絕一個等待中的工具呼叫。這是最後一個等待的呼叫時，繼續 Run。
+
+- 誰可以呼叫：只有擁有者。別人收到 404。
+- 請求本文：`approved`（必填，boolean）、`page`（可省略）。
+- 後端立刻儲存決定。動作用儲存的輸入和這個請求的憑證執行。
+- 回應 200，兩種形式：
+  - JSON `{ approved }`：Run 還有其他等待的呼叫，或另一個請求已經繼續 Run。
+  - 串流：這是最後一個決定，而且這個請求繼續了 Run。串流的第一個 chunk 是 `tool-approval-response`。
+- 已經有決定的呼叫保留原本的決定。回應寫出那個決定。
+- 錯誤：
+  - 404：呼叫不存在。
+  - 409 `ConflictError`：呼叫不在等待，或 Run 不在等待核准。
+  - 503 `BackendBusy`（`Retry-After: 3`）、503 `ServiceUnavailableError`（`Retry-After: 1`）。決定已經儲存。對任何後端再送同一個請求，就會繼續 Run。
+
+### `POST /sessions/{id}/resume`
+
+繼續一個每個呼叫都有決定、但還沒繼續的 Run（對話的 `resumable` 是 `true`）。不需要決定。
+
+- 請求本文：`page`（可省略）。
+- 回應 200：串流。
+- 回應 204：沒有東西可以繼續。例如沒有 Run、還有等待的呼叫，或另一個請求先繼續了。
+- 錯誤：400、404、503 `BackendBusy`（`Retry-After: 3`）、503 `ServiceUnavailableError`（`Retry-After: 1`）。
+
+## 佇列
+
+佇列裡的訊息在 Run 正常結束後送出。正常結束是指模型回答完、沒有被上限停下，而且使用者的憑證還夠下一個 Run 用。這時佇列的第一則訊息開始新的 Run。
+
+### `GET /sessions/{id}/queue`
+
+讀對話的佇列。
+
+- 誰可以呼叫：只有擁有者。
+- 回應 200：`ChatQueue`。訊息依送出的順序。`paused` 是 `true` 表示對話沒有還沒結束的 Run，但佇列不是空的。
+- 錯誤：404。
+
+### `POST /sessions/{id}/queue`
+
+把一則訊息排入佇列，等 Run 結束後送出。
+
+- 請求本文：見[訊息本文](#訊息本文)。
+- 回應 201：`ChatQueuedMessage`。
+- 錯誤：
+  - 400：本文或圖片、引用的錯誤，同 `POST /sessions/{id}/runs`。
+  - 404。
+  - 409 `NoActiveRun`：對話沒有還沒結束的 Run。請直接送訊息。
+  - 409 `QueueFull`：佇列已有 `aiChat.input.queue.maxMessages` 則訊息。
+
+### `PUT /sessions/{id}/queue/order`
+
+設定佇列的順序。
+
+- 請求本文：`ids`，最多 100 個。必須剛好是佇列現在的所有 id。
+- 回應 200：新順序的 `ChatQueue`。
+- 錯誤：400、404、409 `QueueChanged`（另一個分頁增刪了訊息，或訊息已送出。請重讀佇列）。
+
+### `POST /sessions/{id}/queue/resume`
+
+立刻送出暫停的佇列的第一則訊息，回傳它的 Run 的串流。
+
+- Run 用這個請求的憑證。後端不檢查憑證的剩餘時間。
+- 回應 200：串流。
+- 回應 204：佇列是空的，或對話有還沒結束的 Run。
+- 錯誤：404、429 `TooManyActiveRuns`、503 `BackendBusy`（`Retry-After: 3`）、503 `ServiceUnavailableError`（`Retry-After: 1`）。回錯誤時佇列不變。
+
+### `PATCH /sessions/{id}/queue/{queuedId}`
+
+改一則佇列訊息。只改本文裡有的欄位。
+
+- 請求本文：`text`（1 到 8000 字元）、`attachmentIds`、`page`（`null` 移除頁面）、`references`。至少一個欄位。
+- 回應 200：改過的 `ChatQueuedMessage`。
+- 錯誤：
+  - 400 `EmptyMessage`：改完後沒有文字也沒有圖片。
+  - 400：其他本文、圖片、引用的錯誤。
+  - 404 `QueuedMessageNotFound`：訊息已刪除或已送出。
+
+### `DELETE /sessions/{id}/queue/{queuedId}`
+
+移除一則佇列訊息。
+
+- 回應 204。
+- 錯誤：404 `QueuedMessageNotFound`。
+
+### `POST /sessions/{id}/queue/{queuedId}/insert`
+
+把一則佇列訊息移進執行中的 Run，變成插入訊息。
+
+- 請求本文：`runId`（必填，1 到 255 字元）。
+- 後端在一個交易裡移除佇列訊息、把它寫成 `delivery: inserted` 的 `user_message`、把它的圖片標成已用。
+- 結果只有兩種：訊息插入，或佇列不變、回錯誤。
+- 插入的是訊息現在的內容。其他佇列訊息的順序和佇列的暫停狀態不變。
+- 回應 201：寫入的 `UserMessageItem`。
+- 錯誤：
+  - 400 `TooManyImageBytes`：圖片超過 `aiChat.input.images.maxBytesPerInput`。
+  - 404 `QueuedMessageNotFound`：訊息已移除或已送出。
+  - 409 `RunNotRunning`：Run 在等待核准、已經結束、是別的 Run，或沒有有效的租約。後端先檢查指定的 Run，所以這則訊息已被指定的 Run 結束後開始的新 Run 取走時，也回這個錯誤。
+  - 409 `InsertLimitReached`：Run 已到 `aiChat.input.insert.maxPerRun`。
+  - 409 `InsertNotSupported`：Agent 的外部執行環境不支援插入訊息。
+
+## 跟隨
+
+### `GET /sessions/{id}/stream`
+
+加入進行中的 Run。
+
+- 誰可以呼叫：擁有者、被分享的人。
+- 查詢參數：`afterSeq` 省略序號到它為止的紀錄。給不用 AI SDK 的用戶端用。
+- 回應 200：串流。開頭是 `start`（和 Run 相同的訊息 id）、`data-run`，再從 Run 的第一筆紀錄開始送。Run 結束時串流結束。
+  - 在執行 Run 的後端上：已寫出的文字用 `text-start` 送出，之後送 delta。
+  - 在別的後端上：每一筆完成的紀錄大約每秒送一次，一筆是一整段文字，沒有 delta。Run 離開 `running` 時串流結束。
+- 回應 204：Run 在等待核准、已經結束，或沒有 Run。
+- 被分享的人：
+  - 只能跟隨沒到期的即時分享。快照回 204。
+  - 紀錄大約每秒送一次，套用分享的規則。
+  - Run 停下等待核准時，不送要核准的呼叫。
+  - 分享取消或到期時，串流結束。
+- 錯誤：400（`afterSeq` 不符合規則）、404。
+
+## 錯誤名稱
+
+`error.name` 和狀態碼的對應。實作在 `plugins/ai-chat-backend/src/adapters/http/errorMapping.ts`。
+
+| 狀態 | `error.name`                | 意思                                                                                                                               |
+| ---- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 400  | `InputError`                | 本文或參數不符合規則；工具集、Agent 或實體不存在或不能用                                                                           |
+| 400  | `InvalidShare`              | 分享的對象或欄位不對                                                                                                               |
+| 400  | `LiveSharingDisabled`       | 即時分享已關閉                                                                                                                     |
+| 400  | `InvalidAttachment`         | 圖片的內容或名稱不對                                                                                                               |
+| 400  | `TooManyAttachments`        | 一則訊息的圖片太多                                                                                                                 |
+| 400  | `TooManyReferences`         | 一則訊息的引用太多                                                                                                                 |
+| 400  | `ImagesNotSupported`        | 模型不讀圖片，或執行環境不支援圖片                                                                                                 |
+| 400  | `TooManyImageBytes`         | 一次模型輸入的圖片位元組太多                                                                                                       |
+| 400  | `EmptyMessage`              | 改過的佇列訊息沒有文字也沒有圖片                                                                                                   |
+| 400  | `AttachmentNotFound`        | 訊息指定的圖片不存在，或不在這個對話                                                                                               |
+| 401  | `AuthenticationError`       | 沒有憑證                                                                                                                           |
+| 403  | `NotAllowedError`           | 不是使用者的憑證                                                                                                                   |
+| 404  | `NotFoundError`             | 對話、Run、工具呼叫或長任務不存在，或呼叫者不能讀                                                                                  |
+| 404  | `ExpiredSessionNotFound`    | 過期對話不存在或讀不到                                                                                                             |
+| 404  | `ShareNotFound`             | 分享已取消或不存在                                                                                                                 |
+| 404  | `QueuedMessageNotFound`     | 佇列訊息已刪除或已送出                                                                                                             |
+| 404  | `AttachmentNotFound`        | 圖片不存在，或呼叫者讀不到                                                                                                         |
+| 409  | `ConflictError`             | 對話有還沒結束的 Run；呼叫或 Run 不在等待；Run 已經結束；Run 在處理中改變了（訊息：`The run changed in the meantime. Try again.`） |
+| 409  | `RunNotRunning`             | Run 不能接收插入訊息                                                                                                               |
+| 409  | `InsertLimitReached`        | Run 的插入訊息已到上限                                                                                                             |
+| 409  | `InsertNotSupported`        | 執行環境不支援插入訊息                                                                                                             |
+| 409  | `NoActiveRun`               | 沒有還沒結束的 Run 可以排佇列                                                                                                      |
+| 409  | `QueueFull`                 | 佇列已滿                                                                                                                           |
+| 409  | `QueueChanged`              | 佇列在這段時間改變了                                                                                                               |
+| 409  | `TooManyPendingAttachments` | 還沒用的圖片太多                                                                                                                   |
+| 409  | `AttachmentInUse`           | 圖片已被訊息使用                                                                                                                   |
+| 413  | `AttachmentTooLarge`        | 圖片太大                                                                                                                           |
+| 413  | —                           | JSON 本文超過 256 KB                                                                                                               |
+| 415  | `UnsupportedAttachmentType` | 不支援的圖片類型                                                                                                                   |
+| 429  | `TooManyActiveRuns`         | 使用者執行中的 Run 太多                                                                                                            |
+| 429  | `AsyncTaskPollLimited`      | 讀長任務狀態的次數太多                                                                                                             |
+| 503  | `BackendBusy`               | 後端執行中的 Run 已到上限                                                                                                          |
+| 503  | `ServiceUnavailableError`   | 後端正在關閉                                                                                                                       |

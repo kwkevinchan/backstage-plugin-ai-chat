@@ -10,10 +10,10 @@
 
 ## 三個權限
 
-| 權限                   | 匯出名稱                      | 資源類型          | 資源 id  | 權限框架關閉時           |
-| ---------------------- | ----------------------------- | ----------------- | -------- | ------------------------ |
-| `ai-chat.session.read` | `aiChatSessionReadPermission` | `ai-chat-session` | 對話 id  | 擁有者和被分享的人可以讀 |
-| `ai-chat.run.cancel`   | `aiChatRunCancelPermission`   | `ai-chat-session` | 對話 id  | 只有擁有者可以停止 Run   |
+| 權限                   | 匯出名稱                      | 資源類型          | 資源 id   | 權限框架關閉時           |
+| ---------------------- | ----------------------------- | ----------------- | --------- | ------------------------ |
+| `ai-chat.session.read` | `aiChatSessionReadPermission` | `ai-chat-session` | 對話 id   | 擁有者和被分享的人可以讀 |
+| `ai-chat.run.cancel`   | `aiChatRunCancelPermission`   | `ai-chat-session` | 對話 id   | 只有擁有者可以停止 Run   |
 | `ai-chat.toolset.use`  | `aiChatToolsetUsePermission`  | `ai-chat-toolset` | 工具集 id | 每個工具集都可以用       |
 
 三個權限都從 `@kwkevinchan/backstage-plugin-ai-chat-common` 匯出。權限框架關閉（`permission.enabled` 不是 `true`）時，框架對每個詢問都回答 ALLOW，後端照上表的最後一欄處理。
@@ -22,11 +22,11 @@
 
 後端用 `authorizeConditional` 詢問，不帶資源。權限政策的回答依權限不同，效果如下：
 
-| 權限                   | ALLOW                                                           | DENY                       | CONDITIONAL                        |
-| ---------------------- | --------------------------------------------------------------- | -------------------------- | ---------------------------------- |
-| `ai-chat.session.read` | 照預設規則：擁有者和被分享的人可以讀。管理者不會因此讀到別人的對話 | 連擁有者也讀不到           | 只套用政策回傳的條件               |
-| `ai-chat.run.cancel`   | 每個讀得到這個對話的人都可以停止 Run，被分享的人也可以          | 連擁有者也不能停止         | 只套用政策回傳的條件               |
-| `ai-chat.toolset.use`  | 每個工具集都可以用                                              | 一個工具集都不能用         | 只能用條件符合的工具集             |
+| 權限                   | ALLOW                                                              | DENY               | CONDITIONAL            |
+| ---------------------- | ------------------------------------------------------------------ | ------------------ | ---------------------- |
+| `ai-chat.session.read` | 照預設規則：擁有者和被分享的人可以讀。管理者不會因此讀到別人的對話 | 連擁有者也讀不到   | 只套用政策回傳的條件   |
+| `ai-chat.run.cancel`   | 每個讀得到這個對話的人都可以停止 Run，被分享的人也可以             | 連擁有者也不能停止 | 只套用政策回傳的條件   |
+| `ai-chat.toolset.use`  | 每個工具集都可以用                                                 | 一個工具集都不能用 | 只能用條件符合的工具集 |
 
 > **警告：** 權限框架開啟、而且政策對 `ai-chat.run.cancel` 回答 ALLOW 時，被分享的人也可以停止擁有者的 Run。若只要擁有者能停止，請回傳 `isSessionOwner` 條件。
 
@@ -34,10 +34,10 @@
 
 這兩個條件只用在 `ai-chat.session.read` 和 `ai-chat.run.cancel`。條件從 `@kwkevinchan/backstage-plugin-ai-chat-backend` 的 `aiChatSessionConditions` 取得，用 `createAiChatConditionalDecision` 包成回答。
 
-| 條件             | 規則名稱           | 參數                       | 符合的情況                                         |
-| ---------------- | ------------------ | -------------------------- | -------------------------------------------------- |
-| `isSessionOwner` | `IS_SESSION_OWNER` | `{ userRefs: string[] }`   | 對話的擁有者是其中一個使用者。群組 ref 不算擁有者 |
-| `isSharedWith`   | `IS_SHARED_WITH`   | `{ subjectRefs: string[] }` | 有一個沒取消的分享指定其中一個使用者或群組         |
+| 條件             | 規則名稱           | 參數                        | 符合的情況                                        |
+| ---------------- | ------------------ | --------------------------- | ------------------------------------------------- |
+| `isSessionOwner` | `IS_SESSION_OWNER` | `{ userRefs: string[] }`    | 對話的擁有者是其中一個使用者。群組 ref 不算擁有者 |
+| `isSharedWith`   | `IS_SHARED_WITH`   | `{ subjectRefs: string[] }` | 有一個沒取消的分享指定其中一個使用者或群組        |
 
 - 條件看到的是對話的擁有者和所有分享。已取消的分享也在裡面，`IS_SHARED_WITH` 不認它。
 - 條件不看分享的到期時間。即時分享到期後，被分享的人還是讀得到，內容停在到期那一刻。
@@ -47,8 +47,8 @@
 
 條件從 `aiChatToolsetConditions` 取得，用 `createAiChatToolsetConditionalDecision` 包成回答。
 
-| 條件        | 規則名稱     | 參數                       | 符合的情況                         |
-| ----------- | ------------ | -------------------------- | ---------------------------------- |
+| 條件        | 規則名稱     | 參數                       | 符合的情況                                      |
+| ----------- | ------------ | -------------------------- | ----------------------------------------------- |
 | `isToolset` | `IS_TOOLSET` | `{ toolsetIds: string[] }` | 工具集 id 是 `aiChat.toolsets` 裡列出的其中一個 |
 
 ## 每個權限擋哪些路由
@@ -59,39 +59,39 @@
 
 後端在下列路由詢問 `ai-chat.session.read`。沒有通過時，路由回 404，和對話不存在一樣。
 
-| 路由                                               | 誰可以呼叫                    | 詢問後還檢查                           |
-| -------------------------------------------------- | ----------------------------- | -------------------------------------- |
-| `GET /sessions`                                    | 任何使用者，只列自己的對話    | 每一列各問一次；沒通過的列不列出       |
-| `GET /sessions/{id}`                               | 擁有者、被分享的人            | 被分享的人只看到分享範圍內的紀錄       |
-| `GET /sessions/{id}/stream`                        | 擁有者、被分享的人            | 被分享的人只能跟隨沒到期的即時分享     |
-| `GET /sessions/{id}/attachments/{attachmentId}`    | 擁有者、被分享的人            | 被分享的人只能讀分享範圍內訊息的圖片   |
-| `GET /sessions/{id}/async-tasks/{taskId}`          | 擁有者、被分享的人            | 任務必須出現在看得到的工具結果裡       |
-| `POST /sessions/{id}/fork`                         | 擁有者、被分享的人            | 只複製看得到的紀錄                     |
-| `POST /sessions/{id}/runs/{runId}/cancel`          | 讀得到對話的人                | 再詢問 `ai-chat.run.cancel`            |
-| `GET /sessions/{id}/runs/{runId}/model-inputs`     | 擁有者                        | 被分享的人回 404                       |
-| `GET /sessions/{id}/queue`                         | 擁有者                        | 被分享的人回 404                       |
-| `PATCH /sessions/{id}`                             | 擁有者                        | 新加的工具集要通過 `ai-chat.toolset.use` |
-| `DELETE /sessions/{id}`                            | 擁有者                        | —                                      |
-| `GET /sessions/{id}/tools`                         | 擁有者                        | —                                      |
-| `POST /sessions/{id}/attachments`                  | 擁有者                        | —                                      |
-| `DELETE /sessions/{id}/attachments/{attachmentId}` | 擁有者                        | —                                      |
-| `POST /sessions/{id}/runs`                         | 擁有者                        | —                                      |
-| `POST /sessions/{id}/runs/{runId}/messages`        | 擁有者                        | —                                      |
-| `POST /sessions/{id}/tool-calls/{callId}/decision` | 擁有者                        | —                                      |
-| `POST /sessions/{id}/resume`                       | 擁有者                        | —                                      |
-| `POST /sessions/{id}/queue`                        | 擁有者                        | —                                      |
-| `PUT /sessions/{id}/queue/order`                   | 擁有者                        | —                                      |
-| `POST /sessions/{id}/queue/resume`                 | 擁有者                        | —                                      |
-| `PATCH /sessions/{id}/queue/{queuedId}`            | 擁有者                        | —                                      |
-| `DELETE /sessions/{id}/queue/{queuedId}`           | 擁有者                        | —                                      |
-| `POST /sessions/{id}/queue/{queuedId}/insert`      | 擁有者                        | —                                      |
-| `GET /sessions/{id}/shares`                        | 擁有者                        | —                                      |
-| `POST /sessions/{id}/shares`                       | 擁有者                        | —                                      |
-| `PATCH /sessions/{id}/shares/{shareId}`            | 擁有者                        | —                                      |
-| `DELETE /sessions/{id}/shares/{shareId}`           | 擁有者                        | —                                      |
-| `GET /expired-sessions`                            | 任何使用者，只列自己的過期對話 | 每一列各問一次；沒通過的列不列出       |
-| `GET /expired-sessions/{id}`                       | 擁有者                        | 分享不延續到過期對話                   |
-| `POST /expired-sessions/{id}/fork`                 | 擁有者                        | 同 `GET /expired-sessions/{id}`        |
+| 路由                                               | 誰可以呼叫                     | 詢問後還檢查                             |
+| -------------------------------------------------- | ------------------------------ | ---------------------------------------- |
+| `GET /sessions`                                    | 任何使用者，只列自己的對話     | 每一列各問一次；沒通過的列不列出         |
+| `GET /sessions/{id}`                               | 擁有者、被分享的人             | 被分享的人只看到分享範圍內的紀錄         |
+| `GET /sessions/{id}/stream`                        | 擁有者、被分享的人             | 被分享的人只能跟隨沒到期的即時分享       |
+| `GET /sessions/{id}/attachments/{attachmentId}`    | 擁有者、被分享的人             | 被分享的人只能讀分享範圍內訊息的圖片     |
+| `GET /sessions/{id}/async-tasks/{taskId}`          | 擁有者、被分享的人             | 任務必須出現在看得到的工具結果裡         |
+| `POST /sessions/{id}/fork`                         | 擁有者、被分享的人             | 只複製看得到的紀錄                       |
+| `POST /sessions/{id}/runs/{runId}/cancel`          | 讀得到對話的人                 | 再詢問 `ai-chat.run.cancel`              |
+| `GET /sessions/{id}/runs/{runId}/model-inputs`     | 擁有者                         | 被分享的人回 404                         |
+| `GET /sessions/{id}/queue`                         | 擁有者                         | 被分享的人回 404                         |
+| `PATCH /sessions/{id}`                             | 擁有者                         | 新加的工具集要通過 `ai-chat.toolset.use` |
+| `DELETE /sessions/{id}`                            | 擁有者                         | —                                        |
+| `GET /sessions/{id}/tools`                         | 擁有者                         | —                                        |
+| `POST /sessions/{id}/attachments`                  | 擁有者                         | —                                        |
+| `DELETE /sessions/{id}/attachments/{attachmentId}` | 擁有者                         | —                                        |
+| `POST /sessions/{id}/runs`                         | 擁有者                         | —                                        |
+| `POST /sessions/{id}/runs/{runId}/messages`        | 擁有者                         | —                                        |
+| `POST /sessions/{id}/tool-calls/{callId}/decision` | 擁有者                         | —                                        |
+| `POST /sessions/{id}/resume`                       | 擁有者                         | —                                        |
+| `POST /sessions/{id}/queue`                        | 擁有者                         | —                                        |
+| `PUT /sessions/{id}/queue/order`                   | 擁有者                         | —                                        |
+| `POST /sessions/{id}/queue/resume`                 | 擁有者                         | —                                        |
+| `PATCH /sessions/{id}/queue/{queuedId}`            | 擁有者                         | —                                        |
+| `DELETE /sessions/{id}/queue/{queuedId}`           | 擁有者                         | —                                        |
+| `POST /sessions/{id}/queue/{queuedId}/insert`      | 擁有者                         | —                                        |
+| `GET /sessions/{id}/shares`                        | 擁有者                         | —                                        |
+| `POST /sessions/{id}/shares`                       | 擁有者                         | —                                        |
+| `PATCH /sessions/{id}/shares/{shareId}`            | 擁有者                         | —                                        |
+| `DELETE /sessions/{id}/shares/{shareId}`           | 擁有者                         | —                                        |
+| `GET /expired-sessions`                            | 任何使用者，只列自己的過期對話 | 每一列各問一次；沒通過的列不列出         |
+| `GET /expired-sessions/{id}`                       | 擁有者                         | 分享不延續到過期對話                     |
+| `POST /expired-sessions/{id}/fork`                 | 擁有者                         | 同 `GET /expired-sessions/{id}`          |
 
 - 只有擁有者能呼叫的路由，後端先檢查擁有者，再詢問 `ai-chat.session.read`。權限政策回答 DENY 時，擁有者也收到 404。
 - 佇列裡的訊息在前一個 Run 結束後自動送出時，後端用同樣的規則檢查擁有者和權限。
@@ -104,15 +104,15 @@
 
 ### `ai-chat.toolset.use`
 
-| 路由或時機                     | 效果                                                                         |
-| ------------------------------ | ---------------------------------------------------------------------------- |
-| `GET /toolsets`                | 只列出使用者可以用的工具集                                                   |
-| `POST /sessions`               | `enabledToolsets` 裡有不能用的工具集時回 400；沒指定時，只開能用的預設工具集 |
-| `PATCH /sessions/{id}`         | 新加進 `enabledToolsets` 的工具集不能用時回 400；已經開著的工具集保留        |
-| `POST /sessions/{id}/fork`、`POST /expired-sessions/{id}/fork` | 新對話只保留複製者能用的工具集；一個都沒有時，用能用的預設工具集 |
-| 每個 Step 呼叫模型前           | 只把能用的工具集的工具給模型                                                 |
-| 執行一次工具呼叫前             | 再列一次工具；工具已不在能用的工具集裡時，呼叫不執行，模型收到錯誤結果       |
-| `GET /sessions/{id}/tools`     | 只列出能用的工具集的工具                                                     |
+| 路由或時機                                                     | 效果                                                                         |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `GET /toolsets`                                                | 只列出使用者可以用的工具集                                                   |
+| `POST /sessions`                                               | `enabledToolsets` 裡有不能用的工具集時回 400；沒指定時，只開能用的預設工具集 |
+| `PATCH /sessions/{id}`                                         | 新加進 `enabledToolsets` 的工具集不能用時回 400；已經開著的工具集保留        |
+| `POST /sessions/{id}/fork`、`POST /expired-sessions/{id}/fork` | 新對話只保留複製者能用的工具集；一個都沒有時，用能用的預設工具集             |
+| 每個 Step 呼叫模型前                                           | 只把能用的工具集的工具給模型                                                 |
+| 執行一次工具呼叫前                                             | 再列一次工具；工具已不在能用的工具集裡時，呼叫不執行，模型收到錯誤結果       |
+| `GET /sessions/{id}/tools`                                     | 只列出能用的工具集的工具                                                     |
 
 已經開著、但使用者不再能用的工具集，留在對話裡，不提供任何工具。使用者重新取得權限後，工具會再出現。
 
