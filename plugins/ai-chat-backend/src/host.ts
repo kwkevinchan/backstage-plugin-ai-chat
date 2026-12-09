@@ -385,6 +385,7 @@ export function createHost(ports: HostPorts) {
   });
   const startNext = new StartNextQueued({
     sessions,
+    access,
     runs,
     queue,
     supervisor,
@@ -410,6 +411,7 @@ export function createHost(ports: HostPorts) {
   });
   const shareService = new ShareService({
     sessions,
+    access,
     shares,
     items,
     audit,
@@ -470,9 +472,10 @@ export function createHost(ports: HostPorts) {
         logger,
         runEnded,
       }),
-      deleteSession: new DeleteSession({ sessions, runs }),
+      deleteSession: new DeleteSession({ sessions, access, runs }),
       sendMessage: new SendMessage({
         sessions,
+        access,
         runs,
         items,
         supervisor,
@@ -491,6 +494,7 @@ export function createHost(ports: HostPorts) {
       }),
       decideApproval: new DecideApproval({
         sessions,
+        access,
         runs,
         items,
         supervisor,
@@ -505,6 +509,7 @@ export function createHost(ports: HostPorts) {
       }),
       resumeRun: new ResumeRun({
         sessions,
+        access,
         runs,
         items,
         supervisor,
@@ -530,6 +535,7 @@ export function createHost(ports: HostPorts) {
       }),
       insertMessage: new InsertMessage({
         sessions,
+        access,
         items,
         attachments,
         images,
@@ -589,12 +595,14 @@ export function createHost(ports: HostPorts) {
       listToolsets: new ListToolsets({ agents, access }),
       listSessionTools: new ListSessionTools({
         sessions,
+        access,
         tools: ports.tools,
         agents,
         skills: extensions.skills,
       }),
       uploadAttachment: new UploadAttachment({
         sessions,
+        access,
         attachments,
         images,
         agents,
@@ -608,7 +616,12 @@ export function createHost(ports: HostPorts) {
         items,
         clock,
       }),
-      deleteAttachment: new DeleteAttachment({ sessions, attachments, audit }),
+      deleteAttachment: new DeleteAttachment({
+        sessions,
+        access,
+        attachments,
+        audit,
+      }),
       purgeUnusedAttachments: new PurgeUnusedAttachments({
         attachments,
         clock,
@@ -643,6 +656,7 @@ export function createHost(ports: HostPorts) {
         sessions,
         runEnded,
         notifyExpired,
+        audit,
       }),
     },
   };

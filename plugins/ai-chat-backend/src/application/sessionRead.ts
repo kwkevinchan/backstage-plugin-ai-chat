@@ -17,6 +17,7 @@
 import type { Clock, Item, ItemLog } from '@kwkevinchan/ai-chat-harness';
 import {
   NotSessionOwner,
+  assertOwner,
   effectiveShare,
   isSessionOwner,
   isShareExpired,
@@ -89,6 +90,27 @@ export async function authorizeOwnerRead(
   const reader = await authorizeRead(deps, sessionId, principal);
   if (!reader.isOwner) throw new NotSessionOwner(reader.session.id);
   return reader.session;
+}
+
+/**
+ * Checks ownership and `ai-chat.session.read` for owner-only routes: verifies
+ * the caller owns the session (`assertOwner`), then asks
+ * `access.canReadSession`. A policy that denies read (or fails a conditional
+ * rule) refuses the owner too, throwing `NotSessionOwner` (mapped to 404), the
+ * same as for `GET /sessions/:id`.
+ */
+export async function assertOwnerCanRead(
+  deps: { access: Pick<AccessControl, 'canReadSession'> },
+  session: Pick<Session, 'id' | 'ownerRef'>,
+  principal: Principal,
+): Promise<void> {
+  assertOwner(session, principal);
+  const allowed = await deps.access.canReadSession({
+    session,
+    principal,
+    shares: [],
+  });
+  if (!allowed) throw new NotSessionOwner(session.id);
 }
 
 const READ_CHECKS_AT_ONCE = 10;

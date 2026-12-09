@@ -17,13 +17,13 @@
 import type { ModelCatalog } from '../models';
 import {
   DuplicateItem,
+  LeaseLost,
   decisionOf,
   needsApproval,
   type Clock,
   type ItemLog,
 } from '@kwkevinchan/ai-chat-harness';
 import {
-  assertOwner,
   findToolCall,
   hasResult,
   RunNotWaiting,
@@ -36,7 +36,9 @@ import type { ActivityNotifier } from '../notifyActivity';
 import { resumeIfDecided } from '../resumeIfDecided';
 import type { RunEnded } from '../runEnded';
 import type { RunHandle, RunSupervisor } from '../RunSupervisor';
+import { assertOwnerCanRead } from '../sessionRead';
 import type {
+  AccessControl,
   AgentCatalog,
   AuditLog,
   Logger,
@@ -69,6 +71,7 @@ export class DecideApproval {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      access: Pick<AccessControl, 'canReadSession'>;
       runs: RunRepository;
       items: ItemLog;
       supervisor: RunSupervisor;
@@ -96,7 +99,7 @@ export class DecideApproval {
   }): Promise<DecisionResult> {
     const { sessions, runs, items } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
 
     const log = await items.read(session.id);
     const call = findToolCall(log, input.callId);
@@ -173,6 +176,9 @@ export class DecideApproval {
           input.callId,
         );
         if (existing) return existing;
+      } else if (error instanceof LeaseLost) {
+        await span.fail(auditFailureReason(error));
+        throw new RunNotWaiting(runId);
       } else {
         await span.fail(auditFailureReason(error));
       }

@@ -56,6 +56,7 @@ export type RunRow = {
   active_session_id: string | null;
   lease_owner: string | null;
   lease_expires_at: string | null;
+  waiting_since: string | null;
   steps_used: number;
   tool_calls_used: number;
   read_up_to_seq: number;
@@ -93,6 +94,7 @@ export function newRunRow(
     active_session_id: sessionId,
     lease_owner: deps.ids.next(),
     lease_expires_at: leaseEnd(now, deps.leaseSeconds),
+    waiting_since: null,
     steps_used: 0,
     tool_calls_used: 0,
     read_up_to_seq: 0,
@@ -108,6 +110,9 @@ export function newRunRow(
 
 /** Runs one user may have going on at the same time, by default (P-05). */
 export const DEFAULT_RUNS_PER_USER = 3;
+
+/** Seconds a run may wait in `waiting_approval` before expiring, by default. */
+export const DEFAULT_APPROVAL_TIMEOUT_SECONDS = 86400;
 
 /**
  * Inserts the row of a new run, in the transaction of the caller, once the

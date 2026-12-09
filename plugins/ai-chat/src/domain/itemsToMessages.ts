@@ -67,10 +67,11 @@ export function userMessageId(seq: number): string {
 export function itemsToMessages(
   detail: Pick<
     ChatSessionDetail,
-    'items' | 'run' | 'awaitingDecision' | 'shared'
+    'items' | 'run' | 'runs' | 'awaitingDecision' | 'shared'
   >,
 ): ChatUiMessage[] {
   const { items, run } = detail;
+  const runsById = new Map((detail.runs ?? []).map(r => [r.id, r]));
   const awaiting = new Set(detail.awaitingDecision);
   const decisions = new Map<string, boolean>();
   const started = new Set<string>();
@@ -158,10 +159,24 @@ export function itemsToMessages(
       }
       return { ...base, state: 'input-available' } as Part;
     }
+    const neededApproval =
+      decided !== undefined || call.policy === 'ask' || call.readOnly !== true;
+    const approvalTimedOut =
+      neededApproval &&
+      !started.has(call.callId) &&
+      call.runId !== undefined &&
+      runsById.get(call.runId)?.endReason === 'approval_timeout';
     return {
       ...base,
       state: 'output-error',
       errorText: started.has(call.callId) ? RESULT_NOT_KNOWN : NOT_RUN,
+      ...(approvalTimedOut && {
+        approval: {
+          id: call.callId,
+          ...(decided !== undefined && { approved: decided }),
+          reason: 'approval_timeout',
+        },
+      }),
     } as Part;
   };
 

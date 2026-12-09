@@ -320,4 +320,106 @@ describe('ExpireStaleRuns', () => {
       ['lease_expired', 'failed'],
     ]);
   });
+
+  it('audits run-approval-timeout and passes approval_timeout notification reason only for approval timeouts', async () => {
+    const runs = {
+      expireStale: async () => ['run-lease', 'run-approval'],
+      get: async (id: string) => ({
+        ...runOf(id, id === 'run-lease' ? 'session-1' : 'session-2'),
+        endReason: id === 'run-approval' ? 'approval_timeout' : 'lease_expired',
+      }),
+    } as unknown as RunRepository;
+    const sessions = {
+      get: async (id: string) => ({
+        id,
+        agentId: 'guide',
+        ownerRef: 'user:default/jane',
+      }),
+    } as never;
+    const audited: unknown[] = [];
+    const spanSuccess = jest.fn(async () => undefined);
+    const audit = {
+      begin: jest.fn(async (event: unknown) => {
+        audited.push(event);
+        return { success: spanSuccess, fail: jest.fn(async () => undefined) };
+      }),
+    };
+    const notificationSent = jest.fn();
+    const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+
+    await new ExpireStaleRuns({
+      runs,
+      logger,
+      sessions,
+      audit,
+      notifyExpired: createNotifyExpired({
+        notifier: { notifyExpired: async () => true },
+        logger,
+        telemetry: { notificationSent },
+      }),
+    }).execute();
+
+    await until(() => notificationSent.mock.calls.length === 2);
+    expect(audited).toEqual([
+      {
+        eventId: 'run-approval-timeout',
+        actorRef: 'user:default/jane',
+        sessionId: 'session-2',
+        runId: 'run-approval',
+      },
+    ]);
+    expect(spanSuccess).toHaveBeenCalledTimes(1);
+    expect(notificationSent.mock.calls).toEqual([
+      ['lease_expired', 'ok'],
+      ['approval_timeout', 'ok'],
+    ]);
+  });
+
+  it('keeps expiring and runs hooks when auditing approval_timeout throws', async () => {
+    const runs = {
+      expireStale: async () => ['run-approval'],
+      get: async (id: string) => ({
+        ...runOf(id, 'session-1'),
+        endReason: 'approval_timeout',
+      }),
+    } as unknown as RunRepository;
+    const sessions = {
+      get: async (id: string) => ({
+        id,
+        agentId: 'guide',
+        ownerRef: 'user:default/jane',
+      }),
+    } as never;
+    const audit = {
+      begin: jest.fn(async () => {
+        throw new Error('auditor unavailable');
+      }),
+    };
+    const ended: Parameters<RunEnded>[0][] = [];
+    const runEnded = Object.assign(
+      (info: Parameters<RunEnded>[0]) => void ended.push(info),
+      { drain: async () => undefined },
+    );
+    const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+
+    const ids = await new ExpireStaleRuns({
+      runs,
+      logger,
+      sessions,
+      audit,
+      runEnded,
+    }).execute();
+
+    expect(ids).toEqual(['run-approval']);
+    await until(() => ended.length === 1);
+    expect(ended[0].run.endReason).toBe('approval_timeout');
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Could not record an approval-timeout audit event',
+      {
+        runId: 'run-approval',
+        sessionId: 'session-1',
+        error: 'auditor unavailable',
+      },
+    );
+  });
 });

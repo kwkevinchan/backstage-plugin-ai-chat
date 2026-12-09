@@ -21,7 +21,7 @@ import {
   type ItemLog,
 } from '@kwkevinchan/ai-chat-harness';
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import { assertOwner, type Principal, type Session } from '../../domain';
+import type { Principal, Session } from '../../domain';
 import { abandonRun } from '../abandonRun';
 import { buildRunRequest, type RunSettings } from '../buildRunRequest';
 import { readableEntityRef } from '../entityContext';
@@ -30,6 +30,7 @@ import {
   type ReferenceInput,
   type ReferenceSettings,
 } from '../references';
+import { assertOwnerCanRead } from '../sessionRead';
 import { withTimeout } from '../withTimeout';
 import type { ActivityNotifier } from '../notifyActivity';
 import type { RunHandle, RunSlot, RunSupervisor } from '../RunSupervisor';
@@ -39,6 +40,7 @@ import {
   type ImageSettings,
 } from '../attachments';
 import type {
+  AccessControl,
   AgentCatalog,
   AttachmentStore,
   AuditLog,
@@ -58,6 +60,7 @@ export class SendMessage {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      access: Pick<AccessControl, 'canReadSession'>;
       runs: RunRepository;
       items: ItemLog;
       supervisor: RunSupervisor;
@@ -102,7 +105,7 @@ export class SendMessage {
   }): Promise<RunHandle> {
     const { sessions, supervisor } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     const slot = supervisor.reserve();
     try {
       return await this.start(session, input, slot);

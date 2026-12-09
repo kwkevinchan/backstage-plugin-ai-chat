@@ -272,7 +272,11 @@ function decisionText(
       ? `${word} by ${info.by} at ${new Date(info.at).toLocaleString()}.`
       : `${word}.`;
   }
-  return [decision, EXPLANATION[status]].filter(Boolean).join(' ') || undefined;
+  const explanation =
+    status === 'not_run' && reason === 'approval_timeout'
+      ? 'Approval expired before the call ran.'
+      : EXPLANATION[status];
+  return [decision, explanation].filter(Boolean).join(' ') || undefined;
 }
 
 /** Why the call asks, when the tool is known. */

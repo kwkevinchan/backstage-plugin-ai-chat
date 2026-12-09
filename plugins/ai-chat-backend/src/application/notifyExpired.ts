@@ -27,7 +27,10 @@ import type { RunTelemetry } from './RunTelemetry';
 export const DEFAULT_NOTIFICATION_LINK_PATH = '/ai-chat';
 
 /** Why the run ended as `expired` when its owner is notified (H-04a). */
-export type ExpiredNotificationReason = 'lease_expired' | 'shutdown';
+export type ExpiredNotificationReason =
+  | 'lease_expired'
+  | 'approval_timeout'
+  | 'shutdown';
 
 /**
  * Tells the owner of a session that a run of it ended as `expired` (H-04a).

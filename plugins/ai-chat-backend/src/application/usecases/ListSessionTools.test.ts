@@ -53,6 +53,7 @@ const tools = {
 } as unknown as ToolGateway;
 
 const skills = [{ id: 'runbook', description: 'A runbook.', load: () => '' }];
+const allowRead = { canReadSession: async () => true };
 
 describe('ListSessionTools', () => {
   it('lists the other tools and no load_skill when the agent of the session is gone', async () => {
@@ -62,7 +63,13 @@ describe('ListSessionTools', () => {
       },
       policy: async () => ({}),
     };
-    const list = new ListSessionTools({ sessions, tools, agents, skills });
+    const list = new ListSessionTools({
+      sessions,
+      access: allowRead,
+      tools,
+      agents,
+      skills,
+    });
 
     await expect(
       list.execute({ principal: jane, sessionId: 's1' }),
@@ -83,7 +90,12 @@ describe('ListSessionTools', () => {
       agent: async id => ({ id, systemPrompt: 'Help.' }),
       policy: async () => policy,
     };
-    const list = new ListSessionTools({ sessions, tools, agents });
+    const list = new ListSessionTools({
+      sessions,
+      access: allowRead,
+      tools,
+      agents,
+    });
 
     const listed = await list.execute({ principal: jane, sessionId: 's1' });
     expect(listed.map(tool => tool.id)).toEqual([
@@ -112,7 +124,13 @@ describe('ListSessionTools', () => {
       },
       policy: async () => ({}),
     };
-    const list = new ListSessionTools({ sessions, tools, agents, skills });
+    const list = new ListSessionTools({
+      sessions,
+      access: allowRead,
+      tools,
+      agents,
+      skills,
+    });
 
     await expect(
       list.execute({ principal: jane, sessionId: 's1' }),
@@ -138,7 +156,12 @@ describe('ListSessionTools', () => {
       agent: async id => ({ id, systemPrompt: 'Help.' }),
       policy: async () => ({ byTool: { 'crm:delete-all': 'deny' } }),
     };
-    const list = new ListSessionTools({ sessions, tools: gateway, agents });
+    const list = new ListSessionTools({
+      sessions,
+      access: allowRead,
+      tools: gateway,
+      agents,
+    });
 
     expect(
       (await list.execute({ principal: jane, sessionId: 's1' })).map(

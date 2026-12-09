@@ -330,7 +330,9 @@ describe('KnexSessionRepository', () => {
 
     it('deletes more sessions than one read of the candidates takes, and leaves the busy one in place', async () => {
       const created = '2026-01-01T00:00:00.000Z';
-      const rows = Array.from({ length: 1030 }, (_, i) => ({
+      // One read takes 500 candidates, so 502 rows need two reads. Every
+      // deleted session is its own transaction: more rows only make it slower.
+      const rows = Array.from({ length: 502 }, (_, i) => ({
         id: `old-${String(i).padStart(5, '0')}`,
         owner_ref: 'user:default/jane',
         agent_id: 'default',
@@ -345,9 +347,9 @@ describe('KnexSessionRepository', () => {
       // ones after it are still reached.
       await p.runs.start('old-00000');
 
-      expect(await p.sessions.purgeExpired(p.clock.now())).toBe(1029);
+      expect(await p.sessions.purgeExpired(p.clock.now())).toBe(501);
       expect(await p.knex('sessions').pluck('id')).toEqual(['old-00000']);
-    });
+    }, 30_000);
 
     it('keeps a session while its run has not ended, and deletes it once the run has ended', async () => {
       const running = await p.sessions.create(NEW_SESSION);

@@ -20,7 +20,6 @@ import {
   LiveSharingDisabled,
   MAX_SUBJECT_REF_LENGTH,
   ShareNotFound,
-  assertOwner,
   createShareScope,
   liveShareExpiry,
   normalizeSubjectRef,
@@ -32,7 +31,13 @@ import {
   type ShareChange,
   type ShareMode,
 } from '../../domain';
-import type { AuditLog, SessionRepository, ShareRepository } from '../ports';
+import type {
+  AccessControl,
+  AuditLog,
+  SessionRepository,
+  ShareRepository,
+} from '../ports';
+import { assertOwnerCanRead } from '../sessionRead';
 import {
   auditedShareWrite,
   latestSeq,
@@ -43,6 +48,7 @@ import {
 
 export interface ShareServiceDeps {
   sessions: SessionRepository;
+  access: Pick<AccessControl, 'canReadSession'>;
   shares: ShareRepository;
   items: ItemLog;
   audit: AuditLog;
@@ -53,8 +59,8 @@ export interface ShareServiceDeps {
 
 /**
  * Domain service converging session sharing operations: list, share, update,
- * and revoke. Every mutating operation verifies ownership (`assertOwner`) and
- * writes through `auditedShareWrite`.
+ * and revoke. Every operation verifies ownership and `ai-chat.session.read`
+ * (`assertOwnerCanRead`), and mutations write through `auditedShareWrite`.
  */
 export class ShareService {
   constructor(private readonly deps: ShareServiceDeps) {}
@@ -69,7 +75,7 @@ export class ShareService {
     sessionId: string;
   }): Promise<ShareView[]> {
     const session = await this.deps.sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     const shares = await this.deps.shares.listBySession(session.id);
     return shares
       .filter(share => share.revokedAt === undefined)
@@ -94,7 +100,7 @@ export class ShareService {
   }): Promise<ShareView> {
     const { sessions, shares, items, audit, clock, ids, live } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     const subjectRef = normalizeSubjectRef(input.subjectRef);
     if (subjectRef === undefined) {
       throw new InvalidShare(
@@ -164,7 +170,7 @@ export class ShareService {
   ): Promise<ShareView> {
     const { sessions, shares, items, audit, clock, live } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     const share = await shares.get(session.id, input.shareId);
     if (share === undefined || share.revokedAt !== undefined) {
       throw new ShareNotFound(input.shareId);
@@ -223,7 +229,7 @@ export class ShareService {
   }): Promise<void> {
     const { sessions, shares, audit } = this.deps;
     const session = await sessions.get(input.sessionId);
-    assertOwner(session, input.principal);
+    await assertOwnerCanRead(this.deps, session, input.principal);
     const share = await shares.get(session.id, input.shareId);
     if (share === undefined || share.revokedAt !== undefined) {
       throw new ShareNotFound(input.shareId);
@@ -242,6 +248,7 @@ export class RevokeShare {
   constructor(
     private readonly deps: {
       sessions: SessionRepository;
+      access: Pick<AccessControl, 'canReadSession'>;
       shares: ShareRepository;
       audit: AuditLog;
     },

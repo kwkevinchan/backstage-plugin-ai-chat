@@ -441,15 +441,17 @@ describe('forking a shared session and shared view metadata (P2-05)', () => {
   });
 
   it('returns 404 when access.canReadSession denies even the owner on fork (SH-05)', async () => {
+    let deny = false;
     const b = await start([[say('hi')]], {
       access: {
-        canReadSession: async () => false,
+        canReadSession: async () => !deny,
         canCancelRun: async () => false,
         usableToolsets: async ({ toolsetIds }) => [...toolsetIds],
       },
     });
     const id = await newSession(b);
     await send(b, id, 'hello');
+    deny = true;
 
     await as('jane', request(b.app).post(`/sessions/${id}/fork`)).expect(404);
     expect(

@@ -22,6 +22,7 @@ import { KnexExternalThreadRepository } from './KnexExternalThreadRepository';
 import { KnexItemLog } from './KnexItemLog';
 import { KnexSessionRepository } from './KnexSessionRepository';
 import { KnexShareRepository } from './KnexShareRepository';
+import { rollbackPast } from './migrationTestUtils';
 
 describe('KnexExternalThreadRepository and external_threads migration', () => {
   const migrationConfig = {
@@ -143,7 +144,11 @@ describe('KnexExternalThreadRepository and external_threads migration', () => {
       expect(await externalThreads.get(session.id)).toBeUndefined();
 
       // Migration down drops the table cleanly.
-      await db.migrate.down(migrationConfig);
+      await rollbackPast(
+        db,
+        migrationConfig,
+        '20260114000000_external_threads.js',
+      );
       expect(await db.schema.hasTable('ai_chat_external_threads')).toBe(false);
     } finally {
       await db.destroy();

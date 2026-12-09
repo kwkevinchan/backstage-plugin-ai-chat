@@ -7,7 +7,13 @@ This index organizes all public documentation for Backstage AI Chat by reader go
 ## Start Here
 
 - [Local Walkthrough](walkthrough.md) — Run the plugin locally end to end with the fake LLM server.
-- [Glossary](glossary.md) — Definitions for Session, Run, ItemLog, Approval, Lease/Fence, Toolset, Skill, AsyncTask, and AgentRuntime.
+
+## Concepts
+
+- [AI Chat Primer](primer.md) — One example that introduces Agent, model, tools, tool policy, permission, Session, Run, and Step.
+- [How One Message Runs](how-it-works.md) — The code that does each step, from send to reply.
+- [Concepts Map](concepts-to-plugin.md) — The config keys, HTTP routes, permissions, and frontend components of each concept.
+- [Glossary](glossary.md) — The meaning and use of each term, and the terms that are easy to confuse.
 
 ## Task-Oriented User Guide
 

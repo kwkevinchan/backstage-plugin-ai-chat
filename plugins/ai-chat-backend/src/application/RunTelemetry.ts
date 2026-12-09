@@ -195,7 +195,7 @@ export class RunTelemetry implements RunObserver {
 
   /** An expired-run notification finished, failed, or timed out at shutdown. */
   notificationSent(
-    reason: 'lease_expired' | 'shutdown',
+    reason: 'lease_expired' | 'approval_timeout' | 'shutdown',
     result: 'ok' | 'failed' | 'timeout',
   ): void {
     this.safely(() => this.notificationsSent.add(1, { result, reason }));
