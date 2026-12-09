@@ -1,0 +1,36 @@
+[English](../README.md) | 繁體中文
+
+# 文件總索引
+
+本索引依讀者目標整理 Backstage AI Chat 的全部公開文件。
+
+## 從這裡開始
+
+- [本機端到端導覽](walkthrough.md) — 搭配模擬 LLM 伺服器於本機完整體驗外掛。
+- [術語表](glossary.md) — 統一定義 Session、Run、ItemLog、Approval、Lease/Fence、Toolset、Skill、AsyncTask 與 AgentRuntime。
+
+## 任務導向使用手冊
+
+- [使用手冊索引](user-guide/README.md)
+- [00 — 本機試跑](user-guide/00-try-locally.md)
+- [01 — 安裝前後端與設定 LLM](user-guide/01-install-and-connect.md)
+- [02 — 設定 Agent、Toolset、MCP 與 Skills](user-guide/02-configure-agents-toolsets-and-skills.md)
+- [03 — 設定權限、寫入核准與配額](user-guide/03-configure-permissions-and-approvals.md)
+- [04 — 使用主頁、側邊面板與實體頁分頁](user-guide/04-use-chat-panel-and-entity-tab.md)
+- [05 — 設定 AsyncTasks 長任務卡片](user-guide/05-configure-async-tasks.md)
+- [06 — 連接外部 AgentRuntime 模組](user-guide/06-connect-external-agent-runtimes.md)
+- [07 — 設定資料庫、S3 附件與資料保存](user-guide/07-configure-storage-and-retention.md)
+
+## 參考與契約文件
+
+- [參考文件索引](reference/README.md)
+- [設定參考](reference/configuration.md)
+- [權限參考](reference/permissions.md)
+- [安全參考](reference/security.md)
+- [公開介面契約](public-interfaces.md)
+
+## 架構、可觀測性與程式碼導覽
+
+- [架構說明](architecture.md)
+- [可觀測性](observability.md)
+- [程式碼導覽索引](code-tour/README.md)

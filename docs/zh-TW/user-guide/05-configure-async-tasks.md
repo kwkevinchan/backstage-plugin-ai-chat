@@ -1,0 +1,41 @@
+[English](../../user-guide/05-configure-async-tasks.md) | 繁體中文
+
+# 05 — 設定 AsyncTasks 長任務卡片
+
+## 你要做的事
+
+設定 `aiChat.asyncTasks`，讓外部長時執行任務在對話中顯示即時狀態卡片並由後端輪詢進度。
+
+## 前提
+
+- 已註冊啟動外部任務並回傳任務識別碼的工具（Backstage Action 或 MCP 工具）。
+- 已註冊查詢該任務狀態的工具。
+
+## 步驟
+
+1. 在 `app-config.yaml` 的 `aiChat.asyncTasks` 新增設定：
+
+   ```yaml
+   aiChat:
+     asyncTasks:
+       enabled: true
+       entries:
+         - preset: temporal
+   ```
+
+2. 若要對應自訂工具，改填 `startTool`、`statusTool`、`taskIdField` 與 `stateField`。
+3. 重新啟動後端。
+4. 在對話中請 Agent 呼叫啟動工具。
+
+## 結果
+
+後端會寫入 `async_task` 項目、透過 `tokenGuard` 遮蔽憑證，並由 `GET /sessions/{id}/async-tasks/{taskId}` 提供狀態輪詢。
+
+## 出問題時
+
+- 若卡片持續停在 `running`，請確認 `statusTool` 回傳的終態字串與對應設定一致。
+- 若欄位顯示 `[redacted]`，表示 `tokenGuard` 已遮蔽敏感憑證或物件深度超出安全上限。
+
+---
+
+上一篇：[04 — 使用主頁、側邊面板與實體頁分頁](04-use-chat-panel-and-entity-tab.md) ｜ 下一篇：[06 — 連接外部 AgentRuntime 模組](06-connect-external-agent-runtimes.md) ｜ 回到[使用手冊索引](README.md)

@@ -186,6 +186,10 @@ jobs:
         if: steps.workspace.outputs.present == 'true'
         run: yarn prettier:check
 
+      - name: Documentation checks
+        if: steps.workspace.outputs.present == 'true'
+        run: yarn check:docs:selftest && yarn check:docs
+
       # Lint and validate the OpenAPI spec of the backend plugin. The route
       # tests check the requests and responses against it.
       - name: OpenAPI spec

@@ -35,6 +35,8 @@
     "boundaries": "node scripts/check-boundaries.mjs",
     "test:workspace-deps": "node --test scripts/workspace-deps.test.mjs",
     "boundaries:selftest": "node scripts/check-boundaries.test.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "check:docs:selftest": "node --test scripts/check-docs.test.mjs",
     "changeset": "changeset",
     "prepare": "husky"
   },
