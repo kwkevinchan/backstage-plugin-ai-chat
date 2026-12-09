@@ -162,6 +162,7 @@ export function itemsToMessages(
     const neededApproval =
       decided !== undefined || call.policy === 'ask' || call.readOnly !== true;
     const approvalTimedOut =
+      neededApproval &&
       !started.has(call.callId) &&
       call.runId !== undefined &&
       runsById.get(call.runId)?.endReason === 'approval_timeout';
@@ -169,11 +170,11 @@ export function itemsToMessages(
       ...base,
       state: 'output-error',
       errorText: started.has(call.callId) ? RESULT_NOT_KNOWN : NOT_RUN,
-      ...(neededApproval && {
+      ...(approvalTimedOut && {
         approval: {
           id: call.callId,
           ...(decided !== undefined && { approved: decided }),
-          ...(approvalTimedOut && { reason: 'approval_timeout' }),
+          reason: 'approval_timeout',
         },
       }),
     } as Part;

@@ -424,14 +424,14 @@ describe('itemsToMessages', () => {
     expect(toolParts(messages)[0]).toMatchObject({ state: 'output-error' });
   });
 
-  it('keeps approval card metadata with approval_timeout reason when a waiting run expires', () => {
-    const messages = itemsToMessages(
+  it('keeps approval card metadata with approval_timeout reason when a waiting run expires, and leaves cancelled runs as plain not-run rows', () => {
+    const expired = itemsToMessages(
       detail({
         runs: [{ ...run('expired'), endReason: 'approval_timeout' }],
         items: items(user('go'), call('c1')),
       }),
     );
-    expect(toolParts(messages)).toEqual([
+    expect(toolParts(expired)).toEqual([
       {
         type: 'tool-dev-actions:restart-service',
         toolCallId: 'c1',
@@ -441,6 +441,14 @@ describe('itemsToMessages', () => {
         approval: { id: 'c1', reason: 'approval_timeout' },
       },
     ]);
+
+    const cancelled = itemsToMessages(
+      detail({
+        runs: [{ ...run('cancelled'), endReason: 'user' }],
+        items: items(user('go'), call('c1')),
+      }),
+    );
+    expect(toolParts(cancelled)[0].approval).toBeUndefined();
   });
 
   it('shows a call of the active run without a decision or result as input-available', () => {
