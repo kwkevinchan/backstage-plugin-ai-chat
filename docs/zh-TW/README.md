@@ -7,7 +7,13 @@
 ## 從這裡開始
 
 - [本機端到端導覽](walkthrough.md) — 搭配模擬 LLM 伺服器於本機完整體驗外掛。
-- [術語表](glossary.md) — 統一定義 Session、Run、ItemLog、Approval、Lease/Fence、Toolset、Skill、AsyncTask 與 AgentRuntime。
+
+## 概念
+
+- [AI Chat 入門](primer.md) — 用一個例子介紹 Agent、模型、工具、工具政策、權限、對話、Run 和 Step。
+- [一則訊息怎麼跑完](how-it-works.md) — 從送出訊息到收到回覆，每一步在哪段程式碼。
+- [概念對照表](concepts-to-plugin.md) — 每個概念對到的設定鍵、HTTP 路由、權限和前端元件。
+- [名詞表](glossary.md) — 每個名詞的意思和用法，以及容易混淆的詞。
 
 ## 任務導向使用手冊
 
