@@ -173,6 +173,10 @@ aiChat:
       #   ttlSeconds: 300 # at most 300
 ```
 
+`preset: a2a` fills the mapping for the `a2a:send-message` and `a2a:get-task`
+actions provided by `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`
+(with allowlisted targets declared under `aiChat.a2a.targets`).
+
 What the chat adds, from the signed-in user and the approval, never from the
 model:
 
