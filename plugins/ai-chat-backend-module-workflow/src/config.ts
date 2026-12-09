@@ -197,27 +197,4 @@ export function collectSecrets(
   return [auth.apiKey];
 }
 
-export function sanitizeErrorForLog(
-  err: unknown,
-  secrets: readonly string[] = [],
-): string {
-  let raw: string;
-  if (err instanceof Error) {
-    raw = `${err.name}: ${err.message}`;
-  } else if (typeof err === 'string') {
-    raw = err;
-  } else {
-    raw = 'Unknown error';
-  }
-
-  let sanitized = raw.replace(
-    /Bearer\s+[A-Za-z0-9._~+/=-]+/gi,
-    'Bearer [REDACTED]',
-  );
-  for (const secret of secrets) {
-    if (secret.length > 0) {
-      sanitized = sanitized.split(secret).join('[REDACTED]');
-    }
-  }
-  return sanitized.length > 300 ? `${sanitized.slice(0, 300)}...` : sanitized;
-}
+export { sanitizeErrorForLog } from '@kwkevinchan/backstage-plugin-ai-chat-node';

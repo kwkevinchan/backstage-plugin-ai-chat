@@ -17,6 +17,7 @@
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import type { Knex } from 'knex';
 import { createDb } from '../../__testUtils__';
+import { rollbackPast } from './migrationTestUtils';
 
 const config = {
   directory: resolvePackagePath(
@@ -144,18 +145,7 @@ describe('the migration of the shares', () => {
     await knex.migrate.latest(config);
     await session();
     await knex('shares').insert(row('sh1'));
-    // The migrations of the model calls, of the write quota, of the
-    // references, of the tokens of runs, of the model inputs, of the objects
-    // of images and of the expired sessions come after this one.
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
+    await rollbackPast(knex, config, '20260106000000_shares.js');
     expect(await knex.schema.hasTable('shares')).toBe(false);
     expect(await knex.schema.hasTable('sessions')).toBe(true);
     expect(await knex.schema.hasTable('attachments')).toBe(true);

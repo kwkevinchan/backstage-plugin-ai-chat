@@ -42,6 +42,17 @@ export {
   type ModelProviderFactory,
   type ModelProviderSettings,
 } from './modelProvider';
+export {
+  assertSafeExternalUrl,
+  createSafeExternalFetch,
+  isBlockedIpAddress,
+  safeExternalFetch,
+  sanitizeErrorForLog,
+  urlForLog,
+  type DnsLookupFn,
+  type SafeExternalFetchOptions,
+  type SafeExternalUrlOptions,
+} from './safeExternalUrl';
 
 export type {
   AgentDefinition,

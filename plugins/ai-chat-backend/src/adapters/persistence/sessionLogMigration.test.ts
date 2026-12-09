@@ -17,6 +17,7 @@
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { createMigratedDb } from '../../__testUtils__';
 import { CONSTRAINT_ERROR, databaseErrorOf } from './__testUtils__';
+import { rollbackPast } from './migrationTestUtils';
 
 const NOW = '2026-01-01T00:00:00.000Z';
 
@@ -107,25 +108,7 @@ describe('the migration of the session log', () => {
         'migrations',
       ),
     };
-    // Eleven later migrations come first: the expired sessions, the objects
-    // of images, the model inputs, the tokens of runs, the references, the write quota, the model
-    // calls, the shares, the attachments, the tables of the input phase, and
-    // the one that drops the tables of the first version (undoing it brings
-    // them back).
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    // Undoing this one drops the tables of the log.
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
-    await knex.migrate.down(config);
+    await rollbackPast(knex, config, '20260102000000_session_log.js');
     for (const table of ['sessions', 'runs', 'items']) {
       expect(await knex.schema.hasTable(table)).toBe(false);
     }
