@@ -53,6 +53,12 @@
 
 ![實體頁的 AI Chat 分頁，列出該實體的對話。](../images/walkthrough-04-entity-tab.png)
 
+長任務會在對話中顯示一張會自己更新的進度卡片：
+
+![長任務進度卡片，狀態為 Working。](../images/async-task-card-working.png)
+
+![長任務進度卡片，狀態為 Completed，附有報告摘要。](../images/async-task-card-completed.png)
+
 ## 下一步
 
 - 依 [01 — 安裝前後端與設定 LLM](user-guide/01-install-and-connect.md) 將外掛安裝至你的 Backstage 應用。
