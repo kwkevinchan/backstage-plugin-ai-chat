@@ -24,6 +24,18 @@ import {
   MAX_REFERENCE_TITLE_LENGTH,
   MAX_REFERENCES_PER_MESSAGE,
   MAX_TITLE_LENGTH,
+  type CreateChatSessionRequest,
+  type CreateChatShareRequest,
+  type DecideToolCallRequest,
+  type InsertChatMessageRequest,
+  type InsertQueuedMessageRequest,
+  type QueueChatMessageRequest,
+  type ReorderQueueRequest,
+  type ResumeChatRunRequest,
+  type SendChatMessageRequest,
+  type UpdateChatSessionRequest,
+  type UpdateChatShareRequest,
+  type UpdateQueuedMessageRequest,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { z } from 'zod';
 import { normalizeEntityRef } from '../../domain';
@@ -36,6 +48,47 @@ import {
 // PostgreSQL cannot store a NUL character in a text column.
 const noNul = (text: string) => !text.includes('\u0000');
 const NUL_MESSAGE = 'must not contain a NUL character';
+
+/** Reusable bounded string primitive that rejects PostgreSQL-illegal NUL bytes. */
+function noNulString(max: number, options?: { min?: number; trim?: boolean }) {
+  let schema = z.string();
+  if (options?.trim) schema = schema.trim();
+  if (options?.min !== undefined) schema = schema.min(options.min);
+  return schema.max(max).refine(noNul, NUL_MESSAGE);
+}
+
+/**
+ * Compile-time contract assertion binding a runtime Zod schema to its shared
+ * `@kwkevinchan/backstage-plugin-ai-chat-common` request DTO while preserving
+ * the exact inferred schema type.
+ */
+function requestContract<TDto>() {
+  return <S extends z.ZodType<TDto>>(schema: S): S => schema;
+}
+
+const id = noNulString(255, { min: 1 });
+const title = noNulString(MAX_TITLE_LENGTH, { min: 1, trim: true });
+
+const entityRefField = z
+  .string()
+  .min(1)
+  .max(255)
+  .refine(
+    isEntityRef,
+    'must be an entity reference like component:default/name',
+  );
+
+/** An entity ref with a kind: the catalog cannot read an entity without one. */
+const entityRefWithKindField = z
+  .string()
+  .min(1)
+  .max(255)
+  .refine(
+    value => isEntityRef(value) && normalizeEntityRef(value) !== undefined,
+    'must be an entity reference with a kind, like component:default/name',
+  );
+
+const pageLimit = z.coerce.number().int().min(1).max(200);
 
 /**
  * The page the client says the user is on. The model reads it, so it is not
@@ -53,47 +106,26 @@ const page = z.object({
       isPagePath,
       'must be a path that starts with / and has no blank or control character',
     ),
-  entityRef: z
-    .string()
-    .min(1)
-    .max(255)
-    .refine(
-      isEntityRef,
-      'must be an entity reference like component:default/name',
-    )
-    .optional(),
+  entityRef: entityRefField.optional(),
 });
 
-const id = z.string().min(1).max(255).refine(noNul, NUL_MESSAGE);
+export const createSessionBody = requestContract<CreateChatSessionRequest>()(
+  z.object({
+    agentId: id.optional(),
+    title: title.optional(),
+    entityRef: entityRefField.optional(),
+    enabledToolsets: z.array(id).max(100).optional(),
+  }),
+);
 
-const title = z
-  .string()
-  .trim()
-  .min(1)
-  .max(MAX_TITLE_LENGTH)
-  .refine(noNul, NUL_MESSAGE);
-
-export const createSessionBody = z.object({
-  agentId: id.optional(),
-  title: title.optional(),
-  entityRef: z
-    .string()
-    .min(1)
-    .max(255)
-    .refine(
-      isEntityRef,
-      'must be an entity reference like component:default/name',
-    )
-    .optional(),
-  enabledToolsets: z.array(id).max(100).optional(),
-});
-
-export const updateSessionBody = z.object({
-  title: title.nullable().optional(),
-  pinned: z.boolean().optional(),
-  archived: z.boolean().optional(),
-  enabledToolsets: z.array(id).max(100).optional(),
-});
+export const updateSessionBody = requestContract<UpdateChatSessionRequest>()(
+  z.object({
+    title: title.nullable().optional(),
+    pinned: z.boolean().optional(),
+    archived: z.boolean().optional(),
+    enabledToolsets: z.array(id).max(100).optional(),
+  }),
+);
 
 /**
  * The images of a message, by attachment id. The number the administrator
@@ -109,23 +141,11 @@ const attachmentIds = z
  * accepted when it has at least one image. Changing a queued message still
  * requires text (`nonEmptyMessageText`).
  */
-const messageText = z
-  .string()
-  .trim()
-  .max(MAX_MESSAGE_LENGTH)
-  .refine(noNul, NUL_MESSAGE);
-
-const nonEmptyMessageText = messageText.min(1);
-
-/** An entity ref with a kind: the catalog cannot read an entity without one. */
-const entityRefWithKind = z
-  .string()
-  .min(1)
-  .max(255)
-  .refine(
-    value => isEntityRef(value) && normalizeEntityRef(value) !== undefined,
-    'must be an entity reference with a kind, like component:default/name',
-  );
+const messageText = noNulString(MAX_MESSAGE_LENGTH, { trim: true });
+const nonEmptyMessageText = noNulString(MAX_MESSAGE_LENGTH, {
+  min: 1,
+  trim: true,
+});
 
 /**
  * The references of a message (B-04). The model reads them, so the link of a
@@ -136,20 +156,14 @@ const entityRefWithKind = z
 const references = z
   .array(
     z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('entity'), entityRef: entityRefWithKind }),
+      z.object({
+        kind: z.literal('entity'),
+        entityRef: entityRefWithKindField,
+      }),
       z.object({
         kind: z.literal('text'),
-        text: z
-          .string()
-          .min(1)
-          .max(MAX_REFERENCE_TEXT_LENGTH)
-          .refine(noNul, NUL_MESSAGE),
-        title: z
-          .string()
-          .min(1)
-          .max(MAX_REFERENCE_TITLE_LENGTH)
-          .refine(noNul, NUL_MESSAGE)
-          .optional(),
+        text: noNulString(MAX_REFERENCE_TEXT_LENGTH, { min: 1 }),
+        title: noNulString(MAX_REFERENCE_TITLE_LENGTH, { min: 1 }).optional(),
         url: z
           .string()
           .refine(
@@ -178,46 +192,61 @@ const messageBody = z
     { message: 'must have text or at least one image', path: ['text'] },
   );
 
-export const sendMessageBody = messageBody;
+export const sendMessageBody =
+  requestContract<SendChatMessageRequest>()(messageBody);
 
-export const insertMessageBody = messageBody;
+export const insertMessageBody =
+  requestContract<InsertChatMessageRequest>()(messageBody);
 
-export const queueMessageBody = messageBody;
+export const queueMessageBody =
+  requestContract<QueueChatMessageRequest>()(messageBody);
 
-export const updateQueuedMessageBody = z
-  .object({
-    text: nonEmptyMessageText.optional(),
-    attachmentIds: attachmentIds.optional(),
-    page: page.nullable().optional(),
-    references: references.optional(),
-  })
-  .refine(
-    body =>
-      body.text !== undefined ||
-      body.page !== undefined ||
-      body.attachmentIds !== undefined ||
-      body.references !== undefined,
-    'must change the text, the images, the page or the references',
+export const updateQueuedMessageBody =
+  requestContract<UpdateQueuedMessageRequest>()(
+    z
+      .object({
+        text: nonEmptyMessageText.optional(),
+        attachmentIds: attachmentIds.optional(),
+        page: page.nullable().optional(),
+        references: references.optional(),
+      })
+      .refine(
+        body =>
+          body.text !== undefined ||
+          body.page !== undefined ||
+          body.attachmentIds !== undefined ||
+          body.references !== undefined,
+        'must change the text, the images, the page or the references',
+      ),
   );
 
 export const uploadAttachmentQuery = z.object({
-  name: z.string().min(1).max(1000).refine(noNul, NUL_MESSAGE),
+  name: noNulString(1000, { min: 1 }),
 });
 
-export const reorderQueueBody = z.object({
-  ids: z.array(id).max(100),
-});
+export const reorderQueueBody = requestContract<ReorderQueueRequest>()(
+  z.object({
+    ids: z.array(id).max(100),
+  }),
+);
 
-export const insertQueuedMessageBody = z.object({
-  runId: id,
-});
+export const insertQueuedMessageBody =
+  requestContract<InsertQueuedMessageRequest>()(
+    z.object({
+      runId: id,
+    }),
+  );
 
-export const decisionBody = z.object({
-  approved: z.boolean(),
-  page: page.optional(),
-});
+export const decisionBody = requestContract<DecideToolCallRequest>()(
+  z.object({
+    approved: z.boolean(),
+    page: page.optional(),
+  }),
+);
 
-export const resumeBody = z.object({ page: page.optional() });
+export const resumeBody = requestContract<ResumeChatRunRequest>()(
+  z.object({ page: page.optional() }),
+);
 
 /**
  * A cursor of a list: the text the last page gave as `nextCursor`. Text that
@@ -243,7 +272,7 @@ function cursorOf<T>(decode: (text: string) => T | undefined) {
 
 /** The query of `GET /expired-sessions`. */
 export const expiredListQuery = z.object({
-  limit: z.coerce.number().int().min(1).max(200).optional(),
+  limit: pageLimit.optional(),
   cursor: cursorOf(decodeExpiredSessionCursor),
 });
 
@@ -251,47 +280,39 @@ export const listQuery = z.object({
   includeArchived: z.enum(['true', 'false']).optional(),
   // The sessions bound to this entity (SE-06): the same form as a binding,
   // with a kind, normalized as the binding is stored.
-  entityRef: z
-    .string()
-    .min(1)
-    .max(255)
-    .refine(
-      value => isEntityRef(value) && normalizeEntityRef(value) !== undefined,
-      'must be an entity reference with a kind, like component:default/name',
-    )
+  entityRef: entityRefWithKindField
     .transform(value => normalizeEntityRef(value)!)
     .optional(),
-  limit: z.coerce.number().int().min(1).max(200).optional(),
+  limit: pageLimit.optional(),
   cursor: cursorOf(decodeSessionCursor),
-  q: z
-    .string()
-    .trim()
-    .max(MAX_TITLE_LENGTH)
-    .refine(noNul, NUL_MESSAGE)
-    .optional(),
+  q: noNulString(MAX_TITLE_LENGTH, { trim: true }).optional(),
 });
 
 /** The life of a live share; the use case checks the maximum of the administrator. */
 const shareHours = z.number().int().min(1).max(100000);
 
-export const createShareBody = z.object({
-  subjectRef: z.string().trim().min(1).max(255).refine(noNul, NUL_MESSAGE),
-  mode: z.enum(['snapshot', 'live']).optional(),
-  includeToolOutputs: z.boolean().optional(),
-  includeLaterToolOutputs: z.boolean().optional(),
-  hours: shareHours.optional(),
-});
-
-export const updateShareBody = z
-  .object({
-    refresh: z.literal(true).optional(),
+export const createShareBody = requestContract<CreateChatShareRequest>()(
+  z.object({
+    subjectRef: noNulString(255, { min: 1, trim: true }),
+    mode: z.enum(['snapshot', 'live']).optional(),
     includeToolOutputs: z.boolean().optional(),
     includeLaterToolOutputs: z.boolean().optional(),
     hours: shareHours.optional(),
-  })
-  .refine(body => Object.values(body).some(value => value !== undefined), {
-    message: 'must change at least one field',
-  });
+  }),
+);
+
+export const updateShareBody = requestContract<UpdateChatShareRequest>()(
+  z
+    .object({
+      refresh: z.literal(true).optional(),
+      includeToolOutputs: z.boolean().optional(),
+      includeLaterToolOutputs: z.boolean().optional(),
+      hours: shareHours.optional(),
+    })
+    .refine(body => Object.values(body).some(value => value !== undefined), {
+      message: 'must change at least one field',
+    }),
+);
 
 /** The largest value of a PostgreSQL `integer`, the type of `seq`. */
 const MAX_AFTER_SEQ = 2147483647;
@@ -299,6 +320,26 @@ const MAX_AFTER_SEQ = 2147483647;
 export const afterSeqQuery = z.object({
   afterSeq: z.coerce.number().int().min(0).max(MAX_AFTER_SEQ).optional(),
 });
+
+/**
+ * Single-source registry mapping every JSON request-body operation in
+ * `src/schema/openapi.yaml` to its runtime Zod schema (which is compile-time
+ * bound to its `@kwkevinchan/backstage-plugin-ai-chat-common` request DTO).
+ */
+export const REQUEST_BODY_CONTRACTS: Record<string, z.ZodTypeAny> = {
+  'POST /sessions': createSessionBody,
+  'PATCH /sessions/{id}': updateSessionBody,
+  'POST /sessions/{id}/runs': sendMessageBody,
+  'POST /sessions/{id}/runs/{runId}/messages': insertMessageBody,
+  'POST /sessions/{id}/queue': queueMessageBody,
+  'PUT /sessions/{id}/queue/order': reorderQueueBody,
+  'PATCH /sessions/{id}/queue/{queuedId}': updateQueuedMessageBody,
+  'POST /sessions/{id}/queue/{queuedId}/insert': insertQueuedMessageBody,
+  'POST /sessions/{id}/tool-calls/{callId}/decision': decisionBody,
+  'POST /sessions/{id}/resume': resumeBody,
+  'POST /sessions/{id}/shares': createShareBody,
+  'PATCH /sessions/{id}/shares/{shareId}': updateShareBody,
+};
 
 /** The parsed value, or an `InputError` (400) that names the fields. */
 export function parse<T>(schema: z.ZodType<T>, value: unknown): T {

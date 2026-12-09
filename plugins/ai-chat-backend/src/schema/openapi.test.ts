@@ -23,6 +23,7 @@ import {
   MAX_TITLE_LENGTH,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { createRouter } from '../adapters/http';
+import { REQUEST_BODY_CONTRACTS } from '../adapters/http/requestSchemas';
 
 const spec = parse(readFileSync(resolve(__dirname, 'openapi.yaml'), 'utf8'));
 
@@ -195,5 +196,55 @@ describe('the OpenAPI spec', () => {
       chatPaths.forkExpiredSession('{id}'),
     ].map(path => decodeURIComponent(path));
     expect(paths.sort()).toEqual(Object.keys(spec.paths).sort());
+  });
+
+  it('matches every JSON requestBody route 1:1 with REQUEST_BODY_CONTRACTS (properties and required fields)', () => {
+    const unwrapObject = (schema: any): any => {
+      let cur = schema;
+      while (cur?._def?.schema) cur = cur._def.schema;
+      return cur;
+    };
+
+    const jsonBodyOps: Record<string, any> = {};
+    for (const [routePath, item] of Object.entries<any>(spec.paths)) {
+      for (const method of ['post', 'put', 'patch']) {
+        const rb =
+          item[method]?.requestBody?.content?.['application/json']?.schema;
+        if (rb) {
+          jsonBodyOps[`${method.toUpperCase()} ${routePath}`] = rb;
+        }
+      }
+    }
+
+    expect(Object.keys(REQUEST_BODY_CONTRACTS).sort()).toEqual(
+      Object.keys(jsonBodyOps).sort(),
+    );
+
+    const mismatches: string[] = [];
+    for (const [op, openApiSchema] of Object.entries(jsonBodyOps)) {
+      const zodObj = unwrapObject(REQUEST_BODY_CONTRACTS[op]);
+      const shape = zodObj.shape as Record<string, any>;
+      const zodKeys = Object.keys(shape).sort();
+      const openApiKeys = Object.keys(openApiSchema.properties ?? {}).sort();
+      if (JSON.stringify(zodKeys) !== JSON.stringify(openApiKeys)) {
+        mismatches.push(
+          `${op}: keys zod=${JSON.stringify(zodKeys)} openapi=${JSON.stringify(
+            openApiKeys,
+          )}`,
+        );
+      }
+
+      const zodRequired = zodKeys.filter(k => !shape[k].isOptional()).sort();
+      const openApiRequired = [...(openApiSchema.required ?? [])].sort();
+      if (JSON.stringify(zodRequired) !== JSON.stringify(openApiRequired)) {
+        mismatches.push(
+          `${op}: required zod=${JSON.stringify(
+            zodRequired,
+          )} openapi=${JSON.stringify(openApiRequired)}`,
+        );
+      }
+    }
+
+    expect(mismatches).toEqual([]);
   });
 });
