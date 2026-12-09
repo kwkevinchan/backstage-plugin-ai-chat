@@ -114,11 +114,7 @@ function checkBilingualMirrors(rootDir, errors) {
 
   const enFiles = walkFiles(docsRoot, full => {
     const rel = toPosix(path.relative(docsRoot, full));
-    return (
-      rel.endsWith('.md') &&
-      !rel.startsWith('zh-TW/') &&
-      !rel.startsWith('design/')
-    );
+    return rel.endsWith('.md') && !rel.startsWith('zh-TW/');
   }).map(f => toPosix(path.relative(docsRoot, f)));
 
   const zhFiles = walkFiles(zhRoot, full => full.endsWith('.md')).map(f =>
@@ -174,7 +170,7 @@ function checkNoMermaidAndLinks(rootDir, errors) {
     path.join(rootDir, 'docs'),
     full => {
       const rel = toPosix(path.relative(path.join(rootDir, 'docs'), full));
-      return rel.endsWith('.md') && !rel.startsWith('design/');
+      return rel.endsWith('.md');
     },
     mdFiles,
   );

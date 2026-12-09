@@ -109,9 +109,7 @@ sessions) and `integration/hostFlows.test.ts` (approval runs the stored input,
 once, from the owner only; nothing that is not read-only runs without
 approval). `integration/twoBackends.test.ts` runs two backends on one
 database: a decision that the other backend receives, a shutdown that ends
-only its own runs, a backend that stops without a shutdown. The table of the
-requirements of P1 and their tests is in
-`docs/design/p1-coverage.zh-TW.md`.
+only its own runs, a backend that stops without a shutdown.
 
 ## Shared definitions
 
