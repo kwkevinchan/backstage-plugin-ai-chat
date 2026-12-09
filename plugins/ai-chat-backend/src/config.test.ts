@@ -49,6 +49,7 @@ describe('readAiChatConfig', () => {
       runsPerUser: 3,
       concurrentRunsLimit: 10,
       runTimeoutSeconds: 300,
+      approvalTimeoutSeconds: 86400,
       context: { tokenBudget: 100000, keepRecentSteps: 6 },
       input: {
         insertMaxPerRun: 5,
@@ -218,6 +219,22 @@ describe('readAiChatConfig', () => {
       'runsPerUser must be a positive integer',
     );
     expect(read({ concurrentRunsLimit: 0 }).concurrentRunsLimit).toBe(0);
+    expect(read({}).approvalTimeoutSeconds).toBe(86400);
+    expect(read({ approvalTimeoutSeconds: 60 }).approvalTimeoutSeconds).toBe(
+      60,
+    );
+    expect(
+      read({ approvalTimeoutSeconds: 2592000 }).approvalTimeoutSeconds,
+    ).toBe(2592000);
+    expect(() => read({ approvalTimeoutSeconds: 59 })).toThrow(
+      'approvalTimeoutSeconds must be an integer of at least 60',
+    );
+    expect(() => read({ approvalTimeoutSeconds: 2592001 })).toThrow(
+      'approvalTimeoutSeconds must be at most 2592000',
+    );
+    expect(() => read({ approvalTimeoutSeconds: 60.5 })).toThrow(
+      'approvalTimeoutSeconds must be an integer of at least 60',
+    );
     expect(read({ concurrentRunsLimit: 7 }).concurrentRunsLimit).toBe(7);
     expect(() => read({ concurrentRunsLimit: -1 })).toThrow(
       'concurrentRunsLimit must be an integer of at least 0, got -1',

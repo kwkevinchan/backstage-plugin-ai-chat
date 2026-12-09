@@ -76,6 +76,8 @@ export interface AiChatConfig {
   concurrentRunsLimit: number;
   /** Seconds of working time of one run, without the wait for approvals. */
   runTimeoutSeconds: number;
+  /** Seconds a run may wait in `waiting_approval` before expiring. */
+  approvalTimeoutSeconds: number;
   /** How much the model gets of a long session (H-09). */
   context: { tokenBudget: number; keepRecentSteps: number };
   /** What the user may add while a run goes on (IN-10, IN-13). */
@@ -186,6 +188,9 @@ const MAX_MODEL_ID_LENGTH = 64;
  * continued it after an approval, so it stays within this (V-06).
  */
 const MAX_RUN_TIMEOUT_SECONDS = 600;
+const DEFAULT_APPROVAL_TIMEOUT_SECONDS = 86400;
+const MIN_APPROVAL_TIMEOUT_SECONDS = 60;
+const MAX_APPROVAL_TIMEOUT_SECONDS = 2592000;
 const DEFAULT_MAX_TOOL_OUTPUT_CHARS = 20000;
 /** A cut output keeps a wrapper of about 30 characters, so a smaller limit keeps no text. */
 const MIN_MAX_TOOL_OUTPUT_CHARS = 100;
@@ -628,6 +633,13 @@ export function readAiChatConfig(root: Config): AiChatConfig {
       ),
     },
     runTimeoutSeconds,
+    approvalTimeoutSeconds: positiveInt(
+      config,
+      'approvalTimeoutSeconds',
+      DEFAULT_APPROVAL_TIMEOUT_SECONDS,
+      MIN_APPROVAL_TIMEOUT_SECONDS,
+      MAX_APPROVAL_TIMEOUT_SECONDS,
+    ),
     input: {
       insertMaxPerRun: positiveInt(
         config,

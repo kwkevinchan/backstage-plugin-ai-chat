@@ -41,8 +41,14 @@ export async function createPersistence(
   const ids = new SequentialIdGenerator('id');
   const logger = mockServices.logger.mock();
   // Another backend on the same database.
-  const newRuns = (leaseSeconds?: number) =>
-    new KnexRunRepository(knex, clock, ids, { leaseSeconds });
+  const newRuns = (
+    leaseSeconds?: number,
+    opts?: { approvalTimeoutSeconds?: number; runsPerUser?: number },
+  ) =>
+    new KnexRunRepository(knex, clock, ids, {
+      leaseSeconds,
+      ...opts,
+    });
   return {
     knex,
     clock,

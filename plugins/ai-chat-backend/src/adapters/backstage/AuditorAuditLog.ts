@@ -49,6 +49,7 @@ function metaOf(event: AuditEvent) {
       };
     case 'run-start':
     case 'run-cancel':
+    case 'run-approval-timeout':
       return {
         actor: event.actorRef,
         sessionId: event.sessionId,

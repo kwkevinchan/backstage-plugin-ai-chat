@@ -360,6 +360,7 @@ export const aiChatPlugin = createBackendPlugin({
         });
         const runs = new KnexRunRepository(db, clock, ids, {
           runsPerUser: aiChat.runsPerUser,
+          approvalTimeoutSeconds: aiChat.approvalTimeoutSeconds,
         });
         const asyncSources = aiChat.asyncTasks.sources;
         const asyncTools =

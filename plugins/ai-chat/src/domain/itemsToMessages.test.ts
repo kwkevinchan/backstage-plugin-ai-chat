@@ -424,6 +424,25 @@ describe('itemsToMessages', () => {
     expect(toolParts(messages)[0]).toMatchObject({ state: 'output-error' });
   });
 
+  it('keeps approval card metadata with approval_timeout reason when a waiting run expires', () => {
+    const messages = itemsToMessages(
+      detail({
+        runs: [{ ...run('expired'), endReason: 'approval_timeout' }],
+        items: items(user('go'), call('c1')),
+      }),
+    );
+    expect(toolParts(messages)).toEqual([
+      {
+        type: 'tool-dev-actions:restart-service',
+        toolCallId: 'c1',
+        input: { name: 'payments' },
+        state: 'output-error',
+        errorText: 'The call did not run.',
+        approval: { id: 'c1', reason: 'approval_timeout' },
+      },
+    ]);
+  });
+
   it('shows a call of the active run without a decision or result as input-available', () => {
     const messages = itemsToMessages(
       detail({ run: run('running'), items: items(user('go'), call('a')) }),

@@ -288,6 +288,8 @@ export async function createWorld(
     policy?: JsonObject;
     /** `aiChat.runsPerUser`; 3 by default. */
     runsPerUser?: number;
+    /** `aiChat.approvalTimeoutSeconds`; 86400 by default. */
+    approvalTimeoutSeconds?: number;
     /** The catalog the sessions are bound with; empty by default. */
     entities?: EntityReader;
     /** `aiChat.toolsets`; one `demo` toolset with every action by default. */
@@ -409,6 +411,7 @@ export async function createWorld(
     const runs = new KnexRunRepository(knex, clock, ids, {
       leaseSeconds: options.leaseSeconds,
       runsPerUser: options.runsPerUser,
+      approvalTimeoutSeconds: options.approvalTimeoutSeconds,
     });
     const logger = mockServices.logger.mock();
     let cancelSignal = extra.cancelSignal;

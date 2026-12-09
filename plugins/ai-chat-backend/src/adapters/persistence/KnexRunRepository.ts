@@ -31,6 +31,7 @@ import type {
   RunTransitionTarget,
 } from '../../application/ports';
 import {
+  callsAwaitingDecision,
   RunAlreadyActive,
   RunNotFound,
   UnreadMessages,
@@ -38,12 +39,15 @@ import {
   type Run,
 } from '../../domain';
 import {
+  DEFAULT_APPROVAL_TIMEOUT_SECONDS,
   DEFAULT_RUNS_PER_USER,
   insertRun,
   leased,
   leaseEnd,
   newRunRow,
+  toItem,
   toRun,
+  type ItemRow,
   type RunRow,
 } from './transactions';
 import { isUniqueViolation } from './uniqueViolation';
@@ -65,21 +69,30 @@ const ACTIVE: RunStatus[] = ['running', 'waiting_approval'];
 export class KnexRunRepository implements RunRepository {
   private readonly leaseSeconds: number;
   private readonly runsPerUser: number;
+  private readonly approvalTimeoutSeconds: number;
 
   /**
    * @param options.leaseSeconds - How long a lease or a heartbeat lasts. 30
    * by default.
    * @param options.runsPerUser - Runs one user may have going on (P-05). 3
    * by default.
+   * @param options.approvalTimeoutSeconds - How long a run may wait in
+   * `waiting_approval` before expiring. 86400 (1 day) by default.
    */
   constructor(
     private readonly knex: Knex,
     private readonly clock: Clock,
     private readonly ids: IdGenerator,
-    options: { leaseSeconds?: number; runsPerUser?: number } = {},
+    options: {
+      leaseSeconds?: number;
+      runsPerUser?: number;
+      approvalTimeoutSeconds?: number;
+    } = {},
   ) {
     this.leaseSeconds = options.leaseSeconds ?? 30;
     this.runsPerUser = options.runsPerUser ?? DEFAULT_RUNS_PER_USER;
+    this.approvalTimeoutSeconds =
+      options.approvalTimeoutSeconds ?? DEFAULT_APPROVAL_TIMEOUT_SECONDS;
   }
 
   async start(
@@ -153,6 +166,7 @@ export class KnexRunRepository implements RunRepository {
         status: 'running',
         lease_owner: this.ids.next(),
         lease_expires_at: leaseEnd(now, this.leaseSeconds),
+        waiting_since: null,
       })
       .returning('*');
     return row ? leased(toRun(row)) : undefined;
@@ -216,14 +230,16 @@ export class KnexRunRepository implements RunRepository {
           .first('seq');
         if (unread) throw new UnreadMessages(runId);
       }
+      const nowIso = this.clock.now().toISOString();
       const changes: Partial<RunRow> = {
         status: to,
         lease_owner: null,
         lease_expires_at: null,
+        waiting_since: to === 'waiting_approval' ? nowIso : null,
       };
       if (!isActiveStatus(to)) {
         changes.active_session_id = null;
-        changes.ended_at = this.clock.now().toISOString();
+        changes.ended_at = nowIso;
         changes.end_reason = opts.endReason ?? null;
       }
       await trx('runs').where({ id: runId }).update(changes);
@@ -240,8 +256,9 @@ export class KnexRunRepository implements RunRepository {
   }
 
   async expireStale(): Promise<string[]> {
-    const now = this.clock.now().toISOString();
-    const rows = await this.knex('runs')
+    const nowDate = this.clock.now();
+    const now = nowDate.toISOString();
+    const leaseExpired = await this.knex('runs')
       .where({ status: 'running' })
       .andWhere('lease_expires_at', '<', now)
       .update({
@@ -249,11 +266,86 @@ export class KnexRunRepository implements RunRepository {
         active_session_id: null,
         lease_owner: null,
         lease_expires_at: null,
+        waiting_since: null,
         ended_at: now,
         end_reason: 'lease_expired',
       })
       .returning('id');
-    return rows.map(row => row.id);
+
+    const approvalCutoff = new Date(
+      nowDate.getTime() - this.approvalTimeoutSeconds * 1000,
+    ).toISOString();
+    const candidates = await this.knex<RunRow>('runs')
+      .where({ status: 'waiting_approval' })
+      .andWhere(builder =>
+        builder
+          .where('waiting_since', '<', approvalCutoff)
+          .orWhere(fallback =>
+            fallback
+              .whereNull('waiting_since')
+              .andWhere('started_at', '<', approvalCutoff),
+          ),
+      )
+      .select('id');
+
+    const approvalExpired: string[] = [];
+    for (const candidate of candidates) {
+      const expired = await this.knex.transaction(async trx => {
+        // Lock the run row first (same runs -> items order as KnexItemLog):
+        // if DecideApproval holds FOR SHARE to store the final approval, we
+        // wait until it commits and then see the new decision below. If we
+        // lock first, DecideApproval's append sees status === 'expired' and
+        // fails with LeaseLost -> RunNotWaiting.
+        const row = await trx<RunRow>('runs')
+          .where({ id: candidate.id })
+          .forUpdate()
+          .first();
+        if (!row || row.status !== 'waiting_approval') return false;
+        const waitedSince = row.waiting_since ?? row.started_at;
+        if (waitedSince >= approvalCutoff) return false;
+
+        const itemRows = await trx<ItemRow>('items')
+          .where({ session_id: row.session_id, run_id: row.id })
+          .orderBy('seq', 'asc');
+        const runItems = itemRows.map(toItem);
+        const awaiting = callsAwaitingDecision(runItems, row.id);
+        if (awaiting.length === 0) {
+          // Every pending call already has a decision. If a decision was just
+          // stored within the timeout window, let the caller's acquireLease
+          // resume the run instead of racing to expire it.
+          let latestApprovalAt: string | undefined;
+          for (const item of runItems) {
+            if (
+              item.kind === 'approval' &&
+              (latestApprovalAt === undefined ||
+                item.createdAt > latestApprovalAt)
+            ) {
+              latestApprovalAt = item.createdAt;
+            }
+          }
+          if (
+            latestApprovalAt !== undefined &&
+            latestApprovalAt >= approvalCutoff
+          ) {
+            return false;
+          }
+        }
+
+        await trx('runs').where({ id: row.id }).update({
+          status: 'expired',
+          active_session_id: null,
+          lease_owner: null,
+          lease_expires_at: null,
+          waiting_since: null,
+          ended_at: now,
+          end_reason: 'approval_timeout',
+        });
+        return true;
+      });
+      if (expired) approvalExpired.push(candidate.id);
+    }
+
+    return [...leaseExpired.map(row => row.id), ...approvalExpired];
   }
 
   /** The run of the fence, if its owner holds the lease and it is running. */

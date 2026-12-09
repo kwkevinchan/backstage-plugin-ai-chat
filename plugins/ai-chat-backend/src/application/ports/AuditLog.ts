@@ -45,12 +45,12 @@ export type QueueAuditEvent = {
 };
 
 /**
- * A run that the user starts by a message, or stops (D-37). The end of a run
- * is not recorded: no user ends it.
+ * A run that the user starts by a message or stops (D-37), or a run whose
+ * approval wait timed out.
  */
 export type RunAuditEvent = {
-  eventId: 'run-start' | 'run-cancel';
-  /** The entity ref of the user who started or stopped the run. */
+  eventId: 'run-start' | 'run-cancel' | 'run-approval-timeout';
+  /** The entity ref of the user who started, stopped, or owned the run. */
   actorRef: string;
   sessionId: string;
   runId: string;
