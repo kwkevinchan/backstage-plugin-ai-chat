@@ -163,7 +163,7 @@ test('config examples: unknown key, wrong type and wrong enum fail with file, li
   });
 });
 
-test('config examples: skip marker and design notes are ignored', async () => {
+test('config examples: skip marker is honored', async () => {
   const schema = await loadAiChatSchema(repoRoot);
   const bad = 'aiChat:\n  nope: 1\n';
   withTempDocs(
@@ -173,12 +173,37 @@ test('config examples: skip marker and design notes are ignored', async () => {
         bad,
         '<!-- check-docs: skip-config -->\n\n',
       ),
-      'docs/design/note.md': yamlDoc(bad),
       'docs/no-aichat.md': yamlDoc('backend:\n  nope: 1\n'),
     },
     tmp => {
       assert.deepEqual(checkConfigExamples(tmp, schema), []);
     },
+  );
+});
+
+test('config examples: keys declared by a module config.d.ts are accepted', async () => {
+  const schema = await loadAiChatSchema(repoRoot);
+  const body =
+    'aiChat:\n  a2a:\n    targets:\n      bot:\n        agentCardUrl: https://agent.example.com\n        auth:\n          type: bearer\n          token: ${A2A_TOKEN}\n';
+  withTempDocs({ 'docs/a.md': yamlDoc(body) }, tmp => {
+    assert.deepEqual(checkConfigExamples(tmp, schema), []);
+  });
+  withTempDocs(
+    {
+      'docs/b.md': yamlDoc(
+        'aiChat:\n  a2a:\n    targets:\n      bot:\n        nope: 1\n',
+      ),
+    },
+    tmp => {
+      const errors = checkConfigExamples(tmp, schema);
+      assert.equal(errors.length, 1, errors.join('\n'));
+      assert.ok(errors[0].includes('aiChat.a2a.targets.bot.nope'), errors[0]);
+    },
+  );
+  assert.ok(
+    listConfigKeyPaths(schema.aiChat).includes(
+      'aiChat.a2a.targets.*.auth.token',
+    ),
   );
 });
 
