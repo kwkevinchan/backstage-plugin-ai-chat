@@ -1,0 +1,124 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Verify and pack all published packages without publishing to npm
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: ${{ inputs.dry_run && 'Release (dry run)' || 'Publish to npm' }}
+    runs-on: ubuntu-latest
+    environment: npm-release
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      CI: true
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Guard release branch
+        if: ${{ !inputs.dry_run && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "Publishing to npm is only allowed from main (got $GITHUB_REF)." >&2
+          exit 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+
+      - name: Enable corepack
+        run: corepack enable
+
+      # Release jobs install cleanly without restoring a CI cache.
+      - name: Install
+        run: yarn install --immutable
+        env:
+          HUSKY: 0
+
+      - name: Boundary check
+        env:
+          BOUNDARY_DENYLIST: ${{ secrets.BOUNDARY_DENYLIST }}
+        run: |
+          node scripts/check-boundaries.test.mjs
+          node scripts/check-boundaries.mjs --tracked
+
+      - name: Verify repository
+        run: |
+          yarn constraints
+          node scripts/workspace-deps.test.mjs
+          node scripts/pin-backstage-release.mjs --check
+          yarn backstage-cli repo fix --check --publish
+          yarn backstage-cli config:check --lax
+          yarn prettier:check
+          yarn check:docs:selftest && yarn check:docs
+          yarn lint:openapi
+          yarn tsc:full
+          yarn build:api-reports:only --ci
+          yarn backstage-cli repo lint
+          yarn backstage-cli repo test --maxWorkers=2
+          yarn backstage-cli repo build --all
+
+      - name: Clean working tree
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "Build or verification left uncommitted changes:" >&2
+            git status --short >&2
+            exit 1
+          fi
+
+      - name: Pack dry run
+        run: yarn workspaces foreach --all --no-private --topological pack --dry-run
+
+      - name: Publish to npm with provenance
+        if: ${{ !inputs.dry_run }}
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        # Packages already on npm publish through Trusted Publishing (OIDC),
+        # because their publishing access can disallow tokens. NPM_TOKEN is
+        # used only for a package that does not exist on npm yet.
+        run: |
+          yarn workspaces foreach --all --no-private --topological exec bash -c '
+            set -euo pipefail
+            name="$(node -p "require(\"./package.json\").name")"
+            status="$(curl -s -o /dev/null -w "%{http_code}" "https://registry.npmjs.org/${name/\//%2f}")"
+            case "$status" in
+              200) unset YARN_NPM_AUTH_TOKEN ;;
+              404)
+                if [ -z "${NPM_TOKEN:-}" ]; then
+                  echo "$name is not on npm yet: set NPM_TOKEN for its first publish." >&2
+                  exit 1
+                fi
+                export YARN_NPM_AUTH_TOKEN="$NPM_TOKEN" ;;
+              *)
+                echo "Could not check $name on npm (HTTP $status)." >&2
+                exit 1 ;;
+            esac
+            yarn npm publish --access public --provenance --tolerate-republish
+          '
+
+      - name: Tag release
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          yarn changeset tag
+          for pkg in $(yarn workspaces list --no-private --json | node -e 'for (const l of require("fs").readFileSync(0, "utf8").trim().split("\n")) console.log(JSON.parse(l).location)'); do
+            tag="$(node -p "const p = require('./$pkg/package.json'); p.name + '@' + p.version")"
+            git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "Missing tag $tag" >&2; exit 1; }
+          done
+          git push origin --tags
