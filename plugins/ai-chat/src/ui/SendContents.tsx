@@ -24,6 +24,7 @@ import {
 import { useApiHolder } from '@backstage/core-plugin-api';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import { Button, Menu, MenuItem, MenuTrigger } from '@backstage/ui';
+import { RiAddLine } from '@remixicon/react';
 import {
   aiChatReferenceSourcesApiRef,
   type AiChatReferenceSourceProps,
@@ -221,7 +222,11 @@ export function SendContentsBar(props: { contents: SendContents }) {
         })}
         <li>
           <MenuTrigger>
-            <Button size="small" variant="tertiary">
+            <Button
+              size="small"
+              variant="tertiary"
+              iconStart={<RiAddLine size="1em" />}
+            >
               Add reference
             </Button>
             <Menu

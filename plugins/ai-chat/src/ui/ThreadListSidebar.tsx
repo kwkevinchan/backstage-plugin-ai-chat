@@ -30,7 +30,7 @@ import {
   useAui,
   useAuiState,
 } from '@assistant-ui/react';
-import { Button } from '@backstage/ui';
+import { Button, SearchField } from '@backstage/ui';
 import {
   RiAddLine,
   RiArchiveLine,
@@ -223,6 +223,13 @@ function ThreadListItemRow() {
               }
             }}
           >
+            {custom.pinned && (
+              <RiPushpinFill
+                size="0.85em"
+                className={cx('chat-pin-indicator')}
+                aria-hidden="true"
+              />
+            )}
             <span className={cx('chat-conversation-title')}>
               <ThreadListItemPrimitive.Title
                 fallback={custom.previewTitle || DEFAULT_TITLE}
@@ -478,7 +485,8 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
     <SidebarContext.Provider value={contextValue}>
       <nav className={cx('chat-sidebar')} aria-label="Conversations">
         <Button
-          variant="secondary"
+          variant="primary"
+          className={cx('chat-new-chat-btn')}
           iconStart={<RiAddLine size="1em" />}
           onPress={() => {
             onClearError();
@@ -536,21 +544,24 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
           </>
         ) : (
           <>
-            <input
-              type="search"
-              className={cx('chat-sidebar-search')}
-              aria-label="Search conversations"
-              placeholder="Search conversations"
-              value={search}
-              onChange={e => {
-                onClearError();
-                onSearchChange(e.target.value);
-              }}
-            />
+            <div className={cx('chat-sidebar-search-wrap')}>
+              <SearchField
+                aria-label="Search conversations"
+                placeholder="Search conversations"
+                size="small"
+                value={search}
+                onChange={value => {
+                  onClearError();
+                  onSearchChange(value);
+                }}
+              />
+            </div>
             <div className={cx('chat-sidebar-toggle')}>
               <input
                 id={archivedToggleId}
                 type="checkbox"
+                role="switch"
+                className={cx('chat-switch-input')}
                 checked={showArchived}
                 onChange={e => {
                   onClearError();
@@ -564,7 +575,7 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
                 {errorText}
               </div>
             )}
-            <ThreadListPrimitive.Root>
+            <ThreadListPrimitive.Root className={cx('chat-sidebar-list')}>
               <ThreadListPrimitive.Items
                 components={{ ThreadListItem: ThreadListItemRow }}
               />
