@@ -21,9 +21,7 @@ import type {
   ChatAttachment,
   ChatNoticeData,
   ChatPageContext,
-  ChatQueue,
   ChatReferenceInput,
-  ChatQueuePausedReason,
   ChatRun,
   ChatRunStatus,
   ChatSessionDetail,
@@ -53,6 +51,32 @@ import {
 } from '../domain/itemsToMessages';
 import { runUsageByMessage } from '../domain/runUsage';
 import type { ChatUiMessage, OutgoingMessage } from '../domain/types';
+import {
+  draftMetadata,
+  draftOf,
+  ENDED_WITHOUT_ANSWER,
+  EVENT_STREAM,
+  hasContent,
+  IDLE_WAIT_MS,
+  isConnectionDrop,
+  messageBody,
+  RUN_CANNOT_TAKE_TEXT,
+} from './sessionChatHelpers';
+import { useCrossTabSync } from './useCrossTabSync';
+import { useQueueActions } from './useQueueActions';
+import { useStreamReconnect } from './useStreamReconnect';
+
+export {
+  INSERT_LIMIT_TEXT,
+  MAX_STREAM_RECONNECTS,
+  QUEUE_CHANGED_TEXT,
+  QUEUE_FULL_TEXT,
+  QUEUED_GONE_TEXT,
+  RECONNECT_FIRST_WAIT_MS,
+  RECONNECT_MAX_WAIT_MS,
+  RUN_CANNOT_TAKE_TEXT,
+  RUN_NOT_RUNNING_TEXT,
+} from './sessionChatHelpers';
 
 export interface UseSessionChatOptions {
   api: AiChatApi;
@@ -76,101 +100,6 @@ export interface UseSessionChatOptions {
    * and is gone is read again, so a new reply shows up.
    */
   liveActivity?: 'running' | 'waiting_approval';
-}
-
-const ENDED_WITHOUT_ANSWER: ChatRunStatus[] = [
-  'failed',
-  'cancelled',
-  'expired',
-];
-
-const EVENT_STREAM = 'text/event-stream';
-
-/** The queue of the session, and why it is paused when the stream said so. */
-type QueueState = ChatQueue & { pausedReason?: ChatQueuePausedReason };
-
-/** What the screen says when a change of the queue found it changed. */
-export const QUEUE_CHANGED_TEXT =
-  'The queue was changed somewhere else. It is up to date now.';
-export const QUEUED_GONE_TEXT = 'That message was sent or removed already.';
-export const QUEUE_FULL_TEXT =
-  'The queue is full. Delete a queued message, or wait until one is sent.';
-export const RUN_CANNOT_TAKE_TEXT =
-  'The run could not take the message. Send it again when the run has ended.';
-export const RUN_NOT_RUNNING_TEXT =
-  'The run is not running any more. The queue is up to date now.';
-export const INSERT_LIMIT_TEXT =
-  'The run takes no more messages. This one stays in the queue.';
-
-/** The time that a direct send waits for the stream of an ended run to close. */
-const IDLE_WAIT_MS = 3000;
-
-/**
- * How often the page joins the stream of a run again after the connection
- * dropped while the run still ran, and the wait before the first try; the wait
- * doubles each time, up to `RECONNECT_MAX_WAIT_MS`.
- */
-export const MAX_STREAM_RECONNECTS = 5;
-export const RECONNECT_FIRST_WAIT_MS = 1000;
-export const RECONNECT_MAX_WAIT_MS = 15_000;
-
-/**
- * The connection dropped: `fetch` and the reader of a body throw a
- * `TypeError` for it (`network error`, `Failed to fetch`, `terminated`). An
- * answer of the backend (`ResponseError`) or an abort is not one.
- */
-function isConnectionDrop(error: unknown): boolean {
-  return (
-    error instanceof TypeError ||
-    (error instanceof Error && error.name === 'TypeError')
-  );
-}
-
-function draftOf(input: string | OutgoingMessage): OutgoingMessage {
-  return typeof input === 'string' ? { text: input } : input;
-}
-
-/**
- * The body of send, insert and queue. Image ids, references and the page are
- * omitted when there are none.
- */
-function messageBody(
-  draft: OutgoingMessage,
-  page: ChatPageContext | undefined,
-) {
-  const attachmentIds = draft.attachments?.map(attachment => attachment.id);
-  return {
-    text: draft.text,
-    ...(page && { page }),
-    ...(attachmentIds && attachmentIds.length > 0 ? { attachmentIds } : {}),
-    ...(draft.references && draft.references.length > 0
-      ? { references: draft.references }
-      : {}),
-  };
-}
-
-/** The metadata of a user message of the screen: its images and references. */
-function draftMetadata(draft: {
-  attachments?: ChatAttachment[];
-  references?: ChatReferenceInput[];
-}) {
-  const attachments = draft.attachments ?? [];
-  const references = draft.references ?? [];
-  if (attachments.length === 0 && references.length === 0) return {};
-  return {
-    metadata: {
-      ...(attachments.length > 0 && { attachments }),
-      ...(references.length > 0 && { references }),
-    },
-  };
-}
-
-function hasContent(draft: OutgoingMessage | undefined): boolean {
-  return Boolean(
-    draft &&
-      (draft.text.length > 0 ||
-        (draft.attachments && draft.attachments.length > 0)),
-  );
 }
 
 /**
@@ -231,15 +160,6 @@ export function useSessionChat(options: UseSessionChatOptions) {
   pendingRef.current = pending;
   /** The inserted messages that the stream said the model read. */
   const readSeqs = useRef(new Set<number>());
-  const [queue, setQueue] = useState<QueueState>(initial.detail.queue);
-  const queueRef = useRef(queue);
-  queueRef.current = queue;
-  const movingRef = useRef(false);
-  const [moving, setMoving] = useState(false);
-  const [queueNotice, setQueueNotice] = useState<string>();
-  /** A "send now" is on its way: one at a time. */
-  const sendingNowRef = useRef(false);
-  const [sendingNow, setSendingNow] = useState(false);
   /** The run that the queue started and this page is about to follow. */
   const [followingNext, setFollowingNext] = useState<string>();
   const followingNextRef = useRef<string>();
@@ -260,22 +180,15 @@ export function useSessionChat(options: UseSessionChatOptions) {
   activeRunRef.current = activeRun;
   const [deciding, setDeciding] = useState(false);
   const decidingRef = useRef(false);
-  /** The tries to join the stream of a run again since the connection dropped. */
-  const reconnects = useRef(0);
-  const reconnectTimer = useRef<ReturnType<typeof setTimeout>>();
-  const stopReconnecting = useCallback(() => {
-    clearTimeout(reconnectTimer.current);
-    reconnectTimer.current = undefined;
-    reconnects.current = 0;
-  }, []);
+
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
-      clearTimeout(reconnectTimer.current);
     };
   }, []);
+
   /** A full backend refused the request, and it waits to be sent again. */
   const [busyWait, setBusyWait] = useState(false);
   const onBusyWait = useCallback((waiting: boolean) => {
@@ -286,43 +199,84 @@ export function useSessionChat(options: UseSessionChatOptions) {
   /** The first message, when the backend did not take it. */
   const [firstNotSent, setFirstNotSent] = useState<OutgoingMessage>();
 
-  const applyQueue = useCallback(
-    (next: ChatQueue, keepReason = false) =>
-      setQueue(current => ({
-        items: next.items,
-        paused: next.paused,
-        // A read does not know the reason; only the stream of this page
-        // does. Another tab may have changed the queue since, so a read that
-        // is not part of this page's own flow drops it.
-        ...(keepReason &&
-          next.paused &&
-          current.pausedReason && { pausedReason: current.pausedReason }),
-      })),
-    [],
-  );
-
-  /** Reads the queue again: what a run that ended or another tab did to it. */
-  const refreshQueue = useCallback(async () => {
-    if (initial.detail.shared) return;
-    try {
-      const next = await api.getQueue(sessionId);
-      if (mounted.current) applyQueue(next);
-    } catch {
-      // The queue shows what it showed.
-    }
-  }, [api, applyQueue, initial.detail.shared, sessionId]);
-  const refreshQueueRef = useRef(refreshQueue);
-  refreshQueueRef.current = refreshQueue;
-
-  // Another tab may have changed the queue.
-  useEffect(() => {
-    if (initial.detail.shared) return undefined;
-    const onFocus = () => refreshQueueRef.current();
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [initial.detail.shared]);
-
+  /**
+   * A request of this page that failed (the backend shut down, say) after the
+   * last decision was stored: the loop did not start, and no other request
+   * took it over. One try to carry it on, until the user acts again.
+   */
+  const carryOnTried = useRef(false);
   const openedRunning = useRef(initial.detail.run?.status === 'running');
+
+  const sendDirectRef = useRef<(draft: OutgoingMessage) => Promise<boolean>>(
+    async () => false,
+  );
+  const reloadRef = useRef<() => Promise<void>>(async () => undefined);
+  const chatRef = useRef<ReturnType<typeof useChat<ChatUiMessage>>>();
+
+  /** Waits for the stream of a run that ended to close; `sendMessage` needs it. */
+  const waitUntilIdle = useCallback(async () => {
+    const until = Date.now() + IDLE_WAIT_MS;
+    while (
+      Date.now() < until &&
+      (chatRef.current?.status === 'streaming' ||
+        chatRef.current?.status === 'submitted')
+    ) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+  }, []);
+
+  const appendLocalMessage = useCallback((message: ChatUiMessage) => {
+    chatRef.current?.setMessages(current => [...current, message]);
+  }, []);
+
+  const sendResumeQueue = useCallback(async (body: ChatRequestBody) => {
+    await chatRef.current?.sendMessage(undefined, { body });
+  }, []);
+
+  const {
+    queue,
+    setQueue,
+    applyQueue,
+    refreshQueueRef,
+    moving,
+    queueNotice,
+    setQueueNotice,
+    sendingNow,
+    queueText,
+    editQueued,
+    removeQueued,
+    moveQueued,
+    insertQueued,
+    continueQueue,
+  } = useQueueActions({
+    api,
+    sessionId,
+    shared: Boolean(initial.detail.shared),
+    initialQueue: initial.detail.queue,
+    mounted,
+    pageRef,
+    activeRunRef,
+    readSeqs,
+    carryOnTried,
+    reloadAfterEnd,
+    setActiveRun,
+    setPending,
+    setFailure,
+    sendDirectRef,
+    reloadRef,
+    waitUntilIdle,
+    appendLocalMessage,
+    sendResumeQueue,
+  });
+
+  const { stopReconnecting, resetReconnectCount, scheduleReconnect } =
+    useStreamReconnect({
+      mounted,
+      getChatStatus: () => chatRef.current?.status ?? 'ready',
+      resumeStream: () =>
+        chatRef.current ? chatRef.current.resumeStream() : Promise.resolve(),
+      clearFailure: () => setFailure(undefined),
+    });
 
   const transport = useMemo(
     () =>
@@ -365,7 +319,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         lastRunStatus.current = status;
         completedRun.current = status === 'completed';
         // The run is over: the next drop of a connection starts a new count.
-        if (status !== 'running') reconnects.current = 0;
+        if (status !== 'running') resetReconnectCount();
         if (runId === followingNextRef.current) {
           nextRunSeen.current = true;
           following(undefined);
@@ -443,16 +397,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
       setFailure(describeError(error));
     },
   });
-  const chatRef = useRef(chat);
   chatRef.current = chat;
-
-  /**
-   * A request of this page that failed (the backend shut down, say) after the
-   * last decision was stored: the loop did not start, and no other request
-   * took it over. One try to carry it on, until the user acts again.
-   */
-  const carryOnTried = useRef(false);
-  const scheduleReconnectRef = useRef<() => void>(() => undefined);
 
   /**
    * Reads the session again and shows what is stored. With `carryOn`, a run
@@ -466,7 +411,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
       try {
         const detail = await api.getSession(sessionId);
         if (!mounted.current) return;
-        chatRef.current.setMessages(itemsToMessages(detail));
+        chatRef.current?.setMessages(itemsToMessages(detail));
         setActiveRun(detail.run);
         setRuns(detail.runs);
         applyQueue(detail.queue, true);
@@ -477,49 +422,17 @@ export function useSessionChat(options: UseSessionChatOptions) {
         if (opts?.carryOn && detail.resumable && !carryOnTried.current) {
           carryOnTried.current = true;
           const body: ChatRequestBody = { resume: true };
-          chatRef.current.sendMessage(undefined, { body });
+          chatRef.current?.sendMessage(undefined, { body });
         } else if (opts?.reconnect && detail.run?.status === 'running') {
-          scheduleReconnectRef.current();
+          scheduleReconnect();
         }
       } catch (error) {
         if (mounted.current) setFailure(describeError(error));
       }
     },
-    [api, applyQueue, sessionId],
+    [api, applyQueue, scheduleReconnect, sessionId],
   );
-
-  /**
-   * The connection dropped while the run was still running (a network change,
-   * a laptop that slept, a proxy that cut a long connection). After a wait
-   * that doubles each time, the page joins the stream again: the backend
-   * replays the whole run, and the page shows it without repeating. After
-   * `MAX_STREAM_RECONNECTS` tries the error stays on the screen, with what is
-   * stored; a new message, a decision or a stop starts a new count.
-   */
-  const scheduleReconnect = () => {
-    if (reconnectTimer.current !== undefined) return;
-    if (reconnects.current >= MAX_STREAM_RECONNECTS) return;
-    const wait = Math.min(
-      RECONNECT_FIRST_WAIT_MS * 2 ** reconnects.current,
-      RECONNECT_MAX_WAIT_MS,
-    );
-    reconnects.current += 1;
-    reconnectTimer.current = setTimeout(() => {
-      reconnectTimer.current = undefined;
-      if (!mounted.current) return;
-      const current = chatRef.current.status;
-      // Something else joined the stream or sent a request in the meantime.
-      if (current === 'streaming' || current === 'submitted') return;
-      // The error of the dropped connection is old news once we try again; a
-      // try that fails sets it again.
-      setFailure(undefined);
-      chatRef.current.resumeStream().then(
-        () => undefined,
-        () => undefined,
-      );
-    }, wait);
-  };
-  scheduleReconnectRef.current = scheduleReconnect;
+  reloadRef.current = reload;
 
   /**
    * The queue started the next run on this backend: read the session, which
@@ -530,7 +443,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
     nextRunSeen.current = false;
     try {
       await reload();
-      await chatRef.current.resumeStream();
+      await chatRef.current?.resumeStream();
     } finally {
       // The stream of this run may have named the next one: keep that.
       if (mounted.current && followingNextRef.current === runId) {
@@ -553,7 +466,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
     onChanged?.();
     // A decision made on this page is known to the log, not to the stream:
     // read who decided it and when.
-    const missing = decidedCalls(chatRef.current.messages).filter(
+    const missing = decidedCalls(chatRef.current?.messages ?? []).filter(
       id => !decisions[id] && !askedForDecisions.current.has(id),
     );
     if (missing.length > 0) {
@@ -574,7 +487,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
       followNextRun(runId);
     } else if (followAfter.current) {
       followAfter.current = false;
-      chatRef.current.resumeStream().then(
+      chatRef.current?.resumeStream().then(
         () => reload(),
         () => reload(),
       );
@@ -587,57 +500,23 @@ export function useSessionChat(options: UseSessionChatOptions) {
       lastRunStatus.current = undefined;
       reloadAfterEnd.current = false;
       const dropped =
-        status === 'error' && isConnectionDrop(chatRef.current.error);
+        status === 'error' && isConnectionDrop(chatRef.current?.error);
       reload({ carryOn: status === 'error', reconnect: dropped });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
 
-  // The list says this session's run changed, and this view is not already
-  // on its stream. The first value is the run we opened on: `useChat` follows
-  // that one itself.
-  const liveActivity = options.liveActivity;
-  const sawActivity = useRef(false);
-  const activityBefore = useRef(liveActivity);
-  useEffect(() => {
-    const before = activityBefore.current;
-    activityBefore.current = liveActivity;
-    if (!sawActivity.current) {
-      sawActivity.current = true;
-      if (liveActivity !== undefined) openedRunning.current = false;
-      return;
-    }
-    const current = chatRef.current.status;
-    const becameRunning = liveActivity === 'running' && before !== 'running';
-    if (liveActivity === 'waiting_approval') openedRunning.current = false;
-    if (current === 'streaming' || current === 'submitted') {
-      if (becameRunning) openedRunning.current = false;
-      return;
-    }
-    if (becameRunning) {
-      if (openedRunning.current) {
-        openedRunning.current = false;
-        return;
-      }
-      void (async () => {
-        await reload();
-        if (!mounted.current) return;
-        try {
-          await chatRef.current.resumeStream();
-        } finally {
-          if (mounted.current) await reload();
-        }
-      })();
-      return;
-    }
-    if (
-      (before === 'running' || before === 'waiting_approval') &&
-      liveActivity === undefined
-    ) {
-      openedRunning.current = false;
-      void reload();
-    }
-  }, [liveActivity, reload]);
+  useCrossTabSync({
+    shared: Boolean(initial.detail.shared),
+    liveActivity: options.liveActivity,
+    mounted,
+    openedRunning,
+    refreshQueueRef,
+    getChatStatus: () => chatRef.current?.status ?? 'ready',
+    resumeStream: () =>
+      chatRef.current ? chatRef.current.resumeStream() : Promise.resolve(),
+    reload,
+  });
 
   /**
    * Sends a new message through the chat. Resolves with `false` when its
@@ -648,14 +527,14 @@ export function useSessionChat(options: UseSessionChatOptions) {
     async (draft: OutgoingMessage) => {
       stopReconnecting();
       sendRefused.current = false;
-      await chatRef.current.sendMessage({
+      await chatRef.current?.sendMessage({
         text: draft.text,
         ...draftMetadata(draft),
       });
       if (!sendRefused.current) return true;
       sendRefused.current = false;
       // The chat added the message before the request; no answer came after it.
-      chatRef.current.setMessages(current =>
+      chatRef.current?.setMessages(current =>
         current[current.length - 1]?.role === 'user'
           ? current.slice(0, -1)
           : current,
@@ -673,7 +552,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
     started.current = true;
     if (initial.detail.resumable) {
       const body: ChatRequestBody = { resume: true };
-      chatRef.current.sendMessage(undefined, { body });
+      chatRef.current?.sendMessage(undefined, { body });
     } else if (
       options.firstMessage ||
       (options.firstAttachments && options.firstAttachments.length > 0)
@@ -694,18 +573,6 @@ export function useSessionChat(options: UseSessionChatOptions) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Waits for the stream of a run that ended to close; `sendMessage` needs it. */
-  const waitUntilIdle = useCallback(async () => {
-    const until = Date.now() + IDLE_WAIT_MS;
-    while (
-      Date.now() < until &&
-      (chatRef.current.status === 'streaming' ||
-        chatRef.current.status === 'submitted')
-    ) {
-      await new Promise(resolve => setTimeout(resolve, 50));
-    }
-  }, []);
-
   /** Starts a run with the message (no run goes on). */
   const sendDirect = useCallback(
     async (draft: OutgoingMessage): Promise<boolean> => {
@@ -717,49 +584,15 @@ export function useSessionChat(options: UseSessionChatOptions) {
       await waitUntilIdle();
       return sendNew(draft);
     },
-    [sendNew, waitUntilIdle],
+    [sendNew, setQueueNotice, waitUntilIdle],
   );
+  sendDirectRef.current = sendDirect;
 
   /** Sends a message that was not read again; not while a run goes on. */
   const sendTextAgain = useCallback(
     async (draft: OutgoingMessage): Promise<boolean> =>
       activeRunRef.current ? false : sendDirect(draft),
     [sendDirect],
-  );
-
-  /** Queues the message. A queue that cannot take it leaves it with the user (`false`). */
-  const queueText = useCallback(
-    async (draft: OutgoingMessage): Promise<boolean> => {
-      setFailure(undefined);
-      setQueueNotice(undefined);
-      try {
-        const item = await api.queueMessage(
-          sessionId,
-          messageBody(draft, pageRef.current),
-        );
-        setQueue(current => ({
-          ...current,
-          items: [...current.items.filter(m => m.id !== item.id), item],
-        }));
-        return true;
-      } catch (error) {
-        const name = errorNameOf(error);
-        if (name === 'NoActiveRun') {
-          // The run ended before the message got there: nothing to wait for.
-          await refreshQueue();
-          setActiveRun(undefined);
-          return sendDirect(draft);
-        }
-        if (name === 'QueueFull') {
-          await refreshQueue();
-          setFailure(QUEUE_FULL_TEXT);
-        } else {
-          setFailure(describeError(error));
-        }
-        return false;
-      }
-    },
-    [api, refreshQueue, sendDirect, sessionId],
   );
 
   /**
@@ -832,7 +665,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         return false;
       }
     },
-    [api, applyQueue, queueText, sendDirect, sessionId],
+    [api, applyQueue, queueText, sendDirect, sessionId, setQueueNotice],
   );
 
   /**
@@ -864,185 +697,6 @@ export function useSessionChat(options: UseSessionChatOptions) {
     if (hasContent(resendDraft) && resendDraft) await sendDirect(resendDraft);
   }, [resendDraft, sendDirect]);
 
-  /** Shows what a change of the queue found, and reads the queue again. */
-  const queueChangeFailed = useCallback(
-    async (error: unknown) => {
-      const name = errorNameOf(error);
-      if (name === 'QueuedMessageNotFound') setQueueNotice(QUEUED_GONE_TEXT);
-      else if (name === 'QueueChanged') setQueueNotice(QUEUE_CHANGED_TEXT);
-      else setFailure(describeError(error));
-      await refreshQueue();
-    },
-    [refreshQueue],
-  );
-
-  const editQueued = useCallback(
-    async (id: string, text: string): Promise<boolean> => {
-      setQueueNotice(undefined);
-      try {
-        const item = await api.updateQueuedMessage(sessionId, id, { text });
-        setQueue(current => ({
-          ...current,
-          items: current.items.map(m => (m.id === id ? item : m)),
-        }));
-        return true;
-      } catch (error) {
-        await queueChangeFailed(error);
-        return false;
-      }
-    },
-    [api, queueChangeFailed, sessionId],
-  );
-
-  const removeQueued = useCallback(
-    async (id: string) => {
-      setQueueNotice(undefined);
-      try {
-        await api.deleteQueuedMessage(sessionId, id);
-        setQueue(current => ({
-          ...current,
-          items: current.items.filter(m => m.id !== id),
-        }));
-      } catch (error) {
-        await queueChangeFailed(error);
-      }
-    },
-    [api, queueChangeFailed, sessionId],
-  );
-
-  /** Moves a queued message by `offset` places (-1 is up one). */
-  const moveQueued = useCallback(
-    async (id: string, offset: number) => {
-      // One move at a time: the next one starts from the order this one made.
-      if (movingRef.current) return;
-      setQueueNotice(undefined);
-      const ids = queueRef.current.items.map(m => m.id);
-      const from = ids.indexOf(id);
-      const to = from + offset;
-      if (from < 0 || offset === 0 || to < 0 || to >= ids.length) return;
-      ids.splice(from, 1);
-      ids.splice(to, 0, id);
-      movingRef.current = true;
-      setMoving(true);
-      try {
-        applyQueue(await api.reorderQueue(sessionId, { ids }), true);
-      } catch (error) {
-        await queueChangeFailed(error);
-      } finally {
-        movingRef.current = false;
-        if (mounted.current) setMoving(false);
-      }
-    },
-    [api, applyQueue, queueChangeFailed, sessionId],
-  );
-
-  /**
-   * Moves a queued message into the running run as an inserted message
-   * ("send now"). Resolves with `false` when it stayed in the queue.
-   */
-  const insertQueued = useCallback(
-    async (id: string): Promise<boolean> => {
-      const run = activeRunRef.current;
-      if (run?.status !== 'running' || sendingNowRef.current) return false;
-      sendingNowRef.current = true;
-      setSendingNow(true);
-      setFailure(undefined);
-      setQueueNotice(undefined);
-      try {
-        // Another tab may have changed or sent it: show the stored queue
-        // first. The backend inserts what is stored, and the answer says what
-        // that was.
-        try {
-          const stored = await api.getQueue(sessionId);
-          if (!mounted.current) return false;
-          applyQueue(stored, true);
-          if (!stored.items.some(m => m.id === id)) {
-            setQueueNotice(QUEUED_GONE_TEXT);
-            return false;
-          }
-        } catch (error) {
-          setFailure(describeError(error));
-          return false;
-        }
-        try {
-          const item = await api.insertQueuedMessage(sessionId, id, {
-            runId: run.id,
-          });
-          setQueue(current => ({
-            ...current,
-            items: current.items.filter(m => m.id !== id),
-          }));
-          if (item.kind === 'user_message' && !readSeqs.current.has(item.seq)) {
-            const attachments = item.attachments;
-            setPending(current => [
-              ...current.filter(m => m.seq !== item.seq),
-              {
-                seq: item.seq,
-                text: item.text,
-                ...(attachments && attachments.length > 0
-                  ? { attachments }
-                  : {}),
-              },
-            ]);
-          }
-          return true;
-        } catch (error) {
-          const name = errorNameOf(error);
-          if (name === 'QueuedMessageNotFound') {
-            setQueueNotice(QUEUED_GONE_TEXT);
-            await refreshQueue();
-          } else if (name === 'RunNotRunning') {
-            // The run ended or waits for a decision; the queue may have sent
-            // this message as the next run.
-            setQueueNotice(RUN_NOT_RUNNING_TEXT);
-            await reload();
-          } else if (name === 'InsertLimitReached') {
-            setQueueNotice(INSERT_LIMIT_TEXT);
-          } else {
-            setFailure(describeError(error));
-          }
-          return false;
-        }
-      } finally {
-        sendingNowRef.current = false;
-        if (mounted.current) setSendingNow(false);
-      }
-    },
-    [api, applyQueue, refreshQueue, reload, sessionId],
-  );
-
-  /** Sends the first queued message as a new run (the queue is paused). */
-  const continueQueue = useCallback(async () => {
-    carryOnTried.current = false;
-    setFailure(undefined);
-    setQueueNotice(undefined);
-    await waitUntilIdle();
-    const first = queueRef.current.items[0];
-    if (first) {
-      const hasMeta =
-        Boolean(first.attachments?.length) || Boolean(first.references?.length);
-      const queuedMessage: ChatUiMessage = {
-        id: `queued_${first.id}`,
-        role: 'user',
-        ...(hasMeta && {
-          metadata: {
-            ...(first.attachments?.length
-              ? { attachments: first.attachments }
-              : {}),
-            ...(first.references?.length
-              ? { references: first.references }
-              : {}),
-          },
-        }),
-        parts: [{ type: 'text', text: first.text }],
-      };
-      chatRef.current.setMessages(current => [...current, queuedMessage]);
-    }
-    reloadAfterEnd.current = true;
-    const body: ChatRequestBody = { resumeQueue: true };
-    await chatRef.current.sendMessage(undefined, { body });
-  }, [waitUntilIdle]);
-
   const decide = useCallback(
     async (callId: string, approved: boolean) => {
       if (decidingRef.current) return;
@@ -1052,10 +706,10 @@ export function useSessionChat(options: UseSessionChatOptions) {
       setDeciding(true);
       setFailure(undefined);
       try {
-        if (isLastDecision(chatRef.current.messages, callId)) {
+        if (isLastDecision(chatRef.current?.messages ?? [], callId)) {
           pendingDecision.current = { callId, approved };
           const body: ChatRequestBody = { callId, approved };
-          await chatRef.current.addToolApprovalResponse({
+          await chatRef.current?.addToolApprovalResponse({
             id: callId,
             approved,
             options: { body },
@@ -1077,12 +731,12 @@ export function useSessionChat(options: UseSessionChatOptions) {
             response.headers.get('content-type') ?? ''
           ).includes(EVENT_STREAM);
           await response.body?.cancel();
-          await chatRef.current.addToolApprovalResponse({
+          await chatRef.current?.addToolApprovalResponse({
             id: callId,
             approved,
           });
           if (carriesOn)
-            chatRef.current.resumeStream().then(
+            chatRef.current?.resumeStream().then(
               () => reload(),
               () => reload(),
             );
@@ -1107,12 +761,12 @@ export function useSessionChat(options: UseSessionChatOptions) {
       await api.cancelRun(sessionId, run.id);
     } catch (error) {
       setFailure(describeError(error));
-      await chatRef.current.stop();
+      await chatRef.current?.stop();
       return;
     }
     // A stream that is open ends with the run. With none open (the run waited
     // for a decision) nothing else tells the screen.
-    const current = chatRef.current.status;
+    const current = chatRef.current?.status;
     if (current !== 'streaming' && current !== 'submitted') await reload();
   }, [activeRun, api, reload, sessionId, stopReconnecting]);
 
