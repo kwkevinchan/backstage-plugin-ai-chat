@@ -18,12 +18,15 @@ import {
   coreServices,
   createBackendModule,
 } from '@backstage/backend-plugin-api';
+import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { createA2AAgentRuntime } from './a2aRuntime';
+import { readA2ATargetsFromConfig, registerA2AActions } from './actions';
 
 /**
- * Backend module that registers the `a2a` external {@link @kwkevinchan/backstage-plugin-ai-chat-node#AgentRuntime}
- * for delegating Backstage AI Chat agents to A2A Protocol servers (v0.3 and v1.0).
+ * Backend module that registers the `a2a` external `AgentRuntime` and, when
+ * `aiChat.a2a.targets` is configured, registers the `a2a:send-message` and
+ * `a2a:get-task` Backstage Actions for `AsyncTaskToolGateway` (`preset: a2a`).
  *
  * @public
  */
@@ -35,9 +38,15 @@ export const aiChatA2AModule = createBackendModule({
       deps: {
         harness: aiChatHarnessExtensionPoint,
         logger: coreServices.logger,
+        config: coreServices.rootConfig,
+        actionsRegistry: actionsRegistryServiceRef,
       },
-      async init({ harness, logger }) {
+      async init({ harness, logger, config, actionsRegistry }) {
         harness.addAgentRuntime(createA2AAgentRuntime({ logger }));
+        const targets = readA2ATargetsFromConfig(config);
+        if (Object.keys(targets).length > 0) {
+          registerA2AActions({ actionsRegistry, targets, logger });
+        }
       },
     });
   },

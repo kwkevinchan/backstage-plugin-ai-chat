@@ -15,7 +15,8 @@
  */
 
 /**
- * Optional Backstage AI Chat backend module for A2A Protocol external agents.
+ * Optional Backstage AI Chat backend module for A2A Protocol external agents
+ * and AsyncTask dispatch/status actions.
  *
  * @packageDocumentation
  */
@@ -26,6 +27,12 @@ export {
   createA2AAgentRuntime,
   type A2AAgentRuntimeDeps,
 } from './a2aRuntime';
+export {
+  readA2ATargetsFromConfig,
+  registerA2AActions,
+  type A2AActionTarget,
+  type RegisterA2AActionsDeps,
+} from './actions';
 export {
   parseA2ARuntimeOptions,
   type A2AAuthOptions,

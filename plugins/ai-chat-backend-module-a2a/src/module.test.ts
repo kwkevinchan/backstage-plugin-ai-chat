@@ -14,7 +14,9 @@
  * limitations under the License.
  */
 
-import { startTestBackend } from '@backstage/backend-test-utils';
+import { createServiceFactory } from '@backstage/backend-plugin-api';
+import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
+import { mockServices, startTestBackend } from '@backstage/backend-test-utils';
 import {
   aiChatHarnessExtensionPoint,
   type AgentRuntime,
@@ -22,8 +24,9 @@ import {
 import { aiChatA2AModule } from './module';
 
 describe('aiChatA2AModule', () => {
-  it('registers the a2a AgentRuntime on aiChatHarnessExtensionPoint', async () => {
+  it('registers the a2a AgentRuntime and A2A actions when targets are configured', async () => {
     const registered: AgentRuntime[] = [];
+    const registeredActions: string[] = [];
     const extensionPoint = {
       addAgent: jest.fn(),
       addToolset: jest.fn(),
@@ -36,13 +39,40 @@ describe('aiChatA2AModule', () => {
       }),
     };
 
+    const actionsRegistryFactory = createServiceFactory({
+      service: actionsRegistryServiceRef,
+      deps: {},
+      factory: () => ({
+        register: jest.fn((action: { name: string }) => {
+          registeredActions.push(action.name);
+        }),
+      }),
+    });
+
     await startTestBackend({
       extensionPoints: [[aiChatHarnessExtensionPoint, extensionPoint]],
-      features: [aiChatA2AModule],
+      features: [
+        actionsRegistryFactory,
+        mockServices.rootConfig.factory({
+          data: {
+            aiChat: {
+              a2a: {
+                targets: {
+                  'deploy-bot': {
+                    agentCardUrl: 'https://agent.example.com',
+                  },
+                },
+              },
+            },
+          },
+        }),
+        aiChatA2AModule,
+      ],
     });
 
     expect(registered).toHaveLength(1);
     expect(registered[0].id).toBe('a2a');
     expect(registered[0].capabilities?.cancel).toBe(true);
+    expect(registeredActions).toEqual(['a2a:send-message', 'a2a:get-task']);
   });
 });

@@ -210,6 +210,70 @@ export function temporalAsyncTaskPreset(): Omit<AsyncTaskSourceConfig, 'id'> {
   };
 }
 
+/**
+ * The paths for the A2A actions (`a2a:send-message` and `a2a:get-task`)
+ * registered by `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`.
+ * An explicit field on the source replaces the preset.
+ */
+export function a2aAsyncTaskPreset(): Omit<AsyncTaskSourceConfig, 'id'> {
+  return {
+    dispatchActions: ['a2a:send-message'],
+    statusAction: 'a2a:get-task',
+    envelopeKey: '/aiChat',
+    grantKey: '/aiChatGrant',
+    startOutput: {
+      taskId: '/taskId',
+      detailUrl: '/detailUrl',
+      ids: {
+        namespace: '/target',
+        workflowId: '/contextId',
+      },
+    },
+    statusInput: {
+      target: '/ids/namespace',
+      taskId: '/taskId',
+    },
+    statusOutput: {
+      status: '/status',
+      summary: '/summary',
+      error: '/error',
+      detailUrl: '/detailUrl',
+      inputRequired: '/inputRequired',
+      artifacts: '/artifacts',
+    },
+    statusMap: {
+      submitted: 'submitted',
+      working: 'working',
+      'input-required': 'input-required',
+      completed: 'completed',
+      failed: 'failed',
+      canceled: 'canceled',
+      TASK_STATE_SUBMITTED: 'submitted',
+      TASK_STATE_WORKING: 'working',
+      TASK_STATE_INPUT_REQUIRED: 'input-required',
+      TASK_STATE_AUTH_REQUIRED: 'input-required',
+      TASK_STATE_COMPLETED: 'completed',
+      TASK_STATE_FAILED: 'failed',
+      TASK_STATE_CANCELED: 'canceled',
+      TASK_STATE_REJECTED: 'failed',
+    },
+    humanIdentity: {
+      enabled: false,
+      ttlSeconds: ASYNC_TASK_GRANT_MAX_TTL_SECONDS,
+      taskIdPath: '/taskId',
+    },
+    refresh: {
+      maxTasksPerRun: DEFAULT_MAX_TASKS,
+      maxSummaryChars: DEFAULT_SUMMARY_CHARS,
+      minIntervalSeconds: DEFAULT_INTERVAL_SECONDS,
+      timeoutMs: DEFAULT_TIMEOUT_MS,
+    },
+    polling: {
+      maxPerMinute: DEFAULT_POLL_PER_MINUTE,
+    },
+  };
+}
+
 function readSource(config: Config, id: string): AsyncTaskSourceConfig {
   const path = `aiChat.asyncTasks.${id}`;
   if (!SOURCE_ID.test(id)) {
@@ -218,15 +282,23 @@ function readSource(config: Config, id: string): AsyncTaskSourceConfig {
     );
   }
   const presetName = config.getOptionalString('preset');
-  if (presetName !== undefined && presetName !== 'temporal') {
+  if (
+    presetName !== undefined &&
+    presetName !== 'temporal' &&
+    presetName !== 'a2a'
+  ) {
     throw new InputError(
-      `${path}.preset must be "temporal" when it is set, not ${JSON.stringify(
+      `${path}.preset must be "temporal" or "a2a" when it is set, not ${JSON.stringify(
         presetName,
       )}`,
     );
   }
-  const preset =
-    presetName === 'temporal' ? temporalAsyncTaskPreset() : undefined;
+  let preset: Omit<AsyncTaskSourceConfig, 'id'> | undefined;
+  if (presetName === 'temporal') {
+    preset = temporalAsyncTaskPreset();
+  } else if (presetName === 'a2a') {
+    preset = a2aAsyncTaskPreset();
+  }
   const dispatchActions =
     readPatterns(config, 'dispatchActions', path) ?? preset?.dispatchActions;
   if (!dispatchActions || dispatchActions.length === 0) {

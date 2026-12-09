@@ -51,3 +51,28 @@ aiChat:
 - **User identity**: Backstage user Bearer tokens are never forwarded to external agents. The signed-in user's `userEntityRef` is passed in A2A `metadata.backstageUserRef`.
 - **SSRF protection**: Both `agentCardUrl` and every interface URL returned inside the Agent Card are validated before any request is made. Plain `http://`, embedded credentials, `localhost`, `.local`/`.internal`, cloud metadata IPs (`169.254.169.254`), and private RFC 1918 / IPv6 ranges are blocked by default (including after DNS resolution and HTTP redirects).
 - **Local development**: Only set `allowHttp: true` or `allowPrivateNetwork: true` in `runtimeOptions` for controlled local development or testing environments.
+
+## AsyncTask Dispatch & Status Actions (`preset: a2a`)
+
+When you want the built-in Backstage AI Chat harness to keep its local Catalog / TechDocs / MCP tools and approval flow while delegating long-running tasks to external A2A agents, configure allowlisted targets under `aiChat.a2a.targets` and enable `preset: a2a` under `aiChat.asyncTasks`:
+
+```yaml
+aiChat:
+  a2a:
+    targets:
+      deploy-bot:
+        agentCardUrl: https://agent.example.com
+        detailUrlTemplate: https://agent.example.com/tasks/{taskId}
+        auth:
+          type: bearer
+          token: ${A2A_AGENT_TOKEN}
+  asyncTasks:
+    a2a-agents:
+      preset: a2a
+      # When registered under pluginId 'ai-chat', Backstage prefixes action ids with 'ai-chat:':
+      dispatchActions: ['ai-chat:a2a:send-message']
+      statusAction: 'ai-chat:a2a:get-task'
+```
+
+- **`a2a:send-message`** (`readOnly: false`): dispatches with `returnImmediately: true` to a preconfigured `target` id only (arbitrary URLs from the LLM are rejected) and returns `{ target, taskId, contextId, status, summary, detailUrl, artifacts }`.
+- **`a2a:get-task`** (`readOnly: true`): polls A2A `GetTask` and returns normalized status (`submitted` / `working` / `input-required` / `completed` / `failed` / `canceled`), `summary`, `error`, `inputRequired`, `artifacts`, and `detailUrl`.

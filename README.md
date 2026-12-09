@@ -782,7 +782,8 @@ Optional external runtime modules included in this repository:
 - **`@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`** (`runtime: a2a`):
   Connects to [Agent2Agent (A2A) Protocol](https://a2a-protocol.org/) servers
   (v0.3 and v1.0) with streaming, `input-required` continuation, cancellation,
-  and SSRF protection. See [plugins/ai-chat-backend-module-a2a/README.md](plugins/ai-chat-backend-module-a2a/README.md).
+  and SSRF protection, plus optional `a2a:send-message` / `a2a:get-task` actions
+  (`aiChat.a2a.targets` + `aiChat.asyncTasks.<id>.preset: a2a`). See [plugins/ai-chat-backend-module-a2a/README.md](plugins/ai-chat-backend-module-a2a/README.md).
 - **`@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`** (`runtime: workflow-webhook`):
   Sync-first + Async Fallback direct dispatch to HTTP workflow engines (no SSE;
   short runs reply immediately, slow runs hand off to `async.task` cards after
