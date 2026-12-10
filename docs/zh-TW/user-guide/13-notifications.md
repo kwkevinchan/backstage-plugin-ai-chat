@@ -98,7 +98,7 @@ Run 在下列三種情況被標成 `expired`：
 | 記錄有 `Could not send an expired-run notification`                                                            | Notifications 的後端拒絕或沒有回應。檢查 Notifications 的後端有沒有啟動                                                |
 | 點通知後開到「找不到頁面」                                                                                     | 聊天頁不在 `linkPath`。把 `linkPath` 改成 app 掛聊天頁的路徑                                                           |
 | 點通知後，聊天頁讀不到對話（後端回 404）                                                                       | 對話已被使用者刪除，或已被保存期限刪除。見 [12 — 資料庫、保存期限與多個 replica](12-storage-retention-and-replicas.md) |
-| 使用者常收到 `approval_timeout` 的通知                                                                         | 使用者沒有在 `approvalTimeoutSeconds` 內決定。這是預期的結果。要給更長的時間，提高 `approvalTimeoutSeconds`            |
+| 很多通知的 `reason` 是 `approval_timeout`（看指標）                                                            | 使用者沒有在 `approvalTimeoutSeconds` 內決定。這是預期的結果。要給更長的時間，提高 `approvalTimeoutSeconds`            |
 
 ---
 
