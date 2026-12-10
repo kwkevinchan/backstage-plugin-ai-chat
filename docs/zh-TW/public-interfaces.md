@@ -24,9 +24,9 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 
 | 入口                                                            | 角色                  | API 報告                                                | 匯出數 |
 | --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------ |
-| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 120    |
+| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 121    |
 | `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 100    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 103    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 44     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8      |
@@ -43,27 +43,28 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 
 ### 迴圈和埠
 
-| 匯出                 | 類型      | 用途                                                                                                                         |
-| -------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `AdvanceRun`         | class     | Agent 迴圈。推進一個 Run，直到它結束或等待核准                                                                               |
-| `AdvanceRunDeps`     | type      | `AdvanceRun` 需要的外部依賴                                                                                                  |
-| `AdvanceRunRequest`  | type      | 對一個 Run 呼叫一次迴圈的請求                                                                                                |
-| `RunOutcome`         | type      | 一次迴圈呼叫的結果                                                                                                           |
-| `decideNextAction`   | function  | 只從紀錄算出下一步，所以任何後端都能接著推進 Run                                                                             |
-| `NextAction`         | type      | 迴圈的下一步                                                                                                                 |
-| `StopReason`         | type      | 迴圈停下的上限：`max_steps`、`max_tool_calls`、`timeout`                                                                     |
-| `CallContext`        | interface | 迴圈每次呼叫一起傳的資料                                                                                                     |
-| `Clock`              | interface | 時間的埠，測試可以固定時間                                                                                                   |
-| `IdGenerator`        | interface | 產生 id 的埠                                                                                                                 |
-| `ItemLog`            | interface | 一個對話的紀錄：依序號排列，寫入後不改                                                                                       |
-| `ModelInputLog`      | interface | 保存每次模型輸入中、紀錄無法重建的部分                                                                                       |
-| `RunControl`         | interface | 迴圈需要的 Run 紀錄操作                                                                                                      |
-| `RunFence`           | type      | 證明寫入者持有 Run 的租約                                                                                                    |
-| `RunObserver`        | interface | 接收迴圈的量測，轉成日誌和指標                                                                                               |
-| `ToolGateway`        | interface | 迴圈能用的工具                                                                                                               |
-| `ModelClient`        | interface | 呼叫模型                                                                                                                     |
-| `ModelStreamOptions` | type      | 模型呼叫除了輸入之外拿到的選項，包含從對話附件讀取 `{ mediaType, bytes }`（若已刪除則回傳 `undefined`）的 `readImage(image)` |
-| `ModelChunk`         | type      | 模型回答的一個片段                                                                                                           |
+| 匯出                 | 類型      | 用途                                                                                                                                                  |
+| -------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdvanceRun`         | class     | Agent 迴圈。推進一個 Run，直到它結束或等待核准                                                                                                        |
+| `AdvanceRunDeps`     | type      | `AdvanceRun` 需要的外部依賴                                                                                                                           |
+| `AdvanceRunRequest`  | type      | 對一個 Run 呼叫一次迴圈的請求                                                                                                                         |
+| `RunOutcome`         | type      | 一次迴圈呼叫的結果                                                                                                                                    |
+| `decideNextAction`   | function  | 只從紀錄算出下一步，所以任何後端都能接著推進 Run                                                                                                      |
+| `NextAction`         | type      | 迴圈的下一步                                                                                                                                          |
+| `StopReason`         | type      | 迴圈停下的上限：`max_steps`、`max_tool_calls`、`timeout`                                                                                              |
+| `CallContext`        | interface | 迴圈每次呼叫一起傳的資料                                                                                                                              |
+| `Clock`              | interface | 時間的埠，測試可以固定時間                                                                                                                            |
+| `IdGenerator`        | interface | 產生 id 的埠                                                                                                                                          |
+| `ItemLog`            | interface | 一個對話的紀錄：依序號排列，寫入後不改                                                                                                                |
+| `ModelInputLog`      | interface | 保存每次模型輸入中、紀錄無法重建的部分                                                                                                                |
+| `RunControl`         | interface | 迴圈需要的 Run 紀錄操作                                                                                                                               |
+| `RunFence`           | type      | 證明寫入者持有 Run 的租約                                                                                                                             |
+| `RunObserver`        | interface | 接收迴圈的量測，轉成日誌和指標                                                                                                                        |
+| `ToolGateway`        | interface | 迴圈能用的工具                                                                                                                                        |
+| `ModelClient`        | interface | 呼叫模型                                                                                                                                              |
+| `ModelStreamOptions` | type      | 模型呼叫除了輸入之外拿到的選項，包含從對話附件讀取 `{ mediaType, bytes }`（若已刪除則回傳 `undefined`）的 `readImage(image)` 及選填 `reasoningEffort` |
+| `ReasoningEffort`    | type      | 傳遞給支援可調推理模型配接器的推理強度（`'low' \| 'medium' \| 'high'`）                                                                               |
+| `ModelChunk`         | type      | 模型回答的一個片段                                                                                                                                    |
 
 ### 紀錄和 Run
 
@@ -254,33 +255,36 @@ const clock = new FakeClock();
 
 ### HTTP 的路徑、請求和回應
 
-| 匯出                         | 類型      | 用途                                                      |
-| ---------------------------- | --------- | --------------------------------------------------------- |
-| `chatPaths`                  | const     | 路由的路徑，相對於 `/api/ai-chat`                         |
-| `CreateChatSessionRequest`   | interface | `POST /sessions` 的本文                                   |
-| `UpdateChatSessionRequest`   | interface | `PATCH /sessions/{id}` 的本文                             |
-| `SendChatMessageRequest`     | interface | `POST /sessions/{id}/runs` 的本文                         |
-| `InsertChatMessageRequest`   | interface | `POST /sessions/{id}/runs/{runId}/messages` 的本文        |
-| `QueueChatMessageRequest`    | interface | `POST /sessions/{id}/queue` 的本文                        |
-| `UpdateQueuedMessageRequest` | interface | `PATCH /sessions/{id}/queue/{queuedId}` 的本文            |
-| `ReorderQueueRequest`        | interface | `PUT /sessions/{id}/queue/order` 的本文                   |
-| `InsertQueuedMessageRequest` | interface | `POST /sessions/{id}/queue/{queuedId}/insert` 的本文      |
-| `DecideToolCallRequest`      | interface | `POST /sessions/{id}/tool-calls/{callId}/decision` 的本文 |
-| `ResumeChatRunRequest`       | interface | `POST /sessions/{id}/resume` 的本文                       |
-| `CreateChatShareRequest`     | interface | `POST /sessions/{id}/shares` 的本文                       |
-| `UpdateChatShareRequest`     | interface | `PATCH /sessions/{id}/shares/{shareId}` 的本文            |
-| `ChatSessionList`            | interface | `GET /sessions` 的回應                                    |
-| `ChatSessionDetail`          | interface | `GET /sessions/{id}` 的回應                               |
-| `ChatSharedView`             | interface | 被分享的人讀對話時，`GET /sessions/{id}` 多出的欄位       |
-| `ChatToolList`               | interface | `GET /sessions/{id}/tools` 的回應                         |
-| `ChatToolsetList`            | interface | `GET /toolsets` 的回應                                    |
-| `ChatShareList`              | interface | `GET /sessions/{id}/shares` 的回應                        |
-| `ChatModelInputList`         | interface | `GET /sessions/{id}/runs/{runId}/model-inputs` 的回應     |
-| `ChatExpiredSessionList`     | interface | `GET /expired-sessions` 的回應                            |
-| `ChatExpiredSession`         | interface | `GET /expired-sessions/{id}` 的回應                       |
-| `ChatInputConfig`            | interface | `GET /input-config` 的回應                                |
-| `ChatQuickPrompt`            | interface | `ChatInputConfig.quickPrompts` 中的快捷提問卡片           |
-| `ChatDecisionResponse`       | interface | 核准路由不回串流時的 JSON 回應                            |
+| 匯出                         | 類型      | 用途                                                          |
+| ---------------------------- | --------- | ------------------------------------------------------------- |
+| `chatPaths`                  | const     | 路由的路徑，相對於 `/api/ai-chat`                             |
+| `CreateChatSessionRequest`   | interface | `POST /sessions` 的本文                                       |
+| `UpdateChatSessionRequest`   | interface | `PATCH /sessions/{id}` 的本文                                 |
+| `SendChatMessageRequest`     | interface | `POST /sessions/{id}/runs` 的本文                             |
+| `InsertChatMessageRequest`   | interface | `POST /sessions/{id}/runs/{runId}/messages` 的本文            |
+| `QueueChatMessageRequest`    | interface | `POST /sessions/{id}/queue` 的本文                            |
+| `UpdateQueuedMessageRequest` | interface | `PATCH /sessions/{id}/queue/{queuedId}` 的本文                |
+| `ReorderQueueRequest`        | interface | `PUT /sessions/{id}/queue/order` 的本文                       |
+| `InsertQueuedMessageRequest` | interface | `POST /sessions/{id}/queue/{queuedId}/insert` 的本文          |
+| `DecideToolCallRequest`      | interface | `POST /sessions/{id}/tool-calls/{callId}/decision` 的本文     |
+| `ResumeChatRunRequest`       | interface | `POST /sessions/{id}/resume` 的本文                           |
+| `CreateChatShareRequest`     | interface | `POST /sessions/{id}/shares` 的本文                           |
+| `UpdateChatShareRequest`     | interface | `PATCH /sessions/{id}/shares/{shareId}` 的本文                |
+| `ChatSessionList`            | interface | `GET /sessions` 的回應                                        |
+| `ChatSessionDetail`          | interface | `GET /sessions/{id}` 的回應                                   |
+| `ChatSharedView`             | interface | 被分享的人讀對話時，`GET /sessions/{id}` 多出的欄位           |
+| `ChatToolList`               | interface | `GET /sessions/{id}/tools` 的回應                             |
+| `ChatToolsetList`            | interface | `GET /toolsets` 的回應                                        |
+| `ChatShareList`              | interface | `GET /sessions/{id}/shares` 的回應                            |
+| `ChatModelInputList`         | interface | `GET /sessions/{id}/runs/{runId}/model-inputs` 的回應         |
+| `ChatExpiredSessionList`     | interface | `GET /expired-sessions` 的回應                                |
+| `ChatExpiredSession`         | interface | `GET /expired-sessions/{id}` 的回應                           |
+| `ChatInputConfig`            | interface | `GET /input-config` 的回應                                    |
+| `ChatQuickPrompt`            | interface | `ChatInputConfig.quickPrompts` 中的快捷提問卡片               |
+| `ChatModelInfo`              | interface | `ChatInputConfig.models` 中去敏的模型資訊                     |
+| `ChatAgentModels`            | interface | `ChatInputConfig.agentModels` 中每個 Agent 的預設與白名單模型 |
+| `ChatReasoningEffort`        | type      | 推理模型的可調強度（`'low' \| 'medium' \| 'high'`）           |
+| `ChatDecisionResponse`       | interface | 核准路由不回串流時的 JSON 回應                                |
 
 ### 對話、Run 和紀錄
 

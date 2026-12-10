@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { ReasoningEffort } from '@kwkevinchan/ai-chat-harness';
 import { NotSessionOwner } from './errors';
 import type { Principal } from './principal';
 
@@ -26,6 +27,10 @@ export type Session = {
   /** The entity ref of the owner, for example `user:default/jane`. */
   ownerRef: string;
   agentId: string;
+  /** Selected model id override for this session, when set. */
+  modelId?: string;
+  /** Selected reasoning effort for this session, when set. */
+  reasoningEffort?: ReasoningEffort;
   title?: string;
   /** The entity the session is about, if any. */
   entityRef?: string;
@@ -45,6 +50,8 @@ export type NewSession = {
   id?: string;
   ownerRef: string;
   agentId: string;
+  modelId?: string;
+  reasoningEffort?: ReasoningEffort;
   title?: string;
   entityRef?: string;
   enabledToolsets?: string[];
@@ -58,6 +65,10 @@ export type SessionPatch = {
   pinned?: boolean;
   archived?: boolean;
   enabledToolsets?: string[];
+  /** `null` clears the model override back to the agent default. */
+  modelId?: string | null;
+  /** `null` clears the reasoning effort override back to default. */
+  reasoningEffort?: ReasoningEffort | null;
 };
 
 /**

@@ -25,7 +25,7 @@ import {
   type Principal,
   type Session,
 } from '../domain';
-import { DEFAULT_MODEL_ID, type ModelCatalog } from './models';
+import type { ModelCatalog } from './models';
 import type { LaunchRequest } from './RunSupervisor';
 import type { AgentCatalog } from './ports';
 
@@ -58,10 +58,25 @@ export async function buildRunRequest(
 ): Promise<LaunchRequest> {
   const { session, run, principal, page } = input;
   const agent = await deps.agents.agent(session.agentId);
+  const requestedModelId = run.modelId ?? session.modelId;
+  const requestedReasoningEffort =
+    run.reasoningEffort ??
+    (run.modelId === undefined || run.modelId === session.modelId
+      ? session.reasoningEffort
+      : undefined);
+  const resolved = deps.models.resolveForAgent(agent, {
+    ...(requestedModelId !== undefined && { modelId: requestedModelId }),
+    ...(requestedReasoningEffort !== undefined && {
+      reasoningEffort: requestedReasoningEffort,
+    }),
+  });
   return {
     agent,
-    model: deps.models.forAgent(agent),
-    modelId: agent.model ?? DEFAULT_MODEL_ID,
+    model: resolved.client,
+    modelId: resolved.modelId,
+    ...(resolved.reasoningEffort !== undefined && {
+      reasoningEffort: resolved.reasoningEffort,
+    }),
     limits: runLimits(
       deps.settings.limits,
       run.usage,

@@ -51,6 +51,7 @@ export type {
   ModelClient,
   ModelImageData,
   ModelStreamOptions,
+  ReasoningEffort,
 } from './ports/ModelClient';
 export type { ModelInputLog, StepModelInput } from './ports/ModelInputLog';
 export type { RunControl } from './ports/RunControl';

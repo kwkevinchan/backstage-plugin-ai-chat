@@ -21,6 +21,7 @@ import {
   type IdGenerator,
   type Item,
   type ItemDraft,
+  type ReasoningEffort,
   type RunStatus,
 } from '@kwkevinchan/ai-chat-harness';
 import type { Knex } from 'knex';
@@ -52,6 +53,8 @@ export type RunRow = {
   id: string;
   session_id: string;
   parent_run_id: string | null;
+  model_id: string | null;
+  reasoning_effort: ReasoningEffort | null;
   status: RunStatus;
   active_session_id: string | null;
   lease_owner: string | null;
@@ -85,12 +88,15 @@ export function newRunRow(
   deps: { clock: Clock; ids: IdGenerator; leaseSeconds: number },
   sessionId: string,
   parentRunId?: string,
+  opts?: { modelId?: string; reasoningEffort?: ReasoningEffort },
 ): RunRow {
   const now = deps.clock.now();
   return {
     id: deps.ids.next(),
     session_id: sessionId,
     parent_run_id: parentRunId ?? null,
+    model_id: opts?.modelId ?? null,
+    reasoning_effort: opts?.reasoningEffort ?? null,
     status: 'running',
     active_session_id: sessionId,
     lease_owner: deps.ids.next(),
@@ -493,6 +499,10 @@ export function toRun(row: RunRow): Run {
     id: row.id,
     sessionId: row.session_id,
     ...(row.parent_run_id !== null && { parentRunId: row.parent_run_id }),
+    ...(row.model_id !== null && { modelId: row.model_id }),
+    ...(row.reasoning_effort !== null && {
+      reasoningEffort: row.reasoning_effort,
+    }),
     status: row.status,
     ...(row.lease_owner !== null && { leaseOwner: row.lease_owner }),
     ...(row.lease_expires_at !== null && {

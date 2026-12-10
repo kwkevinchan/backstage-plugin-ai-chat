@@ -22,6 +22,7 @@ import {
 } from 'ai';
 import type {
   ChatPageContext,
+  ChatReasoningEffort,
   ChatReferenceInput,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
@@ -55,6 +56,14 @@ export interface AiChatTransportOptions {
    * `page` then.
    */
   getPage(): ChatPageContext | undefined;
+  /**
+   * Optional model id and reasoning effort selected in the composer, sent
+   * with new messages (`POST /sessions/:id/runs`).
+   */
+  getModelOptions?(): {
+    modelId?: string;
+    reasoningEffort?: ChatReasoningEffort;
+  };
   /** Called when the decision of a request is read, so the screen can clear it. */
   onDecisionTaken?(): void;
   /**
@@ -152,7 +161,7 @@ export class AiChatTransport implements ChatTransport<ChatUiMessage> {
     abortSignal: AbortSignal | undefined;
     body?: object;
   }): Promise<ReadableStream<UIMessageChunk>> {
-    const { api, sessionId, getPage } = this.options;
+    const { api, sessionId, getPage, getModelOptions } = this.options;
     const body = (request.body ?? {}) as ChatRequestBody;
     const page = getPage();
     const retried = <T>(send: () => Promise<T>) =>
@@ -192,7 +201,17 @@ export class AiChatTransport implements ChatTransport<ChatUiMessage> {
       this.options.onNothingToResume?.();
       return emptyStream();
     }
-    const message = { ...lastUserSend(request.messages), ...withPage(page) };
+    const modelOptions = getModelOptions?.();
+    const message = {
+      ...lastUserSend(request.messages),
+      ...withPage(page),
+      ...(modelOptions?.modelId !== undefined && {
+        modelId: modelOptions.modelId,
+      }),
+      ...(modelOptions?.reasoningEffort !== undefined && {
+        reasoningEffort: modelOptions.reasoningEffort,
+      }),
+    };
     let response: Response;
     try {
       response = await retried(() =>

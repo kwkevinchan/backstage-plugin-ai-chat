@@ -27,6 +27,7 @@ export type AdvanceRunRequest = {
   agent: AgentDefinition;
   model: ModelClient;
   modelId?: string;
+  reasoningEffort?: ReasoningEffort;
   limits: Limits;
   budget: ContextBudget;
   policy: PolicySettings;
@@ -44,6 +45,7 @@ export type AgentDefinition = {
   toolsets?: readonly string[];
   skills?: readonly string[];
   model?: string;
+  allowedModels?: readonly string[];
   planning?: PlanningMode;
   runtime?: string;
   runtimeOptions?: Readonly<Record<string, unknown>>;
@@ -460,6 +462,7 @@ export interface ModelClient {
   readonly capabilities: {
     parallelToolCalls: boolean;
     images: boolean;
+    reasoning?: boolean;
   };
   stream(
     input: ModelInput,
@@ -596,6 +599,7 @@ export type ModelReasoning = {
 export type ModelStreamOptions = {
   signal: AbortSignal;
   sessionId: string;
+  reasoningEffort?: ReasoningEffort;
   readImage?: (image: ModelImage) => Promise<ModelImageData | undefined>;
 };
 
@@ -699,6 +703,9 @@ export type ReasoningBody = {
   readUpToSeq?: number;
   providerMetadata?: JsonObject;
 };
+
+// @public
+export type ReasoningEffort = 'low' | 'medium' | 'high';
 
 // @public
 export type ReferencedEntity = {

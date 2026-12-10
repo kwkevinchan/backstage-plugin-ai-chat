@@ -39,6 +39,7 @@ describe('readAiChatConfig', () => {
         images: false,
         parallelToolCalls: false,
         reportUsage: true,
+        reasoning: false,
       },
       models: new Map(),
       maxSteps: 10,
@@ -116,9 +117,59 @@ describe('readAiChatConfig', () => {
           images: true,
           parallelToolCalls: false,
           reportUsage: true,
+          reasoning: false,
         },
       ],
     ]);
+  });
+
+  it('reads title, reasoning, and contextWindow on llm and models and validates them', () => {
+    const config = readAiChatConfig(
+      mockServices.rootConfig({
+        data: {
+          aiChat: {
+            llm: {
+              ...llm,
+              title: 'GPT-5 Mini',
+              reasoning: false,
+              contextWindow: 128000,
+            },
+            models: {
+              reasoner: {
+                ...llm,
+                title: 'Claude Reasoning',
+                reasoning: true,
+                contextWindow: 200000,
+              },
+            },
+          },
+        },
+      }),
+    );
+    expect(config.llm).toMatchObject({
+      title: 'GPT-5 Mini',
+      reasoning: false,
+      contextWindow: 128000,
+    });
+    expect(config.models.get('reasoner')).toMatchObject({
+      title: 'Claude Reasoning',
+      reasoning: true,
+      contextWindow: 200000,
+    });
+    expect(() =>
+      readAiChatConfig(
+        mockServices.rootConfig({
+          data: { aiChat: { llm: { ...llm, title: '   ' } } },
+        }),
+      ),
+    ).toThrow('aiChat.llm.title must be a non-empty string');
+    expect(() =>
+      readAiChatConfig(
+        mockServices.rootConfig({
+          data: { aiChat: { llm: { ...llm, contextWindow: 0 } } },
+        }),
+      ),
+    ).toThrow('aiChat.llm.contextWindow must be a positive integer');
   });
 
   it('reads provider of each model: openai-compatible by default, and a bad id stops the backend', () => {

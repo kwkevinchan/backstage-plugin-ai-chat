@@ -18,7 +18,7 @@ import { APICallError } from 'ai';
 import { convertArrayToReadableStream, MockLanguageModelV4 } from 'ai/test';
 import type { ModelChunk, ModelInput } from '@kwkevinchan/ai-chat-harness';
 import { LlmServer, sseBody, startLlmServer } from '../../__testUtils__';
-import { AiSdkModelClient } from './AiSdkModelClient';
+import { AiSdkModelClient, reasoningProviderOptions } from './AiSdkModelClient';
 import { ModelRequestError, toModelRequestError } from './errors';
 import { openaiCompatibleFactory } from './openaiCompatible';
 
@@ -529,6 +529,109 @@ describe('AiSdkModelClient', () => {
         providerMetadata: { openai: { reasoningEncryptedContent: 'enc' } },
       },
     ]);
+  });
+
+  it('maps reasoningEffort to providerOptions for openai, anthropic, google, azure, and openai-compatible, and omits it when unset', async () => {
+    expect(reasoningProviderOptions('openai', undefined)).toBeUndefined();
+    expect(reasoningProviderOptions('openai', 'high')).toEqual({
+      openai: { reasoningEffort: 'high' },
+    });
+    expect(reasoningProviderOptions('azure', 'medium')).toEqual({
+      azure: { reasoningEffort: 'medium' },
+      openai: { reasoningEffort: 'medium' },
+    });
+    expect(reasoningProviderOptions('anthropic', 'low')).toEqual({
+      anthropic: { thinking: { type: 'enabled', budgetTokens: 2048 } },
+    });
+    expect(reasoningProviderOptions('anthropic', 'medium')).toEqual({
+      anthropic: { thinking: { type: 'enabled', budgetTokens: 8192 } },
+    });
+    expect(reasoningProviderOptions('anthropic', 'high')).toEqual({
+      anthropic: { thinking: { type: 'enabled', budgetTokens: 16384 } },
+    });
+    expect(reasoningProviderOptions('google', 'high')).toEqual({
+      google: { thinkingConfig: { thinkingLevel: 'high' } },
+    });
+    expect(reasoningProviderOptions('openai-compatible', 'low')).toEqual({
+      openaiCompatible: { reasoningEffort: 'low' },
+    });
+
+    let capturedOptions: Record<string, unknown> | undefined;
+    const mockModel = new MockLanguageModelV4({
+      doStream: (async (callOptions: {
+        providerOptions?: Record<string, unknown>;
+      }) => {
+        capturedOptions = callOptions.providerOptions;
+        return {
+          stream: convertArrayToReadableStream([
+            { type: 'text-start', id: 't1' },
+            { type: 'text-delta', id: 't1', delta: 'ok' },
+            { type: 'text-end', id: 't1' },
+            {
+              type: 'finish',
+              finishReason: { unified: 'stop', raw: 'stop' },
+              usage: {
+                inputTokens: {
+                  total: 1,
+                  noCache: undefined,
+                  cacheRead: undefined,
+                  cacheWrite: undefined,
+                },
+                outputTokens: {
+                  total: 1,
+                  text: undefined,
+                  reasoning: undefined,
+                },
+              },
+            },
+          ]),
+        };
+      }) as unknown as MockLanguageModelV4['doStream'],
+    });
+
+    const anthropicClient = new AiSdkModelClient(mockModel, {
+      provider: 'anthropic',
+      images: false,
+      reasoning: true,
+      timeoutMs: 2000,
+      reportUsage: false,
+    });
+    expect(anthropicClient.capabilities.reasoning).toBe(true);
+
+    await collect(
+      anthropicClient.stream(
+        { system: 's', messages: [{ role: 'user', content: 'x' }], tools: [] },
+        { ...opts, reasoningEffort: 'high' },
+      ),
+    );
+    expect(capturedOptions).toEqual({
+      anthropic: { thinking: { type: 'enabled', budgetTokens: 16384 } },
+    });
+
+    capturedOptions = undefined;
+    await collect(
+      anthropicClient.stream(
+        { system: 's', messages: [{ role: 'user', content: 'x' }], tools: [] },
+        opts,
+      ),
+    );
+    expect(capturedOptions).toBeUndefined();
+
+    server = await startLlmServer(() => ({
+      body: sseBody([
+        chunk({ role: 'assistant', content: 'ok' }),
+        { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+      ]),
+    }));
+    await collect(
+      clientOf(server).stream(
+        { system: 's', messages: [{ role: 'user', content: 'x' }], tools: [] },
+        { ...opts, reasoningEffort: 'medium' },
+      ),
+    );
+    expect(server.requests[0].body).toMatchObject({
+      reasoning_effort: 'medium',
+    });
   });
 });
 

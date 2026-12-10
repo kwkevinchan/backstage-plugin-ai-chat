@@ -80,12 +80,30 @@ export interface Config {
        * refuses the field. Defaults to true.
        */
       reportUsage?: boolean;
+      /**
+       * Optional display name shown in the conversation model selector.
+       * Defaults to the model id when omitted.
+       */
+      title?: string;
+      /**
+       * Whether this model supports configurable reasoning effort (`low`,
+       * `medium`, `high`). Controls whether the reasoning effort selector is
+       * shown and whether the backend accepts `reasoningEffort` for this
+       * model. Defaults to false.
+       */
+      reasoning?: boolean;
+      /**
+       * Optional context window size in tokens, exposed to the frontend for
+       * display and context usage gauge calculations. Must be a positive
+       * integer when set.
+       */
+      contextWindow?: number;
     };
     /**
-     * More models, by id, that agents can name with `model`. Each one has the
-     * fields of `llm`. The id `default` is `llm` and cannot be used here; a
-     * module that adds a model client with one of these ids stops the
-     * backend.
+     * More models, by id, that agents can name with `model` or `allowedModels`.
+     * Each one has the fields of `llm`. The id `default` is `llm` and cannot be
+     * used here; a module that adds a model client with one of these ids stops
+     * the backend.
      */
     models?: {
       [modelId: string]: {
@@ -109,11 +127,9 @@ export interface Config {
         /** Seconds to wait for one answer. Defaults to 120. */
         timeoutSeconds?: number;
         /**
-         * Whether this model reads images. Only controls whether attached
-         * images are sent to this model or replaced with a one-line
-         * placeholder; it does not hide the attach button or reject image
-         * uploads/messages (which are controlled globally by
-         * `aiChat.llm.images`). Defaults to false.
+         * Whether this model reads images. Controls whether attached images are
+         * sent to this model and whether image attachment uploads are offered
+         * when this model is selected. Defaults to false.
          */
         images?: boolean;
         /** As `llm.parallelToolCalls`. Defaults to false. */
@@ -122,6 +138,18 @@ export interface Config {
         requestsPerMinute?: number;
         /** As `llm.reportUsage`. Defaults to true. */
         reportUsage?: boolean;
+        /** Optional display name shown in the conversation model selector. */
+        title?: string;
+        /**
+         * Whether this model supports configurable reasoning effort (`low`,
+         * `medium`, `high`). Defaults to false.
+         */
+        reasoning?: boolean;
+        /**
+         * Optional context window size in tokens, exposed to the frontend for
+         * display and context usage gauge calculations.
+         */
+        contextWindow?: number;
       };
     };
     /**
@@ -509,6 +537,14 @@ export interface Config {
          */
         model?: string;
         /**
+         * Whitelist of model ids users may switch to within conversations of
+         * this agent. Each id must be `default`, a key of `models`, or a model
+         * client registered by a backend module. When omitted, only the
+         * agent's default `model` is allowed and the model selector stays
+         * hidden. Cannot be combined with an external `runtime`.
+         */
+        allowedModels?: string[];
+        /**
          * `required`: the first step of every run of this agent offers only
          * `update_plan`, so the agent writes a plan first.
          */
@@ -517,7 +553,7 @@ export interface Config {
          * Execution runtime id. Defaults to `harness` (the built-in loop).
          * Any other value must match an external runtime registered via
          * `aiChatHarnessExtensionPoint.addAgentRuntime`, and cannot be combined
-         * with `toolsets`, `skills`, `model`, or `planning`.
+         * with `toolsets`, `skills`, `model`, `allowedModels`, or `planning`.
          */
         runtime?: string;
         /**

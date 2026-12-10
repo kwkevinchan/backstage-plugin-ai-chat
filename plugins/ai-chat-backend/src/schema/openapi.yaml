@@ -138,7 +138,7 @@ components:
           properties:
             name:
               type: string
-              description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `InsertNotSupported`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes` (400), `BackendBusy` (503), and the ones of the sections that follow: `TooManyActiveRuns`, `AsyncTaskPollLimited` (429), `ExpiredSessionNotFound`, `ShareNotFound` (404), `InvalidShare`, `LiveSharingDisabled`, `TooManyReferences`, `EmptyMessage` (400), and `AttachmentInUse` (409).'
+              description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `InsertNotSupported`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes`, `ModelNotAllowed`, `ReasoningNotSupported`, `ModelSelectionNotSupported` (400), `BackendBusy` (503), and the ones of the sections that follow: `TooManyActiveRuns`, `AsyncTaskPollLimited` (429), `ExpiredSessionNotFound`, `ShareNotFound` (404), `InvalidShare`, `LiveSharingDisabled`, `TooManyReferences`, `EmptyMessage` (400), and `AttachmentInUse` (409).'
             message:
               type: string
           required: [name, message]
@@ -155,6 +155,39 @@ components:
             statusCode:
               type: integer
       required: [error]
+    ChatReasoningEffort:
+      type: string
+      enum: [low, medium, high]
+      description: 'Reasoning effort level for models that declare `reasoning: true`.'
+    ChatModelInfo:
+      type: object
+      description: Sanitized metadata of a configured or module-registered model. Never contains credentials or provider URLs.
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        images:
+          type: boolean
+        reasoning:
+          type: boolean
+        contextWindow:
+          type: integer
+          minimum: 1
+      required: [id, images, reasoning]
+    ChatAgentModels:
+      type: object
+      description: Model availability for one agent.
+      properties:
+        defaultModelId:
+          type: string
+        allowedModelIds:
+          type: array
+          items:
+            type: string
+        externalRuntime:
+          type: boolean
+      required: [defaultModelId, allowedModelIds]
     ChatAttachment:
       type: object
       description: An image of a message. The bytes are read with `GET /sessions/{id}/attachments/{attachmentId}`.
@@ -235,6 +268,19 @@ components:
               minimum: 1
               description: Token budget before older steps are summarized (`aiChat.context.tokenBudget`, default `100000`).
           required: [tokenBudget]
+        models:
+          type: array
+          description: Sanitized model metadata available across configured agents.
+          items:
+            $ref: '#/components/schemas/ChatModelInfo'
+        agentModels:
+          type: object
+          description: Per-agent default and allowed model ids, keyed by agent id.
+          additionalProperties:
+            $ref: '#/components/schemas/ChatAgentModels'
+        defaultAgentId:
+          type: string
+          description: Default agent id used for new sessions (`default`).
       required: [images, insertMaxPerRun, queueMaxMessages, references]
     ChatQuickPrompt:
       type: object
@@ -283,6 +329,11 @@ components:
           type: string
         agentId:
           type: string
+        modelId:
+          type: string
+          description: Selected model id override for this session, when set.
+        reasoningEffort:
+          $ref: '#/components/schemas/ChatReasoningEffort'
         title:
           type: string
         previewTitle:
@@ -316,6 +367,9 @@ components:
           type: string
         sessionId:
           type: string
+        modelId:
+          type: string
+          description: Resolved model id used by this run, when recorded.
         status:
           type: string
           enum:
@@ -1185,6 +1239,11 @@ paths:
               properties:
                 agentId:
                   type: string
+                modelId:
+                  type: string
+                  description: Optional model id; must be allowed for the agent (400 `ModelNotAllowed` otherwise).
+                reasoningEffort:
+                  $ref: '#/components/schemas/ChatReasoningEffort'
                 title:
                   type: string
                   minLength: 1
@@ -1238,8 +1297,8 @@ paths:
     patch:
       operationId: updateSession
       tags: [Sessions]
-      summary: Change the title, the pin, the archive state or the toolsets of a session.
-      description: Only the fields in the body change. 400 for a toolset that does not exist, and for a toolset added to `enabledToolsets` that the user may not use; one the session already has stays.
+      summary: Change the title, the pin, the archive state, model preferences, or the toolsets of a session.
+      description: Only the fields in the body change. 400 for a toolset that does not exist, for a toolset added to `enabledToolsets` that the user may not use (one the session already has stays), or for a disallowed `modelId` / unsupported `reasoningEffort`.
       requestBody:
         required: true
         content:
@@ -1262,6 +1321,16 @@ paths:
                   type: array
                   items:
                     type: string
+                modelId:
+                  type:
+                    - string
+                    - 'null'
+                  description: Selected model id; `null` resets to the agent default.
+                reasoningEffort:
+                  oneOf:
+                    - $ref: '#/components/schemas/ChatReasoningEffort'
+                    - type: 'null'
+                  description: Selected reasoning effort; `null` resets to default.
       responses:
         '200':
           description: The session after the change.
@@ -1434,6 +1503,11 @@ paths:
                   $ref: '#/components/schemas/ChatPageContext'
                 references:
                   $ref: '#/components/schemas/ChatReferenceInputs'
+                modelId:
+                  type: string
+                  description: Optional model id override; must be allowed for the session's agent (400 `ModelNotAllowed` otherwise).
+                reasoningEffort:
+                  $ref: '#/components/schemas/ChatReasoningEffort'
               required: [text]
       responses:
         '200':

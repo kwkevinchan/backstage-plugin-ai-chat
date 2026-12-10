@@ -68,6 +68,10 @@ export function toChatSession(
     id: session.id,
     ownerRef: session.ownerRef,
     agentId: session.agentId,
+    ...(session.modelId !== undefined && { modelId: session.modelId }),
+    ...(session.reasoningEffort !== undefined && {
+      reasoningEffort: session.reasoningEffort,
+    }),
     ...(session.title !== undefined && { title: session.title }),
     ...(previewTitle !== undefined && { previewTitle }),
     ...(session.entityRef !== undefined && { entityRef: session.entityRef }),
@@ -88,6 +92,7 @@ export function toChatRun(run: Run, opts: { usage: boolean }): ChatRun {
   return {
     id: run.id,
     sessionId: run.sessionId,
+    ...(run.modelId !== undefined && { modelId: run.modelId }),
     status: run.status,
     cancelRequested: run.cancelRequested,
     ...(run.endReason !== undefined && { endReason: run.endReason }),

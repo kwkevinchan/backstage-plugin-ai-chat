@@ -21,6 +21,7 @@ import type {
   ChatAttachment,
   ChatNoticeData,
   ChatPageContext,
+  ChatReasoningEffort,
   ChatReferenceInput,
   ChatRun,
   ChatRunStatus,
@@ -86,6 +87,10 @@ export interface UseSessionChatOptions {
    * `undefined` while the user leaves the page out.
    */
   page: ChatPageContext | undefined;
+  /** Selected model id override for new messages, when applicable. */
+  modelId?: string;
+  /** Selected reasoning effort for new messages, when applicable. */
+  reasoningEffort?: ChatReasoningEffort;
   /** A message to send when the screen opens (the first message of a new session). */
   firstMessage?: string;
   /** Images of that first message. An image with no text is still sent. */
@@ -132,6 +137,17 @@ export function useSessionChat(options: UseSessionChatOptions) {
   }));
   const pageRef = useRef(options.page);
   pageRef.current = options.page;
+  const modelOptionsRef = useRef<{
+    modelId?: string;
+    reasoningEffort?: ChatReasoningEffort;
+  }>({
+    modelId: options.modelId,
+    reasoningEffort: options.reasoningEffort,
+  });
+  modelOptionsRef.current = {
+    modelId: options.modelId,
+    reasoningEffort: options.reasoningEffort,
+  };
   const pendingDecision = useRef<{ callId: string; approved: boolean }>();
   /** The run goes on without this request: follow it when the request ends. */
   const followAfter = useRef(false);
@@ -284,6 +300,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         api,
         sessionId,
         getPage: () => pageRef.current,
+        getModelOptions: () => modelOptionsRef.current,
         onDecisionTaken: () => {
           pendingDecision.current = undefined;
         },

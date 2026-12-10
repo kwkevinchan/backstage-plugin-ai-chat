@@ -140,6 +140,9 @@ export function inputConfigOf(settings: {
   references: { maxPerMessage: number };
   quickPrompts?: ChatInputConfig['quickPrompts'];
   context?: ChatInputConfig['context'];
+  models?: ChatInputConfig['models'];
+  agentModels?: ChatInputConfig['agentModels'];
+  defaultAgentId?: ChatInputConfig['defaultAgentId'];
 }): ChatInputConfig {
   return {
     images: { ...settings.images, mediaTypes: [...IMAGE_MEDIA_TYPES] },
@@ -153,5 +156,14 @@ export function inputConfigOf(settings: {
       ? { quickPrompts: settings.quickPrompts }
       : {}),
     ...(settings.context ? { context: settings.context } : {}),
+    ...(settings.models && settings.models.length > 0
+      ? { models: settings.models }
+      : {}),
+    ...(settings.agentModels && Object.keys(settings.agentModels).length > 0
+      ? { agentModels: settings.agentModels }
+      : {}),
+    ...(settings.defaultAgentId !== undefined
+      ? { defaultAgentId: settings.defaultAgentId }
+      : {}),
   };
 }

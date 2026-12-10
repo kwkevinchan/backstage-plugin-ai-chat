@@ -42,6 +42,7 @@ import {
 } from '@remixicon/react';
 import type {
   ChatAttachment,
+  ChatReasoningEffort,
   ChatReferenceInput,
   ChatSession,
   ChatSessionDetail,
@@ -73,6 +74,7 @@ import { usePanelPinned } from '../application/usePanelPinned';
 import { useToolsets } from '../application/useToolsets';
 import { usePanelWidth } from '../application/usePanelWidth';
 import { panelMessagePage } from '../domain/launch';
+import { resolveModelSelection } from '../domain/modelSelector';
 import type { PanelState } from '../domain/panel';
 import type { OutgoingMessage } from '../domain/types';
 import { DraftComposer } from './Composer';
@@ -485,12 +487,39 @@ function PanelConversation(props: {
     };
   }, [api, sessionId, updateHeld]);
 
+  const [draftModelId, setDraftModelId] = useState<string>();
+  const [draftReasoning, setDraftReasoning] = useState<ChatReasoningEffort>();
+  const draftModelSelection = useMemo(
+    () =>
+      resolveModelSelection(
+        inputConfig,
+        inputConfig?.defaultAgentId,
+        draftModelId,
+        draftReasoning,
+      ),
+    [draftModelId, draftReasoning, inputConfig],
+  );
+  const draftModelRef = useRef({
+    modelId: draftModelSelection.showModelSelector
+      ? draftModelSelection.effectiveModelId
+      : draftModelId,
+    reasoningEffort: draftModelSelection.effectiveReasoningEffort,
+  });
+  draftModelRef.current = {
+    modelId: draftModelSelection.showModelSelector
+      ? draftModelSelection.effectiveModelId
+      : draftModelId,
+    reasoningEffort: draftModelSelection.effectiveReasoningEffort,
+  };
+
   const handleNewChat = () => {
     creating.current = undefined;
     updateHeld(undefined);
     setOpening(false);
     setLoadingSession(false);
     setError(undefined);
+    setDraftModelId(undefined);
+    setDraftReasoning(undefined);
     onStartingChange(false);
     onActivityChange(undefined);
     setDraftKey(k => k + 1);
@@ -529,10 +558,18 @@ function PanelConversation(props: {
 
   const ensureDraftSession = (): Promise<ChatSession> => {
     if (!creating.current) {
-      creating.current = api.createSession(defaultToolsets()).catch(cause => {
-        creating.current = undefined;
-        throw cause;
-      });
+      const { modelId, reasoningEffort } = draftModelRef.current;
+      const body = {
+        ...(defaultToolsets() ?? {}),
+        ...(modelId !== undefined ? { modelId } : {}),
+        ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
+      };
+      creating.current = api
+        .createSession(Object.keys(body).length > 0 ? body : undefined)
+        .catch(cause => {
+          creating.current = undefined;
+          throw cause;
+        });
     }
     return creating.current;
   };
@@ -599,7 +636,7 @@ function PanelConversation(props: {
 
   const attachments = useMemo<AttachmentSource | undefined>(
     () =>
-      images?.enabled
+      images && draftModelSelection.imagesEnabled
         ? {
             limits: images,
             upload: async file => {
@@ -615,7 +652,45 @@ function PanelConversation(props: {
           }
         : undefined,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [api, images],
+    [api, images, draftModelSelection.imagesEnabled],
+  );
+
+  const handleDraftModelChange = useCallback(
+    (nextModelId: string) => {
+      const nextInfo = draftModelSelection.models.find(
+        m => m.id === nextModelId,
+      );
+      const nextReasoning = nextInfo?.reasoning ? draftReasoning : undefined;
+      setDraftModelId(nextModelId);
+      setDraftReasoning(nextReasoning);
+      if (creating.current) {
+        creating.current
+          .then(created =>
+            api.updateSession(created.id, {
+              modelId: nextModelId,
+              reasoningEffort: nextReasoning ?? null,
+            }),
+          )
+          .catch(cause => setError(describeError(cause)));
+      }
+    },
+    [api, draftModelSelection.models, draftReasoning],
+  );
+
+  const handleDraftReasoningChange = useCallback(
+    (nextEffort: ChatReasoningEffort | undefined) => {
+      setDraftReasoning(nextEffort);
+      if (creating.current) {
+        creating.current
+          .then(created =>
+            api.updateSession(created.id, {
+              reasoningEffort: nextEffort ?? null,
+            }),
+          )
+          .catch(cause => setError(describeError(cause)));
+      }
+    },
+    [api],
   );
 
   const send = async (message: OutgoingMessage) => {
@@ -771,6 +846,16 @@ function PanelConversation(props: {
             contents={contents}
             text={draftPrompt}
             textKey={launchId}
+            modelSelector={{
+              showModelSelector: draftModelSelection.showModelSelector,
+              showReasoningSelector: draftModelSelection.showReasoningSelector,
+              models: draftModelSelection.models,
+              modelId: draftModelSelection.effectiveModelId,
+              reasoningEffort: draftModelSelection.effectiveReasoningEffort,
+              disabled: opening,
+              onModelChange: handleDraftModelChange,
+              onReasoningChange: handleDraftReasoningChange,
+            }}
           />
         </div>
       </div>

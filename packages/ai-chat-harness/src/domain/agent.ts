@@ -39,6 +39,8 @@ export type AgentDefinition = {
   skills?: readonly string[];
   /** Id of a model; `default` when absent. The host gives its client to the run. */
   model?: string;
+  /** Model ids users may switch to within conversations of this agent. */
+  allowedModels?: readonly string[];
   planning?: PlanningMode;
   /**
    * Execution runtime id (`harness` when absent). External runtimes are

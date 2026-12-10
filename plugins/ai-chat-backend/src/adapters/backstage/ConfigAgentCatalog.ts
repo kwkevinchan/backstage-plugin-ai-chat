@@ -29,6 +29,7 @@ import type { Toolset } from '../../domain/toolset';
 import {
   assertAgentId,
   assertExternalRuntime,
+  assertKnownAllowedModels,
   assertKnownModel,
   assertKnownSkills,
   assertKnownToolsets,
@@ -118,6 +119,12 @@ export class ConfigAgentCatalog implements AgentCatalog {
       if (knownModels) {
         assertKnownModel(agent.model, knownModels, `agent ${agent.id}`);
       }
+      assertKnownAllowedModels(
+        agent.allowedModels,
+        agent.model,
+        knownModels,
+        `agent ${agent.id}`,
+      );
       if (this.agents.has(agent.id)) {
         throw new InputError(`agent ${agent.id} is already defined`);
       }
@@ -142,6 +149,10 @@ export class ConfigAgentCatalog implements AgentCatalog {
     const found = this.agents.get(agentId);
     if (!found) throw new AgentNotFound(agentId);
     return found;
+  }
+
+  async listAgents(): Promise<readonly AgentDefinition[]> {
+    return [...this.agents.values()];
   }
 
   async toolsets(): Promise<readonly Toolset[]> {
@@ -187,6 +198,12 @@ function readConfiguredAgents(
     if (knownModels) {
       assertKnownModel(body.model, knownModels, `aiChat.agents.${id}`);
     }
+    assertKnownAllowedModels(
+      body.allowedModels,
+      body.model,
+      knownModels,
+      `aiChat.agents.${id}`,
+    );
     return definitionFrom(
       id,
       body,

@@ -134,6 +134,13 @@ export type AsyncTaskSnapshot = {
 export type AsyncTaskStatus = (typeof ASYNC_TASK_STATUSES)[number];
 
 // @public
+export interface ChatAgentModels {
+  allowedModelIds: string[];
+  defaultModelId: string;
+  externalRuntime?: boolean;
+}
+
+// @public
 export interface ChatAttachment {
   // (undocumented)
   id: string;
@@ -204,9 +211,11 @@ export interface ChatExpiredSessionSummary {
 
 // @public
 export interface ChatInputConfig {
+  agentModels?: Record<string, ChatAgentModels>;
   context?: {
     tokenBudget: number;
   };
+  defaultAgentId?: string;
   // (undocumented)
   images: {
     enabled: boolean;
@@ -217,6 +226,7 @@ export interface ChatInputConfig {
     maxPendingPerSession: number;
   };
   insertMaxPerRun: number;
+  models?: ChatModelInfo[];
   queueMaxMessages: number;
   quickPrompts?: ChatQuickPrompt[];
   references: {
@@ -346,6 +356,15 @@ export type ChatMessageReference =
       title?: string;
       url?: string;
     };
+
+// @public
+export interface ChatModelInfo {
+  contextWindow?: number;
+  id: string;
+  images: boolean;
+  reasoning: boolean;
+  title?: string;
+}
 
 // @public
 export interface ChatModelInputList {
@@ -485,6 +504,9 @@ export interface ChatQuickPrompt {
 }
 
 // @public
+export type ChatReasoningEffort = 'low' | 'medium' | 'high';
+
+// @public
 export interface ChatReferencedEntity {
   // (undocumented)
   description?: string;
@@ -530,6 +552,7 @@ export interface ChatRun {
   endReason?: string;
   // (undocumented)
   id: string;
+  modelId?: string;
   // (undocumented)
   sessionId: string;
   // (undocumented)
@@ -585,11 +608,13 @@ export interface ChatSession {
   entityRef?: string;
   // (undocumented)
   id: string;
+  modelId?: string;
   // (undocumented)
   ownerRef: string;
   // (undocumented)
   pinned: boolean;
   previewTitle?: string;
+  reasoningEffort?: ChatReasoningEffort;
   // (undocumented)
   title?: string;
   // (undocumented)
@@ -744,6 +769,10 @@ export interface CreateChatSessionRequest {
   // (undocumented)
   entityRef?: string;
   // (undocumented)
+  modelId?: string;
+  // (undocumented)
+  reasoningEffort?: ChatReasoningEffort;
+  // (undocumented)
   title?: string;
 }
 
@@ -857,8 +886,10 @@ export interface ResumeChatRunRequest {
 // @public
 export interface SendChatMessageRequest {
   attachmentIds?: string[];
+  modelId?: string;
   // (undocumented)
   page?: ChatPageContext;
+  reasoningEffort?: ChatReasoningEffort;
   references?: ChatReferenceInput[];
   // (undocumented)
   text: string;
@@ -894,7 +925,11 @@ export interface UpdateChatSessionRequest {
   // (undocumented)
   enabledToolsets?: string[];
   // (undocumented)
+  modelId?: string | null;
+  // (undocumented)
   pinned?: boolean;
+  // (undocumented)
+  reasoningEffort?: ChatReasoningEffort | null;
   // (undocumented)
   title?: string | null;
 }
