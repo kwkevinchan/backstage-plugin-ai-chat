@@ -29,6 +29,24 @@ const _default: OverridableFrontendPlugin<
   },
   {},
   {
+    'ai-chat-tool-result:ai-chat/ai-chat-excalidraw-diagram': OverridableExtensionDefinition<{
+      kind: 'ai-chat-tool-result';
+      name: 'ai-chat-excalidraw-diagram';
+      config: {};
+      configInput: {};
+      output: ExtensionDataRef<AiChatToolResult, 'ai-chat.tool-result', {}>;
+      inputs: {};
+      params: AiChatToolResult;
+    }>;
+    'ai-chat-tool-result:ai-chat/excalidraw-diagram': OverridableExtensionDefinition<{
+      kind: 'ai-chat-tool-result';
+      name: 'excalidraw-diagram';
+      config: {};
+      configInput: {};
+      output: ExtensionDataRef<AiChatToolResult, 'ai-chat.tool-result', {}>;
+      inputs: {};
+      params: AiChatToolResult;
+    }>;
     'api:ai-chat': OverridableExtensionDefinition<{
       kind: 'api';
       name: undefined;

@@ -57,8 +57,10 @@ import { AiChatClient } from './adapters/AiChatClient';
 import { createAiChatPanelStore } from './application/panelStore';
 import { createAiChatReferenceSourcesApi } from './application/referenceSourcesApi';
 import { createAiChatToolResultsApi } from './application/toolResultsApi';
+import { EXCALIDRAW_ACTION_IDS } from './domain/excalidrawDiagram';
 import { rootRouteRef } from './routes';
 import { AiChatPanel } from './ui/AiChatPanel';
+import { ExcalidrawToolResult } from './ui/ExcalidrawToolResult';
 
 const aiChatApi = ApiBlueprint.make({
   params: defineParams =>
@@ -169,6 +171,22 @@ const entityAiChatContent = EntityContentBlueprint.make({
   },
 });
 
+const excalidrawDiagramToolResult = AiChatToolResultBlueprint.make({
+  name: 'excalidraw-diagram',
+  params: {
+    actionId: EXCALIDRAW_ACTION_IDS[0],
+    component: ExcalidrawToolResult,
+  },
+});
+
+const aiChatExcalidrawDiagramToolResult = AiChatToolResultBlueprint.make({
+  name: 'ai-chat-excalidraw-diagram',
+  params: {
+    actionId: EXCALIDRAW_ACTION_IDS[1],
+    component: ExcalidrawToolResult,
+  },
+});
+
 /**
  * The AI chat plugin for the new frontend system.
  *
@@ -189,6 +207,8 @@ export default createFrontendPlugin({
     aiChatPage,
     aiChatPanel,
     entityAiChatContent,
+    excalidrawDiagramToolResult,
+    aiChatExcalidrawDiagramToolResult,
   ],
   routes: convertLegacyRouteRefs({
     root: rootRouteRef,
