@@ -6,47 +6,52 @@ Backstage AI Chat adds an audited, permission-aware AI chat workspace to Backsta
 
 ## Packages
 
-| Package                                                                                                              | Role                                                           |
-| -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| [`@kwkevinchan/ai-chat-harness`](packages/ai-chat-harness/README.md)                                                 | Pure TypeScript run loop, policy engine, and `ItemLog`.        |
-| [`@kwkevinchan/backstage-plugin-ai-chat-common`](plugins/ai-chat-common/README.md)                                   | Shared HTTP types and Backstage permissions.                   |
-| [`@kwkevinchan/backstage-plugin-ai-chat-node`](plugins/ai-chat-node/README.md)                                       | Backend extension point, `AgentRuntime`, and SSRF helpers.     |
-| [`@kwkevinchan/backstage-plugin-ai-chat-react`](plugins/ai-chat-react/README.md)                                     | Frontend API client, hooks, and SSE stream helpers.            |
-| [`@kwkevinchan/backstage-plugin-ai-chat`](plugins/ai-chat/README.md)                                                 | Frontend UI: Chat page, floating panel, and entity tab.        |
-| [`@kwkevinchan/backstage-plugin-ai-chat-backend`](plugins/ai-chat-backend/README.md)                                 | Core backend plugin: OpenAPI routes, Knex storage, MCP.        |
-| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`](plugins/ai-chat-backend-module-a2a/README.md)           | Optional `a2a` external `AgentRuntime` module (`@a2a-js/sdk`). |
-| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`](plugins/ai-chat-backend-module-workflow/README.md) | Optional `workflow-webhook` external `AgentRuntime` module.    |
-| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`](plugins/ai-chat-backend-module-dify/README.md)         | Optional `dify` external `AgentRuntime` module.                |
+Install the two packages marked **Required**. Install an optional module only when you use that external runtime. Shared packages come in as dependencies.
 
-## Quick Start
+| Package                                                                                                              | Side               | Install  | What it does                                                   |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------ | -------- | -------------------------------------------------------------- |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend`](plugins/ai-chat-backend/README.md)                                 | Backend            | Required | Core backend plugin: OpenAPI routes, Knex storage, MCP.        |
+| [`@kwkevinchan/backstage-plugin-ai-chat`](plugins/ai-chat/README.md)                                                 | Frontend           | Required | Frontend UI: Chat page, floating panel, and entity tab.        |
+| [`@kwkevinchan/backstage-plugin-ai-chat-common`](plugins/ai-chat-common/README.md)                                   | Backend & frontend | Shared   | Shared HTTP types and Backstage permissions.                   |
+| [`@kwkevinchan/backstage-plugin-ai-chat-node`](plugins/ai-chat-node/README.md)                                       | Backend            | Shared   | Backend extension point, `AgentRuntime`, and SSRF helpers.     |
+| [`@kwkevinchan/backstage-plugin-ai-chat-react`](plugins/ai-chat-react/README.md)                                     | Frontend           | Shared   | Frontend API client, hooks, and SSE stream helpers.            |
+| [`@kwkevinchan/ai-chat-harness`](packages/ai-chat-harness/README.md)                                                 | Backend            | Shared   | Pure TypeScript run loop, policy engine, and `ItemLog`.        |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`](plugins/ai-chat-backend-module-a2a/README.md)           | Backend            | Optional | Optional `a2a` external `AgentRuntime` module (`@a2a-js/sdk`). |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`](plugins/ai-chat-backend-module-workflow/README.md) | Backend            | Optional | Optional `workflow-webhook` external `AgentRuntime` module.    |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`](plugins/ai-chat-backend-module-dify/README.md)         | Backend            | Optional | Optional `dify` external `AgentRuntime` module.                |
 
-1. Install dependencies with Yarn 4 (Node 22):
+## Install in your Backstage app
 
-   ```bash
-   corepack yarn install
-   ```
-
-2. Start the local fake LLM server in one terminal:
+1. Add the backend plugin and register it in `packages/backend/src/index.ts`:
 
    ```bash
-   corepack yarn start:fake-llm
+   yarn --cwd packages/backend add @kwkevinchan/backstage-plugin-ai-chat-backend
    ```
 
-3. Start the example Backstage app and backend in a second terminal:
+   ```ts
+   backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
+   ```
+
+2. Add the frontend plugin to `packages/app`:
 
    ```bash
-   corepack yarn start
+   yarn --cwd packages/app add @kwkevinchan/backstage-plugin-ai-chat
    ```
 
-4. Open `http://localhost:3000/ai-chat` in your browser.
+3. Set `aiChat.llm` and `backend.actions.pluginSources` in `app-config.yaml`.
+
+The full steps, with the frontend wiring for both frontend systems, are in [01 — Install and Connect a Model](docs/user-guide/01-install-and-connect.md).
+
+## Try it in this repository
+
+Run the example app with a fake model server. This flow needs no API key and no external network access. The steps are in [00 — Try Locally](docs/user-guide/00-try-locally.md).
 
 ## Documentation
 
-- [Documentation Index](docs/README.md)
-- [Local Walkthrough](docs/walkthrough.md)
-- [Glossary](docs/glossary.md)
+- [Documentation Index](docs/README.md): documents by reader, with a suggested reading order.
 - [User Guide](docs/user-guide/README.md)
 - [Reference](docs/reference/README.md)
+- [Glossary](docs/glossary.md)
 - [Public Interfaces](docs/public-interfaces.md)
 - [Architecture](docs/architecture.md)
 - [Observability](docs/observability.md)

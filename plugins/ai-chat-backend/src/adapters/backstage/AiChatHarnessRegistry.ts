@@ -23,6 +23,7 @@ import type {
   Hooks,
   ModelClient,
   Skill,
+  SkillProvider,
   ToolResult,
 } from '@kwkevinchan/ai-chat-harness';
 import type {
@@ -36,10 +37,11 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { Logger } from '../../application/ports';
 import type { ToolOutputRule } from '../../domain';
+import { limitSkillContent } from '../skills/limitSkillContent';
 import { limitToolResult, toolOutputLimitsOf } from './ActionsToolGateway';
 import { assertExtensionId, readExtensionAgent } from './agentShape';
 import { readExtensionContextProvider } from './contextProviderShape';
-import { readExtensionSkill } from './skillShape';
+import { readExtensionSkill, readExtensionSkillProvider } from './skillShape';
 
 const HOOK_NAMES: readonly HookName[] = [
   'beforeModelCall',
@@ -55,14 +57,15 @@ function isHookName(value: unknown): value is HookName {
 /**
  * What backend modules add through `aiChatHarnessExtensionPoint` (X-02).
  * The plugin registers this object before the modules run, then reads the
- * agents, hooks, skills, model clients, model providers, agent runtimes and
- * context providers when it builds the catalog and the host. A repeated agent,
- * skill, model, provider, runtime or context provider id is refused and the
- * first registration stays.
+ * agents, hooks, skills, skill providers, model clients, model providers,
+ * agent runtimes and context providers when it builds the catalog and the
+ * host. A repeated agent, skill, skill provider, model, provider, runtime or
+ * context provider id is refused and the first registration stays.
  */
 export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
   private readonly agentList: AgentDefinition[] = [];
   private readonly skillList: Skill[] = [];
+  private readonly skillProviderList: SkillProvider[] = [];
   private readonly modelClientMap = new Map<string, ModelClient>();
   private readonly modelProviderMap = new Map<string, ModelProviderFactory>();
   private readonly agentRuntimeMap = new Map<string, AgentRuntime>();
@@ -100,6 +103,16 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
       throw new InputError(`skill ${checked.id} is already registered`);
     }
     this.skillList.push(checked);
+  }
+
+  addSkillProvider(provider: SkillProvider): void {
+    const checked = readExtensionSkillProvider(provider);
+    if (this.skillProviderList.some(existing => existing.id === checked.id)) {
+      throw new InputError(
+        `skill provider ${checked.id} is already registered`,
+      );
+    }
+    this.skillProviderList.push(checked);
   }
 
   /**
@@ -221,6 +234,10 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
     return this.contextProviderList.length;
   }
 
+  skillProviderCount(): number {
+    return this.skillProviderList.length;
+  }
+
   hookCount(): number {
     return HOOK_NAMES.reduce(
       (sum, name) => sum + this.hookLists[name].length,
@@ -239,14 +256,25 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
    * The context providers of the modules come after `builtIns`, in the order
    * they were registered. Each one logs what it throws, with its id and the
    * run, and throws it again: the loop leaves its text out of that step.
+   *
+   * Dynamic skill providers of the modules come before built-in skill
+   * providers (such as Catalog), and static skills always take precedence over
+   * dynamic skills with the same id.
    */
   extensions(opts: {
     logger: Logger;
     maxToolOutputChars: number;
     builtInContextProviders?: readonly ContextProvider[];
+    builtInSkillProviders?: readonly SkillProvider[];
+    staticSkillIds?: ReadonlySet<string>;
     toolOutput?: readonly ToolOutputRule[];
   }): Extensions {
-    const { logger, maxToolOutputChars, toolOutput = [] } = opts;
+    const {
+      logger,
+      maxToolOutputChars,
+      staticSkillIds,
+      toolOutput = [],
+    } = opts;
     const afterToolCall = this.hookLists.afterToolCall.map(hook =>
       logged('afterToolCall', hook, logger),
     );
@@ -258,6 +286,16 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
         ),
       );
     }
+    const skillProviders = [
+      ...this.skillProviderList,
+      ...(opts.builtInSkillProviders ?? []),
+    ].map(provider =>
+      loggedSkillProvider(provider, {
+        logger,
+        maxToolOutputChars,
+        staticSkillIds,
+      }),
+    );
     return {
       hooks: {
         beforeModelCall: this.hookLists.beforeModelCall.map(hook =>
@@ -271,6 +309,7 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
           logged('onRunEnd', hook, logger),
         ),
       },
+      ...(skillProviders.length > 0 && { skillProviders }),
       contextProviders: [
         ...(opts.builtInContextProviders ?? []),
         ...this.contextProviderList,
@@ -304,6 +343,77 @@ function loggedProvider(
         });
         throw error;
       }
+    },
+  };
+}
+
+function loggedSkillProvider(
+  provider: SkillProvider,
+  opts: {
+    logger: Logger;
+    maxToolOutputChars: number;
+    staticSkillIds?: ReadonlySet<string>;
+  },
+): SkillProvider {
+  const { logger, maxToolOutputChars, staticSkillIds } = opts;
+  return {
+    id: provider.id,
+    async provide(ctx) {
+      let provided: readonly Skill[];
+      try {
+        provided = await provider.provide(ctx);
+      } catch (error) {
+        logger.warn('An AI chat skill provider failed', {
+          skillProvider: provider.id,
+          runId: ctx.runId,
+          errorName: errorNameOf(error),
+        });
+        throw error;
+      }
+      if (!Array.isArray(provided)) {
+        logger.warn('An AI chat skill provider returned a non-array result', {
+          skillProvider: provider.id,
+          runId: ctx.runId,
+        });
+        return [];
+      }
+      const accepted: Skill[] = [];
+      const seen = new Set<string>();
+      for (const candidate of provided) {
+        let checked: Skill;
+        try {
+          checked = readExtensionSkill(candidate);
+        } catch (error) {
+          logger.warn('Ignoring invalid skill from skill provider', {
+            skillProvider: provider.id,
+            runId: ctx.runId,
+            errorName: errorNameOf(error),
+          });
+          continue;
+        }
+        if (staticSkillIds?.has(checked.id)) {
+          logger.warn(
+            'Ignoring dynamic skill that conflicts with a static skill',
+            {
+              skillId: checked.id,
+              skillProvider: provider.id,
+              runId: ctx.runId,
+            },
+          );
+          continue;
+        }
+        if (seen.has(checked.id)) {
+          logger.warn('Ignoring duplicate skill id from skill provider', {
+            skillId: checked.id,
+            skillProvider: provider.id,
+            runId: ctx.runId,
+          });
+          continue;
+        }
+        seen.add(checked.id);
+        accepted.push(limitSkillContent(checked, maxToolOutputChars));
+      }
+      return accepted;
     },
   };
 }

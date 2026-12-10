@@ -21,6 +21,7 @@ import { ModelToolCall } from '@kwkevinchan/ai-chat-harness';
 import { PlanningMode } from '@kwkevinchan/ai-chat-harness';
 import { RunSummary } from '@kwkevinchan/ai-chat-harness';
 import { Skill } from '@kwkevinchan/ai-chat-harness';
+import { SkillProvider } from '@kwkevinchan/ai-chat-harness';
 import { StepContext } from '@kwkevinchan/ai-chat-harness';
 import { ToolCall } from '@kwkevinchan/ai-chat-harness';
 import { ToolDescriptor } from '@kwkevinchan/ai-chat-harness';
@@ -258,6 +259,8 @@ export function sanitizeErrorForLog(
 ): string;
 
 export { Skill };
+
+export { SkillProvider };
 
 export { StepContext };
 

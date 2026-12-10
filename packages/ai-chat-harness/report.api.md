@@ -65,6 +65,7 @@ export interface AiChatHarnessExtensionPoint {
   addModelClient(id: string, client: ModelClient): void;
   // (undocumented)
   addSkill(skill: Skill): void;
+  addSkillProvider(provider: SkillProvider): void;
 }
 
 // @public
@@ -201,6 +202,7 @@ export function emptyExtensions(): Extensions;
 export type Extensions = {
   readonly hooks?: Partial<HookRegistry>;
   readonly skills?: readonly Skill[];
+  readonly skillProviders?: readonly SkillProvider[];
   readonly contextProviders?: readonly ContextProvider[];
 };
 
@@ -719,6 +721,13 @@ export function resolveAgentSkills(
 ): Skill[];
 
 // @public
+export function resolveStepSkills(
+  agent: AgentDefinition,
+  extensions: Pick<Extensions, 'skills' | 'skillProviders'>,
+  ctx: StepContext,
+): Promise<Skill[] | undefined>;
+
+// @public
 export interface RunControl {
   heartbeat(fence: RunFence): Promise<{
     cancelRequested: boolean;
@@ -801,6 +810,15 @@ export interface Skill {
   // (undocumented)
   id: string;
   load(ctx: StepContext): string | Promise<string>;
+}
+
+// @public
+export const SKILL_PROVIDER_TIMEOUT_MS = 5000;
+
+// @public
+export interface SkillProvider {
+  id: string;
+  provide(ctx: StepContext): readonly Skill[] | Promise<readonly Skill[]>;
 }
 
 // @public
