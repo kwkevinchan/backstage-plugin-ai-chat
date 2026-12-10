@@ -31,6 +31,8 @@
 
 3. 在 `app-config.yaml` 將 Agent 綁定至該執行時期：
 
+   <!-- check-docs: skip-config -->
+
    ```yaml
    aiChat:
      agents:

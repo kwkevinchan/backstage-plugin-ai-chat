@@ -31,6 +31,8 @@ Install optional backend modules (`a2a`, `workflow-webhook`, or `dify`) and rout
 
 3. Bind an agent to the runtime in `app-config.yaml`:
 
+   <!-- check-docs: skip-config -->
+
    ```yaml
    aiChat:
      agents:

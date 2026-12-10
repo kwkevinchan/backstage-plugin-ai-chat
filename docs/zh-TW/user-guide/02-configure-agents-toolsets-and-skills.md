@@ -30,7 +30,6 @@
    aiChat:
      mcpServers:
        docs:
-         transport: streamable-http
          url: https://mcp.example.com/sse
    ```
 

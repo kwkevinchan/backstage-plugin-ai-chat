@@ -32,7 +32,7 @@ This walkthrough starts Backstage AI Chat locally with the built-in fake LLM ser
 2. Select an agent and send a prompt in the composer.
 3. Watch the response stream over SSE (`GET /sessions/{id}/stream`) and persist into the session `ItemLog`.
 
-![The chat page after a read-only tool call: the reply, the tool result table, and the conversation list.](images/walkthrough-01-chat-reply.png)
+![The chat page after a read-only tool call: the reply, the tool result table, and the conversation list.](images/chat-02-reply-tool-folded.png)
 
 ## 3. Approve a Write Tool Call
 
@@ -41,7 +41,7 @@ This walkthrough starts Backstage AI Chat locally with the built-in fake LLM ser
 3. Click **Allow** or **Deny** to send `POST /sessions/{id}/tool-calls/{callId}/decision`.
 4. If you click **Allow**, the backend executes the tool once and resumes the run.
 
-![The approval card of a write tool, with the exact input and the Allow and Deny buttons.](images/walkthrough-02-approval-card.png)
+![The approval card of a write tool, with the exact input and the Allow and Deny buttons.](images/chat-04-approval-waiting.png)
 
 ## 4. Use the Floating Panel and Entity Tab
 
@@ -49,9 +49,9 @@ This walkthrough starts Backstage AI Chat locally with the built-in fake LLM ser
 2. Open the **AI Chat** tab on the entity page or toggle the floating chat panel.
 3. The backend injects the active entity reference through the catalog context provider.
 
-![The floating chat panel on an entity page, with the entity tag on the message.](images/walkthrough-03-floating-panel.png)
+![The floating chat panel on an entity page, with the entity tag on the message.](images/chat-23-floating-panel.png)
 
-![The AI Chat tab of an entity page, with the conversations of that entity.](images/walkthrough-04-entity-tab.png)
+![The AI Chat tab of an entity page, with the conversations of that entity.](images/chat-24-entity-tab.png)
 
 ## Next Steps
 

@@ -15,6 +15,8 @@ Configure `aiChat.asyncTasks` so long-running external jobs render live status c
 
 1. Add an entry under `aiChat.asyncTasks` in `app-config.yaml`:
 
+   <!-- check-docs: skip-config -->
+
    ```yaml
    aiChat:
      asyncTasks:

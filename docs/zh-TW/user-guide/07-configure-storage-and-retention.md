@@ -27,6 +27,8 @@
 
 3. 在 `aiChat.retention` 設定對話過期規則：
 
+   <!-- check-docs: skip-config -->
+
    ```yaml
    aiChat:
      retention:

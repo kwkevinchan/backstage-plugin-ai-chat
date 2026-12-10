@@ -525,6 +525,17 @@ function parseValidationMessage(message) {
   return problems;
 }
 
+function dedentLines(lines) {
+  const first = lines.find(l => l.trim() !== '');
+  if (!first) return lines;
+  const indent = first.match(/^[ \t]*/)[0];
+  if (indent.length === 0) return lines;
+  return lines.map(l => {
+    if (l.startsWith(indent)) return l.slice(indent.length);
+    return l.trim() === '' ? '' : l;
+  });
+}
+
 function findConfigYamlBlocks(text) {
   const lines = text.split('\n');
   const blocks = [];
@@ -533,7 +544,7 @@ function findConfigYamlBlocks(text) {
     const start = i + 1;
     let end = start;
     while (end < lines.length && !/^\s*```\s*$/.test(lines[end])) end++;
-    const body = lines.slice(start, end);
+    const body = dedentLines(lines.slice(start, end));
     let prev = i - 1;
     while (prev >= 0 && lines[prev].trim() === '') prev--;
     const skipped = prev >= 0 && lines[prev].trim() === SKIP_CONFIG_MARKER;

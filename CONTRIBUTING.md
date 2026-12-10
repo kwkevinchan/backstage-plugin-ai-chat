@@ -36,6 +36,32 @@ scripted model (`yarn test:e2e`, `yarn test:e2e:next`); it needs
 `yarn playwright install chromium` once. It writes a screenshot of each step to
 `e2e-test-results/<app>`.
 
+## Screenshots of the user guide
+
+The pictures of the user guide (`docs/images/chat-*.png`) come from one script,
+`docs-screenshots/user-guide-screenshots.test.ts`. It is not part of the smoke
+test and CI does not run it. It drives the development app with the scripted
+model, in a 1920 x 1080 window with the light theme.
+
+```sh
+yarn start:fake-llm   # scripted model server on port 4010
+APP_CONFIG_aiChat_llm_images=true yarn workspace backend start
+yarn workspace app start
+yarn docs:screenshots
+```
+
+Start the backend fresh before each run: it keeps its data in memory, and the
+script expects an empty list of conversations. The command starts the three
+servers itself when they do not run yet. It needs `yarn playwright install
+chromium` once. `DOCS_SHOT_DIR` writes the pictures to another directory
+(default `docs/images`).
+
+The development app signs in one user, and the development backend has no
+bucket for expired conversations. For the two screens that need them (a
+conversation shared with the user, and the list of expired conversations) the
+script changes the answer of the backend in the browser. Every other picture
+comes from the real backend.
+
 The tests of the backend plugin run on SQLite. To run them on PostgreSQL 16
 as CI does, start a server and set the connection string:
 

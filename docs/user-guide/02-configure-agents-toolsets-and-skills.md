@@ -30,7 +30,6 @@ Define named agents, enable built-in or MCP toolsets, and load Markdown skills.
    aiChat:
      mcpServers:
        docs:
-         transport: streamable-http
          url: https://mcp.example.com/sse
    ```
 

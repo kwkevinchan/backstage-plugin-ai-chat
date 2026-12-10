@@ -1,0 +1,204 @@
+[English](../../user-guide/15-use-chat.md) | 繁體中文
+
+# 15 — 使用對話畫面
+
+## 你要做的事
+
+在對話主頁、側邊浮動面板與實體頁分頁使用 AI Chat：送出訊息、看工具結果、核准或拒絕、停止、排隊、插入訊息、開關工具集，以及附上圖片和引用。
+
+## 前提
+
+- 管理者已完成 [01 — 安裝前後端與設定 LLM](01-install-and-connect.md)，而且你已登入 Backstage。
+- 若要附圖，管理者必須設定 `aiChat.llm.images: true`。預設值是 `false`。
+
+## 步驟
+
+### 在主頁送出訊息
+
+1. 開啟 `/ai-chat`。左邊是對話清單，右邊是目前的對話。
+
+   ![空白的對話主頁：左邊是對話清單，中間是說明，下方是輸入框。](../../images/chat-01-home-empty.png)
+
+2. 在輸入框輸入訊息。按 Enter 或 **Send** 送出。按 Shift+Enter 換行。
+3. 一則訊息最多 8000 個字元。輸入後，輸入框顯示字數，例如 `12 / 8,000`。超過上限時，**Send** 停用，輸入框下方出現提示。
+4. 等待回覆。回覆逐字出現。
+
+### 看工具結果
+
+模型可以呼叫工具。每個工具呼叫在對話中是一張卡片。
+
+1. 看卡片右上方的狀態：
+
+   | 狀態                     | 意思                             |
+   | ------------------------ | -------------------------------- |
+   | **Waiting for approval** | 工具等你決定                     |
+   | **Allowed**              | 你已允許，工具尚未開始           |
+   | **Running**              | 工具正在執行                     |
+   | **Done**                 | 工具執行完成                     |
+   | **Failed**               | 工具執行失敗                     |
+   | **Denied**               | 你拒絕了這個呼叫                 |
+   | **Blocked**              | 系統擋下這個呼叫，卡片寫出原因   |
+   | **Result unknown**       | 工具可能已執行，但結果沒有存下來 |
+   | **Did not run**          | Run 結束時，這個呼叫還沒執行     |
+
+2. 卡片預設收合。若工具外掛提供專用的結果畫面，對話在卡片下方顯示它，例如表格。
+3. 點卡片展開。**Input** 是呼叫時的輸入。**Output** 是工具的結果。若輸出太長，標題寫 `Output (cut: the first part of N characters)`。若工具失敗，標題是 **Error**。
+
+   ![展開的工具卡片：Input、Output，以及卡片下方的結果表格。](../../images/chat-03-tool-expanded.png)
+
+4. 回覆下方的小字說明這次回覆用了幾個 Step、幾次工具呼叫，以及花了多少時間。
+5. 點 **What the model saw**，看每個 Step 中模型讀到的內容。只有對話的擁有者看得到它。
+
+### 核准或拒絕
+
+會改變系統的工具，以及工具政策要求先問的工具，會在執行前等你核准。
+
+1. 找到標示 **Waiting for approval** 的卡片。**Input that will run, exactly as shown** 是即將執行的輸入。
+2. 看輸入。按 **Allow** 執行，或按 **Deny** 不執行。
+
+   ![等待核准的卡片：顯示輸入，以及 Allow 與 Deny 按鈕。](../../images/chat-04-approval-waiting.png)
+
+3. 按 **Allow** 後，卡片寫出 `Allowed by <使用者> at <時間>.`。工具執行，Run 繼續。
+
+   ![核准後的卡片：狀態是 Done，卡片寫出核准的人與時間。](../../images/chat-05-approval-allowed.png)
+
+4. 按 **Deny** 後，卡片寫出 `Denied by <使用者> at <時間>.`。工具不執行。模型收到拒絕的結果，並說明沒有做任何事。
+
+   ![拒絕後的卡片：狀態是 Denied，模型說明沒有執行。](../../images/chat-06-approval-denied.png)
+
+規則：
+
+- 只有對話的擁有者可以核准。
+- 對話清單中，等待核准的對話有 **Waiting for approval** 標籤。
+- 若你沒有在 `aiChat.approvalTimeoutSeconds` 秒內決定，Run 結束，呼叫不執行。卡片寫 `Approval expired before the call ran.`。預設是 86400 秒。
+- 若設了 `aiChat.writesPerMinute`，超過上限的寫入呼叫不執行，即使你已核准。
+
+### 停止
+
+1. Run 進行中，按輸入框右下的 **Stop**。
+2. 對話顯示 `The last run stopped before it gave an answer.`。有時旁邊有 **Send the message again** 按鈕，按它可重送上一則訊息。
+3. 若你在等待核准時按 **Stop**，還沒決定的呼叫標示 **Did not run**。
+
+按 Esc 不會停止 Run。
+
+![停止後的對話：顯示 The last run stopped before it gave an answer。](../../images/chat-09-stopped.png)
+
+### 在 Run 進行中送訊息：插入與佇列
+
+Run 進行中，輸入框仍可輸入。有兩種送法。
+
+1. 按 Enter：**插入訊息**。訊息進入同一個 Run。模型在下一個 Step 讀到它。
+2. 在輸入框上方的虛線框，這則訊息標示 `The agent has not read this yet. It will at the next step.`。模型讀到後，訊息移入對話。
+3. 按 Ctrl+Enter（macOS 按 Cmd+Enter）或 **Queue**：**佇列**。訊息等 Run 結束後，才自動送出。
+4. 佇列在輸入框上方顯示 `Queued (n)`。每則排隊的訊息有五個按鈕：**Up**、**Down**、**Edit**、**Delete**、**Send now**。
+5. 按 **Send now**，把該則訊息移進進行中的 Run。只有 Run 正在執行時，這個按鈕才可用。
+
+![佇列與插入的訊息：Queued (1) 列在輸入框上方，一則插入的訊息等著被讀。](../../images/chat-08-message-inserted.png)
+
+規則：
+
+- Run 在等待核准時，只能排佇列。輸入框上方寫 `An action waits for your decision. New messages can only be queued; they are sent when the run ends.`，主要按鈕改名為 **Queue**。
+- 每個 Run 最多插入 5 則訊息。設定鍵是 `aiChat.input.insert.maxPerRun`。
+- 佇列最多 5 則訊息。設定鍵是 `aiChat.input.queue.maxMessages`。佇列滿時，畫面寫 `The queue is full: it holds at most 5 messages.`。
+- 若 Run 沒有正常結束，佇列暫停，畫面寫 `Queue paused.` 和原因。按 **Continue**，佇列繼續。
+
+### 開關工具集
+
+1. 點輸入框上方的 `Toolsets (1 of 1 on)`。
+2. 每個工具集有一個核取方塊。取消勾選，這個對話不再把該工具集的工具給模型。
+3. 標示 `sends data out` 的工具集，會把資料送出組織。
+4. Run 進行中，核取方塊停用。
+
+![展開的工具集清單：每個工具集有一個核取方塊。](../../images/chat-10-toolsets.png)
+
+在新對話中，先選工具集，再送第一則訊息。你能用哪些工具集，由管理者的設定和權限 `ai-chat.toolset.use` 決定。
+
+### 附上圖片
+
+1. 按 **Attach**，選擇圖片。你也可以把圖片拖進輸入框。
+2. 支援 JPEG、PNG、WebP 和 GIF。一則訊息預設最多 4 張，每張預設最多 5 MB。
+3. 上傳完成後，輸入框顯示縮圖和 **Remove**。按 **Remove** 移除圖片。
+4. 送出訊息。圖片顯示在訊息上方。
+
+圖片會送到模型伺服器。若伺服器在組織外，圖片也會離開組織。
+
+### 加上引用
+
+輸入框上方的清單 `Sent with the message` 列出訊息會帶的內容。
+
+1. **Page** 標籤是你目前所在的頁面。模型靠它知道你在看什麼。按標籤上的 `×`，這則訊息不帶頁面。按 `＋ Current page`，加回頁面。
+2. 按 **Add reference**，選一個項目：**Current page**、**Catalog entity**，或其他外掛提供的來源。
+
+   ![Add reference 選單：Current page、Catalog entity 與外掛提供的來源。](../../images/chat-11-reference-menu.png)
+
+3. 選 **Catalog entity**，在搜尋框輸入名稱或標題，再點要加的實體。
+
+   ![Catalog entity 選擇器：搜尋 payments 的結果。](../../images/chat-12-reference-picker.png)
+
+4. 實體標籤出現在清單中。按標籤上的 `×` 移除它。
+5. 送出訊息。引用顯示在訊息上方。
+
+![帶有一張圖片與一個實體引用的草稿。](../../images/chat-13-draft-with-image-and-reference.png)
+
+![送出後的訊息：圖片和實體引用顯示在訊息上方。](../../images/chat-14-message-with-image-and-reference.png)
+
+規則：
+
+- 一則訊息最多 5 個引用。設定鍵是 `aiChat.input.references.maxPerMessage`。達到上限時，畫面寫 `A message carries at most 5 references.`。
+- 後端用你的身分讀取實體。若你不能讀它，標籤顯示 `Not readable`。
+- 分享對象看得到訊息上的引用。
+
+### 管理對話清單
+
+1. 對話清單的每一列有四個按鈕：釘選、重新命名、封存、刪除。
+2. 釘選的對話排在最上面。
+3. 在 **Search conversations** 輸入文字，依標題搜尋。
+4. 開啟 **Show archived**，在 `Archived` 區看封存的對話。按該列的取消封存按鈕，把對話移回清單。
+5. 按刪除按鈕，會出現 `Delete conversation?`。選 **Cancel**、**Archive instead** 或 **Delete permanently**。永久刪除會一起刪掉所有訊息和附件，無法復原。
+6. 若對話有等待中的核准，封存會取消這個核准。畫面先問你，按 **Archive and cancel approval** 才封存。
+7. 清單列的標籤顯示對話現況：**Processing**、**Waiting for approval**、**New reply**。
+8. 清單太長時，按 **Load more**。
+
+![對話清單：一個釘選的對話，以及 Archived 區的封存對話。](../../images/chat-15-session-list.png)
+
+釘選和封存不會延長對話的保存期限。詳見 [16 — 分享與複製對話](16-share-and-fork.md)。
+
+### 使用浮動面板
+
+1. 在掛載了面板的頁面，右邊緣有 **AI chat** 分頁鈕。按它開啟面板。在 `/ai-chat` 主頁不顯示這個鈕。
+
+   ![實體頁右邊緣的 AI chat 分頁鈕。](../../images/chat-22-panel-closed.png)
+
+2. 面板只有一個對話，沒有對話清單。輸入、核准、停止、佇列、工具集與引用的用法和主頁相同。
+3. 面板的訊息帶著你所在的頁面。
+
+   ![實體頁上的浮動面板：回覆、工具結果表格，以及帶有實體頁標籤的輸入框。](../../images/chat-23-floating-panel.png)
+
+4. 按 **Close** 或 Esc 關閉面板。對話和進行中的 Run 繼續存在。
+
+### 使用實體頁分頁
+
+1. 開啟實體頁，按 **AI CHAT** 分頁。
+2. 分頁列出綁定這個實體的對話。你可以搜尋、釘選、重新命名和封存。
+3. 按 **New chat**，開啟主頁的新對話，並綁定這個實體。模型知道你在問哪個實體。
+4. 按清單中的一列，開啟該對話。
+
+![實體頁的 AI CHAT 分頁：列出綁定這個實體的對話。](../../images/chat-24-entity-tab.png)
+
+## 結果
+
+你可以在主頁、浮動面板和實體頁分頁與 AI Chat 對話。你看得到每個工具呼叫的輸入與結果。會改變系統的工具，在你核准後才執行。
+
+## 出問題時
+
+- 若沒有 **Attach** 按鈕，管理者尚未設定 `aiChat.llm.images: true`。
+- 若 **Send** 停用，檢查三件事：訊息是否是空的、是否超過 8000 個字元、圖片是否還在上傳。
+- 若看不到 `Toolsets`，你沒有可用的工具集。請管理者檢查 `aiChat.toolsets` 和權限 `ai-chat.toolset.use`。
+- 若卡片標示 **Blocked**，讀卡片上的原因。工具政策見 [03 — 設定權限、寫入核准與配額](03-configure-permissions-and-approvals.md)。
+- 若佇列顯示 `Queue paused.`，先看原因，再按 **Continue**。
+- 若 **Stop** 沒有效果，請管理者確認你有權限 `ai-chat.run.cancel`。
+- 若實體頁分頁沒有帶入實體，確認元件在 Backstage 的 `EntityProvider` 之內。
+
+---
+
+上一篇：[07 — 設定資料庫、S3 附件與資料保存](07-configure-storage-and-retention.md) ｜ 下一篇：[16 — 分享與複製對話](16-share-and-fork.md) ｜ 回到[使用手冊索引](README.md)
