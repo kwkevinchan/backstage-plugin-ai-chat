@@ -28,6 +28,7 @@ import type {
   ChatSessionDetail,
   ChatShare,
   ChatToolset,
+  SessionSignalActivity,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import type { AttachmentSource } from '../adapters/assistantUi/attachmentAdapter';
@@ -88,6 +89,8 @@ export interface SessionViewProps {
   pageKey?: string;
   /** Live run activity from the session list (Signals or fallback polling). */
   liveActivity?: ChatSession['activity'];
+  /** Notifies parent containers (e.g. `AiChatPanel`) of local run activity transitions. */
+  onActivityChange?(activity: SessionSignalActivity): void;
   onChanged?(): void;
   /** Called after a sharee copies this session into their own new session (SH-04). */
   onForked?(session: ChatSession): void;
@@ -145,6 +148,38 @@ export function SessionView(props: SessionViewProps) {
   const waiting = chat.activeRun?.status === 'waiting_approval';
   // A run that goes on, or a response on its way before the run is known.
   const inRun = running || chat.busy;
+  const onActivityChangeRef = useRef(props.onActivityChange);
+  onActivityChangeRef.current = props.onActivityChange;
+  const wasActiveRef = useRef(false);
+  const hasAssistantReply = chat.messages.some(m => m.role === 'assistant');
+
+  useEffect(() => {
+    const waitingApproval = waiting || chat.awaiting.length > 0;
+    if (waitingApproval) {
+      wasActiveRef.current = true;
+      onActivityChangeRef.current?.('waiting_approval');
+      return;
+    }
+    if (inRun) {
+      wasActiveRef.current = true;
+      onActivityChangeRef.current?.('running');
+      return;
+    }
+    if (wasActiveRef.current) {
+      wasActiveRef.current = false;
+      onActivityChangeRef.current?.(
+        !chat.error && hasAssistantReply ? 'replied' : 'idle',
+      );
+      return;
+    }
+    onActivityChangeRef.current?.('idle');
+  }, [chat.awaiting.length, chat.error, hasAssistantReply, inRun, waiting]);
+
+  useEffect(() => {
+    return () => {
+      onActivityChangeRef.current?.('idle');
+    };
+  }, []);
   const queueMax = inputConfig?.queueMaxMessages ?? DEFAULT_QUEUE_MAX;
   const rejections = useMemo(() => new RejectionNotes(), []);
   const images = inputConfig?.images;

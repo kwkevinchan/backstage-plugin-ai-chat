@@ -36,6 +36,8 @@ import {
   RiCheckLine,
   RiCloseLine,
   RiExternalLinkLine,
+  RiPushpinFill,
+  RiPushpinLine,
   RiSparkling2Line,
 } from '@remixicon/react';
 import type {
@@ -43,6 +45,7 @@ import type {
   ChatReferenceInput,
   ChatSession,
   ChatSessionDetail,
+  SessionSignalActivity,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   aiChatPanelApiRef,
@@ -62,6 +65,11 @@ import {
   isOnChatRootPath,
   useChatRootPath,
 } from '../application/useChatRootPath';
+import {
+  panelTabAriaLabel,
+  usePanelActivity,
+} from '../application/usePanelActivity';
+import { usePanelPinned } from '../application/usePanelPinned';
 import { useToolsets } from '../application/useToolsets';
 import { usePanelWidth } from '../application/usePanelWidth';
 import { panelMessagePage } from '../domain/launch';
@@ -129,9 +137,33 @@ export function AiChatPanel(): JSX.Element | null {
   return <AiChatPanelInner />;
 }
 
+const PANEL_POPOVER_SELECTOR = [
+  '[role="menu"]',
+  '[role="listbox"]',
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[data-react-aria-top-layer]',
+  '.react-aria-Popover',
+  '.react-aria-ModalOverlay',
+  '.react-aria-Underlay',
+].join(',');
+
+function isEditableElement(element: Element | null): boolean {
+  if (!(element instanceof HTMLElement)) return false;
+  if (element.isContentEditable) return true;
+  const tag = element.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+function isInsidePanelPortal(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(target.closest(PANEL_POPOVER_SELECTOR));
+}
+
 function AiChatPanelInner() {
   const location = useLocation();
   const chatRootPath = useChatRootPath();
+  const api = useApi(aiChatApiRef);
   const panelApi = useApi(aiChatPanelApiRef);
   const store = getAiChatPanelStore(panelApi);
   const state = useSyncExternalStore(
@@ -140,7 +172,18 @@ function AiChatPanelInner() {
     store.getSnapshot,
   );
   const [starting, setStarting] = useState(false);
+  const [localActivity, setLocalActivity] = useState<
+    SessionSignalActivity | undefined
+  >(undefined);
   const panelWidth = usePanelWidth();
+  const { pinned, togglePinned } = usePanelPinned();
+  const indicator = usePanelActivity({
+    open: state.open,
+    sessionId: state.sessionId,
+    starting,
+    api,
+    localActivity,
+  });
   const onChatPage = isOnChatRootPath(location.pathname, chatRootPath);
   const showConversation =
     state.open || state.sessionId !== undefined || starting;
@@ -199,20 +242,73 @@ function AiChatPanelInner() {
     return () => aside.removeEventListener('keydown', onKeyDown);
   }, [panelApi, showConversation, state.open]);
 
+  // When unpinned, clicking outside the panel (excluding its portaled menus
+  // and dialogs) or pressing Escape outside inputs/popups auto-collapses the
+  // panel while keeping any active conversation mounted in the background.
+  useEffect(() => {
+    if (!state.open || pinned) return undefined;
+
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (asideRef.current?.contains(target)) return;
+      if (isInsidePanelPortal(target)) return;
+      if (target instanceof Element && target.closest('[aria-expanded]')) {
+        return;
+      }
+      panelApi.close();
+    };
+
+    const onDocumentKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229
+      ) {
+        return;
+      }
+      const active = document.activeElement;
+      if (asideRef.current?.contains(active)) return;
+      if (isEditableElement(active)) return;
+      if (isInsidePanelPortal(active)) return;
+      if (document.querySelector(PANEL_POPOVER_SELECTOR)) return;
+      panelApi.close();
+    };
+
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onDocumentKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onDocumentKeyDown);
+    };
+  }, [panelApi, pinned, state.open]);
+
   return (
     <>
       {!state.open && !onChatPage && (
         <button
           ref={tabRef}
           type="button"
-          className={cx('panel-tab')}
-          aria-label="Open AI chat"
+          className={cx(
+            'panel-tab',
+            indicator !== 'idle' && `panel-tab-${indicator}`,
+          )}
+          aria-label={panelTabAriaLabel(indicator)}
           aria-expanded={false}
           onClick={() => {
             openerRef.current = null;
             panelApi.open();
           }}
         >
+          {indicator !== 'idle' && (
+            <span
+              className={cx('panel-tab-dot', `panel-tab-dot-${indicator}`)}
+              data-testid="panel-status-indicator"
+              data-status={indicator}
+              aria-hidden="true"
+            />
+          )}
           <RiChat3Line size="1em" aria-hidden="true" />
           <span>AI chat</span>
         </button>
@@ -238,7 +334,10 @@ function AiChatPanelInner() {
             state={state}
             chatRootPath={chatRootPath}
             asideRef={asideRef}
+            pinned={pinned}
+            onTogglePinned={togglePinned}
             onStartingChange={setStarting}
+            onActivityChange={setLocalActivity}
           />
         </aside>
       )}
@@ -253,10 +352,22 @@ function PanelConversation(props: {
   state: PanelState;
   chatRootPath: string;
   asideRef: React.RefObject<HTMLElement>;
+  pinned: boolean;
+  onTogglePinned: () => void;
   onStartingChange: (starting: boolean) => void;
+  onActivityChange: (activity: SessionSignalActivity | undefined) => void;
 }) {
-  const { panelApi, store, state, chatRootPath, asideRef, onStartingChange } =
-    props;
+  const {
+    panelApi,
+    store,
+    state,
+    chatRootPath,
+    asideRef,
+    pinned,
+    onTogglePinned,
+    onStartingChange,
+    onActivityChange,
+  } = props;
   const navigate = useNavigate();
   const api = useApi(aiChatApiRef);
   const toolsets = useToolsets(api);
@@ -381,6 +492,7 @@ function PanelConversation(props: {
     setLoadingSession(false);
     setError(undefined);
     onStartingChange(false);
+    onActivityChange(undefined);
     setDraftKey(k => k + 1);
     reset();
   };
@@ -610,6 +722,7 @@ function PanelConversation(props: {
         firstReferences={active.firstReferences}
         page={page}
         contents={store.contents}
+        onActivityChange={onActivityChange}
         onForked={forked => selectSession(forked.id)}
       />
     );
@@ -710,6 +823,21 @@ function PanelConversation(props: {
             icon={<RiExternalLinkLine size="1em" />}
             aria-label="Open in full page"
             onPress={handleOpenFullPage}
+          />
+          <ButtonIcon
+            variant="tertiary"
+            size="small"
+            className={cx(pinned && 'panel-pin-active')}
+            icon={
+              pinned ? (
+                <RiPushpinFill size="1em" />
+              ) : (
+                <RiPushpinLine size="1em" />
+              )
+            }
+            aria-label="Pin AI chat panel"
+            aria-pressed={pinned}
+            onPress={onTogglePinned}
           />
           <ButtonIcon
             variant="tertiary"
