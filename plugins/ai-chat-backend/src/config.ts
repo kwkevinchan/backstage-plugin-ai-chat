@@ -61,6 +61,12 @@ export interface ModelSettings {
   requestsPerMinute?: number;
   /** Ask the server for the tokens of each streamed answer (O-01). */
   reportUsage: boolean;
+  /** Optional display name shown in the model selector. */
+  title?: string;
+  /** Whether the model supports configurable reasoning effort (`low`, `medium`, `high`). */
+  reasoning: boolean;
+  /** Optional context window size in tokens. */
+  contextWindow?: number;
 }
 
 export interface AiChatConfig {
@@ -497,6 +503,26 @@ function readModel(config: Config, key: string): ModelSettings {
       `aiChat.${key}.baseUrl must start with http:// or https://`,
     );
   }
+  const rawTitle = config.getOptionalString(`${key}.title`);
+  let title: string | undefined;
+  if (rawTitle !== undefined) {
+    if (rawTitle.includes('\u0000')) {
+      throw new InputError(
+        `aiChat.${key}.title must not contain NUL characters`,
+      );
+    }
+    const trimmed = rawTitle.trim();
+    if (!trimmed) {
+      throw new InputError(`aiChat.${key}.title must be a non-empty string`);
+    }
+    if (trimmed.length > 120) {
+      throw new InputError(
+        `aiChat.${key}.title must be at most 120 characters, got ${trimmed.length}`,
+      );
+    }
+    title = trimmed;
+  }
+  const contextWindowKey = `${key}.contextWindow`;
   return {
     provider,
     ...(baseUrl !== undefined && { baseUrl }),
@@ -509,6 +535,11 @@ function readModel(config: Config, key: string): ModelSettings {
     parallelToolCalls:
       config.getOptionalBoolean(`${key}.parallelToolCalls`) ?? false,
     reportUsage: config.getOptionalBoolean(`${key}.reportUsage`) ?? true,
+    ...(title !== undefined && { title }),
+    reasoning: config.getOptionalBoolean(`${key}.reasoning`) ?? false,
+    ...(config.getOptional(contextWindowKey) !== undefined && {
+      contextWindow: positiveInt(config, contextWindowKey, 1),
+    }),
     ...(config.getOptional(rateKey) !== undefined && {
       requestsPerMinute: positiveInt(config, rateKey, 1),
     }),

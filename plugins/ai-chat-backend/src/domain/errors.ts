@@ -386,3 +386,33 @@ export class AsyncTaskPollLimited extends ChatDomainError {
     );
   }
 }
+
+/** The requested model id is not in the agent's allowed model whitelist. */
+export class ModelNotAllowed extends ChatDomainError {
+  constructor(modelId: string) {
+    super(
+      'MODEL_NOT_ALLOWED',
+      `Model ${modelId} is not allowed for this agent`,
+    );
+  }
+}
+
+/** The selected model does not declare `reasoning: true`. */
+export class ReasoningNotSupported extends ChatDomainError {
+  constructor(modelId: string) {
+    super(
+      'REASONING_NOT_SUPPORTED',
+      `Model ${modelId} does not support configurable reasoning effort`,
+    );
+  }
+}
+
+/** The session's agent uses an external runtime where local model selection does not apply. */
+export class ModelSelectionNotSupported extends ChatDomainError {
+  constructor(agentId: string) {
+    super(
+      'MODEL_SELECTION_NOT_SUPPORTED',
+      `Agent ${agentId} uses an external runtime and does not support model or reasoning selection`,
+    );
+  }
+}

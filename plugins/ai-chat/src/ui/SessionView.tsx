@@ -25,6 +25,7 @@ import {
   type ChatAttachment,
   type ChatInputConfig,
   type ChatPageContext,
+  type ChatReasoningEffort,
   type ChatReferenceInput,
   type ChatSession,
   type ChatSessionDetail,
@@ -58,6 +59,7 @@ import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
 import { Composer } from './Composer';
 import { ComposerQueue, DRAFT_RECOVERED_TEXT } from './ComposerQueue';
 import { latestContextInputTokens } from '../domain/contextGauge';
+import { resolveModelSelection } from '../domain/modelSelector';
 import type { OutgoingMessage } from '../domain/types';
 import { MessageList } from './MessageList';
 import { ShareDialog } from './ShareDialog';
@@ -126,6 +128,23 @@ export function SessionView(props: SessionViewProps) {
     pageKey: props.pageKey,
     inputConfig,
   });
+  const sessionId = detail.session.id;
+  const [selectedModelId, setSelectedModelId] = useState<string | undefined>(
+    detail.session.modelId,
+  );
+  const [selectedReasoning, setSelectedReasoning] = useState<
+    ChatReasoningEffort | undefined
+  >(detail.session.reasoningEffort);
+  const modelSelection = useMemo(
+    () =>
+      resolveModelSelection(
+        inputConfig,
+        detail.session.agentId,
+        selectedModelId,
+        selectedReasoning,
+      ),
+    [detail.session.agentId, inputConfig, selectedModelId, selectedReasoning],
+  );
   const prepareMessagePage = useCallback(
     (current: ChatPageContext): ChatPageContext => {
       if (inputConfig?.pageSnapshot?.enabled !== true) {
@@ -159,17 +178,65 @@ export function SessionView(props: SessionViewProps) {
     detail,
     page: contents.sentPage,
     prepareMessagePage,
+    modelId: modelSelection.showModelSelector
+      ? modelSelection.effectiveModelId
+      : selectedModelId,
+    reasoningEffort: modelSelection.effectiveReasoningEffort,
     firstMessage: props.firstMessage,
     firstAttachments: props.firstAttachments,
     firstReferences: props.firstReferences,
     liveActivity: props.liveActivity,
     onChanged: props.onChanged,
   });
-  const sessionId = detail.session.id;
   const [enabled, setEnabled] = useState(detail.session.enabledToolsets);
   const tools = useSessionTools(api, detail.session.id, enabled.join(','));
   const toolResults = useApiHolder().get(aiChatToolResultsApiRef);
   const [toolsetError, setToolsetError] = useState<string>();
+
+  const changeModel = useCallback(
+    async (nextModelId: string) => {
+      const beforeModel = selectedModelId;
+      const beforeReasoning = selectedReasoning;
+      const nextInfo = modelSelection.models.find(m => m.id === nextModelId);
+      const nextReasoning = nextInfo?.reasoning ? beforeReasoning : undefined;
+      setSelectedModelId(nextModelId);
+      setSelectedReasoning(nextReasoning);
+      try {
+        const updated = await api.updateSession(sessionId, {
+          modelId: nextModelId,
+          ...(!nextInfo?.reasoning && beforeReasoning !== undefined
+            ? { reasoningEffort: null }
+            : {}),
+        });
+        setSelectedModelId(updated.modelId ?? nextModelId);
+        setSelectedReasoning(updated.reasoningEffort);
+        setToolsetError(undefined);
+      } catch (error) {
+        setSelectedModelId(beforeModel);
+        setSelectedReasoning(beforeReasoning);
+        setToolsetError(describeError(error));
+      }
+    },
+    [api, modelSelection.models, selectedModelId, selectedReasoning, sessionId],
+  );
+
+  const changeReasoning = useCallback(
+    async (nextEffort: ChatReasoningEffort | undefined) => {
+      const beforeReasoning = selectedReasoning;
+      setSelectedReasoning(nextEffort);
+      try {
+        const updated = await api.updateSession(sessionId, {
+          reasoningEffort: nextEffort ?? null,
+        });
+        setSelectedReasoning(updated.reasoningEffort);
+        setToolsetError(undefined);
+      } catch (error) {
+        setSelectedReasoning(beforeReasoning);
+        setToolsetError(describeError(error));
+      }
+    },
+    [api, selectedReasoning, sessionId],
+  );
 
   const changeToolsets = useCallback(
     async (next: string[]) => {
@@ -230,7 +297,7 @@ export function SessionView(props: SessionViewProps) {
   const images = inputConfig?.images;
   const attachments = useMemo<AttachmentSource | undefined>(
     () =>
-      images?.enabled
+      images && modelSelection.imagesEnabled
         ? {
             limits: images,
             upload: file => api.uploadAttachment(sessionId, file, file.name),
@@ -239,7 +306,7 @@ export function SessionView(props: SessionViewProps) {
             onAdd: rejections.begin,
           }
         : undefined,
-    [api, images, rejections, sessionId],
+    [api, images, modelSelection.imagesEnabled, rejections, sessionId],
   );
   const loadAttachment = useCallback(
     (attachmentId: string) => api.readAttachment(sessionId, attachmentId),
@@ -526,7 +593,17 @@ export function SessionView(props: SessionViewProps) {
                 contents={contents}
                 contextUsage={{
                   inputTokens: latestContextInputTokens(chat.runs),
-                  tokenBudget: inputConfig?.context?.tokenBudget,
+                  tokenBudget: modelSelection.tokenBudget,
+                }}
+                modelSelector={{
+                  showModelSelector: modelSelection.showModelSelector,
+                  showReasoningSelector: modelSelection.showReasoningSelector,
+                  models: modelSelection.models,
+                  modelId: modelSelection.effectiveModelId,
+                  reasoningEffort: modelSelection.effectiveReasoningEffort,
+                  disabled: inRun,
+                  onModelChange: changeModel,
+                  onReasoningChange: changeReasoning,
                 }}
               />
             </div>

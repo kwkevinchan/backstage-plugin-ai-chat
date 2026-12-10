@@ -26,14 +26,63 @@ import type {
   ModelInput,
   ModelMessage,
   ModelStreamOptions,
+  ReasoningEffort,
   ToolDescriptor,
 } from '@kwkevinchan/ai-chat-harness';
+import { DEFAULT_MODEL_PROVIDER } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { jsonSchema, streamText } from './aiSdk';
 import { toModelRequestError } from './errors';
 
 /** The longest function name that OpenAI-compatible servers accept. */
 const MAX_TOOL_NAME_LENGTH = 64;
 const MAX_CALL_ID_LENGTH = 255;
+
+const ANTHROPIC_THINKING_BUDGETS: Record<ReasoningEffort, number> = {
+  low: 2048,
+  medium: 8192,
+  high: 16384,
+};
+
+/**
+ * Maps a provider id and reasoning effort level to Vercel AI SDK
+ * `providerOptions`. Returns `undefined` when `reasoningEffort` is omitted so
+ * default requests are sent without extra provider options.
+ */
+export function reasoningProviderOptions(
+  provider: string,
+  reasoningEffort: ReasoningEffort | undefined,
+): Record<string, Record<string, JsonValue>> | undefined {
+  if (!reasoningEffort) return undefined;
+  switch (provider) {
+    case 'openai':
+      return { openai: { reasoningEffort } };
+    case 'azure':
+      return {
+        azure: { reasoningEffort },
+        openai: { reasoningEffort },
+      };
+    case 'anthropic':
+      return {
+        anthropic: {
+          thinking: {
+            type: 'enabled',
+            budgetTokens: ANTHROPIC_THINKING_BUDGETS[reasoningEffort],
+          },
+        },
+      };
+    case 'google':
+      return {
+        google: {
+          thinkingConfig: {
+            thinkingLevel: reasoningEffort,
+          },
+        },
+      };
+    case DEFAULT_MODEL_PROVIDER:
+    default:
+      return { openaiCompatible: { reasoningEffort } };
+  }
+}
 
 /**
  * The `ModelClient` of the core on the Vercel AI SDK. Tool execution stays
@@ -47,7 +96,9 @@ export class AiSdkModelClient implements ModelClient {
   constructor(
     private readonly model: LanguageModel,
     private readonly deps: {
+      provider?: string;
       images: boolean;
+      reasoning?: boolean;
       parallelToolCalls?: boolean;
       timeoutMs: number;
       reportUsage: boolean;
@@ -56,6 +107,7 @@ export class AiSdkModelClient implements ModelClient {
     this.capabilities = {
       parallelToolCalls: deps.parallelToolCalls ?? false,
       images: deps.images,
+      reasoning: deps.reasoning ?? false,
     };
   }
 
@@ -69,6 +121,10 @@ export class AiSdkModelClient implements ModelClient {
       : timeout;
     const names = toolNames(input);
     const toolIdOf = new Map([...names].map(([id, name]) => [name, id]));
+    const providerOptions = reasoningProviderOptions(
+      this.deps.provider ?? DEFAULT_MODEL_PROVIDER,
+      opts.reasoningEffort,
+    );
 
     try {
       const result = streamText({
@@ -83,6 +139,7 @@ export class AiSdkModelClient implements ModelClient {
             }),
           ),
         }),
+        ...(providerOptions && { providerOptions: providerOptions as never }),
         abortSignal: signal,
         maxRetries: 0,
         stopWhen: stepCountIs(1),

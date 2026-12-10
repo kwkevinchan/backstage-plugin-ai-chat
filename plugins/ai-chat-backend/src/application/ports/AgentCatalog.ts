@@ -27,6 +27,8 @@ import type { Toolset } from '../../domain';
 export interface AgentCatalog {
   /** The agent with this id. Throws `AgentNotFound` when there is none. */
   agent(agentId: string): Promise<AgentDefinition>;
+  /** All configured and registered agents, when supported by the catalog. */
+  listAgents?(): Promise<readonly AgentDefinition[]>;
   /** The id of the agent a new session has. */
   defaultAgentId(): string;
   /** The toolsets that exist (T-01). */

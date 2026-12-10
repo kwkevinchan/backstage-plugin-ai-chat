@@ -140,6 +140,9 @@ export function inputConfigOf(settings: {
   references: { maxPerMessage: number };
   quickPrompts?: ChatInputConfig['quickPrompts'];
   context?: ChatInputConfig['context'];
+  models?: ChatInputConfig['models'];
+  agentModels?: ChatInputConfig['agentModels'];
+  defaultAgentId?: ChatInputConfig['defaultAgentId'];
   pageSnapshot?: ChatInputConfig['pageSnapshot'];
 }): ChatInputConfig {
   return {
@@ -154,6 +157,15 @@ export function inputConfigOf(settings: {
       ? { quickPrompts: settings.quickPrompts }
       : {}),
     ...(settings.context ? { context: settings.context } : {}),
+    ...(settings.models && settings.models.length > 0
+      ? { models: settings.models }
+      : {}),
+    ...(settings.agentModels && Object.keys(settings.agentModels).length > 0
+      ? { agentModels: settings.agentModels }
+      : {}),
+    ...(settings.defaultAgentId !== undefined
+      ? { defaultAgentId: settings.defaultAgentId }
+      : {}),
     ...(settings.pageSnapshot ? { pageSnapshot: settings.pageSnapshot } : {}),
   };
 }

@@ -345,7 +345,7 @@
 
 讀一則訊息可以帶什麼。用戶端上傳圖片前，用它檢查圖片。
 
-- 回應 200：`ChatInputConfig`。內容包含圖片的上限、模型是否讀圖片、插入訊息和佇列的上限、引用的上限、選填的快捷提問 `quickPrompts`、上下文預算 `context.tokenBudget`（`aiChat.context.tokenBudget`），以及目前頁面快照設定 `pageSnapshot`（`aiChat.input.pageSnapshot`）。
+- 回應 200：`ChatInputConfig`。內容包含圖片的上限、模型是否讀圖片、插入訊息和佇列的上限、引用的上限、選填的快捷提問 `quickPrompts`、上下文預算 `context.tokenBudget`（`aiChat.context.tokenBudget`）、目前頁面快照設定 `pageSnapshot`（`aiChat.input.pageSnapshot`），以及去敏的模型可用清單（`models`、`agentModels`、`defaultAgentId`，絕不含 `apiKey`、`baseUrl` 或供應商私有設定）。
 - 錯誤：只有共通的 401、403。
 
 ## 圖片

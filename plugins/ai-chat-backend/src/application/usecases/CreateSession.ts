@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { ReasoningEffort } from '@kwkevinchan/ai-chat-harness';
 import {
   defaultToolsetIds,
   UnknownEntity,
@@ -22,6 +23,7 @@ import {
   type Session,
 } from '../../domain';
 import { readableEntityRef } from '../entityContext';
+import type { ModelCatalog } from '../models';
 import type {
   AccessControl,
   AgentCatalog,
@@ -38,6 +40,7 @@ export class CreateSession {
       agents: AgentCatalog;
       entities: EntityReader;
       access: Pick<AccessControl, 'usableToolsets'>;
+      models?: ModelCatalog;
     },
   ) {}
 
@@ -53,13 +56,26 @@ export class CreateSession {
   async execute(input: {
     principal: Principal;
     agentId?: string;
+    modelId?: string;
+    reasoningEffort?: ReasoningEffort;
     title?: string;
     entityRef?: string;
     enabledToolsets?: string[];
   }): Promise<Session> {
-    const { sessions, agents } = this.deps;
+    const { sessions, agents, models } = this.deps;
     const agentId = input.agentId ?? agents.defaultAgentId();
-    await agents.agent(agentId);
+    const agent = await agents.agent(agentId);
+    if (
+      models &&
+      (input.modelId !== undefined || input.reasoningEffort !== undefined)
+    ) {
+      models.resolveForAgent(agent, {
+        ...(input.modelId !== undefined && { modelId: input.modelId }),
+        ...(input.reasoningEffort !== undefined && {
+          reasoningEffort: input.reasoningEffort,
+        }),
+      });
+    }
     // A toolset the user may not use is the same as one that does not exist
     // (T-08).
     const toolsets = await usableToolsets(this.deps, input.principal);
@@ -84,6 +100,10 @@ export class CreateSession {
     return sessions.create({
       ownerRef: input.principal.userRef,
       agentId,
+      ...(input.modelId !== undefined && { modelId: input.modelId }),
+      ...(input.reasoningEffort !== undefined && {
+        reasoningEffort: input.reasoningEffort,
+      }),
       ...(input.title !== undefined && { title: input.title }),
       ...(entityRef !== undefined && { entityRef }),
       enabledToolsets,

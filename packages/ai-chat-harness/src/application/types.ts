@@ -25,7 +25,7 @@ import type { Extensions } from './ports/extensions';
 import type { Clock } from './ports/Clock';
 import type { IdGenerator } from './ports/IdGenerator';
 import type { ItemLog, RunFence } from './ports/ItemLog';
-import type { ModelClient } from './ports/ModelClient';
+import type { ModelClient, ReasoningEffort } from './ports/ModelClient';
 import type { ModelInputLog } from './ports/ModelInputLog';
 import type { RunControl } from './ports/RunControl';
 import type { RunObserver } from './ports/RunObserver';
@@ -56,6 +56,8 @@ export type AdvanceRunRequest = {
   model: ModelClient;
   /** The id of that model; the loop only puts it in its measurements. */
   modelId?: string;
+  /** Optional reasoning effort forwarded to conversation step model calls. */
+  reasoningEffort?: ReasoningEffort;
   limits: Limits;
   budget: ContextBudget;
   /** The policy of the administrator; the loop decides every call with it. */

@@ -352,13 +352,29 @@ export const aiChatPlugin = createBackendPlugin({
           return new AiSdkModelClient(
             asLanguageModel(factory(settings), settings.provider),
             {
+              provider: settings.provider,
               images: settings.images,
+              reasoning: settings.reasoning,
               parallelToolCalls: settings.parallelToolCalls,
               timeoutMs: settings.timeoutMs,
               reportUsage: settings.reportUsage,
             },
           );
         };
+        const modelMetadata = new Map(
+          [...configuredModels].map(([id, settings]) => [
+            id,
+            {
+              id,
+              ...(settings.title !== undefined && { title: settings.title }),
+              images: settings.images,
+              reasoning: settings.reasoning,
+              ...(settings.contextWindow !== undefined && {
+                contextWindow: settings.contextWindow,
+              }),
+            },
+          ]),
+        );
         const requestsPerMinute = new Map<string, number>();
         for (const [id, settings] of configuredModels) {
           if (settings.requestsPerMinute !== undefined) {
@@ -436,6 +452,7 @@ export const aiChatPlugin = createBackendPlugin({
             ),
             ...moduleModels,
           ]),
+          modelMetadata,
           rateLimits: {
             limiter: new KnexModelCallLimiter(db),
             requestsPerMinute,
@@ -596,6 +613,7 @@ export const aiChatPlugin = createBackendPlugin({
           },
         });
 
+        const configuredAgents = await catalog.listAgents();
         httpRouter.use(
           createRouter({
             principal: req =>
@@ -614,6 +632,9 @@ export const aiChatPlugin = createBackendPlugin({
               references: aiChat.input.references,
               quickPrompts: aiChat.quickPrompts,
               context: { tokenBudget: aiChat.context.tokenBudget },
+              models: host.models.list(),
+              agentModels: host.models.agentModelsOf(configuredAgents),
+              defaultAgentId: catalog.defaultAgentId(),
               pageSnapshot: aiChat.input.pageSnapshot,
             }),
             logger,

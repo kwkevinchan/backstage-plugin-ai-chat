@@ -14,12 +14,17 @@
  * limitations under the License.
  */
 
-import type { ModelCatalog } from '../models';
+import {
+  DEFAULT_MODEL_ID,
+  isExternalAgent,
+  type ModelCatalog,
+} from '../models';
 import {
   CONTEXT_PROVIDER_TIMEOUT_MS,
   type Clock,
   type ItemLog,
   type PageContext,
+  type ReasoningEffort,
 } from '@kwkevinchan/ai-chat-harness';
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
@@ -90,9 +95,10 @@ export class SendMessage {
    * Throws `NotSessionOwner`, `RunAlreadyActive` (H-03), `ShuttingDown`,
    * `BackendBusy` (this backend runs as many runs as it may), or,
    * for the images, `ImagesNotSupported`, `TooManyAttachments` or
-   * `UnknownAttachment`, or `TooManyReferences` (nothing is written then,
-   * and no run starts). The entities of the references are read before the
-   * run starts.
+   * `UnknownAttachment`, or `TooManyReferences`, or `ModelNotAllowed` /
+   * `ReasoningNotSupported` / `ModelSelectionNotSupported` (nothing is written
+   * then, and no run starts). The entities of the references are read before
+   * the run starts.
    * The run comes first: the message of the user is written only once the
    * session has the run, so a message that the session cannot take (another
    * run is active) is not left in the log.
@@ -109,6 +115,8 @@ export class SendMessage {
     attachmentIds?: string[];
     page?: PageContext;
     references?: ReferenceInput[];
+    modelId?: string;
+    reasoningEffort?: ReasoningEffort;
   }): Promise<RunHandle> {
     const { sessions, supervisor } = this.deps;
     const session = await sessions.get(input.sessionId);
@@ -129,11 +137,31 @@ export class SendMessage {
   ): Promise<RunHandle> {
     const { runs, items, supervisor, agents, models, clock, settings } =
       this.deps;
+    const agent = await agents.agent(session.agentId);
+    const requestedModelId = input.modelId ?? session.modelId;
+    const sameModelAsSession =
+      input.modelId === undefined || input.modelId === session.modelId;
+    const inheritedReasoning = sameModelAsSession
+      ? session.reasoningEffort
+      : undefined;
+    const requestedReasoningEffort =
+      input.reasoningEffort ?? inheritedReasoning;
+    const resolved = models.resolveForAgent(agent, {
+      ...(requestedModelId !== undefined && { modelId: requestedModelId }),
+      ...(requestedReasoningEffort !== undefined && {
+        reasoningEffort: requestedReasoningEffort,
+      }),
+    });
+    const imagesEnabled =
+      resolved.modelId !== DEFAULT_MODEL_ID
+        ? resolved.metadata.images
+        : this.deps.images.enabled;
     const attachments = await bindAttachments(
       this.deps,
       session.id,
       input.attachmentIds,
       session.agentId,
+      { imagesEnabled },
     );
     const references = await resolveReferences(
       this.deps,
@@ -142,7 +170,17 @@ export class SendMessage {
     );
     const page = sanitizePageContext(input.page, this.deps.pageSnapshot);
 
-    const run = await runs.start(session.id);
+    const run = await runs.start(
+      session.id,
+      isExternalAgent(agent)
+        ? undefined
+        : {
+            modelId: resolved.modelId,
+            ...(resolved.reasoningEffort !== undefined && {
+              reasoningEffort: resolved.reasoningEffort,
+            }),
+          },
+    );
     let span: AuditSpan | undefined;
     try {
       // A failed record stops the run, as for a queued message: no run starts

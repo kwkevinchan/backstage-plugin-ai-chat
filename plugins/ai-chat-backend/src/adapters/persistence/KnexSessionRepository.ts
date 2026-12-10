@@ -20,6 +20,7 @@ import {
   type IdGenerator,
   type Item,
   type ItemDraft,
+  type ReasoningEffort,
 } from '@kwkevinchan/ai-chat-harness';
 import type { Knex } from 'knex';
 import { KnexItemLog } from './KnexItemLog';
@@ -52,6 +53,8 @@ type SessionRow = {
   id: string;
   owner_ref: string;
   agent_id: string;
+  model_id: string | null;
+  reasoning_effort: ReasoningEffort | null;
   title: string | null;
   entity_ref: string | null;
   enabled_toolsets: string;
@@ -96,10 +99,12 @@ export class KnexSessionRepository implements SessionRepository {
 
   async create(input: NewSession): Promise<Session> {
     const now = this.clock.now().toISOString();
-    const row = {
+    const row: SessionRow = {
       id: input.id ?? this.ids.next(),
       owner_ref: input.ownerRef,
       agent_id: input.agentId,
+      model_id: input.modelId ?? null,
+      reasoning_effort: input.reasoningEffort ?? null,
       title: input.title ?? null,
       entity_ref: input.entityRef ?? null,
       enabled_toolsets: JSON.stringify(input.enabledToolsets ?? []),
@@ -186,6 +191,10 @@ export class KnexSessionRepository implements SessionRepository {
     }
     if (patch.enabledToolsets !== undefined) {
       changes.enabled_toolsets = JSON.stringify(patch.enabledToolsets);
+    }
+    if (patch.modelId !== undefined) changes.model_id = patch.modelId;
+    if (patch.reasoningEffort !== undefined) {
+      changes.reasoning_effort = patch.reasoningEffort;
     }
     const count = await this.knex('sessions')
       .where({ id: sessionId })
@@ -553,6 +562,10 @@ function toSession(row: SessionRow): Session {
     id: row.id,
     ownerRef: row.owner_ref,
     agentId: row.agent_id,
+    ...(row.model_id !== null && { modelId: row.model_id }),
+    ...(row.reasoning_effort !== null && {
+      reasoningEffort: row.reasoning_effort,
+    }),
     ...(row.title !== null && { title: row.title }),
     ...(row.entity_ref !== null && { entityRef: row.entity_ref }),
     enabledToolsets: JSON.parse(row.enabled_toolsets),

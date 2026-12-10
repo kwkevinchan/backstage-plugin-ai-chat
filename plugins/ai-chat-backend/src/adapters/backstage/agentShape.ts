@@ -35,6 +35,7 @@ const AGENT_FIELDS = new Set([
   'toolsets',
   'skills',
   'model',
+  'allowedModels',
   'planning',
   'runtime',
   'runtimeOptions',
@@ -47,6 +48,7 @@ export type AgentBody = {
   toolsets?: readonly string[];
   skills?: readonly string[];
   model?: string;
+  allowedModels?: readonly string[];
   planning?: PlanningMode;
   runtime?: string;
   runtimeOptions?: Readonly<Record<string, unknown>>;
@@ -116,6 +118,17 @@ export function readAgentBody(value: unknown, path: string): AgentBody {
     assertExtensionId(record.model, `${path}.model`);
     body.model = record.model;
   }
+  if ('allowedModels' in record) {
+    const list = readIdList(
+      record.allowedModels,
+      `${path}.allowedModels`,
+      'model',
+    );
+    if (list.length === 0) {
+      throw new InputError(`${path}.allowedModels must not be empty`);
+    }
+    body.allowedModels = list;
+  }
   if ('planning' in record) {
     if (record.planning !== 'required') {
       throw new InputError(`${path}.planning must be required`);
@@ -173,6 +186,9 @@ export function definitionFrom(
     ...(body.toolsets !== undefined && { toolsets: body.toolsets }),
     ...(body.skills !== undefined && { skills: body.skills }),
     ...(body.model !== undefined && { model: body.model }),
+    ...(body.allowedModels !== undefined && {
+      allowedModels: body.allowedModels,
+    }),
     ...(body.planning !== undefined && { planning: body.planning }),
     ...(body.runtime !== undefined && { runtime: body.runtime }),
     ...(body.runtimeOptions !== undefined && {
@@ -184,14 +200,14 @@ export function definitionFrom(
 /**
  * Fail-fast validation for agents targeting an external runtime:
  * - `runtime` must exist in `knownRuntimes` when runtime validation is active.
- * - Harness-only fields (`toolsets`, `skills`, `model`, `planning`) are
- *   refused so administrators are not misled into thinking local tools or
- *   models still apply.
+ * - Harness-only fields (`toolsets`, `skills`, `model`, `allowedModels`,
+ *   `planning`) are refused so administrators are not misled into thinking
+ *   local tools or models still apply.
  */
 export function assertExternalRuntime(
   body: Pick<
     AgentBody,
-    'runtime' | 'toolsets' | 'skills' | 'model' | 'planning'
+    'runtime' | 'toolsets' | 'skills' | 'model' | 'allowedModels' | 'planning'
   >,
   knownRuntimes: ReadonlySet<string> | undefined,
   path: string,
@@ -203,6 +219,7 @@ export function assertExternalRuntime(
   if (body.toolsets !== undefined) forbidden.push('toolsets');
   if (body.skills !== undefined) forbidden.push('skills');
   if (body.model !== undefined) forbidden.push('model');
+  if (body.allowedModels !== undefined) forbidden.push('allowedModels');
   if (body.planning !== undefined) forbidden.push('planning');
   if (forbidden.length > 0) {
     throw new InputError(
@@ -259,6 +276,31 @@ export function assertKnownModel(
 ): void {
   if (model !== undefined && !known.has(model)) {
     throw new InputError(`${path}.model: unknown model ${model}`);
+  }
+}
+
+/**
+ * Every model in `allowedModels` must exist in the installation, and when the
+ * agent also sets `model`, that default model must be in `allowedModels`.
+ */
+export function assertKnownAllowedModels(
+  allowedModels: readonly string[] | undefined,
+  model: string | undefined,
+  known: ReadonlySet<string> | undefined,
+  path: string,
+): void {
+  if (!allowedModels) return;
+  if (known) {
+    for (const id of allowedModels) {
+      if (!known.has(id)) {
+        throw new InputError(`${path}.allowedModels: unknown model ${id}`);
+      }
+    }
+  }
+  if (model !== undefined && !allowedModels.includes(model)) {
+    throw new InputError(
+      `${path}.model: default model ${model} must be included in allowedModels`,
+    );
   }
 }
 

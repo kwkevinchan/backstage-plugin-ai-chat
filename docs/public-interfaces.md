@@ -24,9 +24,9 @@ The export count is the number of lines starting with `export` in each API repor
 
 | Entrypoint                                                      | Role                  | API Report                                              | Exports |
 | --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 120     |
+| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 121     |
 | `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 103     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 106     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 44      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8       |
@@ -43,27 +43,28 @@ The Agent loop itself. It does not depend on Backstage. The backend plugin uses 
 
 ### Loop and Ports
 
-| Export               | Kind      | Purpose                                                                                                                                                          |
-| -------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AdvanceRun`         | class     | Agent loop. Advances a Run until it ends or waits for approval                                                                                                   |
-| `AdvanceRunDeps`     | type      | External dependencies required by `AdvanceRun`                                                                                                                   |
-| `AdvanceRunRequest`  | type      | Request to invoke the loop once for a Run                                                                                                                        |
-| `RunOutcome`         | type      | Outcome of one loop invocation                                                                                                                                   |
-| `decideNextAction`   | function  | Computes the next action from records alone so any backend can resume a Run                                                                                      |
-| `NextAction`         | type      | Next action of the loop                                                                                                                                          |
-| `StopReason`         | type      | Limits that stop the loop: `max_steps`, `max_tool_calls`, `timeout`                                                                                              |
-| `CallContext`        | interface | Data passed with every call of the loop                                                                                                                          |
-| `Clock`              | interface | Time port so tests can control time                                                                                                                              |
-| `IdGenerator`        | interface | Port that generates ids                                                                                                                                          |
-| `ItemLog`            | interface | Session item log: ordered by sequence number, append-only                                                                                                        |
-| `ModelInputLog`      | interface | Stores parts of model input that cannot be rebuilt from records                                                                                                  |
-| `RunControl`         | interface | Run record operations required by the loop                                                                                                                       |
-| `RunFence`           | type      | Proves a writer holds the Run's lease                                                                                                                            |
-| `RunObserver`        | interface | Receives loop measurements and translates them to logs and metrics                                                                                               |
-| `ToolGateway`        | interface | Tools available to the loop                                                                                                                                      |
-| `ModelClient`        | interface | Calls the model                                                                                                                                                  |
-| `ModelStreamOptions` | type      | Options passed to a model call besides input, including `readImage(image)` returning `{ mediaType, bytes }` from Session attachments (or `undefined` if deleted) |
-| `ModelChunk`         | type      | One chunk of a model reply                                                                                                                                       |
+| Export               | Kind      | Purpose                                                                                                                                                                                         |
+| -------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdvanceRun`         | class     | Agent loop. Advances a Run until it ends or waits for approval                                                                                                                                  |
+| `AdvanceRunDeps`     | type      | External dependencies required by `AdvanceRun`                                                                                                                                                  |
+| `AdvanceRunRequest`  | type      | Request to invoke the loop once for a Run                                                                                                                                                       |
+| `RunOutcome`         | type      | Outcome of one loop invocation                                                                                                                                                                  |
+| `decideNextAction`   | function  | Computes the next action from records alone so any backend can resume a Run                                                                                                                     |
+| `NextAction`         | type      | Next action of the loop                                                                                                                                                                         |
+| `StopReason`         | type      | Limits that stop the loop: `max_steps`, `max_tool_calls`, `timeout`                                                                                                                             |
+| `CallContext`        | interface | Data passed with every call of the loop                                                                                                                                                         |
+| `Clock`              | interface | Time port so tests can control time                                                                                                                                                             |
+| `IdGenerator`        | interface | Port that generates ids                                                                                                                                                                         |
+| `ItemLog`            | interface | Session item log: ordered by sequence number, append-only                                                                                                                                       |
+| `ModelInputLog`      | interface | Stores parts of model input that cannot be rebuilt from records                                                                                                                                 |
+| `RunControl`         | interface | Run record operations required by the loop                                                                                                                                                      |
+| `RunFence`           | type      | Proves a writer holds the Run's lease                                                                                                                                                           |
+| `RunObserver`        | interface | Receives loop measurements and translates them to logs and metrics                                                                                                                              |
+| `ToolGateway`        | interface | Tools available to the loop                                                                                                                                                                     |
+| `ModelClient`        | interface | Calls the model                                                                                                                                                                                 |
+| `ModelStreamOptions` | type      | Options passed to a model call besides input, including `readImage(image)` returning `{ mediaType, bytes }` from Session attachments (or `undefined` if deleted) and optional `reasoningEffort` |
+| `ReasoningEffort`    | type      | Reasoning effort level (`'low' \| 'medium' \| 'high'`) forwarded to model adapters supporting configurable reasoning                                                                            |
+| `ModelChunk`         | type      | One chunk of a model reply                                                                                                                                                                      |
 
 ### Records and Runs
 
@@ -254,33 +255,36 @@ Types, permissions, constants, and functions shared between frontend and backend
 
 ### HTTP Paths, Requests, and Responses
 
-| Export                       | Kind      | Purpose                                                             |
-| ---------------------------- | --------- | ------------------------------------------------------------------- |
-| `chatPaths`                  | const     | Route paths relative to `/api/ai-chat`                              |
-| `CreateChatSessionRequest`   | interface | Body of `POST /sessions`                                            |
-| `UpdateChatSessionRequest`   | interface | Body of `PATCH /sessions/{id}`                                      |
-| `SendChatMessageRequest`     | interface | Body of `POST /sessions/{id}/runs`                                  |
-| `InsertChatMessageRequest`   | interface | Body of `POST /sessions/{id}/runs/{runId}/messages`                 |
-| `QueueChatMessageRequest`    | interface | Body of `POST /sessions/{id}/queue`                                 |
-| `UpdateQueuedMessageRequest` | interface | Body of `PATCH /sessions/{id}/queue/{queuedId}`                     |
-| `ReorderQueueRequest`        | interface | Body of `PUT /sessions/{id}/queue/order`                            |
-| `InsertQueuedMessageRequest` | interface | Body of `POST /sessions/{id}/queue/{queuedId}/insert`               |
-| `DecideToolCallRequest`      | interface | Body of `POST /sessions/{id}/tool-calls/{callId}/decision`          |
-| `ResumeChatRunRequest`       | interface | Body of `POST /sessions/{id}/resume`                                |
-| `CreateChatShareRequest`     | interface | Body of `POST /sessions/{id}/shares`                                |
-| `UpdateChatShareRequest`     | interface | Body of `PATCH /sessions/{id}/shares/{shareId}`                     |
-| `ChatSessionList`            | interface | Response of `GET /sessions`                                         |
-| `ChatSessionDetail`          | interface | Response of `GET /sessions/{id}`                                    |
-| `ChatSharedView`             | interface | Extra fields on `GET /sessions/{id}` when read by a share recipient |
-| `ChatToolList`               | interface | Response of `GET /sessions/{id}/tools`                              |
-| `ChatToolsetList`            | interface | Response of `GET /toolsets`                                         |
-| `ChatShareList`              | interface | Response of `GET /sessions/{id}/shares`                             |
-| `ChatModelInputList`         | interface | Response of `GET /sessions/{id}/runs/{runId}/model-inputs`          |
-| `ChatExpiredSessionList`     | interface | Response of `GET /expired-sessions`                                 |
-| `ChatExpiredSession`         | interface | Response of `GET /expired-sessions/{id}`                            |
-| `ChatInputConfig`            | interface | Response of `GET /input-config`                                     |
-| `ChatQuickPrompt`            | interface | Starter prompt card returned inside `ChatInputConfig.quickPrompts`  |
-| `ChatDecisionResponse`       | interface | JSON response when the decision route does not return a stream      |
+| Export                       | Kind      | Purpose                                                                      |
+| ---------------------------- | --------- | ---------------------------------------------------------------------------- |
+| `chatPaths`                  | const     | Route paths relative to `/api/ai-chat`                                       |
+| `CreateChatSessionRequest`   | interface | Body of `POST /sessions`                                                     |
+| `UpdateChatSessionRequest`   | interface | Body of `PATCH /sessions/{id}`                                               |
+| `SendChatMessageRequest`     | interface | Body of `POST /sessions/{id}/runs`                                           |
+| `InsertChatMessageRequest`   | interface | Body of `POST /sessions/{id}/runs/{runId}/messages`                          |
+| `QueueChatMessageRequest`    | interface | Body of `POST /sessions/{id}/queue`                                          |
+| `UpdateQueuedMessageRequest` | interface | Body of `PATCH /sessions/{id}/queue/{queuedId}`                              |
+| `ReorderQueueRequest`        | interface | Body of `PUT /sessions/{id}/queue/order`                                     |
+| `InsertQueuedMessageRequest` | interface | Body of `POST /sessions/{id}/queue/{queuedId}/insert`                        |
+| `DecideToolCallRequest`      | interface | Body of `POST /sessions/{id}/tool-calls/{callId}/decision`                   |
+| `ResumeChatRunRequest`       | interface | Body of `POST /sessions/{id}/resume`                                         |
+| `CreateChatShareRequest`     | interface | Body of `POST /sessions/{id}/shares`                                         |
+| `UpdateChatShareRequest`     | interface | Body of `PATCH /sessions/{id}/shares/{shareId}`                              |
+| `ChatSessionList`            | interface | Response of `GET /sessions`                                                  |
+| `ChatSessionDetail`          | interface | Response of `GET /sessions/{id}`                                             |
+| `ChatSharedView`             | interface | Extra fields on `GET /sessions/{id}` when read by a share recipient          |
+| `ChatToolList`               | interface | Response of `GET /sessions/{id}/tools`                                       |
+| `ChatToolsetList`            | interface | Response of `GET /toolsets`                                                  |
+| `ChatShareList`              | interface | Response of `GET /sessions/{id}/shares`                                      |
+| `ChatModelInputList`         | interface | Response of `GET /sessions/{id}/runs/{runId}/model-inputs`                   |
+| `ChatExpiredSessionList`     | interface | Response of `GET /expired-sessions`                                          |
+| `ChatExpiredSession`         | interface | Response of `GET /expired-sessions/{id}`                                     |
+| `ChatInputConfig`            | interface | Response of `GET /input-config`                                              |
+| `ChatQuickPrompt`            | interface | Starter prompt card returned inside `ChatInputConfig.quickPrompts`           |
+| `ChatModelInfo`              | interface | Sanitized model metadata returned inside `ChatInputConfig.models`            |
+| `ChatAgentModels`            | interface | Per-agent default and allowed model ids inside `ChatInputConfig.agentModels` |
+| `ChatReasoningEffort`        | type      | Reasoning effort level (`'low' \| 'medium' \| 'high'`) for reasoning models  |
+| `ChatDecisionResponse`       | interface | JSON response when the decision route does not return a stream               |
 
 ### Sessions, Runs, and Records
 

@@ -15,6 +15,7 @@
  */
 
 import type {
+  ReasoningEffort,
   RunFence,
   RunStatus,
   RunUsage,
@@ -29,6 +30,10 @@ export type Run = {
   id: string;
   sessionId: string;
   parentRunId?: string;
+  /** Model id actually used for this run, when recorded. */
+  modelId?: string;
+  /** Reasoning effort requested for this run, when set. */
+  reasoningEffort?: ReasoningEffort;
   status: RunStatus;
   /** Who runs the loop now; unset while nobody does (for example while waiting for an approval). */
   leaseOwner?: string;

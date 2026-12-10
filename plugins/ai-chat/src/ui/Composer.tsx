@@ -35,6 +35,7 @@ import {
   RejectionNotes,
 } from './Attachments';
 import { ContextGauge, type ContextGaugeProps } from './ContextGauge';
+import { ModelSelector, type ModelSelectorProps } from './ModelSelector';
 import { SendContentsBar } from './SendContents';
 import { cx } from './styles';
 
@@ -59,6 +60,8 @@ export interface ComposerProps {
   contents?: SendContents;
   /** Single-step context token usage and budget for the context gauge pill. */
   contextUsage?: ContextGaugeProps;
+  /** Model switcher and reasoning effort controls shown when applicable. */
+  modelSelector?: ModelSelectorProps;
 }
 
 const DEFAULT_PLACEHOLDER =
@@ -129,6 +132,9 @@ export function Composer(props: ComposerProps) {
           <div className={cx('chat-composer-toolbar')}>
             <div className={cx('chat-composer-toolbar-left')}>
               <AttachButton />
+              {props.modelSelector && (
+                <ModelSelector {...props.modelSelector} />
+              )}
               {props.contextUsage && (
                 <ContextGauge
                   inputTokens={props.contextUsage.inputTokens}
@@ -206,6 +212,8 @@ export interface DraftComposerProps {
   attachments?: AttachmentSource;
   /** The page and the references of the first message. */
   contents?: SendContents;
+  /** Model switcher and reasoning effort controls shown when applicable. */
+  modelSelector?: ModelSelectorProps;
   /**
    * Text to put in the box, not sent. It is put in again when `textKey`
    * changes, replacing what the box holds.
@@ -243,6 +251,7 @@ export function DraftComposer(props: DraftComposerProps) {
         rejections={rejections}
         onRemoveAttachment={attachments?.remove}
         contents={props.contents}
+        modelSelector={props.modelSelector}
       />
     </AssistantRuntimeProvider>
   );

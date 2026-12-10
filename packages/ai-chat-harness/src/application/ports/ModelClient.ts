@@ -67,6 +67,14 @@ export type ModelImageData = {
 };
 
 /**
+ * Reasoning effort level forwarded to model adapters that support configurable
+ * reasoning.
+ *
+ * @public
+ */
+export type ReasoningEffort = 'low' | 'medium' | 'high';
+
+/**
  * What a model call gets besides its input.
  *
  * @public
@@ -76,6 +84,11 @@ export type ModelStreamOptions = {
   signal: AbortSignal;
   /** The session of the call. */
   sessionId: string;
+  /**
+   * Optional reasoning effort for this step call. Omitted when the user did
+   * not select an effort or for non-reasoning calls such as summarization.
+   */
+  reasoningEffort?: ReasoningEffort;
   /**
    * Reads an image of the input of this call, from the attachments of the
    * session. `undefined` when the image is not there any more (it was
@@ -110,6 +123,11 @@ export interface ModelClient {
    * `parallelToolCalls`: it may ask for more than one tool in one answer. The
    * loop runs the read-only calls of a step at the same time either way
    * (D-09); an adapter may ask the server for parallel calls with it.
+   * `reasoning`: it supports configurable reasoning effort levels.
    */
-  readonly capabilities: { parallelToolCalls: boolean; images: boolean };
+  readonly capabilities: {
+    parallelToolCalls: boolean;
+    images: boolean;
+    reasoning?: boolean;
+  };
 }

@@ -37,6 +37,7 @@ import type {
   ChatAttachment,
   ChatExpiredSession,
   ChatInputConfig,
+  ChatReasoningEffort,
   ChatReferenceInput,
   ChatSession,
   ChatSessionDetail,
@@ -68,6 +69,7 @@ import {
   usePageContext,
   useRouteEntityRef,
 } from '../application/usePageContext';
+import { resolveModelSelection } from '../domain/modelSelector';
 import { pageKey } from '../domain/references';
 import type { OutgoingMessage } from '../domain/types';
 import { useToolsets } from '../application/useToolsets';
@@ -305,11 +307,42 @@ function NewSession({
     contentsStore.add([{ kind: 'entity', entityRef: routeEntityRef }]);
   }, [contentsStore, routeEntityRef]);
   const [enabled, setEnabled] = useState<string[]>();
+  const [selectedModelId, setSelectedModelId] = useState<string>();
+  const [selectedReasoning, setSelectedReasoning] =
+    useState<ChatReasoningEffort>();
+  const modelSelection = useMemo(
+    () =>
+      resolveModelSelection(
+        inputConfig,
+        inputConfig?.defaultAgentId,
+        selectedModelId,
+        selectedReasoning,
+      ),
+    [inputConfig, selectedModelId, selectedReasoning],
+  );
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
   const chosen = enabled ?? toolsets.filter(t => t.default).map(t => t.id);
-  const latest = useRef({ chosen, toolsets, onChanged, routeEntityRef });
-  latest.current = { chosen, toolsets, onChanged, routeEntityRef };
+  const latest = useRef({
+    chosen,
+    toolsets,
+    onChanged,
+    routeEntityRef,
+    modelId: modelSelection.showModelSelector
+      ? modelSelection.effectiveModelId
+      : selectedModelId,
+    reasoningEffort: modelSelection.effectiveReasoningEffort,
+  });
+  latest.current = {
+    chosen,
+    toolsets,
+    onChanged,
+    routeEntityRef,
+    modelId: modelSelection.showModelSelector
+      ? modelSelection.effectiveModelId
+      : selectedModelId,
+    reasoningEffort: modelSelection.effectiveReasoningEffort,
+  };
   /** The session that the first image created, once there is one. */
   const creating = useRef<Promise<ChatSession>>();
   /** The toolsets written to that session, and the write on its way. */
@@ -326,10 +359,13 @@ function NewSession({
     if (!creating.current) {
       const toolsetRequest = toolsetsOf();
       const entityRef = latest.current.routeEntityRef;
+      const { modelId, reasoningEffort } = latest.current;
       creating.current = api
         .createSession({
           ...(toolsetRequest ?? {}),
           ...(entityRef ? { entityRef } : {}),
+          ...(modelId !== undefined ? { modelId } : {}),
+          ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
         })
         .then(
           session => {
@@ -369,7 +405,7 @@ function NewSession({
 
   const attachments = useMemo<AttachmentSource | undefined>(
     () =>
-      images?.enabled
+      images && modelSelection.imagesEnabled
         ? {
             limits: images,
             upload: async file => {
@@ -385,7 +421,43 @@ function NewSession({
           }
         : undefined,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [api, images],
+    [api, images, modelSelection.imagesEnabled],
+  );
+
+  const handleModelChange = useCallback(
+    (nextModelId: string) => {
+      const nextInfo = modelSelection.models.find(m => m.id === nextModelId);
+      const nextReasoning = nextInfo?.reasoning ? selectedReasoning : undefined;
+      setSelectedModelId(nextModelId);
+      setSelectedReasoning(nextReasoning);
+      if (creating.current) {
+        creating.current
+          .then(session =>
+            api.updateSession(session.id, {
+              modelId: nextModelId,
+              reasoningEffort: nextReasoning ?? null,
+            }),
+          )
+          .catch(cause => setError(describeError(cause)));
+      }
+    },
+    [api, modelSelection.models, selectedReasoning],
+  );
+
+  const handleReasoningChange = useCallback(
+    (nextEffort: ChatReasoningEffort | undefined) => {
+      setSelectedReasoning(nextEffort);
+      if (creating.current) {
+        creating.current
+          .then(session =>
+            api.updateSession(session.id, {
+              reasoningEffort: nextEffort ?? null,
+            }),
+          )
+          .catch(cause => setError(describeError(cause)));
+      }
+    },
+    [api],
   );
 
   const send = async (message: OutgoingMessage) => {
@@ -480,6 +552,16 @@ function NewSession({
           disabled={sending}
           attachments={attachments}
           contents={contents}
+          modelSelector={{
+            showModelSelector: modelSelection.showModelSelector,
+            showReasoningSelector: modelSelection.showReasoningSelector,
+            models: modelSelection.models,
+            modelId: modelSelection.effectiveModelId,
+            reasoningEffort: modelSelection.effectiveReasoningEffort,
+            disabled: sending,
+            onModelChange: handleModelChange,
+            onReasoningChange: handleReasoningChange,
+          }}
         />
       </div>
     </div>

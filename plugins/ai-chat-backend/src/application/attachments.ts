@@ -89,10 +89,12 @@ export async function bindAttachments(
   sessionId: string,
   ids: string[] | undefined,
   agentId?: string,
+  opts?: { imagesEnabled?: boolean },
 ): Promise<AttachmentMeta[]> {
   if (!ids || ids.length === 0) return [];
   const { attachments, images } = deps;
-  if (!images.enabled) throw new ImagesNotSupported();
+  const enabled = opts?.imagesEnabled ?? images.enabled;
+  if (!enabled) throw new ImagesNotSupported();
   if (agentId !== undefined) {
     await assertRuntimeSupportsImages(deps, agentId);
   }

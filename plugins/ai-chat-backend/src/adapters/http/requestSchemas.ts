@@ -113,9 +113,13 @@ const page = z.object({
   snapshot: noNulString(MAX_PAGE_SNAPSHOT_LENGTH).optional(),
 });
 
+const reasoningEffort = z.enum(['low', 'medium', 'high']);
+
 export const createSessionBody = requestContract<CreateChatSessionRequest>()(
   z.object({
     agentId: id.optional(),
+    modelId: id.optional(),
+    reasoningEffort: reasoningEffort.optional(),
     title: title.optional(),
     entityRef: entityRefField.optional(),
     enabledToolsets: z.array(id).max(100).optional(),
@@ -128,6 +132,8 @@ export const updateSessionBody = requestContract<UpdateChatSessionRequest>()(
     pinned: z.boolean().optional(),
     archived: z.boolean().optional(),
     enabledToolsets: z.array(id).max(100).optional(),
+    modelId: id.nullable().optional(),
+    reasoningEffort: reasoningEffort.nullable().optional(),
   }),
 );
 
@@ -184,20 +190,33 @@ const references = z
  * A message to send, insert or queue. Text, or at least one image: a message
  * with neither is refused.
  */
-const messageBody = z
-  .object({
-    text: messageText,
-    attachmentIds: attachmentIds.optional(),
-    page: page.optional(),
-    references: references.optional(),
-  })
-  .refine(
-    body => body.text.length > 0 || (body.attachmentIds?.length ?? 0) > 0,
-    { message: 'must have text or at least one image', path: ['text'] },
-  );
+const messageBodyShape = {
+  text: messageText,
+  attachmentIds: attachmentIds.optional(),
+  page: page.optional(),
+  references: references.optional(),
+};
 
-export const sendMessageBody =
-  requestContract<SendChatMessageRequest>()(messageBody);
+const hasTextOrImage = (body: { text: string; attachmentIds?: string[] }) =>
+  body.text.length > 0 || (body.attachmentIds?.length ?? 0) > 0;
+
+const messageBody = z.object(messageBodyShape).refine(hasTextOrImage, {
+  message: 'must have text or at least one image',
+  path: ['text'],
+});
+
+export const sendMessageBody = requestContract<SendChatMessageRequest>()(
+  z
+    .object({
+      ...messageBodyShape,
+      modelId: id.optional(),
+      reasoningEffort: reasoningEffort.optional(),
+    })
+    .refine(hasTextOrImage, {
+      message: 'must have text or at least one image',
+      path: ['text'],
+    }),
+);
 
 export const insertMessageBody =
   requestContract<InsertChatMessageRequest>()(messageBody);

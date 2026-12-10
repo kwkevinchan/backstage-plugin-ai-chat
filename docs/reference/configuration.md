@@ -61,6 +61,12 @@ aiChat:
     # Whether streamed requests send stream_options: { include_usage: true } to request token counts.
     # Token counts are recorded in logs and metrics. Set to false if the server rejects this field. Default: true.
     reportUsage: true
+    # Optional display name shown in the conversation model selector. Default: model id.
+    title: GPT-5 Mini
+    # Whether this model supports configurable reasoning effort (low, medium, high). Default: false.
+    reasoning: false
+    # Optional context window size in tokens, used for display and the context usage gauge. Positive integer.
+    contextWindow: 128000
   models:
     # Key is the model id: starts with a letter, uses only letters, digits, - and _, at most 64 characters.
     # Must not be default (reserved for aiChat.llm). A backend module adding the same id stops startup.
@@ -75,8 +81,8 @@ aiChat:
       model: small-model
       # Default: 120.
       timeoutSeconds: 60
-      # Whether this model reads images. Controls only whether images are sent to this model or replaced by a line of text.
-      # Does not control whether images can be uploaded (controlled by aiChat.llm.images). Default: false.
+      # Whether this model reads images. Controls whether images are sent to this model and whether image uploads
+      # are offered when this model is selected. Default: false.
       images: false
       # Default: false.
       parallelToolCalls: false
@@ -84,9 +90,15 @@ aiChat:
       requestsPerMinute: 120
       # Default: true.
       reportUsage: true
+      # Optional display name shown in the conversation model selector. Default: model id.
+      title: Fast Model
+      # Whether this model supports configurable reasoning effort (low, medium, high). Default: false.
+      reasoning: false
+      # Optional context window size in tokens. Positive integer.
+      contextWindow: 64000
 ```
 
-`aiChat.llm.images` is the global switch. It controls the attach button in the UI, whether the backend accepts images, and whether the default model reads them. `aiChat.models.<id>.images` controls only whether that model reads images.
+`aiChat.llm.images` controls image support for the default model (and globally when no other model is selected). When a user switches to a model in `aiChat.models.<id>`, image attachment availability follows that model's `images` setting.
 
 ## Run Limits
 
@@ -370,6 +382,9 @@ aiChat:
       # Model id: default (aiChat.llm), a key in aiChat.models, or a model added by a backend module.
       # Used for both Runs and titles of this Agent. Unknown ids stop backend startup. Default: default.
       model: fast
+      # Whitelist of model ids users may switch to in conversations of this Agent. Each id must exist,
+      # and when model is also set it must be included here. Default: only the Agent's default model.
+      allowedModels: [fast, default]
       # Only allowed value is required: Step 1 of every Run offers only update_plan so the Agent writes a plan first.
       # Default: unset.
       planning: required
@@ -377,7 +392,7 @@ aiChat:
       title: Support bot
       # Execution runtime id. Default: harness (built-in loop). Any other value must match a runtime registered
       # via aiChatHarnessExtensionPoint.addAgentRuntime, or backend startup stops.
-      # External runtimes cannot be combined with toolsets, skills, model, or planning.
+      # External runtimes cannot be combined with toolsets, skills, model, allowedModels, or planning.
       runtime: a2a
       # Options passed to the external AgentRuntime; shape is defined by each runtime (see below).
       # Backend startup checks only that it is an object; each runtime validates fields when a Run starts.

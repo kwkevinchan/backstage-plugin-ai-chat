@@ -30,11 +30,23 @@ export type ChatRunStatus =
   | 'cancelled'
   | 'expired';
 
+/**
+ * Reasoning effort level requested for models that support configurable
+ * reasoning (`reasoning: true`).
+ *
+ * @public
+ */
+export type ChatReasoningEffort = 'low' | 'medium' | 'high';
+
 /** A session: one conversation of one owner. @public */
 export interface ChatSession {
   id: string;
   ownerRef: string;
   agentId: string;
+  /** Selected model id for this session, when overridden from the agent default. */
+  modelId?: string;
+  /** Selected reasoning effort for this session, when set. */
+  reasoningEffort?: ChatReasoningEffort;
   title?: string;
   /**
    * Truncated opening of the first user message, present in list responses
@@ -82,6 +94,8 @@ export interface ChatRunUsage {
 export interface ChatRun {
   id: string;
   sessionId: string;
+  /** The model id used by this run, when recorded. */
+  modelId?: string;
   status: ChatRunStatus;
   cancelRequested: boolean;
   /** Why the run ended, for a run that ended. */
@@ -172,8 +186,42 @@ export interface ChatQuickPrompt {
 }
 
 /**
+ * Sanitized metadata for a configured or module-registered model exposed by
+ * `GET /input-config`. Never includes provider credentials or endpoints.
+ *
+ * @public
+ */
+export interface ChatModelInfo {
+  /** Model id (`default` for `aiChat.llm`, or a key of `aiChat.models`). */
+  id: string;
+  /** Optional display title shown in the model selector. */
+  title?: string;
+  /** Whether this model reads image attachments. */
+  images: boolean;
+  /** Whether this model supports configurable reasoning effort levels. */
+  reasoning: boolean;
+  /** Optional model context window in tokens (for display and context gauge). */
+  contextWindow?: number;
+}
+
+/**
+ * Per-agent model availability exposed by `GET /input-config`.
+ *
+ * @public
+ */
+export interface ChatAgentModels {
+  /** Default model id used by the agent when the user has not switched. */
+  defaultModelId: string;
+  /** Whitelisted model ids users may switch to in this agent's conversations. */
+  allowedModelIds: string[];
+  /** True when the agent runs on an external AgentRuntime (local model selector hidden). */
+  externalRuntime?: boolean;
+}
+
+/**
  * The answer of `GET /input-config`: what a message may carry, so the screen
- * checks an image before it uploads it, plus optional starter quick prompts.
+ * checks an image before it uploads it, plus optional starter quick prompts
+ * and sanitized model availability.
  *
  * @public
  */
@@ -210,6 +258,12 @@ export interface ChatInputConfig {
     /** Estimated model context token budget (`aiChat.context.tokenBudget`). */
     tokenBudget: number;
   };
+  /** Sanitized model list available across configured agents. */
+  models?: ChatModelInfo[];
+  /** Per-agent default and whitelisted models, keyed by agent id. */
+  agentModels?: Record<string, ChatAgentModels>;
+  /** Default agent id used for new sessions (`default`). */
+  defaultAgentId?: string;
   /** Current page snapshot capture settings (`aiChat.input.pageSnapshot`). */
   pageSnapshot?: {
     /** Whether the frontend captures and sends visible page snapshots (default `true`). */
@@ -575,17 +629,21 @@ export interface UpdateChatShareRequest {
 /** The body of `POST /sessions`. @public */
 export interface CreateChatSessionRequest {
   agentId?: string;
+  modelId?: string;
+  reasoningEffort?: ChatReasoningEffort;
   title?: string;
   entityRef?: string;
   enabledToolsets?: string[];
 }
 
-/** The body of `PATCH /sessions/:id`. `null` as the title removes it. @public */
+/** The body of `PATCH /sessions/:id`. `null` clears title, modelId, or reasoningEffort. @public */
 export interface UpdateChatSessionRequest {
   title?: string | null;
   pinned?: boolean;
   archived?: boolean;
   enabledToolsets?: string[];
+  modelId?: string | null;
+  reasoningEffort?: ChatReasoningEffort | null;
 }
 
 /** The body of `POST /sessions/:id/runs`. @public */
@@ -596,6 +654,10 @@ export interface SendChatMessageRequest {
   page?: ChatPageContext;
   /** At most `references.maxPerMessage` of `GET /input-config`. */
   references?: ChatReferenceInput[];
+  /** Optional model id override; must be allowed for the session's agent. */
+  modelId?: string;
+  /** Optional reasoning effort for models declaring `reasoning: true`. */
+  reasoningEffort?: ChatReasoningEffort;
 }
 
 /** The body of `POST /sessions/:id/runs/:runId/messages`. @public */

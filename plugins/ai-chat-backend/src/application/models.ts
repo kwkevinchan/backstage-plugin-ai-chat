@@ -23,8 +23,19 @@ import type {
   ModelImageData,
   ModelInput,
   ModelStreamOptions,
+  ReasoningEffort,
 } from '@kwkevinchan/ai-chat-harness';
-import { AttachmentNotFound } from '../domain';
+import type {
+  ChatAgentModels,
+  ChatModelInfo,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import {
+  AttachmentNotFound,
+  ModelNotAllowed,
+  ModelSelectionNotSupported,
+  ReasoningNotSupported,
+} from '../domain';
 import type { AttachmentStore, ModelCallLimiter } from './ports';
 import type { RunTelemetry } from './RunTelemetry';
 import { abortableSleep } from './sleep';
@@ -34,6 +45,18 @@ export const DEFAULT_MODEL_ID = 'default';
 
 /** The most the wait for a minute is moved later, so backends do not all retry at once. */
 const RETRY_JITTER_MS = 250;
+
+/**
+ * Sanitized metadata describing one model in the catalog. Never holds
+ * credentials, endpoints, or provider internals.
+ */
+export type ModelMetadata = {
+  id: string;
+  title?: string;
+  images: boolean;
+  reasoning: boolean;
+  contextWindow?: number;
+};
 
 /**
  * The client of one model as the host gives it to the loop and to the titles
@@ -124,20 +147,159 @@ export class HostModelClient implements ModelClient {
   }
 }
 
+export function isExternalAgent(
+  agent: Pick<AgentDefinition, 'runtime'>,
+): boolean {
+  return agent.runtime !== undefined && agent.runtime !== DEFAULT_AGENT_RUNTIME;
+}
+
 /** The model clients of the installation by id, `default` among them. */
 export class ModelCatalog {
-  constructor(private readonly clients: ReadonlyMap<string, ModelClient>) {
+  private readonly metadata: ReadonlyMap<string, ModelMetadata>;
+
+  constructor(
+    private readonly clients: ReadonlyMap<string, ModelClient>,
+    metadata?: ReadonlyMap<string, ModelMetadata>,
+  ) {
     if (!clients.has(DEFAULT_MODEL_ID)) {
       throw new Error(`There is no model ${DEFAULT_MODEL_ID}`);
     }
+    const merged = new Map<string, ModelMetadata>();
+    for (const [id, client] of clients) {
+      const explicit = metadata?.get(id);
+      merged.set(id, {
+        id,
+        ...(explicit?.title !== undefined && { title: explicit.title }),
+        images: explicit?.images ?? client.capabilities.images,
+        reasoning:
+          explicit?.reasoning ?? client.capabilities.reasoning ?? false,
+        ...(explicit?.contextWindow !== undefined && {
+          contextWindow: explicit.contextWindow,
+        }),
+      });
+    }
+    this.metadata = merged;
+  }
+
+  /** The client of a specific model id. */
+  forId(id: string): ModelClient {
+    const client = this.clients.get(id);
+    if (!client) throw new Error(`There is no model ${id}`);
+    return client;
+  }
+
+  /** Sanitized metadata for one model id, if registered. */
+  info(id: string): ModelMetadata | undefined {
+    return this.metadata.get(id);
+  }
+
+  /** Sanitized metadata list of all models, suitable for `GET /input-config`. */
+  list(): ChatModelInfo[] {
+    return [...this.metadata.values()].map(meta => ({
+      id: meta.id,
+      ...(meta.title !== undefined && { title: meta.title }),
+      images: meta.images,
+      reasoning: meta.reasoning,
+      ...(meta.contextWindow !== undefined && {
+        contextWindow: meta.contextWindow,
+      }),
+    }));
+  }
+
+  /** Default model id used by `agent` when the user has not switched. */
+  defaultModelIdFor(
+    agent: Pick<AgentDefinition, 'model' | 'allowedModels'>,
+  ): string {
+    if (agent.model !== undefined) return agent.model;
+    if (agent.allowedModels && agent.allowedModels.length > 0) {
+      return agent.allowedModels.includes(DEFAULT_MODEL_ID)
+        ? DEFAULT_MODEL_ID
+        : agent.allowedModels[0];
+    }
+    return DEFAULT_MODEL_ID;
+  }
+
+  /** Allowed model ids for `agent`; empty for external runtimes. */
+  allowedModelIdsFor(
+    agent: Pick<AgentDefinition, 'model' | 'allowedModels' | 'runtime'>,
+  ): string[] {
+    if (isExternalAgent(agent)) return [];
+    if (agent.allowedModels && agent.allowedModels.length > 0) {
+      return [...agent.allowedModels];
+    }
+    return [this.defaultModelIdFor(agent)];
+  }
+
+  /** Sanitized per-agent model availability map for `GET /input-config`. */
+  agentModelsOf(
+    agents: readonly Pick<
+      AgentDefinition,
+      'id' | 'model' | 'allowedModels' | 'runtime'
+    >[],
+  ): Record<string, ChatAgentModels> {
+    const map: Record<string, ChatAgentModels> = {};
+    for (const agent of agents) {
+      const external = isExternalAgent(agent);
+      map[agent.id] = {
+        defaultModelId: this.defaultModelIdFor(agent),
+        allowedModelIds: this.allowedModelIdsFor(agent),
+        ...(external && { externalRuntime: true }),
+      };
+    }
+    return map;
+  }
+
+  /**
+   * Resolves and validates a requested `modelId` and `reasoningEffort` against
+   * the agent's whitelist and model capabilities. Throws `ModelNotAllowed`,
+   * `ReasoningNotSupported`, or `ModelSelectionNotSupported` (all HTTP 400).
+   */
+  resolveForAgent(
+    agent: Pick<AgentDefinition, 'id' | 'model' | 'allowedModels' | 'runtime'>,
+    opts: {
+      modelId?: string;
+      reasoningEffort?: ReasoningEffort;
+    } = {},
+  ): {
+    modelId: string;
+    client: ModelClient;
+    metadata: ModelMetadata;
+    reasoningEffort?: ReasoningEffort;
+  } {
+    if (isExternalAgent(agent)) {
+      if (opts.modelId !== undefined || opts.reasoningEffort !== undefined) {
+        throw new ModelSelectionNotSupported(agent.id);
+      }
+      const fallbackId = DEFAULT_MODEL_ID;
+      return {
+        modelId: fallbackId,
+        client: this.forId(fallbackId),
+        metadata: this.metadata.get(fallbackId)!,
+      };
+    }
+    const allowed = this.allowedModelIdsFor(agent);
+    const modelId = opts.modelId ?? this.defaultModelIdFor(agent);
+    if (!allowed.includes(modelId) || !this.clients.has(modelId)) {
+      throw new ModelNotAllowed(modelId);
+    }
+    const metadata = this.metadata.get(modelId)!;
+    if (opts.reasoningEffort !== undefined && !metadata.reasoning) {
+      throw new ReasoningNotSupported(modelId);
+    }
+    return {
+      modelId,
+      client: this.forId(modelId),
+      metadata,
+      ...(opts.reasoningEffort !== undefined && {
+        reasoningEffort: opts.reasoningEffort,
+      }),
+    };
   }
 
   /** The client of the model of the agent; `default` when it names none. */
-  forAgent(agent: Pick<AgentDefinition, 'model'>): ModelClient {
-    const id = agent.model ?? DEFAULT_MODEL_ID;
-    const client = this.clients.get(id);
-    // The catalog of agents refuses an unknown model at startup.
-    if (!client) throw new Error(`There is no model ${id}`);
-    return client;
+  forAgent(
+    agent: Pick<AgentDefinition, 'model' | 'allowedModels'>,
+  ): ModelClient {
+    return this.forId(this.defaultModelIdFor(agent));
   }
 }

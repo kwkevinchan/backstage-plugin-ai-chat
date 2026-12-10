@@ -70,6 +70,7 @@ import {
   ModelCatalog,
   type AfterRun,
   type ImageSettings,
+  type ModelMetadata,
   type ReferenceSettings,
   type RunSettings,
 } from './application';
@@ -145,6 +146,11 @@ export type HostPorts = {
    * of modules (X-09). An agent names one with `model`.
    */
   models?: ReadonlyMap<string, ModelClient>;
+  /**
+   * Optional sanitized metadata for models (`title`, `images`, `reasoning`,
+   * `contextWindow`), keyed by model id (including `default`).
+   */
+  modelMetadata?: ReadonlyMap<string, ModelMetadata>;
   /**
    * The rate limit of the models that have one (`requestsPerMinute`, P-06),
    * shared by the backends through `limiter`. `sleep` waits for the next
@@ -302,6 +308,7 @@ export function createHost(ports: HostPorts) {
         ];
       }),
     ),
+    ports.modelMetadata,
   );
   const advanceHarness = new AdvanceRun({
     items,
@@ -447,12 +454,14 @@ export function createHost(ports: HostPorts) {
   });
   return {
     supervisor,
+    models,
     useCases: {
       createSession: new CreateSession({
         sessions,
         agents,
         entities,
         access,
+        models,
       }),
       readAsyncTask: new ReadAsyncTask({
         sessions,
@@ -479,6 +488,7 @@ export function createHost(ports: HostPorts) {
         runs,
         agents,
         access,
+        models,
         notify,
         logger,
         runEnded,
@@ -620,6 +630,7 @@ export function createHost(ports: HostPorts) {
         attachments,
         images,
         agents,
+        models,
         runtimes: ports.agentRuntimes,
       }),
       readAttachment: new ReadAttachment({

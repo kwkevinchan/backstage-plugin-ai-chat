@@ -21,6 +21,7 @@ import {
   isActiveStatus,
   type Clock,
   type IdGenerator,
+  type ReasoningEffort,
   type RunFence,
   type RunStatus,
   type RunUsage,
@@ -97,9 +98,18 @@ export class KnexRunRepository implements RunRepository {
 
   async start(
     sessionId: string,
-    opts: { parentRunId?: string } = {},
+    opts: {
+      parentRunId?: string;
+      modelId?: string;
+      reasoningEffort?: ReasoningEffort;
+    } = {},
   ): Promise<LeasedRun> {
-    const row = newRunRow(this.timing(), sessionId, opts.parentRunId);
+    const row = newRunRow(this.timing(), sessionId, opts.parentRunId, {
+      ...(opts.modelId !== undefined && { modelId: opts.modelId }),
+      ...(opts.reasoningEffort !== undefined && {
+        reasoningEffort: opts.reasoningEffort,
+      }),
+    });
     try {
       await this.knex.transaction(trx => insertRun(trx, row, this.runsPerUser));
     } catch (error) {

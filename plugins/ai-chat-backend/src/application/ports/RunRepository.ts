@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
-import type { RunControl, RunStatus } from '@kwkevinchan/ai-chat-harness';
+import type {
+  ReasoningEffort,
+  RunControl,
+  RunStatus,
+} from '@kwkevinchan/ai-chat-harness';
 import type { LeasedRun, Run } from '../../domain';
 
 /** The statuses a run changes to without taking the lease. */
@@ -33,7 +37,14 @@ export interface RunRepository extends RunControl {
    * `runsPerUser` runs going on in other sessions (P-05), also on other
    * backends.
    */
-  start(sessionId: string, opts?: { parentRunId?: string }): Promise<LeasedRun>;
+  start(
+    sessionId: string,
+    opts?: {
+      parentRunId?: string;
+      modelId?: string;
+      reasoningEffort?: ReasoningEffort;
+    },
+  ): Promise<LeasedRun>;
 
   /** Throws `RunNotFound` when there is none. */
   get(runId: string): Promise<Run>;

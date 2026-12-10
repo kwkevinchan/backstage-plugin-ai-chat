@@ -36,11 +36,14 @@ import {
   InvalidAttachment,
   InvalidShare,
   LiveSharingDisabled,
+  ModelNotAllowed,
+  ModelSelectionNotSupported,
   NoActiveRun,
   NotSessionOwner,
   QueueChanged,
   QueuedMessageNotFound,
   QueueFull,
+  ReasoningNotSupported,
   RunAlreadyActive,
   RunNotFound,
   RunNotRunning,
@@ -170,7 +173,10 @@ export function toHttpError(error: unknown): unknown {
     error instanceof TooManyReferences ||
     error instanceof ImagesNotSupported ||
     error instanceof TooManyImageBytes ||
-    error instanceof EmptyMessage
+    error instanceof EmptyMessage ||
+    error instanceof ModelNotAllowed ||
+    error instanceof ReasoningNotSupported ||
+    error instanceof ModelSelectionNotSupported
   ) {
     return new NamedHttpError(error.name, 400, error.message);
   }

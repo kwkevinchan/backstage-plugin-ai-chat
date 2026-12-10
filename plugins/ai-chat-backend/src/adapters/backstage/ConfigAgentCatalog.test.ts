@@ -602,5 +602,53 @@ describe('ConfigAgentCatalog', () => {
         catalogWith({}, [{ id: 'guide', systemPrompt: 'x', model: 'gone' }]),
       ).toThrow('agent guide.model: unknown model gone');
     });
+
+    it('validates allowedModels whitelist and rejects unknown, empty, inconsistent, or external-runtime entries', async () => {
+      const catalog = catalogWith({
+        sre: { model: 'small', allowedModels: ['small', 'echo'] },
+      });
+      expect((await catalog.agent('sre')).allowedModels).toEqual([
+        'small',
+        'echo',
+      ]);
+      expect((await catalog.listAgents()).map(a => a.id)).toContain('sre');
+
+      expect(() =>
+        catalogWith({ sre: { allowedModels: ['default', 'missing'] } }),
+      ).toThrow('aiChat.agents.sre.allowedModels: unknown model missing');
+
+      expect(() =>
+        catalogWith({ sre: { model: 'small', allowedModels: ['default'] } }),
+      ).toThrow(
+        'aiChat.agents.sre.model: default model small must be included in allowedModels',
+      );
+
+      expect(() => catalogWith({ sre: { allowedModels: [] } })).toThrow(
+        'aiChat.agents.sre.allowedModels must not be empty',
+      );
+
+      expect(
+        () =>
+          new ConfigAgentCatalog(
+            mockServices.rootConfig({
+              data: {
+                aiChat: {
+                  agents: {
+                    remote: {
+                      runtime: 'dify',
+                      allowedModels: ['default'],
+                    },
+                  },
+                },
+              },
+            }),
+            mockServices.logger.mock(),
+            [],
+            undefined,
+            knownModels,
+            new Set(['dify']),
+          ),
+      ).toThrow('cannot be combined with allowedModels');
+    });
   });
 });

@@ -61,6 +61,12 @@ aiChat:
     # 串流請求是否帶 stream_options: { include_usage: true }，向伺服器要用掉的 token 數。
     # token 數寫進 log 和指標。伺服器拒絕這個欄位時，設成 false。預設：true。
     reportUsage: true
+    # 對話內模型選擇器顯示的名稱（選填）。預設：使用模型 id。
+    title: GPT-5 Mini
+    # 這個模型是否支援調整 reasoning 強度（low、medium、high）。預設：false。
+    reasoning: false
+    # 模型上下文視窗大小（token 數，選填），供畫面顯示與 Context Gauge 使用。正整數。
+    contextWindow: 128000
   models:
     # 鍵是模型 id：字母開頭，只能有字母、數字，以及夾在中間的 - 和 _，最多 64 字元。
     # id 不得是 default（那是 aiChat.llm）。後端模組用同一個 id 加模型時，後端停止啟動。
@@ -75,8 +81,7 @@ aiChat:
       model: small-model
       # 預設：120。
       timeoutSeconds: 60
-      # 這個模型讀不讀圖片。只決定圖片要送給這個模型，還是換成一行文字。
-      # 它不決定能不能上傳圖片；那由 aiChat.llm.images 決定。預設：false。
+      # 這個模型讀不讀圖片。控制是否將圖片送給這個模型，以及切換到此模型時是否開放上傳圖片。預設：false。
       images: false
       # 預設：false。
       parallelToolCalls: false
@@ -84,9 +89,15 @@ aiChat:
       requestsPerMinute: 120
       # 預設：true。
       reportUsage: true
+      # 對話內模型選擇器顯示的名稱（選填）。預設：使用模型 id。
+      title: Fast Model
+      # 這個模型是否支援調整 reasoning 強度（low、medium、high）。預設：false。
+      reasoning: false
+      # 模型上下文視窗大小（token 數，選填）。正整數。
+      contextWindow: 64000
 ```
 
-`aiChat.llm.images` 是全域開關。它同時控制畫面上的附加按鈕、後端收不收圖片，以及預設模型讀不讀圖片。`aiChat.models.<id>.images` 只控制那個模型讀不讀圖片。
+`aiChat.llm.images` 控制預設模型（及未切換模型時）的圖片支援；當使用者切換至 `aiChat.models.<id>` 中的模型時，圖片附件的可用狀態會同步依該模型的 `images` 設定調整。
 
 ## Run 的上限
 
@@ -368,6 +379,9 @@ aiChat:
       # 模型 id：default（aiChat.llm）、aiChat.models 的鍵，或後端模組加的模型。
       # 這個 Agent 的 Run 和標題都用這個模型。不存在的 id 讓後端停止啟動。預設：default。
       model: fast
+      # 使用者於此 Agent 對話中可切換的模型 id 白名單。每個 id 都必須存在，且同時設 model 時必須包含在內。
+      # 預設：只允許該 Agent 原本的預設模型。
+      allowedModels: [fast, default]
       # 唯一的值是 required：每個 Run 的第一個 Step 只提供 update_plan，Agent 先寫計畫。
       # 預設：不設。
       planning: required
@@ -375,7 +389,7 @@ aiChat:
       title: Support bot
       # 執行的 runtime id。預設：harness（內建迴圈）。其他值必須是後端模組用
       # aiChatHarnessExtensionPoint.addAgentRuntime 註冊的 runtime，否則後端停止啟動。
-      # 外部 runtime 不能和 toolsets、skills、model、planning 一起設。
+      # 外部 runtime 不能和 toolsets、skills、model、allowedModels、planning 一起設。
       runtime: a2a
       # 交給外部 AgentRuntime 的選項，內容由各 runtime 定義，見下方一節。
       # 後端啟動時只檢查它是物件；內容在每個 Run 開始時由 runtime 檢查。

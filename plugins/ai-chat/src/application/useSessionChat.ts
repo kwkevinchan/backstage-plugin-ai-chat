@@ -21,6 +21,7 @@ import type {
   ChatAttachment,
   ChatNoticeData,
   ChatPageContext,
+  ChatReasoningEffort,
   ChatReferenceInput,
   ChatRun,
   ChatRunStatus,
@@ -86,6 +87,10 @@ export interface UseSessionChatOptions {
    * `undefined` while the user leaves the page out.
    */
   page: ChatPageContext | undefined;
+  /** Selected model id override for new messages, when applicable. */
+  modelId?: string;
+  /** Selected reasoning effort for new messages, when applicable. */
+  reasoningEffort?: ChatReasoningEffort;
   /**
    * Optional enricher invoked only at message send / insert / queue time (e.g.
    * attaching a live DOM snapshot of the current page). Never called while typing.
@@ -137,6 +142,17 @@ export function useSessionChat(options: UseSessionChatOptions) {
   }));
   const pageRef = useRef(options.page);
   pageRef.current = options.page;
+  const modelOptionsRef = useRef<{
+    modelId?: string;
+    reasoningEffort?: ChatReasoningEffort;
+  }>({
+    modelId: options.modelId,
+    reasoningEffort: options.reasoningEffort,
+  });
+  modelOptionsRef.current = {
+    modelId: options.modelId,
+    reasoningEffort: options.reasoningEffort,
+  };
   const prepareMessagePageRef = useRef(options.prepareMessagePage);
   prepareMessagePageRef.current = options.prepareMessagePage;
   const getMessagePage = useCallback((): ChatPageContext | undefined => {
@@ -299,6 +315,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         api,
         sessionId,
         getPage: () => pageRef.current,
+        getModelOptions: () => modelOptionsRef.current,
         getMessagePage,
         onDecisionTaken: () => {
           pendingDecision.current = undefined;
