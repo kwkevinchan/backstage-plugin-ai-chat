@@ -74,26 +74,26 @@ export class ConfigAgentCatalog implements AgentCatalog {
 
   constructor(
     root: Config,
-    _logger: LoggerService,
+    logger: LoggerService,
     registeredAgents: readonly AgentDefinition[] = [],
     knownSkills?: ReadonlySet<string>,
     knownModels?: ReadonlySet<string>,
     knownRuntimes?: ReadonlySet<string>,
   ) {
     const config = root.getOptionalConfig('aiChat');
+    const autoByPlugin =
+      config?.getOptionalBoolean('autoToolsetsByPlugin') ?? false;
+    const autoExclude =
+      config?.getOptionalStringArray('autoToolsetsExclude') ?? [];
     const toolsetsConfig = config?.getOptionalConfig('toolsets');
 
-    this.toolsetList = toolsetsConfig
-      ? readToolsets(toolsetsConfig)
-      : [
-          {
-            id: 'default',
-            actions: ['*'],
-            exclude: [],
-            default: true,
-            egress: false,
-          },
-        ];
+    this.toolsetList = resolveToolsets(
+      root,
+      toolsetsConfig,
+      autoByPlugin,
+      autoExclude,
+      logger,
+    );
     this.policySettings = readPolicy(config?.getOptional('policy'));
 
     const knownToolsets = new Set(this.toolsetList.map(toolset => toolset.id));
@@ -195,27 +195,99 @@ function readConfiguredAgents(
   });
 }
 
-function readToolsets(config: Config): Toolset[] {
-  return config.keys().map(id => {
+function resolveToolsets(
+  root: Config,
+  toolsetsConfig: Config | undefined,
+  autoByPlugin: boolean,
+  autoExclude: readonly string[],
+  logger: LoggerService,
+): Toolset[] {
+  if (!autoByPlugin && !toolsetsConfig) {
+    return [
+      {
+        id: 'default',
+        actions: ['*'],
+        exclude: [],
+        default: true,
+        egress: false,
+      },
+    ];
+  }
+
+  const ordered: Toolset[] = [];
+  const byId = new Map<string, number>();
+
+  if (autoByPlugin) {
+    const excluded = new Set(autoExclude);
+    const sources =
+      root.getOptionalStringArray('backend.actions.pluginSources') ?? [];
+    for (const pluginId of sources) {
+      if (byId.has(pluginId) || excluded.has(pluginId)) {
+        continue;
+      }
+      if (!TOOLSET_ID.test(pluginId)) {
+        logger.warn(
+          `aiChat.autoToolsetsByPlugin: skipping backend.actions.pluginSources entry "${pluginId}" because it is not a valid toolset id`,
+        );
+        continue;
+      }
+      byId.set(pluginId, ordered.length);
+      ordered.push({
+        id: pluginId,
+        title: pluginId,
+        actions: [`${pluginId}:*`],
+        exclude: [],
+        default: true,
+        egress: false,
+      });
+    }
+  }
+
+  if (!toolsetsConfig) {
+    return ordered;
+  }
+
+  for (const id of toolsetsConfig.keys()) {
     if (!TOOLSET_ID.test(id)) {
       throw new InputError(
         `aiChat.toolsets.${id}: the id must start with a letter and may only have letters, digits, - and _ between them`,
       );
     }
-    const toolset = config.getConfig(id);
+    const toolset = toolsetsConfig.getConfig(id);
+    const existingIndex = byId.get(id);
+    if (existingIndex !== undefined) {
+      const base = ordered[existingIndex];
+      const actions = toolset.getOptionalStringArray('actions');
+      if (actions !== undefined && actions.length === 0) {
+        throw new InputError(`aiChat.toolsets.${id}.actions must not be empty`);
+      }
+      ordered[existingIndex] = {
+        id,
+        title: toolset.getOptionalString('title') ?? base.title,
+        actions: actions ?? base.actions,
+        exclude: toolset.getOptionalStringArray('exclude') ?? base.exclude,
+        default: toolset.getOptionalBoolean('default') ?? base.default,
+        egress: toolset.getOptionalBoolean('egress') ?? base.egress,
+      };
+      continue;
+    }
+
     const actions = toolset.getStringArray('actions');
     if (actions.length === 0) {
       throw new InputError(`aiChat.toolsets.${id}.actions must not be empty`);
     }
-    return {
+    byId.set(id, ordered.length);
+    ordered.push({
       id,
       title: toolset.getOptionalString('title'),
       actions,
       exclude: toolset.getOptionalStringArray('exclude') ?? [],
       default: toolset.getOptionalBoolean('default') ?? false,
       egress: toolset.getOptionalBoolean('egress') ?? false,
-    };
-  });
+    });
+  }
+
+  return ordered;
 }
 
 /** The flat `{toolId: allow|ask|deny}` of the configuration, as `byTool`. */

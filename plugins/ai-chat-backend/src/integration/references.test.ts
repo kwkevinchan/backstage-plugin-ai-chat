@@ -461,5 +461,40 @@ describe('the references of a message', () => {
       maxPerMessage: 3,
       maxTextLength: 4000,
     });
+    expect(config.quickPrompts).toBeUndefined();
+  });
+
+  it('includes quickPrompts in GET /input-config only when configured', () => {
+    const empty = inputConfigOf({
+      images: testInputConfig.images,
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5 },
+      quickPrompts: [],
+    });
+    expect('quickPrompts' in empty).toBe(false);
+
+    const populated = inputConfigOf({
+      images: testInputConfig.images,
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5 },
+      quickPrompts: [
+        {
+          title: 'Find owner',
+          description: 'Look up component owner.',
+          prompt: 'Who owns payments?',
+          category: 'Catalog',
+        },
+      ],
+    });
+    expect(populated.quickPrompts).toEqual([
+      {
+        title: 'Find owner',
+        description: 'Look up component owner.',
+        prompt: 'Who owns payments?',
+        category: 'Catalog',
+      },
+    ]);
   });
 });

@@ -170,10 +170,19 @@ aiChat:
       # Too low can exceed the model context limit; too high drops older images sooner.
       # Tune for your model. Positive integer. Default: 1600.
       tokensPerImage: 1600
+  # Starter prompt cards shown on the empty chat page before the first message.
+  # Each entry requires title (1-200 chars), description (1-500 chars), and prompt (1-8000 chars);
+  # category (up to 100 chars) is optional and groups cards on the page. Up to 50 entries. Default: [].
+  quickPrompts:
+    - title: Find service owner
+      description: Look up who owns a Backstage component and its links.
+      prompt: Who owns the payments service and where is its runbook?
+      category: Catalog
 ```
 
 - Images not attached to any message are deleted 24 hours after upload. A cleanup task runs every hour.
 - The cap of 20 on inserted messages matches `RunSupervisor`, which re-checks for inserted messages at most 20 times before ending a Run.
+- `aiChat.quickPrompts` is exposed through `GET /input-config` when non-empty. When omitted or empty, the empty chat page shows no starter cards.
 
 ## Toolsets and Tool Policy
 
@@ -181,16 +190,25 @@ aiChat:
 
 ```yaml
 aiChat:
+  # Automatically build one toolset per plugin id in backend.actions.pluginSources
+  # (id: pluginId, title: pluginId, actions: ['<pluginId>:*'], default: true, egress: false).
+  # Entries in aiChat.toolsets with the same id override individual fields and may omit actions.
+  # Default: false.
+  autoToolsetsByPlugin: false
+  # Plugin ids in backend.actions.pluginSources to skip when autoToolsetsByPlugin is true.
+  # Default: [].
+  autoToolsetsExclude: ['auth', 'scaffolder']
   toolsets:
     # Key is the toolset id: starts with a letter, uses only letters, digits, - and _.
     catalog:
-      # Name shown to users. Default: none.
+      # Name shown to users. Default: none (or pluginId when auto-generated).
       title: Catalog
-      # Action id and MCP tool id patterns (* matches any characters, including :). Required, non-empty.
+      # Action id and MCP tool id patterns (* matches any characters, including :).
+      # Required and non-empty unless overriding an auto-generated toolset.
       actions: ['catalog:*']
       # Patterns excluded from this toolset. Default: [].
       exclude: ['catalog:delete-*']
-      # Whether new Sessions enable this toolset by default. Default: false.
+      # Whether new Sessions enable this toolset by default. Default: false (true when auto-generated).
       default: true
       # Set true when tools in this toolset send data outside the organization.
       # Such tools always ask for approval, even when read-only. Default: false.
@@ -212,10 +230,11 @@ aiChat:
     k8s:delete-pod: deny
 ```
 
-- When `aiChat.toolsets` is unset, the backend creates one toolset named `default` with `actions: ['*']`, enabled in every Session.
+- When neither `aiChat.toolsets` nor `aiChat.autoToolsetsByPlugin` is set, the backend creates one toolset named `default` with `actions: ['*']`, enabled in every Session.
+- When `aiChat.autoToolsetsByPlugin` is `true`, each valid plugin id in `backend.actions.pluginSources` not listed in `aiChat.autoToolsetsExclude` gets a default toolset; entries in `aiChat.toolsets` with matching ids override only the fields they set, and other ids (such as MCP toolsets) are appended.
 - Tools not in any enabled toolset are never offered to the model.
 - An action is read-only only when it marks itself `readOnly: true`. An MCP tool is read-only only when it matches `aiChat.mcpServers.<id>.readOnlyTools`.
-- Users can toggle toolsets in their Sessions only within `aiChat.toolsets` and only for toolsets allowed by `ai-chat.toolset.use`. See the [Permissions Reference](permissions.md).
+- Users can toggle toolsets in their Sessions only within the resolved toolsets and only for toolsets allowed by `ai-chat.toolset.use`. See the [Permissions Reference](permissions.md).
 - For policy evaluation rules, see `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`.
 
 ## Tool Output
@@ -352,10 +371,23 @@ aiChat:
     # Relative paths resolve from the backend working directory. Symbolic links are followed, but resolving
     # outside the directory stops backend startup. Paths must not be empty. Default: [].
     directories: [./skills]
+    # Dynamically load Skills from Backstage Catalog entities with kind: AiResource and spec.type: skill
+    # using the signed-in user's credentials. Disabled by default.
+    catalog:
+      # Whether to query the Catalog for AiResource (spec.type: skill) entities. Default: false.
+      enabled: false
+      # Only include AiResource Skills whose spec.agents list includes at least one of these values.
+      # Default: unset (no agent filter).
+      agents: [sre]
+      # Only include AiResource Skills whose spec.lifecycle matches one of these values.
+      # Default: unset (no lifecycle filter).
+      lifecycle: [production]
+      # Seconds to cache SKILL.md contents fetched via UrlReader. 0 disables caching. Integer 0–86400. Default: 300.
+      cacheTtlSeconds: 300
 ```
 
-- Backend modules can also register Agents and Skills via `@kwkevinchan/backstage-plugin-ai-chat-node`. If a module registers `default` and `aiChat.agents.default` is unset, it replaces the built-in Agent.
-- Skill names and descriptions are placed in Step context. The full text is read only when the model calls `load_skill` and is capped by `aiChat.maxToolOutputChars`.
+- Backend modules can also register Agents, static Skills, and dynamic `SkillProvider`s via `@kwkevinchan/backstage-plugin-ai-chat-node`. If a module registers `default` and `aiChat.agents.default` is unset, it replaces the built-in Agent.
+- Skill names and descriptions are placed in Step context. The full text is read only when the model calls `load_skill` and is capped by `aiChat.maxToolOutputChars`. Static Skills (`aiChat.skills.directories` and `addSkill`) take precedence over dynamic Skills with the same `id`.
 
 ## Sharing, Retention, Attachments, and Notifications
 

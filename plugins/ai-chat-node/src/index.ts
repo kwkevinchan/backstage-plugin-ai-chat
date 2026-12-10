@@ -20,7 +20,8 @@
  * harness or the backend plugin.
  *
  * This version exposes `addAgent`, `addAgentRuntime`, `addContextProvider`,
- * `addHook`, `addModelClient`, `addModelProvider` and `addSkill`.
+ * `addHook`, `addModelClient`, `addModelProvider`, `addSkill` and
+ * `addSkillProvider`.
  *
  * @packageDocumentation
  */
@@ -72,6 +73,7 @@ export type {
   PlanningMode,
   RunSummary,
   Skill,
+  SkillProvider,
   StepContext,
   ToolCall,
   ToolDescriptor,

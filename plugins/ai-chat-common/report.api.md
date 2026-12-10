@@ -215,6 +215,7 @@ export interface ChatInputConfig {
   };
   insertMaxPerRun: number;
   queueMaxMessages: number;
+  quickPrompts?: ChatQuickPrompt[];
   references: {
     maxPerMessage: number;
     maxTextLength: number;
@@ -471,6 +472,14 @@ export type ChatQueuePausedReason =
   | 'run_not_completed'
   | 'credentials'
   | 'shutting_down';
+
+// @public
+export interface ChatQuickPrompt {
+  category?: string;
+  description: string;
+  prompt: string;
+  title: string;
+}
 
 // @public
 export interface ChatReferencedEntity {

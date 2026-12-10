@@ -154,4 +154,64 @@ describe('skills flows through createHost and RunSupervisor (X-04)', () => {
       message: 'Unknown skill: other-skill',
     });
   });
+
+  it('exposes load_skill in listSessionTools and loads dynamic skills from skillProviders per user', async () => {
+    world = await createWorld({});
+    const dynamicLoad = jest.fn(async () => '# Catalog Runbook\nRestart pods.');
+    const b = world.backend(
+      [
+        [callTool('m1', LOAD_SKILL_TOOL_ID, { id: 'catalog-triage' })],
+        [say('Used catalog skill.')],
+      ],
+      {
+        extensions: {
+          skillProviders: [
+            {
+              id: 'catalog',
+              provide: ctx =>
+                (ctx.principal as { userRef?: string }).userRef === jane.userRef
+                  ? [
+                      {
+                        id: 'catalog-triage',
+                        description: 'Dynamic catalog triage skill.',
+                        load: dynamicLoad,
+                      },
+                    ]
+                  : [],
+            },
+          ],
+        },
+      },
+    );
+
+    const session = await world.newSession(jane);
+    const tools = await b.useCases.listSessionTools.execute({
+      principal: jane,
+      sessionId: session.id,
+    });
+    expect(tools.map(t => t.id)).toContain(LOAD_SKILL_TOOL_ID);
+
+    const handle = await b.useCases.sendMessage.execute({
+      principal: jane,
+      sessionId: session.id,
+      text: 'Help with triage',
+    });
+    const events = await drain(handle);
+    expect(events[events.length - 1]).toMatchObject({
+      type: 'run.ended',
+      outcome: { status: 'completed' },
+    });
+    expect(dynamicLoad).toHaveBeenCalledTimes(1);
+    expect(b.model.inputs[0].system).toContain(
+      '- catalog-triage: Dynamic catalog triage skill.',
+    );
+    expect(b.model.inputs[1].messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          role: 'tool',
+          content: expect.stringContaining('Catalog Runbook'),
+        }),
+      ]),
+    );
+  });
 });

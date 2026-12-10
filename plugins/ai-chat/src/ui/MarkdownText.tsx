@@ -19,6 +19,7 @@ import { configApiRef, useApiHolder } from '@backstage/core-plugin-api';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Anchor } from './LinkedText';
+import { MermaidDiagram } from './MermaidDiagram';
 import { cx } from './styles';
 
 const SAFE_URL = /^(https?:\/\/|mailto:)/i;
@@ -101,9 +102,16 @@ function ListItem({ children }: Props<'li'>) {
   return <li>{children}</li>;
 }
 
+const EmptyCodeHeader = () => null;
 const plugins = [remarkGfm];
 const disallowed = ['img'];
 const components = { a: Link, section: Section, h2: Heading2, li: ListItem };
+const componentsByLanguage = {
+  mermaid: {
+    SyntaxHighlighter: MermaidDiagram,
+    CodeHeader: EmptyCodeHeader,
+  },
+};
 
 /**
  * The text of an assistant message as Markdown with GFM (tables, lists,
@@ -111,7 +119,7 @@ const components = { a: Link, section: Section, h2: Heading2, li: ListItem };
  * are not rendered, HTML in the text is shown as text (there is no
  * `rehype-raw`), and a link keeps only an `http:`, `https:` or `mailto:`
  * target (with single-`/` paths resolved under `app.baseUrl` when same-origin).
- * Code is shown without highlighting.
+ * Fenced `mermaid` blocks render lazily as SVG diagrams after streaming ends.
  */
 export function MarkdownText() {
   const appBaseUrl = useApiHolder()
@@ -129,6 +137,7 @@ export function MarkdownText() {
       disallowedElements={disallowed}
       urlTransform={urlTransform}
       components={components}
+      componentsByLanguage={componentsByLanguage}
     />
   );
 }

@@ -119,6 +119,7 @@ Control which Backstage actions the model can call. Group actions into toolsets 
 - Actions whose `schema.secrets` is non-empty (requiring secret input) are never offered in AI Chat.
 - If an Agent sets `toolsets` (see [02 — Configure Agents](02-configure-agents.md)), the model receives only toolsets listed by that Agent. Enabling unlisted toolsets in the UI has no effect.
 - Users need the `ai-chat.toolset.use` permission to use a toolset. When the Backstage permission framework is off, all users can use all toolsets.
+- To let the model search TechDocs, add `search` to `backend.actions.pluginSources` (with the Backstage search backend installed) and include the read-only `search:query` action in a toolset.
 
 Keys used in this guide:
 

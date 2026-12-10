@@ -22,6 +22,7 @@ import { actionsServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { metricsServiceFactory } from '@backstage/backend-defaults/alpha';
 import exampleModule from '@kwkevinchan/backstage-plugin-ai-chat-backend-module-example';
 import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import {
   mockCredentials,
@@ -1484,4 +1485,195 @@ describe('aiChatPlugin', () => {
       }
     },
   );
+
+  it('loads AiResource (type: skill) from Catalog via UrlReader when aiChat.skills.catalog.enabled is true and skips Catalog when false', async () => {
+    const entity = {
+      apiVersion: 'backstage.io/v1alpha1',
+      kind: 'AiResource',
+      metadata: {
+        name: 'catalog-deploy',
+        description: 'Catalog deploy runbook.',
+        annotations: {
+          'backstage.io/source-location':
+            'url:https://github.com/example/skills/tree/main/catalog-deploy',
+        },
+      },
+      spec: {
+        type: 'skill',
+        lifecycle: 'production',
+      },
+    };
+    const getEntities = jest.fn(async () => ({ items: [entity] }));
+    const readUrl = jest.fn(async () => ({
+      buffer: async () =>
+        Buffer.from(
+          '---\nname: catalog-deploy\ndescription: Catalog deploy runbook.\n---\n# Catalog Deploy\nStep 1: verify rollout.',
+          'utf8',
+        ),
+      etag: 'e1',
+      stream: jest.fn(),
+    }));
+
+    const catalogMock = catalogServiceMock({ entities: [entity] });
+    jest.spyOn(catalogMock, 'getEntities').mockImplementation(getEntities);
+
+    const waitForTitle = async (
+      db: knex.Knex,
+      sessionId: string,
+      expectedTitle: string,
+    ) => {
+      const deadline = Date.now() + 5000;
+      for (;;) {
+        const row = await db('sessions').where({ id: sessionId }).first();
+        if (row?.title === expectedTitle) break;
+        if (Date.now() > deadline) throw new Error('No title was written');
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    };
+
+    // 1) Disabled by default: zero Catalog getEntities calls
+    answers = [text('No catalog skills queried.')];
+    llm = await startLlmServer(body => {
+      const system = body.messages?.find(
+        (m: { role?: string }) => m.role === 'system',
+      )?.content;
+      if (typeof system === 'string' && system.startsWith(TITLE_PROMPT_MARK)) {
+        return { body: text('Disabled title') };
+      }
+      return { body: answers.shift() ?? text('done') };
+    });
+    const dbDisabled = await createDb();
+    try {
+      const { server } = await startTestBackend({
+        features: [
+          aiChatPlugin,
+          mockServices.rootConfig.factory({
+            data: {
+              aiChat: {
+                llm: { baseUrl: llm.url, model: 'test-model' },
+              },
+            },
+          }),
+          mockServices.database.factory({ knex: dbDisabled }),
+          mockServices.auditor.mock().factory,
+          mockServices.httpAuth.factory({
+            defaultCredentials: mockCredentials.none(),
+          }),
+          createServiceFactory({
+            service: actionsServiceRef,
+            deps: {},
+            factory: () => new FakeActions([]),
+          }),
+          createServiceFactory({
+            service: catalogServiceRef,
+            deps: {},
+            factory: () => catalogMock,
+          }),
+        ],
+      });
+      const created = await request(server)
+        .post('/api/ai-chat/sessions')
+        .set('Authorization', alice)
+        .send({})
+        .expect(201);
+      await request(server)
+        .post(`/api/ai-chat/sessions/${created.body.id}/runs`)
+        .set('Authorization', alice)
+        .send({ text: 'Hello' })
+        .expect(200);
+      expect(getEntities).not.toHaveBeenCalled();
+      await waitForTitle(dbDisabled, created.body.id, 'Disabled title');
+    } finally {
+      await dbDisabled.destroy();
+      await llm.close();
+    }
+
+    // 2) Enabled: queries Catalog and loads SKILL.md via UrlReader
+    answers = [
+      call('load_skill', { id: 'catalog-deploy' }),
+      text('Loaded catalog deploy skill.'),
+    ];
+    llm = await startLlmServer(body => {
+      const system = body.messages?.find(
+        (m: { role?: string }) => m.role === 'system',
+      )?.content;
+      if (typeof system === 'string' && system.startsWith(TITLE_PROMPT_MARK)) {
+        return { body: text('Catalog skill title') };
+      }
+      return { body: answers.shift() ?? text('done') };
+    });
+    const dbEnabled = await createDb();
+    try {
+      const { server } = await startTestBackend({
+        features: [
+          aiChatPlugin,
+          mockServices.rootConfig.factory({
+            data: {
+              aiChat: {
+                llm: { baseUrl: llm.url, model: 'test-model' },
+                skills: {
+                  catalog: {
+                    enabled: true,
+                    lifecycle: ['production'],
+                  },
+                },
+                agents: {
+                  sre: {
+                    skills: ['catalog-deploy'],
+                  },
+                },
+              },
+            },
+          }),
+          mockServices.database.factory({ knex: dbEnabled }),
+          mockServices.auditor.mock().factory,
+          mockServices.httpAuth.factory({
+            defaultCredentials: mockCredentials.none(),
+          }),
+          mockServices.urlReader.mock({ readUrl }).factory,
+          createServiceFactory({
+            service: actionsServiceRef,
+            deps: {},
+            factory: () => new FakeActions([]),
+          }),
+          createServiceFactory({
+            service: catalogServiceRef,
+            deps: {},
+            factory: () => catalogMock,
+          }),
+        ],
+      });
+      const created = await request(server)
+        .post('/api/ai-chat/sessions')
+        .set('Authorization', alice)
+        .send({ agentId: 'sre' })
+        .expect(201);
+      const runRes = await request(server)
+        .post(`/api/ai-chat/sessions/${created.body.id}/runs`)
+        .set('Authorization', alice)
+        .send({ text: 'How do I deploy?' })
+        .expect(200);
+
+      const uiMessage = await readMessage(await parseSse(runRes.text));
+      const part = uiMessage.parts.find(
+        (p: { type: string }) => p.type === 'tool-load_skill',
+      ) as { output: Record<string, unknown> } | undefined;
+      expect(part?.output).toEqual({
+        id: 'catalog-deploy',
+        description: 'Catalog deploy runbook.',
+        content: '# Catalog Deploy\nStep 1: verify rollout.',
+      });
+      expect(getEntities).toHaveBeenCalledWith(
+        { filter: { kind: 'AiResource', 'spec.type': 'skill' } },
+        expect.objectContaining({ credentials: expect.anything() }),
+      );
+      expect(readUrl).toHaveBeenCalledWith(
+        'https://github.com/example/skills/tree/main/catalog-deploy/SKILL.md',
+        expect.objectContaining({ signal: expect.anything() }),
+      );
+      await waitForTitle(dbEnabled, created.body.id, 'Catalog skill title');
+    } finally {
+      await dbEnabled.destroy();
+    }
+  });
 });

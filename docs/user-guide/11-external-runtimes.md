@@ -98,8 +98,9 @@ The A2A runtime connects to an A2A Agent with the official `@a2a-js/sdk`. It sup
    - Text parts become the reply of the Agent.
    - Data, URL and byte parts, and artifacts, each become one record that starts with `Artifact: <name> (<type>)`. For a byte part, the backend keeps only the size and the file name, not the content.
    - Artifacts get the rules of `aiChat.toolOutput` and the limit of `aiChat.maxToolOutputChars`. The tool id for the rules is `a2a:artifact`.
-   - The backend remembers the A2A `contextId`. The next message of the same Session sends the same `contextId`.
+   - The backend stores the external thread pointer (such as the A2A `contextId` and `taskId`) per Session in the `ai_chat_external_threads` table (not copied when forking a Session). The next message of the same Session sends the same `contextId`.
    - When a task stops in `input-required`, the next user message goes out with the `taskId` of that task, and continues the same task.
+   - The A2A runtime sends `returnImmediately: false` so it receives the full turn response; by contrast, the `a2a:send-message` Backstage action (used for long tasks in [10 — Hand Long Tasks to Temporal or A2A](10-async-tasks.md)) dispatches with `returnImmediately: true`.
    - When a task ends as failed or rejected, the Run ends as `failed`.
 
 4. On stop, the backend sends `cancelTask` once for a task that did not end. If the other side refuses, the local result does not change: the Run ends as `cancelled`.

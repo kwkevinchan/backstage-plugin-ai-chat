@@ -154,8 +154,24 @@ export interface ChatAttachment {
 }
 
 /**
+ * A starter prompt card shown on the empty chat screen (`aiChat.quickPrompts`).
+ *
+ * @public
+ */
+export interface ChatQuickPrompt {
+  /** Short title shown on the card. */
+  title: string;
+  /** Brief description shown under the title. */
+  description: string;
+  /** Prompt text sent when the user selects the card. */
+  prompt: string;
+  /** Optional category used to group cards on the empty chat screen. */
+  category?: string;
+}
+
+/**
  * The answer of `GET /input-config`: what a message may carry, so the screen
- * checks an image before it uploads it.
+ * checks an image before it uploads it, plus optional starter quick prompts.
  *
  * @public
  */
@@ -185,6 +201,8 @@ export interface ChatInputConfig {
     /** Most characters of the text of one text snippet. */
     maxTextLength: number;
   };
+  /** Starter prompt cards configured via `aiChat.quickPrompts`. */
+  quickPrompts?: ChatQuickPrompt[];
 }
 
 /** @public */

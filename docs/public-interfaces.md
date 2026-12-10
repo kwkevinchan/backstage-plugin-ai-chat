@@ -24,10 +24,10 @@ The export count is the number of lines starting with `export` in each API repor
 
 | Entrypoint                                                      | Role                  | API Report                                              | Exports |
 | --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 117     |
+| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 120     |
 | `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 99      |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 43      |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 100     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 44      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8       |
 | `@kwkevinchan/backstage-plugin-ai-chat`                         | frontend-plugin       | `plugins/ai-chat/report.api.md`                         | 8       |
@@ -43,27 +43,27 @@ The Agent loop itself. It does not depend on Backstage. The backend plugin uses 
 
 ### Loop and Ports
 
-| Export               | Kind      | Purpose                                                                     |
-| -------------------- | --------- | --------------------------------------------------------------------------- |
-| `AdvanceRun`         | class     | Agent loop. Advances a Run until it ends or waits for approval              |
-| `AdvanceRunDeps`     | type      | External dependencies required by `AdvanceRun`                              |
-| `AdvanceRunRequest`  | type      | Request to invoke the loop once for a Run                                   |
-| `RunOutcome`         | type      | Outcome of one loop invocation                                              |
-| `decideNextAction`   | function  | Computes the next action from records alone so any backend can resume a Run |
-| `NextAction`         | type      | Next action of the loop                                                     |
-| `StopReason`         | type      | Limits that stop the loop: `max_steps`, `max_tool_calls`, `timeout`         |
-| `CallContext`        | interface | Data passed with every call of the loop                                     |
-| `Clock`              | interface | Time port so tests can control time                                         |
-| `IdGenerator`        | interface | Port that generates ids                                                     |
-| `ItemLog`            | interface | Session item log: ordered by sequence number, append-only                   |
-| `ModelInputLog`      | interface | Stores parts of model input that cannot be rebuilt from records             |
-| `RunControl`         | interface | Run record operations required by the loop                                  |
-| `RunFence`           | type      | Proves a writer holds the Run's lease                                       |
-| `RunObserver`        | interface | Receives loop measurements and translates them to logs and metrics          |
-| `ToolGateway`        | interface | Tools available to the loop                                                 |
-| `ModelClient`        | interface | Calls the model                                                             |
-| `ModelStreamOptions` | type      | Options passed to a model call besides input                                |
-| `ModelChunk`         | type      | One chunk of a model reply                                                  |
+| Export               | Kind      | Purpose                                                                                                                                                          |
+| -------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdvanceRun`         | class     | Agent loop. Advances a Run until it ends or waits for approval                                                                                                   |
+| `AdvanceRunDeps`     | type      | External dependencies required by `AdvanceRun`                                                                                                                   |
+| `AdvanceRunRequest`  | type      | Request to invoke the loop once for a Run                                                                                                                        |
+| `RunOutcome`         | type      | Outcome of one loop invocation                                                                                                                                   |
+| `decideNextAction`   | function  | Computes the next action from records alone so any backend can resume a Run                                                                                      |
+| `NextAction`         | type      | Next action of the loop                                                                                                                                          |
+| `StopReason`         | type      | Limits that stop the loop: `max_steps`, `max_tool_calls`, `timeout`                                                                                              |
+| `CallContext`        | interface | Data passed with every call of the loop                                                                                                                          |
+| `Clock`              | interface | Time port so tests can control time                                                                                                                              |
+| `IdGenerator`        | interface | Port that generates ids                                                                                                                                          |
+| `ItemLog`            | interface | Session item log: ordered by sequence number, append-only                                                                                                        |
+| `ModelInputLog`      | interface | Stores parts of model input that cannot be rebuilt from records                                                                                                  |
+| `RunControl`         | interface | Run record operations required by the loop                                                                                                                       |
+| `RunFence`           | type      | Proves a writer holds the Run's lease                                                                                                                            |
+| `RunObserver`        | interface | Receives loop measurements and translates them to logs and metrics                                                                                               |
+| `ToolGateway`        | interface | Tools available to the loop                                                                                                                                      |
+| `ModelClient`        | interface | Calls the model                                                                                                                                                  |
+| `ModelStreamOptions` | type      | Options passed to a model call besides input, including `readImage(image)` returning `{ mediaType, bytes }` from Session attachments (or `undefined` if deleted) |
+| `ModelChunk`         | type      | One chunk of a model reply                                                                                                                                       |
 
 ### Records and Runs
 
@@ -154,30 +154,33 @@ The Agent loop itself. It does not depend on Backstage. The backend plugin uses 
 
 ### Extensions
 
-| Export                        | Kind      | Purpose                                                                         |
-| ----------------------------- | --------- | ------------------------------------------------------------------------------- |
-| `AiChatHarnessExtensionPoint` | interface | What backend modules can add: Agents, context providers, hooks, models, Skills  |
-| `AgentDefinition`             | type      | One Agent                                                                       |
-| `PlanningMode`                | type      | When `required`, the Run's first Step offers only `update_plan`                 |
-| `Skill`                       | interface | Instruction set; name and description enter context, full text via `load_skill` |
-| `resolveAgentSkills`          | function  | Computes the Skills an Agent can use from registered Skills                     |
-| `ContextProvider`             | interface | Text source added to context on every Step                                      |
-| `CONTEXT_PROVIDER_TIMEOUT_MS` | const     | Timeout per context provider on each Step                                       |
-| `ContextProviderRecord`       | type      | Outcome of one context provider on one Step                                     |
-| `ContextProviderStatus`       | type      | Status of a context provider outcome                                            |
-| `planContextProvider`         | function  | Built-in context provider `plan`: the Session's current plan                    |
-| `StepContext`                 | interface | Step data passed to hooks, Skills, and context providers                        |
-| `Hooks`                       | interface | Hooks a backend module can register via `addHook`                               |
-| `HookName`                    | type      | Name of a hook                                                                  |
-| `HookRegistry`                | type      | Hooks grouped by lifecycle stage                                                |
-| `BeforeToolCallDecision`      | type      | Decision returned by a `beforeToolCall` hook                                    |
-| `ToolCall`                    | interface | Validated tool call passed to hooks                                             |
-| `ToolResult`                  | interface | Tool result received and returned by `afterToolCall` hooks                      |
-| `Extensions`                  | type      | Registrations read by the loop from backend modules                             |
-| `emptyExtensions`             | function  | `Extensions` with no registrations                                              |
-| `ModelCallOutcome`            | type      | How a model call ended                                                          |
-| `ModelCallRecord`             | type      | Measurement of one model call recorded by the loop                              |
-| `ToolCallRecord`              | type      | Measurement of one tool result written to the item log                          |
+| Export                        | Kind      | Purpose                                                                                                                      |
+| ----------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `AiChatHarnessExtensionPoint` | interface | What backend modules can add: Agents, context providers, hooks, models, Skills                                               |
+| `AgentDefinition`             | type      | One Agent                                                                                                                    |
+| `PlanningMode`                | type      | When `required`, the Run's first Step offers only `update_plan`                                                              |
+| `Skill`                       | interface | Instruction set; name and description enter context, full text via `load_skill`                                              |
+| `SkillProvider`               | interface | Dynamic source of Skills queried before each model call and on `load_skill`                                                  |
+| `SKILL_PROVIDER_TIMEOUT_MS`   | const     | Timeout per dynamic skill provider on each Step                                                                              |
+| `resolveAgentSkills`          | function  | Computes the Skills an Agent can use from registered Skills                                                                  |
+| `resolveStepSkills`           | function  | Merges static Skills with dynamic `SkillProvider`s for one Step                                                              |
+| `ContextProvider`             | interface | Text source added to context on every Step (capped at 8,000 chars per provider and 16,000 chars total per Step, 5 s timeout) |
+| `CONTEXT_PROVIDER_TIMEOUT_MS` | const     | Timeout per context provider on each Step (5,000 ms / 5 seconds)                                                             |
+| `ContextProviderRecord`       | type      | Outcome of one context provider on one Step                                                                                  |
+| `ContextProviderStatus`       | type      | Status of a context provider outcome                                                                                         |
+| `planContextProvider`         | function  | Built-in context provider `plan`: the Session's current plan                                                                 |
+| `StepContext`                 | interface | Step data passed to hooks, Skills, and context providers                                                                     |
+| `Hooks`                       | interface | Hooks a backend module can register via `addHook`                                                                            |
+| `HookName`                    | type      | Name of a hook                                                                                                               |
+| `HookRegistry`                | type      | Hooks grouped by lifecycle stage                                                                                             |
+| `BeforeToolCallDecision`      | type      | Decision returned by a `beforeToolCall` hook                                                                                 |
+| `ToolCall`                    | interface | Validated tool call passed to hooks                                                                                          |
+| `ToolResult`                  | interface | Tool result received and returned by `afterToolCall` hooks                                                                   |
+| `Extensions`                  | type      | Registrations read by the loop from backend modules                                                                          |
+| `emptyExtensions`             | function  | `Extensions` with no registrations                                                                                           |
+| `ModelCallOutcome`            | type      | How a model call ended                                                                                                       |
+| `ModelCallRecord`             | type      | Measurement of one model call recorded by the loop                                                                           |
+| `ToolCallRecord`              | type      | Measurement of one tool result written to the item log                                                                       |
 
 ### JSON Types
 
@@ -276,6 +279,7 @@ Types, permissions, constants, and functions shared between frontend and backend
 | `ChatExpiredSessionList`     | interface | Response of `GET /expired-sessions`                                 |
 | `ChatExpiredSession`         | interface | Response of `GET /expired-sessions/{id}`                            |
 | `ChatInputConfig`            | interface | Response of `GET /input-config`                                     |
+| `ChatQuickPrompt`            | interface | Starter prompt card returned inside `ChatInputConfig.quickPrompts`  |
 | `ChatDecisionResponse`       | interface | JSON response when the decision route does not return a stream      |
 
 ### Sessions, Runs, and Records
@@ -416,7 +420,7 @@ Extension point and helper functions for writing AI Chat backend modules.
 | `urlForLog`                      | function  | Strips credentials, query, and fragment from a URL before logging                  |
 | `sanitizeErrorForLog`            | function  | Masks secrets and Bearer tokens in errors before logging                           |
 
-The following 21 exports are re-exported from `@kwkevinchan/ai-chat-harness` (see the harness tables above): `AgentDefinition`, `AiChatHarnessExtensionPoint`, `BeforeToolCallDecision`, `ContextProvider`, `HookName`, `Hooks`, `ModelChunk`, `ModelClient`, `ModelImage`, `ModelImageData`, `ModelInput`, `ModelMessage`, `ModelStreamOptions`, `ModelToolCall`, `PlanningMode`, `RunSummary`, `Skill`, `StepContext`, `ToolCall`, `ToolDescriptor`, `ToolResult`.
+The following 22 exports are re-exported from `@kwkevinchan/ai-chat-harness` (see the harness tables above): `AgentDefinition`, `AiChatHarnessExtensionPoint`, `BeforeToolCallDecision`, `ContextProvider`, `HookName`, `Hooks`, `ModelChunk`, `ModelClient`, `ModelImage`, `ModelImageData`, `ModelInput`, `ModelMessage`, `ModelStreamOptions`, `ModelToolCall`, `PlanningMode`, `RunSummary`, `Skill`, `SkillProvider`, `StepContext`, `ToolCall`, `ToolDescriptor`, `ToolResult`.
 
 ```ts
 import { createBackendModule } from '@backstage/backend-plugin-api';
