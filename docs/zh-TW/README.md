@@ -51,6 +51,16 @@
 - [15 — 使用對話畫面](user-guide/15-use-chat.md)
 - [16 — 分享與複製對話](user-guide/16-share-and-fork.md)
 
+## 擴充開發
+
+- [擴充開發索引](extend/README.md)
+- [寫一個外部 AgentRuntime 模組](extend/agent-runtime.md)
+- [接上不是內建的模型供應者](extend/model-provider.md)
+- [為工具結果畫一張自訂卡片](extend/tool-result-views.md)
+- [讓使用者在訊息裡引用你的資料](extend/reference-sources.md)
+- [從你的外掛打開側邊面板並帶入提示](extend/launch-from-your-plugin.md)
+- [讓外部 worker 驗證授權並回報進度](extend/async-task-worker.md)
+
 ## 參考與契約文件
 
 - [參考文件索引](reference/README.md)
