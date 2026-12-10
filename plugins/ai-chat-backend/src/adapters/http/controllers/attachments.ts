@@ -140,6 +140,7 @@ export function inputConfigOf(settings: {
   references: { maxPerMessage: number };
   quickPrompts?: ChatInputConfig['quickPrompts'];
   context?: ChatInputConfig['context'];
+  pageSnapshot?: ChatInputConfig['pageSnapshot'];
 }): ChatInputConfig {
   return {
     images: { ...settings.images, mediaTypes: [...IMAGE_MEDIA_TYPES] },
@@ -153,5 +154,6 @@ export function inputConfigOf(settings: {
       ? { quickPrompts: settings.quickPrompts }
       : {}),
     ...(settings.context ? { context: settings.context } : {}),
+    ...(settings.pageSnapshot ? { pageSnapshot: settings.pageSnapshot } : {}),
   };
 }

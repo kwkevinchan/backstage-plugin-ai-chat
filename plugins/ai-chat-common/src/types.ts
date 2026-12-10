@@ -210,6 +210,13 @@ export interface ChatInputConfig {
     /** Estimated model context token budget (`aiChat.context.tokenBudget`). */
     tokenBudget: number;
   };
+  /** Current page snapshot capture settings (`aiChat.input.pageSnapshot`). */
+  pageSnapshot?: {
+    /** Whether the frontend captures and sends visible page snapshots (default `true`). */
+    enabled: boolean;
+    /** Maximum characters captured per page snapshot (default `6000`, max `8000`). */
+    maxChars: number;
+  };
 }
 
 /** @public */
@@ -443,6 +450,10 @@ export interface ChatQueue {
 export interface ChatPageContext {
   path: string;
   entityRef?: string;
+  /** Visible document title of the page the user was viewing, if captured. */
+  title?: string;
+  /** Structured visible content outline of the page, capped at `MAX_PAGE_SNAPSHOT_LENGTH`. */
+  snapshot?: string;
 }
 
 /**

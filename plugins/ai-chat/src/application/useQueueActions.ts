@@ -51,6 +51,7 @@ export interface UseQueueActionsOptions {
   initialQueue: ChatQueue;
   mounted: MutableRefObject<boolean>;
   pageRef: MutableRefObject<ChatPageContext | undefined>;
+  getMessagePage?: () => ChatPageContext | undefined;
   activeRunRef: MutableRefObject<ChatRun | undefined>;
   readSeqs: MutableRefObject<Set<number>>;
   carryOnTried: MutableRefObject<boolean>;
@@ -77,6 +78,7 @@ export function useQueueActions(options: UseQueueActionsOptions) {
     initialQueue,
     mounted,
     pageRef,
+    getMessagePage,
     activeRunRef,
     readSeqs,
     carryOnTried,
@@ -137,7 +139,10 @@ export function useQueueActions(options: UseQueueActionsOptions) {
       try {
         const item = await api.queueMessage(
           sessionId,
-          messageBody(draft, pageRef.current),
+          messageBody(
+            draft,
+            getMessagePage ? getMessagePage() : pageRef.current,
+          ),
         );
         setQueue(current => ({
           ...current,
@@ -163,6 +168,7 @@ export function useQueueActions(options: UseQueueActionsOptions) {
     },
     [
       api,
+      getMessagePage,
       pageRef,
       refreshQueue,
       sendDirectRef,

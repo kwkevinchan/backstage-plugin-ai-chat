@@ -24,6 +24,8 @@ import {
   EmptyMessage,
   InsertNotSupported,
   QueuedMessageNotFound,
+  sanitizePageContext,
+  type PageSnapshotSettings,
   type Principal,
   type QueuedMessage,
 } from '../../domain';
@@ -97,6 +99,7 @@ export interface QueueServiceDeps {
   images: ImageSettings;
   entities: EntityReader;
   references: ReferenceSettings;
+  pageSnapshot?: PageSnapshotSettings;
   agents?: Pick<AgentCatalog, 'agent'>;
   runtimes?: ReadonlyMap<string, AgentRuntime>;
   startNext: Pick<StartNextQueued, 'execute'>;
@@ -150,12 +153,13 @@ export class QueueService {
       input.principal,
       input.references,
     );
+    const page = sanitizePageContext(input.page, this.deps.pageSnapshot);
     return queue.add(
       session.id,
       {
         text: input.text,
         attachmentIds: input.attachmentIds ?? [],
-        ...(input.page && { page: input.page }),
+        ...(page && { page }),
         ...(references.length > 0 && { references }),
       },
       { max: maxMessages },
@@ -226,9 +230,15 @@ export class QueueService {
       throw new EmptyMessage();
     }
     await bindAttachments(this.deps, session.id, input.patch.attachmentIds);
-    const { references, ...patch } = input.patch;
+    const { references, page, ...patch } = input.patch;
     return queue.update(session.id, input.queuedId, {
       ...patch,
+      ...(page !== undefined && {
+        page:
+          page === null
+            ? null
+            : sanitizePageContext(page, this.deps.pageSnapshot),
+      }),
       ...(references !== undefined && {
         references: await resolveReferences(
           this.deps,

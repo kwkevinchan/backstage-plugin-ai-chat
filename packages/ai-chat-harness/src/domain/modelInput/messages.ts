@@ -25,7 +25,11 @@ import type {
   ToolResultStatus,
   UserMessageBody,
 } from '../item';
-import { REFERENCES_NOTICE, SHORTENED_OUTPUT } from './notices';
+import {
+  PAGE_SNAPSHOT_NOTICE,
+  REFERENCES_NOTICE,
+  SHORTENED_OUTPUT,
+} from './notices';
 import type { ModelMessage, ModelReasoning } from './types';
 
 /** What the log says about the calls in it. */
@@ -255,12 +259,26 @@ function userContent(item: UserMessageBody): string {
   return before.length > 0 ? `${before.join('\n')}\n\n${item.text}` : item.text;
 }
 
+const SNAPSHOT_TAG = /<\/?current_page_snapshot>/gi;
+
+function neutralizeSnapshotTags(text: string): string {
+  return text.replace(SNAPSHOT_TAG, match => match.replace(/</g, '< '));
+}
+
 function pageLine(page: PageContext): string {
   const path = JSON.stringify(page.path);
   const where = page.entityRef
     ? `the page of ${JSON.stringify(page.entityRef)} (${path})`
     : `the page ${path}`;
-  return `The user is on ${where}.`;
+  const titled =
+    page.title !== undefined && page.title.length > 0
+      ? ` titled ${JSON.stringify(page.title)}`
+      : '';
+  const line = `The user is on ${where}${titled}.`;
+  if (!page.snapshot) return line;
+  return `${line}\n${PAGE_SNAPSHOT_NOTICE}\n<current_page_snapshot>\n${neutralizeSnapshotTags(
+    page.snapshot,
+  )}\n</current_page_snapshot>`;
 }
 
 /** The facts in a fixed order, the ones that are not set left out. */

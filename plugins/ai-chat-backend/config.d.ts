@@ -232,6 +232,24 @@ export interface Config {
         defaultKinds?: string[];
       };
       /**
+       * Automatic visible page outline capture attached to the Current page
+       * reference when sending, inserting, or queueing a message outside AI
+       * Chat's own routes.
+       */
+      pageSnapshot?: {
+        /**
+         * Whether to capture and send visible content from the current
+         * Backstage page. Defaults to `true`. Set to `false` to send only the
+         * page path and entityRef.
+         */
+        enabled?: boolean;
+        /**
+         * Maximum characters captured per page snapshot, from 1 to 8000.
+         * Defaults to 6000.
+         */
+        maxChars?: number;
+      };
+      /**
        * Images in messages. They need `llm.images`.
        */
       images?: {

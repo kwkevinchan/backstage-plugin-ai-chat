@@ -55,6 +55,11 @@ export interface AiChatTransportOptions {
    * `page` then.
    */
   getPage(): ChatPageContext | undefined;
+  /**
+   * Optional message-send page resolver (e.g. attaches a live DOM snapshot
+   * right when sending a message). Falls back to `getPage` when omitted.
+   */
+  getMessagePage?(): ChatPageContext | undefined;
   /** Called when the decision of a request is read, so the screen can clear it. */
   onDecisionTaken?(): void;
   /**
@@ -192,7 +197,11 @@ export class AiChatTransport implements ChatTransport<ChatUiMessage> {
       this.options.onNothingToResume?.();
       return emptyStream();
     }
-    const message = { ...lastUserSend(request.messages), ...withPage(page) };
+    const messagePage = (this.options.getMessagePage ?? getPage)();
+    const message = {
+      ...lastUserSend(request.messages),
+      ...withPage(messagePage),
+    };
     let response: Response;
     try {
       response = await retried(() =>

@@ -19,9 +19,15 @@ import {
   CONTEXT_PROVIDER_TIMEOUT_MS,
   type Clock,
   type ItemLog,
+  type PageContext,
 } from '@kwkevinchan/ai-chat-harness';
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import type { Principal, Session } from '../../domain';
+import {
+  sanitizePageContext,
+  type PageSnapshotSettings,
+  type Principal,
+  type Session,
+} from '../../domain';
 import { abandonRun } from '../abandonRun';
 import { buildRunRequest, type RunSettings } from '../buildRunRequest';
 import { readableEntityRef } from '../entityContext';
@@ -72,6 +78,7 @@ export class SendMessage {
       images: ImageSettings;
       entities: EntityReader;
       references: ReferenceSettings;
+      pageSnapshot?: PageSnapshotSettings;
       audit: AuditLog;
       runtimes?: ReadonlyMap<string, AgentRuntime>;
       notify?: ActivityNotifier;
@@ -100,7 +107,7 @@ export class SendMessage {
     sessionId: string;
     text: string;
     attachmentIds?: string[];
-    page?: { path: string; entityRef?: string };
+    page?: PageContext;
     references?: ReferenceInput[];
   }): Promise<RunHandle> {
     const { sessions, supervisor } = this.deps;
@@ -133,6 +140,7 @@ export class SendMessage {
       input.principal,
       input.references,
     );
+    const page = sanitizePageContext(input.page, this.deps.pageSnapshot);
 
     const run = await runs.start(session.id);
     let span: AuditSpan | undefined;
@@ -153,7 +161,7 @@ export class SendMessage {
             bound === undefined ? session : { ...session, entityRef: bound },
           run,
           principal: input.principal,
-          page: input.page,
+          page,
         },
       );
       await items.append(
@@ -165,7 +173,7 @@ export class SendMessage {
             ...(attachments.length > 0 && {
               attachments: attachments.map(toAttachmentRef),
             }),
-            ...(input.page && { page: input.page }),
+            ...(page && { page }),
             ...(references.length > 0 && { references }),
           },
         ],
