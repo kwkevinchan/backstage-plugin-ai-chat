@@ -43,6 +43,7 @@ import type {
 } from './ports';
 import { InsertMessage } from './usecases/InsertMessage';
 import { ListSessionTools } from './usecases/ListSessionTools';
+import { QueueService } from './usecases/QueueService';
 import { UploadAttachment } from './usecases/UploadAttachment';
 
 const jane: Principal = {
@@ -529,6 +530,34 @@ describe('External runtime application degradation rules', () => {
         text: 'hello',
       }),
     ).rejects.toBeInstanceOf(InsertNotSupported);
+
+    const queueInsert = jest.fn();
+    const queueService = new QueueService({
+      sessions: sessions as never,
+      shares: {} as never,
+      access: allowRead as never,
+      queue: { insert: queueInsert } as never,
+      runs: {} as never,
+      maxMessages: 5,
+      maxInsertsPerRun: 5,
+      maxImageBytesPerInput: imageSettings.maxBytesPerInput,
+      attachments: {} as never,
+      images: imageSettings,
+      entities: {} as never,
+      references: { maxPerMessage: 5 },
+      agents,
+      runtimes,
+      startNext: { execute: jest.fn() },
+    });
+    await expect(
+      queueService.insert({
+        principal: jane,
+        sessionId: 's1',
+        queuedId: 'q1',
+        runId: 'r1',
+      }),
+    ).rejects.toBeInstanceOf(InsertNotSupported);
+    expect(queueInsert).not.toHaveBeenCalled();
 
     const upload = new UploadAttachment({
       sessions: sessions as never,

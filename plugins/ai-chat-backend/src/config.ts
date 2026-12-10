@@ -231,15 +231,16 @@ function positiveInt(
   max = Number.MAX_SAFE_INTEGER,
 ): number {
   const value = config.getOptionalNumber(key) ?? fallback;
+  const fullKey = `aiChat.${key}`;
   if (!Number.isInteger(value) || value < min) {
     throw new InputError(
       min === 1
-        ? `${key} must be a positive integer, got ${value}`
-        : `${key} must be an integer of at least ${min}, got ${value}`,
+        ? `${fullKey} must be a positive integer, got ${value}`
+        : `${fullKey} must be an integer of at least ${min}, got ${value}`,
     );
   }
   if (value > max) {
-    throw new InputError(`${key} must be at most ${max}, got ${value}`);
+    throw new InputError(`${fullKey} must be at most ${max}, got ${value}`);
   }
   return value;
 }
@@ -307,7 +308,7 @@ function readSharing(config: Config): AiChatConfig['sharing'] {
   );
   if (defaultHours > maxHours) {
     throw new InputError(
-      `sharing.live.defaultHours (${defaultHours}) must not be greater than sharing.live.maxHours (${maxHours})`,
+      `aiChat.sharing.live.defaultHours (${defaultHours}) must not be greater than aiChat.sharing.live.maxHours (${maxHours})`,
     );
   }
   return { live: { enabled, defaultHours, maxHours } };

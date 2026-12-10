@@ -186,9 +186,11 @@ describe('readAiChatConfig', () => {
     );
     expect(
       read({ models: { small: { ...llm, requestsPerMinute: 0 } } }),
-    ).toThrow('models.small.requestsPerMinute must be a positive integer');
+    ).toThrow(
+      'aiChat.models.small.requestsPerMinute must be a positive integer',
+    );
     expect(read({ llm: { ...llm, requestsPerMinute: 1.5 } })).toThrow(
-      'llm.requestsPerMinute must be a positive integer',
+      'aiChat.llm.requestsPerMinute must be a positive integer',
     );
   });
 
@@ -211,16 +213,16 @@ describe('readAiChatConfig', () => {
       runsPerUser: 1,
     });
     expect(() => read({ maxToolCallsPerStep: 0 })).toThrow(
-      'maxToolCallsPerStep must be a positive integer',
+      'aiChat.maxToolCallsPerStep must be a positive integer',
     );
     expect(() => read({ readConcurrency: 0 })).toThrow(
-      'readConcurrency must be a positive integer',
+      'aiChat.readConcurrency must be a positive integer',
     );
     expect(() => read({ toolTimeoutSeconds: 601 })).toThrow(
-      'toolTimeoutSeconds must be at most 600',
+      'aiChat.toolTimeoutSeconds must be at most 600',
     );
     expect(() => read({ runsPerUser: -1 })).toThrow(
-      'runsPerUser must be a positive integer',
+      'aiChat.runsPerUser must be a positive integer',
     );
     expect(read({ concurrentRunsLimit: 0 }).concurrentRunsLimit).toBe(0);
     expect(read({}).approvalTimeoutSeconds).toBe(86400);
@@ -231,20 +233,20 @@ describe('readAiChatConfig', () => {
       read({ approvalTimeoutSeconds: 2592000 }).approvalTimeoutSeconds,
     ).toBe(2592000);
     expect(() => read({ approvalTimeoutSeconds: 59 })).toThrow(
-      'approvalTimeoutSeconds must be an integer of at least 60',
+      'aiChat.approvalTimeoutSeconds must be an integer of at least 60',
     );
     expect(() => read({ approvalTimeoutSeconds: 2592001 })).toThrow(
-      'approvalTimeoutSeconds must be at most 2592000',
+      'aiChat.approvalTimeoutSeconds must be at most 2592000',
     );
     expect(() => read({ approvalTimeoutSeconds: 60.5 })).toThrow(
-      'approvalTimeoutSeconds must be an integer of at least 60',
+      'aiChat.approvalTimeoutSeconds must be an integer of at least 60',
     );
     expect(read({ concurrentRunsLimit: 7 }).concurrentRunsLimit).toBe(7);
     expect(() => read({ concurrentRunsLimit: -1 })).toThrow(
-      'concurrentRunsLimit must be an integer of at least 0, got -1',
+      'aiChat.concurrentRunsLimit must be an integer of at least 0, got -1',
     );
     expect(() => read({ concurrentRunsLimit: 1.5 })).toThrow(
-      'concurrentRunsLimit must be an integer of at least 0',
+      'aiChat.concurrentRunsLimit must be an integer of at least 0',
     );
   });
 
@@ -270,19 +272,19 @@ describe('readAiChatConfig', () => {
       live: { enabled: true, defaultHours: 12, maxHours: 48 },
     });
     expect(() => read({ live: { defaultHours: 0 } })).toThrow(
-      /sharing\.live\.defaultHours must be a positive integer/,
+      /aiChat\.sharing\.live\.defaultHours must be a positive integer/,
     );
     expect(() => read({ live: { defaultHours: 1.5 } })).toThrow(
-      /sharing\.live\.defaultHours must be a positive integer/,
+      /aiChat\.sharing\.live\.defaultHours must be a positive integer/,
     );
     expect(() => read({ live: { maxHours: 1.5 } })).toThrow(
-      /sharing\.live\.maxHours must be a positive integer/,
+      /aiChat\.sharing\.live\.maxHours must be a positive integer/,
     );
     expect(() => read({ live: { defaultHours: 80 } })).toThrow(
-      /sharing\.live\.defaultHours \(80\) must not be greater than sharing\.live\.maxHours \(72\)/,
+      /aiChat\.sharing\.live\.defaultHours \(80\) must not be greater than aiChat\.sharing\.live\.maxHours \(72\)/,
     );
     expect(() => read({ live: { maxHours: 10 } })).toThrow(
-      /sharing\.live\.defaultHours \(24\) must not be greater than sharing\.live\.maxHours \(10\)/,
+      /aiChat\.sharing\.live\.defaultHours \(24\) must not be greater than aiChat\.sharing\.live\.maxHours \(10\)/,
     );
   });
 
@@ -322,13 +324,13 @@ describe('readAiChatConfig', () => {
       read({ insert: { maxPerRun: 2 }, queue: { maxMessages: 9 } }),
     ).toMatchObject({ insertMaxPerRun: 2, queueMaxMessages: 9 });
     expect(() => read({ insert: { maxPerRun: 0 } })).toThrow(
-      /input\.insert\.maxPerRun must be a positive integer/,
+      /aiChat\.input\.insert\.maxPerRun must be a positive integer/,
     );
     expect(() => read({ insert: { maxPerRun: 21 } })).toThrow(
-      /input\.insert\.maxPerRun must be at most 20/,
+      /aiChat\.input\.insert\.maxPerRun must be at most 20/,
     );
     expect(() => read({ queue: { maxMessages: 1.5 } })).toThrow(
-      /input\.queue\.maxMessages must be a positive integer/,
+      /aiChat\.input\.queue\.maxMessages must be a positive integer/,
     );
   });
 
@@ -342,10 +344,10 @@ describe('readAiChatConfig', () => {
       maxPerMessage: 2,
     });
     expect(() => read({ references: { maxPerMessage: 6 } })).toThrow(
-      /input\.references\.maxPerMessage must be at most 5/,
+      /aiChat\.input\.references\.maxPerMessage must be at most 5/,
     );
     expect(() => read({ references: { maxPerMessage: 0 } })).toThrow(
-      /input\.references\.maxPerMessage must be a positive integer/,
+      /aiChat\.input\.references\.maxPerMessage must be a positive integer/,
     );
   });
 
@@ -405,10 +407,14 @@ describe('readAiChatConfig', () => {
         'tokensPerImage',
       ]) {
         expect(() => readImages({ [key]: 0 })).toThrow(
-          new RegExp(`input\\.images\\.${key} must be a positive integer`),
+          new RegExp(
+            `aiChat\\.input\\.images\\.${key} must be a positive integer`,
+          ),
         );
         expect(() => readImages({ [key]: 1.5 })).toThrow(
-          new RegExp(`input\\.images\\.${key} must be a positive integer`),
+          new RegExp(
+            `aiChat\\.input\\.images\\.${key} must be a positive integer`,
+          ),
         );
       }
     });
@@ -525,7 +531,7 @@ describe('readAiChatConfig', () => {
           data: { aiChat: { llm, maxToolOutputChars: 99 } },
         }),
       ),
-    ).toThrow(/maxToolOutputChars must be an integer of at least 100/);
+    ).toThrow(/aiChat\.maxToolOutputChars must be an integer of at least 100/);
 
     expect(
       readAiChatConfig(
@@ -553,7 +559,7 @@ describe('readAiChatConfig', () => {
             data: { aiChat: { llm, [key]: value } },
           }),
         ),
-      ).toThrow(new RegExp(key));
+      ).toThrow(new RegExp(`aiChat\\.${key}`));
     }
     for (const days of [-1, 1.5]) {
       expect(() =>
@@ -562,7 +568,7 @@ describe('readAiChatConfig', () => {
             data: { aiChat: { llm, retention: { days } } },
           }),
         ),
-      ).toThrow(/retention\.days/);
+      ).toThrow(/aiChat\.retention\.days/);
     }
 
     expect(

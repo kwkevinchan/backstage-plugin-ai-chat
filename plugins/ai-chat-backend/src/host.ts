@@ -433,6 +433,8 @@ export function createHost(ports: HostPorts) {
     images,
     entities,
     references,
+    agents,
+    runtimes: ports.agentRuntimes,
     startNext,
     logger,
   });

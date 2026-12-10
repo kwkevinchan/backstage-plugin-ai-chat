@@ -16,7 +16,13 @@
 
 import type { Item, PageContext } from '@kwkevinchan/ai-chat-harness';
 import {
+  DEFAULT_AGENT_RUNTIME,
+  type AgentRuntime,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import {
+  AgentNotFound,
   EmptyMessage,
+  InsertNotSupported,
   QueuedMessageNotFound,
   type Principal,
   type QueuedMessage,
@@ -24,6 +30,7 @@ import {
 import { bindAttachments, type ImageSettings } from '../attachments';
 import type {
   AccessControl,
+  AgentCatalog,
   AttachmentStore,
   EntityReader,
   Logger,
@@ -90,6 +97,8 @@ export interface QueueServiceDeps {
   images: ImageSettings;
   entities: EntityReader;
   references: ReferenceSettings;
+  agents?: Pick<AgentCatalog, 'agent'>;
+  runtimes?: ReadonlyMap<string, AgentRuntime>;
   startNext: Pick<StartNextQueued, 'execute'>;
   logger?: Logger;
 }
@@ -155,8 +164,8 @@ export class QueueService {
 
   /**
    * Moves a queued message into a running run as an inserted message (IN-20).
-   * Throws `NotSessionOwner`, `RunNotRunning`, `QueuedMessageNotFound`,
-   * `InsertLimitReached`, or `TooManyImageBytes`.
+   * Throws `NotSessionOwner`, `InsertNotSupported`, `RunNotRunning`,
+   * `QueuedMessageNotFound`, `InsertLimitReached`, or `TooManyImageBytes`.
    */
   async insert(input: {
     principal: Principal;
@@ -168,6 +177,20 @@ export class QueueService {
       this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    if (this.deps.agents && this.deps.runtimes) {
+      let agent;
+      try {
+        agent = await this.deps.agents.agent(session.agentId);
+      } catch (error) {
+        if (!(error instanceof AgentNotFound)) throw error;
+      }
+      if (agent?.runtime && agent.runtime !== DEFAULT_AGENT_RUNTIME) {
+        const runtime = this.deps.runtimes.get(agent.runtime);
+        if (runtime?.capabilities?.insertMessage !== true) {
+          throw new InsertNotSupported();
+        }
+      }
+    }
     return queue.insert(session.id, input.queuedId, input.runId, {
       maxInsertsPerRun,
       maxImageBytesPerInput,

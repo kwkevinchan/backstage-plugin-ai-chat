@@ -188,7 +188,7 @@
 
 ### 後端停了
 
-1. 每個後端每 30 秒跑一次 `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`。它把租約過期、還在 `running` 的 Run 標成 `expired`。
+1. Backstage 排程器（`scheduler.scheduleTask`）每 30 秒由其中一個 replica 跑一次 `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`（同一時間只有一個 replica 執行）。它把租約過期、還在 `running` 的 Run，或等核准超過 `aiChat.approvalTimeoutSeconds` 的 Run 標成 `expired`。
 2. 這個 Run 不會被別的後端接著跑。對話可以開始新的 Run。
 3. 有安裝 Notifications 模組時，擁有者收到通知，連結指向 `aiChat.notifications.linkPath`（預設 `/ai-chat`）加上對話 id。
 

@@ -88,11 +88,11 @@ The same word means different things in different places. Use the terms in the *
 
 "Expired" has three meanings. Write the full term. Do not write "expired" alone.
 
-| Meaning                                                                                                                                                        | Use                  | Code location                                                                                   |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
-| The Run status `expired`: the backend that ran it stopped (the lease was not renewed), or the Run did not end before the backend shut down                     | Run marked `expired` | `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`           |
-| A Session that did not change for `aiChat.retention.days`, which the retention deletes. With `retention.expired.store: s3`, it goes to S3 before it is deleted | expired Session      | `plugins/ai-chat-backend/src/application/usecases/PurgeExpiredSessions.ts#PurgeExpiredSessions` |
-| A live share that reached `expiresAt`. The content stops at that time, and the users that it is shared with can still read it                                  | live share expiry    | `plugins/ai-chat-backend/src/domain/share.ts#isShareExpired`                                    |
+| Meaning                                                                                                                                                                                                 | Use                  | Code location                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
+| The Run status `expired`: the backend that ran it stopped (the lease was not renewed), the Run did not end before the backend shut down, or it waited for approval past `aiChat.approvalTimeoutSeconds` | Run marked `expired` | `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`           |
+| A Session that did not change for `aiChat.retention.days`, which the retention deletes. With `retention.expired.store: s3`, it goes to S3 before it is deleted                                          | expired Session      | `plugins/ai-chat-backend/src/application/usecases/PurgeExpiredSessions.ts#PurgeExpiredSessions` |
+| A live share that reached `expiresAt`. The content stops at that time, and the users that it is shared with can still read it                                                                           | live share expiry    | `plugins/ai-chat-backend/src/domain/share.ts#isShareExpired`                                    |
 
 - The owner of an expired Session can read it, read-only, under `/expired-sessions`, and can fork it.
 - A share expiry does not remove the share. To remove a share, do it as a separate step.
@@ -115,7 +115,7 @@ The same word means different things in different places. Use the terms in the *
 | long task        | long task        | Work that an existing action runs, for example a Temporal workflow. The Run does not wait for its end. Set in `aiChat.asyncTasks`                        |
 | plan             | plan             | The list of steps that the model writes with the built-in `update_plan`. It is stored as a `plan_update` record                                          |
 | summary          | summary          | The text that replaces old Steps when the model input is larger than `aiChat.context.tokenBudget`. It is stored as a `summary` record                    |
-| write limit      | write limit      | `aiChat.writesPerMinute`: the most actions that are not read-only that one user can run per minute                                                       |
+| write limit      | write limit      | `aiChat.writesPerMinute`: the most tools that are not read-only (actions and MCP tools) that one user can run per minute                                 |
 
 ## Codebase terms
 

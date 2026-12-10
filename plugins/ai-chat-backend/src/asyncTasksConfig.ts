@@ -211,14 +211,15 @@ export function temporalAsyncTaskPreset(): Omit<AsyncTaskSourceConfig, 'id'> {
 }
 
 /**
- * The paths for the A2A actions (`a2a:send-message` and `a2a:get-task`)
- * registered by `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`.
+ * The paths for the A2A actions (`ai-chat:a2a:send-message` and
+ * `ai-chat:a2a:get-task`) registered by
+ * `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`.
  * An explicit field on the source replaces the preset.
  */
 export function a2aAsyncTaskPreset(): Omit<AsyncTaskSourceConfig, 'id'> {
   return {
-    dispatchActions: ['a2a:send-message'],
-    statusAction: 'a2a:get-task',
+    dispatchActions: ['ai-chat:a2a:send-message'],
+    statusAction: 'ai-chat:a2a:get-task',
     envelopeKey: '/aiChat',
     grantKey: '/aiChatGrant',
     startOutput: {

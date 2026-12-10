@@ -221,7 +221,7 @@ The Dify runtime calls `POST <baseUrl>/v1/chat-messages` of a Dify App.
   - A2A also checks each interface URL that the Agent Card lists.
 - In `runtimeOptions`, `allowHttp: true` allows `http:`, and `allowPrivateNetwork: true` allows loopback and private networks. Both are `false` by default. Turn them on only in a controlled development or test environment.
 - `GET /api/ai-chat/sessions/<Session id>/tools` returns an empty list with `externalRuntime: true`.
-- A message with images gets 400 `ImagesNotSupported`. A message inserted while a Run is active gets 409 `InsertNotSupported`.
+- A message with images gets 400 `ImagesNotSupported`. Inserting a message while a Run is active — directly or from the queue — gets 409 `InsertNotSupported`.
 - When `aiChat.llm.requestsPerMinute` is set, it also limits the Runs of external runtimes. Each runtime has its own count.
 - When the external platform fails, the Run ends as `failed`. Only the backend log has the original error, with the credentials masked first.
 

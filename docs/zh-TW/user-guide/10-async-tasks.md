@@ -97,12 +97,10 @@
      asyncTasks:
        a2a-agents:
          preset: a2a
-         dispatchActions: ['ai-chat:a2a:send-message']
-         statusAction: ai-chat:a2a:get-task
    ```
 
    - 設了 `aiChat.a2a.targets` 時，A2A 模組才註冊兩個 action。`a2a:send-message` 會寫入，`a2a:get-task` 是唯讀。它們只接受 `targets` 列出的目標 id，不接受模型給的網址。
-   - Backstage 的 actions 服務把外掛 id 加在 action 名稱前面，所以這兩個 action 的 id 是 `ai-chat:a2a:send-message` 和 `ai-chat:a2a:get-task`。`preset: a2a` 預設的 `a2a:send-message` 和 `a2a:get-task` 不會符合這兩個 id。所以 `dispatchActions` 和 `statusAction` 必須明確寫出。
+   - Backstage 的 actions 服務把外掛 id 加在 action 名稱前面，所以這兩個 action 的 id 是 `ai-chat:a2a:send-message` 和 `ai-chat:a2a:get-task`。`preset: a2a` 預設已帶入這兩個 id 作為 `dispatchActions` 和 `statusAction`，不需要另外覆寫。
    - `detailUrlTemplate` 的 `{taskId}` 換成 URL 編碼後的任務 id，成為卡片的 **Open details** 連結。
    - 目標的其他欄位和 A2A runtime 的 `runtimeOptions` 相同，見 [11 — 連接外部 AgentRuntime](11-external-runtimes.md#a2a)。
 
@@ -242,7 +240,7 @@
 | 派出的結果是 `The arguments contain a credential ... and were refused.`                                                                           | 模型把 token 放進了輸入。後端不派出這種呼叫                                                                                                                                          |
 | 派出成功，但對話裡沒有卡片，只有一般的工具結果                                                                                                    | 前端沒有用派出 action 的 id 註冊 `AsyncTaskResult`。見步驟 6。A2A 的 id 是 `ai-chat:a2a:send-message`                                                                                |
 | 卡片一直停在 `Working`，狀態不更新                                                                                                                | 依序檢查：`statusAction` 在不在這個對話開著的工具集；它是不是唯讀；它的工具集有沒有 `egress: true`；工具政策有沒有把它設成 `ask` 或 `deny`；`statusMap` 有沒有對到 action 回傳的字串 |
-| 用 `preset: a2a`，模型拿不到派出的 action，或卡片不出現                                                                                           | `dispatchActions` 和 `statusAction` 沒有改成 `ai-chat:a2a:send-message` 和 `ai-chat:a2a:get-task`，或 `backend.actions.pluginSources` 沒有 `ai-chat`                                 |
+| 用 `preset: a2a`，模型拿不到派出的 action，或卡片不出現                                                                                           | 沒有設定 `aiChat.a2a.targets`、`backend.actions.pluginSources` 沒有 `ai-chat`，或工具集沒有包含 `ai-chat:a2a:send-message` 和 `ai-chat:a2a:get-task`                                 |
 | 卡片顯示 `Unknown`                                                                                                                                | 狀態 action 回傳的字串不在 `statusMap`。把它加進 `statusMap`                                                                                                                         |
 | 後端記錄有 `async task status was skipped`                                                                                                        | 後端這次沒有讀到狀態。`reason` 是 `not-readable`（action 不在工具清單或不是唯讀）、`not-allowed`（工具政策不是 `allow`）、`timeout`（超過 `refresh.timeoutMs`）或錯誤名稱            |
 | 讀狀態的路由回 429 `AsyncTaskPollLimited`                                                                                                         | 同一位使用者一分鐘內讀同一個來源超過 `polling.maxPerMinute` 次。卡片會照 `Retry-After: 60` 等。有 N 個後端時，一位使用者一分鐘最多可以讀 N 倍                                        |

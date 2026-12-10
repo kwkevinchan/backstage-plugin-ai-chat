@@ -221,7 +221,7 @@ Dify runtime 呼叫一個 Dify App 的 `POST <baseUrl>/v1/chat-messages`。
   - A2A 也檢查 Agent Card 列出的每個介面網址。
 - `runtimeOptions` 的 `allowHttp: true` 允許 `http:`，`allowPrivateNetwork: true` 允許 loopback 和私有網段。兩者預設 `false`。只在受控的開發或測試環境開啟。
 - `GET /api/ai-chat/sessions/<對話 id>/tools` 回空的清單，並帶 `externalRuntime: true`。
-- 訊息帶圖片時回 400 `ImagesNotSupported`。Run 進行中插入訊息時回 409 `InsertNotSupported`。
+- 訊息帶圖片時回 400 `ImagesNotSupported`。Run 進行中插入訊息（不論直接插入或從佇列插入）都回 409 `InsertNotSupported`。
 - 設了 `aiChat.llm.requestsPerMinute` 時，外部 runtime 的 Run 也受它限制。每個 runtime 各算一份。
 - 外部平台失敗時，Run 結束為 `failed`。錯誤的原文只寫在後端記錄，憑證先被遮掉。
 
