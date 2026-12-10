@@ -62,7 +62,7 @@ describe('AiSdkModelClient: images (IN-05, IN-07)', () => {
         timeoutMs: 1000,
         reportUsage: true,
       }).capabilities,
-    ).toEqual({ parallelToolCalls: false, images: true });
+    ).toEqual({ parallelToolCalls: false, images: true, reasoning: false });
     expect(
       new AiSdkModelClient(model, {
         images: false,

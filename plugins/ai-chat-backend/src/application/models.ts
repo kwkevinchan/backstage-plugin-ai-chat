@@ -147,7 +147,9 @@ export class HostModelClient implements ModelClient {
   }
 }
 
-function isExternalAgent(agent: Pick<AgentDefinition, 'runtime'>): boolean {
+export function isExternalAgent(
+  agent: Pick<AgentDefinition, 'runtime'>,
+): boolean {
   return agent.runtime !== undefined && agent.runtime !== DEFAULT_AGENT_RUNTIME;
 }
 

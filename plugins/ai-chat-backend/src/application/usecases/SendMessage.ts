@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
-import { DEFAULT_MODEL_ID, type ModelCatalog } from '../models';
+import {
+  DEFAULT_MODEL_ID,
+  isExternalAgent,
+  type ModelCatalog,
+} from '../models';
 import {
   CONTEXT_PROVIDER_TIMEOUT_MS,
   type Clock,
@@ -158,12 +162,17 @@ export class SendMessage {
       input.references,
     );
 
-    const run = await runs.start(session.id, {
-      modelId: resolved.modelId,
-      ...(resolved.reasoningEffort !== undefined && {
-        reasoningEffort: resolved.reasoningEffort,
-      }),
-    });
+    const run = await runs.start(
+      session.id,
+      isExternalAgent(agent)
+        ? undefined
+        : {
+            modelId: resolved.modelId,
+            ...(resolved.reasoningEffort !== undefined && {
+              reasoningEffort: resolved.reasoningEffort,
+            }),
+          },
+    );
     let span: AuditSpan | undefined;
     try {
       // A failed record stops the run, as for a queued message: no run starts
