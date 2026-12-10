@@ -125,4 +125,4 @@
 
 ---
 
-上一篇：[04 — 連接 MCP server](04-connect-mcp-servers.md) ｜ 下一篇：[03 — 設定權限、寫入核准與配額](03-configure-permissions-and-approvals.md) ｜ 回到[使用手冊索引](README.md)
+上一篇：[04 — 連接 MCP server](04-connect-mcp-servers.md) ｜ 下一篇：[06 — 設定工具政策、核准與寫入次數上限](06-tool-policy-and-approvals.md) ｜ 回到[使用手冊索引](README.md)
