@@ -89,16 +89,16 @@ While the Run waits for approval, its state is `waiting_approval`. No backend ho
 
 ## Rules
 
-| Rule | Test that guards it |
-| --- | --- |
-| `deny` always wins; tools that are not read-only or are in `egress` are always `ask` | `packages/ai-chat-harness/src/domain/policy.test.ts` |
-| The calls of one Step run only after all have a decision; refused calls do not run | `packages/ai-chat-harness/src/application/approvalGate.model.test.ts` |
-| An approval runs the stored input, runs it only one time, and only the owner can decide | `plugins/ai-chat-backend/src/integration/hostFlows.test.ts` |
-| Two backends receive the same decision at the same time, and the tool runs only one time | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts` |
-| The check before the run: the tool is gone, is no longer read-only, the schema changed, the policy changed | `plugins/ai-chat-backend/src/adapters/tools/toolGuard.test.ts` |
-| DENY, ALLOW and CONDITIONAL of the permission policy | `plugins/ai-chat-backend/src/adapters/backstage/PermissionAccessControl.test.ts`, `plugins/ai-chat-backend/src/integration/ownerReadPermission.test.ts` |
-| Each Step asks for the toolset permission again | `plugins/ai-chat-backend/src/integration/toolsetAccess.test.ts` |
-| The write limit is counted across backends | `plugins/ai-chat-backend/src/integration/writeQuota.test.ts` |
+| Rule                                                                                                       | Test that guards it                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deny` always wins; tools that are not read-only or are in `egress` are always `ask`                       | `packages/ai-chat-harness/src/domain/policy.test.ts`                                                                                                    |
+| The calls of one Step run only after all have a decision; refused calls do not run                         | `packages/ai-chat-harness/src/application/approvalGate.model.test.ts`                                                                                   |
+| An approval runs the stored input, runs it only one time, and only the owner can decide                    | `plugins/ai-chat-backend/src/integration/hostFlows.test.ts`                                                                                             |
+| Two backends receive the same decision at the same time, and the tool runs only one time                   | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                                                           |
+| The check before the run: the tool is gone, is no longer read-only, the schema changed, the policy changed | `plugins/ai-chat-backend/src/adapters/tools/toolGuard.test.ts`                                                                                          |
+| DENY, ALLOW and CONDITIONAL of the permission policy                                                       | `plugins/ai-chat-backend/src/adapters/backstage/PermissionAccessControl.test.ts`, `plugins/ai-chat-backend/src/integration/ownerReadPermission.test.ts` |
+| Each Step asks for the toolset permission again                                                            | `plugins/ai-chat-backend/src/integration/toolsetAccess.test.ts`                                                                                         |
+| The write limit is counted across backends                                                                 | `plugins/ai-chat-backend/src/integration/writeQuota.test.ts`                                                                                            |
 
 ## Related
 

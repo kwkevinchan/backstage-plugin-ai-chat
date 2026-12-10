@@ -86,16 +86,16 @@
 
 ## 規則表
 
-| 規則                                                                       | 守住它的測試                                                                                     |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| 輸入裡有憑證形狀的字串就拒絕；巢狀太深也當成憑證                           | `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.property.test.ts`                    |
-| 派工馬上回傳快照；信封由後端寫，模型給的值被刪掉                           | `plugins/ai-chat-backend/src/adapters/asyncTasks/asyncTasks.test.ts`                             |
-| grant 的簽章、到期、綁定和最長 300 秒                                      | `plugins/ai-chat-common/src/asyncTaskGrant.test.ts`                                              |
-| 讀狀態要有讀取權限；快照分享不讀即時狀態；來源失敗回存好的快照             | `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.test.ts`                         |
-| 每個 Step 前同步沒完成的任務，變化寫成 `note`                              | `plugins/ai-chat-backend/src/adapters/asyncTasks/syncSessionTasks.test.ts`                       |
-| A2A preset 的 pointer                                                      | `plugins/ai-chat-backend/src/adapters/asyncTasks/a2aPreset.test.ts`                              |
-| 卡片的退避、`Retry-After` 和終態                                           | `plugins/ai-chat-react/src/ui/AsyncTaskResult.test.tsx`                                          |
-| 從派工到卡片讀狀態的整段流程                                               | `plugins/ai-chat-backend/src/integration/asyncTasks.test.ts`                                     |
+| 規則                                                           | 守住它的測試                                                                  |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 輸入裡有憑證形狀的字串就拒絕；巢狀太深也當成憑證               | `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.property.test.ts` |
+| 派工馬上回傳快照；信封由後端寫，模型給的值被刪掉               | `plugins/ai-chat-backend/src/adapters/asyncTasks/asyncTasks.test.ts`          |
+| grant 的簽章、到期、綁定和最長 300 秒                          | `plugins/ai-chat-common/src/asyncTaskGrant.test.ts`                           |
+| 讀狀態要有讀取權限；快照分享不讀即時狀態；來源失敗回存好的快照 | `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.test.ts`      |
+| 每個 Step 前同步沒完成的任務，變化寫成 `note`                  | `plugins/ai-chat-backend/src/adapters/asyncTasks/syncSessionTasks.test.ts`    |
+| A2A preset 的 pointer                                          | `plugins/ai-chat-backend/src/adapters/asyncTasks/a2aPreset.test.ts`           |
+| 卡片的退避、`Retry-After` 和終態                               | `plugins/ai-chat-react/src/ui/AsyncTaskResult.test.tsx`                       |
+| 從派工到卡片讀狀態的整段流程                                   | `plugins/ai-chat-backend/src/integration/asyncTasks.test.ts`                  |
 
 ## 延伸
 

@@ -91,15 +91,15 @@ The frontend also has four layers, but no lint rule guards them. Only the conven
 
 ## Rules
 
-| Rule                                                                                                           | Test that guards it                                          |
-| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Frontend packages do not depend on backend packages or Node-only packages, and the other way round            | `scripts/workspace-deps.test.mjs`                            |
+| Rule                                                                                                             | Test that guards it                                          |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| Frontend packages do not depend on backend packages or Node-only packages, and the other way round               | `scripts/workspace-deps.test.mjs`                            |
 | The `domain/` of the core does not import `application/`; neither circle uses the file system, network or `eval` | `packages/ai-chat-harness/src/lintRules.test.ts`             |
-| The backend `domain/` and `application/` do not import `@backstage/*`, `express` or `knex`                     | `plugins/ai-chat-backend/src/lintRules.test.ts`              |
-| A backend module does not import the backend plugin or the core                                                | `plugins/ai-chat-backend-module-example/src/imports.test.ts` |
-| `ai-chat-react` depends only on `ai-chat-common`, not on assistant-ui                                          | `plugins/ai-chat-react/src/packageBoundary.test.ts`          |
-| assistant-ui appears only in `adapters/assistantUi/` and `ui/`                                                 | `plugins/ai-chat/src/assistantUiImports.test.ts`             |
-| The OpenAPI spec matches the routes one to one                                                                 | `plugins/ai-chat-backend/src/schema/openapi.test.ts`         |
+| The backend `domain/` and `application/` do not import `@backstage/*`, `express` or `knex`                       | `plugins/ai-chat-backend/src/lintRules.test.ts`              |
+| A backend module does not import the backend plugin or the core                                                  | `plugins/ai-chat-backend-module-example/src/imports.test.ts` |
+| `ai-chat-react` depends only on `ai-chat-common`, not on assistant-ui                                            | `plugins/ai-chat-react/src/packageBoundary.test.ts`          |
+| assistant-ui appears only in `adapters/assistantUi/` and `ui/`                                                   | `plugins/ai-chat/src/assistantUiImports.test.ts`             |
+| The OpenAPI spec matches the routes one to one                                                                   | `plugins/ai-chat-backend/src/schema/openapi.test.ts`         |
 
 ## Related
 

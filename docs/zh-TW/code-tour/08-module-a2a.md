@@ -78,13 +78,13 @@ A2A 的對話靠 `contextId` 串起來，任務靠 `taskId`。runtime 把兩者�
 
 ## 規則表
 
-| 規則                                                                     | 守住它的測試                                                       |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| v0.3 和 v1.0 的 Card；串流和一次回覆；`input-required` 接回同一個任務；Card 介面網址指向內部位址時拒絕 | `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.test.ts`        |
-| 網址的 SSRF 檢查：協定、帳密、內部位址                                   | `plugins/ai-chat-backend-module-a2a/src/ssrf.test.ts`              |
-| action 只接受設定好的 target；送出後馬上回傳；錯誤訊息拿掉密鑰           | `plugins/ai-chat-backend-module-a2a/src/actions.test.ts`           |
-| 設了 target 時，模組註冊 runtime 和兩個 action                           | `plugins/ai-chat-backend-module-a2a/src/module.test.ts`            |
-| `preset: a2a` 的 pointer                                                 | `plugins/ai-chat-backend/src/adapters/asyncTasks/a2aPreset.test.ts` |
+| 規則                                                                                                   | 守住它的測試                                                        |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| v0.3 和 v1.0 的 Card；串流和一次回覆；`input-required` 接回同一個任務；Card 介面網址指向內部位址時拒絕 | `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.test.ts`         |
+| 網址的 SSRF 檢查：協定、帳密、內部位址                                                                 | `plugins/ai-chat-backend-module-a2a/src/ssrf.test.ts`               |
+| action 只接受設定好的 target；送出後馬上回傳；錯誤訊息拿掉密鑰                                         | `plugins/ai-chat-backend-module-a2a/src/actions.test.ts`            |
+| 設了 target 時，模組註冊 runtime 和兩個 action                                                         | `plugins/ai-chat-backend-module-a2a/src/module.test.ts`             |
+| `preset: a2a` 的 pointer                                                                               | `plugins/ai-chat-backend/src/adapters/asyncTasks/a2aPreset.test.ts` |
 
 ## 延伸
 

@@ -88,13 +88,13 @@ The external platform decides itself whether to call tools and how. This plugin 
 
 ## Rules
 
-| Rule | Test that guards it |
-| --- | --- |
-| Events map to items; tool progress is a read-only call; reading of `runTurn` stops after a handoff; errors show only a fixed text | `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.test.ts` |
-| Registration refuses `harness`, duplicate ids and objects without `runTurn` | `plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.test.ts` |
-| An Agent with an external runtime cannot set `toolsets`, `skills`, `model` or `planning` | `plugins/ai-chat-backend/src/integration/externalRuntimeConfig.test.ts` |
-| SSRF: protocol, credentials, internal addresses, the redirect of each hop | `plugins/ai-chat-node/src/safeExternalUrl.test.ts`, `plugins/ai-chat-node/src/safeExternalUrl.property.test.ts` |
-| Read and write of the external thread pointer | `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.test.ts` |
+| Rule                                                                                                                              | Test that guards it                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Events map to items; tool progress is a read-only call; reading of `runTurn` stops after a handoff; errors show only a fixed text | `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.test.ts`                                         |
+| Registration refuses `harness`, duplicate ids and objects without `runTurn`                                                       | `plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.test.ts`                                  |
+| An Agent with an external runtime cannot set `toolsets`, `skills`, `model` or `planning`                                          | `plugins/ai-chat-backend/src/integration/externalRuntimeConfig.test.ts`                                         |
+| SSRF: protocol, credentials, internal addresses, the redirect of each hop                                                         | `plugins/ai-chat-node/src/safeExternalUrl.test.ts`, `plugins/ai-chat-node/src/safeExternalUrl.property.test.ts` |
+| Read and write of the external thread pointer                                                                                     | `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.test.ts`                         |
 
 These tests call `ExternalRuntimeRunner` directly, not through `RunSupervisor`. Thus they do not cover the known issue above.
 

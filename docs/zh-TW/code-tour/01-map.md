@@ -91,15 +91,15 @@
 
 ## 規則表
 
-| 規則                                                                         | 守住它的測試                                                                                     |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| 前端套件不依賴後端套件或只能在 Node 跑的套件，反過來也一樣                   | `scripts/workspace-deps.test.mjs`                                                                |
-| 核心的 `domain/` 不 import `application/`，兩圈都不碰檔案系統、網路和 `eval` | `packages/ai-chat-harness/src/lintRules.test.ts`                                                 |
-| 後端的 `domain/`、`application/` 不 import `@backstage/*`、`express`、`knex` | `plugins/ai-chat-backend/src/lintRules.test.ts`                                                  |
-| 後端模組不 import 後端外掛或核心                                             | `plugins/ai-chat-backend-module-example/src/imports.test.ts`                                     |
-| `ai-chat-react` 只依賴 `ai-chat-common`，不依賴 assistant-ui                 | `plugins/ai-chat-react/src/packageBoundary.test.ts`                                              |
-| assistant-ui 只在 `adapters/assistantUi/` 和 `ui/` 出現                      | `plugins/ai-chat/src/assistantUiImports.test.ts`                                                 |
-| OpenAPI 規格和路由一一對應                                                   | `plugins/ai-chat-backend/src/schema/openapi.test.ts`                                             |
+| 規則                                                                         | 守住它的測試                                                 |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| 前端套件不依賴後端套件或只能在 Node 跑的套件，反過來也一樣                   | `scripts/workspace-deps.test.mjs`                            |
+| 核心的 `domain/` 不 import `application/`，兩圈都不碰檔案系統、網路和 `eval` | `packages/ai-chat-harness/src/lintRules.test.ts`             |
+| 後端的 `domain/`、`application/` 不 import `@backstage/*`、`express`、`knex` | `plugins/ai-chat-backend/src/lintRules.test.ts`              |
+| 後端模組不 import 後端外掛或核心                                             | `plugins/ai-chat-backend-module-example/src/imports.test.ts` |
+| `ai-chat-react` 只依賴 `ai-chat-common`，不依賴 assistant-ui                 | `plugins/ai-chat-react/src/packageBoundary.test.ts`          |
+| assistant-ui 只在 `adapters/assistantUi/` 和 `ui/` 出現                      | `plugins/ai-chat/src/assistantUiImports.test.ts`             |
+| OpenAPI 規格和路由一一對應                                                   | `plugins/ai-chat-backend/src/schema/openapi.test.ts`         |
 
 ## 延伸
 

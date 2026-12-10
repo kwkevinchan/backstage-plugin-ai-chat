@@ -73,14 +73,14 @@ When the wait is longer than `syncWaitSeconds`, the backend aborts this HTTP req
 
 ## Rules
 
-| Rule | Test that guards it |
-| --- | --- |
-| Finished in time: the reply and the artifacts are written directly | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
-| HTTP 202 or an in-progress `status`: a card is handed off | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
-| Over `syncWaitSeconds`: a card with the status `working` is handed off | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
+| Rule                                                                           | Test that guards it                                                   |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Finished in time: the reply and the artifacts are written directly             | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
+| HTTP 202 or an in-progress `status`: a card is handed off                      | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
+| Over `syncWaitSeconds`: a card with the status `working` is handed off         | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
 | An `endpoint` that points to an internal range or to cloud metadata is refused | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
-| The error log has no configured secrets; the page sees only a fixed text | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
-| The module registers `workflow-webhook` on the extension point | `plugins/ai-chat-backend-module-workflow/src/module.test.ts` |
+| The error log has no configured secrets; the page sees only a fixed text       | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
+| The module registers `workflow-webhook` on the extension point                 | `plugins/ai-chat-backend-module-workflow/src/module.test.ts`          |
 
 ## Related
 

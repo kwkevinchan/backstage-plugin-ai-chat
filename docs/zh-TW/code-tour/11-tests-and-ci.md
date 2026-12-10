@@ -80,15 +80,15 @@ Smoke 只用開發用後端裝的東西：後端外掛、範例模組和 `dev-ac
 
 ## 規則表
 
-| 規則                                                                     | 守住它的測試或檢查                                                                    |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| 每個路由的狀態碼、串流內容、錯誤不外洩、使用者只讀自己的對話             | `plugins/ai-chat-backend/src/integration/http.test.ts`                                |
-| 核准執行存下的輸入，只執行一次，只有擁有者能決定                         | `plugins/ai-chat-backend/src/integration/hostFlows.test.ts`                           |
-| 兩個後端共用一個資料庫                                                   | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                         |
-| PostgreSQL 的同時寫入                                                    | `plugins/ai-chat-backend/src/integration/postgresConcurrency.test.ts`                 |
-| 讀取、核准、拒絕、重新載入、停止的畫面流程                               | `e2e-tests/chat.test.ts`                                                              |
-| 文件的雙語對應、連結、`路徑#符號` 和設定範例                             | `scripts/check-docs.test.mjs`、`yarn check:docs`                                      |
-| 提交和檔案裡沒有本機路徑、私鑰和權杖                                     | `scripts/check-boundaries.test.mjs`、`node scripts/check-boundaries.mjs --tracked`    |
+| 規則                                                         | 守住它的測試或檢查                                                                 |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| 每個路由的狀態碼、串流內容、錯誤不外洩、使用者只讀自己的對話 | `plugins/ai-chat-backend/src/integration/http.test.ts`                             |
+| 核准執行存下的輸入，只執行一次，只有擁有者能決定             | `plugins/ai-chat-backend/src/integration/hostFlows.test.ts`                        |
+| 兩個後端共用一個資料庫                                       | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                      |
+| PostgreSQL 的同時寫入                                        | `plugins/ai-chat-backend/src/integration/postgresConcurrency.test.ts`              |
+| 讀取、核准、拒絕、重新載入、停止的畫面流程                   | `e2e-tests/chat.test.ts`                                                           |
+| 文件的雙語對應、連結、`路徑#符號` 和設定範例                 | `scripts/check-docs.test.mjs`、`yarn check:docs`                                   |
+| 提交和檔案裡沒有本機路徑、私鑰和權杖                         | `scripts/check-boundaries.test.mjs`、`node scripts/check-boundaries.mjs --tracked` |
 
 ## 延伸
 

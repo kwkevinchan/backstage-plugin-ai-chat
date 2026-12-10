@@ -75,14 +75,14 @@ Dify 的對話 App 自己保存歷史，所以這個模組每次只送最新的�
 
 ## 規則表
 
-| 規則                                                                     | 守住它的測試                                                       |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| 實體資訊只在第一則訊息放進 `inputs`；之後的訊息帶 `conversation_id`      | `plugins/ai-chat-backend-module-dify/src/difyRuntime.test.ts`      |
-| `blocking` 模式讀完整的 JSON                                             | `plugins/ai-chat-backend-module-dify/src/difyRuntime.test.ts`      |
-| `cancel` 呼叫 `/v1/chat-messages/{task_id}/stop`                         | `plugins/ai-chat-backend-module-dify/src/difyRuntime.test.ts`      |
-| 指向內部網段的 `baseUrl` 被拒絕；log 裡沒有 API key                      | `plugins/ai-chat-backend-module-dify/src/difyRuntime.test.ts`      |
-| 模組在擴充點上註冊 `dify`                                                | `plugins/ai-chat-backend-module-dify/src/module.test.ts`           |
-| 外部對話指標的讀寫                                                       | `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.test.ts` |
+| 規則                                                                | 守住它的測試                                                                            |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 實體資訊只在第一則訊息放進 `inputs`；之後的訊息帶 `conversation_id` | `plugins/ai-chat-backend-module-dify/src/difyRuntime.test.ts`                           |
+| `blocking` 模式讀完整的 JSON                                        | `plugins/ai-chat-backend-module-dify/src/difyRuntime.test.ts`                           |
+| `cancel` 呼叫 `/v1/chat-messages/{task_id}/stop`                    | `plugins/ai-chat-backend-module-dify/src/difyRuntime.test.ts`                           |
+| 指向內部網段的 `baseUrl` 被拒絕；log 裡沒有 API key                 | `plugins/ai-chat-backend-module-dify/src/difyRuntime.test.ts`                           |
+| 模組在擴充點上註冊 `dify`                                           | `plugins/ai-chat-backend-module-dify/src/module.test.ts`                                |
+| 外部對話指標的讀寫                                                  | `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.test.ts` |
 
 ## 延伸
 

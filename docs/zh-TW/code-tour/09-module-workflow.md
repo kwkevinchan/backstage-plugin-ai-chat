@@ -73,14 +73,14 @@
 
 ## 規則表
 
-| 規則                                                         | 守住它的測試                                                             |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| 時間內完成：直接寫回覆和產出物                               | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts`    |
-| HTTP 202 或進行中的 `status`：交出卡片                       | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts`    |
-| 超過 `syncWaitSeconds`：交出狀態 `working` 的卡片            | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts`    |
-| 指向內部網段或雲端 metadata 的 `endpoint` 被拒絕             | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts`    |
-| 錯誤 log 裡沒有設定的密鑰；頁面只看到固定文字                | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts`    |
-| 模組在擴充點上註冊 `workflow-webhook`                        | `plugins/ai-chat-backend-module-workflow/src/module.test.ts`             |
+| 規則                                              | 守住它的測試                                                          |
+| ------------------------------------------------- | --------------------------------------------------------------------- |
+| 時間內完成：直接寫回覆和產出物                    | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
+| HTTP 202 或進行中的 `status`：交出卡片            | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
+| 超過 `syncWaitSeconds`：交出狀態 `working` 的卡片 | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
+| 指向內部網段或雲端 metadata 的 `endpoint` 被拒絕  | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
+| 錯誤 log 裡沒有設定的密鑰；頁面只看到固定文字     | `plugins/ai-chat-backend-module-workflow/src/workflowRuntime.test.ts` |
+| 模組在擴充點上註冊 `workflow-webhook`             | `plugins/ai-chat-backend-module-workflow/src/module.test.ts`          |
 
 ## 延伸
 

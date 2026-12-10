@@ -84,15 +84,15 @@ This stream does not use the SSE `id:` field, and it does not read `Last-Event-I
 
 ## Rules
 
-| Rule | Test that guards it |
-| --- | --- |
-| The items sent again and the events after them do not repeat; items whose `seq` was sent are skipped | `plugins/ai-chat-backend/src/adapters/http/presenters/uiMessageStream.test.ts` |
-| `[DONE]` ends the stream; comment lines are sent while idle | `plugins/ai-chat-backend/src/adapters/http/sse.test.ts` |
-| No `running` Run means no stream; the two ways to follow, on this backend and on another backend | `plugins/ai-chat-backend/src/application/usecases/FollowSession.test.ts` |
-| The stream of a Run on another backend sends no text pieces | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts` |
-| When the reader stops, the channel closes only one time and discards the remaining events | `plugins/ai-chat-backend/src/application/EventChannel.test.ts` |
-| A 503 is sent again after `Retry-After`, at most 3 times | `plugins/ai-chat/src/adapters/busyRetry.test.ts` |
-| The AI SDK parser can read the stream content, and the content does not carry the original error text | `plugins/ai-chat-backend/src/integration/http.test.ts` |
+| Rule                                                                                                  | Test that guards it                                                            |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| The items sent again and the events after them do not repeat; items whose `seq` was sent are skipped  | `plugins/ai-chat-backend/src/adapters/http/presenters/uiMessageStream.test.ts` |
+| `[DONE]` ends the stream; comment lines are sent while idle                                           | `plugins/ai-chat-backend/src/adapters/http/sse.test.ts`                        |
+| No `running` Run means no stream; the two ways to follow, on this backend and on another backend      | `plugins/ai-chat-backend/src/application/usecases/FollowSession.test.ts`       |
+| The stream of a Run on another backend sends no text pieces                                           | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                  |
+| When the reader stops, the channel closes only one time and discards the remaining events             | `plugins/ai-chat-backend/src/application/EventChannel.test.ts`                 |
+| A 503 is sent again after `Retry-After`, at most 3 times                                              | `plugins/ai-chat/src/adapters/busyRetry.test.ts`                               |
+| The AI SDK parser can read the stream content, and the content does not carry the original error text | `plugins/ai-chat-backend/src/integration/http.test.ts`                         |
 
 ## Related
 

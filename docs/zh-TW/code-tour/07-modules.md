@@ -88,13 +88,13 @@
 
 ## 規則表
 
-| 規則                                                                             | 守住它的測試                                                                     |
-| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| 事件對應到紀錄；工具進度是唯讀呼叫；交接後停止讀 `runTurn`；錯誤只露出固定文字   | `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.test.ts`          |
-| 註冊時拒絕 `harness`、重複的 id 和沒有 `runTurn` 的物件                          | `plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.test.ts`   |
-| 外部 runtime 的 Agent 不能設 `toolsets`、`skills`、`model`、`planning`           | `plugins/ai-chat-backend/src/integration/externalRuntimeConfig.test.ts`          |
-| SSRF：協定、帳密、內部位址、每一跳的轉址                                         | `plugins/ai-chat-node/src/safeExternalUrl.test.ts`、`plugins/ai-chat-node/src/safeExternalUrl.property.test.ts` |
-| 外部對話指標的讀寫                                                               | `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.test.ts` |
+| 規則                                                                           | 守住它的測試                                                                                                    |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| 事件對應到紀錄；工具進度是唯讀呼叫；交接後停止讀 `runTurn`；錯誤只露出固定文字 | `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.test.ts`                                         |
+| 註冊時拒絕 `harness`、重複的 id 和沒有 `runTurn` 的物件                        | `plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.test.ts`                                  |
+| 外部 runtime 的 Agent 不能設 `toolsets`、`skills`、`model`、`planning`         | `plugins/ai-chat-backend/src/integration/externalRuntimeConfig.test.ts`                                         |
+| SSRF：協定、帳密、內部位址、每一跳的轉址                                       | `plugins/ai-chat-node/src/safeExternalUrl.test.ts`、`plugins/ai-chat-node/src/safeExternalUrl.property.test.ts` |
+| 外部對話指標的讀寫                                                             | `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.test.ts`                         |
 
 這些測試直接呼叫 `ExternalRuntimeRunner`，不經過 `RunSupervisor`，所以上面的已知問題沒有被測到。
 

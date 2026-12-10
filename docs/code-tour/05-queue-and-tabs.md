@@ -90,15 +90,15 @@ The queue means "after this Run ends". When the Run fails, is stopped, or is cut
 
 ## Rules
 
-| Rule | Test that guards it |
-| --- | --- |
-| `readUpToSeq` gives the unread inserted messages, and each goes before the output that read it | `packages/ai-chat-harness/src/domain/inputs.test.ts`, `packages/ai-chat-harness/src/application/insertedMessages.test.ts` |
-| When an inserted message is unread, the Run runs again with the same lease | `plugins/ai-chat-backend/src/application/RunSupervisor.test.ts` |
-| The insert limit and the queue limit hold, also for requests at the same time | `plugins/ai-chat-backend/src/integration/inputFlows.test.ts`, `plugins/ai-chat-backend/src/adapters/persistence/KnexQueuedMessageRepository.test.ts` |
-| The queue sends automatically only after a normal end; in other cases it pauses | `plugins/ai-chat-backend/src/application/afterRun.test.ts` |
-| Across backends: the backend that continues the Run reads the inserted message; the queue sends with the identity of the last approver | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts` |
-| A failed Signals send does not affect the Run | `plugins/ai-chat-backend/src/adapters/backstage/SignalsNotifier.test.ts` |
-| The list poll makes the interval longer after a failure, and pauses while the tab is hidden | `plugins/ai-chat/src/adapters/assistantUi/useThreadListLiveUpdates.test.tsx` |
+| Rule                                                                                                                                   | Test that guards it                                                                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readUpToSeq` gives the unread inserted messages, and each goes before the output that read it                                         | `packages/ai-chat-harness/src/domain/inputs.test.ts`, `packages/ai-chat-harness/src/application/insertedMessages.test.ts`                            |
+| When an inserted message is unread, the Run runs again with the same lease                                                             | `plugins/ai-chat-backend/src/application/RunSupervisor.test.ts`                                                                                      |
+| The insert limit and the queue limit hold, also for requests at the same time                                                          | `plugins/ai-chat-backend/src/integration/inputFlows.test.ts`, `plugins/ai-chat-backend/src/adapters/persistence/KnexQueuedMessageRepository.test.ts` |
+| The queue sends automatically only after a normal end; in other cases it pauses                                                        | `plugins/ai-chat-backend/src/application/afterRun.test.ts`                                                                                           |
+| Across backends: the backend that continues the Run reads the inserted message; the queue sends with the identity of the last approver | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                                                        |
+| A failed Signals send does not affect the Run                                                                                          | `plugins/ai-chat-backend/src/adapters/backstage/SignalsNotifier.test.ts`                                                                             |
+| The list poll makes the interval longer after a failure, and pauses while the tab is hidden                                            | `plugins/ai-chat/src/adapters/assistantUi/useThreadListLiveUpdates.test.tsx`                                                                         |
 
 ## Related
 

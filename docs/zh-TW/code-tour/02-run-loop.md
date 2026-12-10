@@ -89,14 +89,14 @@
 
 ## 規則表
 
-| 規則                                                         | 守住它的測試                                                                                                            |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| 下一步只由紀錄決定，五條規則照順序                           | `packages/ai-chat-harness/src/domain/nextAction.test.ts`                                                                |
-| 一個對話同時只有一個沒結束的 Run；失去租約的寫入一律被拒絕   | `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.test.ts`                                            |
+| 規則                                                         | 守住它的測試                                                                                                                           |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 下一步只由紀錄決定，五條規則照順序                           | `packages/ai-chat-harness/src/domain/nextAction.test.ts`                                                                               |
+| 一個對話同時只有一個沒結束的 Run；失去租約的寫入一律被拒絕   | `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.test.ts`                                                           |
 | 每種 `ItemLog` 實作都符合同一份契約                          | `packages/ai-chat-harness/src/testing/InMemoryItemLog.test.ts`、`plugins/ai-chat-backend/src/adapters/persistence/KnexItemLog.test.ts` |
 | 名額、停止寬限、關機和重讀的行為                             | `plugins/ai-chat-backend/src/application/RunSupervisor.test.ts`、`plugins/ai-chat-backend/src/application/RunSupervisor.model.test.ts` |
-| 兩個後端共用資料庫：接手、關機只結束自己的 Run、沒關機就停掉 | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                           |
-| 中止之後，模型串流不再送出任何內容                           | `packages/ai-chat-harness/src/application/abortStall.test.ts`                                                           |
+| 兩個後端共用資料庫：接手、關機只結束自己的 Run、沒關機就停掉 | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                                          |
+| 中止之後，模型串流不再送出任何內容                           | `packages/ai-chat-harness/src/application/abortStall.test.ts`                                                                          |
 
 ## 延伸
 

@@ -89,16 +89,16 @@
 
 ## 規則表
 
-| 規則                                                                          | 守住它的測試                                                                                                                 |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `deny` 永遠優先；不是唯讀或 `egress` 的工具一律 `ask`                         | `packages/ai-chat-harness/src/domain/policy.test.ts`                                                                         |
-| 同一個 Step 要等全部有決定才執行；被拒絕的呼叫不執行                          | `packages/ai-chat-harness/src/application/approvalGate.model.test.ts`                                                        |
-| 核准執行存下來的輸入，只執行一次，只有擁有者能決定                            | `plugins/ai-chat-backend/src/integration/hostFlows.test.ts`                                                                  |
-| 兩個後端同時收到同一個決定，工具只執行一次                                    | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                                |
-| 執行前的再檢查：工具消失、不再唯讀、schema 改了、政策改了                     | `plugins/ai-chat-backend/src/adapters/tools/toolGuard.test.ts`                                                               |
-| 權限政策的 DENY、ALLOW、CONDITIONAL                                            | `plugins/ai-chat-backend/src/adapters/backstage/PermissionAccessControl.test.ts`、`plugins/ai-chat-backend/src/integration/ownerReadPermission.test.ts` |
-| 工具集權限每個 Step 都重新詢問                                                | `plugins/ai-chat-backend/src/integration/toolsetAccess.test.ts`                                                              |
-| 寫入次數上限跨後端計算                                                        | `plugins/ai-chat-backend/src/integration/writeQuota.test.ts`                                                                 |
+| 規則                                                      | 守住它的測試                                                                                                                                            |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deny` 永遠優先；不是唯讀或 `egress` 的工具一律 `ask`     | `packages/ai-chat-harness/src/domain/policy.test.ts`                                                                                                    |
+| 同一個 Step 要等全部有決定才執行；被拒絕的呼叫不執行      | `packages/ai-chat-harness/src/application/approvalGate.model.test.ts`                                                                                   |
+| 核准執行存下來的輸入，只執行一次，只有擁有者能決定        | `plugins/ai-chat-backend/src/integration/hostFlows.test.ts`                                                                                             |
+| 兩個後端同時收到同一個決定，工具只執行一次                | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                                                           |
+| 執行前的再檢查：工具消失、不再唯讀、schema 改了、政策改了 | `plugins/ai-chat-backend/src/adapters/tools/toolGuard.test.ts`                                                                                          |
+| 權限政策的 DENY、ALLOW、CONDITIONAL                       | `plugins/ai-chat-backend/src/adapters/backstage/PermissionAccessControl.test.ts`、`plugins/ai-chat-backend/src/integration/ownerReadPermission.test.ts` |
+| 工具集權限每個 Step 都重新詢問                            | `plugins/ai-chat-backend/src/integration/toolsetAccess.test.ts`                                                                                         |
+| 寫入次數上限跨後端計算                                    | `plugins/ai-chat-backend/src/integration/writeQuota.test.ts`                                                                                            |
 
 ## 延伸
 

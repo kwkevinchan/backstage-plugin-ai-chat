@@ -86,16 +86,16 @@ The task snapshot has the shape of the A2A `Task`. Each string in the snapshot i
 
 ## Rules
 
-| Rule | Test that guards it |
-| --- | --- |
-| An input that has a string with the shape of a credential is refused; nesting that is too deep is also treated as a credential | `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.property.test.ts` |
-| A dispatch returns a snapshot immediately; the backend writes the envelope, and values from the model are deleted | `plugins/ai-chat-backend/src/adapters/asyncTasks/asyncTasks.test.ts` |
-| The signature, expiry, binding and maximum of 300 seconds of a grant | `plugins/ai-chat-common/src/asyncTaskGrant.test.ts` |
-| A status read needs the read permission; a snapshot share does not read the live status; a failed source returns the stored snapshot | `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.test.ts` |
-| Before each Step, the tasks that are not finished are synchronized, and changes are written as `note` | `plugins/ai-chat-backend/src/adapters/asyncTasks/syncSessionTasks.test.ts` |
-| The pointers of the A2A preset | `plugins/ai-chat-backend/src/adapters/asyncTasks/a2aPreset.test.ts` |
-| The backoff, `Retry-After` and terminal states of the card | `plugins/ai-chat-react/src/ui/AsyncTaskResult.test.tsx` |
-| The full flow from the dispatch to a status read by the card | `plugins/ai-chat-backend/src/integration/asyncTasks.test.ts` |
+| Rule                                                                                                                                 | Test that guards it                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| An input that has a string with the shape of a credential is refused; nesting that is too deep is also treated as a credential       | `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.property.test.ts` |
+| A dispatch returns a snapshot immediately; the backend writes the envelope, and values from the model are deleted                    | `plugins/ai-chat-backend/src/adapters/asyncTasks/asyncTasks.test.ts`          |
+| The signature, expiry, binding and maximum of 300 seconds of a grant                                                                 | `plugins/ai-chat-common/src/asyncTaskGrant.test.ts`                           |
+| A status read needs the read permission; a snapshot share does not read the live status; a failed source returns the stored snapshot | `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.test.ts`      |
+| Before each Step, the tasks that are not finished are synchronized, and changes are written as `note`                                | `plugins/ai-chat-backend/src/adapters/asyncTasks/syncSessionTasks.test.ts`    |
+| The pointers of the A2A preset                                                                                                       | `plugins/ai-chat-backend/src/adapters/asyncTasks/a2aPreset.test.ts`           |
+| The backoff, `Retry-After` and terminal states of the card                                                                           | `plugins/ai-chat-react/src/ui/AsyncTaskResult.test.tsx`                       |
+| The full flow from the dispatch to a status read by the card                                                                         | `plugins/ai-chat-backend/src/integration/asyncTasks.test.ts`                  |
 
 ## Related
 

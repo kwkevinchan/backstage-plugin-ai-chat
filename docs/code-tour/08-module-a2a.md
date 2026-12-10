@@ -78,13 +78,13 @@ An A2A conversation is connected by `contextId`, and a task by `taskId`. The run
 
 ## Rules
 
-| Rule | Test that guards it |
-| --- | --- |
-| v0.3 and v1.0 Cards; streaming and one reply; `input-required` goes back to the same task; a Card interface URL that points to an internal address is refused | `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.test.ts` |
-| The SSRF check of URLs: protocol, credentials, internal addresses | `plugins/ai-chat-backend-module-a2a/src/ssrf.test.ts` |
-| The actions accept only configured targets; a send returns immediately; error messages have no secrets | `plugins/ai-chat-backend-module-a2a/src/actions.test.ts` |
-| With targets set, the module registers the runtime and the two actions | `plugins/ai-chat-backend-module-a2a/src/module.test.ts` |
-| The pointers of `preset: a2a` | `plugins/ai-chat-backend/src/adapters/asyncTasks/a2aPreset.test.ts` |
+| Rule                                                                                                                                                          | Test that guards it                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| v0.3 and v1.0 Cards; streaming and one reply; `input-required` goes back to the same task; a Card interface URL that points to an internal address is refused | `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.test.ts`         |
+| The SSRF check of URLs: protocol, credentials, internal addresses                                                                                             | `plugins/ai-chat-backend-module-a2a/src/ssrf.test.ts`               |
+| The actions accept only configured targets; a send returns immediately; error messages have no secrets                                                        | `plugins/ai-chat-backend-module-a2a/src/actions.test.ts`            |
+| With targets set, the module registers the runtime and the two actions                                                                                        | `plugins/ai-chat-backend-module-a2a/src/module.test.ts`             |
+| The pointers of `preset: a2a`                                                                                                                                 | `plugins/ai-chat-backend/src/adapters/asyncTasks/a2aPreset.test.ts` |
 
 ## Related
 

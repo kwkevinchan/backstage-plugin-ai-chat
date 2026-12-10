@@ -89,14 +89,14 @@ Each round, the loop looks only at the log. If the last entry in the log is a mo
 
 ## Rules
 
-| Rule | Test that guards it |
-| --- | --- |
-| Only the log decides the next step; the five rules apply in order | `packages/ai-chat-harness/src/domain/nextAction.test.ts` |
-| One conversation has at most one Run that did not end; all writes after a lost lease are refused | `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.test.ts` |
-| Each `ItemLog` implementation obeys the same contract | `packages/ai-chat-harness/src/testing/InMemoryItemLog.test.ts`, `plugins/ai-chat-backend/src/adapters/persistence/KnexItemLog.test.ts` |
-| The behavior of slots, the stop grace period, shutdown and rereads | `plugins/ai-chat-backend/src/application/RunSupervisor.test.ts`, `plugins/ai-chat-backend/src/application/RunSupervisor.model.test.ts` |
-| Two backends share a database: one continues a Run, shutdown ends only its own Runs, and a Run stops without shutdown | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts` |
-| After an abort, the model stream sends nothing more | `packages/ai-chat-harness/src/application/abortStall.test.ts` |
+| Rule                                                                                                                  | Test that guards it                                                                                                                    |
+| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Only the log decides the next step; the five rules apply in order                                                     | `packages/ai-chat-harness/src/domain/nextAction.test.ts`                                                                               |
+| One conversation has at most one Run that did not end; all writes after a lost lease are refused                      | `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.test.ts`                                                           |
+| Each `ItemLog` implementation obeys the same contract                                                                 | `packages/ai-chat-harness/src/testing/InMemoryItemLog.test.ts`, `plugins/ai-chat-backend/src/adapters/persistence/KnexItemLog.test.ts` |
+| The behavior of slots, the stop grace period, shutdown and rereads                                                    | `plugins/ai-chat-backend/src/application/RunSupervisor.test.ts`, `plugins/ai-chat-backend/src/application/RunSupervisor.model.test.ts` |
+| Two backends share a database: one continues a Run, shutdown ends only its own Runs, and a Run stops without shutdown | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                                          |
+| After an abort, the model stream sends nothing more                                                                   | `packages/ai-chat-harness/src/application/abortStall.test.ts`                                                                          |
 
 ## Related
 

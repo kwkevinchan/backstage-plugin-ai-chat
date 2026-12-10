@@ -84,15 +84,15 @@
 
 ## 規則表
 
-| 規則                                                         | 守住它的測試                                                                     |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| 重送的紀錄和之後的事件不重複；`seq` 已送過的紀錄被跳過       | `plugins/ai-chat-backend/src/adapters/http/presenters/uiMessageStream.test.ts`   |
-| `[DONE]` 收尾，閒置時送註解行                                | `plugins/ai-chat-backend/src/adapters/http/sse.test.ts`                          |
-| 沒有 `running` 的 Run 就沒有串流；本機和別台後端的兩種跟隨   | `plugins/ai-chat-backend/src/application/usecases/FollowSession.test.ts`         |
-| 別台後端在跑的 Run 串流時不送文字片段                        | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                    |
-| 讀者停下時，channel 只關一次並丟掉剩下的事件                 | `plugins/ai-chat-backend/src/application/EventChannel.test.ts`                   |
-| 503 依 `Retry-After` 重送，最多 3 次                         | `plugins/ai-chat/src/adapters/busyRetry.test.ts`                                 |
-| 串流的內容用 AI SDK 的 parser 讀得回來，不帶出錯誤的原文     | `plugins/ai-chat-backend/src/integration/http.test.ts`                           |
+| 規則                                                       | 守住它的測試                                                                   |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| 重送的紀錄和之後的事件不重複；`seq` 已送過的紀錄被跳過     | `plugins/ai-chat-backend/src/adapters/http/presenters/uiMessageStream.test.ts` |
+| `[DONE]` 收尾，閒置時送註解行                              | `plugins/ai-chat-backend/src/adapters/http/sse.test.ts`                        |
+| 沒有 `running` 的 Run 就沒有串流；本機和別台後端的兩種跟隨 | `plugins/ai-chat-backend/src/application/usecases/FollowSession.test.ts`       |
+| 別台後端在跑的 Run 串流時不送文字片段                      | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                  |
+| 讀者停下時，channel 只關一次並丟掉剩下的事件               | `plugins/ai-chat-backend/src/application/EventChannel.test.ts`                 |
+| 503 依 `Retry-After` 重送，最多 3 次                       | `plugins/ai-chat/src/adapters/busyRetry.test.ts`                               |
+| 串流的內容用 AI SDK 的 parser 讀得回來，不帶出錯誤的原文   | `plugins/ai-chat-backend/src/integration/http.test.ts`                         |
 
 ## 延伸
 
