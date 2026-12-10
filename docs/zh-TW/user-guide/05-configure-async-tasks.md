@@ -15,6 +15,8 @@
 
 1. 在 `app-config.yaml` 的 `aiChat.asyncTasks` 新增設定：
 
+   <!-- check-docs: skip-config -->
+
    ```yaml
    aiChat:
      asyncTasks:

@@ -10,6 +10,8 @@ Each guide covers one task. Follow the guides in order to install, configure, an
 4. [03 — Add Backstage Actions as Toolsets](03-add-backstage-actions.md)
 5. [04 — Connect MCP Servers](04-connect-mcp-servers.md)
 6. [05 — Add Skills](05-add-skills.md)
+7. [15 — Use the Chat](15-use-chat.md)
+8. [16 — Share and Copy a Conversation](16-share-and-fork.md)
 
 ## Guides to be rewritten
 

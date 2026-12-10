@@ -181,6 +181,68 @@ test('config examples: skip marker is honored', async () => {
   );
 });
 
+test('config examples: indented YAML blocks in list items are validated and honor skip marker', async () => {
+  const schema = await loadAiChatSchema(repoRoot);
+  const validDoc = [
+    '# Guide',
+    '',
+    '1. Configure the plugin:',
+    '',
+    '   ```yaml',
+    '   aiChat:',
+    '     llm:',
+    '       model: gpt-4o-mini',
+    '',
+    '     maxSteps: 5',
+    '   ```',
+    '',
+  ].join('\n');
+  const invalidDoc = [
+    '# Guide',
+    '',
+    '1. Configure retention:',
+    '',
+    '   ```yaml',
+    '   aiChat:',
+    '     retention:',
+    '       sessionTtlDays: 90',
+    '   ```',
+    '',
+  ].join('\n');
+  const skippedDoc = [
+    '# Guide',
+    '',
+    '1. Outdated example:',
+    '',
+    '   <!-- check-docs: skip-config -->',
+    '',
+    '   ```yaml',
+    '   aiChat:',
+    '     retention:',
+    '       sessionTtlDays: 90',
+    '   ```',
+    '',
+  ].join('\n');
+  withTempDocs(
+    {
+      'docs/valid.md': validDoc,
+      'docs/skipped.md': skippedDoc,
+    },
+    tmp => {
+      assert.deepEqual(checkConfigExamples(tmp, schema), []);
+    },
+  );
+  withTempDocs({ 'docs/invalid.md': invalidDoc }, tmp => {
+    const errors = checkConfigExamples(tmp, schema);
+    assert.equal(errors.length, 1, errors.join('\n'));
+    assert.ok(
+      errors[0].startsWith('docs/invalid.md:8:') &&
+        errors[0].includes('aiChat.retention.sessionTtlDays'),
+      errors[0],
+    );
+  });
+});
+
 test('config examples: keys declared by a module config.d.ts are accepted', async () => {
   const schema = await loadAiChatSchema(repoRoot);
   const body =

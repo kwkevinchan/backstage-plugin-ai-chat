@@ -45,6 +45,7 @@ import {
   streamResponse,
   user,
 } from '../testData';
+import { rootRouteRef } from '../routes';
 import { AiChatPanel } from './AiChatPanel';
 import { ChatPageContent } from './ChatPage';
 
@@ -82,6 +83,7 @@ async function renderPanel(
     entry?: string;
     launcher?: ReactNode;
     identityApi?: Partial<IdentityApi>;
+    mountedRoutes?: Record<string, typeof rootRouteRef>;
   } = {},
 ) {
   const panelApi = createAiChatPanelStore();
@@ -102,7 +104,10 @@ async function renderPanel(
       <AiChatPanel />
       {options.launcher}
     </TestApiProvider>,
-    { routeEntries: [options.entry ?? '/catalog'] },
+    {
+      routeEntries: [options.entry ?? '/catalog'],
+      ...(options.mountedRoutes && { mountedRoutes: options.mountedRoutes }),
+    },
   );
   return { panelApi, ...view };
 }
@@ -520,6 +525,38 @@ describe('AiChatPanel', () => {
 
     await renderPanel(api, {
       entry: '/catalog/default/component/example-payments/ai-chat',
+    });
+    expect(
+      screen.getByRole('button', { name: 'Open AI chat' }),
+    ).toBeInTheDocument();
+  });
+
+  it('uses rootRouteRef when the chat page is mounted at a custom path', async () => {
+    const api = mockApi();
+    const mountedRoutes = { '/tools/assistant': rootRouteRef };
+
+    const first = await renderPanel(api, {
+      entry: '/tools/assistant',
+      mountedRoutes,
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Open AI chat' }),
+    ).not.toBeInTheDocument();
+    first.unmount();
+
+    const second = await renderPanel(api, {
+      entry: '/tools/assistant/s-1',
+      mountedRoutes,
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Open AI chat' }),
+    ).not.toBeInTheDocument();
+    second.unmount();
+
+    // /ai-chat is no longer treated as the chat page when mounted elsewhere.
+    await renderPanel(api, {
+      entry: '/ai-chat',
+      mountedRoutes,
     });
     expect(
       screen.getByRole('button', { name: 'Open AI chat' }),

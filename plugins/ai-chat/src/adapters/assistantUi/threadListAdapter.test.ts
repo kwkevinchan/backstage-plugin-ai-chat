@@ -85,6 +85,33 @@ describe('threadListAdapter', () => {
     ]);
   });
 
+  it('hides empty draft sessions (no title, previewTitle, activity, pin, or archive) unless currently open', async () => {
+    const api = mockApi({
+      listSessions: jest.fn().mockResolvedValue([
+        { ...session, id: 's-draft', title: undefined },
+        { ...session, id: 's-open-draft', title: undefined },
+        { ...session, id: 's-preview', previewTitle: 'Hello world' },
+        { ...session, id: 's-active', activity: 'running' as const },
+        { ...session, id: 's-titled', title: 'Named' },
+        { ...session, id: 's-pinned', pinned: true },
+      ]),
+    });
+    const adapter = createThreadListAdapter({
+      api,
+      getOpenSessionId: () => 's-open-draft',
+    });
+
+    const result = await adapter.list();
+
+    expect(result.threads.map(t => t.remoteId)).toEqual([
+      's-open-draft',
+      's-preview',
+      's-active',
+      's-titled',
+      's-pinned',
+    ]);
+  });
+
   describe('pages (6-01)', () => {
     const page = (n: number, nextCursor?: string) => ({
       items: [{ ...session, id: `s-${n}`, title: `Chat ${n}` }],

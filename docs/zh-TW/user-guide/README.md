@@ -10,6 +10,8 @@
 4. [03 — 把 Backstage action 做成工具集](03-add-backstage-actions.md)
 5. [04 — 連接 MCP server](04-connect-mcp-servers.md)
 6. [05 — 加入 Skill](05-add-skills.md)
+7. [15 — 使用對話畫面](15-use-chat.md)
+8. [16 — 分享與複製對話](16-share-and-fork.md)
 
 ## 待改寫的篇
 

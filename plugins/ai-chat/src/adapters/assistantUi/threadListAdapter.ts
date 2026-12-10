@@ -48,6 +48,8 @@ export interface ThreadListAdapterOptions {
    * many pages again, so what the user loaded stays.
    */
   getPageCount?(): number;
+  /** Returns the currently open session id, which is never hidden even if empty. */
+  getOpenSessionId?(): string | undefined;
   /** Called after each `list()`: whether the backend has sessions after the last page read. */
   onListed?(info: { hasMore: boolean }): void;
   /** Called right before a mutating action starts (to clear stale errors). */
@@ -64,6 +66,25 @@ export interface ThreadListAdapterOptions {
   generateTitlePollMs?: number;
   /** Maximum time in ms to wait for the backend-generated title. */
   generateTitleTimeoutMs?: number;
+}
+
+/**
+ * Whether a listed session is an empty draft created solely for pending image
+ * uploads before any message has been sent: untitled, no first-message preview,
+ * no active run, not pinned or archived, and not currently open.
+ */
+export function isEmptyDraftSession(
+  session: ChatSession,
+  openSessionId?: string,
+): boolean {
+  if (openSessionId && session.id === openSessionId) return false;
+  return (
+    !session.title?.trim() &&
+    !session.previewTitle?.trim() &&
+    !session.activity &&
+    !session.pinned &&
+    !session.archivedAt
+  );
 }
 
 const DEFAULT_TITLE_POLL_MS = 500;
@@ -206,6 +227,7 @@ export function createThreadListAdapter(
     includeArchived = false,
     entityRef,
     getPageCount,
+    getOpenSessionId,
     onListed,
     onActionStart,
     onActionSuccess,
@@ -251,8 +273,11 @@ export function createThreadListAdapter(
         if (cursor === undefined) break;
       }
       onListed?.({ hasMore: cursor !== undefined });
+      const openId = getOpenSessionId?.();
       return {
-        threads: sessions.map(toRemoteThreadMetadata),
+        threads: sessions
+          .filter(session => !isEmptyDraftSession(session, openId))
+          .map(toRemoteThreadMetadata),
       };
     },
 

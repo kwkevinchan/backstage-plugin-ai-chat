@@ -46,6 +46,10 @@ import {
 import { useSendContents } from '../application/sendContents';
 import { useInputConfig } from '../application/useInputConfig';
 import { usePageContext } from '../application/usePageContext';
+import {
+  isOnChatRootPath,
+  useChatRootPath,
+} from '../application/useChatRootPath';
 import { useToolsets } from '../application/useToolsets';
 import { panelMessagePage } from '../domain/launch';
 import type { PanelState } from '../domain/panel';
@@ -102,6 +106,7 @@ export function AiChatPanel(): JSX.Element | null {
 
 function AiChatPanelInner() {
   const location = useLocation();
+  const chatRootPath = useChatRootPath();
   const panelApi = useApi(aiChatPanelApiRef);
   const store = getAiChatPanelStore(panelApi);
   const state = useSyncExternalStore(
@@ -110,7 +115,7 @@ function AiChatPanelInner() {
     store.getSnapshot,
   );
   const [starting, setStarting] = useState(false);
-  const onChatPage = /^\/ai-chat(?:\/|$)/.test(location.pathname);
+  const onChatPage = isOnChatRootPath(location.pathname, chatRootPath);
   const showConversation =
     state.open || state.sessionId !== undefined || starting;
   const tabRef = useRef<HTMLButtonElement>(null);

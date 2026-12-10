@@ -311,7 +311,6 @@ function NewSession({
       creating.current = api.createSession(request ?? {}).then(
         session => {
           written.current = request?.enabledToolsets?.join('\0');
-          latest.current.onChanged();
           return session;
         },
         cause => {
@@ -373,6 +372,7 @@ function NewSession({
       // A change of the toolsets after the first image must reach the
       // session before its first run.
       if (existing) await writeToolsets();
+      latest.current.onChanged();
       setError(undefined);
       const box = contents.take();
       navigate(
@@ -671,6 +671,7 @@ export function ChatPageContent() {
         query: debouncedSearch,
         includeArchived: showArchived,
         getPageCount,
+        getOpenSessionId: () => openIdRef.current || undefined,
         onListed,
         onActionStart: clearActionError,
         onActionSuccess: clearActionError,
