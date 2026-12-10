@@ -43,27 +43,27 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 
 ### 迴圈和埠
 
-| 匯出                 | 類型      | 用途                                                     |
-| -------------------- | --------- | -------------------------------------------------------- |
-| `AdvanceRun`         | class     | Agent 迴圈。推進一個 Run，直到它結束或等待核准           |
-| `AdvanceRunDeps`     | type      | `AdvanceRun` 需要的外部依賴                              |
-| `AdvanceRunRequest`  | type      | 對一個 Run 呼叫一次迴圈的請求                            |
-| `RunOutcome`         | type      | 一次迴圈呼叫的結果                                       |
-| `decideNextAction`   | function  | 只從紀錄算出下一步，所以任何後端都能接著推進 Run         |
-| `NextAction`         | type      | 迴圈的下一步                                             |
-| `StopReason`         | type      | 迴圈停下的上限：`max_steps`、`max_tool_calls`、`timeout` |
-| `CallContext`        | interface | 迴圈每次呼叫一起傳的資料                                 |
-| `Clock`              | interface | 時間的埠，測試可以固定時間                               |
-| `IdGenerator`        | interface | 產生 id 的埠                                             |
-| `ItemLog`            | interface | 一個對話的紀錄：依序號排列，寫入後不改                   |
-| `ModelInputLog`      | interface | 保存每次模型輸入中、紀錄無法重建的部分                   |
-| `RunControl`         | interface | 迴圈需要的 Run 紀錄操作                                  |
-| `RunFence`           | type      | 證明寫入者持有 Run 的租約                                |
-| `RunObserver`        | interface | 接收迴圈的量測，轉成日誌和指標                           |
-| `ToolGateway`        | interface | 迴圈能用的工具                                           |
-| `ModelClient`        | interface | 呼叫模型                                                 |
-| `ModelStreamOptions` | type      | 模型呼叫除了輸入之外拿到的選項                           |
-| `ModelChunk`         | type      | 模型回答的一個片段                                       |
+| 匯出                 | 類型      | 用途                                                                                                                         |
+| -------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `AdvanceRun`         | class     | Agent 迴圈。推進一個 Run，直到它結束或等待核准                                                                               |
+| `AdvanceRunDeps`     | type      | `AdvanceRun` 需要的外部依賴                                                                                                  |
+| `AdvanceRunRequest`  | type      | 對一個 Run 呼叫一次迴圈的請求                                                                                                |
+| `RunOutcome`         | type      | 一次迴圈呼叫的結果                                                                                                           |
+| `decideNextAction`   | function  | 只從紀錄算出下一步，所以任何後端都能接著推進 Run                                                                             |
+| `NextAction`         | type      | 迴圈的下一步                                                                                                                 |
+| `StopReason`         | type      | 迴圈停下的上限：`max_steps`、`max_tool_calls`、`timeout`                                                                     |
+| `CallContext`        | interface | 迴圈每次呼叫一起傳的資料                                                                                                     |
+| `Clock`              | interface | 時間的埠，測試可以固定時間                                                                                                   |
+| `IdGenerator`        | interface | 產生 id 的埠                                                                                                                 |
+| `ItemLog`            | interface | 一個對話的紀錄：依序號排列，寫入後不改                                                                                       |
+| `ModelInputLog`      | interface | 保存每次模型輸入中、紀錄無法重建的部分                                                                                       |
+| `RunControl`         | interface | 迴圈需要的 Run 紀錄操作                                                                                                      |
+| `RunFence`           | type      | 證明寫入者持有 Run 的租約                                                                                                    |
+| `RunObserver`        | interface | 接收迴圈的量測，轉成日誌和指標                                                                                               |
+| `ToolGateway`        | interface | 迴圈能用的工具                                                                                                               |
+| `ModelClient`        | interface | 呼叫模型                                                                                                                     |
+| `ModelStreamOptions` | type      | 模型呼叫除了輸入之外拿到的選項，包含從對話附件讀取 `{ mediaType, bytes }`（若已刪除則回傳 `undefined`）的 `readImage(image)` |
+| `ModelChunk`         | type      | 模型回答的一個片段                                                                                                           |
 
 ### 紀錄和 Run
 
@@ -154,30 +154,30 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 
 ### 擴充
 
-| 匯出                          | 類型      | 用途                                                           |
-| ----------------------------- | --------- | -------------------------------------------------------------- |
-| `AiChatHarnessExtensionPoint` | interface | 後端模組能加的東西：Agent、context provider、hook、模型、Skill |
-| `AgentDefinition`             | type      | 一個 Agent                                                     |
-| `PlanningMode`                | type      | `required` 時，Run 的第一個 Step 只提供 `update_plan`          |
-| `Skill`                       | interface | 一組指示。名稱和說明放進內容，全文用 `load_skill` 讀取         |
-| `resolveAgentSkills`          | function  | 從註冊的 Skill 算出 Agent 能用的 Skill                         |
-| `ContextProvider`             | interface | 每個 Step 加進內容的文字來源                                   |
-| `CONTEXT_PROVIDER_TIMEOUT_MS` | const     | 每個 Step 等一個 context provider 的時間                       |
-| `ContextProviderRecord`       | type      | 一個 context provider 在一個 Step 的結果                       |
-| `ContextProviderStatus`       | type      | context provider 結果的狀態                                    |
-| `planContextProvider`         | function  | 內建的 context provider `plan`：對話目前的計畫                 |
-| `StepContext`                 | interface | hook、Skill、context provider 拿到的 Step 資料                 |
-| `Hooks`                       | interface | 後端模組能用 `addHook` 註冊的 hook                             |
-| `HookName`                    | type      | hook 的名稱                                                    |
-| `HookRegistry`                | type      | 依階段分組的 hook                                              |
-| `BeforeToolCallDecision`      | type      | `beforeToolCall` hook 的決定                                   |
-| `ToolCall`                    | interface | hook 拿到的、已驗證的工具呼叫                                  |
-| `ToolResult`                  | type      | `afterToolCall` hook 拿到和回傳的工具結果                      |
-| `Extensions`                  | type      | 迴圈從後端模組讀到的註冊                                       |
-| `emptyExtensions`             | function  | 沒有任何註冊的 `Extensions`                                    |
-| `ModelCallOutcome`            | type      | 模型呼叫怎麼結束                                               |
-| `ModelCallRecord`             | type      | 迴圈量測的一次模型呼叫                                         |
-| `ToolCallRecord`              | type      | 寫進紀錄的一筆工具結果的量測                                   |
+| 匯出                          | 類型      | 用途                                                                                                     |
+| ----------------------------- | --------- | -------------------------------------------------------------------------------------------------------- |
+| `AiChatHarnessExtensionPoint` | interface | 後端模組能加的東西：Agent、context provider、hook、模型、Skill                                           |
+| `AgentDefinition`             | type      | 一個 Agent                                                                                               |
+| `PlanningMode`                | type      | `required` 時，Run 的第一個 Step 只提供 `update_plan`                                                    |
+| `Skill`                       | interface | 一組指示。名稱和說明放進內容，全文用 `load_skill` 讀取                                                   |
+| `resolveAgentSkills`          | function  | 從註冊的 Skill 算出 Agent 能用的 Skill                                                                   |
+| `ContextProvider`             | interface | 每個 Step 加進內容的文字來源（單一 provider 上限 8,000 字元、單一 Step 合計上限 16,000 字元，逾時 5 秒） |
+| `CONTEXT_PROVIDER_TIMEOUT_MS` | const     | 每個 Step 等一個 context provider 的時間（5,000 毫秒／5 秒）                                             |
+| `ContextProviderRecord`       | type      | 一個 context provider 在一個 Step 的結果                                                                 |
+| `ContextProviderStatus`       | type      | context provider 結果的狀態                                                                              |
+| `planContextProvider`         | function  | 內建的 context provider `plan`：對話目前的計畫                                                           |
+| `StepContext`                 | interface | hook、Skill、context provider 拿到的 Step 資料                                                           |
+| `Hooks`                       | interface | 後端模組能用 `addHook` 註冊的 hook                                                                       |
+| `HookName`                    | type      | hook 的名稱                                                                                              |
+| `HookRegistry`                | type      | 依階段分組的 hook                                                                                        |
+| `BeforeToolCallDecision`      | type      | `beforeToolCall` hook 的決定                                                                             |
+| `ToolCall`                    | interface | hook 拿到的、已驗證的工具呼叫                                                                            |
+| `ToolResult`                  | type      | `afterToolCall` hook 拿到和回傳的工具結果                                                                |
+| `Extensions`                  | type      | 迴圈從後端模組讀到的註冊                                                                                 |
+| `emptyExtensions`             | function  | 沒有任何註冊的 `Extensions`                                                                              |
+| `ModelCallOutcome`            | type      | 模型呼叫怎麼結束                                                                                         |
+| `ModelCallRecord`             | type      | 迴圈量測的一次模型呼叫                                                                                   |
+| `ToolCallRecord`              | type      | 寫進紀錄的一筆工具結果的量測                                                                             |
 
 ### JSON 型別
 

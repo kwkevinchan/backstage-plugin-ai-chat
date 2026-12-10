@@ -121,9 +121,9 @@ Code: `plugins/ai-chat-backend/src/adapters/tools/untrustedBoundary.ts#wrapUntru
   - On later changes, `onToolChange` decides: `block` (default) hides the tool; `warn` accepts the new definition.
   - After a restart, the backend baselines from the newly seen definition.
 - Every change writes an `mcp-tool-change` audit event containing only hashes, never tool content.
-- In MCP tool input schemas, any `pattern` longer than 256 characters, with backreferences, lookarounds, or repeated groups containing repetition or alternation (such as `(a+)+`) is stripped. Schemas nested deeper than 50 levels are rejected.
+- Tool input schemas are compiled once and cached up to 256 schemas per checker (evicting the least recently used). In MCP tool input schemas, any `pattern` or `patternProperties` entry longer than 256 characters, with backreferences, lookarounds, or repeated groups containing repetition or alternation (such as `(a+)+`) is stripped. Schemas nested deeper than 50 levels are rejected.
 
-Code: `plugins/ai-chat-backend/src/adapters/mcp/mcpToolIntegrity.ts#hashMcpTool`, `plugins/ai-chat-backend/src/adapters/tools/safePattern.ts#isSafePattern`, `plugins/ai-chat-backend/src/adapters/tools/safePattern.ts#withoutUnsafePatterns`.
+Code: `plugins/ai-chat-backend/src/adapters/mcp/mcpToolIntegrity.ts#hashMcpTool`, `plugins/ai-chat-backend/src/adapters/tools/toolGuard.ts#SchemaChecker`, `plugins/ai-chat-backend/src/adapters/tools/safePattern.ts#isSafePattern`, `plugins/ai-chat-backend/src/adapters/tools/safePattern.ts#withoutUnsafePatterns`.
 
 ## Long Task Credentials
 

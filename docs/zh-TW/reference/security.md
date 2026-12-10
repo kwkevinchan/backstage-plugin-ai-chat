@@ -121,9 +121,9 @@
   - 之後定義改變時，依 `onToolChange` 處理。`block`（預設）：工具不提供給模型。`warn`：接受新的定義。
   - 後端重新啟動後，從新的定義重新記起。
 - 每一次變更寫一筆稽核事件 `mcp-tool-change`，只記雜湊，不記工具的內容。
-- MCP 工具的輸入 schema 裡，超過 256 字元、有反向參照、有 lookaround，或有重複群組又包含重複或選擇（例如 `(a+)+`）的 `pattern` 會被拿掉。schema 巢狀超過 50 層時，呼叫無效。
+- 工具的輸入 schema 只編譯一次，每個 checker 最多快取 256 份編譯後的 schema（超過時淘汰最久未使用的）。MCP 工具的輸入 schema 裡，超過 256 字元、有反向參照、有 lookaround，或有重複群組又包含重複或選擇（例如 `(a+)+`）的 `pattern` 或 `patternProperties` 會被拿掉。schema 巢狀超過 50 層時，呼叫被拒絕。
 
-程式：`plugins/ai-chat-backend/src/adapters/mcp/mcpToolIntegrity.ts#hashMcpTool`、`plugins/ai-chat-backend/src/adapters/tools/safePattern.ts#isSafePattern`、`plugins/ai-chat-backend/src/adapters/tools/safePattern.ts#withoutUnsafePatterns`。
+程式：`plugins/ai-chat-backend/src/adapters/mcp/mcpToolIntegrity.ts#hashMcpTool`、`plugins/ai-chat-backend/src/adapters/tools/toolGuard.ts#SchemaChecker`、`plugins/ai-chat-backend/src/adapters/tools/safePattern.ts#isSafePattern`、`plugins/ai-chat-backend/src/adapters/tools/safePattern.ts#withoutUnsafePatterns`。
 
 ## 長任務的憑證
 
