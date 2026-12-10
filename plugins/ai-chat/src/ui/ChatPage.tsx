@@ -62,7 +62,11 @@ import {
   type ExpiredSessions,
 } from '../application/useExpiredSessions';
 import { useInputConfig } from '../application/useInputConfig';
-import { pageContextOf, usePageContext } from '../application/usePageContext';
+import {
+  pageContextOf,
+  usePageContext,
+  useRouteEntityRef,
+} from '../application/usePageContext';
 import { pageKey } from '../domain/references';
 import type { OutgoingMessage } from '../domain/types';
 import { useToolsets } from '../application/useToolsets';
@@ -193,7 +197,7 @@ function OpenSession({
       firstAttachments={firstAttachments}
       firstReferences={firstReferences}
       contents={contents}
-      pageKey={chatPageKey(basePath, page.entityRef)}
+      pageKey={page ? chatPageKey(basePath, page.entityRef) : undefined}
       liveActivity={liveActivity}
       onChanged={onChanged}
       onForked={forked => {
@@ -281,20 +285,27 @@ function NewSession({
 }: Basics) {
   const navigate = useNavigate();
   const page = usePageContext();
+  const routeEntityRef = useRouteEntityRef();
   const inputConfig = useInputConfig(api);
   const images = inputConfig?.images;
   const contents = useSendContents({
     store: contentsStore,
     page,
-    pageKey: chatPageKey(basePath, page.entityRef),
+    pageKey: page ? chatPageKey(basePath, page.entityRef) : undefined,
     inputConfig,
   });
+  const seededEntityRef = useRef<string>();
+  useEffect(() => {
+    if (!routeEntityRef || seededEntityRef.current === routeEntityRef) return;
+    seededEntityRef.current = routeEntityRef;
+    contentsStore.add([{ kind: 'entity', entityRef: routeEntityRef }]);
+  }, [contentsStore, routeEntityRef]);
   const [enabled, setEnabled] = useState<string[]>();
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
   const chosen = enabled ?? toolsets.filter(t => t.default).map(t => t.id);
-  const latest = useRef({ chosen, toolsets, onChanged });
-  latest.current = { chosen, toolsets, onChanged };
+  const latest = useRef({ chosen, toolsets, onChanged, routeEntityRef });
+  latest.current = { chosen, toolsets, onChanged, routeEntityRef };
   /** The session that the first image created, once there is one. */
   const creating = useRef<Promise<ChatSession>>();
   /** The toolsets written to that session, and the write on its way. */
@@ -309,17 +320,23 @@ function NewSession({
 
   const ensureSession = () => {
     if (!creating.current) {
-      const request = toolsetsOf();
-      creating.current = api.createSession(request ?? {}).then(
-        session => {
-          written.current = request?.enabledToolsets?.join('\0');
-          return session;
-        },
-        cause => {
-          creating.current = undefined;
-          throw cause;
-        },
-      );
+      const toolsetRequest = toolsetsOf();
+      const entityRef = latest.current.routeEntityRef;
+      creating.current = api
+        .createSession({
+          ...(toolsetRequest ?? {}),
+          ...(entityRef ? { entityRef } : {}),
+        })
+        .then(
+          session => {
+            written.current = toolsetRequest?.enabledToolsets?.join('\0');
+            return session;
+          },
+          cause => {
+            creating.current = undefined;
+            throw cause;
+          },
+        );
     }
     return creating.current;
   };
@@ -378,24 +395,17 @@ function NewSession({
       latest.current.onChanged();
       setError(undefined);
       const box = contents.take();
-      navigate(
-        `${basePath}/${encodeURIComponent(session.id)}${
-          page.entityRef
-            ? `?entityRef=${encodeURIComponent(page.entityRef)}`
-            : ''
-        }`,
-        {
-          state: {
-            firstMessage: message.text,
-            ...(message.attachments?.length && {
-              firstAttachments: message.attachments,
-            }),
-            ...(box.references.length > 0 && {
-              firstReferences: box.references,
-            }),
-          },
+      navigate(`${basePath}/${encodeURIComponent(session.id)}`, {
+        state: {
+          firstMessage: message.text,
+          ...(message.attachments?.length && {
+            firstAttachments: message.attachments,
+          }),
+          ...(box.references.length > 0 && {
+            firstReferences: box.references,
+          }),
         },
-      );
+      });
       box.sent();
       return true;
     } catch (e) {

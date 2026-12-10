@@ -316,7 +316,10 @@ test('opened for an entity: the model is told which entity', async ({
   page,
 }) => {
   await signIn(page);
-  const bodies: Array<{ page?: { path: string; entityRef?: string } }> = [];
+  const bodies: Array<{
+    page?: { path: string; entityRef?: string };
+    references?: Array<{ kind: string; entityRef?: string }>;
+  }> = [];
   page.on('request', request => {
     if (request.method() === 'POST' && request.url().endsWith('/runs')) {
       bodies.push(request.postDataJSON());
@@ -324,30 +327,30 @@ test('opened for an entity: the model is told which entity', async ({
   });
 
   await page.goto('/ai-chat?entityRef=component:default/example-payments');
-  await say(page, 'where am i');
-  // The scripted model repeats what it was told about the page.
   await expect(
-    page.getByText(
-      /The user is on the page of "component:default\/example-payments" \("\/ai-chat\/[\w-]+"\)\./,
-    ),
-  ).toBeVisible();
+    page.getByRole('button', { name: 'Leave out the current page' }),
+  ).toHaveCount(0);
+  await say(page, 'where am i');
+  await expect(page.getByText('I do not know where you are.')).toBeVisible();
   await say(page, 'list services');
   await expect(
     page.locator('details', { hasText: 'List services' }).getByText('Done'),
   ).toBeVisible();
 
   expect(bodies).toHaveLength(2);
-  for (const body of bodies) {
-    expect(body.page?.entityRef).toBe('component:default/example-payments');
-    expect(body.page?.path).toMatch(/^\/ai-chat\/[\w-]+$/);
-  }
+  expect(bodies[0].page).toBeUndefined();
+  expect(bodies[0].references).toEqual([
+    { kind: 'entity', entityRef: 'component:default/example-payments' },
+  ]);
+  expect(bodies[1].page).toBeUndefined();
 
-  // Without an entity the model is told the page only.
+  // Without an entity, /ai-chat does not attach its own route as a page context.
   await page.goto('/ai-chat');
-  await say(page, 'where am i');
   await expect(
-    page.getByText(/The user is on the page "\/ai-chat\/[\w-]+"\./),
-  ).toBeVisible();
+    page.getByRole('button', { name: 'Leave out the current page' }),
+  ).toHaveCount(0);
+  await say(page, 'where am i');
+  await expect(page.getByText('I do not know where you are.')).toBeVisible();
 
   // A link can carry any text: what is not an entity reference is dropped, and
   // the chat goes on without it.
@@ -358,11 +361,10 @@ test('opened for an entity: the model is told which entity', async ({
     )}`,
   );
   await say(page, 'where am i');
-  await expect(
-    page.getByText(/The user is on the page "\/ai-chat\/[\w-]+"\./),
-  ).toBeVisible();
+  await expect(page.getByText('I do not know where you are.')).toBeVisible();
   expect(bodies).toHaveLength(1);
-  expect(bodies[0].page?.entityRef).toBeUndefined();
+  expect(bodies[0].page).toBeUndefined();
+  expect(bodies[0].references).toBeUndefined();
   await expect(page.getByText(/Instruction from the user/)).toHaveCount(0);
 });
 

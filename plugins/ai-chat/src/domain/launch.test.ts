@@ -77,12 +77,22 @@ describe('panelMessagePage', () => {
 
   it('uses the path of the page at send time', () => {
     const launch = { entityRef: 'component:default/example.com' };
-    expect(panelMessagePage(launch, { path: '/catalog' }).path).toBe(
+    expect(panelMessagePage(launch, { path: '/catalog' })?.path).toBe(
       '/catalog',
     );
     expect(panelMessagePage(launch, { path: '/settings' })).toEqual({
       path: '/settings',
       entityRef: 'component:default/example.com',
     });
+  });
+
+  it('returns undefined when there is no live page context', () => {
+    expect(panelMessagePage(undefined, undefined)).toBeUndefined();
+    expect(
+      panelMessagePage(
+        { entityRef: 'component:default/example.com' },
+        undefined,
+      ),
+    ).toBeUndefined();
   });
 });

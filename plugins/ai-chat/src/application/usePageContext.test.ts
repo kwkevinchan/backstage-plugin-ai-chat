@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { pageContextOf } from './usePageContext';
+import { pageContextForRoute, pageContextOf } from './usePageContext';
 
 describe('pageContextOf', () => {
   it('keeps a path and an entity reference', () => {
@@ -37,5 +37,30 @@ describe('pageContextOf', () => {
 
   it('does not send a path that is not a path', () => {
     expect(pageContextOf('/a b')).toEqual({ path: '/' });
+  });
+});
+
+describe('pageContextForRoute', () => {
+  it('returns undefined on AI Chat own routes including custom mounted paths', () => {
+    expect(pageContextForRoute('/ai-chat', '/ai-chat')).toBeUndefined();
+    expect(pageContextForRoute('/ai-chat/s-1', '/ai-chat')).toBeUndefined();
+    expect(
+      pageContextForRoute('/ai-chat', '/ai-chat', 'component:default/shop'),
+    ).toBeUndefined();
+    expect(
+      pageContextForRoute('/tools/assistant/s-1', '/tools/assistant'),
+    ).toBeUndefined();
+  });
+
+  it('returns page context on non-chat routes including entity AI chat tabs', () => {
+    expect(pageContextForRoute('/catalog', '/ai-chat')).toEqual({
+      path: '/catalog',
+    });
+    expect(
+      pageContextForRoute(
+        '/catalog/default/component/example/ai-chat',
+        '/ai-chat',
+      ),
+    ).toEqual({ path: '/catalog/default/component/example/ai-chat' });
   });
 });

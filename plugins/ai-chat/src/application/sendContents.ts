@@ -173,11 +173,11 @@ export function createSendContentsStore(): SendContentsStore {
 
 /** The box of one conversation, as its components use it. */
 export interface SendContents {
-  /** The page the user is on. */
-  page: ChatPageContext;
+  /** The page the user is on, or `undefined` on AI Chat's own routes. */
+  page: ChatPageContext | undefined;
   /** Whether the messages carry the page. */
   pageIncluded: boolean;
-  /** The page the messages carry: `undefined` while the user left it out. */
+  /** The page the messages carry: `undefined` while there is no page or the user left it out. */
   sentPage: ChatPageContext | undefined;
   includePage(): void;
   excludePage(): void;
@@ -197,8 +197,8 @@ export interface SendContents {
 
 export interface UseSendContentsOptions {
   store: SendContentsStore;
-  /** The page the user is on. */
-  page: ChatPageContext;
+  /** The page the user is on, or `undefined` when no page context applies. */
+  page: ChatPageContext | undefined;
   /**
    * What counts as another page. By default the path and the entity of
    * `page`; the chat page counts as one page, whatever conversation is open.
@@ -219,7 +219,7 @@ export function useSendContents(options: UseSendContentsOptions): SendContents {
     store.getSnapshot,
     store.getSnapshot,
   );
-  const key = options.pageKey ?? pageKey(page);
+  const key = page ? options.pageKey ?? pageKey(page) : undefined;
   const limits = inputConfig?.references ?? DEFAULT_LIMITS;
 
   useEffect(() => {
@@ -229,14 +229,20 @@ export function useSendContents(options: UseSendContentsOptions): SendContents {
   // On another page, the page that was removed is forgotten: coming back to
   // it sends it again.
   useEffect(() => {
-    if (state.closedPage !== undefined && state.closedPage !== key) {
+    if (
+      key !== undefined &&
+      state.closedPage !== undefined &&
+      state.closedPage !== key
+    ) {
       store.openPage();
     }
   }, [store, state.closedPage, key]);
 
-  const pageIncluded = state.closedPage !== key;
+  const pageIncluded = page !== undefined && state.closedPage !== key;
   const includePage = useCallback(() => store.openPage(), [store]);
-  const excludePage = useCallback(() => store.closePage(key), [store, key]);
+  const excludePage = useCallback(() => {
+    if (key !== undefined) store.closePage(key);
+  }, [store, key]);
   const add = useCallback(
     (references: readonly ChatReferenceInput[]) => store.add(references),
     [store],

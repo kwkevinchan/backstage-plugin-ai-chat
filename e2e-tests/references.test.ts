@@ -132,29 +132,39 @@ test('the page tag left out: the next message has no page, and adding it back se
   watch(page);
   const runs = collectRuns(page);
   await signIn(page);
+  // On /ai-chat itself, no redundant Page tag is shown.
+  await expect(
+    page.getByRole('button', { name: 'Leave out the current page' }),
+  ).toHaveCount(0);
 
-  await page
+  // On a non-chat page, the side panel attaches the page and allows toggling it.
+  await page.goto('/catalog');
+  await page.getByRole('button', { name: 'Open AI chat' }).click();
+  const panel = panelOf(page);
+  await expect(panel).toBeVisible();
+
+  await panel
     .getByRole('button', { name: 'Leave out the current page' })
     .click();
   await expect(
-    page.getByRole('button', { name: 'Add the current page' }),
+    panel.getByRole('button', { name: 'Add the current page' }),
   ).toBeVisible();
-  await say(page, 'where am i');
-  await expect(page.getByText('I do not know where you are.')).toBeVisible();
+  await say(panel, 'where am i');
+  await expect(panel.getByText('I do not know where you are.')).toBeVisible();
   expect(runs).toHaveLength(1);
   expect(runs[0].page).toBeUndefined();
 
-  await page.getByRole('button', { name: 'Add the current page' }).click();
+  await panel.getByRole('button', { name: 'Add the current page' }).click();
   await expect(
-    page.getByRole('button', { name: 'Leave out the current page' }),
+    panel.getByRole('button', { name: 'Leave out the current page' }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0);
-  await say(page, 'where am i');
+  await expect(panel.getByRole('button', { name: 'Stop' })).toHaveCount(0);
+  await say(panel, 'where am i');
   await expect(
-    page.getByText(/The user is on the page "\/ai-chat\/[\w-]+"\./),
+    panel.getByText('The user is on the page "/catalog".'),
   ).toBeVisible();
   expect(runs).toHaveLength(2);
-  expect(runs[1].page?.path).toMatch(/^\/ai-chat\/[\w-]+$/);
+  expect(runs[1].page?.path).toBe('/catalog');
 });
 
 test('text selected on a page: "Ask AI" opens the chat with the text as a reference, and the model reads it', async ({
