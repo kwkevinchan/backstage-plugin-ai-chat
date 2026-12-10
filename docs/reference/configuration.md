@@ -2,150 +2,666 @@ English | [繁體中文](../zh-TW/reference/configuration.md)
 
 # Configuration Reference
 
-All backend configuration lives under the `aiChat` key in `app-config.yaml` and is validated against `plugins/ai-chat-backend/config.d.ts`.
+This page lists every config key under `aiChat:` in `app-config.yaml`. Each key states its purpose, default value, valid range, and security limits. Terms follow the [Glossary](../glossary.md).
 
-## Top-Level `aiChat` Keys
+- Key definitions live in `plugins/ai-chat-backend/config.d.ts` and `plugins/ai-chat-backend-module-a2a/config.d.ts`.
+- The backend reads and validates these keys at startup. An invalid value throws an error and stops startup. Exceptions are noted in key comments.
+- The only required key is `aiChat.llm.model`. When `aiChat.llm.provider` is the default `openai-compatible`, `aiChat.llm.baseUrl` is also required.
+- The YAML below is split into nine topic blocks. Each block is valid configuration and can be copied on its own.
 
-| Key                          | Required | Purpose                                                                                             |
-| ---------------------------- | -------- | --------------------------------------------------------------------------------------------------- |
-| `aiChat.llm`                 | Yes      | Primary LLM provider (`openai`, `anthropic`, or custom provider), API key, base URL, and model.     |
-| `aiChat.models`              | No       | Named model profiles with per-model token budgets, rate limits, and optional reasoning settings.    |
-| `aiChat.maxSteps`            | No       | Maximum model-tool iterations per `Run`.                                                            |
-| `aiChat.maxToolCallsPerRun`  | No       | Maximum total tool invocations per `Run`.                                                           |
-| `aiChat.maxToolCallsPerStep` | No       | Maximum parallel tool invocations in one step.                                                      |
-| `aiChat.readConcurrency`     | No       | Maximum parallel read-only tool executions in one step.                                             |
-| `aiChat.toolTimeoutSeconds`  | No       | Per-tool execution timeout in seconds.                                                              |
-| `aiChat.runsPerUser`         | No       | Maximum concurrent active runs per Backstage user.                                                  |
-| `aiChat.concurrentRunsLimit` | No       | Maximum concurrent active runs per backend replica. Excess runs return HTTP 503 with `Retry-After`. |
-| `aiChat.runTimeoutSeconds`   | No       | Maximum wall-clock duration for one `Run` before cancellation.                                      |
-| `aiChat.context`             | No       | Context window budget, recent-step retention, and context provider toggles.                         |
-| `aiChat.input`               | No       | Composer limits, message queue depth, and attachment upload limits.                                 |
-| `aiChat.systemPrompt`        | No       | Default system prompt applied when an agent does not override it.                                   |
-| `aiChat.toolsets`            | No       | Built-in and Backstage Action toolset enablement and exposure rules.                                |
-| `aiChat.policy`              | No       | Tool approval policy (`allow`, `ask`, `deny`) by default or per tool ID.                            |
-| `aiChat.mcp`                 | No       | Global MCP client timeouts, retry limits, and schema drift auditing.                                |
-| `aiChat.mcpServers`          | No       | Map of remote MCP servers (`streamable-http` or `sse`) and authentication headers.                  |
-| `aiChat.sharing`             | No       | Session sharing enablement, maximum recipients, and tool-output sharing defaults.                   |
-| `aiChat.agents`              | No       | Named agent definitions, system prompts, toolsets, and optional `runtime` / `runtimeConfig`.        |
-| `aiChat.maxToolOutputChars`  | No       | Hard character cap applied to each persisted `tool_result` payload.                                 |
-| `aiChat.toolOutput`          | No       | PII and secret redaction rules applied before persisting or sending `tool_result` items.            |
-| `aiChat.writesPerMinute`     | No       | Per-user sliding-window limit on write-tool approvals and write operations.                         |
-| `aiChat.retention`           | No       | Session TTL, expired snapshot retention window, and cleanup schedule.                               |
-| `aiChat.notifications`       | No       | Backstage Notifications integration for completed runs and pending approvals.                       |
-| `aiChat.skills`              | No       | Local directories or catalogs supplying Markdown skill bundles.                                     |
-| `aiChat.attachments`         | No       | Attachment storage backend (`database` or `s3`), bucket settings, and size caps.                    |
-| `aiChat.asyncTasks`          | No       | Long-running task presets (`temporal`, `a2a`), custom tool mappings, and polling intervals.         |
+Contents:
 
-## Security Constraints
+1. [Models](#models)
+2. [Run Limits](#run-limits)
+3. [Model Input and User Input](#model-input-and-user-input)
+4. [Toolsets and Tool Policy](#toolsets-and-tool-policy)
+5. [Tool Output](#tool-output)
+6. [MCP Servers](#mcp-servers)
+7. [Agents and Skills](#agents-and-skills)
+8. [Sharing, Retention, Attachments, and Notifications](#sharing-retention-attachments-and-notifications)
+9. [Long Tasks](#long-tasks)
+10. [A2A Targets (`aiChat.a2a`)](#a2a-targets-aichata2a)
+11. [External AgentRuntime `runtimeOptions`](#external-agentruntime-runtimeoptions)
+12. [Secret Fields](#secret-fields)
 
-- Do not set `allowPrivateAddresses: true` in production on MCP servers or external `AgentRuntime` endpoints. Allowing private addresses bypasses SSRF protection.
-- Keep `aiChat.llm.apiKey` and external runtime tokens in environment variables (`${...}`), never in committed YAML files.
+## Models
 
-## Complete Configuration Example
-
-The backend test suite (`plugins/ai-chat-backend/src/config.test.ts`) validates this YAML block directly against `readAiChatConfig` and `ConfigAgentCatalog`:
+`aiChat.llm` is the model with id `default`. Agents that omit `model` use it. `aiChat.models` adds more models with the same fields as `aiChat.llm`.
 
 ```yaml
-# app-config.yaml
 aiChat:
   llm:
-    provider: openai-compatible # default; other names come from addModelProvider
-    baseUrl: https://api.openai.com/v1 # any OpenAI-compatible server
-    apiKey: ${AI_CHAT_API_KEY} # secret; leave it out for a server without a key
+    # Model provider factory. The only built-in value is openai-compatible (any OpenAI-compatible
+    # Chat Completions server). Other names (such as anthropic or openai) must be registered by
+    # a backend module via addModelProvider. An unregistered name stops backend startup.
+    # Default: openai-compatible.
+    provider: openai-compatible
+    # Base URL of the API, without the trailing /chat/completions. Must start with http:// or https://;
+    # trailing slashes are trimmed. Required when provider is openai-compatible.
+    # The backend does not check private network ranges (no SSRF check); administrators are responsible for configuring trusted endpoints.
+    baseUrl: https://api.openai.com/v1
+    # Sent as Authorization: Bearer <apiKey>. Omit if the server needs no key. Secret field.
+    apiKey: ${OPENAI_API_KEY}
+    # Model name sent with every request. Required.
     model: gpt-4o-mini
-    timeoutSeconds: 120 # per model answer; default 120
-    images: false # global image-attachment switch & default model capability; default false
-    parallelToolCalls: false # ask the server for parallel tool calls; default false
-    requestsPerMinute: 60 # optional; calls per minute over all backends
-    reportUsage: true # ask for the tokens of each answer (stream_options); default true
-  models: # optional; more models that an agent names with `model`
-    small:
+    # Seconds to wait for the model to finish one answer. Positive integer. Default: 120.
+    timeoutSeconds: 120
+    # Global switch for image attachments (JPEG, PNG, WebP, GIF), and whether the default model reads them.
+    # When false, GET /input-config reports images disabled, and uploads or image messages return 400.
+    # When true, images are sent to the model server with the message and leave your org if the server is external.
+    # Default: false.
+    images: false
+    # When true, requests with tools include parallel_tool_calls: true so the model can request multiple tools in one answer.
+    # Read-only calls in one answer run concurrently regardless of this setting. Default: false (field omitted).
+    parallelToolCalls: false
+    # Maximum calls per minute to this model across all backends sharing the database.
+    # Steps, summaries, and titles each count as one call. Calls over the limit wait for the next minute.
+    # Positive integer. Default: unlimited. Set at or below the model server or gateway rate limit.
+    requestsPerMinute: 60
+    # Whether streamed requests send stream_options: { include_usage: true } to request token counts.
+    # Token counts are recorded in logs and metrics. Set to false if the server rejects this field. Default: true.
+    reportUsage: true
+  models:
+    # Key is the model id: starts with a letter, uses only letters, digits, - and _, at most 64 characters.
+    # Must not be default (reserved for aiChat.llm). A backend module adding the same id stops startup.
+    fast:
+      # Same as aiChat.llm.provider. Default: openai-compatible.
+      provider: openai-compatible
+      # Same as aiChat.llm.baseUrl. Required when provider is openai-compatible.
       baseUrl: https://llm.example.com/v1
-      apiKey: ${AI_CHAT_SMALL_API_KEY}
-      model: some-small-model
-  systemPrompt: | # optional, added to the built-in rules
-    You help the platform team of example.com.
-  toolsets: # groups of actions
-    catalog:
-      title: Catalog
-      actions: ['catalog:*'] # * matches any characters
-      exclude: ['catalog:unregister-*'] # optional; not part of the toolset
-      default: true # on in a new session; default false
-    temporal:
-      actions: ['temporal:*']
-      default: true
-    web:
-      actions: ['web:*']
-      egress: true # sends data out of the organization: always asks
-  policy: # by complete action ID: allow, ask or deny
-    'catalog:get-entity': allow
-    'temporal:terminate-workflow': deny
-  agents: # optional; without this block the only agent is default
-    default:
-      title: Backstage Agent
-      toolsets: [catalog]
-    sre:
-      title: SRE Agent
-      systemPrompt: You help the on-call engineer of example.com. Write a plan first, and cite the source.
-      toolsets: [catalog, temporal]
-      # skills: [deploy-failure, rollback]
-      model: default
-      planning: required
+      # Same as aiChat.llm.apiKey. Secret field.
+      apiKey: ${FAST_LLM_KEY}
+      # Required.
+      model: small-model
+      # Default: 120.
+      timeoutSeconds: 60
+      # Whether this model reads images. Controls only whether images are sent to this model or replaced by a line of text.
+      # Does not control whether images can be uploaded (controlled by aiChat.llm.images). Default: false.
+      images: false
+      # Default: false.
+      parallelToolCalls: false
+      # Default: unlimited.
+      requestsPerMinute: 120
+      # Default: true.
+      reportUsage: true
+```
+
+`aiChat.llm.images` is the global switch. It controls the attach button in the UI, whether the backend accepts images, and whether the default model reads them. `aiChat.models.<id>.images` controls only whether that model reads images.
+
+## Run Limits
+
+These keys limit how much work one Run can do, how long it can run, and how many Runs can be active at once.
+
+```yaml
+aiChat:
+  # Maximum model calls (Steps) in one Run. Positive integer. Default: 10.
   maxSteps: 10
+  # Maximum tool calls the model may request in one Run. Positive integer. Default: 30.
   maxToolCallsPerRun: 30
-  runTimeoutSeconds: 300
+  # Maximum tool calls the model may request in one answer. Excess calls are refused and still count toward maxToolCallsPerRun.
+  # Positive integer. Default: 8.
   maxToolCallsPerStep: 8
+  # Read-only calls in one answer that run concurrently. Non-read-only calls always run alone. Positive integer. Default: 4.
   readConcurrency: 4
+  # Maximum seconds one tool call may take. When exceeded, the model gets a timeout result on the next Step and the Run continues.
+  # The action may still be running: later read-only calls do not wait for it, and later non-read-only calls in that answer do not run.
+  # Integer from 1 to 600. Default: 60.
   toolTimeoutSeconds: 60
+  # Maximum unfinished Runs per user across all Sessions and backends, including Runs waiting for approval.
+  # Sending a message over the limit returns 429 (TooManyActiveRuns). Positive integer. Default: 3.
   runsPerUser: 3
+  # Maximum concurrent Runs on this backend. When full, new messages, decisions, and queued Runs return 503
+  # (BackendBusy) with Retry-After before creating a Run. 0 runs no Runs here and only serves other routes.
+  # Non-negative integer. Default: 10.
   concurrentRunsLimit: 10
+  # Maximum working seconds for one Run, excluding approval wait time. Tools use the user's token,
+  # and the Run also stops before that token expires. Integer from 1 to 600. Default: 300.
+  runTimeoutSeconds: 300
+  # Maximum seconds a Run may stay in waiting_approval. On expiry, the Run ends with status expired and
+  # end reason approval_timeout. Pending tool calls do not run, and the Run no longer counts toward runsPerUser.
+  # Tracked separately from runTimeoutSeconds. Integer from 60 to 2592000 (30 days). Default: 86400 (1 day).
+  approvalTimeoutSeconds: 86400
+```
+
+- The maximum of 600 for `runTimeoutSeconds` matches the shortest token lifetime allowed by `auth.backstageTokenExpiration`.
+- The backend checks for stale leases and timed-out approvals every 30 seconds. A Run can stay active up to about 30 seconds past `approvalTimeoutSeconds` before it is marked `expired`.
+- `concurrentRunsLimit` is counted per backend. `runsPerUser` and `requestsPerMinute` are counted across all backends sharing the database.
+
+## Model Input and User Input
+
+`aiChat.context` controls how much of a long Session the model sees. `aiChat.input` controls what a message can carry and what users can send during an active Run.
+
+```yaml
+aiChat:
+  # Instructions appended to the built-in system prompt. Cannot remove built-in rules.
+  # An Agent that sets its own systemPrompt uses that instead. Default: none.
+  systemPrompt: Answer in Traditional Chinese.
   context:
+    # Estimated token limit for model input. When exceeded, the backend shortens old tool outputs first,
+    # then replaces old Steps with a summary. Set well below the model's context window. Positive integer. Default: 100000.
     tokenBudget: 100000
+    # Number of newest Steps that are never shortened or omitted. Positive integer. Default: 6.
     keepRecentSteps: 6
-  maxToolOutputChars: 20000
-  toolOutput:
-    '*':
-      redact: [password, token]
-    'catalog:get-entity':
-      maxOutputChars: 4000
-  writesPerMinute: 20
   input:
     insert:
+      # Maximum inserted messages per Run. Integer from 1 to 20. Default: 5.
       maxPerRun: 5
     queue:
+      # Maximum queued messages in one Session. Positive integer. Default: 5.
       maxMessages: 5
+    references:
+      # Maximum references (catalog entities or text snippets) per message; images do not count.
+      # The backend reads entities as the user. Reference content is sent to the model server with the message.
+      # Integer from 1 to 5. Default: 5.
+      maxPerMessage: 5
     images:
+      # Image limits below take effect only when aiChat.llm.images is true.
+      # Maximum images per message. Positive integer. Default: 4.
       maxPerMessage: 4
+      # Maximum size of one image in bytes. Positive integer. Default: 5242880 (5 MB).
       maxBytes: 5242880
+      # Maximum total image bytes in one model call and across all messages of one Run.
+      # Must be at least maxPerMessage * maxBytes, or backend startup stops.
+      # Positive integer. Default: 20971520 (20 MB).
       maxBytesPerInput: 20971520
+      # Maximum uploaded images not yet attached to any message in a Session. Positive integer. Default: 12.
       maxPendingPerSession: 12
+      # Estimated token count per image in tokenBudget. Not measured against a real model.
+      # Too low can exceed the model context limit; too high drops older images sooner.
+      # Tune for your model. Positive integer. Default: 1600.
       tokensPerImage: 1600
+```
+
+- Images not attached to any message are deleted 24 hours after upload. A cleanup task runs every hour.
+- The cap of 20 on inserted messages matches `RunSupervisor`, which re-checks for inserted messages at most 20 times before ending a Run.
+
+## Toolsets and Tool Policy
+
+`aiChat.toolsets` controls which tools the model can receive. `aiChat.policy` controls whether a tool call runs immediately, asks the user first, or is denied.
+
+```yaml
+aiChat:
+  toolsets:
+    # Key is the toolset id: starts with a letter, uses only letters, digits, - and _.
+    catalog:
+      # Name shown to users. Default: none.
+      title: Catalog
+      # Action id and MCP tool id patterns (* matches any characters, including :). Required, non-empty.
+      actions: ['catalog:*']
+      # Patterns excluded from this toolset. Default: [].
+      exclude: ['catalog:delete-*']
+      # Whether new Sessions enable this toolset by default. Default: false.
+      default: true
+      # Set true when tools in this toolset send data outside the organization.
+      # Such tools always ask for approval, even when read-only. Default: false.
+      egress: false
+    kubernetes:
+      title: Kubernetes
+      actions: ['k8s:*', 'k8s-mcp:*']
+      default: false
+      egress: false
+  policy:
+    # Key is a complete tool id (for MCP tools, <prefix>:<remote name>). A key with * stops backend startup.
+    # Value is allow, ask, or deny:
+    #   allow: runs immediately. Effective only for read-only tools not in an egress toolset;
+    #          all other tools still ask and log a warning.
+    #   ask: asks the user first.
+    #   deny: never runs and is never offered to the model.
+    # Unlisted tools: allow if read-only, ask otherwise.
+    catalog:get-catalog-entity: allow
+    k8s:delete-pod: deny
+```
+
+- When `aiChat.toolsets` is unset, the backend creates one toolset named `default` with `actions: ['*']`, enabled in every Session.
+- Tools not in any enabled toolset are never offered to the model.
+- An action is read-only only when it marks itself `readOnly: true`. An MCP tool is read-only only when it matches `aiChat.mcpServers.<id>.readOnlyTools`.
+- Users can toggle toolsets in their Sessions only within `aiChat.toolsets` and only for toolsets allowed by `ai-chat.toolset.use`. See the [Permissions Reference](permissions.md).
+- For policy evaluation rules, see `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`.
+
+## Tool Output
+
+These keys limit the size of tool outputs stored and sent to the model, and redact named fields.
+
+```yaml
+aiChat:
+  # Maximum characters kept from the output of an action, an MCP tool, or load_skill; the rest is cut.
+  # At least 100 (smaller values stop backend startup). Default: 20000.
+  maxToolOutputChars: 20000
+  toolOutput:
+    # Key is a tool id pattern (* matches any characters). When patterns overlap, the smallest limit and all redact fields apply.
+    # Keys must not be update_plan or load_skill, or backend startup stops.
+    'catalog:*':
+      # Maximum characters kept. Integer from 100 to maxToolOutputChars. Default: maxToolOutputChars.
+      maxOutputChars: 5000
+      # Field names whose values become "[redacted]" at any depth before truncation.
+      # Raw values are never stored, streamed, or sent to the model. Each name: 1 to 200 characters. Default: [].
+      # Outputs nested deeper than 100 levels are dropped.
+      redact: [password, token]
+  # Maximum non-read-only tool calls per user per minute across all Sessions and backends.
+  # Calls over the limit do not run (even after approval), and the Run continues. Integer from 1 to 10000. Default: unlimited.
+  writesPerMinute: 30
+```
+
+`toolOutput` patterns match both action ids and MCP tool ids.
+
+## MCP Servers
+
+`aiChat.mcpServers` adds tools from external MCP servers. `aiChat.mcp` holds settings shared by all MCP servers.
+
+```yaml
+aiChat:
+  mcp:
+    # Secret used to derive the boundary marker around MCP tool output. When unset or empty, a fixed fallback is used.
+    # Setting this prevents someone who knows the Session id and call id from forging the marker. No NUL characters. Secret field.
+    boundarySecret: ${MCP_BOUNDARY_SECRET}
+  mcpServers:
+    # Key is the server id: starts with a letter, uses only letters, digits, - and _, at most 64 characters.
+    # Must set either url or command, never both.
+    k8s:
+      # Streamable HTTP URL. If the server rejects Streamable HTTP, the client tries SSE at the same URL.
+      # Must be http or https with no newlines or NUL. Not checked against private network ranges (no SSRF check); administrators are responsible for configuring trusted endpoints.
+      url: https://mcp.example.com/mcp
+      # Headers sent on every request for credentials shared by all users. Cannot be combined with command.
+      # Names and values must not contain newlines or NUL. Secret field (every value).
+      headers:
+        Authorization: Bearer ${MCP_TOKEN}
+      # Seconds to wait for a connection or one tool call. Integer from 1 to 600. Default: 30.
+      timeoutSeconds: 30
+      # Tool id prefix; tool ids are <prefix>:<remote name>. Same rules as server id.
+      # Must be unique across servers. Default: server id.
+      # The model adapter turns : into _ and shortens names over 64 characters, so keep prefixes short.
+      prefix: k8s-mcp
+      # Remote tool name patterns to expose (* matches any characters). Omit to offer every tool not blocked by denyTools.
+      # Empty list [] offers no tools. Each pattern: 1 to 256 characters.
+      allowTools: ['get_*', 'list_*', 'delete_pod']
+      # Remote tool name patterns never offered. Overrides allowTools on conflict. Default: [].
+      denyTools: ['exec_*']
+      # Remote tool name patterns marked read-only in this installation. All other MCP tools require approval.
+      # Read-only hints from the remote server are ignored. Default: [].
+      readOnlyTools: ['get_*', 'list_*']
+      # When true, wraps tool output in boundary markers before storing and sending to the model. Default: true.
+      untrustedResults: true
+      # SHA-256 hashes of reviewed tools keyed by remote tool name: 64 hex digits, with or without sha256: prefix.
+      # Covers name, title, description, and input schema from the server. Logged at info on first sight.
+      # When set, only listed tools with matching hashes are offered. Empty object {} offers nothing.
+      # When omitted, each process trusts the first definition it sees.
+      toolHashes:
+        get_pods: sha256:0000000000000000000000000000000000000000000000000000000000000000
+      # Action when a tool's description or input schema differs from first sight (unused when toolHashes is set, which always blocks).
+      #   block: stops offering the tool while it differs.
+      #   warn: logs, audits, and accepts the new definition.
+      # Both emit the mcp-tool-change audit event. Default: block.
+      onToolChange: block
+    local-dev:
+      # Executable of a stdio server, for development only. Started only from config; model input never starts a process.
+      # Must not be empty or contain NUL. Cannot be combined with url or headers.
+      command: npx
+      # Argument list for the stdio command; not passed through a shell. No NUL characters. Default: [].
+      args: ['-y', 'example-mcp-server']
+      # Extra environment variables for the stdio process. The process does not inherit the backend's environment.
+      # Names must match [A-Za-z_][A-Za-z0-9_]*; values must not contain NUL. Secret field (every value).
+      env:
+        EXAMPLE_TOKEN: ${EXAMPLE_TOKEN}
+```
+
+- A down, slow, or disconnected MCP server does not affect other tools.
+- Built-in action outputs are not wrapped in boundary markers.
+
+## Agents and Skills
+
+`aiChat.agents` defines Agents that can be chosen when creating a Session. `aiChat.skills` specifies directories containing `SKILL.md` files.
+
+```yaml
+aiChat:
+  agents:
+    # Key is the Agent id: starts with a letter, uses only letters, digits, - and _, at most 64 characters.
+    # Without aiChat.agents, the only Agent is default: built-in system prompt plus aiChat.systemPrompt.
+    # An Agent with id default replaces the built-in Agent.
+    # Defining the same id here and in a backend module stops backend startup.
+    reviewer:
+      # Name shown to users. Default: none.
+      title: Code reviewer
+      # Instructions appended after built-in rules, replacing aiChat.systemPrompt (not combined).
+      # Default: aiChat.systemPrompt.
+      systemPrompt: You review pull requests and report only bugs.
+      # Toolset ids this Agent can use. Every id must exist in aiChat.toolsets
+      # (or be default when aiChat.toolsets is unset). [] gives no tools.
+      # Default: all toolsets.
+      toolsets: [catalog]
+      # Skill ids this Agent can load via load_skill. [] disables Skills. Unknown ids stop backend startup.
+      # Default: all registered Skills.
+      skills: [code-review]
+      # Model id: default (aiChat.llm), a key in aiChat.models, or a model added by a backend module.
+      # Used for both Runs and titles of this Agent. Unknown ids stop backend startup. Default: default.
+      model: fast
+      # Only allowed value is required: Step 1 of every Run offers only update_plan so the Agent writes a plan first.
+      # Default: unset.
+      planning: required
+    support-bot:
+      title: Support bot
+      # Execution runtime id. Default: harness (built-in loop). Any other value must match a runtime registered
+      # via aiChatHarnessExtensionPoint.addAgentRuntime, or backend startup stops.
+      # External runtimes cannot be combined with toolsets, skills, model, or planning.
+      runtime: a2a
+      # Options passed to the external AgentRuntime; shape is defined by each runtime (see below).
+      # Backend startup checks only that it is an object; each runtime validates fields when a Run starts.
+      runtimeOptions:
+        agentCardUrl: https://agent.example.com
+  skills:
+    # List of directories. Each direct subdirectory containing SKILL.md registers one Skill.
+    # Relative paths resolve from the backend working directory. Symbolic links are followed, but resolving
+    # outside the directory stops backend startup. Paths must not be empty. Default: [].
+    directories: [./skills]
+```
+
+- Backend modules can also register Agents and Skills via `@kwkevinchan/backstage-plugin-ai-chat-node`. If a module registers `default` and `aiChat.agents.default` is unset, it replaces the built-in Agent.
+- Skill names and descriptions are placed in Step context. The full text is read only when the model calls `load_skill` and is capped by `aiChat.maxToolOutputChars`.
+
+## Sharing, Retention, Attachments, and Notifications
+
+All keys in this section are read once at startup.
+
+```yaml
+aiChat:
   sharing:
     live:
+      # Whether live shares are allowed. When false, creating or extending a live share is refused. Default: true.
       enabled: true
+      # Default lifetime in hours when a live share omits duration. Positive integer, at most maxHours. Default: 24.
       defaultHours: 24
+      # Maximum lifetime of a live share in hours. Positive integer. Default: 72.
       maxHours: 72
   retention:
+    # Days to keep a Session after its last change. One day is 24 hours. A Session changed exactly this long ago is kept.
+    # 0 keeps all Sessions. Non-negative integer. Default: 90.
+    # An hourly task deletes expired Sessions along with their Runs, records, queued messages, and images. Audit logs stay.
+    # A Session with an unfinished Run is kept until the Run ends. Pinning or archiving does not extend retention, but counts as a change.
     days: 90
     expired:
-      store: none
+      # none: keeps nothing on deletion.
+      # s3: writes each expired Session as one JSON object to the bucket before deleting it;
+      #     a Session whose write fails stays until the next hour. Its owner reads it read-only under /expired-sessions.
+      # The JSON contains the Session, Runs, records, and queued messages, but not shares or image bytes.
+      # The plugin does not delete objects from the bucket; configure a bucket lifecycle rule if needed. Default: none.
+      store: s3
       s3:
-        bucket: ai-chat-sessions
-        prefix: expired/
-  notifications:
-    linkPath: /ai-chat
+        # Bucket name. Required when store is s3.
+        bucket: ai-chat-expired
+        # Prefix prepended verbatim to object keys: <prefix><session id>.json.
+        # Must not start with /; at most 512 characters. Default: none.
+        prefix: sessions/
+        # URL of an S3-compatible store (http or https). Omit for AWS S3.
+        endpoint: https://minio.example.com
+        # Bucket region. Default: region resolved by the AWS SDK.
+        region: us-east-1
+        # Address the bucket in the path (required by MinIO). Default: false.
+        forcePathStyle: true
   attachments:
-    store: database
+    # database: stores image bytes in the database.
+    # s3: stores new image bytes in the bucket; previously stored images are still read from the database.
+    # Image metadata (size, media type, SHA-256, usage) always stays in the database.
+    # The backend streams bytes to clients; browsers never get direct bucket links.
+    # Switching back from s3 to database is not supported: images in the bucket become unreadable. Default: database.
+    store: s3
     s3:
+      # Bucket name. Required when store is s3.
       bucket: ai-chat-images
-      prefix: ai-chat/
+      # Object key prefix: <prefix><session id>/<image id>.
+      # Must not start with /; at most 512 characters. Default: none.
+      prefix: images/
+      # URL of an S3-compatible store (http or https). Omit for AWS S3.
       endpoint: https://minio.example.com
+      # Default: region resolved by the AWS SDK.
       region: us-east-1
+      # Address the bucket in the path (<endpoint>/<bucket>/<key>). Needed by MinIO and similar stores without virtual-host buckets.
+      # Default: false.
       forcePathStyle: true
-
-backend:
-  actions:
-    pluginSources:
-      - catalog
-      - temporal
+  notifications:
+    # Chat page path in the app. aiChatNotificationsModule sends a notification when a Run ends as expired,
+    # linking to <linkPath>/<session id>. Must start with a single /; trailing / is removed.
+    # Set only when the app mounts the chat page at another path. Default: /ai-chat.
+    linkPath: /ai-chat
 ```
+
+- Neither `s3` block stores credentials. The AWS SDK resolves credentials from environment variables, shared files, or instance/pod roles.
+- `aiChatNotificationsModule` is a separate backend module exported by `@kwkevinchan/backstage-plugin-ai-chat-backend` and requires Backstage Notifications.
+
+## Long Tasks
+
+`aiChat.asyncTasks` hands long-running work to existing actions so the Run does not wait for completion. AI Chat does not connect to Temporal directly.
+
+```yaml
+aiChat:
+  asyncTasks:
+    # Key is the source id: starts with a lowercase letter, uses only lowercase letters, digits, and -, at most 64 characters.
+    # Two sources must not have overlapping dispatchActions; a source's statusAction must not match any source's dispatchActions.
+    temporal:
+      # temporal or a2a fills defaults for the fields below. Explicit fields override the preset. Default: none.
+      #   temporal: dispatches temporal:start-workflow, reads status via temporal:get-workflow.
+      #   a2a: dispatches a2a:send-message, reads status via a2a:get-task.
+      preset: temporal
+      # Action ids or patterns (* matches any characters) that dispatch a task and return a task reference immediately.
+      # Must not be empty. Each pattern: at most 256 characters using letters, digits, :, _, -, ., and *.
+      dispatchActions: ['temporal:start-workflow']
+      # Read-only action id that returns task status; must not contain *.
+      statusAction: temporal:get-workflow
+      # JSON pointer in dispatch action input where AI Chat writes requestedBy, approvedBy, requestedAt,
+      # approvedAt, correlationId, and policy. Values supplied by the model at this slot are discarded.
+      # temporal default: /args/aiChat. a2a default: /aiChat.
+      envelopeKey: /args/aiChat
+      # JSON pointer where the grant is written when humanIdentity is enabled. Grants are not stored in the database.
+      # temporal default: /args/aiChatGrant. a2a default: /aiChatGrant.
+      grantKey: /args/aiChatGrant
+      # JSON pointers into the dispatch action output (pointers, not code).
+      startOutput:
+        # Becomes taskId. temporal default: /workflowId. a2a default: /taskId. Required (may come from preset).
+        taskId: /workflowId
+        # Becomes detailUrl. temporal default: /workflowUrl. a2a default: /detailUrl.
+        detailUrl: /workflowUrl
+        ids:
+          # temporal default: /workflowId. a2a default: /contextId.
+          workflowId: /workflowId
+          # temporal default: /runId. a2a default: unset.
+          runId: /runId
+          # temporal default: /namespace. a2a default: /target.
+          namespace: /namespace
+      # Input fields for the status action. Each value is a JSON pointer into the stored task.
+      # Setting this block replaces the preset map completely. Field names: start with a letter, at most 64 characters.
+      # temporal default: namespace, workflowId, runId. a2a default: target, taskId.
+      statusInput:
+        namespace: /ids/namespace
+        workflowId: /ids/workflowId
+        runId: /ids/runId
+      # JSON pointers into the status action output. Omitted fields use preset defaults.
+      statusOutput:
+        # temporal default: /status.
+        status: /status
+        # temporal default: /summary.
+        summary: /summary
+        # temporal default: /failure/message. a2a default: /error.
+        error: /failure/message
+        # temporal default: /workflowUrl. a2a default: /detailUrl.
+        detailUrl: /workflowUrl
+        # temporal default: /awaited. a2a default: unset.
+        awaited: /awaited
+        # Both presets default to: /inputRequired.
+        inputRequired: /inputRequired
+        # temporal default: /continuedAsNewRunId. a2a default: unset.
+        continuedAsNewRunId: /continuedAsNewRunId
+        # temporal default: /steps/current. a2a default: unset.
+        progressCurrent: /steps/current
+        # temporal default: /steps/completed. a2a default: unset.
+        progressCompleted: /steps/completed
+        # temporal default: /steps/seen. a2a default: unset.
+        progressTotal: /steps/seen
+        # temporal default: /progress/percent. a2a default: unset.
+        progressPercent: /progress/percent
+        # Both presets default to: /artifacts.
+        artifacts: /artifacts
+      # Maps action status strings to submitted, working, input-required, completed, failed, canceled, or unknown.
+      # Listed keys merge into the preset map and override matching keys.
+      # temporal default: Running, Paused, ContinuedAsNew -> working; Completed -> completed;
+      #   Failed, TimedOut, Terminated -> failed; Canceled, Cancelled -> canceled;
+      #   Waiting, WaitingForApproval -> input-required.
+      statusMap:
+        Suspended: working
+      # Off by default. When enabled, AI Chat mints a short-lived HMAC grant at dispatch and writes it only to grantKey.
+      # Not OAuth and not a token exchange. The secret stays on the backend.
+      humanIdentity:
+        # Default: false.
+        enabled: true
+        # HMAC secret. Required when enabled; at least 32 characters. Never sent to browsers. Secret field.
+        secret: ${ASYNC_TASK_GRANT_SECRET}
+        # Grant lifetime in seconds. Integer from 1 to 300. Default: 300.
+        ttlSeconds: 300
+        # Audience bound into the grant. Required when enabled; at most 200 characters, no whitespace.
+        audience: temporal-worker
+        # JSON pointer in dispatch input for the task id bound into the grant.
+        # Calls missing a task id at this path are refused before asking the user.
+        # temporal default: /workflowId. a2a default: /taskId.
+        taskIdPath: /workflowId
+      # How AI Chat reads task status while a Run starts.
+      refresh:
+        # Maximum tasks queried in one Run. Integer from 1 to 20. Default: 8.
+        maxTasksPerRun: 8
+        # Maximum characters kept per summary. Integer from 40 to 2000. Default: 500.
+        maxSummaryChars: 500
+        # Minimum seconds before querying the same task again in a later Step of the same Run. Step 1 always queries.
+        # Integer from 0 to 3600. Default: 30.
+        minIntervalSeconds: 30
+        # Milliseconds before skipping a status read. Slow sources do not fail the Run.
+        # Integer from 100 to 4000. Default: 1500.
+        timeoutMs: 1500
+      # Rate limit for progress card status polling. Cards back off between 1 and 20 seconds; this sets the cap.
+      polling:
+        # Maximum reads per user per minute. Counted per backend process; with N replicas,
+        # one user can read up to N times this limit per minute. Integer from 1 to 600. Default: 60.
+        maxPerMinute: 60
+```
+
+- Workers executing tasks should run with a least-privilege service account. User tokens are never written into action inputs.
+- Under `preset: temporal`, `args` is an argument list. Whether `args` is an array, a single value, or absent, AI Chat appends one object at the end and writes `envelopeKey` and `grantKey` inside it.
+
+## A2A Targets (`aiChat.a2a`)
+
+This section applies only when `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` is installed. When `aiChat.a2a.targets` is set, the module registers `a2a:send-message` (write) and `a2a:get-task` (read-only), accepting only the target ids listed here.
+
+```yaml
+aiChat:
+  a2a:
+    targets:
+      # Key is the target id. The module reads and validates every target at startup.
+      billing-agent:
+        # Base URL or full Agent Card URL. Required.
+        # A path ending in .json is treated as a full Agent Card URL.
+        agentCardUrl: https://agent.example.com
+        # Agent Card path when agentCardUrl is a base URL.
+        # Default: A2A SDK default path .well-known/agent-card.json.
+        agentCardPath: .well-known/agent-card.json
+        # Static credentials sent to the agent. Backstage user tokens are never forwarded. Default: none.
+        auth:
+          # bearer or apiKey. Required when auth is set.
+          type: apiKey
+          # Required when type is bearer; sent as Authorization: Bearer <token>. Secret field.
+          token: ${A2A_TOKEN}
+          # Required when type is apiKey. Secret field.
+          apiKey: ${A2A_API_KEY}
+          # Header carrying the API key when type is apiKey. Default: X-API-Key.
+          headerName: X-API-Key
+        # When false, uses synchronous SendMessage even if the Agent Card advertises streaming. Default: true.
+        streaming: true
+        # Agent Card cache TTL in seconds; non-negative number. Default: 300.
+        cardCacheTtlSeconds: 300
+        # When true, allows http: in addition to https:. Default: false.
+        allowHttp: false
+        # When true, allows loopback and private network addresses. Default: false.
+        # Enable only in controlled internal test or development environments.
+        allowPrivateNetwork: false
+        # URL template for the task in the agent's own UI. {taskId} is replaced with the URL-encoded task id.
+        # Default: no link.
+        detailUrlTemplate: https://agent.example.com/tasks/{taskId}
+```
+
+- Outbound requests go through SSRF checks. See the [Security Reference](security.md#ssrf).
+- Credentials are attached only to requests to the initial origin. Redirects to another origin omit credentials.
+
+## External AgentRuntime `runtimeOptions`
+
+The shape of `aiChat.agents.<id>.runtimeOptions` depends on `runtime`. Known credential fields are declared in `config.d.ts`: `aiChat.agents.<id>.runtimeOptions.apiKey` and `aiChat.agents.<id>.runtimeOptions.auth` (containing `aiChat.agents.<id>.runtimeOptions.auth.type`, `aiChat.agents.<id>.runtimeOptions.auth.token`, `aiChat.agents.<id>.runtimeOptions.auth.apiKey`, and `aiChat.agents.<id>.runtimeOptions.auth.headerName`), with `apiKey`, `auth.token`, and `auth.apiKey` marked `@visibility secret`; other runtime-specific keys remain open. Each runtime validates its fields when a Run starts, and invalid fields fail that Run.
+
+<!-- check-docs: skip-config -->
+
+```yaml
+aiChat:
+  agents:
+    a2a-agent:
+      # Requires @kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a.
+      runtime: a2a
+      runtimeOptions:
+        # Same fields as aiChat.a2a.targets.<id>, without detailUrlTemplate.
+        agentCardUrl: https://agent.example.com
+        agentCardPath: .well-known/agent-card.json
+        auth: { type: bearer, token: '${A2A_TOKEN}' }
+        streaming: true
+        cardCacheTtlSeconds: 300
+        allowHttp: false
+        allowPrivateNetwork: false
+    workflow-agent:
+      # Requires @kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow.
+      runtime: workflow-webhook
+      runtimeOptions:
+        # HTTP endpoint receiving each message (POST). Required.
+        endpoint: https://workflows.example.com/hooks/chat
+        # Seconds to wait synchronously for an immediate reply before falling back to a long task progress card
+        # and releasing the Run slot. Positive number. Default: 10.
+        syncWaitSeconds: 10
+        # Source id on emitted long task snapshots. Default: workflow-webhook.
+        source: workflow-webhook
+        # bearer or apiKey; same fields as A2A auth. Default header for apiKey is X-API-Key.
+        auth:
+          type: apiKey
+          apiKey: ${WORKFLOW_KEY}
+          headerName: X-API-Key
+        # Template for detailUrl when falling back to a progress card on timeout.
+        detailUrlTemplate: https://workflows.example.com/runs/{taskId}
+        # Default: false.
+        allowHttp: false
+        # Default: false.
+        allowPrivateNetwork: false
+    dify-agent:
+      # Requires @kwkevinchan/backstage-plugin-ai-chat-backend-module-dify.
+      runtime: dify
+      runtimeOptions:
+        # Base URL of the Dify API; trailing / is removed. Required.
+        baseUrl: https://api.dify.ai
+        # Dify App API key, sent as Authorization: Bearer. Required. Secret field.
+        apiKey: ${DIFY_API_KEY}
+        # streaming or blocking. Default: streaming.
+        responseMode: streaming
+        # Dify inputs variable name populated with Backstage entity context on the first turn. Default: unset.
+        entityContextInputKey: entity
+        # Static key-value pairs merged into inputs on the first turn. Values must be strings. Default: none.
+        defaultInputs:
+          team: platform
+        # Default: false.
+        allowHttp: false
+        # Default: false.
+        allowPrivateNetwork: false
+```
+
+The block above carries `check-docs: skip-config` because runtime-specific nested keys (such as `defaultInputs.<key>`) are not enumerated in `config.d.ts`. URLs for all three runtimes go through the same SSRF checks as A2A.
+
+## Secret Fields
+
+The fields below are marked `@visibility secret` or `@deepVisibility secret` in `config.d.ts`. Backstage never sends them to the frontend. Inject them through environment variables and never commit them to source control.
+
+| Config Key                                                    | Purpose                                           |
+| ------------------------------------------------------------- | ------------------------------------------------- |
+| `aiChat.llm.apiKey`, `aiChat.models.<id>.apiKey`              | Model server API key                              |
+| `aiChat.mcp.boundarySecret`                                   | Secret for MCP output boundary markers            |
+| `aiChat.mcpServers.<id>.headers.<name>`                       | Headers sent to an MCP server                     |
+| `aiChat.mcpServers.<id>.env.<name>`                           | Environment variables for stdio MCP               |
+| `aiChat.agents.<id>.runtimeOptions.apiKey`                    | API key for external runtimes (Dify)              |
+| `aiChat.agents.<id>.runtimeOptions.auth.token`, `auth.apiKey` | Credentials for external runtimes (A2A, workflow) |
+| `aiChat.asyncTasks.<id>.humanIdentity.secret`                 | HMAC secret for long task grants                  |
+| `aiChat.a2a.targets.<id>.auth.token`, `auth.apiKey`           | Credentials sent to an A2A Agent                  |

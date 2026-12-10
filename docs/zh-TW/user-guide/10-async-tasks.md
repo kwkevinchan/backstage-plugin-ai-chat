@@ -249,4 +249,4 @@
 
 ---
 
-上一篇：[04 — 使用主頁、側邊面板與實體頁分頁](04-use-chat-panel-and-entity-tab.md) ｜ 下一篇：[11 — 連接外部 AgentRuntime](11-external-runtimes.md) ｜ 回到[使用手冊索引](README.md)
+上一篇：[09 — 設定圖片附件與訊息輸入的上限](09-attachments-and-input.md) ｜ 下一篇：[11 — 連接外部 AgentRuntime](11-external-runtimes.md) ｜ 回到[使用手冊索引](README.md)

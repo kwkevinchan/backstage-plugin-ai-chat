@@ -1,0 +1,179 @@
+[English](../../user-guide/09-attachments-and-input.md) | 繁體中文
+
+# 09 — 設定圖片附件與訊息輸入的上限
+
+## 你要做的事
+
+讓使用者在訊息裡附上圖片，並決定圖片的位元組存在資料庫還是 S3。你也設定一則訊息能帶多少東西：圖片、引用，以及 Run 進行中能插入或排入佇列的訊息數。
+
+**什麼時候用**
+
+- 你的模型讀得懂圖片，使用者要貼截圖或圖表給模型看（`aiChat.llm.images`、`aiChat.input.images`）。
+- 圖片很多，你不要讓它們佔用資料庫的空間（`aiChat.attachments.store: s3`）。
+- 一則訊息帶太多引用，模型的輸入太大（`aiChat.input.references.maxPerMessage`）。
+- 使用者在長的 Run 裡插入或排入太多訊息（`aiChat.input.insert.maxPerRun`、`aiChat.input.queue.maxMessages`）。
+
+**什麼時候不要用**
+
+- 模型讀不懂圖片：不要開 `aiChat.llm.images`。開了之後，模型只收到一行文字，看不到圖片。
+- 模型伺服器在組織外，而且圖片不能離開組織：不要開 `aiChat.llm.images`。圖片會隨訊息送到模型伺服器。
+- 要長期保存對話：用 `aiChat.retention`，見[設定參考](../reference/configuration.md#分享保存期限附件與通知)。附件的設定只決定圖片的位元組放哪裡。
+- 要限制工具輸出或 Run 的長度：見 [08 — 設定 Run 的上限](08-set-limits.md)。
+
+## 前提
+
+- 已完成 [01 — 安裝前後端與連接模型](01-install-and-connect.md)。
+- 若要存到 S3：已有一個 bucket，而且後端用的身分可以對它執行 `PutObject`、`GetObject`、`DeleteObject` 和 `CopyObject`。
+- 名詞見[名詞表](../glossary.md)：附件、引用、插入訊息、佇列。
+
+## 步驟
+
+1. 開啟圖片。在 `app-config.yaml` 設 `aiChat.llm.images: true`：
+
+   ```yaml
+   aiChat:
+     llm:
+       baseUrl: https://llm.example.com/v1
+       model: example-vision-model
+       images: true
+   ```
+
+   - `aiChat.llm.images` 是圖片的總開關。`false`（預設）時，畫面不顯示 **Attach**，後端拒絕上傳圖片和帶圖片的訊息（400 `ImagesNotSupported`）。
+   - `aiChat.models.<id>.images` 只決定圖片要不要送給那個模型。設成 `false` 的模型收到一行文字，不收到圖片：`[image: <檔名>, not sent: the model cannot read images]`。它不會隱藏 **Attach**。
+
+2. 設定圖片的上限。下面的值都是預設值：
+
+   ```yaml
+   aiChat:
+     input:
+       images:
+         maxPerMessage: 4
+         maxBytes: 5242880
+         maxBytesPerInput: 20971520
+         maxPendingPerSession: 12
+         tokensPerImage: 1600
+   ```
+
+   - `maxPerMessage`：一則訊息最多幾張圖片。
+   - `maxBytes`：一張圖片最多幾個位元組。預設是 5 MB。
+   - `maxBytesPerInput`：一次模型呼叫，以及一個 Run 的所有訊息，圖片位元組的總數上限。預設是 20 MB。
+   - `maxPendingPerSession`：一個對話裡，已上傳、但還沒用在訊息裡的圖片最多幾張。
+   - `tokensPerImage`：一張圖片在 `aiChat.context.tokenBudget` 裡算幾個 token。這是估計值，請依你的模型設定。
+   - `maxBytesPerInput` 必須大於或等於 `maxPerMessage` 乘以 `maxBytes`。比它小時，後端停止啟動。
+   - 後端只接受 PNG、JPEG、WebP 和 GIF。SVG 不接受。
+
+3. 選擇圖片的位元組存在哪裡。預設存在資料庫（`database`），不用設定。要存到 S3 或 S3 相容的儲存時：
+
+   ```yaml
+   aiChat:
+     attachments:
+       store: s3
+       s3:
+         bucket: ai-chat-images
+         prefix: images/
+         region: us-east-1
+   ```
+
+   使用 MinIO 這類 S3 相容的儲存時，加上 `endpoint` 和 `forcePathStyle`：
+
+   ```yaml
+   aiChat:
+     attachments:
+       store: s3
+       s3:
+         bucket: ai-chat-images
+         endpoint: https://minio.example.com
+         forcePathStyle: true
+   ```
+
+   - 物件鍵是 `<prefix><對話 id>/<圖片 id>`。`prefix` 不得以 `/` 開頭，最多 512 字元。
+   - 設定裡不放憑證。AWS SDK 自己找憑證：環境變數、共用設定檔、執行個體或 pod 的角色。
+   - 圖片的中繼資料（大小、類型、SHA-256、有沒有被訊息使用）一律存在資料庫。
+   - 後端讀出位元組再送給瀏覽器。瀏覽器拿不到 bucket 的連結。
+
+   > **警告：** 從 `s3` 改回 `database` 不支援。改回去之後，位元組在 bucket 裡的圖片讀不到。從 `database` 改成 `s3` 可以：之前的圖片繼續從資料庫讀，新的圖片存到 bucket。
+
+4. 設定訊息輸入的上限。下面的值都是預設值：
+
+   ```yaml
+   aiChat:
+     input:
+       references:
+         maxPerMessage: 5
+       insert:
+         maxPerRun: 5
+       queue:
+         maxMessages: 5
+   ```
+
+   - `references.maxPerMessage`：一則訊息最多幾個引用，1 到 5 的整數。圖片不算引用。引用可以是 catalog 實體或一段文字。
+   - `insert.maxPerRun`：一個 Run 最多收幾則插入訊息，1 到 20 的整數。
+   - `queue.maxMessages`：一個對話的佇列最多幾則訊息。正整數。
+
+5. 重新啟動後端。附件的設定只在啟動時讀。
+
+6. 確認設定生效。呼叫 `GET /api/ai-chat/input-config`。回應有圖片是否開啟、圖片的上限、插入訊息和佇列的上限、引用的上限。畫面也用這個回應決定要不要顯示 **Attach**。
+
+## 結果
+
+- 使用者按 **Attach** 或把圖片拖進輸入框。畫面用 `POST /api/ai-chat/sessions/<對話 id>/attachments` 上傳圖片。送出訊息時，圖片跟著訊息送到模型伺服器。
+- 上傳後沒有用在任何訊息裡的圖片，24 小時後被刪除。後端每小時刪一次。
+- 存在 S3 的圖片，資料庫的紀錄刪除後，後端再刪 bucket 裡的物件。刪除失敗的物件，下一次每小時的清理再試。
+- 複製對話時，後端也複製圖片。存在 S3 時，後端用 `CopyObject` 複製物件。
+- 引用的 catalog 實體，後端用使用者的身分讀。讀不到的實體不回錯誤，紀錄寫 `readable: false`。引用的內容隨訊息送到模型伺服器。
+- Run 在等待核准時不能插入訊息，只能排入佇列。佇列裡的訊息在 Run 結束後自動送出。Run 沒有正常結束時，佇列暫停。
+
+超過上限時，後端這樣回答：
+
+| 情況                                        | HTTP 狀態 | `error.name`                | 訊息                                                            |
+| ------------------------------------------- | --------- | --------------------------- | --------------------------------------------------------------- |
+| `aiChat.llm.images` 不是 `true`，卻上傳圖片 | 400       | `ImagesNotSupported`        | `The model cannot read images`                                  |
+| 圖片超過 `maxBytes`                         | 413       | `AttachmentTooLarge`        | `An image may be at most <n> bytes`                             |
+| 圖片不是 PNG、JPEG、WebP 或 GIF             | 415       | `UnsupportedAttachmentType` | `The type <類型> is not supported. Use PNG, JPEG, WebP or GIF.` |
+| 還沒用的圖片已有 `maxPendingPerSession` 張  | 409       | `TooManyPendingAttachments` | `Session <id> has <n> images that are in no message yet`        |
+| 一則訊息的圖片超過 `maxPerMessage`          | 400       | `TooManyAttachments`        | `A message may have at most <n> images`                         |
+| Run 的圖片總位元組超過 `maxBytesPerInput`   | 400       | `TooManyImageBytes`         | `The messages of run <id> may have <n> bytes of images in all`  |
+| 引用超過 `references.maxPerMessage`         | 400       | `TooManyReferences`         | `A message may have at most <n> references`                     |
+| 插入訊息超過 `insert.maxPerRun`             | 409       | `InsertLimitReached`        | `Run <id> has taken <n> inserted messages already`              |
+| 佇列已有 `queue.maxMessages` 則訊息         | 409       | `QueueFull`                 | `The queue of session <id> has <n> messages`                    |
+
+這一篇用到的鍵：
+
+| 鍵                                  | 預設值              | 說明                                    |
+| ----------------------------------- | ------------------- | --------------------------------------- |
+| `llm.images`                        | `false`             | 圖片的總開關，也決定預設模型收不收圖片  |
+| `models.<id>.images`                | `false`             | 這個模型收不收圖片                      |
+| `input.images.maxPerMessage`        | `4`                 | 一則訊息最多幾張圖片                    |
+| `input.images.maxBytes`             | `5242880`（5 MB）   | 一張圖片最多幾個位元組                  |
+| `input.images.maxBytesPerInput`     | `20971520`（20 MB） | 一次模型呼叫和一個 Run 的圖片位元組總數 |
+| `input.images.maxPendingPerSession` | `12`                | 一個對話裡還沒用的圖片最多幾張          |
+| `input.images.tokensPerImage`       | `1600`              | 一張圖片在 token 預算裡算幾個 token     |
+| `attachments.store`                 | `database`          | `database` 或 `s3`                      |
+| `attachments.s3.bucket`             | 無                  | `store` 是 `s3` 時必填                  |
+| `attachments.s3.prefix`             | 無                  | 物件鍵的前綴                            |
+| `attachments.s3.endpoint`           | 無                  | S3 相容儲存的網址。AWS S3 不設          |
+| `attachments.s3.region`             | AWS SDK 找到的區域  | bucket 的區域                           |
+| `attachments.s3.forcePathStyle`     | `false`             | 用路徑定址 bucket。MinIO 需要           |
+| `input.references.maxPerMessage`    | `5`                 | 一則訊息最多幾個引用，1 到 5            |
+| `input.insert.maxPerRun`            | `5`                 | 一個 Run 最多幾則插入訊息，1 到 20      |
+| `input.queue.maxMessages`           | `5`                 | 一個對話的佇列最多幾則訊息              |
+
+完整的鍵見[設定參考](../reference/configuration.md#模型輸入與使用者輸入)。上傳路由的細節見 [HTTP API 參考](../reference/http-api.md#圖片)。畫面上的操作見 [15 — 使用對話畫面](15-use-chat.md)。
+
+## 出問題時
+
+| 情況                                                                                                                  | 原因與處理方式                                                                                                                                                     |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 畫面沒有 **Attach**                                                                                                   | `aiChat.llm.images` 不是 `true`。設成 `true` 後重新啟動後端                                                                                                        |
+| 上傳收到 400 `ImagesNotSupported`，但 `aiChat.llm.images` 是 `true`                                                   | 對話的 Agent 用外部 AgentRuntime，而且它不支援圖片                                                                                                                 |
+| 模型的回答說它沒看到圖片                                                                                              | 這個 Agent 用的模型 `images` 不是 `true`。模型只收到 `[image: ..., not sent: ...]` 這一行                                                                          |
+| 後端啟動失敗，訊息是 `aiChat.input.images.maxBytesPerInput (...) must be at least maxPerMessage times maxBytes (...)` | 調高 `maxBytesPerInput`，或調低 `maxPerMessage` 或 `maxBytes`                                                                                                      |
+| 後端啟動失敗，訊息是 `aiChat.attachments.s3.bucket is required when aiChat.attachments.store is s3`                   | 加上 `attachments.s3.bucket`                                                                                                                                       |
+| 後端啟動失敗，訊息是 `aiChat.attachments.s3.prefix must not start with / ...`                                         | 拿掉 `prefix` 開頭的 `/`，並確認不超過 512 字元                                                                                                                    |
+| 上傳收到 409 `TooManyPendingAttachments`                                                                              | 對話裡還沒用的圖片太多。先送出訊息，或用 **Remove** 移除圖片（`DELETE /sessions/<對話 id>/attachments/<圖片 id>`）                                                 |
+| 設了 `store: s3` 後，上傳圖片收到 500                                                                                 | 後端寫不進 bucket。指標 `ai_chat.storage.operations` 有 `op` 是 `put`、`result` 是 `failed` 的紀錄。檢查 AWS SDK 找到的憑證、bucket 的權限、`endpoint` 和 `region` |
+| 改回 `store: database` 之後，舊的圖片讀不到                                                                           | 不支援從 `s3` 改回 `database`。把 `store` 設回 `s3`                                                                                                                |
+
+---
+
+上一篇：[08 — 設定 Run 的上限](08-set-limits.md) ｜ 下一篇：[10 — 把長任務交給 Temporal 或 A2A](10-async-tasks.md) ｜ 回到[使用手冊索引](README.md)

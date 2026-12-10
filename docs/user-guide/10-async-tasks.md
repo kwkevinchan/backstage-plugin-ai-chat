@@ -249,4 +249,4 @@ For the full rules of each key, see the [Configuration Reference](../reference/c
 
 ---
 
-Previous: [04 — Use Chat Panel and Entity Tab](04-use-chat-panel-and-entity-tab.md) | Next: [11 — Connect External AgentRuntimes](11-external-runtimes.md) | Back to [User Guide](README.md)
+Previous: [09 — Set Image Attachments and Message Input Limits](09-attachments-and-input.md) | Next: [11 — Connect External AgentRuntimes](11-external-runtimes.md) | Back to [User Guide](README.md)
