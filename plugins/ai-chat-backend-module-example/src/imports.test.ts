@@ -91,6 +91,7 @@ describe('the example module', () => {
           addSkill(skill) {
             skills.push(skill);
           },
+          addSkillProvider() {},
           addModelClient(id, client) {
             models.set(id, client);
           },

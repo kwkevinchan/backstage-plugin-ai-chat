@@ -1,0 +1,449 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
+import type { UrlReaderService } from '@backstage/backend-plugin-api';
+import type { CatalogService } from '@backstage/plugin-catalog-node';
+import type { StepContext } from '@kwkevinchan/ai-chat-harness';
+import {
+  CATALOG_SKILL_PROVIDER_ID,
+  SKILL_PATH_ANNOTATION,
+  createCatalogSkillProvider,
+  resolveSkillUrl,
+} from './catalogSkillProvider';
+import { MAX_SKILL_FILE_BYTES } from './skillMarkdown';
+
+function stepContext(
+  credentials?: ReturnType<typeof mockCredentials.user>,
+): StepContext {
+  return {
+    sessionId: 'session-1',
+    runId: 'run-1',
+    principal: credentials
+      ? {
+          userRef: 'user:default/jane',
+          ownershipRefs: ['user:default/jane'],
+          credentials,
+        }
+      : {},
+    agentId: 'default',
+    step: 1,
+    signal: new AbortController().signal,
+  };
+}
+
+function makeEntity(overrides: {
+  name: string;
+  namespace?: string;
+  title?: string;
+  description?: string;
+  annotations?: Record<string, string>;
+  spec?: Record<string, unknown>;
+}) {
+  return {
+    apiVersion: 'backstage.io/v1alpha1',
+    kind: 'AiResource',
+    metadata: {
+      name: overrides.name,
+      ...(overrides.namespace && { namespace: overrides.namespace }),
+      ...(overrides.title !== undefined && { title: overrides.title }),
+      ...(overrides.description !== undefined && {
+        description: overrides.description,
+      }),
+      annotations: overrides.annotations ?? {
+        'backstage.io/source-location': `url:https://github.com/example/skills/tree/main/${overrides.name}`,
+      },
+    },
+    spec: {
+      type: 'skill',
+      lifecycle: 'production',
+      ...overrides.spec,
+    },
+  };
+}
+
+function mockUrlReader(
+  responses: Record<string, string | Buffer | (() => Promise<Buffer>)>,
+) {
+  const readUrl = jest.fn(async (url: string) => {
+    const entry = responses[url];
+    if (entry === undefined) {
+      throw new Error(`404 Not Found: ${url}`);
+    }
+    return {
+      buffer: async () => {
+        if (typeof entry === 'function') return entry();
+        return typeof entry === 'string' ? Buffer.from(entry, 'utf8') : entry;
+      },
+      etag: 'etag-1',
+      stream: jest.fn(),
+    };
+  });
+  return { readUrl } as unknown as Pick<UrlReaderService, 'readUrl'> & {
+    readUrl: jest.Mock;
+  };
+}
+
+describe('createCatalogSkillProvider', () => {
+  it('queries Catalog with the user credentials and loads SKILL.md lazily through UrlReader', async () => {
+    const logger = mockServices.logger.mock();
+    const janeCreds = mockCredentials.user('user:default/jane');
+    const bobCreds = mockCredentials.user('user:default/bob');
+    const getEntities = jest.fn(async (_req, opts) => ({
+      items:
+        opts?.credentials === janeCreds
+          ? [
+              makeEntity({
+                name: 'deploy-triage',
+                description: 'Troubleshoot failed deployments.',
+              }),
+            ]
+          : [],
+    }));
+    const catalog = { getEntities } as unknown as Pick<
+      CatalogService,
+      'getEntities'
+    >;
+    const urlReader = mockUrlReader({
+      'https://github.com/example/skills/tree/main/deploy-triage/SKILL.md': [
+        '---',
+        'name: deploy-triage',
+        'description: Troubleshoot failed deployments.',
+        '---',
+        '# Deploy Triage',
+        'Check pod logs first.',
+      ].join('\n'),
+    });
+
+    const provider = createCatalogSkillProvider({
+      catalog,
+      urlReader,
+      logger,
+      cacheTtlSeconds: 300,
+    });
+    expect(provider.id).toBe(CATALOG_SKILL_PROVIDER_ID);
+
+    // Unauthorized user gets no skills from Catalog
+    const bobSkills = await provider.provide(stepContext(bobCreds));
+    expect(bobSkills).toEqual([]);
+    expect(getEntities).toHaveBeenCalledWith(
+      { filter: { kind: 'AiResource', 'spec.type': 'skill' } },
+      { credentials: bobCreds },
+    );
+
+    // Authorized user sees metadata; UrlReader is not called until load()
+    const janeSkills = await provider.provide(stepContext(janeCreds));
+    expect(janeSkills).toHaveLength(1);
+    expect(janeSkills[0]).toMatchObject({
+      id: 'deploy-triage',
+      description: 'Troubleshoot failed deployments.',
+    });
+    expect(urlReader.readUrl).not.toHaveBeenCalled();
+
+    const body = await janeSkills[0].load(stepContext(janeCreds));
+    expect(body).toBe('# Deploy Triage\nCheck pod logs first.');
+    expect(urlReader.readUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns empty list without calling Catalog when principal has no credentials', async () => {
+    const logger = mockServices.logger.mock();
+    const getEntities = jest.fn();
+    const provider = createCatalogSkillProvider({
+      catalog: { getEntities } as unknown as Pick<
+        CatalogService,
+        'getEntities'
+      >,
+      urlReader: mockUrlReader({}),
+      logger,
+      cacheTtlSeconds: 300,
+    });
+
+    const skills = await provider.provide(stepContext(undefined));
+    expect(skills).toEqual([]);
+    expect(getEntities).not.toHaveBeenCalled();
+  });
+
+  it('filters entities by configured agents and lifecycle', async () => {
+    const logger = mockServices.logger.mock();
+    const creds = mockCredentials.user('user:default/jane');
+    const catalog = {
+      getEntities: jest.fn(async () => ({
+        items: [
+          makeEntity({
+            name: 'prod-sre',
+            spec: {
+              type: 'skill',
+              lifecycle: 'production',
+              agents: ['sre', 'oncall'],
+            },
+          }),
+          makeEntity({
+            name: 'exp-sre',
+            spec: {
+              type: 'skill',
+              lifecycle: 'experimental',
+              agents: ['sre'],
+            },
+          }),
+          makeEntity({
+            name: 'prod-docs',
+            spec: {
+              type: 'skill',
+              lifecycle: 'production',
+              agents: ['docs'],
+            },
+          }),
+          makeEntity({
+            name: 'no-agents',
+            spec: {
+              type: 'skill',
+              lifecycle: 'production',
+            },
+          }),
+        ],
+      })),
+    } as unknown as Pick<CatalogService, 'getEntities'>;
+
+    const provider = createCatalogSkillProvider({
+      catalog,
+      urlReader: mockUrlReader({}),
+      logger,
+      agents: ['sre'],
+      lifecycle: ['production'],
+      cacheTtlSeconds: 300,
+    });
+
+    const skills = await provider.provide(stepContext(creds));
+    expect(skills.map(s => s.id)).toEqual(['prod-sre']);
+  });
+
+  it('caches SKILL.md content until TTL expires and respects cacheTtlSeconds: 0', async () => {
+    const logger = mockServices.logger.mock();
+    const creds = mockCredentials.user('user:default/jane');
+    const catalog = {
+      getEntities: jest.fn(async () => ({
+        items: [makeEntity({ name: 'cached-skill' })],
+      })),
+    } as unknown as Pick<CatalogService, 'getEntities'>;
+    let version = 0;
+    const urlReader = mockUrlReader({
+      'https://github.com/example/skills/tree/main/cached-skill/SKILL.md':
+        async () => {
+          version += 1;
+          return Buffer.from(`# Version ${version}`, 'utf8');
+        },
+    });
+    let currentTime = 1_000_000;
+    const provider = createCatalogSkillProvider({
+      catalog,
+      urlReader,
+      logger,
+      cacheTtlSeconds: 60,
+      now: () => currentTime,
+    });
+
+    const [skill] = await provider.provide(stepContext(creds));
+    expect(await skill.load(stepContext(creds))).toBe('# Version 1');
+    currentTime += 30_000;
+    expect(await skill.load(stepContext(creds))).toBe('# Version 1');
+    expect(urlReader.readUrl).toHaveBeenCalledTimes(1);
+
+    currentTime += 31_000;
+    expect(await skill.load(stepContext(creds))).toBe('# Version 2');
+    expect(urlReader.readUrl).toHaveBeenCalledTimes(2);
+
+    // cacheTtlSeconds: 0 disables caching
+    const uncached = createCatalogSkillProvider({
+      catalog,
+      urlReader,
+      logger,
+      cacheTtlSeconds: 0,
+      now: () => currentTime,
+    });
+    const [uncachedSkill] = await uncached.provide(stepContext(creds));
+    expect(await uncachedSkill.load(stepContext(creds))).toBe('# Version 3');
+    expect(await uncachedSkill.load(stepContext(creds))).toBe('# Version 4');
+    expect(urlReader.readUrl).toHaveBeenCalledTimes(4);
+  });
+
+  it('handles Catalog and UrlReader failures gracefully without leaking raw errors', async () => {
+    const logger = mockServices.logger.mock();
+    const creds = mockCredentials.user('user:default/jane');
+
+    const failingCatalog = createCatalogSkillProvider({
+      catalog: {
+        getEntities: jest.fn(async () => {
+          throw new Error('catalog down');
+        }),
+      } as unknown as Pick<CatalogService, 'getEntities'>,
+      urlReader: mockUrlReader({}),
+      logger,
+      cacheTtlSeconds: 60,
+    });
+    expect(await failingCatalog.provide(stepContext(creds))).toEqual([]);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Failed to query catalog for AiResource skills',
+      expect.objectContaining({ runId: 'run-1', errorName: 'Error' }),
+    );
+
+    const failingReader = createCatalogSkillProvider({
+      catalog: {
+        getEntities: jest.fn(async () => ({
+          items: [
+            makeEntity({ name: 'missing-doc' }),
+            makeEntity({ name: 'oversized-doc' }),
+          ],
+        })),
+      } as unknown as Pick<CatalogService, 'getEntities'>,
+      urlReader: mockUrlReader({
+        'https://github.com/example/skills/tree/main/oversized-doc/SKILL.md':
+          Buffer.alloc(MAX_SKILL_FILE_BYTES + 1, 'a'),
+      }),
+      logger,
+      cacheTtlSeconds: 60,
+    });
+
+    const skills = await failingReader.provide(stepContext(creds));
+    const missing = skills.find(s => s.id === 'missing-doc')!;
+    const oversized = skills.find(s => s.id === 'oversized-doc')!;
+    await expect(missing.load(stepContext(creds))).rejects.toThrow(
+      'Could not load skill missing-doc.',
+    );
+    await expect(oversized.load(stepContext(creds))).rejects.toThrow(
+      'Could not load skill oversized-doc.',
+    );
+  });
+
+  it('deduplicates duplicate entity names across namespaces deterministically with a warning', async () => {
+    const logger = mockServices.logger.mock();
+    const creds = mockCredentials.user('user:default/jane');
+    const catalog = {
+      getEntities: jest.fn(async () => ({
+        items: [
+          makeEntity({
+            name: 'shared',
+            namespace: 'team-b',
+            description: 'From team-b',
+          }),
+          makeEntity({
+            name: 'shared',
+            namespace: 'default',
+            description: 'From default',
+          }),
+        ],
+      })),
+    } as unknown as Pick<CatalogService, 'getEntities'>;
+
+    const provider = createCatalogSkillProvider({
+      catalog,
+      urlReader: mockUrlReader({}),
+      logger,
+      cacheTtlSeconds: 60,
+    });
+
+    const skills = await provider.provide(stepContext(creds));
+    expect(skills).toHaveLength(1);
+    expect(skills[0].description).toBe('From default');
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Skipping duplicate catalog AiResource skill id',
+      expect.objectContaining({
+        skillId: 'shared',
+        entityRef: 'airesource:team-b/shared',
+      }),
+    );
+  });
+});
+
+describe('resolveSkillUrl', () => {
+  it('resolves from source-location, origin-location, and custom skill-path annotation', () => {
+    expect(
+      resolveSkillUrl(
+        makeEntity({
+          name: 's1',
+          annotations: {
+            'backstage.io/source-location':
+              'url:https://github.com/org/repo/tree/main/skills/s1',
+          },
+        }),
+      ),
+    ).toBe('https://github.com/org/repo/tree/main/skills/s1/SKILL.md');
+
+    expect(
+      resolveSkillUrl(
+        makeEntity({
+          name: 's2',
+          annotations: {
+            'backstage.io/managed-by-origin-location':
+              'url:https://github.com/org/repo/blob/main/skills/s2/catalog-info.yaml',
+          },
+        }),
+      ),
+    ).toBe('https://github.com/org/repo/blob/main/skills/s2/SKILL.md');
+
+    expect(
+      resolveSkillUrl(
+        makeEntity({
+          name: 's3',
+          annotations: {
+            'backstage.io/managed-by-location':
+              'url:https://github.com/org/repo/blob/main/skills/s3/catalog-info.yaml',
+            [SKILL_PATH_ANNOTATION]: 'prompts/instructions.md',
+          },
+        }),
+      ),
+    ).toBe(
+      'https://github.com/org/repo/blob/main/skills/s3/prompts/instructions.md',
+    );
+
+    expect(
+      resolveSkillUrl(
+        makeEntity({
+          name: 's4',
+          annotations: {
+            [SKILL_PATH_ANNOTATION]:
+              'https://raw.githubusercontent.com/org/repo/main/SKILL.md',
+          },
+        }),
+      ),
+    ).toBe('https://raw.githubusercontent.com/org/repo/main/SKILL.md');
+  });
+
+  it('rejects non-http(s) locations and path traversal', () => {
+    expect(
+      resolveSkillUrl(
+        makeEntity({
+          name: 'local',
+          annotations: {
+            'backstage.io/source-location': 'file:/etc/passwd',
+          },
+        }),
+      ),
+    ).toBeUndefined();
+
+    expect(
+      resolveSkillUrl(
+        makeEntity({
+          name: 'traversal',
+          annotations: {
+            'backstage.io/source-location':
+              'url:https://github.com/org/repo/tree/main/skills/s1',
+            [SKILL_PATH_ANNOTATION]: '../secrets/SKILL.md',
+          },
+        }),
+      ),
+    ).toBeUndefined();
+  });
+});

@@ -140,6 +140,183 @@ describe('ConfigAgentCatalog', () => {
     ).toThrow('the id must start with a letter');
   });
 
+  describe('autoToolsetsByPlugin', () => {
+    function rootCatalog(data: JsonObject) {
+      const logger = mockServices.logger.mock();
+      const catalog = new ConfigAgentCatalog(
+        mockServices.rootConfig({ data }),
+        logger,
+      );
+      return { catalog, logger };
+    }
+
+    it('generates one default toolset per valid backend.actions.pluginSources entry', async () => {
+      const { catalog, logger } = rootCatalog({
+        backend: {
+          actions: {
+            pluginSources: [
+              'catalog',
+              'techdocs',
+              'catalog',
+              'temporal-actions',
+              'bad id',
+            ],
+          },
+        },
+        aiChat: {
+          autoToolsetsByPlugin: true,
+        },
+      });
+
+      expect(await catalog.toolsets()).toEqual([
+        {
+          id: 'catalog',
+          title: 'catalog',
+          actions: ['catalog:*'],
+          exclude: [],
+          default: true,
+          egress: false,
+        },
+        {
+          id: 'techdocs',
+          title: 'techdocs',
+          actions: ['techdocs:*'],
+          exclude: [],
+          default: true,
+          egress: false,
+        },
+        {
+          id: 'temporal-actions',
+          title: 'temporal-actions',
+          actions: ['temporal-actions:*'],
+          exclude: [],
+          default: true,
+          egress: false,
+        },
+      ]);
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('bad id'),
+      );
+    });
+
+    it('skips plugins listed in autoToolsetsExclude', async () => {
+      const { catalog, logger } = rootCatalog({
+        backend: {
+          actions: {
+            pluginSources: ['catalog', 'auth', 'scaffolder', 'temporal'],
+          },
+        },
+        aiChat: {
+          autoToolsetsByPlugin: true,
+          autoToolsetsExclude: ['auth', 'scaffolder'],
+        },
+      });
+
+      expect((await catalog.toolsets()).map(t => t.id)).toEqual([
+        'catalog',
+        'temporal',
+      ]);
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('lets aiChat.toolsets partially override auto-generated toolsets without actions and appends manual toolsets', async () => {
+      const { catalog } = rootCatalog({
+        backend: {
+          actions: {
+            pluginSources: ['catalog', 'temporal'],
+          },
+        },
+        aiChat: {
+          autoToolsetsByPlugin: true,
+          toolsets: {
+            catalog: {
+              title: 'Software Catalog',
+              exclude: ['catalog:delete-*'],
+            },
+            temporal: {
+              default: false,
+              egress: true,
+            },
+            'external-mcp': {
+              title: 'External MCP',
+              actions: ['ext:*'],
+              egress: true,
+            },
+          },
+          agents: {
+            sre: {
+              toolsets: ['catalog', 'external-mcp'],
+            },
+          },
+        },
+      });
+
+      expect(await catalog.toolsets()).toEqual([
+        {
+          id: 'catalog',
+          title: 'Software Catalog',
+          actions: ['catalog:*'],
+          exclude: ['catalog:delete-*'],
+          default: true,
+          egress: false,
+        },
+        {
+          id: 'temporal',
+          title: 'temporal',
+          actions: ['temporal:*'],
+          exclude: [],
+          default: false,
+          egress: true,
+        },
+        {
+          id: 'external-mcp',
+          title: 'External MCP',
+          actions: ['ext:*'],
+          exclude: [],
+          default: false,
+          egress: true,
+        },
+      ]);
+      expect((await catalog.agent('sre')).toolsets).toEqual([
+        'catalog',
+        'external-mcp',
+      ]);
+    });
+
+    it('still rejects empty actions on an override and missing actions on a non-auto toolset', () => {
+      expect(() =>
+        rootCatalog({
+          backend: { actions: { pluginSources: ['catalog'] } },
+          aiChat: {
+            autoToolsetsByPlugin: true,
+            toolsets: { catalog: { actions: [] } },
+          },
+        }),
+      ).toThrow('aiChat.toolsets.catalog.actions must not be empty');
+
+      expect(() =>
+        rootCatalog({
+          backend: { actions: { pluginSources: ['catalog'] } },
+          aiChat: {
+            autoToolsetsByPlugin: true,
+            toolsets: { manual: { title: 'Manual' } },
+          },
+        }),
+      ).toThrow(/actions/);
+    });
+
+    it('returns an empty list instead of wildcard default when enabled with no remaining pluginSources', async () => {
+      const { catalog } = rootCatalog({
+        backend: { actions: { pluginSources: ['auth'] } },
+        aiChat: {
+          autoToolsetsByPlugin: true,
+          autoToolsetsExclude: ['auth'],
+        },
+      });
+      expect(await catalog.toolsets()).toEqual([]);
+    });
+  });
+
   describe('the agent', () => {
     it('is the default agent, with the built-in rules and the instructions of the operator', async () => {
       const { catalog } = catalogFor({ systemPrompt: 'Be brief.' });

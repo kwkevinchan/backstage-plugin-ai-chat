@@ -19,10 +19,11 @@ import {
   UPDATE_PLAN_TOOL_ID,
   decidePolicy,
   loadSkillDescriptor,
-  resolveAgentSkills,
+  resolveStepSkills,
   updatePlanDescriptor,
   type PolicySettings,
   type Skill,
+  type SkillProvider,
   type ToolDescriptor,
   type ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
@@ -58,6 +59,7 @@ export class ListSessionTools {
       tools: ToolGateway;
       agents?: Pick<AgentCatalog, 'agent' | 'policy'>;
       skills?: readonly Skill[];
+      skillProviders?: readonly SkillProvider[];
     },
   ) {}
 
@@ -72,7 +74,7 @@ export class ListSessionTools {
     principal: Principal;
     sessionId: string;
   }): Promise<SessionToolList> {
-    const { sessions, tools, agents, skills } = this.deps;
+    const { sessions, tools, agents, skills, skillProviders } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
     const agent = agents
@@ -113,11 +115,26 @@ export class ListSessionTools {
       });
     };
 
-    if (agents && skills && skills.length > 0) {
+    const hasAnySkills =
+      (skills && skills.length > 0) ||
+      (skillProviders && skillProviders.length > 0);
+    if (agents && agent && hasAnySkills) {
       // An agent removed from the configuration offers no skill; the session
       // still lists its other tools.
-      const activeSkills = agent ? resolveAgentSkills(agent, skills) : [];
-      if (activeSkills.length > 0) {
+      const controller = new AbortController();
+      const activeSkills = await resolveStepSkills(
+        agent,
+        { skills, skillProviders },
+        {
+          sessionId: input.sessionId,
+          runId: '',
+          principal: input.principal,
+          agentId: agent.id,
+          step: 0,
+          signal: controller.signal,
+        },
+      );
+      if (activeSkills && activeSkills.length > 0) {
         builtIn(loadSkillDescriptor(activeSkills));
       }
     }

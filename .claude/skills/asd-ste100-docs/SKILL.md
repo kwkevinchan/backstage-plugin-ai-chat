@@ -34,10 +34,10 @@ rule catalog and before/after examples.
 
 Pick the mode that matches the target file before writing or editing:
 
-| Mode                     | Applies to                                                                                                                                                        | Rule strength                                                                                                                                           |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Strict**               | `docs/glossary.md`, `docs/user-guide/`, `docs/reference/`, `docs/public-interfaces.md`, package `README.md` files (and `zh-TW` mirrors)                           | Enforce all sentence-length caps, active voice, simple tenses, condition-before-action, and zero hedging or filler adjectives.                          |
-| **Plain (STE-flavored)** | `README.md`, `README.zh-TW.md`, `docs/README.md`, `docs/walkthrough.md`, `docs/architecture.md`, `docs/observability.md`, `docs/code-tour/` (and `zh-TW` mirrors) | Keep sentence-length caps, active voice, one-fact-per-sentence, and list structure. Allow natural software explanations and brief transition sentences. |
+| Mode                     | Applies to                                                                                                                                 | Rule strength                                                                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Strict**               | `docs/glossary.md`, `docs/user-guide/`, `docs/reference/`, `docs/public-interfaces.md`, package `README.md` files (and `zh-TW` mirrors)    | Enforce all sentence-length caps, active voice, simple tenses, condition-before-action, and zero hedging or filler adjectives.                          |
+| **Plain (STE-flavored)** | `README.md`, `README.zh-TW.md`, `docs/README.md`, `docs/architecture.md`, `docs/observability.md`, `docs/code-tour/` (and `zh-TW` mirrors) | Keep sentence-length caps, active voice, one-fact-per-sentence, and list structure. Allow natural software explanations and brief transition sentences. |
 
 ## Workflow: Meaning Fidelity First
 

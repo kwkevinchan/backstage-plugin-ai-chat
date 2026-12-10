@@ -29,6 +29,7 @@ export {
   type Hooks,
   type RunSummary,
   type Skill,
+  type SkillProvider,
   type StepContext,
   type ToolCall,
   type ToolResult,
@@ -38,8 +39,10 @@ export { CONTEXT_PROVIDER_TIMEOUT_MS } from './steps/contextProviders';
 export { UPDATE_PLAN_TOOL_ID, updatePlanDescriptor } from './steps/plan';
 export {
   LOAD_SKILL_TOOL_ID,
+  SKILL_PROVIDER_TIMEOUT_MS,
   loadSkillDescriptor,
   resolveAgentSkills,
+  resolveStepSkills,
 } from './steps/skills';
 export type { IdGenerator } from './ports/IdGenerator';
 export type { ItemDraft, ItemLog, RunFence } from './ports/ItemLog';

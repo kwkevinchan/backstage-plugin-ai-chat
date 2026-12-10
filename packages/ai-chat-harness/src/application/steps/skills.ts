@@ -20,7 +20,12 @@ import type {
   ToolCallItem,
   ToolDescriptor,
 } from '../../domain';
-import type { Skill } from '../ports/extensions';
+import type {
+  Extensions,
+  Skill,
+  SkillProvider,
+  StepContext,
+} from '../ports/extensions';
 import type { ToolOutput, ValidationResult } from '../ports/ToolGateway';
 import type { AdvanceRunRequest } from '../types';
 import { settle } from './hooks';
@@ -33,6 +38,13 @@ import { copyStepContext, stepContextOf } from './stepContext';
  * @public
  */
 export const LOAD_SKILL_TOOL_ID = 'load_skill';
+
+/**
+ * How long the loop waits for one dynamic skill provider per step (X-04).
+ *
+ * @public
+ */
+export const SKILL_PROVIDER_TIMEOUT_MS = 5000;
 
 const LOAD_SKILL_SCHEMA_HASH = 'builtin:load_skill:v1';
 
@@ -65,6 +77,89 @@ export function resolveAgentSkills(
     return resolved;
   }
   return [...byId.values()];
+}
+
+type ProvidedSkills =
+  | { aborted: true }
+  | { aborted?: false; skills: readonly Skill[] };
+
+function isSkillLike(value: unknown): value is Skill {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record.id === 'string' &&
+    record.id.trim().length > 0 &&
+    typeof record.description === 'string' &&
+    record.description.trim().length > 0 &&
+    typeof record.load === 'function'
+  );
+}
+
+async function callSkillProvider(
+  provider: SkillProvider,
+  ctx: StepContext,
+): Promise<ProvidedSkills> {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), SKILL_PROVIDER_TIMEOUT_MS);
+  timer.unref?.();
+  try {
+    const signal = AbortSignal.any([ctx.signal, timeout.signal]);
+    const settled = await settle(
+      () => provider.provide({ ...copyStepContext(ctx), signal }),
+      signal,
+    );
+    if (ctx.signal.aborted) return { aborted: true };
+    if (settled.aborted || !settled.ok || !Array.isArray(settled.value)) {
+      return { skills: [] };
+    }
+    return { skills: settled.value.filter(isSkillLike) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Resolves the skills available to `agent` for one step by combining static
+ * `extensions.skills` with dynamic `extensions.skillProviders` (X-04).
+ *
+ * Static skills take precedence over dynamic skills with the same `id`, and
+ * earlier providers take precedence over later providers. A provider that
+ * throws, times out, or returns an invalid shape is skipped so the run goes
+ * on. Returns `undefined` when `ctx.signal` aborts.
+ *
+ * @public
+ */
+export async function resolveStepSkills(
+  agent: AgentDefinition,
+  extensions: Pick<Extensions, 'skills' | 'skillProviders'>,
+  ctx: StepContext,
+): Promise<Skill[] | undefined> {
+  if (agent.skills !== undefined && agent.skills.length === 0) {
+    return [];
+  }
+  const providers = extensions.skillProviders ?? [];
+  if (providers.length === 0) {
+    return resolveAgentSkills(agent, extensions.skills);
+  }
+  if (ctx.signal.aborted) return undefined;
+  const results = await Promise.all(
+    providers.map(provider => callSkillProvider(provider, ctx)),
+  );
+  if (results.some(result => result.aborted) || ctx.signal.aborted) {
+    return undefined;
+  }
+  const dynamicSkills: Skill[] = [];
+  for (const result of results) {
+    if (!result.aborted) {
+      dynamicSkills.push(...result.skills);
+    }
+  }
+  return resolveAgentSkills(agent, [
+    ...(extensions.skills ?? []),
+    ...dynamicSkills,
+  ]);
 }
 
 /**
