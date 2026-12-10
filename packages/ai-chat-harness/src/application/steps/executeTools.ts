@@ -31,8 +31,9 @@ import { UPDATE_PLAN_TOOL_ID, executeUpdatePlan } from './plan';
 import {
   LOAD_SKILL_TOOL_ID,
   executeLoadSkill,
-  resolveAgentSkills,
+  resolveStepSkills,
 } from './skills';
+import { stepContextOf } from './stepContext';
 
 /**
  * Calls that may run together: a stretch of read-only calls, or one call that
@@ -456,11 +457,13 @@ async function run(
   call: ToolCallItem,
 ): Promise<ToolOutput | undefined> {
   if (call.toolId === LOAD_SKILL_TOOL_ID) {
-    return executeLoadSkill(
-      call,
-      req,
-      resolveAgentSkills(req.agent, deps.extensions.skills),
+    const activeSkills = await resolveStepSkills(
+      req.agent,
+      deps.extensions,
+      stepContextOf(req, call.step),
     );
+    if (activeSkills === undefined) return undefined;
+    return executeLoadSkill(call, req, activeSkills);
   }
   try {
     const output = await deps.tools.execute(call, req.ctx, {

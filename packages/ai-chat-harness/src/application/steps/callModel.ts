@@ -44,7 +44,7 @@ import {
 import {
   LOAD_SKILL_TOOL_ID,
   loadSkillDescriptor,
-  resolveAgentSkills,
+  resolveStepSkills,
   skillsContextBlock,
   validateLoadSkillInput,
 } from './skills';
@@ -167,7 +167,18 @@ export async function* callModel(
       noStep: true,
     };
   }
-  const activeSkills = resolveAgentSkills(req.agent, deps.extensions.skills);
+  const activeSkills = await resolveStepSkills(
+    req.agent,
+    deps.extensions,
+    stepCtx,
+  );
+  if (activeSkills === undefined) {
+    return {
+      toolCallsRequested: 0,
+      outcome: { status: 'cancelled' },
+      noStep: true,
+    };
+  }
   // The gateway may not look at the signal: stop waiting for it on an abort.
   const listed = await settle(
     () => deps.tools.list(req.ctx, { signal: req.signal }),
