@@ -50,7 +50,9 @@
       "@kwkevinchan/backstage-plugin-ai-chat-react"
     ]
   },
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "files": [
     "dist"
   ],

@@ -15,41 +15,7 @@
  */
 
 import type { ComponentType } from 'react';
-
-export interface ElkPoint {
-  x: number;
-  y: number;
-}
-
-export interface ElkEdgeSection {
-  startPoint: ElkPoint;
-  endPoint: ElkPoint;
-  bendPoints?: ElkPoint[];
-}
-
-export interface ElkExtendedEdge {
-  id: string;
-  sources: string[];
-  targets: string[];
-  labels?: Array<{
-    id?: string;
-    text?: string;
-    width?: number;
-    height?: number;
-  }>;
-  sections?: ElkEdgeSection[];
-}
-
-export interface ElkNode {
-  id: string;
-  x?: number;
-  y?: number;
-  width?: number;
-  height?: number;
-  children?: ElkNode[];
-  edges?: ElkExtendedEdge[];
-  layoutOptions?: Record<string, string>;
-}
+import type { ElkNode } from '../domain/excalidrawDiagram';
 
 export interface ElkConstructor {
   new (): {
@@ -69,9 +35,13 @@ export interface ExcalidrawComponentProps {
   onChange?: (elements: readonly Record<string, unknown>[]) => void;
 }
 
-export function loadElk(): Promise<{ default: ElkConstructor }>;
-
-export function loadExcalidraw(): Promise<{
+export interface ExcalidrawModule {
   exportToSvg(options: ExcalidrawExportOptions): Promise<SVGSVGElement>;
   Excalidraw: ComponentType<ExcalidrawComponentProps>;
-}>;
+}
+
+export function loadElk(): Promise<{ default: ElkConstructor }>;
+
+export function loadExcalidraw(): Promise<ExcalidrawModule>;
+
+export function loadExcalidrawEditor(): Promise<ExcalidrawModule>;

@@ -14,11 +14,43 @@
  * limitations under the License.
  */
 
-import {
-  loadElk,
-  type ElkExtendedEdge,
-  type ElkNode,
-} from '../adapters/diagramLoaders';
+export interface ElkPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface ElkEdgeSection {
+  readonly startPoint: ElkPoint;
+  readonly endPoint: ElkPoint;
+  readonly bendPoints?: readonly ElkPoint[];
+}
+
+export interface ElkExtendedEdge {
+  readonly id: string;
+  readonly sources: string[];
+  readonly targets: string[];
+  readonly labels?: Array<{
+    readonly id?: string;
+    readonly text?: string;
+    readonly width?: number;
+    readonly height?: number;
+  }>;
+  readonly sections?: readonly ElkEdgeSection[];
+}
+
+export interface ElkNode {
+  readonly id: string;
+  readonly x?: number;
+  readonly y?: number;
+  readonly width?: number;
+  readonly height?: number;
+  children?: ElkNode[];
+  readonly edges?: ElkExtendedEdge[];
+  readonly layoutOptions?: Record<string, string>;
+}
+
+/** Function that lays out an ELK compound graph and returns the positioned tree. */
+export type ElkLayoutRunner = (graph: ElkNode) => Promise<ElkNode>;
 
 /** Action ids handled by the built-in Excalidraw diagram renderer. */
 export const EXCALIDRAW_ACTION_IDS = [
@@ -245,15 +277,12 @@ export function parseExcalidrawSpec(
 
 /**
  * Computes non-overlapping nested compound layout and orthogonal arrow routes
- * using lazy-loaded `elkjs`.
+ * using an injected ELK layout runner.
  */
 export async function layoutExcalidrawDiagram(
   spec: ExcalidrawDiagramSpec,
+  runLayout: ElkLayoutRunner,
 ): Promise<ExcalidrawLayoutResult> {
-  const ElkModule = await loadElk();
-  const ELK = ElkModule.default;
-  const elk = new ELK();
-
   const groupMap = new Map<string, ExcalidrawGroupSpec>();
   for (const group of spec.groups) {
     groupMap.set(group.id, group);
@@ -357,7 +386,7 @@ export async function layoutExcalidrawDiagram(
     edges,
   };
 
-  const laidOut = await elk.layout(graph);
+  const laidOut = await runLayout(graph);
 
   const titleOffsetY = spec.title ? 48 : 0;
   const groups: LayoutGroup[] = [];

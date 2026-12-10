@@ -21,6 +21,16 @@ import userEvent from '@testing-library/user-event';
 import { ExcalidrawToolResult } from './ExcalidrawToolResult';
 
 const exportToSvg = jest.fn();
+const editorCssLoaded = jest.fn();
+
+jest.mock(
+  '@excalidraw/excalidraw/index.css',
+  () => {
+    editorCssLoaded();
+    return {};
+  },
+  { virtual: true },
+);
 
 jest.mock('@excalidraw/excalidraw', () => ({
   __esModule: true,
@@ -172,5 +182,30 @@ describe('ExcalidrawToolResult', () => {
       </TestApiProvider>,
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Unknown group');
+  });
+
+  it('loads Excalidraw editor stylesheet lazily only when Edit is clicked', async () => {
+    render(
+      <TestApiProvider apis={[]}>
+        <ExcalidrawToolResult
+          actionId="diagram:render-excalidraw"
+          input={SAMPLE_SPEC}
+          output={SAMPLE_SPEC}
+          status="complete"
+        />
+      </TestApiProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId('excalidraw-svg')).toBeInTheDocument(),
+    );
+    expect(editorCssLoaded).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('excalidraw-editor')).toBeInTheDocument(),
+    );
+    expect(editorCssLoaded).toHaveBeenCalledTimes(1);
   });
 });

@@ -157,6 +157,11 @@ export function normalizeExcalidrawSpec(input: {
  * Registers the read-only `diagram:render-excalidraw` Backstage Action that
  * validates a semantic architecture diagram specification (without coordinates)
  * and returns the normalized spec for frontend ELK + Excalidraw rendering.
+ *
+ * Administrators expose this action to agents by adding `'ai-chat'` to
+ * `backend.actions.pluginSources` (exposing the action id
+ * `ai-chat:diagram:render-excalidraw`, which is accepted by the frontend
+ * renderer alongside `diagram:render-excalidraw`).
  */
 export function registerExcalidrawAction(
   actionsRegistry: ActionsRegistryService,

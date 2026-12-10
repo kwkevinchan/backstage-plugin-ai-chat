@@ -26,3 +26,11 @@ export function loadElk() {
 export function loadExcalidraw() {
   return import('@excalidraw/excalidraw');
 }
+
+export async function loadExcalidrawEditor() {
+  const [, mod] = await Promise.all([
+    import('@excalidraw/excalidraw/index.css'),
+    import('@excalidraw/excalidraw'),
+  ]);
+  return mod;
+}

@@ -24,11 +24,14 @@ import {
   useState,
 } from 'react';
 import type { AiChatToolResultProps } from '@kwkevinchan/backstage-plugin-ai-chat-react';
-import { loadExcalidraw } from '../adapters/diagramLoaders';
+import {
+  loadExcalidraw,
+  loadExcalidrawEditor,
+} from '../adapters/diagramLoaders';
+import { layoutExcalidrawDiagramWithElk } from '../adapters/excalidrawLayout';
 import {
   buildExcalidrawElements,
   excalidrawFilename,
-  layoutExcalidrawDiagram,
   parseExcalidrawSpec,
   type ExcalidrawElementRecord,
 } from '../domain/excalidrawDiagram';
@@ -36,7 +39,7 @@ import { cx } from './styles';
 import { useThemeMode, type ThemeMode } from './useThemeMode';
 
 const LazyExcalidrawCanvas = lazy(async () => {
-  const mod = await loadExcalidraw();
+  const mod = await loadExcalidrawEditor();
   return { default: mod.Excalidraw };
 });
 
@@ -128,7 +131,7 @@ export function ExcalidrawToolResult(props: AiChatToolResultProps) {
     const run = async () => {
       const elements =
         customElements ??
-        buildExcalidrawElements(await layoutExcalidrawDiagram(spec));
+        buildExcalidrawElements(await layoutExcalidrawDiagramWithElk(spec));
       const svgMarkup = await renderElementsToSvg(elements, themeMode);
       if (!cancelled) {
         setState({ status: 'ready', svgMarkup, elements });
