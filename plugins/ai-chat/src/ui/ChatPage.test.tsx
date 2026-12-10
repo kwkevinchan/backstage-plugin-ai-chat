@@ -579,6 +579,24 @@ describe('the new conversation with images', () => {
     );
   });
 
+  it('does not show an empty New conversation in the sidebar when only an image was uploaded', async () => {
+    const api = imagesApi();
+    const stored: (typeof session)[] = [];
+    api.createSession.mockImplementation(async () => {
+      const created = { ...session, id: 's-draft', title: undefined };
+      stored.push(created);
+      return created;
+    });
+    api.listSessions.mockImplementation(async () => [...stored]);
+
+    await renderPage(api);
+    await screen.findByRole('button', { name: 'Attach' });
+    paste([png('a.png')]);
+    await waitFor(() => expect(api.uploadAttachment).toHaveBeenCalledTimes(1));
+    expect(api.createSession).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('New conversation')).not.toBeInTheDocument();
+  });
+
   it('writes a change of the toolsets after the first image before the first run', async () => {
     const api = imagesApi();
     let written: (value: unknown) => void = () => {};
@@ -736,7 +754,12 @@ describe('session list controls and live status', () => {
   it('renames inline: empty initial value for untitled, blocks blank submit, and rolls back on error', async () => {
     const api = mockApi({
       listSessions: jest.fn().mockResolvedValue([
-        { ...session, id: 's-1', title: undefined },
+        {
+          ...session,
+          id: 's-1',
+          title: undefined,
+          activity: 'running' as const,
+        },
         { ...session, id: 's-2', title: 'Old title' },
       ]),
       updateSession: jest
@@ -1335,7 +1358,7 @@ describe('session list controls and live status', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   });
 
-  it('shows previewTitle for untitled sessions with messages and falls back to New conversation when empty', async () => {
+  it('shows previewTitle for untitled sessions with messages and hides empty draft sessions unless open', async () => {
     const api = mockApi({
       listSessions: jest.fn().mockResolvedValue([
         {
@@ -1358,7 +1381,7 @@ describe('session list controls and live status', () => {
     expect(
       await screen.findByText('Check why payments failed'),
     ).toBeInTheDocument();
-    expect(screen.getByText('New conversation')).toBeInTheDocument();
+    expect(screen.queryByText('New conversation')).not.toBeInTheDocument();
 
     // Inline rename of an untitled session still starts empty.
     await userEvent.click(

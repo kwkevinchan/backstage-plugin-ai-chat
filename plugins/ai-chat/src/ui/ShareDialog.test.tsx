@@ -247,4 +247,50 @@ describe('SessionView sharing UI and fork (P2-05)', () => {
     );
     expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
   });
+
+  it('shows creation timestamp on snapshot shares and copies the conversation link', async () => {
+    const existing = shareFixture({
+      subjectRef: 'user:default/alice',
+      createdAt: '2026-01-01T10:00:00.000Z',
+    });
+    const api = mockApi({
+      listShares: jest.fn().mockResolvedValue([existing]),
+    });
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    renderView(
+      <SessionView
+        api={api}
+        detail={detail({ items: items(user('hi'), answer('hello')) })}
+        toolsets={[]}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+    const list = await screen.findByRole('list', { name: 'Active shares' });
+    expect(list).toHaveTextContent(
+      `user:default/alice (snapshot, created ${new Date(
+        '2026-01-01T10:00:00.000Z',
+      ).toLocaleString()})`,
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/ai-chat/${session.id}`,
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Link copied' }),
+    ).toBeInTheDocument();
+
+    // Clipboard failure shows an alert instead of crashing.
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    await userEvent.click(screen.getByRole('button', { name: 'Link copied' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not copy the conversation link.',
+    );
+  });
 });
