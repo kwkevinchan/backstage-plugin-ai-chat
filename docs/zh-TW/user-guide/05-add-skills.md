@@ -100,28 +100,28 @@
 
 這一篇用到的鍵：
 
-| 鍵                                       | 預設值                   | 說明                                         |
-| ---------------------------------------- | ------------------------ | -------------------------------------------- |
-| `skills.directories`                     | 空                       | Skill 目錄清單，每個目錄的第一層子目錄是一個 Skill |
-| `agents.<id>.skills`                     | 不設：所有已註冊的 Skill | Agent 可以載入的 Skill id。`[]` 表示沒有     |
-| `maxToolOutputChars`                     | 20000                    | `load_skill` 輸出的字元數上限                |
+| 鍵                   | 預設值                   | 說明                                               |
+| -------------------- | ------------------------ | -------------------------------------------------- |
+| `skills.directories` | 空                       | Skill 目錄清單，每個目錄的第一層子目錄是一個 Skill |
+| `agents.<id>.skills` | 不設：所有已註冊的 Skill | Agent 可以載入的 Skill id。`[]` 表示沒有           |
+| `maxToolOutputChars` | 20000                    | `load_skill` 輸出的字元數上限                      |
 
 完整的鍵見[設定參考](../reference/configuration.md)。
 
 ## 出問題時
 
-| 情況                                                                                                  | 原因與處理方式                                                                         |
-| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| 後端啟動失敗，訊息是 `aiChat.skills.directories entry './skills' cannot be read`                      | 目錄不存在，或相對路徑的起點不是你想的位置。改用絕對路徑                               |
-| 後端啟動失敗，訊息是 `<目錄>/SKILL.md: frontmatter name '<name>' must match directory name '<目錄>'`  | `name` 和子目錄名稱不同。改成相同                                                      |
-| 後端啟動失敗，訊息是 `SKILL.md must start with YAML frontmatter (---)`                                 | 第一行不是 `---`。檔案開頭不能有空行或其他文字                                         |
-| 後端啟動失敗，訊息含 `SKILL.md frontmatter requires name`、`must not be empty` 或 `at most 1024 characters` | 前言缺少 `name`，`description` 是空的，或 `description` 太長。補上或縮短               |
-| 後端啟動失敗，訊息是 `SKILL.md body must not be empty`                                                 | 前言之後沒有內文                                                                       |
-| 後端啟動失敗，訊息是 `skill <id> is already defined`                                                   | 兩個 Skill 的 id 相同。改其中一個的 `name` 和目錄名稱                                  |
-| 後端啟動失敗，訊息是 `aiChat.agents.<id>.skills: unknown skill <Skill id>`                             | Agent 列了不存在的 Skill。檢查拼字和目錄                                               |
-| 新增了 Skill 目錄，模型卻沒有 `load_skill`                                                            | 後端只在啟動時掃描目錄，重新啟動後端。也確認 Agent 的 `skills` 不是 `[]`               |
-| 模型從不載入 Skill                                                                                    | 模型是看 `description` 決定的。把 `description` 改成明確說出使用時機                   |
-| 記錄有 `Failed to load skill <id>`，模型收到 `Could not load skill <id>.`                             | 載入當下檔案讀不到，或超過大小上限，或連結指到目錄之外。檢查檔案                       |
+| 情況                                                                                                        | 原因與處理方式                                                           |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| 後端啟動失敗，訊息是 `aiChat.skills.directories entry './skills' cannot be read`                            | 目錄不存在，或相對路徑的起點不是你想的位置。改用絕對路徑                 |
+| 後端啟動失敗，訊息是 `<目錄>/SKILL.md: frontmatter name '<name>' must match directory name '<目錄>'`        | `name` 和子目錄名稱不同。改成相同                                        |
+| 後端啟動失敗，訊息是 `SKILL.md must start with YAML frontmatter (---)`                                      | 第一行不是 `---`。檔案開頭不能有空行或其他文字                           |
+| 後端啟動失敗，訊息含 `SKILL.md frontmatter requires name`、`must not be empty` 或 `at most 1024 characters` | 前言缺少 `name`，`description` 是空的，或 `description` 太長。補上或縮短 |
+| 後端啟動失敗，訊息是 `SKILL.md body must not be empty`                                                      | 前言之後沒有內文                                                         |
+| 後端啟動失敗，訊息是 `skill <id> is already defined`                                                        | 兩個 Skill 的 id 相同。改其中一個的 `name` 和目錄名稱                    |
+| 後端啟動失敗，訊息是 `aiChat.agents.<id>.skills: unknown skill <Skill id>`                                  | Agent 列了不存在的 Skill。檢查拼字和目錄                                 |
+| 新增了 Skill 目錄，模型卻沒有 `load_skill`                                                                  | 後端只在啟動時掃描目錄，重新啟動後端。也確認 Agent 的 `skills` 不是 `[]` |
+| 模型從不載入 Skill                                                                                          | 模型是看 `description` 決定的。把 `description` 改成明確說出使用時機     |
+| 記錄有 `Failed to load skill <id>`，模型收到 `Could not load skill <id>.`                                   | 載入當下檔案讀不到，或超過大小上限，或連結指到目錄之外。檢查檔案         |
 
 ---
 

@@ -19,8 +19,11 @@
 
 - [使用手冊索引](user-guide/README.md)
 - [00 — 本機試跑](user-guide/00-try-locally.md)
-- [01 — 安裝前後端與設定 LLM](user-guide/01-install-and-connect.md)
-- [02 — 設定 Agent、Toolset、MCP 與 Skills](user-guide/02-configure-agents-toolsets-and-skills.md)
+- [01 — 安裝前後端與連接模型](user-guide/01-install-and-connect.md)
+- [02 — 設定 Agent](user-guide/02-configure-agents.md)
+- [03 — 把 Backstage action 做成工具集](user-guide/03-add-backstage-actions.md)
+- [04 — 連接 MCP server](user-guide/04-connect-mcp-servers.md)
+- [05 — 加入 Skill](user-guide/05-add-skills.md)
 - [03 — 設定權限、寫入核准與配額](user-guide/03-configure-permissions-and-approvals.md)
 - [04 — 使用主頁、側邊面板與實體頁分頁](user-guide/04-use-chat-panel-and-entity-tab.md)
 - [05 — 設定 AsyncTasks 長任務卡片](user-guide/05-configure-async-tasks.md)

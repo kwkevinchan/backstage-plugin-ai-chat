@@ -29,15 +29,15 @@
 
 1. 找出你要開放的 action id。action id 的格式是 `<外掛 id>:<action 名稱>`。catalog 外掛提供這些 action：
 
-   | action id                                | 唯讀 |
-   | ---------------------------------------- | ---- |
-   | `catalog:get-catalog-model-description`  | 是   |
-   | `catalog:get-catalog-entity`             | 是   |
-   | `catalog:validate-entity`                | 是   |
-   | `catalog:query-catalog-entities`         | 是   |
-   | `catalog:register-entity`                | 否   |
-   | `catalog:unregister-entity`              | 否   |
-   | `catalog:refresh-catalog-entity`         | 否   |
+   | action id                               | 唯讀 |
+   | --------------------------------------- | ---- |
+   | `catalog:get-catalog-model-description` | 是   |
+   | `catalog:get-catalog-entity`            | 是   |
+   | `catalog:validate-entity`               | 是   |
+   | `catalog:query-catalog-entities`        | 是   |
+   | `catalog:register-entity`               | 否   |
+   | `catalog:unregister-entity`             | 否   |
+   | `catalog:refresh-catalog-entity`        | 否   |
 
    其他外掛的 action id，可以在對話裡看到：工具呼叫的卡片會顯示 id（例如 `dev-actions:restart-service`）。也可以呼叫 `GET /api/ai-chat/sessions/<對話 id>/tools`，列出這個對話提供給模型的所有工具。
 
@@ -85,7 +85,7 @@
    - 工具集 id 以英文字母開頭，可以含英文字母、數字、`-` 和 `_`。
    - 同一個 action 可以屬於多個工具集。
 
-4. 決定哪些工具集預設開啟。`default: true` 的工具集，會在新對話建立時開啟。`default` 不設時是 `false`。沒有任何工具集 `default: true` 時，新對話一開始沒有任何工具，使用者要自己在畫面上開啟。
+4. 決定哪些工具集預設開啟。`default: true` 的工具集，會在新對話建立時開啟。`default` 不設時是 `false`。沒有任何工具集設 `default: true` 時，新對話一開始沒有工具。使用者要自己在畫面上開啟。
 
 5. 若某個工具集的 action 會把資料送出組織，加上 `egress: true`：
 
@@ -121,27 +121,27 @@
 
 這一篇用到的鍵：
 
-| 鍵                                | 預設值    | 說明                                                  |
-| --------------------------------- | --------- | ----------------------------------------------------- |
-| `toolsets.<id>.actions`           | 無，必填  | action id 樣式清單，`*` 代表任意字元                  |
-| `toolsets.<id>.exclude`           | 空        | 不屬於這個工具集的樣式                                |
-| `toolsets.<id>.title`             | 無        | 畫面顯示的名稱，不設時畫面顯示 id                     |
-| `toolsets.<id>.default`           | `false`   | 新對話是否開啟這個工具集                              |
-| `toolsets.<id>.egress`            | `false`   | 工具會把資料送出組織時設 `true`，一律要核准           |
+| 鍵                      | 預設值   | 說明                                        |
+| ----------------------- | -------- | ------------------------------------------- |
+| `toolsets.<id>.actions` | 無，必填 | action id 樣式清單，`*` 代表任意字元        |
+| `toolsets.<id>.exclude` | 空       | 不屬於這個工具集的樣式                      |
+| `toolsets.<id>.title`   | 無       | 畫面顯示的名稱，不設時畫面顯示 id           |
+| `toolsets.<id>.default` | `false`  | 新對話是否開啟這個工具集                    |
+| `toolsets.<id>.egress`  | `false`  | 工具會把資料送出組織時設 `true`，一律要核准 |
 
 完整的鍵見[設定參考](../reference/configuration.md)。
 
 ## 出問題時
 
-| 情況                                                                                     | 原因與處理方式                                                                                                                                              |
-| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 模型看不到某個 action                                                                    | 依序檢查：外掛有沒有列在 `backend.actions.pluginSources`；action 有沒有符合某個工具集的 `actions`，又沒被 `exclude` 排除；這個對話有沒有開啟那個工具集；Agent 的 `toolsets` 有沒有列它；使用者有沒有 `ai-chat.toolset.use` 權限 |
-| 後端啟動失敗，訊息是 `aiChat.toolsets.<id>.actions must not be empty`                    | `actions` 是空清單。至少列一個樣式                                                                                                                          |
-| 後端啟動失敗，訊息是 `aiChat.toolsets.<id>: the id must start with a letter ...`         | 工具集 id 的格式不對。改成以英文字母開頭，只用英文字母、數字、`-` 和 `_`                                                                                    |
-| 新對話一開始沒有任何工具                                                                 | 沒有工具集設 `default: true`。把常用的工具集設成 `default: true`                                                                                            |
-| 唯讀的 action 還是要核准                                                                 | 這個 action 在 `egress` 工具集，或 action 沒有標 `readOnly: true`。檢查 `egress` 設定，並確認 action 的註冊程式                                              |
-| `GET /api/ai-chat/toolsets` 少了某個工具集                                               | 使用者沒有那個工具集的 `ai-chat.toolset.use` 權限。見[權限參考](../reference/permissions.md)                                                                |
-| 設了 `aiChat.toolsets` 後，原本可用的 action 不見了                                      | 隱含的 `default` 工具集不再存在。把需要的 action 加進你定義的工具集                                                                                         |
+| 情況                                                                             | 原因與處理方式                                                                                                                                                                                                                  |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 模型看不到某個 action                                                            | 依序檢查：外掛有沒有列在 `backend.actions.pluginSources`；action 有沒有符合某個工具集的 `actions`，又沒被 `exclude` 排除；這個對話有沒有開啟那個工具集；Agent 的 `toolsets` 有沒有列它；使用者有沒有 `ai-chat.toolset.use` 權限 |
+| 後端啟動失敗，訊息是 `aiChat.toolsets.<id>.actions must not be empty`            | `actions` 是空清單。至少列一個樣式                                                                                                                                                                                              |
+| 後端啟動失敗，訊息是 `aiChat.toolsets.<id>: the id must start with a letter ...` | 工具集 id 的格式不對。改成以英文字母開頭，只用英文字母、數字、`-` 和 `_`                                                                                                                                                        |
+| 新對話一開始沒有任何工具                                                         | 沒有工具集設 `default: true`。把常用的工具集設成 `default: true`                                                                                                                                                                |
+| 唯讀的 action 還是要核准                                                         | 這個 action 在 `egress` 工具集，或 action 沒有標 `readOnly: true`。檢查 `egress` 設定，並確認 action 的註冊程式                                                                                                                 |
+| `GET /api/ai-chat/toolsets` 少了某個工具集                                       | 使用者沒有那個工具集的 `ai-chat.toolset.use` 權限。見[權限參考](../reference/permissions.md)                                                                                                                                    |
+| 設了 `aiChat.toolsets` 後，原本可用的 action 不見了                              | 隱含的 `default` 工具集不再存在。把需要的 action 加進你定義的工具集                                                                                                                                                             |
 
 ---
 

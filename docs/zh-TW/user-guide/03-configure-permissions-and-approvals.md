@@ -9,7 +9,7 @@
 ## 前提
 
 - 已在 `packages/backend` 啟用 Backstage Permission Framework。
-- 已完成 [02 — 設定 Agent、Toolset、MCP 與 Skills](02-configure-agents-toolsets-and-skills.md)。
+- 已完成 [05 — 加入 Skill](05-add-skills.md)。
 
 ## 步驟
 
@@ -42,4 +42,4 @@
 
 ---
 
-上一篇：[02 — 設定 Agent、Toolset、MCP 與 Skills](02-configure-agents-toolsets-and-skills.md) ｜ 下一篇：[04 — 使用主頁、側邊面板與實體頁分頁](04-use-chat-panel-and-entity-tab.md) ｜ 回到[使用手冊索引](README.md)
+上一篇：[05 — 加入 Skill](05-add-skills.md) ｜ 下一篇：[04 — 使用主頁、側邊面板與實體頁分頁](04-use-chat-panel-and-entity-tab.md) ｜ 回到[使用手冊索引](README.md)

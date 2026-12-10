@@ -8,7 +8,7 @@
 
 ## 前提
 
-- 已完成 [01 — 安裝前後端與設定 LLM](01-install-and-connect.md)。
+- 已完成 [01 — 安裝前後端與連接模型](01-install-and-connect.md)。
 - 已備妥 A2A Agent、Workflow Webhook 或 Dify 應用的 HTTPS 端點。
 
 ## 步驟

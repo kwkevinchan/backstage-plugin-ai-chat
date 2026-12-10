@@ -61,5 +61,5 @@
 
 ## 下一步
 
-- 依 [01 — 安裝前後端與設定 LLM](user-guide/01-install-and-connect.md) 將外掛安裝至你的 Backstage 應用。
+- 依 [01 — 安裝前後端與連接模型](user-guide/01-install-and-connect.md) 將外掛安裝至你的 Backstage 應用。
 - 閱讀 [架構說明](architecture.md) 了解九個公開套件的分層。

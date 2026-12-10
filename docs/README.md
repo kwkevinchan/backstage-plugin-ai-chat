@@ -19,8 +19,11 @@ This index organizes all public documentation for Backstage AI Chat by reader go
 
 - [User Guide Index](user-guide/README.md)
 - [00 — Try Locally](user-guide/00-try-locally.md)
-- [01 — Install and Connect](user-guide/01-install-and-connect.md)
-- [02 — Configure Agents, Toolsets, and Skills](user-guide/02-configure-agents-toolsets-and-skills.md)
+- [01 — Install and Connect a Model](user-guide/01-install-and-connect.md)
+- [02 — Configure Agents](user-guide/02-configure-agents.md)
+- [03 — Add Backstage Actions as Toolsets](user-guide/03-add-backstage-actions.md)
+- [04 — Connect MCP Servers](user-guide/04-connect-mcp-servers.md)
+- [05 — Add Skills](user-guide/05-add-skills.md)
 - [03 — Configure Permissions and Approvals](user-guide/03-configure-permissions-and-approvals.md)
 - [04 — Use Chat Panel and Entity Tab](user-guide/04-use-chat-panel-and-entity-tab.md)
 - [05 — Configure AsyncTasks](user-guide/05-configure-async-tasks.md)

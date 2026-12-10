@@ -151,29 +151,29 @@
 
 這一篇用到的 `aiChat.llm` 鍵：
 
-| 鍵                          | 預設值              | 說明                                                        |
-| --------------------------- | ------------------- | ----------------------------------------------------------- |
-| `llm.baseUrl`               | 無，必填            | `openai-compatible` 的 API 位址，結尾不含 `/chat/completions` |
-| `llm.model`                 | 無，必填            | 每次請求送出的模型名稱                                      |
-| `llm.apiKey`                | 無                  | 以 `Bearer` 送出。屬於機密值                                |
-| `llm.provider`              | `openai-compatible` | 其他名稱要由後端模組註冊                                    |
-| `llm.timeoutSeconds`        | 120                 | 等模型完成一次回答的秒數                                    |
-| `llm.requestsPerMinute`     | 無上限              | 所有共用資料庫的後端，每分鐘對這個模型最多呼叫幾次          |
+| 鍵                      | 預設值              | 說明                                                          |
+| ----------------------- | ------------------- | ------------------------------------------------------------- |
+| `llm.baseUrl`           | 無，必填            | `openai-compatible` 的 API 位址，結尾不含 `/chat/completions` |
+| `llm.model`             | 無，必填            | 每次請求送出的模型名稱                                        |
+| `llm.apiKey`            | 無                  | 以 `Bearer` 送出。屬於機密值                                  |
+| `llm.provider`          | `openai-compatible` | 其他名稱要由後端模組註冊                                      |
+| `llm.timeoutSeconds`    | 120                 | 等模型完成一次回答的秒數                                      |
+| `llm.requestsPerMinute` | 無上限              | 所有共用資料庫的後端，每分鐘對這個模型最多呼叫幾次            |
 
 其他鍵（`images`、`parallelToolCalls`、`reportUsage`）見[設定參考](../reference/configuration.md)。
 
 ## 出問題時
 
-| 情況                                                                      | 原因與處理方式                                                                                                     |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| 後端啟動失敗，訊息是 `Missing required config value at 'aiChat'` | 設定檔沒有 `aiChat` 區塊。加上步驟 3 的設定 |
-| 後端啟動失敗，訊息是 `Missing required config value at 'aiChat.llm.baseUrl'` | `openai-compatible` 一定要有 `baseUrl`。補上這個鍵 |
-| 後端啟動失敗，訊息是 `model default: unknown provider openai` | `llm.provider` 只有 `openai-compatible` 是內建的。刪掉 `provider`，或改由後端模組註冊那個 provider |
-| 後端啟動失敗，訊息是 `aiChat.models.default: the model default is aiChat.llm` | `aiChat.models` 不能用 `default` 當 id。改用別的 id |
-| 模型可以回答，但沒有任何工具可用 | 檢查步驟 4 的 `backend.actions.pluginSources` 是否列出提供 action 的外掛 |
+| 情況                                                                                | 原因與處理方式                                                                                                      |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| 後端啟動失敗，訊息是 `Missing required config value at 'aiChat'`                    | 設定檔沒有 `aiChat` 區塊。加上步驟 3 的設定                                                                         |
+| 後端啟動失敗，訊息是 `Missing required config value at 'aiChat.llm.baseUrl'`        | `openai-compatible` 一定要有 `baseUrl`。補上這個鍵                                                                  |
+| 後端啟動失敗，訊息是 `model default: unknown provider openai`                       | `llm.provider` 只有 `openai-compatible` 是內建的。刪掉 `provider`，或改由後端模組註冊那個 provider                  |
+| 後端啟動失敗，訊息是 `aiChat.models.default: the model default is aiChat.llm`       | `aiChat.models` 不能用 `default` 當 id。改用別的 id                                                                 |
+| 模型可以回答，但沒有任何工具可用                                                    | 檢查步驟 4 的 `backend.actions.pluginSources` 是否列出提供 action 的外掛                                            |
 | 送出訊息後 Run 失敗，後端記錄出現 `A run failed` 和 `errorName="ModelRequestError"` | 後端連不到模型伺服器，或伺服器回了錯誤。記錄中的 `errorStatus` 是伺服器回的 HTTP 狀態碼。檢查 `baseUrl` 和 `apiKey` |
-| 呼叫 `/api/ai-chat` 回 HTTP 401                                           | 請求沒有帶 Backstage 使用者的權杖。確認使用者已登入，且 auth 外掛已安裝                                            |
-| 新前端系統啟動時出現 `apiRef{plugin.signal.service}` 的錯誤               | app 啟用了 `app.packages: all`。同時安裝 `@backstage/plugin-signals` 和 `@backstage/plugin-signals-backend`        |
+| 呼叫 `/api/ai-chat` 回 HTTP 401                                                     | 請求沒有帶 Backstage 使用者的權杖。確認使用者已登入，且 auth 外掛已安裝                                             |
+| 新前端系統啟動時出現 `apiRef{plugin.signal.service}` 的錯誤                         | app 啟用了 `app.packages: all`。同時安裝 `@backstage/plugin-signals` 和 `@backstage/plugin-signals-backend`         |
 
 ---
 
