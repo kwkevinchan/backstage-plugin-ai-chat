@@ -181,16 +181,25 @@ aiChat:
 
 ```yaml
 aiChat:
+  # Automatically build one toolset per plugin id in backend.actions.pluginSources
+  # (id: pluginId, title: pluginId, actions: ['<pluginId>:*'], default: true, egress: false).
+  # Entries in aiChat.toolsets with the same id override individual fields and may omit actions.
+  # Default: false.
+  autoToolsetsByPlugin: false
+  # Plugin ids in backend.actions.pluginSources to skip when autoToolsetsByPlugin is true.
+  # Default: [].
+  autoToolsetsExclude: ['auth', 'scaffolder']
   toolsets:
     # Key is the toolset id: starts with a letter, uses only letters, digits, - and _.
     catalog:
-      # Name shown to users. Default: none.
+      # Name shown to users. Default: none (or pluginId when auto-generated).
       title: Catalog
-      # Action id and MCP tool id patterns (* matches any characters, including :). Required, non-empty.
+      # Action id and MCP tool id patterns (* matches any characters, including :).
+      # Required and non-empty unless overriding an auto-generated toolset.
       actions: ['catalog:*']
       # Patterns excluded from this toolset. Default: [].
       exclude: ['catalog:delete-*']
-      # Whether new Sessions enable this toolset by default. Default: false.
+      # Whether new Sessions enable this toolset by default. Default: false (true when auto-generated).
       default: true
       # Set true when tools in this toolset send data outside the organization.
       # Such tools always ask for approval, even when read-only. Default: false.
@@ -212,10 +221,11 @@ aiChat:
     k8s:delete-pod: deny
 ```
 
-- When `aiChat.toolsets` is unset, the backend creates one toolset named `default` with `actions: ['*']`, enabled in every Session.
+- When neither `aiChat.toolsets` nor `aiChat.autoToolsetsByPlugin` is set, the backend creates one toolset named `default` with `actions: ['*']`, enabled in every Session.
+- When `aiChat.autoToolsetsByPlugin` is `true`, each valid plugin id in `backend.actions.pluginSources` not listed in `aiChat.autoToolsetsExclude` gets a default toolset; entries in `aiChat.toolsets` with matching ids override only the fields they set, and other ids (such as MCP toolsets) are appended.
 - Tools not in any enabled toolset are never offered to the model.
 - An action is read-only only when it marks itself `readOnly: true`. An MCP tool is read-only only when it matches `aiChat.mcpServers.<id>.readOnlyTools`.
-- Users can toggle toolsets in their Sessions only within `aiChat.toolsets` and only for toolsets allowed by `ai-chat.toolset.use`. See the [Permissions Reference](permissions.md).
+- Users can toggle toolsets in their Sessions only within the resolved toolsets and only for toolsets allowed by `ai-chat.toolset.use`. See the [Permissions Reference](permissions.md).
 - For policy evaluation rules, see `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`.
 
 ## Tool Output
