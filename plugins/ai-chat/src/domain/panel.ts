@@ -90,3 +90,32 @@ export function applySession(
   }
   return { ...state, sessionId };
 }
+
+/**
+ * Resets the panel to a clean draft: drops the active session and any launch
+ * context, and bumps `launchId` so in-flight launches are ignored.
+ */
+export function applyReset(state: PanelState): PanelState {
+  return {
+    open: state.open,
+    launchId: state.launchId + 1,
+  };
+}
+
+/**
+ * Switches the panel to an existing session, clearing any prior launch context
+ * and bumping `launchId` so in-flight launches are ignored.
+ */
+export function applySelectSession(
+  state: PanelState,
+  sessionId: string,
+): PanelState {
+  if (state.sessionId === sessionId && state.launch === undefined) {
+    return state;
+  }
+  return {
+    open: state.open,
+    sessionId,
+    launchId: state.launchId + 1,
+  };
+}

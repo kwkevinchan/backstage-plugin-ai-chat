@@ -138,6 +138,7 @@ export function inputConfigOf(settings: {
   insertMaxPerRun: number;
   queueMaxMessages: number;
   references: { maxPerMessage: number };
+  quickPrompts?: ChatInputConfig['quickPrompts'];
 }): ChatInputConfig {
   return {
     images: { ...settings.images, mediaTypes: [...IMAGE_MEDIA_TYPES] },
@@ -147,5 +148,8 @@ export function inputConfigOf(settings: {
       maxPerMessage: settings.references.maxPerMessage,
       maxTextLength: MAX_REFERENCE_TEXT_LENGTH,
     },
+    ...(settings.quickPrompts && settings.quickPrompts.length > 0
+      ? { quickPrompts: settings.quickPrompts }
+      : {}),
   };
 }

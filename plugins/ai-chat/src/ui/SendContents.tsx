@@ -166,39 +166,41 @@ export function SendContentsBar(props: { contents: SendContents }) {
   ];
   const full = contents.references.length >= contents.maxReferences;
   const open = sources.find(source => source.key === openKey);
-  const label = pageLabel(contents.page);
+  const label = contents.page ? pageLabel(contents.page) : undefined;
 
   return (
     <div className={cx('chat-send-contents')}>
       <ul className={cx('chat-ref-tags')} aria-label="Sent with the message">
-        <li>
-          {contents.pageIncluded ? (
-            <span
-              className={cx('chat-ref-tag', 'chat-ref-page')}
-              title={contents.page.entityRef ?? contents.page.path}
-            >
-              <span className={cx('chat-ref-detail')}>Page</span>
-              <span className={cx('chat-ref-label')}>{label}</span>
+        {contents.page && (
+          <li>
+            {contents.pageIncluded ? (
+              <span
+                className={cx('chat-ref-tag', 'chat-ref-page')}
+                title={contents.page.entityRef ?? contents.page.path}
+              >
+                <span className={cx('chat-ref-detail')}>Page</span>
+                <span className={cx('chat-ref-label')}>{label}</span>
+                <button
+                  type="button"
+                  className={cx('chat-ref-remove')}
+                  aria-label="Leave out the current page"
+                  onClick={contents.excludePage}
+                >
+                  ×
+                </button>
+              </span>
+            ) : (
               <button
                 type="button"
-                className={cx('chat-ref-remove')}
-                aria-label="Leave out the current page"
-                onClick={contents.excludePage}
+                className={cx('chat-ref-tag', 'chat-ref-off')}
+                aria-label="Add the current page"
+                onClick={contents.includePage}
               >
-                ×
+                ＋ Current page
               </button>
-            </span>
-          ) : (
-            <button
-              type="button"
-              className={cx('chat-ref-tag', 'chat-ref-off')}
-              aria-label="Add the current page"
-              onClick={contents.includePage}
-            >
-              ＋ Current page
-            </button>
-          )}
-        </li>
+            )}
+          </li>
+        )}
         {contents.references.map(draft => {
           const tag = referenceTag(draft.reference);
           return (
@@ -220,32 +222,36 @@ export function SendContentsBar(props: { contents: SendContents }) {
             </li>
           );
         })}
-        <li>
-          <MenuTrigger>
-            <Button
-              size="small"
-              variant="tertiary"
-              iconStart={<RiAddLine size="1em" />}
-            >
-              Add reference
-            </Button>
-            <Menu
-              onAction={key => {
-                if (key === PAGE_ITEM) contents.includePage();
-                else setOpenKey(String(key));
-              }}
-            >
-              <MenuItem id={PAGE_ITEM} isDisabled={contents.pageIncluded}>
-                Current page
-              </MenuItem>
-              {sources.map(source => (
-                <MenuItem key={source.key} id={source.key} isDisabled={full}>
-                  {source.title}
-                </MenuItem>
-              ))}
-            </Menu>
-          </MenuTrigger>
-        </li>
+        {(contents.page || sources.length > 0) && (
+          <li>
+            <MenuTrigger>
+              <Button
+                size="small"
+                variant="tertiary"
+                iconStart={<RiAddLine size="1em" />}
+              >
+                Add reference
+              </Button>
+              <Menu
+                onAction={key => {
+                  if (key === PAGE_ITEM) contents.includePage();
+                  else setOpenKey(String(key));
+                }}
+              >
+                {contents.page && (
+                  <MenuItem id={PAGE_ITEM} isDisabled={contents.pageIncluded}>
+                    Current page
+                  </MenuItem>
+                )}
+                {sources.map(source => (
+                  <MenuItem key={source.key} id={source.key} isDisabled={full}>
+                    {source.title}
+                  </MenuItem>
+                ))}
+              </Menu>
+            </MenuTrigger>
+          </li>
+        )}
       </ul>
       {(full || contents.overflowed) && (
         <div className={cx('chat-ref-note')} role="status">

@@ -98,8 +98,9 @@ A2A runtime 用官方的 `@a2a-js/sdk` 連到 A2A Agent。它支援 v0.3（`/.we
    - 文字段落成為 Agent 的回覆。
    - 資料、網址、位元組段落，以及 artifact，各寫成一筆紀錄，開頭是 `Artifact: <名稱> (<類型>)`。位元組段落只記大小和檔名，不存內容。
    - artifact 套用 `aiChat.toolOutput` 的規則和 `aiChat.maxToolOutputChars` 的上限。規則用的工具 id 是 `a2a:artifact`。
-   - 後端記住 A2A 的 `contextId`。同一個對話的下一則訊息帶同一個 `contextId`。
+   - 後端會把外部執行緒指標（例如 A2A 的 `contextId` 與 `taskId`）依對話存在 `ai_chat_external_threads` 資料表（複製對話時不會複製此表）。同一個對話的下一則訊息帶同一個 `contextId`。
    - 任務停在 `input-required` 時，下一則使用者訊息帶著那個任務的 `taskId` 送出，接著同一個任務。
+   - A2A runtime 呼叫時送出 `returnImmediately: false` 以等待該輪回覆；相對地，用於長任務的 `a2a:send-message` Backstage action（見 [10 — 把長任務交給 Temporal 或 A2A](10-async-tasks.md)）則會帶 `returnImmediately: true` 立即回傳。
    - 任務以 failed 或 rejected 結束時，Run 結束為 `failed`。
 
 4. 停止時，後端對還沒結束的任務送一次 `cancelTask`。對方拒絕也不影響本地：Run 照樣結束為 `cancelled`。
@@ -220,7 +221,7 @@ Dify runtime 呼叫一個 Dify App 的 `POST <baseUrl>/v1/chat-messages`。
   - A2A 也檢查 Agent Card 列出的每個介面網址。
 - `runtimeOptions` 的 `allowHttp: true` 允許 `http:`，`allowPrivateNetwork: true` 允許 loopback 和私有網段。兩者預設 `false`。只在受控的開發或測試環境開啟。
 - `GET /api/ai-chat/sessions/<對話 id>/tools` 回空的清單，並帶 `externalRuntime: true`。
-- 訊息帶圖片時回 400 `ImagesNotSupported`。Run 進行中插入訊息時回 409 `InsertNotSupported`。
+- 訊息帶圖片時回 400 `ImagesNotSupported`。Run 進行中插入訊息（不論直接插入或從佇列插入）都回 409 `InsertNotSupported`。
 - 設了 `aiChat.llm.requestsPerMinute` 時，外部 runtime 的 Run 也受它限制。每個 runtime 各算一份。
 - 外部平台失敗時，Run 結束為 `failed`。錯誤的原文只寫在後端記錄，憑證先被遮掉。
 

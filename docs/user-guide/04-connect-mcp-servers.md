@@ -127,6 +127,7 @@ Add tools from external MCP servers to AI Chat alongside Backstage actions. Cont
 - Tool lists are cached for up to 30 seconds. When the server sends `tools/list_changed`, the backend clears the cache and reloads on the next list call.
 - Outputs are wrapped in boundary markers by default (`untrustedResults: true`). Built-in Backstage actions are not wrapped.
 - External content is capped. Tool descriptions are trimmed to 2,000 characters (titles to 200) before reaching the model. Tool results are read up to 1,000,000 characters before `maxToolOutputChars` applies.
+- Extra-credential connections for a server are closed after 15 minutes of inactivity, and each server keeps at most 32 such connections (closing the least recently used when full); the shared connection stays open.
 
 Keys used in this guide:
 

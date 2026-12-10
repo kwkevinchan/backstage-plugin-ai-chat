@@ -97,7 +97,7 @@ Each limit has a default value. This guide tells what the backend does and what 
 5. Restart the backend. If a value does not follow the rules, the backend stops at startup, and the message names the wrong key. For example:
 
    ```text
-   maxToolOutputChars must be an integer of at least 100, got 50
+   aiChat.maxToolOutputChars must be an integer of at least 100, got 50
    ```
 
 ## Result
@@ -147,7 +147,7 @@ For all keys, see the [Configuration Reference](../reference/configuration.md). 
 | A message gets 429 `TooManyActiveRuns`                                                                                                                   | The user already has `runsPerUser` Runs that have not ended in other Sessions, also Runs that wait for approval. Approve, deny, or stop one of them                              |
 | A message gets 503 `BackendBusy`                                                                                                                         | This backend already runs `concurrentRunsLimit` Runs. Send the request again after `Retry-After` seconds. If this happens often, add backends or increase the value              |
 | The model says that a tool result is not complete                                                                                                        | The output was larger than `maxToolOutputChars` or the `toolOutput` limit, and the backend cut it. Increase the limit, or make the action return less data                       |
-| The backend does not start, and the message is `runTimeoutSeconds must be at most 600, got ...`                                                          | The value is more than 600. Use 600 or less                                                                                                                                      |
+| The backend does not start, and the message is `aiChat.runTimeoutSeconds must be at most 600, got ...`                                                   | The value is more than 600. Use 600 or less                                                                                                                                      |
 | The backend does not start, and the message is `aiChat.toolOutput.<pattern>.maxOutputChars must be an integer from 100 to aiChat.maxToolOutputChars ...` | `maxOutputChars` is less than 100 or more than `maxToolOutputChars`                                                                                                              |
 
 ---

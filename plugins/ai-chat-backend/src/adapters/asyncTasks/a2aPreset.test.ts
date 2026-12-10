@@ -34,21 +34,21 @@ import { AsyncTaskToolGateway } from './AsyncTaskToolGateway';
 const NOW = '2026-01-01T00:00:00.000Z';
 
 describe('AsyncTaskToolGateway with preset: a2a', () => {
-  it('dispatches a2a:send-message, stores snapshot, and refreshes via a2a:get-task to completion', async () => {
+  it('dispatches ai-chat:a2a:send-message, stores snapshot, and refreshes via ai-chat:a2a:get-task to completion', async () => {
     const dispatchedInputs: JsonObject[] = [];
     const polledInputs: JsonObject[] = [];
 
     const inner: ToolGateway = {
       list: async (): Promise<ToolDescriptor[]> => [
         {
-          id: 'a2a:send-message',
+          id: 'ai-chat:a2a:send-message',
           description: 'Send to A2A',
           readOnly: false,
           inputSchema: {},
           schemaHash: 'h-send',
         },
         {
-          id: 'a2a:get-task',
+          id: 'ai-chat:a2a:get-task',
           description: 'Get A2A task',
           readOnly: true,
           inputSchema: {},
@@ -57,7 +57,7 @@ describe('AsyncTaskToolGateway with preset: a2a', () => {
       ],
       validate: async (_id, input) => ({ valid: true, input }),
       execute: async (call: ToolCallItem): Promise<ToolOutput> => {
-        if (call.toolId === 'a2a:send-message') {
+        if (call.toolId === 'ai-chat:a2a:send-message') {
           dispatchedInputs.push(call.input);
           return {
             status: 'ok',
@@ -71,7 +71,7 @@ describe('AsyncTaskToolGateway with preset: a2a', () => {
             },
           };
         }
-        if (call.toolId === 'a2a:get-task') {
+        if (call.toolId === 'ai-chat:a2a:get-task') {
           polledInputs.push(call.input);
           return {
             status: 'ok',
@@ -144,7 +144,7 @@ describe('AsyncTaskToolGateway with preset: a2a', () => {
       createdAt: NOW,
       kind: 'tool_call',
       callId: 'call-1',
-      toolId: 'a2a:send-message',
+      toolId: 'ai-chat:a2a:send-message',
       input: { target: 'deploy-bot', message: 'Roll out v2.1' },
       schemaHash: 'h-send',
       readOnly: false,

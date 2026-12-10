@@ -97,7 +97,7 @@
 5. 重新啟動後端。值不合規則時，後端停止啟動，訊息寫出哪個鍵錯了。例如：
 
    ```text
-   maxToolOutputChars must be an integer of at least 100, got 50
+   aiChat.maxToolOutputChars must be an integer of at least 100, got 50
    ```
 
 ## 結果
@@ -147,7 +147,7 @@
 | 送訊息收到 429 `TooManyActiveRuns`                                                                                          | 使用者在其他對話已有 `runsPerUser` 個沒結束的 Run，包含等待核准的 Run。核准、拒絕或停止其中一個                                             |
 | 送訊息收到 503 `BackendBusy`                                                                                                | 這個後端已經在執行 `concurrentRunsLimit` 個 Run。在 `Retry-After` 秒後重送。常常發生時，加後端或調高這個值                                  |
 | 模型說工具結果不完整                                                                                                        | 輸出超過 `maxToolOutputChars` 或 `toolOutput` 的上限，被截斷了。調高上限，或讓 action 回傳比較少的資料                                      |
-| 後端啟動失敗，訊息是 `runTimeoutSeconds must be at most 600, got ...`                                                       | 值超過 600。改成 600 以下                                                                                                                   |
+| 後端啟動失敗，訊息是 `aiChat.runTimeoutSeconds must be at most 600, got ...`                                                | 值超過 600。改成 600 以下                                                                                                                   |
 | 後端啟動失敗，訊息是 `aiChat.toolOutput.<樣式>.maxOutputChars must be an integer from 100 to aiChat.maxToolOutputChars ...` | `maxOutputChars` 比 100 小，或比 `maxToolOutputChars` 大                                                                                    |
 
 ---

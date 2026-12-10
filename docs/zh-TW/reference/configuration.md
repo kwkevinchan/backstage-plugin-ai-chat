@@ -170,10 +170,19 @@ aiChat:
       # 太低時，輸入可能超過模型的上限；太高時，舊圖片會比較早被省略。
       # 依你用的模型設定。正整數。預設：1600。
       tokensPerImage: 1600
+  # 空白對話頁在送出第一則訊息前顯示的快捷提問卡片。
+  # 每筆必填 title（1 到 200 字元）、description（1 到 500 字元）、prompt（1 到 8000 字元）；
+  # category（最多 100 字元）可省略，用來分組顯示卡片。最多 50 筆。預設：[]。
+  quickPrompts:
+    - title: Find service owner
+      description: Look up who owns a Backstage component and its links.
+      prompt: Who owns the payments service and where is its runbook?
+      category: Catalog
 ```
 
 - 沒有用在任何訊息裡的圖片，在上傳 24 小時後被刪除。後端每小時刪一次。
 - 插入訊息的上限是 20，因為快結束的 Run 會重新讀取插入訊息，`RunSupervisor` 最多重讀 20 次。
+- `aiChat.quickPrompts` 有設定時透過 `GET /input-config` 提供給前端。未設定或為空時，空白對話頁不顯示快捷卡片。
 
 ## 工具集與工具政策
 

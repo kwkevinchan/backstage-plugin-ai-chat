@@ -51,7 +51,7 @@ import {
 import { TRUNCATED_TEXT } from './SendContents';
 import { SessionView } from './SessionView';
 
-const PAGE = { path: '/ai-chat/s-1' };
+const PAGE = { path: '/catalog/default/component/payments' };
 
 const answerStream = () =>
   streamResponse([
@@ -81,6 +81,7 @@ async function open(
     store?: SendContentsStore;
     sources?: AiChatReferenceSourcesApi;
     catalog?: boolean;
+    route?: string;
   } = {},
 ) {
   if (d.run?.status === 'running') {
@@ -105,7 +106,7 @@ async function open(
         contents={options.store}
       />
     </TestApiProvider>,
-    { routeEntries: ['/ai-chat/s-1'] },
+    { routeEntries: [options.route ?? PAGE.path] },
   );
 }
 
@@ -125,18 +126,18 @@ describe('the box of the page and the references (B-04)', () => {
     const api = mockApi();
     await open(api, detail());
 
-    const page = within(box()).getByTitle('/ai-chat/s-1');
-    expect(page).toHaveTextContent('/ai-chat/s-1');
+    const page = within(box()).getByTitle(PAGE.path);
+    expect(page).toHaveTextContent(PAGE.path);
     await userEvent.click(
       screen.getByRole('button', { name: 'Leave out the current page' }),
     );
 
     const add = screen.getByRole('button', { name: 'Add the current page' });
     expect(add).toHaveTextContent('＋ Current page');
-    expect(within(box()).queryByTitle('/ai-chat/s-1')).not.toBeInTheDocument();
+    expect(within(box()).queryByTitle(PAGE.path)).not.toBeInTheDocument();
 
     await userEvent.click(add);
-    expect(within(box()).getByTitle('/ai-chat/s-1')).toBeInTheDocument();
+    expect(within(box()).getByTitle(PAGE.path)).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Add the current page' }),
     ).not.toBeInTheDocument();
@@ -152,7 +153,36 @@ describe('the box of the page and the references (B-04)', () => {
     await userEvent.click(
       await screen.findByRole('menuitem', { name: 'Current page' }),
     );
-    expect(within(box()).getByTitle('/ai-chat/s-1')).toBeInTheDocument();
+    expect(within(box()).getByTitle(PAGE.path)).toBeInTheDocument();
+  });
+
+  it('omits the current page tag and menu item on AI Chat own routes', async () => {
+    const api = mockApi();
+    api.sendMessage.mockResolvedValue(answerStream());
+    await open(api, detail(), { route: '/ai-chat/s-1', catalog: true });
+
+    expect(
+      screen.queryByRole('button', { name: 'Leave out the current page' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Add the current page' }),
+    ).not.toBeInTheDocument();
+    expect(within(box()).queryByTitle('/ai-chat/s-1')).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Add reference' }),
+    );
+    expect(
+      await screen.findByRole('menuitem', { name: 'Catalog entity' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Current page' }),
+    ).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+
+    await userEvent.type(input(), 'hello{Enter}');
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
+    expect(api.sendMessage.mock.calls[0][1]).toStrictEqual({ text: 'hello' });
   });
 
   it('sends no page in a message while the page is left out', async () => {

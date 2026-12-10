@@ -221,7 +221,33 @@ components:
               type: integer
               description: The most characters of the text of one text snippet.
           required: [maxPerMessage, maxTextLength]
+        quickPrompts:
+          type: array
+          description: Starter prompt cards configured via `aiChat.quickPrompts`. Omitted when none are configured.
+          items:
+            $ref: '#/components/schemas/ChatQuickPrompt'
       required: [images, insertMaxPerRun, queueMaxMessages, references]
+    ChatQuickPrompt:
+      type: object
+      description: A starter prompt card shown on the empty chat page (`aiChat.quickPrompts`).
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          minLength: 1
+          maxLength: 500
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 8000
+        category:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required: [title, description, prompt]
     ChatPageContext:
       type: object
       description: The page the user is on, as the client says it. The model gets it as one line before the text of the message, and the log keeps it with the message; that is why the form is checked.

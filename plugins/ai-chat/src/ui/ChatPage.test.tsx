@@ -162,26 +162,28 @@ describe('ChatPageContent', () => {
     );
     await renderPage(api, '/ai-chat?entityRef=component:default/shop');
     await waitFor(() => expect(api.listToolsets).toHaveBeenCalled());
+    expect(
+      screen.queryByRole('button', { name: 'Leave out the current page' }),
+    ).toBeNull();
+    expect(screen.getByTitle('component:default/shop')).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Message'), 'hi{Enter}');
 
-    // Only the toolsets that are on by default.
+    // Only the toolsets that are on by default, plus the entity binding.
     await waitFor(() =>
       expect(api.createSession).toHaveBeenCalledWith({
         enabledToolsets: ['read'],
+        entityRef: 'component:default/shop',
       }),
     );
     expect(await screen.findByText('Hello from the model')).toBeInTheDocument();
-    expect(where()).toBe('/ai-chat/s-1?entityRef=component%3Adefault%2Fshop');
+    expect(where()).toBe('/ai-chat/s-1');
     expect(api.sendMessage).toHaveBeenCalledTimes(1);
     expect(api.sendMessage).toHaveBeenCalledWith(
       's-1',
       {
         text: 'hi',
-        page: {
-          path: '/ai-chat/s-1',
-          entityRef: 'component:default/shop',
-        },
+        references: [{ kind: 'entity', entityRef: 'component:default/shop' }],
       },
       expect.anything(),
     );
@@ -206,7 +208,6 @@ describe('ChatPageContent', () => {
     await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
     expect(api.sendMessage.mock.calls[0][1]).toEqual({
       text: 'hi',
-      page: { path: '/ai-chat/s-1' },
     });
     expect(where()).toBe('/ai-chat/s-1');
   });
@@ -295,7 +296,7 @@ describe('ChatPageContent', () => {
     expect(api.decide).toHaveBeenCalledWith(
       's-1',
       'c1',
-      { approved: true, page: { path: '/ai-chat/s-1' } },
+      { approved: true },
       expect.anything(),
     );
     expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull();
@@ -1592,7 +1593,7 @@ describe('session list controls and live status', () => {
 });
 
 describe('the box of the chat page (B-04)', () => {
-  it('sends the first message of a new session without the page the user left out, with the references of the box', async () => {
+  it('omits the current /ai-chat page tag and sends references added to the box', async () => {
     const api = mockApi();
     api.getSession.mockResolvedValue(detail());
     api.sendMessage.mockResolvedValue(
@@ -1615,12 +1616,13 @@ describe('the box of the chat page (B-04)', () => {
       [catalogApiRef as never, catalogApi as never],
     ]);
 
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Leave out the current page' }),
-    );
+    expect(
+      screen.queryByRole('button', { name: 'Leave out the current page' }),
+    ).toBeNull();
     await userEvent.click(
       screen.getByRole('button', { name: 'Add reference' }),
     );
+    expect(screen.queryByRole('menuitem', { name: 'Current page' })).toBeNull();
     await userEvent.click(
       await screen.findByRole('menuitem', { name: 'Catalog entity' }),
     );
@@ -1635,9 +1637,82 @@ describe('the box of the chat page (B-04)', () => {
       text: 'hi',
       references: [{ kind: 'entity', entityRef: 'component:default/payments' }],
     });
-    // The open conversation is the same page: the page stays out.
+    // Still no Page tag on /ai-chat/s-1 either.
     expect(
-      screen.getByRole('button', { name: 'Add the current page' }),
+      screen.queryByRole('button', { name: 'Leave out the current page' }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Add the current page' }),
+    ).toBeNull();
+  });
+});
+
+describe('quickPrompts on the empty chat page', () => {
+  it('renders categorized quick prompt cards and sends the selected prompt to start a session', async () => {
+    const api = mockApi();
+    api.getInputConfig.mockResolvedValue({
+      images: {
+        enabled: false,
+        mediaTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
+        maxPerMessage: 4,
+        maxBytes: 5 * 1024 * 1024,
+        maxBytesPerInput: 20 * 1024 * 1024,
+        maxPendingPerSession: 12,
+      },
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5, maxTextLength: 4000 },
+      quickPrompts: [
+        {
+          title: 'Find service owner',
+          description: 'Look up who owns a component.',
+          prompt: 'Who owns the payments service?',
+          category: 'Catalog',
+        },
+        {
+          title: 'Inspect workflows',
+          description: 'Check recent Temporal workflows.',
+          prompt: 'Show recent failed Temporal workflows.',
+          category: 'Temporal',
+        },
+      ],
+    });
+    api.getSession.mockResolvedValue(detail());
+    api.sendMessage.mockResolvedValue(
+      streamResponse([
+        { type: 'start', messageId: 'run_r-1' },
+        { type: 'finish', finishReason: 'stop' },
+      ]),
+    );
+
+    await renderPage(api, '/ai-chat');
+
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Catalog' }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Temporal' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Look up who owns a component.'),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /Find service owner/ }),
+    );
+
+    await waitFor(() => expect(api.createSession).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
+    expect(where()).toBe('/ai-chat/s-1');
+    expect(api.sendMessage.mock.calls[0][1]).toMatchObject({
+      text: 'Who owns the payments service?',
+    });
+  });
+
+  it('shows no quick prompt section when quickPrompts is omitted', async () => {
+    const api = mockApi();
+    await renderPage(api, '/ai-chat');
+    await waitFor(() => expect(api.getInputConfig).toHaveBeenCalledTimes(1));
+    expect(screen.queryByLabelText('Quick prompts')).toBeNull();
   });
 });
