@@ -58,7 +58,7 @@
      - `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
      - `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.ts#KnexExternalThreadRepository`
 5. **把事件寫成紀錄。**
-   - **做什麼**：`text.delta` 和 `reasoning.delta` 先送給頁面，結束時各寫一筆 `agent_message` 和 `reasoning`。`tool.progress` 寫成唯讀、`allow` 的 `tool_call` 和 `tool_result`，輸出先套用 `toolOutput` 規則再截斷。`artifact` 寫成 `note`。`thread.state` 更新外部對話指標，Run 結束時存起來。
+   - **做什麼**：`text.delta` 和 `reasoning.delta` 先送給頁面，結束時各寫一筆 `agent_message` 和 `reasoning`。`tool.progress` 寫成唯讀、`allow` 的 `tool_call` 和 `tool_result`，輸出先套用 `toolOutput` 規則再截斷。`artifact` 寫成 `note`。`thread.state` 更新外部對話指標，`runTurn` 跑完時存起來。
    - **為什麼**：寫成和內建迴圈一樣的紀錄，畫面、分享和複製就不用分辨 Run 的來源。
    - **在哪裡**：`plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
 6. **長任務交接。**
