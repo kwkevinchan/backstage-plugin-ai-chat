@@ -795,18 +795,36 @@ describe('the configuration in the reference docs', () => {
   // settings. It is what a reader pastes, so the backend has to accept it.
   const docFile = (name: string) =>
     readFileSync(resolve(__dirname, '../../..', name), 'utf8');
-  const exampleOf = (text: string) => {
-    const block = /```yaml\n([\s\S]*?)```/.exec(
-      text.slice(text.indexOf('## ')),
-    );
-    return parse(block![1]);
+  const mergedExamplesOf = (text: string): JsonObject => {
+    const merged: JsonObject = {};
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i += 1) {
+      if (!/^\s*```yaml\s*$/.test(lines[i])) continue;
+      let prev = i - 1;
+      while (prev >= 0 && lines[prev].trim() === '') prev -= 1;
+      const skipped =
+        prev >= 0 && lines[prev].trim() === '<!-- check-docs: skip-config -->';
+      const start = i + 1;
+      let end = start;
+      while (end < lines.length && !/^\s*```\s*$/.test(lines[end])) end += 1;
+      i = end;
+      if (skipped) continue;
+      const rawYaml = lines
+        .slice(start, end)
+        .join('\n')
+        .replace(/\$\{[A-Z0-9_]+\}/g, 'x'.repeat(32));
+      const parsed = parse(rawYaml) as {
+        aiChat?: JsonObject;
+      };
+      if (parsed?.aiChat) {
+        Object.assign(merged, parsed.aiChat);
+      }
+    }
+    return { aiChat: merged };
   };
 
-  it.each([
-    'docs/reference/configuration.md',
-    'docs/zh-TW/reference/configuration.md',
-  ])('is accepted by the backend: %s', async name => {
-    const data = exampleOf(docFile(name));
+  it('is accepted by the backend: docs/reference/configuration.md', async () => {
+    const data = mergedExamplesOf(docFile('docs/reference/configuration.md'));
     const root = mockServices.rootConfig({ data });
     const logger = mockServices.logger.mock();
 
@@ -852,6 +870,65 @@ describe('the configuration in the reference docs', () => {
     expect(fallback.title).toBe('Backstage Agent');
     expect(fallback.toolsets).toEqual(['catalog']);
     expect(fallback.systemPrompt).toContain('Rules that always apply');
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('is accepted by the backend: docs/zh-TW/reference/configuration.md', async () => {
+    const data = mergedExamplesOf(
+      docFile('docs/zh-TW/reference/configuration.md'),
+    );
+    const root = mockServices.rootConfig({ data });
+    const logger = mockServices.logger.mock();
+
+    const config = readAiChatConfig(root);
+    expect(config).toMatchObject({
+      llm: { model: 'gpt-4o-mini', images: false },
+      maxSteps: 10,
+      maxToolCallsPerRun: 30,
+      runTimeoutSeconds: 300,
+      approvalTimeoutSeconds: 86400,
+      context: { tokenBudget: 100000, keepRecentSteps: 6 },
+      input: {
+        insertMaxPerRun: 5,
+        queueMaxMessages: 5,
+        references: { maxPerMessage: 5 },
+        images: {
+          maxPerMessage: 4,
+          maxBytes: 5242880,
+          maxBytesPerInput: 20971520,
+          maxPendingPerSession: 12,
+          tokensPerImage: 1600,
+        },
+      },
+      maxToolOutputChars: 20000,
+      sharing: { live: { enabled: true, defaultHours: 24, maxHours: 72 } },
+      retentionDays: 90,
+    });
+    const catalog = new ConfigAgentCatalog(
+      root,
+      logger,
+      [],
+      new Set(['code-review']),
+      new Set(['default', 'fast']),
+      new Set(['a2a']),
+    );
+    expect((await catalog.toolsets()).map(t => t.id)).toEqual(
+      expect.arrayContaining(['catalog', 'kubernetes']),
+    );
+    expect((await catalog.policy()).byTool).toMatchObject({
+      'catalog:get-catalog-entity': 'allow',
+      'k8s:delete-pod': 'deny',
+    });
+    const reviewer = await catalog.agent('reviewer');
+    expect(reviewer.title).toBe('Code reviewer');
+    expect(reviewer.systemPrompt).toContain('Rules that always apply');
+    expect(reviewer.toolsets).toEqual(['catalog']);
+    expect(reviewer.skills).toEqual(['code-review']);
+    expect(reviewer.model).toBe('fast');
+    expect(reviewer.planning).toBe('required');
+    const supportBot = await catalog.agent('support-bot');
+    expect(supportBot.title).toBe('Support bot');
+    expect(supportBot.runtime).toBe('a2a');
     expect(logger.warn).not.toHaveBeenCalled();
   });
 });

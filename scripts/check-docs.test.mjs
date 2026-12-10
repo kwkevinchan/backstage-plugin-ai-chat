@@ -302,3 +302,50 @@ test('config key coverage: lists keys missing from the docs and keys the docs in
     'aiChat.notAKey',
   ]);
 });
+
+test('config schema: runtimeOptions credential fields have secret visibility while open runtime keys validate', async () => {
+  const schema = await loadAiChatSchema(repoRoot);
+  const runtimeOptions =
+    schema.aiChat.properties.agents.additionalProperties.properties
+      .runtimeOptions;
+  assert.equal(runtimeOptions.properties.apiKey.visibility, 'secret');
+  assert.equal(
+    runtimeOptions.properties.auth.properties.token.visibility,
+    'secret',
+  );
+  assert.equal(
+    runtimeOptions.properties.auth.properties.apiKey.visibility,
+    'secret',
+  );
+
+  const body = [
+    'aiChat:',
+    '  agents:',
+    '    dify-agent:',
+    '      runtime: dify',
+    '      runtimeOptions:',
+    '        baseUrl: https://api.dify.ai',
+    '        apiKey: ${DIFY_API_KEY}',
+    '        defaultInputs:',
+    '          team: platform',
+    '    a2a-agent:',
+    '      runtime: a2a',
+    '      runtimeOptions:',
+    '        agentCardUrl: https://agent.example.com',
+    '        auth:',
+    '          type: bearer',
+    '          token: ${A2A_TOKEN}',
+    '    wf-agent:',
+    '      runtime: workflow-webhook',
+    '      runtimeOptions:',
+    '        endpoint: https://workflows.example.com/hooks/chat',
+    '        auth:',
+    '          type: apiKey',
+    '          apiKey: ${WORKFLOW_KEY}',
+    '          headerName: X-API-Key',
+    '',
+  ].join('\n');
+  withTempDocs({ 'docs/runtimes.md': yamlDoc(body) }, tmp => {
+    assert.deepEqual(checkConfigExamples(tmp, schema), []);
+  });
+});

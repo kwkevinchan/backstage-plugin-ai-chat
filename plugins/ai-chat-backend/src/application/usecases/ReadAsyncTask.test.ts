@@ -68,8 +68,11 @@ function reader(
     items?: Item[];
     shares?: Share[];
     now?: string;
-    refresh?: () => Promise<AsyncTaskSnapshot | undefined>;
+    refresh?: (args: {
+      signal: AbortSignal;
+    }) => Promise<AsyncTaskSnapshot | undefined>;
     take?: () => boolean;
+    refreshTimeoutMs?: (sourceId: string) => number | undefined;
   } = {},
 ) {
   const items = {
@@ -87,9 +90,9 @@ function reader(
     clock,
     refresher: options.refresh
       ? {
-          refresh: async () => {
+          refresh: async args => {
             refreshed += 1;
-            return options.refresh!();
+            return options.refresh!({ signal: args.signal });
           },
         }
       : {
@@ -103,6 +106,7 @@ function reader(
           },
         },
     limiter: { take: () => options.take?.() ?? true },
+    refreshTimeoutMs: options.refreshTimeoutMs,
   });
   return {
     useCase,
@@ -269,5 +273,34 @@ describe('ReadAsyncTask', () => {
       summary: 'The investigation finished.',
     });
     expect(live.refreshed()).toBe(1);
+  });
+
+  it('aborts a slow status refresh according to configured refresh.timeoutMs for the source', async () => {
+    const requestedSources: string[] = [];
+    let aborted = false;
+    const { useCase } = reader({
+      items: stored,
+      refreshTimeoutMs: sourceId => {
+        requestedSources.push(sourceId);
+        return 40;
+      },
+      refresh: ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            aborted = true;
+            reject(signal.reason);
+          });
+        }),
+    });
+
+    const started = Date.now();
+    await expect(
+      useCase.execute({ principal: jane, sessionId: 's1', taskId: 'wf-1' }),
+    ).resolves.toMatchObject({ status: 'working', summary: 'Looking' });
+    const elapsed = Date.now() - started;
+
+    expect(requestedSources).toEqual(['demo']);
+    expect(aborted).toBe(true);
+    expect(elapsed).toBeLessThan(1000);
   });
 });

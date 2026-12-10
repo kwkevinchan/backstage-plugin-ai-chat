@@ -40,7 +40,7 @@ import {
 import {
   buildAuthHeaders,
   collectSecrets,
-  parseA2ARuntimeOptions,
+  parseA2AEndpointOptions,
   sanitizeErrorForLog,
   type A2ARuntimeOptions,
 } from './config';
@@ -208,7 +208,7 @@ export function readA2ATargetsFromConfig(
   const targets: Record<string, A2AActionTarget> = {};
   for (const id of block.keys()) {
     const raw = block.get<Record<string, unknown>>(id);
-    const parsed = parseA2ARuntimeOptions(raw);
+    const parsed = parseA2AEndpointOptions(raw, `aiChat.a2a.targets.${id}`);
     const detailUrlTemplate =
       typeof raw.detailUrlTemplate === 'string' &&
       raw.detailUrlTemplate.trim().length > 0

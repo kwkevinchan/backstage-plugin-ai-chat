@@ -67,11 +67,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function readOptionalString(
   record: Record<string, unknown>,
   key: string,
+  prefix: string,
 ): string | undefined {
   const value = record[key];
   if (value === undefined) return undefined;
   if (typeof value !== 'string') {
-    throw new Error(`A2A runtimeOptions.${key} must be a string`);
+    throw new Error(`${prefix}.${key} must be a string`);
   }
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
@@ -81,70 +82,79 @@ function readOptionalBoolean(
   record: Record<string, unknown>,
   key: string,
   fallback: boolean,
+  prefix: string,
 ): boolean {
   const value = record[key];
   if (value === undefined) return fallback;
   if (typeof value !== 'boolean') {
-    throw new Error(`A2A runtimeOptions.${key} must be a boolean`);
+    throw new Error(`${prefix}.${key} must be a boolean`);
   }
   return value;
 }
 
-function parseAuth(raw: unknown): A2AAuthOptions | undefined {
+function parseAuth(raw: unknown, prefix: string): A2AAuthOptions | undefined {
   if (raw === undefined) return undefined;
   if (!isRecord(raw)) {
-    throw new Error('A2A runtimeOptions.auth must be an object');
+    throw new Error(`${prefix}.auth must be an object`);
   }
   const type = raw.type;
   if (type === 'bearer') {
-    const token = readOptionalString(raw, 'token');
+    const token = readOptionalString(raw, 'token', `${prefix}.auth`);
     if (!token) {
       throw new Error(
-        'A2A runtimeOptions.auth.token is required when auth.type is "bearer"',
+        `${prefix}.auth.token is required when auth.type is "bearer"`,
       );
     }
     return { type: 'bearer', token };
   }
   if (type === 'apiKey') {
-    const apiKey = readOptionalString(raw, 'apiKey');
+    const apiKey = readOptionalString(raw, 'apiKey', `${prefix}.auth`);
     if (!apiKey) {
       throw new Error(
-        'A2A runtimeOptions.auth.apiKey is required when auth.type is "apiKey"',
+        `${prefix}.auth.apiKey is required when auth.type is "apiKey"`,
       );
     }
     const headerName =
-      readOptionalString(raw, 'headerName') ?? DEFAULT_API_KEY_HEADER;
+      readOptionalString(raw, 'headerName', `${prefix}.auth`) ??
+      DEFAULT_API_KEY_HEADER;
     return { type: 'apiKey', headerName, apiKey };
   }
-  throw new Error('A2A runtimeOptions.auth.type must be "bearer" or "apiKey"');
+  throw new Error(`${prefix}.auth.type must be "bearer" or "apiKey"`);
 }
 
 /**
- * Parses and validates `aiChat.agents.<id>.runtimeOptions` for the A2A runtime.
- *
- * @public
+ * Internal parser shared by `aiChat.agents.<id>.runtimeOptions` and
+ * `aiChat.a2a.targets.<id>` so validation errors name the actual config key.
  */
-export function parseA2ARuntimeOptions(
+export function parseA2AEndpointOptions(
   raw: Readonly<Record<string, unknown>> | undefined,
+  prefix: string,
 ): A2ARuntimeOptions {
   if (!raw || !isRecord(raw)) {
-    throw new Error('A2A runtime requires runtimeOptions.agentCardUrl');
+    throw new Error(
+      prefix === 'A2A runtimeOptions'
+        ? 'A2A runtime requires runtimeOptions.agentCardUrl'
+        : `${prefix} requires agentCardUrl`,
+    );
   }
-  const agentCardUrl = readOptionalString(raw, 'agentCardUrl');
+  const agentCardUrl = readOptionalString(raw, 'agentCardUrl', prefix);
   if (!agentCardUrl) {
     throw new Error(
-      'A2A runtime requires a non-empty runtimeOptions.agentCardUrl',
+      prefix === 'A2A runtimeOptions'
+        ? 'A2A runtime requires a non-empty runtimeOptions.agentCardUrl'
+        : `${prefix} requires a non-empty agentCardUrl`,
     );
   }
 
-  const agentCardPath = readOptionalString(raw, 'agentCardPath');
-  const auth = parseAuth(raw.auth);
-  const streaming = readOptionalBoolean(raw, 'streaming', true);
-  const allowHttp = readOptionalBoolean(raw, 'allowHttp', false);
+  const agentCardPath = readOptionalString(raw, 'agentCardPath', prefix);
+  const auth = parseAuth(raw.auth, prefix);
+  const streaming = readOptionalBoolean(raw, 'streaming', true, prefix);
+  const allowHttp = readOptionalBoolean(raw, 'allowHttp', false, prefix);
   const allowPrivateNetwork = readOptionalBoolean(
     raw,
     'allowPrivateNetwork',
     false,
+    prefix,
   );
 
   let cardCacheTtlSeconds = DEFAULT_CARD_CACHE_TTL_SECONDS;
@@ -155,7 +165,7 @@ export function parseA2ARuntimeOptions(
       raw.cardCacheTtlSeconds < 0
     ) {
       throw new Error(
-        'A2A runtimeOptions.cardCacheTtlSeconds must be a non-negative number',
+        `${prefix}.cardCacheTtlSeconds must be a non-negative number`,
       );
     }
     cardCacheTtlSeconds = raw.cardCacheTtlSeconds;
@@ -170,6 +180,17 @@ export function parseA2ARuntimeOptions(
     allowHttp,
     allowPrivateNetwork,
   };
+}
+
+/**
+ * Parses and validates `aiChat.agents.<id>.runtimeOptions` for the A2A runtime.
+ *
+ * @public
+ */
+export function parseA2ARuntimeOptions(
+  raw: Readonly<Record<string, unknown>> | undefined,
+): A2ARuntimeOptions {
+  return parseA2AEndpointOptions(raw, 'A2A runtimeOptions');
 }
 
 export function buildAuthHeaders(

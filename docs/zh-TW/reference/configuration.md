@@ -38,7 +38,7 @@ aiChat:
     provider: openai-compatible
     # API 的 base URL，不含結尾的 /chat/completions。必須以 http:// 或 https:// 開頭，
     # 結尾的 / 會被去掉。provider 是 openai-compatible 時必填。
-    # 後端不檢查這個位址是不是內部網路位址。
+    # 後端不做私有網段檢查（無 SSRF 檢查），由管理者負責設定可信的端點。
     baseUrl: https://api.openai.com/v1
     # 以 Authorization: Bearer <apiKey> 送出。伺服器不需要金鑰時，不要設。密鑰欄位。
     apiKey: ${OPENAI_API_KEY}
@@ -259,7 +259,7 @@ aiChat:
     # url 和 command 必須設一個，不能兩個都設。
     k8s:
       # Streamable HTTP 的網址。server 拒絕 Streamable HTTP 時，用 SSE 連同一個網址。
-      # 必須是 http 或 https，不得含換行或 NUL。後端不檢查這個位址是不是內部網路位址。
+      # 必須是 http 或 https，不得含換行或 NUL。後端不做私有網段檢查（無 SSRF 檢查），由管理者負責設定可信的端點。
       url: https://mcp.example.com/mcp
       # 每個請求都帶的標頭，給所有使用者共用的憑證。不能和 command 一起用。
       # 名稱和值不得含換行或 NUL。密鑰欄位（每個值）。
@@ -541,7 +541,6 @@ aiChat:
 
 - 執行任務的 worker 應該用最小權限的服務帳號。使用者的 token 不會寫進 action 的輸入。
 - `preset: temporal` 時，`args` 是參數清單。`args` 是陣列、單一值或不存在時，聊天在最後加一個物件，把 `envelopeKey` 和 `grantKey` 寫在裡面。
-- `statusMap` 的預設對照表比 `config.d.ts` 的說明多一個 `Cancelled`（對到 `canceled`）。
 
 ## A2A 目標（`aiChat.a2a`）
 
@@ -588,7 +587,7 @@ aiChat:
 
 ## 外部 AgentRuntime 的 `runtimeOptions`
 
-`aiChat.agents.<id>.runtimeOptions` 的內容由 `runtime` 決定。後端啟動時只檢查它是物件。各 runtime 在每個 Run 開始時檢查欄位，欄位不合法時，那個 Run 失敗。
+`aiChat.agents.<id>.runtimeOptions` 的內容由 `runtime` 決定。已知的認證欄位已在 `config.d.ts` 宣告：`aiChat.agents.<id>.runtimeOptions.apiKey` 與 `aiChat.agents.<id>.runtimeOptions.auth`（包含 `aiChat.agents.<id>.runtimeOptions.auth.type`、`aiChat.agents.<id>.runtimeOptions.auth.token`、`aiChat.agents.<id>.runtimeOptions.auth.apiKey`、`aiChat.agents.<id>.runtimeOptions.auth.headerName`），其中 `apiKey`、`auth.token`、`auth.apiKey` 標成 `@visibility secret`，其餘 runtime 專屬欄位保持開放。各 runtime 在每個 Run 開始時檢查自己的欄位，欄位不合法時，那個 Run 失敗。
 
 <!-- check-docs: skip-config -->
 
@@ -619,7 +618,10 @@ aiChat:
         # 長任務快照上的來源 id。預設：workflow-webhook。
         source: workflow-webhook
         # bearer 或 apiKey，欄位和 A2A 的 auth 相同。apiKey 的預設標頭是 X-API-Key。
-        auth: { type: apiKey, apiKey: '${WORKFLOW_KEY}' }
+        auth:
+          type: apiKey
+          apiKey: ${WORKFLOW_KEY}
+          headerName: X-API-Key
         # 逾時改成進度卡片時，組出 detailUrl 的樣板。
         detailUrlTemplate: https://workflows.example.com/runs/{taskId}
         # 預設：false。
@@ -632,7 +634,7 @@ aiChat:
       runtimeOptions:
         # Dify API 的 base URL，結尾的 / 會被去掉。必填。
         baseUrl: https://api.dify.ai
-        # Dify App 的 API key，以 Authorization: Bearer 送出。必填。
+        # Dify App 的 API key，以 Authorization: Bearer 送出。必填。密鑰欄位。
         apiKey: ${DIFY_API_KEY}
         # streaming 或 blocking。預設：streaming。
         responseMode: streaming
@@ -647,19 +649,19 @@ aiChat:
         allowPrivateNetwork: false
 ```
 
-上面這段標了 `check-docs: skip-config`，因為 `runtimeOptions` 的內容不在 `config.d.ts` 裡。三個 runtime 的網址都經過和 A2A 相同的 SSRF 檢查。
+上面這段標了 `check-docs: skip-config`，因為各外部 runtime 專屬欄位（如 `defaultInputs.<鍵>`）未在 `config.d.ts` 逐一展開。三個 runtime 的網址都經過和 A2A 相同的 SSRF 檢查。
 
 ## 密鑰欄位
 
 下列欄位在 `config.d.ts` 標成 `@visibility secret` 或 `@deepVisibility secret`。Backstage 不把它們送到前端。請用環境變數代入，不要寫進版本庫。
 
-| 設定鍵                                              | 用途                     |
-| --------------------------------------------------- | ------------------------ |
-| `aiChat.llm.apiKey`、`aiChat.models.<id>.apiKey`    | 模型伺服器的金鑰         |
-| `aiChat.mcp.boundarySecret`                         | MCP 輸出邊界標記的密鑰   |
-| `aiChat.mcpServers.<id>.headers.<name>`             | 送給 MCP server 的標頭   |
-| `aiChat.mcpServers.<id>.env.<name>`                 | stdio MCP 程序的環境變數 |
-| `aiChat.asyncTasks.<id>.humanIdentity.secret`       | 長任務授權的 HMAC 密鑰   |
-| `aiChat.a2a.targets.<id>.auth.token`、`auth.apiKey` | 送給 A2A Agent 的憑證    |
-
-`runtimeOptions` 裡的 `auth.token`、`auth.apiKey`、`apiKey` 沒有標成密鑰，因為 `runtimeOptions` 的型別是任意物件。這些值也請用環境變數代入。
+| 設定鍵                                                        | 用途                               |
+| ------------------------------------------------------------- | ---------------------------------- |
+| `aiChat.llm.apiKey`、`aiChat.models.<id>.apiKey`              | 模型伺服器的金鑰                   |
+| `aiChat.mcp.boundarySecret`                                   | MCP 輸出邊界標記的密鑰             |
+| `aiChat.mcpServers.<id>.headers.<name>`                       | 送給 MCP server 的標頭             |
+| `aiChat.mcpServers.<id>.env.<name>`                           | stdio MCP 程序的環境變數           |
+| `aiChat.agents.<id>.runtimeOptions.apiKey`                    | 外部 runtime（如 Dify）的 API 密鑰 |
+| `aiChat.agents.<id>.runtimeOptions.auth.token`、`auth.apiKey` | 外部 runtime（A2A、workflow）憑證  |
+| `aiChat.asyncTasks.<id>.humanIdentity.secret`                 | 長任務授權的 HMAC 密鑰             |
+| `aiChat.a2a.targets.<id>.auth.token`、`auth.apiKey`           | 送給 A2A Agent 的憑證              |

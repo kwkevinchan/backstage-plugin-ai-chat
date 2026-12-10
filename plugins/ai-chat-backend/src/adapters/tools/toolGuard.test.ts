@@ -14,8 +14,14 @@
  * limitations under the License.
  */
 
+import { mockServices } from '@backstage/backend-test-utils';
 import type { ToolDescriptor } from '@kwkevinchan/ai-chat-harness';
-import { SchemaChecker, limitToolResult, schemaHashOf } from './toolGuard';
+import {
+  SchemaChecker,
+  limitToolResult,
+  schemaHashOf,
+  warnUnsafeAllows,
+} from './toolGuard';
 
 function tool(id: string, inputSchema: object): ToolDescriptor {
   return {
@@ -94,5 +100,49 @@ describe('limitToolResult', () => {
     );
     expect(cut.truncated).toBe(true);
     expect(JSON.stringify(cut.output).length).toBeLessThanOrEqual(100);
+  });
+});
+
+describe('warnUnsafeAllows', () => {
+  it('explains the actual reason for non-read-only, egress, and combined tools, once per id', async () => {
+    const logger = mockServices.logger.mock();
+    const tools: ToolDescriptor[] = [
+      { ...tool('svc:restart', {}), readOnly: false },
+      { ...tool('web:fetch', {}), readOnly: true, egress: true },
+      { ...tool('web:post', {}), readOnly: false, egress: true },
+    ];
+    const settings = {
+      catalog: {
+        toolsets: async () => [],
+        policy: async () => ({
+          byTool: {
+            'svc:restart': 'allow' as const,
+            'web:fetch': 'allow' as const,
+            'web:post': 'allow' as const,
+          },
+        }),
+      },
+      logger,
+      enabledToolsets: async () => undefined,
+      maxOutputChars: 1000,
+    };
+    const warned = new Set<string>();
+
+    await warnUnsafeAllows(tools, settings, warned, 'action');
+    await warnUnsafeAllows(tools, settings, warned, 'action');
+
+    expect(logger.warn).toHaveBeenCalledTimes(3);
+    expect(logger.warn).toHaveBeenNthCalledWith(
+      1,
+      'aiChat.policy sets svc:restart to allow, but the action is not marked read-only; it still asks for approval',
+    );
+    expect(logger.warn).toHaveBeenNthCalledWith(
+      2,
+      'aiChat.policy sets web:fetch to allow, but the action is in an egress toolset; it still asks for approval',
+    );
+    expect(logger.warn).toHaveBeenNthCalledWith(
+      3,
+      'aiChat.policy sets web:post to allow, but the action is not marked read-only and is in an egress toolset; it still asks for approval',
+    );
   });
 });
