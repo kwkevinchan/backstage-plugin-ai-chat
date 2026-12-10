@@ -204,6 +204,9 @@ export interface ChatExpiredSessionSummary {
 
 // @public
 export interface ChatInputConfig {
+  context?: {
+    tokenBudget: number;
+  };
   // (undocumented)
   images: {
     enabled: boolean;
@@ -560,6 +563,7 @@ export interface ChatRunUsage {
   elapsedSeconds: number;
   // (undocumented)
   inputTokens?: number;
+  lastInputTokens?: number;
   // (undocumented)
   outputTokens?: number;
   // (undocumented)

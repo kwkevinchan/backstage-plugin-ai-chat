@@ -497,4 +497,23 @@ describe('the references of a message', () => {
       },
     ]);
   });
+
+  it('includes context.tokenBudget in GET /input-config when provided', () => {
+    const withoutContext = inputConfigOf({
+      images: testInputConfig.images,
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5 },
+    });
+    expect('context' in withoutContext).toBe(false);
+
+    const withContext = inputConfigOf({
+      images: testInputConfig.images,
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5 },
+      context: { tokenBudget: 128000 },
+    });
+    expect(withContext.context).toEqual({ tokenBudget: 128000 });
+  });
 });

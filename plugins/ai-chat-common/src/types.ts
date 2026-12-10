@@ -73,6 +73,8 @@ export interface ChatRunUsage {
   /** Working time, without the time spent waiting for an approval. */
   elapsedSeconds: number;
   inputTokens?: number;
+  /** Input tokens of the last conversation step model call (single-step context occupancy). */
+  lastInputTokens?: number;
   outputTokens?: number;
 }
 
@@ -203,6 +205,11 @@ export interface ChatInputConfig {
   };
   /** Starter prompt cards configured via `aiChat.quickPrompts`. */
   quickPrompts?: ChatQuickPrompt[];
+  /** Context window budget configured via `aiChat.context.tokenBudget`. */
+  context?: {
+    /** Estimated model context token budget (`aiChat.context.tokenBudget`). */
+    tokenBudget: number;
+  };
 }
 
 /** @public */

@@ -51,6 +51,7 @@ import { useChatRootPath } from '../application/useChatRootPath';
 import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
 import { Composer } from './Composer';
 import { ComposerQueue, DRAFT_RECOVERED_TEXT } from './ComposerQueue';
+import { latestContextInputTokens } from '../domain/contextGauge';
 import type { OutgoingMessage } from '../domain/types';
 import { MessageList } from './MessageList';
 import { ShareDialog } from './ShareDialog';
@@ -479,6 +480,10 @@ export function SessionView(props: SessionViewProps) {
                 rejections={rejections}
                 onRemoveAttachment={attachments?.remove}
                 contents={contents}
+                contextUsage={{
+                  inputTokens: latestContextInputTokens(chat.runs),
+                  tokenBudget: inputConfig?.context?.tokenBudget,
+                }}
               />
             </div>
           )}

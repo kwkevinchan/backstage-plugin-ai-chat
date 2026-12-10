@@ -49,6 +49,7 @@ describe('AdvanceRun: the tokens of the run', () => {
       toolCallsUsed: 1,
       inputTokens: 320,
       outputTokens: 38,
+      lastInputTokens: 200,
     });
   });
 
@@ -59,7 +60,11 @@ describe('AdvanceRun: the tokens of the run', () => {
 
     await t.execute();
 
-    expect(t.lastUsage()).toMatchObject({ inputTokens: 5, outputTokens: 6 });
+    expect(t.lastUsage()).toMatchObject({
+      inputTokens: 5,
+      outputTokens: 6,
+      lastInputTokens: 5,
+    });
   });
 
   it('stores no tokens when the model reports none', async () => {
@@ -69,6 +74,7 @@ describe('AdvanceRun: the tokens of the run', () => {
 
     expect(t.lastUsage()).not.toHaveProperty('inputTokens');
     expect(t.lastUsage()).not.toHaveProperty('outputTokens');
+    expect(t.lastUsage()).not.toHaveProperty('lastInputTokens');
   });
 
   it('adds nothing for a call without usage, and keeps what other calls reported', async () => {
@@ -82,7 +88,11 @@ describe('AdvanceRun: the tokens of the run', () => {
 
     await t.execute();
 
-    expect(t.lastUsage()).toMatchObject({ inputTokens: 10, outputTokens: 2 });
+    expect(t.lastUsage()).toMatchObject({
+      inputTokens: 10,
+      outputTokens: 2,
+      lastInputTokens: 10,
+    });
   });
 
   it('goes on from the tokens the run had when it is carried on', async () => {
@@ -94,11 +104,13 @@ describe('AdvanceRun: the tokens of the run', () => {
       elapsedSeconds: 2,
       inputTokens: 100,
       outputTokens: 20,
+      lastInputTokens: 100,
     });
 
     expect(t.lastUsage()).toMatchObject({
       inputTokens: 107,
       outputTokens: 23,
+      lastInputTokens: 7,
     });
   });
 
@@ -114,7 +126,11 @@ describe('AdvanceRun: the tokens of the run', () => {
     const { outcome } = await t.execute();
 
     expect(outcome).toMatchObject({ status: 'failed' });
-    expect(t.lastUsage()).toMatchObject({ inputTokens: 9, outputTokens: 1 });
+    expect(t.lastUsage()).toMatchObject({
+      inputTokens: 9,
+      outputTokens: 1,
+      lastInputTokens: 9,
+    });
   });
 
   it('counts the tokens of a call that reported them and then was stopped', async () => {
@@ -129,10 +145,14 @@ describe('AdvanceRun: the tokens of the run', () => {
     const { outcome } = await t.execute();
 
     expect(outcome).toEqual({ status: 'cancelled' });
-    expect(t.lastUsage()).toMatchObject({ inputTokens: 9, outputTokens: 1 });
+    expect(t.lastUsage()).toMatchObject({
+      inputTokens: 9,
+      outputTokens: 1,
+      lastInputTokens: 9,
+    });
   });
 
-  it('counts the tokens of the summary with the tokens of the step', async () => {
+  it('counts the tokens of the summary with the tokens of the step, keeping lastInputTokens for the step only', async () => {
     const bodies: ItemBody[] = [user('first question')];
     for (let i = 1; i <= 8; i++) {
       bodies.push(
@@ -158,6 +178,36 @@ describe('AdvanceRun: the tokens of the run', () => {
     expect(t.lastUsage()).toMatchObject({
       inputTokens: 800,
       outputTokens: 50,
+      lastInputTokens: 300,
     });
+  });
+
+  it('does not record summary call tokens as lastInputTokens when the step reports no usage', async () => {
+    const bodies: ItemBody[] = [user('first question')];
+    for (let i = 1; i <= 8; i++) {
+      bodies.push(
+        agentSays(`looking at ${i}`),
+        call(`c${i}`, { step: i }),
+        result(`c${i}`, 'ok', { output: { text: `${i}`.repeat(800) } }),
+      );
+    }
+    bodies.push(user('question after step 8'));
+    const t = await kit({
+      tools: [readTool],
+      budget: { tokenBudget: 700, keepRecentSteps: 2 },
+      log: bodies,
+      script: [
+        [say('The summary.'), usedTokens(500, 40)],
+        [say('The answer.')],
+      ],
+    });
+
+    await t.execute();
+
+    expect(t.lastUsage()).toMatchObject({
+      inputTokens: 500,
+      outputTokens: 40,
+    });
+    expect(t.lastUsage()).not.toHaveProperty('lastInputTokens');
   });
 });

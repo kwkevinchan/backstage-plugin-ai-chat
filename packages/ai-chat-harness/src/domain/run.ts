@@ -41,6 +41,12 @@ export type RunUsage = {
    * that reports none adds nothing, so the sum is then a lower bound.
    */
   inputTokens?: number;
+  /**
+   * Input tokens reported by the most recent conversation step model call of
+   * this run (excluding summary calls and not summed across tool-calling
+   * steps). Reflects the actual single-request context occupancy.
+   */
+  lastInputTokens?: number;
   /** See `inputTokens`. */
   outputTokens?: number;
 };

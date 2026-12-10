@@ -612,6 +612,7 @@ export const aiChatPlugin = createBackendPlugin({
               queueMaxMessages: aiChat.input.queueMaxMessages,
               references: aiChat.input.references,
               quickPrompts: aiChat.quickPrompts,
+              context: { tokenBudget: aiChat.context.tokenBudget },
             }),
             logger,
           }),

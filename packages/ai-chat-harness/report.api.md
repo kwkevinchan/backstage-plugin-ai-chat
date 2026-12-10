@@ -792,6 +792,7 @@ export type RunUsage = {
   toolCallsUsed: number;
   elapsedSeconds: number;
   inputTokens?: number;
+  lastInputTokens?: number;
   outputTokens?: number;
 };
 

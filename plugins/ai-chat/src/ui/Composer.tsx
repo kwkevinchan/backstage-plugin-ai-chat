@@ -34,6 +34,7 @@ import {
   DraftImages,
   RejectionNotes,
 } from './Attachments';
+import { ContextGauge, type ContextGaugeProps } from './ContextGauge';
 import { SendContentsBar } from './SendContents';
 import { cx } from './styles';
 
@@ -56,6 +57,8 @@ export interface ComposerProps {
   onRemoveAttachment?: (attachmentId: string) => Promise<void> | void;
   /** The page and the references of the next message; without it, no tags. */
   contents?: SendContents;
+  /** Single-step context token usage and budget for the context gauge pill. */
+  contextUsage?: ContextGaugeProps;
 }
 
 const DEFAULT_PLACEHOLDER =
@@ -126,6 +129,12 @@ export function Composer(props: ComposerProps) {
           <div className={cx('chat-composer-toolbar')}>
             <div className={cx('chat-composer-toolbar-left')}>
               <AttachButton />
+              {props.contextUsage && (
+                <ContextGauge
+                  inputTokens={props.contextUsage.inputTokens}
+                  tokenBudget={props.contextUsage.tokenBudget}
+                />
+              )}
               {textLength > 0 && !overLimit && (
                 <span className={cx('chat-composer-limit')}>
                   {textLength.toLocaleString()} /{' '}

@@ -62,6 +62,7 @@ export type RunRow = {
   read_up_to_seq: number;
   elapsed_seconds: number;
   input_tokens: number | null;
+  last_input_tokens: number | null;
   output_tokens: number | null;
   cancel_requested: boolean | number;
   end_reason: string | null;
@@ -100,6 +101,7 @@ export function newRunRow(
     read_up_to_seq: 0,
     elapsed_seconds: 0,
     input_tokens: null,
+    last_input_tokens: null,
     output_tokens: null,
     cancel_requested: false,
     end_reason: null,
@@ -502,6 +504,9 @@ export function toRun(row: RunRow): Run {
       elapsedSeconds: row.elapsed_seconds,
       ...(row.input_tokens !== null && { inputTokens: row.input_tokens }),
       ...(row.output_tokens !== null && { outputTokens: row.output_tokens }),
+      ...(row.last_input_tokens !== null && {
+        lastInputTokens: row.last_input_tokens,
+      }),
     },
     cancelRequested: Boolean(row.cancel_requested),
     ...(row.end_reason !== null && { endReason: row.end_reason }),

@@ -783,6 +783,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
     deciding,
     /** The usage of each run that ended, by the id of its assistant message. */
     runUsage,
+    /** Runs of this session with their usage (only present for the owner). */
+    runs,
     notice,
     /** A full backend refused the request; it is sent again soon. */
     busyWait,
