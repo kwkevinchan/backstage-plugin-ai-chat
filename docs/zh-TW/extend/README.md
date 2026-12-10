@@ -8,19 +8,19 @@
 
 ## 後端
 
-| 文件                                                         | 你要做的事                                               | 主要介面                                             |
-| ------------------------------------------------------------ | -------------------------------------------------------- | ---------------------------------------------------- |
-| [寫一個外部 AgentRuntime 模組](agent-runtime.md)             | 讓一個 Agent 的每個 Run 交給你的服務回答                 | `aiChatHarnessExtensionPoint`、`AgentRuntime`        |
-| [接上不是內建的模型供應者](model-provider.md)                | 用 AI SDK 的其他供應者，或加一個固定的標頭               | `AiChatModelProviders`、`ModelProviderFactory`       |
-| [讓外部 worker 驗證授權並回報進度](async-task-worker.md)     | 寫自己的長任務來源，讓 worker 確認是誰核准的             | `verifyAsyncTaskGrant`                               |
+| 文件                                                     | 你要做的事                                   | 主要介面                                       |
+| -------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------- |
+| [寫一個外部 AgentRuntime 模組](agent-runtime.md)         | 讓一個 Agent 的每個 Run 交給你的服務回答     | `aiChatHarnessExtensionPoint`、`AgentRuntime`  |
+| [接上不是內建的模型供應者](model-provider.md)            | 用 AI SDK 的其他供應者，或加一個固定的標頭   | `AiChatModelProviders`、`ModelProviderFactory` |
+| [讓外部 worker 驗證授權並回報進度](async-task-worker.md) | 寫自己的長任務來源，讓 worker 確認是誰核准的 | `verifyAsyncTaskGrant`                         |
 
 ## 前端
 
-| 文件                                                         | 你要做的事                                               | 主要介面                                                       |
-| ------------------------------------------------------------ | -------------------------------------------------------- | -------------------------------------------------------------- |
-| [為工具結果畫一張自訂卡片](tool-result-views.md)             | 用你的外掛的畫面顯示一個 action 的輸出                   | `AiChatToolResultBlueprint`、`createAiChatToolResultsApi`      |
-| [讓使用者在訊息裡引用你的資料](reference-sources.md)         | 在「加入引用」選單加一個來源                             | `AiChatReferenceSourceBlueprint`                               |
-| [從你的外掛打開側邊面板並帶入提示](launch-from-your-plugin.md) | 在你的頁面加按鈕，打開對話並帶入提示、實體或引用         | `useAiChatPanel`、`AiChatLauncher`                             |
+| 文件                                                           | 你要做的事                                       | 主要介面                                                  |
+| -------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------- |
+| [為工具結果畫一張自訂卡片](tool-result-views.md)               | 用你的外掛的畫面顯示一個 action 的輸出           | `AiChatToolResultBlueprint`、`createAiChatToolResultsApi` |
+| [讓使用者在訊息裡引用你的資料](reference-sources.md)           | 在「加入引用」選單加一個來源                     | `AiChatReferenceSourceBlueprint`                          |
+| [從你的外掛打開側邊面板並帶入提示](launch-from-your-plugin.md) | 在你的頁面加按鈕，打開對話並帶入提示、實體或引用 | `useAiChatPanel`、`AiChatLauncher`                        |
 
 ## 每一篇的結構
 

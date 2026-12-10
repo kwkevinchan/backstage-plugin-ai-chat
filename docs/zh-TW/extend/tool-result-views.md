@@ -140,14 +140,14 @@ export const toolResultsApi = createApiFactory({
 
 `AiChatToolResultProps`：
 
-| 欄位        | 內容                                                                          |
-| ----------- | ----------------------------------------------------------------------------- |
-| `actionId`  | 工具的 id                                                                     |
-| `input`     | 模型給的輸入                                                                  |
-| `status`    | `running`、`complete`、`failed`、`denied` 或 `unknown`                        |
-| `output`    | 只有 `complete` 時有值：action 的輸出                                         |
-| `errorText` | 只有 `failed` 和 `unknown` 時有值                                             |
-| `readOnly`  | 過期的對話和別人分享的對話是 `true`。元件只顯示收到的資料，不自己送請求       |
+| 欄位        | 內容                                                                    |
+| ----------- | ----------------------------------------------------------------------- |
+| `actionId`  | 工具的 id                                                               |
+| `input`     | 模型給的輸入                                                            |
+| `status`    | `running`、`complete`、`failed`、`denied` 或 `unknown`                  |
+| `output`    | 只有 `complete` 時有值：action 的輸出                                   |
+| `errorText` | 只有 `failed` 和 `unknown` 時有值                                       |
+| `readOnly`  | 過期的對話和別人分享的對話是 `true`。元件只顯示收到的資料，不自己送請求 |
 
 狀態怎麼來：
 
@@ -255,14 +255,14 @@ it('gives the result to the chat through the blueprint', () => {
 
 ## 常見錯誤
 
-| 情況                                              | 原因與處理方式                                                                                         |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| 卡片沒有出現                                      | `actionId` 和工具的 id 不同，外掛沒有加進 app，或呼叫還在等待核准。在 console 找 `ai-chat:` 開頭的警告 |
-| console 出現 `is registered already`              | 兩個外掛為同一個 `actionId` 註冊元件。只留一個                                                         |
+| 情況                                               | 原因與處理方式                                                                                         |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| 卡片沒有出現                                       | `actionId` 和工具的 id 不同，外掛沒有加進 app，或呼叫還在等待核准。在 console 找 `ai-chat:` 開頭的警告 |
+| console 出現 `is registered already`               | 兩個外掛為同一個 `actionId` 註冊元件。只留一個                                                         |
 | console 出現 `the result component for ... failed` | 元件丟出錯誤。通常是沒有檢查 `output` 的結構                                                           |
-| 輸出很長時，卡片消失                              | 輸出被截斷成 `{ text, originalLength }`。在元件裡處理這個形狀，或讓 action 回傳較短的輸出              |
-| 舊前端系統只顯示一個外掛的卡片                    | app 有兩個 `aiChatToolResultsApiRef` 的 factory。合成一個清單                                          |
-| 在分享的對話裡，元件送出請求失敗                  | 檢查 `readOnly`。是 `true` 時，不送請求                                                                |
+| 輸出很長時，卡片消失                               | 輸出被截斷成 `{ text, originalLength }`。在元件裡處理這個形狀，或讓 action 回傳較短的輸出              |
+| 舊前端系統只顯示一個外掛的卡片                     | app 有兩個 `aiChatToolResultsApiRef` 的 factory。合成一個清單                                          |
+| 在分享的對話裡，元件送出請求失敗                   | 檢查 `readOnly`。是 `true` 時，不送請求                                                                |
 
 ## 相關
 

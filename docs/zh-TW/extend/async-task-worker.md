@@ -271,17 +271,17 @@ action 的輸入 schema 要接受 `aiChat` 和 `aiChatGrant` 兩個欄位。範�
 
 授權是一個用 `secret` 簽章的 HMAC token。它的內容（claims）：
 
-| claim           | 內容                                         |
-| --------------- | -------------------------------------------- |
-| `jti`           | 這個授權的 id，每次派出都不同                |
-| `taskId`        | 在 `taskIdPath` 讀到的任務 id                |
-| `requestedBy`   | 送出那則訊息的使用者                         |
-| `approvedBy`    | 核准這個呼叫的使用者                         |
-| `action`        | 派出 action 的 id，例如 `jobs:start-job`     |
-| `audience`      | `humanIdentity.audience`                     |
-| `issuedAt`      | 產生的時間                                   |
-| `expiresAt`     | 到期的時間。最多在 `issuedAt` 後 300 秒       |
-| `correlationId` | 工具呼叫的 id，和 envelope 的相同            |
+| claim           | 內容                                     |
+| --------------- | ---------------------------------------- |
+| `jti`           | 這個授權的 id，每次派出都不同            |
+| `taskId`        | 在 `taskIdPath` 讀到的任務 id            |
+| `requestedBy`   | 送出那則訊息的使用者                     |
+| `approvedBy`    | 核准這個呼叫的使用者                     |
+| `action`        | 派出 action 的 id，例如 `jobs:start-job` |
+| `audience`      | `humanIdentity.audience`                 |
+| `issuedAt`      | 產生的時間                               |
+| `expiresAt`     | 到期的時間。最多在 `issuedAt` 後 300 秒  |
+| `correlationId` | 工具呼叫的 id，和 envelope 的相同        |
 
 - `secret` 至少 32 個字元，後端和 worker 用同一個。它是密鑰欄位，用環境變數帶入。
 - `ttlSeconds` 是 1 到 300，預設 300。
@@ -292,12 +292,12 @@ action 的輸入 schema 要接受 `aiChat` 和 `aiChatGrant` 兩個欄位。範�
 - `verifyAsyncTaskGrant` 收 `secret`、`token`、`now` 和 `binding`。它依序檢查：格式、簽章、到期、claims 是否合理、`binding`。第一個不通過的項目就是 `reason`。
 - 回傳 `{ ok: true, claims }`，或 `{ ok: false, reason }`。`reason` 是下面之一：
 
-| `reason`    | 意思                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------ |
+| `reason`    | 意思                                                                                         |
+| ----------- | -------------------------------------------------------------------------------------------- |
 | `malformed` | token 的格式不對、`secret` 少於 32 個字元，或 `issuedAt` 比現在晚 60 秒以上、效期超過 300 秒 |
-| `signature` | 簽章不對。`secret` 和後端的不同，或 token 被改過                                      |
-| `expired`   | 現在已經到了 `expiresAt`                                                              |
-| `binding`   | claims 和 `binding` 不符                                                              |
+| `signature` | 簽章不對。`secret` 和後端的不同，或 token 被改過                                             |
+| `expired`   | 現在已經到了 `expiresAt`                                                                     |
+| `binding`   | claims 和 `binding` 不符                                                                     |
 
 - `binding` 的 `audience` 和 `action` 必填。`taskId`、`requestedBy`、`approvedBy` 選填，有給的才比對。
 - 一定要給 `taskId`。沒有它，同一個授權可以用在別的工作上。範例用佇列裡的 `jobId`。
@@ -314,14 +314,14 @@ action 的輸入 schema 要接受 `aiChat` 和 `aiChatGrant` 兩個欄位。範�
 
 ### 進度
 
-| `statusOutput` 的鍵 | 卡片顯示                                             |
-| ------------------- | ---------------------------------------------------- |
-| `summary`           | 摘要                                                 |
-| `error`             | 錯誤，不含 stack trace                               |
-| `progressCurrent`   | 目前的步驟                                           |
-| `progressCompleted`、`progressTotal` | 已完成幾個、總共幾個                |
-| `progressPercent`   | 百分比，限制在 0 到 100                              |
-| `artifacts`         | 附件。最多 20 個。每個要有 `name`，選填 `description`、`url`、`mimeType`。`url` 不是 `http` 或 `https` 時被丟掉 |
+| `statusOutput` 的鍵                  | 卡片顯示                                                                                                        |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `summary`                            | 摘要                                                                                                            |
+| `error`                              | 錯誤，不含 stack trace                                                                                          |
+| `progressCurrent`                    | 目前的步驟                                                                                                      |
+| `progressCompleted`、`progressTotal` | 已完成幾個、總共幾個                                                                                            |
+| `progressPercent`                    | 百分比，限制在 0 到 100                                                                                         |
+| `artifacts`                          | 附件。最多 20 個。每個要有 `name`，選填 `description`、`url`、`mimeType`。`url` 不是 `http` 或 `https` 時被丟掉 |
 
 ## 怎麼測
 
@@ -387,15 +387,15 @@ it('refuses a job without a grant', async () => {
 
 ## 常見錯誤
 
-| 情況                                                                       | 原因與處理方式                                                                                          |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| 後端啟動失敗，訊息是 `aiChat.asyncTasks.jobs.grantKey is required when human identity is enabled` | 開了 `humanIdentity`，但沒有設 `grantKey`                                                |
-| 派出的結果是 `jobs:start-job needs a task id at /jobId in its input ...`   | 模型沒有給 `jobId`。在 action 的輸入 schema 說明這個欄位                                                |
-| worker 拒絕，`reason` 是 `signature`                                       | worker 的 `secret` 和後端的不同                                                                         |
-| worker 拒絕，`reason` 是 `expired`                                         | worker 取出工作時，授權已經過期。效期最多 300 秒。讓 worker 在到期前取出工作                            |
-| worker 拒絕，`reason` 是 `binding`                                         | `audience`、`action` 或 `taskId` 不符。`action` 是派出 action 的 id，不是模型看到的工具名稱             |
-| action 收不到授權                                                          | 輸入 schema 沒有 `aiChatGrant` 欄位，或 `grantKey` 的位置和 schema 不同                                 |
-| 卡片一直停在 `Working`                                                     | 讀狀態的 action 不是唯讀、工具政策不是 `allow`，或 `statusMap` 沒有對到回傳的字串。其他原因見 [10 — 把長任務交給 Temporal 或 A2A](../user-guide/10-async-tasks.md) |
+| 情況                                                                                              | 原因與處理方式                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 後端啟動失敗，訊息是 `aiChat.asyncTasks.jobs.grantKey is required when human identity is enabled` | 開了 `humanIdentity`，但沒有設 `grantKey`                                                                                                                          |
+| 派出的結果是 `jobs:start-job needs a task id at /jobId in its input ...`                          | 模型沒有給 `jobId`。在 action 的輸入 schema 說明這個欄位                                                                                                           |
+| worker 拒絕，`reason` 是 `signature`                                                              | worker 的 `secret` 和後端的不同                                                                                                                                    |
+| worker 拒絕，`reason` 是 `expired`                                                                | worker 取出工作時，授權已經過期。效期最多 300 秒。讓 worker 在到期前取出工作                                                                                       |
+| worker 拒絕，`reason` 是 `binding`                                                                | `audience`、`action` 或 `taskId` 不符。`action` 是派出 action 的 id，不是模型看到的工具名稱                                                                        |
+| action 收不到授權                                                                                 | 輸入 schema 沒有 `aiChatGrant` 欄位，或 `grantKey` 的位置和 schema 不同                                                                                            |
+| 卡片一直停在 `Working`                                                                            | 讀狀態的 action 不是唯讀、工具政策不是 `allow`，或 `statusMap` 沒有對到回傳的字串。其他原因見 [10 — 把長任務交給 Temporal 或 A2A](../user-guide/10-async-tasks.md) |
 
 ## 相關
 

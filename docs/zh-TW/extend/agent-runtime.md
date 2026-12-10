@@ -184,17 +184,17 @@ aiChat:
 
 後端在每個 Run 呼叫一次 `runTurn`。`input` 的欄位：
 
-| 欄位                                | 內容                                                                                        |
-| ----------------------------------- | ------------------------------------------------------------------------------------------- |
-| `sessionId`、`runId`、`agentId`     | 對話、Run 和 Agent 的 id                                                                    |
-| `message.text`                      | 使用者這次送出的訊息                                                                        |
-| `message.attachments`               | 圖片附件。`capabilities.images` 不是 `true` 時，後端在 Run 開始前拒絕帶圖片的訊息           |
-| `isFirstTurn`                       | 之前沒有回答，也沒有存下的外部對話時是 `true`                                               |
-| `context.userEntityRef`             | 送出訊息的使用者                                                                            |
-| `context.page`、`context.entitySummary`、`context.references` | 頁面、實體摘要和引用。後端已經用使用者的身分檢查過權限            |
-| `thread`                            | 上一個 Run 用 `thread.state` 存下的內容                                                     |
-| `options`                           | Agent 的 `runtimeOptions`，原樣傳入                                                         |
-| `signal`                            | 使用者停止 Run 時中止。把它傳給 `fetch`                                                     |
+| 欄位                                                          | 內容                                                                              |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `sessionId`、`runId`、`agentId`                               | 對話、Run 和 Agent 的 id                                                          |
+| `message.text`                                                | 使用者這次送出的訊息                                                              |
+| `message.attachments`                                         | 圖片附件。`capabilities.images` 不是 `true` 時，後端在 Run 開始前拒絕帶圖片的訊息 |
+| `isFirstTurn`                                                 | 之前沒有回答，也沒有存下的外部對話時是 `true`                                     |
+| `context.userEntityRef`                                       | 送出訊息的使用者                                                                  |
+| `context.page`、`context.entitySummary`、`context.references` | 頁面、實體摘要和引用。後端已經用使用者的身分檢查過權限                            |
+| `thread`                                                      | 上一個 Run 用 `thread.state` 存下的內容                                           |
+| `options`                                                     | Agent 的 `runtimeOptions`，原樣傳入                                               |
+| `signal`                                                      | 使用者停止 Run 時中止。把它傳給 `fetch`                                           |
 
 `options` 是 `Readonly<Record<string, unknown>>`。後端不認識它的欄位，所以 runtime 必須自己檢查。範例在 `readOptions` 檢查。欄位不對時，`runTurn` 丟出錯誤，那個 Run 失敗。後端照常啟動。
 
@@ -202,13 +202,13 @@ aiChat:
 
 `runTurn` 是 async generator。它 yield 的事件：
 
-| 事件              | 後端做的事                                                                                     |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| `text.delta`      | 串流到畫面。Run 結束時，所有 `text.delta` 合成一筆 Agent 訊息                                  |
-| `reasoning.delta` | 串流到畫面，存成推理紀錄                                                                       |
-| `thread.state`    | 記下外部對話的 id、任務 id、`awaitingInput` 和 `state`。Run 成功結束時才寫進資料庫            |
-| `tool.progress`   | 存成一筆工具呼叫紀錄。它只是顯示，後端不執行這個工具，也不詢問核准                             |
-| `artifact`        | 遮蔽敏感欄位後，存成一筆附註                                                                   |
+| 事件              | 後端做的事                                                                                         |
+| ----------------- | -------------------------------------------------------------------------------------------------- |
+| `text.delta`      | 串流到畫面。Run 結束時，所有 `text.delta` 合成一筆 Agent 訊息                                      |
+| `reasoning.delta` | 串流到畫面，存成推理紀錄                                                                           |
+| `thread.state`    | 記下外部對話的 id、任務 id、`awaitingInput` 和 `state`。Run 成功結束時才寫進資料庫                 |
+| `tool.progress`   | 存成一筆工具呼叫紀錄。它只是顯示，後端不執行這個工具，也不詢問核准                                 |
+| `artifact`        | 遮蔽敏感欄位後，存成一筆附註                                                                       |
 | `async.task`      | 存成一個長任務，Run 停止讀取後面的事件。見[讓外部 worker 驗證授權並回報進度](async-task-worker.md) |
 
 範例的外部服務一次回答完，所以只 yield 一個 `text.delta`。會串流的服務可以 yield 多個。
@@ -283,15 +283,15 @@ it('answers and keeps the conversation id', async () => {
 
 ## 常見錯誤
 
-| 情況                                                   | 原因與處理方式                                                                                 |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| 後端啟動失敗，訊息是 `... .runtime: unknown runtime helpdesk` | 模組沒有加進 `packages/backend/src/index.ts`，或 `runtime` 的值和 `id` 不同             |
-| 後端啟動失敗，訊息以 `agent runtime helpdesk` 開頭     | `id` 是 `harness`、和別的模組重複、不符合 id 的格式，或 `runTurn` 不是函式                     |
-| 後端啟動失敗，訊息是 `... external runtime helpdesk cannot be combined with ...` | 有 `runtime` 的 Agent 設了 `toolsets`、`skills`、`model` 或 `planning`。拿掉這些欄位 |
-| 每個 Run 都失敗，畫面顯示通用的錯誤訊息                | `runtimeOptions` 不對，或外部服務回了錯誤。在 `runTurn` 裡記下回應碼                           |
-| 本機測試時，請求被拒絕，訊息提到 blocked network address | 外部服務在本機或私有網段。只在測試的設定裡設 `allowPrivateNetwork: true`                       |
-| 第二則訊息又開了一個新的外部對話                       | runtime 沒有 yield `thread.state`，或 Run 失敗了。`thread.state` 只在 Run 成功結束時存下       |
-| 憑證出現在設定檔裡                                     | 用 `${HELPDESK_API_KEY}` 從環境變數帶入。`runtimeOptions.apiKey` 是密鑰欄位，不送到瀏覽器      |
+| 情況                                                                             | 原因與處理方式                                                                            |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 後端啟動失敗，訊息是 `... .runtime: unknown runtime helpdesk`                    | 模組沒有加進 `packages/backend/src/index.ts`，或 `runtime` 的值和 `id` 不同               |
+| 後端啟動失敗，訊息以 `agent runtime helpdesk` 開頭                               | `id` 是 `harness`、和別的模組重複、不符合 id 的格式，或 `runTurn` 不是函式                |
+| 後端啟動失敗，訊息是 `... external runtime helpdesk cannot be combined with ...` | 有 `runtime` 的 Agent 設了 `toolsets`、`skills`、`model` 或 `planning`。拿掉這些欄位      |
+| 每個 Run 都失敗，畫面顯示通用的錯誤訊息                                          | `runtimeOptions` 不對，或外部服務回了錯誤。在 `runTurn` 裡記下回應碼                      |
+| 本機測試時，請求被拒絕，訊息提到 blocked network address                         | 外部服務在本機或私有網段。只在測試的設定裡設 `allowPrivateNetwork: true`                  |
+| 第二則訊息又開了一個新的外部對話                                                 | runtime 沒有 yield `thread.state`，或 Run 失敗了。`thread.state` 只在 Run 成功結束時存下  |
+| 憑證出現在設定檔裡                                                               | 用 `${HELPDESK_API_KEY}` 從環境變數帶入。`runtimeOptions.apiKey` 是密鑰欄位，不送到瀏覽器 |
 
 ## 相關
 

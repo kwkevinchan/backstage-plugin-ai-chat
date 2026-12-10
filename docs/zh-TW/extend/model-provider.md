@@ -155,13 +155,13 @@ aiChat:
 
 `settings` 是 `ModelProviderSettings`：
 
-| 欄位                | 來源                                              |
-| ------------------- | ------------------------------------------------- |
-| `model`             | 模型設定的 `model`                                |
-| `apiKey`            | 模型設定的 `apiKey`。沒有設時是 `undefined`       |
-| `baseUrl`           | 模型設定的 `baseUrl`，結尾的 `/` 已經去掉         |
-| `reportUsage`       | 模型設定的 `reportUsage`                          |
-| `parallelToolCalls` | 模型設定的 `parallelToolCalls`                    |
+| 欄位                | 來源                                        |
+| ------------------- | ------------------------------------------- |
+| `model`             | 模型設定的 `model`                          |
+| `apiKey`            | 模型設定的 `apiKey`。沒有設時是 `undefined` |
+| `baseUrl`           | 模型設定的 `baseUrl`，結尾的 `/` 已經去掉   |
+| `reportUsage`       | 模型設定的 `reportUsage`                    |
+| `parallelToolCalls` | 模型設定的 `parallelToolCalls`              |
 
 `timeoutSeconds`、`images`、`requestsPerMinute` 不傳給工廠。後端自己處理這三個欄位，和供應者無關。
 
@@ -190,14 +190,14 @@ aiChat:
 
 ## 常見錯誤
 
-| 情況                                                               | 原因與處理方式                                                                                         |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| 後端啟動失敗，訊息是 `model default: unknown provider anthropic`   | 模組沒有加進 `packages/backend/src/index.ts`，或 `provider` 的值和註冊的名稱不同                       |
-| 後端啟動失敗，訊息是 `... must return an AI SDK language model`    | 工廠回傳了供應者物件，不是 model。呼叫 `.languageModel(settings.model)` 或 `.chatModel(settings.model)` |
-| 後端啟動失敗，訊息是 `model provider openai-compatible is the built-in default` | 換一個名稱                                                                               |
-| 型別檢查失敗，或第一次呼叫模型就失敗                               | 供應者套件的版本和後端的 `ai` 不相容。選實作規格 `v4` 的版本                                           |
-| 回答裡沒有 token 用量                                              | 供應者沒有回報用量，或工廠沒有照 `reportUsage` 設定。範例 B 用 `includeUsage` 傳入                     |
-| 憑證出現在設定檔裡                                                 | 用 `${ANTHROPIC_API_KEY}` 這類環境變數帶入                                                             |
+| 情況                                                                            | 原因與處理方式                                                                                          |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 後端啟動失敗，訊息是 `model default: unknown provider anthropic`                | 模組沒有加進 `packages/backend/src/index.ts`，或 `provider` 的值和註冊的名稱不同                        |
+| 後端啟動失敗，訊息是 `... must return an AI SDK language model`                 | 工廠回傳了供應者物件，不是 model。呼叫 `.languageModel(settings.model)` 或 `.chatModel(settings.model)` |
+| 後端啟動失敗，訊息是 `model provider openai-compatible is the built-in default` | 換一個名稱                                                                                              |
+| 型別檢查失敗，或第一次呼叫模型就失敗                                            | 供應者套件的版本和後端的 `ai` 不相容。選實作規格 `v4` 的版本                                            |
+| 回答裡沒有 token 用量                                                           | 供應者沒有回報用量，或工廠沒有照 `reportUsage` 設定。範例 B 用 `includeUsage` 傳入                      |
+| 憑證出現在設定檔裡                                                              | 用 `${ANTHROPIC_API_KEY}` 這類環境變數帶入                                                              |
 
 ## 相關
 
