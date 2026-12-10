@@ -708,6 +708,50 @@
   align-items: center;
   gap: var(--bui-space-2);
 }
+.chat-context-gauge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px var(--bui-space-2);
+  border-radius: var(--bui-radius-full);
+  border: 1px solid var(--bui-border-1);
+  background: var(--bui-bg-neutral-1);
+  color: var(--bui-fg-secondary);
+  font-family: var(--bui-font-monospace);
+  font-size: var(--bui-font-size-1);
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: default;
+}
+.chat-context-gauge-ring {
+  flex: none;
+  display: block;
+}
+.chat-context-gauge-track {
+  stroke: var(--bui-bg-neutral-3);
+}
+.chat-context-gauge-fill {
+  stroke: currentColor;
+  transition: stroke-dashoffset 200ms ease;
+}
+.chat-context-gauge-pct {
+  font-variant-numeric: tabular-nums;
+}
+.chat-context-gauge-warning {
+  background: var(--bui-bg-warning);
+  border-color: var(--bui-border-warning);
+  color: var(--bui-fg-warning-on-bg);
+}
+.chat-context-gauge-critical {
+  background: var(--bui-bg-danger);
+  border-color: var(--bui-border-danger);
+  color: var(--bui-fg-danger-on-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-context-gauge-fill {
+    transition: none;
+  }
+}
 .chat-composer-hint {
   padding: 0 var(--bui-space-2);
   color: var(--bui-fg-secondary);

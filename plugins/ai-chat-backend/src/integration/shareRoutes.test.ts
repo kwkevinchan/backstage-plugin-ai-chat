@@ -348,6 +348,7 @@ describe('sharing a session', () => {
             elapsedSeconds: expect.any(Number),
             inputTokens: 250,
             outputTokens: 25,
+            lastInputTokens: 150,
           },
         }),
         expect.objectContaining({
@@ -383,7 +384,13 @@ describe('sharing a session', () => {
         ).body;
         expect(owner.run).toMatchObject({
           status: 'waiting_approval',
-          usage: { steps: 1, toolCalls: 1, inputTokens: 40, outputTokens: 4 },
+          usage: {
+            steps: 1,
+            toolCalls: 1,
+            inputTokens: 40,
+            outputTokens: 4,
+            lastInputTokens: 40,
+          },
         });
 
         const bob = (

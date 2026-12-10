@@ -106,6 +106,9 @@ function toChatRunUsage(usage: Run['usage']): ChatRunUsage {
     ...(usage.outputTokens !== undefined && {
       outputTokens: usage.outputTokens,
     }),
+    ...(usage.lastInputTokens !== undefined && {
+      lastInputTokens: usage.lastInputTokens,
+    }),
   };
 }
 

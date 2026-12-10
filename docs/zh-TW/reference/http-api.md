@@ -345,7 +345,7 @@
 
 讀一則訊息可以帶什麼。用戶端上傳圖片前，用它檢查圖片。
 
-- 回應 200：`ChatInputConfig`。內容包含圖片的上限、模型是否讀圖片、插入訊息和佇列的上限、引用的上限。
+- 回應 200：`ChatInputConfig`。內容包含圖片的上限、模型是否讀圖片、插入訊息和佇列的上限、引用的上限、選填的快捷提問 `quickPrompts`，以及上下文預算 `context.tokenBudget`（`aiChat.context.tokenBudget`）。
 - 錯誤：只有共通的 401、403。
 
 ## 圖片

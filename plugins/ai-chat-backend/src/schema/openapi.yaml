@@ -226,6 +226,15 @@ components:
           description: Starter prompt cards configured via `aiChat.quickPrompts`. Omitted when none are configured.
           items:
             $ref: '#/components/schemas/ChatQuickPrompt'
+        context:
+          type: object
+          description: Context window budget settings for the session (`aiChat.context`).
+          properties:
+            tokenBudget:
+              type: integer
+              minimum: 1
+              description: Token budget before older steps are summarized (`aiChat.context.tokenBudget`, default `100000`).
+          required: [tokenBudget]
       required: [images, insertMaxPerRun, queueMaxMessages, references]
     ChatQuickPrompt:
       type: object
@@ -344,6 +353,10 @@ components:
           type: integer
           minimum: 0
           description: The output tokens, as `inputTokens`.
+        lastInputTokens:
+          type: integer
+          minimum: 0
+          description: The input tokens reported by the most recent step model call of the run (excluding summary calls), reflecting current single-call context usage. Absent while no step call has reported them.
       required: [steps, toolCalls, elapsedSeconds]
     ChatItem:
       description: 'One entry of the log of a session, discriminated by `kind`. `seq` grows by one with each item of the session. A `summary` item stands for the items up to its `coversUpToSeq` in what the model reads; it is not a message.'

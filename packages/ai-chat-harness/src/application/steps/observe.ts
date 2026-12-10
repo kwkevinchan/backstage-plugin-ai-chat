@@ -76,15 +76,21 @@ export function usageOf(chunk: {
 
 /**
  * Adds the tokens one model call reported to the usage of the run. A call that
- * reported none leaves the usage as it is.
+ * reported none leaves the usage as it is. When `options.recordLastInput` is
+ * true (conversation step calls, not summaries), also updates
+ * `usage.lastInputTokens` to this single call's input token count.
  */
 export function countTokens(
   usage: RunUsage,
   reported: { inputTokens: number; outputTokens: number } | undefined,
+  options?: { recordLastInput?: boolean },
 ): void {
   if (!reported) return;
   usage.inputTokens = (usage.inputTokens ?? 0) + reported.inputTokens;
   usage.outputTokens = (usage.outputTokens ?? 0) + reported.outputTokens;
+  if (options?.recordLastInput) {
+    usage.lastInputTokens = reported.inputTokens;
+  }
 }
 
 /**

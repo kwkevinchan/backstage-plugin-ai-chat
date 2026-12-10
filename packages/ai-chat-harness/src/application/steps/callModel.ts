@@ -322,7 +322,7 @@ export async function* callModel(
     outcome: ModelCallRecord['outcome'],
     errorStatus?: number,
   ) => {
-    countTokens(usage, reported);
+    countTokens(usage, reported, { recordLastInput: true });
     observeModelCall(deps, req, {
       purpose: 'step',
       step,

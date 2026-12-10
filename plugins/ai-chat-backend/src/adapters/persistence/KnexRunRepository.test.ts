@@ -150,6 +150,7 @@ describe('KnexRunRepository', () => {
         elapsedSeconds: 2,
         inputTokens: 1234,
         outputTokens: 56,
+        lastInputTokens: 789,
       });
       await p.runs.transition(run.id, 'completed', {
         leaseOwner: run.leaseOwner,
@@ -160,6 +161,7 @@ describe('KnexRunRepository', () => {
         elapsedSeconds: 2,
         inputTokens: 1234,
         outputTokens: 56,
+        lastInputTokens: 789,
       });
     });
 
