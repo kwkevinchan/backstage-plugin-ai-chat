@@ -227,6 +227,10 @@ export interface ChatInputConfig {
   };
   insertMaxPerRun: number;
   models?: ChatModelInfo[];
+  pageSnapshot?: {
+    enabled: boolean;
+    maxChars: number;
+  };
   queueMaxMessages: number;
   quickPrompts?: ChatQuickPrompt[];
   references: {
@@ -412,6 +416,8 @@ export interface ChatPageContext {
   entityRef?: string;
   // (undocumented)
   path: string;
+  snapshot?: string;
+  title?: string;
 }
 
 // @public
@@ -795,6 +801,9 @@ export interface DecideToolCallRequest {
 }
 
 // @public
+export const DEFAULT_PAGE_SNAPSHOT_MAX_CHARS = 6000;
+
+// @public
 export interface InsertChatMessageRequest {
   attachmentIds?: string[];
   // (undocumented)
@@ -833,6 +842,12 @@ export function isTerminalAsyncTaskStatus(status: string): boolean;
 
 // @public
 export const MAX_MESSAGE_LENGTH = 8000;
+
+// @public
+export const MAX_PAGE_SNAPSHOT_LENGTH = 8000;
+
+// @public
+export const MAX_PAGE_TITLE_LENGTH = 300;
 
 // @public
 export const MAX_REFERENCE_TEXT_LENGTH = 4000;

@@ -292,6 +292,7 @@ function AiChatPanelInner() {
         <button
           ref={tabRef}
           type="button"
+          data-ai-chat-root="true"
           className={cx(
             'panel-tab',
             indicator !== 'idle' && `panel-tab-${indicator}`,
@@ -318,6 +319,7 @@ function AiChatPanelInner() {
       {showConversation && (
         <aside
           ref={asideRef}
+          data-ai-chat-root="true"
           className={cx(
             'panel-frame',
             panelWidth.resizing && 'panel-frame-resizing',
@@ -792,6 +794,7 @@ function PanelConversation(props: {
         api={api}
         detail={active.detail}
         toolsets={toolsets}
+        inputConfig={inputConfig}
         firstMessage={active.firstMessage}
         firstAttachments={active.firstAttachments}
         firstReferences={active.firstReferences}

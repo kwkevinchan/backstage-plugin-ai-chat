@@ -72,6 +72,12 @@ export {
   UnreadMessages,
 } from './errors';
 export { normalizeEntityRef, type EntityFacts } from './entity';
+export {
+  DEFAULT_PAGE_SNAPSHOT_SETTINGS,
+  redactPageText,
+  sanitizePageContext,
+  type PageSnapshotSettings,
+} from './pageSnapshot';
 export type { Principal } from './principal';
 export {
   canAutoStart,

@@ -20,6 +20,8 @@ import {
   isPagePath,
   isReferenceUrl,
   MAX_MESSAGE_LENGTH,
+  MAX_PAGE_SNAPSHOT_LENGTH,
+  MAX_PAGE_TITLE_LENGTH,
   MAX_REFERENCE_TEXT_LENGTH,
   MAX_REFERENCE_TITLE_LENGTH,
   MAX_REFERENCES_PER_MESSAGE,
@@ -107,6 +109,8 @@ const page = z.object({
       'must be a path that starts with / and has no blank or control character',
     ),
   entityRef: entityRefField.optional(),
+  title: noNulString(MAX_PAGE_TITLE_LENGTH).optional(),
+  snapshot: noNulString(MAX_PAGE_SNAPSHOT_LENGTH).optional(),
 });
 
 const reasoningEffort = z.enum(['low', 'medium', 'high']);

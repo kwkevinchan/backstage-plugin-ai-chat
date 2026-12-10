@@ -143,6 +143,7 @@ export function inputConfigOf(settings: {
   models?: ChatInputConfig['models'];
   agentModels?: ChatInputConfig['agentModels'];
   defaultAgentId?: ChatInputConfig['defaultAgentId'];
+  pageSnapshot?: ChatInputConfig['pageSnapshot'];
 }): ChatInputConfig {
   return {
     images: { ...settings.images, mediaTypes: [...IMAGE_MEDIA_TYPES] },
@@ -165,5 +166,6 @@ export function inputConfigOf(settings: {
     ...(settings.defaultAgentId !== undefined
       ? { defaultAgentId: settings.defaultAgentId }
       : {}),
+    ...(settings.pageSnapshot ? { pageSnapshot: settings.pageSnapshot } : {}),
   };
 }

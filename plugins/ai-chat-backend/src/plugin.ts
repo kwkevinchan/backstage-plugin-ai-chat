@@ -467,6 +467,7 @@ export const aiChatPlugin = createBackendPlugin({
           insertMaxPerRun: aiChat.input.insertMaxPerRun,
           images: { ...aiChat.input.images, enabled: aiChat.llm.images },
           references: aiChat.input.references,
+          pageSnapshot: aiChat.input.pageSnapshot,
           settings: {
             limits: {
               maxSteps: aiChat.maxSteps,
@@ -634,6 +635,7 @@ export const aiChatPlugin = createBackendPlugin({
               models: host.models.list(),
               agentModels: host.models.agentModelsOf(configuredAgents),
               defaultAgentId: catalog.defaultAgentId(),
+              pageSnapshot: aiChat.input.pageSnapshot,
             }),
             logger,
           }),

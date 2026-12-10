@@ -647,6 +647,8 @@ export type NoteBody = {
 export type PageContext = {
   path: string;
   entityRef?: string;
+  title?: string;
+  snapshot?: string;
 };
 
 // @public

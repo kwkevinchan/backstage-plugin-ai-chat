@@ -1086,4 +1086,42 @@ describe('AiChatPanel session management', () => {
       await screen.findByRole('menuitem', { name: 'No recent conversations' }),
     ).toHaveAttribute('aria-disabled', 'true');
   });
+
+  it('attaches page.snapshot on the first message of a new panel conversation when enabled', async () => {
+    const api = mockApi({
+      getInputConfig: jest.fn().mockResolvedValue({
+        images: {
+          enabled: false,
+          mediaTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
+          maxPerMessage: 4,
+          maxBytes: 5 * 1024 * 1024,
+          maxBytesPerInput: 20 * 1024 * 1024,
+          maxPendingPerSession: 12,
+        },
+        insertMaxPerRun: 5,
+        queueMaxMessages: 5,
+        references: { maxPerMessage: 5, maxTextLength: 4000 },
+        pageSnapshot: { enabled: true, maxChars: 6000 },
+      }),
+    });
+    api.sendMessage.mockResolvedValue(answer('I see the catalog page'));
+    await renderPanel(api);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open AI chat' }));
+    await waitFor(() => expect(api.getInputConfig).toHaveBeenCalledTimes(1));
+
+    await userEvent.type(
+      screen.getByLabelText('Message'),
+      'what is on this page?{Enter}',
+    );
+
+    expect(
+      await screen.findByText('I see the catalog page'),
+    ).toBeInTheDocument();
+    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    const body = api.sendMessage.mock.calls[0][1];
+    expect(body.page?.path).toBe('/catalog');
+    expect(body.page?.snapshot).toContain('Catalog page');
+    expect(body.page?.snapshot).not.toContain('Ask a question.');
+  });
 });

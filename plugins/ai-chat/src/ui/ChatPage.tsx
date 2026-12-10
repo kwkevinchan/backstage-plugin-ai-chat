@@ -36,6 +36,7 @@ import { RiChat3Line, RiSparkling2Line } from '@remixicon/react';
 import type {
   ChatAttachment,
   ChatExpiredSession,
+  ChatInputConfig,
   ChatReasoningEffort,
   ChatReferenceInput,
   ChatSession,
@@ -99,6 +100,7 @@ type Basics = {
   api: AiChatApi;
   basePath: string;
   toolsets: ChatToolset[];
+  inputConfig?: ChatInputConfig;
   liveActivity?: SessionListActivity;
   onChanged(): void;
   /** The box of the page, kept across its conversations. */
@@ -119,6 +121,7 @@ function OpenSession({
   api,
   basePath,
   toolsets,
+  inputConfig,
   liveActivity,
   onChanged,
   contents,
@@ -195,6 +198,7 @@ function OpenSession({
       api={api}
       detail={state.detail}
       toolsets={toolsets}
+      inputConfig={inputConfig}
       firstMessage={firstMessage}
       firstAttachments={firstAttachments}
       firstReferences={firstReferences}
@@ -282,13 +286,13 @@ function NewSession({
   api,
   basePath,
   toolsets,
+  inputConfig,
   onChanged,
   contents: contentsStore,
 }: Basics) {
   const navigate = useNavigate();
   const page = usePageContext();
   const routeEntityRef = useRouteEntityRef();
-  const inputConfig = useInputConfig(api);
   const images = inputConfig?.images;
   const contents = useSendContents({
     store: contentsStore,
@@ -646,11 +650,13 @@ function ChatPageBody(props: ChatPageBodyProps) {
     [api, onActionError, onClearError, reloadList],
   );
 
+  const inputConfig = useInputConfig(api);
   const [contents] = useState(createSendContentsStore);
   const basics: Basics = {
     api,
     basePath,
     toolsets,
+    inputConfig,
     liveActivity,
     onChanged: reloadList,
     contents,
@@ -854,7 +860,7 @@ export function ChatPageContent() {
 /** The page for the new frontend system, under the page header of the app. */
 export function ChatPageInContainer() {
   return (
-    <FullPage className={cx('chat-full-page')}>
+    <FullPage className={cx('chat-full-page')} data-ai-chat-root="true">
       <ChatPageContent />
     </FullPage>
   );
@@ -863,7 +869,7 @@ export function ChatPageInContainer() {
 /** The page with its own header, for the legacy frontend system. */
 export function ChatPageWithHeader() {
   return (
-    <div className={cx('chat-page')}>
+    <div className={cx('chat-page')} data-ai-chat-root="true">
       <PluginHeader
         icon={<RiChat3Line />}
         title="AI chat"

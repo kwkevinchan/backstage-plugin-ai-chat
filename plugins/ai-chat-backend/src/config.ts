@@ -18,7 +18,9 @@ import { Config } from '@backstage/config';
 import { readAsyncTasks, type AsyncTasksConfig } from './asyncTasksConfig';
 import { InputError } from '@backstage/errors';
 import {
+  DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
   MAX_MESSAGE_LENGTH,
+  MAX_PAGE_SNAPSHOT_LENGTH,
   MAX_REFERENCES_PER_MESSAGE,
   type ChatQuickPrompt,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -38,6 +40,7 @@ import {
   DEFAULT_QUEUE_MAX_MESSAGES,
   DEFAULT_RETENTION_DAYS,
   type ImageLimits,
+  type PageSnapshotSettings,
   type ToolOutputRule,
 } from './domain';
 
@@ -100,6 +103,8 @@ export interface AiChatConfig {
     images: ImageLimits;
     /** The limits on the references of a message (B-04). */
     references: { maxPerMessage: number };
+    /** Visible current-page snapshot capture settings (`aiChat.input.pageSnapshot`). */
+    pageSnapshot: PageSnapshotSettings;
   };
   systemPrompt?: string;
   maxToolOutputChars: number;
@@ -835,6 +840,17 @@ export function readAiChatConfig(root: Config): AiChatConfig {
           MAX_REFERENCES_PER_MESSAGE,
           1,
           MAX_REFERENCES_PER_MESSAGE,
+        ),
+      },
+      pageSnapshot: {
+        enabled:
+          config.getOptionalBoolean('input.pageSnapshot.enabled') ?? true,
+        maxChars: positiveInt(
+          config,
+          'input.pageSnapshot.maxChars',
+          DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
+          1,
+          MAX_PAGE_SNAPSHOT_LENGTH,
         ),
       },
     },

@@ -22,9 +22,13 @@ import type { AiChatApi } from '../api';
  * What a message may carry. `undefined` until the answer arrives, and when the
  * request fails: the box then shows no attach button.
  */
-export function useInputConfig(api: AiChatApi): ChatInputConfig | undefined {
+export function useInputConfig(
+  api: AiChatApi,
+  enabled = true,
+): ChatInputConfig | undefined {
   const [config, setConfig] = useState<ChatInputConfig>();
   useEffect(() => {
+    if (!enabled) return undefined;
     let cancelled = false;
     api.getInputConfig().then(
       value => {
@@ -37,6 +41,6 @@ export function useInputConfig(api: AiChatApi): ChatInputConfig | undefined {
     return () => {
       cancelled = true;
     };
-  }, [api]);
-  return config;
+  }, [api, enabled]);
+  return enabled ? config : undefined;
 }

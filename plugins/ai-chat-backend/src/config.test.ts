@@ -63,6 +63,7 @@ describe('readAiChatConfig', () => {
           tokensPerImage: 1600,
         },
         references: { maxPerMessage: 5 },
+        pageSnapshot: { enabled: true, maxChars: 6000 },
       },
       systemPrompt: undefined,
       maxToolOutputChars: 20000,
@@ -399,6 +400,24 @@ describe('readAiChatConfig', () => {
     );
     expect(() => read({ references: { maxPerMessage: 0 } })).toThrow(
       /aiChat\.input\.references\.maxPerMessage must be a positive integer/,
+    );
+  });
+
+  it('reads input.pageSnapshot with defaults and caps maxChars at 8000', () => {
+    const read = (input: JsonObject) =>
+      readAiChatConfig(
+        mockServices.rootConfig({ data: { aiChat: { llm, input } } }),
+      ).input.pageSnapshot;
+    expect(read({})).toEqual({ enabled: true, maxChars: 6000 });
+    expect(read({ pageSnapshot: { enabled: false, maxChars: 2000 } })).toEqual({
+      enabled: false,
+      maxChars: 2000,
+    });
+    expect(() => read({ pageSnapshot: { maxChars: 8001 } })).toThrow(
+      /aiChat\.input\.pageSnapshot\.maxChars must be at most 8000/,
+    );
+    expect(() => read({ pageSnapshot: { maxChars: 0 } })).toThrow(
+      /aiChat\.input\.pageSnapshot\.maxChars must be a positive integer/,
     );
   });
 
@@ -951,6 +970,7 @@ describe('the configuration in the reference docs', () => {
         insertMaxPerRun: 5,
         queueMaxMessages: 5,
         references: { maxPerMessage: 5 },
+        pageSnapshot: { enabled: true, maxChars: 6000 },
         images: {
           maxPerMessage: 4,
           maxBytes: 5242880,

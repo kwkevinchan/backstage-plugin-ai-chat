@@ -104,9 +104,11 @@ import {
   DEFAULT_IMAGE_LIMITS,
   DEFAULT_INSERT_MAX_PER_RUN,
   DEFAULT_LIVE_SHARE_LIMITS,
+  DEFAULT_PAGE_SNAPSHOT_SETTINGS,
   DEFAULT_QUEUE_MAX_MESSAGES,
   DEFAULT_RETENTION_DAYS,
   type LiveShareLimits,
+  type PageSnapshotSettings,
 } from './domain';
 
 /** The ports of the host: what the use cases and the supervisor run on. */
@@ -180,6 +182,8 @@ export type HostPorts = {
   images?: ImageSettings;
   /** `aiChat.input.references`; 5 references per message when not given. */
   references?: ReferenceSettings;
+  /** `aiChat.input.pageSnapshot`; enabled with 6000 maxChars when not given. */
+  pageSnapshot?: PageSnapshotSettings;
   /** How often the supervisor renews the lease of a run; 10 seconds by default. */
   heartbeatMs?: number;
   /**
@@ -270,6 +274,8 @@ export function createHost(ports: HostPorts) {
   const references: ReferenceSettings = ports.references ?? {
     maxPerMessage: MAX_REFERENCES_PER_MESSAGE,
   };
+  const pageSnapshot: PageSnapshotSettings =
+    ports.pageSnapshot ?? DEFAULT_PAGE_SNAPSHOT_SETTINGS;
   const extensions = ports.extensions ?? emptyExtensions();
   const live = ports.liveShares ?? DEFAULT_LIVE_SHARE_LIMITS;
   if (ports.models?.has(DEFAULT_MODEL_ID)) {
@@ -440,6 +446,7 @@ export function createHost(ports: HostPorts) {
     images,
     entities,
     references,
+    pageSnapshot,
     agents,
     runtimes: ports.agentRuntimes,
     startNext,
@@ -501,6 +508,7 @@ export function createHost(ports: HostPorts) {
         images,
         entities,
         references,
+        pageSnapshot,
         audit,
         runtimes: ports.agentRuntimes,
         notify,
@@ -555,6 +563,7 @@ export function createHost(ports: HostPorts) {
         images,
         entities,
         references,
+        pageSnapshot,
         agents,
         runtimes: ports.agentRuntimes,
         logger,

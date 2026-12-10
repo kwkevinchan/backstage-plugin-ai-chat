@@ -54,7 +54,14 @@ export type ToolResultStatus =
  *
  * @public
  */
-export type PageContext = { path: string; entityRef?: string };
+export type PageContext = {
+  path: string;
+  entityRef?: string;
+  /** Visible document title of the page the user was viewing, if captured. */
+  title?: string;
+  /** Structured visible content outline of the page, treated as untrusted data. */
+  snapshot?: string;
+};
 
 /**
  * What the host read of an entity of the catalog that a message refers to

@@ -20,16 +20,18 @@ import { useApiHolder } from '@backstage/core-plugin-api';
 import { Button } from '@backstage/ui';
 import { RiShareForwardLine } from '@remixicon/react';
 import { aiChatToolResultsApiRef } from '@kwkevinchan/backstage-plugin-ai-chat-react';
-import type {
-  ChatAttachment,
-  ChatPageContext,
-  ChatReasoningEffort,
-  ChatReferenceInput,
-  ChatSession,
-  ChatSessionDetail,
-  ChatShare,
-  ChatToolset,
-  SessionSignalActivity,
+import {
+  DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
+  type ChatAttachment,
+  type ChatInputConfig,
+  type ChatPageContext,
+  type ChatReasoningEffort,
+  type ChatReferenceInput,
+  type ChatSession,
+  type ChatSessionDetail,
+  type ChatShare,
+  type ChatToolset,
+  type SessionSignalActivity,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import type { AttachmentSource } from '../adapters/assistantUi/attachmentAdapter';
@@ -39,6 +41,7 @@ import {
   useSessionRuntime,
 } from '../adapters/assistantUi/sessionRuntime';
 import { describeError } from '../adapters/describeError';
+import { serializeCurrentPage } from '../adapters/serializeCurrentPage';
 import {
   createSendContentsStore,
   useSendContents,
@@ -48,7 +51,10 @@ import { useSessionChat } from '../application/useSessionChat';
 import { useSessionTools } from '../application/useSessionTools';
 import { useInputConfig } from '../application/useInputConfig';
 import { usePageContext } from '../application/usePageContext';
-import { useChatRootPath } from '../application/useChatRootPath';
+import {
+  isOnChatRootPath,
+  useChatRootPath,
+} from '../application/useChatRootPath';
 import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
 import { Composer } from './Composer';
 import { ComposerQueue, DRAFT_RECOVERED_TEXT } from './ComposerQueue';
@@ -72,6 +78,11 @@ export interface SessionViewProps {
   api: AiChatApi;
   detail: ChatSessionDetail;
   toolsets: ChatToolset[];
+  /**
+   * Input configuration already loaded by the host container (e.g. `AiChatPanel`
+   * or `ChatPage`). When omitted, `SessionView` fetches it via `useInputConfig`.
+   */
+  inputConfig?: ChatInputConfig;
   /** The message to send when the session opens, for a session just created. */
   firstMessage?: string;
   /** Images of that first message. */
@@ -105,7 +116,11 @@ export function SessionView(props: SessionViewProps) {
   const routePage = usePageContext();
   const chatRootPath = useChatRootPath();
   const page = props.page ?? routePage;
-  const inputConfig = useInputConfig(api);
+  const hasExternalInputConfig = 'inputConfig' in props;
+  const fetchedInputConfig = useInputConfig(api, !hasExternalInputConfig);
+  const inputConfig = hasExternalInputConfig
+    ? props.inputConfig
+    : fetchedInputConfig;
   const [ownContents] = useState(createSendContentsStore);
   const contents = useSendContents({
     store: props.contents ?? ownContents,
@@ -130,10 +145,39 @@ export function SessionView(props: SessionViewProps) {
       ),
     [detail.session.agentId, inputConfig, selectedModelId, selectedReasoning],
   );
+  const prepareMessagePage = useCallback(
+    (current: ChatPageContext): ChatPageContext => {
+      if (inputConfig?.pageSnapshot?.enabled !== true) {
+        return current;
+      }
+      if (isOnChatRootPath(current.path, chatRootPath)) {
+        return current;
+      }
+      const captured = serializeCurrentPage({
+        maxChars:
+          inputConfig?.pageSnapshot?.maxChars ??
+          DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
+      });
+      if (!captured.title && !captured.snapshot) {
+        return current;
+      }
+      return {
+        ...current,
+        ...(captured.title ? { title: captured.title } : {}),
+        ...(captured.snapshot ? { snapshot: captured.snapshot } : {}),
+      };
+    },
+    [
+      chatRootPath,
+      inputConfig?.pageSnapshot?.enabled,
+      inputConfig?.pageSnapshot?.maxChars,
+    ],
+  );
   const chat = useSessionChat({
     api,
     detail,
     page: contents.sentPage,
+    prepareMessagePage,
     modelId: modelSelection.showModelSelector
       ? modelSelection.effectiveModelId
       : selectedModelId,
