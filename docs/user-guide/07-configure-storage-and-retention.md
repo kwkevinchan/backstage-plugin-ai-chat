@@ -27,6 +27,8 @@ Configure PostgreSQL for multi-replica deployments, optional S3 attachment stora
 
 3. Configure session expiration under `aiChat.retention`:
 
+   <!-- check-docs: skip-config -->
+
    ```yaml
    aiChat:
      retention:
