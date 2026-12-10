@@ -181,16 +181,23 @@ aiChat:
 
 ```yaml
 aiChat:
+  # 設為 true 時，依 backend.actions.pluginSources 的每個 pluginId 自動建立預設工具集
+  # （id: pluginId、title: pluginId、actions: ['<pluginId>:*']、default: true、egress: false）。
+  # aiChat.toolsets 中同 id 的項目可局部覆寫欄位（並可省略 actions）。預設：false。
+  autoToolsetsByPlugin: false
+  # 開啟 autoToolsetsByPlugin 時要略過的 pluginId 清單。預設：[]。
+  autoToolsetsExclude: ['auth', 'scaffolder']
   toolsets:
     # 鍵是工具集 id：字母開頭，只能有字母、數字，以及夾在中間的 - 和 _。
     catalog:
-      # 顯示給使用者的名稱。預設：沒有名稱。
+      # 顯示給使用者的名稱。預設：沒有名稱（自動產生時預設為 pluginId）。
       title: Catalog
-      # action id 和 MCP 工具 id 的樣式。* 比對任何字元，包含 :。必填，不能是空清單。
+      # action id 和 MCP 工具 id 的樣式。* 比對任何字元，包含 :。
+      # 必填且不能是空清單（局部覆寫自動產生的工具集時可省略）。
       actions: ['catalog:*']
       # 不屬於這個工具集的 id 樣式。預設：[]。
       exclude: ['catalog:delete-*']
-      # 新對話是否預設開啟這個工具集。預設：false。
+      # 新對話是否預設開啟這個工具集。預設：false（自動產生時預設為 true）。
       default: true
       # 這個工具集的工具會把資料送出組織時，設成 true。
       # 這種工具即使是唯讀的，也一律要核准。預設：false。
@@ -212,10 +219,11 @@ aiChat:
     k8s:delete-pod: deny
 ```
 
-- 沒有設 `aiChat.toolsets` 時，後端建立一個 id 為 `default` 的工具集。它包含所有工具（`actions: ['*']`），每個對話都開著。
+- 沒有設 `aiChat.toolsets` 且沒有開啟 `aiChat.autoToolsetsByPlugin` 時，後端建立一個 id 為 `default` 的工具集。它包含所有工具（`actions: ['*']`），每個對話都開著。
+- 開啟 `aiChat.autoToolsetsByPlugin` 時，每個符合工具集 id 格式且不在 `aiChat.autoToolsetsExclude` 的 `backend.actions.pluginSources` 會自動產生預設工具集；`aiChat.toolsets` 中同 id 的設定只覆寫有寫的欄位，不同 id（例如外部 MCP 工具集）直接附加在清單後方。
 - 不在任何開著的工具集裡的工具，不會給模型。
 - action 只有自己標 `readOnly: true` 時才是唯讀。MCP 工具只有符合 `aiChat.mcpServers.<id>.readOnlyTools` 時才是唯讀。
-- 使用者在自己的對話裡開關工具集，只能在 `aiChat.toolsets` 定義的範圍內，而且只能開權限 `ai-chat.toolset.use` 允許的工具集。見[權限參考](permissions.md)。
+- 使用者在自己的對話裡開關工具集，只能在設定解析後的工具集範圍內，而且只能開權限 `ai-chat.toolset.use` 允許的工具集。見[權限參考](permissions.md)。
 - 判斷規則見 `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`。
 
 ## 工具輸出
