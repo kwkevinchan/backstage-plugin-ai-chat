@@ -115,6 +115,7 @@
 - 模型只拿到「已開啟的工具集」裡的工具。不在任何已開啟工具集的 action，模型看不到，也呼叫不了。
 - 一設了 `aiChat.toolsets`，隱含的 `default` 工具集就不存在。要保留「所有 action 都可用」，自己定義一個 `actions: ['*']` 的工具集。
 - 唯讀、而且不在 `egress` 工具集的 action，直接執行。其他 action 讓 Run 停在 `waiting_approval`，等使用者按 **Allow** 或 **Deny**。
+- 工具政策 `aiChat.policy` 可以把唯讀的 action 改成每次都問（`ask`），或完全禁止（`deny`）。被禁止的工具不會給模型。`policy` 的鍵是完整的 action id，不能用 `*`。
 - action 的 `schema.secrets` 有值時（action 需要機密輸入），聊天不提供這個 action。
 - 若 Agent 設了 `toolsets`（見 [02 — 設定 Agent](02-configure-agents.md)），模型只拿到 Agent 列出的工具集。使用者開啟了 Agent 沒列的工具集，也沒有作用。
 - 使用者要有 `ai-chat.toolset.use` 權限才能用某個工具集。沒有開啟 Backstage 權限框架時，所有使用者可以用所有工具集。
