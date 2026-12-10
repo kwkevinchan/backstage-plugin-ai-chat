@@ -23,6 +23,7 @@ import {
 } from 'react';
 import { useApiHolder } from '@backstage/core-plugin-api';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
+import { searchApiRef } from '@backstage/plugin-search-react';
 import { Button, Menu, MenuItem, MenuTrigger } from '@backstage/ui';
 import { RiAddLine } from '@remixicon/react';
 import {
@@ -37,6 +38,7 @@ import {
 } from '../domain/references';
 import { CatalogEntityPicker } from './CatalogEntityPicker';
 import { cx } from './styles';
+import { TechDocsPicker } from './TechDocsPicker';
 
 /** The text of the tag of a text snippet that was cut to the limit. */
 export const TRUNCATED_TEXT = 'Truncated';
@@ -44,6 +46,7 @@ export const TRUNCATED_TEXT = 'Truncated';
 /** The keys of the built-in items of "Add reference". */
 const PAGE_ITEM = 'current-page';
 const CATALOG_ITEM = 'catalog-entity';
+const TECHDOCS_ITEM = 'techdocs-page';
 const SOURCE_ITEM = 'source:';
 
 interface MenuSource {
@@ -145,6 +148,7 @@ export function SendContentsBar(props: { contents: SendContents }) {
   const { contents } = props;
   const apis = useApiHolder();
   const hasCatalog = Boolean(apis.get(catalogApiRef));
+  const hasSearch = Boolean(apis.get(searchApiRef));
   const registered = apis.get(aiChatReferenceSourcesApiRef)?.getSources() ?? [];
   const [openKey, setOpenKey] = useState<string>();
 
@@ -155,6 +159,15 @@ export function SendContentsBar(props: { contents: SendContents }) {
             key: CATALOG_ITEM,
             title: 'Catalog entity',
             component: CatalogEntityPicker,
+          },
+        ]
+      : []),
+    ...(hasSearch
+      ? [
+          {
+            key: TECHDOCS_ITEM,
+            title: 'TechDocs page',
+            component: TechDocsPicker,
           },
         ]
       : []),

@@ -74,6 +74,7 @@
     "@backstage/filter-predicates": "backstage:^",
     "@backstage/frontend-plugin-api": "backstage:^",
     "@backstage/plugin-catalog-react": "backstage:^",
+    "@backstage/plugin-search-react": "backstage:^",
     "@backstage/ui": "backstage:^",
     "@kwkevinchan/backstage-plugin-ai-chat-common": "workspace:^",
     "@kwkevinchan/backstage-plugin-ai-chat-react": "workspace:^",
