@@ -44,3 +44,10 @@ aiChat:
 
 - Backstage user Bearer tokens are never forwarded; only `userEntityRef` and permission-checked context are sent in the JSON payload.
 - SSRF protection enforces `https://` by default and rejects embedded credentials, `localhost`, `.local`/`.internal`, cloud metadata IPs (`169.254.169.254`), private RFC 1918 / IPv6 ranges, DNS rebinding, and redirects to blocked addresses.
+
+## Documentation
+
+- [Connect external AgentRuntimes](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/user-guide/11-external-runtimes.md)
+- [Configuration reference](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/configuration.md)
+- [Security reference](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/security.md)
+- [Code tour: the workflow module](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/code-tour/07-module-workflow.md)

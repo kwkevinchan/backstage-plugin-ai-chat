@@ -24,10 +24,10 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 
 | 入口                                                            | 角色                  | API 報告                                                | 匯出數 |
 | --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------ |
-| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 117    |
+| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 120    |
 | `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16     |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 100    |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 43     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 44     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8      |
 | `@kwkevinchan/backstage-plugin-ai-chat`                         | frontend-plugin       | `plugins/ai-chat/report.api.md`                         | 8      |
@@ -154,30 +154,33 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 
 ### 擴充
 
-| 匯出                          | 類型      | 用途                                                           |
-| ----------------------------- | --------- | -------------------------------------------------------------- |
-| `AiChatHarnessExtensionPoint` | interface | 後端模組能加的東西：Agent、context provider、hook、模型、Skill |
-| `AgentDefinition`             | type      | 一個 Agent                                                     |
-| `PlanningMode`                | type      | `required` 時，Run 的第一個 Step 只提供 `update_plan`          |
-| `Skill`                       | interface | 一組指示。名稱和說明放進內容，全文用 `load_skill` 讀取         |
-| `resolveAgentSkills`          | function  | 從註冊的 Skill 算出 Agent 能用的 Skill                         |
-| `ContextProvider`             | interface | 每個 Step 加進內容的文字來源                                   |
-| `CONTEXT_PROVIDER_TIMEOUT_MS` | const     | 每個 Step 等一個 context provider 的時間                       |
-| `ContextProviderRecord`       | type      | 一個 context provider 在一個 Step 的結果                       |
-| `ContextProviderStatus`       | type      | context provider 結果的狀態                                    |
-| `planContextProvider`         | function  | 內建的 context provider `plan`：對話目前的計畫                 |
-| `StepContext`                 | interface | hook、Skill、context provider 拿到的 Step 資料                 |
-| `Hooks`                       | interface | 後端模組能用 `addHook` 註冊的 hook                             |
-| `HookName`                    | type      | hook 的名稱                                                    |
-| `HookRegistry`                | type      | 依階段分組的 hook                                              |
-| `BeforeToolCallDecision`      | type      | `beforeToolCall` hook 的決定                                   |
-| `ToolCall`                    | interface | hook 拿到的、已驗證的工具呼叫                                  |
-| `ToolResult`                  | type      | `afterToolCall` hook 拿到和回傳的工具結果                      |
-| `Extensions`                  | type      | 迴圈從後端模組讀到的註冊                                       |
-| `emptyExtensions`             | function  | 沒有任何註冊的 `Extensions`                                    |
-| `ModelCallOutcome`            | type      | 模型呼叫怎麼結束                                               |
-| `ModelCallRecord`             | type      | 迴圈量測的一次模型呼叫                                         |
-| `ToolCallRecord`              | type      | 寫進紀錄的一筆工具結果的量測                                   |
+| 匯出                          | 類型      | 用途                                                             |
+| ----------------------------- | --------- | ---------------------------------------------------------------- |
+| `AiChatHarnessExtensionPoint` | interface | 後端模組能加的東西：Agent、context provider、hook、模型、Skill   |
+| `AgentDefinition`             | type      | 一個 Agent                                                       |
+| `PlanningMode`                | type      | `required` 時，Run 的第一個 Step 只提供 `update_plan`            |
+| `Skill`                       | interface | 一組指示。名稱和說明放進內容，全文用 `load_skill` 讀取           |
+| `SkillProvider`               | interface | 每次模型呼叫前與 `load_skill` 時查詢的動態 Skill 來源            |
+| `SKILL_PROVIDER_TIMEOUT_MS`   | const     | 每個 Step 等一個動態 skill provider 的時間                       |
+| `resolveAgentSkills`          | function  | 從註冊的 Skill 算出 Agent 能用的 Skill                           |
+| `resolveStepSkills`           | function  | 合併靜態 Skill 與動態 `SkillProvider` 算出一個 Step 能用的 Skill |
+| `ContextProvider`             | interface | 每個 Step 加進內容的文字來源                                     |
+| `CONTEXT_PROVIDER_TIMEOUT_MS` | const     | 每個 Step 等一個 context provider 的時間                         |
+| `ContextProviderRecord`       | type      | 一個 context provider 在一個 Step 的結果                         |
+| `ContextProviderStatus`       | type      | context provider 結果的狀態                                      |
+| `planContextProvider`         | function  | 內建的 context provider `plan`：對話目前的計畫                   |
+| `StepContext`                 | interface | hook、Skill、context provider 拿到的 Step 資料                   |
+| `Hooks`                       | interface | 後端模組能用 `addHook` 註冊的 hook                               |
+| `HookName`                    | type      | hook 的名稱                                                      |
+| `HookRegistry`                | type      | 依階段分組的 hook                                                |
+| `BeforeToolCallDecision`      | type      | `beforeToolCall` hook 的決定                                     |
+| `ToolCall`                    | interface | hook 拿到的、已驗證的工具呼叫                                    |
+| `ToolResult`                  | type      | `afterToolCall` hook 拿到和回傳的工具結果                        |
+| `Extensions`                  | type      | 迴圈從後端模組讀到的註冊                                         |
+| `emptyExtensions`             | function  | 沒有任何註冊的 `Extensions`                                      |
+| `ModelCallOutcome`            | type      | 模型呼叫怎麼結束                                                 |
+| `ModelCallRecord`             | type      | 迴圈量測的一次模型呼叫                                           |
+| `ToolCallRecord`              | type      | 寫進紀錄的一筆工具結果的量測                                     |
 
 ### JSON 型別
 
@@ -417,7 +420,7 @@ const path = chatPaths.session('s1');
 | `urlForLog`                      | function  | 寫日誌前去掉 URL 的帳號密碼、查詢參數和片段             |
 | `sanitizeErrorForLog`            | function  | 寫日誌前遮蔽錯誤裡的密鑰和 Bearer 權杖                  |
 
-下列 21 個匯出從 `@kwkevinchan/ai-chat-harness` 轉出，用途見 harness 的表：`AgentDefinition`、`AiChatHarnessExtensionPoint`、`BeforeToolCallDecision`、`ContextProvider`、`HookName`、`Hooks`、`ModelChunk`、`ModelClient`、`ModelImage`、`ModelImageData`、`ModelInput`、`ModelMessage`、`ModelStreamOptions`、`ModelToolCall`、`PlanningMode`、`RunSummary`、`Skill`、`StepContext`、`ToolCall`、`ToolDescriptor`、`ToolResult`。
+下列 22 個匯出從 `@kwkevinchan/ai-chat-harness` 轉出，用途見 harness 的表：`AgentDefinition`、`AiChatHarnessExtensionPoint`、`BeforeToolCallDecision`、`ContextProvider`、`HookName`、`Hooks`、`ModelChunk`、`ModelClient`、`ModelImage`、`ModelImageData`、`ModelInput`、`ModelMessage`、`ModelStreamOptions`、`ModelToolCall`、`PlanningMode`、`RunSummary`、`Skill`、`SkillProvider`、`StepContext`、`ToolCall`、`ToolDescriptor`、`ToolResult`。
 
 ```ts
 import { createBackendModule } from '@backstage/backend-plugin-api';

@@ -71,7 +71,10 @@ describe('readAiChatConfig', () => {
       retentionDays: 90,
       expiredSessions: { store: 'none' },
       notifications: { linkPath: '/ai-chat' },
-      skills: { directories: [] },
+      skills: {
+        directories: [],
+        catalog: { enabled: false, cacheTtlSeconds: 300 },
+      },
       attachments: { store: 'database' },
       asyncTasks: { sources: [] },
       quickPrompts: [],
@@ -565,10 +568,31 @@ describe('readAiChatConfig', () => {
     expect(
       readAiChatConfig(
         mockServices.rootConfig({
-          data: { aiChat: { llm, skills: { directories: ['./skills'] } } },
+          data: {
+            aiChat: {
+              llm,
+              skills: {
+                directories: ['./skills'],
+                catalog: {
+                  enabled: true,
+                  agents: ['sre', 'oncall'],
+                  lifecycle: ['production'],
+                  cacheTtlSeconds: 120,
+                },
+              },
+            },
+          },
         }),
       ).skills,
-    ).toEqual({ directories: ['./skills'] });
+    ).toEqual({
+      directories: ['./skills'],
+      catalog: {
+        enabled: true,
+        agents: ['sre', 'oncall'],
+        lifecycle: ['production'],
+        cacheTtlSeconds: 120,
+      },
+    });
 
     expect(() =>
       readAiChatConfig(
@@ -577,6 +601,32 @@ describe('readAiChatConfig', () => {
         }),
       ),
     ).toThrow(/aiChat\.skills\.directories/);
+
+    expect(() =>
+      readAiChatConfig(
+        mockServices.rootConfig({
+          data: { aiChat: { llm, skills: { catalog: { agents: [' '] } } } },
+        }),
+      ),
+    ).toThrow(/aiChat\.skills\.catalog\.agents/);
+
+    expect(() =>
+      readAiChatConfig(
+        mockServices.rootConfig({
+          data: { aiChat: { llm, skills: { catalog: { lifecycle: [''] } } } },
+        }),
+      ),
+    ).toThrow(/aiChat\.skills\.catalog\.lifecycle/);
+
+    expect(() =>
+      readAiChatConfig(
+        mockServices.rootConfig({
+          data: {
+            aiChat: { llm, skills: { catalog: { cacheTtlSeconds: -1 } } },
+          },
+        }),
+      ),
+    ).toThrow(/skills\.catalog\.cacheTtlSeconds/);
   });
 });
 

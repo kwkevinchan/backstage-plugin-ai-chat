@@ -24,10 +24,10 @@ The export count is the number of lines starting with `export` in each API repor
 
 | Entrypoint                                                      | Role                  | API Report                                              | Exports |
 | --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 117     |
+| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 120     |
 | `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16      |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 100     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 43      |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 44      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8       |
 | `@kwkevinchan/backstage-plugin-ai-chat`                         | frontend-plugin       | `plugins/ai-chat/report.api.md`                         | 8       |
@@ -160,7 +160,10 @@ The Agent loop itself. It does not depend on Backstage. The backend plugin uses 
 | `AgentDefinition`             | type      | One Agent                                                                       |
 | `PlanningMode`                | type      | When `required`, the Run's first Step offers only `update_plan`                 |
 | `Skill`                       | interface | Instruction set; name and description enter context, full text via `load_skill` |
+| `SkillProvider`               | interface | Dynamic source of Skills queried before each model call and on `load_skill`     |
+| `SKILL_PROVIDER_TIMEOUT_MS`   | const     | Timeout per dynamic skill provider on each Step                                 |
 | `resolveAgentSkills`          | function  | Computes the Skills an Agent can use from registered Skills                     |
+| `resolveStepSkills`           | function  | Merges static Skills with dynamic `SkillProvider`s for one Step                 |
 | `ContextProvider`             | interface | Text source added to context on every Step                                      |
 | `CONTEXT_PROVIDER_TIMEOUT_MS` | const     | Timeout per context provider on each Step                                       |
 | `ContextProviderRecord`       | type      | Outcome of one context provider on one Step                                     |
@@ -417,7 +420,7 @@ Extension point and helper functions for writing AI Chat backend modules.
 | `urlForLog`                      | function  | Strips credentials, query, and fragment from a URL before logging                  |
 | `sanitizeErrorForLog`            | function  | Masks secrets and Bearer tokens in errors before logging                           |
 
-The following 21 exports are re-exported from `@kwkevinchan/ai-chat-harness` (see the harness tables above): `AgentDefinition`, `AiChatHarnessExtensionPoint`, `BeforeToolCallDecision`, `ContextProvider`, `HookName`, `Hooks`, `ModelChunk`, `ModelClient`, `ModelImage`, `ModelImageData`, `ModelInput`, `ModelMessage`, `ModelStreamOptions`, `ModelToolCall`, `PlanningMode`, `RunSummary`, `Skill`, `StepContext`, `ToolCall`, `ToolDescriptor`, `ToolResult`.
+The following 22 exports are re-exported from `@kwkevinchan/ai-chat-harness` (see the harness tables above): `AgentDefinition`, `AiChatHarnessExtensionPoint`, `BeforeToolCallDecision`, `ContextProvider`, `HookName`, `Hooks`, `ModelChunk`, `ModelClient`, `ModelImage`, `ModelImageData`, `ModelInput`, `ModelMessage`, `ModelStreamOptions`, `ModelToolCall`, `PlanningMode`, `RunSummary`, `Skill`, `SkillProvider`, `StepContext`, `ToolCall`, `ToolDescriptor`, `ToolResult`.
 
 ```ts
 import { createBackendModule } from '@backstage/backend-plugin-api';
