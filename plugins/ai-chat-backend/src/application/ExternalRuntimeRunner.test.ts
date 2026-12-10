@@ -263,6 +263,15 @@ describe('ExternalRuntimeRunner & AgentRuntimeDispatcher', () => {
     expect(agentMsg).toMatchObject({
       kind: 'agent_message',
       text: 'Hello world!',
+      readUpToSeq: 1,
+    });
+    expect(items.all.find(i => i.kind === 'tool_call')).toMatchObject({
+      kind: 'tool_call',
+      readUpToSeq: 1,
+    });
+    expect(items.all.find(i => i.kind === 'reasoning')).toMatchObject({
+      kind: 'reasoning',
+      readUpToSeq: 1,
     });
 
     // Thread state persisted and passed into turn 2 with isFirstTurn: false.

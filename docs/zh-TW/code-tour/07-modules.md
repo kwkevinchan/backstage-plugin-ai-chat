@@ -82,21 +82,16 @@
      - `plugins/ai-chat-node/src/safeExternalUrl.ts#safeExternalFetch`
      - `plugins/ai-chat-node/src/safeExternalUrl.ts#isBlockedIpAddress`
 
-## 目前的已知問題
-
-`ExternalRuntimeRunner` 寫入 `agent_message` 時沒有帶 `readUpToSeq`，所以 `runs.read_up_to_seq` 停在 0。`RunSupervisor.settle` 以 `requireAllRead` 結束 Run 時，這個 Run 的第一則使用者訊息仍算沒讀，`transition` 丟 `UnreadMessages`。`RunSupervisor` 就以同一個租約重新啟動 `ExternalRuntimeRunner`，每次都再呼叫一次 `runTurn`。超過 `MAX_REREADS`（20）次後，Run 以 `failed` 結束。內建迴圈的輸出帶 `readUpToSeq`，所以不受影響。
-
 ## 規則表
 
-| 規則                                                                           | 守住它的測試                                                                                                    |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| 事件對應到紀錄；工具進度是唯讀呼叫；交接後停止讀 `runTurn`；錯誤只露出固定文字 | `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.test.ts`                                         |
-| 註冊時拒絕 `harness`、重複的 id 和沒有 `runTurn` 的物件                        | `plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.test.ts`                                  |
-| 外部 runtime 的 Agent 不能設 `toolsets`、`skills`、`model`、`planning`         | `plugins/ai-chat-backend/src/integration/externalRuntimeConfig.test.ts`                                         |
-| SSRF：協定、帳密、內部位址、每一跳的轉址                                       | `plugins/ai-chat-node/src/safeExternalUrl.test.ts`、`plugins/ai-chat-node/src/safeExternalUrl.property.test.ts` |
-| 外部對話指標的讀寫                                                             | `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.test.ts`                         |
-
-這些測試直接呼叫 `ExternalRuntimeRunner`，不經過 `RunSupervisor`，所以上面的已知問題沒有被測到。
+| 規則                                                                                     | 守住它的測試                                                                                                    |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 事件對應到紀錄；工具進度是唯讀呼叫；交接後停止讀 `runTurn`；錯誤只露出固定文字           | `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.test.ts`                                         |
+| 經過 `RunSupervisor` 時外部 runtime 推進 `readUpToSeq`、每則只跑一次、消化佇列並拒絕插入 | `plugins/ai-chat-backend/src/integration/externalRuntimeFlows.test.ts`                                          |
+| 註冊時拒絕 `harness`、重複的 id 和沒有 `runTurn` 的物件                                  | `plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.test.ts`                                  |
+| 外部 runtime 的 Agent 不能設 `toolsets`、`skills`、`model`、`planning`                   | `plugins/ai-chat-backend/src/integration/externalRuntimeConfig.test.ts`                                         |
+| SSRF：協定、帳密、內部位址、每一跳的轉址                                                 | `plugins/ai-chat-node/src/safeExternalUrl.test.ts`、`plugins/ai-chat-node/src/safeExternalUrl.property.test.ts` |
+| 外部對話指標的讀寫                                                                       | `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.test.ts`                         |
 
 ## 延伸
 
