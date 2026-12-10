@@ -27,7 +27,75 @@
 `src/RunbookPagesSource.tsx`：
 
 ```tsx
-@@FILE:plugins/ai-chat/src/zzDocsCheck/RunbookPagesSource.tsx@@
+import { useEffect, useState } from 'react';
+import {
+  discoveryApiRef,
+  fetchApiRef,
+  useApi,
+} from '@backstage/core-plugin-api';
+import type {
+  AiChatReferenceSource,
+  AiChatReferenceSourceProps,
+} from '@kwkevinchan/backstage-plugin-ai-chat-react';
+
+type RunbookPage = { title: string; summary: string; path: string };
+
+function RunbookPages(props: AiChatReferenceSourceProps) {
+  const discoveryApi = useApi(discoveryApiRef);
+  const fetchApi = useApi(fetchApiRef);
+  const [pages, setPages] = useState<RunbookPage[]>();
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const base = await discoveryApi.getBaseUrl('runbooks');
+      const response = await fetchApi.fetch(`${base}/pages`);
+      if (!response.ok) throw new Error(`runbooks: ${response.status}`);
+      const body = (await response.json()) as { pages: RunbookPage[] };
+      if (!cancelled) setPages(body.pages);
+    })().catch(() => {
+      if (!cancelled) setFailed(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [discoveryApi, fetchApi]);
+
+  if (failed) return <p>The runbooks could not be read.</p>;
+  if (!pages) return <p>Loading…</p>;
+  return (
+    <ul>
+      {pages.map(page => (
+        <li key={page.path}>
+          {page.title}{' '}
+          <button
+            type="button"
+            onClick={() => {
+              props.onAdd([
+                {
+                  kind: 'text',
+                  text: page.summary,
+                  title: page.title,
+                  url: page.path,
+                },
+              ]);
+              props.onClose();
+            }}
+          >
+            Add
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export const runbookPagesSource: AiChatReferenceSource = {
+  id: 'runbook-pages',
+  title: 'Runbook page',
+  component: RunbookPages,
+};
 ```
 
 ### 新前端系統
@@ -35,7 +103,19 @@
 `src/alpha.tsx`：
 
 ```tsx
-@@FILE:plugins/ai-chat/src/zzDocsCheck/runbooksAlpha.tsx@@
+import { createFrontendPlugin } from '@backstage/frontend-plugin-api';
+import { AiChatReferenceSourceBlueprint } from '@kwkevinchan/backstage-plugin-ai-chat-react/alpha';
+import { runbookPagesSource } from './RunbookPagesSource';
+
+export const runbookPagesReference = AiChatReferenceSourceBlueprint.make({
+  name: 'runbook-pages',
+  params: runbookPagesSource,
+});
+
+export default createFrontendPlugin({
+  pluginId: 'runbooks',
+  extensions: [runbookPagesReference],
+});
 ```
 
 把這個外掛加進 app 的 `features`，或讓 app 自動找到它。
@@ -45,7 +125,16 @@
 在 app 的 `packages/app/src/apis.ts`（或你放 API factory 的地方）：
 
 ```ts
-@@FILE:plugins/ai-chat/src/zzDocsCheck/legacyReferenceSources.ts@@
+import { createApiFactory } from '@backstage/core-plugin-api';
+import { createAiChatReferenceSourcesApi } from '@kwkevinchan/backstage-plugin-ai-chat';
+import { aiChatReferenceSourcesApiRef } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { runbookPagesSource } from './RunbookPagesSource';
+
+export const referenceSourcesApi = createApiFactory({
+  api: aiChatReferenceSourcesApiRef,
+  deps: {},
+  factory: () => createAiChatReferenceSourcesApi([runbookPagesSource]),
+});
 ```
 
 把 `referenceSourcesApi` 放進 `createApp` 的 `apis`。
@@ -104,7 +193,52 @@
 直接繪出 `component`，用 `TestApiProvider` 提供 `discoveryApi` 和 `fetchApi`：
 
 ```tsx
-@@FILE:plugins/ai-chat/src/zzDocsCheck/RunbookPagesSource.test.tsx@@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { TestApiProvider } from '@backstage/test-utils';
+import { discoveryApiRef, fetchApiRef } from '@backstage/core-plugin-api';
+import { runbookPagesSource } from './RunbookPagesSource';
+
+it('adds the page that the user picks', async () => {
+  const onAdd = jest.fn();
+  const onClose = jest.fn();
+  const fetchApi = {
+    fetch: jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        pages: [
+          {
+            title: 'Restart payments',
+            summary: 'Drain the pods one at a time.',
+            path: '/docs/runbooks/restart-payments',
+          },
+        ],
+      }),
+    })),
+  };
+  const Source = runbookPagesSource.component;
+  render(
+    <TestApiProvider
+      apis={[
+        [discoveryApiRef, { getBaseUrl: async (id: string) => `/api/${id}` }],
+        [fetchApiRef, { fetch: fetchApi.fetch as unknown as typeof fetch }],
+      ]}
+    >
+      <Source onAdd={onAdd} onClose={onClose} />
+    </TestApiProvider>,
+  );
+  await userEvent.click(await screen.findByRole('button', { name: 'Add' }));
+  expect(fetchApi.fetch).toHaveBeenCalledWith('/api/runbooks/pages');
+  expect(onAdd).toHaveBeenCalledWith([
+    {
+      kind: 'text',
+      text: 'Drain the pods one at a time.',
+      title: 'Restart payments',
+      url: '/docs/runbooks/restart-payments',
+    },
+  ]);
+  expect(onClose).toHaveBeenCalled();
+});
 ```
 
 - 測試確認元件讀了正確的路由，`onAdd` 收到一個文字引用，然後對話框關掉。

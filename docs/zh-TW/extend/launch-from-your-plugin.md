@@ -27,7 +27,50 @@ AI Chat 的側邊面板可以從任何頁面打開。這一篇在你的外掛裡
 `src/BuildFailureCard.tsx`：
 
 ```tsx
-@@FILE:plugins/ai-chat/src/zzDocsCheck/BuildFailureCard.tsx@@
+import { stringifyEntityRef } from '@backstage/catalog-model';
+import { useEntity } from '@backstage/plugin-catalog-react';
+import {
+  AiChatLauncher,
+  useAiChatPanel,
+} from '@kwkevinchan/backstage-plugin-ai-chat-react';
+
+/** A card of a CI plugin: the last failed build of the entity. */
+export function BuildFailureCard(props: { log: string; buildUrl: string }) {
+  const { entity } = useEntity();
+  const entityRef = stringifyEntityRef(entity);
+  const { open } = useAiChatPanel();
+
+  return (
+    <section aria-label="Last failed build">
+      <pre>{props.log}</pre>
+      <AiChatLauncher
+        entityRef={entityRef}
+        prompt="Why did the last build of this service fail?"
+      >
+        Ask AI chat
+      </AiChatLauncher>
+      <button
+        type="button"
+        onClick={() =>
+          open({
+            prompt: 'Explain this build log.',
+            references: [
+              { kind: 'entity', entityRef },
+              {
+                kind: 'text',
+                text: props.log,
+                title: 'Build log',
+                url: props.buildUrl,
+              },
+            ],
+          })
+        }
+      >
+        Explain the log
+      </button>
+    </section>
+  );
+}
 ```
 
 卡片要放在實體頁上，`useEntity` 才讀得到實體。
@@ -87,7 +130,69 @@ AI Chat 的側邊面板可以從任何頁面打開。這一篇在你的外掛裡
 用 `TestApiProvider` 提供一個假的 `aiChatPanelApiRef`，檢查 `open` 收到什麼：
 
 ```tsx
-@@FILE:plugins/ai-chat/src/zzDocsCheck/BuildFailureCard.test.tsx@@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { TestApiProvider } from '@backstage/test-utils';
+import { EntityProvider } from '@backstage/plugin-catalog-react';
+import {
+  aiChatPanelApiRef,
+  type AiChatPanelApi,
+} from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { BuildFailureCard } from './BuildFailureCard';
+
+const entity = {
+  apiVersion: 'backstage.io/v1alpha1',
+  kind: 'Component',
+  metadata: { name: 'payments', namespace: 'default' },
+};
+
+function renderCard(apis: Array<[typeof aiChatPanelApiRef, AiChatPanelApi]>) {
+  return render(
+    <TestApiProvider apis={apis}>
+      <EntityProvider entity={entity}>
+        <BuildFailureCard
+          log="error TS2304"
+          buildUrl="https://ci.example.com/builds/7"
+        />
+      </EntityProvider>
+    </TestApiProvider>,
+  );
+}
+
+it('opens the panel with a prompt and the entity', async () => {
+  const panel: AiChatPanelApi = {
+    isOpen: () => false,
+    open: jest.fn(),
+    close: jest.fn(),
+    subscribe: () => () => {},
+  };
+  renderCard([[aiChatPanelApiRef, panel]]);
+  await userEvent.click(screen.getByRole('button', { name: 'Ask AI chat' }));
+  expect(panel.open).toHaveBeenCalledWith({
+    prompt: 'Why did the last build of this service fail?',
+    entityRef: 'component:default/payments',
+  });
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Explain the log' }),
+  );
+  expect(panel.open).toHaveBeenLastCalledWith({
+    prompt: 'Explain this build log.',
+    references: [
+      { kind: 'entity', entityRef: 'component:default/payments' },
+      {
+        kind: 'text',
+        text: 'error TS2304',
+        title: 'Build log',
+        url: 'https://ci.example.com/builds/7',
+      },
+    ],
+  });
+});
+
+it('shows no launcher without the chat plugin', () => {
+  renderCard([]);
+  expect(screen.queryByRole('button', { name: 'Ask AI chat' })).toBeNull();
+});
 ```
 
 - 第一個測試確認兩個按鈕送出的 `request`。

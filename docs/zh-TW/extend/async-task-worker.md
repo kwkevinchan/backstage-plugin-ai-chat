@@ -33,13 +33,114 @@
 `src/queue.ts`：
 
 ```ts
-@@FILE:plugins/ai-chat-backend/src/zzDocsCheck/jobs/queue.ts@@
+/** A job as the start action puts it on the queue. */
+export type QueuedJob = { jobId: string; service: string; grant?: string };
+
+/** What `jobs:get-job` returns. */
+export type JobStatus = {
+  status: 'queued' | 'running' | 'done' | 'failed';
+  summary?: string;
+  error?: string;
+  step?: { name: string; done: number; total: number };
+  links?: { name: string; url: string }[];
+};
+
+/** The queue between the actions and the worker, for example a database table. */
+export interface JobQueue {
+  add(job: QueuedJob): Promise<void>;
+  status(jobId: string): Promise<JobStatus>;
+}
 ```
 
 `src/plugin.ts`：
 
 ```ts
-@@FILE:plugins/ai-chat-backend/src/zzDocsCheck/jobs/plugin.ts@@
+import { createBackendPlugin } from '@backstage/backend-plugin-api';
+import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
+import type { JobQueue } from './queue';
+
+/**
+ * The actions of a job runner: `jobs:start-job` puts a job on the queue,
+ * `jobs:get-job` reads where it is. The worker that takes the job off the
+ * queue does the work.
+ */
+export function createJobsPlugin(queue: JobQueue) {
+  return createBackendPlugin({
+    pluginId: 'jobs',
+    register(env) {
+      env.registerInit({
+        deps: { actionsRegistry: actionsRegistryServiceRef },
+        async init({ actionsRegistry }) {
+          actionsRegistry.register({
+            name: 'start-job',
+            title: 'Start a job',
+            description:
+              'Starts a maintenance job. The job runs in the background.',
+            attributes: {
+              readOnly: false,
+              destructive: false,
+              idempotent: false,
+            },
+            schema: {
+              input: z =>
+                z.object({
+                  jobId: z
+                    .string()
+                    .describe('A new id for the job, for example restart-42'),
+                  service: z.string().describe('The service to restart'),
+                  aiChat: z.record(z.string(), z.unknown()).optional(),
+                  aiChatGrant: z.string().optional(),
+                }),
+              output: z => z.object({ jobId: z.string(), url: z.string() }),
+            },
+            action: async ({ input }) => {
+              await queue.add({
+                jobId: input.jobId,
+                service: input.service,
+                grant: input.aiChatGrant,
+              });
+              return {
+                output: {
+                  jobId: input.jobId,
+                  url: `https://jobs.example.com/jobs/${input.jobId}`,
+                },
+              };
+            },
+          });
+
+          actionsRegistry.register({
+            name: 'get-job',
+            title: 'Read a job',
+            description: 'Reads the status and the progress of a job.',
+            attributes: { readOnly: true, idempotent: true },
+            schema: {
+              input: z => z.object({ jobId: z.string() }),
+              output: z =>
+                z.object({
+                  status: z.enum(['queued', 'running', 'done', 'failed']),
+                  summary: z.string().optional(),
+                  error: z.string().optional(),
+                  step: z
+                    .object({
+                      name: z.string(),
+                      done: z.number(),
+                      total: z.number(),
+                    })
+                    .optional(),
+                  links: z
+                    .array(z.object({ name: z.string(), url: z.string() }))
+                    .optional(),
+                }),
+            },
+            action: async ({ input }) => ({
+              output: await queue.status(input.jobId),
+            }),
+          });
+        },
+      });
+    },
+  });
+}
 ```
 
 `createJobsPlugin` 收一個 `JobQueue`。用你的佇列實作它，例如一張資料庫表格，再把 `createJobsPlugin(queue)` 加進後端。
@@ -97,7 +198,54 @@ aiChat:
 `acceptJob.ts`，在 worker 的程序裡執行。worker 的 `dependencies` 只需要 `@kwkevinchan/backstage-plugin-ai-chat-common`：
 
 ```ts
-@@FILE:plugins/ai-chat-backend/src/zzDocsCheck/jobs/acceptJob.ts@@
+import {
+  verifyAsyncTaskGrant,
+  type AsyncTaskGrantClaims,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
+
+/** The `jti` of each grant this worker accepted, until the grant expires. */
+const usedGrants = new Map<string, number>();
+
+function forgetExpired(now: Date) {
+  for (const [jti, expiresAt] of usedGrants) {
+    if (expiresAt <= now.getTime()) usedGrants.delete(jti);
+  }
+}
+
+/**
+ * Checks the grant of a job before the worker runs it. Returns who asked for
+ * the job and who approved it, or throws.
+ */
+export async function acceptJob(job: {
+  jobId: string;
+  grant?: string;
+}): Promise<AsyncTaskGrantClaims> {
+  const secret = process.env.JOBS_GRANT_SECRET;
+  if (!secret) throw new Error('JOBS_GRANT_SECRET is not set');
+  if (!job.grant) throw new Error(`job ${job.jobId} has no grant`);
+
+  const now = new Date();
+  const result = await verifyAsyncTaskGrant({
+    secret,
+    token: job.grant,
+    now,
+    binding: {
+      audience: 'jobs-worker',
+      action: 'jobs:start-job',
+      taskId: job.jobId,
+    },
+  });
+  if (!result.ok) {
+    throw new Error(`job ${job.jobId}: grant refused (${result.reason})`);
+  }
+
+  forgetExpired(now);
+  if (usedGrants.has(result.claims.jti)) {
+    throw new Error(`job ${job.jobId}: grant used already`);
+  }
+  usedGrants.set(result.claims.jti, Date.parse(result.claims.expiresAt));
+  return result.claims;
+}
 ```
 
 worker 從佇列取出工作後，先呼叫 `acceptJob`。它丟出錯誤時，不做這個工作。
@@ -141,11 +289,7 @@ action 的輸入 schema 要接受 `aiChat` 和 `aiChatGrant` 兩個欄位。範�
 
 ### `verifyAsyncTaskGrant`
 
-```ts
-verifyAsyncTaskGrant({ secret, token, now, binding });
-```
-
-- 它依序檢查：格式、簽章、到期、claims 是否合理、`binding`。第一個不通過的項目就是 `reason`。
+- `verifyAsyncTaskGrant` 收 `secret`、`token`、`now` 和 `binding`。它依序檢查：格式、簽章、到期、claims 是否合理、`binding`。第一個不通過的項目就是 `reason`。
 - 回傳 `{ ok: true, claims }`，或 `{ ok: false, reason }`。`reason` 是下面之一：
 
 | `reason`    | 意思                                                                                 |
@@ -184,7 +328,54 @@ verifyAsyncTaskGrant({ secret, token, now, binding });
 worker 的檢查可以單獨測。用 `mintAsyncTaskGrant` 產生授權，就不需要後端：
 
 ```ts
-@@FILE:plugins/ai-chat-backend/src/zzDocsCheck/jobs/acceptJob.test.ts@@
+import { mintAsyncTaskGrant } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { acceptJob } from './acceptJob';
+
+const secret = 'a-test-secret-of-at-least-32-characters';
+
+function grantFor(taskId: string, jti: string) {
+  const issued = new Date();
+  return mintAsyncTaskGrant({
+    secret,
+    claims: {
+      jti,
+      taskId,
+      requestedBy: 'user:default/alice',
+      approvedBy: 'user:default/alice',
+      action: 'jobs:start-job',
+      audience: 'jobs-worker',
+      issuedAt: issued.toISOString(),
+      expiresAt: new Date(issued.getTime() + 300_000).toISOString(),
+      correlationId: 'call-1',
+    },
+  });
+}
+
+beforeEach(() => {
+  process.env.JOBS_GRANT_SECRET = secret;
+});
+
+it('accepts a grant once, for its own job', async () => {
+  const grant = await grantFor('restart-42', 'jti-1');
+  const claims = await acceptJob({ jobId: 'restart-42', grant });
+  expect(claims.approvedBy).toBe('user:default/alice');
+  await expect(acceptJob({ jobId: 'restart-42', grant })).rejects.toThrow(
+    'grant used already',
+  );
+});
+
+it('refuses a grant for another job', async () => {
+  const grant = await grantFor('restart-42', 'jti-2');
+  await expect(acceptJob({ jobId: 'restart-43', grant })).rejects.toThrow(
+    'grant refused (binding)',
+  );
+});
+
+it('refuses a job without a grant', async () => {
+  await expect(acceptJob({ jobId: 'restart-44' })).rejects.toThrow(
+    'has no grant',
+  );
+});
 ```
 
 - 第一個測試確認授權只能用一次。

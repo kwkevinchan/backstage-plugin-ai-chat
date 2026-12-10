@@ -27,7 +27,64 @@
 `src/DeploymentsResult.tsx`：
 
 ```tsx
-@@FILE:plugins/ai-chat/src/zzDocsCheck/DeploymentsResult.tsx@@
+import {
+  AiChatSafeLink,
+  type AiChatToolResult,
+  type AiChatToolResultProps,
+} from '@kwkevinchan/backstage-plugin-ai-chat-react';
+
+type Deployment = {
+  service: string;
+  version: string;
+  environment: string;
+  url?: unknown;
+};
+
+// The output comes from the action and the model: check every field.
+function deploymentsOf(output: unknown): Deployment[] | undefined {
+  const list = (output as { deployments?: unknown } | null)?.deployments;
+  if (!Array.isArray(list)) return undefined;
+  const valid = list.every(
+    item =>
+      typeof item?.service === 'string' &&
+      typeof item?.version === 'string' &&
+      typeof item?.environment === 'string',
+  );
+  return valid ? (list as Deployment[]) : undefined;
+}
+
+function DeploymentsTable(props: AiChatToolResultProps) {
+  if (props.status !== 'complete') return null;
+  const deployments = deploymentsOf(props.output);
+  if (!deployments) return null;
+  return (
+    <table aria-label="Deployments">
+      <thead>
+        <tr>
+          <th>Service</th>
+          <th>Version</th>
+          <th>Environment</th>
+        </tr>
+      </thead>
+      <tbody>
+        {deployments.map(item => (
+          <tr key={`${item.service}-${item.environment}`}>
+            <td>
+              <AiChatSafeLink href={item.url}>{item.service}</AiChatSafeLink>
+            </td>
+            <td>{item.version}</td>
+            <td>{item.environment}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export const deploymentsResult: AiChatToolResult = {
+  actionId: 'deployments:list-deployments',
+  component: DeploymentsTable,
+};
 ```
 
 ### 新前端系統
@@ -35,7 +92,19 @@
 `src/alpha.tsx`：
 
 ```tsx
-@@FILE:plugins/ai-chat/src/zzDocsCheck/deploymentsAlpha.tsx@@
+import { createFrontendPlugin } from '@backstage/frontend-plugin-api';
+import { AiChatToolResultBlueprint } from '@kwkevinchan/backstage-plugin-ai-chat-react/alpha';
+import { deploymentsResult } from './DeploymentsResult';
+
+export const listDeploymentsResult = AiChatToolResultBlueprint.make({
+  name: 'list-deployments',
+  params: deploymentsResult,
+});
+
+export default createFrontendPlugin({
+  pluginId: 'deployments',
+  extensions: [listDeploymentsResult],
+});
 ```
 
 把這個外掛加進 app 的 `features`，或讓 app 自動找到它。AI Chat 的前端外掛也要安裝。
@@ -45,7 +114,16 @@
 在 app 的 `packages/app/src/apis.ts`（或你放 API factory 的地方）：
 
 ```ts
-@@FILE:plugins/ai-chat/src/zzDocsCheck/legacyToolResults.ts@@
+import { createApiFactory } from '@backstage/core-plugin-api';
+import { createAiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat';
+import { aiChatToolResultsApiRef } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { deploymentsResult } from './DeploymentsResult';
+
+export const toolResultsApi = createApiFactory({
+  api: aiChatToolResultsApiRef,
+  deps: {},
+  factory: () => createAiChatToolResultsApi([deploymentsResult]),
+});
 ```
 
 把 `toolResultsApi` 放進 `createApp` 的 `apis`。
@@ -111,7 +189,63 @@
 直接繪出 `component`，不需要對話畫面：
 
 ```tsx
-@@FILE:plugins/ai-chat/src/zzDocsCheck/DeploymentsResult.test.tsx@@
+import { render, screen } from '@testing-library/react';
+import { createExtensionTester } from '@backstage/frontend-test-utils';
+import { AiChatToolResultBlueprint } from '@kwkevinchan/backstage-plugin-ai-chat-react/alpha';
+import { deploymentsResult } from './DeploymentsResult';
+import { listDeploymentsResult } from './deploymentsAlpha';
+
+const Result = deploymentsResult.component;
+
+it('shows the deployments of a complete call', () => {
+  render(
+    <Result
+      actionId="deployments:list-deployments"
+      input={{}}
+      status="complete"
+      output={{
+        deployments: [
+          {
+            service: 'payments',
+            version: '1.4.2',
+            environment: 'production',
+            url: 'javascript:alert(1)',
+          },
+        ],
+      }}
+    />,
+  );
+  expect(screen.getByRole('table', { name: 'Deployments' })).toBeTruthy();
+  expect(screen.getByText('1.4.2')).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+it('shows nothing for a running call or an output it does not know', () => {
+  const { container, rerender } = render(
+    <Result
+      actionId="deployments:list-deployments"
+      input={{}}
+      status="running"
+    />,
+  );
+  expect(container.innerHTML).toBe('');
+  rerender(
+    <Result
+      actionId="deployments:list-deployments"
+      input={{}}
+      status="complete"
+      output={{ text: '{"deployments":[', originalLength: 90000 }}
+    />,
+  );
+  expect(container.innerHTML).toBe('');
+});
+
+it('gives the result to the chat through the blueprint', () => {
+  const tester = createExtensionTester(listDeploymentsResult);
+  expect(tester.get(AiChatToolResultBlueprint.dataRefs.toolResult)).toEqual(
+    deploymentsResult,
+  );
+});
 ```
 
 - 第一個測試確認表格出現，而且不安全的網址沒有變成連結。
