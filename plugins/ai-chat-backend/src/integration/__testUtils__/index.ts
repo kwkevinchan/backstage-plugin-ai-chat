@@ -35,6 +35,7 @@ import type {
   ModelClient,
 } from '@kwkevinchan/ai-chat-harness';
 import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { AsyncTaskToolGateway } from '../../adapters/asyncTasks/AsyncTaskToolGateway';
 import { MemoryAsyncTaskPollLimit } from '../../adapters/asyncTasks/MemoryAsyncTaskPollLimit';
 import { asyncTaskContextProvider } from '../../adapters/asyncTasks/syncSessionTasks';
@@ -43,6 +44,7 @@ import { ActionsToolGateway } from '../../adapters/backstage/ActionsToolGateway'
 import { ConfigAgentCatalog } from '../../adapters/backstage/ConfigAgentCatalog';
 import { KnexAttachmentStore } from '../../adapters/persistence/KnexAttachmentStore';
 import { KnexExpiredSessionRepository } from '../../adapters/persistence/KnexExpiredSessionRepository';
+import { KnexExternalThreadRepository } from '../../adapters/persistence/KnexExternalThreadRepository';
 import { KnexItemLog } from '../../adapters/persistence/KnexItemLog';
 import { KnexModelInputLog } from '../../adapters/persistence/KnexModelInputLog';
 import { KnexQueuedMessageRepository } from '../../adapters/persistence/KnexQueuedMessageRepository';
@@ -308,6 +310,8 @@ export async function createWorld(
     liveShares?: LiveShareLimits;
     /** Where the retention keeps the expired sessions; nowhere by default. */
     expiredStore?: ExpiredSessionStore;
+    /** External AgentRuntimes registered on the host; none by default. */
+    agentRuntimes?: ReadonlyMap<string, AgentRuntime>;
   } = {},
 ) {
   const entities = options.entities ?? new FakeEntityReader();
@@ -336,6 +340,9 @@ export async function createWorld(
     leaseSeconds: options.leaseSeconds,
     runsPerUser: options.runsPerUser,
   });
+  const knownRuntimes = options.agentRuntimes
+    ? new Set(options.agentRuntimes.keys())
+    : undefined;
   const catalog = new ConfigAgentCatalog(
     mockServices.rootConfig({
       data: {
@@ -349,6 +356,10 @@ export async function createWorld(
       },
     }),
     mockServices.logger.mock(),
+    undefined,
+    undefined,
+    undefined,
+    knownRuntimes,
   );
   const access = options.access ?? new OwnerOrShareAccessControl();
   const toolsetScope = new ToolsetScope({ sessions, agents: catalog, access });
@@ -572,6 +583,10 @@ export async function createWorld(
           sessions: new KnexExpiredSessionRepository(knex),
           store: options.expiredStore,
         },
+      }),
+      ...(options.agentRuntimes && {
+        agentRuntimes: options.agentRuntimes,
+        externalThreads: new KnexExternalThreadRepository(knex),
       }),
     });
     return { ...host, model, runs, logger, cancelSignal };

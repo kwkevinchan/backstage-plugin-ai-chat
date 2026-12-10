@@ -154,6 +154,7 @@ export class ExternalRuntimeRunner {
       }
 
       const log = await this.deps.items.read(sessionId);
+      const readUpToSeq = log.reduce((max, item) => Math.max(max, item.seq), 0);
       const userMessage = findLatestUserMessage(log);
       const isFirstTurn =
         !existingThread && !log.some(item => item.kind === 'agent_message');
@@ -172,12 +173,21 @@ export class ExternalRuntimeRunner {
       let reasoningBuffer = '';
       const startedToolCalls = new Set<string>();
       let toolPosition = 0;
+      let readMarked = false;
+      let lastArtifactSummary: string | undefined;
 
       const eventState = {
         req,
         runtimeId,
         sessionId,
+        readUpToSeq,
         startedToolCalls,
+        markRead: () => {
+          readMarked = true;
+        },
+        recordArtifactSummary: (summary: string) => {
+          lastArtifactSummary = summary;
+        },
         nextToolPosition: () => {
           const pos = toolPosition;
           toolPosition += 1;
@@ -226,7 +236,7 @@ export class ExternalRuntimeRunner {
         if (!reasoningBuffer) return undefined;
         const [item] = await this.deps.items.append(
           sessionId,
-          [{ kind: 'reasoning', text: reasoningBuffer }],
+          [{ kind: 'reasoning', text: reasoningBuffer, readUpToSeq }],
           req.fence,
         );
         reasoningBuffer = '';
@@ -237,9 +247,10 @@ export class ExternalRuntimeRunner {
         if (!textBuffer) return undefined;
         const [item] = await this.deps.items.append(
           sessionId,
-          [{ kind: 'agent_message', text: textBuffer }],
+          [{ kind: 'agent_message', text: textBuffer, readUpToSeq }],
           req.fence,
         );
+        readMarked = true;
         textBuffer = '';
         return item;
       };
@@ -272,6 +283,29 @@ export class ExternalRuntimeRunner {
         const draftId = textDraftId;
         const item = await flushText();
         if (item) yield { type: 'item.completed', draftId, item };
+      }
+
+      if (!readMarked && readUpToSeq > 0) {
+        if (lastArtifactSummary !== undefined) {
+          const [item] = await this.deps.items.append(
+            sessionId,
+            [{ kind: 'agent_message', text: lastArtifactSummary, readUpToSeq }],
+            req.fence,
+          );
+          readMarked = true;
+          if (item) yield { type: 'item.completed', item };
+        } else {
+          if (threadDirty && latestThread) {
+            await this.deps.externalThreads.upsert(latestThread);
+          }
+          yield { type: 'step.ended', step: 1 };
+          const outcome: RunOutcome = {
+            status: 'failed',
+            message: EXTERNAL_RUNTIME_ERROR_MESSAGE,
+          };
+          yield { type: 'run.ended', outcome };
+          return outcome;
+        }
       }
 
       if (threadDirty && latestThread) {
@@ -432,7 +466,10 @@ export class ExternalRuntimeRunner {
       req: AdvanceRunRequest;
       runtimeId: string;
       sessionId: string;
+      readUpToSeq: number;
       startedToolCalls: Set<string>;
+      markRead: () => void;
+      recordArtifactSummary: (summary: string) => void;
       nextToolPosition: () => number;
       getTextDraft: () => string;
       getReasoningDraft: () => string;
@@ -493,10 +530,12 @@ export class ExternalRuntimeRunner {
                 policy: 'allow',
                 step: 1,
                 position: state.nextToolPosition(),
+                readUpToSeq: state.readUpToSeq,
               },
             ],
             state.req.fence,
           );
+          state.markRead();
           out.push({
             type: 'item.started',
             draftId: callId,
@@ -550,11 +589,13 @@ export class ExternalRuntimeRunner {
         } else {
           body = JSON.stringify(sanitized.output ?? null);
         }
+        const text = `${header}\n${body}`;
         const [noteItem] = await this.deps.items.append(
           state.sessionId,
-          [{ kind: 'note', text: `${header}\n${body}` }],
+          [{ kind: 'note', text }],
           state.req.fence,
         );
+        state.recordArtifactSummary(text);
         out.push({ type: 'item.completed', item: noteItem });
         return { events: out };
       }
@@ -603,6 +644,7 @@ export class ExternalRuntimeRunner {
               policy: 'allow',
               step: 1,
               position: state.nextToolPosition(),
+              readUpToSeq: state.readUpToSeq,
             },
             {
               kind: 'tool_result',
@@ -613,6 +655,7 @@ export class ExternalRuntimeRunner {
           ],
           state.req.fence,
         );
+        state.markRead();
         out.push({ type: 'item.started', draftId: callId, kind: 'tool_call' });
         out.push({ type: 'item.completed', draftId: callId, item: callItem });
         out.push({ type: 'item.completed', item: resultItem });
