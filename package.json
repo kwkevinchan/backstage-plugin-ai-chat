@@ -83,6 +83,7 @@
     }
   },
   "resolutions": {
+    "@types/node": "^22",
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "@techdocs/cli": "1.13.0",

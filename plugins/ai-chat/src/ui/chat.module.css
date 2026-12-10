@@ -774,6 +774,76 @@
 .chat-markdown pre {
   margin: var(--bui-space-3) 0;
 }
+.chat-mermaid {
+  margin: var(--bui-space-3) 0;
+  border: 1px solid var(--bui-border-1);
+  border-radius: var(--bui-radius-3);
+  background: var(--bui-bg-neutral-1);
+  overflow: hidden;
+}
+.chat-mermaid-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-space-2);
+  padding: var(--bui-space-1) var(--bui-space-2);
+  border-bottom: 1px solid var(--bui-border-1);
+  background: var(--bui-bg-surface-1);
+}
+.chat-mermaid-tabs {
+  display: inline-flex;
+  gap: var(--bui-space-1);
+}
+.chat-mermaid-btn {
+  padding: 2px var(--bui-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--bui-radius-2);
+  background: transparent;
+  color: var(--bui-fg-secondary);
+  font: inherit;
+  font-size: var(--bui-font-size-1);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.chat-mermaid-btn:hover:not(:disabled) {
+  color: var(--bui-fg-primary);
+  background: var(--bui-bg-neutral-2);
+}
+.chat-mermaid-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.chat-mermaid-btn:focus-visible {
+  outline: 2px solid var(--bui-ring);
+  outline-offset: 1px;
+}
+.chat-mermaid-btn-active {
+  border-color: var(--bui-border-2);
+  background: var(--bui-bg-app);
+  color: var(--bui-fg-primary);
+  font-weight: var(--bui-font-weight-bold);
+}
+.chat-mermaid-canvas {
+  padding: var(--bui-space-3);
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+}
+.chat-mermaid-canvas svg {
+  max-width: 100%;
+  height: auto;
+}
+.chat-mermaid-error {
+  padding: var(--bui-space-1) var(--bui-space-3);
+  border-bottom: 1px solid var(--bui-border-1);
+  color: var(--bui-fg-danger);
+  font-size: var(--bui-font-size-1);
+}
+.chat-mermaid pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
 .chat-tool .chat-code,
 .chat-approval .chat-code {
   background: var(--bui-bg-app);
