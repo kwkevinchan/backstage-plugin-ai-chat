@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useId, useMemo, useState } from 'react';
 import {
   AuiIf,
   MessagePrimitive,
@@ -25,7 +25,7 @@ import {
   type TextMessagePartProps,
 } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
-import { RiSparkling2Line } from '@remixicon/react';
+import { RiArrowRightSLine, RiSparkling2Line } from '@remixicon/react';
 import type {
   ChatInsertedData,
   ChatNoticeData,
@@ -44,6 +44,11 @@ import type {
   ChatUnreadData,
   OutgoingMessage,
 } from '../domain/types';
+import {
+  partitionWorkSteps,
+  workStepsSummary,
+  type WorkStepPart,
+} from '../domain/workSteps';
 import { chatAttachmentsOf } from '../adapters/assistantUi/attachmentAdapter';
 import { ChatImages, messageAttachmentComponents } from './Attachments';
 import { MarkdownText } from './MarkdownText';
@@ -269,20 +274,117 @@ function AssistantUsage() {
   );
 }
 
+const BusyContext = createContext<boolean>(false);
+
+const assistantPartComponents = {
+  Text: AssistantText,
+  Reasoning: AssistantReasoning,
+  data,
+  tools: {
+    by_name: { [UPDATE_PLAN_TOOL]: PlanToolCall },
+    Fallback: ToolCall,
+  },
+};
+
+function AssistantWorkSteps({
+  stepIndices,
+  toolCallCount,
+  hasPendingApproval,
+  hasFinalText,
+  isRunning,
+}: {
+  stepIndices: readonly number[];
+  toolCallCount: number;
+  hasPendingApproval: boolean;
+  hasFinalText: boolean;
+  isRunning: boolean;
+}) {
+  const [userExpanded, setUserExpanded] = useState<boolean | undefined>(
+    undefined,
+  );
+  const bodyId = useId();
+  const autoExpanded = isRunning || !hasFinalText;
+  const expanded = hasPendingApproval ? true : userExpanded ?? autoExpanded;
+  const label = workStepsSummary(toolCallCount, isRunning);
+
+  return (
+    <div className={cx('chat-work-steps')}>
+      <button
+        type="button"
+        className={cx('chat-work-steps-toggle')}
+        aria-expanded={expanded}
+        aria-controls={bodyId}
+        disabled={hasPendingApproval}
+        onClick={() => setUserExpanded(!expanded)}
+      >
+        <RiArrowRightSLine
+          size={16}
+          aria-hidden="true"
+          className={cx(
+            'chat-work-steps-chevron',
+            expanded && 'chat-work-steps-chevron-open',
+          )}
+        />
+        <span>{label}</span>
+      </button>
+      {expanded && (
+        <div id={bodyId} className={cx('chat-work-steps-body')}>
+          {stepIndices.map(index => (
+            <MessagePrimitive.PartByIndex
+              key={index}
+              index={index}
+              components={assistantPartComponents}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AssistantMessage() {
+  const busy = useContext(BusyContext);
+  const parts = useAuiState(s => s.message.parts);
+  const isRunning = useAuiState(
+    s => s.message.status?.type === 'running' || (busy && s.message.isLast),
+  );
+  const partition = useMemo(
+    () => partitionWorkSteps(parts as readonly WorkStepPart[]),
+    [parts],
+  );
+
+  if (partition.stepIndices.length === 0) {
+    return (
+      <MessagePrimitive.Root style={{ display: 'contents' }}>
+        <MessagePrimitive.Parts components={assistantPartComponents} />
+        <AssistantUsage />
+      </MessagePrimitive.Root>
+    );
+  }
+
   return (
     <MessagePrimitive.Root style={{ display: 'contents' }}>
-      <MessagePrimitive.Parts
-        components={{
-          Text: AssistantText,
-          Reasoning: AssistantReasoning,
-          data,
-          tools: {
-            by_name: { [UPDATE_PLAN_TOOL]: PlanToolCall },
-            Fallback: ToolCall,
-          },
-        }}
+      {partition.beforeIndices.map(index => (
+        <MessagePrimitive.PartByIndex
+          key={index}
+          index={index}
+          components={assistantPartComponents}
+        />
+      ))}
+      <AssistantWorkSteps
+        stepIndices={partition.stepIndices}
+        toolCallCount={partition.toolCallCount}
+        hasPendingApproval={partition.hasPendingApproval}
+        hasFinalText={partition.hasFinalText}
+        isRunning={isRunning}
       />
+      {partition.afterIndices.map(index => (
+        <MessagePrimitive.PartByIndex
+          key={index}
+          index={index}
+          components={assistantPartComponents}
+        />
+      ))}
       <AssistantUsage />
     </MessagePrimitive.Root>
   );
@@ -298,71 +400,73 @@ const messageComponents = { UserMessage, AssistantMessage };
 export function MessageList(props: MessageListProps) {
   const empty = useAuiState(s => s.thread.messages.length === 0);
   return (
-    <ToolCallViewContext.Provider
-      value={{
-        tools: props.tools,
-        decisions: props.decisions,
-        disabled: props.disabled || props.busy,
-        toolResults: props.toolResults,
-        toolResultsReadOnly: props.toolResultsReadOnly,
-      }}
-    >
-      <SendTextAgainContext.Provider value={props.onSendTextAgain}>
-        <RunUsageContext.Provider value={props.runUsage ?? NO_USAGE}>
-          <ModelInputsLoaderContext.Provider value={props.loadModelInputs}>
-            <ThreadPrimitive.Viewport
-              className={cx('chat-timeline')}
-              role="region"
-              aria-label="Conversation"
-              aria-busy={props.busy}
-            >
-              <div className={cx('chat-timeline-inner')}>
-                {empty && !props.error && (
-                  <div className={cx('chat-empty')}>
-                    <div className={cx('chat-empty-icon')} aria-hidden="true">
-                      <RiSparkling2Line size={24} />
+    <BusyContext.Provider value={props.busy}>
+      <ToolCallViewContext.Provider
+        value={{
+          tools: props.tools,
+          decisions: props.decisions,
+          disabled: props.disabled || props.busy,
+          toolResults: props.toolResults,
+          toolResultsReadOnly: props.toolResultsReadOnly,
+        }}
+      >
+        <SendTextAgainContext.Provider value={props.onSendTextAgain}>
+          <RunUsageContext.Provider value={props.runUsage ?? NO_USAGE}>
+            <ModelInputsLoaderContext.Provider value={props.loadModelInputs}>
+              <ThreadPrimitive.Viewport
+                className={cx('chat-timeline')}
+                role="region"
+                aria-label="Conversation"
+                aria-busy={props.busy}
+              >
+                <div className={cx('chat-timeline-inner')}>
+                  {empty && !props.error && (
+                    <div className={cx('chat-empty')}>
+                      <div className={cx('chat-empty-icon')} aria-hidden="true">
+                        <RiSparkling2Line size={24} />
+                      </div>
+                      <p className={cx('chat-empty-text')}>{EMPTY_TEXT}</p>
                     </div>
-                    <p className={cx('chat-empty-text')}>{EMPTY_TEXT}</p>
-                  </div>
-                )}
-                <ThreadPrimitive.Messages components={messageComponents} />
-                {props.notice && (
-                  <div className={cx('chat-notice')} role="status">
-                    {NOTICE_TEXT[props.notice]}
-                  </div>
-                )}
-                {props.busyWait && (
-                  <div className={cx('chat-notice')} role="status">
-                    {BUSY_WAIT_TEXT}
-                  </div>
-                )}
-                {props.interrupted && !props.busy && (
-                  <div className={cx('chat-notice')} role="status">
-                    The last run stopped before it gave an answer.
-                    {props.onSendAgain && (
-                      <>
-                        {' '}
-                        <Button
-                          size="small"
-                          variant="tertiary"
-                          onPress={props.onSendAgain}
-                        >
-                          Send the message again
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                )}
-                {props.error && (
-                  <div className={cx('chat-error')} role="alert">
-                    {props.error}
-                  </div>
-                )}
-              </div>
-            </ThreadPrimitive.Viewport>
-          </ModelInputsLoaderContext.Provider>
-        </RunUsageContext.Provider>
-      </SendTextAgainContext.Provider>
-    </ToolCallViewContext.Provider>
+                  )}
+                  <ThreadPrimitive.Messages components={messageComponents} />
+                  {props.notice && (
+                    <div className={cx('chat-notice')} role="status">
+                      {NOTICE_TEXT[props.notice]}
+                    </div>
+                  )}
+                  {props.busyWait && (
+                    <div className={cx('chat-notice')} role="status">
+                      {BUSY_WAIT_TEXT}
+                    </div>
+                  )}
+                  {props.interrupted && !props.busy && (
+                    <div className={cx('chat-notice')} role="status">
+                      The last run stopped before it gave an answer.
+                      {props.onSendAgain && (
+                        <>
+                          {' '}
+                          <Button
+                            size="small"
+                            variant="tertiary"
+                            onPress={props.onSendAgain}
+                          >
+                            Send the message again
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  {props.error && (
+                    <div className={cx('chat-error')} role="alert">
+                      {props.error}
+                    </div>
+                  )}
+                </div>
+              </ThreadPrimitive.Viewport>
+            </ModelInputsLoaderContext.Provider>
+          </RunUsageContext.Provider>
+        </SendTextAgainContext.Provider>
+      </ToolCallViewContext.Provider>
+    </BusyContext.Provider>
   );
 }
