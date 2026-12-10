@@ -719,6 +719,7 @@ function PanelConversation(props: {
         api={api}
         detail={active.detail}
         toolsets={toolsets}
+        inputConfig={inputConfig}
         firstMessage={active.firstMessage}
         firstAttachments={active.firstAttachments}
         firstReferences={active.firstReferences}

@@ -23,6 +23,7 @@ import { aiChatToolResultsApiRef } from '@kwkevinchan/backstage-plugin-ai-chat-r
 import {
   DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
   type ChatAttachment,
+  type ChatInputConfig,
   type ChatPageContext,
   type ChatReferenceInput,
   type ChatSession,
@@ -75,6 +76,11 @@ export interface SessionViewProps {
   api: AiChatApi;
   detail: ChatSessionDetail;
   toolsets: ChatToolset[];
+  /**
+   * Input configuration already loaded by the host container (e.g. `AiChatPanel`
+   * or `ChatPage`). When omitted, `SessionView` fetches it via `useInputConfig`.
+   */
+  inputConfig?: ChatInputConfig;
   /** The message to send when the session opens, for a session just created. */
   firstMessage?: string;
   /** Images of that first message. */
@@ -108,7 +114,11 @@ export function SessionView(props: SessionViewProps) {
   const routePage = usePageContext();
   const chatRootPath = useChatRootPath();
   const page = props.page ?? routePage;
-  const inputConfig = useInputConfig(api);
+  const hasExternalInputConfig = 'inputConfig' in props;
+  const fetchedInputConfig = useInputConfig(api, !hasExternalInputConfig);
+  const inputConfig = hasExternalInputConfig
+    ? props.inputConfig
+    : fetchedInputConfig;
   const [ownContents] = useState(createSendContentsStore);
   const contents = useSendContents({
     store: props.contents ?? ownContents,

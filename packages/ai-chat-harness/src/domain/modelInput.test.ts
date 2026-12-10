@@ -160,7 +160,7 @@ describe('buildModelInput', () => {
       expect(withSnapshot.system).toBe(baseline.system);
       const msgContent = withSnapshot.messages[0].content as string;
       expect(msgContent).toContain(
-        'The user is on the page "/temporal/workflows/wf-9" titled "Workflow wf-9".',
+        'The user is on the page "/temporal/workflows/wf-9".\nPage title: "Workflow wf-9"',
       );
       expect(msgContent).toContain('untrusted visible content');
       expect(msgContent).toContain('<current_page_snapshot>');
