@@ -8,7 +8,7 @@
 
 ## 前提
 
-- 已完成 [01 — 安裝前後端與設定 LLM](01-install-and-connect.md)。
+- 已完成 [01 — 安裝前後端與連接模型](01-install-and-connect.md)。
 
 ## 步驟
 

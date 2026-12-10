@@ -9,7 +9,7 @@ Enforce Backstage permissions, require user approvals for write tools, and cap w
 ## Prerequisites
 
 - Backstage permission framework enabled in `packages/backend`.
-- Completed [02 — Configure Agents, Toolsets, and Skills](02-configure-agents-toolsets-and-skills.md).
+- Completed [05 — Add Skills](05-add-skills.md).
 
 ## Steps
 
@@ -42,4 +42,4 @@ Every write tool pauses the run in `waiting_approval` until the session owner su
 
 ---
 
-Previous: [02 — Configure Agents, Toolsets, and Skills](02-configure-agents-toolsets-and-skills.md) | Next: [04 — Use Chat Panel and Entity Tab](04-use-chat-panel-and-entity-tab.md) | Back to [User Guide](README.md)
+Previous: [05 — Add Skills](05-add-skills.md) | Next: [04 — Use Chat Panel and Entity Tab](04-use-chat-panel-and-entity-tab.md) | Back to [User Guide](README.md)
