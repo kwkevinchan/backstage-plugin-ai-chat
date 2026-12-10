@@ -22,6 +22,8 @@ import {
   applyClose,
   applyLaunch,
   applyOpen,
+  applyReset,
+  applySelectSession,
   applySession,
   initialPanelState,
   type PanelState,
@@ -47,6 +49,10 @@ export interface AiChatPanelStore {
   contents: SendContentsStore;
   /** Remembers or forgets the conversation on the panel. */
   setSession(sessionId: string | undefined): void;
+  /** Switches the panel to an existing session, dropping any prior launch. */
+  selectSession(sessionId: string): void;
+  /** Clears the current session and launch context to start a new draft. */
+  reset(): void;
   /**
    * Runs `task` once for this launch. A second call with the same id,
    * including one from a component that remounted, receives the same promise.
@@ -119,6 +125,12 @@ export function createAiChatPanelStore(): AiChatPanelApi {
     contents,
     setSession(sessionId) {
       commit(applySession(state, sessionId));
+    },
+    selectSession(sessionId) {
+      commit(applySelectSession(state, sessionId));
+    },
+    reset() {
+      commit(applyReset(state));
     },
     start<T>(launchId: number, task: () => Promise<T>): Promise<T> {
       const existing = started.get(launchId);

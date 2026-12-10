@@ -912,3 +912,178 @@ describe('the box of the panel (B-04)', () => {
     });
   });
 });
+
+describe('AiChatPanel session management', () => {
+  it('switches to a historical session from the top menu and loads its messages', async () => {
+    const older: typeof session = {
+      ...session,
+      id: 's-old',
+      title: 'Deployment triage',
+    };
+    const untitled: typeof session = {
+      ...session,
+      id: 's-preview',
+      title: undefined,
+      previewTitle: 'Why did payments fail?',
+    };
+    const api = mockApi({
+      listSessions: jest.fn().mockResolvedValue([older, untitled]),
+      getSession: jest.fn(async id => {
+        if (id === 's-old') {
+          return detail({
+            session: older,
+            items: items(
+              user('Check deployment status'),
+              agentAnswer('All pods are healthy.'),
+            ),
+          });
+        }
+        return detail({
+          session: untitled,
+          items: items(
+            user('Why did payments fail?'),
+            agentAnswer('Timeout contacting upstream.'),
+          ),
+        });
+      }),
+    });
+
+    await renderPanel(api);
+    await userEvent.click(screen.getByRole('button', { name: 'Open AI chat' }));
+    const aside = screen.getByRole('complementary', { name: 'AI chat' });
+    expect(api.listSessions).not.toHaveBeenCalled();
+
+    // Open the session switcher dropdown and pick the first historical session.
+    await userEvent.click(
+      within(aside).getByRole('button', { name: 'Switch conversation' }),
+    );
+    await waitFor(() =>
+      expect(api.listSessions).toHaveBeenCalledWith({ limit: 20 }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Deployment triage' }),
+    );
+
+    expect(
+      await within(aside).findByText('Check deployment status'),
+    ).toBeInTheDocument();
+    expect(
+      within(aside).getByText('All pods are healthy.'),
+    ).toBeInTheDocument();
+    expect(
+      within(aside).getByRole('button', { name: 'Switch conversation' }),
+    ).toHaveTextContent('Deployment triage');
+
+    // Switch to another session using previewTitle fallback.
+    await userEvent.click(
+      within(aside).getByRole('button', { name: 'Switch conversation' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Why did payments fail?' }),
+    );
+    expect(
+      await within(aside).findByText('Timeout contacting upstream.'),
+    ).toBeInTheDocument();
+    expect(
+      within(aside).queryByText('All pods are healthy.'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('resets the panel to a clean draft when clicking New chat', async () => {
+    const api = mockApi();
+    api.sendMessage.mockResolvedValue(answer('First reply'));
+    await renderPanel(api, {
+      launcher: <AiChatLauncher prompt="initial ask">Ask</AiChatLauncher>,
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ask' }));
+    expect(await screen.findByText('First reply')).toBeInTheDocument();
+    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+
+    const aside = screen.getByRole('complementary', { name: 'AI chat' });
+    await userEvent.click(
+      within(aside).getByRole('button', { name: 'New chat' }),
+    );
+
+    expect(within(aside).queryByText('First reply')).not.toBeInTheDocument();
+    expect(
+      within(aside).getByRole('button', { name: 'Switch conversation' }),
+    ).toHaveTextContent('AI chat');
+    const composer = within(aside).getByLabelText('Message');
+    expect(composer).toHaveValue('');
+    expect(composer).toHaveFocus();
+    // Clicking New chat must not re-trigger the prior launcher prompt.
+    expect(api.sendMessage).toHaveBeenCalledTimes(1);
+    expect(api.createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the current session in the full page and closes the panel', async () => {
+    const older: typeof session = {
+      ...session,
+      id: 's-42',
+      title: 'Payments incident',
+    };
+    const api = mockApi({
+      listSessions: jest.fn().mockResolvedValue([older]),
+      getSession: jest.fn().mockResolvedValue(
+        detail({
+          session: older,
+          items: items(user('Inspect logs'), agentAnswer('No errors found.')),
+        }),
+      ),
+    });
+
+    await renderPanel(api);
+    await userEvent.click(screen.getByRole('button', { name: 'Open AI chat' }));
+    const aside = screen.getByRole('complementary', { name: 'AI chat' });
+
+    await userEvent.click(
+      within(aside).getByRole('button', { name: 'Switch conversation' }),
+    );
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Payments incident' }),
+    );
+    expect(
+      await within(aside).findByText('No errors found.'),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      within(aside).getByRole('button', { name: 'Open in full page' }),
+    );
+
+    expect(screen.getByTestId('where')).toHaveTextContent('/ai-chat/s-42');
+    expect(aside).toHaveAttribute('hidden');
+  });
+
+  it('respects custom rootRouteRef when opening in full page, including draft state', async () => {
+    const api = mockApi();
+    await renderPanel(api, {
+      entry: '/catalog',
+      mountedRoutes: { '/tools/assistant': rootRouteRef },
+    });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open AI chat' }));
+    const aside = screen.getByRole('complementary', { name: 'AI chat' });
+
+    await userEvent.click(
+      within(aside).getByRole('button', { name: 'Open in full page' }),
+    );
+
+    expect(screen.getByTestId('where')).toHaveTextContent('/tools/assistant');
+  });
+
+  it('shows an empty message when the user has no recent sessions', async () => {
+    const api = mockApi({ listSessions: jest.fn().mockResolvedValue([]) });
+    await renderPanel(api);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open AI chat' }));
+    const aside = screen.getByRole('complementary', { name: 'AI chat' });
+    await userEvent.click(
+      within(aside).getByRole('button', { name: 'Switch conversation' }),
+    );
+
+    expect(
+      await screen.findByRole('menuitem', { name: 'No recent conversations' }),
+    ).toHaveAttribute('aria-disabled', 'true');
+  });
+});

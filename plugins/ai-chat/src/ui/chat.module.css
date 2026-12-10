@@ -1522,6 +1522,35 @@
   gap: var(--bui-space-2);
   font-size: var(--bui-font-size-3);
 }
+.panel-bar-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+}
+.panel-session-trigger {
+  max-width: 100%;
+  min-width: 0;
+  justify-content: flex-start;
+}
+.panel-session-trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-session-item-label {
+  display: block;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bui-space-1);
+  flex-shrink: 0;
+}
 .panel-body {
   display: flex;
   flex: 1;

@@ -18,6 +18,8 @@ import {
   applyClose,
   applyLaunch,
   applyOpen,
+  applyReset,
+  applySelectSession,
   applySession,
   initialPanelState,
   type PanelState,
@@ -83,6 +85,21 @@ describe('panel state', () => {
     expect(opened).toEqual({ ...closed, open: true });
     expect(applyOpen(opened)).toBe(opened);
     expect(initialPanelState()).toEqual({ open: false, launchId: 0 });
+  });
+
+  it('reset clears the session and launch while keeping the panel open', () => {
+    const next = applyReset(openWithSession());
+    expect(next).toEqual({ open: true, launchId: 4 });
+    expect(next.sessionId).toBeUndefined();
+    expect(next.launch).toBeUndefined();
+  });
+
+  it('selectSession switches to the chosen session and drops any prior launch', () => {
+    const next = applySelectSession(openWithSession(), 's-2');
+    expect(next).toEqual({ open: true, sessionId: 's-2', launchId: 4 });
+    expect(next.launch).toBeUndefined();
+    // Selecting the same session again with no launch is a no-op.
+    expect(applySelectSession(next, 's-2')).toBe(next);
   });
 
   it('does not store the route', () => {

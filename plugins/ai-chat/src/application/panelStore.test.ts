@@ -128,4 +128,25 @@ describe('createAiChatPanelStore', () => {
     await expect(store.start(1, task)).resolves.toBe('ok-2');
     expect(runs).toBe(2);
   });
+
+  it('selectSession and reset update the panel store without firing isOpen listeners', () => {
+    const api = createAiChatPanelStore();
+    const store = getAiChatPanelStore(api);
+    const openSeen: boolean[] = [];
+    api.subscribe(() => openSeen.push(api.isOpen()));
+
+    api.open({ prompt: 'hello' });
+    store.selectSession('s-history');
+    expect(store.getSnapshot()).toEqual({
+      open: true,
+      sessionId: 's-history',
+      launchId: 2,
+    });
+    store.reset();
+    expect(store.getSnapshot()).toEqual({
+      open: true,
+      launchId: 3,
+    });
+    expect(openSeen).toEqual([true]);
+  });
 });
