@@ -20,6 +20,7 @@ import {
   resolvePackagePath,
 } from '@backstage/backend-plugin-api';
 import {
+  actionsRegistryServiceRef,
   actionsServiceRef,
   metricsServiceRef,
 } from '@backstage/backend-plugin-api/alpha';
@@ -42,6 +43,7 @@ import { AuditorAuditLog } from './adapters/backstage/AuditorAuditLog';
 import { BackstageMetrics } from './adapters/backstage/BackstageMetrics';
 import { CatalogEntityReader } from './adapters/backstage/CatalogEntityReader';
 import { ConfigAgentCatalog } from './adapters/backstage/ConfigAgentCatalog';
+import { registerExcalidrawAction } from './adapters/backstage/excalidrawAction';
 import { PermissionAccessControl } from './adapters/backstage/PermissionAccessControl';
 import { principalFromRequest } from './adapters/backstage/principalFromRequest';
 import { registerSessionAccess } from './adapters/backstage/sessionAccess';
@@ -151,6 +153,7 @@ export const aiChatPlugin = createBackendPlugin({
         rootLifecycle: coreServices.rootLifecycle,
         scheduler: coreServices.scheduler,
         actions: actionsServiceRef,
+        actionsRegistry: actionsRegistryServiceRef,
         metrics: metricsServiceRef,
         catalogService: catalogServiceRef,
         permissions: coreServices.permissions,
@@ -168,11 +171,13 @@ export const aiChatPlugin = createBackendPlugin({
         rootLifecycle,
         scheduler,
         actions,
+        actionsRegistry,
         metrics,
         catalogService,
         permissions,
         permissionsRegistry,
       }) {
+        registerExcalidrawAction(actionsRegistry);
         const aiChat = readAiChatConfig(config);
         const mcp = readMcpConfig(config);
         const directorySkills = await loadSkillsFromDirectories(

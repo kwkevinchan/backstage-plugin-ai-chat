@@ -8,7 +8,7 @@
     "plugins/*/dev",
     "plugins/*/migrations"
   ],
-  "exclude": ["node_modules"],
+  "exclude": ["node_modules", "plugins/ai-chat/src/adapters/diagramLoaders.js"],
   "compilerOptions": {
     "outDir": "dist-types",
     "rootDir": ".",

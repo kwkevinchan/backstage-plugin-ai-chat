@@ -14,12 +14,28 @@
  * limitations under the License.
  */
 
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import {
+  Component,
+  type ComponentType,
+  type ErrorInfo,
+  type ReactNode,
+} from 'react';
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
-import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import type {
+  AiChatToolResultProps,
+  AiChatToolResultsApi,
+} from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { EXCALIDRAW_ACTION_IDS } from '../domain/excalidrawDiagram';
 import { isBuiltInTool, resultStatusOf } from '../domain/toolResults';
 import type { ToolStatus } from '../domain/toolView';
+import { ExcalidrawToolResult } from './ExcalidrawToolResult';
 import { cx } from './styles';
+
+const BUILT_IN_TOOL_RESULTS: Readonly<
+  Record<string, ComponentType<AiChatToolResultProps>>
+> = Object.fromEntries(
+  EXCALIDRAW_ACTION_IDS.map(id => [id, ExcalidrawToolResult]),
+);
 
 /**
  * Shows nothing when the result component of a plugin throws while it
@@ -73,7 +89,8 @@ export function ToolResult({
 }) {
   const actionId = call.toolName;
   if (isBuiltInTool(actionId)) return null;
-  const Result = toolResults?.getComponent(actionId);
+  const Result =
+    toolResults?.getComponent(actionId) ?? BUILT_IN_TOOL_RESULTS[actionId];
   const status = resultStatusOf(callStatus);
   if (!Result || !status) return null;
   return (
