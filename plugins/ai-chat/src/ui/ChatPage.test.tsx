@@ -1641,3 +1641,73 @@ describe('the box of the chat page (B-04)', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('quickPrompts on the empty chat page', () => {
+  it('renders categorized quick prompt cards and sends the selected prompt to start a session', async () => {
+    const api = mockApi();
+    api.getInputConfig.mockResolvedValue({
+      images: {
+        enabled: false,
+        mediaTypes: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'],
+        maxPerMessage: 4,
+        maxBytes: 5 * 1024 * 1024,
+        maxBytesPerInput: 20 * 1024 * 1024,
+        maxPendingPerSession: 12,
+      },
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5, maxTextLength: 4000 },
+      quickPrompts: [
+        {
+          title: 'Find service owner',
+          description: 'Look up who owns a component.',
+          prompt: 'Who owns the payments service?',
+          category: 'Catalog',
+        },
+        {
+          title: 'Inspect workflows',
+          description: 'Check recent Temporal workflows.',
+          prompt: 'Show recent failed Temporal workflows.',
+          category: 'Temporal',
+        },
+      ],
+    });
+    api.getSession.mockResolvedValue(detail());
+    api.sendMessage.mockResolvedValue(
+      streamResponse([
+        { type: 'start', messageId: 'run_r-1' },
+        { type: 'finish', finishReason: 'stop' },
+      ]),
+    );
+
+    await renderPage(api, '/ai-chat');
+
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'Catalog' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Temporal' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Look up who owns a component.'),
+    ).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: /Find service owner/ }),
+    );
+
+    await waitFor(() => expect(api.createSession).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
+    expect(where()).toBe('/ai-chat/s-1');
+    expect(api.sendMessage.mock.calls[0][1]).toMatchObject({
+      text: 'Who owns the payments service?',
+    });
+  });
+
+  it('shows no quick prompt section when quickPrompts is omitted', async () => {
+    const api = mockApi();
+    await renderPage(api, '/ai-chat');
+    await waitFor(() => expect(api.getInputConfig).toHaveBeenCalledTimes(1));
+    expect(screen.queryByLabelText('Quick prompts')).toBeNull();
+  });
+});

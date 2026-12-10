@@ -68,6 +68,7 @@ import type { OutgoingMessage } from '../domain/types';
 import { useToolsets } from '../application/useToolsets';
 import { DraftComposer } from './Composer';
 import { ExpiredSessionView } from './ExpiredSessionView';
+import { QuickPrompts } from './QuickPrompts';
 import { SessionView } from './SessionView';
 import { cx } from './styles';
 import { ThreadListSidebar, type SidebarTab } from './ThreadListSidebar';
@@ -290,6 +291,7 @@ function NewSession({
   });
   const [enabled, setEnabled] = useState<string[]>();
   const [error, setError] = useState<string>();
+  const [sending, setSending] = useState(false);
   const chosen = enabled ?? toolsets.filter(t => t.default).map(t => t.id);
   const latest = useRef({ chosen, toolsets, onChanged });
   latest.current = { chosen, toolsets, onChanged };
@@ -366,6 +368,7 @@ function NewSession({
   );
 
   const send = async (message: OutgoingMessage) => {
+    setSending(true);
     try {
       const existing = creating.current;
       const session = await ensureSession();
@@ -398,8 +401,25 @@ function NewSession({
     } catch (e) {
       setError(describeError(e));
       return false;
+    } finally {
+      setSending(false);
     }
   };
+
+  const quickPrompts = inputConfig?.quickPrompts;
+  const hasQuickPrompts = Boolean(quickPrompts && quickPrompts.length > 0);
+  const emptyCard = (
+    <div className={cx('chat-empty', hasQuickPrompts && 'chat-empty-compact')}>
+      <div className={cx('chat-empty-icon')} aria-hidden="true">
+        <RiSparkling2Line size={24} />
+      </div>
+      <p className={cx('chat-empty-text')}>
+        Ask a question. The assistant can use the actions of Backstage as you.
+        Actions that only read run at once; every action that changes something
+        waits for your approval here.
+      </p>
+    </div>
+  );
 
   return (
     <div className={cx('chat-main')}>
@@ -419,16 +439,20 @@ function NewSession({
         aria-busy="false"
       >
         <div className={cx('chat-timeline-inner')}>
-          <div className={cx('chat-empty')}>
-            <div className={cx('chat-empty-icon')} aria-hidden="true">
-              <RiSparkling2Line size={24} />
+          {hasQuickPrompts ? (
+            <div className={cx('chat-empty-stack')}>
+              {emptyCard}
+              <QuickPrompts
+                prompts={quickPrompts}
+                disabled={sending}
+                onSelect={item => {
+                  void send({ text: item.prompt });
+                }}
+              />
             </div>
-            <p className={cx('chat-empty-text')}>
-              Ask a question. The assistant can use the actions of Backstage as
-              you. Actions that only read run at once; every action that changes
-              something waits for your approval here.
-            </p>
-          </div>
+          ) : (
+            emptyCard
+          )}
           {error && (
             <div className={cx('chat-error')} role="alert">
               {error}
@@ -439,7 +463,7 @@ function NewSession({
       <div className={cx('chat-composer-dock')}>
         <DraftComposer
           onSend={send}
-          disabled={false}
+          disabled={sending}
           attachments={attachments}
           contents={contents}
         />

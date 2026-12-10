@@ -17,7 +17,11 @@
 import { Config } from '@backstage/config';
 import { readAsyncTasks, type AsyncTasksConfig } from './asyncTasksConfig';
 import { InputError } from '@backstage/errors';
-import { MAX_REFERENCES_PER_MESSAGE } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import {
+  MAX_MESSAGE_LENGTH,
+  MAX_REFERENCES_PER_MESSAGE,
+  type ChatQuickPrompt,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   LOAD_SKILL_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
@@ -134,6 +138,11 @@ export interface AiChatConfig {
    * is not set.
    */
   asyncTasks: AsyncTasksConfig;
+  /**
+   * Starter prompt cards shown on the empty chat page. Empty when
+   * `aiChat.quickPrompts` is not set.
+   */
+  quickPrompts: ChatQuickPrompt[];
 }
 
 /**
@@ -619,6 +628,90 @@ function readWritesPerMinute(config: Config): number | undefined {
   return value;
 }
 
+const MAX_QUICK_PROMPTS = 50;
+const MAX_QUICK_PROMPT_TITLE_LENGTH = 200;
+const MAX_QUICK_PROMPT_DESCRIPTION_LENGTH = 500;
+const MAX_QUICK_PROMPT_CATEGORY_LENGTH = 100;
+
+function readQuickPromptText(
+  entry: Config,
+  field: 'title' | 'description' | 'prompt',
+  index: number,
+  maxLength: number,
+): string {
+  const path = `aiChat.quickPrompts[${index}].${field}`;
+  const raw = entry.getOptionalString(field);
+  if (raw === undefined) {
+    throw new InputError(`${path} must be a non-empty string`);
+  }
+  if (raw.includes('\u0000')) {
+    throw new InputError(`${path} must not contain NUL characters`);
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new InputError(`${path} must be a non-empty string`);
+  }
+  if (trimmed.length > maxLength) {
+    throw new InputError(
+      `${path} must be at most ${maxLength} characters, got ${trimmed.length}`,
+    );
+  }
+  return trimmed;
+}
+
+/** `aiChat.quickPrompts`: starter prompt cards shown on the empty chat screen. */
+function readQuickPrompts(config: Config): ChatQuickPrompt[] {
+  if (!config.has('quickPrompts')) return [];
+  const entries = config.getConfigArray('quickPrompts');
+  if (entries.length > MAX_QUICK_PROMPTS) {
+    throw new InputError(
+      `aiChat.quickPrompts must have at most ${MAX_QUICK_PROMPTS} entries, got ${entries.length}`,
+    );
+  }
+  return entries.map((entry, index) => {
+    const title = readQuickPromptText(
+      entry,
+      'title',
+      index,
+      MAX_QUICK_PROMPT_TITLE_LENGTH,
+    );
+    const description = readQuickPromptText(
+      entry,
+      'description',
+      index,
+      MAX_QUICK_PROMPT_DESCRIPTION_LENGTH,
+    );
+    const prompt = readQuickPromptText(
+      entry,
+      'prompt',
+      index,
+      MAX_MESSAGE_LENGTH,
+    );
+    const rawCategory = entry.getOptionalString('category');
+    let category: string | undefined;
+    if (rawCategory !== undefined) {
+      if (rawCategory.includes('\u0000')) {
+        throw new InputError(
+          `aiChat.quickPrompts[${index}].category must not contain NUL characters`,
+        );
+      }
+      const trimmed = rawCategory.trim();
+      if (trimmed.length > MAX_QUICK_PROMPT_CATEGORY_LENGTH) {
+        throw new InputError(
+          `aiChat.quickPrompts[${index}].category must be at most ${MAX_QUICK_PROMPT_CATEGORY_LENGTH} characters, got ${trimmed.length}`,
+        );
+      }
+      if (trimmed) category = trimmed;
+    }
+    return {
+      title,
+      description,
+      prompt,
+      ...(category !== undefined ? { category } : {}),
+    };
+  });
+}
+
 /** Reads and checks the `aiChat` section of the configuration. */
 export function readAiChatConfig(root: Config): AiChatConfig {
   const config = root.getConfig('aiChat');
@@ -733,5 +826,6 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     skills: readSkillsConfig(config),
     attachments: readAttachmentStore(config),
     asyncTasks: readAsyncTasks(root),
+    quickPrompts: readQuickPrompts(config),
   };
 }

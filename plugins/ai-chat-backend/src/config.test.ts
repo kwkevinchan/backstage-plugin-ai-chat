@@ -77,6 +77,7 @@ describe('readAiChatConfig', () => {
       },
       attachments: { store: 'database' },
       asyncTasks: { sources: [] },
+      quickPrompts: [],
     });
   });
 
@@ -904,6 +905,14 @@ describe('the configuration in the reference docs', () => {
       maxToolOutputChars: 20000,
       sharing: { live: { enabled: true, defaultHours: 24, maxHours: 72 } },
       retentionDays: 90,
+      quickPrompts: [
+        {
+          title: 'Find service owner',
+          description: 'Look up who owns a Backstage component and its links.',
+          prompt: 'Who owns the payments service and where is its runbook?',
+          category: 'Catalog',
+        },
+      ],
     });
     const catalog = new ConfigAgentCatalog(
       root,
@@ -931,5 +940,106 @@ describe('the configuration in the reference docs', () => {
     expect(supportBot.title).toBe('Support bot');
     expect(supportBot.runtime).toBe('a2a');
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('aiChat.quickPrompts', () => {
+  const baseLlm = {
+    baseUrl: 'https://llm.example/v1',
+    model: 'gpt-4o-mini',
+  };
+
+  it('defaults to an empty list when omitted', () => {
+    const config = readAiChatConfig(
+      mockServices.rootConfig({ data: { aiChat: { llm: baseLlm } } }),
+    );
+    expect(config.quickPrompts).toEqual([]);
+  });
+
+  it('reads and trims quick prompt entries with optional category', () => {
+    const config = readAiChatConfig(
+      mockServices.rootConfig({
+        data: {
+          aiChat: {
+            llm: baseLlm,
+            quickPrompts: [
+              {
+                title: '  Search docs  ',
+                description: '  Find internal runbooks  ',
+                prompt: '  Search TechDocs for alerts  ',
+                category: '  Docs  ',
+              },
+              {
+                title: 'List services',
+                description: 'Show catalog services.',
+                prompt: 'List services I own.',
+                category: '   ',
+              },
+            ],
+          },
+        },
+      }),
+    );
+    expect(config.quickPrompts).toEqual([
+      {
+        title: 'Search docs',
+        description: 'Find internal runbooks',
+        prompt: 'Search TechDocs for alerts',
+        category: 'Docs',
+      },
+      {
+        title: 'List services',
+        description: 'Show catalog services.',
+        prompt: 'List services I own.',
+      },
+    ]);
+  });
+
+  it('refuses blank required fields, NUL characters, oversized strings, and too many entries', () => {
+    const checkBad = (quickPrompts: JsonObject[], message: RegExp) => {
+      expect(() =>
+        readAiChatConfig(
+          mockServices.rootConfig({
+            data: { aiChat: { llm: baseLlm, quickPrompts } },
+          }),
+        ),
+      ).toThrow(message);
+    };
+
+    checkBad(
+      [{ title: '  ', description: 'd', prompt: 'p' }],
+      /quickPrompts\[0\]\.title must be a non-empty string/,
+    );
+    checkBad(
+      [{ title: 't', description: '   ', prompt: 'p' }],
+      /quickPrompts\[0\]\.description must be a non-empty string/,
+    );
+    checkBad(
+      [{ title: 't', description: '', prompt: 'p' }],
+      /quickPrompts\[0\]\.description/,
+    );
+    checkBad(
+      [{ title: 't', description: 'd', prompt: 't\u0000x' }],
+      /quickPrompts\[0\]\.prompt must not contain NUL/,
+    );
+    checkBad(
+      [
+        {
+          title: 't',
+          description: 'd',
+          prompt: 'p',
+          category: 'c'.repeat(101),
+        },
+      ],
+      /quickPrompts\[0\]\.category must be at most 100/,
+    );
+    checkBad(
+      Array.from({ length: 51 }, (_, i) => ({
+        title: `Title ${i}`,
+        description: 'Desc',
+        prompt: 'Prompt',
+      })),
+      /quickPrompts must have at most 50 entries/,
+    );
   });
 });

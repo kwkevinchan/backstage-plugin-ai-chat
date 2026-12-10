@@ -170,10 +170,19 @@ aiChat:
       # Too low can exceed the model context limit; too high drops older images sooner.
       # Tune for your model. Positive integer. Default: 1600.
       tokensPerImage: 1600
+  # Starter prompt cards shown on the empty chat page before the first message.
+  # Each entry requires title (1-200 chars), description (1-500 chars), and prompt (1-8000 chars);
+  # category (up to 100 chars) is optional and groups cards on the page. Up to 50 entries. Default: [].
+  quickPrompts:
+    - title: Find service owner
+      description: Look up who owns a Backstage component and its links.
+      prompt: Who owns the payments service and where is its runbook?
+      category: Catalog
 ```
 
 - Images not attached to any message are deleted 24 hours after upload. A cleanup task runs every hour.
 - The cap of 20 on inserted messages matches `RunSupervisor`, which re-checks for inserted messages at most 20 times before ending a Run.
+- `aiChat.quickPrompts` is exposed through `GET /input-config` when non-empty. When omitted or empty, the empty chat page shows no starter cards.
 
 ## Toolsets and Tool Policy
 

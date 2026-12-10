@@ -892,5 +892,19 @@ export interface Config {
         };
       };
     };
+    /**
+     * Starter prompt cards shown on the empty chat page before the first
+     * message. Omitted or empty shows no cards.
+     */
+    quickPrompts?: {
+      /** Short title shown on the card (1 to 200 characters). */
+      title: string;
+      /** Brief description shown under the title (1 to 500 characters). */
+      description: string;
+      /** Prompt text sent when the user selects the card (1 to 8000 characters). */
+      prompt: string;
+      /** Optional category label used to group cards (at most 100 characters). */
+      category?: string;
+    }[];
   };
 }
