@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@backstage/ui';
+import { RiCheckLine, RiLink } from '@remixicon/react';
 import type {
   ChatShare,
   ChatShareMode,
@@ -32,6 +33,8 @@ function formatTimestamp(iso: string): string {
 export interface ShareDialogProps {
   api: AiChatApi;
   sessionId: string;
+  /** Full shareable URL for this session; defaults to the current origin + `/ai-chat/<sessionId>`. */
+  shareUrl?: string;
   shares: ChatShare[];
   onSharesChange(shares: ChatShare[]): void;
   onClose(): void;
@@ -50,6 +53,41 @@ export function ShareDialog(props: ShareDialogProps) {
   const [hours, setHours] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(
+    () => () => {
+      if (copiedTimerRef.current !== undefined) {
+        clearTimeout(copiedTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  const shareUrl =
+    props.shareUrl ??
+    `${
+      typeof window !== 'undefined' ? window.location.origin : ''
+    }/ai-chat/${encodeURIComponent(sessionId)}`;
+
+  const copyLink = async () => {
+    setError(undefined);
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard is not available');
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      if (copiedTimerRef.current !== undefined) {
+        clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+      setError('Could not copy the conversation link.');
+    }
+  };
 
   const trimmedSubject = subjectRef.trim();
   const isGroupTarget = trimmedSubject.toLowerCase().startsWith('group:');
@@ -117,14 +155,26 @@ export function ShareDialog(props: ShareDialogProps) {
     >
       <div className={cx('share-dialog-header')}>
         <h3>Share conversation</h3>
-        <Button
-          variant="tertiary"
-          size="small"
-          onPress={onClose}
-          aria-label="Close share dialog"
-        >
-          Close
-        </Button>
+        <div className={cx('share-dialog-header-actions')}>
+          <Button
+            variant="secondary"
+            size="small"
+            iconStart={
+              copied ? <RiCheckLine size="1em" /> : <RiLink size="1em" />
+            }
+            onPress={copyLink}
+          >
+            {copied ? 'Link copied' : 'Copy link'}
+          </Button>
+          <Button
+            variant="tertiary"
+            size="small"
+            onPress={onClose}
+            aria-label="Close share dialog"
+          >
+            Close
+          </Button>
+        </div>
       </div>
 
       <div className={cx('share-disclosure')}>
@@ -233,6 +283,9 @@ export function ShareDialog(props: ShareDialogProps) {
             <li key={share.id} className={cx('share-list-item')}>
               <span>
                 {share.subjectRef} ({share.mode}
+                {share.mode === 'snapshot' && share.createdAt
+                  ? `, created ${formatTimestamp(share.createdAt)}`
+                  : ''}
                 {share.expired ? ', expired' : ''}
                 {share.expiresAt && !share.expired
                   ? `, expires ${formatTimestamp(share.expiresAt)}`

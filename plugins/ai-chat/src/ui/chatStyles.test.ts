@@ -1,0 +1,49 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// This test reads the stylesheet; it runs in Node, never in a browser.
+// eslint-disable-next-line no-restricted-imports
+import { readFileSync } from 'fs';
+// eslint-disable-next-line no-restricted-imports
+import { resolve } from 'path';
+
+describe('chat.module.css layout invariants', () => {
+  const css = readFileSync(resolve(__dirname, './chat.module.css'), 'utf8');
+
+  it('aligns composer card width with the centered message column by compensating for dock horizontal padding', () => {
+    expect(css).toMatch(
+      /\.chat-composer-dock\s*\{[^}]*max-width:\s*calc\(\s*var\(--chat-column-max-width,\s*820px\)\s*\+\s*2\s*\*\s*var\(--bui-space-4\)\s*\)/s,
+    );
+    expect(css).toMatch(
+      /\.panel-body\s+\.chat-composer-dock\s*\{[^}]*max-width:\s*calc\(\s*var\(--chat-column-max-width,\s*820px\)\s*\+\s*2\s*\*\s*var\(--bui-space-3\)\s*\)/s,
+    );
+  });
+
+  it('keeps conversation row actions visible on touch devices without hover', () => {
+    expect(css).toMatch(
+      /@media\s*\(hover:\s*none\)\s*\{\s*\.chat-conversation-actions\s*\{[^}]*opacity:\s*1\s*;/s,
+    );
+  });
+
+  it('anchors the Share button at the top-right of the session toolbar when Toolsets expands', () => {
+    expect(css).toMatch(
+      /\.session-toolbar\s*\{[^}]*align-items:\s*flex-start\s*;/s,
+    );
+    expect(css).toMatch(
+      /\.session-toolbar-share\s*\{[^}]*margin-left:\s*auto\s*;[^}]*flex-shrink:\s*0\s*;/s,
+    );
+  });
+});

@@ -46,6 +46,7 @@ import { useSessionChat } from '../application/useSessionChat';
 import { useSessionTools } from '../application/useSessionTools';
 import { useInputConfig } from '../application/useInputConfig';
 import { usePageContext } from '../application/usePageContext';
+import { useChatRootPath } from '../application/useChatRootPath';
 import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
 import { Composer } from './Composer';
 import { ComposerQueue, DRAFT_RECOVERED_TEXT } from './ComposerQueue';
@@ -96,6 +97,7 @@ export interface SessionViewProps {
 export function SessionView(props: SessionViewProps) {
   const { api, detail, toolsets } = props;
   const routePage = usePageContext();
+  const chatRootPath = useChatRootPath();
   const page = props.page ?? routePage;
   const inputConfig = useInputConfig(api);
   const [ownContents] = useState(createSendContentsStore);
@@ -368,6 +370,7 @@ export function SessionView(props: SessionViewProps) {
                 onChange={changeToolsets}
               />
               <Button
+                className={cx('session-toolbar-share')}
                 variant="tertiary"
                 size="small"
                 iconStart={<RiShareForwardLine size="1em" />}
@@ -381,6 +384,9 @@ export function SessionView(props: SessionViewProps) {
             <ShareDialog
               api={api}
               sessionId={sessionId}
+              shareUrl={`${
+                typeof window !== 'undefined' ? window.location.origin : ''
+              }${chatRootPath}/${encodeURIComponent(sessionId)}`}
               shares={shares}
               onSharesChange={setShares}
               onClose={() => setShareOpen(false)}
