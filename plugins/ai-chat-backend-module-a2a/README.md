@@ -1,6 +1,6 @@
 # `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`
 
-Optional Backstage AI Chat backend module that registers the `a2a` external [`AgentRuntime`](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/plugins/ai-chat-node/README.md) using the official [`@a2a-js/sdk`](https://www.npmjs.com/package/@a2a-js/sdk).
+Optional Backstage AI Chat backend module that registers the `a2a` external `AgentRuntime` using the official [`@a2a-js/sdk`](https://www.npmjs.com/package/@a2a-js/sdk).
 
 It connects Backstage AI Chat to external agents implementing the [Agent2Agent (A2A) Protocol](https://a2a-protocol.org/) (both v0.3 `/.well-known/agent-card.json` / `message/stream` and v1.0 `SendStreamingMessage` / `A2A-Version: 1.0`), including multi-turn `input-required` continuation, best-effort task cancellation, and SSRF protection.
 
@@ -51,27 +51,14 @@ aiChat:
 - **SSRF protection**: Both `agentCardUrl` and every interface URL returned inside the Agent Card are validated before any request is made. Plain `http://`, embedded credentials, `localhost`, `.local`/`.internal`, cloud metadata IPs (`169.254.169.254`), and private RFC 1918 / IPv6 ranges are blocked by default (including after DNS resolution and HTTP redirects).
 - **Local development**: Only set `allowHttp: true` or `allowPrivateNetwork: true` in `runtimeOptions` for controlled local development or testing environments.
 
-## AsyncTask Dispatch & Status Actions (`preset: a2a`)
+## Async tasks
 
-When you want the built-in Backstage AI Chat harness to keep its local Catalog / TechDocs / MCP tools and approval flow while delegating long-running tasks to external A2A agents, configure allowlisted targets under `aiChat.a2a.targets` and enable `preset: a2a` under `aiChat.asyncTasks`:
+To keep the built-in harness tools and delegate long work to an A2A agent, declare allowlisted targets under `aiChat.a2a.targets` and set `preset: a2a` under `aiChat.asyncTasks`. The module provides the `a2a:send-message` and `a2a:get-task` actions for it. The configuration is in the guide below.
 
-```yaml
-aiChat:
-  a2a:
-    targets:
-      deploy-bot:
-        agentCardUrl: https://agent.example.com
-        detailUrlTemplate: https://agent.example.com/tasks/{taskId}
-        auth:
-          type: bearer
-          token: ${A2A_AGENT_TOKEN}
-  asyncTasks:
-    a2a-agents:
-      preset: a2a
-      # When registered under pluginId 'ai-chat', Backstage prefixes action ids with 'ai-chat:':
-      dispatchActions: ['ai-chat:a2a:send-message']
-      statusAction: 'ai-chat:a2a:get-task'
-```
+## Documentation
 
-- **`a2a:send-message`** (`readOnly: false`): dispatches with `returnImmediately: true` to a preconfigured `target` id only (arbitrary URLs from the LLM are rejected) and returns `{ target, taskId, contextId, status, summary, detailUrl, artifacts }`.
-- **`a2a:get-task`** (`readOnly: true`): polls A2A `GetTask` and returns normalized status (`submitted` / `working` / `input-required` / `completed` / `failed` / `canceled`), `summary`, `error`, `inputRequired`, `artifacts`, and `detailUrl`.
+- [Connect external AgentRuntimes](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/user-guide/11-external-runtimes.md)
+- [Hand long tasks to Temporal or A2A](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/user-guide/10-async-tasks.md)
+- [Configuration reference](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/configuration.md)
+- [Security reference](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/security.md)
+- [Code tour: the A2A module](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/code-tour/06-module-a2a.md)

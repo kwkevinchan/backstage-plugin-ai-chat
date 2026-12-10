@@ -21,9 +21,3 @@ Each guide covers one task. Follow the guides in order to install, configure, an
 15. [14 — Troubleshoot Common Problems](14-troubleshoot.md)
 16. [15 — Use the Chat](15-use-chat.md)
 17. [16 — Share and Copy a Conversation](16-share-and-fork.md)
-
-## Guides to be rewritten
-
-These guides keep their old numbers until they are rewritten.
-
-- [04 — Use Chat Panel and Entity Tab](04-use-chat-panel-and-entity-tab.md)

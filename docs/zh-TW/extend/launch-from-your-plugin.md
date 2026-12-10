@@ -212,7 +212,7 @@ it('shows no launcher without the chat plugin', () => {
 
 ## 相關
 
-- [04 — 使用主頁、側邊面板與實體頁分頁](../user-guide/04-use-chat-panel-and-entity-tab.md)
+- [15 — 使用對話畫面](../user-guide/15-use-chat.md)
 - [01 — 安裝前後端與連接模型](../user-guide/01-install-and-connect.md)
 - [公開介面](../public-interfaces.md)
 - [名詞表](../glossary.md)

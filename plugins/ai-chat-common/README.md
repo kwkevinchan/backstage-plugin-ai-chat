@@ -14,3 +14,10 @@ It provides:
   `AsyncTaskProgress`, `AsyncTaskArtifact`, status helpers, and polling
   constants) and HMAC human-identity grant verification helpers
   (`verifyAsyncTaskGrant`, `verifyAsyncTaskGrantAsync`).
+
+## Documentation
+
+- [Public interfaces](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/public-interfaces.md)
+- [Permissions reference](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/permissions.md)
+- [HTTP API reference](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/http-api.md)
+- [Documentation index](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/README.md)
