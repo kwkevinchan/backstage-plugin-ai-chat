@@ -580,6 +580,7 @@ export const aiChatPlugin = createBackendPlugin({
               insertMaxPerRun: aiChat.input.insertMaxPerRun,
               queueMaxMessages: aiChat.input.queueMaxMessages,
               references: aiChat.input.references,
+              quickPrompts: aiChat.quickPrompts,
             }),
             logger,
           }),

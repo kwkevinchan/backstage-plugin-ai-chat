@@ -26,7 +26,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------ |
 | `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 117    |
 | `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 99     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 100    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 43     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8      |
@@ -276,6 +276,7 @@ const clock = new FakeClock();
 | `ChatExpiredSessionList`     | interface | `GET /expired-sessions` 的回應                            |
 | `ChatExpiredSession`         | interface | `GET /expired-sessions/{id}` 的回應                       |
 | `ChatInputConfig`            | interface | `GET /input-config` 的回應                                |
+| `ChatQuickPrompt`            | interface | `ChatInputConfig.quickPrompts` 中的快捷提問卡片           |
 | `ChatDecisionResponse`       | interface | 核准路由不回串流時的 JSON 回應                            |
 
 ### 對話、Run 和紀錄

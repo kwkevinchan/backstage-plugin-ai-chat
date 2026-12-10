@@ -26,7 +26,7 @@ The export count is the number of lines starting with `export` in each API repor
 | --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------- |
 | `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 117     |
 | `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 99      |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 100     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 43      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8       |
@@ -276,6 +276,7 @@ Types, permissions, constants, and functions shared between frontend and backend
 | `ChatExpiredSessionList`     | interface | Response of `GET /expired-sessions`                                 |
 | `ChatExpiredSession`         | interface | Response of `GET /expired-sessions/{id}`                            |
 | `ChatInputConfig`            | interface | Response of `GET /input-config`                                     |
+| `ChatQuickPrompt`            | interface | Starter prompt card returned inside `ChatInputConfig.quickPrompts`  |
 | `ChatDecisionResponse`       | interface | JSON response when the decision route does not return a stream      |
 
 ### Sessions, Runs, and Records
