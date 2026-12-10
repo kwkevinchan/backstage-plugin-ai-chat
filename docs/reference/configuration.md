@@ -165,6 +165,12 @@ aiChat:
           'Template',
           'TemporalWorkflow',
         ]
+    pageSnapshot:
+      # Capture a structured visible outline of the current Backstage page at message send/insert/queue time
+      # (outside AI Chat's own routes). Set to false to send only path and entityRef. Default: true.
+      enabled: true
+      # Maximum characters captured per page snapshot. Integer from 1 to 8000. Default: 6000.
+      maxChars: 6000
     images:
       # Image limits below take effect only when aiChat.llm.images is true.
       # Maximum images per message. Positive integer. Default: 4.

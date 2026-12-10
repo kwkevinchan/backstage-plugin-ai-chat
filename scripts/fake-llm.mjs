@@ -107,19 +107,42 @@ function splitContext(content) {
   if (!/^The user (is on|added these references)/.test(content)) {
     return { context: undefined, references: undefined, text: content };
   }
-  const end = content.indexOf('\n\n');
+  const firstBlank = content.indexOf('\n\n');
+  if (firstBlank === -1) {
+    return { context: undefined, references: undefined, text: content };
+  }
+  let searchFrom = 0;
+  const openTag = '\n<current_page_snapshot>\n';
+  const closeTag = '\n</current_page_snapshot>';
+  const snapshotStart = content.indexOf(openTag);
+  if (snapshotStart !== -1 && snapshotStart < firstBlank) {
+    const snapshotEnd = content.indexOf(
+      closeTag,
+      snapshotStart + openTag.length,
+    );
+    if (snapshotEnd !== -1) {
+      searchFrom = snapshotEnd + closeTag.length;
+    }
+  }
+  const end = content.indexOf('\n\n', searchFrom);
   if (end === -1) {
     return { context: undefined, references: undefined, text: content };
   }
-  const lines = content.slice(0, end).split('\n');
-  const context = lines[0].startsWith('The user is on ') ? lines[0] : undefined;
-  const references = lines
-    .slice(context ? 1 : 0)
-    .join('\n')
-    .trim();
+  const header = content.slice(0, end);
+  const firstBreak = header.indexOf('\n');
+  const firstLine = firstBreak === -1 ? header : header.slice(0, firstBreak);
+  const context = firstLine.startsWith('The user is on ')
+    ? firstLine
+    : undefined;
+  const refsMarker = 'The user added these references';
+  const refsStart = header.startsWith(refsMarker)
+    ? 0
+    : header.indexOf(`\n${refsMarker}`, searchFrom > 0 ? searchFrom : 0);
+  const references =
+    refsStart === -1 ? undefined : header.slice(refsStart).trim();
   return {
     context,
-    references: references === '' ? undefined : references,
+    references: references && references.length > 0 ? references : undefined,
     text: content.slice(end + 2),
   };
 }

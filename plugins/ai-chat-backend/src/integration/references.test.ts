@@ -516,4 +516,40 @@ describe('the references of a message', () => {
     });
     expect(withContext.context).toEqual({ tokenBudget: 128000 });
   });
+
+  it('includes pageSnapshot settings in GET /input-config when provided', () => {
+    const config = inputConfigOf({
+      images: testInputConfig.images,
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5 },
+      pageSnapshot: { enabled: false, maxChars: 4000 },
+    });
+    expect(config.pageSnapshot).toEqual({ enabled: false, maxChars: 4000 });
+  });
+
+  it('rejects page.snapshot over 8000 characters or containing NUL with 400', async () => {
+    const b = await start([]);
+    const id = await newSession(b);
+
+    await as(
+      'jane',
+      request(b.app)
+        .post(`/sessions/${id}/runs`)
+        .send({
+          text: 'explain this error',
+          page: { path: '/catalog', snapshot: 'x'.repeat(8001) },
+        }),
+    ).expect(400);
+
+    await as(
+      'jane',
+      request(b.app)
+        .post(`/sessions/${id}/runs`)
+        .send({
+          text: 'explain this error',
+          page: { path: '/catalog', snapshot: 'bad\u0000byte' },
+        }),
+    ).expect(400);
+  });
 });

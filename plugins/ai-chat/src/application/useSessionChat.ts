@@ -86,6 +86,11 @@ export interface UseSessionChatOptions {
    * `undefined` while the user leaves the page out.
    */
   page: ChatPageContext | undefined;
+  /**
+   * Optional enricher invoked only at message send / insert / queue time (e.g.
+   * attaching a live DOM snapshot of the current page). Never called while typing.
+   */
+  prepareMessagePage?(page: ChatPageContext): ChatPageContext;
   /** A message to send when the screen opens (the first message of a new session). */
   firstMessage?: string;
   /** Images of that first message. An image with no text is still sent. */
@@ -132,6 +137,15 @@ export function useSessionChat(options: UseSessionChatOptions) {
   }));
   const pageRef = useRef(options.page);
   pageRef.current = options.page;
+  const prepareMessagePageRef = useRef(options.prepareMessagePage);
+  prepareMessagePageRef.current = options.prepareMessagePage;
+  const getMessagePage = useCallback((): ChatPageContext | undefined => {
+    const current = pageRef.current;
+    if (!current) return undefined;
+    return prepareMessagePageRef.current
+      ? prepareMessagePageRef.current(current)
+      : current;
+  }, []);
   const pendingDecision = useRef<{ callId: string; approved: boolean }>();
   /** The run goes on without this request: follow it when the request ends. */
   const followAfter = useRef(false);
@@ -255,6 +269,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
     initialQueue: initial.detail.queue,
     mounted,
     pageRef,
+    getMessagePage,
     activeRunRef,
     readSeqs,
     carryOnTried,
@@ -284,6 +299,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         api,
         sessionId,
         getPage: () => pageRef.current,
+        getMessagePage,
         onDecisionTaken: () => {
           pendingDecision.current = undefined;
         },
@@ -301,7 +317,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
           sendRefused.current = true;
         },
       }),
-    [api, onBusyWait, sessionId],
+    [api, getMessagePage, onBusyWait, sessionId],
   );
 
   const chat = useChat<ChatUiMessage>({
@@ -611,7 +627,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         const item = await api.insertMessage(
           sessionId,
           runId,
-          messageBody(draft, pageRef.current),
+          messageBody(draft, getMessagePage()),
         );
         // The stream may have said the model read it before this answer came.
         if (!readSeqs.current.has(item.seq)) {
@@ -665,7 +681,15 @@ export function useSessionChat(options: UseSessionChatOptions) {
         return false;
       }
     },
-    [api, applyQueue, queueText, sendDirect, sessionId, setQueueNotice],
+    [
+      api,
+      applyQueue,
+      getMessagePage,
+      queueText,
+      sendDirect,
+      sessionId,
+      setQueueNotice,
+    ],
   );
 
   /**

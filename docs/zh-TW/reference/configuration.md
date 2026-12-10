@@ -165,6 +165,12 @@ aiChat:
           'Template',
           'TemporalWorkflow',
         ]
+    pageSnapshot:
+      # 送出、插入或排隊訊息當下自動萃取目前 Backstage 頁面可見大綱（排除 AI Chat 自身路由）。
+      # 設為 false 時僅送出 path 與 entityRef。預設：true。
+      enabled: true
+      # 單次頁面快照的字元數上限。1 到 8000 的整數。預設：6000。
+      maxChars: 6000
     images:
       # 以下圖片的限制需要 aiChat.llm.images: true 才有作用。
       # 一則訊息最多幾張圖片。正整數。預設：4。

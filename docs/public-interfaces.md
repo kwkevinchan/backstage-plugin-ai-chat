@@ -26,7 +26,7 @@ The export count is the number of lines starting with `export` in each API repor
 | --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------- |
 | `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 120     |
 | `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 100     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 103     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 44      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8       |
@@ -365,19 +365,22 @@ Types, permissions, constants, and functions shared between frontend and backend
 
 ### Validation and Limits
 
-| Export                       | Kind     | Purpose                                                |
-| ---------------------------- | -------- | ------------------------------------------------------ |
-| `isEntityRef`                | function | Whether text is a catalog entity ref                   |
-| `isHttpUrl`                  | function | Whether a value is an absolute `http:` or `https:` URL |
-| `isPagePath`                 | function | Whether text is a page path                            |
-| `isReferenceUrl`             | function | Whether text is valid as a text snippet source link    |
-| `stripStackTrace`            | function | Removes lines that look like stack frames              |
-| `MAX_MESSAGE_LENGTH`         | const    | Maximum 8000 characters per message                    |
-| `MAX_TITLE_LENGTH`           | const    | Maximum 200 characters for a Session title             |
-| `MAX_REFERENCES_PER_MESSAGE` | const    | Maximum 5 references per message                       |
-| `MAX_REFERENCE_TEXT_LENGTH`  | const    | Maximum 4000 characters per text snippet               |
-| `MAX_REFERENCE_TITLE_LENGTH` | const    | Maximum 200 characters for a text snippet title        |
-| `MAX_REFERENCE_URL_LENGTH`   | const    | Maximum 2000 characters for a text snippet link        |
+| Export                            | Kind     | Purpose                                                      |
+| --------------------------------- | -------- | ------------------------------------------------------------ |
+| `isEntityRef`                     | function | Whether text is a catalog entity ref                         |
+| `isHttpUrl`                       | function | Whether a value is an absolute `http:` or `https:` URL       |
+| `isPagePath`                      | function | Whether text is a page path                                  |
+| `isReferenceUrl`                  | function | Whether text is valid as a text snippet source link          |
+| `stripStackTrace`                 | function | Removes lines that look like stack frames                    |
+| `MAX_MESSAGE_LENGTH`              | const    | Maximum 8000 characters per message                          |
+| `MAX_TITLE_LENGTH`                | const    | Maximum 200 characters for a Session title                   |
+| `MAX_REFERENCES_PER_MESSAGE`      | const    | Maximum 5 references per message                             |
+| `MAX_REFERENCE_TEXT_LENGTH`       | const    | Maximum 4000 characters per text snippet                     |
+| `MAX_REFERENCE_TITLE_LENGTH`      | const    | Maximum 200 characters for a text snippet title              |
+| `MAX_REFERENCE_URL_LENGTH`        | const    | Maximum 2000 characters for a text snippet link              |
+| `MAX_PAGE_TITLE_LENGTH`           | const    | Maximum 300 characters for a captured page title             |
+| `MAX_PAGE_SNAPSHOT_LENGTH`        | const    | Hard maximum 8000 characters for a captured page snapshot    |
+| `DEFAULT_PAGE_SNAPSHOT_MAX_CHARS` | const    | Default maximum 6000 characters for a captured page snapshot |
 
 ```ts
 import {

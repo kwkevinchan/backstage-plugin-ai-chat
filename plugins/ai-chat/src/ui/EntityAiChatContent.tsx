@@ -96,7 +96,7 @@ function EntityThreadListBody({
   }, [chatBasePath, entityRef, navigate]);
 
   return (
-    <div className={cx('chat-entity-tab')}>
+    <div className={cx('chat-entity-tab')} data-ai-chat-root="true">
       <ThreadListSidebar
         openId=""
         search={search}
