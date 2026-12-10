@@ -1387,6 +1387,27 @@
 .panel-frame[hidden] {
   display: none !important;
 }
+.panel-frame-resizing {
+  user-select: none;
+}
+.panel-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 6px;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+.panel-resize-handle:hover,
+.panel-resize-handle:focus-visible,
+.panel-frame-resizing .panel-resize-handle {
+  background: var(--bui-ring);
+  outline: none;
+}
 .panel-bar {
   display: flex;
   align-items: center;

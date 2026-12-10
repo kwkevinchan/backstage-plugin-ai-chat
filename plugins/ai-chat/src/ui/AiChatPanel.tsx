@@ -51,6 +51,7 @@ import {
   useChatRootPath,
 } from '../application/useChatRootPath';
 import { useToolsets } from '../application/useToolsets';
+import { usePanelWidth } from '../application/usePanelWidth';
 import { panelMessagePage } from '../domain/launch';
 import type { PanelState } from '../domain/panel';
 import type { OutgoingMessage } from '../domain/types';
@@ -115,6 +116,7 @@ function AiChatPanelInner() {
     store.getSnapshot,
   );
   const [starting, setStarting] = useState(false);
+  const panelWidth = usePanelWidth();
   const onChatPage = isOnChatRootPath(location.pathname, chatRootPath);
   const showConversation =
     state.open || state.sessionId !== undefined || starting;
@@ -194,10 +196,18 @@ function AiChatPanelInner() {
       {showConversation && (
         <aside
           ref={asideRef}
-          className={cx('panel-frame')}
+          className={cx(
+            'panel-frame',
+            panelWidth.resizing && 'panel-frame-resizing',
+          )}
+          style={{ width: `${panelWidth.width}px`, maxWidth: '100vw' }}
           hidden={!state.open}
           aria-label="AI chat"
         >
+          <div
+            className={cx('panel-resize-handle')}
+            {...panelWidth.handleProps}
+          />
           <div className={cx('panel-bar')}>
             <span className={cx('panel-bar-title')}>
               <RiChat3Line size="1.1em" aria-hidden="true" />
