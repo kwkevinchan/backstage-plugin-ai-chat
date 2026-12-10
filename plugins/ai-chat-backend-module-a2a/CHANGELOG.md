@@ -14,5 +14,7 @@
 
 ### Patch Changes
 
+- 491809a: Declare `aiChat.a2a.targets` in a `config.d.ts` config schema, with `auth.token` and `auth.apiKey` marked as secrets.
+- c9c4dec: Mark `runtimeOptions` credential fields (`apiKey`, `auth.token`, `auth.apiKey`) as secret in `config.d.ts`, use configured `aiChat.asyncTasks.<id>.refresh.timeoutMs` when polling async task status, distinguish `egress` toolsets from non-read-only tools in `aiChat.policy` warning logs, report `aiChat.a2a.targets.<id>` paths in A2A target validation errors, and align `config.d.ts` and `openapi.yaml` comments and responses with backend behavior.
 - Updated dependencies [457d80a]
   - @kwkevinchan/backstage-plugin-ai-chat-node@0.1.0
