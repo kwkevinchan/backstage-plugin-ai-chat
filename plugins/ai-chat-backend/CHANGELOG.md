@@ -12,8 +12,11 @@
   - **Frontend (`@kwkevinchan/backstage-plugin-ai-chat`, `@kwkevinchan/backstage-plugin-ai-chat-react`)**: full-page chat, persistent side panel, entity page tab, automatic SSE stream rejoin on disconnect, rate-limit-aware `AsyncTaskResult` polling, delete/archive confirmations, and extension points for page context, launchers, custom tool result cards, and reference sources across both legacy (`app`) and new (`app-next`) Backstage frontend systems.
   - **Shared contracts (`@kwkevinchan/backstage-plugin-ai-chat-common`, `@kwkevinchan/backstage-plugin-ai-chat-node`)**: HTTP/stream schemas, Signals channel/payload contracts, permissions, async task contracts, and backend extension points (`addAgentRuntime`, `addModelProvider`, etc.).
 
+- e93b016: Add `aiChat.approvalTimeoutSeconds` (default `86400`, range `60`–`2592000`) to expire runs that wait too long in `waiting_approval`, ending them with `endReason: 'approval_timeout'`, recording a `run-approval-timeout` audit event, releasing `runsPerUser` capacity, and displaying expired approval cards as not run.
+
 ### Patch Changes
 
+- c9c4dec: Mark `runtimeOptions` credential fields (`apiKey`, `auth.token`, `auth.apiKey`) as secret in `config.d.ts`, use configured `aiChat.asyncTasks.<id>.refresh.timeoutMs` when polling async task status, distinguish `egress` toolsets from non-read-only tools in `aiChat.policy` warning logs, report `aiChat.a2a.targets.<id>` paths in A2A target validation errors, and align `config.d.ts` and `openapi.yaml` comments and responses with backend behavior.
 - Updated dependencies [457d80a]
   - @kwkevinchan/ai-chat-harness@0.1.0
   - @kwkevinchan/backstage-plugin-ai-chat-common@0.1.0

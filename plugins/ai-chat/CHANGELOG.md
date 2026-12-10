@@ -14,6 +14,8 @@
 
 ### Patch Changes
 
+- e93b016: Display expired `waiting_approval` runs (`endReason: 'approval_timeout'`) as not run in approval cards.
+- ecf40f9: Fix UI layout and usability polish issues: resolve the chat page route via `rootRouteRef` in `AiChatPanel`, align the composer card width with the message column, keep sidebar conversation actions visible on touch devices (`@media (hover: none)`), add a **Copy link** button and snapshot creation timestamp in `ShareDialog`, hide empty draft sessions created for pending image uploads from the sidebar, and keep the toolbar **Share** button anchored at the top-right when expanding **Toolsets**.
 - Updated dependencies [457d80a]
   - @kwkevinchan/backstage-plugin-ai-chat-common@0.1.0
   - @kwkevinchan/backstage-plugin-ai-chat-react@0.1.0
