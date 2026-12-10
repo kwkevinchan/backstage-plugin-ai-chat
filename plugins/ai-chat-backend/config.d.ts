@@ -164,9 +164,8 @@ export interface Config {
      * queue that would start one more is refused with 503 and `Retry-After`,
      * before the run is created, and the screen tries again (the load
      * balancer may send it to another backend). 0 runs no run here: the
-     * backend only answers the other routes. Defaults to 10, a provisional
-     * value; "Runs per backend" in the README of the repository says how it
-     * was measured and how to pick it.
+     * backend only answers the other routes. Defaults to 10; see
+     * `docs/user-guide/08-set-limits.md` for how to choose it.
      */
     concurrentRunsLimit?: number;
     /**
@@ -581,10 +580,10 @@ export interface Config {
       };
     };
     /**
-     * Most actions that are not read-only one user may run per minute, over
-     * all sessions and backends, from 1 to 10000. A change over the limit
-     * does not run, even after the approval, and the run goes on. No limit
-     * when not set.
+     * Most tools that are not read-only (Backstage actions and MCP tools) one
+     * user may run per minute, over all sessions and backends, from 1 to
+     * 10000. A change over the limit does not run, even after the approval,
+     * and the run goes on. No limit when not set.
      */
     writesPerMinute?: number;
     /**

@@ -188,7 +188,7 @@ These rules apply when many backends share one database.
 
 ### A backend stops
 
-1. Every 30 seconds, each backend runs `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`. It marks as `expired` each Run that is still `running` and whose lease has expired.
+1. Every 30 seconds, Backstage's scheduler runs `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns` on one replica at a time (`scheduler.scheduleTask`). It marks as `expired` each Run that is still `running` and whose lease has expired, or that has waited for approval past `aiChat.approvalTimeoutSeconds`.
 2. No other backend continues this Run. The Session can start a new Run.
 3. If the Notifications module is installed, the owner gets a notification. The link goes to `aiChat.notifications.linkPath` (default `/ai-chat`) and the Session id.
 

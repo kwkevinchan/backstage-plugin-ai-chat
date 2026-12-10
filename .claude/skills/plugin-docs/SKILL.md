@@ -81,12 +81,13 @@ Chinese counterpart under `docs/zh-TW/` with top-of-file language switcher links
 
 ### 2.5 Contributor Code Tour & Equal Module Density (`Plain` STE mode)
 
-- Location: `docs/code-tour/` and `docs/zh-TW/code-tour/`.
+- Location: `docs/code-tour/` and `docs/zh-TW/code-tour/` (`01-map.md` through
+  `11-tests-and-ci.md`).
 - **Equal-density rule**: optional external `AgentRuntime` modules (`a2a`,
   `workflow-webhook`, `dify`) must have the same depth of code-tour
-  documentation as core plugin flows. Keep `05-modules-overview.md` as the
-  Hub-and-Spoke overview and give each module its own dedicated code-tour page
-  (`06-module-a2a.md`, `07-module-workflow.md`, `08-module-dify.md`).
+  documentation as core plugin flows. Keep `07-modules.md` as the Hub-and-Spoke
+  overview and give each module its own dedicated code-tour page
+  (`08-module-a2a.md`, `09-module-workflow.md`, `10-module-dify.md`).
 - Every code-tour page uses the seven-section template: `Question`, `Summary`,
   `Narrative`, `Diagram`, `Step-by-step`, `Rules`, and `Related`, with
   `Covered paths`, `Reference commit`, and `Reading depth` metadata.

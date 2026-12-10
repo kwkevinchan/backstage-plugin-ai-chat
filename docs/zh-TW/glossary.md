@@ -88,11 +88,11 @@
 
 「過期」有三個意思。文件裡寫完整的詞，不單獨寫「過期」。
 
-| 意思                                                                                                              | 寫法                 | 程式碼位置                                                                                      |
-| ----------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
-| Run 的狀態 `expired`：執行它的後端停了（租約沒有續），或後端關機時還沒跑完                                        | Run 被標成 `expired` | `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`           |
-| 對話超過 `aiChat.retention.days` 沒有變動，被保存期限刪除；設了 `retention.expired.store: s3` 時，刪除前先存進 S3 | 過期對話             | `plugins/ai-chat-backend/src/application/usecases/PurgeExpiredSessions.ts#PurgeExpiredSessions` |
-| 即時分享到了 `expiresAt`，內容停在那一刻，被分享的人還是讀得到                                                    | 即時分享到期         | `plugins/ai-chat-backend/src/domain/share.ts#isShareExpired`                                    |
+| 意思                                                                                                                   | 寫法                 | 程式碼位置                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
+| Run 的狀態 `expired`：執行它的後端停了（租約沒有續）、後端關機時還沒跑完，或等核准超過 `aiChat.approvalTimeoutSeconds` | Run 被標成 `expired` | `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`           |
+| 對話超過 `aiChat.retention.days` 沒有變動，被保存期限刪除；設了 `retention.expired.store: s3` 時，刪除前先存進 S3      | 過期對話             | `plugins/ai-chat-backend/src/application/usecases/PurgeExpiredSessions.ts#PurgeExpiredSessions` |
+| 即時分享到了 `expiresAt`，內容停在那一刻，被分享的人還是讀得到                                                         | 即時分享到期         | `plugins/ai-chat-backend/src/domain/share.ts#isShareExpired`                                    |
 
 - 過期對話的擁有者可以在 `/expired-sessions` 唯讀地讀它，也可以複製它。
 - 分享到期不會取消分享。取消分享要另外做。
@@ -115,7 +115,7 @@
 | 長任務（async task） | 長任務       | 交給既有 action 去跑、Run 不等它結束的工作，例如 Temporal 流程。設在 `aiChat.asyncTasks`                    |
 | 計畫                 | 計畫         | 模型用內建的 `update_plan` 寫下的步驟清單，存成 `plan_update` 紀錄                                          |
 | 摘要                 | 摘要         | 模型輸入超過 `aiChat.context.tokenBudget` 時，舊的 Step 被換成的一段文字，存成 `summary` 紀錄               |
-| 寫入次數上限         | 寫入次數上限 | `aiChat.writesPerMinute`：每位使用者每分鐘最多執行幾次不是唯讀的 action                                     |
+| 寫入次數上限         | 寫入次數上限 | `aiChat.writesPerMinute`：每位使用者每分鐘最多執行幾次不是唯讀的工具（action 和 MCP 工具）                  |
 
 ## 程式裡的名詞
 

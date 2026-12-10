@@ -43,4 +43,4 @@ aiChat:
 ### Security Notes
 
 - Backstage user Bearer tokens are never forwarded; only `userEntityRef` and permission-checked context are sent in the JSON payload.
-- SSRF protection enforces `https://` by default and rejects embedded credentials, `localhost`, `.local`/`.internal`, cloud metadata IPs (`169.254.169.254`), private RFC 1918 / IPv6 ranges, DNS rebinding, and redirects to blocked addresses.
+- SSRF protection enforces `https://` by default and rejects embedded credentials, `localhost`, `.local`/`.internal`, cloud metadata IPs (`169.254.169.254`), private RFC 1918 / IPv6 ranges, and redirects to blocked addresses.

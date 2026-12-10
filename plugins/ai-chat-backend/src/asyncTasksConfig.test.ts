@@ -95,8 +95,8 @@ describe('readAsyncTasks', () => {
     expect(sources).toHaveLength(1);
     expect(sources[0]).toMatchObject({
       id: 'a2a-agents',
-      dispatchActions: ['a2a:send-message'],
-      statusAction: 'a2a:get-task',
+      dispatchActions: ['ai-chat:a2a:send-message'],
+      statusAction: 'ai-chat:a2a:get-task',
       envelopeKey: '/aiChat',
       grantKey: '/aiChatGrant',
       startOutput: {
