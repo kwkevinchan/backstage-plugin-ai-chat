@@ -15,7 +15,7 @@ Use AI Chat on the chat page, in the floating panel and in the entity tab. Send 
 
 ### Send a message on the chat page
 
-1. Open `/ai-chat`. The Session list is on the left. The open Session is on the right.
+1. Open the chat page. By default, its path is `/ai-chat`. The Session list is on the left. The open Session is on the right.
 
    ![The empty chat page: the Session list on the left, a help text in the middle, and the message box at the bottom.](../images/chat-01-home-empty.png)
 
@@ -150,7 +150,7 @@ Rules:
 
 ### Manage the Session list
 
-1. Each row of the Session list has four buttons: pin, rename, archive and delete.
+1. Each row of the Session list has four buttons: pin, rename, archive and delete. On a device with a mouse, the buttons appear when you point at a row. On a touch device, the buttons are always visible.
 2. Pinned Sessions are at the top.
 3. Type text in **Search conversations** to search by title.
 4. Turn on **Show archived** to see archived Sessions in the `Archived` section. Select the unarchive button of a row to move the Session back to the list.
@@ -158,6 +158,7 @@ Rules:
 6. If the Session has an approval that waits, archiving cancels the approval. The page asks first. Select **Archive and cancel approval** to archive.
 7. The label on a row shows the state of the Session: **Processing**, **Waiting for approval** or **New reply**.
 8. If the list is long, select **Load more**.
+9. A Session that you created only to attach images, and that has no message, title or active Run yet, is not in the list. It appears after you send the first message. The Session that you have open is always in the list.
 
 ![The Session list: one pinned Session, and an archived Session in the Archived section.](../images/chat-15-session-list.png)
 
@@ -165,7 +166,7 @@ Pinning and archiving do not extend the retention period of a Session. See [16 â
 
 ### Use the floating panel
 
-1. On a page that mounts the panel, the **AI chat** tab button is on the right edge. Select it to open the panel. The button is not shown on the `/ai-chat` page.
+1. On a page that mounts the panel, the **AI chat** tab button is on the right edge. Select it to open the panel. The button is not shown on the chat page.
 
    ![The AI chat tab button on the right edge of an entity page.](../images/chat-22-panel-closed.png)
 

@@ -15,7 +15,7 @@ Share your Session read-only with a user or a group, stop a share, copy a Sessio
 
 ### Share a Session
 
-1. Open the Session that you want to share. Select **Share** at the top right. The page shows **Share conversation**.
+1. Open the Session that you want to share. Select **Share** at the top right. The button stays at the top right when you open **Toolsets**. The page shows **Share conversation**.
 
    ![The Share conversation dialog: the notes, Recipient, Mode, and the shares that exist.](../images/chat-16-share-dialog.png)
 
@@ -27,9 +27,10 @@ Share your Session read-only with a user or a group, stop a share, copy a Sessio
 5. If **Mode** is **Live updating**, there are two more fields:
    - **Include later tool outputs**: not checked by default. If it is not checked, tool outputs that appear after the share are not shared.
    - **Expires in (hours)**: the life of the share. If you leave it empty, the default is 24 hours. The default maximum is 72 hours.
-6. Select **Create share**. A new row appears in **Active shares**, for example `user:default/alice (snapshot)`. The row of a live share shows `(live, expires <time>)`.
+6. Select **Create share**. A new row appears in **Active shares**, for example `user:default/alice (snapshot, created <time>)`. The row of a live share shows `(live, expires <time>)`.
 7. If the recipient is a group, the dialog shows a warning: a user who joins the group later can also see the Session.
 8. If a live share is active, the Session shows **Live sharing with:** and the recipients at the top. Select **Stop** next to a recipient to stop that share.
+9. To send the address of the Session to the recipient, select **Copy link** at the top right of the dialog. The button changes to **Link copied** for 2 seconds. The link is the address of the chat page and the Session id, for example `https://<your Backstage host>/ai-chat/<Session id>`. Copying the link does not share the Session. The recipient can open it only after you create a share.
 
 ![The Live sharing with banner at the top of a Session after a live share.](../images/chat-17-live-sharing-banner.png)
 
@@ -58,7 +59,7 @@ You get the tool outputs with your permissions. Before you share, make sure that
 
 ### Open a shared Session
 
-1. Ask the owner for the address of the Session. The format is `/ai-chat/<Session id>`. A shared Session does not appear in your own Session list.
+1. Ask the owner for the address of the Session. The owner can copy it with **Copy link** in **Share conversation**. The format is `/ai-chat/<Session id>`. A shared Session does not appear in your own Session list.
 2. Open the address. A banner is at the top of the Session:
    - `Shared snapshot (<time>) — read-only`
    - `Shared live conversation (expires <time>) — read-only`
@@ -112,6 +113,7 @@ You can share a Session, cancel the share, and see what the recipient sees. You 
 - If there is no **Share** button, you opened a Session that someone shared with you. Only the owner can share.
 - If a live share cannot be created, the administrator may have set `aiChat.sharing.live.enabled: false`.
 - If **Expires in (hours)** gives an error, enter an integer from 1 to `aiChat.sharing.live.maxHours`. The default maximum is 72.
+- If **Copy link** shows `Could not copy the conversation link.`, the browser did not allow access to the clipboard. Copy the address from the address bar of the browser instead.
 - If the recipient cannot read the Session, check that **Recipient** is correct and that the share is still in **Active shares**.
 - If the recipient sees no tool output, check that **Include tool outputs** is checked. For a live share, also check **Include later tool outputs**.
 - If there is no **Expired** tab, the administrator did not set `aiChat.retention.expired.store: s3`.
