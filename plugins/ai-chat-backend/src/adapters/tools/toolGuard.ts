@@ -241,11 +241,23 @@ export async function warnUnsafeAllows(
 ): Promise<void> {
   const policy = await settings.catalog.policy();
   const noun = kind === 'action' ? 'action' : 'tool';
+  const byId = new Map(tools.map(tool => [tool.id, tool]));
   for (const id of unsafeAllows(tools, policy)) {
     if (warned.has(id)) continue;
     warned.add(id);
+    const tool = byId.get(id);
+    const readOnly = tool?.readOnly === true;
+    const egress = tool?.egress === true;
+    let reason: string;
+    if (!readOnly && egress) {
+      reason = `the ${noun} is not marked read-only and is in an egress toolset`;
+    } else if (egress) {
+      reason = `the ${noun} is in an egress toolset`;
+    } else {
+      reason = `the ${noun} is not marked read-only`;
+    }
     settings.logger.warn(
-      `aiChat.policy sets ${id} to allow, but the ${noun} is not marked read-only; it still asks for approval`,
+      `aiChat.policy sets ${id} to allow, but ${reason}; it still asks for approval`,
     );
   }
 }

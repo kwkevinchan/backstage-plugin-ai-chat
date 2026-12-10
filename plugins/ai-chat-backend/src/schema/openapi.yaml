@@ -5,7 +5,7 @@ info:
   description: |-
     The HTTP API of the AI chat backend plugin for Backstage (`@kwkevinchan/backstage-plugin-ai-chat-backend`).
 
-    The paths are relative to the base URL of the plugin, `/api/ai-chat` in a default backend. Every route needs the Backstage credentials of a signed-in user (a user token from the identity API); a service token is refused with 403. A session belongs to the user who created it: another user gets 404 for it, as for a session that does not exist. The owner can share a session, read-only, with a user or a group: the sharee reads it (`GET /sessions/{id}`, its images and `GET /sessions/{id}/stream`) within the range of the share, and every other route answers the sharee 404 too.
+    The paths are relative to the base URL of the plugin, `/api/ai-chat` in a default backend. Every route needs the Backstage credentials of a signed-in user (a user token from the identity API); missing or invalid credentials return 401, and a service token is refused with 403. A session belongs to the user who created it: another user gets 404 for it, as for a session that does not exist. The owner can share a session, read-only, with a user or a group: the sharee can read it within the range of the share (`GET /sessions/{id}`, its images, `GET /sessions/{id}/stream`, and `GET /sessions/{id}/async-tasks/{taskId}`), copy the visible messages into their own session (`POST /sessions/{id}/fork`), and cancel an active run (`POST /sessions/{id}/runs/{runId}/cancel`) when the Backstage permission policy allows `ai-chat.run.cancel`; every other session route answers the sharee 404.
 
     The routes that answer with `text/event-stream` send the AI SDK UI message stream (`ai@7`, header `x-vercel-ai-ui-message-stream: v1`): each event is a line `data: <JSON>` followed by an empty line, and the stream ends with `data: [DONE]`. A request that is refused before anything is sent (400, 404, 409, 503) gets a normal JSON error. A run that fails sends the transient `data-run` part (`status: failed`) and then an `error` part with a fixed text, and no `finish`; a run that is cancelled sends `data-run` and `abort`; a run that waits for an approval sends a `tool-approval-request` for every call that waits, `data-run` and `finish` with `finishReason: tool-calls`. The text of an error of the model server is never sent.
 
@@ -103,6 +103,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing or invalid Backstage credentials (`AuthenticationError`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     Stream:
       description: 'A UI message stream, `text/event-stream`, with the response header `x-vercel-ai-ui-message-stream: v1`. The parts: `start`, `start-step`, `text-start`, `text-delta`, `text-end`, `reasoning-start`, `reasoning-delta`, `reasoning-end`, `tool-input-available`, `tool-approval-request`, `tool-approval-response`, `tool-output-available`, `tool-output-error`, `tool-output-denied`, `finish-step`, `finish`, `error`, `abort`, and the data parts `data-run`, `data-item`, `data-notice` (all three transient) and `data-plan`, and the data parts `data-inserted` (a message that was inserted into the run, read by the model; it is part of the message and has the id `inserted-<seq>`) and `data-queue` (transient; the queue when the run ended, before `data-run`).'
       content:
@@ -132,7 +138,7 @@ components:
           properties:
             name:
               type: string
-              description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes` (400), `BackendBusy` (503), and the ones of the sections that follow: `TooManyActiveRuns`, `AsyncTaskPollLimited` (429), `ExpiredSessionNotFound`, `ShareNotFound` (404), `InvalidShare`, `LiveSharingDisabled`, `TooManyReferences`, `EmptyMessage` (400), and `AttachmentInUse` (409).'
+              description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `InsertNotSupported`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes` (400), `BackendBusy` (503), and the ones of the sections that follow: `TooManyActiveRuns`, `AsyncTaskPollLimited` (429), `ExpiredSessionNotFound`, `ShareNotFound` (404), `InvalidShare`, `LiveSharingDisabled`, `TooManyReferences`, `EmptyMessage` (400), and `AttachmentInUse` (409).'
             message:
               type: string
           required: [name, message]
@@ -935,7 +941,7 @@ components:
         systemPromptChars:
           type: integer
           minimum: 0
-          description: The length of the system prompt of the agent with the notice about tool output. The text is not given (H-10).
+          description: The length of the system prompt of the agent with the notice about tool output. The text is not given.
         instructions:
           type: array
           items:
@@ -1122,6 +1128,8 @@ paths:
                 required: [items]
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
     post:
@@ -1159,6 +1167,8 @@ paths:
                 $ref: '#/components/schemas/ChatSession'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
   /sessions/{id}:
@@ -1180,6 +1190,8 @@ paths:
                 $ref: '#/components/schemas/ChatSessionDetail'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1220,6 +1232,8 @@ paths:
                 $ref: '#/components/schemas/ChatSession'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1232,6 +1246,8 @@ paths:
       responses:
         '204':
           description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1251,6 +1267,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatInputConfig'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
   /sessions/{id}/attachments:
@@ -1278,6 +1296,8 @@ paths:
                 $ref: '#/components/schemas/ChatAttachment'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1324,6 +1344,8 @@ paths:
                 format: binary
         '304':
           description: The image did not change.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1336,6 +1358,8 @@ paths:
       responses:
         '204':
           description: The pending image was deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1377,6 +1401,8 @@ paths:
           $ref: '#/components/responses/Stream'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1403,6 +1429,8 @@ paths:
             application/json:
               schema:
                 type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1417,7 +1445,7 @@ paths:
       operationId: listModelInputs
       tags: [Runs]
       summary: Read what the model got in each step of a run.
-      description: 'Only for the owner of the session: a sharee, and any other user, gets 404, as does a run of another session. Each step is made again from the log and the record stored before the model was called (D-34); a step of a run from before the records were kept is not there. The system prompt of the agent is never given (H-10), only its length.'
+      description: 'Only for the owner of the session: a sharee, and any other user, gets 404, as does a run of another session. Each step is made again from the log and the record stored before the model was called; a step of a run from before the records were kept is not there. The system prompt of the agent is never given, only its length.'
       responses:
         '200':
           description: The model input of each step, in the order of the steps.
@@ -1425,6 +1453,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatModelInputList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1437,7 +1467,7 @@ paths:
       operationId: insertMessage
       tags: [Runs]
       summary: Add a message to the run that is running.
-      description: 'The message is written to the log as an item with `delivery: inserted`, and the model reads it in its next call; no run starts and no stream opens. The answer is the item. Two outcomes only: the message is written, or the answer is 409. 409 `RunNotRunning` when the run waits for an approval, has ended, is not a run of this session, or has no live lease; 409 `InsertLimitReached` when the run has taken as many inserted messages as the configuration allows (`aiChat.input.insert.maxPerRun`). With images: 400 `TooManyImageBytes` when the images of the messages of the run, with this one, are over `aiChat.input.images.maxBytesPerInput`; nothing is written then. The model reads a message that comes in before the run ends; a run that is about to end reads it first. Empty text is accepted when attachmentIds has at least one image; a message with no text and no image is 400.'
+      description: 'The message is written to the log as an item with `delivery: inserted`, and the model reads it in its next call; no run starts and no stream opens. The answer is the item. Two outcomes only: the message is written, or the answer is 409. 409 `RunNotRunning` when the run waits for an approval, has ended, is not a run of this session, or has no live lease; 409 `InsertLimitReached` when the run has taken as many inserted messages as the configuration allows (`aiChat.input.insert.maxPerRun`); 409 `InsertNotSupported` when the session uses an external runtime that does not support inserting messages. With images: 400 `TooManyImageBytes` when the images of the messages of the run, with this one, are over `aiChat.input.images.maxBytesPerInput`; nothing is written then. The model reads a message that comes in before the run ends; a run that is about to end reads it first. Empty text is accepted when attachmentIds has at least one image; a message with no text and no image is 400.'
       requestBody:
         required: true
         content:
@@ -1469,6 +1499,8 @@ paths:
                 $ref: '#/components/schemas/UserMessageItem'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1490,6 +1522,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatQueue'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1530,6 +1564,8 @@ paths:
                 $ref: '#/components/schemas/ChatQueuedMessage'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1566,6 +1602,8 @@ paths:
                 $ref: '#/components/schemas/ChatQueue'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1585,6 +1623,8 @@ paths:
           $ref: '#/components/responses/Stream'
         '204':
           $ref: '#/components/responses/NoContent'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1635,6 +1675,8 @@ paths:
                 $ref: '#/components/schemas/ChatQueuedMessage'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1647,6 +1689,8 @@ paths:
       responses:
         '204':
           description: Removed.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1659,7 +1703,7 @@ paths:
       operationId: insertQueuedMessage
       tags: [Queue]
       summary: Move a queued message into a running run as an inserted message.
-      description: 'In one transaction: removes the queued message, writes it to the log as a `user_message` with `delivery: inserted`, and marks its images as used. Two outcomes only: the message is inserted, or the queue is unchanged and an error is returned. 409 `RunNotRunning` when the run waits for an approval, has ended, is another run, or has no live lease; 409 `InsertLimitReached` when the run has reached `aiChat.input.insert.maxPerRun`; 400 `TooManyImageBytes` when the images exceed `aiChat.input.images.maxBytesPerInput`; 404 `QueuedMessageNotFound` when the queued message was already removed or sent. A message that was changed is inserted with its current content. When the run that took it from the queue started because the given run ended, the answer is 409 `RunNotRunning`, since the given run is checked first. Remaining queued messages keep their order, and queue pause state is unchanged.'
+      description: 'In one transaction: removes the queued message, writes it to the log as a `user_message` with `delivery: inserted`, and marks its images as used. Two outcomes only: the message is inserted, or the queue is unchanged and an error is returned. 409 `RunNotRunning` when the run waits for an approval, has ended, is another run, or has no live lease; 409 `InsertLimitReached` when the run has reached `aiChat.input.insert.maxPerRun`; 409 `InsertNotSupported` when the session uses an external runtime that does not support inserting messages; 400 `TooManyImageBytes` when the images exceed `aiChat.input.images.maxBytesPerInput`; 404 `QueuedMessageNotFound` when the queued message was already removed or sent. A message that was changed is inserted with its current content. When the run that took it from the queue started because the given run ended, the answer is 409 `RunNotRunning`, since the given run is checked first. Remaining queued messages keep their order, and queue pause state is unchanged.'
       requestBody:
         required: true
         content:
@@ -1681,6 +1725,8 @@ paths:
                 $ref: '#/components/schemas/UserMessageItem'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1724,6 +1770,8 @@ paths:
                 type: string
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1756,6 +1804,8 @@ paths:
           $ref: '#/components/responses/NoContent'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1779,6 +1829,8 @@ paths:
           $ref: '#/components/responses/NoContent'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1806,6 +1858,8 @@ paths:
                   externalRuntime:
                     type: boolean
                 required: [items]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1826,6 +1880,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatAsyncTask'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1857,6 +1913,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatShareList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1901,6 +1959,8 @@ paths:
                 $ref: '#/components/schemas/ChatShare'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1943,6 +2003,8 @@ paths:
                 $ref: '#/components/schemas/ChatShare'
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1955,6 +2017,8 @@ paths:
       responses:
         '204':
           description: Cancelled.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -1974,6 +2038,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -2020,6 +2086,8 @@ paths:
                 required: [enabled, items]
         '400':
           $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
   /expired-sessions/{id}:
@@ -2037,6 +2105,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatExpiredSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -2056,6 +2126,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'
         '404':
@@ -2079,5 +2151,7 @@ paths:
                     items:
                       $ref: '#/components/schemas/ChatToolset'
                 required: [items]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Error'

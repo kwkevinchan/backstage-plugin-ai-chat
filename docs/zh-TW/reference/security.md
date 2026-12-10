@@ -164,7 +164,7 @@
 
 **不防止：**
 
-- `aiChat.mcpServers.<id>.url` 和 `aiChat.llm.baseUrl` 不經過這些檢查。後端信任管理者設定的這兩個 URL。
+- `aiChat.mcpServers.<id>.url`、`aiChat.llm.baseUrl` 和 `aiChat.models.<id>.baseUrl` 不做私有網段檢查（無 SSRF 檢查）。這幾個端點常見於內網 LLM gateway 或 MCP server，由管理者負責設定可信的位址。
 - 檢查時查一次 DNS，連線時 `fetch` 再查一次。兩次之間 DNS 的答案改變（DNS rebinding）時，檢查擋不住。
 - 正式環境不要設 `allowPrivateNetwork: true`，除非目標確實在內部網路、而且可信。
 

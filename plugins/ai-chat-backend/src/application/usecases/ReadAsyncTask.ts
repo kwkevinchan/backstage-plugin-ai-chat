@@ -35,6 +35,8 @@ import type {
 } from '../ports';
 import { authorizeRead, shareeView } from '../sessionRead';
 
+const DEFAULT_REFRESH_TIMEOUT_MS = 1500;
+
 /**
  * The status of one task this session dispatched. The caller must be allowed
  * to read the session. A task that is not visible to the caller in the
@@ -52,6 +54,7 @@ export class ReadAsyncTask {
       clock: Clock;
       refresher?: AsyncTaskRefresher;
       limiter?: AsyncTaskPollLimiter;
+      refreshTimeoutMs?: (sourceId: string) => number | undefined;
     },
   ) {}
 
@@ -98,7 +101,10 @@ export class ReadAsyncTask {
       return publicAsyncTask(stored);
     }
     try {
-      const signal = AbortSignal.timeout(4000);
+      const timeoutMs =
+        this.deps.refreshTimeoutMs?.(stored.sourceId) ??
+        DEFAULT_REFRESH_TIMEOUT_MS;
+      const signal = AbortSignal.timeout(timeoutMs);
       const next = await this.deps.refresher.refresh({
         snapshot: stored,
         principal: input.principal,

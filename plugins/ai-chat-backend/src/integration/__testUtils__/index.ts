@@ -550,6 +550,12 @@ export async function createWorld(
             ),
             () => clock.now().getTime(),
           ),
+          refreshTimeoutMs: (() => {
+            const bySource = new Map(
+              asyncSources.map(source => [source.id, source.refresh.timeoutMs]),
+            );
+            return (sourceId: string) => bySource.get(sourceId);
+          })(),
         },
       }),
       ...(extra.metrics && { metrics: extra.metrics }),

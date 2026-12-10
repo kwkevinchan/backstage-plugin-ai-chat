@@ -232,6 +232,7 @@ export type HostPorts = {
   asyncTasks?: {
     refresher?: AsyncTaskRefresher;
     limiter?: AsyncTaskPollLimiter;
+    refreshTimeoutMs?: (sourceId: string) => number | undefined;
   };
 };
 
@@ -452,6 +453,7 @@ export function createHost(ports: HostPorts) {
         clock,
         refresher: ports.asyncTasks?.refresher,
         limiter: ports.asyncTasks?.limiter,
+        refreshTimeoutMs: ports.asyncTasks?.refreshTimeoutMs,
       }),
       getSession: new GetSession({
         sessions,

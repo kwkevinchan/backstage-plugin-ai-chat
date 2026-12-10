@@ -17,7 +17,7 @@
 import { mockServices } from '@backstage/backend-test-utils';
 import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
 import { parseA2ARuntimeOptions } from './config';
-import { registerA2AActions } from './actions';
+import { readA2ATargetsFromConfig, registerA2AActions } from './actions';
 
 const PUBLIC_DNS = async () => [{ address: '93.184.216.34', family: 4 }];
 
@@ -239,5 +239,52 @@ describe('registerA2AActions', () => {
     const meta = (logger.error as jest.Mock).mock.calls[0][1];
     expect(JSON.stringify(meta)).not.toContain('a2a-action-secret-123');
     expect(meta.error).toContain('[REDACTED]');
+  });
+});
+
+describe('readA2ATargetsFromConfig', () => {
+  it('names aiChat.a2a.targets.<id> in validation errors instead of A2A runtimeOptions', () => {
+    const badUrl = mockServices.rootConfig({
+      data: { aiChat: { a2a: { targets: { bot: { agentCardUrl: 123 } } } } },
+    });
+    expect(() => readA2ATargetsFromConfig(badUrl)).toThrow(
+      'aiChat.a2a.targets.bot.agentCardUrl must be a string',
+    );
+
+    const badStreaming = mockServices.rootConfig({
+      data: {
+        aiChat: {
+          a2a: {
+            targets: {
+              bot: {
+                agentCardUrl: 'https://agent.example.com',
+                streaming: 'yes',
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(() => readA2ATargetsFromConfig(badStreaming)).toThrow(
+      'aiChat.a2a.targets.bot.streaming must be a boolean',
+    );
+
+    const badAuth = mockServices.rootConfig({
+      data: {
+        aiChat: {
+          a2a: {
+            targets: {
+              bot: {
+                agentCardUrl: 'https://agent.example.com',
+                auth: { type: 'bearer' },
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(() => readA2ATargetsFromConfig(badAuth)).toThrow(
+      'aiChat.a2a.targets.bot.auth.token is required when auth.type is "bearer"',
+    );
   });
 });

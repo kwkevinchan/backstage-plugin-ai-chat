@@ -34,7 +34,9 @@ export interface Config {
       /**
        * Base URL of the API, without the trailing `/chat/completions`, for
        * example `https://api.openai.com/v1`. Required when `provider` is
-       * `openai-compatible` (the default).
+       * `openai-compatible` (the default). Not checked against private network
+       * ranges (no SSRF check); administrators are responsible for configuring
+       * trusted endpoints.
        */
       baseUrl?: string;
       /**
@@ -91,7 +93,10 @@ export interface Config {
         provider?: string;
         /**
          * Base URL of the API, without the trailing `/chat/completions`.
-         * Required when `provider` is `openai-compatible` (the default).
+         * Required when `provider` is `openai-compatible` (the default). Like
+         * `llm.baseUrl`, not checked against private network ranges (no SSRF
+         * check); administrators are responsible for configuring trusted
+         * endpoints.
          */
         baseUrl?: string;
         /**
@@ -181,7 +186,7 @@ export interface Config {
      */
     approvalTimeoutSeconds?: number;
     /**
-     * How much of a long session the model gets (H-09). Old tool outputs are
+     * How much of a long session the model gets. Old tool outputs are
      * shortened first, then old steps are replaced by a summary.
      */
     context?: {
@@ -324,7 +329,9 @@ export interface Config {
         /**
          * Streamable HTTP URL of the server, for example
          * `https://mcp.example.com/mcp`. The client tries SSE on the same
-         * URL when the server rejects Streamable HTTP.
+         * URL when the server rejects Streamable HTTP. Not checked against
+         * private network ranges (no SSRF check); administrators are
+         * responsible for configuring trusted endpoints.
          */
         url?: string;
         /**
@@ -492,27 +499,58 @@ export interface Config {
         runtime?: string;
         /**
          * Runtime-specific options passed to an external `AgentRuntime`.
+         * Known credential fields (`apiKey`, `auth.token`, `auth.apiKey`) are
+         * declared with secret visibility so Backstage never exposes them to
+         * the frontend; other runtime-specific keys remain open.
          */
         runtimeOptions?: {
+          /**
+           * API key for runtimes that authenticate with a top-level key (for
+           * example Dify).
+           * @visibility secret
+           */
+          apiKey?: string;
+          /**
+           * Static authentication credentials for runtimes that use an `auth`
+           * block (for example A2A and workflow-webhook).
+           */
+          auth?: {
+            /** Credential type (for example `bearer` or `apiKey`). */
+            type?: string;
+            /**
+             * Bearer token.
+             * @visibility secret
+             */
+            token?: string;
+            /**
+             * API key.
+             * @visibility secret
+             */
+            apiKey?: string;
+            /** Header name that carries the API key. */
+            headerName?: string;
+          };
           [key: string]: unknown;
         };
       };
     };
     /**
-     * Most characters of the output of an action, and of the output of
-     * `load_skill`, that are stored and sent to the model; the rest is
-     * cut. At least 100 (a smaller value stops the backend at startup).
-     * Defaults to 20000.
+     * Most characters of the output of a tool (Backstage actions and MCP
+     * tools), and of the output of `load_skill`, that are stored and sent to
+     * the model; the rest is cut. At least 100 (a smaller value stops the
+     * backend at startup). Defaults to 20000.
      */
     maxToolOutputChars?: number;
     /**
-     * The output of the actions that match an action ID pattern (`*` matches
-     * any characters). When patterns overlap, the smallest limit and every
-     * field apply. `update_plan` and `load_skill` are not actions, and a key
-     * with one of their names stops the backend at startup.
+     * Output rules for tools (Backstage actions and MCP tools) that match a
+     * tool ID pattern (`*` matches any characters, including `:` for MCP tool
+     * IDs `prefix:toolName`). When patterns overlap, the smallest limit and
+     * every field apply. `update_plan` and `load_skill` are built-in tools
+     * that cannot be targeted, and a key with one of their names stops the
+     * backend at startup.
      */
     toolOutput?: {
-      [actionIdPattern: string]: {
+      [toolIdPattern: string]: {
         /**
          * Most characters of the output that are kept, from 100 up to
          * `maxToolOutputChars`.
@@ -551,7 +589,7 @@ export interface Config {
        */
       days?: number;
       /**
-       * Where a session goes before the retention deletes it (SE-07). Read at
+       * Where a session goes before the retention deletes it. Read at
        * startup. With `s3`, each expired session is written to the bucket as
        * one JSON object (the session, its runs, items and queued messages;
        * not its shares nor the bytes of its images) and deleted only once it
@@ -598,7 +636,7 @@ export interface Config {
       linkPath?: string;
     };
     /**
-     * Directories of `SKILL.md` skills read at startup (X-04, D-22). Each
+     * Directories of `SKILL.md` skills read at startup. Each
      * direct subdirectory with a `SKILL.md` registers one skill whose name and
      * description are placed in step context and whose body is read lazily on
      * `load_skill`.
@@ -737,10 +775,10 @@ export interface Config {
          * Maps a status string from the action to `submitted`, `working`,
          * `input-required`, `completed`, `failed`, `canceled` or `unknown`.
          * The Temporal preset maps Running and Paused to working, Completed to
-         * completed, Failed, TimedOut and Terminated to failed, Canceled to
-         * canceled, and ContinuedAsNew to working (the chat then follows
-         * `continuedAsNewRunId` once). Waiting and WaitingForApproval map to
-         * input-required.
+         * completed, Failed, TimedOut and Terminated to failed, Canceled and
+         * Cancelled to canceled, and ContinuedAsNew to working (the chat then
+         * follows `continuedAsNewRunId` once). Waiting and WaitingForApproval
+         * map to input-required.
          */
         statusMap?: {
           [status: string]:

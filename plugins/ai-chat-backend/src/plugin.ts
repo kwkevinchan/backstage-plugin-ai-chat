@@ -499,6 +499,15 @@ export const aiChatPlugin = createBackendPlugin({
                 ),
                 () => clock.now().getTime(),
               ),
+              refreshTimeoutMs: (() => {
+                const bySource = new Map(
+                  asyncSources.map(source => [
+                    source.id,
+                    source.refresh.timeoutMs,
+                  ]),
+                );
+                return (sourceId: string) => bySource.get(sourceId);
+              })(),
             },
           }),
         });
