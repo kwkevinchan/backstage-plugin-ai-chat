@@ -201,4 +201,4 @@ You can talk to AI Chat on the chat page, in the floating panel and in the entit
 
 ---
 
-Previous: [07 — Configure Storage and Retention](07-configure-storage-and-retention.md) | Next: [16 — Share and Copy a Conversation](16-share-and-fork.md) | Back to [User Guide](README.md)
+Previous: [14 — Troubleshoot Common Problems](14-troubleshoot.md) | Next: [16 — Share and Copy a Conversation](16-share-and-fork.md) | Back to [User Guide](README.md)

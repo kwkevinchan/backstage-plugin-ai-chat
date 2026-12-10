@@ -16,7 +16,7 @@
 
 - 只想給所有 Agent 加同一段規則：設全域的 `aiChat.systemPrompt` 就夠，不用定義 Agent。
 - 要讓使用者在畫面上挑 Agent：目前做不到。內建的聊天頁、側邊面板和實體頁分頁建立對話時都不傳 `agentId`。它們一律用 `default` Agent。
-- 要把整個 Run 交給外部平台：用 `runtime` 欄位，見 [06 — 連接外部 AgentRuntime 模組](06-connect-external-agent-runtimes.md)。外部 runtime 的 Agent 不能再設 `toolsets`、`skills`、`model`、`planning`。
+- 要把整個 Run 交給外部平台：用 `runtime` 欄位，見 [11 — 連接外部 AgentRuntime](11-external-runtimes.md)。外部 runtime 的 Agent 不能再設 `toolsets`、`skills`、`model`、`planning`。
 
 ## 前提
 

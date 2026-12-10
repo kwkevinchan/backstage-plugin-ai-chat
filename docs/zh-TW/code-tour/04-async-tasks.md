@@ -36,5 +36,5 @@ Backstage AI Chat 如何將長時執行的工具呼叫轉成即時 AsyncTask 卡
 
 ## Related
 
-- [05 — 設定 AsyncTasks 長任務卡片](../user-guide/05-configure-async-tasks.md)
+- [10 — 把長任務交給 Temporal 或 A2A](../user-guide/10-async-tasks.md)
 - [安全參考](../reference/security.md)

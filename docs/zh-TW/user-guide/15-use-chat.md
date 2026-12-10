@@ -201,4 +201,4 @@ Run 進行中，輸入框仍可輸入。有兩種送法。
 
 ---
 
-上一篇：[07 — 設定資料庫、S3 附件與資料保存](07-configure-storage-and-retention.md) ｜ 下一篇：[16 — 分享與複製對話](16-share-and-fork.md) ｜ 回到[使用手冊索引](README.md)
+上一篇：[14 — 排查常見問題](14-troubleshoot.md) ｜ 下一篇：[16 — 分享與複製對話](16-share-and-fork.md) ｜ 回到[使用手冊索引](README.md)

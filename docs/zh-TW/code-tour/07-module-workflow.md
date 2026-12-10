@@ -37,4 +37,4 @@ n8n、Zapier 或自建 Webhook 通常會對快速任務回傳 HTTP 200，對長�
 ## Related
 
 - [05 — 外部模組總覽（中心輻射）](05-modules-overview.md)
-- [06 — 連接外部 AgentRuntime 模組](../user-guide/06-connect-external-agent-runtimes.md)
+- [11 — 連接外部 AgentRuntime](../user-guide/11-external-runtimes.md)

@@ -9,7 +9,7 @@
 ## 前提
 
 - 你是要分享的對話的擁有者。
-- 若要找回過期對話，管理者必須設定 `aiChat.retention.expired.store: s3`。設定方式見 [07 — 設定資料庫、S3 附件與資料保存](07-configure-storage-and-retention.md)。
+- 若要找回過期對話，管理者必須設定 `aiChat.retention.expired.store: s3`。設定方式見 [12 — 資料庫、保存期限與多個 replica](12-storage-retention-and-replicas.md)。
 
 ## 步驟
 

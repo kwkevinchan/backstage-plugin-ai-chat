@@ -38,4 +38,4 @@ Dify apps track multi-turn context through a server-side `conversation_id` and e
 ## Related
 
 - [05 — External Modules Overview](05-modules-overview.md)
-- [06 — Connect External Agent Runtimes](../user-guide/06-connect-external-agent-runtimes.md)
+- [11 — Connect External AgentRuntimes](../user-guide/11-external-runtimes.md)
