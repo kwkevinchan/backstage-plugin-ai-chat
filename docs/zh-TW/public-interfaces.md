@@ -1,61 +1,695 @@
 [English](../public-interfaces.md) | 繁體中文
 
-# 公開介面契約
+# 公開介面
 
-本頁列出所有公開套件的匯出數量（與各套件 `report*.api.md` 1:1 對齊）以及 `plugins/ai-chat-backend/src/schema/openapi.yaml` 定義的全部 HTTP 路由。
+本頁列出別的程式可以依賴的 AI Chat 介面：9 個 npm 套件的每一個匯出、HTTP 路由、權限和設定鍵。每個套件附一個最小的範例。名詞的寫法以[名詞表](glossary.md)為準。
 
-## 公開套件 API 報告
+- 要寫後端模組擴充 AI Chat、在前端加結果元件、或從別的程式呼叫後端時讀這篇。
+- 安裝步驟見[使用者指南](user-guide/README.md)。分層見[架構](architecture.md)。
 
-| 套件                                                            | API 報告                                                | 匯出數 |
-| --------------------------------------------------------------- | ------------------------------------------------------- | ------ |
-| `@kwkevinchan/ai-chat-harness`                                  | `packages/ai-chat-harness/report.api.md`                | 117    |
-| `@kwkevinchan/ai-chat-harness`（`/testing`）                    | `packages/ai-chat-harness/report-testing.api.md`        | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | `plugins/ai-chat-common/report.api.md`                  | 99     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | `plugins/ai-chat-node/report.api.md`                    | 43     |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                   | `plugins/ai-chat-react/report.api.md`                   | 19     |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`（`/alpha`）       | `plugins/ai-chat-react/report-alpha.api.md`             | 8      |
-| `@kwkevinchan/backstage-plugin-ai-chat`                         | `plugins/ai-chat/report.api.md`                         | 8      |
-| `@kwkevinchan/backstage-plugin-ai-chat`（`/alpha`）             | `plugins/ai-chat/report-alpha.api.md`                   | 1      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend`                 | `plugins/ai-chat-backend/report.api.md`                 | 11     |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`      | `plugins/ai-chat-backend-module-a2a/report.api.md`      | 15     |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow` | `plugins/ai-chat-backend-module-workflow/report.api.md` | 11     |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`     | `plugins/ai-chat-backend-module-dify/report.api.md`     | 11     |
+## 穩定度
 
-## HTTP 路由（`/api/ai-chat`）
+每個匯出在 API report 裡有 release tag：
 
-| 方法     | 路徑                                          | 用途                                               |
-| -------- | --------------------------------------------- | -------------------------------------------------- |
-| `GET`    | `/sessions`                                   | 列出呼叫者擁有或受分享的 Session。                 |
-| `POST`   | `/sessions`                                   | 建立新的 Session。                                 |
-| `GET`    | `/sessions/{id}`                              | 取得 Session 中繼資料與可見的 `ItemLog`。          |
-| `PATCH`  | `/sessions/{id}`                              | 更新標題、釘選狀態或啟用的工具集。                 |
-| `DELETE` | `/sessions/{id}`                              | 刪除 Session 與其附件。                            |
-| `GET`    | `/input-config`                               | 讀取輸入字數、佇列與上傳限制設定。                 |
-| `POST`   | `/sessions/{id}/attachments`                  | 上傳限定於此 Session 的附件。                      |
-| `GET`    | `/sessions/{id}/attachments/{attachmentId}`   | 下載 Session 附件。                                |
-| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`   | 刪除 Session 附件。                                |
-| `POST`   | `/sessions/{id}/runs`                         | 在 Session 內啟動新的 `Run`。                      |
-| `POST`   | `/sessions/{id}/runs/{runId}/cancel`          | 取消進行中的 `Run`。                               |
-| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`    | 檢視指定 `Run` 記錄的模型輸入。                    |
-| `POST`   | `/sessions/{id}/runs/{runId}/messages`        | 在進行中的 `Run` 插入導引訊息。                    |
-| `GET`    | `/sessions/{id}/queue`                        | 列出 Session 的待發送佇列訊息。                    |
-| `POST`   | `/sessions/{id}/queue`                        | 新增訊息至 Session 佇列。                          |
-| `PUT`    | `/sessions/{id}/queue/order`                  | 重新排序佇列訊息。                                 |
-| `POST`   | `/sessions/{id}/queue/resume`                 | 恢復派發 Session 佇列。                            |
-| `PATCH`  | `/sessions/{id}/queue/{queuedId}`             | 編輯佇列中的訊息。                                 |
-| `DELETE` | `/sessions/{id}/queue/{queuedId}`             | 移除佇列中的訊息。                                 |
-| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`      | 將佇列訊息提前插入目前 `Run`。                     |
-| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision` | 送出寫入工具的 `allow` 或 `deny` 決定。            |
-| `POST`   | `/sessions/{id}/resume`                       | 恢復暫停或中斷的 `Run`。                           |
-| `GET`    | `/sessions/{id}/stream`                       | 開啟支援 `afterSeq`／`Last-Event-ID` 的 SSE 串流。 |
-| `GET`    | `/sessions/{id}/tools`                        | 列出此 Session 解析後的可用工具。                  |
-| `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | 輪詢已派發 `AsyncTask` 的狀態。                    |
-| `GET`    | `/sessions/{id}/shares`                       | 列出 Session 的分享紀錄。                          |
-| `POST`   | `/sessions/{id}/shares`                       | 建立新的分享授權。                                 |
-| `PATCH`  | `/sessions/{id}/shares/{shareId}`             | 更新分享邊界（`upToSeq`、`outputsUpToSeq`）。      |
-| `DELETE` | `/sessions/{id}/shares/{shareId}`             | 撤銷分享授權。                                     |
-| `POST`   | `/sessions/{id}/fork`                         | 將 Session 複製為新的可寫入副本。                  |
-| `GET`    | `/expired-sessions`                           | 列出保留中的唯讀過期 Session。                     |
-| `GET`    | `/expired-sessions/{id}`                      | 檢視單筆過期 Session 快照。                        |
-| `POST`   | `/expired-sessions/{id}/fork`                 | 從過期 Session 快照複製新對話。                    |
-| `GET`    | `/toolsets`                                   | 列出呼叫者可用的工具集。                           |
+| 標記      | 意思                                                 |
+| --------- | ---------------------------------------------------- |
+| `@public` | 正式支援的 API。改變時，changelog 會寫出來           |
+| `@alpha`  | 可以用，但版本之間不保證相容。只出現在 `/alpha` 入口 |
+
+HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的套件 `@kwkevinchan/backstage-plugin-ai-chat-backend`。
+
+## npm 入口和匯出數
+
+匯出數是 API report 裡 `export` 開頭的行數。`yarn check:docs` 檢查下表和 API report 一致。
+
+| 入口                                                            | 角色                  | API 報告                                                | 匯出數 |
+| --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------ |
+| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 117    |
+| `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 99     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 43     |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19     |
+| `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8      |
+| `@kwkevinchan/backstage-plugin-ai-chat`                         | frontend-plugin       | `plugins/ai-chat/report.api.md`                         | 8      |
+| `@kwkevinchan/backstage-plugin-ai-chat/alpha`                   | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                   | 1      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend`                 | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                 | 11     |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`      | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`      | 15     |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow` | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md` | 11     |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`     | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`     | 11     |
+
+## `@kwkevinchan/ai-chat-harness`
+
+Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫後端模組時，用它的型別。
+
+### 迴圈和埠
+
+| 匯出                 | 類型      | 用途                                                     |
+| -------------------- | --------- | -------------------------------------------------------- |
+| `AdvanceRun`         | class     | Agent 迴圈。推進一個 Run，直到它結束或等待核准           |
+| `AdvanceRunDeps`     | type      | `AdvanceRun` 需要的外部依賴                              |
+| `AdvanceRunRequest`  | type      | 對一個 Run 呼叫一次迴圈的請求                            |
+| `RunOutcome`         | type      | 一次迴圈呼叫的結果                                       |
+| `decideNextAction`   | function  | 只從紀錄算出下一步，所以任何後端都能接著推進 Run         |
+| `NextAction`         | type      | 迴圈的下一步                                             |
+| `StopReason`         | type      | 迴圈停下的上限：`max_steps`、`max_tool_calls`、`timeout` |
+| `CallContext`        | interface | 迴圈每次呼叫一起傳的資料                                 |
+| `Clock`              | interface | 時間的埠，測試可以固定時間                               |
+| `IdGenerator`        | interface | 產生 id 的埠                                             |
+| `ItemLog`            | interface | 一個對話的紀錄：依序號排列，寫入後不改                   |
+| `ModelInputLog`      | interface | 保存每次模型輸入中、紀錄無法重建的部分                   |
+| `RunControl`         | interface | 迴圈需要的 Run 紀錄操作                                  |
+| `RunFence`           | type      | 證明寫入者持有 Run 的租約                                |
+| `RunObserver`        | interface | 接收迴圈的量測，轉成日誌和指標                           |
+| `ToolGateway`        | interface | 迴圈能用的工具                                           |
+| `ModelClient`        | interface | 呼叫模型                                                 |
+| `ModelStreamOptions` | type      | 模型呼叫除了輸入之外拿到的選項                           |
+| `ModelChunk`         | type      | 模型回答的一個片段                                       |
+
+### 紀錄和 Run
+
+| 匯出                   | 類型      | 用途                                          |
+| ---------------------- | --------- | --------------------------------------------- |
+| `Item`                 | type      | 紀錄的一筆                                    |
+| `ItemKind`             | type      | 紀錄的種類                                    |
+| `ItemBody`             | type      | 一筆紀錄的內容                                |
+| `ItemDraft`            | type      | 迴圈要求寫入的紀錄                            |
+| `UserMessageBody`      | type      | 使用者的訊息                                  |
+| `AgentMessageBody`     | type      | 模型在一個 Step 的文字                        |
+| `ReasoningBody`        | type      | 模型在一個 Step 的推理                        |
+| `ToolCallBody`         | type      | 模型要求執行一個工具                          |
+| `ToolCallItem`         | type      | 工具呼叫的紀錄                                |
+| `ToolStartedBody`      | type      | 不是唯讀的工具執行前寫的紀錄                  |
+| `ToolResultBody`       | type      | 工具結果的紀錄                                |
+| `ToolResultStatus`     | type      | 工具結果的狀態                                |
+| `ToolDeniedReason`     | type      | 工具呼叫被拒的原因                            |
+| `ApprovalBody`         | type      | 使用者對一個呼叫的核准或拒絕                  |
+| `PlanUpdateBody`       | type      | 計畫更新的內容                                |
+| `PlanUpdateItem`       | type      | 計畫更新的紀錄                                |
+| `Plan`                 | type      | 整個計畫。更新時整個取代                      |
+| `PlanItem`             | type      | 計畫的一項                                    |
+| `PlanItemStatus`       | type      | 計畫一項的狀態                                |
+| `SummaryBody`          | type      | 到 `coversUpToSeq` 為止的摘要                 |
+| `NoteBody`             | type      | 給對話讀者的註記                              |
+| `Delivery`             | type      | 使用者訊息怎麼進入紀錄                        |
+| `AttachmentRef`        | type      | 使用者訊息附的圖片                            |
+| `PageContext`          | type      | 使用者送訊息時所在的頁面                      |
+| `MessageReference`     | type      | 使用者附在訊息上的引用：實體或文字片段        |
+| `ReferencedEntity`     | type      | 後端讀到的被引用實體                          |
+| `SeqRange`             | type      | 序號的範圍，兩端都包含                        |
+| `DuplicateItem`        | class     | 紀錄裡已有同一個去重鍵的紀錄                  |
+| `dedupeKeyOf`          | function  | 讓一個寫入只發生一次的鍵                      |
+| `decisionOf`           | function  | 使用者對一個呼叫的決定。沒有時是 `undefined`  |
+| `insertStatesOf`       | function  | 每則插入訊息模型是否讀過                      |
+| `unreadInserted`       | function  | 上一個 Run 裡模型還沒讀的插入訊息             |
+| `RunStatus`            | type      | Run 的狀態                                    |
+| `isActiveStatus`       | function  | Run 是否還沒結束。一個對話最多一個            |
+| `assertTransition`     | function  | 不允許的狀態變更時拋出 `InvalidRunTransition` |
+| `RunUsage`             | type      | Run 到目前用掉的量                            |
+| `RunSummary`           | interface | `onRunEnd` hook 拿到的 Run 結束資料           |
+| `Limits`               | type      | 一個 Run 的上限                               |
+| `HarnessEvent`         | type      | 迴圈執行時回報的事件                          |
+| `HarnessError`         | class     | harness 錯誤的基底類別                        |
+| `InvalidRunTransition` | class     | Run 變成不能變成的狀態                        |
+| `LeaseLost`            | class     | Run 的租約已屬於別人                          |
+
+### 模型輸入
+
+| 匯出                 | 類型     | 用途                                               |
+| -------------------- | -------- | -------------------------------------------------- |
+| `ModelInput`         | type     | 送給模型的輸入                                     |
+| `ModelInputExtra`    | type     | 迴圈在紀錄之外加進輸入的內容                       |
+| `ModelMessage`       | type     | chat completion 格式的訊息                         |
+| `ModelToolCall`      | type     | 模型 API 格式的工具呼叫                            |
+| `ModelReasoning`     | type     | 一個 Step 的推理，只在同一輪送回模型               |
+| `ModelImage`         | type     | 訊息的圖片，不含位元組                             |
+| `ModelImageData`     | type     | 圖片的位元組                                       |
+| `modelInputOf`       | function | 建立模型輸入，同時回報截掉的部分、大小和預算的決定 |
+| `modelInputOfRecord` | function | 從紀錄和保存的資料重建一次模型輸入                 |
+| `ModelInputRecord`   | type     | 一次模型輸入中、紀錄無法重建的部分                 |
+| `ModelInputLayout`   | type     | 預算對一次模型輸入的決定                           |
+| `ModelInputSize`     | type     | 模型輸入的估計大小                                 |
+| `sizeOfModelInput`   | function | 估計任何模型輸入的大小                             |
+| `StepModelInput`     | type     | 一個 Step 的模型輸入紀錄                           |
+| `ContextBudget`      | type     | 模型可以拿到多少內容                               |
+| `planSummary`        | function | 判斷舊的 Step 要不要變成摘要，以及哪些             |
+| `SummaryPlan`        | type     | 要變成摘要的舊紀錄                                 |
+| `buildSummaryInput`  | function | 建立產生摘要的請求                                 |
+| `baseSystemPromptOf` | function | Agent 的系統提示，加上工具輸出的說明               |
+
+### 工具和政策
+
+| 匯出                   | 類型     | 用途                                          |
+| ---------------------- | -------- | --------------------------------------------- |
+| `ToolDescriptor`       | type     | 迴圈看到的工具                                |
+| `ToolOutput`           | type     | 工具回傳的結果                                |
+| `ValidationResult`     | type     | 檢查工具輸入的結果                            |
+| `decidePolicy`         | function | 依工具和工具政策決定 `allow`、`ask` 或 `deny` |
+| `needsApproval`        | function | 一次呼叫是否要等使用者決定                    |
+| `PolicyName`           | type     | `allow`、`ask`、`deny`                        |
+| `PolicySettings`       | type     | 管理者的工具政策                              |
+| `LOAD_SKILL_TOOL_ID`   | const    | 內建唯讀工具 `load_skill` 的 id               |
+| `loadSkillDescriptor`  | function | `load_skill` 的 `ToolDescriptor`              |
+| `UPDATE_PLAN_TOOL_ID`  | const    | 內建工具 `update_plan` 的 id                  |
+| `updatePlanDescriptor` | function | `update_plan` 的 `ToolDescriptor`             |
+
+### 擴充
+
+| 匯出                          | 類型      | 用途                                                           |
+| ----------------------------- | --------- | -------------------------------------------------------------- |
+| `AiChatHarnessExtensionPoint` | interface | 後端模組能加的東西：Agent、context provider、hook、模型、Skill |
+| `AgentDefinition`             | type      | 一個 Agent                                                     |
+| `PlanningMode`                | type      | `required` 時，Run 的第一個 Step 只提供 `update_plan`          |
+| `Skill`                       | interface | 一組指示。名稱和說明放進內容，全文用 `load_skill` 讀取         |
+| `resolveAgentSkills`          | function  | 從註冊的 Skill 算出 Agent 能用的 Skill                         |
+| `ContextProvider`             | interface | 每個 Step 加進內容的文字來源                                   |
+| `CONTEXT_PROVIDER_TIMEOUT_MS` | const     | 每個 Step 等一個 context provider 的時間                       |
+| `ContextProviderRecord`       | type      | 一個 context provider 在一個 Step 的結果                       |
+| `ContextProviderStatus`       | type      | context provider 結果的狀態                                    |
+| `planContextProvider`         | function  | 內建的 context provider `plan`：對話目前的計畫                 |
+| `StepContext`                 | interface | hook、Skill、context provider 拿到的 Step 資料                 |
+| `Hooks`                       | interface | 後端模組能用 `addHook` 註冊的 hook                             |
+| `HookName`                    | type      | hook 的名稱                                                    |
+| `HookRegistry`                | type      | 依階段分組的 hook                                              |
+| `BeforeToolCallDecision`      | type      | `beforeToolCall` hook 的決定                                   |
+| `ToolCall`                    | interface | hook 拿到的、已驗證的工具呼叫                                  |
+| `ToolResult`                  | type      | `afterToolCall` hook 拿到和回傳的工具結果                      |
+| `Extensions`                  | type      | 迴圈從後端模組讀到的註冊                                       |
+| `emptyExtensions`             | function  | 沒有任何註冊的 `Extensions`                                    |
+| `ModelCallOutcome`            | type      | 模型呼叫怎麼結束                                               |
+| `ModelCallRecord`             | type      | 迴圈量測的一次模型呼叫                                         |
+| `ToolCallRecord`              | type      | 寫進紀錄的一筆工具結果的量測                                   |
+
+### JSON 型別
+
+| 匯出            | 類型 | 用途          |
+| --------------- | ---- | ------------- |
+| `JsonValue`     | type | 任何 JSON 值  |
+| `JsonObject`    | type | JSON 物件     |
+| `JsonArray`     | type | JSON 陣列     |
+| `JsonPrimitive` | type | JSON 的基本值 |
+
+### 範例
+
+```ts
+import {
+  decidePolicy,
+  type ToolDescriptor,
+} from '@kwkevinchan/ai-chat-harness';
+
+const tool: ToolDescriptor = {
+  id: 'catalog:get-entity',
+  description: 'Reads one entity.',
+  inputSchema: { type: 'object', properties: {} },
+  schemaHash: 'h',
+  readOnly: true,
+};
+
+// 'ask'：工具政策要求詢問。
+const policy = decidePolicy(tool, { byTool: { 'catalog:get-entity': 'ask' } });
+```
+
+## `@kwkevinchan/ai-chat-harness/testing`
+
+測試用的假物件。用來測自己的 `ItemLog`、`ToolGateway` 或 hook。
+
+| 匯出                    | 類型     | 用途                                      |
+| ----------------------- | -------- | ----------------------------------------- |
+| `FakeClock`             | class    | 測試說了才前進的時鐘                      |
+| `FakeRunControl`        | class    | 測試用的 `RunControl`                     |
+| `FakeToolGateway`       | class    | 測試用的 `ToolGateway`                    |
+| `FakeTool`              | type     | 假工具閘道的一個工具                      |
+| `InMemoryItemLog`       | class    | 存在記憶體的 `ItemLog`                    |
+| `itemLogContract`       | function | 每個 `ItemLog` 都要通過的測試             |
+| `ItemLogSession`        | type     | 紀錄可以寫入的對話，加上一個 Run 的 fence |
+| `ItemLogSubject`        | type     | `itemLogContract` 需要的實作              |
+| `ScriptedModel`         | class    | 照腳本回答的模型：第 n 次呼叫得到第 n 步  |
+| `ScriptedStep`          | type     | 模型在一次呼叫做的事                      |
+| `SequentialIdGenerator` | class    | 產生 `prefix-1`、`prefix-2`… 的 id        |
+| `say`                   | const    | 文字片段                                  |
+| `think`                 | const    | 推理片段                                  |
+| `callTool`              | const    | 工具呼叫片段                              |
+| `usedTokens`            | const    | 帶 token 用量的片段                       |
+| `waitForAbort`          | const    | 等到 signal 中止才結束的一步              |
+
+```ts
+import { FakeClock } from '@kwkevinchan/ai-chat-harness/testing';
+
+const clock = new FakeClock();
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-common`
+
+前端和後端共用的型別、權限、常數和函式。從別的程式呼叫 HTTP API 時，用這裡的請求和回應型別。
+
+### 權限
+
+| 匯出                          | 類型  | 用途                                  |
+| ----------------------------- | ----- | ------------------------------------- |
+| `aiChatSessionReadPermission` | const | `ai-chat.session.read`：能不能讀對話  |
+| `aiChatRunCancelPermission`   | const | `ai-chat.run.cancel`：能不能停止 Run  |
+| `aiChatToolsetUsePermission`  | const | `ai-chat.toolset.use`：能不能用工具集 |
+
+### HTTP 的路徑、請求和回應
+
+| 匯出                         | 類型      | 用途                                                      |
+| ---------------------------- | --------- | --------------------------------------------------------- |
+| `chatPaths`                  | const     | 路由的路徑，相對於 `/api/ai-chat`                         |
+| `CreateChatSessionRequest`   | interface | `POST /sessions` 的本文                                   |
+| `UpdateChatSessionRequest`   | interface | `PATCH /sessions/{id}` 的本文                             |
+| `SendChatMessageRequest`     | interface | `POST /sessions/{id}/runs` 的本文                         |
+| `InsertChatMessageRequest`   | interface | `POST /sessions/{id}/runs/{runId}/messages` 的本文        |
+| `QueueChatMessageRequest`    | interface | `POST /sessions/{id}/queue` 的本文                        |
+| `UpdateQueuedMessageRequest` | interface | `PATCH /sessions/{id}/queue/{queuedId}` 的本文            |
+| `ReorderQueueRequest`        | interface | `PUT /sessions/{id}/queue/order` 的本文                   |
+| `InsertQueuedMessageRequest` | interface | `POST /sessions/{id}/queue/{queuedId}/insert` 的本文      |
+| `DecideToolCallRequest`      | interface | `POST /sessions/{id}/tool-calls/{callId}/decision` 的本文 |
+| `ResumeChatRunRequest`       | interface | `POST /sessions/{id}/resume` 的本文                       |
+| `CreateChatShareRequest`     | interface | `POST /sessions/{id}/shares` 的本文                       |
+| `UpdateChatShareRequest`     | interface | `PATCH /sessions/{id}/shares/{shareId}` 的本文            |
+| `ChatSessionList`            | interface | `GET /sessions` 的回應                                    |
+| `ChatSessionDetail`          | interface | `GET /sessions/{id}` 的回應                               |
+| `ChatSharedView`             | interface | 被分享的人讀對話時，`GET /sessions/{id}` 多出的欄位       |
+| `ChatToolList`               | interface | `GET /sessions/{id}/tools` 的回應                         |
+| `ChatToolsetList`            | interface | `GET /toolsets` 的回應                                    |
+| `ChatShareList`              | interface | `GET /sessions/{id}/shares` 的回應                        |
+| `ChatModelInputList`         | interface | `GET /sessions/{id}/runs/{runId}/model-inputs` 的回應     |
+| `ChatExpiredSessionList`     | interface | `GET /expired-sessions` 的回應                            |
+| `ChatExpiredSession`         | interface | `GET /expired-sessions/{id}` 的回應                       |
+| `ChatInputConfig`            | interface | `GET /input-config` 的回應                                |
+| `ChatDecisionResponse`       | interface | 核准路由不回串流時的 JSON 回應                            |
+
+### 對話、Run 和紀錄
+
+| 匯出                        | 類型      | 用途                                                   |
+| --------------------------- | --------- | ------------------------------------------------------ |
+| `ChatSession`               | interface | 一個對話                                               |
+| `ChatExpiredSessionSummary` | interface | 清單裡的一個過期對話                                   |
+| `ChatRun`                   | interface | 一個 Run                                               |
+| `ChatRunStatus`             | type      | Run 的狀態                                             |
+| `ChatRunUsage`              | interface | Run 到目前用掉的量                                     |
+| `ChatItem`                  | type      | 紀錄的一筆                                             |
+| `ChatItemKind`              | type      | 紀錄的種類                                             |
+| `ChatItemBody`              | type      | 紀錄的內容                                             |
+| `ChatDelivery`              | type      | 使用者訊息怎麼進入 Run：`direct`、`inserted`、`queued` |
+| `ChatInsertState`           | type      | 模型是否讀過插入訊息：`read`、`pending`、`unread`      |
+| `ChatAttachment`            | interface | 訊息的一張圖片                                         |
+| `ChatPageContext`           | interface | 使用者所在的頁面                                       |
+| `ChatReferenceInput`        | type      | 使用者附在訊息上的引用                                 |
+| `ChatMessageReference`      | type      | 訊息保存的引用                                         |
+| `ChatReferencedEntity`      | interface | 後端讀到的被引用實體                                   |
+| `ChatPlan`                  | interface | Agent 的計畫                                           |
+| `ChatPlanItemStatus`        | type      | 計畫一項的狀態                                         |
+| `ChatQueue`                 | interface | 對話的佇列                                             |
+| `ChatQueuedMessage`         | interface | 等 Run 結束才送的訊息                                  |
+| `ChatQueuePausedReason`     | type      | 佇列沒有自動送出下一則的原因                           |
+| `ChatShare`                 | interface | 擁有者看到的一個分享                                   |
+| `ChatShareMode`             | type      | `snapshot` 或 `live`                                   |
+| `ChatStepModelInput`        | interface | 一個 Step 給模型的輸入                                 |
+| `ChatModelMessage`          | type      | 模型輸入的一則訊息                                     |
+| `ChatTool`                  | interface | 對話提供給模型的工具                                   |
+| `ChatToolset`               | interface | 使用者可以在對話開關的工具集                           |
+| `ChatToolResultStatus`      | type      | 工具結果的狀態                                         |
+| `ChatToolDeniedReason`      | type      | 工具呼叫被拒的原因                                     |
+| `TOOL_RESULT_NOT_KNOWN`     | const     | 結果未知的呼叫，`tool-output-error` 的 `errorText`     |
+| `messageIdOfRun`            | function  | 一個 Run 在串流裡建立的 assistant 訊息 id              |
+
+### 串流的資料 chunk
+
+| 匯出               | 類型      | 用途                       |
+| ------------------ | --------- | -------------------------- |
+| `ChatDataParts`    | interface | 依名稱列出串流的資料 chunk |
+| `ChatRunData`      | interface | `data-run` 的資料          |
+| `ChatItemData`     | interface | `data-item` 的資料         |
+| `ChatNoticeData`   | interface | `data-notice` 的資料       |
+| `ChatQueueData`    | interface | `data-queue` 的資料        |
+| `ChatInsertedData` | interface | `data-inserted` 的資料     |
+
+### Signals
+
+| 匯出                        | 類型  | 用途                                  |
+| --------------------------- | ----- | ------------------------------------- |
+| `AI_CHAT_SIGNAL_CHANNEL`    | const | 後端通知擁有者對話變更的 Signals 頻道 |
+| `SESSION_SIGNAL_ACTIVITIES` | const | 頻道上的活動名稱                      |
+| `SessionSignalActivity`     | type  | 一個活動名稱                          |
+| `SessionActivitySignal`     | type  | 頻道上一則訊息的內容                  |
+
+### 長任務
+
+| 匯出                               | 類型     | 用途                                                                        |
+| ---------------------------------- | -------- | --------------------------------------------------------------------------- |
+| `AsyncTaskSnapshot`                | type     | 一個長任務，派出工具和 `GET /sessions/{id}/async-tasks/{taskId}` 回傳的形式 |
+| `AsyncTaskStatus`                  | type     | 長任務的狀態                                                                |
+| `ASYNC_TASK_STATUSES`              | const    | A2A 任務的狀態，加上 `unknown`                                              |
+| `AsyncTaskProgress`                | type     | 任務的進度                                                                  |
+| `AsyncTaskArtifact`                | type     | 任務產出的檔案或頁面                                                        |
+| `ASYNC_TASK_CONTRACT_VERSION`      | const    | 長任務資料格式的版本                                                        |
+| `ASYNC_TASK_KIND`                  | const    | `AsyncTaskSnapshot` 的 `kind`                                               |
+| `ASYNC_TASK_POLL_INITIAL_MS`       | const    | 卡片第一次讀狀態前等待的時間                                                |
+| `ASYNC_TASK_POLL_MAX_MS`           | const    | 卡片兩次讀狀態之間最長的等待                                                |
+| `isAsyncTaskSnapshot`              | function | 值是不是 `AsyncTaskSnapshot`                                                |
+| `isAsyncTaskStatus`                | function | 值是不是長任務的狀態                                                        |
+| `isTerminalAsyncTaskStatus`        | function | 狀態是不是已結束                                                            |
+| `publicAsyncTask`                  | function | 畫面或回應可以顯示的副本                                                    |
+| `mintAsyncTaskGrant`               | function | 簽出一個授權                                                                |
+| `verifyAsyncTaskGrant`             | function | 檢查一個授權                                                                |
+| `asyncTaskGrantFingerprint`        | function | 授權的 SHA-256，64 個十六進位字元                                           |
+| `AsyncTaskGrantClaims`             | type     | 綁進授權的 claims                                                           |
+| `AsyncTaskGrantBinding`            | type     | worker 要求的 claims                                                        |
+| `AsyncTaskGrantResult`             | type     | `verifyAsyncTaskGrant` 的結果                                               |
+| `AsyncTaskGrantFailure`            | type     | `verifyAsyncTaskGrant` 拒絕的原因                                           |
+| `ASYNC_TASK_GRANT_MAX_TTL_SECONDS` | const    | 授權最長的有效秒數                                                          |
+
+### 檢查和上限
+
+| 匯出                         | 類型     | 用途                                   |
+| ---------------------------- | -------- | -------------------------------------- |
+| `isEntityRef`                | function | 文字是不是 catalog 格式的實體 ref      |
+| `isHttpUrl`                  | function | 值是不是絕對的 `http:` 或 `https:` URL |
+| `isPagePath`                 | function | 文字是不是頁面路徑                     |
+| `isReferenceUrl`             | function | 文字能不能當文字片段的來源連結         |
+| `stripStackTrace`            | function | 去掉看起來像 stack frame 的行          |
+| `MAX_MESSAGE_LENGTH`         | const    | 一則訊息最多 8000 字元                 |
+| `MAX_TITLE_LENGTH`           | const    | 對話標題最多 200 字元                  |
+| `MAX_REFERENCES_PER_MESSAGE` | const    | 一則訊息最多 5 個引用                  |
+| `MAX_REFERENCE_TEXT_LENGTH`  | const    | 一個文字片段最多 4000 字元             |
+| `MAX_REFERENCE_TITLE_LENGTH` | const    | 文字片段的標題最多 200 字元            |
+| `MAX_REFERENCE_URL_LENGTH`   | const    | 文字片段的連結最多 2000 字元           |
+
+```ts
+import {
+  aiChatSessionReadPermission,
+  chatPaths,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
+
+// 'ai-chat.session.read'
+const permission = aiChatSessionReadPermission.name;
+// '/sessions/s1'
+const path = chatPaths.session('s1');
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-node`
+
+寫 AI Chat 後端模組用的擴充點和工具函式。
+
+| 匯出                             | 類型      | 用途                                                    |
+| -------------------------------- | --------- | ------------------------------------------------------- |
+| `aiChatHarnessExtensionPoint`    | const     | 後端模組用的擴充點                                      |
+| `AiChatBackendExtensionPoint`    | type      | 擴充點的型別：harness 的註冊、模型供應者、外部執行環境  |
+| `AiChatModelProviders`           | interface | `addModelProvider`：註冊有名稱的模型供應者              |
+| `ModelProviderFactory`           | type      | 為 Vercel AI SDK 的 `streamText` 建立模型               |
+| `ModelProviderSettings`          | type      | 傳給模型供應者的設定                                    |
+| `DEFAULT_MODEL_PROVIDER`         | const     | 沒寫 `provider` 時用的內建供應者 id                     |
+| `AiChatAgentRuntimes`            | interface | `addAgentRuntime`：註冊外部執行環境                     |
+| `AgentRuntime`                   | interface | 外部的 Agent 或工作流程執行環境                         |
+| `AgentRuntimeCapabilities`       | type      | 外部執行環境宣告的能力，例如圖片、插入訊息              |
+| `AgentRuntimeTurnInput`          | type      | 一輪使用者訊息傳給 `runTurn` 的輸入                     |
+| `ExternalRuntimeEvent`           | type      | `runTurn` 產生的事件                                    |
+| `ExternalRuntimeAsyncTaskStatus` | type      | 外部執行環境交出的長任務狀態                            |
+| `DEFAULT_AGENT_RUNTIME`          | const     | 沒寫 `runtime` 時用的內建執行環境：本機的 harness 迴圈  |
+| `assertSafeExternalUrl`          | function  | 檢查對外的 URL 安全，擋下內部網路                       |
+| `safeExternalFetch`              | function  | 每一次重新導向都檢查的 `fetch`                          |
+| `createSafeExternalFetch`        | function  | 包裝成每一次重新導向都檢查的 `fetch`                    |
+| `SafeExternalUrlOptions`         | type      | URL 檢查的選項                                          |
+| `SafeExternalFetchOptions`       | type      | `safeExternalFetch` 的選項                              |
+| `DnsLookupFn`                    | type      | `assertSafeExternalUrl` 用的 DNS 查詢函式               |
+| `isBlockedIpAddress`             | function  | IP 位址是否屬於 loopback、私有、link-local 或保留的範圍 |
+| `urlForLog`                      | function  | 寫日誌前去掉 URL 的帳號密碼、查詢參數和片段             |
+| `sanitizeErrorForLog`            | function  | 寫日誌前遮蔽錯誤裡的密鑰和 Bearer 權杖                  |
+
+下列 21 個匯出從 `@kwkevinchan/ai-chat-harness` 轉出，用途見 harness 的表：`AgentDefinition`、`AiChatHarnessExtensionPoint`、`BeforeToolCallDecision`、`ContextProvider`、`HookName`、`Hooks`、`ModelChunk`、`ModelClient`、`ModelImage`、`ModelImageData`、`ModelInput`、`ModelMessage`、`ModelStreamOptions`、`ModelToolCall`、`PlanningMode`、`RunSummary`、`Skill`、`StepContext`、`ToolCall`、`ToolDescriptor`、`ToolResult`。
+
+```ts
+import { createBackendModule } from '@backstage/backend-plugin-api';
+import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+
+export const teamContextModule = createBackendModule({
+  pluginId: 'ai-chat',
+  moduleId: 'team-context',
+  register(env) {
+    env.registerInit({
+      deps: { aiChat: aiChatHarnessExtensionPoint },
+      async init({ aiChat }) {
+        aiChat.addContextProvider({
+          id: 'team',
+          provide: () => 'The platform team owns this Backstage.',
+        });
+      },
+    });
+  },
+});
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-react`
+
+給別的前端外掛用的元件和 API：打開側邊面板、加結果元件、加引用來源。
+
+| 匯出                           | 類型      | 用途                                       |
+| ------------------------------ | --------- | ------------------------------------------ |
+| `AiChatLauncher`               | function  | 打開側邊面板的按鈕                         |
+| `AiChatLauncherProps`          | interface | `AiChatLauncher` 的 props                  |
+| `AiChatLaunchRequest`          | interface | 打開面板時帶的內容：提示、實體、引用       |
+| `AiChatPanelApi`               | interface | 側邊面板的 API：打開、關閉、訂閱開關狀態   |
+| `aiChatPanelApiRef`            | const     | 側邊面板的 API ref                         |
+| `useAiChatPanel`               | function  | 打開、關閉側邊面板，讀它是否打開           |
+| `AiChatToolResult`             | interface | 一個 action 的結果元件                     |
+| `AiChatToolResultProps`        | interface | 結果元件拿到的一次呼叫                     |
+| `AiChatToolResultStatus`       | type      | 結果元件看到的呼叫狀態                     |
+| `AiChatToolResultsApi`         | interface | 依 action id 找結果元件                    |
+| `aiChatToolResultsApiRef`      | const     | 結果元件 API 的 ref                        |
+| `AiChatReferenceSource`        | interface | 引用的來源，例如文件頁面                   |
+| `AiChatReferenceSourceProps`   | interface | 引用來源的元件拿到的 props                 |
+| `AiChatReferenceSourcesApi`    | interface | 各外掛的引用來源，依註冊順序               |
+| `aiChatReferenceSourcesApiRef` | const     | 引用來源 API 的 ref                        |
+| `AiChatSafeLink`               | function  | action 輸出裡的網址用的連結                |
+| `AiChatSafeLinkProps`          | interface | `AiChatSafeLink` 的 props                  |
+| `AsyncTaskResult`              | function  | 顯示一個長任務，更新到它結束               |
+| `asyncTaskToolResults`         | function  | `aiChat.asyncTasks` 派出 action 的結果元件 |
+
+```tsx
+import { useAiChatPanel } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+
+export function AskButton() {
+  const panel = useAiChatPanel();
+  return (
+    <button onClick={() => panel.open({ prompt: 'Why did the build fail?' })}>
+      Ask
+    </button>
+  );
+}
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`
+
+新前端系統用的 blueprint。另外 5 個匯出和主入口相同。
+
+| 匯出                             | 類型      | 用途                                                   |
+| -------------------------------- | --------- | ------------------------------------------------------ |
+| `AiChatToolResultBlueprint`      | const     | 為一個 action 加結果元件                               |
+| `AiChatReferenceSourceBlueprint` | const     | 在「加入引用」選單加一個來源                           |
+| `asyncTaskToolResultBlueprints`  | function  | 每個派出 action 一個 blueprint，顯示 `AsyncTaskResult` |
+| `AiChatToolResult`               | interface | 同主入口                                               |
+| `AiChatToolResultProps`          | interface | 同主入口                                               |
+| `AiChatToolResultStatus`         | type      | 同主入口                                               |
+| `AiChatReferenceSource`          | interface | 同主入口                                               |
+| `AiChatReferenceSourceProps`     | interface | 同主入口                                               |
+
+```tsx
+import type { AiChatToolResultProps } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { AiChatToolResultBlueprint } from '@kwkevinchan/backstage-plugin-ai-chat-react/alpha';
+
+function CreateIssueResult(props: AiChatToolResultProps) {
+  return <span>{props.status}</span>;
+}
+
+export const createIssueResult = AiChatToolResultBlueprint.make({
+  name: 'create-issue',
+  params: { actionId: 'github:create-issue', component: CreateIssueResult },
+});
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat`
+
+前端外掛：聊天頁面、側邊面板、實體頁的分頁。
+
+| 匯出                              | 類型      | 用途                                             |
+| --------------------------------- | --------- | ------------------------------------------------ |
+| `aiChatPlugin`                    | const     | 舊前端系統的外掛                                 |
+| `AiChatPage`                      | const     | 聊天頁面：對話清單、目前的對話和輸入框           |
+| `AiChatPanel`                     | function  | 側邊面板                                         |
+| `EntityAiChatContent`             | const     | 實體頁的分頁：列出綁定這個實體的對話             |
+| `AiChatApi`                       | interface | 後端的用戶端 API                                 |
+| `aiChatApiRef`                    | const     | 後端用戶端的 API ref                             |
+| `createAiChatToolResultsApi`      | function  | 用各外掛的結果元件建立結果元件 API（舊前端系統） |
+| `createAiChatReferenceSourcesApi` | function  | 建立「加入引用」選單的來源 API（舊前端系統）     |
+
+```tsx
+import { Route } from 'react-router-dom';
+import { AiChatPage } from '@kwkevinchan/backstage-plugin-ai-chat';
+
+const routes = <Route path="/ai-chat" element={<AiChatPage />} />;
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat/alpha`
+
+| 匯出      | 類型                        | 用途             |
+| --------- | --------------------------- | ---------------- |
+| `default` | `OverridableFrontendPlugin` | 新前端系統的外掛 |
+
+外掛提供的 extension：`api:ai-chat`、`api:ai-chat/panel`、`api:ai-chat/reference-sources`、`api:ai-chat/tool-results`、`app-root-element:ai-chat/panel`、`entity-content:ai-chat/entity-ai-chat`、`page:ai-chat`。
+
+```ts
+import aiChatPlugin from '@kwkevinchan/backstage-plugin-ai-chat/alpha';
+
+export const features = [aiChatPlugin];
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-backend`
+
+後端外掛、兩個內建模組和權限政策用的條件。
+
+| 匯出                                     | 類型           | 用途                                                                |
+| ---------------------------------------- | -------------- | ------------------------------------------------------------------- |
+| `default`                                | BackendFeature | 後端外掛 `ai-chat`                                                  |
+| `aiChatNotificationsModule`              | BackendFeature | Run 以 `expired` 結束時，送 Backstage 通知給擁有者                  |
+| `aiChatSignalsModule`                    | BackendFeature | 安裝了 Signals 後端時，在頻道 `ai-chat` 發布對話的變更              |
+| `aiChatSessionConditions`                | const          | `ai-chat.session.read` 的兩個條件：`isSessionOwner`、`isSharedWith` |
+| `createAiChatConditionalDecision`        | const          | 把 `ai-chat.session.read` 的條件包成 CONDITIONAL 回答               |
+| `aiChatToolsetConditions`                | const          | `ai-chat.toolset.use` 的條件 `isToolset`                            |
+| `createAiChatToolsetConditionalDecision` | const          | 把 `ai-chat.toolset.use` 的條件包成 CONDITIONAL 回答                |
+| `SessionAccess`                          | type           | 條件看到的對話：擁有者和分享                                        |
+| `SessionAccessQuery`                     | type           | 條件轉成的查詢片段                                                  |
+| `ToolsetAccess`                          | type           | 條件看到的工具集                                                    |
+| `ToolsetAccessQuery`                     | type           | 工具集條件轉成的查詢片段                                            |
+
+條件的用法和完整的權限政策範例見[權限參考](reference/permissions.md#權限政策範例)。
+
+```ts
+const backend = createBackend();
+backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`
+
+註冊外部執行環境 `a2a`。設了 `aiChat.a2a.targets` 時，也註冊 action `a2a:send-message` 和 `a2a:get-task`。
+
+| 匯出                       | 類型           | 用途                                                     |
+| -------------------------- | -------------- | -------------------------------------------------------- |
+| `default`                  | BackendFeature | 後端模組 `ai-chat` / `a2a`                               |
+| `aiChatA2AModule`          | BackendFeature | 同 `default`                                             |
+| `A2A_RUNTIME_ID`           | const          | 執行環境的 id：`a2a`                                     |
+| `createA2AAgentRuntime`    | function       | 建立 A2A 的 `AgentRuntime`                               |
+| `A2AAgentRuntimeDeps`      | type           | `createA2AAgentRuntime` 的選用依賴                       |
+| `parseA2ARuntimeOptions`   | function       | 解析並檢查 A2A 的 `runtimeOptions`                       |
+| `A2ARuntimeOptions`        | type           | 解析後的 `runtimeOptions`                                |
+| `A2AAuthOptions`           | type           | A2A 端點的固定認證設定                                   |
+| `readA2ATargetsFromConfig` | function       | 讀 `aiChat.a2a.targets.<id>`                             |
+| `A2AActionTarget`          | type           | 一個允許的 A2A 目標                                      |
+| `registerA2AActions`       | function       | 註冊 `a2a:send-message`（寫入）和 `a2a:get-task`（唯讀） |
+| `RegisterA2AActionsDeps`   | type           | `registerA2AActions` 的依賴                              |
+| `assertSafeA2AUrl`         | function       | 檢查 A2A 的 URL 安全                                     |
+| `SafeUrlOptions`           | type           | URL 檢查的選項                                           |
+| `DnsLookupFn`              | type           | 從 `ai-chat-node` 轉出                                   |
+
+```ts
+backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a'));
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`
+
+註冊外部執行環境 `workflow-webhook`：先同步等待結果，逾時後改成長任務。
+
+| 匯出                           | 類型           | 用途                                              |
+| ------------------------------ | -------------- | ------------------------------------------------- |
+| `default`                      | BackendFeature | 後端模組 `ai-chat` / `workflow`                   |
+| `aiChatWorkflowModule`         | BackendFeature | 同 `default`                                      |
+| `WORKFLOW_WEBHOOK_RUNTIME_ID`  | const          | 執行環境的 id：`workflow-webhook`                 |
+| `createWorkflowWebhookRuntime` | function       | 建立 workflow webhook 的 `AgentRuntime`           |
+| `WorkflowWebhookRuntimeDeps`   | type           | `createWorkflowWebhookRuntime` 的選用依賴         |
+| `parseWorkflowRuntimeOptions`  | function       | 解析並檢查 `workflow-webhook` 的 `runtimeOptions` |
+| `WorkflowRuntimeOptions`       | type           | 解析後的 `runtimeOptions`                         |
+| `WorkflowAuthOptions`          | type           | webhook 端點的固定認證設定                        |
+| `assertSafeWorkflowUrl`        | function       | 檢查 webhook 的 URL 安全                          |
+| `SafeUrlOptions`               | type           | URL 檢查的選項                                    |
+| `DnsLookupFn`                  | type           | 從 `ai-chat-node` 轉出                            |
+
+```ts
+backend.add(
+  import('@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow'),
+);
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`
+
+註冊外部執行環境 `dify`，呼叫 Dify Chat App 的 `/v1/chat-messages`。
+
+| 匯出                      | 類型           | 用途                                            |
+| ------------------------- | -------------- | ----------------------------------------------- |
+| `default`                 | BackendFeature | 後端模組 `ai-chat` / `dify`                     |
+| `aiChatDifyModule`        | BackendFeature | 同 `default`                                    |
+| `DIFY_RUNTIME_ID`         | const          | 執行環境的 id：`dify`                           |
+| `createDifyAgentRuntime`  | function       | 建立 Dify 的 `AgentRuntime`                     |
+| `DifyAgentRuntimeDeps`    | type           | `createDifyAgentRuntime` 的選用依賴             |
+| `parseDifyRuntimeOptions` | function       | 解析並檢查 `dify` 的 `runtimeOptions`           |
+| `DifyRuntimeOptions`      | type           | 解析後的 `runtimeOptions`                       |
+| `DifyResponseMode`        | type           | 送給 Dify 的回應模式：`streaming` 或 `blocking` |
+| `assertSafeDifyUrl`       | function       | 檢查 Dify API 的 URL 安全                       |
+| `SafeUrlOptions`          | type           | URL 檢查的選項                                  |
+| `DnsLookupFn`             | type           | 從 `ai-chat-node` 轉出                          |
+
+```ts
+backend.add(
+  import('@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify'),
+);
+```
+
+## HTTP 路由
+
+路徑相對於 `/api/ai-chat`。每條路由的請求、回應和錯誤見 [HTTP API 參考](reference/http-api.md)。`yarn check:docs` 檢查下表和 `plugins/ai-chat-backend/src/schema/openapi.yaml` 一致。
+
+| 方法     | 路徑                                          | 用途                         |
+| -------- | --------------------------------------------- | ---------------------------- |
+| `GET`    | `/sessions`                                   | 列出自己的對話               |
+| `POST`   | `/sessions`                                   | 建立對話                     |
+| `GET`    | `/sessions/{id}`                              | 讀對話的紀錄和還沒結束的 Run |
+| `PATCH`  | `/sessions/{id}`                              | 改標題、釘選、封存或工具集   |
+| `DELETE` | `/sessions/{id}`                              | 刪除對話                     |
+| `GET`    | `/sessions/{id}/tools`                        | 列出對話提供給模型的工具     |
+| `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | 讀一個長任務                 |
+| `GET`    | `/sessions/{id}/shares`                       | 列出分享                     |
+| `POST`   | `/sessions/{id}/shares`                       | 建立分享                     |
+| `PATCH`  | `/sessions/{id}/shares/{shareId}`             | 修改分享                     |
+| `DELETE` | `/sessions/{id}/shares/{shareId}`             | 取消分享                     |
+| `POST`   | `/sessions/{id}/fork`                         | 複製對話                     |
+| `GET`    | `/expired-sessions`                           | 列出自己的過期對話           |
+| `GET`    | `/expired-sessions/{id}`                      | 讀一個過期對話               |
+| `POST`   | `/expired-sessions/{id}/fork`                 | 複製過期對話                 |
+| `GET`    | `/toolsets`                                   | 列出能用的工具集             |
+| `GET`    | `/input-config`                               | 讀訊息可以帶什麼             |
+| `POST`   | `/sessions/{id}/attachments`                  | 上傳圖片                     |
+| `GET`    | `/sessions/{id}/attachments/{attachmentId}`   | 讀圖片                       |
+| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`   | 刪除還沒用的圖片             |
+| `POST`   | `/sessions/{id}/runs`                         | 送訊息，開始 Run，回傳串流   |
+| `POST`   | `/sessions/{id}/runs/{runId}/messages`        | 在執行中的 Run 插入訊息      |
+| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`    | 讀每個 Step 給模型的輸入     |
+| `POST`   | `/sessions/{id}/runs/{runId}/cancel`          | 要求 Run 停止                |
+| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision` | 核准或拒絕工具呼叫           |
+| `POST`   | `/sessions/{id}/resume`                       | 繼續每個呼叫都有決定的 Run   |
+| `GET`    | `/sessions/{id}/queue`                        | 讀佇列                       |
+| `POST`   | `/sessions/{id}/queue`                        | 排入佇列                     |
+| `PUT`    | `/sessions/{id}/queue/order`                  | 設定佇列順序                 |
+| `POST`   | `/sessions/{id}/queue/resume`                 | 立刻送出暫停佇列的第一則     |
+| `PATCH`  | `/sessions/{id}/queue/{queuedId}`             | 修改佇列訊息                 |
+| `DELETE` | `/sessions/{id}/queue/{queuedId}`             | 移除佇列訊息                 |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`      | 把佇列訊息插入執行中的 Run   |
+| `GET`    | `/sessions/{id}/stream`                       | 跟隨進行中的 Run             |
+
+## 權限和設定鍵
+
+- 3 個權限和每個權限擋的路由，見[權限參考](reference/permissions.md)。
+- 每個 `aiChat` 設定鍵，見[設定參考](reference/configuration.md)。
+
+## 讓這篇保持正確
+
+- 改了公開的匯出後，跑 `yarn build:api-reports` 更新 API report，再更新本頁的表和匯出數。
+- 改了 `openapi.yaml` 的路由後，更新本頁的 HTTP 路由表和 [HTTP API 參考](reference/http-api.md)。
+- `yarn check:docs` 檢查匯出數和路由表。
