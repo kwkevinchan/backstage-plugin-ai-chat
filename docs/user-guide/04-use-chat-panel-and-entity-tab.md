@@ -29,4 +29,4 @@ Users can chat from `/ai-chat`, the floating panel, or any entity page. Shared r
 
 ---
 
-Previous: [06 — Set the Tool Policy, Approvals, and the Write Limit](06-tool-policy-and-approvals.md) | Next: [05 — Configure AsyncTasks](05-configure-async-tasks.md) | Back to [User Guide](README.md)
+Previous: [06 — Set the Tool Policy, Approvals, and the Write Limit](06-tool-policy-and-approvals.md) | Next: [10 — Hand Long Tasks to Temporal or A2A](10-async-tasks.md) | Back to [User Guide](README.md)

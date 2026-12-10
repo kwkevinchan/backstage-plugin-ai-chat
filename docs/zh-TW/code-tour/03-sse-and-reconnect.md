@@ -37,4 +37,4 @@
 ## Related
 
 - [01 — 核心 Run 迴圈與 Harness](01-run-loop-and-harness.md)
-- [07 — 設定資料庫、S3 附件與資料保存](../user-guide/07-configure-storage-and-retention.md)
+- [12 — 資料庫、保存期限與多個 replica](../user-guide/12-storage-retention-and-replicas.md)

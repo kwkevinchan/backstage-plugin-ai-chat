@@ -15,7 +15,7 @@ Install the AI Chat backend and frontend plugins in your Backstage app, connect 
 
 - You only want to see how AI Chat works: read [00 — Try Locally](00-try-locally.md) with no changes to your app.
 - Your model server has no OpenAI-compatible API. The built-in `openai-compatible` provider cannot connect to it. To use another provider, a backend module must register it with `addModelProvider` (see [Public Interfaces](../public-interfaces.md)).
-- You want an external platform to run the full Run (A2A, Dify, and similar): finish this guide first, then read [06 — Connect External Agent Runtimes](06-connect-external-agent-runtimes.md).
+- You want an external platform to run the full Run (A2A, Dify, and similar): finish this guide first, then read [11 — Connect External AgentRuntimes](11-external-runtimes.md).
 
 ## Prerequisites
 

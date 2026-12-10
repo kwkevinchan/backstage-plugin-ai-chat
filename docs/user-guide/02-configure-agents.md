@@ -16,7 +16,7 @@ Define multiple Agents under `aiChat.agents`. Give each Agent its own system pro
 
 - You only want to add the same rule to all Agents: set the global `aiChat.systemPrompt` instead of defining Agents.
 - You want users to pick an Agent in the UI: this is not supported yet. The built-in chat page, floating panel, and entity tab never send `agentId` and always use the `default` Agent.
-- You want to delegate the full Run to an external platform: set `runtime` instead (see [06 — Connect External Agent Runtimes](06-connect-external-agent-runtimes.md)). An Agent with an external runtime cannot set `toolsets`, `skills`, `model`, or `planning`.
+- You want to delegate the full Run to an external platform: set `runtime` instead (see [11 — Connect External AgentRuntimes](11-external-runtimes.md)). An Agent with an external runtime cannot set `toolsets`, `skills`, `model`, or `planning`.
 
 ## Prerequisites
 

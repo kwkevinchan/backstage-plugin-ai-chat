@@ -37,4 +37,4 @@ Workflow engines such as n8n, Zapier, or custom webhooks often answer fast reque
 ## Related
 
 - [05 — External Modules Overview](05-modules-overview.md)
-- [06 — Connect External Agent Runtimes](../user-guide/06-connect-external-agent-runtimes.md)
+- [11 — Connect External AgentRuntimes](../user-guide/11-external-runtimes.md)

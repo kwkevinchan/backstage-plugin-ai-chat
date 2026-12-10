@@ -176,4 +176,4 @@
 
 ---
 
-上一篇：[08 — 設定 Run 的上限](08-set-limits.md) ｜ 下一篇：[15 — 使用對話畫面](15-use-chat.md) ｜ 回到[使用手冊索引](README.md)
+上一篇：[08 — 設定 Run 的上限](08-set-limits.md) ｜ 下一篇：[10 — 把長任務交給 Temporal 或 A2A](10-async-tasks.md) ｜ 回到[使用手冊索引](README.md)

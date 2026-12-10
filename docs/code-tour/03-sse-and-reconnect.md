@@ -37,4 +37,4 @@ Every SSE item event carries its `seq` as the SSE `id`. When a browser reconnect
 ## Related
 
 - [01 — Run Loop and Harness](01-run-loop-and-harness.md)
-- [07 — Configure Storage and Retention](../user-guide/07-configure-storage-and-retention.md)
+- [12 — Database, Retention and Multiple Replicas](../user-guide/12-storage-retention-and-replicas.md)

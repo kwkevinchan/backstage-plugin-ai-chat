@@ -14,14 +14,16 @@
 8. [07 — 用權限政策控制讀取、停止與工具集](07-configure-permissions.md)
 9. [08 — 設定 Run 的上限](08-set-limits.md)
 10. [09 — 設定圖片附件與訊息輸入的上限](09-attachments-and-input.md)
-11. [15 — 使用對話畫面](15-use-chat.md)
-12. [16 — 分享與複製對話](16-share-and-fork.md)
+11. [10 — 把長任務交給 Temporal 或 A2A](10-async-tasks.md)
+12. [11 — 連接外部 AgentRuntime](11-external-runtimes.md)
+13. [12 — 資料庫、保存期限與多個 replica](12-storage-retention-and-replicas.md)
+14. [13 — 通知被中斷的回覆](13-notifications.md)
+15. [14 — 排查常見問題](14-troubleshoot.md)
+16. [15 — 使用對話畫面](15-use-chat.md)
+17. [16 — 分享與複製對話](16-share-and-fork.md)
 
 ## 待改寫的篇
 
 下列各篇改寫之前，沿用舊的編號。
 
 - [04 — 使用主頁、側邊面板與實體頁分頁](04-use-chat-panel-and-entity-tab.md)
-- [05 — 設定 AsyncTasks 長任務卡片](05-configure-async-tasks.md)
-- [06 — 連接外部 AgentRuntime 模組](06-connect-external-agent-runtimes.md)
-- [07 — 設定資料庫、S3 附件與資料保存](07-configure-storage-and-retention.md)

@@ -176,4 +176,4 @@ For all keys, see the [Configuration Reference](../reference/configuration.md). 
 
 ---
 
-Previous: [08 — Set Run Limits](08-set-limits.md) | Next: [15 — Use the Chat](15-use-chat.md) | Back to [User Guide](README.md)
+Previous: [08 — Set Run Limits](08-set-limits.md) | Next: [10 — Hand Long Tasks to Temporal or A2A](10-async-tasks.md) | Back to [User Guide](README.md)
