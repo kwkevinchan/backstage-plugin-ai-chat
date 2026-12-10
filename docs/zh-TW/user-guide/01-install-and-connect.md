@@ -1,21 +1,35 @@
 [English](../../user-guide/01-install-and-connect.md) | 繁體中文
 
-# 01 — 安裝前後端與設定 LLM
+# 01 — 安裝前後端與連接模型
 
 ## 你要做的事
 
-在 Backstage 應用中安裝前後端外掛並連接 LLM 供應商。
+在你自己的 Backstage app 安裝 AI Chat 的後端外掛和前端外掛，接上一個模型伺服器，送出第一則訊息。
+
+**什麼時候用**
+
+- 要在自己的 Backstage 讓使用者聊天、讓模型用 Backstage 的 action。
+- 你的模型伺服器有 OpenAI 相容的 Chat Completions API。
+
+**什麼時候不要用**
+
+- 只想看看 AI Chat 長什麼樣子：改讀 [00 — 本機試跑](00-try-locally.md)，不用改任何東西。
+- 模型伺服器沒有 OpenAI 相容的 API。內建的 `openai-compatible` provider 連不上它。要接其他 provider，後端模組必須用 `addModelProvider` 註冊（見[公開介面](../public-interfaces.md)）。
+- 要讓外部平台處理整個 Run（A2A、Dify 等）：先完成本篇，再讀 [06 — 連接外部 AgentRuntime 模組](06-connect-external-agent-runtimes.md)。
 
 ## 前提
 
-- 使用 Node.js 22 執行的 Backstage 應用。
-- OpenAI 相容或 Anthropic 的 LLM 端點與 API 金鑰。
+- Backstage 1.56。這個 repo 的範例 app 是 Backstage 1.56.2（`backstage.json`）。
+- Node.js 22 或 24。
+- 後端已安裝 auth（使用者要能登入）和 catalog 後端外掛。AI Chat 用使用者的身分呼叫 action，也用 catalog 讀實體。
+- 一個模型伺服器的位址、模型名稱，和（需要時）API key。
+- 設定項目的完整清單見[設定參考](../reference/configuration.md)。名詞見[名詞表](../glossary.md)。
 
 ## 步驟
 
-1. 在 `packages/backend` 安裝後端外掛：
+1. 在後端套件安裝後端外掛：
 
-   ```bash
+   ```sh
    yarn --cwd packages/backend add @kwkevinchan/backstage-plugin-ai-chat-backend
    ```
 
@@ -25,33 +39,142 @@
    backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
    ```
 
-3. 在 `packages/app` 安裝前端外掛：
+   外掛的 id 是 `ai-chat`，所以 HTTP 路由在 `/api/ai-chat`。
 
-   ```bash
-   yarn --cwd packages/app add @kwkevinchan/backstage-plugin-ai-chat
-   ```
-
-4. 在 `app-config.yaml` 設定 `aiChat.llm`：
+3. 在 `app-config.yaml` 設定模型：
 
    ```yaml
    aiChat:
      llm:
-       provider: openai
-       apiKey: ${OPENAI_API_KEY}
+       baseUrl: https://api.openai.com/v1
        model: gpt-4o-mini
+       apiKey: ${AI_CHAT_API_KEY}
    ```
 
-5. 重新啟動 Backstage 並開啟 `/ai-chat`。
+   - `baseUrl` 不要加結尾的 `/chat/completions`。後端會自己加。
+   - `apiKey` 以 `Authorization: Bearer <apiKey>` 送出。伺服器不需要 key 時，省略這一行。
+   - 不要把 API key 直接寫進設定檔。用環境變數取代。
+   - `provider` 不寫時是 `openai-compatible`，這是唯一內建的 provider。
+
+4. 讓聊天看得到 action。在 `app-config.yaml` 列出提供 action 的後端外掛：
+
+   ```yaml
+   backend:
+     actions:
+       pluginSources:
+         - catalog
+   ```
+
+   沒有設定 `backend.actions.pluginSources` 時，Backstage 的 actions 服務不列出任何 action，模型就沒有工具可用。要加入更多 action 來源，見 [03 — 把 Backstage action 做成工具集](03-add-backstage-actions.md)。
+
+5. 在前端套件安裝前端外掛：
+
+   ```sh
+   yarn --cwd packages/app add @kwkevinchan/backstage-plugin-ai-chat
+   ```
+
+6. 在 `packages/app/src/App.tsx` 加入前端。依你的 app 用的前端系統，擇一：
+
+   **新前端系統**：把外掛加進 `features`。頁面在 `/ai-chat`，外掛會在側邊欄加入連結，並在 app 根部掛上側邊面板。
+
+   ```ts
+   import { createApp } from '@backstage/frontend-defaults';
+   import aiChatPlugin from '@kwkevinchan/backstage-plugin-ai-chat/alpha';
+
+   export default createApp({
+     features: [aiChatPlugin],
+   });
+   ```
+
+   **舊前端系統**：註冊外掛、加上 `/ai-chat` 路由，並把 `AiChatPanel` 放在路由之外。對話面板因此在換頁時仍保持開啟。
+
+   ```tsx
+   import { Route } from 'react-router-dom';
+   import { createApp } from '@backstage/app-defaults';
+   import { AppRouter, FlatRoutes } from '@backstage/core-app-api';
+   import {
+     AiChatPage,
+     AiChatPanel,
+     aiChatPlugin,
+   } from '@kwkevinchan/backstage-plugin-ai-chat';
+   import { Root } from './components/Root';
+
+   const app = createApp({
+     plugins: [aiChatPlugin],
+   });
+
+   const routes = (
+     <FlatRoutes>
+       <Route path="/ai-chat" element={<AiChatPage />} />
+     </FlatRoutes>
+   );
+
+   export default app.createRoot(
+     <AppRouter>
+       <AiChatPanel />
+       <Root>{routes}</Root>
+     </AppRouter>,
+   );
+   ```
+
+   `Root` 是你 app 自己的側邊欄元件。在裡面加一個連到 `ai-chat` 的 `SidebarItem`。
+
+7. 重新啟動後端和前端。後端記錄會出現這一行，內容是你設定的模型：
+
+   ```text
+   AI chat uses the model gpt-4o-mini (openai-compatible) at https://api.openai.com/v1
+   ```
+
+8. （選用）加入第二個模型。`aiChat.models` 的鍵是模型 id，欄位和 `llm` 一樣。`default` 這個 id 已被 `llm` 使用，不能再用：
+
+   ```yaml
+   aiChat:
+     models:
+       small:
+         baseUrl: https://api.openai.com/v1
+         model: gpt-4o-mini
+         apiKey: ${AI_CHAT_API_KEY}
+   ```
+
+   Agent 用 `model: small` 選用它。見 [02 — 設定 Agent](02-configure-agents.md)。
+
+9. 登入 Backstage，開啟 `/ai-chat`，在訊息框輸入問題，按 Enter。
 
 ## 結果
 
-後端會掛載 `/api/ai-chat` 路由，前端會顯示 AI Chat 對話頁。
+- 後端在 `/api/ai-chat` 提供對話、Run、核准和串流的路由。第一次啟動時，後端自動建立資料表。
+- 前端有 `/ai-chat` 頁面。每個對話有自己的網址 `/ai-chat/<對話 id>`。
+- 模型的回覆以串流方式逐字出現。
+- 工具集預設只有 `default`，包含所有 action。唯讀的 action 直接執行，其他 action 要使用者按 **Allow**。
+- 單次呼叫等模型回答的上限是 `llm.timeoutSeconds`，預設 120 秒。
+- `llm.requestsPerMinute` 不設時，沒有每分鐘上限。
+
+這一篇用到的 `aiChat.llm` 鍵：
+
+| 鍵                          | 預設值              | 說明                                                        |
+| --------------------------- | ------------------- | ----------------------------------------------------------- |
+| `llm.baseUrl`               | 無，必填            | `openai-compatible` 的 API 位址，結尾不含 `/chat/completions` |
+| `llm.model`                 | 無，必填            | 每次請求送出的模型名稱                                      |
+| `llm.apiKey`                | 無                  | 以 `Bearer` 送出。屬於機密值                                |
+| `llm.provider`              | `openai-compatible` | 其他名稱要由後端模組註冊                                    |
+| `llm.timeoutSeconds`        | 120                 | 等模型完成一次回答的秒數                                    |
+| `llm.requestsPerMinute`     | 無上限              | 所有共用資料庫的後端，每分鐘對這個模型最多呼叫幾次          |
+
+其他鍵（`images`、`parallelToolCalls`、`reportUsage`）見[設定參考](../reference/configuration.md)。
 
 ## 出問題時
 
-- 若啟動時設定結構驗證失敗，請執行 `yarn backstage-cli config:check --lax` 並檢查 `aiChat.llm` 下的錯誤鍵名。
-- 若呼叫 `/api/ai-chat` 回傳 HTTP 401，請確認 Backstage 認證供應商已正確核發使用者權杖。
+| 情況                                                                      | 原因與處理方式                                                                                                     |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 後端啟動失敗，訊息是 `Missing required config value at 'aiChat'` | 設定檔沒有 `aiChat` 區塊。加上步驟 3 的設定 |
+| 後端啟動失敗，訊息是 `Missing required config value at 'aiChat.llm.baseUrl'` | `openai-compatible` 一定要有 `baseUrl`。補上這個鍵 |
+| 後端啟動失敗，訊息是 `model default: unknown provider openai` | `llm.provider` 只有 `openai-compatible` 是內建的。刪掉 `provider`，或改由後端模組註冊那個 provider |
+| 後端啟動失敗，訊息是 `aiChat.models.default: the model default is aiChat.llm` | `aiChat.models` 不能用 `default` 當 id。改用別的 id |
+| 模型可以回答，但沒有任何工具可用 | 檢查步驟 4 的 `backend.actions.pluginSources` 是否列出提供 action 的外掛 |
+| 送出訊息後 Run 失敗，後端記錄出現 `A run failed` 和 `errorName="ModelRequestError"` | 後端連不到模型伺服器，或伺服器回了錯誤。記錄中的 `errorStatus` 是伺服器回的 HTTP 狀態碼。檢查 `baseUrl` 和 `apiKey` |
+| 呼叫 `/api/ai-chat` 回 HTTP 401                                           | 請求沒有帶 Backstage 使用者的權杖。確認使用者已登入，且 auth 外掛已安裝                                            |
+| 新前端系統啟動時出現 `apiRef{plugin.signal.service}` 的錯誤               | app 啟用了 `app.packages: all`。同時安裝 `@backstage/plugin-signals` 和 `@backstage/plugin-signals-backend`        |
 
 ---
 
-上一篇：[00 — 本機試跑](00-try-locally.md) ｜ 下一篇：[02 — 設定 Agent、Toolset、MCP 與 Skills](02-configure-agents-toolsets-and-skills.md) ｜ 回到[使用手冊索引](README.md)
+上一篇：[00 — 本機試跑](00-try-locally.md) ｜ 下一篇：[02 — 設定 Agent](02-configure-agents.md) ｜ 回到[使用手冊索引](README.md)

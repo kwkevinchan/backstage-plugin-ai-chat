@@ -1,0 +1,134 @@
+[English](../../user-guide/02-configure-agents.md) | 繁體中文
+
+# 02 — 設定 Agent
+
+## 你要做的事
+
+用 `aiChat.agents` 定義多個 Agent。每個 Agent 有自己的 system prompt、模型、可用的工具集和 Skill。再用 `aiChat.context` 控制模型一次讀到多少對話內容。
+
+**什麼時候用**
+
+- 不同的用途要不同的行為。例如：一個 Agent 只能讀 catalog，另一個 Agent 要先寫計畫再動手。
+- 要改掉預設 Agent 的 system prompt，或限制它可用的工具。
+- 呼叫 `POST /api/ai-chat/sessions` 的程式，要為每個用途建立不同 Agent 的對話。
+
+**什麼時候不要用**
+
+- 只想給所有 Agent 加同一段規則：設全域的 `aiChat.systemPrompt` 就夠，不用定義 Agent。
+- 要讓使用者在畫面上挑 Agent：內建的聊天頁、側邊面板和實體頁分頁建立對話時都不傳 `agentId`，所以它們一律用 `default` Agent。
+- 要把整個 Run 交給外部平台：用 `runtime` 欄位，見 [06 — 連接外部 AgentRuntime 模組](06-connect-external-agent-runtimes.md)。外部 runtime 的 Agent 不能再設 `toolsets`、`skills`、`model`、`planning`。
+
+## 前提
+
+- 已完成 [01 — 安裝前後端與連接模型](01-install-and-connect.md)。
+- 若 Agent 要用不同的模型，已在 `aiChat.models` 定義那個模型（見 01 的步驟 8）。
+- 若 Agent 要限制工具集，已在 `aiChat.toolsets` 定義它們（見 [03 — 把 Backstage action 做成工具集](03-add-backstage-actions.md)）。
+- 若 Agent 要用 Skill，已準備好 Skill（見 [05 — 加入 Skill](05-add-skills.md)）。
+- 名詞見[名詞表](../glossary.md)：Agent、工具集、system prompt、Skill、Run、Step。
+
+## 步驟
+
+1. 決定 system prompt 放哪裡。模型收到的 system prompt 一定是兩段：後端內建的規則，加上你的指示。你的指示不能移除內建規則。內建規則要求模型用使用者的語言回答，所以不必再寫語言規則。
+
+   - 所有 Agent 共用的指示：寫在 `aiChat.systemPrompt`。
+   - 單一 Agent 的指示：寫在 `aiChat.agents.<id>.systemPrompt`。這個 Agent 只用自己的指示，不再加全域的 `aiChat.systemPrompt`。兩段指示不會合併。
+
+2. 在 `app-config.yaml` 定義 Agent。`agents.default` 取代內建的 `default` Agent。第二個 Agent `triage` 有自己的 system prompt、模型和計畫要求：
+
+   ```yaml
+   aiChat:
+     systemPrompt: |
+       You help the platform team of Example Corp.
+       Name the owner of a service when you answer about it.
+     models:
+       small:
+         baseUrl: https://api.openai.com/v1
+         model: gpt-4o-mini
+         apiKey: ${AI_CHAT_API_KEY}
+     toolsets:
+       catalog-read:
+         title: Catalog (read only)
+         actions:
+           - catalog:get-catalog-entity
+           - catalog:query-catalog-entities
+         default: true
+     agents:
+       default:
+         title: Platform assistant
+         toolsets: [catalog-read]
+       triage:
+         title: Triage
+         systemPrompt: Find the cause of an incident. Do not guess.
+         model: small
+         toolsets: [catalog-read]
+         skills: []
+         planning: required
+   ```
+
+   `default` 沒有自己的 `systemPrompt`，所以它用全域的 `aiChat.systemPrompt`。`triage` 有自己的，所以不用全域的。
+
+3. 對照下表，決定每個 Agent 用哪些欄位：
+
+   | 欄位           | 預設值                          | 作用                                                                                             |
+   | -------------- | ------------------------------- | ------------------------------------------------------------------------------------------------ |
+   | `title`        | 無                              | Agent 的名稱。目前沒有畫面或 HTTP 路由顯示它                                                     |
+   | `systemPrompt` | 全域的 `aiChat.systemPrompt`    | 加在內建規則後面的指示                                                                           |
+   | `toolsets`     | 不設：允許所有工具集            | 這個 Agent 的對話只會把這些工具集裡的工具給模型。`[]` 表示沒有任何工具                           |
+   | `skills`       | 不設：所有已註冊的 Skill        | 模型可以用 `load_skill` 載入的 Skill。`[]` 表示不提供 Skill                                      |
+   | `model`        | `default`（也就是 `aiChat.llm`） | 模型 id：`default`、`aiChat.models` 的鍵，或後端模組加入的模型                                   |
+   | `planning`     | 不設                            | 設成 `required`，每個 Run 的第一個 Step 只提供 `update_plan`，模型要先寫計畫                     |
+
+   Agent id 的規則：以英文字母開頭，可以含英文字母、數字、`-` 和 `_`，最長 64 個字元。
+
+4. 若模型的輸入常常太長，調整 `aiChat.context`：
+
+   ```yaml
+   aiChat:
+     context:
+       tokenBudget: 60000
+       keepRecentSteps: 6
+   ```
+
+   - `tokenBudget` 是模型輸入的估計上限（token），預設 100000。大小是用字元數估計的，JSON 和程式碼的估計會偏低。請設得比模型的 context window 小很多。
+   - `keepRecentSteps` 是最新的幾個 Step 永遠不被縮短、拿掉或換成摘要，預設 6。
+   - 輸入超過 `tokenBudget` 時，後端先把舊的工具輸出縮成一行。還是太長時，把舊的 Step 換成一段摘要。摘要也是一次模型呼叫，但不算 Step。
+   - 這兩個設定對所有 Agent 一體適用。
+
+5. 重新啟動後端。設定有錯時，後端不會啟動，並說明哪一個欄位有錯。
+
+6. 用 HTTP 建立指定 Agent 的對話，確認設定生效：
+
+   ```http
+   POST /api/ai-chat/sessions
+   Content-Type: application/json
+
+   { "agentId": "triage" }
+   ```
+
+   回應是 HTTP 201，內容有 `"agentId": "triage"`。再呼叫 `GET /api/ai-chat/sessions/<對話 id>/tools`，列出這個對話提供給模型的工具。`triage` 的清單只有 catalog 的兩個 action，加上 `update_plan`。
+
+## 結果
+
+- 沒有 `aiChat.agents` 時，只有一個 `default` Agent：內建規則加上 `aiChat.systemPrompt`。
+- 設了 `aiChat.agents`，後端用你的定義建立 Agent。`default` 以外的 Agent 加在 `default` 旁邊。
+- 對話的 Agent 在建立時決定，之後不能改。建立對話時不傳 `agentId`，就用 `default`。
+- Agent 的 `toolsets` 限制模型拿到的工具。使用者在畫面上開啟了 Agent 沒有列出的工具集，模型也拿不到那些工具。畫面的工具集清單不會因 Agent 而縮短。
+- 後端模組也可以註冊 Agent 和 Skill。同一個 id 同時出現在設定和模組時，後端不會啟動。
+
+## 出問題時
+
+| 情況                                                                                         | 原因與處理方式                                                                                              |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 後端啟動失敗，訊息是 `aiChat.agents.<id>.toolsets: unknown toolset <工具集 id>`              | Agent 列的工具集不在 `aiChat.toolsets`。沒有設 `aiChat.toolsets` 時，唯一的工具集 id 是 `default`           |
+| 後端啟動失敗，訊息是 `aiChat.agents.<id>.skills: unknown skill <Skill id>`                   | 沒有這個 id 的 Skill。檢查 `aiChat.skills.directories` 的子目錄名稱                                         |
+| 後端啟動失敗，訊息是 `aiChat.agents.<id>.model: unknown model <模型 id>`                     | 模型 id 不是 `default`，也不在 `aiChat.models`                                                              |
+| 後端啟動失敗，訊息是 `aiChat.agents.<id>.<欄位> is not a field of an agent`                  | 欄位名稱拼錯。Agent 的欄位只有 `title`、`systemPrompt`、`toolsets`、`skills`、`model`、`planning`、`runtime`、`runtimeOptions` |
+| 後端啟動失敗，訊息是 `external runtime <名稱> cannot be combined with ...`                   | 用外部 runtime 的 Agent 不能設 `toolsets`、`skills`、`model`、`planning`。刪掉這些欄位                      |
+| `POST /api/ai-chat/sessions` 回 HTTP 400，訊息是 `There is no agent <id>`                    | `agentId` 不是設定裡或模組註冊的 Agent                                                                      |
+| 設了 `aiChat.systemPrompt`，Agent 卻沒有照做                                                 | 這個 Agent 有自己的 `systemPrompt`，全域的不會加進去。把指示寫進 Agent 自己的 `systemPrompt`                |
+| 在聊天頁看不到 Agent 的選項                                                                  | 內建畫面不選 Agent，也不傳 `agentId`。對話一律用 `default`。要用其他 Agent，需要自己的程式呼叫 HTTP 路由    |
+| 長對話中，模型忘了前面的內容                                                                 | 輸入超過 `context.tokenBudget`，舊的 Step 已換成摘要或被拿掉。調高 `tokenBudget`，但仍要小於模型的 context window |
+
+---
+
+上一篇：[01 — 安裝前後端與連接模型](01-install-and-connect.md) ｜ 下一篇：[03 — 把 Backstage action 做成工具集](03-add-backstage-actions.md) ｜ 回到[使用手冊索引](README.md)
