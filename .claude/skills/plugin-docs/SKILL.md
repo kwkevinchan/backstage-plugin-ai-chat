@@ -40,8 +40,6 @@ Chinese counterpart under `docs/zh-TW/` with top-of-file language switcher links
 - Root `README.md` and `README.zh-TW.md`: concise 9-package install table,
   quick start, and links into `docs/` and `docs/zh-TW/`.
 - `docs/README.md` and `docs/zh-TW/README.md`: full documentation index.
-- `docs/walkthrough.md` and `docs/zh-TW/walkthrough.md`: end-to-end local
-  walkthrough with `1920 × 1080` light-theme screenshots.
 
 ### 2.2 Task-Oriented User Guide (`Strict` STE mode)
 

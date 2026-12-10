@@ -156,7 +156,8 @@ async function renameOpen(page: Page, title: string) {
   await expect(sidebar(page).getByText(title)).toBeVisible();
 }
 
-test('screenshots of the user guide', async ({ page }) => {
+test('screenshots of the user guide', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await signIn(page);
 
   // 15: the page, a reply with a tool call, and the tool opened.
@@ -324,6 +325,14 @@ test('screenshots of the user guide', async ({ page }) => {
   await dialog.getByLabel('Mode').selectOption('live');
   await expect(dialog.getByRole('note')).toBeVisible();
   await shot(page, 'chat-16-share-dialog');
+  // The copy button writes the address of the conversation to the clipboard.
+  await dialog.getByRole('button', { name: 'Copy link' }).click();
+  await expect(
+    dialog.getByRole('button', { name: 'Link copied' }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    `${new URL(page.url()).origin}/ai-chat/${readOnlyId}`,
+  );
   await dialog.getByRole('button', { name: 'Create share' }).click();
   await expect(
     dialog.getByRole('list', { name: 'Active shares' }),

@@ -122,9 +122,10 @@ export interface AiChatConfig {
     /** The path of the chat page, without a trailing `/`. */
     linkPath: string;
   };
-  /** Directories scanned for `SKILL.md` skills at startup (X-04, D-22). */
+  /** Skill sources: local directories and optional dynamic Catalog loader (X-04, D-22). */
   skills: {
     directories: string[];
+    catalog: CatalogSkillsConfig;
   };
   /** Where the bytes of the images are kept (D-27). */
   attachments: AttachmentStoreSettings;
@@ -150,6 +151,14 @@ export type AttachmentStoreSettings =
 export type ExpiredSessionStoreSettings =
   | { store: 'none' }
   | { store: 's3'; s3: ObjectStoreS3Settings };
+
+/** Settings for loading `AiResource` (`spec.type: skill`) entities from the Catalog. */
+export interface CatalogSkillsConfig {
+  enabled: boolean;
+  agents?: string[];
+  lifecycle?: string[];
+  cacheTtlSeconds: number;
+}
 
 /** A bucket of S3 or of an S3-compatible store. */
 export type ObjectStoreS3Settings = {
@@ -396,9 +405,13 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
+const DEFAULT_CATALOG_SKILLS_CACHE_TTL_SECONDS = 300;
+const MAX_CATALOG_SKILLS_CACHE_TTL_SECONDS = 86400;
+
 /**
- * Reads `aiChat.skills.directories`, defaulting to empty. Rejects non-array
- * values or blank entries so a typo stops the backend at startup.
+ * Reads `aiChat.skills.directories` and `aiChat.skills.catalog`, applying
+ * defaults. Rejects invalid types or blank entries so a typo stops the backend
+ * at startup.
  */
 function readSkillsConfig(config: Config): AiChatConfig['skills'] {
   const directories = config.getOptionalStringArray('skills.directories') ?? [];
@@ -409,7 +422,42 @@ function readSkillsConfig(config: Config): AiChatConfig['skills'] {
       );
     }
   }
-  return { directories };
+  const enabled = config.getOptionalBoolean('skills.catalog.enabled') ?? false;
+  const agents = readNonEmptyFilterList(config, 'skills.catalog.agents');
+  const lifecycle = readNonEmptyFilterList(config, 'skills.catalog.lifecycle');
+  const cacheTtlSeconds = positiveInt(
+    config,
+    'skills.catalog.cacheTtlSeconds',
+    DEFAULT_CATALOG_SKILLS_CACHE_TTL_SECONDS,
+    0,
+    MAX_CATALOG_SKILLS_CACHE_TTL_SECONDS,
+  );
+  return {
+    directories,
+    catalog: {
+      enabled,
+      ...(agents !== undefined && { agents }),
+      ...(lifecycle !== undefined && { lifecycle }),
+      cacheTtlSeconds,
+    },
+  };
+}
+
+function readNonEmptyFilterList(
+  config: Config,
+  key: string,
+): string[] | undefined {
+  const values = config.getOptionalStringArray(key);
+  if (values === undefined) return undefined;
+  const normalized: string[] = [];
+  for (const entry of values) {
+    const trimmed = entry.trim();
+    if (trimmed.length === 0) {
+      throw new InputError(`aiChat.${key} must contain non-empty strings`);
+    }
+    normalized.push(trimmed);
+  }
+  return normalized;
 }
 
 /**

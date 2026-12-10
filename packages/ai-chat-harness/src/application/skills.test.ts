@@ -33,6 +33,7 @@ import {
   type RunFence,
   type RunOutcome,
   type Skill,
+  type SkillProvider,
   type StepContext,
 } from './index';
 import {
@@ -65,6 +66,7 @@ async function setupSkillsHarness(options: {
   script: ScriptedStep[];
   agent?: AgentDefinition;
   skills?: readonly Skill[];
+  skillProviders?: readonly SkillProvider[];
   hooks?: Partial<HookRegistry>;
   policy?: PolicySettings;
   limits?: Partial<Limits>;
@@ -86,8 +88,12 @@ async function setupSkillsHarness(options: {
   const ids = new SequentialIdGenerator('call');
   const controller = new AbortController();
   const extensions: Extensions =
-    options.skills || options.hooks
-      ? { skills: options.skills, hooks: options.hooks }
+    options.skills || options.skillProviders || options.hooks
+      ? {
+          skills: options.skills,
+          skillProviders: options.skillProviders,
+          hooks: options.hooks,
+        }
       : emptyExtensions();
   const loop = new AdvanceRun({
     items,
@@ -614,5 +620,175 @@ describe('AdvanceRun: skills and load_skill (X-04)', () => {
     await h.execute();
     // The second call sees the principal of the run, not what the first changed.
     expect(seen).toEqual([{ user: 'user:a' }, { user: 'user:a' }]);
+  });
+
+  it('merges dynamic skills from skillProviders and loads them via load_skill', async () => {
+    const dynamicLoad = jest.fn(async (ctx: StepContext) => {
+      return `Dynamic instructions for ${
+        (ctx.principal as { user: string }).user
+      }`;
+    });
+    const provide = jest.fn(async () => [
+      {
+        id: 'catalog-runbook',
+        description: 'Dynamic catalog runbook.',
+        load: dynamicLoad,
+      },
+    ]);
+
+    const h = await setupSkillsHarness({
+      skillProviders: [{ id: 'catalog', provide }],
+      script: [
+        [callTool('m1', LOAD_SKILL_TOOL_ID, { id: 'catalog-runbook' })],
+        [say('Followed the dynamic runbook.')],
+      ],
+    });
+
+    const { outcome } = await h.execute();
+    expect(outcome.status).toBe('completed');
+    expect(provide).toHaveBeenCalled();
+    expect(dynamicLoad).toHaveBeenCalledTimes(1);
+    expect(h.model.inputs[0].system).toContain(
+      '- catalog-runbook: Dynamic catalog runbook.',
+    );
+    expect(h.model.inputs[1].messages).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          role: 'tool',
+          content: expect.stringContaining('Dynamic instructions for user:a'),
+        }),
+      ]),
+    );
+  });
+
+  it('gives static skills precedence over dynamic skills with the same id', async () => {
+    const staticLoad = jest.fn(() => 'Static body wins');
+    const dynamicLoad = jest.fn(() => 'Dynamic body loses');
+
+    const h = await setupSkillsHarness({
+      skills: [
+        {
+          id: 'shared-skill',
+          description: 'Static description',
+          load: staticLoad,
+        },
+      ],
+      skillProviders: [
+        {
+          id: 'dynamic-provider',
+          provide: () => [
+            {
+              id: 'shared-skill',
+              description: 'Dynamic description',
+              load: dynamicLoad,
+            },
+            {
+              id: 'extra-skill',
+              description: 'Extra dynamic skill',
+              load: () => 'Extra body',
+            },
+          ],
+        },
+      ],
+      script: [
+        [callTool('m1', LOAD_SKILL_TOOL_ID, { id: 'shared-skill' })],
+        [say('Done.')],
+      ],
+    });
+
+    const { outcome } = await h.execute();
+    expect(outcome.status).toBe('completed');
+    expect(h.model.inputs[0].system).toContain(
+      '- shared-skill: Static description',
+    );
+    expect(h.model.inputs[0].system).not.toContain('Dynamic description');
+    expect(h.model.inputs[0].system).toContain(
+      '- extra-skill: Extra dynamic skill',
+    );
+    expect(staticLoad).toHaveBeenCalledTimes(1);
+    expect(dynamicLoad).not.toHaveBeenCalled();
+  });
+
+  it('skips failing or malformed skillProviders without halting the run', async () => {
+    const h = await setupSkillsHarness({
+      skillProviders: [
+        {
+          id: 'broken',
+          provide: () => {
+            throw new Error('catalog unavailable');
+          },
+        },
+        {
+          id: 'malformed',
+          provide: () => 'not-an-array' as unknown as readonly Skill[],
+        },
+        {
+          id: 'healthy',
+          provide: () => [
+            {
+              id: 'good-skill',
+              description: 'Healthy skill',
+              load: () => 'Healthy content',
+            },
+          ],
+        },
+      ],
+      script: [
+        [callTool('m1', LOAD_SKILL_TOOL_ID, { id: 'good-skill' })],
+        [say('Completed despite broken provider.')],
+      ],
+    });
+
+    const { outcome } = await h.execute();
+    expect(outcome.status).toBe('completed');
+    expect(h.model.inputs[0].system).toContain('- good-skill: Healthy skill');
+  });
+
+  it('skips calling skillProviders when agent.skills is [] and respects allowlist otherwise', async () => {
+    const provide = jest.fn(() => [
+      { id: 'allowed-skill', description: 'Allowed', load: () => 'ok' },
+      { id: 'hidden-skill', description: 'Hidden', load: () => 'no' },
+    ]);
+
+    const disabled = await setupSkillsHarness({
+      agent: { id: 'none', systemPrompt: 'No skills', skills: [] },
+      skillProviders: [{ id: 'p', provide }],
+      script: [[say('No skills here.')]],
+    });
+    await disabled.execute();
+    expect(provide).not.toHaveBeenCalled();
+
+    const scoped = await setupSkillsHarness({
+      agent: {
+        id: 'scoped',
+        systemPrompt: 'Scoped',
+        skills: ['allowed-skill'],
+      },
+      skillProviders: [{ id: 'p', provide }],
+      script: [[say('Only allowed.')]],
+    });
+    await scoped.execute();
+    expect(provide).toHaveBeenCalledTimes(1);
+    expect(scoped.model.inputs[0].system).toContain('- allowed-skill: Allowed');
+    expect(scoped.model.inputs[0].system).not.toContain('hidden-skill');
+  });
+
+  it('cancels cleanly when aborted while a skillProvider is pending', async () => {
+    const h = await setupSkillsHarness({
+      skillProviders: [
+        {
+          id: 'stuck',
+          provide: () => {
+            setTimeout(() => h.controller.abort(), 0);
+            return new Promise<Skill[]>(() => {});
+          },
+        },
+      ],
+      script: [[say('Unreachable')]],
+    });
+
+    const { outcome } = await h.execute();
+    expect(outcome).toEqual({ status: 'cancelled' });
+    expect(h.model.inputs).toHaveLength(0);
   });
 });

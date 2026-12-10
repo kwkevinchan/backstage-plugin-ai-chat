@@ -212,7 +212,7 @@ it('shows no launcher without the chat plugin', () => {
 
 ## Related
 
-- [04 — Use Chat Panel and Entity Tab](../user-guide/04-use-chat-panel-and-entity-tab.md)
+- [15 — Use the Chat](../user-guide/15-use-chat.md)
 - [01 — Install and Connect a Model](../user-guide/01-install-and-connect.md)
 - [Public Interfaces](../public-interfaces.md)
 - [Glossary](../glossary.md)

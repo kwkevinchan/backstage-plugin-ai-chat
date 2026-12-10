@@ -603,6 +603,7 @@ export function createHost(ports: HostPorts) {
         tools: ports.tools,
         agents,
         skills: extensions.skills,
+        skillProviders: extensions.skillProviders,
       }),
       uploadAttachment: new UploadAttachment({
         sessions,

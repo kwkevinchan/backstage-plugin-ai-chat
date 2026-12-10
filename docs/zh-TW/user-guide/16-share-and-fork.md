@@ -15,7 +15,7 @@
 
 ### 分享對話
 
-1. 開啟要分享的對話。按右上方的 **Share**。畫面出現 **Share conversation**。
+1. 開啟要分享的對話。按右上方的 **Share**。展開 **Toolsets** 時，這個按鈕仍留在右上方。畫面出現 **Share conversation**。
 
    ![Share conversation 對話框：說明文字、Recipient、Mode，以及已建立的分享。](../../images/chat-16-share-dialog.png)
 
@@ -27,9 +27,10 @@
 5. 若 **Mode** 是 **Live updating**，還有兩個欄位：
    - **Include later tool outputs**：預設不勾選。不勾選時，分享之後新增的工具輸出不會分享。
    - **Expires in (hours)**：分享的存活時間。留空時使用預設值 24 小時。上限預設是 72 小時。
-6. 按 **Create share**。**Active shares** 清單出現新的一列，例如 `user:default/alice (snapshot)`。即時分享的那一列寫 `(live, expires <時間>)`。
+6. 按 **Create share**。**Active shares** 清單出現新的一列，例如 `user:default/alice (snapshot, created <時間>)`。即時分享的那一列寫 `(live, expires <時間>)`。
 7. 若對象是群組，對話框寫出警告：之後加入群組的人，也看得到這個對話。
 8. 若有有效的即時分享，對話頂端出現 **Live sharing with:** 與對象清單。按對象旁的 **Stop** 停止分享。
+9. 若要把對話的網址傳給分享對象，按對話框右上方的 **Copy link**。按鈕會變成 **Link copied**，持續 2 秒。連結是對話主頁的位址加上對話 id，例如 `https://<你的 Backstage 主機>/ai-chat/<對話 id>`。複製連結不會分享對話。你建立分享之後，對象才能開啟它。
 
 ![建立即時分享後，對話頂端的 Live sharing with 橫幅。](../../images/chat-17-live-sharing-banner.png)
 
@@ -58,7 +59,7 @@
 
 ### 開啟被分享的對話
 
-1. 向擁有者要對話的網址，格式是 `/ai-chat/<對話 id>`。被分享的對話不會出現在你自己的對話清單。
+1. 向擁有者要對話的網址。擁有者可以在 **Share conversation** 按 **Copy link** 複製。格式是 `/ai-chat/<對話 id>`。被分享的對話不會出現在你自己的對話清單。
 2. 開啟網址。對話頂端有橫幅：
    - `Shared snapshot (<時間>) — read-only`
    - `Shared live conversation (expires <時間>) — read-only`
@@ -112,6 +113,7 @@
 - 若沒有 **Share** 按鈕，你開啟的是別人分享給你的對話。只有擁有者能分享。
 - 若建立即時分享失敗，管理者可能設定了 `aiChat.sharing.live.enabled: false`。
 - 若 **Expires in (hours)** 出現錯誤，輸入 1 到 `aiChat.sharing.live.maxHours` 的整數。預設上限是 72。
+- 若 **Copy link** 顯示 `Could not copy the conversation link.`，表示瀏覽器不允許存取剪貼簿。請改從瀏覽器的網址列複製網址。
 - 若分享對象讀不到對話，檢查 **Recipient** 是否正確，以及分享是否仍在 **Active shares** 清單中。
 - 若分享對象看不到工具輸出，檢查 **Include tool outputs** 是否勾選。即時分享也要檢查 **Include later tool outputs**。
 - 若沒有 **Expired** 分頁，管理者尚未設定 `aiChat.retention.expired.store: s3`。

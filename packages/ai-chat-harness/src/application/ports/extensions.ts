@@ -190,6 +190,24 @@ export interface Skill {
 }
 
 /**
+ * A dynamic source of skills queried before each model call and when
+ * resolving `load_skill` (X-04).
+ *
+ * The loop calls `provide` with a copy of `StepContext` and waits at most
+ * `SKILL_PROVIDER_TIMEOUT_MS`. When `provide` throws, times out, or returns
+ * an invalid value, the provider is skipped for that step and the run goes
+ * on. Static skills take precedence over provider skills with the same `id`.
+ *
+ * @public
+ */
+export interface SkillProvider {
+  /** Names the provider; unique among registered skill providers. */
+  id: string;
+  /** Returns the skills available for the step of `ctx`. */
+  provide(ctx: StepContext): readonly Skill[] | Promise<readonly Skill[]>;
+}
+
+/**
  * A source of text that the loop adds to the context of every step (X-03).
  *
  * The loop calls `provide` before each model call, with a copy of the
@@ -230,6 +248,11 @@ export interface AiChatHarnessExtensionPoint {
   addHook<K extends HookName>(name: K, hook: Hooks[K]): void;
   addSkill(skill: Skill): void;
   /**
+   * Adds a dynamic skill provider (X-04). A repeated or reserved id, or a
+   * provider of the wrong shape, stops the backend.
+   */
+  addSkillProvider(provider: SkillProvider): void;
+  /**
    * Adds a context provider. A repeated or reserved id, or a provider of the
    * wrong shape, stops the backend.
    */
@@ -238,14 +261,17 @@ export interface AiChatHarnessExtensionPoint {
 
 /**
  * The registrations the loop reads from backend modules. The loop calls
- * `beforeModelCall`, `beforeToolCall` and `afterToolCall` and the context
- * providers, and lists the skills; the host calls `onRunEnd`, once it stored the end of the run.
+ * `beforeModelCall`, `beforeToolCall` and `afterToolCall`, the skill
+ * providers and the context providers, and lists the skills; the host calls
+ * `onRunEnd`, once it stored the end of the run.
  *
  * @public
  */
 export type Extensions = {
   readonly hooks?: Partial<HookRegistry>;
   readonly skills?: readonly Skill[];
+  /** Called before each model call and when executing `load_skill`, in this order. */
+  readonly skillProviders?: readonly SkillProvider[];
   /** Called at every step, in this order. */
   readonly contextProviders?: readonly ContextProvider[];
 };
