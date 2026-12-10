@@ -62,8 +62,9 @@ export function launchContextOf(
  */
 export function panelMessagePage(
   launch: LaunchContext | undefined,
-  live: ChatPageContext,
-): ChatPageContext {
+  live: ChatPageContext | undefined,
+): ChatPageContext | undefined {
+  if (!live) return undefined;
   const entityRef = launch?.entityRef ?? live.entityRef;
   return {
     path: live.path,
