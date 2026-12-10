@@ -12,3 +12,5 @@ Each guide covers one task. Follow the guides in order to install, configure, an
 6. [05 — Configure AsyncTasks](05-configure-async-tasks.md)
 7. [06 — Connect External Agent Runtimes](06-connect-external-agent-runtimes.md)
 8. [07 — Configure Storage and Retention](07-configure-storage-and-retention.md)
+9. [15 — Use the Chat](15-use-chat.md)
+10. [16 — Share and Copy a Conversation](16-share-and-fork.md)

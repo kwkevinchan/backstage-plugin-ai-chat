@@ -1,0 +1,122 @@
+[English](../../user-guide/16-share-and-fork.md) | 繁體中文
+
+# 16 — 分享與複製對話
+
+## 你要做的事
+
+把你的對話唯讀地分享給使用者或群組，取消分享，複製別人分享給你的對話，以及找回已過期的對話。
+
+## 前提
+
+- 你是要分享的對話的擁有者。
+- 若要找回過期對話，管理者必須設定 `aiChat.retention.expired.store: s3`。設定方式見 [07 — 設定資料庫、S3 附件與資料保存](07-configure-storage-and-retention.md)。
+
+## 步驟
+
+### 分享對話
+
+1. 開啟要分享的對話。按右上方的 **Share**。畫面出現 **Share conversation**。
+
+   ![Share conversation 對話框：說明文字、Recipient、Mode，以及已建立的分享。](../../images/chat-16-share-dialog.png)
+
+2. 在 **Recipient** 輸入對象。格式是 `user:default/alice` 或 `group:default/team`。若省略命名空間，系統使用 `default`。你不能分享給自己。
+3. 在 **Mode** 選一種：
+   - **Snapshot**：只分享建立分享當下為止的內容。這是預設值。
+   - **Live updating**：分享隨對話更新，直到分享到期。
+4. **Include tool outputs** 預設勾選。取消勾選後，分享對象看不到任何工具輸出。
+5. 若 **Mode** 是 **Live updating**，還有兩個欄位：
+   - **Include later tool outputs**：預設不勾選。不勾選時，分享之後新增的工具輸出不會分享。
+   - **Expires in (hours)**：分享的存活時間。留空時使用預設值 24 小時。上限預設是 72 小時。
+6. 按 **Create share**。**Active shares** 清單出現新的一列，例如 `user:default/alice (snapshot)`。即時分享的那一列寫 `(live, expires <時間>)`。
+7. 若對象是群組，對話框寫出警告：之後加入群組的人，也看得到這個對話。
+8. 若有有效的即時分享，對話頂端出現 **Live sharing with:** 與對象清單。按對象旁的 **Stop** 停止分享。
+
+![建立即時分享後，對話頂端的 Live sharing with 橫幅。](../../images/chat-17-live-sharing-banner.png)
+
+### 更新或取消分享
+
+1. 在 **Share conversation** 的 **Active shares** 清單找到該列。
+2. 快照分享有 **Refresh** 按鈕。按它，把快照更新到現在。
+3. 按 **Stop sharing**，取消分享。分享對象從下一個請求起就讀不到對話。
+4. 即時分享到期時，內容停在到期的那一刻。分享對象仍讀得到，直到你按 **Stop sharing**。
+
+### 分享對象看得到什麼
+
+分享對象只能讀。他們不能送訊息，也不能核准或拒絕。
+
+| 項目                   | 分享對象看得到嗎                                            |
+| ---------------------- | ----------------------------------------------------------- |
+| 訊息、回覆、計畫       | 看得到，範圍受分享的範圍限制                                |
+| 訊息上的引用           | 看得到，即使沒有分享工具輸出                                |
+| 工具輸出               | 依分享設定。範圍之外的工具結果只剩狀態，輸出是 `not shared` |
+| 推理內容               | 看不到。任何分享都不含推理內容                              |
+| **What the model saw** | 看不到                                                      |
+| 佇列                   | 看不到                                                      |
+| 對話之後的新內容       | 快照分享看不到。即時分享看得到，直到到期                    |
+
+工具輸出是用你的權限取得的。分享前，確認你願意讓對象看到這些內容。
+
+### 開啟被分享的對話
+
+1. 向擁有者要對話的網址，格式是 `/ai-chat/<對話 id>`。被分享的對話不會出現在你自己的對話清單。
+2. 開啟網址。對話頂端有橫幅：
+   - `Shared snapshot (<時間>) — read-only`
+   - `Shared live conversation (expires <時間>) — read-only`
+3. 頁面沒有輸入框。你只能讀，或複製。
+
+![被分享的對話：頂端的橫幅寫 Shared snapshot — read-only，右側有 Copy to my sessions。](../../images/chat-18-shared-view.png)
+
+### 複製對話
+
+1. 在被分享的對話或過期對話的橫幅，按 **Copy to my sessions**。按鈕顯示 `Copying…`。
+2. 複製完成後，畫面自動開啟新的對話。新對話的擁有者是你。
+3. 在新對話中繼續提問。
+
+![複製出來的新對話：只有使用者訊息與模型回覆，沒有工具卡片。](../../images/chat-19-copied-conversation.png)
+
+複製的範圍：
+
+- 複製：使用者訊息、模型回覆、計畫，以及這些訊息上的圖片。
+- 不複製：工具呼叫、工具結果、核准、摘要、推理內容、佇列和分享。
+- 分享對象複製時，只複製他們看得到的部分。
+- 新對話保留原對話中你能用的工具集。若沒有，使用預設工具集。
+- 新對話在你能讀該實體時，保留實體綁定。
+- 新對話在 Agent 仍存在時，保留原 Agent。否則使用預設 Agent。
+
+複製出去的訊息、計畫、圖片、引用和發送頁面，無法收回。分享對話框也有這項警告。
+
+### 找回過期對話
+
+1. 對話超過保存期限沒有變動時，系統會刪除它。設定鍵是 `aiChat.retention.days`，預設是 90 天。系統每小時清理一次。
+2. 釘選或封存算一次變動，保存期限從那一刻重新計算。
+3. 若對話有尚未結束的 Run，系統保留它，直到 Run 結束。
+4. 若 `aiChat.retention.days` 是 0，系統不刪除任何對話。
+5. 設了 `aiChat.retention.expired.store: s3` 時，系統在刪除前把對話存進 S3。對話清單上方出現兩個分頁：**Conversations** 與 **Expired**。
+6. 按 **Expired**。每一列寫 `Expired <日期>`。清單太長時，按 **Load more**。
+
+   ![Expired 分頁：列出已過期的對話。](../../images/chat-20-expired-list.png)
+
+7. 按一列，開啟過期對話。頂端的橫幅寫 `Expired conversation (removed <時間>) — read-only`。
+8. 按 **Copy to my sessions**，把它複製成新對話。新對話不含圖片，因為過期對話不保存圖片的內容。
+
+![過期對話：唯讀，橫幅右側有 Copy to my sessions。](../../images/chat-21-expired-view.png)
+
+系統不會刪除 S3 中的物件。要定期清除，請在儲存桶設定生命週期規則。
+
+## 結果
+
+你可以分享對話、取消分享，並看到分享對象能看什麼。你可以把被分享的對話和過期對話複製成自己的新對話。
+
+## 出問題時
+
+- 若沒有 **Share** 按鈕，你開啟的是別人分享給你的對話。只有擁有者能分享。
+- 若建立即時分享失敗，管理者可能設定了 `aiChat.sharing.live.enabled: false`。
+- 若 **Expires in (hours)** 出現錯誤，輸入 1 到 `aiChat.sharing.live.maxHours` 的整數。預設上限是 72。
+- 若分享對象讀不到對話，檢查 **Recipient** 是否正確，以及分享是否仍在 **Active shares** 清單中。
+- 若分享對象看不到工具輸出，檢查 **Include tool outputs** 是否勾選。即時分享也要檢查 **Include later tool outputs**。
+- 若沒有 **Expired** 分頁，管理者尚未設定 `aiChat.retention.expired.store: s3`。
+- 若 **Expired** 清單是空的，對話尚未超過保存期限，或過期時沒有存進 S3。
+
+---
+
+上一篇：[15 — 使用對話畫面](15-use-chat.md) ｜ 回到[使用手冊索引](README.md)

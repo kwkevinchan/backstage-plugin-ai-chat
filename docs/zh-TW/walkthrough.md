@@ -32,7 +32,7 @@
 2. 選擇 Agent 並在輸入框送出訊息。
 3. 觀察回覆透過 SSE（`GET /sessions/{id}/stream`）即時串流並寫入 `ItemLog`。
 
-![唯讀工具呼叫後的對話頁：回覆、工具結果表格與對話清單。](../images/walkthrough-01-chat-reply.png)
+![唯讀工具呼叫後的對話頁：回覆、工具結果表格與對話清單。](../images/chat-02-reply-tool-folded.png)
 
 ## 3. 核准寫入工具呼叫
 
@@ -41,7 +41,7 @@
 3. 點擊 **Allow** 或 **Deny** 送出 `POST /sessions/{id}/tool-calls/{callId}/decision`。
 4. 選擇 **Allow** 時，後端只會執行該工具一次並續跑 Run。
 
-![寫入工具的核准卡片，顯示實際輸入與 Allow、Deny 按鈕。](../images/walkthrough-02-approval-card.png)
+![寫入工具的核准卡片，顯示實際輸入與 Allow、Deny 按鈕。](../images/chat-04-approval-waiting.png)
 
 ## 4. 使用側邊面板與實體頁分頁
 
@@ -49,9 +49,9 @@
 2. 開啟實體頁上的 **AI Chat** 分頁，或切換側邊浮動對話面板。
 3. 後端會透過 Catalog Context Provider 自動注入目前的實體參考。
 
-![實體頁上的側邊對話面板，訊息帶有該實體的標籤。](../images/walkthrough-03-floating-panel.png)
+![實體頁上的側邊對話面板，訊息帶有該實體的標籤。](../images/chat-23-floating-panel.png)
 
-![實體頁的 AI Chat 分頁，列出該實體的對話。](../images/walkthrough-04-entity-tab.png)
+![實體頁的 AI Chat 分頁，列出該實體的對話。](../images/chat-24-entity-tab.png)
 
 長任務會在對話中顯示一張會自己更新的進度卡片：
 
