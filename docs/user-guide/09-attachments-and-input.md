@@ -120,7 +120,7 @@ Let users attach images to their messages, and decide whether the bytes of the i
 - The backend deletes an uploaded image that is in no message 24 hours after the upload. The backend deletes such images every hour.
 - For an image in S3, the backend deletes the object in the bucket after it deletes the record in the database. If the delete of an object fails, the next hourly cleanup tries again.
 - When a user copies a Session, the backend also copies its images. In S3, the backend copies the objects with `CopyObject`.
-- The backend reads a referenced catalog entity as the user. If the user cannot read the entity, the backend does not return an error, and the record has `readable: false`. The content of the references goes to the model server with the message.
+- The backend reads a referenced catalog entity as the user. If the user cannot read the entity, the backend does not return an error, and the record has `readable: false`. The content of the references goes to the model server with the message. Text references longer than 4,000 characters are cut in the input box and marked as truncated.
 - While a Run waits for approval, the user cannot insert a message, but can queue it. The queued messages go out automatically after the Run ends. If the Run does not end normally, the queue pauses.
 
 When a limit is reached, the backend answers this way:

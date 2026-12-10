@@ -119,6 +119,7 @@
 - action 的 `schema.secrets` 有值時（action 需要機密輸入），聊天不提供這個 action。
 - 若 Agent 設了 `toolsets`（見 [02 — 設定 Agent](02-configure-agents.md)），模型只拿到 Agent 列出的工具集。使用者開啟了 Agent 沒列的工具集，也沒有作用。
 - 使用者要有 `ai-chat.toolset.use` 權限才能用某個工具集。沒有開啟 Backstage 權限框架時，所有使用者可以用所有工具集。
+- 要讓模型搜尋 TechDocs，在已安裝 Backstage search 後端的前提下，把 `search` 加進 `backend.actions.pluginSources`，並把唯讀的 `search:query` action 放進工具集。
 
 這一篇用到的鍵：
 
