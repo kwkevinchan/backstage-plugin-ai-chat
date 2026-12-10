@@ -56,6 +56,7 @@ import {
   S3AttachmentObjects,
   S3ExpiredSessionStore,
 } from './adapters/objectStorage';
+import { createCatalogSkillProvider } from './adapters/skills/catalogSkillProvider';
 import { limitSkillContent } from './adapters/skills/limitSkillContent';
 import {
   loadSkillsFromDirectories,
@@ -156,6 +157,7 @@ export const aiChatPlugin = createBackendPlugin({
         actionsRegistry: actionsRegistryServiceRef,
         metrics: metricsServiceRef,
         catalogService: catalogServiceRef,
+        urlReader: coreServices.urlReader,
         permissions: coreServices.permissions,
         permissionsRegistry: coreServices.permissionsRegistry,
       },
@@ -174,6 +176,7 @@ export const aiChatPlugin = createBackendPlugin({
         actionsRegistry,
         metrics,
         catalogService,
+        urlReader,
         permissions,
         permissionsRegistry,
       }) {
@@ -188,7 +191,25 @@ export const aiChatPlugin = createBackendPlugin({
           directorySkills,
           harnessExtensions.skills(),
         ).map(skill => limitSkillContent(skill, aiChat.maxToolOutputChars));
-        const knownSkills = new Set(skills.map(skill => skill.id));
+        const staticSkillIds = new Set(skills.map(skill => skill.id));
+        const builtInSkillProviders = aiChat.skills.catalog.enabled
+          ? [
+              createCatalogSkillProvider({
+                catalog: catalogService,
+                urlReader,
+                logger,
+                agents: aiChat.skills.catalog.agents,
+                lifecycle: aiChat.skills.catalog.lifecycle,
+                cacheTtlSeconds: aiChat.skills.catalog.cacheTtlSeconds,
+              }),
+            ]
+          : [];
+        const hasDynamicSkillProviders =
+          builtInSkillProviders.length > 0 ||
+          harnessExtensions.skillProviderCount() > 0;
+        const knownSkills = hasDynamicSkillProviders
+          ? undefined
+          : staticSkillIds;
         const configuredModels = new Map<string, ModelSettings>([
           [DEFAULT_MODEL_ID, aiChat.llm],
           ...aiChat.models,
@@ -224,6 +245,9 @@ export const aiChatPlugin = createBackendPlugin({
           } runtime(s), ${harnessExtensions.hookCount()} hook(s), ${
             skills.length
           } skill(s), ${
+            harnessExtensions.skillProviderCount() +
+            builtInSkillProviders.length
+          } skill provider(s), ${
             moduleModels.size
           } model client(s), ${harnessExtensions.contextProviderCount()} context provider(s)`,
         );
@@ -473,6 +497,8 @@ export const aiChatPlugin = createBackendPlugin({
                     ]
                   : []),
               ],
+              builtInSkillProviders,
+              staticSkillIds,
               toolOutput: aiChat.toolOutput,
             }),
             skills,

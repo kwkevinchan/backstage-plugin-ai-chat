@@ -21,9 +21,3 @@
 15. [14 — 排查常見問題](14-troubleshoot.md)
 16. [15 — 使用對話畫面](15-use-chat.md)
 17. [16 — 分享與複製對話](16-share-and-fork.md)
-
-## 待改寫的篇
-
-下列各篇改寫之前，沿用舊的編號。
-
-- [04 — 使用主頁、側邊面板與實體頁分頁](04-use-chat-panel-and-entity-tab.md)
