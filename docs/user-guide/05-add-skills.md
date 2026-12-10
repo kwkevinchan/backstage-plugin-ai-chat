@@ -2,8 +2,127 @@ English | [繁體中文](../zh-TW/user-guide/05-add-skills.md)
 
 # 05 — Add Skills
 
-The English text of this page is not ready yet. Read the [Traditional Chinese version](../zh-TW/user-guide/05-add-skills.md).
+## Goal
+
+Write team procedures as `SKILL.md` files in a directory readable by the backend. At first, the model sees only each Skill's name and one-line description. When needed, it calls the built-in `load_skill` tool to read the full body.
+
+**When to use**
+
+- You have a long procedure or standard (for example, checks before restarting a service) that is not needed in every Session.
+- You do not want that text to take space in every Step input or require code changes.
+- Different Agents need different procedures.
+
+**When not to use**
+
+- Short rules that apply to every reply: put them in the system prompt (see [02 — Configure Agents](02-configure-agents.md)).
+- Fetching live data or performing actions: a Skill is plain text and runs nothing. Use a Backstage action ([03](03-add-backstage-actions.md)) or an MCP tool ([04](04-connect-mcp-servers.md)).
+- Approving or bypassing approval for tools: not possible. Skill text cannot approve an action or change which tools require approval.
+
+## Prerequisites
+
+- Completed [01 — Install and Connect a Model](01-install-and-connect.md).
+- Write access to a directory that the backend can read.
+- For terms, see the [Glossary](../glossary.md): Skill, Agent, tool, Step.
+
+## Steps
+
+1. Create a Skills directory. Each Skill is one direct subdirectory containing a `SKILL.md` file:
+
+   ```text
+   skills/
+     restart-runbook/
+       SKILL.md
+   ```
+
+2. Write `SKILL.md`. Start with YAML frontmatter, followed by the Markdown body:
+
+   ```markdown
+   ---
+   name: restart-runbook
+   description: Steps to restart a service safely. Use it before you restart anything.
+   ---
+
+   # Restart runbook
+
+   1. List the services and check the status.
+   2. Restart one service at a time.
+   3. List the services again and report the restart count.
+   ```
+
+   - `name` must match the subdirectory name. It is the Skill id. An id starts with a letter and uses only letters, digits, `-`, and `_`.
+   - `description` is the one-line summary always shown to the model. State clearly when to load this Skill. Whitespace and line breaks collapse to single spaces; maximum length is 1024 characters.
+   - The body must not be empty. Maximum file size is 256 KiB.
+
+3. Point `app-config.yaml` to the directory:
+
+   ```yaml
+   aiChat:
+     skills:
+       directories:
+         - ./skills
+   ```
+
+   - Relative paths resolve from the backend process working directory. Under `yarn start`, the working directory is `packages/backend`, so `./skills` means `packages/backend/skills`. In production, use an absolute path.
+   - The backend scans only direct subdirectories. Subdirectories starting with `.`, plain files, and subdirectories without `SKILL.md` are skipped.
+   - The backend follows symbolic links, but refuses to start if a subdirectory or `SKILL.md` resolves outside the configured directory.
+
+4. (Optional) Limit which Skills each Agent can load. List Skill ids in `aiChat.agents.<id>.skills`. Omit it to allow all registered Skills; set `[]` to give no Skills:
+
+   ```yaml
+   aiChat:
+     skills:
+       directories:
+         - ./skills
+     agents:
+       default:
+         skills: [restart-runbook]
+   ```
+
+5. Restart the backend. At startup, the backend reads `name` and `description` from every `SKILL.md`. The logs print a summary line whose skill count includes Skills registered by backend modules:
+
+   ```text
+   AI chat extensions: 1 agent(s), 0 runtime(s), 0 hook(s), 2 skill(s), 1 model client(s), 1 context provider(s)
+   ```
+
+6. Start a Session and check that the model can load Skills. `GET /api/ai-chat/sessions/<session id>/tools` includes `load_skill`. If the Agent has no Skills (`skills: []`), `load_skill` is absent.
+
+7. Ask the model to perform a task covered by the Skill. The model calls `load_skill` with input `{ "id": "restart-runbook" }`. The tool result is `{ id, description, content }`, where `content` is the body of `SKILL.md`.
+
+## Result
+
+- After the system prompt, the model input includes an "available Skills" section listing each Skill id and description, with instructions to load the full text via `load_skill`. For Agents with `planning: required`, Step 1 omits this section. The full body enters model input only after `load_skill` runs.
+- `load_skill` is read-only and runs without approval by default.
+- Loading a Skill is a tool call. The model uses its content on the next call, so each loaded Skill consumes one Step. Default `maxSteps` is 10.
+- The backend reads the file again on each load. Editing the body takes effect on the next load without restarting the backend. Changing `name` or `description` requires a restart.
+- If the output exceeds `aiChat.maxToolOutputChars` (default 20000 characters), the backend truncates it and appends `[Skill cut: N of M characters left out.]`. The cap covers the whole output, including `id` and `description`. Rules in `aiChat.toolOutput` do not apply to `load_skill`.
+- The model follows Skill content as administrator-written procedures. A Skill cannot approve actions or change which tools need approval.
+- Duplicate Skill ids stop the backend at startup, whether both come from directories or one comes from a backend module.
+
+Keys used in this guide:
+
+| Key                  | Default                       | Description                                                   |
+| -------------------- | ----------------------------- | ------------------------------------------------------------- |
+| `skills.directories` | Empty                         | Skill directories; each direct subdirectory defines one Skill |
+| `agents.<id>.skills` | Unset (all registered Skills) | Skill ids the Agent can load; `[]` disables Skills            |
+| `maxToolOutputChars` | 20000                         | Character limit on `load_skill` output                        |
+
+For all keys, see the [Configuration Reference](../reference/configuration.md).
+
+## Troubleshooting
+
+| Symptom                                                                                                             | Cause and action                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Backend fails to start with `aiChat.skills.directories entry './skills' cannot be read`                             | The directory does not exist or the relative path resolved elsewhere. Use an absolute path                  |
+| Backend fails to start with `<dir>/SKILL.md: frontmatter name '<name>' must match directory name '<dir>'`           | `name` differs from the subdirectory name. Make them match                                                  |
+| Backend fails to start with `SKILL.md must start with YAML frontmatter (---)`                                       | Line 1 is not `---`. Remove any leading blank lines or text                                                 |
+| Backend fails to start with `SKILL.md frontmatter requires name`, `must not be empty`, or `at most 1024 characters` | Frontmatter misses `name`, `description` is empty, or `description` is too long. Fix or shorten it          |
+| Backend fails to start with `SKILL.md body must not be empty`                                                       | There is no body after the frontmatter                                                                      |
+| Backend fails to start with `skill <id> is already defined`                                                         | Two Skills share an id. Rename one Skill's `name` and directory                                             |
+| Backend fails to start with `aiChat.agents.<id>.skills: unknown skill <id>`                                         | The Agent lists a Skill that does not exist. Check spelling and directory                                   |
+| Added a Skill directory, but the model does not have `load_skill`                                                   | The backend scans directories only at startup; restart it. Also check that `agents.<id>.skills` is not `[]` |
+| The model never loads the Skill                                                                                     | The model decides from `description`. Rewrite `description` to state clearly when to use it                 |
+| Logs show `Failed to load skill <id>`, and the model gets `Could not load skill <id>.`                              | The file was unreadable, exceeded the size limit, or pointed outside the directory at load time. Check it   |
 
 ---
 
-Previous: [04 — Connect MCP Servers](04-connect-mcp-servers.md) | Next: [03 — Configure Permissions and Approvals](03-configure-permissions-and-approvals.md) | Back to [User Guide](README.md)
+Previous: [04 — Connect MCP Servers](04-connect-mcp-servers.md) | Next: [06 — Set the Tool Policy, Approvals, and the Write Limit](06-tool-policy-and-approvals.md) | Back to [User Guide](README.md)

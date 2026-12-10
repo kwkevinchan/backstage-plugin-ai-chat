@@ -9,7 +9,7 @@ Share your Session read-only with a user or a group, stop a share, copy a Sessio
 ## Prerequisites
 
 - You are the owner of the Session that you want to share.
-- To get back an expired Session, the administrator must set `aiChat.retention.expired.store: s3`. For the setup, see [07 — Configure Storage and Retention](07-configure-storage-and-retention.md).
+- To get back an expired Session, the administrator must set `aiChat.retention.expired.store: s3`. For the setup, see [12 — Database, Retention and Multiple Replicas](12-storage-retention-and-replicas.md).
 
 ## Steps
 

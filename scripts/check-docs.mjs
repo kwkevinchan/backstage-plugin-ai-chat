@@ -31,8 +31,7 @@
  *     docs do not mention and keys the docs mention that do not exist are
  *     listed.
  *
- * Check 2 only reports. Set ENFORCE_CONFIG_KEY_COVERAGE to true to make it
- * fail the run.
+ * Check 2 fails the run when ENFORCE_CONFIG_KEY_COVERAGE is true.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,7 +39,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfigSchema } from '@backstage/config-loader';
 import { LineCounter, parseDocument } from 'yaml';
 
-const ENFORCE_CONFIG_KEY_COVERAGE = false;
+const ENFORCE_CONFIG_KEY_COVERAGE = true;
 
 const PUBLIC_PACKAGES = [
   {

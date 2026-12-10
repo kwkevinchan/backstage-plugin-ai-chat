@@ -15,7 +15,7 @@
 
 - 只想看看 AI Chat 長什麼樣子：改讀 [00 — 本機試跑](00-try-locally.md)，不用改任何東西。
 - 模型伺服器沒有 OpenAI 相容的 API。內建的 `openai-compatible` provider 連不上它。要接其他 provider，後端模組必須用 `addModelProvider` 註冊（見[公開介面](../public-interfaces.md)）。
-- 要讓外部平台處理整個 Run（A2A、Dify 等）：先完成本篇，再讀 [06 — 連接外部 AgentRuntime 模組](06-connect-external-agent-runtimes.md)。
+- 要讓外部平台處理整個 Run（A2A、Dify 等）：先完成本篇，再讀 [11 — 連接外部 AgentRuntime](11-external-runtimes.md)。
 
 ## 前提
 

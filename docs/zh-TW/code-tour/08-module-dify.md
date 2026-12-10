@@ -38,4 +38,4 @@ Dify 透過伺服器端 `conversation_id` 維持多輪上下文，並提供 `/v1
 ## Related
 
 - [05 — 外部模組總覽（中心輻射）](05-modules-overview.md)
-- [06 — 連接外部 AgentRuntime 模組](../user-guide/06-connect-external-agent-runtimes.md)
+- [11 — 連接外部 AgentRuntime](../user-guide/11-external-runtimes.md)

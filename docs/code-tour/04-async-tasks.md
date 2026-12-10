@@ -36,5 +36,5 @@ Long-running workflows (such as Temporal workflows) outlive a single HTTP reques
 
 ## Related
 
-- [05 — Configure AsyncTasks](../user-guide/05-configure-async-tasks.md)
+- [10 — Hand Long Tasks to Temporal or A2A](../user-guide/10-async-tasks.md)
 - [Security Reference](../reference/security.md)
