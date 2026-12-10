@@ -2,8 +2,613 @@ English | [繁體中文](../zh-TW/reference/http-api.md)
 
 # HTTP API Reference
 
-The English text of this page is not ready yet. Read the [Traditional Chinese version](../zh-TW/reference/http-api.md).
+This page lists the 34 HTTP routes of the AI Chat backend. Each route states its method, path, callers, request, response, errors, and `Retry-After` header. Terms follow the [Glossary](../glossary.md).
 
----
+- Full field definitions live in `plugins/ai-chat-backend/src/schema/openapi.yaml`. This page describes field constraints and behavior without repeating every response property.
+- Route implementations live in `plugins/ai-chat-backend/src/adapters/http/router.ts`.
+- To see which permission each route queries, read the [Permissions Reference](permissions.md).
 
-Back to [Reference](README.md)
+## Common Rules
+
+### Paths and Credentials
+
+- Every path is relative to the backend plugin base URL. The default base URL is `/api/ai-chat`.
+- Every route requires signed-in user Backstage credentials (a user token from the identity API).
+- Requests without credentials receive 401 `AuthenticationError`.
+- Service tokens receive 403 `NotAllowedError`.
+
+### Ownership and 404
+
+- A Session belongs to the user who created it.
+- When another user reads that Session, the backend returns 404. The response matches a missing Session.
+- Share recipients can call only 6 routes. See [Routes Available to Share Recipients](#routes-available-to-share-recipients). Other routes return 404 for recipients.
+- When `ai-chat.session.read` or `ai-chat.run.cancel` fails, the route also returns 404. For `ai-chat.toolset.use` failures, see each route's description.
+
+### Request Body
+
+- Request bodies use JSON. Image upload is the exception: its body contains raw image bytes.
+- JSON bodies are limited to 256 KB. Larger bodies receive 413.
+- Text fields must not contain NUL characters (`\u0000`). Requests containing NUL receive 400.
+- Invalid bodies receive 400 `InputError`. The message format is `Invalid request: <field>: <reason>`, with multiple reasons joined by `; `.
+
+### Error Body
+
+Error bodies use the Backstage backend format:
+
+```json
+{
+  "error": { "name": "QueueFull", "message": "..." },
+  "request": { "method": "POST", "url": "/sessions/s1/queue" },
+  "response": { "statusCode": 409 }
+}
+```
+
+- `error.name` distinguishes causes that share the same HTTP status code. See [Error Names](#error-names).
+- `error.message` is for human readers. Do not depend on its text.
+
+### `Retry-After`
+
+The responses below include a `Retry-After` header with a value in seconds. The backend also lists `Retry-After` in `Access-Control-Expose-Headers` so browser code can read it.
+
+| Status | `error.name`              | `Retry-After` | Reason                                                                 |
+| ------ | ------------------------- | ------------- | ---------------------------------------------------------------------- |
+| 503    | `BackendBusy`             | `3`           | Active Runs on this backend reached `aiChat.concurrentRunsLimit`       |
+| 503    | `ServiceUnavailableError` | `1`           | This backend is shutting down                                          |
+| 429    | `AsyncTaskPollLimited`    | `60`          | One user polled the same long task source too many times in one minute |
+
+- On 503, retry the same request after `Retry-After` seconds. A load balancer may route it to another backend. The backend started nothing.
+- 429 `TooManyActiveRuns` does not include `Retry-After`. Wait for another Session's Run to finish before retrying.
+
+### Streaming Responses
+
+Routes that send a message, decide an approval, resume, or follow a Run return a stream. The stream uses the AI SDK UI message stream format:
+
+- `Content-Type: text/event-stream`.
+- `X-Vercel-AI-UI-Message-Stream: v1`.
+- `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`, so proxies do not compress or buffer the stream.
+- Each chunk is one line `data: <JSON>`. The final line is `data: [DONE]`.
+- After 15 seconds with no chunks, the backend sends a comment line `: keep-alive`. Comments are not events.
+- Disconnecting the client does not stop the Run.
+- After streaming begins, the backend cannot change the status code. If a stream fails mid-flight, the backend sends `{ "type": "error", "errorText": "The run stopped." }` and `[DONE]`, and writes error details only to logs.
+
+Stream chunk types: `start`, `start-step`, `text-start`, `text-delta`, `text-end`, `reasoning-start`, `reasoning-delta`, `reasoning-end`, `tool-input-available`, `tool-approval-request`, `tool-approval-response`, `tool-output-available`, `tool-output-error`, `tool-output-denied`, `finish-step`, `finish`, `error`, `abort`. Data chunks: `data-run`, `data-item`, `data-notice`, `data-queue` (these four are not stored in messages), `data-plan`, `data-inserted`.
+
+### Pagination
+
+`GET /sessions` and `GET /expired-sessions` return paginated results:
+
+- `limit`: maximum rows per page. Range 1 to 200. Default 50.
+- `cursor`: `nextCursor` from the previous page. Pass it back unchanged. Maximum 512 characters. A cursor from another list returns 400.
+- A page can contain fewer rows than `limit`, or even zero rows, and still return `nextCursor`. Keep reading until `nextCursor` is absent.
+
+### Message Body
+
+Sending a message, inserting a message, and queueing a message use the same body:
+
+| Field           | Type     | Constraints                                                                                        |
+| --------------- | -------- | -------------------------------------------------------------------------------------------------- |
+| `text`          | string   | At most 8000 characters; leading and trailing whitespace is trimmed. May be empty if images exist  |
+| `attachmentIds` | string[] | At most 100 unique ids. Each id must be an unused image in this Session                            |
+| `page`          | object   | `{ path, entityRef? }`. `path` starts with `/`, at most 2000 characters, no whitespace or controls |
+| `references`    | object[] | At most 5 items, and not above `aiChat.input.references.maxPerMessage`. See table below            |
+
+- If `text` is empty and there are no images, the route returns 400 `Invalid request: text: must have text or at least one image`.
+- Each item in `references` has one of these two shapes:
+
+| `kind`   | Fields                                                                                   | Description                                                                                                       |
+| -------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `entity` | `entityRef`: an entity ref with a kind, such as `component:default/name`                 | Backend reads the entity using the user's credentials. If unreadable, returns no error and sets `readable: false` |
+| `text`   | `text` (1 to 4000 characters), `title` (1 to 200 characters, optional), `url` (optional) | `url` must be an `http` or `https` URL, or a path starting with `/`                                               |
+
+## Route Overview
+
+| Method   | Path                                          | Success         | Who Can Call                                     |
+| -------- | --------------------------------------------- | --------------- | ------------------------------------------------ |
+| `GET`    | `/sessions`                                   | 200             | User (lists only their own Sessions)             |
+| `POST`   | `/sessions`                                   | 201             | User                                             |
+| `GET`    | `/sessions/{id}`                              | 200             | Owner, share recipients                          |
+| `PATCH`  | `/sessions/{id}`                              | 200             | Owner                                            |
+| `DELETE` | `/sessions/{id}`                              | 204             | Owner                                            |
+| `GET`    | `/sessions/{id}/tools`                        | 200             | Owner                                            |
+| `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | 200             | Owner, share recipients                          |
+| `GET`    | `/sessions/{id}/shares`                       | 200             | Owner                                            |
+| `POST`   | `/sessions/{id}/shares`                       | 201             | Owner                                            |
+| `PATCH`  | `/sessions/{id}/shares/{shareId}`             | 200             | Owner                                            |
+| `DELETE` | `/sessions/{id}/shares/{shareId}`             | 204             | Owner                                            |
+| `POST`   | `/sessions/{id}/fork`                         | 201             | Owner, share recipients                          |
+| `GET`    | `/expired-sessions`                           | 200             | User (lists only their own expired Sessions)     |
+| `GET`    | `/expired-sessions/{id}`                      | 200             | Owner                                            |
+| `POST`   | `/expired-sessions/{id}/fork`                 | 201             | Owner                                            |
+| `GET`    | `/toolsets`                                   | 200             | User                                             |
+| `GET`    | `/input-config`                               | 200             | User                                             |
+| `POST`   | `/sessions/{id}/attachments`                  | 201             | Owner                                            |
+| `GET`    | `/sessions/{id}/attachments/{attachmentId}`   | 200, 304        | Owner, share recipients                          |
+| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`   | 204             | Owner                                            |
+| `POST`   | `/sessions/{id}/runs`                         | 200 stream      | Owner                                            |
+| `POST`   | `/sessions/{id}/runs/{runId}/messages`        | 201             | Owner                                            |
+| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`    | 200             | Owner                                            |
+| `POST`   | `/sessions/{id}/runs/{runId}/cancel`          | 202             | Anyone who can read the Session and stop the Run |
+| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision` | 200 JSON/stream | Owner                                            |
+| `POST`   | `/sessions/{id}/resume`                       | 200 stream, 204 | Owner                                            |
+| `GET`    | `/sessions/{id}/queue`                        | 200             | Owner                                            |
+| `POST`   | `/sessions/{id}/queue`                        | 201             | Owner                                            |
+| `PUT`    | `/sessions/{id}/queue/order`                  | 200             | Owner                                            |
+| `POST`   | `/sessions/{id}/queue/resume`                 | 200 stream, 204 | Owner                                            |
+| `PATCH`  | `/sessions/{id}/queue/{queuedId}`             | 200             | Owner                                            |
+| `DELETE` | `/sessions/{id}/queue/{queuedId}`             | 204             | Owner                                            |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`      | 201             | Owner                                            |
+| `GET`    | `/sessions/{id}/stream`                       | 200 stream, 204 | Owner, share recipients                          |
+
+### Routes Available to Share Recipients
+
+Share recipients can call only these 6 routes, and see only content within their share scope:
+
+- `GET /sessions/{id}`
+- `GET /sessions/{id}/stream`
+- `GET /sessions/{id}/attachments/{attachmentId}`
+- `GET /sessions/{id}/async-tasks/{taskId}`
+- `POST /sessions/{id}/fork`
+- `POST /sessions/{id}/runs/{runId}/cancel` (only when the permission framework is on and the permission policy allows the recipient)
+
+## Sessions
+
+### `GET /sessions`
+
+Lists the caller's Sessions. Pinned Sessions come first; the rest are ordered by last change time.
+
+- Who can call: any user. Lists only owned Sessions. Sessions shared with the user are omitted.
+- Query parameters:
+
+| Parameter         | Description                                                                                                |
+| ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| `includeArchived` | When `true`, also lists archived Sessions. Default omits them                                              |
+| `entityRef`       | Lists only Sessions bound to this entity. Must include a kind. Lowercased; defaults namespace to `default` |
+| `q`               | Lists only Sessions whose title contains this text. At most 200 characters                                 |
+| `limit`, `cursor` | See [Pagination](#pagination)                                                                              |
+
+- Response 200: `{ items: ChatSession[], nextCursor? }`.
+- Errors: 400 (invalid parameters).
+- Permissions: queries `ai-chat.session.read` per row. Denied rows are omitted.
+
+### `POST /sessions`
+
+Creates an empty Session.
+
+- Request body:
+
+| Field             | Description                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------ |
+| `agentId`         | 1 to 255 characters. Defaults to the default Agent when omitted                      |
+| `title`           | 1 to 200 characters; leading and trailing whitespace is trimmed                      |
+| `entityRef`       | Binds an entity permanently (cannot be changed later). Must include a kind           |
+| `enabledToolsets` | At most 100 toolset ids. When omitted, enables the default toolsets the user can use |
+
+- Response 201: `ChatSession`.
+- Errors:
+  - 400 `InputError`: toolset does not exist, or the user cannot use it.
+  - 400 `InputError`: Agent does not exist.
+  - 400 `InputError`: entity does not exist, or the user cannot read it. Both cases return the same message.
+
+### `GET /sessions/{id}`
+
+Reads a Session, including its records and any active Run.
+
+- Who can call: owner, share recipients.
+- Query parameter: `afterSeq` (0 to 2147483647) returns only records with sequence numbers greater than it. It never exposes records outside a recipient's share scope.
+- Response 200: `ChatSessionDetail`.
+- Share recipients:
+  - See only records within the share scope: up to `upToSeq` for snapshot shares, or up to expiry time for live shares.
+  - Tool results beyond `outputsUpToSeq` keep only their status, with output set to `not shared`.
+  - Queue and pending approval calls are empty, and `resumable` is `false`.
+- Errors: 400 (invalid `afterSeq`), 404.
+
+### `PATCH /sessions/{id}`
+
+Updates the title, pinned state, archived state, or enabled toolsets. Updates only fields present in the body.
+
+- Request body: `title` (1 to 200 characters; `null` clears the title), `pinned`, `archived`, `enabledToolsets` (at most 100).
+- Response 200: the updated `ChatSession`.
+- Errors:
+  - 400 `InputError`: toolset does not exist.
+  - 400 `InputError`: user cannot use a toolset newly added to `enabledToolsets`. Already-enabled toolsets stay enabled.
+  - 404.
+
+### `DELETE /sessions/{id}`
+
+Deletes a Session along with its Runs and records.
+
+- Response 204.
+- Errors: 404; 409 `ConflictError` (Session has an active Run).
+
+### `GET /sessions/{id}/tools`
+
+Lists tools offered to the model in this Session. The backend uses the caller's credentials to list tools from the Session's enabled toolsets.
+
+- Response 200: `{ items: ChatTool[], externalRuntime }`.
+- Errors: 404.
+
+### `GET /sessions/{id}/async-tasks/{taskId}`
+
+Reads a long task dispatched from this Session.
+
+- Who can call: owner, share recipients. The task must appear in a tool result visible to the caller.
+- Response 200: `ChatAsyncTask`. If the task has not finished, the backend refreshes it using the configured status action, with timeout `aiChat.asyncTasks.<id>.refresh.timeoutMs` (default 1500 ms). If the status source is slow or fails, the route returns the stored snapshot.
+- Share recipients: when the share has `upToSeq` or `outputsUpToSeq`, the backend skips refreshing and returns the stored snapshot.
+- The body contains data returned by the action. Treat it as untrusted data.
+- Errors:
+  - 404: task does not exist or was not dispatched by this Session.
+  - 429 `AsyncTaskPollLimited`, `Retry-After: 60`: one user polled the same source more than `polling.maxPerMinute` times in one minute. Counts are tracked per backend instance.
+
+## Sharing and Forking
+
+### `GET /sessions/{id}/shares`
+
+Lists active (non-revoked) shares of a Session, oldest first.
+
+- Response 200: `ChatShareList`.
+- Errors: 404.
+
+### `POST /sessions/{id}/shares`
+
+Shares a Session read-only with a user or group.
+
+- Request body:
+
+| Field                     | Description                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `subjectRef`              | `user:<namespace>/<name>` or `group:<namespace>/<name>`. Cannot be the owner                                                         |
+| `mode`                    | `snapshot` (default) or `live`                                                                                                       |
+| `includeToolOutputs`      | Whether snapshot share includes tool outputs. Default `true`                                                                         |
+| `includeLaterToolOutputs` | Whether live share includes tool outputs produced after sharing. Default `false`                                                     |
+| `hours`                   | Live share lifetime in hours, 1 to 100000 and at most `aiChat.sharing.live.maxHours`. Defaults to `aiChat.sharing.live.defaultHours` |
+
+- Response 201: `ChatShare`.
+- Errors:
+  - 400 `InvalidShare`: `subjectRef` is not `user:` or `group:`, targets the owner, or fields do not match `mode`.
+  - 400 `LiveSharingDisabled`: requested a live share while live sharing is disabled by the administrator.
+  - 404.
+
+### `PATCH /sessions/{id}/shares/{shareId}`
+
+Updates a share. The body must contain at least one field.
+
+- Request body:
+  - `refresh: true`: advances a snapshot share to the current record. Snapshot shares only.
+  - `includeToolOutputs`: `false` hides all tool outputs; `true` shows all snapshot outputs, or live share outputs up to now.
+  - `includeLaterToolOutputs`: whether to show later tool outputs in a live share.
+  - `hours`: new live share lifetime in hours from now.
+- Response 200: the updated `ChatShare`.
+- Errors: 400; 404 `ShareNotFound` (share is revoked or does not exist).
+
+### `DELETE /sessions/{id}/shares/{shareId}`
+
+Revokes a share. Recipients lose access starting on their next request.
+
+- Response 204.
+- Errors: 404 `ShareNotFound`.
+
+### `POST /sessions/{id}/fork`
+
+Copies a readable Session into a new Session owned by the caller.
+
+- Who can call: owner, share recipients.
+- Copies only `user_message`, `agent_message`, and `plan_update` records visible to the caller.
+- Does not copy tool calls, tool outputs, approvals, summaries, reasoning, notes, queue, or shares.
+- Images referenced by copied user messages are copied as new images owned by the caller.
+- The new Session keeps only toolsets usable by the caller. If none remain, it uses the default toolsets usable by the caller.
+- Response 201: the new `ChatSession`.
+- Errors: 404.
+
+## Expired Sessions
+
+Expired Sessions are Sessions past retention that moved from the database to object storage. See `aiChat.retention` in the [Configuration Reference](configuration.md).
+
+### `GET /expired-sessions`
+
+Lists the caller's expired Sessions, most recently removed first.
+
+- Query parameters: `limit`, `cursor`. See [Pagination](#pagination).
+- Response 200: `{ enabled, items: ChatExpiredSessionSummary[], nextCursor? }`. When `aiChat.retention.expired.store` is `none`, `enabled` is `false` and `items` is empty.
+- Errors: 400.
+
+### `GET /expired-sessions/{id}`
+
+Reads one of the caller's expired Sessions from object storage.
+
+- Response 200: `ChatExpiredSession`.
+- Errors: 404 `ExpiredSessionNotFound`. Returned in all of these cases:
+  - The id does not exist.
+  - The Session belongs to another user (including users who had a share before expiry).
+  - The object is no longer in storage.
+  - The backend does not store expired Sessions.
+
+### `POST /expired-sessions/{id}/fork`
+
+Copies one of the caller's expired Sessions into a new Session.
+
+- Copies `user_message`, `agent_message`, and `plan_update` records, matching owner behavior on `POST /sessions/{id}/fork`.
+- Does not copy images, because the backend does not archive image bytes.
+- Leaves the expired Session unchanged.
+- Response 201: the new `ChatSession`.
+- Errors: 404 `ExpiredSessionNotFound`, same cases as `GET /expired-sessions/{id}`.
+
+## Toolsets and Input Configuration
+
+### `GET /toolsets`
+
+Lists administrator-defined toolsets usable by the caller.
+
+- Response 200: `{ items: ChatToolset[] }`. `default` indicates whether new Sessions enable the toolset by default.
+- Toolsets denied by `ai-chat.toolset.use` are omitted.
+
+### `GET /input-config`
+
+Reads what a message may include. Clients use it to validate images before uploading.
+
+- Response 200: `ChatInputConfig`. Contains image limits, whether the model reads images, inserted message and queue limits, and reference limits.
+- Errors: only the common 401 and 403.
+
+## Images
+
+### `POST /sessions/{id}/attachments`
+
+Uploads an image to a Session.
+
+- Request:
+  - Body is raw image bytes, not a multipart form.
+  - `Content-Type` is `image/png`, `image/jpeg`, `image/webp`, or `image/gif`.
+  - Query parameter `name`: filename, 1 to 1000 characters.
+- The backend verifies ownership and media type before reading the body.
+- Unused images are deleted after 24 hours.
+- Response 201: `ChatAttachment`.
+- Errors:
+
+| Status | `error.name`                | Reason                                                                                                                                                      |
+| ------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `InvalidAttachment`         | Body is empty, magic bytes do not match `Content-Type`, or `name` is empty                                                                                  |
+| 400    | `ImagesNotSupported`        | `aiChat.llm.images` is not `true`, or the Agent's external runtime does not support images                                                                  |
+| 404    | `NotFoundError`             | Session does not belong to the caller                                                                                                                       |
+| 409    | `TooManyPendingAttachments` | Session already has `aiChat.input.images.maxPendingPerSession` unused images                                                                                |
+| 413    | `AttachmentTooLarge`        | `Content-Length` exceeds `aiChat.input.images.maxBytes` (body not read), or a body without `Content-Length` exceeds the limit (read aborted, socket closed) |
+| 415    | `UnsupportedAttachmentType` | Any other media type, including SVG                                                                                                                         |
+
+### `GET /sessions/{id}/attachments/{attachmentId}`
+
+Reads an image from a Session.
+
+- Who can call: owner; share recipients can read only images attached to messages inside their share scope.
+- Response 200: raw image bytes with the uploaded media type. Response headers:
+  - `X-Content-Type-Options: nosniff`
+  - `Content-Disposition: inline`
+  - `Content-Security-Policy: default-src 'none'; sandbox`
+  - `Cache-Control: private, no-cache`
+  - `ETag`: quoted SHA-256 of the bytes.
+- Response 304: request `If-None-Match` matches `ETag` and the image still exists. The backend always checks permissions first.
+- Errors: 404. Returned for another user, images on messages outside share scope, unused images (for recipients), images from another Session, or deleted images.
+
+### `DELETE /sessions/{id}/attachments/{attachmentId}`
+
+Deletes an unused image to free up a slot.
+
+- Response 204.
+- Errors: 404 (Session or image does not exist, or belongs to someone else); 409 `AttachmentInUse` (image is already attached to a message or queued message).
+
+## Runs
+
+### `POST /sessions/{id}/runs`
+
+Sends a message, starts a Run, and returns a stream.
+
+- Request body: see [Message Body](#message-body).
+- Response 200: stream. See [Streaming Responses](#streaming-responses).
+- Rejected messages are not stored.
+- Errors:
+
+| Status | `error.name`              | Reason                                                                                          |
+| ------ | ------------------------- | ----------------------------------------------------------------------------------------------- |
+| 400    | `InputError`              | Body is invalid, or has neither text nor images                                                 |
+| 400    | `AttachmentNotFound`      | Image in `attachmentIds` does not exist or belongs to another Session                           |
+| 400    | `TooManyAttachments`      | More images than `aiChat.input.images.maxPerMessage`                                            |
+| 400    | `ImagesNotSupported`      | Images attached while `aiChat.llm.images` is not `true` or external runtime lacks image support |
+| 400    | `TooManyImageBytes`       | Total image bytes exceed `aiChat.input.images.maxBytesPerInput`                                 |
+| 400    | `TooManyReferences`       | More references than `aiChat.input.references.maxPerMessage`                                    |
+| 404    | `NotFoundError`           | Session does not belong to the caller                                                           |
+| 409    | `ConflictError`           | Session already has an active Run, including a Run waiting approval                             |
+| 429    | `TooManyActiveRuns`       | User already has `aiChat.runsPerUser` active Runs in other Sessions                             |
+| 503    | `BackendBusy`             | This backend reached `aiChat.concurrentRunsLimit`. `Retry-After: 3`                             |
+| 503    | `ServiceUnavailableError` | Backend is shutting down. `Retry-After: 1`                                                      |
+
+### `POST /sessions/{id}/runs/{runId}/messages`
+
+Inserts a message into a running Run. The model reads it on the next call. Does not start a new Run or open a stream.
+
+- Request body: see [Message Body](#message-body).
+- Response 201: the stored `UserMessageItem` with `delivery` set to `inserted`.
+- Only two outcomes exist: the message is stored, or an error is returned and nothing is written.
+- Errors:
+  - 400: same 400 errors as `POST /sessions/{id}/runs`. `TooManyImageBytes` counts all images across this Run plus this message.
+  - 404.
+  - 409 `RunNotRunning`: Run is waiting approval, has ended, belongs to another Session, or has no active lease.
+  - 409 `InsertLimitReached`: Run already received `aiChat.input.insert.maxPerRun` inserted messages.
+  - 409 `InsertNotSupported`: the Session's Agent uses an external runtime that does not support inserted messages.
+
+### `GET /sessions/{id}/runs/{runId}/model-inputs`
+
+Reads the model input for each Step of a Run.
+
+- Who can call: owner only. Share recipients and other users receive 404.
+- Response 200: `ChatModelInputList`, ordered by Step.
+- Each Step is rebuilt from records and pre-call stored data. Runs before this data was recorded have no Steps here.
+- The response omits the Agent's system prompt and includes only its length.
+- Errors: 404 (including Runs from another Session).
+
+### `POST /sessions/{id}/runs/{runId}/cancel`
+
+Requests a Run to stop. The backend responds immediately. The Run stops at the next Step and keeps already-saved results.
+
+- Who can call: anyone who can read the Session and passes `ai-chat.run.cancel`. Only the owner when the permission framework is off.
+- Response 202: `{}`.
+- Errors:
+  - 404: caller cannot read the Session, cannot stop the Run, or the Run belongs to another Session.
+  - 409 `ConflictError`: Run has already ended.
+
+## Approvals
+
+### `POST /sessions/{id}/tool-calls/{callId}/decision`
+
+Approves or denies a pending tool call. When this is the last pending call, continues the Run.
+
+- Who can call: owner only. Others receive 404.
+- Request body: `approved` (required boolean), `page` (optional).
+- The backend saves the decision immediately. The action runs with the stored input and this request's user credentials.
+- Response 200, two forms:
+  - JSON `{ approved }`: the Run still has other pending calls, or another request already resumed the Run.
+  - Stream: this was the last decision and this request resumed the Run. The first chunk is `tool-approval-response`.
+- Calls that already have a decision keep their original decision. The response reports that decision.
+- Errors:
+  - 404: tool call does not exist.
+  - 409 `ConflictError`: call is not waiting, or the Run is not waiting approval.
+  - 503 `BackendBusy` (`Retry-After: 3`), 503 `ServiceUnavailableError` (`Retry-After: 1`). The decision is already saved. Re-sending the same request to any backend resumes the Run.
+
+### `POST /sessions/{id}/resume`
+
+Continues a Run whose tool calls all have decisions but that has not resumed yet (`resumable` is `true` on the Session). Requires no decision.
+
+- Request body: `page` (optional).
+- Response 200: stream.
+- Response 204: nothing to resume (for example, no Run, pending calls remain, or another request already resumed it).
+- Errors: 400, 404, 503 `BackendBusy` (`Retry-After: 3`), 503 `ServiceUnavailableError` (`Retry-After: 1`).
+
+## Queue
+
+Queued messages are sent after a Run ends normally. Normal completion means the model finished answering without hitting a limit, and the user's credentials still have enough time left for the next Run. The first queued message then starts a new Run.
+
+### `GET /sessions/{id}/queue`
+
+Reads the Session's queue.
+
+- Who can call: owner only.
+- Response 200: `ChatQueue`. Messages are ordered by send order. `paused: true` means the Session has no active Run while the queue is non-empty.
+- Errors: 404.
+
+### `POST /sessions/{id}/queue`
+
+Adds a message to the queue to send after the Run ends.
+
+- Request body: see [Message Body](#message-body).
+- Response 201: `ChatQueuedMessage`.
+- Errors:
+  - 400: body, image, or reference errors, same as `POST /sessions/{id}/runs`.
+  - 404.
+  - 409 `NoActiveRun`: Session has no active Run. Send the message directly instead.
+  - 409 `QueueFull`: queue already has `aiChat.input.queue.maxMessages` messages.
+
+### `PUT /sessions/{id}/queue/order`
+
+Sets the order of the queue.
+
+- Request body: `ids`, at most 100. Must contain the exact set of current queue ids.
+- Response 200: `ChatQueue` in the new order.
+- Errors: 400, 404, 409 `QueueChanged` (another tab added or removed a message, or a message was already sent; re-read the queue).
+
+### `POST /sessions/{id}/queue/resume`
+
+Immediately sends the first message of a paused queue and returns its Run stream.
+
+- The Run uses this request's credentials. The backend does not check remaining credential lifetime.
+- Response 200: stream.
+- Response 204: queue is empty, or the Session has an active Run.
+- Errors: 404, 429 `TooManyActiveRuns`, 503 `BackendBusy` (`Retry-After: 3`), 503 `ServiceUnavailableError` (`Retry-After: 1`). Errors leave the queue unchanged.
+
+### `PATCH /sessions/{id}/queue/{queuedId}`
+
+Updates a queued message. Updates only fields present in the body.
+
+- Request body: `text` (1 to 8000 characters), `attachmentIds`, `page` (`null` removes page), `references`. At least one field is required.
+- Response 200: the updated `ChatQueuedMessage`.
+- Errors:
+  - 400 `EmptyMessage`: updated message has neither text nor images.
+  - 400: other body, image, or reference errors.
+  - 404 `QueuedMessageNotFound`: message was deleted or already sent.
+
+### `DELETE /sessions/{id}/queue/{queuedId}`
+
+Removes a queued message.
+
+- Response 204.
+- Errors: 404 `QueuedMessageNotFound`.
+
+### `POST /sessions/{id}/queue/{queuedId}/insert`
+
+Moves a queued message into a running Run as an inserted message.
+
+- Request body: `runId` (required, 1 to 255 characters).
+- In one transaction, the backend removes the queued message, writes a `user_message` record with `delivery: inserted`, and marks its images as used.
+- Only two outcomes exist: the message is inserted, or the queue stays unchanged and an error is returned.
+- Inserts the message's current content. The order of remaining queued messages and the queue's paused state stay unchanged.
+- Response 201: the stored `UserMessageItem`.
+- Errors:
+  - 400 `TooManyImageBytes`: images exceed `aiChat.input.images.maxBytesPerInput`.
+  - 404 `QueuedMessageNotFound`: message was removed or already sent.
+  - 409 `RunNotRunning`: Run is waiting approval, has ended, is another Run, or has no active lease. The backend checks the specified Run first, so this error also occurs if a newer Run started after the specified Run already took the message.
+  - 409 `InsertLimitReached`: Run reached `aiChat.input.insert.maxPerRun`.
+  - 409 `InsertNotSupported`: the Agent's external runtime does not support inserted messages.
+
+## Following a Run
+
+### `GET /sessions/{id}/stream`
+
+Joins an active Run.
+
+- Who can call: owner, share recipients.
+- Query parameter: `afterSeq` omits records up to and including that sequence number. Intended for non-AI-SDK clients.
+- Response 200: stream. Begins with `start` (the Run's message id) and `data-run`, then sends records starting from the Run's first record. The stream closes when the Run ends.
+  - On the backend executing the Run: already-written text is sent via `text-start`, followed by live deltas.
+  - On another backend: completed records are sent roughly once per second as full text blocks without deltas. The stream ends when the Run leaves `running`.
+- Response 204: Run is waiting approval, has ended, or no Run exists.
+- Share recipients:
+  - Can follow only an active (non-expired) live share. Snapshot shares return 204.
+  - Records are sent roughly once per second with share rules applied.
+  - When a Run pauses waiting approval, pending approval calls are not sent.
+  - The stream ends when the share is revoked or reaches live share expiry.
+- Errors: 400 (invalid `afterSeq`), 404.
+
+## Error Names
+
+Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-backend/src/adapters/http/errorMapping.ts`.
+
+| Status | `error.name`                | Meaning                                                                                                                                                     |
+| ------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `InputError`                | Invalid body or parameter; toolset, Agent, or entity does not exist or is unusable                                                                          |
+| 400    | `InvalidShare`              | Invalid share recipient or fields                                                                                                                           |
+| 400    | `LiveSharingDisabled`       | Live sharing is disabled                                                                                                                                    |
+| 400    | `InvalidAttachment`         | Invalid image content or filename                                                                                                                           |
+| 400    | `TooManyAttachments`        | Too many images in one message                                                                                                                              |
+| 400    | `TooManyReferences`         | Too many references in one message                                                                                                                          |
+| 400    | `ImagesNotSupported`        | Model does not read images, or runtime does not support images                                                                                              |
+| 400    | `TooManyImageBytes`         | Too many image bytes in one model input                                                                                                                     |
+| 400    | `EmptyMessage`              | Updated queued message has neither text nor images                                                                                                          |
+| 400    | `AttachmentNotFound`        | Image referenced by a message does not exist or belongs to another Session                                                                                  |
+| 401    | `AuthenticationError`       | Missing credentials                                                                                                                                         |
+| 403    | `NotAllowedError`           | Credentials are not a user token                                                                                                                            |
+| 404    | `NotFoundError`             | Session, Run, tool call, or long task does not exist or caller cannot read it                                                                               |
+| 404    | `ExpiredSessionNotFound`    | Expired Session does not exist or cannot be read                                                                                                            |
+| 404    | `ShareNotFound`             | Share is revoked or does not exist                                                                                                                          |
+| 404    | `QueuedMessageNotFound`     | Queued message was deleted or already sent                                                                                                                  |
+| 404    | `AttachmentNotFound`        | Image does not exist or caller cannot read it                                                                                                               |
+| 409    | `ConflictError`             | Session has an active Run; call or Run is not waiting; Run already ended; Run changed concurrently (message: `The run changed in the meantime. Try again.`) |
+| 409    | `RunNotRunning`             | Run cannot accept inserted messages                                                                                                                         |
+| 409    | `InsertLimitReached`        | Run reached the inserted message limit                                                                                                                      |
+| 409    | `InsertNotSupported`        | Runtime does not support inserted messages                                                                                                                  |
+| 409    | `NoActiveRun`               | No active Run to queue behind                                                                                                                               |
+| 409    | `QueueFull`                 | Queue is full                                                                                                                                               |
+| 409    | `QueueChanged`              | Queue changed in the meantime                                                                                                                               |
+| 409    | `TooManyPendingAttachments` | Too many unused images in the Session                                                                                                                       |
+| 409    | `AttachmentInUse`           | Image is already used by a message                                                                                                                          |
+| 413    | `AttachmentTooLarge`        | Image exceeds size limit                                                                                                                                    |
+| 413    | —                           | JSON body exceeds 256 KB                                                                                                                                    |
+| 415    | `UnsupportedAttachmentType` | Unsupported image media type                                                                                                                                |
+| 429    | `TooManyActiveRuns`         | User has too many active Runs                                                                                                                               |
+| 429    | `AsyncTaskPollLimited`      | Too many long task status polls                                                                                                                             |
+| 503    | `BackendBusy`               | Backend reached its active Run limit                                                                                                                        |
+| 503    | `ServiceUnavailableError`   | Backend is shutting down                                                                                                                                    |

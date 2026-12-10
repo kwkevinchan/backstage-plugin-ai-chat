@@ -2,60 +2,694 @@ English | [繁體中文](zh-TW/public-interfaces.md)
 
 # Public Interfaces
 
-This page lists every published package export count (verified against `report*.api.md`) and every HTTP route in `plugins/ai-chat-backend/src/schema/openapi.yaml`.
+This page lists every AI Chat interface that external code can depend on: every export across all 9 npm packages, every HTTP route, permissions, and config keys. Each package includes a minimal example. Terms follow the [Glossary](glossary.md).
 
-## Published Package API Reports
+- Read this page when writing a backend module to extend AI Chat, adding frontend result components, or calling the backend from another program.
+- For installation steps, see the [User Guide](user-guide/README.md). For layering, see [Architecture](architecture.md).
 
-| Package                                                         | API Report                                              | Exports |
-| --------------------------------------------------------------- | ------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                  | `packages/ai-chat-harness/report.api.md`                | 117     |
-| `@kwkevinchan/ai-chat-harness` (`/testing`)                     | `packages/ai-chat-harness/report-testing.api.md`        | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | `plugins/ai-chat-common/report.api.md`                  | 99      |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | `plugins/ai-chat-node/report.api.md`                    | 43      |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                   | `plugins/ai-chat-react/report.api.md`                   | 19      |
-| `@kwkevinchan/backstage-plugin-ai-chat-react` (`/alpha`)        | `plugins/ai-chat-react/report-alpha.api.md`             | 8       |
-| `@kwkevinchan/backstage-plugin-ai-chat`                         | `plugins/ai-chat/report.api.md`                         | 8       |
-| `@kwkevinchan/backstage-plugin-ai-chat` (`/alpha`)              | `plugins/ai-chat/report-alpha.api.md`                   | 1       |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend`                 | `plugins/ai-chat-backend/report.api.md`                 | 11      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`      | `plugins/ai-chat-backend-module-a2a/report.api.md`      | 15      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow` | `plugins/ai-chat-backend-module-workflow/report.api.md` | 11      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`     | `plugins/ai-chat-backend-module-dify/report.api.md`     | 11      |
+## Stability
 
-## HTTP Routes (`/api/ai-chat`)
+Each export has a release tag in its API report:
 
-| Method   | Path                                          | Purpose                                            |
-| -------- | --------------------------------------------- | -------------------------------------------------- |
-| `GET`    | `/sessions`                                   | List sessions owned by or shared with the caller.  |
-| `POST`   | `/sessions`                                   | Create a new session.                              |
-| `GET`    | `/sessions/{id}`                              | Fetch session metadata and visible `ItemLog`.      |
-| `PATCH`  | `/sessions/{id}`                              | Update session title, pin state, or toolsets.      |
-| `DELETE` | `/sessions/{id}`                              | Delete a session and its attachments.              |
-| `GET`    | `/input-config`                               | Read active composer, queue, and upload limits.    |
-| `POST`   | `/sessions/{id}/attachments`                  | Upload an attachment scoped to a session.          |
-| `GET`    | `/sessions/{id}/attachments/{attachmentId}`   | Download a session attachment.                     |
-| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`   | Delete a session attachment.                       |
-| `POST`   | `/sessions/{id}/runs`                         | Start a new `Run` in the session.                  |
-| `POST`   | `/sessions/{id}/runs/{runId}/cancel`          | Cancel an active `Run`.                            |
-| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`    | Inspect recorded model inputs for a `Run`.         |
-| `POST`   | `/sessions/{id}/runs/{runId}/messages`        | Inject a steering message into an active `Run`.    |
-| `GET`    | `/sessions/{id}/queue`                        | List queued messages for a session.                |
-| `POST`   | `/sessions/{id}/queue`                        | Append a message to the session queue.             |
-| `PUT`    | `/sessions/{id}/queue/order`                  | Reorder queued messages.                           |
-| `POST`   | `/sessions/{id}/queue/resume`                 | Resume dispatching the session queue.              |
-| `PATCH`  | `/sessions/{id}/queue/{queuedId}`             | Edit a queued message.                             |
-| `DELETE` | `/sessions/{id}/queue/{queuedId}`             | Remove a queued message.                           |
-| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`      | Promote a queued message into the active `Run`.    |
-| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision` | Submit `allow` or `deny` for a write tool call.    |
-| `POST`   | `/sessions/{id}/resume`                       | Resume a paused or interrupted `Run`.              |
-| `GET`    | `/sessions/{id}/stream`                       | Open SSE stream with `afterSeq` / `Last-Event-ID`. |
-| `GET`    | `/sessions/{id}/tools`                        | List resolved tools for the session.               |
-| `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | Poll status of a dispatched `AsyncTask`.           |
-| `GET`    | `/sessions/{id}/shares`                       | List share grants for a session.                   |
-| `POST`   | `/sessions/{id}/shares`                       | Create a share grant for another user.             |
-| `PATCH`  | `/sessions/{id}/shares/{shareId}`             | Update share bounds (`upToSeq`, `outputsUpToSeq`). |
-| `DELETE` | `/sessions/{id}/shares/{shareId}`             | Revoke a share grant.                              |
-| `POST`   | `/sessions/{id}/fork`                         | Fork a session into a new writable copy.           |
-| `GET`    | `/expired-sessions`                           | List retained read-only expired sessions.          |
-| `GET`    | `/expired-sessions/{id}`                      | Inspect one expired session snapshot.              |
-| `POST`   | `/expired-sessions/{id}/fork`                 | Fork an expired session snapshot.                  |
-| `GET`    | `/toolsets`                                   | List available toolsets for the caller.            |
+| Tag       | Meaning                                                                                   |
+| --------- | ----------------------------------------------------------------------------------------- |
+| `@public` | Officially supported API. Breaking or behavioral changes appear in the changelog          |
+| `@alpha`  | Usable, with no compatibility guarantee between versions. Only under `/alpha` entrypoints |
+
+HTTP routes, permissions, and config keys do not carry separate tags. They follow the package that provides them: `@kwkevinchan/backstage-plugin-ai-chat-backend`.
+
+## npm Entrypoints and Export Counts
+
+The export count is the number of lines starting with `export` in each API report. `yarn check:docs` verifies that this table matches the API reports.
+
+| Entrypoint                                                      | Role                  | API Report                                              | Exports |
+| --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------- |
+| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 117     |
+| `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16      |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 99      |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 43      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8       |
+| `@kwkevinchan/backstage-plugin-ai-chat`                         | frontend-plugin       | `plugins/ai-chat/report.api.md`                         | 8       |
+| `@kwkevinchan/backstage-plugin-ai-chat/alpha`                   | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                   | 1       |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend`                 | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                 | 11      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`      | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`      | 15      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow` | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md` | 11      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`     | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`     | 11      |
+
+## `@kwkevinchan/ai-chat-harness`
+
+The Agent loop itself. It does not depend on Backstage. The backend plugin uses it to advance Runs; backend modules use its types.
+
+### Loop and Ports
+
+| Export               | Kind      | Purpose                                                                     |
+| -------------------- | --------- | --------------------------------------------------------------------------- |
+| `AdvanceRun`         | class     | Agent loop. Advances a Run until it ends or waits for approval              |
+| `AdvanceRunDeps`     | type      | External dependencies required by `AdvanceRun`                              |
+| `AdvanceRunRequest`  | type      | Request to invoke the loop once for a Run                                   |
+| `RunOutcome`         | type      | Outcome of one loop invocation                                              |
+| `decideNextAction`   | function  | Computes the next action from records alone so any backend can resume a Run |
+| `NextAction`         | type      | Next action of the loop                                                     |
+| `StopReason`         | type      | Limits that stop the loop: `max_steps`, `max_tool_calls`, `timeout`         |
+| `CallContext`        | interface | Data passed with every call of the loop                                     |
+| `Clock`              | interface | Time port so tests can control time                                         |
+| `IdGenerator`        | interface | Port that generates ids                                                     |
+| `ItemLog`            | interface | Session item log: ordered by sequence number, append-only                   |
+| `ModelInputLog`      | interface | Stores parts of model input that cannot be rebuilt from records             |
+| `RunControl`         | interface | Run record operations required by the loop                                  |
+| `RunFence`           | type      | Proves a writer holds the Run's lease                                       |
+| `RunObserver`        | interface | Receives loop measurements and translates them to logs and metrics          |
+| `ToolGateway`        | interface | Tools available to the loop                                                 |
+| `ModelClient`        | interface | Calls the model                                                             |
+| `ModelStreamOptions` | type      | Options passed to a model call besides input                                |
+| `ModelChunk`         | type      | One chunk of a model reply                                                  |
+
+### Records and Runs
+
+| Export                 | Kind      | Purpose                                                           |
+| ---------------------- | --------- | ----------------------------------------------------------------- |
+| `Item`                 | type      | One record in the item log                                        |
+| `ItemKind`             | type      | Record kind                                                       |
+| `ItemBody`             | type      | Body of one record                                                |
+| `ItemDraft`            | type      | Record requested by the loop to be appended                       |
+| `UserMessageBody`      | type      | User message                                                      |
+| `AgentMessageBody`     | type      | Model text in one Step                                            |
+| `ReasoningBody`        | type      | Model reasoning in one Step                                       |
+| `ToolCallBody`         | type      | Tool call requested by the model                                  |
+| `ToolCallItem`         | type      | Tool call record                                                  |
+| `ToolStartedBody`      | type      | Record written before a non-read-only tool runs                   |
+| `ToolResultBody`       | type      | Tool result record                                                |
+| `ToolResultStatus`     | type      | Tool result status                                                |
+| `ToolDeniedReason`     | type      | Reason a tool call was denied                                     |
+| `ApprovalBody`         | type      | User approval or denial of one tool call                          |
+| `PlanUpdateBody`       | type      | Body of a plan update                                             |
+| `PlanUpdateItem`       | type      | Plan update record                                                |
+| `Plan`                 | type      | Full plan; replaced as a whole on update                          |
+| `PlanItem`             | type      | One step in a plan                                                |
+| `PlanItemStatus`       | type      | Status of one plan item                                           |
+| `SummaryBody`          | type      | Summary covering records up to `coversUpToSeq`                    |
+| `NoteBody`             | type      | Note for Session readers                                          |
+| `Delivery`             | type      | How a user message entered the item log                           |
+| `AttachmentRef`        | type      | Image attached to a user message                                  |
+| `PageContext`          | type      | Page the user was on when sending a message                       |
+| `MessageReference`     | type      | Reference attached to a message: entity or text snippet           |
+| `ReferencedEntity`     | type      | Referenced entity read by the backend                             |
+| `SeqRange`             | type      | Inclusive sequence number range                                   |
+| `DuplicateItem`        | class     | Item log already has a record with the same deduplication key     |
+| `dedupeKeyOf`          | function  | Deduplication key ensuring a write happens only once              |
+| `decisionOf`           | function  | User's decision for a call, or `undefined` if none                |
+| `insertStatesOf`       | function  | Whether the model has read each inserted message                  |
+| `unreadInserted`       | function  | Inserted messages from the previous Run not yet read by the model |
+| `RunStatus`            | type      | Run status                                                        |
+| `isActiveStatus`       | function  | Whether a Run has not ended; at most one per Session              |
+| `assertTransition`     | function  | Throws `InvalidRunTransition` on a disallowed status transition   |
+| `RunUsage`             | type      | Usage consumed by a Run so far                                    |
+| `RunSummary`           | interface | Run completion data passed to `onRunEnd` hooks                    |
+| `Limits`               | type      | Limits for one Run                                                |
+| `HarnessEvent`         | type      | Event emitted while the loop runs                                 |
+| `HarnessError`         | class     | Base class of harness errors                                      |
+| `InvalidRunTransition` | class     | Disallowed Run status transition                                  |
+| `LeaseLost`            | class     | Run lease now belongs to another backend                          |
+
+### Model Input
+
+| Export               | Kind     | Purpose                                                                  |
+| -------------------- | -------- | ------------------------------------------------------------------------ |
+| `ModelInput`         | type     | Input sent to the model                                                  |
+| `ModelInputExtra`    | type     | Content added by the loop outside the item log                           |
+| `ModelMessage`       | type     | Message in chat completion format                                        |
+| `ModelToolCall`      | type     | Tool call in model API format                                            |
+| `ModelReasoning`     | type     | Reasoning from one Step, sent back only within the same round            |
+| `ModelImage`         | type     | Image attached to a message, without bytes                               |
+| `ModelImageData`     | type     | Image bytes                                                              |
+| `modelInputOf`       | function | Builds model input and reports dropped parts, size, and budget decisions |
+| `modelInputOfRecord` | function | Rebuilds one model input from records and stored data                    |
+| `ModelInputRecord`   | type     | Parts of one model input that cannot be rebuilt from records             |
+| `ModelInputLayout`   | type     | Budget decisions for one model input                                     |
+| `ModelInputSize`     | type     | Estimated size of a model input                                          |
+| `sizeOfModelInput`   | function | Estimates the size of any model input                                    |
+| `StepModelInput`     | type     | Model input record for one Step                                          |
+| `ContextBudget`      | type     | How much context the model can receive                                   |
+| `planSummary`        | function | Decides whether old Steps need a summary and which ones                  |
+| `SummaryPlan`        | type     | Old records selected for summarization                                   |
+| `buildSummaryInput`  | function | Builds the request to generate a summary                                 |
+| `baseSystemPromptOf` | function | Agent system prompt plus tool output instructions                        |
+
+### Tools and Policy
+
+| Export                 | Kind     | Purpose                                                     |
+| ---------------------- | -------- | ----------------------------------------------------------- |
+| `ToolDescriptor`       | type     | Tool as seen by the loop                                    |
+| `ToolOutput`           | type     | Result returned by a tool                                   |
+| `ValidationResult`     | type     | Result of validating tool input                             |
+| `decidePolicy`         | function | Decides `allow`, `ask`, or `deny` from tool and tool policy |
+| `needsApproval`        | function | Whether a call must wait for user approval                  |
+| `PolicyName`           | type     | `allow`, `ask`, `deny`                                      |
+| `PolicySettings`       | type     | Administrator tool policy                                   |
+| `LOAD_SKILL_TOOL_ID`   | const    | Id of the built-in read-only tool `load_skill`              |
+| `loadSkillDescriptor`  | function | `ToolDescriptor` of `load_skill`                            |
+| `UPDATE_PLAN_TOOL_ID`  | const    | Id of the built-in tool `update_plan`                       |
+| `updatePlanDescriptor` | function | `ToolDescriptor` of `update_plan`                           |
+
+### Extensions
+
+| Export                        | Kind      | Purpose                                                                         |
+| ----------------------------- | --------- | ------------------------------------------------------------------------------- |
+| `AiChatHarnessExtensionPoint` | interface | What backend modules can add: Agents, context providers, hooks, models, Skills  |
+| `AgentDefinition`             | type      | One Agent                                                                       |
+| `PlanningMode`                | type      | When `required`, the Run's first Step offers only `update_plan`                 |
+| `Skill`                       | interface | Instruction set; name and description enter context, full text via `load_skill` |
+| `resolveAgentSkills`          | function  | Computes the Skills an Agent can use from registered Skills                     |
+| `ContextProvider`             | interface | Text source added to context on every Step                                      |
+| `CONTEXT_PROVIDER_TIMEOUT_MS` | const     | Timeout per context provider on each Step                                       |
+| `ContextProviderRecord`       | type      | Outcome of one context provider on one Step                                     |
+| `ContextProviderStatus`       | type      | Status of a context provider outcome                                            |
+| `planContextProvider`         | function  | Built-in context provider `plan`: the Session's current plan                    |
+| `StepContext`                 | interface | Step data passed to hooks, Skills, and context providers                        |
+| `Hooks`                       | interface | Hooks a backend module can register via `addHook`                               |
+| `HookName`                    | type      | Name of a hook                                                                  |
+| `HookRegistry`                | type      | Hooks grouped by lifecycle stage                                                |
+| `BeforeToolCallDecision`      | type      | Decision returned by a `beforeToolCall` hook                                    |
+| `ToolCall`                    | interface | Validated tool call passed to hooks                                             |
+| `ToolResult`                  | interface | Tool result received and returned by `afterToolCall` hooks                      |
+| `Extensions`                  | type      | Registrations read by the loop from backend modules                             |
+| `emptyExtensions`             | function  | `Extensions` with no registrations                                              |
+| `ModelCallOutcome`            | type      | How a model call ended                                                          |
+| `ModelCallRecord`             | type      | Measurement of one model call recorded by the loop                              |
+| `ToolCallRecord`              | type      | Measurement of one tool result written to the item log                          |
+
+### JSON Types
+
+| Export          | Kind | Purpose        |
+| --------------- | ---- | -------------- |
+| `JsonValue`     | type | Any JSON value |
+| `JsonObject`    | type | JSON object    |
+| `JsonArray`     | type | JSON array     |
+| `JsonPrimitive` | type | JSON primitive |
+
+### Example
+
+```ts
+import {
+  decidePolicy,
+  type ToolDescriptor,
+} from '@kwkevinchan/ai-chat-harness';
+
+const tool: ToolDescriptor = {
+  id: 'catalog:get-entity',
+  description: 'Reads one entity.',
+  inputSchema: { type: 'object', properties: {} },
+  schemaHash: 'h',
+  readOnly: true,
+};
+
+// 'ask': the tool policy requires approval.
+const policy = decidePolicy(tool, { byTool: { 'catalog:get-entity': 'ask' } });
+```
+
+## `@kwkevinchan/ai-chat-harness/testing`
+
+Test fakes for testing custom `ItemLog`, `ToolGateway`, or hook implementations.
+
+| Export                  | Kind     | Purpose                                                      |
+| ----------------------- | -------- | ------------------------------------------------------------ |
+| `FakeClock`             | class    | Clock that advances only when told by a test                 |
+| `FakeRunControl`        | class    | Test `RunControl`                                            |
+| `FakeToolGateway`       | class    | Test `ToolGateway`                                           |
+| `FakeTool`              | type     | One tool in a fake tool gateway                              |
+| `InMemoryItemLog`       | class    | In-memory `ItemLog`                                          |
+| `itemLogContract`       | function | Contract test suite every `ItemLog` implementation must pass |
+| `ItemLogSession`        | type     | Writable Session plus a Run fence                            |
+| `ItemLogSubject`        | type     | Implementation required by `itemLogContract`                 |
+| `ScriptedModel`         | class    | Scripted model: call n returns step n                        |
+| `ScriptedStep`          | type     | What the scripted model does on one call                     |
+| `SequentialIdGenerator` | class    | Generates ids `prefix-1`, `prefix-2`, ...                    |
+| `say`                   | const    | Text chunk helper                                            |
+| `think`                 | const    | Reasoning chunk helper                                       |
+| `callTool`              | const    | Tool call chunk helper                                       |
+| `usedTokens`            | const    | Token usage chunk helper                                     |
+| `waitForAbort`          | const    | Step that waits until the abort signal fires                 |
+
+```ts
+import { FakeClock } from '@kwkevinchan/ai-chat-harness/testing';
+
+const clock = new FakeClock();
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-common`
+
+Types, permissions, constants, and functions shared between frontend and backend. Use these request and response types when calling the HTTP API from another program.
+
+### Permissions
+
+| Export                        | Kind  | Purpose                                    |
+| ----------------------------- | ----- | ------------------------------------------ |
+| `aiChatSessionReadPermission` | const | `ai-chat.session.read`: can read a Session |
+| `aiChatRunCancelPermission`   | const | `ai-chat.run.cancel`: can stop a Run       |
+| `aiChatToolsetUsePermission`  | const | `ai-chat.toolset.use`: can use a toolset   |
+
+### HTTP Paths, Requests, and Responses
+
+| Export                       | Kind      | Purpose                                                             |
+| ---------------------------- | --------- | ------------------------------------------------------------------- |
+| `chatPaths`                  | const     | Route paths relative to `/api/ai-chat`                              |
+| `CreateChatSessionRequest`   | interface | Body of `POST /sessions`                                            |
+| `UpdateChatSessionRequest`   | interface | Body of `PATCH /sessions/{id}`                                      |
+| `SendChatMessageRequest`     | interface | Body of `POST /sessions/{id}/runs`                                  |
+| `InsertChatMessageRequest`   | interface | Body of `POST /sessions/{id}/runs/{runId}/messages`                 |
+| `QueueChatMessageRequest`    | interface | Body of `POST /sessions/{id}/queue`                                 |
+| `UpdateQueuedMessageRequest` | interface | Body of `PATCH /sessions/{id}/queue/{queuedId}`                     |
+| `ReorderQueueRequest`        | interface | Body of `PUT /sessions/{id}/queue/order`                            |
+| `InsertQueuedMessageRequest` | interface | Body of `POST /sessions/{id}/queue/{queuedId}/insert`               |
+| `DecideToolCallRequest`      | interface | Body of `POST /sessions/{id}/tool-calls/{callId}/decision`          |
+| `ResumeChatRunRequest`       | interface | Body of `POST /sessions/{id}/resume`                                |
+| `CreateChatShareRequest`     | interface | Body of `POST /sessions/{id}/shares`                                |
+| `UpdateChatShareRequest`     | interface | Body of `PATCH /sessions/{id}/shares/{shareId}`                     |
+| `ChatSessionList`            | interface | Response of `GET /sessions`                                         |
+| `ChatSessionDetail`          | interface | Response of `GET /sessions/{id}`                                    |
+| `ChatSharedView`             | interface | Extra fields on `GET /sessions/{id}` when read by a share recipient |
+| `ChatToolList`               | interface | Response of `GET /sessions/{id}/tools`                              |
+| `ChatToolsetList`            | interface | Response of `GET /toolsets`                                         |
+| `ChatShareList`              | interface | Response of `GET /sessions/{id}/shares`                             |
+| `ChatModelInputList`         | interface | Response of `GET /sessions/{id}/runs/{runId}/model-inputs`          |
+| `ChatExpiredSessionList`     | interface | Response of `GET /expired-sessions`                                 |
+| `ChatExpiredSession`         | interface | Response of `GET /expired-sessions/{id}`                            |
+| `ChatInputConfig`            | interface | Response of `GET /input-config`                                     |
+| `ChatDecisionResponse`       | interface | JSON response when the decision route does not return a stream      |
+
+### Sessions, Runs, and Records
+
+| Export                      | Kind      | Purpose                                                                 |
+| --------------------------- | --------- | ----------------------------------------------------------------------- |
+| `ChatSession`               | interface | One Session                                                             |
+| `ChatExpiredSessionSummary` | interface | One expired Session in a list                                           |
+| `ChatRun`                   | interface | One Run                                                                 |
+| `ChatRunStatus`             | type      | Run status                                                              |
+| `ChatRunUsage`              | interface | Usage consumed by a Run so far                                          |
+| `ChatItem`                  | type      | One record                                                              |
+| `ChatItemKind`              | type      | Record kind                                                             |
+| `ChatItemBody`              | type      | Record body                                                             |
+| `ChatDelivery`              | type      | How a user message entered a Run: `direct`, `inserted`, `queued`        |
+| `ChatInsertState`           | type      | Whether the model read an inserted message: `read`, `pending`, `unread` |
+| `ChatAttachment`            | interface | One image on a message                                                  |
+| `ChatPageContext`           | interface | Page the user was on                                                    |
+| `ChatReferenceInput`        | type      | Reference attached to a message                                         |
+| `ChatMessageReference`      | type      | Reference stored on a message                                           |
+| `ChatReferencedEntity`      | interface | Referenced entity read by the backend                                   |
+| `ChatPlan`                  | interface | Agent plan                                                              |
+| `ChatPlanItemStatus`        | type      | Status of one plan item                                                 |
+| `ChatQueue`                 | interface | Session queue                                                           |
+| `ChatQueuedMessage`         | interface | Message waiting for the Run to end                                      |
+| `ChatQueuePausedReason`     | type      | Why the queue did not automatically send its next message               |
+| `ChatShare`                 | interface | One share as seen by the owner                                          |
+| `ChatShareMode`             | type      | `snapshot` or `live`                                                    |
+| `ChatStepModelInput`        | interface | Model input for one Step                                                |
+| `ChatModelMessage`          | type      | One message in model input                                              |
+| `ChatTool`                  | interface | Tool offered to the model in a Session                                  |
+| `ChatToolset`               | interface | Toolset the user can toggle on a Session                                |
+| `ChatToolResultStatus`      | type      | Tool result status                                                      |
+| `ChatToolDeniedReason`      | type      | Reason a tool call was denied                                           |
+| `TOOL_RESULT_NOT_KNOWN`     | const     | `errorText` on `tool-output-error` when a tool call outcome is unknown  |
+| `messageIdOfRun`            | function  | Assistant message id created by a Run in the stream                     |
+
+### Stream Data Chunks
+
+| Export             | Kind      | Purpose                          |
+| ------------------ | --------- | -------------------------------- |
+| `ChatDataParts`    | interface | Stream data chunks keyed by name |
+| `ChatRunData`      | interface | Data of `data-run`               |
+| `ChatItemData`     | interface | Data of `data-item`              |
+| `ChatNoticeData`   | interface | Data of `data-notice`            |
+| `ChatQueueData`    | interface | Data of `data-queue`             |
+| `ChatInsertedData` | interface | Data of `data-inserted`          |
+
+### Signals
+
+| Export                      | Kind  | Purpose                                             |
+| --------------------------- | ----- | --------------------------------------------------- |
+| `AI_CHAT_SIGNAL_CHANNEL`    | const | Signals channel notifying owners of Session changes |
+| `SESSION_SIGNAL_ACTIVITIES` | const | Activity names emitted on the channel               |
+| `SessionSignalActivity`     | type  | One activity name                                   |
+| `SessionActivitySignal`     | type  | Payload of one message on the channel               |
+
+### Long Tasks
+
+| Export                             | Kind     | Purpose                                                                                 |
+| ---------------------------------- | -------- | --------------------------------------------------------------------------------------- |
+| `AsyncTaskSnapshot`                | type     | One long task, returned by dispatch tools and `GET /sessions/{id}/async-tasks/{taskId}` |
+| `AsyncTaskStatus`                  | type     | Long task status                                                                        |
+| `ASYNC_TASK_STATUSES`              | const    | A2A task statuses plus `unknown`                                                        |
+| `AsyncTaskProgress`                | type     | Task progress                                                                           |
+| `AsyncTaskArtifact`                | type     | File or page produced by a task                                                         |
+| `ASYNC_TASK_CONTRACT_VERSION`      | const    | Long task contract version                                                              |
+| `ASYNC_TASK_KIND`                  | const    | `kind` of `AsyncTaskSnapshot`                                                           |
+| `ASYNC_TASK_POLL_INITIAL_MS`       | const    | Initial wait before the card polls status                                               |
+| `ASYNC_TASK_POLL_MAX_MS`           | const    | Maximum wait between two status polls by the card                                       |
+| `isAsyncTaskSnapshot`              | function | Whether a value is an `AsyncTaskSnapshot`                                               |
+| `isAsyncTaskStatus`                | function | Whether a value is an `AsyncTaskStatus`                                                 |
+| `isTerminalAsyncTaskStatus`        | function | Whether a status is terminal                                                            |
+| `publicAsyncTask`                  | function | Safe copy for screens or HTTP responses                                                 |
+| `mintAsyncTaskGrant`               | function | Signs a grant                                                                           |
+| `verifyAsyncTaskGrant`             | function | Verifies a grant                                                                        |
+| `asyncTaskGrantFingerprint`        | function | 64-hex-character SHA-256 of a grant                                                     |
+| `AsyncTaskGrantClaims`             | type     | Claims bound inside a grant                                                             |
+| `AsyncTaskGrantBinding`            | type     | Claims required by a worker                                                             |
+| `AsyncTaskGrantResult`             | type     | Result of `verifyAsyncTaskGrant`                                                        |
+| `AsyncTaskGrantFailure`            | type     | Rejection reason from `verifyAsyncTaskGrant`                                            |
+| `ASYNC_TASK_GRANT_MAX_TTL_SECONDS` | const    | Maximum grant lifetime in seconds                                                       |
+
+### Validation and Limits
+
+| Export                       | Kind     | Purpose                                                |
+| ---------------------------- | -------- | ------------------------------------------------------ |
+| `isEntityRef`                | function | Whether text is a catalog entity ref                   |
+| `isHttpUrl`                  | function | Whether a value is an absolute `http:` or `https:` URL |
+| `isPagePath`                 | function | Whether text is a page path                            |
+| `isReferenceUrl`             | function | Whether text is valid as a text snippet source link    |
+| `stripStackTrace`            | function | Removes lines that look like stack frames              |
+| `MAX_MESSAGE_LENGTH`         | const    | Maximum 8000 characters per message                    |
+| `MAX_TITLE_LENGTH`           | const    | Maximum 200 characters for a Session title             |
+| `MAX_REFERENCES_PER_MESSAGE` | const    | Maximum 5 references per message                       |
+| `MAX_REFERENCE_TEXT_LENGTH`  | const    | Maximum 4000 characters per text snippet               |
+| `MAX_REFERENCE_TITLE_LENGTH` | const    | Maximum 200 characters for a text snippet title        |
+| `MAX_REFERENCE_URL_LENGTH`   | const    | Maximum 2000 characters for a text snippet link        |
+
+```ts
+import {
+  aiChatSessionReadPermission,
+  chatPaths,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
+
+// 'ai-chat.session.read'
+const permission = aiChatSessionReadPermission.name;
+// '/sessions/s1'
+const path = chatPaths.session('s1');
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-node`
+
+Extension point and helper functions for writing AI Chat backend modules.
+
+| Export                           | Kind      | Purpose                                                                            |
+| -------------------------------- | --------- | ---------------------------------------------------------------------------------- |
+| `aiChatHarnessExtensionPoint`    | const     | Extension point for backend modules                                                |
+| `AiChatBackendExtensionPoint`    | type      | Extension point type: harness registrations, model providers, external runtimes    |
+| `AiChatModelProviders`           | interface | `addModelProvider`: registers a named model provider                               |
+| `ModelProviderFactory`           | type      | Creates a model for Vercel AI SDK `streamText`                                     |
+| `ModelProviderSettings`          | type      | Settings passed to a model provider                                                |
+| `DEFAULT_MODEL_PROVIDER`         | const     | Built-in provider id used when `provider` is omitted                               |
+| `AiChatAgentRuntimes`            | interface | `addAgentRuntime`: registers an external runtime                                   |
+| `AgentRuntime`                   | interface | External Agent or workflow runtime                                                 |
+| `AgentRuntimeCapabilities`       | type      | Capabilities declared by an external runtime, such as images and inserted messages |
+| `AgentRuntimeTurnInput`          | type      | Input passed to `runTurn` for one user message                                     |
+| `ExternalRuntimeEvent`           | type      | Events produced by `runTurn`                                                       |
+| `ExternalRuntimeAsyncTaskStatus` | type      | Long task status handed off by an external runtime                                 |
+| `DEFAULT_AGENT_RUNTIME`          | const     | Built-in runtime used when `runtime` is omitted: local harness loop                |
+| `assertSafeExternalUrl`          | function  | Checks outbound URL safety and blocks internal networks                            |
+| `safeExternalFetch`              | function  | `fetch` that re-checks every redirect                                              |
+| `createSafeExternalFetch`        | function  | Wraps a `fetch` to re-check every redirect                                         |
+| `SafeExternalUrlOptions`         | type      | Options for URL safety checks                                                      |
+| `SafeExternalFetchOptions`       | type      | Options for `safeExternalFetch`                                                    |
+| `DnsLookupFn`                    | type      | DNS lookup function used by `assertSafeExternalUrl`                                |
+| `isBlockedIpAddress`             | function  | Whether an IP address is loopback, private, link-local, or reserved                |
+| `urlForLog`                      | function  | Strips credentials, query, and fragment from a URL before logging                  |
+| `sanitizeErrorForLog`            | function  | Masks secrets and Bearer tokens in errors before logging                           |
+
+The following 21 exports are re-exported from `@kwkevinchan/ai-chat-harness` (see the harness tables above): `AgentDefinition`, `AiChatHarnessExtensionPoint`, `BeforeToolCallDecision`, `ContextProvider`, `HookName`, `Hooks`, `ModelChunk`, `ModelClient`, `ModelImage`, `ModelImageData`, `ModelInput`, `ModelMessage`, `ModelStreamOptions`, `ModelToolCall`, `PlanningMode`, `RunSummary`, `Skill`, `StepContext`, `ToolCall`, `ToolDescriptor`, `ToolResult`.
+
+```ts
+import { createBackendModule } from '@backstage/backend-plugin-api';
+import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+
+export const teamContextModule = createBackendModule({
+  pluginId: 'ai-chat',
+  moduleId: 'team-context',
+  register(env) {
+    env.registerInit({
+      deps: { aiChat: aiChatHarnessExtensionPoint },
+      async init({ aiChat }) {
+        aiChat.addContextProvider({
+          id: 'team',
+          provide: () => 'The platform team owns this Backstage.',
+        });
+      },
+    });
+  },
+});
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-react`
+
+Components and APIs for other frontend plugins: opening the side panel, adding result components, and adding reference sources.
+
+| Export                         | Kind      | Purpose                                                           |
+| ------------------------------ | --------- | ----------------------------------------------------------------- |
+| `AiChatLauncher`               | function  | Button that opens the side panel                                  |
+| `AiChatLauncherProps`          | interface | Props of `AiChatLauncher`                                         |
+| `AiChatLaunchRequest`          | interface | Content passed when opening the panel: prompt, entity, references |
+| `AiChatPanelApi`               | interface | Side panel API: open, close, subscribe to open state              |
+| `aiChatPanelApiRef`            | const     | API ref of the side panel                                         |
+| `useAiChatPanel`               | function  | Opens or closes the side panel and reads whether it is open       |
+| `AiChatToolResult`             | interface | Result component for one action                                   |
+| `AiChatToolResultProps`        | interface | Call data passed to a result component                            |
+| `AiChatToolResultStatus`       | type      | Call status seen by a result component                            |
+| `AiChatToolResultsApi`         | interface | Looks up a result component by action id                          |
+| `aiChatToolResultsApiRef`      | const     | API ref of the result components registry                         |
+| `AiChatReferenceSource`        | interface | Source of references, such as documentation pages                 |
+| `AiChatReferenceSourceProps`   | interface | Props passed to a reference source component                      |
+| `AiChatReferenceSourcesApi`    | interface | Reference sources across plugins in registration order            |
+| `aiChatReferenceSourcesApiRef` | const     | API ref of the reference sources registry                         |
+| `AiChatSafeLink`               | function  | Safe link component for URLs inside action output                 |
+| `AiChatSafeLinkProps`          | interface | Props of `AiChatSafeLink`                                         |
+| `AsyncTaskResult`              | function  | Renders a long task and refreshes until it finishes               |
+| `asyncTaskToolResults`         | function  | Result components for `aiChat.asyncTasks` dispatch actions        |
+
+```tsx
+import { useAiChatPanel } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+
+export function AskButton() {
+  const panel = useAiChatPanel();
+  return (
+    <button onClick={() => panel.open({ prompt: 'Why did the build fail?' })}>
+      Ask
+    </button>
+  );
+}
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`
+
+Blueprints for the New Frontend System. The other 5 exports are identical to the main entrypoint.
+
+| Export                           | Kind      | Purpose                                                       |
+| -------------------------------- | --------- | ------------------------------------------------------------- |
+| `AiChatToolResultBlueprint`      | const     | Adds a result component for one action                        |
+| `AiChatReferenceSourceBlueprint` | const     | Adds a source to the Add Reference menu                       |
+| `asyncTaskToolResultBlueprints`  | function  | One blueprint per dispatch action rendering `AsyncTaskResult` |
+| `AiChatToolResult`               | interface | Same as main entrypoint                                       |
+| `AiChatToolResultProps`          | interface | Same as main entrypoint                                       |
+| `AiChatToolResultStatus`         | type      | Same as main entrypoint                                       |
+| `AiChatReferenceSource`          | interface | Same as main entrypoint                                       |
+| `AiChatReferenceSourceProps`     | interface | Same as main entrypoint                                       |
+
+```tsx
+import type { AiChatToolResultProps } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { AiChatToolResultBlueprint } from '@kwkevinchan/backstage-plugin-ai-chat-react/alpha';
+
+function CreateIssueResult(props: AiChatToolResultProps) {
+  return <span>{props.status}</span>;
+}
+
+export const createIssueResult = AiChatToolResultBlueprint.make({
+  name: 'create-issue',
+  params: { actionId: 'github:create-issue', component: CreateIssueResult },
+});
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat`
+
+Frontend plugin: chat page, side panel, and entity page tab.
+
+| Export                            | Kind      | Purpose                                                                          |
+| --------------------------------- | --------- | -------------------------------------------------------------------------------- |
+| `aiChatPlugin`                    | const     | Plugin for the legacy frontend system                                            |
+| `AiChatPage`                      | const     | Chat page: Session list, active Session, and composer                            |
+| `AiChatPanel`                     | function  | Side panel                                                                       |
+| `EntityAiChatContent`             | const     | Entity page tab: lists Sessions bound to the entity                              |
+| `AiChatApi`                       | interface | Client API for the backend                                                       |
+| `aiChatApiRef`                    | const     | API ref for the backend client                                                   |
+| `createAiChatToolResultsApi`      | function  | Builds the result components API from plugin components (legacy frontend system) |
+| `createAiChatReferenceSourcesApi` | function  | Builds the Add Reference menu sources API (legacy frontend system)               |
+
+```tsx
+import { Route } from 'react-router-dom';
+import { AiChatPage } from '@kwkevinchan/backstage-plugin-ai-chat';
+
+const routes = <Route path="/ai-chat" element={<AiChatPage />} />;
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat/alpha`
+
+| Export    | Kind                        | Purpose                            |
+| --------- | --------------------------- | ---------------------------------- |
+| `default` | `OverridableFrontendPlugin` | Plugin for the New Frontend System |
+
+Extensions provided by the plugin: `api:ai-chat`, `api:ai-chat/panel`, `api:ai-chat/reference-sources`, `api:ai-chat/tool-results`, `app-root-element:ai-chat/panel`, `entity-content:ai-chat/entity-ai-chat`, `page:ai-chat`.
+
+```ts
+import aiChatPlugin from '@kwkevinchan/backstage-plugin-ai-chat/alpha';
+
+export const features = [aiChatPlugin];
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-backend`
+
+Backend plugin, two built-in modules, and permission policy conditions.
+
+| Export                                   | Kind           | Purpose                                                                          |
+| ---------------------------------------- | -------------- | -------------------------------------------------------------------------------- |
+| `default`                                | BackendFeature | Backend plugin `ai-chat`                                                         |
+| `aiChatNotificationsModule`              | BackendFeature | Sends a Backstage notification to the owner when a Run is marked `expired`       |
+| `aiChatSignalsModule`                    | BackendFeature | Publishes Session changes on channel `ai-chat` when Signals backend is installed |
+| `aiChatSessionConditions`                | const          | Two conditions for `ai-chat.session.read`: `isSessionOwner`, `isSharedWith`      |
+| `createAiChatConditionalDecision`        | const          | Wraps `ai-chat.session.read` conditions into a CONDITIONAL decision              |
+| `aiChatToolsetConditions`                | const          | Condition `isToolset` for `ai-chat.toolset.use`                                  |
+| `createAiChatToolsetConditionalDecision` | const          | Wraps `ai-chat.toolset.use` conditions into a CONDITIONAL decision               |
+| `SessionAccess`                          | type           | Session view seen by conditions: owner and shares                                |
+| `SessionAccessQuery`                     | type           | Query fragment produced by session conditions                                    |
+| `ToolsetAccess`                          | type           | Toolset view seen by conditions                                                  |
+| `ToolsetAccessQuery`                     | type           | Query fragment produced by toolset conditions                                    |
+
+For condition usage and complete permission policy examples, see [Permission Policy Examples](reference/permissions.md#permission-policy-examples).
+
+```ts
+const backend = createBackend();
+backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`
+
+Registers external runtime `a2a`. When `aiChat.a2a.targets` is set, also registers actions `a2a:send-message` and `a2a:get-task`.
+
+| Export                     | Kind           | Purpose                                                             |
+| -------------------------- | -------------- | ------------------------------------------------------------------- |
+| `default`                  | BackendFeature | Backend module `ai-chat` / `a2a`                                    |
+| `aiChatA2AModule`          | BackendFeature | Same as `default`                                                   |
+| `A2A_RUNTIME_ID`           | const          | Runtime id: `a2a`                                                   |
+| `createA2AAgentRuntime`    | function       | Creates the A2A `AgentRuntime`                                      |
+| `A2AAgentRuntimeDeps`      | type           | Optional dependencies of `createA2AAgentRuntime`                    |
+| `parseA2ARuntimeOptions`   | function       | Parses and validates A2A `runtimeOptions`                           |
+| `A2ARuntimeOptions`        | type           | Parsed `runtimeOptions`                                             |
+| `A2AAuthOptions`           | type           | Static auth settings for A2A endpoints                              |
+| `readA2ATargetsFromConfig` | function       | Reads `aiChat.a2a.targets.<id>`                                     |
+| `A2AActionTarget`          | type           | One allowed A2A target                                              |
+| `registerA2AActions`       | function       | Registers `a2a:send-message` (write) and `a2a:get-task` (read-only) |
+| `RegisterA2AActionsDeps`   | type           | Dependencies of `registerA2AActions`                                |
+| `assertSafeA2AUrl`         | function       | Checks A2A URL safety                                               |
+| `SafeUrlOptions`           | type           | Options for URL safety checks                                       |
+| `DnsLookupFn`              | type           | Re-exported from `ai-chat-node`                                     |
+
+```ts
+backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a'));
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`
+
+Registers external runtime `workflow-webhook`: waits synchronously first, then switches to a long task on timeout.
+
+| Export                         | Kind           | Purpose                                                  |
+| ------------------------------ | -------------- | -------------------------------------------------------- |
+| `default`                      | BackendFeature | Backend module `ai-chat` / `workflow`                    |
+| `aiChatWorkflowModule`         | BackendFeature | Same as `default`                                        |
+| `WORKFLOW_WEBHOOK_RUNTIME_ID`  | const          | Runtime id: `workflow-webhook`                           |
+| `createWorkflowWebhookRuntime` | function       | Creates the workflow webhook `AgentRuntime`              |
+| `WorkflowWebhookRuntimeDeps`   | type           | Optional dependencies of `createWorkflowWebhookRuntime`  |
+| `parseWorkflowRuntimeOptions`  | function       | Parses and validates `workflow-webhook` `runtimeOptions` |
+| `WorkflowRuntimeOptions`       | type           | Parsed `runtimeOptions`                                  |
+| `WorkflowAuthOptions`          | type           | Static auth settings for webhook endpoints               |
+| `assertSafeWorkflowUrl`        | function       | Checks webhook URL safety                                |
+| `SafeUrlOptions`               | type           | Options for URL safety checks                            |
+| `DnsLookupFn`                  | type           | Re-exported from `ai-chat-node`                          |
+
+```ts
+backend.add(
+  import('@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow'),
+);
+```
+
+## `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`
+
+Registers external runtime `dify`, calling `/v1/chat-messages` on a Dify Chat App.
+
+| Export                    | Kind           | Purpose                                               |
+| ------------------------- | -------------- | ----------------------------------------------------- |
+| `default`                 | BackendFeature | Backend module `ai-chat` / `dify`                     |
+| `aiChatDifyModule`        | BackendFeature | Same as `default`                                     |
+| `DIFY_RUNTIME_ID`         | const          | Runtime id: `dify`                                    |
+| `createDifyAgentRuntime`  | function       | Creates the Dify `AgentRuntime`                       |
+| `DifyAgentRuntimeDeps`    | type           | Optional dependencies of `createDifyAgentRuntime`     |
+| `parseDifyRuntimeOptions` | function       | Parses and validates `dify` `runtimeOptions`          |
+| `DifyRuntimeOptions`      | type           | Parsed `runtimeOptions`                               |
+| `DifyResponseMode`        | type           | Response mode sent to Dify: `streaming` or `blocking` |
+| `assertSafeDifyUrl`       | function       | Checks Dify API URL safety                            |
+| `SafeUrlOptions`          | type           | Options for URL safety checks                         |
+| `DnsLookupFn`             | type           | Re-exported from `ai-chat-node`                       |
+
+```ts
+backend.add(
+  import('@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify'),
+);
+```
+
+## HTTP Routes
+
+Paths are relative to `/api/ai-chat`. For request, response, and error details of each route, see the [HTTP API Reference](reference/http-api.md). `yarn check:docs` verifies that this table matches `plugins/ai-chat-backend/src/schema/openapi.yaml`.
+
+| Method   | Path                                          | Purpose                                              |
+| -------- | --------------------------------------------- | ---------------------------------------------------- |
+| `GET`    | `/sessions`                                   | List the caller's Sessions                           |
+| `POST`   | `/sessions`                                   | Create a Session                                     |
+| `GET`    | `/sessions/{id}`                              | Read Session records and any active Run              |
+| `PATCH`  | `/sessions/{id}`                              | Update title, pinned, archived, or toolsets          |
+| `DELETE` | `/sessions/{id}`                              | Delete a Session                                     |
+| `GET`    | `/sessions/{id}/tools`                        | List tools offered to the model in a Session         |
+| `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | Read one long task                                   |
+| `GET`    | `/sessions/{id}/shares`                       | List shares                                          |
+| `POST`   | `/sessions/{id}/shares`                       | Create a share                                       |
+| `PATCH`  | `/sessions/{id}/shares/{shareId}`             | Update a share                                       |
+| `DELETE` | `/sessions/{id}/shares/{shareId}`             | Revoke a share                                       |
+| `POST`   | `/sessions/{id}/fork`                         | Fork a Session                                       |
+| `GET`    | `/expired-sessions`                           | List the caller's expired Sessions                   |
+| `GET`    | `/expired-sessions/{id}`                      | Read one expired Session                             |
+| `POST`   | `/expired-sessions/{id}/fork`                 | Fork an expired Session                              |
+| `GET`    | `/toolsets`                                   | List usable toolsets                                 |
+| `GET`    | `/input-config`                               | Read what a message may include                      |
+| `POST`   | `/sessions/{id}/attachments`                  | Upload an image                                      |
+| `GET`    | `/sessions/{id}/attachments/{attachmentId}`   | Read an image                                        |
+| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`   | Delete an unused image                               |
+| `POST`   | `/sessions/{id}/runs`                         | Send a message, start a Run, and return a stream     |
+| `POST`   | `/sessions/{id}/runs/{runId}/messages`        | Insert a message into a running Run                  |
+| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`    | Read model inputs for each Step                      |
+| `POST`   | `/sessions/{id}/runs/{runId}/cancel`          | Request a Run to stop                                |
+| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision` | Approve or deny a tool call                          |
+| `POST`   | `/sessions/{id}/resume`                       | Resume a Run whose tool calls all have decisions     |
+| `GET`    | `/sessions/{id}/queue`                        | Read the queue                                       |
+| `POST`   | `/sessions/{id}/queue`                        | Add a message to the queue                           |
+| `PUT`    | `/sessions/{id}/queue/order`                  | Reorder the queue                                    |
+| `POST`   | `/sessions/{id}/queue/resume`                 | Immediately send the first message of a paused queue |
+| `PATCH`  | `/sessions/{id}/queue/{queuedId}`             | Update a queued message                              |
+| `DELETE` | `/sessions/{id}/queue/{queuedId}`             | Remove a queued message                              |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`      | Move a queued message into a running Run             |
+| `GET`    | `/sessions/{id}/stream`                       | Follow an active Run                                 |
+
+## Permissions and Config Keys
+
+- For the 3 permissions and the routes each gates, see the [Permissions Reference](reference/permissions.md).
+- For every `aiChat` config key, see the [Configuration Reference](reference/configuration.md).
+
+## Keeping This Page Accurate
+
+- After changing public exports, run `yarn build:api-reports` to update the API reports, then update the tables and export counts on this page.
+- After changing routes in `openapi.yaml`, update the HTTP routes table on this page and the [HTTP API Reference](reference/http-api.md).
+- `yarn check:docs` verifies export counts and the routes table.
