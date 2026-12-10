@@ -567,4 +567,74 @@ describe('AiChatHarnessRegistry', () => {
       );
     });
   });
+
+  describe('skill providers', () => {
+    it('validates shape, rejects reserved or duplicate ids, and wraps dynamic skills with conflict warnings and size limits', async () => {
+      const warn = mockServices.logger.mock();
+      const registry = new AiChatHarnessRegistry();
+
+      expect(() => registry.addSkillProvider(null as never)).toThrow(
+        /skill provider must be an object/,
+      );
+      expect(() =>
+        registry.addSkillProvider({ id: 'catalog', provide: () => [] }),
+      ).toThrow(/taken by a built-in provider/);
+      expect(() =>
+        registry.addSkillProvider({ id: 'custom', provide: 'nope' as never }),
+      ).toThrow(/provide must be a function/);
+
+      registry.addSkillProvider({
+        id: 'team-skills',
+        provide: () => [
+          {
+            id: 'static-skill',
+            description: 'Shadow attempt',
+            load: () => 'Shadow body',
+          },
+          {
+            id: 'long-skill',
+            description: 'Long dynamic skill',
+            load: () => 'x'.repeat(400),
+          },
+          {
+            id: 'long-skill',
+            description: 'Duplicate within provider',
+            load: () => 'dup',
+          },
+        ],
+      });
+      expect(() =>
+        registry.addSkillProvider({
+          id: 'team-skills',
+          provide: () => [],
+        }),
+      ).toThrow(/skill provider team-skills is already registered/);
+      expect(registry.skillProviderCount()).toBe(1);
+
+      const ext = registry.extensions({
+        logger: warn,
+        maxToolOutputChars: 140,
+        staticSkillIds: new Set(['static-skill']),
+      });
+      expect(ext.skillProviders).toHaveLength(1);
+      const skills = await ext.skillProviders![0].provide(stepContext);
+      expect(skills.map(s => s.id)).toEqual(['long-skill']);
+      expect(warn.warn).toHaveBeenCalledWith(
+        'Ignoring dynamic skill that conflicts with a static skill',
+        expect.objectContaining({
+          skillId: 'static-skill',
+          skillProvider: 'team-skills',
+        }),
+      );
+      expect(warn.warn).toHaveBeenCalledWith(
+        'Ignoring duplicate skill id from skill provider',
+        expect.objectContaining({
+          skillId: 'long-skill',
+          skillProvider: 'team-skills',
+        }),
+      );
+      const content = await skills[0].load(stepContext);
+      expect(content).toContain('[Skill cut:');
+    });
+  });
 });

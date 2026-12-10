@@ -652,10 +652,7 @@ export interface Config {
       linkPath?: string;
     };
     /**
-     * Directories of `SKILL.md` skills read at startup. Each
-     * direct subdirectory with a `SKILL.md` registers one skill whose name and
-     * description are placed in step context and whose body is read lazily on
-     * `load_skill`.
+     * Skills loaded into step context and read lazily on `load_skill`.
      */
     skills?: {
       /**
@@ -665,6 +662,36 @@ export interface Config {
        * `SKILL.md` that resolves outside its directory stops the backend.
        */
       directories?: string[];
+      /**
+       * Dynamically loads skills from Backstage Catalog entities with
+       * `kind: AiResource` and `spec.type: skill` using the signed-in user's
+       * credentials. Disabled by default.
+       */
+      catalog?: {
+        /**
+         * Whether to query the Backstage Catalog for `AiResource`
+         * (`spec.type: skill`) entities on each run. Defaults to false.
+         */
+        enabled?: boolean;
+        /**
+         * Only include `AiResource` skills whose `spec.agents` list contains
+         * at least one of these values. When omitted, entities are not
+         * filtered by `spec.agents`.
+         */
+        agents?: string[];
+        /**
+         * Only include `AiResource` skills whose `spec.lifecycle` matches one
+         * of these values (for example `production`). When omitted, entities
+         * are not filtered by lifecycle.
+         */
+        lifecycle?: string[];
+        /**
+         * Seconds to cache `SKILL.md` contents fetched through `UrlReader`.
+         * Set to 0 to disable caching. Integer from 0 to 86400. Defaults to
+         * 300.
+         */
+        cacheTtlSeconds?: number;
+      };
     };
     /**
      * Where the bytes of the images of the sessions are kept. The meta of an

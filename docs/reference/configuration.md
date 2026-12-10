@@ -362,10 +362,23 @@ aiChat:
     # Relative paths resolve from the backend working directory. Symbolic links are followed, but resolving
     # outside the directory stops backend startup. Paths must not be empty. Default: [].
     directories: [./skills]
+    # Dynamically load Skills from Backstage Catalog entities with kind: AiResource and spec.type: skill
+    # using the signed-in user's credentials. Disabled by default.
+    catalog:
+      # Whether to query the Catalog for AiResource (spec.type: skill) entities. Default: false.
+      enabled: false
+      # Only include AiResource Skills whose spec.agents list includes at least one of these values.
+      # Default: unset (no agent filter).
+      agents: [sre]
+      # Only include AiResource Skills whose spec.lifecycle matches one of these values.
+      # Default: unset (no lifecycle filter).
+      lifecycle: [production]
+      # Seconds to cache SKILL.md contents fetched via UrlReader. 0 disables caching. Integer 0–86400. Default: 300.
+      cacheTtlSeconds: 300
 ```
 
-- Backend modules can also register Agents and Skills via `@kwkevinchan/backstage-plugin-ai-chat-node`. If a module registers `default` and `aiChat.agents.default` is unset, it replaces the built-in Agent.
-- Skill names and descriptions are placed in Step context. The full text is read only when the model calls `load_skill` and is capped by `aiChat.maxToolOutputChars`.
+- Backend modules can also register Agents, static Skills, and dynamic `SkillProvider`s via `@kwkevinchan/backstage-plugin-ai-chat-node`. If a module registers `default` and `aiChat.agents.default` is unset, it replaces the built-in Agent.
+- Skill names and descriptions are placed in Step context. The full text is read only when the model calls `load_skill` and is capped by `aiChat.maxToolOutputChars`. Static Skills (`aiChat.skills.directories` and `addSkill`) take precedence over dynamic Skills with the same `id`.
 
 ## Sharing, Retention, Attachments, and Notifications
 

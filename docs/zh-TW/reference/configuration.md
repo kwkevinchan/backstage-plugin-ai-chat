@@ -360,10 +360,21 @@ aiChat:
     # 相對路徑以後端程序的工作目錄為準。會跟隨符號連結，但子目錄或 SKILL.md
     # 解析到目錄外面時，後端停止啟動。路徑不得是空字串。預設：[]。
     directories: [./skills]
+    # 以目前登入使用者的憑證，從 Backstage Catalog 動態載入 kind: AiResource 且 spec.type: skill 的 Skill。
+    # 預設停用。
+    catalog:
+      # 是否查詢 Catalog 中的 AiResource（spec.type: skill）實體。預設：false。
+      enabled: false
+      # 只載入 spec.agents 包含至少一個指定值的 AiResource Skill。預設：不設（不依 agents 篩選）。
+      agents: [sre]
+      # 只載入 spec.lifecycle 符合其中一個值的 AiResource Skill。預設：不設（不依 lifecycle 篩選）。
+      lifecycle: [production]
+      # 透過 UrlReader 讀取 SKILL.md 內容的快取秒數。0 表示不快取。整數 0–86400。預設：300。
+      cacheTtlSeconds: 300
 ```
 
-- 後端模組也可以透過 `@kwkevinchan/backstage-plugin-ai-chat-node` 註冊 Agent 和 Skill。模組註冊 id 為 `default` 的 Agent，而且設定沒有 `aiChat.agents.default` 時，它取代內建的 Agent。
-- Skill 的名稱和說明放進每個 Step 的背景資料。全文在模型呼叫 `load_skill` 時才讀，長度受 `aiChat.maxToolOutputChars` 限制。
+- 後端模組也可以透過 `@kwkevinchan/backstage-plugin-ai-chat-node` 註冊 Agent、靜態 Skill 與動態 `SkillProvider`。模組註冊 id 為 `default` 的 Agent，而且設定沒有 `aiChat.agents.default` 時，它取代內建的 Agent。
+- Skill 的名稱和說明放進每個 Step 的背景資料。全文在模型呼叫 `load_skill` 時才讀，長度受 `aiChat.maxToolOutputChars` 限制。同 `id` 衝突時，靜態 Skill（`aiChat.skills.directories` 與 `addSkill`）優先於動態 Skill。
 
 ## 分享、保存期限、附件與通知
 

@@ -15,11 +15,14 @@
  */
 
 import { InputError } from '@backstage/errors';
-import type { Skill } from '@kwkevinchan/ai-chat-harness';
+import type { Skill, SkillProvider } from '@kwkevinchan/ai-chat-harness';
 import { assertExtensionId } from './agentShape';
 
 /** Maximum characters kept for a one-line skill description (D-22). */
 export const MAX_SKILL_DESCRIPTION_CHARS = 1024;
+
+/** Reserved built-in skill provider ids. */
+export const BUILT_IN_SKILL_PROVIDER_IDS: readonly string[] = ['catalog'];
 
 /**
  * Checks and collapses a skill description to one non-empty line within
@@ -66,5 +69,35 @@ export function readExtensionSkill(value: unknown): Skill {
     id: record.id,
     description,
     load: ctx => load.call(value, ctx),
+  };
+}
+
+/**
+ * Validates a dynamic skill provider registered through
+ * `aiChatHarnessExtensionPoint.addSkillProvider`.
+ */
+export function readExtensionSkillProvider(value: unknown): SkillProvider {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new InputError('skill provider must be an object');
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.id !== 'string') {
+    throw new InputError('skill provider: id must be a string');
+  }
+  assertExtensionId(record.id, `skill provider ${record.id}`);
+  if (BUILT_IN_SKILL_PROVIDER_IDS.includes(record.id)) {
+    throw new InputError(
+      `skill provider ${record.id}: the id is taken by a built-in provider`,
+    );
+  }
+  if (typeof record.provide !== 'function') {
+    throw new InputError(
+      `skill provider ${record.id}: provide must be a function`,
+    );
+  }
+  const provide = record.provide as SkillProvider['provide'];
+  return {
+    id: record.id,
+    provide: ctx => provide.call(value, ctx),
   };
 }
