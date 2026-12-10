@@ -199,11 +199,17 @@ test('two approvals: one decision survives a reload and is not sent again', asyn
 
   // The second decision lets the run go on; the first is not sent again.
   await cards.last().getByRole('button', { name: 'Allow' }).click();
-  await expect(cards.first().getByText('Done')).toBeVisible();
-  await expect(cards.last().getByText('Done')).toBeVisible();
   await expect(
     page.getByText('Here is the result of the action'),
   ).toBeVisible();
+  const stepsToggle = page.getByRole('button', {
+    name: 'Worked for 2 tool calls',
+  });
+  await expect(stepsToggle).toHaveAttribute('aria-expanded', 'false');
+  await stepsToggle.click();
+  await expect(stepsToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(cards.first().getByText('Done')).toBeVisible();
+  await expect(cards.last().getByText('Done')).toBeVisible();
   expect(decisions).toHaveLength(2);
   expect(new Set(decisions).size).toBe(2);
   await shot('10-both-decided');
