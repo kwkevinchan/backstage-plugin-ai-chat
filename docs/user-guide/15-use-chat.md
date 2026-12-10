@@ -194,7 +194,7 @@ You can talk to AI Chat on the chat page, in the floating panel and in the entit
 - If there is no **Attach** button, the administrator did not set `aiChat.llm.images: true`.
 - If **Send** is disabled, check three things: the message is empty, the message is over 8000 characters, or an image is still uploading.
 - If you do not see `Toolsets`, you have no usable toolset. Ask the administrator to check `aiChat.toolsets` and the permission `ai-chat.toolset.use`.
-- If a card shows **Blocked**, read the reason on the card. For the tool policy, see [03 — Configure Permissions and Approvals](03-configure-permissions-and-approvals.md).
+- If a card shows **Blocked**, read the reason on the card. For the tool policy, see [06 — Set the Tool Policy, Approvals, and the Write Limit](06-tool-policy-and-approvals.md).
 - If the queue shows `Queue paused.`, read the reason, then select **Continue**.
 - If **Stop** has no effect, ask the administrator to check that you have the permission `ai-chat.run.cancel`.
 - If the entity tab does not carry the entity, check that the component is inside the Backstage `EntityProvider`.

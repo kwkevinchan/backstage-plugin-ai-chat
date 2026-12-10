@@ -194,7 +194,7 @@ Run 進行中，輸入框仍可輸入。有兩種送法。
 - 若沒有 **Attach** 按鈕，管理者尚未設定 `aiChat.llm.images: true`。
 - 若 **Send** 停用，檢查三件事：訊息是否是空的、是否超過 8000 個字元、圖片是否還在上傳。
 - 若看不到 `Toolsets`，你沒有可用的工具集。請管理者檢查 `aiChat.toolsets` 和權限 `ai-chat.toolset.use`。
-- 若卡片標示 **Blocked**，讀卡片上的原因。工具政策見 [03 — 設定權限、寫入核准與配額](03-configure-permissions-and-approvals.md)。
+- 若卡片標示 **Blocked**，讀卡片上的原因。工具政策見 [06 — 設定工具政策、核准與寫入次數上限](06-tool-policy-and-approvals.md)。
 - 若佇列顯示 `Queue paused.`，先看原因，再按 **Continue**。
 - 若 **Stop** 沒有效果，請管理者確認你有權限 `ai-chat.run.cancel`。
 - 若實體頁分頁沒有帶入實體，確認元件在 Backstage 的 `EntityProvider` 之內。
