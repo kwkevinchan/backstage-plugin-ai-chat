@@ -171,15 +171,21 @@ const entityAiChatContent = EntityContentBlueprint.make({
   },
 });
 
-const excalidrawToolResults = EXCALIDRAW_ACTION_IDS.map((actionId, index) =>
-  AiChatToolResultBlueprint.make({
-    name: index === 0 ? 'excalidraw-diagram' : 'ai-chat-excalidraw-diagram',
-    params: {
-      actionId,
-      component: ExcalidrawToolResult,
-    },
-  }),
-);
+const excalidrawDiagramToolResult = AiChatToolResultBlueprint.make({
+  name: 'excalidraw-diagram',
+  params: {
+    actionId: EXCALIDRAW_ACTION_IDS[0],
+    component: ExcalidrawToolResult,
+  },
+});
+
+const aiChatExcalidrawDiagramToolResult = AiChatToolResultBlueprint.make({
+  name: 'ai-chat-excalidraw-diagram',
+  params: {
+    actionId: EXCALIDRAW_ACTION_IDS[1],
+    component: ExcalidrawToolResult,
+  },
+});
 
 /**
  * The AI chat plugin for the new frontend system.
@@ -201,7 +207,8 @@ export default createFrontendPlugin({
     aiChatPage,
     aiChatPanel,
     entityAiChatContent,
-    ...excalidrawToolResults,
+    excalidrawDiagramToolResult,
+    aiChatExcalidrawDiagramToolResult,
   ],
   routes: convertLegacyRouteRefs({
     root: rootRouteRef,
