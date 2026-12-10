@@ -450,6 +450,7 @@ export const aiChatPlugin = createBackendPlugin({
           insertMaxPerRun: aiChat.input.insertMaxPerRun,
           images: { ...aiChat.input.images, enabled: aiChat.llm.images },
           references: aiChat.input.references,
+          pageSnapshot: aiChat.input.pageSnapshot,
           settings: {
             limits: {
               maxSteps: aiChat.maxSteps,
@@ -613,6 +614,7 @@ export const aiChatPlugin = createBackendPlugin({
               references: aiChat.input.references,
               quickPrompts: aiChat.quickPrompts,
               context: { tokenBudget: aiChat.context.tokenBudget },
+              pageSnapshot: aiChat.input.pageSnapshot,
             }),
             logger,
           }),

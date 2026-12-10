@@ -14,6 +14,15 @@
  * limitations under the License.
  */
 
+/** Maximum length of a captured page title (`ChatPageContext.title`). @public */
+export const MAX_PAGE_TITLE_LENGTH = 300;
+
+/** Hard upper bound on `ChatPageContext.snapshot` length in characters. @public */
+export const MAX_PAGE_SNAPSHOT_LENGTH = 8_000;
+
+/** Default maximum length of a captured page snapshot (`aiChat.input.pageSnapshot.maxChars`). @public */
+export const DEFAULT_PAGE_SNAPSHOT_MAX_CHARS = 6_000;
+
 const KIND = /^[A-Za-z][A-Za-z0-9]*$/;
 // The rules of `KubernetesValidatorFunctions` of `@backstage/catalog-model`.
 const NAMESPACE = /^[a-z0-9]+(?:-+[a-z0-9]+)*$/;

@@ -772,7 +772,7 @@ export function ChatPageContent() {
 /** The page for the new frontend system, under the page header of the app. */
 export function ChatPageInContainer() {
   return (
-    <FullPage className={cx('chat-full-page')}>
+    <FullPage className={cx('chat-full-page')} data-ai-chat-root="true">
       <ChatPageContent />
     </FullPage>
   );
@@ -781,7 +781,7 @@ export function ChatPageInContainer() {
 /** The page with its own header, for the legacy frontend system. */
 export function ChatPageWithHeader() {
   return (
-    <div className={cx('chat-page')}>
+    <div className={cx('chat-page')} data-ai-chat-root="true">
       <PluginHeader
         icon={<RiChat3Line />}
         title="AI chat"

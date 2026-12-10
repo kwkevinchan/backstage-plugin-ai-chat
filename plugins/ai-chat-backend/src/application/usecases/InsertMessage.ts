@@ -28,6 +28,8 @@ import {
   AgentNotFound,
   InsertNotSupported,
   RunNotRunning,
+  sanitizePageContext,
+  type PageSnapshotSettings,
   type Principal,
 } from '../../domain';
 import {
@@ -67,6 +69,7 @@ export class InsertMessage {
       images: ImageSettings;
       entities: EntityReader;
       references: ReferenceSettings;
+      pageSnapshot?: PageSnapshotSettings;
       agents?: Pick<AgentCatalog, 'agent'>;
       runtimes?: ReadonlyMap<string, AgentRuntime>;
       logger?: Logger;
@@ -119,6 +122,7 @@ export class InsertMessage {
       input.principal,
       input.references,
     );
+    const page = sanitizePageContext(input.page, this.deps.pageSnapshot);
     try {
       // The owner of the lease is not checked: the host writes for the user,
       // and does not hold the lease of the run.
@@ -131,7 +135,7 @@ export class InsertMessage {
             ...(attachments.length > 0 && {
               attachments: attachments.map(toAttachmentRef),
             }),
-            ...(input.page && { page: input.page }),
+            ...(page && { page }),
             ...(references.length > 0 && { references }),
             delivery: 'inserted',
           },

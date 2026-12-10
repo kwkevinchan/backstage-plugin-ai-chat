@@ -345,7 +345,7 @@ Lists administrator-defined toolsets usable by the caller.
 
 Reads what a message may include. Clients use it to validate images before uploading.
 
-- Response 200: `ChatInputConfig`. Contains image limits, whether the model reads images, inserted message and queue limits, reference limits, optional starter `quickPrompts`, and `context.tokenBudget` (`aiChat.context.tokenBudget`).
+- Response 200: `ChatInputConfig`. Contains image limits, whether the model reads images, inserted message and queue limits, reference limits, optional starter `quickPrompts`, `context.tokenBudget` (`aiChat.context.tokenBudget`), and `pageSnapshot` capture settings (`aiChat.input.pageSnapshot`).
 - Errors: only the common 401 and 403.
 
 ## Images

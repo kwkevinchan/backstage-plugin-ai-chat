@@ -26,7 +26,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------ |
 | `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 120    |
 | `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 100    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 103    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 44     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8      |
@@ -365,19 +365,22 @@ const clock = new FakeClock();
 
 ### 檢查和上限
 
-| 匯出                         | 類型     | 用途                                   |
-| ---------------------------- | -------- | -------------------------------------- |
-| `isEntityRef`                | function | 文字是不是 catalog 格式的實體 ref      |
-| `isHttpUrl`                  | function | 值是不是絕對的 `http:` 或 `https:` URL |
-| `isPagePath`                 | function | 文字是不是頁面路徑                     |
-| `isReferenceUrl`             | function | 文字能不能當文字片段的來源連結         |
-| `stripStackTrace`            | function | 去掉看起來像 stack frame 的行          |
-| `MAX_MESSAGE_LENGTH`         | const    | 一則訊息最多 8000 字元                 |
-| `MAX_TITLE_LENGTH`           | const    | 對話標題最多 200 字元                  |
-| `MAX_REFERENCES_PER_MESSAGE` | const    | 一則訊息最多 5 個引用                  |
-| `MAX_REFERENCE_TEXT_LENGTH`  | const    | 一個文字片段最多 4000 字元             |
-| `MAX_REFERENCE_TITLE_LENGTH` | const    | 文字片段的標題最多 200 字元            |
-| `MAX_REFERENCE_URL_LENGTH`   | const    | 文字片段的連結最多 2000 字元           |
+| 匯出                              | 類型     | 用途                                   |
+| --------------------------------- | -------- | -------------------------------------- |
+| `isEntityRef`                     | function | 文字是不是 catalog 格式的實體 ref      |
+| `isHttpUrl`                       | function | 值是不是絕對的 `http:` 或 `https:` URL |
+| `isPagePath`                      | function | 文字是不是頁面路徑                     |
+| `isReferenceUrl`                  | function | 文字能不能當文字片段的來源連結         |
+| `stripStackTrace`                 | function | 去掉看起來像 stack frame 的行          |
+| `MAX_MESSAGE_LENGTH`              | const    | 一則訊息最多 8000 字元                 |
+| `MAX_TITLE_LENGTH`                | const    | 對話標題最多 200 字元                  |
+| `MAX_REFERENCES_PER_MESSAGE`      | const    | 一則訊息最多 5 個引用                  |
+| `MAX_REFERENCE_TEXT_LENGTH`       | const    | 一個文字片段最多 4000 字元             |
+| `MAX_REFERENCE_TITLE_LENGTH`      | const    | 文字片段的標題最多 200 字元            |
+| `MAX_REFERENCE_URL_LENGTH`        | const    | 文字片段的連結最多 2000 字元           |
+| `MAX_PAGE_TITLE_LENGTH`           | const    | 擷取的頁面標題最多 300 字元            |
+| `MAX_PAGE_SNAPSHOT_LENGTH`        | const    | 擷取的頁面快照硬上限 8000 字元         |
+| `DEFAULT_PAGE_SNAPSHOT_MAX_CHARS` | const    | 擷取的頁面快照預設上限 6000 字元       |
 
 ```ts
 import {
