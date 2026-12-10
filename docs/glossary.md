@@ -52,7 +52,7 @@ The same word means different things in different places. Use the terms in the *
 
 | Meaning                                                                                                        | Use           | Config or interface                                                                                         |
 | -------------------------------------------------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------- |
-| A set of settings: system prompt, model, toolsets, Skills. The user selects it when the user creates a Session | Agent         | `aiChat.agents.<id>`; `packages/ai-chat-harness/src/domain/agent.ts#AgentDefinition`                        |
+| A set of settings: system prompt, model, toolsets, Skills. The built-in screens always use `default`; to use another Agent, set `agentId` in `POST /sessions` | Agent         | `aiChat.agents.<id>`; `packages/ai-chat-harness/src/domain/agent.ts#AgentDefinition`                        |
 | The built-in Agent loop, which calls the model and the tools in this backend                                   | built-in loop | `runtime` not set, or set to `harness`; `packages/ai-chat-harness/src/application/AdvanceRun.ts#AdvanceRun` |
 | Code that a backend module registers to hand a Run to an external platform                                     | AgentRuntime  | `aiChat.agents.<id>.runtime`; `plugins/ai-chat-node/src/agentRuntime.ts#AgentRuntime`                       |
 

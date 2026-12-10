@@ -52,7 +52,7 @@
 
 | 意思                                                               | 寫法         | 設定或介面                                                                                          |
 | ------------------------------------------------------------------ | ------------ | --------------------------------------------------------------------------------------------------- |
-| 一組設定：system prompt、模型、工具集、Skill。使用者建立對話時選它 | Agent        | `aiChat.agents.<id>`；`packages/ai-chat-harness/src/domain/agent.ts#AgentDefinition`                |
+| 一組設定：system prompt、模型、工具集、Skill。內建畫面一律用 `default`；其他 Agent 要在 `POST /sessions` 指定 `agentId` | Agent        | `aiChat.agents.<id>`；`packages/ai-chat-harness/src/domain/agent.ts#AgentDefinition`                |
 | 內建的 Agent 迴圈，在這個後端裡呼叫模型和工具                      | 內建迴圈     | `runtime` 不設，或設 `harness`；`packages/ai-chat-harness/src/application/AdvanceRun.ts#AdvanceRun` |
 | 把一個 Run 交給外部平台處理的程式，由後端模組註冊                  | AgentRuntime | `aiChat.agents.<id>.runtime`；`plugins/ai-chat-node/src/agentRuntime.ts#AgentRuntime`               |
 
