@@ -154,6 +154,17 @@ aiChat:
       # The backend reads entities as the user. Reference content is sent to the model server with the message.
       # Integer from 1 to 5. Default: 5.
       maxPerMessage: 5
+      # Entity kinds shown by default in the Catalog entity reference picker (Core preset).
+      # Default: ['System', 'Component', 'Resource', 'API', 'Template', 'TemporalWorkflow'].
+      defaultKinds:
+        [
+          'System',
+          'Component',
+          'Resource',
+          'API',
+          'Template',
+          'TemporalWorkflow',
+        ]
     images:
       # Image limits below take effect only when aiChat.llm.images is true.
       # Maximum images per message. Positive integer. Default: 4.

@@ -222,6 +222,14 @@ export interface Config {
          * Defaults to 5.
          */
         maxPerMessage?: number;
+        /**
+         * Entity kinds shown by default in the Catalog entity reference picker
+         * (`Core` preset). Defaults to `['System', 'Component', 'Resource',
+         * 'API', 'Template', 'TemporalWorkflow']`, excluding `User`, `Group`,
+         * and `Location`.
+         * @visibility frontend
+         */
+        defaultKinds?: string[];
       };
       /**
        * Images in messages. They need `llm.images`.

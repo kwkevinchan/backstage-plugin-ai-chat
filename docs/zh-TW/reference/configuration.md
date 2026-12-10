@@ -154,6 +154,17 @@ aiChat:
       # 後端用使用者的身分讀實體。引用的內容會隨訊息送到模型伺服器。
       # 1 到 5 的整數。預設：5。
       maxPerMessage: 5
+      # Catalog 實體挑選器（Core 預設分類）顯示的 entity kind 清單。
+      # 預設：['System', 'Component', 'Resource', 'API', 'Template', 'TemporalWorkflow']。
+      defaultKinds:
+        [
+          'System',
+          'Component',
+          'Resource',
+          'API',
+          'Template',
+          'TemporalWorkflow',
+        ]
     images:
       # 以下圖片的限制需要 aiChat.llm.images: true 才有作用。
       # 一則訊息最多幾張圖片。正整數。預設：4。
