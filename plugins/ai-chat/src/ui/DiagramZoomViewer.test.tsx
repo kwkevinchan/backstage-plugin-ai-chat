@@ -1,0 +1,145 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { DiagramZoomViewer } from './DiagramZoomViewer';
+
+const SAMPLE_SVG =
+  '<svg data-testid="sample-svg" viewBox="0 0 100 60"><rect width="100" height="60" /></svg>';
+
+describe('DiagramZoomViewer', () => {
+  it('supports zoom in, zoom out, bounds clamping, and reset via Fit button', async () => {
+    render(<DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Architecture" />);
+
+    const pct = screen.getByTestId('diagram-zoom-percent');
+    const zoomInBtn = screen.getByRole('button', { name: 'Zoom in' });
+    const zoomOutBtn = screen.getByRole('button', { name: 'Zoom out' });
+    const resetBtn = screen.getByRole('button', { name: 'Reset zoom' });
+    const stage = screen.getByRole('img', { name: 'Architecture' });
+
+    expect(pct).toHaveTextContent('100%');
+    expect(stage.style.transform).toBe('translate(0px, 0px) scale(1)');
+
+    await userEvent.click(zoomInBtn);
+    expect(pct).toHaveTextContent('125%');
+    expect(stage.style.transform).toBe('translate(0px, 0px) scale(1.25)');
+
+    // Click zoom out down to the 25% minimum floor.
+    for (let i = 0; i < 6; i += 1) {
+      if (!zoomOutBtn.hasAttribute('disabled')) {
+        await userEvent.click(zoomOutBtn);
+      }
+    }
+    expect(pct).toHaveTextContent('25%');
+    expect(zoomOutBtn).toBeDisabled();
+
+    // Reset back to 100%.
+    await userEvent.click(resetBtn);
+    expect(pct).toHaveTextContent('100%');
+    expect(zoomOutBtn).toBeEnabled();
+
+    // Zoom in up to the 400% ceiling.
+    for (let i = 0; i < 14; i += 1) {
+      if (!zoomInBtn.hasAttribute('disabled')) {
+        await userEvent.click(zoomInBtn);
+      }
+    }
+    expect(pct).toHaveTextContent('400%');
+    expect(zoomInBtn).toBeDisabled();
+  });
+
+  it('pans by dragging and resets on double-click', () => {
+    render(<DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Flow" />);
+
+    const viewport = screen.getByTestId('diagram-inline-viewport');
+    const stage = screen.getByRole('img', { name: 'Flow' });
+
+    fireEvent.mouseDown(viewport, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.mouseMove(window, { clientX: 145, clientY: 120 });
+    fireEvent.mouseUp(window);
+
+    expect(stage.style.transform).toBe('translate(45px, 20px) scale(1)');
+
+    fireEvent.doubleClick(viewport);
+    expect(stage.style.transform).toBe('translate(0px, 0px) scale(1)');
+  });
+
+  it('ignores plain wheel scroll in inline mode and zooms only on Ctrl/Meta + wheel', () => {
+    render(<DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Inline Scroll" />);
+
+    const viewport = screen.getByTestId('diagram-inline-viewport');
+    const pct = screen.getByTestId('diagram-zoom-percent');
+
+    const plainWheel = new WheelEvent('wheel', {
+      deltaY: -100,
+      bubbles: true,
+      cancelable: true,
+    });
+    fireEvent(viewport, plainWheel);
+    expect(plainWheel.defaultPrevented).toBe(false);
+    expect(pct).toHaveTextContent('100%');
+
+    const ctrlWheel = new WheelEvent('wheel', {
+      deltaY: -100,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    fireEvent(viewport, ctrlWheel);
+    expect(ctrlWheel.defaultPrevented).toBe(true);
+    expect(pct).toHaveTextContent('125%');
+  });
+
+  it('opens fullscreen dialog with direct wheel zoom, closes on Escape, and restores focus', async () => {
+    render(<DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Deploy Map" />);
+
+    const fullscreenBtn = screen.getByRole('button', { name: 'Fullscreen' });
+    await userEvent.click(fullscreenBtn);
+
+    const dialog = screen.getByRole('dialog', {
+      name: 'Deploy Map (fullscreen)',
+    });
+    expect(dialog).toBeInTheDocument();
+    expect(within(dialog).getByTestId('sample-svg')).toBeInTheDocument();
+
+    const fsViewport = within(dialog).getByTestId(
+      'diagram-fullscreen-viewport',
+    );
+    const fsWheel = new WheelEvent('wheel', {
+      deltaY: -100,
+      bubbles: true,
+      cancelable: true,
+    });
+    fireEvent(fsViewport, fsWheel);
+    expect(fsWheel.defaultPrevented).toBe(true);
+    expect(
+      within(dialog).getByTestId('diagram-zoom-percent'),
+    ).toHaveTextContent('125%');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(
+      screen.queryByRole('dialog', { name: 'Deploy Map (fullscreen)' }),
+    ).not.toBeInTheDocument();
+    await waitFor(() => expect(fullscreenBtn).toHaveFocus());
+  });
+});

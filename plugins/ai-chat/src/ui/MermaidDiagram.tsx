@@ -17,6 +17,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import type { SyntaxHighlighterProps } from '@assistant-ui/react-markdown';
+import { DiagramZoomViewer } from './DiagramZoomViewer';
 import { cx } from './styles';
 import { useThemeMode, type ThemeMode } from './useThemeMode';
 
@@ -174,14 +175,7 @@ export function MermaidDiagram({
         </div>
       )}
       {showingDiagram ? (
-        <div
-          className={cx('chat-mermaid-canvas')}
-          role="img"
-          aria-label="Mermaid diagram"
-          // SVG is sanitized by Mermaid under securityLevel: 'strict'.
-          // eslint-disable-next-line react/no-danger
-          dangerouslySetInnerHTML={{ __html: state.svg }}
-        />
+        <DiagramZoomViewer svgMarkup={state.svg} label="Mermaid diagram" />
       ) : (
         <Pre>
           <Code>{code}</Code>

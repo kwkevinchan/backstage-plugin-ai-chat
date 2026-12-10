@@ -905,6 +905,147 @@
   max-width: 100%;
   height: auto;
 }
+/* Shared Pan & Zoom viewer for Mermaid and Excalidraw diagrams */
+.chat-diagram-zoom {
+  display: flex;
+  flex-direction: column;
+}
+.chat-diagram-zoom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--bui-space-2);
+  padding: var(--bui-space-1) var(--bui-space-2);
+  border-bottom: 1px solid var(--bui-border-1);
+  background: var(--bui-bg-surface-1);
+}
+.chat-diagram-zoom-hint {
+  color: var(--bui-fg-secondary);
+  font-size: var(--bui-font-size-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-diagram-zoom-bar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bui-space-2);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.chat-diagram-zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bui-space-1);
+}
+.chat-diagram-zoom-pct {
+  min-width: 3.4em;
+  text-align: center;
+  font-family: var(--bui-font-monospace);
+  font-size: var(--bui-font-size-1);
+  font-variant-numeric: tabular-nums;
+  color: var(--bui-fg-secondary);
+}
+.chat-diagram-zoom-btn {
+  padding: 2px var(--bui-space-2);
+  border: 1px solid var(--bui-border-2);
+  border-radius: var(--bui-radius-2);
+  background: var(--bui-bg-app);
+  color: var(--bui-fg-primary);
+  font: inherit;
+  font-size: var(--bui-font-size-1);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.chat-diagram-zoom-btn:hover:not(:disabled) {
+  background: var(--bui-bg-neutral-2);
+}
+.chat-diagram-zoom-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.chat-diagram-zoom-btn:focus-visible {
+  outline: 2px solid var(--bui-ring);
+  outline-offset: 1px;
+}
+.chat-diagram-zoom-viewport {
+  position: relative;
+  overflow: hidden;
+  padding: var(--bui-space-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 140px;
+  cursor: grab;
+  user-select: none;
+}
+.chat-diagram-zoom-viewport-fullscreen {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: var(--bui-bg-neutral-1);
+  touch-action: none;
+}
+.chat-diagram-zoom-dragging {
+  cursor: grabbing;
+}
+.chat-diagram-zoom-stage {
+  transform-origin: center center;
+  will-change: transform;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+}
+.chat-diagram-zoom-stage svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+.chat-diagram-zoom-placeholder {
+  padding: var(--bui-space-4);
+  text-align: center;
+  color: var(--bui-fg-secondary);
+  font-size: var(--bui-font-size-1);
+}
+.chat-diagram-fullscreen-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--bui-space-4);
+  background: rgba(0, 0, 0, 0.55);
+}
+.chat-diagram-fullscreen-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(1400px, 94vw);
+  height: min(900px, 90vh);
+  border: 1px solid var(--bui-border-1);
+  border-radius: var(--bui-radius-3);
+  background: var(--bui-bg-app);
+  overflow: hidden;
+}
+.chat-diagram-fullscreen-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-space-2);
+  padding: var(--bui-space-2) var(--bui-space-3);
+  border-bottom: 1px solid var(--bui-border-1);
+  background: var(--bui-bg-surface-1);
+}
+.chat-diagram-fullscreen-title {
+  font-size: var(--bui-font-size-2);
+  font-weight: var(--bui-font-weight-bold);
+  color: var(--bui-fg-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .chat-mermaid-error {
   padding: var(--bui-space-1) var(--bui-space-3);
   border-bottom: 1px solid var(--bui-border-1);
