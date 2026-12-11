@@ -15,6 +15,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DEFAULT_DIAGRAM_TRANSFORM,
   formatZoomPercent,
@@ -225,22 +226,74 @@ export function DiagramZoomViewer(props: DiagramZoomViewerProps) {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
         closeFullscreen();
       }
     };
     const backdrop = backdropRef.current;
+    const handleBackdropPointerDown = (event: PointerEvent) => {
+      event.stopPropagation();
+    };
     const handleBackdropClick = (event: MouseEvent) => {
       if (event.target === backdrop) {
         closeFullscreen();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    backdrop?.addEventListener('pointerdown', handleBackdropPointerDown);
     backdrop?.addEventListener('click', handleBackdropClick);
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      backdrop?.removeEventListener('pointerdown', handleBackdropPointerDown);
       backdrop?.removeEventListener('click', handleBackdropClick);
     };
   }, [closeFullscreen, fullscreen]);
+
+  const fullscreenOverlay = fullscreen ? (
+    <div
+      ref={backdropRef}
+      className={cx('chat-diagram-fullscreen-backdrop')}
+      data-testid="diagram-fullscreen-backdrop"
+      data-ai-chat-root="true"
+      data-react-aria-top-layer="true"
+    >
+      <div
+        className={cx('chat-diagram-fullscreen-modal')}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${label} (fullscreen)`}
+      >
+        <div className={cx('chat-diagram-fullscreen-bar')}>
+          <span className={cx('chat-diagram-fullscreen-title')}>{label}</span>
+          <div className={cx('chat-diagram-zoom-bar-right')}>
+            <ZoomControls
+              transform={modalTransform}
+              onZoomIn={() => setModalTransform(zoomIn)}
+              onZoomOut={() => setModalTransform(zoomOut)}
+              onReset={() => setModalTransform(DEFAULT_DIAGRAM_TRANSFORM)}
+            />
+            <button
+              ref={closeBtnRef}
+              type="button"
+              className={cx('chat-diagram-zoom-btn')}
+              aria-label="Close fullscreen"
+              onClick={closeFullscreen}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+        <ZoomViewport
+          svgMarkup={svgMarkup}
+          label={label}
+          transform={modalTransform}
+          onChange={setModalTransform}
+          directWheelZoom
+          fullscreen
+        />
+      </div>
+    </div>
+  ) : null;
 
   return (
     <div className={cx('chat-diagram-zoom')}>
@@ -282,50 +335,10 @@ export function DiagramZoomViewer(props: DiagramZoomViewerProps) {
         />
       )}
 
-      {fullscreen && (
-        <div
-          ref={backdropRef}
-          className={cx('chat-diagram-fullscreen-backdrop')}
-        >
-          <div
-            className={cx('chat-diagram-fullscreen-modal')}
-            role="dialog"
-            aria-modal="true"
-            aria-label={`${label} (fullscreen)`}
-          >
-            <div className={cx('chat-diagram-fullscreen-bar')}>
-              <span className={cx('chat-diagram-fullscreen-title')}>
-                {label}
-              </span>
-              <div className={cx('chat-diagram-zoom-bar-right')}>
-                <ZoomControls
-                  transform={modalTransform}
-                  onZoomIn={() => setModalTransform(zoomIn)}
-                  onZoomOut={() => setModalTransform(zoomOut)}
-                  onReset={() => setModalTransform(DEFAULT_DIAGRAM_TRANSFORM)}
-                />
-                <button
-                  ref={closeBtnRef}
-                  type="button"
-                  className={cx('chat-diagram-zoom-btn')}
-                  aria-label="Close fullscreen"
-                  onClick={closeFullscreen}
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-            <ZoomViewport
-              svgMarkup={svgMarkup}
-              label={label}
-              transform={modalTransform}
-              onChange={setModalTransform}
-              directWheelZoom
-              fullscreen
-            />
-          </div>
-        </div>
-      )}
+      {fullscreenOverlay &&
+        (typeof document !== 'undefined'
+          ? createPortal(fullscreenOverlay, document.body)
+          : fullscreenOverlay)}
     </div>
   );
 }

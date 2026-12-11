@@ -142,4 +142,64 @@ describe('DiagramZoomViewer', () => {
     ).not.toBeInTheDocument();
     await waitFor(() => expect(fullscreenBtn).toHaveFocus());
   });
+
+  it('portals fullscreen overlay and keeps Escape and backdrop pointerdown from reaching host panels', async () => {
+    const onAsideEscape = jest.fn();
+    const onDocumentEscape = jest.fn();
+    const onDocumentPointerDown = jest.fn();
+
+    const { container } = render(
+      <aside data-testid="host-panel">
+        <DiagramZoomViewer svgMarkup={SAMPLE_SVG} label="Panel Diagram" />
+      </aside>,
+    );
+    const aside = screen.getByTestId('host-panel');
+    const asideKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) onAsideEscape();
+    };
+    const docKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) onDocumentEscape();
+    };
+    aside.addEventListener('keydown', asideKeyDown);
+    document.addEventListener('keydown', docKeyDown);
+    document.addEventListener('pointerdown', onDocumentPointerDown);
+
+    try {
+      const fullscreenBtn = screen.getByRole('button', { name: 'Fullscreen' });
+      await userEvent.click(fullscreenBtn);
+
+      const dialog = screen.getByRole('dialog', {
+        name: 'Panel Diagram (fullscreen)',
+      });
+      // Portaled to document.body rather than inside the host panel container.
+      expect(container.contains(dialog)).toBe(false);
+      expect(document.body.contains(dialog)).toBe(true);
+
+      // Escape pressed on the focused Close button must not leak to aside or document.
+      const closeBtn = within(dialog).getByRole('button', {
+        name: 'Close fullscreen',
+      });
+      fireEvent.keyDown(closeBtn, { key: 'Escape', bubbles: true });
+      expect(
+        screen.queryByRole('dialog', { name: 'Panel Diagram (fullscreen)' }),
+      ).not.toBeInTheDocument();
+      expect(onAsideEscape).not.toHaveBeenCalled();
+      expect(onDocumentEscape).not.toHaveBeenCalled();
+
+      // Reopen and click backdrop: closes fullscreen without leaking pointerdown.
+      await userEvent.click(fullscreenBtn);
+      onDocumentPointerDown.mockClear();
+      const backdrop = screen.getByTestId('diagram-fullscreen-backdrop');
+      fireEvent.pointerDown(backdrop, { bubbles: true });
+      fireEvent.click(backdrop);
+      expect(
+        screen.queryByRole('dialog', { name: 'Panel Diagram (fullscreen)' }),
+      ).not.toBeInTheDocument();
+      expect(onDocumentPointerDown).not.toHaveBeenCalled();
+    } finally {
+      aside.removeEventListener('keydown', asideKeyDown);
+      document.removeEventListener('keydown', docKeyDown);
+      document.removeEventListener('pointerdown', onDocumentPointerDown);
+    }
+  });
 });
