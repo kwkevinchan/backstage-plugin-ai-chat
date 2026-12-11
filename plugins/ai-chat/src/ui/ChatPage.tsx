@@ -37,7 +37,7 @@ import {
   useRemoteThreadListRuntime,
   type ThreadMessage,
 } from '@assistant-ui/react';
-import { useApi } from '@backstage/core-plugin-api';
+import { useApi, useApiHolder } from '@backstage/core-plugin-api';
 import { Button, ButtonIcon, FullPage, PluginHeader } from '@backstage/ui';
 import {
   RiAddLine,
@@ -45,6 +45,7 @@ import {
   RiSideBarLine,
   RiSparkling2Line,
 } from '@remixicon/react';
+import { aiChatPanelApiRef } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import type {
   ChatAttachment,
   ChatExpiredSession,
@@ -67,6 +68,11 @@ import { useSessionListPaging } from '../adapters/assistantUi/useSessionListPagi
 import { useThreadListLiveUpdates } from '../adapters/assistantUi/useThreadListLiveUpdates';
 import { describeError } from '../adapters/describeError';
 import {
+  getOptionalAiChatPanelStore,
+  readStoredActiveSessionId,
+  writeStoredActiveSessionId,
+} from '../application/panelStore';
+import {
   createSendContentsStore,
   useSendContents,
   type SendContentsStore,
@@ -78,6 +84,7 @@ import {
 } from '../application/useExpiredSessions';
 import { useInputConfig } from '../application/useInputConfig';
 import {
+  ENTITY_REF_PARAM,
   pageContextOf,
   usePageContext,
   useRouteEntityRef,
@@ -118,6 +125,9 @@ type Basics = {
   onChanged(): void;
   /** The box of the page, kept across its conversations. */
   contents: SendContentsStore;
+  getActiveSessionId(): string | undefined;
+  onActiveSessionChange(sessionId: string): void;
+  onClearActiveSession(matchId?: string): void;
 };
 
 /**
@@ -138,6 +148,8 @@ function OpenSession({
   liveActivity,
   onChanged,
   contents,
+  onActiveSessionChange,
+  onClearActiveSession,
 }: Basics) {
   const { sessionId = '' } = useParams();
   const location = useLocation();
@@ -152,42 +164,64 @@ function OpenSession({
     firstMessage?: string;
     firstAttachments?: ChatAttachment[];
     firstReferences?: ChatReferenceInput[];
+    autoResumed?: boolean;
   } | null;
   const firstMessage = firstState?.firstMessage;
   const firstAttachments = firstState?.firstAttachments;
   const firstReferences = firstState?.firstReferences;
+  const autoResumed = Boolean(firstState?.autoResumed);
   const page = usePageContext();
   const hasFirst = Boolean(firstMessage || firstAttachments?.length);
+  const autoResumedRef = useRef(autoResumed);
+  autoResumedRef.current = autoResumed;
 
   useEffect(() => {
     let cancelled = false;
     api
       .getSession(sessionId)
       .then(detail => {
-        if (!cancelled) setState({ id: sessionId, detail });
+        if (cancelled) return;
+        setState({ id: sessionId, detail });
+        // Do not let read-only shared views or archived sessions overwrite the
+        // user's active conversation memory.
+        if (!detail.shared && !detail.session.archivedAt) {
+          onActiveSessionChange(sessionId);
+        }
       })
       .catch(error => {
-        if (!cancelled)
-          setState({ id: sessionId, error: describeError(error) });
+        if (cancelled) return;
+        onClearActiveSession(sessionId);
+        if (autoResumedRef.current) {
+          navigate(basePath || '/', { replace: true, state: null });
+          return;
+        }
+        setState({ id: sessionId, error: describeError(error) });
       });
     return () => {
       cancelled = true;
     };
-  }, [api, sessionId]);
+  }, [
+    api,
+    basePath,
+    navigate,
+    onActiveSessionChange,
+    onClearActiveSession,
+    sessionId,
+  ]);
 
   // The session takes the message when it opens; then the location forgets it,
   // so that a reload or a return to this session does not send it again.
   const opened =
     state?.id === sessionId && state !== undefined && 'detail' in state;
   useEffect(() => {
-    if (opened && hasFirst) {
+    if (opened && (hasFirst || autoResumed)) {
       navigate(`${location.pathname}${location.search}`, {
         replace: true,
         state: null,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opened, hasFirst]);
+  }, [opened, hasFirst, autoResumed]);
 
   if (!state || state.id !== sessionId) {
     return (
@@ -220,6 +254,7 @@ function OpenSession({
       liveActivity={liveActivity}
       onChanged={onChanged}
       onForked={forked => {
+        onActiveSessionChange(forked.id);
         onChanged();
         navigate(`${basePath}/${encodeURIComponent(forked.id)}`);
       }}
@@ -235,7 +270,8 @@ function OpenExpiredSession({
   api,
   basePath,
   onChanged,
-}: Pick<Basics, 'api' | 'basePath' | 'onChanged'>) {
+  onActiveSessionChange,
+}: Pick<Basics, 'api' | 'basePath' | 'onChanged' | 'onActiveSessionChange'>) {
   const { sessionId = '' } = useParams();
   const navigate = useNavigate();
   const [state, setState] = useState<
@@ -282,6 +318,7 @@ function OpenExpiredSession({
       expired={state.expired}
       onFork={async () => {
         const forked = await api.forkExpiredSession(sessionId);
+        onActiveSessionChange(forked.id);
         onChanged();
         navigate(`${basePath}/${encodeURIComponent(forked.id)}`);
       }}
@@ -302,10 +339,27 @@ function NewSession({
   inputConfig,
   onChanged,
   contents: contentsStore,
+  getActiveSessionId,
+  onActiveSessionChange,
 }: Basics) {
+  const location = useLocation();
   const navigate = useNavigate();
   const page = usePageContext();
   const routeEntityRef = useRouteEntityRef();
+  const [resumeId] = useState(() =>
+    new URLSearchParams(location.search).has(ENTITY_REF_PARAM)
+      ? undefined
+      : getActiveSessionId(),
+  );
+
+  useEffect(() => {
+    if (!resumeId) return;
+    navigate(`${basePath}/${encodeURIComponent(resumeId)}`, {
+      replace: true,
+      state: { autoResumed: true },
+    });
+  }, [basePath, navigate, resumeId]);
+
   const images = inputConfig?.images;
   const contents = useSendContents({
     store: contentsStore,
@@ -481,6 +535,7 @@ function NewSession({
       // A change of the toolsets after the first image must reach the
       // session before its first run.
       if (existing) await writeToolsets();
+      onActiveSessionChange(session.id);
       latest.current.onChanged();
       setError(undefined);
       const box = contents.take();
@@ -504,6 +559,14 @@ function NewSession({
       setSending(false);
     }
   };
+
+  if (resumeId) {
+    return (
+      <div className={cx('chat-main')}>
+        <div className={cx('chat-empty')}>Loading the conversation...</div>
+      </div>
+    );
+  }
 
   const quickPrompts = inputConfig?.quickPrompts;
   const hasQuickPrompts = Boolean(quickPrompts && quickPrompts.length > 0);
@@ -602,6 +665,9 @@ interface ChatPageBodyProps {
   expiredId: string;
   tab: SidebarTab;
   onTabChange(tab: SidebarTab): void;
+  getActiveSessionId(): string | undefined;
+  onActiveSessionChange(sessionId: string): void;
+  onClearActiveSession(matchId?: string): void;
 }
 
 function ChatPageBody(props: ChatPageBodyProps) {
@@ -624,6 +690,9 @@ function ChatPageBody(props: ChatPageBodyProps) {
     onTabChange,
     hasMoreSessions,
     onLoadMoreSessions,
+    getActiveSessionId,
+    onActiveSessionChange,
+    onClearActiveSession,
   } = props;
   const aui = useAui();
   const navigate = useNavigate();
@@ -646,9 +715,10 @@ function ChatPageBody(props: ChatPageBodyProps) {
   }, [openId, signalActivities, threadItems]);
 
   const handleNewChat = useCallback(() => {
+    onClearActiveSession();
     aui.threads.switchToNewThread();
     navigate(basePath || '/');
-  }, [aui, basePath, navigate]);
+  }, [aui, basePath, navigate, onClearActiveSession]);
 
   const handleUnarchive = useCallback(
     async (remoteId: string) => {
@@ -695,6 +765,9 @@ function ChatPageBody(props: ChatPageBodyProps) {
     liveActivity,
     onChanged: reloadList,
     contents,
+    getActiveSessionId,
+    onActiveSessionChange,
+    onClearActiveSession,
   };
 
   const sidebarElement = (
@@ -796,9 +869,45 @@ function ChatPageBody(props: ChatPageBodyProps) {
 /** The list of sessions, the open session and the input box. */
 export function ChatPageContent() {
   const api = useApi(aiChatApiRef);
+  const panelApi = useApiHolder().get(aiChatPanelApiRef);
+  const panelStore = getOptionalAiChatPanelStore(panelApi);
   const toolsets = useToolsets(api);
   const navigate = useNavigate();
   const location = useLocation();
+
+  const getActiveSessionId = useCallback(
+    () =>
+      panelStore
+        ? panelStore.getActiveSessionId()
+        : readStoredActiveSessionId(),
+    [panelStore],
+  );
+
+  const setActiveSessionId = useCallback(
+    (sessionId: string) => {
+      if (panelStore) {
+        panelStore.setActiveSessionId(sessionId);
+      } else {
+        writeStoredActiveSessionId(sessionId);
+      }
+    },
+    [panelStore],
+  );
+
+  const clearActiveSessionId = useCallback(
+    (matchId?: string) => {
+      if (panelStore) {
+        panelStore.clearActiveSessionId(matchId);
+      } else if (
+        matchId === undefined ||
+        readStoredActiveSessionId() === matchId
+      ) {
+        writeStoredActiveSessionId(undefined);
+      }
+    },
+    [panelStore],
+  );
+
   // The page is mounted on a route that ends with `/*`: what the splat
   // matched is the session id, and the path before it is where the page is.
   const rest = (useParams()['*'] ?? '').split('/').filter(Boolean);
@@ -861,12 +970,21 @@ export function ChatPageContent() {
     setActionError(describeError(error));
   }, []);
 
+  const handleArchivedRef = useRef((remoteId: string) => {
+    clearActiveSessionId(remoteId);
+  });
+  handleArchivedRef.current = (remoteId: string) => {
+    clearActiveSessionId(remoteId);
+  };
+
   const handleDeletedRef = useRef((remoteId: string) => {
+    clearActiveSessionId(remoteId);
     if (remoteId === openIdRef.current) {
       navigate(basePathRef.current || '/');
     }
   });
   handleDeletedRef.current = (remoteId: string) => {
+    clearActiveSessionId(remoteId);
     if (remoteId === openIdRef.current) {
       navigate(basePathRef.current || '/');
     }
@@ -888,6 +1006,7 @@ export function ChatPageContent() {
         onActionSuccess: clearActionError,
         onActionError: reportActionError,
         onCustomUpdated: () => reloadRef.current?.(),
+        onArchived: id => handleArchivedRef.current(id),
         onDeleted: id => handleDeletedRef.current(id),
       }),
     [
@@ -941,6 +1060,9 @@ export function ChatPageContent() {
         onTabChange={changeTab}
         hasMoreSessions={paging.hasMore}
         onLoadMoreSessions={() => paging.loadMore(reloadRef.current)}
+        getActiveSessionId={getActiveSessionId}
+        onActiveSessionChange={setActiveSessionId}
+        onClearActiveSession={clearActiveSessionId}
       />
     </AssistantRuntimeProvider>
   );

@@ -14,9 +14,19 @@
  * limitations under the License.
  */
 
-import { createAiChatPanelStore, getAiChatPanelStore } from './panelStore';
+import {
+  ACTIVE_SESSION_STORAGE_KEY,
+  createAiChatPanelStore,
+  getAiChatPanelStore,
+  readStoredActiveSessionId,
+  writeStoredActiveSessionId,
+} from './panelStore';
 
 describe('createAiChatPanelStore', () => {
+  beforeEach(() => {
+    window.sessionStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+  });
+
   it('open, close, and setSession notify the store, while api.subscribe only fires when isOpen changes', () => {
     const api = createAiChatPanelStore();
     const store = getAiChatPanelStore(api);
@@ -148,5 +158,63 @@ describe('createAiChatPanelStore', () => {
       launchId: 3,
     });
     expect(openSeen).toEqual([true]);
+  });
+
+  it('syncs activeSessionId with sessionStorage and auto-resumes on plain open but not on prompt/entity launches', () => {
+    const api = createAiChatPanelStore();
+    const store = getAiChatPanelStore(api);
+
+    store.setActiveSessionId('s-page');
+    expect(store.getActiveSessionId()).toBe('s-page');
+    expect(window.sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY)).toBe(
+      's-page',
+    );
+    // Setting activeSessionId from full page does not mount the closed panel early.
+    expect(store.getSnapshot()).toEqual({ open: false, launchId: 0 });
+
+    // Plain open adopts activeSessionId.
+    api.open();
+    expect(store.getSnapshot()).toEqual({
+      open: true,
+      sessionId: 's-page',
+      launchId: 1,
+    });
+
+    // Clearing matching activeSessionId resets the panel and clears sessionStorage.
+    store.clearActiveSessionId('s-page');
+    expect(store.getActiveSessionId()).toBeUndefined();
+    expect(
+      window.sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY),
+    ).toBeNull();
+    expect(store.getSnapshot().sessionId).toBeUndefined();
+
+    // Launching with prompt or entityRef does not auto-adopt activeSessionId.
+    api.close();
+    store.setActiveSessionId('s-later');
+    api.open({ entityRef: 'component:default/example' });
+    expect(store.getSnapshot().sessionId).toBeUndefined();
+    expect(store.getSnapshot().launch).toEqual({
+      entityRef: 'component:default/example',
+    });
+  });
+
+  it('handles sessionStorage read/write failures safely', () => {
+    const getSpy = jest
+      .spyOn(Storage.prototype, 'getItem')
+      .mockImplementation(() => {
+        throw new Error('blocked');
+      });
+    const setSpy = jest
+      .spyOn(Storage.prototype, 'setItem')
+      .mockImplementation(() => {
+        throw new Error('quota');
+      });
+    try {
+      expect(readStoredActiveSessionId()).toBeUndefined();
+      expect(() => writeStoredActiveSessionId('s-1')).not.toThrow();
+    } finally {
+      getSpy.mockRestore();
+      setSpy.mockRestore();
+    }
   });
 });

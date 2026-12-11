@@ -60,6 +60,8 @@ export interface ThreadListAdapterOptions {
   onActionError?(error: unknown): void;
   /** Called after `updateCustom` succeeds so the list can re-fetch server ordering. */
   onCustomUpdated?(): void;
+  /** Called after `archive` succeeds so the page can clear archived session state. */
+  onArchived?(remoteId: string): void;
   /** Called after `delete` succeeds so the page can leave the deleted session's URL. */
   onDeleted?(remoteId: string): void;
   /** Polling interval in ms while waiting for the backend-generated title. */
@@ -233,6 +235,7 @@ export function createThreadListAdapter(
     onActionSuccess,
     onActionError,
     onCustomUpdated,
+    onArchived,
     onDeleted,
     generateTitlePollMs = DEFAULT_TITLE_POLL_MS,
     generateTitleTimeoutMs = DEFAULT_TITLE_TIMEOUT_MS,
@@ -303,6 +306,7 @@ export function createThreadListAdapter(
 
     async archive(remoteId) {
       await runMutation(() => api.updateSession(remoteId, { archived: true }));
+      onArchived?.(remoteId);
     },
 
     // Intentionally omit `unarchive` from the adapter: assistant-ui's
