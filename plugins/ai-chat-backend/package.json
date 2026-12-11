@@ -62,6 +62,10 @@
     "postpack": "backstage-cli package postpack"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.99",
+    "@ai-sdk/azure": "4.0.119",
+    "@ai-sdk/google": "4.0.114",
+    "@ai-sdk/openai": "4.0.111",
     "@ai-sdk/openai-compatible": "3.0.87",
     "@aws-sdk/client-s3": "^3.350.0",
     "@backstage/backend-plugin-api": "backstage:^",

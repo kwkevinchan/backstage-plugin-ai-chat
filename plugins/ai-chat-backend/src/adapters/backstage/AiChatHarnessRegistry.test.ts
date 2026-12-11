@@ -430,25 +430,30 @@ describe('AiChatHarnessRegistry', () => {
 
     it('keeps the factories by name', () => {
       const registry = new AiChatHarnessRegistry();
-      registry.addModelProvider('anthropic', factory);
-      expect([...registry.modelProviders().keys()]).toEqual(['anthropic']);
+      registry.addModelProvider('amazon-bedrock', factory);
+      expect([...registry.modelProviders().keys()]).toEqual(['amazon-bedrock']);
     });
 
-    it('refuses the built-in name, a name twice, a bad id, and a factory that is not a function', () => {
+    it('refuses built-in provider names, a name twice, a bad id, and a factory that is not a function', () => {
       const registry = new AiChatHarnessRegistry();
       expect(() =>
         registry.addModelProvider('openai-compatible', factory),
       ).toThrow('built-in default');
-      registry.addModelProvider('anthropic', factory);
-      expect(() => registry.addModelProvider('anthropic', factory)).toThrow(
-        'model provider anthropic is already registered',
-      );
+      for (const builtIn of ['openai', 'anthropic', 'azure', 'google']) {
+        expect(() => registry.addModelProvider(builtIn, factory)).toThrow(
+          `model provider ${builtIn} is a built-in provider; use another name`,
+        );
+      }
+      registry.addModelProvider('amazon-bedrock', factory);
+      expect(() =>
+        registry.addModelProvider('amazon-bedrock', factory),
+      ).toThrow('model provider amazon-bedrock is already registered');
       expect(() => registry.addModelProvider('bad id', factory)).toThrow(
         'model provider bad id: the id must start with a letter',
       );
-      expect(() => registry.addModelProvider('google', 'no' as never)).toThrow(
-        'model provider google must be a function',
-      );
+      expect(() =>
+        registry.addModelProvider('team-gateway', 'no' as never),
+      ).toThrow('model provider team-gateway must be a function');
     });
   });
 

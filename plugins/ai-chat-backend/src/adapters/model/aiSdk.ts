@@ -19,4 +19,8 @@
  * this file is the CJS/ESM boundary the rest of the model adapter uses.
  */
 export { jsonSchema, streamText } from 'ai';
+export { createAnthropic } from '@ai-sdk/anthropic';
+export { createAzure } from '@ai-sdk/azure';
+export { createGoogle } from '@ai-sdk/google';
+export { createOpenAI } from '@ai-sdk/openai';
 export { createOpenAICompatible } from '@ai-sdk/openai-compatible';

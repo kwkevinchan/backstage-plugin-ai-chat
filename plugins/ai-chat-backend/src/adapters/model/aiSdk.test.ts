@@ -14,18 +14,46 @@
  * limitations under the License.
  */
 
-import { createOpenAICompatible, jsonSchema, streamText } from './aiSdk';
+import {
+  createAnthropic,
+  createAzure,
+  createGoogle,
+  createOpenAI,
+  createOpenAICompatible,
+  jsonSchema,
+  streamText,
+} from './aiSdk';
 
 describe('AI SDK CJS/ESM boundary', () => {
-  it('loads streamText, jsonSchema and createOpenAICompatible from this CJS package', () => {
+  it('loads streamText, jsonSchema and the built-in provider creators from this CJS package', () => {
     expect(typeof streamText).toBe('function');
     expect(typeof jsonSchema).toBe('function');
     expect(typeof createOpenAICompatible).toBe('function');
-    const provider = createOpenAICompatible({
+    expect(typeof createOpenAI).toBe('function');
+    expect(typeof createAnthropic).toBe('function');
+    expect(typeof createAzure).toBe('function');
+    expect(typeof createGoogle).toBe('function');
+
+    const compatible = createOpenAICompatible({
       name: 'test',
       apiKey: 'test-key',
       baseURL: 'http://127.0.0.1:9/v1',
     });
-    expect(typeof provider.chatModel).toBe('function');
+    expect(typeof compatible.chatModel).toBe('function');
+    expect(typeof createOpenAI({ apiKey: 'test-key' }).languageModel).toBe(
+      'function',
+    );
+    expect(typeof createAnthropic({ apiKey: 'test-key' }).languageModel).toBe(
+      'function',
+    );
+    expect(
+      typeof createAzure({
+        apiKey: 'test-key',
+        baseURL: 'http://127.0.0.1:9/openai',
+      }).languageModel,
+    ).toBe('function');
+    expect(typeof createGoogle({ apiKey: 'test-key' }).languageModel).toBe(
+      'function',
+    );
   });
 });

@@ -224,11 +224,106 @@ describe('aiChatPlugin: models and limits (P3-07)', () => {
           llm: {
             baseUrl: 'http://127.0.0.1:9',
             model: 'm',
-            provider: 'anthropic',
+            provider: 'amazon-bedrock',
           },
         },
       }),
-    ).rejects.toThrow('unknown provider anthropic');
+    ).rejects.toThrow('unknown provider amazon-bedrock');
+  });
+
+  it('starts with built-in openai, anthropic, azure and google providers mixed across aiChat.llm and aiChat.models', async () => {
+    const compat = await llmServer(() => text('from compat'));
+    const { server, close } = await start({
+      aiChat: {
+        llm: {
+          baseUrl: compat.url,
+          model: 'compat-model',
+        },
+        models: {
+          gpt: {
+            provider: 'openai',
+            model: 'gpt-5-mini',
+            apiKey: 'test-openai-key',
+          },
+          claude: {
+            provider: 'anthropic',
+            model: 'claude-sonnet-4-5',
+            apiKey: 'test-anthropic-key',
+          },
+          az: {
+            provider: 'azure',
+            model: 'gpt-4o-deployment',
+            baseUrl: 'https://example-resource.openai.azure.com/openai',
+            apiKey: 'test-azure-key',
+          },
+          gemini: {
+            provider: 'google',
+            model: 'gemini-2.5-flash',
+            apiKey: 'test-google-key',
+          },
+        },
+      },
+    });
+    try {
+      const configRes = await request(server)
+        .get('/api/ai-chat/input-config')
+        .set('Authorization', alice)
+        .expect(200);
+      expect(configRes.body.models.map((m: { id: string }) => m.id)).toEqual([
+        'default',
+        'gpt',
+        'claude',
+        'az',
+        'gemini',
+      ]);
+      const reply = await send(server, undefined);
+      expect(reply.status).toBe(200);
+      expect(reply.text).toContain('from compat');
+    } finally {
+      await close();
+    }
+  });
+
+  it('does not start when built-in azure provider omits baseUrl', async () => {
+    await expect(
+      start({
+        aiChat: {
+          llm: {
+            provider: 'azure',
+            model: 'gpt-4o-deployment',
+            apiKey: 'test-azure-key',
+          },
+        },
+      }),
+    ).rejects.toThrow(/azure models need aiChat\.llm\.baseUrl/);
+  });
+
+  it('does not start when a module tries to register a built-in provider name', async () => {
+    const clash = createBackendModule({
+      pluginId: 'ai-chat',
+      moduleId: 'clash-anthropic',
+      register(env) {
+        env.registerInit({
+          deps: { harness: aiChatHarnessExtensionPoint },
+          async init({ harness }) {
+            harness.addModelProvider('anthropic', () => ({}));
+          },
+        });
+      },
+    });
+    await expect(
+      start({
+        aiChat: {
+          llm: {
+            provider: 'openai',
+            model: 'gpt-5-mini',
+          },
+        },
+        features: [clash],
+      }),
+    ).rejects.toThrow(
+      'model provider anthropic is a built-in provider; use another name',
+    );
   });
 
   it('uses a language model from addModelProvider when provider is set', async () => {

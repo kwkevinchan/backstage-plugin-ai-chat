@@ -6,7 +6,7 @@
 
 - 鍵的定義在 `plugins/ai-chat-backend/config.d.ts` 和 `plugins/ai-chat-backend-module-a2a/config.d.ts`。
 - 後端在啟動時讀取並檢查這些鍵。值不合法時，後端拋出錯誤並停止啟動。例外寫在各鍵的註解裡。
-- 唯一必填的鍵是 `aiChat.llm.model`。`aiChat.llm.provider` 是預設的 `openai-compatible` 時，`aiChat.llm.baseUrl` 也必填。
+- 唯一必填的鍵是 `aiChat.llm.model`。`aiChat.llm.provider` 是預設的 `openai-compatible` 或 `azure` 時，`aiChat.llm.baseUrl` 也必填。
 - 下面的 YAML 依主題分成九段。每一段都是合法的設定，可以單獨照抄。
 
 目錄：
@@ -31,18 +31,20 @@
 ```yaml
 aiChat:
   llm:
-    # 模型的建立方式。內建的值只有 openai-compatible（任何 OpenAI 相容的
-    # Chat Completions 伺服器）。其他名稱（例如 anthropic、openai）必須由後端模組
-    # 用 addModelProvider 註冊。名稱沒有註冊時，後端停止啟動。
-    # 預設：openai-compatible。
+    # 模型的建立方式。內建的值有 openai-compatible（任何 OpenAI 相容的 Chat Completions 伺服器）、
+    # openai（@ai-sdk/openai）、anthropic（@ai-sdk/anthropic）、azure（@ai-sdk/azure）與
+    # google（@ai-sdk/google）。其他名稱（例如 amazon-bedrock 或企業自訂閘道）可由後端模組
+    # 用 addModelProvider 註冊。名稱沒有註冊時，後端停止啟動。預設：openai-compatible。
     provider: openai-compatible
-    # API 的 base URL，不含結尾的 /chat/completions。必須以 http:// 或 https:// 開頭，
-    # 結尾的 / 會被去掉。provider 是 openai-compatible 時必填。
+    # API 的 base URL（openai-compatible 不含結尾的 /chat/completions；azure 為 Azure OpenAI
+    # 的 /openai 資源端點）。必須以 http:// 或 https:// 開頭，結尾的 / 會被去掉。
+    # provider 是 openai-compatible 或 azure 時必填；openai、anthropic、google 為選填。
     # 後端不做私有網段檢查（無 SSRF 檢查），由管理者負責設定可信的端點。
     baseUrl: https://api.openai.com/v1
-    # 以 Authorization: Bearer <apiKey> 送出。伺服器不需要金鑰時，不要設。密鑰欄位。
+    # 送給模型供應商的 API key。未設時，內建供應商改讀各自 SDK 環境變數（OPENAI_API_KEY、
+    # ANTHROPIC_API_KEY、AZURE_API_KEY、GOOGLE_GENERATIVE_AI_API_KEY），openai-compatible 則不送認證標頭。密鑰欄位。
     apiKey: ${OPENAI_API_KEY}
-    # 每個請求送出的模型名稱。必填。
+    # 每個請求送出的模型名稱（provider 為 azure 時為 Azure deployment name）。必填。
     model: gpt-4o-mini
     # 等待模型完成一次回答的秒數。正整數。預設：120。
     timeoutSeconds: 120
@@ -71,9 +73,9 @@ aiChat:
     # 鍵是模型 id：字母開頭，只能有字母、數字，以及夾在中間的 - 和 _，最多 64 字元。
     # id 不得是 default（那是 aiChat.llm）。後端模組用同一個 id 加模型時，後端停止啟動。
     fast:
-      # 和 aiChat.llm.provider 相同。預設：openai-compatible。
+      # 和 aiChat.llm.provider 相同（內建：openai-compatible、openai、anthropic、azure、google）。預設：openai-compatible。
       provider: openai-compatible
-      # 和 aiChat.llm.baseUrl 相同。provider 是 openai-compatible 時必填。
+      # 和 aiChat.llm.baseUrl 相同。provider 是 openai-compatible 或 azure 時必填。
       baseUrl: https://llm.example.com/v1
       # 和 aiChat.llm.apiKey 相同。密鑰欄位。
       apiKey: ${FAST_LLM_KEY}

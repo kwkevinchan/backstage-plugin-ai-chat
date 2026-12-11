@@ -29,11 +29,7 @@ import type { LanguageModel } from 'ai';
 import type { ModelClient } from '@kwkevinchan/ai-chat-harness';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
-import {
-  aiChatHarnessExtensionPoint,
-  DEFAULT_MODEL_PROVIDER,
-  type ModelProviderFactory,
-} from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { createToolGateway } from './createToolGateway';
 import { AsyncTaskToolGateway } from './adapters/asyncTasks/AsyncTaskToolGateway';
 import { MemoryAsyncTaskPollLimit } from './adapters/asyncTasks/MemoryAsyncTaskPollLimit';
@@ -51,7 +47,7 @@ import { registerToolsetAccess } from './adapters/backstage/toolsetAccess';
 import { createRouter } from './adapters/http';
 import { inputConfigOf } from './adapters/http/controllers/attachments';
 import { AiSdkModelClient } from './adapters/model/AiSdkModelClient';
-import { openaiCompatibleFactory } from './adapters/model/openaiCompatible';
+import { builtInModelProviders } from './adapters/model/builtInProviders';
 import {
   S3AttachmentObjects,
   S3ExpiredSessionStore,
@@ -324,9 +320,7 @@ export const aiChatPlugin = createBackendPlugin({
           agents: catalog,
           access,
         });
-        const factories = new Map<string, ModelProviderFactory>([
-          [DEFAULT_MODEL_PROVIDER, openaiCompatibleFactory],
-        ]);
+        const factories = builtInModelProviders();
         for (const [name, factory] of harnessExtensions.modelProviders()) {
           if (factories.has(name)) {
             throw new InputError(

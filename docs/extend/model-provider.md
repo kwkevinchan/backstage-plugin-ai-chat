@@ -5,44 +5,44 @@ English | [繁體中文](../zh-TW/extend/model-provider.md)
 - **Main interfaces**: `AiChatModelProviders`, `ModelProviderFactory` (`@kwkevinchan/backstage-plugin-ai-chat-node`)
 - **Code location**: `plugins/ai-chat-node/src/modelProvider.ts#ModelProviderFactory`, `plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.ts#addModelProvider`, `plugins/ai-chat-backend/src/plugin.ts#asLanguageModel`
 
-The AI Chat backend has one built-in model provider: `openai-compatible`. It connects to any OpenAI-compatible Chat Completions server. This page writes a backend module that registers another model provider. A model in the configuration names it in `provider`.
+The AI Chat backend ships with five built-in model providers: `openai-compatible` (default), `openai`, `anthropic`, `azure`, and `google`. This page writes a backend module that registers another model provider (such as Amazon Bedrock or a custom gateway). A model in the configuration names it in `provider`.
 
 ## When to Use, When Not to Use
 
 **When to use**
 
-- The model server does not have an OpenAI-compatible API, and the Vercel AI SDK has a provider package for it. Example A uses `@ai-sdk/anthropic`.
+- The model server is not covered by the built-in providers (`openai-compatible`, `openai`, `anthropic`, `azure`, `google`), and the Vercel AI SDK has a provider package for it. Example A uses `@ai-sdk/amazon-bedrock`.
 - The model server has an OpenAI-compatible API, but each request must also carry a fixed header, or needs another setting that `openai-compatible` does not have. Example B uses `@ai-sdk/openai-compatible` with one header.
 
 **When not to use**
 
-- The model server has an OpenAI-compatible API and needs only `baseUrl` and `apiKey`: use the built-in `openai-compatible`. See [01 — Install and Connect a Model](../user-guide/01-install-and-connect.md).
+- The model server is OpenAI, Anthropic, Azure OpenAI, Google Gemini, or any OpenAI-compatible server that needs only `baseUrl` and `apiKey`: use the built-in providers directly in `app-config.yaml`. See [01 — Install and Connect a Model](../user-guide/01-install-and-connect.md).
 - The other side is a complete Agent with its own tools and conversations: use an external runtime. See [Write an External AgentRuntime Module](agent-runtime.md).
 - The model has no AI SDK provider package: in a module, register a `ModelClient` with `addModelClient`. `plugins/ai-chat-backend-module-example/src/module.ts#aiChatExampleModule` has an example.
 
 ## Complete Example
 
-### Example A: Anthropic
+### Example A: Amazon Bedrock
 
-The `dependencies` of the package: `@backstage/backend-plugin-api`, `@kwkevinchan/backstage-plugin-ai-chat-node`, `@ai-sdk/anthropic` (4.x).
+The `dependencies` of the package: `@backstage/backend-plugin-api`, `@kwkevinchan/backstage-plugin-ai-chat-node`, `@ai-sdk/amazon-bedrock` (4.x).
 
 `src/module.ts`:
 
 ```ts
 import { createBackendModule } from '@backstage/backend-plugin-api';
-import { createAnthropic } from '@ai-sdk/anthropic';
+import { createAmazonBedrock } from '@ai-sdk/amazon-bedrock';
 import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 
-/** Registers the model provider `anthropic`. */
-export const aiChatAnthropicModule = createBackendModule({
+/** Registers the model provider `amazon-bedrock`. */
+export const aiChatBedrockModule = createBackendModule({
   pluginId: 'ai-chat',
-  moduleId: 'anthropic',
+  moduleId: 'amazon-bedrock',
   register(env) {
     env.registerInit({
       deps: { harness: aiChatHarnessExtensionPoint },
       async init({ harness }) {
-        harness.addModelProvider('anthropic', settings =>
-          createAnthropic({
+        harness.addModelProvider('amazon-bedrock', settings =>
+          createAmazonBedrock({
             ...(settings.apiKey !== undefined && { apiKey: settings.apiKey }),
             ...(settings.baseUrl !== undefined && {
               baseURL: settings.baseUrl,
@@ -60,9 +60,9 @@ Configuration:
 ```yaml
 aiChat:
   llm:
-    provider: anthropic
-    model: claude-sonnet-4-5
-    apiKey: ${ANTHROPIC_API_KEY}
+    provider: amazon-bedrock
+    model: anthropic.claude-sonnet-4-5-20250929-v1:0
+    apiKey: ${AWS_BEARER_TOKEN_BEDROCK}
 ```
 
 The `model` value is an example. Use a model name from the documentation of the provider.
@@ -140,7 +140,7 @@ For both examples, add the module after the AI Chat backend in `packages/backend
 `addModelProvider(name, factory)` checks when the backend starts. In each of these cases, the backend stops at startup:
 
 - The `name` does not match `^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$` (case-insensitive).
-- The `name` is `openai-compatible`. This name is the built-in provider.
+- The `name` is one of the built-in providers (`openai-compatible`, `openai`, `anthropic`, `azure`, `google`).
 - Another module registered the same `name` already.
 - `factory` is not a function.
 
@@ -149,7 +149,7 @@ For both examples, add the module after the AI Chat backend in `packages/backend
 - When the backend starts, it calls the factory one time for each configured model: one time for `aiChat.llm`, and one time for each model in `aiChat.models`. It does not call it again for each Run.
 - If a configured model uses a `provider` that is not registered, the backend stops at startup. The message is `model <id>: unknown provider <name>`.
 - An error that the factory throws also stops the backend at startup. Example B throws when there is no `baseUrl`, so a configuration error shows at startup.
-- `baseUrl` is required only for `openai-compatible`. For other providers, `baseUrl` is optional, and the factory decides how to use it.
+- `baseUrl` is required in config parsing for `openai-compatible` and by the built-in `azure` factory. For other providers, `baseUrl` is optional, and the factory decides how to use it.
 
 ### What the Factory Receives
 
@@ -167,9 +167,9 @@ For both examples, add the module after the AI Chat backend in `packages/backend
 
 ### What the Factory Returns
 
-- The factory must return an AI SDK language model, for example the return value of `createAnthropic(...).languageModel(...)` or `createOpenAICompatible(...).chatModel(...)`.
+- The factory must return an AI SDK language model, for example the return value of `createAmazonBedrock(...).languageModel(...)` or `createOpenAICompatible(...).chatModel(...)`.
 - The backend checks that the return value has a `doStream` function. If not, the backend stops at startup. The message is `model provider <name> must return an AI SDK language model`.
-- The version of the provider package must be compatible with the `ai` package of the backend. The backend uses `ai` 7 and `@ai-sdk/openai-compatible` 3. They implement the language model specification `v4`. `@ai-sdk/anthropic` 4.x in Example A also implements `v4`.
+- The version of the provider package must be compatible with the `ai` package of the backend. The backend uses `ai` 7 and `@ai-sdk/openai-compatible` 3. They implement the language model specification `v4`. `@ai-sdk/amazon-bedrock` 4.x in Example A also implements `v4`.
 
 ### Security
 
@@ -192,12 +192,12 @@ Also test the failure case: configure a `provider` that is not registered, and m
 
 | Situation                                                                                               | Cause and fix                                                                                                                                       |
 | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The backend does not start, with the message `model default: unknown provider anthropic`                | The module is not in `packages/backend/src/index.ts`, or the `provider` value is not the same as the registered name                                |
+| The backend does not start, with the message `model default: unknown provider amazon-bedrock`           | The module is not in `packages/backend/src/index.ts`, or the `provider` value is not the same as the registered name                                |
 | The backend does not start, with the message `... must return an AI SDK language model`                 | The factory returned the provider object, not a model. Call `.languageModel(settings.model)` or `.chatModel(settings.model)`                        |
-| The backend does not start, with the message `model provider openai-compatible is the built-in default` | Use another name                                                                                                                                    |
+| The backend does not start, with the message `model provider <name> is a built-in provider` / `default` | Use a name that is not one of the five built-in providers (`openai-compatible`, `openai`, `anthropic`, `azure`, `google`)                           |
 | The type check fails, or the first model call fails                                                     | The version of the provider package is not compatible with the `ai` package of the backend. Select a version that implements the specification `v4` |
 | The answers have no token usage                                                                         | The provider does not report usage, or the factory does not follow `reportUsage`. Example B gives it as `includeUsage`                              |
-| A credential is in the configuration file                                                               | Read it from an environment variable, for example `${ANTHROPIC_API_KEY}`                                                                            |
+| A credential is in the configuration file                                                               | Read it from an environment variable, for example `${AWS_BEARER_TOKEN_BEDROCK}`                                                                     |
 
 ## Related
 

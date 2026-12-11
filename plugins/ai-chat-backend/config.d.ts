@@ -24,28 +24,34 @@ export interface Config {
      */
     llm: {
       /**
-       * Model provider factory. The built-in value is `openai-compatible`
-       * (any OpenAI-compatible Chat Completions server). Other names
-       * (`anthropic`, `openai`, `google`, `amazon-bedrock`, `azure`) must be
-       * registered by a backend module with `addModelProvider`. Defaults to
-       * `openai-compatible`.
+       * Model provider factory. Built-in values are `openai-compatible` (any
+       * OpenAI-compatible Chat Completions server), `openai` (`@ai-sdk/openai`),
+       * `anthropic` (`@ai-sdk/anthropic`), `azure` (`@ai-sdk/azure`), and
+       * `google` (`@ai-sdk/google`). Other names (such as `amazon-bedrock` or a
+       * custom gateway) can be registered by a backend module with
+       * `addModelProvider`. Defaults to `openai-compatible`.
        */
       provider?: string;
       /**
-       * Base URL of the API, without the trailing `/chat/completions`, for
-       * example `https://api.openai.com/v1`. Required when `provider` is
-       * `openai-compatible` (the default). Not checked against private network
-       * ranges (no SSRF check); administrators are responsible for configuring
-       * trusted endpoints.
+       * Base URL of the API (for `openai-compatible`, without the trailing
+       * `/chat/completions`, e.g. `https://api.openai.com/v1`; for `azure`, the
+       * Azure OpenAI `/openai` resource endpoint, e.g.
+       * `https://<resource>.openai.azure.com/openai`). Required when `provider`
+       * is `openai-compatible` (the default) or `azure`; optional for `openai`,
+       * `anthropic`, and `google`. Not checked against private network ranges
+       * (no SSRF check); administrators are responsible for configuring trusted
+       * endpoints.
        */
       baseUrl?: string;
       /**
-       * Sent as `Authorization: Bearer <apiKey>`. Leave it out for a server
-       * that needs no key.
+       * API key sent to the model provider. When omitted, built-in providers
+       * fall back to their SDK environment variables (`OPENAI_API_KEY`,
+       * `ANTHROPIC_API_KEY`, `AZURE_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`)
+       * or omit auth headers for `openai-compatible`.
        * @visibility secret
        */
       apiKey?: string;
-      /** Model name sent with each request. */
+      /** Model name (or Azure deployment name for `provider: azure`) sent with each request. */
       model: string;
       /** Seconds to wait for the model to finish one answer. Defaults to 120. */
       timeoutSeconds?: number;
@@ -107,14 +113,17 @@ export interface Config {
      */
     models?: {
       [modelId: string]: {
-        /** As `llm.provider`. Defaults to `openai-compatible`. */
+        /**
+         * As `llm.provider`. Built-in values: `openai-compatible`, `openai`,
+         * `anthropic`, `azure`, `google`. Defaults to `openai-compatible`.
+         */
         provider?: string;
         /**
-         * Base URL of the API, without the trailing `/chat/completions`.
-         * Required when `provider` is `openai-compatible` (the default). Like
-         * `llm.baseUrl`, not checked against private network ranges (no SSRF
-         * check); administrators are responsible for configuring trusted
-         * endpoints.
+         * Base URL of the API. Required when `provider` is `openai-compatible`
+         * (the default) or `azure`; optional for `openai`, `anthropic`, and
+         * `google`. Like `llm.baseUrl`, not checked against private network
+         * ranges (no SSRF check); administrators are responsible for
+         * configuring trusted endpoints.
          */
         baseUrl?: string;
         /**

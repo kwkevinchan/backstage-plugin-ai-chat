@@ -9,12 +9,12 @@
 **什麼時候用**
 
 - 要在自己的 Backstage 讓使用者聊天、讓模型用 Backstage 的 action。
-- 你的模型伺服器有 OpenAI 相容的 Chat Completions API。
+- 你的模型伺服器使用 OpenAI、Anthropic、Azure OpenAI、Google Gemini，或任何 OpenAI 相容的 Chat Completions API。
 
 **什麼時候不要用**
 
 - 只想看看 AI Chat 長什麼樣子：改讀 [00 — 本機試跑](00-try-locally.md)，不用改任何東西。
-- 模型伺服器沒有 OpenAI 相容的 API。內建的 `openai-compatible` provider 連不上它。要接其他 provider，後端模組必須用 `addModelProvider` 註冊（見[公開介面](../public-interfaces.md)）。
+- 模型伺服器不在內建的五種 provider（`openai-compatible`、`openai`、`anthropic`、`azure`、`google`）之內。要接其他 provider（例如 Amazon Bedrock 或企業自訂閘道），請由後端模組用 `addModelProvider` 註冊（見[接上不是內建的模型供應者](../extend/model-provider.md)）。
 - 要讓外部平台處理整個 Run（A2A、Dify 等）：先完成本篇，再讀 [11 — 連接外部 AgentRuntime](11-external-runtimes.md)。
 
 ## 前提
@@ -22,7 +22,7 @@
 - Backstage 1.56。這個 repo 的範例 app 是 Backstage 1.56.2（`backstage.json`）。
 - Node.js 22 或 24。
 - 後端已安裝 auth（使用者要能登入）和 catalog 後端外掛。AI Chat 用使用者的身分呼叫 action，也用 catalog 讀實體。
-- 一個模型伺服器的位址、模型名稱，和（需要時）API key。
+- 模型伺服器位址（視 provider 需要）、模型名稱，和（需要時）API key。
 - 設定項目的完整清單見[設定參考](../reference/configuration.md)。名詞見[名詞表](../glossary.md)。
 
 ## 步驟
@@ -51,10 +51,9 @@
        apiKey: ${AI_CHAT_API_KEY}
    ```
 
-   - `baseUrl` 不要加結尾的 `/chat/completions`。後端會自己加。
-   - `apiKey` 以 `Authorization: Bearer <apiKey>` 送出。伺服器不需要 key 時，省略這一行。
-   - 不要把 API key 直接寫進設定檔。用環境變數取代。
-   - `provider` 不寫時是 `openai-compatible`，這是唯一內建的 provider。
+   - `provider` 不寫時預設為 `openai-compatible`（需填 `baseUrl`，結尾不含 `/chat/completions`）。
+   - 原生內建 provider 不需另寫後端模組即可開箱使用：將 `provider` 設為 `openai`、`anthropic`、`google` 或 `azure`（`azure` 需填 `/openai` 資源端點作為 `baseUrl`，`model` 填 Azure deployment name）。
+   - 不要把 API key 直接寫進設定檔。用環境變數取代，或省略 `apiKey` 以改用各 SDK 預設環境變數（`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`AZURE_API_KEY`、`GOOGLE_GENERATIVE_AI_API_KEY`）。
 
 4. 讓聊天看得到 action。在 `app-config.yaml` 列出提供 action 的後端外掛：
 
@@ -151,14 +150,14 @@
 
 這一篇用到的 `aiChat.llm` 鍵：
 
-| 鍵                      | 預設值              | 說明                                                          |
-| ----------------------- | ------------------- | ------------------------------------------------------------- |
-| `llm.baseUrl`           | 無，必填            | `openai-compatible` 的 API 位址，結尾不含 `/chat/completions` |
-| `llm.model`             | 無，必填            | 每次請求送出的模型名稱                                        |
-| `llm.apiKey`            | 無                  | 以 `Bearer` 送出。屬於機密值                                  |
-| `llm.provider`          | `openai-compatible` | 其他名稱要由後端模組註冊                                      |
-| `llm.timeoutSeconds`    | 120                 | 等模型完成一次回答的秒數                                      |
-| `llm.requestsPerMinute` | 無上限              | 所有共用資料庫的後端，每分鐘對這個模型最多呼叫幾次            |
+| 鍵                      | 預設值              | 說明                                                                                |
+| ----------------------- | ------------------- | ----------------------------------------------------------------------------------- |
+| `llm.baseUrl`           | 無                  | `openai-compatible` 與 `azure` 必填；`openai`、`anthropic`、`google` 選填           |
+| `llm.model`             | 無，必填            | 每次請求送出的模型名稱（`azure` 為 deployment name）                                |
+| `llm.apiKey`            | 無                  | API key（原生內建供應商未填時改讀 SDK 環境變數）。屬於機密值                        |
+| `llm.provider`          | `openai-compatible` | 內建：`openai-compatible`、`openai`、`anthropic`、`azure`、`google`；其餘由模組註冊 |
+| `llm.timeoutSeconds`    | 120                 | 等模型完成一次回答的秒數                                                            |
+| `llm.requestsPerMinute` | 無上限              | 所有共用資料庫的後端，每分鐘對這個模型最多呼叫幾次                                  |
 
 其他鍵（`images`、`parallelToolCalls`、`reportUsage`）見[設定參考](../reference/configuration.md)。
 
@@ -168,7 +167,8 @@
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | 後端啟動失敗，訊息是 `Missing required config value at 'aiChat'`                    | 設定檔沒有 `aiChat` 區塊。加上步驟 3 的設定                                                                         |
 | 後端啟動失敗，訊息是 `Missing required config value at 'aiChat.llm.baseUrl'`        | `openai-compatible` 一定要有 `baseUrl`。補上這個鍵                                                                  |
-| 後端啟動失敗，訊息是 `model default: unknown provider openai`                       | `llm.provider` 只有 `openai-compatible` 是內建的。刪掉 `provider`，或改由後端模組註冊那個 provider                  |
+| 後端啟動失敗，訊息是 `azure models need aiChat.llm.baseUrl`                         | `azure` 一定要有指向 Azure OpenAI `/openai` 端點的 `baseUrl`                                                        |
+| 後端啟動失敗，訊息是 `model default: unknown provider amazon-bedrock`               | 內建只提供 `openai-compatible`、`openai`、`anthropic`、`azure`、`google`；其他名稱需改由後端模組註冊                |
 | 後端啟動失敗，訊息是 `aiChat.models.default: the model default is aiChat.llm`       | `aiChat.models` 不能用 `default` 當 id。改用別的 id                                                                 |
 | 模型可以回答，但沒有任何工具可用                                                    | 檢查步驟 4 的 `backend.actions.pluginSources` 是否列出提供 action 的外掛                                            |
 | 送出訊息後 Run 失敗，後端記錄出現 `A run failed` 和 `errorName="ModelRequestError"` | 後端連不到模型伺服器，或伺服器回了錯誤。記錄中的 `errorStatus` 是伺服器回的 HTTP 狀態碼。檢查 `baseUrl` 和 `apiKey` |

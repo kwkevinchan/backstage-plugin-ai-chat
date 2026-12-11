@@ -43,8 +43,8 @@ export type ModelProviderFactory = (settings: ModelProviderSettings) => unknown;
 
 /**
  * Registers a named factory used when `provider` is set on `aiChat.llm` or
- * `aiChat.models.<id>`. The built-in name `openai-compatible` is registered
- * by the backend plugin.
+ * `aiChat.models.<id>`. The built-in providers (`openai-compatible`, `openai`,
+ * `anthropic`, `azure`, `google`) are registered by the backend plugin.
  *
  * @public
  */

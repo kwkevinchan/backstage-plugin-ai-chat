@@ -6,7 +6,7 @@ This page lists every config key under `aiChat:` in `app-config.yaml`. Each key 
 
 - Key definitions live in `plugins/ai-chat-backend/config.d.ts` and `plugins/ai-chat-backend-module-a2a/config.d.ts`.
 - The backend reads and validates these keys at startup. An invalid value throws an error and stops startup. Exceptions are noted in key comments.
-- The only required key is `aiChat.llm.model`. When `aiChat.llm.provider` is the default `openai-compatible`, `aiChat.llm.baseUrl` is also required.
+- The only required key is `aiChat.llm.model`. When `aiChat.llm.provider` is `openai-compatible` (the default) or `azure`, `aiChat.llm.baseUrl` is also required.
 - The YAML below is split into nine topic blocks. Each block is valid configuration and can be copied on its own.
 
 Contents:
@@ -31,18 +31,23 @@ Contents:
 ```yaml
 aiChat:
   llm:
-    # Model provider factory. The only built-in value is openai-compatible (any OpenAI-compatible
-    # Chat Completions server). Other names (such as anthropic or openai) must be registered by
-    # a backend module via addModelProvider. An unregistered name stops backend startup.
-    # Default: openai-compatible.
+    # Model provider factory. Built-in values are openai-compatible (any OpenAI-compatible
+    # Chat Completions server), openai (@ai-sdk/openai), anthropic (@ai-sdk/anthropic),
+    # azure (@ai-sdk/azure), and google (@ai-sdk/google). Other names (such as amazon-bedrock
+    # or a custom gateway) can be registered by a backend module via addModelProvider.
+    # An unregistered name stops backend startup. Default: openai-compatible.
     provider: openai-compatible
-    # Base URL of the API, without the trailing /chat/completions. Must start with http:// or https://;
-    # trailing slashes are trimmed. Required when provider is openai-compatible.
+    # Base URL of the API (for openai-compatible, without the trailing /chat/completions;
+    # for azure, the Azure OpenAI /openai resource endpoint). Must start with http:// or https://;
+    # trailing slashes are trimmed. Required when provider is openai-compatible or azure;
+    # optional for openai, anthropic, and google.
     # The backend does not check private network ranges (no SSRF check); administrators are responsible for configuring trusted endpoints.
     baseUrl: https://api.openai.com/v1
-    # Sent as Authorization: Bearer <apiKey>. Omit if the server needs no key. Secret field.
+    # API key for the model provider. When omitted, built-in providers fall back to their SDK
+    # environment variables (OPENAI_API_KEY, ANTHROPIC_API_KEY, AZURE_API_KEY,
+    # GOOGLE_GENERATIVE_AI_API_KEY), or omit auth headers for openai-compatible. Secret field.
     apiKey: ${OPENAI_API_KEY}
-    # Model name sent with every request. Required.
+    # Model name (or Azure deployment name for provider: azure) sent with every request. Required.
     model: gpt-4o-mini
     # Seconds to wait for the model to finish one answer. Positive integer. Default: 120.
     timeoutSeconds: 120
@@ -71,9 +76,9 @@ aiChat:
     # Key is the model id: starts with a letter, uses only letters, digits, - and _, at most 64 characters.
     # Must not be default (reserved for aiChat.llm). A backend module adding the same id stops startup.
     fast:
-      # Same as aiChat.llm.provider. Default: openai-compatible.
+      # Same as aiChat.llm.provider (built-in: openai-compatible, openai, anthropic, azure, google). Default: openai-compatible.
       provider: openai-compatible
-      # Same as aiChat.llm.baseUrl. Required when provider is openai-compatible.
+      # Same as aiChat.llm.baseUrl. Required when provider is openai-compatible or azure.
       baseUrl: https://llm.example.com/v1
       # Same as aiChat.llm.apiKey. Secret field.
       apiKey: ${FAST_LLM_KEY}
