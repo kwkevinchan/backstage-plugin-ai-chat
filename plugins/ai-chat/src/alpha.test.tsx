@@ -177,13 +177,22 @@ describe('ai-chat (new frontend system)', () => {
       .add(
         AiChatToolResultBlueprint.make({
           name: 'other',
-          params: { actionId: 'example:other', component: Other },
+          params: {
+            actionId: 'example:other',
+            component: Other,
+            pinResultOutsideSteps: true,
+          },
         }),
       );
     const factory = tester.get(ApiBlueprint.dataRefs.factory);
     const api = factory.factory({}) as AiChatToolResultsApi;
     expect(api.getComponent('example:list')).toBe(First);
     expect(api.getComponent('example:other')).toBe(Other);
+    expect(api.getResult?.('example:other')).toEqual({
+      actionId: 'example:other',
+      component: Other,
+      pinResultOutsideSteps: true,
+    });
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('example:list is registered already'),
     );

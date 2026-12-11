@@ -22,6 +22,7 @@ import { ExcalidrawToolResult } from './ExcalidrawToolResult';
 
 const exportToSvg = jest.fn();
 const editorCssLoaded = jest.fn();
+const excalidrawEditorProps = jest.fn();
 
 jest.mock(
   '@excalidraw/excalidraw/index.css',
@@ -35,7 +36,10 @@ jest.mock(
 jest.mock('@excalidraw/excalidraw', () => ({
   __esModule: true,
   exportToSvg: (opts: unknown) => exportToSvg(opts),
-  Excalidraw: () => <div data-testid="excalidraw-editor">Editor</div>,
+  Excalidraw: (props: unknown) => {
+    excalidrawEditorProps(props);
+    return <div data-testid="excalidraw-editor">Editor</div>;
+  },
 }));
 
 const SAMPLE_SPEC = {
@@ -68,6 +72,7 @@ function darkThemeApi(): AppThemeApi {
 describe('ExcalidrawToolResult', () => {
   beforeEach(() => {
     exportToSvg.mockReset();
+    excalidrawEditorProps.mockReset();
     exportToSvg.mockImplementation(async () => {
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('data-testid', 'excalidraw-svg');
@@ -114,8 +119,10 @@ describe('ExcalidrawToolResult', () => {
     expect(exportToSvg).toHaveBeenCalledWith(
       expect.objectContaining({
         appState: expect.objectContaining({
+          exportBackground: true,
           exportEmbedScene: true,
           exportWithDarkMode: false,
+          viewBackgroundColor: '#ffffff',
         }),
       }),
     );
@@ -131,7 +138,32 @@ describe('ExcalidrawToolResult', () => {
     clickSpy.mockRestore();
   });
 
-  it('follows Backstage dark theme mode when exporting SVG', async () => {
+  it('loads Excalidraw editor stylesheet lazily only when Edit is clicked', async () => {
+    render(
+      <TestApiProvider apis={[]}>
+        <ExcalidrawToolResult
+          actionId="diagram:render-excalidraw"
+          input={SAMPLE_SPEC}
+          output={SAMPLE_SPEC}
+          status="complete"
+        />
+      </TestApiProvider>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId('excalidraw-svg')).toBeInTheDocument(),
+    );
+    expect(editorCssLoaded).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('excalidraw-editor')).toBeInTheDocument(),
+    );
+    expect(editorCssLoaded).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows Backstage dark theme mode with light-space viewBackgroundColor so dark mode inverts once cleanly', async () => {
     render(
       <TestApiProvider apis={[[appThemeApiRef, darkThemeApi()]]}>
         <ExcalidrawToolResult
@@ -149,8 +181,25 @@ describe('ExcalidrawToolResult', () => {
     expect(exportToSvg).toHaveBeenCalledWith(
       expect.objectContaining({
         appState: expect.objectContaining({
+          exportBackground: true,
           exportEmbedScene: true,
           exportWithDarkMode: true,
+          viewBackgroundColor: '#ffffff',
+        }),
+      }),
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('excalidraw-editor')).toBeInTheDocument(),
+    );
+    expect(excalidrawEditorProps).toHaveBeenCalledWith(
+      expect.objectContaining({
+        theme: 'dark',
+        initialData: expect.objectContaining({
+          appState: expect.objectContaining({
+            viewBackgroundColor: '#ffffff',
+          }),
         }),
       }),
     );
@@ -182,30 +231,5 @@ describe('ExcalidrawToolResult', () => {
       </TestApiProvider>,
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Unknown group');
-  });
-
-  it('loads Excalidraw editor stylesheet lazily only when Edit is clicked', async () => {
-    render(
-      <TestApiProvider apis={[]}>
-        <ExcalidrawToolResult
-          actionId="diagram:render-excalidraw"
-          input={SAMPLE_SPEC}
-          output={SAMPLE_SPEC}
-          status="complete"
-        />
-      </TestApiProvider>,
-    );
-
-    await waitFor(() =>
-      expect(screen.getByTestId('excalidraw-svg')).toBeInTheDocument(),
-    );
-    expect(editorCssLoaded).not.toHaveBeenCalled();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
-
-    await waitFor(() =>
-      expect(screen.getByTestId('excalidraw-editor')).toBeInTheDocument(),
-    );
-    expect(editorCssLoaded).toHaveBeenCalledTimes(1);
   });
 });

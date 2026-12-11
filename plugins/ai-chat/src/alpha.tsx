@@ -176,6 +176,7 @@ const excalidrawDiagramToolResult = AiChatToolResultBlueprint.make({
   params: {
     actionId: EXCALIDRAW_ACTION_IDS[0],
     component: ExcalidrawToolResult,
+    pinResultOutsideSteps: true,
   },
 });
 
@@ -184,6 +185,7 @@ const aiChatExcalidrawDiagramToolResult = AiChatToolResultBlueprint.make({
   params: {
     actionId: EXCALIDRAW_ACTION_IDS[1],
     component: ExcalidrawToolResult,
+    pinResultOutsideSteps: true,
   },
 });
 

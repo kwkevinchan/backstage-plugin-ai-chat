@@ -72,6 +72,7 @@ export interface AiChatSafeLinkProps {
 export interface AiChatToolResult {
   actionId: string;
   component: ComponentType<AiChatToolResultProps>;
+  pinResultOutsideSteps?: boolean;
 }
 
 // @public
@@ -89,6 +90,7 @@ export interface AiChatToolResultsApi {
   getComponent(
     actionId: string,
   ): ComponentType<AiChatToolResultProps> | undefined;
+  getResult?(actionId: string): AiChatToolResult | undefined;
 }
 
 // @public

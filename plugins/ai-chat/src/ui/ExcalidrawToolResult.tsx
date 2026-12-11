@@ -64,7 +64,11 @@ async function renderElementsToSvg(
       exportBackground: true,
       exportWithDarkMode: themeMode === 'dark',
       exportEmbedScene: true,
-      viewBackgroundColor: themeMode === 'dark' ? '#121212' : '#ffffff',
+      // Excalidraw's dark mode applies CSS invert(93%) hue-rotate(180deg) to
+      // light-space colors. Passing #ffffff here yields a crisp dark canvas
+      // (~#121212) with high-contrast light text in dark mode instead of
+      // double-inverting a dark background back to light gray.
+      viewBackgroundColor: '#ffffff',
     },
     files: null,
   });
@@ -257,8 +261,7 @@ export function ExcalidrawToolResult(props: AiChatToolResultProps) {
                   initialData={{
                     elements: state.elements as never,
                     appState: {
-                      viewBackgroundColor:
-                        themeMode === 'dark' ? '#121212' : '#ffffff',
+                      viewBackgroundColor: '#ffffff',
                     },
                   }}
                   onChange={elements => {

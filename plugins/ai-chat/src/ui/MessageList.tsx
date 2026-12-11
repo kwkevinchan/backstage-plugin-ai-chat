@@ -59,7 +59,13 @@ import { RunUsageLine } from './RunUsage';
 import { MessageReferences } from './SendContents';
 import { cx } from './styles';
 import { SummaryBlock } from './SummaryBlock';
-import { ToolCall, ToolCallViewContext } from './ToolCallCard';
+import {
+  PinnedToolResult,
+  ToolCall,
+  ToolCallViewContext,
+  WorkStepToolCall,
+} from './ToolCallCard';
+import { isPinnedToolResult } from './ToolResult';
 
 /** The text of each notice code, for the screen. */
 export const NOTICE_TEXT: Record<ChatNoticeData['code'], string> = {
@@ -286,6 +292,22 @@ const assistantPartComponents = {
   },
 };
 
+const assistantWorkStepPartComponents = {
+  Text: AssistantText,
+  Reasoning: AssistantReasoning,
+  data,
+  tools: {
+    by_name: { [UPDATE_PLAN_TOOL]: PlanToolCall },
+    Fallback: WorkStepToolCall,
+  },
+};
+
+const pinnedToolResultPartComponents = {
+  tools: {
+    Fallback: PinnedToolResult,
+  },
+};
+
 function AssistantWorkSteps({
   stepIndices,
   toolCallCount,
@@ -333,7 +355,7 @@ function AssistantWorkSteps({
             <MessagePrimitive.PartByIndex
               key={index}
               index={index}
-              components={assistantPartComponents}
+              components={assistantWorkStepPartComponents}
             />
           ))}
         </div>
@@ -344,6 +366,7 @@ function AssistantWorkSteps({
 
 function AssistantMessage() {
   const busy = useContext(BusyContext);
+  const { toolResults } = useContext(ToolCallViewContext);
   const parts = useAuiState(s => s.message.parts);
   const isRunning = useAuiState(
     s => s.message.status?.type === 'running' || (busy && s.message.isLast),
@@ -351,6 +374,18 @@ function AssistantMessage() {
   const partition = useMemo(
     () => partitionWorkSteps(parts as readonly WorkStepPart[]),
     [parts],
+  );
+  const pinnedToolIndices = useMemo(
+    () =>
+      partition.stepIndices.filter(index => {
+        const part = parts[index];
+        return (
+          part?.type === 'tool-call' &&
+          typeof part.toolName === 'string' &&
+          isPinnedToolResult(part.toolName, toolResults)
+        );
+      }),
+    [partition.stepIndices, parts, toolResults],
   );
 
   if (partition.stepIndices.length === 0) {
@@ -383,6 +418,13 @@ function AssistantMessage() {
           key={index}
           index={index}
           components={assistantPartComponents}
+        />
+      ))}
+      {pinnedToolIndices.map(index => (
+        <MessagePrimitive.PartByIndex
+          key={`pinned-${index}`}
+          index={index}
+          components={pinnedToolResultPartComponents}
         />
       ))}
       <AssistantUsage />

@@ -14,15 +14,10 @@
  * limitations under the License.
  */
 
-import {
-  Component,
-  type ComponentType,
-  type ErrorInfo,
-  type ReactNode,
-} from 'react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import type {
-  AiChatToolResultProps,
+  AiChatToolResult,
   AiChatToolResultsApi,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { EXCALIDRAW_ACTION_IDS } from '../domain/excalidrawDiagram';
@@ -31,11 +26,45 @@ import type { ToolStatus } from '../domain/toolView';
 import { ExcalidrawToolResult } from './ExcalidrawToolResult';
 import { cx } from './styles';
 
-const BUILT_IN_TOOL_RESULTS: Readonly<
-  Record<string, ComponentType<AiChatToolResultProps>>
-> = Object.fromEntries(
-  EXCALIDRAW_ACTION_IDS.map(id => [id, ExcalidrawToolResult]),
-);
+/** Built-in visual tool result registrations shipped with the chat plugin. */
+export const BUILT_IN_TOOL_RESULT_ENTRIES: readonly AiChatToolResult[] =
+  EXCALIDRAW_ACTION_IDS.map(actionId => ({
+    actionId,
+    component: ExcalidrawToolResult,
+    pinResultOutsideSteps: true,
+  }));
+
+const BUILT_IN_TOOL_RESULTS: Readonly<Record<string, AiChatToolResult>> =
+  Object.fromEntries(
+    BUILT_IN_TOOL_RESULT_ENTRIES.map(entry => [entry.actionId, entry]),
+  );
+
+/**
+ * Resolves the effective tool result registration for an action, preserving
+ * backward compatibility with `AiChatToolResultsApi` implementations that only
+ * provide `getComponent()`.
+ */
+export function resolveToolResult(
+  actionId: string,
+  toolResults?: AiChatToolResultsApi,
+): AiChatToolResult | undefined {
+  if (isBuiltInTool(actionId)) return undefined;
+  const registered = toolResults?.getResult?.(actionId);
+  if (registered) return registered;
+  const component = toolResults?.getComponent(actionId);
+  if (component) return { actionId, component };
+  return BUILT_IN_TOOL_RESULTS[actionId];
+}
+
+/** Whether the action's result component should stay visible outside collapsed work steps. */
+export function isPinnedToolResult(
+  actionId: string,
+  toolResults?: AiChatToolResultsApi,
+): boolean {
+  return (
+    resolveToolResult(actionId, toolResults)?.pinResultOutsideSteps === true
+  );
+}
 
 /**
  * Shows nothing when the result component of a plugin throws while it
@@ -88,9 +117,8 @@ export function ToolResult({
   readOnly?: boolean;
 }) {
   const actionId = call.toolName;
-  if (isBuiltInTool(actionId)) return null;
-  const Result =
-    toolResults?.getComponent(actionId) ?? BUILT_IN_TOOL_RESULTS[actionId];
+  const resolved = resolveToolResult(actionId, toolResults);
+  const Result = resolved?.component;
   const status = resultStatusOf(callStatus);
   if (!Result || !status) return null;
   return (

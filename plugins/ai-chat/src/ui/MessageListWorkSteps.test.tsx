@@ -16,8 +16,19 @@
 
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type {
+  AiChatToolResultProps,
+  AiChatToolResultsApi,
+} from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { createAiChatToolResultsApi } from '../application/toolResultsApi';
 import type { ChatUiMessage } from '../domain/types';
 import { renderThread, ThreadHarness } from './__testUtils__/renderThread';
+
+jest.mock('@excalidraw/excalidraw', () => ({
+  __esModule: true,
+  exportToSvg: async () =>
+    document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+}));
 
 function toolPart(
   toolCallId: string,
@@ -171,5 +182,137 @@ describe('MessageList collapsible work steps', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByText('catalog:query')).toBeInTheDocument();
     expect(screen.getByText('No services found.')).toBeInTheDocument();
+  });
+
+  it('keeps pinned visual results visible outside collapsed work steps without duplicating when expanded or streaming', async () => {
+    function VisualDiagram(props: AiChatToolResultProps) {
+      return (
+        <div data-testid="pinned-diagram">
+          Diagram ({props.status}):{' '}
+          {String((props.output as { title?: string })?.title ?? '')}
+        </div>
+      );
+    }
+    function InlineTable(props: AiChatToolResultProps) {
+      return <div data-testid="inline-table">Table ({props.status})</div>;
+    }
+
+    const toolResults = createAiChatToolResultsApi([
+      {
+        actionId: 'diagram:custom',
+        component: VisualDiagram,
+        pinResultOutsideSteps: true,
+      },
+      {
+        actionId: 'catalog:query',
+        component: InlineTable,
+      },
+    ]);
+
+    const messageWithPinnedResult: ChatUiMessage = {
+      id: 'run_4',
+      role: 'assistant',
+      parts: [
+        {
+          type: 'text',
+          text: 'Let me inspect the cluster and draw the diagram.',
+        },
+        toolPart('c1', 'catalog:query', {
+          state: 'output-available',
+          output: { items: ['payments'] },
+        }),
+        toolPart('c2', 'diagram:custom', {
+          state: 'output-available',
+          output: { title: 'Deployment Topology' },
+        }),
+        { type: 'text', text: 'Here is the deployment architecture:' },
+      ],
+    };
+
+    const { rerender } = renderThread([messageWithPinnedResult], {
+      list: { toolResults, busy: true },
+    });
+
+    // While streaming (steps expanded), pinned diagram renders once, not twice.
+    expect(
+      screen.getByRole('button', { name: 'Working (2 tool calls)' }),
+    ).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByTestId('pinned-diagram')).toHaveLength(1);
+    expect(screen.getByTestId('inline-table')).toBeInTheDocument();
+
+    // Once finished, steps auto-collapse, non-pinned result collapses inside,
+    // and the pinned visual result stays visible outside next to final prose.
+    rerender(
+      <ThreadHarness
+        messages={[messageWithPinnedResult]}
+        options={{ list: { toolResults, busy: false } }}
+      />,
+    );
+
+    const toggle = screen.getByRole('button', {
+      name: 'Worked for 2 tool calls',
+    });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      screen.getByText('Here is the deployment architecture:'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByTestId('pinned-diagram')).toHaveLength(1);
+    expect(screen.getByTestId('pinned-diagram')).toHaveTextContent(
+      'Diagram (complete): Deployment Topology',
+    );
+    expect(screen.queryByTestId('inline-table')).not.toBeInTheDocument();
+
+    // Expanding the collapsed steps reveals status rows and non-pinned results
+    // without rendering a duplicate copy of the pinned diagram.
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('diagram:custom')).toBeInTheDocument();
+    expect(screen.getByTestId('inline-table')).toBeInTheDocument();
+    expect(screen.getAllByTestId('pinned-diagram')).toHaveLength(1);
+  });
+
+  it('pins built-in Excalidraw results outside collapsed steps and tolerates getComponent-only toolResults APIs', async () => {
+    const legacyApi: AiChatToolResultsApi = {
+      getComponent: () => undefined,
+    };
+
+    const excalidrawMessage: ChatUiMessage = {
+      id: 'run_5',
+      role: 'assistant',
+      parts: [
+        { type: 'text', text: 'Drawing the deployment diagram now...' },
+        toolPart('c1', 'ai-chat:diagram:render-excalidraw', {
+          state: 'output-available',
+          output: {
+            title: 'Deploy Topology',
+            direction: 'LR',
+            nodes: [{ id: 'a', text: 'API' }],
+          },
+        }),
+        { type: 'text', text: 'Here is your deployment diagram:' },
+      ],
+    };
+
+    renderThread([excalidrawMessage], {
+      list: { toolResults: legacyApi },
+    });
+
+    const toggle = screen.getByRole('button', {
+      name: 'Worked for 1 tool call',
+    });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      screen.getByText('Here is your deployment diagram:'),
+    ).toBeInTheDocument();
+    // Built-in Excalidraw card stays visible outside the collapsed steps.
+    expect(screen.getAllByText('Deploy Topology')).toHaveLength(1);
+
+    // Expanding shows the tool call row inside without duplicating the card.
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      screen.getByText('ai-chat:diagram:render-excalidraw'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Deploy Topology')).toHaveLength(1);
   });
 });
