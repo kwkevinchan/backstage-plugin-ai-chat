@@ -9,12 +9,12 @@ Install the AI Chat backend and frontend plugins in your Backstage app, connect 
 **When to use**
 
 - You want users in your Backstage app to chat and let the model call Backstage actions.
-- Your model server exposes an OpenAI-compatible Chat Completions API.
+- Your model server uses OpenAI, Anthropic, Azure OpenAI, Google Gemini, or any OpenAI-compatible Chat Completions API.
 
 **When not to use**
 
 - You only want to see how AI Chat works: read [00 — Try Locally](00-try-locally.md) with no changes to your app.
-- Your model server has no OpenAI-compatible API. The built-in `openai-compatible` provider cannot connect to it. To use another provider, a backend module must register it with `addModelProvider` (see [Public Interfaces](../public-interfaces.md)).
+- Your model server is not one of the five built-in providers (`openai-compatible`, `openai`, `anthropic`, `azure`, `google`). To use another provider (such as Amazon Bedrock or a custom gateway), register it in a backend module with `addModelProvider` (see [Connect a Model Provider That Is Not Built In](../extend/model-provider.md)).
 - You want an external platform to run the full Run (A2A, Dify, and similar): finish this guide first, then read [11 — Connect External AgentRuntimes](11-external-runtimes.md).
 
 ## Prerequisites
@@ -22,7 +22,7 @@ Install the AI Chat backend and frontend plugins in your Backstage app, connect 
 - Backstage 1.56. The example app in this repository uses Backstage 1.56.2 (`backstage.json`).
 - Node.js 22 or 24.
 - The backend has the auth plugin (so users can sign in) and the catalog backend plugin installed. AI Chat calls actions with the user's identity and reads entities through the catalog.
-- A model server URL, a model name, and an API key if required.
+- A model server URL (when required by the provider), a model name, and an API key if required.
 - For the full list of config keys, see the [Configuration Reference](../reference/configuration.md). For terms, see the [Glossary](../glossary.md).
 
 ## Steps
@@ -51,10 +51,9 @@ Install the AI Chat backend and frontend plugins in your Backstage app, connect 
        apiKey: ${AI_CHAT_API_KEY}
    ```
 
-   - Do not add a trailing `/chat/completions` to `baseUrl`. The backend appends it.
-   - The backend sends `apiKey` as `Authorization: Bearer <apiKey>`. Omit this line if the server needs no key.
-   - Do not hardcode the API key in the config file. Use an environment variable substitution.
-   - If you omit `provider`, it defaults to `openai-compatible`, which is the only built-in provider.
+   - If you omit `provider`, it defaults to `openai-compatible` (requires `baseUrl` without `/chat/completions`).
+   - Native built-in providers work out of the box with no extra backend module: set `provider` to `openai`, `anthropic`, `google`, or `azure` (`azure` requires `baseUrl` set to the Azure OpenAI `/openai` endpoint and uses `model` as the deployment name).
+   - Do not hardcode the API key in the config file. Use an environment variable substitution, or omit `apiKey` to use the provider SDK's default environment variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `AZURE_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`).
 
 4. Expose actions to AI Chat. List the backend plugins that provide actions in `app-config.yaml`:
 
@@ -151,29 +150,30 @@ Install the AI Chat backend and frontend plugins in your Backstage app, connect 
 
 `aiChat.llm` keys used in this guide:
 
-| Key                     | Default             | Description                                                               |
-| ----------------------- | ------------------- | ------------------------------------------------------------------------- |
-| `llm.baseUrl`           | None (required)     | API base URL for `openai-compatible`, without `/chat/completions`         |
-| `llm.model`             | None (required)     | Model name sent with each request                                         |
-| `llm.apiKey`            | None                | Sent as `Bearer`. Secret field                                            |
-| `llm.provider`          | `openai-compatible` | Other provider names must be registered by a backend module               |
-| `llm.timeoutSeconds`    | 120                 | Seconds to wait for one model answer                                      |
-| `llm.requestsPerMinute` | Unlimited           | Maximum calls per minute to this model across all backends sharing the DB |
+| Key                     | Default             | Description                                                                                    |
+| ----------------------- | ------------------- | ---------------------------------------------------------------------------------------------- |
+| `llm.baseUrl`           | None                | Required for `openai-compatible` and `azure`; optional for `openai`, `anthropic`, and `google` |
+| `llm.model`             | None (required)     | Model name (or Azure deployment name for `azure`) sent with each request                       |
+| `llm.apiKey`            | None                | API key (falls back to SDK env var for built-in native providers). Secret field                |
+| `llm.provider`          | `openai-compatible` | Built-in: `openai-compatible`, `openai`, `anthropic`, `azure`, `google`; others via module     |
+| `llm.timeoutSeconds`    | 120                 | Seconds to wait for one model answer                                                           |
+| `llm.requestsPerMinute` | Unlimited           | Maximum calls per minute to this model across all backends sharing the DB                      |
 
 For other keys (`images`, `parallelToolCalls`, `reportUsage`), see the [Configuration Reference](../reference/configuration.md).
 
 ## Troubleshooting
 
-| Symptom                                                                                         | Cause and action                                                                                                         |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Backend fails to start with `Missing required config value at 'aiChat'`                         | The `aiChat` block is missing from config. Add the config from Step 3                                                    |
-| Backend fails to start with `Missing required config value at 'aiChat.llm.baseUrl'`             | `openai-compatible` requires `baseUrl`. Add this key                                                                     |
-| Backend fails to start with `model default: unknown provider openai`                            | Only `openai-compatible` is built in for `llm.provider`. Remove `provider` or register that provider in a backend module |
-| Backend fails to start with `aiChat.models.default: the model default is aiChat.llm`            | `aiChat.models` cannot use `default` as an id. Use another id                                                            |
-| The model answers, but no tools are available                                                   | Check that `backend.actions.pluginSources` in Step 4 lists the plugins that provide actions                              |
-| Run fails after sending a message; logs show `A run failed` and `errorName="ModelRequestError"` | The backend cannot reach the model server or received an error. Check `errorStatus` in logs, plus `baseUrl` and `apiKey` |
-| Calls to `/api/ai-chat` return HTTP 401                                                         | The request has no Backstage user token. Check that the user is signed in and the auth plugin is installed               |
-| New Frontend System fails to start with an `apiRef{plugin.signal.service}` error                | The app has `app.packages: all`. Install both `@backstage/plugin-signals` and `@backstage/plugin-signals-backend`        |
+| Symptom                                                                                         | Cause and action                                                                                                                  |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Backend fails to start with `Missing required config value at 'aiChat'`                         | The `aiChat` block is missing from config. Add the config from Step 3                                                             |
+| Backend fails to start with `Missing required config value at 'aiChat.llm.baseUrl'`             | `openai-compatible` requires `baseUrl`. Add this key                                                                              |
+| Backend fails to start with `azure models need aiChat.llm.baseUrl`                              | `azure` requires `baseUrl` pointing to the Azure OpenAI `/openai` endpoint                                                        |
+| Backend fails to start with `model default: unknown provider amazon-bedrock`                    | Only `openai-compatible`, `openai`, `anthropic`, `azure`, and `google` are built in; register other providers in a backend module |
+| Backend fails to start with `aiChat.models.default: the model default is aiChat.llm`            | `aiChat.models` cannot use `default` as an id. Use another id                                                                     |
+| The model answers, but no tools are available                                                   | Check that `backend.actions.pluginSources` in Step 4 lists the plugins that provide actions                                       |
+| Run fails after sending a message; logs show `A run failed` and `errorName="ModelRequestError"` | The backend cannot reach the model server or received an error. Check `errorStatus` in logs, plus `baseUrl` and `apiKey`          |
+| Calls to `/api/ai-chat` return HTTP 401                                                         | The request has no Backstage user token. Check that the user is signed in and the auth plugin is installed                        |
+| New Frontend System fails to start with an `apiRef{plugin.signal.service}` error                | The app has `app.packages: all`. Install both `@backstage/plugin-signals` and `@backstage/plugin-signals-backend`                 |
 
 ---
 

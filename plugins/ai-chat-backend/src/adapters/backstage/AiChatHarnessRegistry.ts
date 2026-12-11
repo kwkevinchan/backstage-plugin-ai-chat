@@ -37,6 +37,7 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { Logger } from '../../application/ports';
 import type { ToolOutputRule } from '../../domain';
+import { isBuiltInModelProvider } from '../model/builtInProviders';
 import { limitSkillContent } from '../skills/limitSkillContent';
 import { limitToolResult, toolOutputLimitsOf } from './ActionsToolGateway';
 import { assertExtensionId, readExtensionAgent } from './agentShape';
@@ -158,6 +159,11 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
     if (name === DEFAULT_MODEL_PROVIDER) {
       throw new InputError(
         `model provider ${name} is the built-in default; use another name`,
+      );
+    }
+    if (isBuiltInModelProvider(name)) {
+      throw new InputError(
+        `model provider ${name} is a built-in provider; use another name`,
       );
     }
     if (typeof factory !== 'function') {

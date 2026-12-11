@@ -86,7 +86,7 @@ aiChat:
 
 - **What it is.** The LLM server that answers messages. `aiChat.llm` is the model with the id `default`. `aiChat.models` adds more models, each with its own id.
 - **Why it exists.** Different Agents can need different models. For example, a low-cost model can answer simple questions.
-- **Where to configure it.** `aiChat.llm` and `aiChat.models.<id>`. `provider` defaults to `openai-compatible`, and then `baseUrl` is required. A backend module must register any other provider name with `addModelProvider`. `timeoutSeconds` defaults to 120 seconds. `images` defaults to false.
+- **Where to configure it.** `aiChat.llm` and `aiChat.models.<id>`. `provider` supports built-in `openai-compatible` (default), `openai`, `anthropic`, `azure`, and `google`; `baseUrl` is required for `openai-compatible` and `azure`. A backend module can register other provider names with `addModelProvider`. `timeoutSeconds` defaults to 120 seconds. `images` defaults to false.
 - [`config.d.ts`](../plugins/ai-chat-backend/config.d.ts) has the format and the description of each key.
 
 ### Agent

@@ -53,6 +53,44 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@ai-sdk/anthropic@npm:4.0.99":
+  version: 4.0.99
+  resolution: "@ai-sdk/anthropic@npm:4.0.99"
+  dependencies:
+    "@ai-sdk/provider": "npm:4.0.37"
+    "@ai-sdk/provider-utils": "npm:5.0.76"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/c0086bcd71dbee8d2b5a1c07840fbc130fb358e2ed62e67f60173fd4e7ee52e8c6d47cdd108271043b60f391d944fbc9bd1190f17d981cec2fdfe276034e65aa
+  languageName: node
+  linkType: hard
+
+"@ai-sdk/azure@npm:4.0.119":
+  version: 4.0.119
+  resolution: "@ai-sdk/azure@npm:4.0.119"
+  dependencies:
+    "@ai-sdk/deepseek": "npm:3.0.81"
+    "@ai-sdk/openai": "npm:4.0.111"
+    "@ai-sdk/provider": "npm:4.0.37"
+    "@ai-sdk/provider-utils": "npm:5.0.76"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/69f6451365e8ff795564deda8ac874ffed79d3aa09af8f702276c0336bc361df5418d63317ba84c1cab90f278654a6bce3850ab1e23e5081371340b47c46e433
+  languageName: node
+  linkType: hard
+
+"@ai-sdk/deepseek@npm:3.0.81":
+  version: 3.0.81
+  resolution: "@ai-sdk/deepseek@npm:3.0.81"
+  dependencies:
+    "@ai-sdk/provider": "npm:4.0.37"
+    "@ai-sdk/provider-utils": "npm:5.0.76"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/9cf207574328f8bb5f1d11e97111378a0d10940ea7309346d2a505ec1ffce56e14cb820f8a52a20046353aa843ee162b8bb2a91118c3c9c3a47889310f1bd5e7
+  languageName: node
+  linkType: hard
+
 "@ai-sdk/gateway@npm:4.0.139":
   version: 4.0.139
   resolution: "@ai-sdk/gateway@npm:4.0.139"
@@ -63,6 +101,18 @@ __metadata:
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
   checksum: 10c0/e4fb37e58a6cc1b8a90c711c0bb115bc52dffca1da647e6440f8d3362cee4db91c0621183d62aeb78f3a62046ec411a523be2de9201babace963c6f886b13bb8
+  languageName: node
+  linkType: hard
+
+"@ai-sdk/google@npm:4.0.114":
+  version: 4.0.114
+  resolution: "@ai-sdk/google@npm:4.0.114"
+  dependencies:
+    "@ai-sdk/provider": "npm:4.0.37"
+    "@ai-sdk/provider-utils": "npm:5.0.76"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/6427a183ae3a2d9732f98976952d8ee9204b8c06fe9a60bc437c3e7a5b9f7ef9d8ceb349242d5cdd9d57a237ae9e8e69015eaebb311fdad2c05bb34d5f6bee66
   languageName: node
   linkType: hard
 
@@ -89,6 +139,18 @@ __metadata:
   peerDependencies:
     zod: ^3.25.76 || ^4.1.8
   checksum: 10c0/c0defd26efc39cca9fdb9dc7ed1e5abb0a99640ec96867d401d5d569d695c0cfb0410972345546b5c0d4e9aa433a4b914668f8fc2558b9d97e7213a124c80bdc
+  languageName: node
+  linkType: hard
+
+"@ai-sdk/openai@npm:4.0.111":
+  version: 4.0.111
+  resolution: "@ai-sdk/openai@npm:4.0.111"
+  dependencies:
+    "@ai-sdk/provider": "npm:4.0.37"
+    "@ai-sdk/provider-utils": "npm:5.0.76"
+  peerDependencies:
+    zod: ^3.25.76 || ^4.1.8
+  checksum: 10c0/6b861b35e8a46984eef8428e5f7dd6fcb7dd52058c95be4e1c8324d74c5812a369c1d7d0d49cfaa14a67dc5d96ce0e51b6bbc50f15a056a1a75078ed014e98bf
   languageName: node
   linkType: hard
 
@@ -5579,6 +5641,10 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@kwkevinchan/backstage-plugin-ai-chat-backend@workspace:plugins/ai-chat-backend"
   dependencies:
+    "@ai-sdk/anthropic": "npm:4.0.99"
+    "@ai-sdk/azure": "npm:4.0.119"
+    "@ai-sdk/google": "npm:4.0.114"
+    "@ai-sdk/openai": "npm:4.0.111"
     "@ai-sdk/openai-compatible": "npm:3.0.87"
     "@aws-sdk/client-s3": "npm:^3.350.0"
     "@backstage/backend-defaults": "backstage:^"

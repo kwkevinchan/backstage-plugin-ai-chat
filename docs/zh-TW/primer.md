@@ -86,7 +86,7 @@ aiChat:
 
 - **是什麼。** 回答訊息的 LLM 伺服器。`aiChat.llm` 是 id 為 `default` 的模型。`aiChat.models` 可以再加別的模型，每個有自己的 id。
 - **為什麼要有。** 不同的 Agent 可能要用不同的模型，例如便宜的模型回答簡單問題。
-- **在哪裡設定。** `aiChat.llm` 和 `aiChat.models.<id>`。`provider` 預設是 `openai-compatible`，這時 `baseUrl` 必填。其他 provider 名稱要由後端模組用 `addModelProvider` 註冊。`timeoutSeconds` 預設 120 秒。`images` 預設 false。
+- **在哪裡設定。** `aiChat.llm` 和 `aiChat.models.<id>`。`provider` 內建支援 `openai-compatible`（預設）、`openai`、`anthropic`、`azure` 和 `google`；`openai-compatible` 與 `azure` 必填 `baseUrl`。其他 provider 名稱可由後端模組用 `addModelProvider` 註冊。`timeoutSeconds` 預設 120 秒。`images` 預設 false。
 - 設定的格式和每個鍵的說明在 [`config.d.ts`](../../plugins/ai-chat-backend/config.d.ts)。
 
 ### Agent
