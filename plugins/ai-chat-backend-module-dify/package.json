@@ -1,6 +1,6 @@
 {
   "name": "@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Optional Backstage AI chat backend module that registers a Dify Chat App external AgentRuntime.",
   "license": "Apache-2.0",
   "keywords": [
