@@ -48,6 +48,7 @@ export interface AiChatReferenceSourceProps {
 export interface AiChatToolResult {
   actionId: string;
   component: ComponentType<AiChatToolResultProps>;
+  pinResultOutsideSteps?: boolean;
 }
 
 // @alpha

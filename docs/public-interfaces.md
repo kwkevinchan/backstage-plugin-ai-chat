@@ -454,27 +454,27 @@ export const teamContextModule = createBackendModule({
 
 Components and APIs for other frontend plugins: opening the side panel, adding result components, and adding reference sources.
 
-| Export                         | Kind      | Purpose                                                           |
-| ------------------------------ | --------- | ----------------------------------------------------------------- |
-| `AiChatLauncher`               | function  | Button that opens the side panel                                  |
-| `AiChatLauncherProps`          | interface | Props of `AiChatLauncher`                                         |
-| `AiChatLaunchRequest`          | interface | Content passed when opening the panel: prompt, entity, references |
-| `AiChatPanelApi`               | interface | Side panel API: open, close, subscribe to open state              |
-| `aiChatPanelApiRef`            | const     | API ref of the side panel                                         |
-| `useAiChatPanel`               | function  | Opens or closes the side panel and reads whether it is open       |
-| `AiChatToolResult`             | interface | Result component for one action                                   |
-| `AiChatToolResultProps`        | interface | Call data passed to a result component                            |
-| `AiChatToolResultStatus`       | type      | Call status seen by a result component                            |
-| `AiChatToolResultsApi`         | interface | Looks up a result component by action id                          |
-| `aiChatToolResultsApiRef`      | const     | API ref of the result components registry                         |
-| `AiChatReferenceSource`        | interface | Source of references, such as documentation pages                 |
-| `AiChatReferenceSourceProps`   | interface | Props passed to a reference source component                      |
-| `AiChatReferenceSourcesApi`    | interface | Reference sources across plugins in registration order            |
-| `aiChatReferenceSourcesApiRef` | const     | API ref of the reference sources registry                         |
-| `AiChatSafeLink`               | function  | Safe link component for URLs inside action output                 |
-| `AiChatSafeLinkProps`          | interface | Props of `AiChatSafeLink`                                         |
-| `AsyncTaskResult`              | function  | Renders a long task and refreshes until it finishes               |
-| `asyncTaskToolResults`         | function  | Result components for `aiChat.asyncTasks` dispatch actions        |
+| Export                         | Kind      | Purpose                                                                                    |
+| ------------------------------ | --------- | ------------------------------------------------------------------------------------------ |
+| `AiChatLauncher`               | function  | Button that opens the side panel                                                           |
+| `AiChatLauncherProps`          | interface | Props of `AiChatLauncher`                                                                  |
+| `AiChatLaunchRequest`          | interface | Content passed when opening the panel: prompt, entity, references                          |
+| `AiChatPanelApi`               | interface | Side panel API: open, close, subscribe to open state                                       |
+| `aiChatPanelApiRef`            | const     | API ref of the side panel                                                                  |
+| `useAiChatPanel`               | function  | Opens or closes the side panel and reads whether it is open                                |
+| `AiChatToolResult`             | interface | Result component for one action (with optional `pinResultOutsideSteps` for visual outputs) |
+| `AiChatToolResultProps`        | interface | Call data passed to a result component                                                     |
+| `AiChatToolResultStatus`       | type      | Call status seen by a result component                                                     |
+| `AiChatToolResultsApi`         | interface | Looks up result components (`getComponent`) and registrations (`getResult`) by action id   |
+| `aiChatToolResultsApiRef`      | const     | API ref of the result components registry                                                  |
+| `AiChatReferenceSource`        | interface | Source of references, such as documentation pages                                          |
+| `AiChatReferenceSourceProps`   | interface | Props passed to a reference source component                                               |
+| `AiChatReferenceSourcesApi`    | interface | Reference sources across plugins in registration order                                     |
+| `aiChatReferenceSourcesApiRef` | const     | API ref of the reference sources registry                                                  |
+| `AiChatSafeLink`               | function  | Safe link component for URLs inside action output                                          |
+| `AiChatSafeLinkProps`          | interface | Props of `AiChatSafeLink`                                                                  |
+| `AsyncTaskResult`              | function  | Renders a long task and refreshes until it finishes                                        |
+| `asyncTaskToolResults`         | function  | Result components for `aiChat.asyncTasks` dispatch actions                                 |
 
 ```tsx
 import { useAiChatPanel } from '@kwkevinchan/backstage-plugin-ai-chat-react';

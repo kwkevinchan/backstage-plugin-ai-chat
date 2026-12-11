@@ -81,6 +81,13 @@ export interface AiChatToolResult {
   actionId: string;
   /** The component that shows a call of the action. */
   component: ComponentType<AiChatToolResultProps>;
+  /**
+   * When `true`, the result component stays visible outside the collapsed
+   * "Worked for N tool calls" group while the tool call status row and raw
+   * input/output remain inside the collapsible steps. Useful for primary visual
+   * outputs such as diagrams or charts. Defaults to `false`.
+   */
+  pinResultOutsideSteps?: boolean;
 }
 
 /**
@@ -98,6 +105,11 @@ export interface AiChatToolResultsApi {
   getComponent(
     actionId: string,
   ): ComponentType<AiChatToolResultProps> | undefined;
+  /**
+   * The full registration for the action, if there is one. Optional so custom
+   * implementations that only provide `getComponent` remain compatible.
+   */
+  getResult?(actionId: string): AiChatToolResult | undefined;
 }
 
 /**

@@ -38,7 +38,7 @@ import {
 } from '../domain/toolView';
 import { LinkedText } from './LinkedText';
 import { cx } from './styles';
-import { ToolResult } from './ToolResult';
+import { isPinnedToolResult, ToolResult } from './ToolResult';
 
 /** What a tool card reads of the call: the props of a tool component of assistant-ui. */
 export type ToolCallProps = Pick<
@@ -454,5 +454,58 @@ export function ToolCall(props: ToolCallMessagePartProps) {
         readOnly={view.toolResultsReadOnly}
       />
     </>
+  );
+}
+
+/**
+ * Tool call rendered inside a collapsible work-steps group: keeps the status
+ * row / approval card and raw input/output inside the group, while omitting
+ * any pinned visual result component (which renders outside the group).
+ */
+export function WorkStepToolCall(props: ToolCallMessagePartProps) {
+  const view = useContext(ToolCallViewContext);
+  const tool = view.tools?.[props.toolName];
+  const pinned = isPinnedToolResult(props.toolName, view.toolResults);
+  return (
+    <>
+      {needsCard(props) ? (
+        <ApprovalCard
+          call={props}
+          tool={tool}
+          decision={view.decisions?.[props.toolCallId]}
+          disabled={view.disabled}
+        />
+      ) : (
+        <ToolCallRow call={props} tool={tool} />
+      )}
+      {!pinned && (
+        <ToolResult
+          call={props}
+          status={statusOfCall(props)}
+          title={tool?.title ?? titleOfTool(props.toolName)}
+          toolResults={view.toolResults}
+          readOnly={view.toolResultsReadOnly}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Renders only the pinned visual result component for a tool call whose status
+ * row is grouped inside the collapsible work-steps block.
+ */
+export function PinnedToolResult(props: ToolCallMessagePartProps) {
+  const view = useContext(ToolCallViewContext);
+  const tool = view.tools?.[props.toolName];
+  if (!isPinnedToolResult(props.toolName, view.toolResults)) return null;
+  return (
+    <ToolResult
+      call={props}
+      status={statusOfCall(props)}
+      title={tool?.title ?? titleOfTool(props.toolName)}
+      toolResults={view.toolResults}
+      readOnly={view.toolResultsReadOnly}
+    />
   );
 }

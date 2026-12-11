@@ -33,6 +33,7 @@ import { createAiChatPanelStore } from './application/panelStore';
 import { createAiChatReferenceSourcesApi } from './application/referenceSourcesApi';
 import { createAiChatToolResultsApi } from './application/toolResultsApi';
 import { rootRouteRef } from './routes';
+import { BUILT_IN_TOOL_RESULT_ENTRIES } from './ui/ToolResult';
 
 /**
  * The AI chat plugin for the legacy frontend system.
@@ -53,11 +54,13 @@ export const aiChatPlugin = createPlugin({
       deps: {},
       factory: () => createAiChatPanelStore(),
     }),
-    // No result components. The app replaces this API to add some.
+    // Built-in visual tool results (e.g. Excalidraw diagrams). The app may
+    // replace this API to add its own components; built-in defaults still
+    // apply as a fallback inside ToolResult.
     createApiFactory({
       api: aiChatToolResultsApiRef,
       deps: {},
-      factory: () => createAiChatToolResultsApi([]),
+      factory: () => createAiChatToolResultsApi(BUILT_IN_TOOL_RESULT_ENTRIES),
     }),
     // No reference sources of other plugins. The app replaces this API to add some.
     createApiFactory({

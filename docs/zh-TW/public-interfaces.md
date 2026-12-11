@@ -454,27 +454,27 @@ export const teamContextModule = createBackendModule({
 
 給別的前端外掛用的元件和 API：打開側邊面板、加結果元件、加引用來源。
 
-| 匯出                           | 類型      | 用途                                       |
-| ------------------------------ | --------- | ------------------------------------------ |
-| `AiChatLauncher`               | function  | 打開側邊面板的按鈕                         |
-| `AiChatLauncherProps`          | interface | `AiChatLauncher` 的 props                  |
-| `AiChatLaunchRequest`          | interface | 打開面板時帶的內容：提示、實體、引用       |
-| `AiChatPanelApi`               | interface | 側邊面板的 API：打開、關閉、訂閱開關狀態   |
-| `aiChatPanelApiRef`            | const     | 側邊面板的 API ref                         |
-| `useAiChatPanel`               | function  | 打開、關閉側邊面板，讀它是否打開           |
-| `AiChatToolResult`             | interface | 一個 action 的結果元件                     |
-| `AiChatToolResultProps`        | interface | 結果元件拿到的一次呼叫                     |
-| `AiChatToolResultStatus`       | type      | 結果元件看到的呼叫狀態                     |
-| `AiChatToolResultsApi`         | interface | 依 action id 找結果元件                    |
-| `aiChatToolResultsApiRef`      | const     | 結果元件 API 的 ref                        |
-| `AiChatReferenceSource`        | interface | 引用的來源，例如文件頁面                   |
-| `AiChatReferenceSourceProps`   | interface | 引用來源的元件拿到的 props                 |
-| `AiChatReferenceSourcesApi`    | interface | 各外掛的引用來源，依註冊順序               |
-| `aiChatReferenceSourcesApiRef` | const     | 引用來源 API 的 ref                        |
-| `AiChatSafeLink`               | function  | action 輸出裡的網址用的連結                |
-| `AiChatSafeLinkProps`          | interface | `AiChatSafeLink` 的 props                  |
-| `AsyncTaskResult`              | function  | 顯示一個長任務，更新到它結束               |
-| `asyncTaskToolResults`         | function  | `aiChat.asyncTasks` 派出 action 的結果元件 |
+| 匯出                           | 類型      | 用途                                                                          |
+| ------------------------------ | --------- | ----------------------------------------------------------------------------- |
+| `AiChatLauncher`               | function  | 打開側邊面板的按鈕                                                            |
+| `AiChatLauncherProps`          | interface | `AiChatLauncher` 的 props                                                     |
+| `AiChatLaunchRequest`          | interface | 打開面板時帶的內容：提示、實體、引用                                          |
+| `AiChatPanelApi`               | interface | 側邊面板的 API：打開、關閉、訂閱開關狀態                                      |
+| `aiChatPanelApiRef`            | const     | 側邊面板的 API ref                                                            |
+| `useAiChatPanel`               | function  | 打開、關閉側邊面板，讀它是否打開                                              |
+| `AiChatToolResult`             | interface | 一個 action 的結果元件（可設 `pinResultOutsideSteps` 讓視覺結果不被步驟收合） |
+| `AiChatToolResultProps`        | interface | 結果元件拿到的一次呼叫                                                        |
+| `AiChatToolResultStatus`       | type      | 結果元件看到的呼叫狀態                                                        |
+| `AiChatToolResultsApi`         | interface | 依 action id 查結果元件（`getComponent`）與完整註冊（`getResult`）            |
+| `aiChatToolResultsApiRef`      | const     | 結果元件 API 的 ref                                                           |
+| `AiChatReferenceSource`        | interface | 引用的來源，例如文件頁面                                                      |
+| `AiChatReferenceSourceProps`   | interface | 引用來源的元件拿到的 props                                                    |
+| `AiChatReferenceSourcesApi`    | interface | 各外掛的引用來源，依註冊順序                                                  |
+| `aiChatReferenceSourcesApiRef` | const     | 引用來源 API 的 ref                                                           |
+| `AiChatSafeLink`               | function  | action 輸出裡的網址用的連結                                                   |
+| `AiChatSafeLinkProps`          | interface | `AiChatSafeLink` 的 props                                                     |
+| `AsyncTaskResult`              | function  | 顯示一個長任務，更新到它結束                                                  |
+| `asyncTaskToolResults`         | function  | `aiChat.asyncTasks` 派出 action 的結果元件                                    |
 
 ```tsx
 import { useAiChatPanel } from '@kwkevinchan/backstage-plugin-ai-chat-react';

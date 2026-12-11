@@ -68,6 +68,9 @@ export const AiChatToolResultBlueprint = createExtensionBlueprint({
     yield toolResultDataRef({
       actionId: params.actionId,
       component: params.component,
+      ...(params.pinResultOutsideSteps !== undefined && {
+        pinResultOutsideSteps: params.pinResultOutsideSteps,
+      }),
     });
   },
 });

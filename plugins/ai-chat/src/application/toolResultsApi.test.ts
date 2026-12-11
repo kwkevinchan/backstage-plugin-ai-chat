@@ -26,12 +26,27 @@ beforeEach(() => {
 afterEach(() => warn.mockRestore());
 
 describe('createAiChatToolResultsApi', () => {
-  it('finds the component of an action id, and nothing for another id', () => {
+  it('finds the component and full registration of an action id, and nothing for another id', () => {
     const api = createAiChatToolResultsApi([
       { actionId: 'example:list', component: First },
+      {
+        actionId: 'example:diagram',
+        component: Second,
+        pinResultOutsideSteps: true,
+      },
     ]);
     expect(api.getComponent('example:list')).toBe(First);
+    expect(api.getResult?.('example:list')).toEqual({
+      actionId: 'example:list',
+      component: First,
+    });
+    expect(api.getResult?.('example:diagram')).toEqual({
+      actionId: 'example:diagram',
+      component: Second,
+      pinResultOutsideSteps: true,
+    });
     expect(api.getComponent('example:other')).toBeUndefined();
+    expect(api.getResult?.('example:other')).toBeUndefined();
     expect(warn).not.toHaveBeenCalled();
   });
 

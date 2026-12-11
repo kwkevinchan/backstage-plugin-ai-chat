@@ -14,10 +14,8 @@
  * limitations under the License.
  */
 
-import type { ComponentType } from 'react';
 import type {
   AiChatToolResult,
-  AiChatToolResultProps,
   AiChatToolResultsApi,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { isBuiltInTool } from '../domain/toolResults';
@@ -38,9 +36,9 @@ import { isBuiltInTool } from '../domain/toolResults';
 export function createAiChatToolResultsApi(
   results: Iterable<AiChatToolResult>,
 ): AiChatToolResultsApi {
-  const components = new Map<string, ComponentType<AiChatToolResultProps>>();
+  const entries = new Map<string, AiChatToolResult>();
   for (const result of results) {
-    const { actionId, component } = result ?? {};
+    const { actionId, component, pinResultOutsideSteps } = result ?? {};
     if (typeof actionId !== 'string' || actionId === '' || !component) {
       // eslint-disable-next-line no-console
       console.warn(
@@ -55,16 +53,21 @@ export function createAiChatToolResultsApi(
       );
       continue;
     }
-    if (components.has(actionId)) {
+    if (entries.has(actionId)) {
       // eslint-disable-next-line no-console
       console.warn(
         `ai-chat: a result component for ${actionId} is registered already; the later one is not used.`,
       );
       continue;
     }
-    components.set(actionId, component);
+    entries.set(actionId, {
+      actionId,
+      component,
+      ...(pinResultOutsideSteps !== undefined && { pinResultOutsideSteps }),
+    });
   }
   return {
-    getComponent: actionId => components.get(actionId),
+    getComponent: actionId => entries.get(actionId)?.component,
+    getResult: actionId => entries.get(actionId),
   };
 }
