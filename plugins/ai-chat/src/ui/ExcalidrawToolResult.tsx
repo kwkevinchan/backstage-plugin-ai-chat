@@ -35,6 +35,7 @@ import {
   parseExcalidrawSpec,
   type ExcalidrawElementRecord,
 } from '../domain/excalidrawDiagram';
+import { DiagramZoomViewer } from './DiagramZoomViewer';
 import { cx } from './styles';
 import { useThemeMode, type ThemeMode } from './useThemeMode';
 
@@ -208,13 +209,9 @@ export function ExcalidrawToolResult(props: AiChatToolResultProps) {
         </div>
       )}
       {state.status === 'ready' && (
-        <div
-          className={cx('chat-excalidraw-canvas')}
-          role="img"
-          aria-label={spec?.title ?? 'Excalidraw diagram'}
-          // Generated locally by Excalidraw exportToSvg from validated structured JSON.
-          // eslint-disable-next-line react/no-danger
-          dangerouslySetInnerHTML={{ __html: state.svgMarkup }}
+        <DiagramZoomViewer
+          svgMarkup={state.svgMarkup}
+          label={spec?.title ?? 'Excalidraw diagram'}
         />
       )}
 
