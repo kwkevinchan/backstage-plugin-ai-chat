@@ -344,8 +344,9 @@ test('opened for an entity: the model is told which entity', async ({
   ]);
   expect(bodies[1].page).toBeUndefined();
 
-  // Without an entity, /ai-chat does not attach its own route as a page context.
-  await page.goto('/ai-chat');
+  // Without an entity, a new /ai-chat conversation does not attach its own route as a page context.
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await expect(page).toHaveURL(/\/ai-chat$/);
   await expect(
     page.getByRole('button', { name: 'Leave out the current page' }),
   ).toHaveCount(0);

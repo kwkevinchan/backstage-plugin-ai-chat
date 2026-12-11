@@ -35,7 +35,10 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { aiChatApiRef } from '../api';
-import { createAiChatPanelStore } from '../application/panelStore';
+import {
+  ACTIVE_SESSION_STORAGE_KEY,
+  createAiChatPanelStore,
+} from '../application/panelStore';
 import {
   answer as agentAnswer,
   detail,
@@ -59,6 +62,9 @@ function Navigation() {
       </button>
       <button type="button" onClick={() => navigate('/settings')}>
         Settings
+      </button>
+      <button type="button" onClick={() => navigate('/ai-chat')}>
+        Full chat
       </button>
       <div data-testid="where">{`${location.pathname}${location.search}`}</div>
     </>
@@ -100,6 +106,7 @@ async function renderPanel(
       <Routes>
         <Route path="/catalog" element={<div>Catalog page</div>} />
         <Route path="/settings" element={<div>Settings page</div>} />
+        <Route path="/ai-chat/*" element={<ChatPageContent />} />
       </Routes>
       <AiChatPanel />
       {options.launcher}
@@ -111,6 +118,10 @@ async function renderPanel(
   );
   return { panelApi, ...view };
 }
+
+beforeEach(() => {
+  window.sessionStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+});
 
 describe('AiChatPanel', () => {
   it('keeps the open conversation mounted when the route changes', async () => {
@@ -497,7 +508,7 @@ describe('AiChatPanel', () => {
     });
     const aside = screen.getByRole('complementary', { name: 'AI chat' });
     await userEvent.type(
-      within(aside).getByLabelText('Message'),
+      await within(aside).findByLabelText('Message'),
       'from panel{Enter}',
     );
     expect(await within(aside).findByText('panel reply')).toBeInTheDocument();
@@ -1123,5 +1134,96 @@ describe('AiChatPanel session management', () => {
     expect(body.page?.path).toBe('/catalog');
     expect(body.page?.snapshot).toContain('Catalog page');
     expect(body.page?.snapshot).not.toContain('Ask a question.');
+  });
+
+  it('auto-resumes the active session from ChatPage when opening the panel on another page', async () => {
+    const fullPageSession: typeof session = {
+      ...session,
+      id: 's-from-page',
+      title: 'Full page thread',
+    };
+    const api = mockApi({
+      listSessions: jest.fn().mockResolvedValue([fullPageSession]),
+      getSession: jest.fn().mockResolvedValue(
+        detail({
+          session: fullPageSession,
+          items: items(
+            user('Check cluster status'),
+            agentAnswer('All pods are healthy.'),
+          ),
+        }),
+      ),
+    });
+
+    await renderPanel(api, { entry: '/ai-chat/s-from-page' });
+    expect(
+      await screen.findByText('All pods are healthy.'),
+    ).toBeInTheDocument();
+
+    // Navigate away to Catalog and open the floating panel.
+    await userEvent.click(screen.getByRole('button', { name: 'Catalog' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Open AI chat' }));
+
+    const aside = screen.getByRole('complementary', { name: 'AI chat' });
+    expect(
+      await within(aside).findByText('All pods are healthy.'),
+    ).toBeInTheDocument();
+  });
+
+  it('auto-resumes the panel session when navigating to /ai-chat full page', async () => {
+    const panelSession: typeof session = {
+      ...session,
+      id: 's-from-panel',
+      title: 'Panel thread',
+    };
+    const api = mockApi({
+      createSession: jest.fn().mockResolvedValue(panelSession),
+      getSession: jest.fn().mockResolvedValue(
+        detail({
+          session: panelSession,
+          items: items(
+            user('Hello from panel'),
+            agentAnswer('Continuing in full page!'),
+          ),
+        }),
+      ),
+    });
+    api.sendMessage.mockResolvedValue(answer('Continuing in full page!'));
+
+    await renderPanel(api, { entry: '/catalog' });
+    await userEvent.click(screen.getByRole('button', { name: 'Open AI chat' }));
+    const aside = screen.getByRole('complementary', { name: 'AI chat' });
+    await userEvent.type(
+      within(aside).getByLabelText('Message'),
+      'Hello from panel{Enter}',
+    );
+    expect(
+      await within(aside).findByText('Continuing in full page!'),
+    ).toBeInTheDocument();
+
+    // Navigate to /ai-chat root via nav bar -> auto-redirects to /ai-chat/s-from-panel.
+    await userEvent.click(screen.getByRole('button', { name: 'Full chat' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('where')).toHaveTextContent(
+        '/ai-chat/s-from-panel',
+      ),
+    );
+  });
+
+  it('clears activeSessionId and falls back to a clean draft when the stored session fails to load in the panel', async () => {
+    window.sessionStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, 's-deleted');
+    const api = mockApi({
+      getSession: jest.fn().mockRejectedValue(new Error('404 Not Found')),
+    });
+
+    await renderPanel(api, { entry: '/catalog' });
+    await userEvent.click(screen.getByRole('button', { name: 'Open AI chat' }));
+
+    const aside = screen.getByRole('complementary', { name: 'AI chat' });
+    expect(await within(aside).findByLabelText('Message')).toBeInTheDocument();
+    expect(within(aside).queryByRole('alert')).toBeNull();
+    expect(
+      window.sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY),
+    ).toBeNull();
   });
 });

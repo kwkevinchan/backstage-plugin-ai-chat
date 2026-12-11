@@ -428,7 +428,8 @@ function PanelConversation(props: {
   const draftPrompt = state.launch?.draft;
   const launchId = state.launchId;
   const sessionId = state.sessionId;
-  const { reset, selectSession, setSession, start } = store;
+  const { clearActiveSessionId, reset, selectSession, setSession, start } =
+    store;
   const launchIdRef = useRef(launchId);
   launchIdRef.current = launchId;
 
@@ -479,15 +480,18 @@ function PanelConversation(props: {
         updateHeld({ sessionId, detail: loaded });
         setLoadingSession(false);
       })
-      .catch(cause => {
+      .catch(() => {
         if (cancelled) return;
-        setError(describeError(cause));
+        creating.current = undefined;
+        updateHeld(undefined);
+        setError(undefined);
         setLoadingSession(false);
+        clearActiveSessionId(sessionId);
       });
     return () => {
       cancelled = true;
     };
-  }, [api, sessionId, updateHeld]);
+  }, [api, clearActiveSessionId, sessionId, updateHeld]);
 
   const [draftModelId, setDraftModelId] = useState<string>();
   const [draftReasoning, setDraftReasoning] = useState<ChatReasoningEffort>();

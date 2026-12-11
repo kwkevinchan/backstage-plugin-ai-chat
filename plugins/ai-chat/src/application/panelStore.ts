@@ -33,6 +33,44 @@ import {
   type SendContentsStore,
 } from './sendContents';
 
+export const ACTIVE_SESSION_STORAGE_KEY = 'ai-chat:active-session-id';
+
+/**
+ * Reads the last active session id from `sessionStorage`, falling back safely
+ * to `undefined` when storage is unavailable or empty.
+ */
+export function readStoredActiveSessionId(): string | undefined {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) {
+      return undefined;
+    }
+    const raw = window.sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
+    const trimmed = raw?.trim();
+    return trimmed || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Persists or clears the active session id in `sessionStorage`, ignoring
+ * storage errors (private mode, disabled storage, quota limits).
+ */
+export function writeStoredActiveSessionId(
+  sessionId: string | undefined,
+): void {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return;
+    if (sessionId) {
+      window.sessionStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, sessionId);
+    } else {
+      window.sessionStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 /**
  * The internal panel state and one-shot launch coordination backing an
  * {@link AiChatPanelApi} instance.
@@ -47,6 +85,16 @@ export interface AiChatPanelStore {
    * and the page switch. It stays while the panel is closed.
    */
   contents: SendContentsStore;
+  /** Returns the shared active session id across full-page and panel views. */
+  getActiveSessionId(): string | undefined;
+  /** Updates the shared active session id (persisted in `sessionStorage`). */
+  setActiveSessionId(sessionId: string | undefined): void;
+  /**
+   * Clears the shared active session id. When `matchId` is provided, only
+   * clears if it matches the stored active session id (and resets the panel
+   * when it holds that session).
+   */
+  clearActiveSessionId(matchId?: string): void;
   /** Remembers or forgets the conversation on the panel. */
   setSession(sessionId: string | undefined): void;
   /** Switches the panel to an existing session, dropping any prior launch. */
@@ -69,6 +117,7 @@ const stores = new WeakMap<AiChatPanelApi, AiChatPanelStore>();
  */
 export function createAiChatPanelStore(): AiChatPanelApi {
   let state = initialPanelState();
+  let activeSessionId: string | undefined = readStoredActiveSessionId();
   const storeListeners = new Set<() => void>();
   const openListeners = new Set<() => void>();
   const started = new Map<number, Promise<unknown>>();
@@ -82,6 +131,12 @@ export function createAiChatPanelStore(): AiChatPanelApi {
     if (openChanged) {
       for (const listener of openListeners) listener();
     }
+  };
+
+  const syncActiveSessionId = (next: string | undefined) => {
+    const trimmed = next?.trim() || undefined;
+    activeSessionId = trimmed;
+    writeStoredActiveSessionId(trimmed);
   };
 
   const subscribeStore = (listener: () => void) => {
@@ -110,7 +165,13 @@ export function createAiChatPanelStore(): AiChatPanelApi {
       ) {
         commit(applyLaunch(state, request));
       } else {
-        commit(applyOpen(state));
+        const resumeId = activeSessionId ?? readStoredActiveSessionId();
+        if (resumeId && state.sessionId !== resumeId) {
+          activeSessionId = resumeId;
+          commit(applySelectSession(applyOpen(state), resumeId));
+        } else {
+          commit(applyOpen(state));
+        }
       }
     },
     close() {
@@ -123,13 +184,39 @@ export function createAiChatPanelStore(): AiChatPanelApi {
     getSnapshot: () => state,
     subscribe: subscribeStore,
     contents,
+    getActiveSessionId: () => activeSessionId ?? readStoredActiveSessionId(),
+    setActiveSessionId(sessionId) {
+      syncActiveSessionId(sessionId);
+      if (sessionId === undefined && !state.open && state.sessionId) {
+        commit(applyReset(state));
+      }
+    },
+    clearActiveSessionId(matchId) {
+      const current = activeSessionId ?? readStoredActiveSessionId();
+      if (matchId !== undefined) {
+        if (current === matchId) {
+          syncActiveSessionId(undefined);
+        }
+        if (state.sessionId === matchId) {
+          commit(applyReset(state));
+        }
+        return;
+      }
+      syncActiveSessionId(undefined);
+      if (!state.open && state.sessionId !== undefined) {
+        commit(applyReset(state));
+      }
+    },
     setSession(sessionId) {
+      syncActiveSessionId(sessionId);
       commit(applySession(state, sessionId));
     },
     selectSession(sessionId) {
+      syncActiveSessionId(sessionId);
       commit(applySelectSession(state, sessionId));
     },
     reset() {
+      syncActiveSessionId(undefined);
       commit(applyReset(state));
     },
     start<T>(launchId: number, task: () => Promise<T>): Promise<T> {
@@ -162,4 +249,14 @@ export function getAiChatPanelStore(api: AiChatPanelApi): AiChatPanelStore {
     );
   }
   return store;
+}
+
+/**
+ * Returns the internal store backing `api`, or `undefined` when `api` is
+ * absent or not backed by {@link createAiChatPanelStore}.
+ */
+export function getOptionalAiChatPanelStore(
+  api: AiChatPanelApi | undefined,
+): AiChatPanelStore | undefined {
+  return api ? stores.get(api) : undefined;
 }
