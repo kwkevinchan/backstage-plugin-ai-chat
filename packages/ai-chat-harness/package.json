@@ -1,6 +1,6 @@
 {
   "name": "@kwkevinchan/ai-chat-harness",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Core of the AI chat harness for Backstage: the agent loop, the tool policy and the model input, with no dependency on Backstage, HTTP or a database",
   "license": "Apache-2.0",
   "keywords": [
