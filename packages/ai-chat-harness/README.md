@@ -1,5 +1,8 @@
 # @kwkevinchan/ai-chat-harness
 
+[![npm version](https://img.shields.io/npm/v/@kwkevinchan/ai-chat-harness.svg)](https://www.npmjs.com/package/@kwkevinchan/ai-chat-harness)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/LICENSE)
+
 Core of the AI chat harness: the agent loop, the tool policy and the model
 input. It has no dependency on Backstage, HTTP or a database, and it is tested
 with a scripted model and an in-memory log.

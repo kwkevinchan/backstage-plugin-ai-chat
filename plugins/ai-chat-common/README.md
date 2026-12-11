@@ -1,5 +1,8 @@
 # @kwkevinchan/backstage-plugin-ai-chat-common
 
+[![npm version](https://img.shields.io/npm/v/@kwkevinchan/backstage-plugin-ai-chat-common.svg)](https://www.npmjs.com/package/@kwkevinchan/backstage-plugin-ai-chat-common)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/LICENSE)
+
 Types and definitions shared by the frontend and the backend of the unofficial
 [AI chat for Backstage](https://github.com/kwkevinchan/backstage-plugin-ai-chat).
 

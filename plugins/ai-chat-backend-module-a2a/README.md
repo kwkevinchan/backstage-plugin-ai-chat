@@ -1,5 +1,8 @@
 # `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`
 
+[![npm version](https://img.shields.io/npm/v/@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a.svg)](https://www.npmjs.com/package/@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/LICENSE)
+
 Optional Backstage AI Chat backend module that registers the `a2a` external `AgentRuntime` using the official [`@a2a-js/sdk`](https://www.npmjs.com/package/@a2a-js/sdk).
 
 It connects Backstage AI Chat to external agents implementing the [Agent2Agent (A2A) Protocol](https://a2a-protocol.org/) (both v0.3 `/.well-known/agent-card.json` / `message/stream` and v1.0 `SendStreamingMessage` / `A2A-Version: 1.0`), including multi-turn `input-required` continuation, best-effort task cancellation, and SSRF protection.

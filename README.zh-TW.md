@@ -2,6 +2,11 @@
 
 # Backstage AI Chat
 
+[![npm version](https://img.shields.io/npm/v/@kwkevinchan/backstage-plugin-ai-chat.svg)](https://www.npmjs.com/package/@kwkevinchan/backstage-plugin-ai-chat)
+[![CI](https://github.com/kwkevinchan/backstage-plugin-ai-chat/actions/workflows/ci.yml/badge.svg)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Backstage 1.56](https://img.shields.io/badge/Backstage-1.56-9BF0E1.svg)](https://backstage.io)
+
 Backstage AI Chat 為 Backstage 提供具權限控管與稽核紀錄的 AI 對話工作區。套件支援完整對話頁、側邊浮動面板、實體頁分頁、MCP 與 Backstage 工具集、寫入工具核准、AsyncTask 輪詢，以及選用的外部 `AgentRuntime` 模組。
 
 ## 套件清單
