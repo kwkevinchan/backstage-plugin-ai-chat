@@ -1,5 +1,8 @@
 # @kwkevinchan/backstage-plugin-ai-chat
 
+[![npm version](https://img.shields.io/npm/v/@kwkevinchan/backstage-plugin-ai-chat.svg)](https://www.npmjs.com/package/@kwkevinchan/backstage-plugin-ai-chat)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/LICENSE)
+
 Frontend plugin of the unofficial
 [AI chat for Backstage](https://github.com/kwkevinchan/backstage-plugin-ai-chat):
 the chat page with streaming answers, tool calls, and an approval card (Allow

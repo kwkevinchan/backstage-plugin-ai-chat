@@ -1,5 +1,8 @@
 # `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`
 
+[![npm version](https://img.shields.io/npm/v/@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow.svg)](https://www.npmjs.com/package/@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/LICENSE)
+
 Optional Backstage AI Chat backend module that registers the `workflow-webhook` external `AgentRuntime`.
 
 It sends user turns and permission-checked Backstage entity context directly to an HTTP workflow engine (for example n8n, Dify Workflow, Temporal HTTP gateway, or custom automation webhooks) without SSE streaming, using a **Sync-first + Async Fallback** model:

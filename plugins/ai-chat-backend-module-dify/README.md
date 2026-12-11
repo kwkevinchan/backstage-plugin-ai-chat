@@ -1,5 +1,8 @@
 # `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`
 
+[![npm version](https://img.shields.io/npm/v/@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify.svg)](https://www.npmjs.com/package/@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/LICENSE)
+
 Optional Backstage AI Chat backend module that registers the `dify` external `AgentRuntime` backed by Dify's `/v1/chat-messages` API.
 
 ## Installation

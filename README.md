@@ -2,6 +2,11 @@ English | [繁體中文](README.zh-TW.md)
 
 # Backstage AI Chat
 
+[![npm version](https://img.shields.io/npm/v/@kwkevinchan/backstage-plugin-ai-chat.svg)](https://www.npmjs.com/package/@kwkevinchan/backstage-plugin-ai-chat)
+[![CI](https://github.com/kwkevinchan/backstage-plugin-ai-chat/actions/workflows/ci.yml/badge.svg)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Backstage 1.56](https://img.shields.io/badge/Backstage-1.56-9BF0E1.svg)](https://backstage.io)
+
 Backstage AI Chat adds an audited, permission-aware AI chat workspace to Backstage. It supports full-page chat, a floating side panel, an entity-page tab, MCP and Backstage toolsets, write-tool approvals, AsyncTask polling, and optional external `AgentRuntime` modules.
 
 ## Packages
