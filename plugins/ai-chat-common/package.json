@@ -1,6 +1,6 @@
 {
   "name": "@kwkevinchan/backstage-plugin-ai-chat-common",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Types and definitions shared by the frontend and the backend of the AI chat for Backstage",
   "license": "Apache-2.0",
   "keywords": [
