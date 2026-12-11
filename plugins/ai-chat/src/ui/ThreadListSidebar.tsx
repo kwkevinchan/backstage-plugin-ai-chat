@@ -30,7 +30,7 @@ import {
   useAui,
   useAuiState,
 } from '@assistant-ui/react';
-import { Button, SearchField } from '@backstage/ui';
+import { Button, ButtonIcon, SearchField } from '@backstage/ui';
 import {
   RiAddLine,
   RiArchiveLine,
@@ -41,6 +41,7 @@ import {
   RiPencilLine,
   RiPushpinFill,
   RiPushpinLine,
+  RiSideBarLine,
 } from '@remixicon/react';
 import type { ChatExpiredSessionSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { readThreadCustom } from '../adapters/assistantUi/threadListAdapter';
@@ -69,6 +70,7 @@ type SidebarContextValue = {
   onClearError(): void;
   onUnarchive(remoteId: string): void;
   onRequestConfirm(confirm: PendingConfirm): void;
+  onSelectConversation?(): void;
 };
 
 const SidebarContext = createContext<SidebarContextValue>({
@@ -120,6 +122,7 @@ function ThreadListItemRow() {
     onClearError,
     onUnarchive,
     onRequestConfirm,
+    onSelectConversation,
   } = useContext(SidebarContext);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState('');
@@ -221,6 +224,7 @@ function ThreadListItemRow() {
                 event.preventDefault();
                 aui.threadListItem.switchTo({ unarchive: false });
               }
+              onSelectConversation?.();
             }}
           >
             {custom.pinned && (
@@ -426,6 +430,12 @@ export interface ThreadListSidebarProps {
   onLoadMore?(): void;
   tab?: SidebarTab;
   onTabChange?(tab: SidebarTab): void;
+  /** Optional DOM id applied to the sidebar `<nav>` element for `aria-controls`. */
+  sidebarId?: string;
+  /** When provided, renders a collapse toggle button next to New chat. */
+  onCollapse?(): void;
+  /** Called after selecting any conversation (active, archived, expired, or New chat). */
+  onSelectConversation?(): void;
 }
 
 /** Conversation list built on assistant-ui's ThreadList primitives. */
@@ -445,6 +455,9 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
     onTabChange,
     hasMore,
     onLoadMore,
+    sidebarId,
+    onCollapse,
+    onSelectConversation,
   } = props;
   const tabs = Boolean(expired?.enabled);
   const tab: SidebarTab = tabs ? props.tab ?? 'sessions' : 'sessions';
@@ -477,24 +490,49 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
       onClearError,
       onUnarchive,
       onRequestConfirm: setConfirm,
+      onSelectConversation,
     }),
-    [openId, signalActivities, onClearError, onUnarchive],
+    [openId, signalActivities, onClearError, onUnarchive, onSelectConversation],
+  );
+
+  const newChatButton = (
+    <Button
+      variant="primary"
+      className={cx('chat-new-chat-btn')}
+      iconStart={<RiAddLine size="1em" />}
+      onPress={() => {
+        onClearError();
+        onNewChat();
+        onSelectConversation?.();
+      }}
+    >
+      New chat
+    </Button>
   );
 
   return (
     <SidebarContext.Provider value={contextValue}>
-      <nav className={cx('chat-sidebar')} aria-label="Conversations">
-        <Button
-          variant="primary"
-          className={cx('chat-new-chat-btn')}
-          iconStart={<RiAddLine size="1em" />}
-          onPress={() => {
-            onClearError();
-            onNewChat();
-          }}
-        >
-          New chat
-        </Button>
+      <nav
+        id={sidebarId}
+        className={cx('chat-sidebar')}
+        aria-label="Conversations"
+      >
+        {onCollapse ? (
+          <div className={cx('chat-sidebar-header')}>
+            {newChatButton}
+            <ButtonIcon
+              variant="tertiary"
+              size="small"
+              icon={<RiSideBarLine size="1em" />}
+              aria-label="Collapse conversations sidebar"
+              aria-expanded
+              aria-controls={sidebarId}
+              onPress={onCollapse}
+            />
+          </div>
+        ) : (
+          newChatButton
+        )}
         {tabs && (
           <div
             className={cx('chat-sidebar-tabs')}
@@ -536,7 +574,10 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
             <ExpiredSessionList
               items={expired.items}
               openId={expired.openId}
-              onOpen={expired.onOpen}
+              onOpen={id => {
+                expired.onOpen(id);
+                onSelectConversation?.();
+              }}
             />
             {expired.hasMore && expired.onLoadMore && (
               <LoadMore onLoadMore={expired.onLoadMore} />

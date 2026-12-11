@@ -14,7 +14,14 @@
  * limitations under the License.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Route,
   Routes,
@@ -31,8 +38,13 @@ import {
   type ThreadMessage,
 } from '@assistant-ui/react';
 import { useApi } from '@backstage/core-plugin-api';
-import { FullPage, PluginHeader } from '@backstage/ui';
-import { RiChat3Line, RiSparkling2Line } from '@remixicon/react';
+import { Button, ButtonIcon, FullPage, PluginHeader } from '@backstage/ui';
+import {
+  RiAddLine,
+  RiChat3Line,
+  RiSideBarLine,
+  RiSparkling2Line,
+} from '@remixicon/react';
 import type {
   ChatAttachment,
   ChatExpiredSession,
@@ -59,6 +71,7 @@ import {
   useSendContents,
   type SendContentsStore,
 } from '../application/sendContents';
+import { useChatSidebarCollapsed } from '../application/useChatSidebarCollapsed';
 import {
   useExpiredSessions,
   type ExpiredSessions,
@@ -650,6 +663,28 @@ function ChatPageBody(props: ChatPageBodyProps) {
     [api, onActionError, onClearError, reloadList],
   );
 
+  const sidebar = useChatSidebarCollapsed();
+  const sidebarId = useId();
+  const { collapse: collapseSidebar, isDrawerOpen } = sidebar;
+
+  useEffect(() => {
+    if (!isDrawerOpen) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="alertdialog"]')) return;
+      collapseSidebar();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [collapseSidebar, isDrawerOpen]);
+
   const inputConfig = useInputConfig(api);
   const [contents] = useState(createSendContentsStore);
   const basics: Basics = {
@@ -662,44 +697,98 @@ function ChatPageBody(props: ChatPageBodyProps) {
     contents,
   };
 
+  const sidebarElement = (
+    <ThreadListSidebar
+      sidebarId={sidebarId}
+      onCollapse={sidebar.collapse}
+      onSelectConversation={sidebar.closeIfNarrow}
+      openId={openId}
+      search={search}
+      onSearchChange={onSearchChange}
+      showArchived={showArchived}
+      onShowArchivedChange={onShowArchivedChange}
+      actionError={actionError}
+      onClearError={onClearError}
+      onUnarchive={handleUnarchive}
+      onNewChat={handleNewChat}
+      signalActivities={signalActivities}
+      expired={{
+        enabled: expired.enabled,
+        items: expired.items,
+        error: expired.error,
+        hasMore: expired.hasMore,
+        onLoadMore: expired.loadMore,
+        openId: expiredId,
+        onOpen: id =>
+          navigate(`${basePath}/${EXPIRED_SEGMENT}/${encodeURIComponent(id)}`),
+      }}
+      tab={tab}
+      onTabChange={onTabChange}
+      hasMore={hasMoreSessions}
+      onLoadMore={onLoadMoreSessions}
+    />
+  );
+
   return (
-    <div className={cx('chat-layout')}>
-      <ThreadListSidebar
-        openId={openId}
-        search={search}
-        onSearchChange={onSearchChange}
-        showArchived={showArchived}
-        onShowArchivedChange={onShowArchivedChange}
-        actionError={actionError}
-        onClearError={onClearError}
-        onUnarchive={handleUnarchive}
-        onNewChat={handleNewChat}
-        signalActivities={signalActivities}
-        expired={{
-          enabled: expired.enabled,
-          items: expired.items,
-          error: expired.error,
-          hasMore: expired.hasMore,
-          onLoadMore: expired.loadMore,
-          openId: expiredId,
-          onOpen: id =>
-            navigate(
-              `${basePath}/${EXPIRED_SEGMENT}/${encodeURIComponent(id)}`,
-            ),
-        }}
-        tab={tab}
-        onTabChange={onTabChange}
-        hasMore={hasMoreSessions}
-        onLoadMore={onLoadMoreSessions}
-      />
-      <Routes>
-        <Route index element={<NewSession {...basics} />} />
-        <Route
-          path={`${EXPIRED_SEGMENT}/:sessionId`}
-          element={<OpenExpiredSession {...basics} />}
-        />
-        <Route path=":sessionId" element={<OpenSession {...basics} />} />
-      </Routes>
+    <div
+      className={cx(
+        'chat-layout',
+        (sidebar.collapsed || sidebar.isNarrow) && 'chat-layout-collapsed',
+      )}
+    >
+      {!sidebar.isNarrow && !sidebar.collapsed && sidebarElement}
+      {sidebar.isDrawerOpen && (
+        <>
+          <div
+            className={cx('chat-sidebar-backdrop')}
+            data-testid="chat-sidebar-backdrop"
+            aria-hidden="true"
+            onClick={sidebar.collapse}
+          />
+          <div
+            className={cx('chat-sidebar-drawer')}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Conversations"
+          >
+            {sidebarElement}
+          </div>
+        </>
+      )}
+      <div className={cx('chat-main-pane')}>
+        {sidebar.collapsed && (
+          <div className={cx('chat-main-collapsed-bar')}>
+            <ButtonIcon
+              variant="tertiary"
+              size="small"
+              icon={<RiSideBarLine size="1em" />}
+              aria-label="Expand conversations sidebar"
+              aria-expanded={false}
+              aria-controls={sidebarId}
+              onPress={sidebar.expand}
+            />
+            <Button
+              variant="tertiary"
+              size="small"
+              iconStart={<RiAddLine size="1em" />}
+              onPress={() => {
+                onClearError();
+                handleNewChat();
+              }}
+            >
+              New chat
+            </Button>
+          </div>
+        )}
+        <Routes>
+          <Route index element={<NewSession {...basics} />} />
+          <Route
+            path={`${EXPIRED_SEGMENT}/:sessionId`}
+            element={<OpenExpiredSession {...basics} />}
+          />
+          <Route path=":sessionId" element={<OpenSession {...basics} />} />
+        </Routes>
+      </div>
     </div>
   );
 }

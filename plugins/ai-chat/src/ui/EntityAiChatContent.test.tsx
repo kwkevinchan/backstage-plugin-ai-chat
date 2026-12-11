@@ -224,5 +224,8 @@ describe('EntityAiChatContent', () => {
 
     await user.click(await screen.findByText('Payments incident'));
     await waitFor(() => expect(where()).toBe('/s-7'));
+    expect(
+      screen.queryByRole('button', { name: 'Collapse conversations sidebar' }),
+    ).toBeNull();
   });
 });
