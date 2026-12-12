@@ -16,8 +16,11 @@
 
 import {
   AI_CHAT_SIGNAL_CHANNEL,
+  getOptionalSignalApi,
   parseSessionActivitySignal,
   signalApiRef,
+  subscribeOptionalSignal,
+  type SignalApi,
 } from './signals';
 
 describe('signals adapter', () => {
@@ -51,5 +54,62 @@ describe('signals adapter', () => {
     expect(
       parseSessionActivitySignal({ sessionId: 's-1', activity: 'unknown' }),
     ).toBeUndefined();
+  });
+
+  it('returns undefined from getOptionalSignalApi when Signals is absent or throws', () => {
+    expect(getOptionalSignalApi({ get: () => undefined })).toBeUndefined();
+    expect(
+      getOptionalSignalApi({
+        get: () => {
+          throw new Error(
+            'No API factory available for dependency apiRef{plugin.signal.service}',
+          );
+        },
+      }),
+    ).toBeUndefined();
+
+    const api: SignalApi = {
+      subscribe: jest.fn(() => ({ unsubscribe: jest.fn() })),
+    };
+    expect(
+      getOptionalSignalApi({
+        get: ref => (ref === signalApiRef ? (api as never) : undefined),
+      }),
+    ).toBe(api);
+  });
+
+  it('subscribes safely and falls back cleanly when subscribe or unsubscribe throws', () => {
+    const onEvent = jest.fn();
+    expect(subscribeOptionalSignal(undefined, onEvent)).toBeUndefined();
+
+    const throwingApi: SignalApi = {
+      subscribe: () => {
+        throw new Error('signals transport unavailable');
+      },
+    };
+    expect(subscribeOptionalSignal(throwingApi, onEvent)).toBeUndefined();
+
+    let handler: ((message: unknown) => void) | undefined;
+    const unsubscribeMock = jest.fn(() => {
+      throw new Error('already closed');
+    });
+    const liveApi: SignalApi = {
+      subscribe: (channel, cb) => {
+        expect(channel).toBe(AI_CHAT_SIGNAL_CHANNEL);
+        handler = cb as (message: unknown) => void;
+        return { unsubscribe: unsubscribeMock };
+      },
+    };
+    const cleanup = subscribeOptionalSignal(liveApi, onEvent);
+    expect(cleanup).toBeDefined();
+    handler?.({ sessionId: 's-1', activity: 'running' });
+    handler?.({ sessionId: '', activity: 'running' });
+    expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(onEvent).toHaveBeenCalledWith({
+      sessionId: 's-1',
+      activity: 'running',
+    });
+    expect(() => cleanup?.()).not.toThrow();
+    expect(unsubscribeMock).toHaveBeenCalledTimes(1);
   });
 });

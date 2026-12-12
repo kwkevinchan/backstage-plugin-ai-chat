@@ -18,9 +18,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApiHolder } from '@backstage/core-plugin-api';
 import type { AiChatApi } from '../api';
 import {
-  AI_CHAT_SIGNAL_CHANNEL,
-  parseSessionActivitySignal,
-  signalApiRef,
+  getOptionalSignalApi,
+  subscribeOptionalSignal,
   type SessionSignalActivity,
 } from '../adapters/signals';
 
@@ -96,7 +95,8 @@ export function usePanelActivity(options: {
 }): PanelIndicatorStatus {
   const { open, sessionId, starting, api, localActivity } = options;
   const apiHolder = useApiHolder();
-  const signals = apiHolder.get(signalApiRef);
+  const signals = getOptionalSignalApi(apiHolder);
+  const [signalsSubscribed, setSignalsSubscribed] = useState(false);
   const [signalActivities, setSignalActivities] = useState<
     Record<string, SessionSignalActivity>
   >({});
@@ -134,10 +134,7 @@ export function usePanelActivity(options: {
 
   // Subscribe to Backstage Signals when available.
   useEffect(() => {
-    if (!signals) return undefined;
-    const subscription = signals.subscribe(AI_CHAT_SIGNAL_CHANNEL, message => {
-      const event = parseSessionActivitySignal(message);
-      if (!event) return;
+    const unsubscribe = subscribeOptionalSignal(signals, event => {
       setSignalActivities(current => {
         if (event.activity === 'idle') {
           if (!(event.sessionId in current)) return current;
@@ -154,13 +151,14 @@ export function usePanelActivity(options: {
         return { ...current, [event.sessionId]: event.activity };
       });
     });
-    return () => subscription.unsubscribe();
+    setSignalsSubscribed(unsubscribe !== undefined);
+    return unsubscribe;
   }, [signals]);
 
-  // Low-frequency polling fallback when Signals is not installed and the panel
-  // is collapsed with an active conversation.
+  // Low-frequency polling fallback when Signals is not installed (or failed to
+  // subscribe) and the panel is collapsed with an active conversation.
   useEffect(() => {
-    if (signals || open || !sessionId) return undefined;
+    if (signalsSubscribed || open || !sessionId) return undefined;
     let cancelled = false;
     let prevActive = false;
 
@@ -210,7 +208,7 @@ export function usePanelActivity(options: {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [api, open, sessionId, signals]);
+  }, [api, open, sessionId, signalsSubscribed]);
 
   return useMemo(
     () =>

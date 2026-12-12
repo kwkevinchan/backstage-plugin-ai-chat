@@ -93,7 +93,7 @@ import {
 import { createHost } from './host';
 import { aiChatNotificationsExtensionPoint } from './notifications';
 import { urlForLog } from './safeUrl';
-import { aiChatSignalsExtensionPoint } from './signals';
+import { aiChatSignalsExtensionPoint } from './signalsExtensionPoint';
 
 /** How often the runs whose lease expired are marked `expired`. */
 const EXPIRE_STALE_RUNS_EVERY = { seconds: 30 };

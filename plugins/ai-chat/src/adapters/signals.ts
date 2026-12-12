@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { createApiRef } from '@backstage/core-plugin-api';
+import { createApiRef, type ApiHolder } from '@backstage/core-plugin-api';
 import {
   AI_CHAT_SIGNAL_CHANNEL,
   SESSION_SIGNAL_ACTIVITIES,
@@ -45,6 +45,48 @@ export interface SignalApi {
 export const signalApiRef = createApiRef<SignalApi>({
   id: 'plugin.signal.service',
 });
+
+/**
+ * Looks up `signalApiRef` without failing when the Signals frontend plugin is
+ * absent or when resolving its factory throws. Callers fall back to polling
+ * whenever this returns `undefined`.
+ */
+export function getOptionalSignalApi(
+  apiHolder: Pick<ApiHolder, 'get'>,
+): SignalApi | undefined {
+  try {
+    return apiHolder.get(signalApiRef);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Subscribes to the AI chat Signals channel and filters malformed payloads.
+ * Returns `undefined` when Signals is absent or subscribing throws synchronously
+ * so callers can keep polling fallback active.
+ */
+export function subscribeOptionalSignal(
+  signals: SignalApi | undefined,
+  onEvent: (event: SessionActivitySignal) => void,
+): (() => void) | undefined {
+  if (!signals) return undefined;
+  try {
+    const subscription = signals.subscribe(AI_CHAT_SIGNAL_CHANNEL, message => {
+      const event = parseSessionActivitySignal(message);
+      if (event) onEvent(event);
+    });
+    return () => {
+      try {
+        subscription.unsubscribe();
+      } catch {
+        // Ignore teardown errors from an unavailable Signals transport.
+      }
+    };
+  } catch {
+    return undefined;
+  }
+}
 
 const ACTIVITIES = new Set<string>(SESSION_SIGNAL_ACTIVITIES);
 

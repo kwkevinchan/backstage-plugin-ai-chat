@@ -19,9 +19,8 @@ import { useAui, useAuiState } from '@assistant-ui/react';
 import { useApiHolder } from '@backstage/core-plugin-api';
 import { ResponseError } from '@backstage/errors';
 import {
-  AI_CHAT_SIGNAL_CHANNEL,
-  parseSessionActivitySignal,
-  signalApiRef,
+  getOptionalSignalApi,
+  subscribeOptionalSignal,
   type SessionSignalActivity,
 } from '../signals';
 import {
@@ -75,7 +74,8 @@ export function useThreadListLiveUpdates(
 } {
   const aui = useAui();
   const apiHolder = useApiHolder();
-  const signals = apiHolder.get(signalApiRef);
+  const signals = getOptionalSignalApi(apiHolder);
+  const [signalsSubscribed, setSignalsSubscribed] = useState(false);
   const threadItems = useAuiState(s => s.threads.threadItems);
   const loadError = useAuiState(s => s.threads.loadError);
   const isLoading = useAuiState(s => s.threads.isLoading);
@@ -102,12 +102,13 @@ export function useThreadListLiveUpdates(
     [threadItems],
   );
 
-  // When Backstage Signals is not installed and a non-open session transitions
-  // from active (running / waiting) to idle across a list refresh, mark it
-  // "replied" so "New reply" still appears. Known limitation without Signals:
-  // failed, cancelled, and expired runs also transition from active to idle.
+  // When Backstage Signals is not installed (or failed to subscribe) and a
+  // non-open session transitions from active (running / waiting) to idle
+  // across a list refresh, mark it "replied" so "New reply" still appears.
+  // Known limitation without Signals: failed, cancelled, and expired runs also
+  // transition from active to idle.
   useEffect(() => {
-    if (signals) return;
+    if (signalsSubscribed) return;
     const prev = prevActivitiesRef.current;
     const next = new Map<string, SessionListActivity>();
     const newlyCompleted: string[] = [];
@@ -134,7 +135,7 @@ export function useThreadListLiveUpdates(
         return changed ? updated : current;
       });
     }
-  }, [signals, threadItems]);
+  }, [signalsSubscribed, threadItems]);
 
   const reloadList = useCallback(() => {
     const seqAtStart = signalSeqRef.current;
@@ -167,11 +168,8 @@ export function useThreadListLiveUpdates(
 
   // Subscribe to Backstage Signals when available for immediate status updates.
   useEffect(() => {
-    if (!signals) return undefined;
     const followupTimers = new Set<ReturnType<typeof setTimeout>>();
-    const subscription = signals.subscribe(AI_CHAT_SIGNAL_CHANNEL, message => {
-      const event = parseSessionActivitySignal(message);
-      if (!event) return;
+    const unsubscribe = subscribeOptionalSignal(signals, event => {
       signalSeqRef.current += 1;
       signalVersionsRef.current[event.sessionId] = signalSeqRef.current;
       setSignalActivities(current => {
@@ -198,8 +196,10 @@ export function useThreadListLiveUpdates(
         followupTimers.add(timer);
       }
     });
+    setSignalsSubscribed(unsubscribe !== undefined);
+    if (!unsubscribe) return undefined;
     return () => {
-      subscription.unsubscribe();
+      unsubscribe();
       followupTimers.forEach(timer => clearTimeout(timer));
     };
   }, [signals, reloadList]);
@@ -208,7 +208,7 @@ export function useThreadListLiveUpdates(
   // paused while the tab is hidden. Without Signals, poll faster while any
   // session is actively running so Processing / New reply stays fresh.
   const pollIntervalMs =
-    !signals && hasActiveSession ? ACTIVE_POLL_MS : FALLBACK_POLL_MS;
+    !signalsSubscribed && hasActiveSession ? ACTIVE_POLL_MS : FALLBACK_POLL_MS;
   const pollReload = useCallback(() => {
     if (pausedRef.current || Date.now() < quietUntilRef.current) return;
     reloadList();
