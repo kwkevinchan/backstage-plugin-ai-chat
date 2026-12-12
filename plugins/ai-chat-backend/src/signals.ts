@@ -17,12 +17,7 @@
 import { createBackendModule } from '@backstage/backend-plugin-api';
 import { signalsServiceRef } from '@backstage/plugin-signals-node';
 import { SignalsNotifier } from './adapters/backstage/SignalsNotifier';
-import {
-  aiChatSignalsExtensionPoint,
-  type AiChatSignalsExtension,
-} from './signalsExtensionPoint';
-
-export { aiChatSignalsExtensionPoint, type AiChatSignalsExtension };
+import { aiChatSignalsExtensionPoint } from './signalsExtensionPoint';
 
 /**
  * Publishes session activity on the Signals channel `ai-chat` when the
