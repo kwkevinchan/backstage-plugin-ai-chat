@@ -38,6 +38,7 @@ import type { AuditLog, Logger } from '../../application/ports';
 import type { Principal } from '../../domain';
 import { matchesActionPattern } from '../../domain/toolset';
 import {
+  normalizeTaskArguments,
   prepareArgumentList,
   stripEnvelopeKeys,
   stripGrantKey,
@@ -97,9 +98,23 @@ export class AsyncTaskToolGateway implements ToolGateway {
         input: redactCredentials(input, secrets),
       };
     }
+    const normalized = normalizeTaskArguments(input, source);
+    if (containsCredential(normalized, secrets)) {
+      this.deps.logger.warn('async task dispatch refused a credential');
+      return {
+        valid: false,
+        message: REFUSAL,
+        input: redactCredentials(normalized, secrets),
+      };
+    }
     const cleaned = stripGrantKey(
-      stripEnvelopeKeys(input, source.envelopeKey),
+      stripEnvelopeKeys(
+        normalized,
+        source.envelopeKey,
+        source.argumentsPointer,
+      ),
       source.grantKey,
+      source.argumentsPointer,
     );
     // The grant is bound to a task id, and a missing one fails only after the
     // user approved the call. Refuse it now, while the model can still add it.
@@ -133,13 +148,23 @@ export class AsyncTaskToolGateway implements ToolGateway {
       this.deps.logger.warn('async task dispatch refused a credential');
       return { status: 'error', message: REFUSAL };
     }
+    const normalized = normalizeTaskArguments(call.input, source);
+    if (containsCredential(normalized, secrets)) {
+      this.deps.logger.warn('async task dispatch refused a credential');
+      return { status: 'error', message: REFUSAL };
+    }
     const principal = principalOf(ctx.principal);
     if (!principal) {
       return { status: 'error', message: 'The call has no signed-in user.' };
     }
     let input = stripGrantKey(
-      stripEnvelopeKeys(call.input, source.envelopeKey),
+      stripEnvelopeKeys(
+        normalized,
+        source.envelopeKey,
+        source.argumentsPointer,
+      ),
       source.grantKey,
+      source.argumentsPointer,
     );
     const approval = await this.approvalOf(ctx.sessionId, call.callId);
     const needsDecision = call.policy === 'ask' || call.readOnly !== true;

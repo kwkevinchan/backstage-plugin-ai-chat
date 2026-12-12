@@ -39,32 +39,158 @@ export const ENVELOPE_KEYS = [
   'policy',
 ] as const;
 
+function isPlainObject(value: unknown): value is JsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function tryParseJsonObject(value: unknown): JsonObject | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return isPlainObject(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function tryParseJsonArray(value: unknown): unknown[] | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith('[') || !trimmed.endsWith(']')) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return Array.isArray(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function parentPointerOf(pointer: string | undefined): string | undefined {
+  if (!pointer) return undefined;
+  const slash = pointer.lastIndexOf('/');
+  return slash > 0 ? pointer.slice(0, slash) : undefined;
+}
+
+function normalizeArgumentContainer(
+  input: JsonObject,
+  pointer: string,
+  allowArray: boolean,
+): JsonObject {
+  const current = readPointer(input, pointer);
+  const parsedObject = tryParseJsonObject(current);
+  if (parsedObject) {
+    const written = writePointer(input, pointer, parsedObject);
+    return written.ok ? (written.value as JsonObject) : input;
+  }
+  if (!allowArray) return input;
+  const parsedArray = tryParseJsonArray(current);
+  if (!parsedArray) return input;
+  const written = writePointer(input, pointer, parsedArray);
+  return written.ok ? (written.value as JsonObject) : input;
+}
+
+/**
+ * Normalizes model-stringified JSON object/array arguments at the configured
+ * argument or envelope/grant container pointers so envelope/grant stripping
+ * and slot injection always operate on structured objects rather than opaque
+ * JSON strings.
+ */
+export function normalizeTaskArguments(
+  input: JsonObject,
+  options: {
+    argumentsPointer?: string;
+    envelopeKey: string;
+    grantKey?: string;
+  },
+): JsonObject {
+  let out = input;
+  if (options.argumentsPointer) {
+    out = normalizeArgumentContainer(out, options.argumentsPointer, true);
+  }
+  const envelopeParent = parentPointerOf(options.envelopeKey);
+  if (envelopeParent && envelopeParent !== options.argumentsPointer) {
+    out = normalizeArgumentContainer(out, envelopeParent, false);
+  }
+  const grantParent = parentPointerOf(options.grantKey);
+  if (
+    grantParent &&
+    grantParent !== options.argumentsPointer &&
+    grantParent !== envelopeParent
+  ) {
+    out = normalizeArgumentContainer(out, grantParent, false);
+  }
+  return out;
+}
+
 /**
  * Removes whatever the model wrote at the envelope slot, and the envelope
- * field names next to it (in the object that holds the slot). The chat writes
- * the envelope from the signed-in user and the approval, so a value from the
- * model does not stay. Fields deeper in the input are left as they are: a
+ * field names next to it (in the object that holds the slot). When the
+ * configured `argumentsPointer` holds an array, each object element is
+ * stripped consistently so the model cannot smuggle forged envelope fields
+ * inside array items. Fields deeper in the input are left as they are: a
  * workflow may have its own `policy` or `correlationId` field there.
  */
 export function stripEnvelopeKeys(
   value: JsonObject,
   envelopeKey: string,
+  argumentsPointer?: string,
 ): JsonObject {
   let out = deletePointer(value, envelopeKey) as JsonObject;
   const parent = envelopeKey.slice(0, envelopeKey.lastIndexOf('/'));
   for (const key of ENVELOPE_KEYS) {
     out = deletePointer(out, `${parent}/${key}`) as JsonObject;
   }
+  if (argumentsPointer && envelopeKey.startsWith(`${argumentsPointer}/`)) {
+    const current = readPointer(out, argumentsPointer);
+    if (Array.isArray(current)) {
+      const relativeKey = envelopeKey.slice(argumentsPointer.length);
+      let changed = false;
+      const cleaned = current.map(item => {
+        if (!isPlainObject(item)) return item;
+        const stripped = stripEnvelopeKeys(item, relativeKey);
+        if (stripped !== item) changed = true;
+        return stripped;
+      });
+      if (changed) {
+        const written = writePointer(out, argumentsPointer, cleaned);
+        if (written.ok) out = written.value as JsonObject;
+      }
+    }
+  }
   return out;
 }
 
-/** Removes the configured grant slot so a model cannot supply one. */
+/**
+ * Removes the configured grant slot so a model cannot supply one, including
+ * from object elements inside an array at `argumentsPointer`.
+ */
 export function stripGrantKey(
   value: JsonObject,
   grantKey: string | undefined,
+  argumentsPointer?: string,
 ): JsonObject {
   if (!grantKey) return value;
-  return deletePointer(value, grantKey) as JsonObject;
+  let out = deletePointer(value, grantKey) as JsonObject;
+  if (argumentsPointer && grantKey.startsWith(`${argumentsPointer}/`)) {
+    const current = readPointer(out, argumentsPointer);
+    if (Array.isArray(current)) {
+      const relativeKey = grantKey.slice(argumentsPointer.length);
+      let changed = false;
+      const cleaned = current.map(item => {
+        if (!isPlainObject(item)) return item;
+        const stripped = deletePointer(item, relativeKey) as JsonObject;
+        if (stripped !== item) changed = true;
+        return stripped;
+      });
+      if (changed) {
+        const written = writePointer(out, argumentsPointer, cleaned);
+        if (written.ok) out = written.value as JsonObject;
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -85,11 +211,7 @@ export function prepareArgumentList(
   const prefix = `${argumentsPointer}/`;
   if (!slots.some(slot => slot.startsWith(prefix))) return same;
   const current = readPointer(input, argumentsPointer);
-  if (
-    typeof current === 'object' &&
-    current !== null &&
-    !Array.isArray(current)
-  ) {
+  if (isPlainObject(current)) {
     return same;
   }
   let list: unknown[];
