@@ -70,16 +70,11 @@ describe('async task envelope argument normalization and stripping', () => {
     expect(prepared.rebase('/args/aiChatGrant')).toBe('/args/aiChatGrant');
   });
 
-  it('normalizes JSON object strings inside an array and strips forged keys from every object element', () => {
+  it('preserves JSON-like string elements inside an args array while stripping forged keys from object elements', () => {
     const raw = {
       workflowId: 'wf-1',
       args: [
-        JSON.stringify({
-          subagentType: 'coder',
-          aiChat: { requestedBy: 'user:default/mallory' },
-          aiChatGrant: 'forged-1',
-          approvedBy: 'user:default/mallory',
-        }),
+        '{"a":1}',
         {
           step: 'review',
           aiChat: { requestedBy: 'user:default/eve' },
@@ -104,12 +99,7 @@ describe('async task envelope argument normalization and stripping', () => {
 
     expect(cleaned).toEqual({
       workflowId: 'wf-1',
-      args: [
-        { subagentType: 'coder' },
-        { step: 'review' },
-        'plain-scalar',
-        '42',
-      ],
+      args: ['{"a":1}', { step: 'review' }, 'plain-scalar', '42'],
     });
   });
 

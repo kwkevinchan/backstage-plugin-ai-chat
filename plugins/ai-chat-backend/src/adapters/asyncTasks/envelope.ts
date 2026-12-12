@@ -85,19 +85,9 @@ function normalizeArgumentContainer(
     return written.ok ? (written.value as JsonObject) : input;
   }
   if (!allowArray) return input;
-  const list = Array.isArray(current) ? current : tryParseJsonArray(current);
-  if (!list) return input;
-  let changed = !Array.isArray(current);
-  const normalizedList = list.map(item => {
-    const itemObject = tryParseJsonObject(item);
-    if (itemObject) {
-      changed = true;
-      return itemObject;
-    }
-    return item;
-  });
-  if (!changed) return input;
-  const written = writePointer(input, pointer, normalizedList);
+  const parsedArray = tryParseJsonArray(current);
+  if (!parsedArray) return input;
+  const written = writePointer(input, pointer, parsedArray);
   return written.ok ? (written.value as JsonObject) : input;
 }
 

@@ -608,7 +608,7 @@ describe('async task dispatch with an argument list', () => {
     expect(JSON.stringify(dispatchedArgs)).not.toContain('mallory');
   });
 
-  it('normalizes and strips forged aiChat and aiChatGrant inside array elements', async () => {
+  it('preserves JSON string elements in an args array while stripping forged aiChat and aiChatGrant from object elements', async () => {
     const { wrapped, inner, ctx } = gateway({
       sources: [
         source({
@@ -626,11 +626,7 @@ describe('async task dispatch with an argument list', () => {
     const rawInput: JsonObject = {
       workflowId: 'wf-1',
       args: [
-        JSON.stringify({
-          subagentType: 'coder',
-          aiChat: { requestedBy: 'user:default/mallory' },
-          aiChatGrant: 'forged-in-string',
-        }),
+        '{"event":"push"}',
         {
           extra: true,
           aiChat: { requestedBy: 'user:default/eve' },
@@ -647,15 +643,14 @@ describe('async task dispatch with an argument list', () => {
     expect(output.status).toBe('ok');
     const dispatchedArgs = inner.executed[0].input.args as unknown[];
     expect(dispatchedArgs).toHaveLength(4);
-    expect(dispatchedArgs[0]).toEqual({ subagentType: 'coder' });
+    expect(dispatchedArgs[0]).toBe('{"event":"push"}');
     expect(dispatchedArgs[1]).toEqual({ extra: true });
     expect(dispatchedArgs[2]).toBe('plain-arg');
     expect(dispatchedArgs[3]).toMatchObject({
       aiChat: envelope,
       aiChatGrant: expect.stringMatching(/^v1\./),
     });
-    expect(JSON.stringify(dispatchedArgs)).not.toContain('mallory');
-    expect(JSON.stringify(dispatchedArgs)).not.toContain('eve');
+    expect(JSON.stringify(dispatchedArgs)).not.toContain('user:default/eve');
     expect(JSON.stringify(dispatchedArgs)).not.toContain('forged-in-');
   });
 
