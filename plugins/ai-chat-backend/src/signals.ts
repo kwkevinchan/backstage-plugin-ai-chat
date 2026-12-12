@@ -14,30 +14,10 @@
  * limitations under the License.
  */
 
-import {
-  createBackendModule,
-  createExtensionPoint,
-  type ExtensionPoint,
-} from '@backstage/backend-plugin-api';
+import { createBackendModule } from '@backstage/backend-plugin-api';
 import { signalsServiceRef } from '@backstage/plugin-signals-node';
-import type { Notifier } from './application/ports';
 import { SignalsNotifier } from './adapters/backstage/SignalsNotifier';
-
-/**
- * Where the Signals module installs the notifier. The plugin registers it.
- * The service ref is not a dependency of the plugin: Backstage 1.56 has no
- * optional service, so a plugin that required Signals would not start without
- * it.
- */
-export interface AiChatSignalsExtension {
-  setNotifier(notifier: Notifier): void;
-}
-
-/** @internal */
-export const aiChatSignalsExtensionPoint: ExtensionPoint<AiChatSignalsExtension> =
-  createExtensionPoint<AiChatSignalsExtension>({
-    id: 'ai-chat.signals',
-  });
+import { aiChatSignalsExtensionPoint } from './signalsExtensionPoint';
 
 /**
  * Publishes session activity on the Signals channel `ai-chat` when the

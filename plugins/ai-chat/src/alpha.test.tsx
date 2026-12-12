@@ -21,6 +21,7 @@ import {
   AppRootElementBlueprint,
   appTreeApiRef,
   coreExtensionData,
+  createFrontendModule,
   useApi,
 } from '@backstage/frontend-plugin-api';
 import {
@@ -35,8 +36,10 @@ import type {
 import {
   AiChatReferenceSourceBlueprint,
   AiChatToolResultBlueprint,
+  asyncTaskToolResultBlueprints,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react/alpha';
 import { aiChatApiRef } from './api';
+import { signalApiRef } from './adapters/signals';
 import aiChatPlugin from './alpha';
 import { mockApi } from './testData';
 
@@ -92,6 +95,48 @@ describe('ai-chat (new frontend system)', () => {
     expect(await screen.findByTestId('plugin-pkg')).toHaveTextContent(
       '@kwkevinchan/backstage-plugin-ai-chat',
     );
+  }, 15_000);
+
+  it('starts cleanly without Signals plugin and with asyncTaskToolResultBlueprints registered', async () => {
+    const progressCardModule = createFrontendModule({
+      pluginId: 'ai-chat',
+      extensions: asyncTaskToolResultBlueprints(['temporal:start-workflow']),
+    });
+    renderTestApp({
+      features: [aiChatPlugin, progressCardModule],
+      apis: [[aiChatApiRef, mockApi()]],
+      initialRouteEntries: ['/ai-chat'],
+    });
+    expect(
+      await screen.findByLabelText(
+        'Message',
+        { exact: true },
+        { timeout: 10_000 },
+      ),
+    ).toBeInTheDocument();
+  }, 15_000);
+
+  it('degrades to polling instead of crashing when signalApiRef throws on subscribe', async () => {
+    const brokenSignals = {
+      subscribe: () => {
+        throw new Error('signals backend unavailable');
+      },
+    };
+    renderTestApp({
+      features: [aiChatPlugin],
+      apis: [
+        [aiChatApiRef, mockApi()],
+        [signalApiRef, brokenSignals],
+      ],
+      initialRouteEntries: ['/ai-chat'],
+    });
+    expect(
+      await screen.findByLabelText(
+        'Message',
+        { exact: true },
+        { timeout: 10_000 },
+      ),
+    ).toBeInTheDocument();
   }, 15_000);
 
   it('adds the chat page with a title and icon for the sidebar', () => {

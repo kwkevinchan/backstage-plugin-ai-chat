@@ -145,6 +145,7 @@
 - 前端有 `/ai-chat` 頁面。每個對話有自己的網址 `/ai-chat/<對話 id>`。
 - 模型的回覆以串流方式逐字出現。
 - 工具集預設只有 `default`，包含所有 action。唯讀的 action 直接執行，其他 action 要使用者按 **Allow**。
+- Backstage Signals 為選配：未安裝 `@backstage/plugin-signals` 與 `@backstage/plugin-signals-backend` 時，對話頁與側邊面板仍可正常啟動，並自動退回輪詢更新對話活動狀態。僅在需要即時推送時，才一起安裝 Signals 外掛與 `aiChatSignalsModule`。
 - 單次呼叫等模型回答的上限是 `llm.timeoutSeconds`，預設 120 秒。
 - `llm.requestsPerMinute` 不設時，沒有每分鐘上限。
 
@@ -163,17 +164,17 @@
 
 ## 出問題時
 
-| 情況                                                                                | 原因與處理方式                                                                                                      |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| 後端啟動失敗，訊息是 `Missing required config value at 'aiChat'`                    | 設定檔沒有 `aiChat` 區塊。加上步驟 3 的設定                                                                         |
-| 後端啟動失敗，訊息是 `Missing required config value at 'aiChat.llm.baseUrl'`        | `openai-compatible` 一定要有 `baseUrl`。補上這個鍵                                                                  |
-| 後端啟動失敗，訊息是 `azure models need aiChat.llm.baseUrl`                         | `azure` 一定要有指向 Azure OpenAI `/openai` 端點的 `baseUrl`                                                        |
-| 後端啟動失敗，訊息是 `model default: unknown provider amazon-bedrock`               | 內建只提供 `openai-compatible`、`openai`、`anthropic`、`azure`、`google`；其他名稱需改由後端模組註冊                |
-| 後端啟動失敗，訊息是 `aiChat.models.default: the model default is aiChat.llm`       | `aiChat.models` 不能用 `default` 當 id。改用別的 id                                                                 |
-| 模型可以回答，但沒有任何工具可用                                                    | 檢查步驟 4 的 `backend.actions.pluginSources` 是否列出提供 action 的外掛                                            |
-| 送出訊息後 Run 失敗，後端記錄出現 `A run failed` 和 `errorName="ModelRequestError"` | 後端連不到模型伺服器，或伺服器回了錯誤。記錄中的 `errorStatus` 是伺服器回的 HTTP 狀態碼。檢查 `baseUrl` 和 `apiKey` |
-| 呼叫 `/api/ai-chat` 回 HTTP 401                                                     | 請求沒有帶 Backstage 使用者的權杖。確認使用者已登入，且 auth 外掛已安裝                                             |
-| 新前端系統啟動時出現 `apiRef{plugin.signal.service}` 的錯誤                         | app 啟用了 `app.packages: all`。同時安裝 `@backstage/plugin-signals` 和 `@backstage/plugin-signals-backend`         |
+| 情況                                                                                | 原因與處理方式                                                                                                                                                                                                             |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 後端啟動失敗，訊息是 `Missing required config value at 'aiChat'`                    | 設定檔沒有 `aiChat` 區塊。加上步驟 3 的設定                                                                                                                                                                                |
+| 後端啟動失敗，訊息是 `Missing required config value at 'aiChat.llm.baseUrl'`        | `openai-compatible` 一定要有 `baseUrl`。補上這個鍵                                                                                                                                                                         |
+| 後端啟動失敗，訊息是 `azure models need aiChat.llm.baseUrl`                         | `azure` 一定要有指向 Azure OpenAI `/openai` 端點的 `baseUrl`                                                                                                                                                               |
+| 後端啟動失敗，訊息是 `model default: unknown provider amazon-bedrock`               | 內建只提供 `openai-compatible`、`openai`、`anthropic`、`azure`、`google`；其他名稱需改由後端模組註冊                                                                                                                       |
+| 後端啟動失敗，訊息是 `aiChat.models.default: the model default is aiChat.llm`       | `aiChat.models` 不能用 `default` 當 id。改用別的 id                                                                                                                                                                        |
+| 模型可以回答，但沒有任何工具可用                                                    | 檢查步驟 4 的 `backend.actions.pluginSources` 是否列出提供 action 的外掛                                                                                                                                                   |
+| 送出訊息後 Run 失敗，後端記錄出現 `A run failed` 和 `errorName="ModelRequestError"` | 後端連不到模型伺服器，或伺服器回了錯誤。記錄中的 `errorStatus` 是伺服器回的 HTTP 狀態碼。檢查 `baseUrl` 和 `apiKey`                                                                                                        |
+| 呼叫 `/api/ai-chat` 回 HTTP 401                                                     | 請求沒有帶 Backstage 使用者的權杖。確認使用者已登入，且 auth 外掛已安裝                                                                                                                                                    |
+| 新前端系統啟動時出現 `apiRef{plugin.signal.service}` 的錯誤                         | `@backstage/plugin-app-module-user-settings`（由 `app.packages: all` 自動載入）的 `core.storage` 依賴 `plugin.signal.service`。請同時安裝 `@backstage/plugin-signals` 與 `@backstage/plugin-signals-backend`，或移除該模組 |
 
 ---
 
