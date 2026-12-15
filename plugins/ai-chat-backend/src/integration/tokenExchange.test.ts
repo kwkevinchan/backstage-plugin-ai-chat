@@ -617,6 +617,27 @@ describe('token exchange for async task dispatch', () => {
     expect(limited.world.actions.count('demo:start')).toBe(0);
   });
 
+  it('refuses a direct start whose input holds a credential before writing it', async () => {
+    const { world, backend } = await setup();
+    const b = backend([]);
+    const id = (await as(JANE, request(b.app).post('/sessions')).expect(201))
+      .body.id;
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJqYW5lIn0.c2lnbmF0dXJlLXZhbHVl';
+    await token(
+      JANE,
+      request(b.app).post(`/sessions/${id}/async-tasks`),
+      IDP_DIRECT,
+    )
+      .send({ sourceId: 'coding', input: { repo: `Bearer ${jwt}` } })
+      .expect(400);
+    expect(world.actions.count('demo:start')).toBe(0);
+    expect(b.exchange.subjects).toEqual([]);
+    const items = await world.items.read(id);
+    expect(items.filter(item => item.kind === 'tool_call')).toEqual([]);
+    expect(JSON.stringify(items)).not.toContain(jwt);
+    expect(await world.knex('runs').where({ session_id: id })).toEqual([]);
+  });
+
   it('auto-approves only an allowed dispatch, does not inherit the flag on fork, and keeps other tools asking', async () => {
     const { world, backend } = await setup(
       {},

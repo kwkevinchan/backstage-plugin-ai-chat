@@ -132,7 +132,18 @@ export class StartAsyncTask {
     if (policy === 'deny') {
       throw new DirectStartRejected('The dispatch action is not allowed', 403);
     }
-    const cleaned = this.deps.cleanInput(source, merged);
+    let cleaned = this.deps.cleanInput(source, merged);
+    // Same check a model dispatch gets in `validate`: a credential in the
+    // input is refused before anything is written to the session log.
+    const validation = await this.deps.tools.validate(actionId, cleaned, {
+      sessionId: input.sessionId,
+      runId: 'direct-start',
+      principal: input.principal,
+    });
+    if (!validation.valid) {
+      throw new DirectStartRejected(validation.message);
+    }
+    if (validation.input) cleaned = validation.input;
     const run = await this.deps.runs.start(input.sessionId);
     const callId = this.deps.ids.next();
     try {
