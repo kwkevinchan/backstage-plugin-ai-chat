@@ -33,6 +33,13 @@ export interface Config {
          */
         audience: string;
         /**
+         * Required allowlist of Keycloak `azp` (authorized party) client IDs
+         * permitted to present tokens to this provider. Prevents normal
+         * browser login tokens (which may also carry `audience` via an
+         * audience mapper) from being exchanged for a Backstage identity.
+         */
+        authorizedParties: string[];
+        /**
          * Optional override for the Keycloak JWKS URL. Defaults to
          * `${issuer}/protocol/openid-connect/certs`.
          */

@@ -71,6 +71,16 @@ export const keycloakBearerAuthenticator = createProxyAuthenticator({
       );
     }
 
+    const authorizedParties = config
+      .getStringArray('authorizedParties')
+      .map(s => s.trim())
+      .filter(Boolean);
+    if (authorizedParties.length === 0) {
+      throw new Error(
+        'Invalid auth.providers.keycloak-bearer.authorizedParties: must be a non-empty list of allowed azp client ids',
+      );
+    }
+
     const jwksUri =
       config.getOptionalString('jwksUri')?.trim() ||
       `${issuer}/protocol/openid-connect/certs`;
@@ -83,6 +93,7 @@ export const keycloakBearerAuthenticator = createProxyAuthenticator({
     return {
       issuer,
       audience,
+      authorizedParties: new Set(authorizedParties),
       jwks: createRemoteJWKSet(new URL(jwksUri)),
     };
   },
@@ -107,6 +118,8 @@ export const keycloakBearerAuthenticator = createProxyAuthenticator({
       const verified = await jwtVerify(match[1], ctx.jwks, {
         issuer: ctx.issuer,
         audience: ctx.audience,
+        requiredClaims: ['exp'],
+        clockTolerance: 5,
       });
       payload = verified.payload;
     } catch (err) {
@@ -114,6 +127,22 @@ export const keycloakBearerAuthenticator = createProxyAuthenticator({
         `Keycloak bearer token verification failed: ${
           err instanceof Error ? err.message : String(err)
         }`,
+      );
+    }
+
+    if (
+      typeof payload.typ === 'string' &&
+      payload.typ.toLowerCase() !== 'bearer'
+    ) {
+      throw new AuthenticationError(
+        `Keycloak bearer token has unexpected typ claim "${payload.typ}"`,
+      );
+    }
+
+    const azp = typeof payload.azp === 'string' ? payload.azp : '';
+    if (!azp || !ctx.authorizedParties.has(azp)) {
+      throw new AuthenticationError(
+        'Keycloak bearer token azp claim is not in authorizedParties',
       );
     }
 

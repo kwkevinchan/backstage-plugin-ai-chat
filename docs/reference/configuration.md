@@ -683,7 +683,7 @@ Enablement:
 - On the exchange client, enable Standard token exchange, and set "Allow refresh token in Standard Token Exchange" to "Same session".
 - This chat and the orchestrator use the same Keycloak client, and both hold its secret and the same `encryptionKey`.
 - The Backstage login client needs an audience mapper so the exchange client is in the access token `aud`.
-- The orchestrator must enable its own switch. An optional Backstage bearer provider module is not part of this plugin.
+- The orchestrator must enable its own switch. For Backstage upstreams that need a Backstage user token, install the optional `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` auth backend module.
 - `reauthSignal` must be allowed by the Temporal plugin's signal allow-list. That allow-list is separate from a tool policy of `temporal:signal-workflow`.
 
 Direct start uses `directStart` on the source. The owner submits the form to `POST /sessions/{id}/async-tasks`. The backend writes a tool call and an approval by that user, then dispatches. `requestedBy` and `approvedBy` are the user, and `trigger` is `user`. There is no model call and no approval prompt. A `deny` policy still refuses the action, before a run is started. The write quota still counts. Only the owner can start it.

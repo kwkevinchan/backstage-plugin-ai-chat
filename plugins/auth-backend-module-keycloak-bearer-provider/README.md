@@ -31,8 +31,12 @@ auth:
       # Keycloak realm issuer URL (required)
       issuer: https://keycloak.example.com/realms/my-realm
       # Dedicated token-exchange target client id (required).
-      # NEVER reuse a broad client id; only tokens exchanged for this audience are accepted.
       audience: orchestrator
+      # Required allowlist of `azp` (authorized party) client ids.
+      # Prevents normal browser login tokens (which may also carry `audience` via an audience mapper)
+      # from being exchanged for a Backstage user token.
+      authorizedParties:
+        - orchestrator
       # Optional override; defaults to ${issuer}/protocol/openid-connect/certs
       # jwksUri: https://keycloak.example.com/realms/my-realm/protocol/openid-connect/certs
       signIn:
@@ -43,8 +47,10 @@ auth:
           # Or: preferredUsernameMatchingUserEntityName
 ```
 
+If your deployment needs a custom sign-in resolver (for example matching an enterprise claim), register your own provider factory using the exported `keycloakBearerAuthenticator` and `createProxyAuthProviderFactory` from `@backstage/plugin-auth-node`.
+
 ## Security Requirements
 
-- **Dedicated `audience`**: Set `audience` strictly to the token-exchange target client (e.g. the orchestrator / MCP gateway client). Do not accept general-purpose Keycloak tokens issued for other clients.
-- **Restrict network access to `/api/auth/keycloak-bearer/refresh`**: Expose this endpoint only to the trusted gateway / orchestrator using Kubernetes `NetworkPolicy` or ingress rules. Do not expose `/api/auth/keycloak-bearer/refresh` to the public internet.
+- **Dedicated `audience` + `authorizedParties` (`azp`)**: Set `audience` to the dedicated token-exchange target client AND list only the exchange client in `authorizedParties`. Because browser login tokens may also include the exchange client in `aud` via an audience mapper, checking `azp` is the cryptographic last line of defence ensuring only exchanged tokens are accepted.
+- **Path-level access restriction**: Kubernetes `NetworkPolicy` operates at L3/L4 and cannot filter by URL path. Block `/api/auth/keycloak-bearer/*` at the external ingress so it is never reachable from outside the cluster, and use a service mesh (e.g. Istio/Cilium L7 policy) or internal L7 reverse proxy if you need in-cluster path restrictions allowing only the orchestrator.
 - **Token lifetime**: Returned Backstage user tokens default to 3600 seconds (`auth.backstageTokenExpiration`). Callers should cache the exchanged Backstage token per run/user in memory until shortly before expiry and never log it.

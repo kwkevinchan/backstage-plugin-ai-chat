@@ -148,6 +148,7 @@ describe('authModuleKeycloakBearerProvider', () => {
                 'keycloak-bearer': {
                   issuer,
                   audience,
+                  authorizedParties: ['orchestrator'],
                   signIn: {
                     resolvers: [
                       {
@@ -183,6 +184,8 @@ describe('authModuleKeycloakBearerProvider', () => {
         sub: 'kc-alice',
         email: 'alice@example.com',
         preferred_username: 'alice',
+        azp: 'orchestrator',
+        typ: 'Bearer',
       })
         .setProtectedHeader({ alg: 'RS256', kid: 'test-key-1' })
         .setIssuer(issuer)
@@ -199,10 +202,81 @@ describe('authModuleKeycloakBearerProvider', () => {
       );
       expect(wrongAudRes.status).toBe(401);
 
+      // 2b. Correct audience, but azp is the browser login client (not in authorizedParties) -> 401.
+      const wrongAzpJwt = await new SignJWT({
+        sub: 'kc-alice',
+        email: 'alice@example.com',
+        preferred_username: 'alice',
+        azp: 'backstage-login',
+        typ: 'Bearer',
+      })
+        .setProtectedHeader({ alg: 'RS256', kid: 'test-key-1' })
+        .setIssuer(issuer)
+        .setAudience(audience)
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .sign(privateKey);
+
+      const wrongAzpRes = await fetch(
+        `${baseUrl}/api/auth/keycloak-bearer/refresh`,
+        {
+          headers: { Authorization: `Bearer ${wrongAzpJwt}` },
+        },
+      );
+      expect(wrongAzpRes.status).toBe(401);
+
+      // 2c. Wrong issuer -> 401.
+      const wrongIssJwt = await new SignJWT({
+        sub: 'kc-alice',
+        email: 'alice@example.com',
+        preferred_username: 'alice',
+        azp: 'orchestrator',
+        typ: 'Bearer',
+      })
+        .setProtectedHeader({ alg: 'RS256', kid: 'test-key-1' })
+        .setIssuer('http://evil.example/realms/demo')
+        .setAudience(audience)
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .sign(privateKey);
+
+      const wrongIssRes = await fetch(
+        `${baseUrl}/api/auth/keycloak-bearer/refresh`,
+        {
+          headers: { Authorization: `Bearer ${wrongIssJwt}` },
+        },
+      );
+      expect(wrongIssRes.status).toBe(401);
+
+      // 2d. Expired token -> 401.
+      const expiredJwt = await new SignJWT({
+        sub: 'kc-alice',
+        email: 'alice@example.com',
+        preferred_username: 'alice',
+        azp: 'orchestrator',
+        typ: 'Bearer',
+      })
+        .setProtectedHeader({ alg: 'RS256', kid: 'test-key-1' })
+        .setIssuer(issuer)
+        .setAudience(audience)
+        .setIssuedAt(Math.floor(Date.now() / 1000) - 600)
+        .setExpirationTime(Math.floor(Date.now() / 1000) - 60)
+        .sign(privateKey);
+
+      const expiredRes = await fetch(
+        `${baseUrl}/api/auth/keycloak-bearer/refresh`,
+        {
+          headers: { Authorization: `Bearer ${expiredJwt}` },
+        },
+      );
+      expect(expiredRes.status).toBe(401);
+
       // 3. Wrong signing key -> 401.
       const badSigJwt = await new SignJWT({
         sub: 'kc-alice',
         email: 'alice@example.com',
+        azp: 'orchestrator',
+        typ: 'Bearer',
       })
         .setProtectedHeader({ alg: 'RS256', kid: 'test-key-1' })
         .setIssuer(issuer)
@@ -224,6 +298,8 @@ describe('authModuleKeycloakBearerProvider', () => {
         sub: 'kc-alice',
         email: 'alice@example.com',
         preferred_username: 'alice',
+        azp: 'orchestrator',
+        typ: 'Bearer',
       })
         .setProtectedHeader({ alg: 'RS256', kid: 'test-key-1' })
         .setIssuer(issuer)

@@ -22,6 +22,7 @@ export const keycloakBearerAuthenticator: ProxyAuthenticator<
   {
     issuer: string;
     audience: string;
+    authorizedParties: Set<string>;
     jwks: {
       (
         protectedHeader?: JWSHeaderParameters,
