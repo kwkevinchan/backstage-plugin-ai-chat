@@ -108,6 +108,7 @@ describe('registerKnowledgeActions', () => {
   it('registers all three tools with valid input/output schemas', async () => {
     const { registered } = await setup();
     expect(Array.from(registered.keys()).sort()).toEqual([
+      'knowledge.draft_org_doc',
       'knowledge.get_doc_outline',
       'knowledge.read_section',
       'knowledge.search',
@@ -203,5 +204,93 @@ describe('registerKnowledgeActions', () => {
     expect(page1.output.content.length).toBeLessThanOrEqual(25);
     expect(page1.output.hasMore).toBe(true);
     expect(page1.output.nextOffset).toBe(25);
+  });
+
+  it('drafts an org ADR with relatedDocs and enforces entity permissions on knowledge.draft_org_doc', async () => {
+    const { registered } = await setup();
+    const draftAction = registered.get('knowledge.draft_org_doc')!;
+    const logger = mockServices.logger.mock();
+
+    // Unreadable entity -> 404 NotFoundError.
+    await expect(
+      draftAction.action({
+        input: {
+          kind: 'adr',
+          entityRef: 'component:default/secret',
+          title: 'Secret ADR',
+          context: 'Context',
+          decisionOrSummary: 'Decision',
+        },
+        credentials: aliceCreds,
+        secrets: undefined,
+        logger,
+      }),
+    ).rejects.toThrow(NotFoundError);
+
+    // Readable entity -> drafts ADR and surfaces related TechDocs.
+    const out = (await draftAction.action({
+      input: {
+        kind: 'adr',
+        entityRef: 'component:default/payments',
+        title: 'Automate Rollback',
+        context: 'Rollback payments safely on failed health checks.',
+        decisionOrSummary: 'Use automated kubectl rollout undo.',
+        supersedesDocRef: 'techdocs:component:default/payments/deploy',
+      },
+      credentials: aliceCreds,
+      secrets: undefined,
+      logger,
+    })) as {
+      output: {
+        suggestedPath: string;
+        markdown: string;
+        relatedDocs: Array<{ docRef: string }>;
+        supersededUpdate?: { targetDocRef: string; statusBanner: string };
+      };
+    };
+
+    expect(out.output.suggestedPath).toMatch(
+      /^docs\/adr\/ADR-\d{8}-automate-rollback\.md$/,
+    );
+    expect(out.output.relatedDocs.map(d => d.docRef)).toContain(
+      'techdocs:component:default/payments/deploy',
+    );
+    expect(out.output.supersededUpdate?.statusBanner).toContain(
+      'Superseded by',
+    );
+
+    // Cross-entity supersedesDocRef is rejected.
+    await expect(
+      draftAction.action({
+        input: {
+          kind: 'adr',
+          entityRef: 'component:default/payments',
+          title: 'Cross Entity Ref',
+          context: 'ctx',
+          decisionOrSummary: 'dec',
+          supersedesDocRef: 'techdocs:component:default/secret/deploy',
+        },
+        credentials: aliceCreds,
+        secrets: undefined,
+        logger,
+      }),
+    ).rejects.toThrow(/must belong to component:default\/payments/i);
+
+    // Non-existent supersedesDocRef returns 404.
+    await expect(
+      draftAction.action({
+        input: {
+          kind: 'adr',
+          entityRef: 'component:default/payments',
+          title: 'Missing Target',
+          context: 'ctx',
+          decisionOrSummary: 'dec',
+          supersedesDocRef: 'techdocs:component:default/payments/missing',
+        },
+        credentials: aliceCreds,
+        secrets: undefined,
+        logger,
+      }),
+    ).rejects.toThrow(NotFoundError);
   });
 });

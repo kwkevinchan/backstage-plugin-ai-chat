@@ -741,7 +741,7 @@ aiChat:
 
 ## 知識檢索（`aiChat.knowledge`）
 
-需要選裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` 後端模組與 PostgreSQL 資料庫（在 SQLite 上啟動時直接失敗並報錯）。會註冊 `knowledge.search`、`knowledge.get_doc_outline`、`knowledge.read_section` 三個 action。
+需要選裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` 後端模組與 PostgreSQL 資料庫（在 SQLite 上啟動時直接失敗並報錯）。會註冊 `knowledge.search`、`knowledge.get_doc_outline`、`knowledge.read_section`、`knowledge.draft_org_doc` 四個 action。
 
 ```yaml
 aiChat:

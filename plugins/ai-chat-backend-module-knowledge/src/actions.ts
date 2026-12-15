@@ -17,8 +17,12 @@
 import type { BackstageCredentials } from '@backstage/backend-plugin-api';
 import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
 import { stringifyEntityRef } from '@backstage/catalog-model';
-import { NotFoundError } from '@backstage/errors';
+import { InputError, NotFoundError } from '@backstage/errors';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
+import {
+  MAX_ORG_DOC_TITLE_CHARS,
+  draftOrgDocument,
+} from './orgMemory/draftOrgDoc';
 import type { KnowledgeStore } from './store/KnowledgeStore';
 
 /**
@@ -64,10 +68,11 @@ async function assertEntityReadable(
 }
 
 /**
- * Registers `knowledge.search`, `knowledge.get_doc_outline`, and
- * `knowledge.read_section` on the Backstage Actions registry.
+ * Registers `knowledge.search`, `knowledge.get_doc_outline`,
+ * `knowledge.read_section`, and `knowledge.draft_org_doc` on the Backstage
+ * Actions registry.
  *
- * All three tools enforce the caller's entity read permissions.
+ * All four tools enforce the caller's entity read permissions.
  *
  * @public
  */
@@ -240,6 +245,151 @@ export function registerKnowledgeActions(
       }
       await assertEntityReadable(deps.catalog, section.entityRef, credentials);
       return { output: section };
+    },
+  });
+
+  deps.actionsRegistry.register({
+    name: 'knowledge.draft_org_doc',
+    title: 'Draft organizational ADR or postmortem for TechDocs MR',
+    description:
+      'Drafts an ADR or postmortem Markdown document for a TechDocs entity, searches existing TechDocs for potentially conflicting ADRs, and returns a PR/MR specification for human review (never writes to git directly).',
+    attributes: {
+      readOnly: true,
+      idempotent: true,
+      destructive: false,
+    },
+    schema: {
+      input: z =>
+        z.object({
+          kind: z
+            .enum(['adr', 'postmortem'])
+            .describe('Document type to draft.'),
+          entityRef: z
+            .string()
+            .min(1)
+            .describe(
+              'Target Backstage Catalog entityRef owning the TechDocs.',
+            ),
+          title: z
+            .string()
+            .min(1)
+            .max(MAX_ORG_DOC_TITLE_CHARS)
+            .refine(s => !/[\r\n]/.test(s), {
+              message: 'Title must not contain newlines',
+            })
+            .describe('Single-line document title (max 200 chars).'),
+          context: z
+            .string()
+            .min(1)
+            .describe(
+              'Context (for ADR) or Summary & Impact (for postmortem).',
+            ),
+          decisionOrSummary: z
+            .string()
+            .min(1)
+            .describe('Decision (for ADR) or Root Cause (for postmortem).'),
+          consequencesOrActions: z
+            .string()
+            .optional()
+            .describe(
+              'Consequences (for ADR) or Action Items (for postmortem).',
+            ),
+          supersedesDocRef: z
+            .string()
+            .optional()
+            .describe(
+              'Optional docRef of a conflicting ADR to mark as "Superseded by".',
+            ),
+        }),
+      output: z =>
+        z.object({
+          kind: z.enum(['adr', 'postmortem']),
+          entityRef: z.string(),
+          owner: z.string().optional(),
+          sourceLocation: z.string().optional(),
+          suggestedPath: z.string(),
+          markdown: z.string(),
+          supersededUpdate: z
+            .object({
+              targetDocRef: z.string(),
+              statusBanner: z.string(),
+            })
+            .optional(),
+          relatedDocs: z.array(
+            z.object({
+              docRef: z.string(),
+              title: z.string(),
+              headingPath: z.string(),
+              snippet: z.string(),
+            }),
+          ),
+          codeAgentSpec: z.string(),
+        }),
+    },
+    action: async ({ input, credentials }) => {
+      const entity = await deps.catalog.getEntityByRef(input.entityRef, {
+        credentials,
+      });
+      if (!entity) {
+        throw new NotFoundError('Entity not found');
+      }
+
+      const normalizedEntityRef = stringifyEntityRef(entity).toLowerCase();
+      const spec = (entity.spec ?? {}) as Record<string, unknown>;
+      const owner = typeof spec.owner === 'string' ? spec.owner : undefined;
+      const sourceLocation =
+        entity.metadata.annotations?.['backstage.io/source-location'];
+      const techdocsRef =
+        entity.metadata.annotations?.['backstage.io/techdocs-ref'];
+
+      if (input.supersedesDocRef) {
+        const expectedPrefix = `techdocs:${normalizedEntityRef}/`;
+        if (!input.supersedesDocRef.startsWith(expectedPrefix)) {
+          throw new InputError(
+            `supersedesDocRef must belong to ${normalizedEntityRef} (expected prefix "${expectedPrefix}")`,
+          );
+        }
+        const existingOutline = await deps.store.getOutline(
+          input.supersedesDocRef,
+        );
+        if (!existingOutline) {
+          throw new NotFoundError('Superseded document not found');
+        }
+      }
+
+      const relatedHits = await deps.store.search(
+        `${input.title} ${input.context}`,
+        {
+          entityRefs: [normalizedEntityRef],
+          sourceTypes: ['techdocs'],
+          limit: 5,
+        },
+      );
+
+      const draft = draftOrgDocument({
+        kind: input.kind,
+        entityRef: normalizedEntityRef,
+        title: input.title,
+        context: input.context,
+        decisionOrSummary: input.decisionOrSummary,
+        consequencesOrActions: input.consequencesOrActions,
+        owner,
+        sourceLocation,
+        techdocsRef,
+        supersedesDocRef: input.supersedesDocRef,
+      });
+
+      return {
+        output: {
+          ...draft,
+          relatedDocs: relatedHits.map(r => ({
+            docRef: r.docRef,
+            title: r.title,
+            headingPath: r.headingPath,
+            snippet: r.snippet,
+          })),
+        },
+      };
     },
   });
 }
