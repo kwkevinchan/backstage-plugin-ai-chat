@@ -672,6 +672,7 @@ aiChat:
 - 在交換用戶端啟用 Standard token exchange，並把 "Allow refresh token in Standard Token Exchange" 設成 "Same session"。
 - 這個聊天和編排器使用同一個 Keycloak 用戶端，兩邊都持有它的密鑰和同一把 `encryptionKey`。
 - Backstage 登入用戶端需要 audience mapper，讓交換用戶端出現在 access token 的 `aud`。
+- 交換用戶端自己也需要一個 audience mapper，把交換用戶端自己加進 access token（Included Client Audience 填同一個 client id）。`audience` 設成交換用戶端時，只有交換用戶端自己發的 token 本來就帶這個 `aud`，Keycloak 才會把它放進換出的 token。少了這個 mapper，交換會失敗，回 `400 invalid_request`（`Requested audience not available: <client id>`），任務會在沒有使用者授權的情況下派出。
 - 編排器必須開啟自己的開關。若 Backstage 上游需要 Backstage 使用者 token，請安裝選用的 `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` 認證後端模組。
 - `reauthSignal` 必須在 Temporal 外掛的 signal 允許清單裡。這份清單和工具政策 `temporal:signal-workflow` 是兩件事。
 
