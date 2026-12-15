@@ -4,7 +4,7 @@ English | [繁體中文](../zh-TW/reference/configuration.md)
 
 This page lists every config key under `aiChat:` in `app-config.yaml`. Each key states its purpose, default value, valid range, and security limits. Terms follow the [Glossary](../glossary.md).
 
-- Key definitions live in `plugins/ai-chat-backend/config.d.ts`, `plugins/ai-chat-backend-module-a2a/config.d.ts`, and `plugins/ai-chat-backend-module-knowledge/config.d.ts`.
+- Key definitions live in `plugins/ai-chat-backend/config.d.ts`, `plugins/ai-chat-backend-module-a2a/config.d.ts`, `plugins/ai-chat-backend-module-knowledge/config.d.ts`, and `plugins/ai-chat-backend-module-memory/config.d.ts`.
 - The backend reads and validates these keys at startup. An invalid value throws an error and stops startup. Exceptions are noted in key comments.
 - The only required key is `aiChat.llm.model`. When `aiChat.llm.provider` is `openai-compatible` (the default) or `azure`, `aiChat.llm.baseUrl` is also required.
 - The YAML below is split into nine topic blocks. Each block is valid configuration and can be copied on its own.
@@ -22,8 +22,9 @@ Contents:
 9. [Long Tasks](#long-tasks)
 10. [A2A Targets (`aiChat.a2a`)](#a2a-targets-aichata2a)
 11. [Knowledge Retrieval (`aiChat.knowledge`)](#knowledge-retrieval-aichatknowledge)
-12. [External AgentRuntime `runtimeOptions`](#external-agentruntime-runtimeoptions)
-13. [Secret Fields](#secret-fields)
+12. [Personal Memory (`aiChat.memory`)](#personal-memory-aichatmemory)
+13. [External AgentRuntime `runtimeOptions`](#external-agentruntime-runtimeoptions)
+14. [Secret Fields](#secret-fields)
 
 ## Models
 
@@ -785,6 +786,37 @@ aiChat:
       timeoutSeconds: 30
 ```
 
+## Personal Memory (`aiChat.memory`)
+
+Requires the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` backend module and a PostgreSQL database (startup fails fast on SQLite).
+
+```yaml
+aiChat:
+  memory:
+    # Maximum total memories (short-term + long-term) stored per user. Positive integer. Default: 200.
+    maxMemoriesPerUser: 200
+    # Short-term memory lifetime in days (extended when used). Positive integer. Default: 30.
+    shortTermTtlDays: 30
+    # Number of distinct runs a short-term memory is used before promotion to long-term. Positive integer. Default: 3.
+    promotionThreshold: 3
+    # Maximum characters of core long-term memories injected per call. Positive integer. Default: 4000.
+    coreMaxChars: 4000
+    # Maximum short-term memories retrieved per step. Positive integer. Default: 5.
+    shortTermSearchLimit: 5
+    # Interval in seconds between background memory extraction runs. Positive integer. Default: 60.
+    extractionIntervalSeconds: 60
+    # Optional OpenAI-compatible Chat Completions endpoint for background memory extraction.
+    extractionModel:
+      # Base URL of the API (without trailing /chat/completions). Must start with http:// or https://. Required when extractionModel is set.
+      baseUrl: https://api.openai.com/v1
+      # Model name sent to the extraction endpoint. Required when extractionModel is set.
+      model: gpt-4o-mini
+      # Optional API key sent as Authorization: Bearer. Secret field.
+      apiKey: ${OPENAI_API_KEY}
+      # Request timeout in seconds. Positive integer. Default: 30.
+      timeoutSeconds: 30
+```
+
 ## External AgentRuntime `runtimeOptions`
 
 The shape of `aiChat.agents.<id>.runtimeOptions` depends on `runtime`. Known credential fields are declared in `config.d.ts`: `aiChat.agents.<id>.runtimeOptions.apiKey` and `aiChat.agents.<id>.runtimeOptions.auth` (containing `aiChat.agents.<id>.runtimeOptions.auth.type`, `aiChat.agents.<id>.runtimeOptions.auth.token`, `aiChat.agents.<id>.runtimeOptions.auth.apiKey`, and `aiChat.agents.<id>.runtimeOptions.auth.headerName`), with `apiKey`, `auth.token`, and `auth.apiKey` marked `@visibility secret`; other runtime-specific keys remain open. Each runtime validates its fields when a Run starts, and invalid fields fail that Run.
@@ -866,3 +898,4 @@ The fields below are marked `@visibility secret` or `@deepVisibility secret` in 
 | `aiChat.asyncTasks.<id>.humanIdentity.secret`                 | HMAC secret for long task grants                  |
 | `aiChat.a2a.targets.<id>.auth.token`, `auth.apiKey`           | Credentials sent to an A2A Agent                  |
 | `aiChat.knowledge.embedding.apiKey`                           | API key for knowledge embedding endpoint          |
+| `aiChat.memory.extractionModel.apiKey`                        | API key for personal memory extraction endpoint   |

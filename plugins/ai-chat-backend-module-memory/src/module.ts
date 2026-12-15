@@ -1,0 +1,246 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import express from 'express';
+import {
+  coreServices,
+  createBackendModule,
+  resolvePackagePath,
+} from '@backstage/backend-plugin-api';
+import {
+  aiChatHarnessExtensionPoint,
+  aiChatRunItemsExtensionPoint,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import {
+  DEFAULT_CORE_MAX_CHARS,
+  DEFAULT_SHORT_TERM_SEARCH_LIMIT,
+  createMemoryContextProvider,
+} from './context/memoryContextProvider';
+import {
+  MemoryExtractionWorker,
+  PgExtractionQueue,
+} from './extraction/ExtractionQueue';
+import {
+  HeuristicMemoryExtractor,
+  OpenAiCompatibleMemoryExtractor,
+  type MemoryExtractor,
+} from './extraction/MemoryExtractor';
+import { createMemoryRouter } from './router';
+import {
+  DEFAULT_MAX_MEMORIES_PER_USER,
+  DEFAULT_PROMOTION_THRESHOLD,
+  DEFAULT_SHORT_TERM_TTL_DAYS,
+} from './store/MemoryStore';
+import {
+  MEMORY_MIGRATIONS_TABLE,
+  PgMemoryStore,
+  assertPostgresMemoryDatabase,
+} from './store/PgMemoryStore';
+
+const DEFAULT_EXTRACTION_INTERVAL_SECONDS = 60;
+const DEFAULT_EXTRACTION_TIMEOUT_SECONDS = 30;
+
+function readPositiveInt(
+  value: number | undefined,
+  defaultValue: number,
+  key: string,
+): number {
+  if (value === undefined) return defaultValue;
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(
+      `Invalid config ${key}: expected a positive integer, got ${value}`,
+    );
+  }
+  return value;
+}
+
+/**
+ * Optional Backstage backend module for `ai-chat` that provides per-user
+ * personal memory storage, lifecycle management, background extraction,
+ * ContextProvider injection, and `/memories` list/delete HTTP endpoints.
+ *
+ * @public
+ */
+export const aiChatMemoryModule = createBackendModule({
+  pluginId: 'ai-chat',
+  moduleId: 'memory',
+  register(env) {
+    env.registerInit({
+      deps: {
+        database: coreServices.database,
+        logger: coreServices.logger,
+        config: coreServices.rootConfig,
+        scheduler: coreServices.scheduler,
+        httpRouter: coreServices.httpRouter,
+        httpAuth: coreServices.httpAuth,
+        harness: aiChatHarnessExtensionPoint,
+        runItems: aiChatRunItemsExtensionPoint,
+      },
+      async init({
+        database,
+        logger,
+        config,
+        scheduler,
+        httpRouter,
+        httpAuth,
+        harness,
+        runItems,
+      }) {
+        const db = await database.getClient();
+        assertPostgresMemoryDatabase(db);
+
+        const migrationsDir = resolvePackagePath(
+          '@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory',
+          'migrations',
+        );
+        await db.migrate.latest({
+          directory: migrationsDir,
+          tableName: MEMORY_MIGRATIONS_TABLE,
+        });
+
+        const memConfig = config.getOptionalConfig('aiChat.memory');
+        const maxMemoriesPerUser = readPositiveInt(
+          memConfig?.getOptionalNumber('maxMemoriesPerUser'),
+          DEFAULT_MAX_MEMORIES_PER_USER,
+          'aiChat.memory.maxMemoriesPerUser',
+        );
+        const shortTermTtlDays = readPositiveInt(
+          memConfig?.getOptionalNumber('shortTermTtlDays'),
+          DEFAULT_SHORT_TERM_TTL_DAYS,
+          'aiChat.memory.shortTermTtlDays',
+        );
+        const promotionThreshold = readPositiveInt(
+          memConfig?.getOptionalNumber('promotionThreshold'),
+          DEFAULT_PROMOTION_THRESHOLD,
+          'aiChat.memory.promotionThreshold',
+        );
+        const coreMaxChars = readPositiveInt(
+          memConfig?.getOptionalNumber('coreMaxChars'),
+          DEFAULT_CORE_MAX_CHARS,
+          'aiChat.memory.coreMaxChars',
+        );
+        const shortTermSearchLimit = readPositiveInt(
+          memConfig?.getOptionalNumber('shortTermSearchLimit'),
+          DEFAULT_SHORT_TERM_SEARCH_LIMIT,
+          'aiChat.memory.shortTermSearchLimit',
+        );
+        const extractionIntervalSeconds = readPositiveInt(
+          memConfig?.getOptionalNumber('extractionIntervalSeconds'),
+          DEFAULT_EXTRACTION_INTERVAL_SECONDS,
+          'aiChat.memory.extractionIntervalSeconds',
+        );
+
+        let extractor: MemoryExtractor = new HeuristicMemoryExtractor();
+        const modelConfig = memConfig?.getOptionalConfig('extractionModel');
+        if (modelConfig) {
+          const baseUrl = modelConfig.getString('baseUrl').trim();
+          if (!/^https?:\/\//i.test(baseUrl)) {
+            throw new Error(
+              'Invalid config aiChat.memory.extractionModel.baseUrl: must start with http:// or https://',
+            );
+          }
+          const model = modelConfig.getString('model').trim();
+          if (!model) {
+            throw new Error(
+              'Invalid config aiChat.memory.extractionModel.model: must be a non-empty string',
+            );
+          }
+          const apiKey = modelConfig.getOptionalString('apiKey');
+          const timeoutSeconds = readPositiveInt(
+            modelConfig.getOptionalNumber('timeoutSeconds'),
+            DEFAULT_EXTRACTION_TIMEOUT_SECONDS,
+            'aiChat.memory.extractionModel.timeoutSeconds',
+          );
+          extractor = new OpenAiCompatibleMemoryExtractor({
+            baseUrl,
+            model,
+            apiKey,
+            timeoutSeconds,
+          });
+        }
+
+        const store = new PgMemoryStore({
+          db,
+          maxMemoriesPerUser,
+          shortTermTtlDays,
+          promotionThreshold,
+        });
+        const queue = new PgExtractionQueue(db);
+
+        // Keep reader reference; do NOT await readRunItems during init.
+        const runItemsReader = runItems.getRunItemsReader();
+
+        const worker = new MemoryExtractionWorker({
+          queue,
+          store,
+          runItemsReader,
+          extractor,
+          logger,
+        });
+
+        // onRunEnd only enqueues the run; extraction runs asynchronously via scheduler.
+        harness.addHook('onRunEnd', async summary => {
+          if (summary.status !== 'completed') return;
+          try {
+            await queue.enqueue({
+              runId: summary.runId,
+              sessionId: summary.sessionId,
+              userRef: summary.userRef,
+            });
+          } catch (err) {
+            logger.warn(
+              `Failed to enqueue run ${
+                summary.runId
+              } for memory extraction: ${String(err)}`,
+            );
+          }
+        });
+
+        harness.addContextProvider(
+          createMemoryContextProvider({
+            store,
+            runItemsReader,
+            coreMaxChars,
+            shortTermSearchLimit,
+            maxMemoriesPerUser,
+          }),
+        );
+
+        const mount = express.Router();
+        mount.use('/memories', createMemoryRouter({ store, httpAuth }));
+        httpRouter.use(mount);
+
+        await scheduler.scheduleTask({
+          id: 'ai-chat-memory-extraction',
+          frequency: { seconds: extractionIntervalSeconds },
+          timeout: { seconds: Math.max(60, extractionIntervalSeconds) },
+          fn: async signal => {
+            if (!store.capabilities.managesLifecycle && store.expireAll) {
+              await store.expireAll();
+            }
+            const summary = await worker.processOnce(20, signal);
+            await queue.purgeProcessed();
+            if (summary.processed > 0 || summary.failed > 0) {
+              logger.info(
+                `Memory extraction completed: processed=${summary.processed} stored=${summary.stored} failed=${summary.failed}`,
+              );
+            }
+          },
+        });
+      },
+    });
+  },
+});

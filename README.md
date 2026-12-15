@@ -25,6 +25,7 @@ Install the two packages marked **Required**. Install an optional module only wh
 | [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`](plugins/ai-chat-backend-module-workflow/README.md)   | Backend            | Optional | Optional `workflow-webhook` external `AgentRuntime` module.                    |
 | [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`](plugins/ai-chat-backend-module-dify/README.md)           | Backend            | Optional | Optional `dify` external `AgentRuntime` module.                                |
 | [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`](plugins/ai-chat-backend-module-knowledge/README.md) | Backend            | Optional | Optional TechDocs and Catalog full-text knowledge retrieval module (Postgres). |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`](plugins/ai-chat-backend-module-memory/README.md)       | Backend            | Optional | Optional per-user personal memory storage and extraction module (Postgres).    |
 
 ## Install in your Backstage app
 
