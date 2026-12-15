@@ -16,33 +16,63 @@
 
 export interface Config {
   aiChat?: {
-    /** Configuration for the knowledge retrieval module. */
+    /**
+     * Configuration for the optional knowledge retrieval backend module.
+     */
     knowledge?: {
       /**
        * Interval in seconds between incremental TechDocs and Catalog sync runs.
-       * Defaults to `300`.
+       * Positive integer. Default: 300.
        */
       syncIntervalSeconds?: number;
       /**
-       * Ratio between the top full-text score and the second full-text score
-       * above which full-text results are returned directly without RRF fusion.
-       * Defaults to `2`.
+       * Ratio between rank #1 and rank #2 full-text scores above which full-text
+       * results are returned directly without RRF fusion. Default: 2.
        */
       strongSignalRatio?: number;
       /**
-       * Number of candidate rows fetched per retrieval branch before fusion
-       * and truncation. Defaults to `20`.
+       * Candidate pool size fetched per retrieval channel before RRF fusion and
+       * section deduplication. Positive integer. Default: 20.
        */
       topN?: number;
       /**
-       * Target token budget for each indexed search chunk. Defaults to `256`.
+       * Target token budget per indexed small search chunk. Positive integer.
+       * Default: 256.
        */
       chunkTokenLimit?: number;
       /**
-       * Maximum characters returned by a single `knowledge.read_section` call
-       * when `limit` is not specified. Defaults to `12000`.
+       * Maximum characters returned per page by `knowledge.read_section`.
+       * Positive integer. Default: 12000.
        */
       maxSectionChars?: number;
+      /**
+       * Optional OpenAI-compatible embedding configuration for pgvector hybrid
+       * search. When omitted, only PostgreSQL full-text search is used.
+       */
+      embedding?: {
+        /**
+         * Base URL of an OpenAI-compatible embeddings endpoint (without trailing
+         * `/embeddings`). Must start with `http://` or `https://`.
+         */
+        baseUrl: string;
+        /**
+         * Embedding model name sent to the embeddings endpoint.
+         */
+        model: string;
+        /**
+         * Vector dimensionality produced by the model (e.g. 1536). Positive integer.
+         */
+        dimensions: number;
+        /**
+         * Optional API key sent as `Authorization: Bearer`.
+         * @visibility secret
+         */
+        apiKey?: string;
+        /**
+         * Request timeout in seconds. Positive integer. Default: 30.
+         */
+        timeoutSeconds?: number;
+      };
     };
   };
 }

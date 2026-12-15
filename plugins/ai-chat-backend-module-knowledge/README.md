@@ -46,6 +46,14 @@ aiChat:
     chunkTokenLimit: 256
     # Maximum characters returned per page by knowledge.read_section. Positive integer. Default: 12000.
     maxSectionChars: 12000
+    # Optional OpenAI-compatible embedding configuration for pgvector hybrid search (RRF).
+    # Omit to run in full-text-only mode (no pgvector extension required).
+    embedding:
+      baseUrl: https://api.openai.com/v1
+      model: text-embedding-3-small
+      dimensions: 1536
+      apiKey: ${OPENAI_API_KEY}
+      timeoutSeconds: 30
 ```
 
 ### Behavior & Security Notes

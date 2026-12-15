@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 
+import type { EmbeddingClient } from '../embedding/EmbeddingClient';
 import {
+  DEFAULT_RRF_K,
   DEFAULT_STRONG_SIGNAL_RATIO,
+  computeRrfScores,
+  cosineSimilarity,
   hasStrongSignal,
   tokenizeForSearch,
 } from './rrf';
@@ -39,6 +43,8 @@ export interface MemoryKnowledgeStoreOptions {
   strongSignalRatio?: number;
   topN?: number;
   defaultLimit?: number;
+  rrfK?: number;
+  embeddingClient?: EmbeddingClient;
 }
 
 function paginateSection(
@@ -72,7 +78,8 @@ function paginateSection(
 
 /**
  * In-memory {@link KnowledgeStore} implementation for unit tests and local
- * verification of the store contract.
+ * verification of the store contract (supporting both full-text and optional
+ * vector + RRF hybrid search).
  *
  * @public
  */
@@ -81,17 +88,42 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
   private readonly strongSignalRatio: number;
   private readonly topN: number;
   private readonly defaultLimit: number;
+  private readonly rrfK: number;
+  private readonly embeddingClient?: EmbeddingClient;
 
   constructor(options?: MemoryKnowledgeStoreOptions) {
     this.strongSignalRatio =
       options?.strongSignalRatio ?? DEFAULT_STRONG_SIGNAL_RATIO;
     this.topN = options?.topN ?? 20;
     this.defaultLimit = options?.defaultLimit ?? 10;
+    this.rrfK = options?.rrfK ?? DEFAULT_RRF_K;
+    this.embeddingClient = options?.embeddingClient;
   }
 
   async index(chunks: readonly KnowledgeChunk[]): Promise<void> {
+    if (chunks.length === 0) return;
+
+    let resolvedChunks: KnowledgeChunk[] = chunks.map(c => ({ ...c }));
+    if (this.embeddingClient) {
+      const missingIndices: number[] = [];
+      const textsToEmbed: string[] = [];
+      for (let i = 0; i < resolvedChunks.length; i++) {
+        if (!resolvedChunks[i].embedding) {
+          missingIndices.push(i);
+          textsToEmbed.push(resolvedChunks[i].content);
+        }
+      }
+      if (textsToEmbed.length > 0) {
+        const vectors = await this.embeddingClient.embed(textsToEmbed);
+        resolvedChunks = resolvedChunks.map(c => ({ ...c }));
+        for (let j = 0; j < missingIndices.length; j++) {
+          resolvedChunks[missingIndices[j]].embedding = vectors[j];
+        }
+      }
+    }
+
     const grouped = new Map<string, KnowledgeChunk[]>();
-    for (const chunk of chunks) {
+    for (const chunk of resolvedChunks) {
       const list = grouped.get(chunk.docRef);
       if (list) {
         list.push(chunk);
@@ -127,7 +159,7 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
     }
 
     const queryTokens = Array.from(new Set(tokenizeForSearch(query)));
-    if (queryTokens.length === 0) {
+    if (queryTokens.length === 0 && !this.embeddingClient) {
       return [];
     }
 
@@ -138,7 +170,7 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
       ? new Set(filter.sourceTypes)
       : undefined;
 
-    const scored: Array<{ chunk: KnowledgeChunk; score: number }> = [];
+    const eligible: KnowledgeChunk[] = [];
     for (const docChunks of this.chunksByDoc.values()) {
       for (const chunk of docChunks) {
         if (allowedEntities && !allowedEntities.has(chunk.entityRef)) {
@@ -147,7 +179,14 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
         if (allowedSources && !allowedSources.has(chunk.sourceType)) {
           continue;
         }
+        eligible.push(chunk);
+      }
+    }
 
+    // 1. Full-text ranking (topN).
+    const ftsScored: Array<{ chunk: KnowledgeChunk; score: number }> = [];
+    if (queryTokens.length > 0) {
+      for (const chunk of eligible) {
         const chunkTokens = tokenizeForSearch(
           `${chunk.title} ${chunk.headingPath} ${chunk.content}`,
         );
@@ -171,20 +210,71 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
 
         const coverage = matchedTerms / queryTokens.length;
         const score = coverage * tfScore;
-        scored.push({ chunk, score });
+        ftsScored.push({ chunk, score });
       }
     }
 
-    scored.sort(
+    ftsScored.sort(
       (a, b) => b.score - a.score || a.chunk.id.localeCompare(b.chunk.id),
     );
-    const candidates = scored.slice(0, this.topN);
+    const ftsCandidates = ftsScored.slice(0, this.topN);
     const strong = hasStrongSignal(
-      candidates.map(c => ({ id: c.chunk.id, score: c.score })),
+      ftsCandidates.map(c => ({ id: c.chunk.id, score: c.score })),
       this.strongSignalRatio,
     );
 
     const limit = filter?.limit ?? this.defaultLimit;
+
+    // 2. If no embedding client is configured, or FTS has a strong signal,
+    // return full-text results directly without RRF fusion.
+    if (!this.embeddingClient || strong) {
+      return this.dedupeSections(ftsCandidates, limit, strong);
+    }
+
+    // 3. Vector ranking (topN) + RRF fusion.
+    const [queryVector] = await this.embeddingClient.embed([query]);
+    const vecScored: Array<{ chunk: KnowledgeChunk; score: number }> = [];
+    for (const chunk of eligible) {
+      if (!chunk.embedding) continue;
+      vecScored.push({
+        chunk,
+        score: cosineSimilarity(queryVector, chunk.embedding),
+      });
+    }
+    vecScored.sort(
+      (a, b) => b.score - a.score || a.chunk.id.localeCompare(b.chunk.id),
+    );
+    const vecCandidates = vecScored.slice(0, this.topN);
+
+    const chunkById = new Map<string, KnowledgeChunk>();
+    for (const item of ftsCandidates) chunkById.set(item.chunk.id, item.chunk);
+    for (const item of vecCandidates) chunkById.set(item.chunk.id, item.chunk);
+
+    const fused = computeRrfScores(
+      [
+        ftsCandidates.map(c => ({ id: c.chunk.id, score: c.score })),
+        vecCandidates.map(c => ({ id: c.chunk.id, score: c.score })),
+      ],
+      this.rrfK,
+    );
+
+    const fusedChunks = fused
+      .map(item => {
+        const chunk = chunkById.get(item.id);
+        return chunk ? { chunk, score: item.score } : undefined;
+      })
+      .filter(
+        (x): x is { chunk: KnowledgeChunk; score: number } => x !== undefined,
+      );
+
+    return this.dedupeSections(fusedChunks, limit, false);
+  }
+
+  private dedupeSections(
+    candidates: ReadonlyArray<{ chunk: KnowledgeChunk; score: number }>,
+    limit: number,
+    strong: boolean,
+  ): KnowledgeSearchResult[] {
     const seenSections = new Set<string>();
     const results: KnowledgeSearchResult[] = [];
 
