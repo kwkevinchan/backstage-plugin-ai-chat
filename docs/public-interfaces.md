@@ -2,7 +2,7 @@ English | [繁體中文](zh-TW/public-interfaces.md)
 
 # Public Interfaces
 
-This page lists every AI Chat interface that external code can depend on: every export across all 10 npm packages, every HTTP route, permissions, and config keys. Each package includes a minimal example. Terms follow the [Glossary](glossary.md).
+This page lists every AI Chat interface that external code can depend on: every export across all 11 npm packages, every HTTP route, permissions, and config keys. Each package includes a minimal example. Terms follow the [Glossary](glossary.md).
 
 - Read this page when writing a backend module to extend AI Chat, adding frontend result components, or calling the backend from another program.
 - For installation steps, see the [User Guide](user-guide/README.md). For layering, see [Architecture](architecture.md).
@@ -37,6 +37,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`  | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`  | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`      | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`      | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md` | 49      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`    | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`    | 42      |
 
 ## `@kwkevinchan/ai-chat-harness`
 
@@ -708,6 +709,13 @@ Paths are relative to `/api/ai-chat`. For request, response, and error details o
 | `DELETE` | `/sessions/{id}/queue/{queuedId}`             | Remove a queued message                              |
 | `POST`   | `/sessions/{id}/queue/{queuedId}/insert`      | Move a queued message into a running Run             |
 | `GET`    | `/sessions/{id}/stream`                       | Follow an active Run                                 |
+
+### Optional Module Routes
+
+When `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` is installed, it mounts the following user-only routes under `/api/ai-chat` (outside the core OpenAPI spec):
+
+- `GET /api/ai-chat/memories`: List the caller's own personal memories (user credentials only; rejects service principals).
+- `DELETE /api/ai-chat/memories/:id`: Delete one of the caller's own memories (returns 404 when missing or owned by another user).
 
 ## Permissions and Config Keys
 
