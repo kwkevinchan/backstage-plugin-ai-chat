@@ -152,3 +152,44 @@ export function buildTsQueryText(query: string): string | undefined {
   if (tokens.length === 0) return undefined;
   return tokens.map(t => `'${t.replace(/'/g, "''")}'`).join(' | ');
 }
+
+/**
+ * Formats a numeric vector as a PostgreSQL `pgvector` literal (`[v1,v2,...]`),
+ * rejecting empty vectors or non-finite values.
+ *
+ * @public
+ */
+export function formatPgVector(vector: readonly number[]): string {
+  if (vector.length === 0) {
+    throw new Error('Embedding vector must not be empty');
+  }
+  for (let i = 0; i < vector.length; i++) {
+    if (!Number.isFinite(vector[i])) {
+      throw new Error(`Embedding vector contains non-finite value at ${i}`);
+    }
+  }
+  return `[${vector.join(',')}]`;
+}
+
+/**
+ * Computes cosine similarity in `[-1, 1]` between two equal-length vectors,
+ * returning `0` when either vector has zero norm or lengths differ.
+ *
+ * @public
+ */
+export function cosineSimilarity(
+  a: readonly number[],
+  b: readonly number[],
+): number {
+  if (a.length === 0 || a.length !== b.length) return 0;
+  let dot = 0;
+  let normA = 0;
+  let normB = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
+  }
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  return denom > 0 ? dot / denom : 0;
+}

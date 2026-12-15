@@ -23,6 +23,9 @@ export function applyKnowledgeFilters(
 ): Knex.QueryBuilder;
 
 // @public
+export function assertPgVectorReady(db: Knex): Promise<void>;
+
+// @public
 export function assertPostgresDatabase(db: Knex): void;
 
 // @public
@@ -78,6 +81,12 @@ export function computeRrfScores(
 ): RrfScoredItem[];
 
 // @public
+export function cosineSimilarity(
+  a: readonly number[],
+  b: readonly number[],
+): number;
+
+// @public
 export const DEFAULT_CHUNK_TOKEN_LIMIT = 256;
 
 // @public
@@ -90,7 +99,24 @@ export const DEFAULT_RRF_K = 60;
 export const DEFAULT_STRONG_SIGNAL_RATIO = 2;
 
 // @public
+export interface EmbeddingClient {
+  // (undocumented)
+  readonly dimensions: number;
+  // (undocumented)
+  embed(texts: readonly string[]): Promise<number[][]>;
+}
+
+// @public
+export function ensurePgVectorSchema(
+  db: Knex,
+  dimensions: number,
+): Promise<void>;
+
+// @public
 export function estimateTokens(text: string): number;
+
+// @public
+export function formatPgVector(vector: readonly number[]): string;
 
 // @public
 export function hashContent(text: string): string;
@@ -102,6 +128,9 @@ export function hasStrongSignal(
 ): boolean;
 
 // @public
+export function isPgVectorReady(db: Knex): Promise<boolean>;
+
+// @public
 export const KNOWLEDGE_MIGRATIONS_TABLE = 'knex_migrations_knowledge';
 
 // @public
@@ -109,6 +138,7 @@ export interface KnowledgeChunk {
   content: string;
   contentHash: string;
   docRef: string;
+  embedding?: readonly number[];
   entityRef: string;
   headingPath: string;
   id: string;
@@ -271,9 +301,42 @@ export interface MemoryKnowledgeStoreOptions {
   // (undocumented)
   defaultLimit?: number;
   // (undocumented)
+  embeddingClient?: EmbeddingClient;
+  // (undocumented)
+  rrfK?: number;
+  // (undocumented)
   strongSignalRatio?: number;
   // (undocumented)
   topN?: number;
+}
+
+// @public
+export class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
+  constructor(options: OpenAiCompatibleEmbeddingClientOptions);
+  // (undocumented)
+  readonly dimensions: number;
+  // (undocumented)
+  embed(texts: readonly string[]): Promise<number[][]>;
+}
+
+// @public
+export interface OpenAiCompatibleEmbeddingClientOptions {
+  // (undocumented)
+  apiKey?: string;
+  // (undocumented)
+  baseUrl: string;
+  // (undocumented)
+  batchSize?: number;
+  // (undocumented)
+  dimensions: number;
+  // (undocumented)
+  fetchImpl?: typeof fetch;
+  // (undocumented)
+  model: string;
+  // (undocumented)
+  sendDimensions?: boolean;
+  // (undocumented)
+  timeoutSeconds?: number;
 }
 
 // @public
@@ -306,6 +369,12 @@ export interface PgKnowledgeStoreOptions {
   db: Knex;
   // (undocumented)
   defaultLimit?: number;
+  // (undocumented)
+  embeddingClient?: EmbeddingClient;
+  // (undocumented)
+  logger?: Pick<LoggerService, 'warn'>;
+  // (undocumented)
+  rrfK?: number;
   // (undocumented)
   strongSignalRatio?: number;
   // (undocumented)

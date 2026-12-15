@@ -768,6 +768,22 @@ aiChat:
     chunkTokenLimit: 256
     # Maximum characters returned per page by knowledge.read_section. Positive integer. Default: 12000.
     maxSectionChars: 12000
+    # Optional OpenAI-compatible embedding configuration for pgvector hybrid search.
+    # When omitted, only PostgreSQL full-text search is used.
+    embedding:
+      # Base URL of an OpenAI-compatible embeddings endpoint (without trailing /embeddings).
+      # Must start with http:// or https://. Required when embedding is set.
+      baseUrl: https://api.openai.com/v1
+      # Embedding model name sent to the embeddings endpoint. Required when embedding is set.
+      model: text-embedding-3-small
+      # Vector dimensionality produced by the model. Positive integer. Required when embedding is set.
+      dimensions: 1536
+      # Whether to include the dimensions parameter in embedding API requests. Default: false.
+      sendDimensions: false
+      # Optional API key sent as Authorization: Bearer. Secret field.
+      apiKey: ${OPENAI_API_KEY}
+      # Request timeout in seconds. Positive integer. Default: 30.
+      timeoutSeconds: 30
 ```
 
 ## Personal Memory (`aiChat.memory`)
@@ -881,4 +897,5 @@ The fields below are marked `@visibility secret` or `@deepVisibility secret` in 
 | `aiChat.agents.<id>.runtimeOptions.auth.token`, `auth.apiKey` | Credentials for external runtimes (A2A, workflow) |
 | `aiChat.asyncTasks.<id>.humanIdentity.secret`                 | HMAC secret for long task grants                  |
 | `aiChat.a2a.targets.<id>.auth.token`, `auth.apiKey`           | Credentials sent to an A2A Agent                  |
+| `aiChat.knowledge.embedding.apiKey`                           | API key for knowledge embedding endpoint          |
 | `aiChat.memory.extractionModel.apiKey`                        | API key for personal memory extraction endpoint   |

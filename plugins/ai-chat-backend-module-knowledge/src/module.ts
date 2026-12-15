@@ -24,15 +24,21 @@ import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { DEFAULT_MAX_SECTION_CHARS, registerKnowledgeActions } from './actions';
 import { DEFAULT_CHUNK_TOKEN_LIMIT } from './chunking/markdownChunker';
 import {
+  OpenAiCompatibleEmbeddingClient,
+  type EmbeddingClient,
+} from './embedding/EmbeddingClient';
+import {
   KNOWLEDGE_MIGRATIONS_TABLE,
   PgKnowledgeStore,
   assertPostgresDatabase,
+  ensurePgVectorSchema,
 } from './store/PgKnowledgeStore';
 import { DEFAULT_STRONG_SIGNAL_RATIO } from './store/rrf';
 import { KnowledgeSyncer } from './sync/KnowledgeSyncer';
 
 const DEFAULT_SYNC_INTERVAL_SECONDS = 300;
 const DEFAULT_TOP_N = 20;
+const DEFAULT_EMBEDDING_TIMEOUT_SECONDS = 30;
 
 function readPositiveInt(
   value: number | undefined,
@@ -133,10 +139,52 @@ export const aiChatKnowledgeModule = createBackendModule({
           'aiChat.knowledge.maxSectionChars',
         );
 
+        let embeddingClient: EmbeddingClient | undefined;
+        const embeddingConfig = knowledgeConfig?.getOptionalConfig('embedding');
+        if (embeddingConfig) {
+          const baseUrl = embeddingConfig.getString('baseUrl').trim();
+          if (!/^https?:\/\//i.test(baseUrl)) {
+            throw new Error(
+              `Invalid config aiChat.knowledge.embedding.baseUrl: must start with http:// or https://`,
+            );
+          }
+          const model = embeddingConfig.getString('model').trim();
+          if (!model) {
+            throw new Error(
+              'Invalid config aiChat.knowledge.embedding.model: must be a non-empty string',
+            );
+          }
+          const dimensions = readPositiveInt(
+            embeddingConfig.getNumber('dimensions'),
+            0,
+            'aiChat.knowledge.embedding.dimensions',
+          );
+          const sendDimensions =
+            embeddingConfig.getOptionalBoolean('sendDimensions') ?? false;
+          const apiKey = embeddingConfig.getOptionalString('apiKey');
+          const timeoutSeconds = readPositiveInt(
+            embeddingConfig.getOptionalNumber('timeoutSeconds'),
+            DEFAULT_EMBEDDING_TIMEOUT_SECONDS,
+            'aiChat.knowledge.embedding.timeoutSeconds',
+          );
+
+          await ensurePgVectorSchema(db, dimensions);
+          embeddingClient = new OpenAiCompatibleEmbeddingClient({
+            baseUrl,
+            model,
+            dimensions,
+            sendDimensions,
+            apiKey,
+            timeoutSeconds,
+          });
+        }
+
         const store = new PgKnowledgeStore({
           db,
           strongSignalRatio,
           topN,
+          embeddingClient,
+          logger,
         });
 
         registerKnowledgeActions({

@@ -196,4 +196,62 @@ describe('KnowledgeSyncer', () => {
     });
     expect(await store.search('emergency rollback')).toEqual([]);
   });
+
+  it('continues syncing remaining entities when one Catalog entity fails to index', async () => {
+    const baseStore = new MemoryKnowledgeStore();
+    const entities: Entity[] = [
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'Component',
+        metadata: {
+          name: 'broken',
+          namespace: 'default',
+          description: 'Triggers embedding error.',
+        },
+      },
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'Component',
+        metadata: {
+          name: 'healthy',
+          namespace: 'default',
+          description: 'Healthy catalog service.',
+        },
+      },
+    ];
+
+    const failingStore: typeof baseStore = Object.assign(
+      Object.create(Object.getPrototypeOf(baseStore)),
+      baseStore,
+      {
+        async index(chunks: Parameters<typeof baseStore.index>[0]) {
+          if (chunks[0]?.entityRef === 'component:default/broken') {
+            throw new Error('embedding 400 bad request');
+          }
+          return baseStore.index(chunks);
+        },
+      },
+    );
+
+    const syncer = new KnowledgeSyncer({
+      store: failingStore,
+      catalog: { getEntities: async () => ({ items: entities }) },
+      auth: {
+        getOwnServiceCredentials: async () => mockCredentials.service(),
+        getPluginRequestToken: async () => ({ token: 'techdocs-token' }),
+      },
+      discovery: {
+        getBaseUrl: async () => 'http://techdocs.local/api/techdocs',
+      },
+      logger: mockServices.logger.mock(),
+    });
+
+    const result = await syncer.syncOnce();
+    expect(result).toEqual({ indexedDocs: 1, skippedDocs: 0, deletedDocs: 0 });
+    const hits = await baseStore.search('Healthy catalog');
+    expect(hits.length).toBeGreaterThanOrEqual(1);
+    expect(hits.every(h => h.entityRef === 'component:default/healthy')).toBe(
+      true,
+    );
+  });
 });

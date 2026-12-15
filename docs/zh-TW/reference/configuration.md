@@ -756,6 +756,22 @@ aiChat:
     chunkTokenLimit: 256
     # knowledge.read_section 單頁回傳的最大字元數。正整數。預設：12000。
     maxSectionChars: 12000
+    # 選填的 OpenAI 相容 embedding 設定，用於啟用 pgvector 混合檢索（RRF）。
+    # 未設定時只使用 PostgreSQL 全文檢索。
+    embedding:
+      # OpenAI 相容 embeddings 端點的 base URL（不含結尾的 /embeddings）。
+      # 必須以 http:// 或 https:// 開頭。設定 embedding 時必填。
+      baseUrl: https://api.openai.com/v1
+      # 送給 embeddings 端點的模型名稱。設定 embedding 時必填。
+      model: text-embedding-3-small
+      # 模型輸出的向量維度。正整數。設定 embedding 時必填。
+      dimensions: 1536
+      # 是否在 embedding API 請求中帶上 dimensions 參數。預設：false。
+      sendDimensions: false
+      # 選填的 API key，以 Authorization: Bearer 送出。密鑰欄位。
+      apiKey: ${OPENAI_API_KEY}
+      # 請求逾時秒數。正整數。預設：30。
+      timeoutSeconds: 30
 ```
 
 ## 個人記憶（`aiChat.memory`）
@@ -869,4 +885,5 @@ aiChat:
 | `aiChat.agents.<id>.runtimeOptions.auth.token`、`auth.apiKey` | 外部 runtime（A2A、workflow）憑證  |
 | `aiChat.asyncTasks.<id>.humanIdentity.secret`                 | 長任務授權的 HMAC 密鑰             |
 | `aiChat.a2a.targets.<id>.auth.token`、`auth.apiKey`           | 送給 A2A Agent 的憑證              |
+| `aiChat.knowledge.embedding.apiKey`                           | 知識檢索 embedding 端點的 API 金鑰 |
 | `aiChat.memory.extractionModel.apiKey`                        | 個人記憶抽取端點的 API 金鑰        |

@@ -80,7 +80,7 @@ export function registerKnowledgeActions(
     name: 'knowledge.search',
     title: 'Search organization knowledge',
     description:
-      'Searches TechDocs and Catalog documentation using full-text search and returns matching sections with heading paths and snippets, filtered to entities the caller can read. Use knowledge.read_section to read full section text.',
+      'Searches TechDocs and Catalog documentation using full-text and optional pgvector hybrid retrieval (RRF), returning matching sections with heading paths and snippets filtered to entities the caller can read. Use knowledge.read_section to read full section text.',
     attributes: {
       readOnly: true,
       idempotent: true,

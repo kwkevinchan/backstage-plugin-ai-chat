@@ -33,6 +33,11 @@ export {
   type ChunkTechDocsInput,
   type TechDocsSearchIndexEntry,
 } from './chunking/markdownChunker';
+export {
+  OpenAiCompatibleEmbeddingClient,
+  type EmbeddingClient,
+  type OpenAiCompatibleEmbeddingClientOptions,
+} from './embedding/EmbeddingClient';
 export type {
   KnowledgeChunk,
   KnowledgeOutline,
@@ -52,7 +57,10 @@ export {
   KNOWLEDGE_MIGRATIONS_TABLE,
   PgKnowledgeStore,
   applyKnowledgeFilters,
+  assertPgVectorReady,
   assertPostgresDatabase,
+  ensurePgVectorSchema,
+  isPgVectorReady,
   type PgKnowledgeStoreOptions,
 } from './store/PgKnowledgeStore';
 export {
@@ -61,6 +69,8 @@ export {
   buildSearchTokenText,
   buildTsQueryText,
   computeRrfScores,
+  cosineSimilarity,
+  formatPgVector,
   hasStrongSignal,
   tokenizeForSearch,
   type RankedItem,

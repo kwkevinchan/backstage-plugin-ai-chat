@@ -52,6 +52,8 @@ export interface KnowledgeChunk {
   parentContent: string;
   /** Content hash of the document for incremental sync. */
   contentHash: string;
+  /** Optional dense embedding vector for pgvector / hybrid search. */
+  embedding?: readonly number[];
 }
 
 /**
