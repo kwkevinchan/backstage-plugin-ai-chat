@@ -29,7 +29,10 @@ import type { LanguageModel } from 'ai';
 import type { ModelClient } from '@kwkevinchan/ai-chat-harness';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
-import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import {
+  aiChatHarnessExtensionPoint,
+  aiChatRunItemsExtensionPoint,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { createToolGateway } from './createToolGateway';
 import { AsyncTaskToolGateway } from './adapters/asyncTasks/AsyncTaskToolGateway';
 import { KeycloakTokenExchange } from './adapters/tokenExchange/exchange';
@@ -75,6 +78,8 @@ import {
   PgRunCancelSignal,
   KnexExternalThreadRepository,
   isPostgres,
+  DeferredRunItemsReader,
+  KnexRunItemsReader,
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
 import { readAiChatConfig, type ModelSettings } from './config';
@@ -139,6 +144,12 @@ export const aiChatPlugin = createBackendPlugin({
     // the registry through the extension point. It has to exist before that.
     const harnessExtensions = new AiChatHarnessRegistry();
     env.registerExtensionPoint(aiChatHarnessExtensionPoint, harnessExtensions);
+    // Modules read the items of a run through this. The reader waits until
+    // the database is open, below.
+    const runItems = new DeferredRunItemsReader();
+    env.registerExtensionPoint(aiChatRunItemsExtensionPoint, {
+      getRunItemsReader: () => runItems,
+    });
     env.registerInit({
       deps: {
         logger: coreServices.logger,
@@ -267,6 +278,7 @@ export const aiChatPlugin = createBackendPlugin({
             ),
           });
         }
+        runItems.connect(new KnexRunItemsReader(db));
 
         const clock = new SystemClock();
         const ids = new UuidGenerator();

@@ -27,7 +27,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/ai-chat-harness`                                   | node-library          | `packages/ai-chat-harness/report.api.md`                 | 121     |
 | `@kwkevinchan/ai-chat-harness/testing`                           | node-library          | `packages/ai-chat-harness/report-testing.api.md`         | 16      |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                   | common-library        | `plugins/ai-chat-common/report.api.md`                   | 109     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                     | node-library          | `plugins/ai-chat-node/report.api.md`                     | 44      |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                     | node-library          | `plugins/ai-chat-node/report.api.md`                     | 49      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                    | web-library           | `plugins/ai-chat-react/report.api.md`                    | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`              | web-library           | `plugins/ai-chat-react/report-alpha.api.md`              | 8       |
 | `@kwkevinchan/backstage-plugin-ai-chat`                          | frontend-plugin       | `plugins/ai-chat/report.api.md`                          | 10      |
@@ -409,6 +409,9 @@ Extension point and helper functions for writing AI Chat backend modules.
 | Export                           | Kind      | Purpose                                                                            |
 | -------------------------------- | --------- | ---------------------------------------------------------------------------------- |
 | `aiChatHarnessExtensionPoint`    | const     | Extension point for backend modules                                                |
+| `aiChatRunItemsExtensionPoint`   | const     | Read-only extension point: the Session Items of one run                            |
+| `AiChatRunItemsReader`           | interface | `readRunItems({ runId, userRef })`: the items of the run, or `undefined`           |
+| `AiChatRunItems`                 | interface | The session id, run id and items that `readRunItems` returns                       |
 | `AiChatBackendExtensionPoint`    | type      | Extension point type: harness registrations, model providers, external runtimes    |
 | `AiChatModelProviders`           | interface | `addModelProvider`: registers a named model provider                               |
 | `ModelProviderFactory`           | type      | Creates a model for Vercel AI SDK `streamText`                                     |
@@ -431,7 +434,7 @@ Extension point and helper functions for writing AI Chat backend modules.
 | `urlForLog`                      | function  | Strips credentials, query, and fragment from a URL before logging                  |
 | `sanitizeErrorForLog`            | function  | Masks secrets and Bearer tokens in errors before logging                           |
 
-The following 22 exports are re-exported from `@kwkevinchan/ai-chat-harness` (see the harness tables above): `AgentDefinition`, `AiChatHarnessExtensionPoint`, `BeforeToolCallDecision`, `ContextProvider`, `HookName`, `Hooks`, `ModelChunk`, `ModelClient`, `ModelImage`, `ModelImageData`, `ModelInput`, `ModelMessage`, `ModelStreamOptions`, `ModelToolCall`, `PlanningMode`, `RunSummary`, `Skill`, `SkillProvider`, `StepContext`, `ToolCall`, `ToolDescriptor`, `ToolResult`.
+The following 23 exports are re-exported from `@kwkevinchan/ai-chat-harness` (see the harness tables above): `AgentDefinition`, `AiChatHarnessExtensionPoint`, `BeforeToolCallDecision`, `ContextProvider`, `HookName`, `Hooks`, `Item`, `ModelChunk`, `ModelClient`, `ModelImage`, `ModelImageData`, `ModelInput`, `ModelMessage`, `ModelStreamOptions`, `ModelToolCall`, `PlanningMode`, `RunSummary`, `Skill`, `SkillProvider`, `StepContext`, `ToolCall`, `ToolDescriptor`, `ToolResult`.
 
 ```ts
 import { createBackendModule } from '@backstage/backend-plugin-api';

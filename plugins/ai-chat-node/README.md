@@ -56,6 +56,16 @@ backend.
   enforces permissions, limits, auditing, and redaction.
 - `addContextProvider`: extra text for the model context before each call.
 
+A second extension point, `aiChatRunItemsExtensionPoint`, is read-only.
+`getRunItemsReader()` gives a reader with `readRunItems({ runId, userRef })`. It
+returns the Session Items that the run wrote, in the order of `seq`, or
+`undefined` when the run does not exist or its session belongs to another user
+(the two cases look the same). A module uses it to see what a run said, for
+example from an `onRunEnd` hook, instead of reading the tables of the chat. The
+reader never writes. Modules start before the plugin opens its database, so
+keep the reader from the module init and use it later: a call made before the
+database is ready waits for it.
+
 ## Documentation
 
 - [Add a model provider](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/extend/model-provider.md)

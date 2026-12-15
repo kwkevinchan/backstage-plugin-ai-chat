@@ -29,3 +29,7 @@ export { KnexQueuedMessageRepository } from './KnexQueuedMessageRepository';
 export { KnexRunRepository } from './KnexRunRepository';
 export { KnexSessionRepository } from './KnexSessionRepository';
 export { KnexShareRepository } from './KnexShareRepository';
+export {
+  DeferredRunItemsReader,
+  KnexRunItemsReader,
+} from './KnexRunItemsReader';

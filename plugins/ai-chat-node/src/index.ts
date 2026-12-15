@@ -27,6 +27,13 @@
  */
 
 export { aiChatHarnessExtensionPoint } from './extensionPoint';
+export {
+  aiChatRunItemsExtensionPoint,
+  type AiChatRunItems,
+  type AiChatRunItemsExtensionPoint,
+  type AiChatRunItemsReader,
+} from './runItems';
+export type { Item } from '@kwkevinchan/ai-chat-harness';
 export type { AiChatBackendExtensionPoint } from './extensionPoint';
 export {
   DEFAULT_AGENT_RUNTIME,
