@@ -49,6 +49,10 @@ auth:
 
 If your deployment needs a custom sign-in resolver (for example matching an enterprise claim), register your own provider factory using the exported `keycloakBearerAuthenticator` and `createProxyAuthProviderFactory` from `@backstage/plugin-auth-node`.
 
+## Keycloak setup
+
+The token presented to this provider comes from an RFC 8693 token exchange that requests the exchange client as `audience` (for example `orchestrator`). For that token to carry `aud: orchestrator` and `azp: orchestrator`, the exchange client needs an audience mapper that adds the client itself to the access token (Included Client Audience: the same client id). Without it, Keycloak rejects the exchange with `Requested audience not available`. The login client also needs an audience mapper that adds the exchange client, so the exchange client is in the subject token's `aud`.
+
 ## Security Requirements
 
 - **Dedicated `audience` + `authorizedParties` (`azp`)**: Set `audience` to the dedicated token-exchange target client AND list only the exchange client in `authorizedParties`. Because browser login tokens may also include the exchange client in `aud` via an audience mapper, checking `azp` is the cryptographic last line of defence ensuring only exchanged tokens are accepted.

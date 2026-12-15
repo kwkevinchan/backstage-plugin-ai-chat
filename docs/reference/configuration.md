@@ -684,6 +684,7 @@ Enablement:
 - On the exchange client, enable Standard token exchange, and set "Allow refresh token in Standard Token Exchange" to "Same session".
 - This chat and the orchestrator use the same Keycloak client, and both hold its secret and the same `encryptionKey`.
 - The Backstage login client needs an audience mapper so the exchange client is in the access token `aud`.
+- The exchange client also needs an audience mapper that adds the exchange client itself (Included Client Audience: the same client id, added to the access token). With `audience` set to the exchange client, Keycloak puts that client in `aud` only when the exchange client's own tokens already carry it. Without this mapper, the exchange fails with `400 invalid_request` (`Requested audience not available: <client id>`), and tasks are dispatched without user authorization.
 - The orchestrator must enable its own switch. For Backstage upstreams that need a Backstage user token, install the optional `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` auth backend module.
 - `reauthSignal` must be allowed by the Temporal plugin's signal allow-list. That allow-list is separate from a tool policy of `temporal:signal-workflow`.
 
