@@ -2,7 +2,7 @@
 
 # 公開介面
 
-本頁列出別的程式可以依賴的 AI Chat 介面：10 個 npm 套件的每一個匯出、HTTP 路由、權限和設定鍵。每個套件附一個最小的範例。名詞的寫法以[名詞表](glossary.md)為準。
+本頁列出別的程式可以依賴的 AI Chat 介面：11 個 npm 套件的每一個匯出、HTTP 路由、權限和設定鍵。每個套件附一個最小的範例。名詞的寫法以[名詞表](glossary.md)為準。
 
 - 要寫後端模組擴充 AI Chat、在前端加結果元件、或從別的程式呼叫後端時讀這篇。
 - 安裝步驟見[使用者指南](user-guide/README.md)。分層見[架構](architecture.md)。
@@ -37,6 +37,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`  | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`  | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`      | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`      | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md` | 41     |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`    | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`    | 47     |
 
 ## `@kwkevinchan/ai-chat-harness`
 

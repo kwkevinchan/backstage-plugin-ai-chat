@@ -4,7 +4,7 @@
 
 本頁列出 `app-config.yaml` 裡 `aiChat:` 底下的每一個設定鍵。每個鍵都寫出用途、預設值、範圍和安全限制。名詞的寫法以[名詞表](../glossary.md)為準。
 
-- 鍵的定義在 `plugins/ai-chat-backend/config.d.ts`、`plugins/ai-chat-backend-module-a2a/config.d.ts` 和 `plugins/ai-chat-backend-module-knowledge/config.d.ts`。
+- 鍵的定義在 `plugins/ai-chat-backend/config.d.ts`、`plugins/ai-chat-backend-module-a2a/config.d.ts`、`plugins/ai-chat-backend-module-knowledge/config.d.ts` 和 `plugins/ai-chat-backend-module-memory/config.d.ts`。
 - 後端在啟動時讀取並檢查這些鍵。值不合法時，後端拋出錯誤並停止啟動。例外寫在各鍵的註解裡。
 - 唯一必填的鍵是 `aiChat.llm.model`。`aiChat.llm.provider` 是預設的 `openai-compatible` 或 `azure` 時，`aiChat.llm.baseUrl` 也必填。
 - 下面的 YAML 依主題分成九段。每一段都是合法的設定，可以單獨照抄。
@@ -22,8 +22,9 @@
 9. [長任務](#長任務)
 10. [A2A 目標（`aiChat.a2a`）](#a2a-目標aichata2a)
 11. [知識檢索（`aiChat.knowledge`）](#知識檢索aichatknowledge)
-12. [外部 AgentRuntime 的 `runtimeOptions`](#外部-agentruntime-的-runtimeoptions)
-13. [密鑰欄位](#密鑰欄位)
+12. [個人記憶（`aiChat.memory`）](#個人記憶aichatmemory)
+13. [外部 AgentRuntime 的 `runtimeOptions`](#外部-agentruntime-的-runtimeoptions)
+14. [密鑰欄位](#密鑰欄位)
 
 ## 模型
 
@@ -757,6 +758,37 @@ aiChat:
     maxSectionChars: 12000
 ```
 
+## 個人記憶（`aiChat.memory`）
+
+需要選裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` 後端模組與 PostgreSQL 資料庫（在 SQLite 上啟動時直接失敗並報錯）。
+
+```yaml
+aiChat:
+  memory:
+    # 每位使用者的記憶總數上限（短期＋長期）。正整數。預設：200。
+    maxMemoriesPerUser: 200
+    # 短期記憶的存活天數（被用到會延長）。正整數。預設：30。
+    shortTermTtlDays: 30
+    # 短期記憶在不同 run 被用到幾次後升成長期記憶。正整數。預設：3。
+    promotionThreshold: 3
+    # 每次呼叫由 ContextProvider 注入的核心長期記憶字元上限。正整數。預設：4000。
+    coreMaxChars: 4000
+    # 每步檢索帶入的短期記憶筆數上限。正整數。預設：5。
+    shortTermSearchLimit: 5
+    # 背景記憶抽取排程的間隔秒數。正整數。預設：60。
+    extractionIntervalSeconds: 60
+    # 選填的 OpenAI 相容 Chat Completions 端點，供背景記憶抽取使用。
+    extractionModel:
+      # API 的 base URL（不含結尾的 /chat/completions）。必須以 http:// 或 https:// 開頭。設定 extractionModel 時必填。
+      baseUrl: https://api.openai.com/v1
+      # 送給抽取端點的模型名稱。設定 extractionModel 時必填。
+      model: gpt-4o-mini
+      # 選填的 API key，以 Authorization: Bearer 送出。密鑰欄位。
+      apiKey: ${OPENAI_API_KEY}
+      # 請求逾時秒數。正整數。預設：30。
+      timeoutSeconds: 30
+```
+
 ## 外部 AgentRuntime 的 `runtimeOptions`
 
 `aiChat.agents.<id>.runtimeOptions` 的內容由 `runtime` 決定。已知的認證欄位已在 `config.d.ts` 宣告：`aiChat.agents.<id>.runtimeOptions.apiKey` 與 `aiChat.agents.<id>.runtimeOptions.auth`（包含 `aiChat.agents.<id>.runtimeOptions.auth.type`、`aiChat.agents.<id>.runtimeOptions.auth.token`、`aiChat.agents.<id>.runtimeOptions.auth.apiKey`、`aiChat.agents.<id>.runtimeOptions.auth.headerName`），其中 `apiKey`、`auth.token`、`auth.apiKey` 標成 `@visibility secret`，其餘 runtime 專屬欄位保持開放。各 runtime 在每個 Run 開始時檢查自己的欄位，欄位不合法時，那個 Run 失敗。
@@ -837,3 +869,4 @@ aiChat:
 | `aiChat.agents.<id>.runtimeOptions.auth.token`、`auth.apiKey` | 外部 runtime（A2A、workflow）憑證  |
 | `aiChat.asyncTasks.<id>.humanIdentity.secret`                 | 長任務授權的 HMAC 密鑰             |
 | `aiChat.a2a.targets.<id>.auth.token`、`auth.apiKey`           | 送給 A2A Agent 的憑證              |
+| `aiChat.memory.extractionModel.apiKey`                        | 個人記憶抽取端點的 API 金鑰        |

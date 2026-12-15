@@ -2,7 +2,7 @@ English | [繁體中文](zh-TW/public-interfaces.md)
 
 # Public Interfaces
 
-This page lists every AI Chat interface that external code can depend on: every export across all 10 npm packages, every HTTP route, permissions, and config keys. Each package includes a minimal example. Terms follow the [Glossary](glossary.md).
+This page lists every AI Chat interface that external code can depend on: every export across all 11 npm packages, every HTTP route, permissions, and config keys. Each package includes a minimal example. Terms follow the [Glossary](glossary.md).
 
 - Read this page when writing a backend module to extend AI Chat, adding frontend result components, or calling the backend from another program.
 - For installation steps, see the [User Guide](user-guide/README.md). For layering, see [Architecture](architecture.md).
@@ -37,6 +37,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`  | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`  | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`      | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`      | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md` | 41      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`    | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`    | 47      |
 
 ## `@kwkevinchan/ai-chat-harness`
 
