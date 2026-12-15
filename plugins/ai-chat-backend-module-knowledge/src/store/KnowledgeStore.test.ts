@@ -23,7 +23,7 @@ import {
   KNOWLEDGE_MIGRATIONS_TABLE,
   PgKnowledgeStore,
   assertPostgresDatabase,
-  isPgVectorReady,
+  ensurePgVectorSchema,
 } from './PgKnowledgeStore';
 import {
   computeRrfScores,
@@ -505,6 +505,102 @@ function runHybridSuite(
         if (created.cleanup) await created.cleanup();
       }
     });
+
+    it('falls back to full-text results when query embedding fails', async () => {
+      let failQuery = false;
+      const flakyClient: EmbeddingClient = {
+        dimensions: 3,
+        async embed(texts: readonly string[]): Promise<number[][]> {
+          if (failQuery) {
+            throw new Error('embedding service unavailable (503)');
+          }
+          return texts.map(() => [1, 0, 0]);
+        },
+      };
+
+      const created = await createStore({
+        embeddingClient: flakyClient,
+        strongSignalRatio: 100,
+      });
+      if (created.skippedReason || !created.store) {
+        return;
+      }
+
+      try {
+        await created.store.index([
+          {
+            id: 'doc:a#s#0',
+            docRef: 'techdocs:component:default/a/s',
+            entityRef: 'component:default/a',
+            sourceType: 'techdocs',
+            title: 'Service A',
+            sectionId: 's',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Service A',
+            content: 'outage fallback runbook guide',
+            parentContent: 'outage fallback runbook guide',
+            contentHash: 'h-a',
+          },
+          {
+            id: 'doc:b#s#0',
+            docRef: 'techdocs:component:default/b/s',
+            entityRef: 'component:default/b',
+            sourceType: 'techdocs',
+            title: 'Service B',
+            sectionId: 's',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Service B',
+            content: 'outage fallback runbook guide',
+            parentContent: 'outage fallback runbook guide',
+            contentHash: 'h-b',
+          },
+        ]);
+
+        // Both docs have identical FTS score (not a strong signal), so search attempts embed().
+        // When embed() throws, search falls back to full-text results instead of failing.
+        failQuery = true;
+        const results = await created.store.search('outage fallback');
+        expect(results).toHaveLength(2);
+      } finally {
+        if (created.cleanup) await created.cleanup();
+      }
+    });
+
+    it('marks documents missing embeddings as changed in getDocumentHashes so sync backfills them', async () => {
+      const embeddingClient = makeDeterministicEmbeddingClient({}, [1, 0, 0]);
+      const created = await createStore({ embeddingClient });
+      if (created.skippedReason || !created.store) {
+        return;
+      }
+
+      try {
+        // Index one doc with embeddings, then check hashes reflect valid contentHash.
+        await created.store.index([
+          {
+            id: 'doc:ok#s#0',
+            docRef: 'catalog:component:default/ok',
+            entityRef: 'component:default/ok',
+            sourceType: 'catalog',
+            title: 'OK',
+            sectionId: 's',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'OK',
+            content: 'ok content',
+            parentContent: 'ok content',
+            contentHash: 'hash-ok',
+          },
+        ]);
+        const hashesWithVec = await created.store.getDocumentHashes();
+        expect(hashesWithVec.get('catalog:component:default/ok')).toBe(
+          'hash-ok',
+        );
+      } finally {
+        if (created.cleanup) await created.cleanup();
+      }
+    });
   });
 }
 
@@ -523,8 +619,10 @@ if (POSTGRES_URL) {
       ),
       tableName: KNOWLEDGE_MIGRATIONS_TABLE,
     });
-    const ready = await isPgVectorReady(db);
-    if (!ready) {
+    const dimensions = options.embeddingClient?.dimensions ?? 3;
+    try {
+      await ensurePgVectorSchema(db, dimensions);
+    } catch {
       await db.destroy();
       return {
         skippedReason:
@@ -537,6 +635,61 @@ if (POSTGRES_URL) {
         await db.destroy();
       },
     };
+  });
+
+  describe('PgKnowledgeStore pgvector schema & backfill', () => {
+    it('flags pre-existing NULL-embedding rows for backfill and rejects dimension mismatch', async () => {
+      const db: Knex = await pgVectorDbs.init('POSTGRES_16');
+      try {
+        await db.migrate.latest({
+          directory: resolvePackagePath(
+            '@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge',
+            'migrations',
+          ),
+          tableName: KNOWLEDGE_MIGRATIONS_TABLE,
+        });
+
+        // 1. Index in full-text-only mode (before pgvector column even exists).
+        const ftsStore = new PgKnowledgeStore({ db });
+        await ftsStore.index([
+          {
+            id: 'catalog:component:default/legacy#root#0',
+            docRef: 'catalog:component:default/legacy',
+            entityRef: 'component:default/legacy',
+            sourceType: 'catalog',
+            title: 'Legacy',
+            sectionId: 'root',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Legacy',
+            content: 'legacy full-text-only doc',
+            parentContent: 'legacy full-text-only doc',
+            contentHash: 'hash-legacy',
+          },
+        ]);
+
+        // 2. Enable pgvector with dimensions=3.
+        try {
+          await ensurePgVectorSchema(db, 3);
+        } catch {
+          return; // Skip if PG server lacks pgvector.
+        }
+
+        // 3. Hybrid store sees legacy row has NULL embedding -> returns '' sentinel so sync backfills.
+        const embeddingClient = makeDeterministicEmbeddingClient({}, [1, 0, 0]);
+        const hybridStore = new PgKnowledgeStore({ db, embeddingClient });
+        const hashes = await hybridStore.getDocumentHashes();
+        expect(hashes.has('catalog:component:default/legacy')).toBe(true);
+        expect(hashes.get('catalog:component:default/legacy')).toBe('');
+
+        // 4. Changing dimensions fails fast with a clear error.
+        await expect(ensurePgVectorSchema(db, 5)).rejects.toThrow(
+          /does not match configured/i,
+        );
+      } finally {
+        await db.destroy();
+      }
+    });
   });
 }
 

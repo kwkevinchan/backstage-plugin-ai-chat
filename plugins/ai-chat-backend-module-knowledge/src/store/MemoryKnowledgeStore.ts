@@ -143,7 +143,14 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
   async getDocumentHashes(): Promise<Map<string, string>> {
     const hashes = new Map<string, string>();
     for (const [docRef, docChunks] of this.chunksByDoc.entries()) {
-      if (docChunks.length > 0) {
+      if (docChunks.length === 0) continue;
+      if (this.embeddingClient) {
+        const expectedDim = this.embeddingClient.dimensions;
+        const ready = docChunks.every(
+          c => c.embedding && c.embedding.length === expectedDim,
+        );
+        hashes.set(docRef, ready ? docChunks[0].contentHash : '');
+      } else {
         hashes.set(docRef, docChunks[0].contentHash);
       }
     }
@@ -231,8 +238,13 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
       return this.dedupeSections(ftsCandidates, limit, strong);
     }
 
-    // 3. Vector ranking (topN) + RRF fusion.
-    const [queryVector] = await this.embeddingClient.embed([query]);
+    // 3. Vector ranking (topN) + RRF fusion; fall back to FTS on embed errors.
+    let queryVector: number[];
+    try {
+      [queryVector] = await this.embeddingClient.embed([query]);
+    } catch {
+      return this.dedupeSections(ftsCandidates, limit, false);
+    }
     const vecScored: Array<{ chunk: KnowledgeChunk; score: number }> = [];
     for (const chunk of eligible) {
       if (!chunk.embedding) continue;

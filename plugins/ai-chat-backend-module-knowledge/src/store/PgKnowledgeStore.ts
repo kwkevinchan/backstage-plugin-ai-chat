@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { LoggerService } from '@backstage/backend-plugin-api';
 import type { Knex } from 'knex';
 import type { EmbeddingClient } from '../embedding/EmbeddingClient';
 import {
@@ -63,8 +64,8 @@ export function assertPostgresDatabase(db: Knex): void {
 }
 
 /**
- * Returns `true` when the `pgvector` extension is available on the PostgreSQL
- * server and the `embedding` column exists on `ai_chat_knowledge_chunks`.
+ * Returns `true` when the `pgvector` extension is installed in the current
+ * database and the `embedding` column exists on `ai_chat_knowledge_chunks`.
  *
  * @public
  */
@@ -77,7 +78,9 @@ export async function isPgVectorReady(db: Knex): Promise<boolean> {
   }
   const colRes = await db.raw(
     `SELECT 1 FROM information_schema.columns
-     WHERE table_name = ? AND column_name = 'embedding'`,
+     WHERE table_schema = current_schema()
+       AND table_name = ?
+       AND column_name = 'embedding'`,
     [TABLE],
   );
   return Boolean(colRes.rows && colRes.rows.length > 0);
@@ -93,9 +96,75 @@ export async function assertPgVectorReady(db: Knex): Promise<void> {
   const ready = await isPgVectorReady(db);
   if (!ready) {
     throw new Error(
-      'aiChat.knowledge.embedding is configured, but the PostgreSQL pgvector extension (or embedding column) is not installed. Install pgvector or omit aiChat.knowledge.embedding to run in full-text-only mode.',
+      'aiChat.knowledge.embedding is configured, but the PostgreSQL pgvector extension (or embedding column) is not installed. Ask a database administrator to run `CREATE EXTENSION IF NOT EXISTS vector`, or omit aiChat.knowledge.embedding to run in full-text-only mode.',
     );
   }
+}
+
+/**
+ * Ensures the `pgvector` extension and typed `embedding vector(N)` column exist
+ * on `ai_chat_knowledge_chunks`. Called during module initialization only when
+ * `aiChat.knowledge.embedding` is configured, so full-text-only deployments
+ * never require `pgvector` or extension-creation privileges.
+ *
+ * Throws a clear error if `pgvector` cannot be enabled or if an existing
+ * `embedding` column has a different vector dimension than `dimensions`.
+ *
+ * @public
+ */
+export async function ensurePgVectorSchema(
+  db: Knex,
+  dimensions: number,
+): Promise<void> {
+  if (!Number.isInteger(dimensions) || dimensions <= 0) {
+    throw new Error(
+      `Invalid pgvector dimensions: expected a positive integer, got ${dimensions}`,
+    );
+  }
+
+  const extRes = await db.raw(
+    "SELECT 1 FROM pg_extension WHERE extname = 'vector'",
+  );
+  if (!extRes.rows || extRes.rows.length === 0) {
+    try {
+      await db.raw('CREATE EXTENSION IF NOT EXISTS vector');
+    } catch (err) {
+      throw new Error(
+        `Failed to enable PostgreSQL pgvector extension (${String(
+          err,
+        )}). Ask a database administrator to run \`CREATE EXTENSION IF NOT EXISTS vector\`, or omit aiChat.knowledge.embedding to run in full-text-only mode.`,
+      );
+    }
+  }
+
+  const colRes = await db.raw(
+    `SELECT format_type(a.atttypid, a.atttypmod) AS col_type
+     FROM pg_attribute a
+     JOIN pg_class c ON a.attrelid = c.oid
+     JOIN pg_namespace n ON c.relnamespace = n.oid
+     WHERE c.relname = ?
+       AND a.attname = 'embedding'
+       AND a.attnum > 0
+       AND NOT a.attisdropped
+       AND n.nspname = current_schema()`,
+    [TABLE],
+  );
+
+  if (!colRes.rows || colRes.rows.length === 0) {
+    await db.raw(
+      `ALTER TABLE ${TABLE} ADD COLUMN IF NOT EXISTS embedding vector(${dimensions})`,
+    );
+  } else {
+    const colType = String(colRes.rows[0]?.col_type ?? '');
+    const dimMatch = colType.match(/^vector\((\d+)\)$/);
+    if (dimMatch && Number(dimMatch[1]) !== dimensions) {
+      throw new Error(
+        `Existing ${TABLE}.embedding column has type ${colType}, which does not match configured aiChat.knowledge.embedding.dimensions=${dimensions}. Alter or drop the column and re-index to change dimensions.`,
+      );
+    }
+  }
+
+  await assertPgVectorReady(db);
 }
 
 /**
@@ -129,6 +198,7 @@ export interface PgKnowledgeStoreOptions {
   defaultLimit?: number;
   rrfK?: number;
   embeddingClient?: EmbeddingClient;
+  logger?: Pick<LoggerService, 'warn'>;
 }
 
 interface ChunkRow {
@@ -145,7 +215,6 @@ interface ChunkRow {
   parent_content: string;
   content_hash: string;
   score?: number;
-  channel?: 'fts' | 'vec';
 }
 
 const SELECT_COLUMNS = [
@@ -166,7 +235,7 @@ const SELECT_COLUMNS = [
 /**
  * PostgreSQL {@link KnowledgeStore} backed by `tsvector` full-text search
  * (with CJK bigram tokenization) and optional `pgvector` hybrid retrieval with
- * RRF fusion and strong-signal bypass.
+ * RRF fusion, strong-signal bypass, and full-text fallback on embedding errors.
  *
  * @public
  */
@@ -177,6 +246,7 @@ export class PgKnowledgeStore implements KnowledgeStore {
   private readonly defaultLimit: number;
   private readonly rrfK: number;
   private readonly embeddingClient?: EmbeddingClient;
+  private readonly logger?: Pick<LoggerService, 'warn'>;
 
   constructor(options: PgKnowledgeStoreOptions) {
     assertPostgresDatabase(options.db);
@@ -187,6 +257,7 @@ export class PgKnowledgeStore implements KnowledgeStore {
     this.defaultLimit = options.defaultLimit ?? 10;
     this.rrfK = options.rrfK ?? DEFAULT_RRF_K;
     this.embeddingClient = options.embeddingClient;
+    this.logger = options.logger;
   }
 
   async index(chunks: readonly KnowledgeChunk[]): Promise<void> {
@@ -257,15 +328,41 @@ export class PgKnowledgeStore implements KnowledgeStore {
   }
 
   async getDocumentHashes(): Promise<Map<string, string>> {
-    const rows = await this.db(TABLE)
-      .distinct('doc_ref', 'content_hash')
-      .select<{ doc_ref: string; content_hash: string }[]>(
+    if (!this.embeddingClient) {
+      const rows = await this.db(TABLE)
+        .distinct('doc_ref', 'content_hash')
+        .select<{ doc_ref: string; content_hash: string }[]>(
+          'doc_ref',
+          'content_hash',
+        );
+      const map = new Map<string, string>();
+      for (const row of rows) {
+        map.set(row.doc_ref, row.content_hash);
+      }
+      return map;
+    }
+
+    // When embeddings are enabled, treat documents that have any NULL or
+    // wrong-dimension embedding as changed (empty sentinel hash) so the next
+    // sync re-indexes them while still tracking the docRef for deletion.
+    const rows = (await this.db(TABLE)
+      .select(
         'doc_ref',
-        'content_hash',
-      );
+        this.db.raw('MAX(content_hash) AS content_hash'),
+        this.db.raw(
+          'BOOL_AND(embedding IS NOT NULL AND vector_dims(embedding) = ?) AS embeddings_ready',
+          [this.embeddingClient.dimensions],
+        ),
+      )
+      .groupBy('doc_ref')) as Array<{
+      doc_ref: string;
+      content_hash: string;
+      embeddings_ready: boolean;
+    }>;
+
     const map = new Map<string, string>();
     for (const row of rows) {
-      map.set(row.doc_ref, row.content_hash);
+      map.set(row.doc_ref, row.embeddings_ready ? row.content_hash : '');
     }
     return map;
   }
@@ -285,131 +382,45 @@ export class PgKnowledgeStore implements KnowledgeStore {
 
     const limit = filter?.limit ?? this.defaultLimit;
 
-    if (!this.embeddingClient) {
-      return this.searchFullTextOnly(tsQueryText!, filter, limit);
-    }
-
-    return this.searchHybrid(query, tsQueryText, filter, limit);
-  }
-
-  private async searchFullTextOnly(
-    tsQueryText: string,
-    filter: KnowledgeSearchFilter | undefined,
-    limit: number,
-  ): Promise<KnowledgeSearchResult[]> {
-    const qb = this.db(TABLE)
-      .select<ChunkRow[]>(
-        ...SELECT_COLUMNS,
-        this.db.raw(
-          "ts_rank_cd(search_tsv, to_tsquery('simple', ?)) AS score",
-          [tsQueryText],
-        ),
-      )
-      .whereRaw("search_tsv @@ to_tsquery('simple', ?)", [tsQueryText]);
-
-    applyKnowledgeFilters(qb, filter);
-
-    const rows = await qb
-      .orderBy('score', 'desc')
-      .orderBy('id', 'asc')
-      .limit(this.topN);
-
-    const strong = hasStrongSignal(
-      rows.map(r => ({ id: r.id, score: Number(r.score ?? 0) })),
-      this.strongSignalRatio,
-    );
-
-    return this.dedupeRows(
-      rows.map(row => ({ row, score: Number(row.score ?? 0) })),
-      limit,
-      strong,
-    );
-  }
-
-  private async searchHybrid(
-    query: string,
-    tsQueryText: string | undefined,
-    filter: KnowledgeSearchFilter | undefined,
-    limit: number,
-  ): Promise<KnowledgeSearchResult[]> {
-    const [queryVector] = await this.embeddingClient!.embed([query]);
-    const vectorLiteral = formatPgVector(queryVector);
-
-    // Build a single SQL query with two CTEs (`fts` and `vec`) so both
-    // retrieval channels apply pre-ranking filters and topN in one round-trip.
-    const ftsQuery = this.db(TABLE).select(
-      ...SELECT_COLUMNS,
-      tsQueryText
-        ? this.db.raw(
-            "ts_rank_cd(search_tsv, to_tsquery('simple', ?))::double precision AS score",
-            [tsQueryText],
-          )
-        : this.db.raw('0::double precision AS score'),
-    );
-    if (tsQueryText) {
-      ftsQuery.whereRaw("search_tsv @@ to_tsquery('simple', ?)", [tsQueryText]);
-    } else {
-      ftsQuery.whereRaw('FALSE');
-    }
-    applyKnowledgeFilters(ftsQuery, filter);
-    ftsQuery.orderBy('score', 'desc').orderBy('id', 'asc').limit(this.topN);
-
-    const vecQuery = this.db(TABLE)
-      .select(
-        ...SELECT_COLUMNS,
-        this.db.raw(
-          '(1 - (embedding <=> ?::vector))::double precision AS score',
-          [vectorLiteral],
-        ),
-      )
-      .whereNotNull('embedding');
-    applyKnowledgeFilters(vecQuery, filter);
-    vecQuery
-      .orderByRaw('embedding <=> ?::vector ASC', [vectorLiteral])
-      .orderBy('id', 'asc')
-      .limit(this.topN);
-
-    const combinedRows = (await this.db
-      .with('fts', ftsQuery)
-      .with('vec', vecQuery)
-      .select(this.db.raw("'fts' AS channel"), ...SELECT_COLUMNS, 'score')
-      .from('fts')
-      .unionAll([
-        this.db
-          .select(this.db.raw("'vec' AS channel"), ...SELECT_COLUMNS, 'score')
-          .from('vec'),
-      ])) as ChunkRow[];
-
-    const ftsRows = combinedRows
-      .filter(r => r.channel === 'fts')
-      .sort(
-        (a, b) =>
-          Number(b.score ?? 0) - Number(a.score ?? 0) ||
-          a.id.localeCompare(b.id),
-      );
-
-    const vecRows = combinedRows
-      .filter(r => r.channel === 'vec')
-      .sort(
-        (a, b) =>
-          Number(b.score ?? 0) - Number(a.score ?? 0) ||
-          a.id.localeCompare(b.id),
-      );
-
+    // 1. Run full-text search first so strong-signal hits bypass embedding
+    //    requests altogether and embedding outages fall back cleanly to FTS.
+    const ftsRows = tsQueryText
+      ? await this.queryFullText(tsQueryText, filter)
+      : [];
     const ftsRanked = ftsRows.map(r => ({
       id: r.id,
       score: Number(r.score ?? 0),
     }));
+    const strong = hasStrongSignal(ftsRanked, this.strongSignalRatio);
 
-    // Strong-signal bypass: return full-text results directly without RRF.
-    if (hasStrongSignal(ftsRanked, this.strongSignalRatio)) {
+    if (!this.embeddingClient || strong) {
       return this.dedupeRows(
         ftsRows.map(row => ({ row, score: Number(row.score ?? 0) })),
         limit,
-        true,
+        strong,
       );
     }
 
+    // 2. Try embedding the query and running vector retrieval; fall back to
+    //    the already-fetched full-text results if the embedding service fails.
+    let vectorLiteral: string;
+    try {
+      const [queryVector] = await this.embeddingClient.embed([query]);
+      vectorLiteral = formatPgVector(queryVector);
+    } catch (err) {
+      this.logger?.warn(
+        `Knowledge query embedding failed; falling back to full-text search: ${String(
+          err,
+        )}`,
+      );
+      return this.dedupeRows(
+        ftsRows.map(row => ({ row, score: Number(row.score ?? 0) })),
+        limit,
+        false,
+      );
+    }
+
+    const vecRows = await this.queryVector(vectorLiteral, filter);
     const vecRanked = vecRows.map(r => ({
       id: r.id,
       score: Number(r.score ?? 0),
@@ -430,6 +441,47 @@ export class PgKnowledgeStore implements KnowledgeStore {
       .filter((x): x is { row: ChunkRow; score: number } => x !== undefined);
 
     return this.dedupeRows(fusedRows, limit, false);
+  }
+
+  private async queryFullText(
+    tsQueryText: string,
+    filter: KnowledgeSearchFilter | undefined,
+  ): Promise<ChunkRow[]> {
+    const qb = this.db(TABLE)
+      .select<ChunkRow[]>(
+        ...SELECT_COLUMNS,
+        this.db.raw(
+          "ts_rank_cd(search_tsv, to_tsquery('simple', ?))::double precision AS score",
+          [tsQueryText],
+        ),
+      )
+      .whereRaw("search_tsv @@ to_tsquery('simple', ?)", [tsQueryText]);
+
+    applyKnowledgeFilters(qb, filter);
+
+    return qb.orderBy('score', 'desc').orderBy('id', 'asc').limit(this.topN);
+  }
+
+  private async queryVector(
+    vectorLiteral: string,
+    filter: KnowledgeSearchFilter | undefined,
+  ): Promise<ChunkRow[]> {
+    const qb = this.db(TABLE)
+      .select<ChunkRow[]>(
+        ...SELECT_COLUMNS,
+        this.db.raw(
+          '(1 - (embedding <=> ?::vector))::double precision AS score',
+          [vectorLiteral],
+        ),
+      )
+      .whereNotNull('embedding');
+
+    applyKnowledgeFilters(qb, filter);
+
+    return qb
+      .orderByRaw('embedding <=> ?::vector ASC', [vectorLiteral])
+      .orderBy('id', 'asc')
+      .limit(this.topN);
   }
 
   private dedupeRows(

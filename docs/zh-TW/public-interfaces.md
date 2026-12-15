@@ -36,7 +36,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`       | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`       | 15     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`  | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`  | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`      | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`      | 11     |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md` | 48     |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md` | 49     |
 
 ## `@kwkevinchan/ai-chat-harness`
 

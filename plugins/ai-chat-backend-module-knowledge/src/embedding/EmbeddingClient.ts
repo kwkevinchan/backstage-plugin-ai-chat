@@ -33,6 +33,7 @@ export interface OpenAiCompatibleEmbeddingClientOptions {
   baseUrl: string;
   model: string;
   dimensions: number;
+  sendDimensions?: boolean;
   apiKey?: string;
   timeoutSeconds?: number;
   batchSize?: number;
@@ -52,6 +53,7 @@ export class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
   readonly dimensions: number;
   private readonly endpointUrl: string;
   private readonly model: string;
+  private readonly sendDimensions: boolean;
   private readonly apiKey?: string;
   private readonly timeoutMs: number;
   private readonly batchSize: number;
@@ -61,6 +63,7 @@ export class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
     this.dimensions = options.dimensions;
     this.endpointUrl = `${options.baseUrl.replace(/\/+$/, '')}/embeddings`;
     this.model = options.model;
+    this.sendDimensions = options.sendDimensions ?? false;
     this.apiKey = options.apiKey;
     this.timeoutMs = (options.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000;
     this.batchSize = Math.max(1, options.batchSize ?? DEFAULT_BATCH_SIZE);
@@ -91,14 +94,18 @@ export class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
         headers.Authorization = `Bearer ${this.apiKey}`;
       }
 
+      const requestBody: Record<string, unknown> = {
+        model: this.model,
+        input: batch,
+      };
+      if (this.sendDimensions) {
+        requestBody.dimensions = this.dimensions;
+      }
+
       const res = await this.fetchImpl(this.endpointUrl, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          model: this.model,
-          input: batch,
-          dimensions: this.dimensions,
-        }),
+        body: JSON.stringify(requestBody),
         signal: controller.signal,
       });
 

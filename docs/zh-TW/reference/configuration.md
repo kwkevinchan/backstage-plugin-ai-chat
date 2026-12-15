@@ -765,6 +765,8 @@ aiChat:
       model: text-embedding-3-small
       # 模型輸出的向量維度。正整數。設定 embedding 時必填。
       dimensions: 1536
+      # 是否在 embedding API 請求中帶上 dimensions 參數。預設：false。
+      sendDimensions: false
       # 選填的 API key，以 Authorization: Bearer 送出。密鑰欄位。
       apiKey: ${OPENAI_API_KEY}
       # 請求逾時秒數。正整數。預設：30。

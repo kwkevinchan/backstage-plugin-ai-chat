@@ -64,6 +64,12 @@ export interface Config {
          */
         dimensions: number;
         /**
+         * Whether to include the `dimensions` parameter in requests to the
+         * embeddings endpoint. Some models/servers reject this parameter.
+         * Default: false.
+         */
+        sendDimensions?: boolean;
+        /**
          * Optional API key sent as `Authorization: Bearer`.
          * @visibility secret
          */

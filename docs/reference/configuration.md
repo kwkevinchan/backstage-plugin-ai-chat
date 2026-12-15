@@ -777,6 +777,8 @@ aiChat:
       model: text-embedding-3-small
       # Vector dimensionality produced by the model. Positive integer. Required when embedding is set.
       dimensions: 1536
+      # Whether to include the dimensions parameter in embedding API requests. Default: false.
+      sendDimensions: false
       # Optional API key sent as Authorization: Bearer. Secret field.
       apiKey: ${OPENAI_API_KEY}
       # Request timeout in seconds. Positive integer. Default: 30.

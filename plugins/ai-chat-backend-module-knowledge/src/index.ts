@@ -59,6 +59,7 @@ export {
   applyKnowledgeFilters,
   assertPgVectorReady,
   assertPostgresDatabase,
+  ensurePgVectorSchema,
   isPgVectorReady,
   type PgKnowledgeStoreOptions,
 } from './store/PgKnowledgeStore';

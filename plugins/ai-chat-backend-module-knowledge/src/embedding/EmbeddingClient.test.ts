@@ -59,11 +59,28 @@ describe('OpenAiCompatibleEmbeddingClient', () => {
         }),
       }),
     );
+    const payload1 = JSON.parse(
+      String((fetchMock as jest.Mock).mock.calls[0][1].body),
+    );
+    expect(payload1).not.toHaveProperty('dimensions');
     expect(vectors).toEqual([
       [1, 0, 1],
       [2, 1, 1],
       [3, 0, 1],
     ]);
+
+    const withDimClient = new OpenAiCompatibleEmbeddingClient({
+      baseUrl: 'https://embeddings.example.com/v1',
+      model: 'text-embedding-3-small',
+      dimensions: 3,
+      sendDimensions: true,
+      fetchImpl: fetchMock,
+    });
+    await withDimClient.embed(['x']);
+    const payload3 = JSON.parse(
+      String((fetchMock as jest.Mock).mock.calls[2][1].body),
+    );
+    expect(payload3.dimensions).toBe(3);
   });
 
   it('throws on HTTP error or vector dimension mismatch', async () => {

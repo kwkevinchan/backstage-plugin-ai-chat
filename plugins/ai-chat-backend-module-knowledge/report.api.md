@@ -107,6 +107,12 @@ export interface EmbeddingClient {
 }
 
 // @public
+export function ensurePgVectorSchema(
+  db: Knex,
+  dimensions: number,
+): Promise<void>;
+
+// @public
 export function estimateTokens(text: string): number;
 
 // @public
@@ -328,6 +334,8 @@ export interface OpenAiCompatibleEmbeddingClientOptions {
   // (undocumented)
   model: string;
   // (undocumented)
+  sendDimensions?: boolean;
+  // (undocumented)
   timeoutSeconds?: number;
 }
 
@@ -363,6 +371,8 @@ export interface PgKnowledgeStoreOptions {
   defaultLimit?: number;
   // (undocumented)
   embeddingClient?: EmbeddingClient;
+  // (undocumented)
+  logger?: Pick<LoggerService, 'warn'>;
   // (undocumented)
   rrfK?: number;
   // (undocumented)

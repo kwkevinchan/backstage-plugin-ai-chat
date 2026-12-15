@@ -149,8 +149,14 @@ export class KnowledgeSyncer {
         chunkTokenLimit: this.chunkTokenLimit,
       });
       if (chunks.length > 0) {
-        await this.deps.store.index(chunks);
-        indexedDocs += 1;
+        try {
+          await this.deps.store.index(chunks);
+          indexedDocs += 1;
+        } catch (err) {
+          this.deps.logger.warn(
+            `Failed to sync Catalog entity ${entityRef}: ${String(err)}`,
+          );
+        }
       }
     }
 

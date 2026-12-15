@@ -30,8 +30,8 @@ import {
 import {
   KNOWLEDGE_MIGRATIONS_TABLE,
   PgKnowledgeStore,
-  assertPgVectorReady,
   assertPostgresDatabase,
+  ensurePgVectorSchema,
 } from './store/PgKnowledgeStore';
 import { DEFAULT_STRONG_SIGNAL_RATIO } from './store/rrf';
 import { KnowledgeSyncer } from './sync/KnowledgeSyncer';
@@ -159,6 +159,8 @@ export const aiChatKnowledgeModule = createBackendModule({
             0,
             'aiChat.knowledge.embedding.dimensions',
           );
+          const sendDimensions =
+            embeddingConfig.getOptionalBoolean('sendDimensions') ?? false;
           const apiKey = embeddingConfig.getOptionalString('apiKey');
           const timeoutSeconds = readPositiveInt(
             embeddingConfig.getOptionalNumber('timeoutSeconds'),
@@ -166,11 +168,12 @@ export const aiChatKnowledgeModule = createBackendModule({
             'aiChat.knowledge.embedding.timeoutSeconds',
           );
 
-          await assertPgVectorReady(db);
+          await ensurePgVectorSchema(db, dimensions);
           embeddingClient = new OpenAiCompatibleEmbeddingClient({
             baseUrl,
             model,
             dimensions,
+            sendDimensions,
             apiKey,
             timeoutSeconds,
           });
@@ -181,6 +184,7 @@ export const aiChatKnowledgeModule = createBackendModule({
           strongSignalRatio,
           topN,
           embeddingClient,
+          logger,
         });
 
         registerKnowledgeActions({
