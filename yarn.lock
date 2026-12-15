@@ -5626,6 +5626,27 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge@workspace:plugins/ai-chat-backend-module-knowledge":
+  version: 0.0.0-use.local
+  resolution: "@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge@workspace:plugins/ai-chat-backend-module-knowledge"
+  dependencies:
+    "@backstage/backend-defaults": "backstage:^"
+    "@backstage/backend-plugin-api": "backstage:^"
+    "@backstage/backend-test-utils": "backstage:^"
+    "@backstage/catalog-model": "backstage:^"
+    "@backstage/cli": "backstage:^"
+    "@backstage/config": "backstage:^"
+    "@backstage/errors": "backstage:^"
+    "@backstage/plugin-catalog-common": "backstage:^"
+    "@backstage/plugin-catalog-node": "backstage:^"
+    "@backstage/plugin-permission-common": "backstage:^"
+    better-sqlite3: "npm:^12.0.0"
+    knex: "npm:^3.1.0"
+    pg: "npm:^8.11.3"
+    zod: "npm:^4.2.0"
+  languageName: unknown
+  linkType: soft
+
 "@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow@workspace:plugins/ai-chat-backend-module-workflow":
   version: 0.0.0-use.local
   resolution: "@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow@workspace:plugins/ai-chat-backend-module-workflow"

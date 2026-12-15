@@ -4,7 +4,7 @@
 
 本頁列出 `app-config.yaml` 裡 `aiChat:` 底下的每一個設定鍵。每個鍵都寫出用途、預設值、範圍和安全限制。名詞的寫法以[名詞表](../glossary.md)為準。
 
-- 鍵的定義在 `plugins/ai-chat-backend/config.d.ts` 和 `plugins/ai-chat-backend-module-a2a/config.d.ts`。
+- 鍵的定義在 `plugins/ai-chat-backend/config.d.ts`、`plugins/ai-chat-backend-module-a2a/config.d.ts` 和 `plugins/ai-chat-backend-module-knowledge/config.d.ts`。
 - 後端在啟動時讀取並檢查這些鍵。值不合法時，後端拋出錯誤並停止啟動。例外寫在各鍵的註解裡。
 - 唯一必填的鍵是 `aiChat.llm.model`。`aiChat.llm.provider` 是預設的 `openai-compatible` 或 `azure` 時，`aiChat.llm.baseUrl` 也必填。
 - 下面的 YAML 依主題分成九段。每一段都是合法的設定，可以單獨照抄。
@@ -21,8 +21,9 @@
 8. [分享、保存期限、附件與通知](#分享保存期限附件與通知)
 9. [長任務](#長任務)
 10. [A2A 目標（`aiChat.a2a`）](#a2a-目標aichata2a)
-11. [外部 AgentRuntime 的 `runtimeOptions`](#外部-agentruntime-的-runtimeoptions)
-12. [密鑰欄位](#密鑰欄位)
+11. [知識檢索（`aiChat.knowledge`）](#知識檢索aichatknowledge)
+12. [外部 AgentRuntime 的 `runtimeOptions`](#外部-agentruntime-的-runtimeoptions)
+13. [密鑰欄位](#密鑰欄位)
 
 ## 模型
 
@@ -736,6 +737,25 @@ aiChat:
 
 - 對外的請求經過 SSRF 檢查。見[安全參考](security.md#外部呼叫的-ssrf-防護)。
 - 憑證只加在第一個來源（origin）的請求上。重新導向到別的來源時，不帶憑證。
+
+## 知識檢索（`aiChat.knowledge`）
+
+需要選裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` 後端模組與 PostgreSQL 資料庫（在 SQLite 上啟動時直接失敗並報錯）。會註冊 `knowledge.search`、`knowledge.get_doc_outline`、`knowledge.read_section` 三個 action。
+
+```yaml
+aiChat:
+  knowledge:
+    # 增量同步 TechDocs 與 Catalog 的間隔秒數。正整數。預設：300。
+    syncIntervalSeconds: 300
+    # 全文檢索第一名與第二名分數的強訊號倍數門檻。預設：2。
+    strongSignalRatio: 2
+    # 全文檢索取出的候選筆數上限（去重章節前）。正整數。預設：20。
+    topN: 20
+    # 每個小搜尋塊的目標 token 預算（父章節全文另外保留）。正整數。預設：256。
+    chunkTokenLimit: 256
+    # knowledge.read_section 單頁回傳的最大字元數。正整數。預設：12000。
+    maxSectionChars: 12000
+```
 
 ## 外部 AgentRuntime 的 `runtimeOptions`
 

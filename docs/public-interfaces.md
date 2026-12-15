@@ -2,7 +2,7 @@ English | [繁體中文](zh-TW/public-interfaces.md)
 
 # Public Interfaces
 
-This page lists every AI Chat interface that external code can depend on: every export across all 9 npm packages, every HTTP route, permissions, and config keys. Each package includes a minimal example. Terms follow the [Glossary](glossary.md).
+This page lists every AI Chat interface that external code can depend on: every export across all 10 npm packages, every HTTP route, permissions, and config keys. Each package includes a minimal example. Terms follow the [Glossary](glossary.md).
 
 - Read this page when writing a backend module to extend AI Chat, adding frontend result components, or calling the backend from another program.
 - For installation steps, see the [User Guide](user-guide/README.md). For layering, see [Architecture](architecture.md).
@@ -22,20 +22,21 @@ HTTP routes, permissions, and config keys do not carry separate tags. They follo
 
 The export count is the number of lines starting with `export` in each API report. `yarn check:docs` verifies that this table matches the API reports.
 
-| Entrypoint                                                      | Role                  | API Report                                              | Exports |
-| --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 121     |
-| `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 109     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 44      |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 23      |
-| `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8       |
-| `@kwkevinchan/backstage-plugin-ai-chat`                         | frontend-plugin       | `plugins/ai-chat/report.api.md`                         | 10      |
-| `@kwkevinchan/backstage-plugin-ai-chat/alpha`                   | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                   | 1       |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend`                 | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                 | 11      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`      | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`      | 15      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow` | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md` | 11      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`     | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`     | 11      |
+| Entrypoint                                                       | Role                  | API Report                                               | Exports |
+| ---------------------------------------------------------------- | --------------------- | -------------------------------------------------------- | ------- |
+| `@kwkevinchan/ai-chat-harness`                                   | node-library          | `packages/ai-chat-harness/report.api.md`                 | 121     |
+| `@kwkevinchan/ai-chat-harness/testing`                           | node-library          | `packages/ai-chat-harness/report-testing.api.md`         | 16      |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                   | common-library        | `plugins/ai-chat-common/report.api.md`                   | 109     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                     | node-library          | `plugins/ai-chat-node/report.api.md`                     | 44      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                    | web-library           | `plugins/ai-chat-react/report.api.md`                    | 23      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`              | web-library           | `plugins/ai-chat-react/report-alpha.api.md`              | 8       |
+| `@kwkevinchan/backstage-plugin-ai-chat`                          | frontend-plugin       | `plugins/ai-chat/report.api.md`                          | 10      |
+| `@kwkevinchan/backstage-plugin-ai-chat/alpha`                    | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                    | 1       |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend`                  | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                  | 11      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`       | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`       | 15      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`  | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`  | 11      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`      | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`      | 11      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md` | 41      |
 
 ## `@kwkevinchan/ai-chat-harness`
 

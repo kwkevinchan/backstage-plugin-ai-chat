@@ -1,0 +1,107 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
+import type { Entity } from '@backstage/catalog-model';
+import { MemoryKnowledgeStore } from '../store/MemoryKnowledgeStore';
+import { KnowledgeSyncer } from './KnowledgeSyncer';
+
+describe('KnowledgeSyncer', () => {
+  it('incrementally indexes added, updated, and deleted Catalog and TechDocs documents', async () => {
+    const store = new MemoryKnowledgeStore();
+    let entities: Entity[] = [
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'Component',
+        metadata: {
+          name: 'payments',
+          namespace: 'default',
+          description: 'Handles payment processing.',
+          annotations: {
+            'backstage.io/techdocs-ref': 'dir:.',
+          },
+        },
+        spec: {
+          type: 'service',
+          lifecycle: 'production',
+          owner: 'team-payments',
+        },
+      },
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'Component',
+        metadata: {
+          name: 'billing',
+          namespace: 'default',
+          description: 'Handles invoicing.',
+        },
+      },
+    ];
+
+    let techdocsText = 'Initial payments runbook text.';
+    const fetchMock = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        docs: [
+          {
+            location: 'runbook/',
+            title: 'Runbook',
+            text: techdocsText,
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch;
+
+    const syncer = new KnowledgeSyncer({
+      store,
+      catalog: {
+        getEntities: async () => ({ items: entities }),
+      },
+      auth: {
+        getOwnServiceCredentials: async () => mockCredentials.service(),
+        getPluginRequestToken: async () => ({ token: 'techdocs-token' }),
+      },
+      discovery: {
+        getBaseUrl: async () => 'http://techdocs.local/api/techdocs',
+      },
+      logger: mockServices.logger.mock(),
+      fetchImpl: fetchMock,
+    });
+
+    // 1. Initial sync indexes 2 catalog docs + 1 techdocs page.
+    const first = await syncer.syncOnce();
+    expect(first).toEqual({ indexedDocs: 3, skippedDocs: 0, deletedDocs: 0 });
+    expect((await store.search('invoicing')).length).toBe(1);
+    const runbookResults = await store.search('Initial payments runbook');
+    expect(runbookResults.length).toBeGreaterThanOrEqual(1);
+    expect(runbookResults[0].docRef).toBe(
+      'techdocs:component:default/payments/runbook',
+    );
+
+    // 2. Second sync with no changes skips all 3 docs.
+    const second = await syncer.syncOnce();
+    expect(second).toEqual({ indexedDocs: 0, skippedDocs: 3, deletedDocs: 0 });
+
+    // 3. Modify TechDocs and delete billing entity.
+    techdocsText = 'Updated payments failover guide.';
+    entities = [entities[0]];
+    const third = await syncer.syncOnce();
+    expect(third).toEqual({ indexedDocs: 1, skippedDocs: 1, deletedDocs: 1 });
+    expect(await store.search('invoicing')).toEqual([]);
+    expect((await store.search('failover guide')).length).toBe(1);
+  });
+});

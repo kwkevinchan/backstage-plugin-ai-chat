@@ -4,7 +4,7 @@ English | [繁體中文](../zh-TW/reference/configuration.md)
 
 This page lists every config key under `aiChat:` in `app-config.yaml`. Each key states its purpose, default value, valid range, and security limits. Terms follow the [Glossary](../glossary.md).
 
-- Key definitions live in `plugins/ai-chat-backend/config.d.ts` and `plugins/ai-chat-backend-module-a2a/config.d.ts`.
+- Key definitions live in `plugins/ai-chat-backend/config.d.ts`, `plugins/ai-chat-backend-module-a2a/config.d.ts`, and `plugins/ai-chat-backend-module-knowledge/config.d.ts`.
 - The backend reads and validates these keys at startup. An invalid value throws an error and stops startup. Exceptions are noted in key comments.
 - The only required key is `aiChat.llm.model`. When `aiChat.llm.provider` is `openai-compatible` (the default) or `azure`, `aiChat.llm.baseUrl` is also required.
 - The YAML below is split into nine topic blocks. Each block is valid configuration and can be copied on its own.
@@ -21,8 +21,9 @@ Contents:
 8. [Sharing, Retention, Attachments, and Notifications](#sharing-retention-attachments-and-notifications)
 9. [Long Tasks](#long-tasks)
 10. [A2A Targets (`aiChat.a2a`)](#a2a-targets-aichata2a)
-11. [External AgentRuntime `runtimeOptions`](#external-agentruntime-runtimeoptions)
-12. [Secret Fields](#secret-fields)
+11. [Knowledge Retrieval (`aiChat.knowledge`)](#knowledge-retrieval-aichatknowledge)
+12. [External AgentRuntime `runtimeOptions`](#external-agentruntime-runtimeoptions)
+13. [Secret Fields](#secret-fields)
 
 ## Models
 
@@ -748,6 +749,25 @@ aiChat:
 
 - Outbound requests go through SSRF checks. See the [Security Reference](security.md#ssrf).
 - Credentials are attached only to requests to the initial origin. Redirects to another origin omit credentials.
+
+## Knowledge Retrieval (`aiChat.knowledge`)
+
+Requires the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` backend module and a PostgreSQL database (startup fails fast on SQLite). Registers `knowledge.search`, `knowledge.get_doc_outline`, and `knowledge.read_section` actions.
+
+```yaml
+aiChat:
+  knowledge:
+    # Interval in seconds between incremental TechDocs and Catalog sync runs. Positive integer. Default: 300.
+    syncIntervalSeconds: 300
+    # Ratio between rank #1 and rank #2 full-text scores above which results are marked as a strong signal. Default: 2.
+    strongSignalRatio: 2
+    # Candidate pool size fetched from full-text search before section deduplication. Positive integer. Default: 20.
+    topN: 20
+    # Target token budget per indexed small search chunk (parent section is preserved intact). Positive integer. Default: 256.
+    chunkTokenLimit: 256
+    # Maximum characters returned per page by knowledge.read_section. Positive integer. Default: 12000.
+    maxSectionChars: 12000
+```
 
 ## External AgentRuntime `runtimeOptions`
 
