@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import crypto from 'node:crypto';
 import Ajv from 'ajv';
 import {
   decidePolicy,
@@ -28,7 +29,10 @@ import {
   isAsyncTaskSnapshot,
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { directStartActionId } from '../../asyncTasksConfig';
 import { DirectStartRejected, type Principal } from '../../domain';
+import { readPointer, writePointer } from '../../adapters/asyncTasks/pointer';
+import type { RunSupervisor } from '../RunSupervisor';
 import type { DispatchAuthStore } from '../dispatchContext';
 import { assertOwnerCanRead } from '../sessionRead';
 import type { RunSettings } from '../buildRunRequest';
@@ -61,9 +65,14 @@ export type DirectStartSource = {
   grantKey?: string;
   argumentsPointer?: string;
   directStart?: {
+    title?: string;
     inputSchema: PlainObject;
     defaults?: PlainObject;
     dispatchAction?: string;
+  };
+  humanIdentity?: {
+    /** JSON pointer of the task id in the start input. */
+    taskIdPath?: string;
   };
 };
 
@@ -95,6 +104,8 @@ export class StartAsyncTask {
       ) => JsonObject;
       clock: Clock;
       ids: IdGenerator;
+      /** Gives the direct start a place among the runs of this backend. */
+      supervisor: Pick<RunSupervisor, 'reserve'>;
       logger: Logger;
       settings: RunSettings;
     },
@@ -116,9 +127,14 @@ export class StartAsyncTask {
     if (!actionId) {
       throw new DirectStartRejected('This source has no dispatch action');
     }
-    const merged = mergeDefaults(
-      source.directStart.defaults && asHarnessJson(source.directStart.defaults),
-      asHarnessJson(input.input),
+    const merged = withGeneratedTaskId(
+      mergeDefaults(
+        source.directStart.defaults &&
+          asHarnessJson(source.directStart.defaults),
+        asHarnessJson(input.input),
+      ),
+      source.humanIdentity?.taskIdPath,
+      input.sessionId,
     );
     assertSchema(
       asHarnessJson(source.directStart.inputSchema),
@@ -144,7 +160,17 @@ export class StartAsyncTask {
       throw new DirectStartRejected(validation.message);
     }
     if (validation.input) cleaned = validation.input;
-    const run = await this.deps.runs.start(input.sessionId);
+    // Counted like a message: a place on this backend (BackendBusy or
+    // ShuttingDown refuses before anything is written), and runs.start
+    // applies the per-user run limit.
+    const slot = this.deps.supervisor.reserve();
+    let run: Awaited<ReturnType<RunRepository['start']>>;
+    try {
+      run = await this.deps.runs.start(input.sessionId);
+    } catch (error) {
+      slot.release();
+      throw error;
+    }
     const callId = this.deps.ids.next();
     try {
       const tool = await this.toolOf(
@@ -241,6 +267,8 @@ export class StartAsyncTask {
         error,
       );
       throw error;
+    } finally {
+      slot.release();
     }
   }
 
@@ -302,12 +330,26 @@ function asHarnessJson(value: PlainObject): JsonObject {
   return JSON.parse(JSON.stringify(value)) as JsonObject;
 }
 
-/** The exact action a direct start uses, when the source offers one. */
-function directStartActionId(source: DirectStartSource): string | undefined {
-  const direct = source.directStart;
-  if (!direct) return undefined;
-  if (direct.dispatchAction) return direct.dispatchAction;
-  return source.dispatchActions.find(action => !action.includes('*'));
+/**
+ * When the form leaves the task id empty (missing or blank) and the source
+ * names a task id path, writes a generated one: the session id and a random
+ * suffix. A task id the user typed, or one from the defaults, is kept.
+ */
+function withGeneratedTaskId(
+  input: JsonObject,
+  taskIdPath: string | undefined,
+  sessionId: string,
+): JsonObject {
+  if (!taskIdPath) return input;
+  const current = readPointer(input, taskIdPath);
+  if (typeof current === 'string' && current.trim().length > 0) return input;
+  if (current !== undefined && typeof current !== 'string') return input;
+  const written = writePointer(
+    input,
+    taskIdPath,
+    sessionId + '-' + crypto.randomBytes(4).toString('hex'),
+  );
+  return written.ok ? (written.value as JsonObject) : input;
 }
 
 function mergeDefaults(

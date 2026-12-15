@@ -585,6 +585,58 @@ describe('token exchange for async task dispatch', () => {
     await assertNoSecrets(world, b, [IDP_DIRECT, ACCESS, REFRESH]);
   });
 
+  it('generates a task id for a direct start that leaves it empty and keeps one the user typed', async () => {
+    const { world, backend } = await setup();
+    const source = demoSource({
+      directStart: {
+        title: 'Start coding task',
+        inputSchema: {
+          type: 'object',
+          required: ['repo'],
+          properties: {
+            repo: { type: 'string' },
+            workflowId: { type: 'string' },
+          },
+        },
+        defaults: { lane: 'main' },
+      },
+    });
+    const b = backend([], { source });
+    const id = (await as(JANE, request(b.app).post('/sessions')).expect(201))
+      .body.id;
+    const generated = await token(
+      JANE,
+      request(b.app).post(`/sessions/${id}/async-tasks`),
+      IDP_DIRECT,
+    )
+      .send({ sourceId: 'coding', input: { repo: 'payments' } })
+      .expect(201);
+    const taskId = generated.body.task.taskId as string;
+    expect(taskId.startsWith(`${id}-`)).toBe(true);
+    expect(taskId).toMatch(/-[0-9a-f]{8}$/);
+    expect(decryptTicket(ticketOf(world), KEY).header.workflowId).toBe(taskId);
+    await until(
+      async () =>
+        (await world.knex('runs').where({ session_id: id }).first()).status ===
+        'completed',
+    );
+
+    const typedId = (
+      await as(JANE, request(b.app).post('/sessions')).expect(201)
+    ).body.id;
+    const typed = await token(
+      JANE,
+      request(b.app).post(`/sessions/${typedId}/async-tasks`),
+      IDP_DIRECT,
+    )
+      .send({
+        sourceId: 'coding',
+        input: { repo: 'payments', workflowId: 'wf-typed' },
+      })
+      .expect(201);
+    expect(typed.body.task.taskId).toBe('wf-typed');
+  });
+
   it('refuses a direct start that policy denies and counts a start against the write quota', async () => {
     const denied = await setup({ policy: { 'demo:start': 'deny' } });
     const denyHost = denied.backend([]);

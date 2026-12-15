@@ -627,9 +627,9 @@ aiChat:
 
 `enabled` 為 true、來源的 `humanIdentity` 有開啟、而且派出輸入在 `taskIdPath` 有任務 id 時，後端在真正派出的那一刻，把使用者的 access token 換成編排器的 token，加密後寫在 envelope 旁邊，欄位名稱是 `aiChatTicket`（Temporal 預設是 `/args/aiChatTicket`）。模型放在這個欄位的值一律移除，開關關閉時也一樣，包含字串化的參數。ticket 只加在同時帶有 human-identity grant 的派出。
 
-ticket 是 JWE compact（`alg: dir`、`enc: A256GCM`）。受保護標頭有 `workflowId`（grant 綁定的任務 id）、`requestedBy`、`exp`（秒）和 `trigger`（使用者直接啟動是 `user`；模型要求的派出，包含自動核准，是 `model`）。內容是 `{ "accessToken", "refreshToken?" }`。編排器持有同一把 32-byte 的 `encryptionKey`。過期的 ticket 是正常情況，由下游處理，不是由這個聊天處理。
+ticket 是 JWE compact（`alg: dir`、`enc: A256GCM`）。受保護標頭有 `workflowId`（grant 綁定的任務 id）、`requestedBy`、`exp`（秒）和 `trigger`（使用者直接啟動是 `user`；模型要求的派出，包含自動核准，是 `model`）。內容是 `{ "accessToken", "refreshToken?" }`。編排器持有同一把 32-byte 的 `encryptionKey`。`exp` 只是收件期限：編排器只在收下 ticket 時（workflow 開始或重新登入 signal）檢查一次。它不是委派 token 的有效期，委派 token 由編排器用 refresh token 續期。超過 `exp` 才送到的 ticket 會被編排器拒絕，這是正常情況，由下游處理，不是由這個聊天處理。
 
-交換使用 OAuth 2.0 Token Exchange（RFC 8693），打到 Keycloak 的 token 端點：`grant_type=urn:ietf:params:oauth:grant-type:token-exchange`，使用者的 access token 作為 `subject_token`，`subject_token_type=urn:ietf:params:oauth:token-type:access_token`，以及 `audience`。請求用 `client_id` 和 `client_secret` 認證。不送 `requested_token_type`。瀏覽器沒送 token、交換失敗或加密失敗時，派出仍會進行，工具結果會註明這次派出沒有使用者對上游服務的授權。
+交換使用 OAuth 2.0 Token Exchange（RFC 8693），打到 Keycloak 的 token 端點：`grant_type=urn:ietf:params:oauth:grant-type:token-exchange`，使用者的 access token 作為 `subject_token`，`subject_token_type=urn:ietf:params:oauth:token-type:access_token`，以及 `audience`。請求用 `client_id` 和 `client_secret` 認證。會送 `requested_token_type=urn:ietf:params:oauth:token-type:refresh_token`，讓 Keycloak 一併回傳 refresh token。瀏覽器沒送 token、交換失敗或加密失敗時，派出仍會進行，工具結果會註明這次派出沒有使用者對上游服務的授權。
 
 原始 token 只留在執行這次派出的那個請求的記憶體裡。不儲存、不寫進紀錄、不寫進對話。之後接續 Run 的請求用的是那個請求自己的 token。核准本身不交換；交換發生在呼叫被執行時。
 
@@ -650,7 +650,7 @@ aiChat:
     audience: orchestrator
     # 共用的 32-byte 金鑰，base64 或 base64url。ticket 的直接內容加密金鑰。
     encryptionKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-    # ticket 的有效秒數。60 到 86400 的整數。預設：300。
+    # ticket 的收件期限秒數（exp），編排器收下 ticket 時檢查一次。60 到 86400 的整數。預設：300。
     ticketTtlSeconds: 300
     # token 請求最多等幾毫秒。1000 到 60000 的整數。預設：10000。
     timeoutMs: 10000

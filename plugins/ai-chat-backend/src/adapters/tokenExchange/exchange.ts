@@ -34,7 +34,7 @@ export class TokenExchangeError extends Error {
 
 /**
  * RFC 8693 token exchange against a Keycloak token endpoint, using the
- * exchange client's id and secret. `requested_token_type` is not sent.
+ * exchange client's id and secret. `requested_token_type` asks for a refresh token, so the orchestrator can renew the access token.
  * Response bodies are not logged.
  */
 export class KeycloakTokenExchange implements TokenExchanger {
@@ -60,6 +60,7 @@ export class KeycloakTokenExchange implements TokenExchanger {
       subject_token: subjectToken,
       subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
       audience: this.deps.audience,
+      requested_token_type: 'urn:ietf:params:oauth:token-type:refresh_token',
       client_id: this.deps.clientId,
       client_secret: this.deps.clientSecret,
     });

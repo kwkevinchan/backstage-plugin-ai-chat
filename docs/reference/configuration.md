@@ -639,9 +639,9 @@ aiChat:
 
 When `enabled` is true, a source has `humanIdentity` enabled, and the dispatch input has a task id at `taskIdPath`, the backend exchanges the user's access token for an orchestrator token at the moment the dispatch runs. It encrypts that result and writes the ciphertext next to the envelope, under the name `aiChatTicket` (for the Temporal preset, `/args/aiChatTicket`). A value supplied at that field is always removed, including while the switch is off and inside a stringified argument. The ticket is attached only on a dispatch that also carries a human-identity grant.
 
-The ticket is a JWE compact serialization with `alg: dir` and `enc: A256GCM`. The protected header carries `workflowId` (the task id the grant is bound to), `requestedBy`, `exp` (seconds), and `trigger` (`user` for a direct start, `model` when the model requested the dispatch, including an automatic approval). The payload is `{ "accessToken", "refreshToken?" }`. The orchestrator holds the same 32-byte `encryptionKey`. An expired ticket is a normal condition handled downstream, not by this chat.
+The ticket is a JWE compact serialization with `alg: dir` and `enc: A256GCM`. The protected header carries `workflowId` (the task id the grant is bound to), `requestedBy`, `exp` (seconds), and `trigger` (`user` for a direct start, `model` when the model requested the dispatch, including an automatic approval). The payload is `{ "accessToken", "refreshToken?" }`. The orchestrator holds the same 32-byte `encryptionKey`. `exp` is an intake deadline only: the orchestrator checks it once, when it accepts the ticket (at workflow start or on a re-login signal). It is not the lifetime of the delegated tokens, which the orchestrator renews with the refresh token. A ticket that arrives after `exp` is refused by the orchestrator, which is a normal condition handled downstream, not by this chat.
 
-The exchange is OAuth 2.0 Token Exchange (RFC 8693) against the Keycloak token endpoint: `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`, the user's access token as `subject_token`, `subject_token_type=urn:ietf:params:oauth:token-type:access_token`, and `audience`. The request authenticates with `client_id` and `client_secret`. `requested_token_type` is not sent. If the browser sent no token, the exchange fails, or encryption fails, the dispatch still runs and the tool result notes that the task was dispatched without user authorization for upstream services.
+The exchange is OAuth 2.0 Token Exchange (RFC 8693) against the Keycloak token endpoint: `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`, the user's access token as `subject_token`, `subject_token_type=urn:ietf:params:oauth:token-type:access_token`, and `audience`. The request authenticates with `client_id` and `client_secret`. `requested_token_type=urn:ietf:params:oauth:token-type:refresh_token` is sent, so Keycloak also returns a refresh token. If the browser sent no token, the exchange fails, or encryption fails, the dispatch still runs and the tool result notes that the task was dispatched without user authorization for upstream services.
 
 The raw token stays in the memory of the request that executes the dispatch. It is not stored, logged, or written into the session. A later request that continues the run uses that later request's token. Approving a call does not exchange; the exchange runs when the call is executed.
 
@@ -662,7 +662,7 @@ aiChat:
     audience: orchestrator
     # Shared 32-byte key, base64 or base64url. Direct content-encryption key of the ticket.
     encryptionKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-    # Life of a ticket in seconds. Integer from 60 to 86400. Default: 300.
+    # Intake deadline of a ticket in seconds (exp), checked once when the orchestrator accepts it. Integer from 60 to 86400. Default: 300.
     ticketTtlSeconds: 300
     # Milliseconds before the token request is given up. Integer from 1000 to 60000. Default: 10000.
     timeoutMs: 10000

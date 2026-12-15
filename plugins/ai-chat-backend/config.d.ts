@@ -1054,7 +1054,8 @@ export interface Config {
        */
       encryptionKey?: string;
       /**
-       * Life of a ticket in seconds (`exp`). 60 to 86400. Defaults to 300.
+       * Intake deadline of a ticket in seconds (`exp`), checked once when the
+       * orchestrator accepts it. 60 to 86400. Defaults to 300.
        * @visibility backend
        */
       ticketTtlSeconds?: number;

@@ -331,7 +331,7 @@ While it is on:
 
 ### Direct start
 
-Set `directStart` on a source (`title`, `inputSchema`, optional `dispatchAction`, optional `defaults`). Only those sources show a button next to the composer. The form comes from `inputSchema`. Submit sends `POST /sessions/{id}/async-tasks`. The backend writes a tool call and an approval by the owner, then dispatches with `trigger` `user`. There is no model call and no approval prompt. `defaults` are shallow-merged under the submitted object: nested objects are replaced. A tool policy of `deny` refuses the action. The write quota still counts. Only the session owner can use the button.
+Set `directStart` on a source (`title`, `inputSchema`, optional `dispatchAction`, optional `defaults`). Only those sources show a button next to the composer. The form comes from `inputSchema`. Submit sends `POST /sessions/{id}/async-tasks`. The backend writes a tool call and an approval by the owner, then dispatches with `trigger` `user`. There is no model call and no approval prompt. `defaults` are shallow-merged under the submitted object: nested objects are replaced. A tool policy of `deny` refuses the action. The write quota still counts. Only the session owner can use the button. When the form leaves the task id empty (the field at `humanIdentity.taskIdPath`, `workflowId` for the Temporal preset), the backend generates one from the session id and a random suffix. The user can still type one. The direct start takes a place among the runs of the backend and counts toward `aiChat.runsPerUser`, like a message.
 
 ### Auto approval
 

@@ -29,5 +29,18 @@ export interface Config {
         defaultKinds?: string[];
       };
     };
+    /**
+     * Master switch of token exchange for async task dispatch. Off by
+     * default. The frontend reads this to decide whether to fetch an
+     * identity-provider token, so it is declared here as well as in the
+     * backend package: the app does not depend on the backend package.
+     */
+    tokenExchange?: {
+      /**
+       * Master switch. Off by default.
+       * @visibility frontend
+       */
+      enabled?: boolean;
+    };
   };
 }

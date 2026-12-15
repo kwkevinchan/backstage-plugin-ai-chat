@@ -393,9 +393,10 @@ function readSource(config: Config, id: string): AsyncTaskSourceConfig {
 }
 
 /** The exact action a direct start uses, when the source offers one. */
-export function directStartActionId(
-  source: AsyncTaskSourceConfig,
-): string | undefined {
+export function directStartActionId(source: {
+  dispatchActions: readonly string[];
+  directStart?: { dispatchAction?: string };
+}): string | undefined {
   const direct = source.directStart;
   if (!direct) return undefined;
   if (direct.dispatchAction) return direct.dispatchAction;

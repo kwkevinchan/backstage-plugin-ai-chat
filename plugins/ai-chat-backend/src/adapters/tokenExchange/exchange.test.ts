@@ -60,7 +60,9 @@ describe('KeycloakTokenExchange', () => {
     expect(body).toContain('audience=orchestrator');
     expect(body).toContain('client_id=exchange-client');
     expect(body).toContain('client_secret=exchange-secret');
-    expect(body).not.toContain('requested_token_type');
+    expect(body).toContain(
+      'requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Arefresh_token',
+    );
   });
 
   it('fails with the status only and does not keep the body', async () => {

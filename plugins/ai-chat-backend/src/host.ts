@@ -526,6 +526,7 @@ export function createHost(ports: HostPorts) {
         ids: ports.ids,
         logger,
         settings,
+        supervisor,
       }),
       reauthAsyncTask: new ReauthAsyncTask({
         sessions,
