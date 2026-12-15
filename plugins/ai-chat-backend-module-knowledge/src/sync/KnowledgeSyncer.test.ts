@@ -104,4 +104,96 @@ describe('KnowledgeSyncer', () => {
     expect(await store.search('invoicing')).toEqual([]);
     expect((await store.search('failover guide')).length).toBe(1);
   });
+
+  it('preserves indexed TechDocs on transient non-404 failures and deletes on 404', async () => {
+    const store = new MemoryKnowledgeStore();
+    const entities: Entity[] = [
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'Component',
+        metadata: {
+          name: 'payments',
+          namespace: 'default',
+          annotations: {
+            'backstage.io/techdocs-ref': 'dir:.',
+          },
+        },
+      },
+    ];
+
+    let mode: 'ok' | '500' | 'throw' | '404' = 'ok';
+    const fetchMock = jest.fn(async () => {
+      if (mode === 'throw') {
+        throw new Error('network timeout');
+      }
+      if (mode === '500') {
+        return { ok: false, status: 500 };
+      }
+      if (mode === '404') {
+        return { ok: false, status: 404 };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          docs: [
+            {
+              location: 'runbook/',
+              title: 'Runbook',
+              text: 'Payments emergency rollback steps.',
+            },
+          ],
+        }),
+      };
+    }) as unknown as typeof fetch;
+
+    const syncer = new KnowledgeSyncer({
+      store,
+      catalog: { getEntities: async () => ({ items: entities }) },
+      auth: {
+        getOwnServiceCredentials: async () => mockCredentials.service(),
+        getPluginRequestToken: async () => ({ token: 'techdocs-token' }),
+      },
+      discovery: {
+        getBaseUrl: async () => 'http://techdocs.local/api/techdocs',
+      },
+      logger: mockServices.logger.mock(),
+      fetchImpl: fetchMock,
+    });
+
+    // Initial sync indexes catalog + techdocs.
+    expect(await syncer.syncOnce()).toEqual({
+      indexedDocs: 2,
+      skippedDocs: 0,
+      deletedDocs: 0,
+    });
+    expect((await store.search('emergency rollback')).length).toBe(1);
+
+    // 500 error preserves existing TechDocs doc.
+    mode = '500';
+    expect(await syncer.syncOnce()).toEqual({
+      indexedDocs: 0,
+      skippedDocs: 1,
+      deletedDocs: 0,
+    });
+    expect((await store.search('emergency rollback')).length).toBe(1);
+
+    // Network error preserves existing TechDocs doc.
+    mode = 'throw';
+    expect(await syncer.syncOnce()).toEqual({
+      indexedDocs: 0,
+      skippedDocs: 1,
+      deletedDocs: 0,
+    });
+    expect((await store.search('emergency rollback')).length).toBe(1);
+
+    // 404 removes the deleted TechDocs doc.
+    mode = '404';
+    expect(await syncer.syncOnce()).toEqual({
+      indexedDocs: 0,
+      skippedDocs: 1,
+      deletedDocs: 1,
+    });
+    expect(await store.search('emergency rollback')).toEqual([]);
+  });
 });

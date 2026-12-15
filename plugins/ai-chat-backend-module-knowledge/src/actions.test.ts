@@ -132,12 +132,16 @@ describe('registerKnowledgeActions', () => {
       credentials: aliceCreds,
       secrets: undefined,
       logger,
-    })) as { output: { results: Array<{ entityRef: string }> } };
+    })) as { output: { results: Array<Record<string, unknown>> } };
 
     expect(aliceOut.output.results).toHaveLength(1);
     expect(aliceOut.output.results[0].entityRef).toBe(
       'component:default/payments',
     );
+    expect(aliceOut.output.results[0].snippet).toEqual(
+      expect.stringContaining('kubectl rollout undo'),
+    );
+    expect(aliceOut.output.results[0]).not.toHaveProperty('sectionContent');
 
     const bobOut = (await search.action({
       input: { query: 'rollback' },

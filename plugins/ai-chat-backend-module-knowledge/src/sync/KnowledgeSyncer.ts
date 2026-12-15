@@ -85,6 +85,19 @@ function entityToMarkdown(entity: Entity): { title: string; markdown: string } {
   return { title, markdown: lines.join('\n') };
 }
 
+function markExistingTechDocsSeen(
+  entityRef: string,
+  existingHashes: ReadonlyMap<string, string>,
+  seenDocRefs: Set<string>,
+): void {
+  const prefix = `techdocs:${entityRef}/`;
+  for (const docRef of existingHashes.keys()) {
+    if (docRef.startsWith(prefix)) {
+      seenDocRefs.add(docRef);
+    }
+  }
+}
+
 /**
  * Incrementally synchronizes Catalog entities and TechDocs `search_index.json`
  * documents into a {@link KnowledgeStore}.
@@ -162,7 +175,17 @@ export class KnowledgeSyncer {
         );
       }
 
-      if (techdocsBaseUrl) {
+      if (!techdocsBaseUrl) {
+        // Discovery or service-token lookup failed transiently; preserve
+        // already-indexed TechDocs documents for existing entities.
+        for (const entity of techdocsEntities) {
+          markExistingTechDocsSeen(
+            stringifyEntityRef(entity).toLowerCase(),
+            existingHashes,
+            seenDocRefs,
+          );
+        }
+      } else {
         for (const entity of techdocsEntities) {
           const entityRef = stringifyEntityRef(entity).toLowerCase();
           const kind = entity.kind.toLowerCase();
@@ -184,6 +207,13 @@ export class KnowledgeSyncer {
                 : undefined,
             });
             if (!res.ok) {
+              if (res.status !== 404) {
+                markExistingTechDocsSeen(
+                  entityRef,
+                  existingHashes,
+                  seenDocRefs,
+                );
+              }
               this.deps.logger.debug(
                 `TechDocs index unavailable for ${entityRef} (${res.status})`,
               );
@@ -219,6 +249,7 @@ export class KnowledgeSyncer {
               indexedDocs += 1;
             }
           } catch (err) {
+            markExistingTechDocsSeen(entityRef, existingHashes, seenDocRefs);
             this.deps.logger.warn(
               `Failed to sync TechDocs for ${entityRef}: ${String(err)}`,
             );

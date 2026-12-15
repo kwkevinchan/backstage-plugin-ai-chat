@@ -80,7 +80,7 @@ export function registerKnowledgeActions(
     name: 'knowledge.search',
     title: 'Search organization knowledge',
     description:
-      'Searches TechDocs and Catalog documentation using hybrid retrieval and returns matching sections with heading paths, filtered to entities the caller can read.',
+      'Searches TechDocs and Catalog documentation using full-text search and returns matching sections with heading paths and snippets, filtered to entities the caller can read. Use knowledge.read_section to read full section text.',
     attributes: {
       readOnly: true,
       idempotent: true,
@@ -113,7 +113,6 @@ export function registerKnowledgeActions(
               sectionId: z.string(),
               headingPath: z.string(),
               snippet: z.string(),
-              sectionContent: z.string(),
               score: z.number(),
               strongSignal: z.boolean().optional(),
             }),
@@ -125,11 +124,14 @@ export function registerKnowledgeActions(
         deps.catalog,
         credentials,
       );
-      const results = await deps.store.search(input.query, {
+      const rawResults = await deps.store.search(input.query, {
         entityRefs: readableEntityRefs,
         sourceTypes: input.sourceTypes,
         limit: input.limit,
       });
+      const results = rawResults.map(
+        ({ sectionContent: _sectionContent, ...summary }) => summary,
+      );
       return { output: { results } };
     },
   });

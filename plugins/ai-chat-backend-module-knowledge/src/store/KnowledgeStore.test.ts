@@ -97,7 +97,7 @@ function makeChunks(): KnowledgeChunk[] {
 
 function runContractSuite(
   name: string,
-  createStore: () => Promise<{
+  createStore: (options?: { topN?: number }) => Promise<{
     store: KnowledgeStore;
     cleanup?: () => Promise<void>;
   }>,
@@ -146,6 +146,56 @@ function runContractSuite(
       expect(
         filtered.some(r => r.entityRef === 'component:default/payments'),
       ).toBe(false);
+    });
+
+    it('filters entityRefs before applying topN limit (not rank-then-filter)', async () => {
+      const top1 = await createStore({ topN: 1 });
+      try {
+        await top1.store.index([
+          {
+            id: 'techdocs:component:default/secret/deploy#s#0',
+            docRef: 'techdocs:component:default/secret/deploy',
+            entityRef: 'component:default/secret',
+            sourceType: 'techdocs',
+            title: 'Rollback Rollback Rollback',
+            sectionId: 's',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Rollback Rollback',
+            content: 'rollback rollback rollback rollback rollback',
+            parentContent: 'rollback rollback rollback rollback rollback',
+            contentHash: 'h-secret',
+          },
+          {
+            id: 'techdocs:component:default/public/deploy#p#0',
+            docRef: 'techdocs:component:default/public/deploy',
+            entityRef: 'component:default/public',
+            sourceType: 'techdocs',
+            title: 'Public Deploy',
+            sectionId: 'p',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Public Deploy',
+            content: 'Steps for rollback.',
+            parentContent: 'Steps for rollback.',
+            contentHash: 'h-public',
+          },
+        ]);
+
+        // Unfiltered topN=1 returns the highest-scoring secret doc.
+        const unfiltered = await top1.store.search('rollback');
+        expect(unfiltered).toHaveLength(1);
+        expect(unfiltered[0].entityRef).toBe('component:default/secret');
+
+        // Filtered to only component:default/public still returns it even with topN=1.
+        const filtered = await top1.store.search('rollback', {
+          entityRefs: ['component:default/public'],
+        });
+        expect(filtered).toHaveLength(1);
+        expect(filtered[0].entityRef).toBe('component:default/public');
+      } finally {
+        if (top1.cleanup) await top1.cleanup();
+      }
     });
 
     it('marks strongSignal when a single result or top score dominates', async () => {
@@ -209,8 +259,8 @@ function runContractSuite(
   });
 }
 
-runContractSuite('MemoryKnowledgeStore', async () => ({
-  store: new MemoryKnowledgeStore(),
+runContractSuite('MemoryKnowledgeStore', async options => ({
+  store: new MemoryKnowledgeStore(options),
 }));
 
 const POSTGRES_URL =
@@ -218,7 +268,7 @@ const POSTGRES_URL =
 
 if (POSTGRES_URL) {
   const databases = TestDatabases.create({ ids: ['POSTGRES_16'] });
-  runContractSuite('PgKnowledgeStore', async () => {
+  runContractSuite('PgKnowledgeStore', async options => {
     const db: Knex = await databases.init('POSTGRES_16');
     await db.migrate.latest({
       directory: resolvePackagePath(
@@ -228,7 +278,7 @@ if (POSTGRES_URL) {
       tableName: KNOWLEDGE_MIGRATIONS_TABLE,
     });
     return {
-      store: new PgKnowledgeStore({ db }),
+      store: new PgKnowledgeStore({ db, topN: options?.topN }),
       cleanup: async () => {
         await db.destroy();
       },

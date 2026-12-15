@@ -34,6 +34,34 @@ import { KnowledgeSyncer } from './sync/KnowledgeSyncer';
 const DEFAULT_SYNC_INTERVAL_SECONDS = 300;
 const DEFAULT_TOP_N = 20;
 
+function readPositiveInt(
+  value: number | undefined,
+  defaultValue: number,
+  key: string,
+): number {
+  if (value === undefined) return defaultValue;
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new Error(
+      `Invalid config ${key}: expected a positive integer, got ${value}`,
+    );
+  }
+  return value;
+}
+
+function readPositiveNumber(
+  value: number | undefined,
+  defaultValue: number,
+  key: string,
+): number {
+  if (value === undefined) return defaultValue;
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(
+      `Invalid config ${key}: expected a positive number, got ${value}`,
+    );
+  }
+  return value;
+}
+
 /**
  * Optional Backstage backend module for `ai-chat` that indexes TechDocs and
  * Catalog entities into PostgreSQL and registers `knowledge.search`,
@@ -79,20 +107,31 @@ export const aiChatKnowledgeModule = createBackendModule({
         });
 
         const knowledgeConfig = config.getOptionalConfig('aiChat.knowledge');
-        const syncIntervalSeconds =
-          knowledgeConfig?.getOptionalNumber('syncIntervalSeconds') ??
-          DEFAULT_SYNC_INTERVAL_SECONDS;
-        const strongSignalRatio =
-          knowledgeConfig?.getOptionalNumber('strongSignalRatio') ??
-          DEFAULT_STRONG_SIGNAL_RATIO;
-        const topN =
-          knowledgeConfig?.getOptionalNumber('topN') ?? DEFAULT_TOP_N;
-        const chunkTokenLimit =
-          knowledgeConfig?.getOptionalNumber('chunkTokenLimit') ??
-          DEFAULT_CHUNK_TOKEN_LIMIT;
-        const maxSectionChars =
-          knowledgeConfig?.getOptionalNumber('maxSectionChars') ??
-          DEFAULT_MAX_SECTION_CHARS;
+        const syncIntervalSeconds = readPositiveInt(
+          knowledgeConfig?.getOptionalNumber('syncIntervalSeconds'),
+          DEFAULT_SYNC_INTERVAL_SECONDS,
+          'aiChat.knowledge.syncIntervalSeconds',
+        );
+        const strongSignalRatio = readPositiveNumber(
+          knowledgeConfig?.getOptionalNumber('strongSignalRatio'),
+          DEFAULT_STRONG_SIGNAL_RATIO,
+          'aiChat.knowledge.strongSignalRatio',
+        );
+        const topN = readPositiveInt(
+          knowledgeConfig?.getOptionalNumber('topN'),
+          DEFAULT_TOP_N,
+          'aiChat.knowledge.topN',
+        );
+        const chunkTokenLimit = readPositiveInt(
+          knowledgeConfig?.getOptionalNumber('chunkTokenLimit'),
+          DEFAULT_CHUNK_TOKEN_LIMIT,
+          'aiChat.knowledge.chunkTokenLimit',
+        );
+        const maxSectionChars = readPositiveInt(
+          knowledgeConfig?.getOptionalNumber('maxSectionChars'),
+          DEFAULT_MAX_SECTION_CHARS,
+          'aiChat.knowledge.maxSectionChars',
+        );
 
         const store = new PgKnowledgeStore({
           db,
