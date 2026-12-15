@@ -222,6 +222,14 @@ function runMemoryStoreContractSuite(
           'lt-1',
           'lt-2',
         ]);
+
+        // 4. Upserting identical normalized content updates existing instead of duplicating.
+        const dedup = await store.upsert(alice, {
+          content: '  gamma long term preference  ',
+          source: 'stated',
+        });
+        expect(dedup.status).toBe('stored');
+        expect((await store.list(alice)).length).toBe(2);
       } finally {
         if (cleanup) await cleanup();
       }

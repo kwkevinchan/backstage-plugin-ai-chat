@@ -12,9 +12,6 @@ import type { Item } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { Knex } from 'knex';
 import type { LoggerService } from '@backstage/backend-plugin-api';
 
-// @public (undocumented)
-export function addDays(date: Date, days: number): Date;
-
 // @public
 const aiChatMemoryModule: BackendFeature;
 export { aiChatMemoryModule };
@@ -25,12 +22,6 @@ export function assertPostgresMemoryDatabase(db: Knex): void;
 
 // @public
 export function assertUserRef(userRef: string): string;
-
-// @public
-export function buildMemorySearchTokens(text: string): string;
-
-// @public
-export function buildMemoryTsQuery(query: string): string | undefined;
 
 // @public
 export function createMemoryContextProvider(
@@ -78,6 +69,7 @@ export function enforceSourceTrustBoundary(
 export interface ExtractedMemoryCandidate {
   // (undocumented)
   content: string;
+  quote?: string;
   // (undocumented)
   source: MemorySource;
 }
@@ -119,9 +111,6 @@ export class InMemoryExtractionQueue implements MemoryExtractionQueue {
 }
 
 // @public
-export function jaccardSimilarity(a: string, b: string): number;
-
-// @public
 export const MEMORY_MIGRATIONS_TABLE = 'knex_migrations_memory';
 
 // @public
@@ -134,6 +123,8 @@ export interface MemoryClock {
 export interface MemoryContextProviderDeps {
   // (undocumented)
   coreMaxChars?: number;
+  // (undocumented)
+  maxMemoriesPerUser?: number;
   // (undocumented)
   runItemsReader: AiChatRunItemsReader;
   // (undocumented)
@@ -170,7 +161,10 @@ export interface MemoryExtractionQueue {
 export class MemoryExtractionWorker {
   constructor(deps: MemoryExtractionWorkerDeps);
   // (undocumented)
-  processOnce(batchSize?: number): Promise<{
+  processOnce(
+    batchSize?: number,
+    signal?: AbortSignal,
+  ): Promise<{
     processed: number;
     stored: number;
     failed: number;
@@ -214,6 +208,8 @@ export class MemoryMemoryStore implements MemoryStore {
   delete(userRef: string, id: string): Promise<boolean>;
   // (undocumented)
   expire(userRef: string): Promise<number>;
+  // (undocumented)
+  expireAll(): Promise<number>;
   // (undocumented)
   list(userRef: string): Promise<MemoryRecord[]>;
   // (undocumented)
@@ -298,6 +294,8 @@ export interface MemoryStore {
   // (undocumented)
   expire(userRef: string): Promise<number>;
   // (undocumented)
+  expireAll?(): Promise<number>;
+  // (undocumented)
   list(userRef: string): Promise<MemoryRecord[]>;
   // (undocumented)
   recordUsage(userRef: string, ids: readonly string[]): Promise<void>;
@@ -360,6 +358,8 @@ export class PgExtractionQueue implements MemoryExtractionQueue {
   markFailed(runId: string, errorMessage: string): Promise<void>;
   // (undocumented)
   markProcessed(runId: string): Promise<void>;
+  // (undocumented)
+  purgeProcessed(olderThanDays?: number): Promise<number>;
 }
 
 // @public
@@ -376,6 +376,8 @@ export class PgMemoryStore implements MemoryStore {
   delete(userRef: string, id: string): Promise<boolean>;
   // (undocumented)
   expire(userRef: string): Promise<number>;
+  // (undocumented)
+  expireAll(): Promise<number>;
   // (undocumented)
   list(userRef: string): Promise<MemoryRecord[]>;
   // (undocumented)
@@ -408,9 +410,6 @@ export interface PgMemoryStoreOptions {
   // (undocumented)
   shortTermTtlDays?: number;
 }
-
-// @public
-export function tokenizeForMemory(text: string): string[];
 
 // @public
 export interface UpsertMemoryInput {

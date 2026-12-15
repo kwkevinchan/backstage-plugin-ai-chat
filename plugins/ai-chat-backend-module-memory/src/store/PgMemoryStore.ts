@@ -168,10 +168,20 @@ export class PgMemoryStore implements MemoryStore {
     const now = this.clock.now();
     await this.expire(user);
 
-    const id = input.id ?? randomUUID();
-    const existingRow = await this.db<MemoryRow>(TABLE)
-      .where({ user_ref: user, id })
-      .first();
+    let existingRow = input.id
+      ? await this.db<MemoryRow>(TABLE)
+          .where({ user_ref: user, id: input.id })
+          .first()
+      : undefined;
+
+    if (!existingRow && !input.id) {
+      existingRow = await this.db<MemoryRow>(TABLE)
+        .where('user_ref', user)
+        .whereRaw('LOWER(TRIM(content)) = ?', [content.toLowerCase()])
+        .first();
+    }
+
+    const id = existingRow?.id ?? input.id ?? randomUUID();
 
     const searchTokens = buildMemorySearchTokens(content);
 
@@ -380,6 +390,15 @@ export class PgMemoryStore implements MemoryStore {
     const now = this.clock.now();
     return this.db(TABLE)
       .where({ user_ref: user, kind: 'short_term' })
+      .whereNotNull('expires_at')
+      .andWhere('expires_at', '<=', now)
+      .delete();
+  }
+
+  async expireAll(): Promise<number> {
+    const now = this.clock.now();
+    return this.db(TABLE)
+      .where({ kind: 'short_term' })
       .whereNotNull('expires_at')
       .andWhere('expires_at', '<=', now)
       .delete();

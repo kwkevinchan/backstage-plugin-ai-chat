@@ -19,7 +19,11 @@ import type {
   ContextProvider,
   StepContext,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import type { MemoryRecord, MemoryStore } from '../store/MemoryStore';
+import {
+  DEFAULT_MAX_MEMORIES_PER_USER,
+  type MemoryRecord,
+  type MemoryStore,
+} from '../store/MemoryStore';
 
 /**
  * Default maximum characters of core long-term memories pinned per call.
@@ -45,6 +49,7 @@ export interface MemoryContextProviderDeps {
   runItemsReader: AiChatRunItemsReader;
   coreMaxChars?: number;
   shortTermSearchLimit?: number;
+  maxMemoriesPerUser?: number;
 }
 
 function extractUserRef(principal: unknown): string | undefined {
@@ -87,6 +92,8 @@ export function createMemoryContextProvider(
   const coreMaxChars = deps.coreMaxChars ?? DEFAULT_CORE_MAX_CHARS;
   const shortTermSearchLimit =
     deps.shortTermSearchLimit ?? DEFAULT_SHORT_TERM_SEARCH_LIMIT;
+  const maxMemoriesPerUser =
+    deps.maxMemoriesPerUser ?? DEFAULT_MAX_MEMORIES_PER_USER;
 
   // Bounded cache of memory IDs already counted as used in a given runId.
   const countedByRun = new Map<string, Set<string>>();
@@ -129,7 +136,15 @@ export function createMemoryContextProvider(
         }
       }
 
-      if (coreMemories.length === 0 && shortTermMatches.length === 0) {
+      const isFullOfLongTerm =
+        allMemories.length >= maxMemoriesPerUser &&
+        allMemories.every(m => m.kind === 'long_term');
+
+      if (
+        coreMemories.length === 0 &&
+        shortTermMatches.length === 0 &&
+        !isFullOfLongTerm
+      ) {
         return undefined;
       }
 
@@ -169,6 +184,11 @@ export function createMemoryContextProvider(
         for (const mem of shortTermMatches) {
           sections.push(`- ${mem.content}`);
         }
+      }
+      if (isFullOfLongTerm) {
+        sections.push(
+          `Note: The user's personal memory limit (${allMemories.length}/${maxMemoriesPerUser}) is full of long-term memories. Inform the user that new memories cannot be saved until they delete unused memories.`,
+        );
       }
 
       return sections.join('\n');

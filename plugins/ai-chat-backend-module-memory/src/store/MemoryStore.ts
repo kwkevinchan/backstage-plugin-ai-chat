@@ -142,6 +142,7 @@ export interface MemoryStore {
   ): Promise<MemoryRecord[]>;
   recordUsage(userRef: string, ids: readonly string[]): Promise<void>;
   expire(userRef: string): Promise<number>;
+  expireAll?(): Promise<number>;
   compact(userRef: string): Promise<{ evicted: number; merged: number }>;
 }
 

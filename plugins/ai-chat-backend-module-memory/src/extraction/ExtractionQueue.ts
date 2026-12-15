@@ -164,6 +164,14 @@ export class PgExtractionQueue implements MemoryExtractionQueue {
         last_error: errorMessage.slice(0, 1000),
       });
   }
+
+  async purgeProcessed(olderThanDays: number = 7): Promise<number> {
+    const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000);
+    return this.db(QUEUE_TABLE)
+      .whereNotNull('processed_at')
+      .andWhere('processed_at', '<', cutoff)
+      .delete();
+  }
 }
 
 /**
@@ -189,7 +197,10 @@ export interface MemoryExtractionWorkerDeps {
 export class MemoryExtractionWorker {
   constructor(private readonly deps: MemoryExtractionWorkerDeps) {}
 
-  async processOnce(batchSize: number = 20): Promise<{
+  async processOnce(
+    batchSize: number = 20,
+    signal?: AbortSignal,
+  ): Promise<{
     processed: number;
     stored: number;
     failed: number;
@@ -200,6 +211,7 @@ export class MemoryExtractionWorker {
     let failed = 0;
 
     for (const entry of pending) {
+      if (signal?.aborted) break;
       try {
         const runItems = await this.deps.runItemsReader.readRunItems({
           runId: entry.runId,

@@ -111,4 +111,22 @@ describe('createMemoryContextProvider', () => {
     expect(afterDelete ?? '').not.toContain('Alice prefers TypeScript');
     expect(afterDelete ?? '').not.toContain('migrating payments database');
   });
+
+  it('notifies the agent when the user memory store is full of long-term memories', async () => {
+    const store = new MemoryMemoryStore({ maxMemoriesPerUser: 1 });
+    const alice = 'user:default/alice';
+    await store.upsert(alice, {
+      content: 'Alice prefers Go',
+      source: 'stated',
+    });
+
+    const provider = createMemoryContextProvider({
+      store,
+      maxMemoriesPerUser: 1,
+      runItemsReader: { readRunItems: async () => undefined },
+    });
+
+    const text = await provider.provide(makeStepCtx(alice, 'run-full', 1));
+    expect(text).toContain('full of long-term memories');
+  });
 });

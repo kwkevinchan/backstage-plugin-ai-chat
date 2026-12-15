@@ -215,6 +215,7 @@ export const aiChatMemoryModule = createBackendModule({
             runItemsReader,
             coreMaxChars,
             shortTermSearchLimit,
+            maxMemoriesPerUser,
           }),
         );
 
@@ -226,8 +227,12 @@ export const aiChatMemoryModule = createBackendModule({
           id: 'ai-chat-memory-extraction',
           frequency: { seconds: extractionIntervalSeconds },
           timeout: { seconds: Math.max(60, extractionIntervalSeconds) },
-          fn: async () => {
-            const summary = await worker.processOnce();
+          fn: async signal => {
+            if (!store.capabilities.managesLifecycle && store.expireAll) {
+              await store.expireAll();
+            }
+            const summary = await worker.processOnce(20, signal);
+            await queue.purgeProcessed();
             if (summary.processed > 0 || summary.failed > 0) {
               logger.info(
                 `Memory extraction completed: processed=${summary.processed} stored=${summary.stored} failed=${summary.failed}`,

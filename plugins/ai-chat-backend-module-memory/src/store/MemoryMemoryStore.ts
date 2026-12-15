@@ -120,8 +120,17 @@ export class MemoryMemoryStore implements MemoryStore {
     await this.expire(user);
 
     const map = this.getUserMap(user);
-    const id = input.id ?? randomUUID();
-    const existing = map.get(id);
+    const normalizedContent = content.toLowerCase();
+    let existing = input.id ? map.get(input.id) : undefined;
+    if (!existing && !input.id) {
+      for (const candidate of map.values()) {
+        if (candidate.content.trim().toLowerCase() === normalizedContent) {
+          existing = candidate;
+          break;
+        }
+      }
+    }
+    const id = existing?.id ?? input.id ?? randomUUID();
 
     if (existing) {
       const kind: MemoryKind =
@@ -297,6 +306,14 @@ export class MemoryMemoryStore implements MemoryStore {
       }
     }
     return count;
+  }
+
+  async expireAll(): Promise<number> {
+    let total = 0;
+    for (const userRef of this.byUser.keys()) {
+      total += await this.expire(userRef);
+    }
+    return total;
   }
 
   async compact(userRef: string): Promise<{ evicted: number; merged: number }> {

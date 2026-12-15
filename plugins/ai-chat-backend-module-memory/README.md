@@ -55,8 +55,8 @@ aiChat:
 ### Behavior & Security Notes
 
 - **Strict per-user isolation**: Every `MemoryStore` operation requires `userRef`. `GET /api/ai-chat/memories` and `DELETE /api/ai-chat/memories/:id` accept user credentials only (rejecting service principals) and return 404 for memories owned by other users. Administrators cannot read other users' memories.
-- **Trust boundary on extraction**: Only text typed directly by the user (`user_message.text`) can produce `source: 'stated'` (long-term) memories. Tool outputs, pasted references, page snapshots, and agent replies are treated as untrusted content and forced to `source: 'inferred'` (short-term).
-- **Non-retroactive deletion**: Deleting a memory removes it from storage, search, and `ContextProvider` immediately (including any merged record that absorbed the deleted ID). Historical model input logs stored on past sessions are not retroactively rewritten and follow session deletion.
+- **Trust boundary on extraction**: Only text typed directly by the user (`user_message.text`) with a verbatim quote can produce `source: 'stated'` (long-term) memories. Tool outputs, pasted references, page snapshots, and agent replies are treated as untrusted content and forced to `source: 'inferred'` (short-term). When `aiChat.memory.extractionModel` is configured, conversation text and tool outputs are sent to that endpoint for extraction.
+- **Session & deletion semantics**: Deleting a chat session does not delete personal memories that were extracted from it. Deleting a memory removes it from storage, search, and `ContextProvider` immediately (including any merged record that absorbed the deleted ID), but does not retroactively modify historical model input logs already sent to a model (which follow session deletion).
 
 ## Documentation
 
