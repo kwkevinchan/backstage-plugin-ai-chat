@@ -149,6 +149,7 @@ describe('the HTTP routes', () => {
         agentId: 'default',
         enabledToolsets: ['demo'],
         pinned: false,
+        autoApproveTasks: false,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       });

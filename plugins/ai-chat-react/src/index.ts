@@ -35,6 +35,12 @@ export {
 export { useAiChatPanel } from './application/useAiChatPanel';
 export { asyncTaskToolResults } from './asyncTaskResults';
 export { AsyncTaskResult } from './ui/AsyncTaskResult';
+export {
+  AsyncTaskActionsContext,
+  AsyncTaskActionsProvider,
+  useAsyncTaskActions,
+  type AsyncTaskActions,
+} from './ui/asyncTaskActions';
 export { AiChatLauncher, type AiChatLauncherProps } from './ui/AiChatLauncher';
 export {
   aiChatToolResultsApiRef,

@@ -77,6 +77,7 @@ export function toChatSession(
     ...(session.entityRef !== undefined && { entityRef: session.entityRef }),
     enabledToolsets: session.enabledToolsets,
     pinned: session.pinned,
+    autoApproveTasks: session.autoApproveTasks === true,
     ...(session.archivedAt !== undefined && { archivedAt: session.archivedAt }),
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,

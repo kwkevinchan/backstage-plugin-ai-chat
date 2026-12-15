@@ -598,10 +598,101 @@ aiChat:
         # 每位使用者每分鐘最多讀幾次。每個後端程序各自計算，N 個 replica 時，
         # 一位使用者一分鐘最多可以讀 N 倍。1 到 600 的整數。預設：60。
         maxPerMinute: 60
+      # 為 true 時，對話若開啟自動核准，可以不詢問就派出這個來源。其他工具仍要詢問。
+      # 政策為 deny 時仍拒絕。預設：false。瀏覽器從 GET /input-config 讀到這個值。
+      allowAutoApprove: false
+      # 狀態輸出裡的 JSON pointer。值為真時，任務在等啟動它的人重新登入。省略則卡片不顯示這個狀態。
+      reauthPointer: /needsReauth
+      # 輸入框旁的按鈕，不經模型就啟動這個來源。省略這個區塊就不顯示按鈕。
+      directStart:
+        # 按鈕文字。1 到 200 字元。
+        title: 啟動程式任務
+        # JSON Schema 物件（type: object）。聊天依屬性畫表單，不執行 schema 裡的程式。
+        inputSchema:
+          type: object
+        # 精確的派出 action id。每個 dispatchActions 都是 pattern 時必填，否則用第一個精確的 action。
+        dispatchAction: temporal:start-workflow
+        # 放在使用者送出的物件底下。巢狀物件是取代，不是合併。
+        defaults: {}
 ```
 
-- 執行任務的 worker 應該用最小權限的服務帳號。使用者的 token 不會寫進 action 的輸入。
-- `preset: temporal` 時，`args` 是參數清單。`args` 是陣列、單一值或不存在時，聊天在最後加一個物件，把 `envelopeKey` 和 `grantKey` 寫在裡面。
+- 執行任務的 worker 應該用最小權限的服務帳號。使用者的 token 不會以明文寫進 action 的輸入。開啟[權杖交換](#權杖交換預設關閉)時，可以在 envelope 旁邊寫入加密的 ticket。
+- `preset: temporal` 時，`args` 是參數清單。`args` 是陣列、單一值或不存在時，聊天在最後加一個物件，把 envelope，以及有用到的 grant 和 ticket，寫在裡面。
+
+`allowAutoApprove`、`reauthPointer` 和 `directStart` 都可省略。`directStart.inputSchema` 必須是 JSON Schema 物件（`type: object`）。`directStart.dispatchAction` 必須是這個來源的派出 action 之一。`directStart.defaults` 是一般物件。
+
+## 權杖交換（預設關閉）
+
+`aiChat.tokenExchange` 是全域設定，不屬於 `aiChat.asyncTasks.<source id>.humanIdentity`。`enabled` 為 false（預設）時，聊天不讀取身份提供者的 token、不呼叫 token 端點、不附 ticket，也不顯示重新登入。關閉時啟動不需要下面的設定。
+
+`enabled` 為 true、來源的 `humanIdentity` 有開啟、而且派出輸入在 `taskIdPath` 有任務 id 時，後端在真正派出的那一刻，把使用者的 access token 換成編排器的 token，加密後寫在 envelope 旁邊，欄位名稱是 `aiChatTicket`（Temporal 預設是 `/args/aiChatTicket`）。模型放在這個欄位的值一律移除，開關關閉時也一樣，包含字串化的參數。ticket 只加在同時帶有 human-identity grant 的派出。
+
+ticket 是 JWE compact（`alg: dir`、`enc: A256GCM`）。受保護標頭有 `workflowId`（grant 綁定的任務 id）、`requestedBy`、`exp`（秒）和 `trigger`（使用者直接啟動是 `user`；模型要求的派出，包含自動核准，是 `model`）。內容是 `{ "accessToken", "refreshToken?" }`。編排器持有同一把 32-byte 的 `encryptionKey`。過期的 ticket 是正常情況，由下游處理，不是由這個聊天處理。
+
+交換使用 OAuth 2.0 Token Exchange（RFC 8693），打到 Keycloak 的 token 端點：`grant_type=urn:ietf:params:oauth:grant-type:token-exchange`，使用者的 access token 作為 `subject_token`，`subject_token_type=urn:ietf:params:oauth:token-type:access_token`，以及 `audience`。請求用 `client_id` 和 `client_secret` 認證。不送 `requested_token_type`。瀏覽器沒送 token、交換失敗或加密失敗時，派出仍會進行，工具結果會註明這次派出沒有使用者對上游服務的授權。
+
+原始 token 只留在執行這次派出的那個請求的記憶體裡。不儲存、不寫進紀錄、不寫進對話。之後接續 Run 的請求用的是那個請求自己的 token。核准本身不交換；交換發生在呼叫被執行時。
+
+只有 `enabled` 為 true，而且應用綁了 `aiChatIdpTokenApiRef` 時，瀏覽器才在 `AI-Chat-IdP-Token` 標頭送身份提供者的 access token。外掛不指定提供者。標頭加在送出、決定、繼續、佇列繼續、直接啟動和重新登入。讀 token 失敗時，這些請求仍送出，只是不帶標頭。
+
+```yaml
+aiChat:
+  tokenExchange:
+    # 總開關。瀏覽器只讀這個欄位。預設：false。
+    enabled: true
+    # token 端點。設 tokenUrl，或同時設 baseUrl 和 realm，不要兩個都設。
+    tokenUrl: https://keycloak.example/realms/demo/protocol/openid-connect/token
+    # 交換用戶端的 client id。編排器用同一個用戶端。
+    clientId: orchestrator
+    # 該用戶端的密鑰。編排器持有同一份。密鑰欄位。
+    clientSecret: ${ORCHESTRATOR_CLIENT_SECRET}
+    # 編排器的 audience，交換時請求它。
+    audience: orchestrator
+    # 共用的 32-byte 金鑰，base64 或 base64url。ticket 的直接內容加密金鑰。
+    encryptionKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    # ticket 的有效秒數。60 到 86400 的整數。預設：300。
+    ticketTtlSeconds: 300
+    # token 請求最多等幾毫秒。1000 到 60000 的整數。預設：10000。
+    timeoutMs: 10000
+    # 接收重新登入 signal 的外掛 id。預設：temporal。
+    temporalPluginId: temporal
+    # signal 名稱。預設：reauth。Temporal 外掛的 signal 允許清單必須包含它。
+    reauthSignal: reauth
+```
+
+`enabled` 為 true 時，若缺少 `aiChat.tokenExchange.tokenUrl`（或同時缺少 `aiChat.tokenExchange.baseUrl` 和 `aiChat.tokenExchange.realm`）、`aiChat.tokenExchange.clientId`、`aiChat.tokenExchange.clientSecret`、`aiChat.tokenExchange.audience` 或 `aiChat.tokenExchange.encryptionKey`，或金鑰解碼後不是 32 bytes，啟動失敗，錯誤會指出是哪個設定。`aiChat.tokenExchange.tokenUrl` 不能和 `aiChat.tokenExchange.baseUrl` 或 `aiChat.tokenExchange.realm` 一起設。用 `aiChat.tokenExchange.baseUrl` 和 `aiChat.tokenExchange.realm` 時，token URL 是 `<baseUrl>/realms/<realm>/protocol/openid-connect/token`。
+
+`directStart.inputSchema` 是 JSON Schema 物件，例如 `{ "type": "object", "required": ["repo"], "properties": { "repo": { "type": "string" } } }`。`directStart.defaults` 是一般物件，淺層合併到使用者送出的輸入底下。兩個對照表都接受任意鍵：`aiChat.asyncTasks.*.directStart.inputSchema.*` 和 `aiChat.asyncTasks.*.directStart.defaults.*`。
+
+啟用步驟：
+
+- 使用 Keycloak 26.2 或更新的版本。
+- 在交換用戶端啟用 Standard token exchange，並把 "Allow refresh token in Standard Token Exchange" 設成 "Same session"。
+- 這個聊天和編排器使用同一個 Keycloak 用戶端，兩邊都持有它的密鑰和同一把 `encryptionKey`。
+- Backstage 登入用戶端需要 audience mapper，讓交換用戶端出現在 access token 的 `aud`。
+- 編排器必須開啟自己的開關。選用的 Backstage bearer provider 模組不在這個外掛裡。
+- `reauthSignal` 必須在 Temporal 外掛的 signal 允許清單裡。這份清單和工具政策 `temporal:signal-workflow` 是兩件事。
+
+直接啟動使用來源上的 `directStart`。擁有者把表單送到 `POST /sessions/{id}/async-tasks`。後端寫下一筆工具呼叫和由該使用者做出的核准，然後派出。`requestedBy` 和 `approvedBy` 都是該使用者，`trigger` 是 `user`。沒有模型呼叫，也沒有核准提示。政策為 `deny` 時仍拒絕，而且不會先建立 Run。寫入配額仍會計算。只有擁有者能啟動。
+
+自動核准使用來源的 `allowAutoApprove` 和對話的 `autoApproveTasks`（預設 false，只有擁有者能改，fork 不複製）。符合的派出會以 `auto:<user ref>` 核准，並在同一個請求裡執行。`trigger` 仍是 `model`。其他非唯讀工具仍要詢問。政策為 `deny` 時仍拒絕。同一個 Step 裡若還有需要人決定的工具，派出會等到那個決定送來，交換使用的是送出最後一個決定的那個請求的 token。
+
+重新登入：狀態輸出在 `reauthPointer` 的值為真時，啟動該任務的擁有者會看到「Authorization expired. Sign in again to continue.」。`POST /sessions/{id}/async-tasks/{taskId}/reauth` 交換一張新 ticket（保留原本的 `trigger`），並代表該使用者透過 Temporal 外掛對 workflow 送 signal `{ ticket }`。交換失敗時不送 signal。ticket 不儲存。
+
+開關開啟時，把應用自己的 OIDC API 綁到 `aiChatIdpTokenApiRef`。沒有這個綁定聊天仍可啟動，只是不送身份提供者的 token。
+
+```ts
+import { createApiFactory } from '@backstage/core-plugin-api';
+import { aiChatIdpTokenApiRef } from '@kwkevinchan/backstage-plugin-ai-chat';
+
+createApiFactory({
+  api: aiChatIdpTokenApiRef,
+  deps: { auth: yourOidcAuthApiRef },
+  factory: ({ auth }) => ({
+    getAccessToken: () => auth.getAccessToken(),
+  }),
+});
+```
 
 ## A2A 目標（`aiChat.a2a`）
 

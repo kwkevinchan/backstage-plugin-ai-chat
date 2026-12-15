@@ -33,6 +33,8 @@ import type { ReorderQueueRequest } from '@kwkevinchan/backstage-plugin-ai-chat-
 import type { ResumeChatRunRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { RouteRef } from '@backstage/core-plugin-api';
 import type { SendChatMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { StartAsyncTaskRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { StartAsyncTaskResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { UpdateChatSessionRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { UpdateChatShareRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { UpdateQueuedMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -99,6 +101,7 @@ export interface AiChatApi {
     request: QueueChatMessageRequest,
   ): Promise<ChatQueuedMessage>;
   readAttachment(sessionId: string, attachmentId: string): Promise<Blob>;
+  reauthAsyncTask(id: string, taskId: string): Promise<void>;
   reorderQueue(id: string, request: ReorderQueueRequest): Promise<ChatQueue>;
   resume(
     id: string,
@@ -112,6 +115,10 @@ export interface AiChatApi {
     request: SendChatMessageRequest,
     signal?: AbortSignal,
   ): Promise<Response>;
+  startAsyncTask(
+    id: string,
+    request: StartAsyncTaskRequest,
+  ): Promise<StartAsyncTaskResponse>;
   // (undocumented)
   updateQueuedMessage(
     id: string,
@@ -138,6 +145,14 @@ export interface AiChatApi {
 
 // @public
 export const aiChatApiRef: ApiRef<AiChatApi>;
+
+// @public
+export interface AiChatIdpTokenApi {
+  getAccessToken(): Promise<string | undefined>;
+}
+
+// @public
+export const aiChatIdpTokenApiRef: ApiRef<AiChatIdpTokenApi>;
 
 // @public
 export const AiChatPage: () => JSX.Element;

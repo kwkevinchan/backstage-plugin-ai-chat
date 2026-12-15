@@ -23,7 +23,7 @@
 
 export { aiChatPlugin, AiChatPage, EntityAiChatContent } from './plugin';
 export { AiChatPanel } from './ui/AiChatPanel';
-export { aiChatApiRef } from './api';
+export { aiChatApiRef, aiChatIdpTokenApiRef } from './api';
 export { createAiChatToolResultsApi } from './application/toolResultsApi';
 export { createAiChatReferenceSourcesApi } from './application/referenceSourcesApi';
-export type { AiChatApi } from './api';
+export type { AiChatApi, AiChatIdpTokenApi } from './api';

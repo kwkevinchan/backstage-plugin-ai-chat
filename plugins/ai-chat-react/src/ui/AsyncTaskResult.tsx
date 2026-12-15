@@ -33,6 +33,7 @@ import {
 import { useEffect, useState } from 'react';
 import type { AiChatToolResultProps } from '../toolResults';
 import { useAiChatPanel } from '../application/useAiChatPanel';
+import { useAsyncTaskActions } from './asyncTaskActions';
 import { AiChatSafeLink } from './AiChatSafeLink';
 
 const REFERENCE_TEXT_MAX = 4000;
@@ -99,10 +100,13 @@ export function AsyncTaskResult(props: AiChatToolResultProps): JSX.Element {
       </div>
     );
   }
-  return <AsyncTaskCard task={task} />;
+  return <AsyncTaskCard task={task} readOnly={props.readOnly === true} />;
 }
 
-function AsyncTaskCard(props: { task: AsyncTaskSnapshot }): JSX.Element {
+function AsyncTaskCard(props: {
+  task: AsyncTaskSnapshot;
+  readOnly: boolean;
+}): JSX.Element {
   const { task } = props;
   const panel = useAiChatPanel();
   const error = task.error ? stripStackTrace(task.error) : undefined;
@@ -117,6 +121,8 @@ function AsyncTaskCard(props: { task: AsyncTaskSnapshot }): JSX.Element {
       {task.progress ? <p>{progressText(task)}</p> : null}
       {task.summary ? <p>{task.summary}</p> : null}
       {error ? <p>{error}</p> : null}
+      {task.note ? <p>{task.note}</p> : null}
+      {!props.readOnly ? <ReauthButton task={task} /> : null}
       {task.artifacts && task.artifacts.length > 0 ? (
         <ul>
           {task.artifacts.map(artifact => (
@@ -155,6 +161,54 @@ function AsyncTaskCard(props: { task: AsyncTaskSnapshot }): JSX.Element {
         Bring back into the chat
       </button>
     </div>
+  );
+}
+
+function ReauthButton(props: { task: AsyncTaskSnapshot }): JSX.Element | null {
+  const actions = useAsyncTaskActions();
+  const { task } = props;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  if (
+    !actions.tokenExchangeEnabled ||
+    !actions.reauth ||
+    task.reauthRequired !== true
+  ) {
+    return null;
+  }
+  if (
+    task.requestedBy &&
+    actions.viewerRef &&
+    task.requestedBy !== actions.viewerRef
+  ) {
+    return null;
+  }
+  const reauth = actions.reauth;
+  return (
+    <p>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          setError(undefined);
+          reauth(task.sessionId, task.taskId).then(
+            () => setBusy(false),
+            (cause: unknown) => {
+              setBusy(false);
+              setError(
+                cause instanceof Error
+                  ? cause.message
+                  : 'Could not sign in again.',
+              );
+            },
+          );
+        }}
+      >
+        Authorization expired. Sign in again to continue.
+      </button>
+      {error ? <span role="alert">{error}</span> : null}
+    </p>
   );
 }
 

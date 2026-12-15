@@ -54,6 +54,7 @@ Run the example app with a fake model server. This flow needs no API key and no 
 ## Documentation
 
 - [Documentation Index](docs/README.md): documents by reader, with a suggested reading order.
+- [Token exchange for long tasks](docs/reference/configuration.md#token-exchange-off-by-default) is off by default. Turn it on only when the orchestrator should receive an encrypted user ticket.
 - [User Guide](docs/user-guide/README.md)
 - [Reference](docs/reference/README.md)
 - [Glossary](docs/glossary.md)

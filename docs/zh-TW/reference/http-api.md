@@ -2,7 +2,7 @@
 
 # HTTP API 參考
 
-本頁列出 AI Chat 後端的 34 條 HTTP 路由。每條路由寫出方法、路徑、誰可以呼叫、請求、回應、會回的錯誤和 `Retry-After`。名詞的寫法以[名詞表](../glossary.md)為準。
+本頁列出 AI Chat 後端的 36 條 HTTP 路由。每條路由寫出方法、路徑、誰可以呼叫、請求、回應、會回的錯誤和 `Retry-After`。名詞的寫法以[名詞表](../glossary.md)為準。
 
 - 欄位的完整定義在 `plugins/ai-chat-backend/src/schema/openapi.yaml`。本頁寫出每個欄位的限制和行為，不重複每個回應物件的所有欄位。
 - 路由的實作在 `plugins/ai-chat-backend/src/adapters/http/router.ts`。
@@ -111,6 +111,8 @@
 | `DELETE` | `/sessions/{id}`                              | 204             | 擁有者                          |
 | `GET`    | `/sessions/{id}/tools`                        | 200             | 擁有者                          |
 | `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | 200             | 擁有者、被分享的人              |
+| `POST`   | `/sessions/{id}/async-tasks`                  | 201             | 擁有者                          |
+| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`  | 202             | 啟動該任務的擁有者              |
 | `GET`    | `/sessions/{id}/shares`                       | 200             | 擁有者                          |
 | `POST`   | `/sessions/{id}/shares`                       | 201             | 擁有者                          |
 | `PATCH`  | `/sessions/{id}/shares/{shareId}`             | 200             | 擁有者                          |
@@ -235,9 +237,38 @@
 - 回應 200：`ChatAsyncTask`。任務還沒結束時，後端先用設定的狀態動作更新它，逾時依該來源的 `aiChat.asyncTasks.<id>.refresh.timeoutMs` 設定（預設 1500 毫秒）。狀態來源太慢或失敗時，回傳儲存的快照。
 - 被分享的人：分享有 `upToSeq` 或 `outputsUpToSeq` 時，後端不更新，只回傳儲存的快照。
 - 本文是動作回傳的資料，請當作不可信的資料處理。
+- 有值時可出現：`note`、`reauthRequired`、`requestedBy`、`dispatchTrigger`（`user` 或 `model`）。
 - 錯誤：
   - 404：任務不存在，或不是這個對話派出的。
   - 429 `AsyncTaskPollLimited`，`Retry-After: 60`：同一位使用者在一分鐘內讀同一個來源超過 `polling.maxPerMinute` 次。計數在每個後端各自保存。
+
+### `POST /sessions/{id}/async-tasks`
+
+從直接啟動表單派出一個長任務。沒有模型呼叫，也沒有核准提示。對話紀錄會留下一筆工具呼叫和擁有者自己的核准。
+
+- 誰可以呼叫：擁有者。其他人得到 404。
+- 標頭 `AI-Chat-IdP-Token`（可省略，最多 16384 字元）：這個請求的身份提供者 access token。權杖交換開啟時使用。不儲存。
+- 請求本文：`sourceId`、`input`（物件）。`directStart.defaults` 淺層合併到 `input` 底下。
+- 回應 201：`{ callId, runId, task?, error? }`。動作失敗或寫入配額用盡時，`error` 有值。
+- 錯誤：
+  - 400 `DirectStartRejected`：來源沒有直接啟動，或 `input` 不符合 schema。
+  - 403 `DirectStartRejected`：工具政策是 `deny`。不會建立 Run。
+  - 404：呼叫者不是擁有者。
+  - 409：對話已有還沒結束的 Run。
+
+### `POST /sessions/{id}/async-tasks/{taskId}/reauth`
+
+交換一張新 ticket 並對 workflow 送 signal。交換失敗時不送 signal。
+
+- 誰可以呼叫：啟動該任務的擁有者（`requestedBy`）。其他人得到 404。擁有者但不是啟動者得到 403 `NotTaskRequester`。
+- 標頭 `AI-Chat-IdP-Token`，和直接啟動相同。
+- 沒有請求本文。
+- 回應 202：空物件。
+- 錯誤：
+  - 400 `AsyncTaskReauthFailed`：權杖交換沒開、沒送 token、任務無法接收 signal，或交換失敗。沒有送出 signal。
+  - 403 `NotTaskRequester`：呼叫者是擁有者，但不是啟動者。
+  - 404：任務不在這個對話，或呼叫者讀不到對話。
+  - 502 `AsyncTaskReauthFailed`：交換成功後 signal 被拒絕。ticket 被丟棄。
 
 ## 分享與複製
 

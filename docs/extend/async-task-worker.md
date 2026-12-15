@@ -263,9 +263,10 @@ Register the progress card with `asyncTaskToolResults(['jobs:start-job'])` (lega
 3. After the user approves, the backend changes the input, and then calls the action:
    - At `envelopeKey` (`/aiChat`), it writes `requestedBy`, `approvedBy`, `requestedAt`, `approvedAt`, `correlationId` and `policy`. A value that the model put at this location is dropped.
    - At `grantKey` (`/aiChatGrant`), it writes the grant. A value that the model put at this location is also dropped.
+   - When token exchange is on, at the ticket field next to the envelope (`aiChatTicket`), it writes an encrypted ticket. A value that the model put there is dropped, including when token exchange is off.
 4. After the action returns, the backend reads the task id and the details URL with `startOutput`, stores a long task, and the Run continues.
 
-The input schema of the action must accept the two fields `aiChat` and `aiChatGrant`. The example makes them optional.
+The input schema of the action must accept `aiChat` and `aiChatGrant`. Accept `aiChatTicket` as well when token exchange is on. The example makes the first two optional.
 
 ### The Grant
 
@@ -302,6 +303,17 @@ The grant is an HMAC token signed with `secret`. Its content (claims):
 - `audience` and `action` of `binding` are required. `taskId`, `requestedBy` and `approvedBy` are optional. Only the given ones are compared.
 - Always give `taskId`. Without it, the same grant can be used for another job. The example uses the `jobId` from the queue.
 - `verifyAsyncTaskGrant` keeps no state, so the same grant can pass many times. To prevent replay, the worker must remember each accepted `jti` until `expiresAt`. The example uses a `Map`. If you have many worker processes, store the `jti` in a place that they share, for example a database.
+
+### The Ticket
+
+Token exchange is off unless `aiChat.tokenExchange.enabled` is true. It is separate from the grant. The grant still proves who requested the dispatch and who approved it. The ticket, when present, carries an orchestrator access token so the worker can call upstream services as that user.
+
+- The field is `aiChatTicket`, next to the envelope. For an envelope at `/args/aiChat`, the ticket is at `/args/aiChatTicket`.
+- The value is a JWE compact serialization: `alg` `dir`, `enc` `A256GCM`, encrypted with the 32-byte `encryptionKey` that the chat and the orchestrator share. Decrypt it with that key. A wrong key fails.
+- The protected header has `workflowId`, `requestedBy`, `exp`, and `trigger` (`user` or `model`). Check `workflowId` and `requestedBy` against the job before using the tokens.
+- The payload is JSON `{ "accessToken", "refreshToken?" }`. Do not log the ticket or the tokens.
+- An expired ticket (`exp` in the past) is a normal condition. Handle it downstream, for example by pausing until the chat sends the `reauth` signal with a new `{ ticket }`. The signal name is `aiChat.tokenExchange.reauthSignal` (default `reauth`) and must be on the Temporal plugin's signal allow-list.
+- A dispatch can succeed with no ticket. That means the chat had no user token or the exchange failed. Do not treat a missing ticket as a failed grant check.
 
 ### Read the Status
 
@@ -395,6 +407,7 @@ To test the full flow, use `startTestBackend` to start the AI Chat backend, the 
 | The worker refuses, and `reason` is `expired`                                                                             | The grant expired before the worker took the job. The life is at most 300 seconds. Let the worker take the job before it expires                                                                                        |
 | The worker refuses, and `reason` is `binding`                                                                             | `audience`, `action` or `taskId` does not match. `action` is the id of the dispatch action, not the tool name that the model sees                                                                                       |
 | The action does not receive the grant                                                                                     | The input schema has no `aiChatGrant` field, or the location of `grantKey` is not the same as in the schema                                                                                                             |
+| The action does not receive the ticket                                                                                    | Token exchange is off, the source has no human identity, the input had no task id, or the input schema drops `aiChatTicket`. A missing ticket does not mean the grant is invalid                                        |
 | The card stays at `Working`                                                                                               | The status action is not read-only, its tool policy is not `allow`, or `statusMap` does not match the returned string. For other causes, see [10 — Hand Long Tasks to Temporal or A2A](../user-guide/10-async-tasks.md) |
 
 ## Related

@@ -122,8 +122,12 @@ export function mapStatusOutput(args: {
     awaited: _previousAwaited,
     error: _previousError,
     progress: _previousProgress,
+    reauthRequired: previousReauth,
     ...base
   } = args.current;
+  const reauthRequired = args.source.reauthPointer
+    ? truthy(readAt(args.output, args.source.reauthPointer))
+    : previousReauth === true;
   const snapshot: AsyncTaskSnapshot = {
     ...base,
     status,
@@ -138,6 +142,7 @@ export function mapStatusOutput(args: {
     ...(status === 'input-required' && awaited ? { awaited } : {}),
     ...(progress ? { progress } : {}),
     ...(artifacts ? { artifacts } : {}),
+    ...(reauthRequired ? { reauthRequired: true } : {}),
   };
   return { snapshot, ...(follow ? { followRunId: follow } : {}) };
 }

@@ -128,6 +128,10 @@ export type AsyncTaskSnapshot = {
   updatedAt?: string;
   awaited?: string;
   error?: string;
+  note?: string;
+  reauthRequired?: boolean;
+  requestedBy?: string;
+  dispatchTrigger?: 'user' | 'model';
 };
 
 // @public (undocumented)
@@ -177,6 +181,15 @@ export interface ChatDecisionResponse {
 export type ChatDelivery = 'direct' | 'inserted' | 'queued';
 
 // @public
+export interface ChatDirectStart {
+  inputSchema: JsonObject;
+  // (undocumented)
+  sourceId: string;
+  // (undocumented)
+  title: string;
+}
+
+// @public
 export interface ChatExpiredSession {
   expiredAt: string;
   // (undocumented)
@@ -212,10 +225,12 @@ export interface ChatExpiredSessionSummary {
 // @public
 export interface ChatInputConfig {
   agentModels?: Record<string, ChatAgentModels>;
+  allowAutoApproveTasks?: boolean;
   context?: {
     tokenBudget: number;
   };
   defaultAgentId?: string;
+  directStarts?: ChatDirectStart[];
   // (undocumented)
   images: {
     enabled: boolean;
@@ -236,6 +251,9 @@ export interface ChatInputConfig {
   references: {
     maxPerMessage: number;
     maxTextLength: number;
+  };
+  tokenExchange?: {
+    enabled: boolean;
   };
 }
 
@@ -443,7 +461,9 @@ export const chatPaths: {
   share: (id: string, shareId: string) => string;
   forkSession: (id: string) => string;
   tools: (id: string) => string;
+  asyncTasks: (id: string) => string;
   asyncTask: (id: string, taskId: string) => string;
+  reauthAsyncTask: (id: string, taskId: string) => string;
   toolsets: () => string;
   expiredSessions: () => string;
   expiredSession: (id: string) => string;
@@ -608,6 +628,7 @@ export interface ChatSession {
   agentId: string;
   // (undocumented)
   archivedAt?: string;
+  autoApproveTasks?: boolean;
   // (undocumented)
   createdAt: string;
   enabledToolsets: string[];
@@ -928,6 +949,26 @@ export type SessionActivitySignal = {
 export type SessionSignalActivity = (typeof SESSION_SIGNAL_ACTIVITIES)[number];
 
 // @public
+export interface StartAsyncTaskRequest {
+  // (undocumented)
+  input: JsonObject;
+  // (undocumented)
+  sourceId: string;
+}
+
+// @public
+export interface StartAsyncTaskResponse {
+  // (undocumented)
+  callId: string;
+  // (undocumented)
+  error?: string;
+  // (undocumented)
+  runId: string;
+  // (undocumented)
+  task?: AsyncTaskSnapshot;
+}
+
+// @public
 export function stripStackTrace(text: string): string;
 
 // @public
@@ -937,6 +978,7 @@ export const TOOL_RESULT_NOT_KNOWN = 'The result of the call is not known.';
 export interface UpdateChatSessionRequest {
   // (undocumented)
   archived?: boolean;
+  autoApproveTasks?: boolean;
   // (undocumented)
   enabledToolsets?: string[];
   // (undocumented)

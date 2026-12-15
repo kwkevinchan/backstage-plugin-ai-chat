@@ -150,6 +150,20 @@ export type AsyncTaskSnapshot = {
   awaited?: string;
   /** Why the task failed, without a stack trace. */
   error?: string;
+  /**
+   * A short note from the chat, for example that the task was dispatched
+   * without a user ticket. It is not a secret.
+   */
+  note?: string;
+  /**
+   * The status action reported that the task is waiting for the initiator to
+   * sign in again. Absent when it did not.
+   */
+  reauthRequired?: boolean;
+  /** The user the dispatch was requested for. An entity ref. */
+  requestedBy?: string;
+  /** Who started the dispatch: the model in the conversation, or the user. */
+  dispatchTrigger?: 'user' | 'model';
 };
 
 /** @public */
@@ -279,6 +293,14 @@ export function publicAsyncTask(value: AsyncTaskSnapshot): AsyncTaskSnapshot {
   if (error) {
     const stripped = stripStackTrace(error);
     if (stripped) snapshot.error = stripped;
+  }
+  const note = cleanText(value.note, 500);
+  if (note) snapshot.note = note;
+  if (value.reauthRequired === true) snapshot.reauthRequired = true;
+  const requestedBy = cleanText(value.requestedBy, 300);
+  if (requestedBy) snapshot.requestedBy = requestedBy;
+  if (value.dispatchTrigger === 'user' || value.dispatchTrigger === 'model') {
+    snapshot.dispatchTrigger = value.dispatchTrigger;
   }
   return snapshot;
 }

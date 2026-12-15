@@ -63,10 +63,15 @@ export const chatPaths = {
     `/sessions/${encodeURIComponent(id)}/shares/${encodeURIComponent(shareId)}`,
   forkSession: (id: string) => `/sessions/${encodeURIComponent(id)}/fork`,
   tools: (id: string) => `/sessions/${encodeURIComponent(id)}/tools`,
+  asyncTasks: (id: string) => `/sessions/${encodeURIComponent(id)}/async-tasks`,
   asyncTask: (id: string, taskId: string) =>
     `/sessions/${encodeURIComponent(id)}/async-tasks/${encodeURIComponent(
       taskId,
     )}`,
+  reauthAsyncTask: (id: string, taskId: string) =>
+    `/sessions/${encodeURIComponent(id)}/async-tasks/${encodeURIComponent(
+      taskId,
+    )}/reauth`,
   toolsets: () => '/toolsets',
   expiredSessions: () => '/expired-sessions',
   expiredSession: (id: string) => `/expired-sessions/${encodeURIComponent(id)}`,

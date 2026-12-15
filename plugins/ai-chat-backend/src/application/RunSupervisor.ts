@@ -32,6 +32,7 @@ import {
   type Principal,
   type Run,
 } from '../domain';
+import { noopDispatchAuth, type DispatchAuthStore } from './dispatchContext';
 import { EventChannel } from './EventChannel';
 import { modelErrorFields } from './modelErrors';
 import { notifyActivity, type ActivityNotifier } from './notifyActivity';
@@ -137,6 +138,11 @@ export type RunSupervisorDeps = {
    * nothing, leaves the heartbeat as the only way the loop hears it.
    */
   cancelSignal?: RunCancelSignal;
+  /**
+   * Carries the identity-provider token of the request into the loop.
+   * Absent in tests that do not exchange tokens.
+   */
+  dispatchAuth?: DispatchAuthStore;
 };
 
 /** The seconds a client waits before it asks again when this backend is full. */
@@ -568,6 +574,23 @@ export class RunSupervisor {
   }
 
   private async runLoop(loop: Loop): Promise<void> {
+    const auth = this.deps.dispatchAuth ?? noopDispatchAuth;
+    const parent = auth.current();
+    const principal = loop.request.ctx?.principal as Principal | undefined;
+    await auth.run(
+      {
+        idpToken: parent?.idpToken,
+        trigger: parent?.trigger ?? 'model',
+        runId: loop.run.id,
+        leaseOwner: loop.run.fence.leaseOwner,
+        sessionId: loop.run.sessionId,
+        userRef: principal?.userRef ?? '',
+      },
+      () => this.driveLoop(loop),
+    );
+  }
+
+  private async driveLoop(loop: Loop): Promise<void> {
     const { run } = loop;
     const timer = setInterval(
       () => void this.renew(loop),

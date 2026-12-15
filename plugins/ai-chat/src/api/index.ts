@@ -14,5 +14,5 @@
  * limitations under the License.
  */
 
-export { aiChatApiRef } from './types';
-export type { AiChatApi } from './types';
+export { aiChatApiRef, aiChatIdpTokenApiRef } from './types';
+export type { AiChatApi, AiChatIdpTokenApi } from './types';

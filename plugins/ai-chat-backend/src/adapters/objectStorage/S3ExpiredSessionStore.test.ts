@@ -30,6 +30,7 @@ const EXPIRED: ExpiredSession = {
     entityRef: 'component:default/api',
     enabledToolsets: ['demo'],
     pinned: true,
+    autoApproveTasks: false,
     archivedAt: '2026-01-02T00:00:00.000Z',
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-03T00:00:00.000Z',

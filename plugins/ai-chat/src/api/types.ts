@@ -39,6 +39,8 @@ import type {
   ReorderQueueRequest,
   ResumeChatRunRequest,
   SendChatMessageRequest,
+  StartAsyncTaskRequest,
+  StartAsyncTaskResponse,
   UpdateChatSessionRequest,
   UpdateChatShareRequest,
   UpdateQueuedMessageRequest,
@@ -189,6 +191,19 @@ export interface AiChatApi {
   /** What a message may carry, including whether the model reads images. */
   getInputConfig(): Promise<ChatInputConfig>;
   /**
+   * Starts one async task from the direct-start form. The response is the
+   * stored call, and the task snapshot when the dispatch returned one.
+   */
+  startAsyncTask(
+    id: string,
+    request: StartAsyncTaskRequest,
+  ): Promise<StartAsyncTaskResponse>;
+  /**
+   * Sends a fresh authorization ticket to a task that is waiting for the
+   * user to sign in again.
+   */
+  reauthAsyncTask(id: string, taskId: string): Promise<void>;
+  /**
    * Uploads one image to the session. `onProgress` is called with 0 at the
    * start and with the size when the upload has finished.
    */
@@ -211,4 +226,26 @@ export interface AiChatApi {
  */
 export const aiChatApiRef = createApiRef<AiChatApi>({
   id: 'plugin.ai-chat.service',
+});
+
+/**
+ * Supplies the signed-in user's identity-provider access token. The app binds
+ * this to its own sign-in API. The chat plugin does not name a provider.
+ *
+ * @public
+ */
+export interface AiChatIdpTokenApi {
+  /** The current access token, or `undefined` when the user has none. */
+  getAccessToken(): Promise<string | undefined>;
+}
+
+/**
+ * Optional API reference for {@link AiChatIdpTokenApi}. The chat reads it
+ * only when token exchange is enabled, and only on the requests that may
+ * dispatch or continue a task. An app that does not bind it still starts.
+ *
+ * @public
+ */
+export const aiChatIdpTokenApiRef = createApiRef<AiChatIdpTokenApi>({
+  id: 'plugin.ai-chat.idp-token',
 });

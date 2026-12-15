@@ -844,6 +844,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
     /** The queue started a run that this page is about to follow. */
     followingNext: Boolean(followingNext),
     send,
+    /** Reads the session again and shows what is stored. */
+    reload,
     queueMessage,
     sendAgain,
     sendTextAgain,

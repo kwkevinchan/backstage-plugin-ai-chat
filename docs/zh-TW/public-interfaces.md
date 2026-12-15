@@ -26,11 +26,11 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------ |
 | `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 121    |
 | `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 106    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 109    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 44     |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19     |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8      |
-| `@kwkevinchan/backstage-plugin-ai-chat`                         | frontend-plugin       | `plugins/ai-chat/report.api.md`                         | 8      |
+| `@kwkevinchan/backstage-plugin-ai-chat`                         | frontend-plugin       | `plugins/ai-chat/report.api.md`                         | 10     |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                   | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                   | 1      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend`                 | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                 | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`      | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`      | 15     |
@@ -259,6 +259,9 @@ const clock = new FakeClock();
 | ---------------------------- | --------- | ------------------------------------------------------------- |
 | `chatPaths`                  | const     | 路由的路徑，相對於 `/api/ai-chat`                             |
 | `CreateChatSessionRequest`   | interface | `POST /sessions` 的本文                                       |
+| `StartAsyncTaskRequest`      | interface | `POST /sessions/{id}/async-tasks` 的本文                      |
+| `StartAsyncTaskResponse`     | interface | 直接開始的回應                                                |
+| `ChatDirectStart`            | interface | `GET /input-config` 上的一個直接開始按鈕                      |
 | `UpdateChatSessionRequest`   | interface | `PATCH /sessions/{id}` 的本文                                 |
 | `SendChatMessageRequest`     | interface | `POST /sessions/{id}/runs` 的本文                             |
 | `InsertChatMessageRequest`   | interface | `POST /sessions/{id}/runs/{runId}/messages` 的本文            |
@@ -475,6 +478,10 @@ export const teamContextModule = createBackendModule({
 | `AiChatSafeLinkProps`          | interface | `AiChatSafeLink` 的 props                                                     |
 | `AsyncTaskResult`              | function  | 顯示一個長任務，更新到它結束                                                  |
 | `asyncTaskToolResults`         | function  | `aiChat.asyncTasks` 派出 action 的結果元件                                    |
+| `AsyncTaskActions`             | interface | `AsyncTaskResult` 可選的重新登入動作                                          |
+| `AsyncTaskActionsContext`      | const     | 帶這些動作的 context。預設隱藏按鈕                                            |
+| `AsyncTaskActionsProvider`     | function  | 把 `AsyncTaskActions` 提供給結果卡片                                          |
+| `useAsyncTaskActions`          | function  | 讀目前的 `AsyncTaskActions`                                                   |
 
 ```tsx
 import { useAiChatPanel } from '@kwkevinchan/backstage-plugin-ai-chat-react';
@@ -522,16 +529,18 @@ export const createIssueResult = AiChatToolResultBlueprint.make({
 
 前端外掛：聊天頁面、側邊面板、實體頁的分頁。
 
-| 匯出                              | 類型      | 用途                                             |
-| --------------------------------- | --------- | ------------------------------------------------ |
-| `aiChatPlugin`                    | const     | 舊前端系統的外掛                                 |
-| `AiChatPage`                      | const     | 聊天頁面：對話清單、目前的對話和輸入框           |
-| `AiChatPanel`                     | function  | 側邊面板                                         |
-| `EntityAiChatContent`             | const     | 實體頁的分頁：列出綁定這個實體的對話             |
-| `AiChatApi`                       | interface | 後端的用戶端 API                                 |
-| `aiChatApiRef`                    | const     | 後端用戶端的 API ref                             |
-| `createAiChatToolResultsApi`      | function  | 用各外掛的結果元件建立結果元件 API（舊前端系統） |
-| `createAiChatReferenceSourcesApi` | function  | 建立「加入引用」選單的來源 API（舊前端系統）     |
+| 匯出                              | 類型      | 用途                                                   |
+| --------------------------------- | --------- | ------------------------------------------------------ |
+| `aiChatPlugin`                    | const     | 舊前端系統的外掛                                       |
+| `AiChatPage`                      | const     | 聊天頁面：對話清單、目前的對話和輸入框                 |
+| `AiChatPanel`                     | function  | 側邊面板                                               |
+| `EntityAiChatContent`             | const     | 實體頁的分頁：列出綁定這個實體的對話                   |
+| `AiChatApi`                       | interface | 後端的用戶端 API                                       |
+| `aiChatApiRef`                    | const     | 後端用戶端的 API ref                                   |
+| `aiChatIdpTokenApiRef`            | const     | 應用綁到自己的 OIDC API 的 ref。方法：`getAccessToken` |
+| `AiChatIdpTokenApi`               | interface | 身份提供者 token 的來源。可省略，聊天沒有它也能啟動    |
+| `createAiChatToolResultsApi`      | function  | 用各外掛的結果元件建立結果元件 API（舊前端系統）       |
+| `createAiChatReferenceSourcesApi` | function  | 建立「加入引用」選單的來源 API（舊前端系統）           |
 
 ```tsx
 import { Route } from 'react-router-dom';
@@ -666,6 +675,8 @@ backend.add(
 | `DELETE` | `/sessions/{id}`                              | 刪除對話                     |
 | `GET`    | `/sessions/{id}/tools`                        | 列出對話提供給模型的工具     |
 | `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | 讀一個長任務                 |
+| `POST`   | `/sessions/{id}/async-tasks`                  | 從直接啟動表單派出一個長任務 |
+| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`  | 為等待授權的任務重新登入     |
 | `GET`    | `/sessions/{id}/shares`                       | 列出分享                     |
 | `POST`   | `/sessions/{id}/shares`                       | 建立分享                     |
 | `PATCH`  | `/sessions/{id}/shares/{shareId}`             | 修改分享                     |

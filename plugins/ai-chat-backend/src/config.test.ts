@@ -79,6 +79,13 @@ describe('readAiChatConfig', () => {
       },
       attachments: { store: 'database' },
       asyncTasks: { sources: [] },
+      tokenExchange: {
+        enabled: false,
+        ticketTtlSeconds: 300,
+        timeoutMs: 10000,
+        temporalPluginId: 'temporal',
+        reauthSignal: 'reauth',
+      },
       quickPrompts: [],
     });
   });

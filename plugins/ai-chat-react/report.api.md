@@ -6,7 +6,8 @@
 import { ApiRef } from '@backstage/frontend-plugin-api';
 import type { ChatReferenceInput } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ComponentType } from 'react';
-import type { ReactNode } from 'react';
+import { Context } from 'react';
+import { ReactNode } from 'react';
 
 // @public
 export function AiChatLauncher(props: AiChatLauncherProps): JSX.Element | null;
@@ -105,6 +106,22 @@ export type AiChatToolResultStatus =
   | 'unknown';
 
 // @public
+export interface AsyncTaskActions {
+  reauth?(sessionId: string, taskId: string): Promise<void>;
+  tokenExchangeEnabled: boolean;
+  viewerRef?: string;
+}
+
+// @public
+export const AsyncTaskActionsContext: Context<AsyncTaskActions>;
+
+// @public (undocumented)
+export function AsyncTaskActionsProvider(props: {
+  value: AsyncTaskActions;
+  children: ReactNode;
+}): JSX.Element;
+
+// @public
 export function AsyncTaskResult(props: AiChatToolResultProps): JSX.Element;
 
 // @public
@@ -118,4 +135,7 @@ export function useAiChatPanel(): {
   open: (request?: AiChatLaunchRequest) => void;
   close: () => void;
 };
+
+// @public
+export function useAsyncTaskActions(): AsyncTaskActions;
 ```

@@ -606,10 +606,105 @@ aiChat:
         # Maximum reads per user per minute. Counted per backend process; with N replicas,
         # one user can read up to N times this limit per minute. Integer from 1 to 600. Default: 60.
         maxPerMinute: 60
+      # When true, a session that has turned on auto approval may dispatch this source
+      # without a prompt. Other tools still ask. A policy of deny is still refused.
+      # Default: false. The browser reads this through GET /input-config.
+      allowAutoApprove: false
+      # JSON pointer into the status output. A truthy value means the task is waiting
+      # for the person who started it to sign in again. Omit it and the card never shows that state.
+      reauthPointer: /needsReauth
+      # Button next to the composer that starts this source without the model.
+      # Omit the block and the button is not shown.
+      directStart:
+        # Button label. 1 to 200 characters.
+        title: Start a coding task
+        # JSON Schema object (type: object). The chat renders a form and does not run schema code.
+        inputSchema:
+          type: object
+        # Exact dispatch action id. Required when every dispatchActions entry is a pattern.
+        # Otherwise the first exact action is used.
+        dispatchAction: temporal:start-workflow
+        # Placed under the submitted object. Nested objects are replaced, not merged.
+        defaults: {}
 ```
 
-- Workers executing tasks should run with a least-privilege service account. User tokens are never written into action inputs.
-- Under `preset: temporal`, `args` is an argument list. Whether `args` is an array, a single value, or absent, AI Chat appends one object at the end and writes `envelopeKey` and `grantKey` inside it.
+- Workers executing tasks should run with a least-privilege service account. Plaintext user tokens are never written into action inputs. When [token exchange](#token-exchange-off-by-default) is on, an encrypted ticket may be written next to the envelope.
+- Under `preset: temporal`, `args` is an argument list. Whether `args` is an array, a single value, or absent, AI Chat appends one object at the end and writes the envelope, and when they apply the grant and the ticket, inside it.
+
+`allowAutoApprove`, `reauthPointer`, and `directStart` are optional. `directStart.inputSchema` must be a JSON Schema object (`type: object`). `directStart.dispatchAction` must be one of the source's dispatch actions. `directStart.defaults` is a plain object.
+
+## Token exchange (off by default)
+
+`aiChat.tokenExchange` is global. It is not part of `aiChat.asyncTasks.<source id>.humanIdentity`. While `enabled` is false (the default), the chat does not fetch an identity-provider token, does not call a token endpoint, does not attach a ticket, and shows no sign-in-again control. Startup does not require the settings below.
+
+When `enabled` is true, a source has `humanIdentity` enabled, and the dispatch input has a task id at `taskIdPath`, the backend exchanges the user's access token for an orchestrator token at the moment the dispatch runs. It encrypts that result and writes the ciphertext next to the envelope, under the name `aiChatTicket` (for the Temporal preset, `/args/aiChatTicket`). A value supplied at that field is always removed, including while the switch is off and inside a stringified argument. The ticket is attached only on a dispatch that also carries a human-identity grant.
+
+The ticket is a JWE compact serialization with `alg: dir` and `enc: A256GCM`. The protected header carries `workflowId` (the task id the grant is bound to), `requestedBy`, `exp` (seconds), and `trigger` (`user` for a direct start, `model` when the model requested the dispatch, including an automatic approval). The payload is `{ "accessToken", "refreshToken?" }`. The orchestrator holds the same 32-byte `encryptionKey`. An expired ticket is a normal condition handled downstream, not by this chat.
+
+The exchange is OAuth 2.0 Token Exchange (RFC 8693) against the Keycloak token endpoint: `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`, the user's access token as `subject_token`, `subject_token_type=urn:ietf:params:oauth:token-type:access_token`, and `audience`. The request authenticates with `client_id` and `client_secret`. `requested_token_type` is not sent. If the browser sent no token, the exchange fails, or encryption fails, the dispatch still runs and the tool result notes that the task was dispatched without user authorization for upstream services.
+
+The raw token stays in the memory of the request that executes the dispatch. It is not stored, logged, or written into the session. A later request that continues the run uses that later request's token. Approving a call does not exchange; the exchange runs when the call is executed.
+
+The browser sends the identity-provider access token in the `AI-Chat-IdP-Token` header only when `enabled` is true and the app bound `aiChatIdpTokenApiRef`. The plugin does not choose a provider. The header is sent on send, decision, resume, queue resume, direct start, and sign-in-again. If reading the token fails, those requests are sent without the header.
+
+```yaml
+aiChat:
+  tokenExchange:
+    # Master switch. The browser reads only this field. Default: false.
+    enabled: true
+    # Token endpoint. Set tokenUrl, or baseUrl together with realm, not both.
+    tokenUrl: https://keycloak.example/realms/demo/protocol/openid-connect/token
+    # Client id of the exchange client. The orchestrator uses the same client.
+    clientId: orchestrator
+    # Secret of that client. The orchestrator holds the same secret. Secret field.
+    clientSecret: ${ORCHESTRATOR_CLIENT_SECRET}
+    # Audience of the orchestrator, requested on the exchange.
+    audience: orchestrator
+    # Shared 32-byte key, base64 or base64url. Direct content-encryption key of the ticket.
+    encryptionKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    # Life of a ticket in seconds. Integer from 60 to 86400. Default: 300.
+    ticketTtlSeconds: 300
+    # Milliseconds before the token request is given up. Integer from 1000 to 60000. Default: 10000.
+    timeoutMs: 10000
+    # Plugin id that receives the sign-in-again signal. Default: temporal.
+    temporalPluginId: temporal
+    # Signal name. Default: reauth. The Temporal plugin's signal allow-list must include it.
+    reauthSignal: reauth
+```
+
+When `enabled` is true, a missing `aiChat.tokenExchange.tokenUrl` (or both `aiChat.tokenExchange.baseUrl` and `aiChat.tokenExchange.realm`), `aiChat.tokenExchange.clientId`, `aiChat.tokenExchange.clientSecret`, `aiChat.tokenExchange.audience`, or `aiChat.tokenExchange.encryptionKey`, or a key that does not decode to 32 bytes, fails startup and names the setting. `aiChat.tokenExchange.tokenUrl` cannot be combined with `aiChat.tokenExchange.baseUrl` or `aiChat.tokenExchange.realm`. With `aiChat.tokenExchange.baseUrl` and `aiChat.tokenExchange.realm`, the token URL is `<baseUrl>/realms/<realm>/protocol/openid-connect/token`.
+
+`directStart.inputSchema` is a JSON Schema object, for example `{ "type": "object", "required": ["repo"], "properties": { "repo": { "type": "string" } } }`. `directStart.defaults` is a plain object shallow-merged under the submitted input. Both maps accept any keys: `aiChat.asyncTasks.*.directStart.inputSchema.*` and `aiChat.asyncTasks.*.directStart.defaults.*`.
+
+Enablement:
+
+- Use Keycloak 26.2 or newer.
+- On the exchange client, enable Standard token exchange, and set "Allow refresh token in Standard Token Exchange" to "Same session".
+- This chat and the orchestrator use the same Keycloak client, and both hold its secret and the same `encryptionKey`.
+- The Backstage login client needs an audience mapper so the exchange client is in the access token `aud`.
+- The orchestrator must enable its own switch. An optional Backstage bearer provider module is not part of this plugin.
+- `reauthSignal` must be allowed by the Temporal plugin's signal allow-list. That allow-list is separate from a tool policy of `temporal:signal-workflow`.
+
+Direct start uses `directStart` on the source. The owner submits the form to `POST /sessions/{id}/async-tasks`. The backend writes a tool call and an approval by that user, then dispatches. `requestedBy` and `approvedBy` are the user, and `trigger` is `user`. There is no model call and no approval prompt. A `deny` policy still refuses the action, before a run is started. The write quota still counts. Only the owner can start it.
+
+Auto approval uses `allowAutoApprove` on the source and `autoApproveTasks` on the session (default false, owner only, not copied by a fork). An eligible dispatch is approved as `auto:<user ref>` and runs in that request. `trigger` stays `model`. Other tools that are not read-only still ask. A `deny` policy is still refused. When one step also contains a tool that needs a person, the dispatch waits until that decision arrives, and the exchange uses the token of the request that supplies the last decision.
+
+Sign in again: when the status output is truthy at `reauthPointer`, the owner who started the task sees "Authorization expired. Sign in again to continue." `POST /sessions/{id}/async-tasks/{taskId}/reauth` exchanges a new ticket (the stored `trigger` is kept) and signals the workflow with `{ ticket }` through the Temporal plugin, on behalf of that user. A failed exchange sends nothing. The ticket is not stored.
+
+Bind the app's own OIDC API when the switch is on. The chat starts without this binding; it then sends no identity-provider token.
+
+```ts
+import { createApiFactory } from '@backstage/core-plugin-api';
+import { aiChatIdpTokenApiRef } from '@kwkevinchan/backstage-plugin-ai-chat';
+
+createApiFactory({
+  api: aiChatIdpTokenApiRef,
+  deps: { auth: yourOidcAuthApiRef },
+  factory: ({ auth }) => ({
+    getAccessToken: () => auth.getAccessToken(),
+  }),
+});
+```
 
 ## A2A Targets (`aiChat.a2a`)
 

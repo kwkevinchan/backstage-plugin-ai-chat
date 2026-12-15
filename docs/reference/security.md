@@ -133,6 +133,10 @@ Code: `plugins/ai-chat-backend/src/adapters/mcp/mcpToolIntegrity.ts#hashMcpTool`
 - On refusal, the recorded input is redacted with `[redacted]`.
 - Long task snapshots and error messages are redacted with the same rules before returning.
 - Objects nested deeper than 12 levels are treated as containing credentials (refused).
+- Plaintext access tokens are never written into the action input, the session log, the audit event, or error messages. When `aiChat.tokenExchange.enabled` is on, the dispatch that also carries a human-identity grant may include an encrypted ticket (`aiChatTicket`, JWE `dir` / `A256GCM`) next to the envelope. The raw identity-provider token and the exchanged tokens stay in the memory of the request that executes the dispatch.
+- A model-supplied `aiChatTicket` is removed before the call is stored and before it is forwarded, including when token exchange is off.
+- If the token is missing or the exchange fails, the dispatch still runs, without a ticket, and the result notes that upstream services were not given the user's authorization. The log line is `async task dispatched without a user ticket` and does not include token contents.
+- Signing in again exchanges a new ticket and signals the workflow. A failed exchange sends no signal and does not log the ticket.
 
 Code: `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#containsCredential`, `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#redactCredentials`, `plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway`.
 

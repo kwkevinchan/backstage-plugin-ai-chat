@@ -50,6 +50,7 @@ const session: Session = {
   agentId: 'default',
   enabledToolsets: [],
   pinned: false,
+  autoApproveTasks: false,
   createdAt: 'x',
   updatedAt: 'x',
 };

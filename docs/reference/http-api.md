@@ -2,7 +2,7 @@ English | [繁體中文](../zh-TW/reference/http-api.md)
 
 # HTTP API Reference
 
-This page lists the 34 HTTP routes of the AI Chat backend. Each route states its method, path, callers, request, response, errors, and `Retry-After` header. Terms follow the [Glossary](../glossary.md).
+This page lists the 36 HTTP routes of the AI Chat backend. Each route states its method, path, callers, request, response, errors, and `Retry-After` header. Terms follow the [Glossary](../glossary.md).
 
 - Full field definitions live in `plugins/ai-chat-backend/src/schema/openapi.yaml`. This page describes field constraints and behavior without repeating every response property.
 - Route implementations live in `plugins/ai-chat-backend/src/adapters/http/router.ts`.
@@ -111,6 +111,8 @@ Sending a message, inserting a message, and queueing a message use the same body
 | `DELETE` | `/sessions/{id}`                              | 204             | Owner                                            |
 | `GET`    | `/sessions/{id}/tools`                        | 200             | Owner                                            |
 | `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | 200             | Owner, share recipients                          |
+| `POST`   | `/sessions/{id}/async-tasks`                  | 201             | Owner                                            |
+| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`  | 202             | Owner who started the task                       |
 | `GET`    | `/sessions/{id}/shares`                       | 200             | Owner                                            |
 | `POST`   | `/sessions/{id}/shares`                       | 201             | Owner                                            |
 | `PATCH`  | `/sessions/{id}/shares/{shareId}`             | 200             | Owner                                            |
@@ -206,7 +208,7 @@ Reads a Session, including its records and any active Run.
 
 Updates the title, pinned state, archived state, or enabled toolsets. Updates only fields present in the body.
 
-- Request body: `title` (1 to 200 characters; `null` clears the title), `pinned`, `archived`, `enabledToolsets` (at most 100).
+- Request body: `title` (1 to 200 characters; `null` clears the title), `pinned`, `archived`, `enabledToolsets` (at most 100), `autoApproveTasks` (boolean; default false; a fork always starts false).
 - Response 200: the updated `ChatSession`.
 - Errors:
   - 400 `InputError`: toolset does not exist.
@@ -235,9 +237,38 @@ Reads a long task dispatched from this Session.
 - Response 200: `ChatAsyncTask`. If the task has not finished, the backend refreshes it using the configured status action, with timeout `aiChat.asyncTasks.<id>.refresh.timeoutMs` (default 1500 ms). If the status source is slow or fails, the route returns the stored snapshot.
 - Share recipients: when the share has `upToSeq` or `outputsUpToSeq`, the backend skips refreshing and returns the stored snapshot.
 - The body contains data returned by the action. Treat it as untrusted data.
+- Optional fields when present: `note`, `reauthRequired`, `requestedBy`, `dispatchTrigger` (`user` or `model`).
 - Errors:
   - 404: task does not exist or was not dispatched by this Session.
   - 429 `AsyncTaskPollLimited`, `Retry-After: 60`: one user polled the same source more than `polling.maxPerMinute` times in one minute. Counts are tracked per backend instance.
+
+### `POST /sessions/{id}/async-tasks`
+
+Starts one long task from the direct-start form. No model call and no approval prompt. The session log records a tool call and an approval by the owner.
+
+- Who can call: the owner. Other callers receive 404.
+- Header `AI-Chat-IdP-Token` (optional, at most 16384 characters): identity-provider access token for this request only. Used when token exchange is on. Not stored.
+- Request body: `sourceId` (source id), `input` (object). `directStart.defaults` are shallow-merged under `input`.
+- Response 201: `{ callId, runId, task?, error? }`. `error` is set when the dispatch ran and the action failed, including a write-quota refusal.
+- Errors:
+  - 400 `DirectStartRejected`: the source has no direct start, or `input` does not match the schema.
+  - 403 `DirectStartRejected`: the tool policy is `deny`. No run is started.
+  - 404: the caller is not the owner.
+  - 409: the session already has an active run.
+
+### `POST /sessions/{id}/async-tasks/{taskId}/reauth`
+
+Exchanges a new ticket and signals the workflow. Sends nothing when the exchange fails.
+
+- Who can call: the owner who started the task (`requestedBy`). Another user receives 404. The owner who did not start it receives 403 `NotTaskRequester`.
+- Header `AI-Chat-IdP-Token`, same as direct start.
+- No request body.
+- Response 202: empty object.
+- Errors:
+  - 400 `AsyncTaskReauthFailed`: token exchange is off, no token was sent, the task cannot be signaled, or the exchange failed. No signal was sent.
+  - 403 `NotTaskRequester`: the caller is the owner but not the requester.
+  - 404: the task is not in this session, or the caller cannot read the session.
+  - 502 `AsyncTaskReauthFailed`: the signal was refused after a successful exchange. The ticket is discarded.
 
 ## Sharing and Forking
 
@@ -605,6 +636,11 @@ Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-ba
 | 409    | `QueueChanged`              | Queue changed in the meantime                                                                                                                               |
 | 409    | `TooManyPendingAttachments` | Too many unused images in the Session                                                                                                                       |
 | 409    | `AttachmentInUse`           | Image is already used by a message                                                                                                                          |
+| 400    | `DirectStartRejected`       | Direct start was rejected: unknown source, no direct start, or input that does not match the schema                                                         |
+| 403    | `DirectStartRejected`       | The dispatch action's tool policy is `deny`                                                                                                                 |
+| 403    | `NotTaskRequester`          | Only the user who started the task can sign in again for it                                                                                                 |
+| 400    | `AsyncTaskReauthFailed`     | Sign-in exchange did not run. No signal was sent                                                                                                            |
+| 502    | `AsyncTaskReauthFailed`     | The sign-in signal was refused                                                                                                                              |
 | 413    | `AttachmentTooLarge`        | Image exceeds size limit                                                                                                                                    |
 | 413    | —                           | JSON body exceeds 256 KB                                                                                                                                    |
 | 415    | `UnsupportedAttachmentType` | Unsupported image media type                                                                                                                                |

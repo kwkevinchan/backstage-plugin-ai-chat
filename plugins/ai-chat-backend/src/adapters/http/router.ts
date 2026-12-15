@@ -44,6 +44,11 @@ import {
   type AsyncTaskUseCases,
 } from './controllers/asyncTasks';
 import { toHttpError } from './errorMapping';
+import {
+  dispatchAuth,
+  readIdpToken,
+  type DispatchTrigger,
+} from '../tokenExchange/context';
 
 /**
  * The largest JSON body a route reads. The longest message the schemas allow
@@ -138,6 +143,25 @@ export function createRouter(options: RouterOptions): express.Router {
       }
     };
 
+  /**
+   * Keeps the identity-provider token of this request in memory for the run
+   * the request starts or carries on. The token is not stored.
+   */
+  const withDispatch = (
+    trigger: DispatchTrigger,
+    handler: (
+      principal: Principal,
+      req: express.Request,
+      res: express.Response,
+    ) => Promise<void>,
+  ) =>
+    route(async (user, req, res) => {
+      const idpToken = readIdpToken(req, logger);
+      await dispatchAuth.run({ idpToken, trigger }, () =>
+        handler(user, req, res),
+      );
+    });
+
   router.get(
     '/sessions',
     route(async (user, req, res) => {
@@ -175,10 +199,25 @@ export function createRouter(options: RouterOptions): express.Router {
       res.json(await sessions.tools(user, req.params.id));
     }),
   );
+  router.post(
+    '/sessions/:id/async-tasks',
+    withDispatch('user', async (user, req, res) => {
+      res
+        .status(201)
+        .json(await asyncTasks.start(user, req.params.id, req.body));
+    }),
+  );
   router.get(
     '/sessions/:id/async-tasks/:taskId',
     route(async (user, req, res) => {
       res.json(await asyncTasks.get(user, req.params.id, req.params.taskId));
+    }),
+  );
+  router.post(
+    '/sessions/:id/async-tasks/:taskId/reauth',
+    withDispatch('model', async (user, req, res) => {
+      await asyncTasks.reauth(user, req.params.id, req.params.taskId);
+      res.status(202).json({});
     }),
   );
   router.get(
@@ -274,7 +313,7 @@ export function createRouter(options: RouterOptions): express.Router {
   );
   router.post(
     '/sessions/:id/runs',
-    route(async (user, req, res) => {
+    withDispatch('model', async (user, req, res) => {
       await runs.send(user, req.params.id, req.body, res);
     }),
   );
@@ -303,7 +342,7 @@ export function createRouter(options: RouterOptions): express.Router {
   );
   router.post(
     '/sessions/:id/tool-calls/:callId/decision',
-    route(async (user, req, res) => {
+    withDispatch('model', async (user, req, res) => {
       const answer = await runs.decide(
         user,
         req.params.id,
@@ -316,7 +355,7 @@ export function createRouter(options: RouterOptions): express.Router {
   );
   router.post(
     '/sessions/:id/resume',
-    route(async (user, req, res) => {
+    withDispatch('model', async (user, req, res) => {
       if (!(await runs.resume(user, req.params.id, req.body, res))) {
         res.status(204).end();
       }
@@ -342,7 +381,7 @@ export function createRouter(options: RouterOptions): express.Router {
   );
   router.post(
     '/sessions/:id/queue/resume',
-    route(async (user, req, res) => {
+    withDispatch('model', async (user, req, res) => {
       if (!(await runs.resumeQueue(user, req.params.id, res))) {
         res.status(204).end();
       }

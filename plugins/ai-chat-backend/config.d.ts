@@ -814,8 +814,10 @@ export interface Config {
      * fills the paths for the public Temporal plugin actions
      * `temporal:start-workflow` (dispatch) and `temporal:get-workflow`
      * (status). `workflowUrl` is the detail link. A worker should use a
-     * least-privilege service account. The user's token is never written
-     * into the action input.
+     * least-privilege service account. The user's access token and any
+     * exchanged tokens are never written into the action input in plaintext.
+     * When token exchange is on, an encrypted ticket may be written next to
+     * the envelope.
      */
     asyncTasks?: {
       [sourceId: string]: {
@@ -930,6 +932,43 @@ export interface Config {
            */
           taskIdPath?: string;
         };
+        /**
+         * When true, a session that has turned on auto approval may approve
+         * this source's dispatch without asking. Other tools still ask.
+         * Defaults to false. A policy of `deny` is still refused.
+         * @visibility frontend
+         */
+        allowAutoApprove?: boolean;
+        /**
+         * JSON pointer into the status output. A truthy value means the task
+         * is waiting for the initiator to sign in again.
+         * @visibility backend
+         */
+        reauthPointer?: string;
+        /**
+         * A button next to the composer that starts this source without the
+         * model. Absent unless set. The form is `inputSchema`.
+         * @visibility frontend
+         */
+        directStart?: {
+          /** Button label, 1 to 200 characters. */
+          title: string;
+          /**
+           * JSON schema (`type: object`) of the form. The chat does not run
+           * schema code.
+           */
+          inputSchema: { [key: string]: unknown };
+          /**
+           * Exact dispatch action id. Required when every dispatch action is
+           * a pattern. Otherwise the first exact action is used.
+           */
+          dispatchAction?: string;
+          /**
+           * Values placed under the user's input. Nested objects are replaced,
+           * not merged.
+           */
+          defaults?: { [key: string]: unknown };
+        };
         /** How the chat asks for status while a run is starting. */
         refresh?: {
           /** Tasks asked about in one run. 1 to 20. Defaults to 8. */
@@ -961,6 +1000,82 @@ export interface Config {
           maxPerMinute?: number;
         };
       };
+    };
+    /**
+     * Exchanges the signed-in user's access token for a token the
+     * orchestrator can use, and passes that token only as an encrypted
+     * ticket on a dispatch that also carries a human-identity grant. Off by
+     * default. The browser sees only `enabled`. An expired ticket is handled
+     * by the orchestrator.
+     */
+    tokenExchange?: {
+      /**
+       * Master switch. Off by default. The frontend reads this to decide
+       * whether to fetch an identity-provider token.
+       * @visibility frontend
+       */
+      enabled?: boolean;
+      /**
+       * Token endpoint URL. Set this, or `baseUrl` together with `realm`,
+       * not both.
+       * @visibility backend
+       */
+      tokenUrl?: string;
+      /**
+       * Keycloak base URL, without a realm path. Used with `realm` when
+       * `tokenUrl` is not set.
+       * @visibility backend
+       */
+      baseUrl?: string;
+      /**
+       * Keycloak realm. Used with `baseUrl`.
+       * @visibility backend
+       */
+      realm?: string;
+      /**
+       * Client id of the exchange client. The orchestrator uses the same client.
+       * @visibility backend
+       */
+      clientId?: string;
+      /**
+       * Secret of the exchange client. The orchestrator holds the same secret.
+       * @visibility secret
+       */
+      clientSecret?: string;
+      /**
+       * Audience requested for the exchanged token (the orchestrator).
+       * @visibility backend
+       */
+      audience?: string;
+      /**
+       * Shared 32-byte key, base64 or base64url, used as the direct content
+       * encryption key of the ticket (JWE dir, A256GCM).
+       * @visibility secret
+       */
+      encryptionKey?: string;
+      /**
+       * Life of a ticket in seconds (`exp`). 60 to 86400. Defaults to 300.
+       * @visibility backend
+       */
+      ticketTtlSeconds?: number;
+      /**
+       * Milliseconds before a token-exchange request is given up. 1000 to
+       * 60000. Defaults to 10000.
+       * @visibility backend
+       */
+      timeoutMs?: number;
+      /**
+       * Plugin id of the Temporal backend that receives the re-login signal.
+       * Defaults to `temporal`.
+       * @visibility backend
+       */
+      temporalPluginId?: string;
+      /**
+       * Signal name sent when the user signs in again. Defaults to `reauth`.
+       * The Temporal plugin's signal allow-list must include this name.
+       * @visibility backend
+       */
+      reauthSignal?: string;
     };
     /**
      * Starter prompt cards shown on the empty chat page before the first

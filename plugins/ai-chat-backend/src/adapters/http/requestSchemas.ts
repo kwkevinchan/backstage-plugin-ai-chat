@@ -35,10 +35,12 @@ import {
   type ReorderQueueRequest,
   type ResumeChatRunRequest,
   type SendChatMessageRequest,
+  type StartAsyncTaskRequest,
   type UpdateChatSessionRequest,
   type UpdateChatShareRequest,
   type UpdateQueuedMessageRequest,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { JsonObject } from '@backstage/types';
 import { z } from 'zod';
 import { normalizeEntityRef } from '../../domain';
 import {
@@ -134,6 +136,21 @@ export const updateSessionBody = requestContract<UpdateChatSessionRequest>()(
     enabledToolsets: z.array(id).max(100).optional(),
     modelId: id.nullable().optional(),
     reasoningEffort: reasoningEffort.nullable().optional(),
+    autoApproveTasks: z.boolean().optional(),
+  }),
+);
+
+const sourceId = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
+
+const jsonObject = z.custom<JsonObject>(
+  value => typeof value === 'object' && value !== null && !Array.isArray(value),
+  'must be an object',
+);
+
+export const startAsyncTaskBody = requestContract<StartAsyncTaskRequest>()(
+  z.object({
+    sourceId,
+    input: jsonObject,
   }),
 );
 
@@ -352,6 +369,7 @@ export const afterSeqQuery = z.object({
 export const REQUEST_BODY_CONTRACTS: Record<string, z.ZodTypeAny> = {
   'POST /sessions': createSessionBody,
   'PATCH /sessions/{id}': updateSessionBody,
+  'POST /sessions/{id}/async-tasks': startAsyncTaskBody,
   'POST /sessions/{id}/runs': sendMessageBody,
   'POST /sessions/{id}/runs/{runId}/messages': insertMessageBody,
   'POST /sessions/{id}/queue': queueMessageBody,

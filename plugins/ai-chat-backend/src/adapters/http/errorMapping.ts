@@ -56,6 +56,9 @@ import {
   TooManyReferences,
   TooManyPendingAttachments,
   AsyncTaskNotFound,
+  AsyncTaskReauthFailed,
+  DirectStartRejected,
+  NotTaskRequester,
   AsyncTaskPollLimited,
   ToolCallNotFound,
   ToolCallNotWaiting,
@@ -148,6 +151,15 @@ export function toHttpError(error: unknown): unknown {
   }
   if (error instanceof AsyncTaskNotFound) {
     return new NotFoundError(error.message);
+  }
+  if (error instanceof NotTaskRequester) {
+    return new NamedHttpError(error.name, 403, error.message);
+  }
+  if (
+    error instanceof DirectStartRejected ||
+    error instanceof AsyncTaskReauthFailed
+  ) {
+    return new NamedHttpError(error.name, error.statusCode, error.message);
   }
   if (error instanceof ExpiredSessionNotFound) {
     return new NamedHttpError(error.name, 404, error.message);

@@ -36,6 +36,7 @@ const sourceSession: Session = {
   title: 'Original',
   enabledToolsets: ['read'],
   pinned: false,
+  autoApproveTasks: false,
   createdAt: '2026-11-26T00:00:00.000Z',
   updatedAt: '2026-11-26T00:00:00.000Z',
 };
@@ -68,6 +69,7 @@ function makeHarness(opts: {
           entityRef: input.entityRef,
           enabledToolsets: [...(input.enabledToolsets ?? [])],
           pinned: false,
+          autoApproveTasks: false,
           createdAt: '2026-11-26T00:01:00.000Z',
           updatedAt: '2026-11-26T00:01:00.000Z',
         };

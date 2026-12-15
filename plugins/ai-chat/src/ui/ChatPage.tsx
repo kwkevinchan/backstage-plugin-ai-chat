@@ -67,6 +67,7 @@ import {
 import { useSessionListPaging } from '../adapters/assistantUi/useSessionListPaging';
 import { useThreadListLiveUpdates } from '../adapters/assistantUi/useThreadListLiveUpdates';
 import { describeError } from '../adapters/describeError';
+import { useBindIdpToken } from '../application/useBindIdpToken';
 import {
   getOptionalAiChatPanelStore,
   readStoredActiveSessionId,
@@ -869,6 +870,7 @@ function ChatPageBody(props: ChatPageBodyProps) {
 /** The list of sessions, the open session and the input box. */
 export function ChatPageContent() {
   const api = useApi(aiChatApiRef);
+  useBindIdpToken(api);
   const panelApi = useApiHolder().get(aiChatPanelApiRef);
   const panelStore = getOptionalAiChatPanelStore(panelApi);
   const toolsets = useToolsets(api);

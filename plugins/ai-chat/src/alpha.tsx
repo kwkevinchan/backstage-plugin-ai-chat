@@ -35,6 +35,7 @@ import {
 import {
   ApiBlueprint,
   AppRootElementBlueprint,
+  configApiRef,
   createExtensionInput,
   createFrontendPlugin,
   discoveryApiRef,
@@ -66,9 +67,19 @@ const aiChatApi = ApiBlueprint.make({
   params: defineParams =>
     defineParams({
       api: aiChatApiRef,
-      deps: { discoveryApi: discoveryApiRef, fetchApi: fetchApiRef },
-      factory: ({ discoveryApi, fetchApi }) =>
-        new AiChatClient({ discoveryApi, fetchApi }),
+      deps: {
+        discoveryApi: discoveryApiRef,
+        fetchApi: fetchApiRef,
+        configApi: configApiRef,
+      },
+      factory: ({ discoveryApi, fetchApi, configApi }) =>
+        new AiChatClient({
+          discoveryApi,
+          fetchApi,
+          tokenExchangeEnabled:
+            configApi.getOptionalBoolean('aiChat.tokenExchange.enabled') ===
+            true,
+        }),
     }),
 });
 

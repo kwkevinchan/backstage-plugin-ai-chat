@@ -30,7 +30,12 @@ import {
   type AsyncTaskSourceConfig,
 } from '../../asyncTasksConfig';
 import type { AuditEvent, AuditLog, Logger } from '../../application/ports';
+import { DISPATCHED_WITHOUT_USER_AUTHORIZATION } from './AsyncTaskToolGateway';
 import { AsyncTaskToolGateway } from './AsyncTaskToolGateway';
+import { dispatchAuth } from '../tokenExchange/context';
+import type { TokenExchanger } from '../tokenExchange/exchange';
+import { decryptTicket } from '../tokenExchange/jwe';
+import type { TokenExchangeConfig } from '../../tokenExchangeConfig';
 import { mapStartOutput, mapStatusOutput } from './mapTask';
 import { writePointer } from './pointer';
 import {
@@ -195,11 +200,21 @@ function gateway(
     sources?: AsyncTaskSourceConfig[];
     items?: ItemLog;
     audit?: RecordingAudit;
+    tokenExchange?: TokenExchangeConfig;
+    exchange?: TokenExchanger;
+    warnings?: unknown[];
   } = {},
 ) {
   const inner = options.inner ?? new Inner();
   const audit = options.audit ?? new RecordingAudit();
-  const logger: Logger = { info() {}, warn() {}, error() {} };
+  const warnings = options.warnings ?? [];
+  const logger: Logger = {
+    info() {},
+    warn(...args: unknown[]) {
+      warnings.push(args);
+    },
+    error() {},
+  };
   const clock: Clock = { now: () => new Date('2026-01-01T00:00:00.000Z') };
   const items =
     options.items ??
@@ -214,6 +229,8 @@ function gateway(
     clock,
     logger,
     policy: async () => ({}),
+    tokenExchange: options.tokenExchange,
+    exchange: options.exchange,
   });
   const ctx: CallContext = {
     sessionId: 's1',
@@ -981,5 +998,165 @@ describe('task mapping', () => {
     expect(written.ok && written.value).toEqual({
       args: ['query', { ok: true }],
     });
+  });
+});
+
+const TICKET_KEY = Buffer.alloc(32, 9);
+const EXCHANGED_ACCESS = 'exchanged-access-token-value';
+const EXCHANGED_REFRESH = 'exchanged-refresh-token-value';
+
+function ticketSettings(enabled: boolean): TokenExchangeConfig {
+  return {
+    enabled,
+    tokenUrl: 'http://keycloak.test/token',
+    clientId: 'exchange',
+    clientSecret: 'secret-value',
+    audience: 'orchestrator',
+    encryptionKey: TICKET_KEY,
+    ticketTtlSeconds: 300,
+    timeoutMs: 5000,
+    temporalPluginId: 'temporal',
+    reauthSignal: 'reauth',
+  };
+}
+
+function identitySource() {
+  return source({
+    humanIdentity: {
+      enabled: true,
+      secret: SECRET,
+      ttlSeconds: 60,
+      audience: 'workers',
+      taskIdPath: '/workflowId',
+    },
+  });
+}
+
+describe('token exchange on dispatch', () => {
+  it('strips a model-supplied ticket and adds none when exchange is off', async () => {
+    const { wrapped, inner, ctx } = gateway({
+      sources: [identitySource()],
+      tokenExchange: ticketSettings(false),
+    });
+    const output = await wrapped.execute(
+      call({
+        workflowId: 'wf-1',
+        args: { query: 'go', aiChatTicket: 'forged-ticket' },
+      }),
+      ctx,
+      { signal: AbortSignal.timeout(1000) },
+    );
+    expect(output.status).toBe('ok');
+    const forwarded = JSON.stringify(inner.executed[0].input);
+    expect(forwarded).not.toContain('aiChatTicket');
+    expect(forwarded).not.toContain('forged-ticket');
+    expect(output.output).not.toMatchObject({
+      note: DISPATCHED_WITHOUT_USER_AUTHORIZATION,
+    });
+  });
+
+  it('encrypts the exchanged tokens into the start input when the request has a token', async () => {
+    const subjects: string[] = [];
+    const exchange: TokenExchanger = {
+      async exchange(subjectToken) {
+        subjects.push(subjectToken);
+        return {
+          accessToken: EXCHANGED_ACCESS,
+          refreshToken: EXCHANGED_REFRESH,
+        };
+      },
+    };
+    const { wrapped, inner, audit, ctx } = gateway({
+      sources: [identitySource()],
+      tokenExchange: ticketSettings(true),
+      exchange,
+    });
+    const output = await dispatchAuth.run(
+      { idpToken: 'user-token-a', trigger: 'model' },
+      () =>
+        wrapped.execute(
+          call({ workflowId: 'wf-1', args: { query: 'go' } }),
+          ctx,
+          { signal: AbortSignal.timeout(1000) },
+        ),
+    );
+    expect(subjects).toEqual(['user-token-a']);
+    const args = (inner.executed[0].input.args ?? {}) as JsonObject;
+    const ticket = args.aiChatTicket;
+    expect(typeof ticket).toBe('string');
+    const compact = String(ticket);
+    expect(compact.split('.')).toHaveLength(5);
+    expect(compact.split('.')[1]).toBe('');
+    const opened = decryptTicket(compact, TICKET_KEY);
+    expect(opened.header).toMatchObject({
+      alg: 'dir',
+      enc: 'A256GCM',
+      workflowId: 'wf-1',
+      requestedBy: 'user:default/jane',
+      exp: Math.floor(Date.parse('2026-01-01T00:00:00.000Z') / 1000) + 300,
+      trigger: 'model',
+    });
+    expect(opened.accessToken).toBe(EXCHANGED_ACCESS);
+    expect(opened.refreshToken).toBe(EXCHANGED_REFRESH);
+    expect(() => decryptTicket(compact, Buffer.alloc(32, 1))).toThrow();
+    const forwarded = JSON.stringify(inner.executed[0].input);
+    expect(forwarded).not.toContain(EXCHANGED_ACCESS);
+    expect(forwarded).not.toContain(EXCHANGED_REFRESH);
+    expect(forwarded).not.toContain('user-token-a');
+    expect(JSON.stringify(output)).not.toContain(EXCHANGED_ACCESS);
+    expect(JSON.stringify(audit.events)).not.toContain(EXCHANGED_ACCESS);
+    expect(JSON.stringify(audit.events)).not.toContain(compact);
+  });
+
+  it('dispatches without a ticket when the header is missing or the exchange fails', async () => {
+    const warnings: unknown[] = [];
+    const failing: TokenExchanger = {
+      async exchange() {
+        throw new Error('Token exchange failed (400)');
+      },
+    };
+    const missing = gateway({
+      sources: [identitySource()],
+      tokenExchange: ticketSettings(true),
+      exchange: failing,
+      warnings,
+    });
+    const without = await missing.wrapped.execute(
+      call({ workflowId: 'wf-1', args: { query: 'go' } }),
+      missing.ctx,
+      { signal: AbortSignal.timeout(1000) },
+    );
+    expect(without.status).toBe('ok');
+    expect(without.output).toMatchObject({
+      note: DISPATCHED_WITHOUT_USER_AUTHORIZATION,
+    });
+    expect(JSON.stringify(missing.inner.executed[0].input)).not.toContain(
+      'aiChatTicket',
+    );
+
+    const failed = gateway({
+      sources: [identitySource()],
+      tokenExchange: ticketSettings(true),
+      exchange: failing,
+      warnings,
+    });
+    const output = await dispatchAuth.run(
+      { idpToken: 'user-token-b', trigger: 'user' },
+      () =>
+        failed.wrapped.execute(
+          call({ workflowId: 'wf-1', args: {} }),
+          failed.ctx,
+          { signal: AbortSignal.timeout(1000) },
+        ),
+    );
+    expect(output.output).toMatchObject({
+      note: DISPATCHED_WITHOUT_USER_AUTHORIZATION,
+      dispatchTrigger: 'user',
+      requestedBy: 'user:default/jane',
+    });
+    expect(JSON.stringify(warnings)).toContain('no-token');
+    expect(JSON.stringify(warnings)).toContain('exchange-failed');
+    expect(JSON.stringify(warnings)).not.toContain('user-token-b');
+    expect(JSON.stringify(output)).not.toContain('user-token-b');
   });
 });
