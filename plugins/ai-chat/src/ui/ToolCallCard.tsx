@@ -254,9 +254,11 @@ function decisionText(
   if (status === 'waiting') return undefined;
   const approved = call.approval?.approved;
   const reason = call.approval?.reason;
+  const auto = info?.by.startsWith('auto:') === true;
   if (status === 'blocked' && isSystemDeniedReason(reason)) {
     const why = deniedReasonText(reason);
     if (approved) {
+      if (auto) return `Auto-approved, but blocked: ${why}.`;
       return info
         ? `Allowed by ${info.by} at ${new Date(
             info.at,
@@ -267,10 +269,14 @@ function decisionText(
   }
   let decision: string | undefined;
   if (approved !== undefined) {
-    const word = approved ? 'Allowed' : 'Denied';
-    decision = info
-      ? `${word} by ${info.by} at ${new Date(info.at).toLocaleString()}.`
-      : `${word}.`;
+    if (approved && auto) {
+      decision = 'Auto-approved.';
+    } else {
+      const word = approved ? 'Allowed' : 'Denied';
+      decision = info
+        ? `${word} by ${info.by} at ${new Date(info.at).toLocaleString()}.`
+        : `${word}.`;
+    }
   }
   const explanation =
     status === 'not_run' && reason === 'approval_timeout'

@@ -14,12 +14,23 @@
  * limitations under the License.
  */
 
-import type { AsyncTaskSnapshot } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type {
+  AsyncTaskSnapshot,
+  StartAsyncTaskRequest,
+  StartAsyncTaskResponse,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { Principal } from '../../../domain';
-import type { ReadAsyncTask } from '../../../application';
+import { parse, startAsyncTaskBody } from '../requestSchemas';
+import type {
+  ReadAsyncTask,
+  ReauthAsyncTask,
+  StartAsyncTask,
+} from '../../../application';
 
 export type AsyncTaskUseCases = {
   readAsyncTask: ReadAsyncTask;
+  startAsyncTask: StartAsyncTask;
+  reauthAsyncTask: ReauthAsyncTask;
 };
 
 /** The status route for one task a session dispatched. */
@@ -32,6 +43,34 @@ export class AsyncTasksController {
     taskId: string,
   ): Promise<AsyncTaskSnapshot> {
     return this.useCases.readAsyncTask.execute({
+      principal,
+      sessionId,
+      taskId,
+    });
+  }
+
+  /** `POST /sessions/:id/async-tasks` */
+  start(
+    principal: Principal,
+    sessionId: string,
+    body: unknown,
+  ): Promise<StartAsyncTaskResponse> {
+    const parsed: StartAsyncTaskRequest = parse(startAsyncTaskBody, body);
+    return this.useCases.startAsyncTask.execute({
+      principal,
+      sessionId,
+      sourceId: parsed.sourceId,
+      input: parsed.input,
+    });
+  }
+
+  /** `POST /sessions/:id/async-tasks/:taskId/reauth` */
+  reauth(
+    principal: Principal,
+    sessionId: string,
+    taskId: string,
+  ): Promise<void> {
+    return this.useCases.reauthAsyncTask.execute({
       principal,
       sessionId,
       taskId,

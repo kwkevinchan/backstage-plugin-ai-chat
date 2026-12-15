@@ -41,22 +41,44 @@ import {
   type ReorderQueueRequest,
   type ResumeChatRunRequest,
   type SendChatMessageRequest,
+  type StartAsyncTaskRequest,
+  type StartAsyncTaskResponse,
   type UpdateChatSessionRequest,
   type UpdateChatShareRequest,
   type UpdateQueuedMessageRequest,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { AiChatApi } from '../api';
+import type { AiChatApi, AiChatIdpTokenApi } from '../api';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
+
+/** Header carrying the user's identity-provider access token for one request. */
+export const AI_CHAT_IDP_TOKEN_HEADER = 'AI-Chat-IdP-Token';
 
 /** The client of the chat backend plugin, with the sign-in of the app. */
 export class AiChatClient implements AiChatApi {
   private readonly discoveryApi: DiscoveryApi;
   private readonly fetchApi: FetchApi;
+  private readonly tokenExchangeEnabled: boolean;
+  private idpTokenApi: AiChatIdpTokenApi | undefined;
 
-  constructor(options: { discoveryApi: DiscoveryApi; fetchApi: FetchApi }) {
+  constructor(options: {
+    discoveryApi: DiscoveryApi;
+    fetchApi: FetchApi;
+    /** When false (the default), no identity-provider token is read or sent. */
+    tokenExchangeEnabled?: boolean;
+  }) {
     this.discoveryApi = options.discoveryApi;
     this.fetchApi = options.fetchApi;
+    this.tokenExchangeEnabled = options.tokenExchangeEnabled === true;
+  }
+
+  /**
+   * Remembers the app's identity-provider token API. Call this from a parent
+   * layout effect so later requests of this client can read a token. Passing
+   * `undefined` clears it. A failure to read a token never blocks a request.
+   */
+  bindIdpToken(api: AiChatIdpTokenApi | undefined): void {
+    this.idpTokenApi = api;
   }
 
   private async request(path: string, init?: RequestInit): Promise<Response> {
@@ -66,11 +88,29 @@ export class AiChatClient implements AiChatApi {
     return response;
   }
 
-  private post(path: string, body: unknown, signal?: AbortSignal) {
+  private async idpHeader(): Promise<Record<string, string>> {
+    if (!this.tokenExchangeEnabled || !this.idpTokenApi) return {};
+    try {
+      const token = await this.idpTokenApi.getAccessToken();
+      if (!token) return {};
+      return { [AI_CHAT_IDP_TOKEN_HEADER]: token };
+    } catch {
+      // A missing token must not stop the chat. The dispatch runs without a ticket.
+      return {};
+    }
+  }
+
+  private async post(
+    path: string,
+    body: unknown,
+    signal?: AbortSignal,
+    withIdp = false,
+  ) {
+    const idp = withIdp ? await this.idpHeader() : {};
     return this.request(path, {
       method: 'POST',
       signal,
-      headers: JSON_HEADERS,
+      headers: { ...JSON_HEADERS, ...idp },
       body: JSON.stringify(body ?? {}),
     });
   }
@@ -210,7 +250,7 @@ export class AiChatClient implements AiChatApi {
     request: SendChatMessageRequest,
     signal?: AbortSignal,
   ) {
-    return this.post(chatPaths.runs(id), request, signal);
+    return this.post(chatPaths.runs(id), request, signal, true);
   }
 
   decide(
@@ -219,7 +259,7 @@ export class AiChatClient implements AiChatApi {
     request: DecideToolCallRequest,
     signal?: AbortSignal,
   ) {
-    return this.post(chatPaths.decision(id, callId), request, signal);
+    return this.post(chatPaths.decision(id, callId), request, signal, true);
   }
 
   async resume(
@@ -227,7 +267,12 @@ export class AiChatClient implements AiChatApi {
     request: ResumeChatRunRequest,
     signal?: AbortSignal,
   ) {
-    const response = await this.post(chatPaths.resume(id), request, signal);
+    const response = await this.post(
+      chatPaths.resume(id),
+      request,
+      signal,
+      true,
+    );
     return response.status === 204 ? undefined : response;
   }
 
@@ -311,13 +356,32 @@ export class AiChatClient implements AiChatApi {
   }
 
   async resumeQueue(id: string, signal?: AbortSignal) {
-    const response = await this.post(chatPaths.queueResume(id), {}, signal);
+    const response = await this.post(
+      chatPaths.queueResume(id),
+      {},
+      signal,
+      true,
+    );
     return response.status === 204 ? undefined : response;
   }
 
   async getInputConfig() {
     const response = await this.request(chatPaths.inputConfig());
     return (await response.json()) as ChatInputConfig;
+  }
+
+  async startAsyncTask(id: string, request: StartAsyncTaskRequest) {
+    const response = await this.post(
+      chatPaths.asyncTasks(id),
+      request,
+      undefined,
+      true,
+    );
+    return (await response.json()) as StartAsyncTaskResponse;
+  }
+
+  async reauthAsyncTask(id: string, taskId: string): Promise<void> {
+    await this.post(chatPaths.reauthAsyncTask(id, taskId), {}, undefined, true);
   }
 
   async uploadAttachment(

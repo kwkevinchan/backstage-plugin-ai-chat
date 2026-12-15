@@ -412,4 +412,72 @@ describe('AiChatClient', () => {
       ],
     ]);
   });
+
+  const idpHeader = (fetch: jest.Mock, index = 0) =>
+    (fetch.mock.calls[index][1].headers as Record<string, string>)[
+      'AI-Chat-IdP-Token'
+    ];
+
+  it('sends the identity-provider token only when exchange is on and a token API is bound', async () => {
+    const fetch = jest.fn(async () => json({}));
+    const client = new AiChatClient({
+      discoveryApi: { getBaseUrl: async () => 'http://backend/api/ai-chat' },
+      fetchApi: { fetch },
+      tokenExchangeEnabled: true,
+    });
+    client.bindIdpToken({ getAccessToken: async () => 'user-access' });
+    await client.sendMessage('s', { text: 'hi' });
+    await client.decide('s', 'c1', { approved: true });
+    await client.resume('s', {});
+    await client.resumeQueue('s');
+    await client.startAsyncTask('s', {
+      sourceId: 'demo',
+      input: { repo: 'a' },
+    });
+    await client.reauthAsyncTask('s', 'task/1');
+    for (let index = 0; index < 6; index += 1) {
+      expect(idpHeader(fetch, index)).toBe('user-access');
+    }
+    // A post that does not dispatch a task stays without the header.
+    await client.createSession({});
+    expect(idpHeader(fetch, 6)).toBeUndefined();
+  });
+
+  it('omits the identity-provider header when exchange is off or the API is not bound', async () => {
+    const off = jest.fn(async () => json({}));
+    const disabled = new AiChatClient({
+      discoveryApi: { getBaseUrl: async () => 'http://backend/api/ai-chat' },
+      fetchApi: { fetch: off },
+      tokenExchangeEnabled: false,
+    });
+    disabled.bindIdpToken({ getAccessToken: async () => 'user-access' });
+    await disabled.sendMessage('s', { text: 'hi' });
+    expect(idpHeader(off)).toBeUndefined();
+
+    const unbound = jest.fn(async () => json({}));
+    const enabled = new AiChatClient({
+      discoveryApi: { getBaseUrl: async () => 'http://backend/api/ai-chat' },
+      fetchApi: { fetch: unbound },
+      tokenExchangeEnabled: true,
+    });
+    await enabled.sendMessage('s', { text: 'hi' });
+    expect(idpHeader(unbound)).toBeUndefined();
+  });
+
+  it('sends the request without the header when the token cannot be read', async () => {
+    const fetch = jest.fn(async () => json({}));
+    const client = new AiChatClient({
+      discoveryApi: { getBaseUrl: async () => 'http://backend/api/ai-chat' },
+      fetchApi: { fetch },
+      tokenExchangeEnabled: true,
+    });
+    client.bindIdpToken({
+      getAccessToken: async () => {
+        throw new Error('signed out');
+      },
+    });
+    await client.sendMessage('s', { text: 'hi' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(idpHeader(fetch)).toBeUndefined();
+  });
 });

@@ -37,11 +37,17 @@ import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
 import type { AuditLog, Logger } from '../../application/ports';
 import type { Principal } from '../../domain';
 import { matchesActionPattern } from '../../domain/toolset';
+import { dispatchAuth } from '../tokenExchange/context';
+import type { TokenExchanger } from '../tokenExchange/exchange';
+import { encryptTicket } from '../tokenExchange/jwe';
+import type { TokenExchangeConfig } from '../../tokenExchangeConfig';
 import {
   normalizeTaskArguments,
   prepareArgumentList,
   stripEnvelopeKeys,
   stripGrantKey,
+  stripTicketKey,
+  ticketKeyOf,
   type TaskEnvelope,
 } from './envelope';
 import { mapStartOutput, mapStatusOutput, statusInputOf } from './mapTask';
@@ -55,6 +61,10 @@ import {
 
 const REFUSAL =
   'The arguments contain a credential (a bearer token or a token-shaped string) and were refused.';
+
+/** Shown when a dispatch that should carry a user ticket went out without one. */
+export const DISPATCHED_WITHOUT_USER_AUTHORIZATION =
+  'Dispatched without user authorization for upstream services.';
 
 /**
  * Wraps the actions gateway for the dispatch actions of `aiChat.asyncTasks`.
@@ -71,6 +81,9 @@ export class AsyncTaskToolGateway implements ToolGateway {
       clock: Clock;
       logger: Logger;
       policy: () => Promise<PolicySettings>;
+      /** Absent or disabled: no exchange and no ticket. */
+      tokenExchange?: TokenExchangeConfig;
+      exchange?: TokenExchanger;
     },
   ) {}
 
@@ -107,15 +120,7 @@ export class AsyncTaskToolGateway implements ToolGateway {
         input: redactCredentials(normalized, secrets),
       };
     }
-    const cleaned = stripGrantKey(
-      stripEnvelopeKeys(
-        normalized,
-        source.envelopeKey,
-        source.argumentsPointer,
-      ),
-      source.grantKey,
-      source.argumentsPointer,
-    );
+    const cleaned = stripTrusted(normalized, source);
     // The grant is bound to a task id, and a missing one fails only after the
     // user approved the call. Refuse it now, while the model can still add it.
     if (source.humanIdentity.enabled) {
@@ -157,15 +162,7 @@ export class AsyncTaskToolGateway implements ToolGateway {
     if (!principal) {
       return { status: 'error', message: 'The call has no signed-in user.' };
     }
-    let input = stripGrantKey(
-      stripEnvelopeKeys(
-        normalized,
-        source.envelopeKey,
-        source.argumentsPointer,
-      ),
-      source.grantKey,
-      source.argumentsPointer,
-    );
+    let input = stripTrusted(normalized, source);
     const approval = await this.approvalOf(ctx.sessionId, call.callId);
     const needsDecision = call.policy === 'ask' || call.readOnly !== true;
     if (needsDecision && !approval) {
@@ -183,17 +180,19 @@ export class AsyncTaskToolGateway implements ToolGateway {
       correlationId: call.callId,
       policy: approval ? 'approval' : 'allow',
     };
+    const issued = await this.issueTicket(source, input, envelope, opts.signal);
     const grant = await this.mintGrant(source, call, input, envelope);
     if (!grant.ok) return { status: 'error', message: grant.message };
+    const ticketPointer = ticketKeyOf(source.envelopeKey);
     // The grant is bound to the task id the model gave, so read it before the
-    // argument list is rearranged.
-    const slots = prepareArgumentList(
-      input,
-      source.argumentsPointer,
-      source.grantKey
-        ? [source.envelopeKey, source.grantKey]
-        : [source.envelopeKey],
-    );
+    // argument list is rearranged. The ticket slot is included so an argument
+    // list gains one trailing object that can hold the envelope, the grant
+    // and the ticket together.
+    const slots = prepareArgumentList(input, source.argumentsPointer, [
+      source.envelopeKey,
+      ...(source.grantKey ? [source.grantKey] : []),
+      ticketPointer,
+    ]);
     input = slots.input;
     if (grant.token) {
       const withGrant = writePointer(
@@ -203,6 +202,17 @@ export class AsyncTaskToolGateway implements ToolGateway {
       );
       if (!withGrant.ok) return { status: 'error', message: withGrant.message };
       input = withGrant.value as JsonObject;
+    }
+    if (issued.ticket) {
+      const withTicket = writePointer(
+        input,
+        slots.rebase(ticketPointer),
+        issued.ticket,
+      );
+      if (!withTicket.ok) {
+        return { status: 'error', message: withTicket.message };
+      }
+      input = withTicket.value as JsonObject;
     }
     const withEnvelope = writePointer(
       input,
@@ -216,6 +226,7 @@ export class AsyncTaskToolGateway implements ToolGateway {
       ...call,
       input: withEnvelope.value as JsonObject,
     };
+    const hidden = [...(grant.token ? [grant.token] : []), ...issued.secrets];
     const auditBase = {
       eventId: 'async-task-dispatch' as const,
       actorRef: principal.userRef,
@@ -245,18 +256,18 @@ export class AsyncTaskToolGateway implements ToolGateway {
         error instanceof Error ? error.message : 'The dispatch action failed.';
       return {
         status: 'error',
-        message: scrubText(message, secrets, grant.token),
+        message: scrubText(message, secrets, hidden),
       };
     }
     if (output.status !== 'ok') {
       await this.record(auditBase, 'fail');
-      // A failing action may echo its input, which holds the grant. The
-      // output is scrubbed as well as the message.
-      const known = [...secrets, ...(grant.token ? [grant.token] : [])];
+      // A failing action may echo its input, which holds the grant and the
+      // ticket. The output is scrubbed as well as the message.
+      const known = [...secrets, ...hidden];
       return {
         ...output,
         ...(output.message
-          ? { message: scrubText(output.message, secrets, grant.token) }
+          ? { message: scrubText(output.message, secrets, hidden) }
           : {}),
         ...(output.output !== undefined
           ? { output: redactCredentials(output.output, known) }
@@ -273,7 +284,17 @@ export class AsyncTaskToolGateway implements ToolGateway {
       await this.record(auditBase, 'fail');
       return { status: 'error', message: mapped.message };
     }
-    const snapshot = scrubSnapshot(mapped.snapshot, secrets, grant.token);
+    const trigger = dispatchAuth.current()?.trigger ?? 'model';
+    const snapshot = scrubSnapshot(
+      {
+        ...mapped.snapshot,
+        requestedBy: envelope.requestedBy,
+        dispatchTrigger: trigger,
+        ...(issued.note ? { note: issued.note } : {}),
+      },
+      secrets,
+      hidden,
+    );
     await this.record({ ...auditBase, taskId: snapshot.taskId }, 'success');
     return { status: 'ok', output: snapshot };
   }
@@ -376,6 +397,72 @@ export class AsyncTaskToolGateway implements ToolGateway {
       source,
       now: this.deps.clock.now().toISOString(),
     });
+  }
+
+  /**
+   * Exchanges the request's identity-provider token and encrypts the result.
+   * A missing token, a failed exchange, or a failed encryption dispatches
+   * without a ticket. The raw token is never written here.
+   */
+  private async issueTicket(
+    source: AsyncTaskSourceConfig,
+    input: JsonObject,
+    envelope: TaskEnvelope,
+    signal: AbortSignal,
+  ): Promise<{ ticket?: string; note?: string; secrets: string[] }> {
+    const exchange = this.deps.tokenExchange;
+    if (!exchange?.enabled || !source.humanIdentity.enabled) {
+      return { secrets: [] };
+    }
+    const taskId = readPointer(input, source.humanIdentity.taskIdPath ?? '');
+    if (typeof taskId !== 'string' || taskId.trim().length === 0) {
+      return { secrets: [] };
+    }
+    const auth = dispatchAuth.current();
+    const token = auth?.idpToken;
+    if (!token || !this.deps.exchange) {
+      this.deps.logger.warn('async task dispatched without a user ticket', {
+        reason: 'no-token',
+      });
+      return { note: DISPATCHED_WITHOUT_USER_AUTHORIZATION, secrets: [] };
+    }
+    let exchanged: { accessToken: string; refreshToken?: string };
+    try {
+      exchanged = await this.deps.exchange.exchange(token, signal);
+    } catch {
+      this.deps.logger.warn('async task dispatched without a user ticket', {
+        reason: 'exchange-failed',
+      });
+      return { note: DISPATCHED_WITHOUT_USER_AUTHORIZATION, secrets: [] };
+    }
+    const secrets = [
+      exchanged.accessToken,
+      ...(exchanged.refreshToken ? [exchanged.refreshToken] : []),
+    ];
+    try {
+      const exp =
+        Math.floor(this.deps.clock.now().getTime() / 1000) +
+        exchange.ticketTtlSeconds;
+      const ticket = encryptTicket(
+        {
+          workflowId: taskId.trim(),
+          requestedBy: envelope.requestedBy,
+          exp,
+          trigger: auth?.trigger ?? 'model',
+          accessToken: exchanged.accessToken,
+          ...(exchanged.refreshToken
+            ? { refreshToken: exchanged.refreshToken }
+            : {}),
+        },
+        exchange.encryptionKey ?? Buffer.alloc(0),
+      );
+      return { ticket, secrets: [...secrets, ticket] };
+    } catch {
+      this.deps.logger.warn('async task dispatched without a user ticket', {
+        reason: 'encrypt-failed',
+      });
+      return { note: DISPATCHED_WITHOUT_USER_AUTHORIZATION, secrets };
+    }
   }
 
   private async mintGrant(
@@ -482,20 +569,30 @@ function principalOf(value: unknown): Principal | undefined {
 function scrubText(
   message: string,
   secrets: readonly string[],
-  grant: string | undefined,
+  hidden: readonly string[],
 ): string {
-  return scrubCredentialText(
-    message,
-    grant ? [...secrets, grant] : secrets,
-  ).slice(0, 2000);
+  return scrubCredentialText(message, [...secrets, ...hidden]).slice(0, 2000);
 }
 
 function scrubSnapshot(
   snapshot: AsyncTaskSnapshot,
   secrets: readonly string[],
-  grant: string | undefined,
+  hidden: readonly string[],
 ): AsyncTaskSnapshot {
-  return publicAsyncTask(
-    redactCredentials(snapshot, [...secrets, ...(grant ? [grant] : [])]),
+  return publicAsyncTask(redactCredentials(snapshot, [...secrets, ...hidden]));
+}
+
+function stripTrusted(
+  input: JsonObject,
+  source: AsyncTaskSourceConfig,
+): JsonObject {
+  return stripTicketKey(
+    stripGrantKey(
+      stripEnvelopeKeys(input, source.envelopeKey, source.argumentsPointer),
+      source.grantKey,
+      source.argumentsPointer,
+    ),
+    ticketKeyOf(source.envelopeKey),
+    source.argumentsPointer,
   );
 }

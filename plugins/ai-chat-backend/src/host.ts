@@ -54,11 +54,13 @@ import {
   QueueService,
   ReadAsyncTask,
   ReadAttachment,
+  ReauthAsyncTask,
   ResumeRun,
   RunSupervisor,
   RunTelemetry,
   SendMessage,
   ShareService,
+  StartAsyncTask,
   StartNextQueued,
   UpdateSession,
   UploadAttachment,
@@ -75,6 +77,19 @@ import {
   type RunSettings,
 } from './application';
 import { MAX_REFERENCES_PER_MESSAGE } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import {
+  stripEnvelopeKeys,
+  stripGrantKey,
+  stripTicketKey,
+  ticketKeyOf,
+} from './adapters/asyncTasks/envelope';
+import { AutoApproveItemLog } from './adapters/asyncTasks/autoApproveItemLog';
+import { dispatchAuth } from './adapters/tokenExchange/context';
+import type { TokenExchanger } from './adapters/tokenExchange/exchange';
+import { encryptTicket } from './adapters/tokenExchange/jwe';
+import type { WorkflowSignaler } from './adapters/tokenExchange/signal';
+import type { AsyncTaskSourceConfig } from './asyncTasksConfig';
+import type { TokenExchangeConfig } from './tokenExchangeConfig';
 import {
   NoopMetrics,
   NoopNotifier,
@@ -244,6 +259,16 @@ export type HostPorts = {
     limiter?: AsyncTaskPollLimiter;
     refreshTimeoutMs?: (sourceId: string) => number | undefined;
   };
+  /**
+   * Sources used for direct start, auto approval and re-login. Token exchange
+   * is optional and off when `tokenExchange` is missing or disabled.
+   */
+  dispatch?: {
+    sources: readonly AsyncTaskSourceConfig[];
+    tokenExchange?: TokenExchangeConfig;
+    exchange?: TokenExchanger;
+    signaler?: WorkflowSignaler;
+  };
 };
 
 /**
@@ -310,8 +335,18 @@ export function createHost(ports: HostPorts) {
     ),
     ports.modelMetadata,
   );
+  const dispatchSources = ports.dispatch?.sources ?? [];
+  const loopItems = dispatchSources.some(source => source.allowAutoApprove)
+    ? new AutoApproveItemLog({
+        inner: items,
+        sessions,
+        sources: dispatchSources,
+        policy: () => agents.policy(),
+        logger,
+      })
+    : items;
   const advanceHarness = new AdvanceRun({
-    items,
+    items: loopItems,
     tools: new AuditedToolGateway(ports.tools, audit, logger),
     run: runs,
     clock,
@@ -396,6 +431,7 @@ export function createHost(ports: HostPorts) {
     concurrentRunsLimit: ports.concurrentRunsLimit,
     telemetry,
     cancelSignal: ports.cancelSignal,
+    dispatchAuth,
   });
   const startNext = new StartNextQueued({
     sessions,
@@ -462,6 +498,47 @@ export function createHost(ports: HostPorts) {
         entities,
         access,
         models,
+      }),
+      startAsyncTask: new StartAsyncTask({
+        sessions,
+        access,
+        runs,
+        items,
+        tools: ports.tools,
+        agents,
+        sources: dispatchSources,
+        dispatchAuth,
+        cleanInput: (source, input) =>
+          stripTicketKey(
+            stripGrantKey(
+              stripEnvelopeKeys(
+                input,
+                source.envelopeKey,
+                source.argumentsPointer,
+              ),
+              source.grantKey,
+              source.argumentsPointer,
+            ),
+            ticketKeyOf(source.envelopeKey),
+            source.argumentsPointer,
+          ),
+        clock,
+        ids: ports.ids,
+        logger,
+        settings,
+        supervisor,
+      }),
+      reauthAsyncTask: new ReauthAsyncTask({
+        sessions,
+        access,
+        items,
+        dispatchAuth,
+        tokenExchange: ports.dispatch?.tokenExchange,
+        exchange: ports.dispatch?.exchange,
+        signaler: ports.dispatch?.signaler,
+        encrypt: (claims, key) => encryptTicket(claims, Buffer.from(key)),
+        clock,
+        logger,
       }),
       readAsyncTask: new ReadAsyncTask({
         sessions,

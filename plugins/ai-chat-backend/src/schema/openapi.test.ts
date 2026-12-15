@@ -114,6 +114,9 @@ describe('the OpenAPI spec', () => {
       'TooManyReferences',
       'EmptyMessage',
       'AttachmentInUse',
+      'DirectStartRejected',
+      'NotTaskRequester',
+      'AsyncTaskReauthFailed',
     ];
     for (const name of names) expect(description).toContain(`\`${name}\``);
   });
@@ -189,7 +192,9 @@ describe('the OpenAPI spec', () => {
       chatPaths.share('{id}', '{shareId}'),
       chatPaths.forkSession('{id}'),
       chatPaths.tools('{id}'),
+      chatPaths.asyncTasks('{id}'),
       chatPaths.asyncTask('{id}', '{taskId}'),
+      chatPaths.reauthAsyncTask('{id}', '{taskId}'),
       chatPaths.toolsets(),
       chatPaths.expiredSessions(),
       chatPaths.expiredSession('{id}'),

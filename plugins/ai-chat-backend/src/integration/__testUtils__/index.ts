@@ -37,6 +37,9 @@ import type {
 import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { AsyncTaskToolGateway } from '../../adapters/asyncTasks/AsyncTaskToolGateway';
+import type { TokenExchanger } from '../../adapters/tokenExchange/exchange';
+import type { WorkflowSignaler } from '../../adapters/tokenExchange/signal';
+import type { TokenExchangeConfig } from '../../tokenExchangeConfig';
 import { MemoryAsyncTaskPollLimit } from '../../adapters/asyncTasks/MemoryAsyncTaskPollLimit';
 import { asyncTaskContextProvider } from '../../adapters/asyncTasks/syncSessionTasks';
 import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
@@ -412,7 +415,12 @@ export async function createWorld(
         call: () => Promise<Run>,
       ) => Promise<Run>;
       /** Wraps dispatch actions and syncs their status before each model call. */
-      asyncTasks?: { sources: readonly AsyncTaskSourceConfig[] };
+      asyncTasks?: {
+        sources: readonly AsyncTaskSourceConfig[];
+        tokenExchange?: TokenExchangeConfig;
+        exchange?: TokenExchanger;
+        signaler?: WorkflowSignaler;
+      };
     } = {},
   ) {
     const model = new ScriptedModel(script, { images: images.enabled });
@@ -479,6 +487,8 @@ export async function createWorld(
             clock,
             logger,
             policy: () => catalog.policy(),
+            tokenExchange: extra.asyncTasks?.tokenExchange,
+            exchange: extra.asyncTasks?.exchange,
           })
         : undefined;
     const asyncProvider = asyncTools
@@ -574,6 +584,14 @@ export async function createWorld(
         limits,
         budget: options.budget ?? { tokenBudget: 100000, keepRecentSteps: 6 },
       },
+      ...(extra.asyncTasks && {
+        dispatch: {
+          sources: asyncSources,
+          tokenExchange: extra.asyncTasks.tokenExchange,
+          exchange: extra.asyncTasks.exchange,
+          signaler: extra.asyncTasks.signaler,
+        },
+      }),
       heartbeatMs: extra.heartbeatMs ?? 60_000,
       concurrentRunsLimit: extra.concurrentRunsLimit,
       cancelSignal,

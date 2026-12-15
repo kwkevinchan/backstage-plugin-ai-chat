@@ -55,6 +55,7 @@ import {
 import { aiChatApiRef } from '../api';
 import type { AttachmentSource } from '../adapters/assistantUi/attachmentAdapter';
 import { describeError } from '../adapters/describeError';
+import { useBindIdpToken } from '../application/useBindIdpToken';
 import {
   getAiChatPanelStore,
   type AiChatPanelStore,
@@ -166,6 +167,7 @@ function AiChatPanelInner() {
   const location = useLocation();
   const chatRootPath = useChatRootPath();
   const api = useApi(aiChatApiRef);
+  useBindIdpToken(api);
   const panelApi = useApi(aiChatPanelApiRef);
   const store = getAiChatPanelStore(panelApi);
   const state = useSyncExternalStore(

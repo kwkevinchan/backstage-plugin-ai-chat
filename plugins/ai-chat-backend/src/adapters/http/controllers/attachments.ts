@@ -144,6 +144,9 @@ export function inputConfigOf(settings: {
   agentModels?: ChatInputConfig['agentModels'];
   defaultAgentId?: ChatInputConfig['defaultAgentId'];
   pageSnapshot?: ChatInputConfig['pageSnapshot'];
+  tokenExchange?: ChatInputConfig['tokenExchange'];
+  allowAutoApproveTasks?: boolean;
+  directStarts?: ChatInputConfig['directStarts'];
 }): ChatInputConfig {
   return {
     images: { ...settings.images, mediaTypes: [...IMAGE_MEDIA_TYPES] },
@@ -167,5 +170,12 @@ export function inputConfigOf(settings: {
       ? { defaultAgentId: settings.defaultAgentId }
       : {}),
     ...(settings.pageSnapshot ? { pageSnapshot: settings.pageSnapshot } : {}),
+    ...(settings.tokenExchange
+      ? { tokenExchange: settings.tokenExchange }
+      : {}),
+    ...(settings.allowAutoApproveTasks ? { allowAutoApproveTasks: true } : {}),
+    ...(settings.directStarts && settings.directStarts.length > 0
+      ? { directStarts: settings.directStarts }
+      : {}),
   };
 }

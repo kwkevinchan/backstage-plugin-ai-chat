@@ -21,9 +21,13 @@ import {
   useAui,
   useAuiState,
 } from '@assistant-ui/react';
+import type { JsonObject } from '@backstage/types';
 import { Button } from '@backstage/ui';
 import { RiArrowUpLine, RiStopFill } from '@remixicon/react';
-import { MAX_MESSAGE_LENGTH } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import {
+  MAX_MESSAGE_LENGTH,
+  type ChatDirectStart,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AttachmentSource } from '../adapters/assistantUi/attachmentAdapter';
 import { useSessionRuntime } from '../adapters/assistantUi/sessionRuntime';
 import type { SendContents } from '../application/sendContents';
@@ -37,6 +41,7 @@ import {
 import { ContextGauge, type ContextGaugeProps } from './ContextGauge';
 import { ModelSelector, type ModelSelectorProps } from './ModelSelector';
 import { SendContentsBar } from './SendContents';
+import { AutoApproveToggle, DirectStart } from './DirectStart';
 import { cx } from './styles';
 
 type Handler = (message: OutgoingMessage) => Promise<boolean | void> | void;
@@ -62,6 +67,16 @@ export interface ComposerProps {
   contextUsage?: ContextGaugeProps;
   /** Model switcher and reasoning effort controls shown when applicable. */
   modelSelector?: ModelSelectorProps;
+  /** Sources the user can start from a button. Absent means no button. */
+  directStarts?: ChatDirectStart[];
+  /** Starts one task from a direct-start form. */
+  onDirectStart?(sourceId: string, input: JsonObject): Promise<void>;
+  /** Session switch, shown only when a source allows auto approval. */
+  autoApprove?: {
+    enabled: boolean;
+    disabled?: boolean;
+    onChange(enabled: boolean): void;
+  };
 }
 
 const DEFAULT_PLACEHOLDER =
@@ -139,6 +154,22 @@ export function Composer(props: ComposerProps) {
                 <ContextGauge
                   inputTokens={props.contextUsage.inputTokens}
                   tokenBudget={props.contextUsage.tokenBudget}
+                />
+              )}
+              {props.directStarts && props.directStarts.length > 0 && (
+                <DirectStart
+                  sources={props.directStarts}
+                  disabled={!props.onDirectStart}
+                  onStart={(sourceId, input) =>
+                    props.onDirectStart?.(sourceId, input) ?? Promise.resolve()
+                  }
+                />
+              )}
+              {props.autoApprove && (
+                <AutoApproveToggle
+                  enabled={props.autoApprove.enabled}
+                  disabled={props.autoApprove.disabled}
+                  onChange={props.autoApprove.onChange}
                 />
               )}
               {textLength > 0 && !overLimit && (

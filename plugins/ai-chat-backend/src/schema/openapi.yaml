@@ -72,6 +72,19 @@ components:
       description: ID of the tool call (`callId` of the `tool_call` item). It is also the `approvalId` of the stream.
       schema:
         type: string
+    idpToken:
+      name: AI-Chat-IdP-Token
+      in: header
+      required: false
+      description: >
+        Access token of the signed-in user's identity provider. Sent only when
+        `aiChat.tokenExchange.enabled` is true and the app bound a token API.
+        The backend keeps it in the memory of this request and does not store
+        or log it. A missing header still dispatches; the task then has no
+        user ticket for upstream services.
+      schema:
+        type: string
+        maxLength: 16384
     shareId:
       name: shareId
       in: path
@@ -138,7 +151,7 @@ components:
           properties:
             name:
               type: string
-              description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `InsertNotSupported`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes`, `ModelNotAllowed`, `ReasoningNotSupported`, `ModelSelectionNotSupported` (400), `BackendBusy` (503), and the ones of the sections that follow: `TooManyActiveRuns`, `AsyncTaskPollLimited` (429), `ExpiredSessionNotFound`, `ShareNotFound` (404), `InvalidShare`, `LiveSharingDisabled`, `TooManyReferences`, `EmptyMessage` (400), and `AttachmentInUse` (409).'
+              description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `InsertNotSupported`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes`, `ModelNotAllowed`, `ReasoningNotSupported`, `ModelSelectionNotSupported` (400), `BackendBusy` (503), and the ones of the sections that follow: `TooManyActiveRuns`, `AsyncTaskPollLimited` (429), `ExpiredSessionNotFound`, `ShareNotFound` (404), `InvalidShare`, `LiveSharingDisabled`, `TooManyReferences`, `EmptyMessage` (400), `AttachmentInUse` (409), `DirectStartRejected` (400 or 403), `NotTaskRequester` (403), and `AsyncTaskReauthFailed` (400 or 502).'
             message:
               type: string
           required: [name, message]
@@ -294,6 +307,31 @@ components:
               maximum: 8000
               description: Maximum characters captured per page snapshot.
           required: [enabled, maxChars]
+        tokenExchange:
+          type: object
+          description: Whether the backend exchanges an identity-provider token for async task dispatch. Absent means off. No secrets are included.
+          properties:
+            enabled:
+              type: boolean
+          required: [enabled]
+        allowAutoApproveTasks:
+          type: boolean
+          description: True when at least one async task source allows the session auto-approval switch. Absent means none do.
+        directStarts:
+          type: array
+          description: Sources the user can start from a button next to the composer. Absent when none offer it.
+          items:
+            type: object
+            properties:
+              sourceId:
+                type: string
+              title:
+                type: string
+              inputSchema:
+                type: object
+                description: JSON schema of the form. The client does not run schema code.
+                additionalProperties: true
+            required: [sourceId, title, inputSchema]
       required: [images, insertMaxPerRun, queueMaxMessages, references]
     ChatQuickPrompt:
       type: object
@@ -369,6 +407,9 @@ components:
             type: string
         pinned:
           type: boolean
+        autoApproveTasks:
+          type: boolean
+          description: When true, eligible async task dispatches are approved as `auto:<user>` without a prompt. Absent or false means off. A forked session starts false.
         archivedAt:
           type: string
         createdAt:
@@ -989,6 +1030,19 @@ components:
         error:
           type: string
           description: Why the task failed, without a stack trace.
+        note:
+          type: string
+          description: A short note, for example that the task was dispatched without a user ticket for upstream services.
+        reauthRequired:
+          type: boolean
+          description: True when the status action reports that the initiator must sign in again. Absent otherwise.
+        requestedBy:
+          type: string
+          description: The user the dispatch was requested for.
+        dispatchTrigger:
+          type: string
+          enum: [user, model]
+          description: '`user` when the direct-start button started the task, `model` when the conversation did.'
       required: [version, kind, sourceId, sessionId, taskId, status]
     ChatModelMessage:
       description: 'A message of a model input, in the shape of the chat completion APIs: a `tool` message answers the call `callId` of the `assistant` message before it.'
@@ -1336,6 +1390,9 @@ paths:
                   description: '`null` removes the title.'
                 pinned:
                   type: boolean
+                autoApproveTasks:
+                  type: boolean
+                  description: Turns auto approval of eligible task dispatches on or off. Only the owner can change it.
                 archived:
                   type: boolean
                 enabledToolsets:
@@ -1502,6 +1559,8 @@ paths:
       operationId: sendMessage
       tags: [Runs]
       summary: Send a message, start a run and stream it.
+      parameters:
+        - $ref: '#/components/parameters/idpToken'
       description: 409 while a run of the session has not ended (also one that waits for an approval), 429 (`TooManyActiveRuns`) while the user has `aiChat.runsPerUser` runs going on in other sessions, 503 while the backend shuts down, or (`BackendBusy`, with `Retry-After`) while it runs as many runs as `aiChat.concurrentRunsLimit` allows. A message that is refused is not stored. A client that goes away does not stop the run. Empty text is accepted when attachmentIds has at least one image; a message with no text and no image is 400.
       requestBody:
         required: true
@@ -1751,6 +1810,8 @@ paths:
       operationId: resumeQueue
       tags: [Queue]
       summary: Send the first queued message now and stream its run.
+      parameters:
+        - $ref: '#/components/parameters/idpToken'
       description: For a queue that is paused (`paused` of the queue). The run uses the credentials of this request; their remaining time is not checked. 204 when the queue is empty or the session has a run that has not ended. 429 (`TooManyActiveRuns`) while the user has `aiChat.runsPerUser` runs going on in other sessions; the queue is not changed. 503 while the backend shuts down, or (`BackendBusy`, with `Retry-After`) while it runs as many runs as `aiChat.concurrentRunsLimit` allows; the queue is not changed.
       responses:
         '200':
@@ -1875,6 +1936,8 @@ paths:
       operationId: decideToolCall
       tags: [Runs]
       summary: Allow or deny a call that waits, and carry the run on when it was the last one.
+      parameters:
+        - $ref: '#/components/parameters/idpToken'
       description: The decision is stored at once. When other calls of the run still wait, or another request carries the run on, the answer is JSON. When this decision was the last one the run waited for and this request carried the run on, the answer is the stream of the run, which starts with `tool-approval-response`. The action runs the input that was stored, with the credentials of this request. A call that was decided already keeps its decision (the answer says which). 409 when the call does not wait or the run does not wait for an approval, 503 while the backend shuts down, or (`BackendBusy`, with `Retry-After`) while it runs as many runs as `aiChat.concurrentRunsLimit` allows. The decision is stored, and the same request sent again (to any backend) carries the run on. Only the owner can decide (404 for anyone else).
       requestBody:
         required: true
@@ -1921,6 +1984,8 @@ paths:
       operationId: resumeRun
       tags: [Runs]
       summary: Carry on a run that waits for an approval although every call has a decision.
+      parameters:
+        - $ref: '#/components/parameters/idpToken'
       description: For a run whose last decision was stored and whose loop did not start (`resumable` of the session). It asks for no decision. 204 when there is nothing to carry on (no run, calls that still wait, another request got there first). 503 while the backend shuts down, or (`BackendBusy`, with `Retry-After`) while it runs as many runs as `aiChat.concurrentRunsLimit` allows.
       requestBody:
         required: false
@@ -1998,6 +2063,66 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /sessions/{id}/async-tasks:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+    post:
+      operationId: startAsyncTask
+      tags: [Sessions]
+      summary: Start one async task from the direct-start form.
+      description: >
+        Only the owner, and only for a source that configures `directStart`.
+        The call is written to the session log with an approval by the owner
+        and runs in that request. There is no approval prompt. A policy of
+        `deny` answers 403 `DirectStartRejected` and does not start a run.
+        Invalid input answers 400 `DirectStartRejected`. Another user answers
+        404. The write quota still applies: a task that is over the quota is
+        stored with an error and is not dispatched.
+      parameters:
+        - $ref: '#/components/parameters/idpToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sourceId:
+                  type: string
+                  pattern: '^[a-z][a-z0-9-]{0,63}$'
+                input:
+                  type: object
+                  additionalProperties: true
+                  description: Values for the source form. Defaults of the source are shallow-merged underneath.
+              required: [sourceId, input]
+      responses:
+        '201':
+          description: The call was stored and the dispatch finished.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  callId:
+                    type: string
+                  runId:
+                    type: string
+                  task:
+                    $ref: '#/components/schemas/ChatAsyncTask'
+                  error:
+                    type: string
+                    description: Set when the dispatch was stored as a tool error.
+                required: [callId, runId]
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
   /sessions/{id}/async-tasks/{taskId}:
     parameters:
       - $ref: '#/components/parameters/sessionId'
@@ -2028,6 +2153,44 @@ paths:
               schema:
                 type: integer
                 minimum: 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /sessions/{id}/async-tasks/{taskId}/reauth:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - $ref: '#/components/parameters/taskId'
+    post:
+      operationId: reauthAsyncTask
+      tags: [Sessions]
+      summary: Sign in again for a task that is waiting for a fresh authorization.
+      description: >
+        Only the session owner who started the task. Exchanges the identity-provider
+        token of this request and signals the workflow with the encrypted ticket.
+        Nothing is stored. A missing token or a failed exchange sends no signal
+        and answers 400 `AsyncTaskReauthFailed`. A refused signal answers 502
+        `AsyncTaskReauthFailed`. Another user answers 404. A task started by
+        someone else answers 403 `NotTaskRequester`.
+      parameters:
+        - $ref: '#/components/parameters/idpToken'
+      responses:
+        '202':
+          description: The signal was sent. The body is empty of the ticket.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '502':
+          description: The workflow signal was refused. No ticket is included.
           content:
             application/json:
               schema:

@@ -35,6 +35,7 @@ import {
 } from '../api';
 import { asyncTaskToolResults } from '../asyncTaskResults';
 import { AsyncTaskResult } from './AsyncTaskResult';
+import { AsyncTaskActionsProvider } from './asyncTaskActions';
 
 function task(
   status: AsyncTaskStatus,
@@ -398,6 +399,69 @@ describe('AsyncTaskResult', () => {
       'failed',
     );
     expect(screen.getByText('Failed')).toBeTruthy();
+  });
+
+  it('shows sign-in again only when exchange is on and the task asks for it', () => {
+    const reauth = jest.fn().mockResolvedValue(undefined);
+    const output = task('completed', {
+      reauthRequired: true,
+      note: 'Dispatched without user authorization for upstream services.',
+      requestedBy: 'user:default/jane',
+    });
+    const panel = panelApi();
+    const apis = [
+      [aiChatPanelApiRef, panel],
+      [
+        discoveryApiRef,
+        { getBaseUrl: async () => 'http://backstage.example/api/ai-chat' },
+      ],
+      [fetchApiRef, { fetch: jest.fn() }],
+    ] as const;
+    const { rerender } = render(
+      <TestApiProvider apis={apis as never}>
+        <AsyncTaskActionsProvider
+          value={{
+            tokenExchangeEnabled: true,
+            viewerRef: 'user:default/jane',
+            reauth,
+          }}
+        >
+          <AsyncTaskResult
+            actionId="demo:start"
+            input={{}}
+            status="complete"
+            output={output}
+          />
+        </AsyncTaskActionsProvider>
+      </TestApiProvider>,
+    );
+    expect(
+      screen.getByText(
+        'Dispatched without user authorization for upstream services.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Authorization expired. Sign in again to continue.',
+      }),
+    );
+    expect(reauth).toHaveBeenCalledWith('s1', 'wf-1');
+
+    rerender(
+      <TestApiProvider apis={apis as never}>
+        <AsyncTaskResult
+          actionId="demo:start"
+          input={{}}
+          status="complete"
+          output={output}
+        />
+      </TestApiProvider>,
+    );
+    expect(
+      screen.queryByRole('button', {
+        name: 'Authorization expired. Sign in again to continue.',
+      }),
+    ).toBeNull();
   });
 
   it('registers one result component per action id', () => {

@@ -32,6 +32,8 @@ import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
 import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { createToolGateway } from './createToolGateway';
 import { AsyncTaskToolGateway } from './adapters/asyncTasks/AsyncTaskToolGateway';
+import { KeycloakTokenExchange } from './adapters/tokenExchange/exchange';
+import { TemporalWorkflowSignaler } from './adapters/tokenExchange/signal';
 import { MemoryAsyncTaskPollLimit } from './adapters/asyncTasks/MemoryAsyncTaskPollLimit';
 import { asyncTaskContextProvider } from './adapters/asyncTasks/syncSessionTasks';
 import { AiChatHarnessRegistry } from './adapters/backstage/AiChatHarnessRegistry';
@@ -145,6 +147,7 @@ export const aiChatPlugin = createBackendPlugin({
         httpAuth: coreServices.httpAuth,
         userInfo: coreServices.userInfo,
         auth: coreServices.auth,
+        discovery: coreServices.discovery,
         httpRouter: coreServices.httpRouter,
         database: coreServices.database,
         rootLifecycle: coreServices.rootLifecycle,
@@ -164,6 +167,7 @@ export const aiChatPlugin = createBackendPlugin({
         httpAuth,
         userInfo,
         auth,
+        discovery,
         httpRouter,
         database,
         rootLifecycle,
@@ -402,6 +406,29 @@ export const aiChatPlugin = createBackendPlugin({
           approvalTimeoutSeconds: aiChat.approvalTimeoutSeconds,
         });
         const asyncSources = aiChat.asyncTasks.sources;
+        const tokenExchange = aiChat.tokenExchange;
+        const exchanger =
+          tokenExchange.enabled &&
+          tokenExchange.tokenUrl &&
+          tokenExchange.clientId &&
+          tokenExchange.clientSecret &&
+          tokenExchange.audience &&
+          tokenExchange.encryptionKey
+            ? new KeycloakTokenExchange({
+                tokenUrl: tokenExchange.tokenUrl,
+                clientId: tokenExchange.clientId,
+                clientSecret: tokenExchange.clientSecret,
+                audience: tokenExchange.audience,
+                timeoutMs: tokenExchange.timeoutMs,
+              })
+            : undefined;
+        const signaler = new TemporalWorkflowSignaler({
+          discovery,
+          auth,
+          pluginId: tokenExchange.temporalPluginId,
+          signalName: tokenExchange.reauthSignal,
+          logger,
+        });
         const asyncTools =
           asyncSources.length > 0
             ? new AsyncTaskToolGateway({
@@ -412,6 +439,8 @@ export const aiChatPlugin = createBackendPlugin({
                 clock,
                 logger,
                 policy: () => catalog.policy(),
+                tokenExchange,
+                exchange: exchanger,
               })
             : undefined;
         // A connection of its own, outside the pool. SQLite has no
@@ -462,6 +491,12 @@ export const aiChatPlugin = createBackendPlugin({
           images: { ...aiChat.input.images, enabled: aiChat.llm.images },
           references: aiChat.input.references,
           pageSnapshot: aiChat.input.pageSnapshot,
+          dispatch: {
+            sources: asyncSources,
+            tokenExchange,
+            exchange: exchanger,
+            signaler,
+          },
           settings: {
             limits: {
               maxSteps: aiChat.maxSteps,
@@ -630,6 +665,21 @@ export const aiChatPlugin = createBackendPlugin({
               agentModels: host.models.agentModelsOf(configuredAgents),
               defaultAgentId: catalog.defaultAgentId(),
               pageSnapshot: aiChat.input.pageSnapshot,
+              tokenExchange: { enabled: tokenExchange.enabled },
+              allowAutoApproveTasks: asyncSources.some(
+                source => source.allowAutoApprove === true,
+              ),
+              directStarts: asyncSources.flatMap(source =>
+                source.directStart
+                  ? [
+                      {
+                        sourceId: source.id,
+                        title: source.directStart.title,
+                        inputSchema: source.directStart.inputSchema,
+                      },
+                    ]
+                  : [],
+              ),
             }),
             logger,
           }),

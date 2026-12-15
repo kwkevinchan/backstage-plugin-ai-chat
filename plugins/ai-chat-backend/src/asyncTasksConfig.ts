@@ -16,6 +16,8 @@
 
 import type { Config } from '@backstage/config';
 import { InputError } from '@backstage/errors';
+import type { JsonObject } from '@backstage/types';
+import Ajv from 'ajv';
 import {
   ASYNC_TASK_GRANT_MAX_TTL_SECONDS,
   ASYNC_TASK_STATUSES,
@@ -114,6 +116,21 @@ export type AsyncTaskSourceConfig = {
     /** JSON pointer into the start input. The grant is bound to that task id. */
     taskIdPath?: string;
   };
+  /**
+   * When true, a session with auto approval on may approve this source's
+   * dispatch without asking. Off unless the source sets it.
+   */
+  allowAutoApprove?: boolean;
+  /**
+   * JSON pointer into the status output. A truthy value means the task is
+   * waiting for the initiator to sign in again.
+   */
+  reauthPointer?: string;
+  /**
+   * A button next to the composer that starts this source without the model.
+   * Absent unless the source sets it.
+   */
+  directStart?: DirectStartConfig;
   refresh: {
     maxTasksPerRun: number;
     maxSummaryChars: number;
@@ -123,6 +140,16 @@ export type AsyncTaskSourceConfig = {
   polling: {
     maxPerMinute: number;
   };
+};
+
+/** A form the user fills in to start a task without the model. */
+export type DirectStartConfig = {
+  title: string;
+  inputSchema: JsonObject;
+  /** Exact dispatch action. The first exact action is used when omitted. */
+  dispatchAction?: string;
+  /** Shallow-merged under the user's input. Nested objects are replaced. */
+  defaults?: JsonObject;
 };
 
 export type AsyncTasksConfig = {
@@ -198,6 +225,7 @@ export function temporalAsyncTaskPreset(): Omit<AsyncTaskSourceConfig, 'id'> {
       ttlSeconds: ASYNC_TASK_GRANT_MAX_TTL_SECONDS,
       taskIdPath: '/workflowId',
     },
+    allowAutoApprove: false,
     refresh: {
       maxTasksPerRun: DEFAULT_MAX_TASKS,
       maxSummaryChars: DEFAULT_SUMMARY_CHARS,
@@ -263,6 +291,7 @@ export function a2aAsyncTaskPreset(): Omit<AsyncTaskSourceConfig, 'id'> {
       ttlSeconds: ASYNC_TASK_GRANT_MAX_TTL_SECONDS,
       taskIdPath: '/taskId',
     },
+    allowAutoApprove: false,
     refresh: {
       maxTasksPerRun: DEFAULT_MAX_TASKS,
       maxSummaryChars: DEFAULT_SUMMARY_CHARS,
@@ -332,6 +361,12 @@ function readSource(config: Config, id: string): AsyncTaskSourceConfig {
     true,
   );
   const humanIdentity = readHumanIdentity(config, path, preset, grantKey);
+  const reauthPointer = readOptionalPointer(
+    config.getOptionalString('reauthPointer'),
+    `${path}.reauthPointer`,
+    false,
+  );
+  const directStart = readDirectStart(config, path, dispatchActions);
   return {
     id,
     dispatchActions,
@@ -346,9 +381,89 @@ function readSource(config: Config, id: string): AsyncTaskSourceConfig {
     statusOutput: readStatusOutput(config, path, preset),
     statusMap: readStatusMap(config, path, preset),
     humanIdentity,
+    allowAutoApprove:
+      config.getOptionalBoolean('allowAutoApprove') ??
+      preset?.allowAutoApprove ??
+      false,
+    ...(reauthPointer ? { reauthPointer } : {}),
+    ...(directStart ? { directStart } : {}),
     refresh: readRefresh(config, path, preset),
     polling: readPolling(config, path, preset),
   };
+}
+
+/** The exact action a direct start uses, when the source offers one. */
+export function directStartActionId(source: {
+  dispatchActions: readonly string[];
+  directStart?: { dispatchAction?: string };
+}): string | undefined {
+  const direct = source.directStart;
+  if (!direct) return undefined;
+  if (direct.dispatchAction) return direct.dispatchAction;
+  return source.dispatchActions.find(action => !action.includes('*'));
+}
+
+function readDirectStart(
+  config: Config,
+  path: string,
+  dispatchActions: readonly string[],
+): DirectStartConfig | undefined {
+  const block = config.getOptionalConfig('directStart');
+  if (!block) return undefined;
+  const title = block.getOptionalString('title')?.trim() ?? '';
+  if (title.length < 1 || title.length > 200) {
+    throw new InputError(
+      `${path}.directStart.title must be 1 to 200 characters`,
+    );
+  }
+  const schema = block.getOptional('inputSchema');
+  if (!isPlainObject(schema) || schema.type !== 'object') {
+    throw new InputError(
+      `${path}.directStart.inputSchema must be a JSON schema with type object`,
+    );
+  }
+  try {
+    new Ajv({ strict: false, allErrors: false }).compile(schema);
+  } catch {
+    throw new InputError(
+      `${path}.directStart.inputSchema is not a valid JSON schema`,
+    );
+  }
+  const dispatchAction = block.getOptionalString('dispatchAction')?.trim();
+  if (dispatchAction !== undefined) {
+    if (!ACTION_ID.test(dispatchAction)) {
+      throw new InputError(
+        `${path}.directStart.dispatchAction must be an exact action id`,
+      );
+    }
+    if (
+      !dispatchActions.some(pattern =>
+        matchesActionPattern(pattern, dispatchAction),
+      )
+    ) {
+      throw new InputError(
+        `${path}.directStart.dispatchAction must be one of dispatchActions`,
+      );
+    }
+  } else if (!dispatchActions.some(action => !action.includes('*'))) {
+    throw new InputError(
+      `${path}.directStart.dispatchAction is required when every dispatch action is a pattern`,
+    );
+  }
+  const defaults = block.getOptional('defaults');
+  if (defaults !== undefined && !isPlainObject(defaults)) {
+    throw new InputError(`${path}.directStart.defaults must be an object`);
+  }
+  return {
+    title,
+    inputSchema: schema,
+    ...(dispatchAction ? { dispatchAction } : {}),
+    ...(defaults ? { defaults } : {}),
+  };
+}
+
+function isPlainObject(value: unknown): value is JsonObject {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function readPatterns(

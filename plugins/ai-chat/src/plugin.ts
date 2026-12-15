@@ -15,6 +15,7 @@
  */
 
 import {
+  configApiRef,
   createApiFactory,
   createComponentExtension,
   createPlugin,
@@ -45,9 +46,19 @@ export const aiChatPlugin = createPlugin({
   apis: [
     createApiFactory({
       api: aiChatApiRef,
-      deps: { discoveryApi: discoveryApiRef, fetchApi: fetchApiRef },
-      factory: ({ discoveryApi, fetchApi }) =>
-        new AiChatClient({ discoveryApi, fetchApi }),
+      deps: {
+        discoveryApi: discoveryApiRef,
+        fetchApi: fetchApiRef,
+        configApi: configApiRef,
+      },
+      factory: ({ discoveryApi, fetchApi, configApi }) =>
+        new AiChatClient({
+          discoveryApi,
+          fetchApi,
+          tokenExchangeEnabled:
+            configApi.getOptionalBoolean('aiChat.tokenExchange.enabled') ===
+            true,
+        }),
     }),
     createApiFactory({
       api: aiChatPanelApiRef,

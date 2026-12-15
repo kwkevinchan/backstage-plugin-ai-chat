@@ -26,11 +26,11 @@ The export count is the number of lines starting with `export` in each API repor
 | --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------- |
 | `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 121     |
 | `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 106     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 109     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 44      |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 19      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8       |
-| `@kwkevinchan/backstage-plugin-ai-chat`                         | frontend-plugin       | `plugins/ai-chat/report.api.md`                         | 8       |
+| `@kwkevinchan/backstage-plugin-ai-chat`                         | frontend-plugin       | `plugins/ai-chat/report.api.md`                         | 10      |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                   | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                   | 1       |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend`                 | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                 | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`      | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`      | 15      |
@@ -259,6 +259,9 @@ Types, permissions, constants, and functions shared between frontend and backend
 | ---------------------------- | --------- | ---------------------------------------------------------------------------- |
 | `chatPaths`                  | const     | Route paths relative to `/api/ai-chat`                                       |
 | `CreateChatSessionRequest`   | interface | Body of `POST /sessions`                                                     |
+| `StartAsyncTaskRequest`      | interface | Body of `POST /sessions/{id}/async-tasks`                                    |
+| `StartAsyncTaskResponse`     | interface | Response of a direct start                                                   |
+| `ChatDirectStart`            | interface | One direct-start button on `GET /input-config`                               |
 | `UpdateChatSessionRequest`   | interface | Body of `PATCH /sessions/{id}`                                               |
 | `SendChatMessageRequest`     | interface | Body of `POST /sessions/{id}/runs`                                           |
 | `InsertChatMessageRequest`   | interface | Body of `POST /sessions/{id}/runs/{runId}/messages`                          |
@@ -475,6 +478,10 @@ Components and APIs for other frontend plugins: opening the side panel, adding r
 | `AiChatSafeLinkProps`          | interface | Props of `AiChatSafeLink`                                                                  |
 | `AsyncTaskResult`              | function  | Renders a long task and refreshes until it finishes                                        |
 | `asyncTaskToolResults`         | function  | Result components for `aiChat.asyncTasks` dispatch actions                                 |
+| `AsyncTaskActions`             | interface | Optional sign-in-again actions for `AsyncTaskResult`                                       |
+| `AsyncTaskActionsContext`      | const     | Context that carries those actions. Default hides the button                               |
+| `AsyncTaskActionsProvider`     | function  | Provides `AsyncTaskActions` to the result card                                             |
+| `useAsyncTaskActions`          | function  | Reads the current `AsyncTaskActions`                                                       |
 
 ```tsx
 import { useAiChatPanel } from '@kwkevinchan/backstage-plugin-ai-chat-react';
@@ -530,6 +537,8 @@ Frontend plugin: chat page, side panel, and entity page tab.
 | `EntityAiChatContent`             | const     | Entity page tab: lists Sessions bound to the entity                              |
 | `AiChatApi`                       | interface | Client API for the backend                                                       |
 | `aiChatApiRef`                    | const     | API ref for the backend client                                                   |
+| `aiChatIdpTokenApiRef`            | const     | API ref the app binds to its own OIDC auth API. One method: `getAccessToken`     |
+| `AiChatIdpTokenApi`               | interface | Identity-provider token source. Optional; the chat starts without it             |
 | `createAiChatToolResultsApi`      | function  | Builds the result components API from plugin components (legacy frontend system) |
 | `createAiChatReferenceSourcesApi` | function  | Builds the Add Reference menu sources API (legacy frontend system)               |
 
@@ -666,6 +675,8 @@ Paths are relative to `/api/ai-chat`. For request, response, and error details o
 | `DELETE` | `/sessions/{id}`                              | Delete a Session                                     |
 | `GET`    | `/sessions/{id}/tools`                        | List tools offered to the model in a Session         |
 | `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | Read one long task                                   |
+| `POST`   | `/sessions/{id}/async-tasks`                  | Start one long task from the direct-start form       |
+| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`  | Sign in again for a task waiting on authorization    |
 | `GET`    | `/sessions/{id}/shares`                       | List shares                                          |
 | `POST`   | `/sessions/{id}/shares`                       | Create a share                                       |
 | `PATCH`  | `/sessions/{id}/shares/{shareId}`             | Update a share                                       |

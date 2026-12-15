@@ -118,6 +118,25 @@ describe('ApprovalCard', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows an automatic approval without the user prefix', () => {
+    render(
+      <ApprovalCard
+        call={callOf(
+          part({
+            state: 'output-available',
+            output: 1,
+            approval: { id: 'c1', approved: true },
+          }),
+        )}
+        decision={{
+          by: 'auto:user:default/guest',
+          at: '2026-01-01T10:00:00.000Z',
+        }}
+      />,
+    );
+    expect(screen.getByText('Auto-approved.')).toBeInTheDocument();
+  });
+
   it('answers the approval through the props of the tool component', async () => {
     const respond = jest.fn().mockResolvedValue(undefined);
     render(<ApprovalCard call={callOf(waiting, respond)} />);

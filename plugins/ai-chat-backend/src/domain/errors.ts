@@ -365,6 +365,36 @@ export class LiveSharingDisabled extends ChatDomainError {
   }
 }
 
+/** A direct start was refused before a run was created. */
+export class DirectStartRejected extends ChatDomainError {
+  readonly statusCode: number;
+
+  constructor(message: string, statusCode = 400) {
+    super('DIRECT_START_REJECTED', message);
+    this.statusCode = statusCode;
+  }
+}
+
+/** The caller owns the session but did not request this task. */
+export class NotTaskRequester extends ChatDomainError {
+  constructor() {
+    super(
+      'NOT_TASK_REQUESTER',
+      'Only the user who started this task can sign in again for it',
+    );
+  }
+}
+
+/** A re-login could not be completed. Nothing was signaled when exchange failed. */
+export class AsyncTaskReauthFailed extends ChatDomainError {
+  readonly statusCode: number;
+
+  constructor(message: string, statusCode = 400) {
+    super('ASYNC_TASK_REAUTH_FAILED', message);
+    this.statusCode = statusCode;
+  }
+}
+
 /** The session has no dispatched task with this id. */
 export class AsyncTaskNotFound extends ChatDomainError {
   constructor(taskId: string) {

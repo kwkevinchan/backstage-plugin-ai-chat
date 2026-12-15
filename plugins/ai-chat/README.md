@@ -49,6 +49,10 @@ Each session has its own URL, `/ai-chat/<session id>`.
 Other plugins open the panel, show action results, and add references through
 [`@kwkevinchan/backstage-plugin-ai-chat-react`](https://www.npmjs.com/package/@kwkevinchan/backstage-plugin-ai-chat-react).
 
+## Identity-provider token
+
+Token exchange is off unless the backend sets `aiChat.tokenExchange.enabled`. When it is on, bind `aiChatIdpTokenApiRef` to the app's own OIDC auth API. The plugin does not choose a provider. Without the binding, chat requests are sent with no identity-provider token. See [Token exchange (off by default)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/configuration.md#token-exchange-off-by-default).
+
 ## Documentation
 
 - [Install and connect a model](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/user-guide/01-install-and-connect.md)

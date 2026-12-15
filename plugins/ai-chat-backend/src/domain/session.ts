@@ -38,6 +38,11 @@ export type Session = {
   enabledToolsets: string[];
   forkedFrom?: { sessionId: string; seq: number };
   pinned: boolean;
+  /**
+   * When true, dispatch tools of sources that allow it are approved as this
+   * user without a prompt. Forks do not copy it. Defaults to false.
+   */
+  autoApproveTasks: boolean;
   /** ISO 8601; set when the session is archived. */
   archivedAt?: string;
   createdAt: string;
@@ -69,6 +74,8 @@ export type SessionPatch = {
   modelId?: string | null;
   /** `null` clears the reasoning effort override back to default. */
   reasoningEffort?: ReasoningEffort | null;
+  /** Turns auto approval of eligible task dispatches on or off. */
+  autoApproveTasks?: boolean;
 };
 
 /**

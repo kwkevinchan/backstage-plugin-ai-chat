@@ -39,12 +39,15 @@ describe('ai-chat-react package', () => {
     expect(Object.keys(published).sort()).toEqual([
       'AiChatLauncher',
       'AiChatSafeLink',
+      'AsyncTaskActionsContext',
+      'AsyncTaskActionsProvider',
       'AsyncTaskResult',
       'aiChatPanelApiRef',
       'aiChatReferenceSourcesApiRef',
       'aiChatToolResultsApiRef',
       'asyncTaskToolResults',
       'useAiChatPanel',
+      'useAsyncTaskActions',
     ]);
     expect(published.aiChatToolResultsApiRef.id).toBe(
       'plugin.ai-chat.tool-results',

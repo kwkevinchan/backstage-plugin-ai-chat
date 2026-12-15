@@ -16,6 +16,10 @@
 
 import { Config } from '@backstage/config';
 import { readAsyncTasks, type AsyncTasksConfig } from './asyncTasksConfig';
+import {
+  readTokenExchange,
+  type TokenExchangeConfig,
+} from './tokenExchangeConfig';
 import { InputError } from '@backstage/errors';
 import {
   DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
@@ -149,6 +153,11 @@ export interface AiChatConfig {
    * is not set.
    */
   asyncTasks: AsyncTasksConfig;
+  /**
+   * Exchanges the user's access token for an orchestrator token. Off unless
+   * `aiChat.tokenExchange.enabled` is true. Secrets are required only then.
+   */
+  tokenExchange: TokenExchangeConfig;
   /**
    * Starter prompt cards shown on the empty chat page. Empty when
    * `aiChat.quickPrompts` is not set.
@@ -874,6 +883,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     skills: readSkillsConfig(config),
     attachments: readAttachmentStore(config),
     asyncTasks: readAsyncTasks(root),
+    tokenExchange: readTokenExchange(root),
     quickPrompts: readQuickPrompts(config),
   };
 }

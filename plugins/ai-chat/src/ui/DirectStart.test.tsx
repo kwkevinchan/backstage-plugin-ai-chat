@@ -1,0 +1,83 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { AutoApproveToggle, DirectStart } from './DirectStart';
+
+const source = {
+  sourceId: 'coding',
+  title: 'Start coding task',
+  inputSchema: {
+    type: 'object',
+    required: ['repo'],
+    properties: {
+      repo: { type: 'string', title: 'Repository' },
+      lanes: { type: 'integer', title: 'Lanes' },
+      dryRun: { type: 'boolean', title: 'Dry run' },
+      size: { type: 'string', title: 'Size', enum: ['s', 'm'] },
+    },
+  },
+};
+
+describe('DirectStart', () => {
+  it('shows a button only for a source that was given, and submits the form', async () => {
+    const onStart = jest.fn().mockResolvedValue(undefined);
+    const { rerender } = render(<DirectStart sources={[]} onStart={onStart} />);
+    expect(
+      screen.queryByRole('button', { name: 'Start coding task' }),
+    ).toBeNull();
+
+    rerender(<DirectStart sources={[source]} onStart={onStart} />);
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Start coding task' }),
+    );
+    expect(
+      screen.getByRole('form', { name: 'Start coding task' }),
+    ).toBeTruthy();
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Repository' }),
+      'payments',
+    );
+    await userEvent.type(
+      screen.getByRole('spinbutton', { name: 'Lanes' }),
+      '2',
+    );
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Dry run' }));
+    await userEvent.selectOptions(
+      screen.getByRole('combobox', { name: 'Size' }),
+      'm',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(onStart).toHaveBeenCalledWith('coding', {
+      repo: 'payments',
+      lanes: 2,
+      dryRun: true,
+      size: 'm',
+    });
+  });
+});
+
+describe('AutoApproveToggle', () => {
+  it('reports the next value', async () => {
+    const onChange = jest.fn();
+    render(<AutoApproveToggle enabled={false} onChange={onChange} />);
+    await userEvent.click(
+      screen.getByRole('checkbox', { name: 'Auto-approve tasks' }),
+    );
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+});

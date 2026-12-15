@@ -303,6 +303,29 @@ test('config key coverage: lists keys missing from the docs and keys the docs in
   ]);
 });
 
+test('config schema: the frontend package exposes aiChat.tokenExchange.enabled', async () => {
+  // The app depends on the frontend plugin, not on the backend package, so a
+  // key that only the backend config.d.ts marks frontend is never sent to the
+  // browser. Load the schema of the frontend package alone.
+  const { loadConfigSchema } = await import('@backstage/config-loader');
+  const collected = await loadConfigSchema({
+    dependencies: [],
+    packagePaths: [path.join(repoRoot, 'plugins/ai-chat/package.json')],
+  });
+  const entry = collected
+    .serialize()
+    .schemas.find(item => item.value?.properties?.aiChat);
+  assert.ok(entry, 'the frontend package declares aiChat');
+  const enabled =
+    entry.value.properties.aiChat.properties?.tokenExchange?.properties
+      ?.enabled;
+  assert.ok(
+    enabled,
+    'plugins/ai-chat/config.d.ts declares aiChat.tokenExchange.enabled',
+  );
+  assert.equal(enabled.visibility, 'frontend');
+});
+
 test('config schema: runtimeOptions credential fields have secret visibility while open runtime keys validate', async () => {
   const schema = await loadAiChatSchema(repoRoot);
   const runtimeOptions =

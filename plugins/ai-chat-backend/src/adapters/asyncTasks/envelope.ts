@@ -163,6 +163,28 @@ export function stripEnvelopeKeys(
 }
 
 /**
+ * The ticket slot next to the envelope. `/args/aiChat` becomes
+ * `/args/aiChatTicket`, and `/aiChat` becomes `/aiChatTicket`.
+ */
+export function ticketKeyOf(envelopeKey: string): string {
+  const slash = envelopeKey.lastIndexOf('/');
+  const parent = slash > 0 ? envelopeKey.slice(0, slash) : '';
+  return `${parent}/aiChatTicket`;
+}
+
+/**
+ * Removes a model-supplied ticket the same way the grant slot is removed,
+ * including inside object elements of an array at `argumentsPointer`.
+ */
+export function stripTicketKey(
+  value: JsonObject,
+  ticketKey: string,
+  argumentsPointer?: string,
+): JsonObject {
+  return stripGrantKey(value, ticketKey, argumentsPointer);
+}
+
+/**
  * Removes the configured grant slot so a model cannot supply one, including
  * from object elements inside an array at `argumentsPointer`.
  */

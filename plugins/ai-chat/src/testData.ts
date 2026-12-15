@@ -179,6 +179,8 @@ export function mockApi(
     uploadAttachment: jest.fn(),
     readAttachment: jest.fn(),
     deleteAttachment: jest.fn().mockResolvedValue(undefined),
+    startAsyncTask: jest.fn(),
+    reauthAsyncTask: jest.fn().mockResolvedValue(undefined),
     ...overrides,
   } as jest.Mocked<AiChatApi>;
   return api;

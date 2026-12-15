@@ -15,6 +15,7 @@
  */
 
 import type { JsonObject, JsonValue } from '@backstage/types';
+import type { AsyncTaskSnapshot } from './asyncTask';
 
 /**
  * Where a run is in its life. A run that has not ended is `running` or
@@ -62,6 +63,11 @@ export interface ChatSession {
   /** The ids of the toolsets that are switched on in this session. */
   enabledToolsets: string[];
   pinned: boolean;
+  /**
+   * When true, eligible async task dispatches are approved as the owner
+   * without a prompt. Absent means false. Forked sessions start false.
+   */
+  autoApproveTasks?: boolean;
   archivedAt?: string;
   createdAt: string;
   updatedAt: string;
@@ -271,6 +277,12 @@ export interface ChatInputConfig {
     /** Maximum characters captured per page snapshot (default `6000`, max `8000`). */
     maxChars: number;
   };
+  /** Whether the backend exchanges an identity-provider token. Off when absent. */
+  tokenExchange?: { enabled: boolean };
+  /** True when at least one async task source allows auto approval. */
+  allowAutoApproveTasks?: boolean;
+  /** Sources that offer a direct-start button. Absent when none do. */
+  directStarts?: ChatDirectStart[];
 }
 
 /** @public */
@@ -644,6 +656,22 @@ export interface UpdateChatSessionRequest {
   enabledToolsets?: string[];
   modelId?: string | null;
   reasoningEffort?: ChatReasoningEffort | null;
+  /** Turns auto approval of eligible task dispatches on or off. */
+  autoApproveTasks?: boolean;
+}
+
+/** The body of `POST /sessions/:id/async-tasks`. @public */
+export interface StartAsyncTaskRequest {
+  sourceId: string;
+  input: JsonObject;
+}
+
+/** The answer of `POST /sessions/:id/async-tasks`. @public */
+export interface StartAsyncTaskResponse {
+  callId: string;
+  runId: string;
+  task?: AsyncTaskSnapshot;
+  error?: string;
 }
 
 /** The body of `POST /sessions/:id/runs`. @public */
@@ -658,6 +686,14 @@ export interface SendChatMessageRequest {
   modelId?: string;
   /** Optional reasoning effort for models declaring `reasoning: true`. */
   reasoningEffort?: ChatReasoningEffort;
+}
+
+/** One source the user can start from a button next to the composer. @public */
+export interface ChatDirectStart {
+  sourceId: string;
+  title: string;
+  /** JSON schema of the form. The client does not run schema code. */
+  inputSchema: JsonObject;
 }
 
 /** The body of `POST /sessions/:id/runs/:runId/messages`. @public */
