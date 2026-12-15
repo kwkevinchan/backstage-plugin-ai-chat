@@ -21,7 +21,11 @@ import {
 import { actionsServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { metricsServiceFactory } from '@backstage/backend-defaults/alpha';
 import exampleModule from '@kwkevinchan/backstage-plugin-ai-chat-backend-module-example';
-import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import {
+  aiChatHarnessExtensionPoint,
+  aiChatRunItemsExtensionPoint,
+  type AiChatRunItems,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import {
@@ -1112,6 +1116,67 @@ describe('aiChatPlugin', () => {
     } finally {
       await db.destroy();
     }
+  });
+
+  it('gives a module the items of a run through aiChatRunItemsExtensionPoint, only for the owner of the session', async () => {
+    let seenByOwner: AiChatRunItems | undefined;
+    let seenByOther: AiChatRunItems | undefined | 'unset' = 'unset';
+    let resolveRead!: () => void;
+    const read = new Promise<void>(resolve => {
+      resolveRead = resolve;
+    });
+    const readerModule = createBackendModule({
+      pluginId: 'ai-chat',
+      moduleId: 'run-items',
+      register(env) {
+        env.registerInit({
+          deps: {
+            harness: aiChatHarnessExtensionPoint,
+            runItems: aiChatRunItemsExtensionPoint,
+          },
+          async init({ harness, runItems }) {
+            // The module inits before the plugin opened its database; the
+            // reader waits for it.
+            const reader = runItems.getRunItemsReader();
+            harness.addHook('onRunEnd', async summary => {
+              seenByOwner = await reader.readRunItems({
+                runId: summary.runId,
+                userRef: summary.userRef,
+              });
+              seenByOther = await reader.readRunItems({
+                runId: summary.runId,
+                userRef: 'user:default/mallory',
+              });
+              resolveRead();
+            });
+          },
+        });
+      },
+    });
+    const server = await startBackend(undefined, [readerModule]);
+    answers = [text('The answer')];
+    const created = await request(server)
+      .post('/api/ai-chat/sessions')
+      .set('Authorization', alice)
+      .send({})
+      .expect(201);
+    await request(server)
+      .post(`/api/ai-chat/sessions/${created.body.id}/runs`)
+      .set('Authorization', alice)
+      .send({ text: 'Remember this question', page: { path: '/ai-chat' } })
+      .expect(200);
+    await read;
+
+    expect(seenByOwner?.sessionId).toBe(created.body.id);
+    expect(seenByOwner?.items.map(item => item.kind)).toEqual([
+      'user_message',
+      'agent_message',
+    ]);
+    expect(seenByOwner?.items[0]).toMatchObject({
+      kind: 'user_message',
+      text: 'Remember this question',
+    });
+    expect(seenByOther).toBeUndefined();
   });
 
   it('does not start when duplicate, malformed, or unknown agent skills are configured', async () => {

@@ -27,7 +27,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/ai-chat-harness`                                   | node-library          | `packages/ai-chat-harness/report.api.md`                 | 121    |
 | `@kwkevinchan/ai-chat-harness/testing`                           | node-library          | `packages/ai-chat-harness/report-testing.api.md`         | 16     |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                   | common-library        | `plugins/ai-chat-common/report.api.md`                   | 109    |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                     | node-library          | `plugins/ai-chat-node/report.api.md`                     | 44     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                     | node-library          | `plugins/ai-chat-node/report.api.md`                     | 49     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                    | web-library           | `plugins/ai-chat-react/report.api.md`                    | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`              | web-library           | `plugins/ai-chat-react/report-alpha.api.md`              | 8      |
 | `@kwkevinchan/backstage-plugin-ai-chat`                          | frontend-plugin       | `plugins/ai-chat/report.api.md`                          | 10     |
@@ -406,32 +406,35 @@ const path = chatPaths.session('s1');
 
 寫 AI Chat 後端模組用的擴充點和工具函式。
 
-| 匯出                             | 類型      | 用途                                                    |
-| -------------------------------- | --------- | ------------------------------------------------------- |
-| `aiChatHarnessExtensionPoint`    | const     | 後端模組用的擴充點                                      |
-| `AiChatBackendExtensionPoint`    | type      | 擴充點的型別：harness 的註冊、模型供應者、外部執行環境  |
-| `AiChatModelProviders`           | interface | `addModelProvider`：註冊有名稱的模型供應者              |
-| `ModelProviderFactory`           | type      | 為 Vercel AI SDK 的 `streamText` 建立模型               |
-| `ModelProviderSettings`          | type      | 傳給模型供應者的設定                                    |
-| `DEFAULT_MODEL_PROVIDER`         | const     | 沒寫 `provider` 時用的內建供應者 id                     |
-| `AiChatAgentRuntimes`            | interface | `addAgentRuntime`：註冊外部執行環境                     |
-| `AgentRuntime`                   | interface | 外部的 Agent 或工作流程執行環境                         |
-| `AgentRuntimeCapabilities`       | type      | 外部執行環境宣告的能力，例如圖片、插入訊息              |
-| `AgentRuntimeTurnInput`          | type      | 一輪使用者訊息傳給 `runTurn` 的輸入                     |
-| `ExternalRuntimeEvent`           | type      | `runTurn` 產生的事件                                    |
-| `ExternalRuntimeAsyncTaskStatus` | type      | 外部執行環境交出的長任務狀態                            |
-| `DEFAULT_AGENT_RUNTIME`          | const     | 沒寫 `runtime` 時用的內建執行環境：本機的 harness 迴圈  |
-| `assertSafeExternalUrl`          | function  | 檢查對外的 URL 安全，擋下內部網路                       |
-| `safeExternalFetch`              | function  | 每一次重新導向都檢查的 `fetch`                          |
-| `createSafeExternalFetch`        | function  | 包裝成每一次重新導向都檢查的 `fetch`                    |
-| `SafeExternalUrlOptions`         | type      | URL 檢查的選項                                          |
-| `SafeExternalFetchOptions`       | type      | `safeExternalFetch` 的選項                              |
-| `DnsLookupFn`                    | type      | `assertSafeExternalUrl` 用的 DNS 查詢函式               |
-| `isBlockedIpAddress`             | function  | IP 位址是否屬於 loopback、私有、link-local 或保留的範圍 |
-| `urlForLog`                      | function  | 寫日誌前去掉 URL 的帳號密碼、查詢參數和片段             |
-| `sanitizeErrorForLog`            | function  | 寫日誌前遮蔽錯誤裡的密鑰和 Bearer 權杖                  |
+| 匯出                             | 類型      | 用途                                                                     |
+| -------------------------------- | --------- | ------------------------------------------------------------------------ |
+| `aiChatHarnessExtensionPoint`    | const     | 後端模組用的擴充點                                                       |
+| `aiChatRunItemsExtensionPoint`   | const     | 唯讀的擴充點：讀一個 Run 的 Session Item                                 |
+| `AiChatRunItemsReader`           | interface | `readRunItems({ runId, userRef })`：該 Run 的 Item，沒有就回 `undefined` |
+| `AiChatRunItems`                 | interface | `readRunItems` 回傳的 session id、run id 和 Item                         |
+| `AiChatBackendExtensionPoint`    | type      | 擴充點的型別：harness 的註冊、模型供應者、外部執行環境                   |
+| `AiChatModelProviders`           | interface | `addModelProvider`：註冊有名稱的模型供應者                               |
+| `ModelProviderFactory`           | type      | 為 Vercel AI SDK 的 `streamText` 建立模型                                |
+| `ModelProviderSettings`          | type      | 傳給模型供應者的設定                                                     |
+| `DEFAULT_MODEL_PROVIDER`         | const     | 沒寫 `provider` 時用的內建供應者 id                                      |
+| `AiChatAgentRuntimes`            | interface | `addAgentRuntime`：註冊外部執行環境                                      |
+| `AgentRuntime`                   | interface | 外部的 Agent 或工作流程執行環境                                          |
+| `AgentRuntimeCapabilities`       | type      | 外部執行環境宣告的能力，例如圖片、插入訊息                               |
+| `AgentRuntimeTurnInput`          | type      | 一輪使用者訊息傳給 `runTurn` 的輸入                                      |
+| `ExternalRuntimeEvent`           | type      | `runTurn` 產生的事件                                                     |
+| `ExternalRuntimeAsyncTaskStatus` | type      | 外部執行環境交出的長任務狀態                                             |
+| `DEFAULT_AGENT_RUNTIME`          | const     | 沒寫 `runtime` 時用的內建執行環境：本機的 harness 迴圈                   |
+| `assertSafeExternalUrl`          | function  | 檢查對外的 URL 安全，擋下內部網路                                        |
+| `safeExternalFetch`              | function  | 每一次重新導向都檢查的 `fetch`                                           |
+| `createSafeExternalFetch`        | function  | 包裝成每一次重新導向都檢查的 `fetch`                                     |
+| `SafeExternalUrlOptions`         | type      | URL 檢查的選項                                                           |
+| `SafeExternalFetchOptions`       | type      | `safeExternalFetch` 的選項                                               |
+| `DnsLookupFn`                    | type      | `assertSafeExternalUrl` 用的 DNS 查詢函式                                |
+| `isBlockedIpAddress`             | function  | IP 位址是否屬於 loopback、私有、link-local 或保留的範圍                  |
+| `urlForLog`                      | function  | 寫日誌前去掉 URL 的帳號密碼、查詢參數和片段                              |
+| `sanitizeErrorForLog`            | function  | 寫日誌前遮蔽錯誤裡的密鑰和 Bearer 權杖                                   |
 
-下列 22 個匯出從 `@kwkevinchan/ai-chat-harness` 轉出，用途見 harness 的表：`AgentDefinition`、`AiChatHarnessExtensionPoint`、`BeforeToolCallDecision`、`ContextProvider`、`HookName`、`Hooks`、`ModelChunk`、`ModelClient`、`ModelImage`、`ModelImageData`、`ModelInput`、`ModelMessage`、`ModelStreamOptions`、`ModelToolCall`、`PlanningMode`、`RunSummary`、`Skill`、`SkillProvider`、`StepContext`、`ToolCall`、`ToolDescriptor`、`ToolResult`。
+下列 23 個匯出從 `@kwkevinchan/ai-chat-harness` 轉出，用途見 harness 的表：`AgentDefinition`、`AiChatHarnessExtensionPoint`、`BeforeToolCallDecision`、`ContextProvider`、`HookName`、`Hooks`、`Item`、`ModelChunk`、`ModelClient`、`ModelImage`、`ModelImageData`、`ModelInput`、`ModelMessage`、`ModelStreamOptions`、`ModelToolCall`、`PlanningMode`、`RunSummary`、`Skill`、`SkillProvider`、`StepContext`、`ToolCall`、`ToolDescriptor`、`ToolResult`。
 
 ```ts
 import { createBackendModule } from '@backstage/backend-plugin-api';

@@ -10,6 +10,7 @@ import { ContextProvider } from '@kwkevinchan/ai-chat-harness';
 import { ExtensionPoint } from '@backstage/backend-plugin-api';
 import { HookName } from '@kwkevinchan/ai-chat-harness';
 import { Hooks } from '@kwkevinchan/ai-chat-harness';
+import { Item } from '@kwkevinchan/ai-chat-harness';
 import { ModelChunk } from '@kwkevinchan/ai-chat-harness';
 import { ModelClient } from '@kwkevinchan/ai-chat-harness';
 import { ModelImage } from '@kwkevinchan/ai-chat-harness';
@@ -107,6 +108,29 @@ export interface AiChatModelProviders {
 }
 
 // @public
+export interface AiChatRunItems {
+  readonly items: readonly Item[];
+  readonly runId: string;
+  readonly sessionId: string;
+}
+
+// @public
+export interface AiChatRunItemsExtensionPoint {
+  getRunItemsReader(): AiChatRunItemsReader;
+}
+
+// @public
+export const aiChatRunItemsExtensionPoint: ExtensionPoint<AiChatRunItemsExtensionPoint>;
+
+// @public
+export interface AiChatRunItemsReader {
+  readRunItems(input: {
+    runId: string;
+    userRef: string;
+  }): Promise<AiChatRunItems | undefined>;
+}
+
+// @public
 export function assertSafeExternalUrl(
   rawUrl: string,
   options?: SafeExternalUrlOptions,
@@ -197,6 +221,8 @@ export { Hooks };
 
 // @public
 export function isBlockedIpAddress(address: string): boolean;
+
+export { Item };
 
 export { ModelChunk };
 
