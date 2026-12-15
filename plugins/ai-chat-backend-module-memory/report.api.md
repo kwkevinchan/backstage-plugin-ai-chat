@@ -5,12 +5,14 @@
 ```ts
 import type { AiChatRunItemsReader } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { BackendFeature } from '@backstage/backend-plugin-api';
+import type { CatalogService } from '@backstage/plugin-catalog-node';
 import type { ContextProvider } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import express from 'express';
 import type { HttpAuthService } from '@backstage/backend-plugin-api';
 import type { Item } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { Knex } from 'knex';
 import type { LoggerService } from '@backstage/backend-plugin-api';
+import type { UrlReaderService } from '@backstage/backend-plugin-api';
 
 // @public
 const aiChatMemoryModule: BackendFeature;
@@ -42,6 +44,11 @@ export interface CreateMemoryRouterDeps {
 }
 
 // @public
+export function createRepoMemoryContextProvider(
+  deps: RepoMemoryContextProviderDeps,
+): ContextProvider;
+
+// @public
 export const DEFAULT_CORE_MAX_CHARS = 4000;
 
 // @public
@@ -52,6 +59,12 @@ export const DEFAULT_MERGE_SIMILARITY_THRESHOLD = 0.7;
 
 // @public (undocumented)
 export const DEFAULT_PROMOTION_THRESHOLD = 3;
+
+// @public
+export const DEFAULT_REPO_MEMORY_CACHE_TTL_SECONDS = 300;
+
+// @public
+export const DEFAULT_REPO_MEMORY_MAX_CHARS = 4000;
 
 // @public
 export const DEFAULT_SHORT_TERM_SEARCH_LIMIT = 5;
@@ -109,6 +122,15 @@ export class InMemoryExtractionQueue implements MemoryExtractionQueue {
   // (undocumented)
   markProcessed(runId: string): Promise<void>;
 }
+
+// @public
+export function isRepoMemoryStale(lastVerified: string, today?: Date): boolean;
+
+// @public
+export function matchesRepoMemoryGlob(
+  pattern: string,
+  candidatePath: string,
+): boolean;
 
 // @public
 export const MEMORY_MIGRATIONS_TABLE = 'knex_migrations_memory';
@@ -339,6 +361,29 @@ export interface OpenAiCompatibleMemoryExtractorOptions {
 }
 
 // @public
+export interface ParsedRepoMemoryFile {
+  // (undocumented)
+  body: string;
+  // (undocumented)
+  lastVerified: string;
+  // (undocumented)
+  name: string;
+  // (undocumented)
+  paths: string[];
+  // (undocumented)
+  stale: boolean;
+  // (undocumented)
+  title?: string;
+}
+
+// @public
+export function parseRepoMemoryFile(
+  fileName: string,
+  rawContent: string,
+  today?: Date,
+): ParsedRepoMemoryFile | undefined;
+
+// @public
 export function partitionRunItemsForExtraction(
   items: readonly Item[],
 ): MemoryExtractionInput;
@@ -409,6 +454,27 @@ export interface PgMemoryStoreOptions {
   promotionThreshold?: number;
   // (undocumented)
   shortTermTtlDays?: number;
+}
+
+// @public
+export const REPO_MEMORY_STALE_DAYS = 180;
+
+// @public
+export interface RepoMemoryContextProviderDeps {
+  // (undocumented)
+  cacheTtlSeconds?: number;
+  // (undocumented)
+  catalog: Pick<CatalogService, 'getEntityByRef'>;
+  // (undocumented)
+  logger: Pick<LoggerService, 'debug' | 'warn'>;
+  // (undocumented)
+  maxChars?: number;
+  // (undocumented)
+  now?: () => Date;
+  // (undocumented)
+  runItemsReader: AiChatRunItemsReader;
+  // (undocumented)
+  urlReader: Pick<UrlReaderService, 'search'>;
 }
 
 // @public

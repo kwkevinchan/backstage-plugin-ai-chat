@@ -20,6 +20,7 @@ import {
   createBackendModule,
   resolvePackagePath,
 } from '@backstage/backend-plugin-api';
+import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import {
   aiChatHarnessExtensionPoint,
   aiChatRunItemsExtensionPoint,
@@ -29,6 +30,7 @@ import {
   DEFAULT_SHORT_TERM_SEARCH_LIMIT,
   createMemoryContextProvider,
 } from './context/memoryContextProvider';
+import { createRepoMemoryContextProvider } from './repo/repoMemoryProvider';
 import {
   MemoryExtractionWorker,
   PgExtractionQueue,
@@ -86,6 +88,8 @@ export const aiChatMemoryModule = createBackendModule({
         scheduler: coreServices.scheduler,
         httpRouter: coreServices.httpRouter,
         httpAuth: coreServices.httpAuth,
+        urlReader: coreServices.urlReader,
+        catalog: catalogServiceRef,
         harness: aiChatHarnessExtensionPoint,
         runItems: aiChatRunItemsExtensionPoint,
       },
@@ -96,6 +100,8 @@ export const aiChatMemoryModule = createBackendModule({
         scheduler,
         httpRouter,
         httpAuth,
+        urlReader,
+        catalog,
         harness,
         runItems,
       }) {
@@ -216,6 +222,15 @@ export const aiChatMemoryModule = createBackendModule({
             coreMaxChars,
             shortTermSearchLimit,
             maxMemoriesPerUser,
+          }),
+        );
+
+        harness.addContextProvider(
+          createRepoMemoryContextProvider({
+            catalog,
+            urlReader,
+            runItemsReader,
+            logger,
           }),
         );
 

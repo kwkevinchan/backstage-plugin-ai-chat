@@ -17,12 +17,14 @@
 import {
   coreServices,
   createBackendPlugin,
+  createServiceFactory,
 } from '@backstage/backend-plugin-api';
 import {
   TestDatabases,
   mockServices,
   startTestBackend,
 } from '@backstage/backend-test-utils';
+import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import {
   aiChatHarnessExtensionPoint,
   aiChatRunItemsExtensionPoint,
@@ -74,9 +76,16 @@ describe('aiChatMemoryModule onRunEnd hook', () => {
       },
     });
 
+    const mockCatalogFactory = createServiceFactory({
+      service: catalogServiceRef,
+      deps: {},
+      factory: () => ({ getEntityByRef: async () => undefined } as any),
+    });
+
     const { server } = await startTestBackend({
       features: [
         mockServices.database.factory({ knex: db }),
+        mockCatalogFactory,
         stubHostPlugin,
         aiChatMemoryModule,
       ],
