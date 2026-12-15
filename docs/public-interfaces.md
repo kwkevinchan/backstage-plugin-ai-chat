@@ -22,23 +22,30 @@ HTTP routes, permissions, and config keys do not carry separate tags. They follo
 
 The export count is the number of lines starting with `export` in each API report. `yarn check:docs` verifies that this table matches the API reports.
 
-| Entrypoint                                                                   | Role                  | API Report                                                           | Exports |
-| ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 121     |
-| `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 109     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 49      |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
-| `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
-| `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 10      |
-| `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1       |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend`                              | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                              | 11      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`                   | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`                   | 15      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`              | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`              | 11      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`                  | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`                  | 11      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`             | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md`             | 49      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`                | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`                | 51      |
-| `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` | backend-plugin-module | `plugins/auth-backend-module-keycloak-bearer-provider/report.api.md` | 5       |
+| Entrypoint                                                      | Role                  | API Report                                              | Exports |
+| --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------- |
+| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 121     |
+| `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16      |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 109     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 49      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 23      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8       |
+| `@kwkevinchan/backstage-plugin-ai-chat`                         | frontend-plugin       | `plugins/ai-chat/report.api.md`                         | 10      |
+| `@kwkevinchan/backstage-plugin-ai-chat/alpha`                   | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                   | 1       |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend`                 | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                 | 11      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`      | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`      | 15      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow` | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md` | 11      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`     | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`     | 11      |
+
+<<<<<<< HEAD
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md` | 49 |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md` | 51 |
+=======
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md` | 55 |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md` | 51 |
+
+> > > > > > > origin/main
+> > > > > > > | `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` | backend-plugin-module | `plugins/auth-backend-module-keycloak-bearer-provider/report.api.md` | 5 |
 
 ## `@kwkevinchan/ai-chat-harness`
 

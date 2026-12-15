@@ -32,21 +32,21 @@ describe('createRepoMemoryContextProvider', () => {
       namespace: 'default',
       annotations: {
         'backstage.io/source-location':
-          'url:https://github.com/org/payments/tree/main/',
+          'url:https://github.com/org/payments/tree/main/services/payments',
       },
     },
   };
 
-  function makeCtx(entityRef?: string): StepContext {
+  function makeCtx(sessionEntityRef?: string): StepContext {
     return {
       sessionId: 'sess-1',
       runId: 'run-1',
       agentId: 'default',
       step: 1,
-      ...(entityRef ? { entityRef } : {}),
+      ...(sessionEntityRef ? { sessionEntityRef } : {}),
       principal: { userRef: 'user:default/alice', credentials: aliceCreds },
       signal: new AbortController().signal,
-    } as unknown as StepContext;
+    } as StepContext;
   }
 
   it('loads matching repo memories by path glob, marks stale files, and returns undefined when no entity is bound', async () => {
@@ -102,8 +102,11 @@ describe('createRepoMemoryContextProvider', () => {
     expect(await provider.provide(makeCtx())).toBeUndefined();
     expect(searchMock).not.toHaveBeenCalled();
 
-    // 2. Bound entity -> matches src/payments/** only, annotates stale (>180 days).
+    // 2. Bound entity -> searches repo root (stripping monorepo subdir), matches src/payments/** only, annotates stale (>180 days).
     const text = await provider.provide(makeCtx('component:default/payments'));
+    expect(searchMock).toHaveBeenCalledWith(
+      'https://github.com/org/payments/tree/main/.ai-chat/memory/*.md',
+    );
     expect(text).toBeDefined();
     expect(text).toContain('Run migrations first.');
     expect(text).toContain('[stale: last_verified 2026-01-01]');
@@ -113,5 +116,54 @@ describe('createRepoMemoryContextProvider', () => {
     expect(
       await provider.provide(makeCtx('component:default/secret')),
     ).toBeUndefined();
+  });
+
+  it('falls back to all repo memories when slash words like CI/CD match no globs, and truncates oversized files instead of dropping everything', async () => {
+    const provider = createRepoMemoryContextProvider({
+      catalog: {
+        getEntityByRef: async () => paymentsEntity,
+      },
+      urlReader: {
+        search: async () => ({
+          etag: 'etag-2',
+          files: [
+            {
+              url: 'https://github.com/org/payments/blob/main/.ai-chat/memory/large.md',
+              content: async () =>
+                Buffer.from(
+                  `---\ntitle: Large\npaths: ["src/payments/**"]\nlast_verified: 2026-12-01\n---\n${'X'.repeat(
+                    300,
+                  )}`,
+                  'utf8',
+                ),
+            },
+          ],
+        }),
+      },
+      runItemsReader: {
+        readRunItems: async () => ({
+          sessionId: 'sess-1',
+          runId: 'run-1',
+          items: [
+            {
+              sessionId: 'sess-1',
+              seq: 1,
+              runId: 'run-1',
+              createdAt: '2026-12-15T00:00:00Z',
+              kind: 'user_message',
+              text: 'Why is our CI/CD pipeline failing over TCP/IP?',
+            } as unknown as Item,
+          ],
+        }),
+      },
+      logger: mockServices.logger.mock(),
+      maxChars: 260,
+      now: () => new Date('2026-12-15T00:00:00Z'),
+    });
+
+    const text = await provider.provide(makeCtx('component:default/payments'));
+    expect(text).toBeDefined();
+    expect(text).toContain('Large');
+    expect(text).toContain('…[truncated]');
   });
 });

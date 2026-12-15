@@ -77,6 +77,14 @@ export {
   type RrfScoredItem,
 } from './store/rrf';
 export {
+  MAX_ORG_DOC_TITLE_CHARS,
+  draftOrgDocument,
+  type DraftOrgDocInput,
+  type DraftedOrgDoc,
+  type OrgDocKind,
+  type SupersededAdrUpdate,
+} from './orgMemory/draftOrgDoc';
+export {
   KnowledgeSyncer,
   type KnowledgeSyncerDeps,
   type SyncResult,

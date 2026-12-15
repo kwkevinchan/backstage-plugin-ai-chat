@@ -83,6 +83,8 @@ function isValidMemoryGlob(pattern: string): boolean {
 
 /**
  * Matches a repository-relative path against a simple glob (`*`, `**`, `?`).
+ * Follows the repository memory format: a trailing `/` means `/**`, and
+ * `dir/**` matches both `dir` itself and paths inside `dir/`.
  *
  * @public
  */
@@ -91,16 +93,31 @@ export function matchesRepoMemoryGlob(
   candidatePath: string,
 ): boolean {
   if (!isValidMemoryGlob(pattern)) return false;
-  const normPattern = pattern.trim().replace(/^\.\//, '').replace(/^\/+/, '');
+  let normPattern = pattern.trim().replace(/^\.\//, '').replace(/^\/+/, '');
+  if (normPattern.endsWith('/')) {
+    normPattern = `${normPattern}**`;
+  }
   const normPath = candidatePath
     .replace(/\\/g, '/')
     .replace(/^\.\//, '')
-    .replace(/^\/+/, '');
+    .replace(/^\/+/, '')
+    .replace(/\/+$/, '');
 
   let re = '^';
   let i = 0;
   while (i < normPattern.length) {
     const ch = normPattern[i];
+    if (
+      ch === '/' &&
+      normPattern[i + 1] === '*' &&
+      normPattern[i + 2] === '*' &&
+      i + 3 === normPattern.length
+    ) {
+      // Trailing `/**` matches both `dir` itself and anything inside `dir/`.
+      re += '(?:/.*)?';
+      i += 3;
+      continue;
+    }
     if (ch === '*' && normPattern[i + 1] === '*') {
       if (normPattern[i + 2] === '/') {
         re += '(?:.*/)?';
@@ -145,7 +162,7 @@ export function parseRepoMemoryFile(
     return undefined;
   }
 
-  const normalized = rawContent.replace(/\r\n/g, '\n');
+  const normalized = rawContent.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
   const match = normalized.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
   if (!match) return undefined;
 
@@ -184,7 +201,10 @@ export function parseRepoMemoryFile(
           const cleaned = item.trim().replace(/^['"]|['"]$/g, '');
           if (cleaned) paths.push(cleaned);
         }
-      } else if (!rawVal) {
+      } else if (rawVal) {
+        const cleaned = rawVal.replace(/^['"]|['"]$/g, '');
+        if (cleaned) paths.push(cleaned);
+      } else {
         inPathsList = true;
       }
       continue;

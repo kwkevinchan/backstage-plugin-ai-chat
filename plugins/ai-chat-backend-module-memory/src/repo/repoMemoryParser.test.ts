@@ -71,10 +71,13 @@ describe('repoMemoryParser', () => {
     ).toBeUndefined();
   });
 
-  it('matches simple globs (*, **, ?)', () => {
+  it('matches simple globs (*, **, ?), trailing slash as /**, and dir/** matching dir itself', () => {
     expect(
       matchesRepoMemoryGlob('src/payments/**', 'src/payments/a/b.ts'),
     ).toBe(true);
+    expect(matchesRepoMemoryGlob('src/payments/**', 'src/payments')).toBe(true);
+    expect(matchesRepoMemoryGlob('src/', 'src/a.ts')).toBe(true);
+    expect(matchesRepoMemoryGlob('src/', 'src')).toBe(true);
     expect(matchesRepoMemoryGlob('src/payments/**', 'src/billing/a.ts')).toBe(
       false,
     );
@@ -84,5 +87,13 @@ describe('repoMemoryParser', () => {
     expect(matchesRepoMemoryGlob('deploy/*.yaml', 'deploy/sub/prod.yaml')).toBe(
       false,
     );
+
+    // Inline scalar paths + BOM stripping.
+    const withBom = parseRepoMemoryFile(
+      'bom.md',
+      '\uFEFF---\npaths: src/\nlast_verified: 2026-12-01\n---\nBOM body',
+      new Date('2026-12-15T00:00:00Z'),
+    );
+    expect(withBom?.paths).toEqual(['src/']);
   });
 });
