@@ -87,6 +87,11 @@ const PUBLIC_PACKAGES = [
     dir: 'plugins/ai-chat-backend-module-dify',
     reports: ['report.api.md'],
   },
+  {
+    name: '@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge',
+    dir: 'plugins/ai-chat-backend-module-knowledge',
+    reports: ['report.api.md'],
+  },
 ];
 
 const PLACEHOLDER_REFS = new Set(['path#symbol', '檔案#符號']);
@@ -418,6 +423,7 @@ const SKIP_CONFIG_MARKER = '<!-- check-docs: skip-config -->';
 const CONFIG_SCHEMA_PACKAGE_JSONS = [
   'plugins/ai-chat-backend/package.json',
   'plugins/ai-chat-backend-module-a2a/package.json',
+  'plugins/ai-chat-backend-module-knowledge/package.json',
 ];
 const CONFIG_REFERENCE_DOCS = [
   'docs/reference/configuration.md',

@@ -275,6 +275,9 @@ jobs:
       - name: Test the backend plugin on PostgreSQL
         run: yarn workspace @kwkevinchan/backstage-plugin-ai-chat-backend test --maxWorkers=2
 
+      - name: Test the knowledge backend module on PostgreSQL
+        run: yarn workspace @kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge test --maxWorkers=2
+
   e2e:
     name: Smoke (${{ matrix.app }}, ${{ matrix.shard }}/2)
     needs: changes

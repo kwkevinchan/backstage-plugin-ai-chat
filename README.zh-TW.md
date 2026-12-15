@@ -13,17 +13,18 @@ Backstage AI Chat 為 Backstage 提供具權限控管與稽核紀錄的 AI 對�
 
 標示為「必裝」的兩個套件一定要安裝。選用模組只在你使用對應的外部 runtime 時才安裝。共用套件會隨相依一起裝進來。
 
-| 套件                                                                                                                 | 端     | 安裝 | 角色                                                   |
-| -------------------------------------------------------------------------------------------------------------------- | ------ | ---- | ------------------------------------------------------ |
-| [`@kwkevinchan/backstage-plugin-ai-chat-backend`](plugins/ai-chat-backend/README.md)                                 | 後端   | 必裝 | 核心後端外掛：OpenAPI 路由、Knex 儲存層與 MCP。        |
-| [`@kwkevinchan/backstage-plugin-ai-chat`](plugins/ai-chat/README.md)                                                 | 前端   | 必裝 | 前端介面：主對話頁、側邊面板與實體頁分頁。             |
-| [`@kwkevinchan/backstage-plugin-ai-chat-common`](plugins/ai-chat-common/README.md)                                   | 前後端 | 共用 | 共用 HTTP 型別與 Backstage 權限定義。                  |
-| [`@kwkevinchan/backstage-plugin-ai-chat-node`](plugins/ai-chat-node/README.md)                                       | 後端   | 共用 | 後端擴充點、`AgentRuntime` 與 SSRF 防護工具。          |
-| [`@kwkevinchan/backstage-plugin-ai-chat-react`](plugins/ai-chat-react/README.md)                                     | 前端   | 共用 | 前端 API 用戶端、React Hooks 與 SSE 串流工具。         |
-| [`@kwkevinchan/ai-chat-harness`](packages/ai-chat-harness/README.md)                                                 | 後端   | 共用 | 純 TypeScript Run 迴圈、策略引擎與 `ItemLog`。         |
-| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`](plugins/ai-chat-backend-module-a2a/README.md)           | 後端   | 選用 | 選用 `a2a` 外部 `AgentRuntime` 模組（`@a2a-js/sdk`）。 |
-| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`](plugins/ai-chat-backend-module-workflow/README.md) | 後端   | 選用 | 選用 `workflow-webhook` 外部 `AgentRuntime` 模組。     |
-| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`](plugins/ai-chat-backend-module-dify/README.md)         | 後端   | 選用 | 選用 `dify` 外部 `AgentRuntime` 模組。                 |
+| 套件                                                                                                                   | 端     | 安裝 | 角色                                                         |
+| ---------------------------------------------------------------------------------------------------------------------- | ------ | ---- | ------------------------------------------------------------ |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend`](plugins/ai-chat-backend/README.md)                                   | 後端   | 必裝 | 核心後端外掛：OpenAPI 路由、Knex 儲存層與 MCP。              |
+| [`@kwkevinchan/backstage-plugin-ai-chat`](plugins/ai-chat/README.md)                                                   | 前端   | 必裝 | 前端介面：主對話頁、側邊面板與實體頁分頁。                   |
+| [`@kwkevinchan/backstage-plugin-ai-chat-common`](plugins/ai-chat-common/README.md)                                     | 前後端 | 共用 | 共用 HTTP 型別與 Backstage 權限定義。                        |
+| [`@kwkevinchan/backstage-plugin-ai-chat-node`](plugins/ai-chat-node/README.md)                                         | 後端   | 共用 | 後端擴充點、`AgentRuntime` 與 SSRF 防護工具。                |
+| [`@kwkevinchan/backstage-plugin-ai-chat-react`](plugins/ai-chat-react/README.md)                                       | 前端   | 共用 | 前端 API 用戶端、React Hooks 與 SSE 串流工具。               |
+| [`@kwkevinchan/ai-chat-harness`](packages/ai-chat-harness/README.md)                                                   | 後端   | 共用 | 純 TypeScript Run 迴圈、策略引擎與 `ItemLog`。               |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`](plugins/ai-chat-backend-module-a2a/README.md)             | 後端   | 選用 | 選用 `a2a` 外部 `AgentRuntime` 模組（`@a2a-js/sdk`）。       |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`](plugins/ai-chat-backend-module-workflow/README.md)   | 後端   | 選用 | 選用 `workflow-webhook` 外部 `AgentRuntime` 模組。           |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`](plugins/ai-chat-backend-module-dify/README.md)           | 後端   | 選用 | 選用 `dify` 外部 `AgentRuntime` 模組。                       |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`](plugins/ai-chat-backend-module-knowledge/README.md) | 後端   | 選用 | 選用 TechDocs 與 Catalog 全文知識檢索模組（需 PostgreSQL）。 |
 
 ## 裝進自己的 Backstage
 
