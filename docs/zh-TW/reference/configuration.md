@@ -672,7 +672,7 @@ aiChat:
 - 在交換用戶端啟用 Standard token exchange，並把 "Allow refresh token in Standard Token Exchange" 設成 "Same session"。
 - 這個聊天和編排器使用同一個 Keycloak 用戶端，兩邊都持有它的密鑰和同一把 `encryptionKey`。
 - Backstage 登入用戶端需要 audience mapper，讓交換用戶端出現在 access token 的 `aud`。
-- 編排器必須開啟自己的開關。選用的 Backstage bearer provider 模組不在這個外掛裡。
+- 編排器必須開啟自己的開關。若 Backstage 上游需要 Backstage 使用者 token，請安裝選用的 `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` 認證後端模組。
 - `reauthSignal` 必須在 Temporal 外掛的 signal 允許清單裡。這份清單和工具政策 `temporal:signal-workflow` 是兩件事。
 
 直接啟動使用來源上的 `directStart`。擁有者把表單送到 `POST /sessions/{id}/async-tasks`。後端寫下一筆工具呼叫和由該使用者做出的核准，然後派出。`requestedBy` 和 `approvedBy` 都是該使用者，`trigger` 是 `user`。沒有模型呼叫，也沒有核准提示。政策為 `deny` 時仍拒絕，而且不會先建立 Run。寫入配額仍會計算。只有擁有者能啟動。
