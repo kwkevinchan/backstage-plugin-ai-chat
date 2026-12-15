@@ -1,5 +1,19 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend
 
+## 0.4.0
+
+### Minor Changes
+
+- 3b6c8f8: Add a read-only port for the Session Items of a run. A backend module gets it from `aiChatRunItemsExtensionPoint` in `ai-chat-node` and calls `readRunItems({ runId, userRef })`. It returns the items of that run in order, and `undefined` when the run does not exist or its session belongs to another user. A module no longer needs to read the tables of the chat to see what a run said.
+- 572a7f7: Add optional token exchange for async task dispatch. When `aiChat.tokenExchange.enabled` is on, a dispatch that carries a human-identity grant can include an encrypted orchestrator ticket. Sessions can auto-approve allowed dispatch tools, owners can start a configured task directly, and a waiting task can ask the initiator to sign in again. The switch stays off by default.
+
+### Patch Changes
+
+- Updated dependencies [3b6c8f8]
+- Updated dependencies [572a7f7]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.4.0
+  - @kwkevinchan/backstage-plugin-ai-chat-common@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes
