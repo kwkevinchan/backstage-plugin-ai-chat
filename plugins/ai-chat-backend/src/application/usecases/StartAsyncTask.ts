@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import crypto from 'node:crypto';
 import Ajv from 'ajv';
 import {
   decidePolicy,
@@ -29,9 +28,7 @@ import {
   isAsyncTaskSnapshot,
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { directStartActionId } from '../../asyncTasksConfig';
 import { DirectStartRejected, type Principal } from '../../domain';
-import { readPointer, writePointer } from '../../adapters/asyncTasks/pointer';
 import type { RunSupervisor } from '../RunSupervisor';
 import type { DispatchAuthStore } from '../dispatchContext';
 import { assertOwnerCanRead } from '../sessionRead';
@@ -347,9 +344,68 @@ function withGeneratedTaskId(
   const written = writePointer(
     input,
     taskIdPath,
-    sessionId + '-' + crypto.randomBytes(4).toString('hex'),
+    `${sessionId}-${crypto.randomUUID().slice(0, 8)}`,
   );
   return written.ok ? (written.value as JsonObject) : input;
+}
+
+/** The exact action a direct start uses, when the source offers one. */
+function directStartActionId(source: DirectStartSource): string | undefined {
+  const direct = source.directStart;
+  if (!direct) return undefined;
+  if (direct.dispatchAction) return direct.dispatchAction;
+  return source.dispatchActions.find(action => !action.includes('*'));
+}
+
+function pointerSegments(pointer: string): string[] {
+  return pointer
+    .split('/')
+    .slice(1)
+    .map(segment => segment.replace(/~1/g, '/').replace(/~0/g, '~'));
+}
+
+/** Reads a JSON pointer. The application layer does not import adapters. */
+function readPointer(value: unknown, pointer: string): unknown {
+  let current = value;
+  for (const segment of pointerSegments(pointer)) {
+    if (typeof current !== 'object' || current === null) return undefined;
+    current = (current as Record<string, unknown>)[segment];
+  }
+  return current;
+}
+
+type PointerWrite = { ok: true; value: unknown } | { ok: false };
+
+/**
+ * A deep copy of an object with a string at a JSON pointer. A missing object
+ * along the path is created; a value of another shape is an error.
+ */
+function writePointer(
+  root: JsonObject,
+  pointer: string,
+  value: string,
+): PointerWrite {
+  const segments = pointerSegments(pointer);
+  if (segments.length === 0 || segments.some(s => s === '__proto__')) {
+    return { ok: false };
+  }
+  const clone = JSON.parse(JSON.stringify(root)) as Record<string, unknown>;
+  let parent = clone;
+  for (const segment of segments.slice(0, -1)) {
+    const next = parent[segment];
+    if (next === undefined) {
+      parent[segment] = {};
+    } else if (
+      typeof next !== 'object' ||
+      next === null ||
+      Array.isArray(next)
+    ) {
+      return { ok: false };
+    }
+    parent = parent[segment] as Record<string, unknown>;
+  }
+  parent[segments[segments.length - 1]] = value;
+  return { ok: true, value: clone };
 }
 
 function mergeDefaults(
