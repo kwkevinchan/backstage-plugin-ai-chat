@@ -39,6 +39,19 @@ export {
   type MemoryExtractor,
   type OpenAiCompatibleMemoryExtractorOptions,
 } from './extraction/MemoryExtractor';
+export {
+  REPO_MEMORY_STALE_DAYS,
+  isRepoMemoryStale,
+  matchesRepoMemoryGlob,
+  parseRepoMemoryFile,
+  type ParsedRepoMemoryFile,
+} from './repo/repoMemoryParser';
+export {
+  DEFAULT_REPO_MEMORY_CACHE_TTL_SECONDS,
+  DEFAULT_REPO_MEMORY_MAX_CHARS,
+  createRepoMemoryContextProvider,
+  type RepoMemoryContextProviderDeps,
+} from './repo/repoMemoryProvider';
 export { createMemoryRouter, type CreateMemoryRouterDeps } from './router';
 export {
   MemoryMemoryStore,
