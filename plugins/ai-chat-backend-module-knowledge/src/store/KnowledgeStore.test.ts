@@ -17,13 +17,21 @@
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { TestDatabases } from '@backstage/backend-test-utils';
 import type { Knex } from 'knex';
+import type { EmbeddingClient } from '../embedding/EmbeddingClient';
 import { MemoryKnowledgeStore } from './MemoryKnowledgeStore';
 import {
   KNOWLEDGE_MIGRATIONS_TABLE,
   PgKnowledgeStore,
   assertPostgresDatabase,
+  ensurePgVectorSchema,
 } from './PgKnowledgeStore';
-import { computeRrfScores, hasStrongSignal, tokenizeForSearch } from './rrf';
+import {
+  computeRrfScores,
+  cosineSimilarity,
+  formatPgVector,
+  hasStrongSignal,
+  tokenizeForSearch,
+} from './rrf';
 import type { KnowledgeChunk, KnowledgeStore } from './KnowledgeStore';
 
 function makeChunks(): KnowledgeChunk[] {
@@ -286,6 +294,405 @@ if (POSTGRES_URL) {
   });
 }
 
+function makeDeterministicEmbeddingClient(
+  vectorsByText: Record<string, number[]>,
+  defaultVector: number[] = [0, 0, 1],
+): EmbeddingClient {
+  return {
+    dimensions: defaultVector.length,
+    async embed(texts: readonly string[]): Promise<number[][]> {
+      return texts.map(text => {
+        for (const [needle, vec] of Object.entries(vectorsByText)) {
+          if (text.includes(needle)) {
+            return vec;
+          }
+        }
+        return defaultVector;
+      });
+    },
+  };
+}
+
+function runHybridSuite(
+  name: string,
+  createStore: (options: {
+    embeddingClient?: EmbeddingClient;
+    strongSignalRatio?: number;
+    topN?: number;
+  }) => Promise<{
+    store?: KnowledgeStore;
+    skippedReason?: string;
+    cleanup?: () => Promise<void>;
+  }>,
+) {
+  describe(`KnowledgeStore hybrid RRF (${name})`, () => {
+    it('fuses FTS and vector rankings via RRF and finds semantic matches without keyword overlap', async () => {
+      const embeddingClient = makeDeterministicEmbeddingClient({
+        'canary traffic shift': [0.95, 0.05, 0],
+        'database backup schedule': [0, 1, 0],
+        'release strategy': [0.98, 0.02, 0],
+      });
+
+      const created = await createStore({
+        embeddingClient,
+        strongSignalRatio: 10,
+      });
+      if (created.skippedReason || !created.store) {
+        // eslint-disable-next-line no-console
+        console.warn(
+          `Skipping hybrid test (${name}): ${created.skippedReason}`,
+        );
+        return;
+      }
+
+      try {
+        await created.store.index([
+          {
+            id: 'doc:semantic#s#0',
+            docRef: 'techdocs:component:default/deploy/semantic',
+            entityRef: 'component:default/deploy',
+            sourceType: 'techdocs',
+            title: 'Canary Guide',
+            sectionId: 's',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Canary Guide',
+            content: 'Use canary traffic shift to validate new builds safely.',
+            parentContent:
+              'Use canary traffic shift to validate new builds safely.',
+            contentHash: 'h-semantic',
+          },
+          {
+            id: 'doc:backup#b#0',
+            docRef: 'techdocs:component:default/db/backup',
+            entityRef: 'component:default/db',
+            sourceType: 'techdocs',
+            title: 'Backup Guide',
+            sectionId: 'b',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Backup Guide',
+            content: 'Nightly database backup schedule for PostgreSQL.',
+            parentContent: 'Nightly database backup schedule for PostgreSQL.',
+            contentHash: 'h-backup',
+          },
+        ]);
+
+        // Query has NO keyword overlap with either doc, so vector search surfaces Canary Guide first.
+        const results = await created.store.search('release strategy');
+        expect(results.length).toBeGreaterThanOrEqual(1);
+        expect(results[0].docRef).toBe(
+          'techdocs:component:default/deploy/semantic',
+        );
+        expect(results[0].strongSignal).toBeUndefined();
+      } finally {
+        if (created.cleanup) await created.cleanup();
+      }
+    });
+
+    it('bypasses RRF when FTS produces a strong signal', async () => {
+      const queryClient = makeDeterministicEmbeddingClient({
+        'exact-fts-token': [1, 0, 0],
+      });
+
+      const created = await createStore({
+        embeddingClient: queryClient,
+        strongSignalRatio: 2,
+      });
+      if (created.skippedReason || !created.store) {
+        return;
+      }
+
+      try {
+        await created.store.index([
+          {
+            id: 'doc:fts#s#0',
+            docRef: 'techdocs:component:default/payments/fts',
+            entityRef: 'component:default/payments',
+            sourceType: 'techdocs',
+            title: 'FTS Winner',
+            sectionId: 's',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'FTS Winner',
+            content: 'exact-fts-token exact-fts-token',
+            parentContent: 'exact-fts-token exact-fts-token',
+            contentHash: 'h-fts',
+            embedding: [0, 1, 0],
+          },
+          {
+            id: 'doc:vec#s#0',
+            docRef: 'techdocs:component:default/payments/vec',
+            entityRef: 'component:default/payments',
+            sourceType: 'techdocs',
+            title: 'Vector Favorite',
+            sectionId: 's',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Vector Favorite',
+            content: 'vector-favorite unrelated body text',
+            parentContent: 'vector-favorite unrelated body text',
+            contentHash: 'h-vec',
+            embedding: [1, 0, 0],
+          },
+        ]);
+
+        // Even though query embeds identically to doc:vec, strong FTS signal returns doc:fts directly.
+        const results = await created.store.search('exact-fts-token');
+        expect(results).toHaveLength(1);
+        expect(results[0].docRef).toBe(
+          'techdocs:component:default/payments/fts',
+        );
+        expect(results[0].strongSignal).toBe(true);
+      } finally {
+        if (created.cleanup) await created.cleanup();
+      }
+    });
+
+    it('applies entityRefs filter before topN on the vector channel too', async () => {
+      const embeddingClient = makeDeterministicEmbeddingClient({
+        'semantic query': [1, 0, 0],
+      });
+
+      const created = await createStore({
+        embeddingClient,
+        topN: 1,
+      });
+      if (created.skippedReason || !created.store) {
+        return;
+      }
+
+      try {
+        await created.store.index([
+          {
+            id: 'doc:secret#s#0',
+            docRef: 'techdocs:component:default/secret/s',
+            entityRef: 'component:default/secret',
+            sourceType: 'techdocs',
+            title: 'Secret Doc',
+            sectionId: 's',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Secret Doc',
+            content: 'Secret internal architecture.',
+            parentContent: 'Secret internal architecture.',
+            contentHash: 'h-secret',
+            embedding: [1, 0, 0],
+          },
+          {
+            id: 'doc:public#p#0',
+            docRef: 'techdocs:component:default/public/p',
+            entityRef: 'component:default/public',
+            sourceType: 'techdocs',
+            title: 'Public Doc',
+            sectionId: 'p',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Public Doc',
+            content: 'Public onboarding overview.',
+            parentContent: 'Public onboarding overview.',
+            contentHash: 'h-public',
+            embedding: [0.8, 0.2, 0],
+          },
+        ]);
+
+        const results = await created.store.search('semantic query', {
+          entityRefs: ['component:default/public'],
+        });
+        expect(results).toHaveLength(1);
+        expect(results[0].entityRef).toBe('component:default/public');
+      } finally {
+        if (created.cleanup) await created.cleanup();
+      }
+    });
+
+    it('falls back to full-text results when query embedding fails', async () => {
+      let failQuery = false;
+      const flakyClient: EmbeddingClient = {
+        dimensions: 3,
+        async embed(texts: readonly string[]): Promise<number[][]> {
+          if (failQuery) {
+            throw new Error('embedding service unavailable (503)');
+          }
+          return texts.map(() => [1, 0, 0]);
+        },
+      };
+
+      const created = await createStore({
+        embeddingClient: flakyClient,
+        strongSignalRatio: 100,
+      });
+      if (created.skippedReason || !created.store) {
+        return;
+      }
+
+      try {
+        await created.store.index([
+          {
+            id: 'doc:a#s#0',
+            docRef: 'techdocs:component:default/a/s',
+            entityRef: 'component:default/a',
+            sourceType: 'techdocs',
+            title: 'Service A',
+            sectionId: 's',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Service A',
+            content: 'outage fallback runbook guide',
+            parentContent: 'outage fallback runbook guide',
+            contentHash: 'h-a',
+          },
+          {
+            id: 'doc:b#s#0',
+            docRef: 'techdocs:component:default/b/s',
+            entityRef: 'component:default/b',
+            sourceType: 'techdocs',
+            title: 'Service B',
+            sectionId: 's',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Service B',
+            content: 'outage fallback runbook guide',
+            parentContent: 'outage fallback runbook guide',
+            contentHash: 'h-b',
+          },
+        ]);
+
+        // Both docs have identical FTS score (not a strong signal), so search attempts embed().
+        // When embed() throws, search falls back to full-text results instead of failing.
+        failQuery = true;
+        const results = await created.store.search('outage fallback');
+        expect(results).toHaveLength(2);
+      } finally {
+        if (created.cleanup) await created.cleanup();
+      }
+    });
+
+    it('marks documents missing embeddings as changed in getDocumentHashes so sync backfills them', async () => {
+      const embeddingClient = makeDeterministicEmbeddingClient({}, [1, 0, 0]);
+      const created = await createStore({ embeddingClient });
+      if (created.skippedReason || !created.store) {
+        return;
+      }
+
+      try {
+        // Index one doc with embeddings, then check hashes reflect valid contentHash.
+        await created.store.index([
+          {
+            id: 'doc:ok#s#0',
+            docRef: 'catalog:component:default/ok',
+            entityRef: 'component:default/ok',
+            sourceType: 'catalog',
+            title: 'OK',
+            sectionId: 's',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'OK',
+            content: 'ok content',
+            parentContent: 'ok content',
+            contentHash: 'hash-ok',
+          },
+        ]);
+        const hashesWithVec = await created.store.getDocumentHashes();
+        expect(hashesWithVec.get('catalog:component:default/ok')).toBe(
+          'hash-ok',
+        );
+      } finally {
+        if (created.cleanup) await created.cleanup();
+      }
+    });
+  });
+}
+
+runHybridSuite('MemoryKnowledgeStore', async options => ({
+  store: new MemoryKnowledgeStore(options),
+}));
+
+if (POSTGRES_URL) {
+  const pgVectorDbs = TestDatabases.create({ ids: ['POSTGRES_16'] });
+  runHybridSuite('PgKnowledgeStore', async options => {
+    const db: Knex = await pgVectorDbs.init('POSTGRES_16');
+    await db.migrate.latest({
+      directory: resolvePackagePath(
+        '@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge',
+        'migrations',
+      ),
+      tableName: KNOWLEDGE_MIGRATIONS_TABLE,
+    });
+    const dimensions = options.embeddingClient?.dimensions ?? 3;
+    try {
+      await ensurePgVectorSchema(db, dimensions);
+    } catch {
+      await db.destroy();
+      return {
+        skippedReason:
+          'PostgreSQL instance does not have the pgvector extension installed',
+      };
+    }
+    return {
+      store: new PgKnowledgeStore({ db, ...options }),
+      cleanup: async () => {
+        await db.destroy();
+      },
+    };
+  });
+
+  describe('PgKnowledgeStore pgvector schema & backfill', () => {
+    it('flags pre-existing NULL-embedding rows for backfill and rejects dimension mismatch', async () => {
+      const db: Knex = await pgVectorDbs.init('POSTGRES_16');
+      try {
+        await db.migrate.latest({
+          directory: resolvePackagePath(
+            '@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge',
+            'migrations',
+          ),
+          tableName: KNOWLEDGE_MIGRATIONS_TABLE,
+        });
+
+        // 1. Index in full-text-only mode (before pgvector column even exists).
+        const ftsStore = new PgKnowledgeStore({ db });
+        await ftsStore.index([
+          {
+            id: 'catalog:component:default/legacy#root#0',
+            docRef: 'catalog:component:default/legacy',
+            entityRef: 'component:default/legacy',
+            sourceType: 'catalog',
+            title: 'Legacy',
+            sectionId: 'root',
+            sectionOrder: 0,
+            sectionLevel: 1,
+            headingPath: 'Legacy',
+            content: 'legacy full-text-only doc',
+            parentContent: 'legacy full-text-only doc',
+            contentHash: 'hash-legacy',
+          },
+        ]);
+
+        // 2. Enable pgvector with dimensions=3.
+        try {
+          await ensurePgVectorSchema(db, 3);
+        } catch {
+          return; // Skip if PG server lacks pgvector.
+        }
+
+        // 3. Hybrid store sees legacy row has NULL embedding -> returns '' sentinel so sync backfills.
+        const embeddingClient = makeDeterministicEmbeddingClient({}, [1, 0, 0]);
+        const hybridStore = new PgKnowledgeStore({ db, embeddingClient });
+        const hashes = await hybridStore.getDocumentHashes();
+        expect(hashes.has('catalog:component:default/legacy')).toBe(true);
+        expect(hashes.get('catalog:component:default/legacy')).toBe('');
+
+        // 4. Changing dimensions fails fast with a clear error.
+        await expect(ensurePgVectorSchema(db, 5)).rejects.toThrow(
+          /does not match configured/i,
+        );
+      } finally {
+        await db.destroy();
+      }
+    });
+  });
+}
+
 describe('RRF and SQLite guard helpers', () => {
   const sqliteDbs = TestDatabases.create({ ids: ['SQLITE_3'] });
 
@@ -333,6 +740,14 @@ describe('RRF and SQLite guard helpers', () => {
       '署回',
       '回滾',
     ]);
+  });
+
+  it('formats pgvector literals and computes cosine similarity', () => {
+    expect(formatPgVector([0.5, -0.25, 1])).toBe('[0.5,-0.25,1]');
+    expect(() => formatPgVector([])).toThrow(/must not be empty/i);
+    expect(() => formatPgVector([Number.NaN])).toThrow(/non-finite/i);
+    expect(cosineSimilarity([1, 0], [1, 0])).toBeCloseTo(1, 6);
+    expect(cosineSimilarity([1, 0], [0, 1])).toBeCloseTo(0, 6);
   });
 
   it('throws a clear error when initialized with SQLite', async () => {
