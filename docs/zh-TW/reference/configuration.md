@@ -602,7 +602,7 @@ aiChat:
       # 政策為 deny 時仍拒絕。預設：false。瀏覽器從 GET /input-config 讀到這個值。
       allowAutoApprove: false
       # 狀態輸出裡的 JSON pointer。值為真時，任務在等啟動它的人重新登入。省略則卡片不顯示這個狀態。
-      reauthPointer: /needsReauth
+      reauthPointer: /reauthRequired
       # 輸入框旁的按鈕，不經模型就啟動這個來源。省略這個區塊就不顯示按鈕。
       directStart:
         # 按鈕文字。1 到 200 字元。

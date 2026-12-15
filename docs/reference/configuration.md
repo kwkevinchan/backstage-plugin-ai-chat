@@ -612,7 +612,7 @@ aiChat:
       allowAutoApprove: false
       # JSON pointer into the status output. A truthy value means the task is waiting
       # for the person who started it to sign in again. Omit it and the card never shows that state.
-      reauthPointer: /needsReauth
+      reauthPointer: /reauthRequired
       # Button next to the composer that starts this source without the model.
       # Omit the block and the button is not shown.
       directStart:
