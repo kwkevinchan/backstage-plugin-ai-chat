@@ -8,6 +8,7 @@ Optional Backstage AI Chat backend module that indexes TechDocs and Catalog docu
 - `knowledge.search`
 - `knowledge.get_doc_outline`
 - `knowledge.read_section`
+- `knowledge.draft_org_doc` (drafts ADRs and postmortems for TechDocs PR/MR review, detects related/conflicting docs, and generates `Superseded by` banners)
 
 ## Requirements
 

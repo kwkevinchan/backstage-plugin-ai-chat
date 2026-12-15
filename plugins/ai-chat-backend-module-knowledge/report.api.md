@@ -99,6 +99,53 @@ export const DEFAULT_RRF_K = 60;
 export const DEFAULT_STRONG_SIGNAL_RATIO = 2;
 
 // @public
+export interface DraftedOrgDoc {
+  // (undocumented)
+  codeAgentSpec: string;
+  // (undocumented)
+  entityRef: string;
+  // (undocumented)
+  kind: OrgDocKind;
+  // (undocumented)
+  markdown: string;
+  // (undocumented)
+  owner?: string;
+  // (undocumented)
+  sourceLocation?: string;
+  // (undocumented)
+  suggestedPath: string;
+  // (undocumented)
+  supersededUpdate?: SupersededAdrUpdate;
+}
+
+// @public
+export interface DraftOrgDocInput {
+  // (undocumented)
+  consequencesOrActions?: string;
+  // (undocumented)
+  context: string;
+  // (undocumented)
+  date?: string;
+  // (undocumented)
+  decisionOrSummary: string;
+  // (undocumented)
+  entityRef: string;
+  // (undocumented)
+  kind: OrgDocKind;
+  // (undocumented)
+  owner?: string;
+  // (undocumented)
+  sourceLocation?: string;
+  // (undocumented)
+  supersedesDocRef?: string;
+  // (undocumented)
+  title: string;
+}
+
+// @public
+export function draftOrgDocument(input: DraftOrgDocInput): DraftedOrgDoc;
+
+// @public
 export interface EmbeddingClient {
   // (undocumented)
   readonly dimensions: number;
@@ -340,6 +387,9 @@ export interface OpenAiCompatibleEmbeddingClientOptions {
 }
 
 // @public
+export type OrgDocKind = 'adr' | 'postmortem';
+
+// @public
 export class PgKnowledgeStore implements KnowledgeStore {
   constructor(options: PgKnowledgeStoreOptions);
   // (undocumented)
@@ -418,6 +468,14 @@ export interface RrfScoredItem {
   id: string;
   // (undocumented)
   score: number;
+}
+
+// @public
+export interface SupersededAdrUpdate {
+  // (undocumented)
+  statusBanner: string;
+  // (undocumented)
+  targetDocRef: string;
 }
 
 // @public
