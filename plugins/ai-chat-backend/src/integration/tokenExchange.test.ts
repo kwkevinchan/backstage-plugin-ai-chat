@@ -622,7 +622,11 @@ describe('token exchange for async task dispatch', () => {
     const b = backend([]);
     const id = (await as(JANE, request(b.app).post('/sessions')).expect(201))
       .body.id;
-    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJqYW5lIn0.c2lnbmF0dXJlLXZhbHVl';
+    const jwt = [
+      'eyJhbGciOiJIUzI1NiJ9',
+      'eyJzdWIiOiJqYW5lIn0',
+      'c2lnbmF0dXJlLXZhbHVl',
+    ].join('.');
     await token(
       JANE,
       request(b.app).post(`/sessions/${id}/async-tasks`),
