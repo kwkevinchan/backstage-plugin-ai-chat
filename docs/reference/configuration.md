@@ -752,7 +752,7 @@ aiChat:
 
 ## Knowledge Retrieval (`aiChat.knowledge`)
 
-Requires the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` backend module and a PostgreSQL database (startup fails fast on SQLite). Registers `knowledge.search`, `knowledge.get_doc_outline`, and `knowledge.read_section` actions.
+Requires the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` backend module and a PostgreSQL database (startup fails fast on SQLite). Registers `knowledge.search`, `knowledge.get_doc_outline`, `knowledge.read_section`, and `knowledge.draft_org_doc` actions.
 
 ```yaml
 aiChat:

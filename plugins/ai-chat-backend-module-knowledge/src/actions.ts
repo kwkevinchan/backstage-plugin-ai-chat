@@ -17,9 +17,12 @@
 import type { BackstageCredentials } from '@backstage/backend-plugin-api';
 import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
 import { stringifyEntityRef } from '@backstage/catalog-model';
-import { NotFoundError } from '@backstage/errors';
+import { InputError, NotFoundError } from '@backstage/errors';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
-import { draftOrgDocument } from './orgMemory/draftOrgDoc';
+import {
+  MAX_ORG_DOC_TITLE_CHARS,
+  draftOrgDocument,
+} from './orgMemory/draftOrgDoc';
 import type { KnowledgeStore } from './store/KnowledgeStore';
 
 /**
@@ -65,10 +68,11 @@ async function assertEntityReadable(
 }
 
 /**
- * Registers `knowledge.search`, `knowledge.get_doc_outline`, and
- * `knowledge.read_section` on the Backstage Actions registry.
+ * Registers `knowledge.search`, `knowledge.get_doc_outline`,
+ * `knowledge.read_section`, and `knowledge.draft_org_doc` on the Backstage
+ * Actions registry.
  *
- * All three tools enforce the caller's entity read permissions.
+ * All four tools enforce the caller's entity read permissions.
  *
  * @public
  */
@@ -266,7 +270,14 @@ export function registerKnowledgeActions(
             .describe(
               'Target Backstage Catalog entityRef owning the TechDocs.',
             ),
-          title: z.string().min(1).describe('Document title.'),
+          title: z
+            .string()
+            .min(1)
+            .max(MAX_ORG_DOC_TITLE_CHARS)
+            .refine(s => !/[\r\n]/.test(s), {
+              message: 'Title must not contain newlines',
+            })
+            .describe('Single-line document title (max 200 chars).'),
           context: z
             .string()
             .min(1)
@@ -328,6 +339,23 @@ export function registerKnowledgeActions(
       const owner = typeof spec.owner === 'string' ? spec.owner : undefined;
       const sourceLocation =
         entity.metadata.annotations?.['backstage.io/source-location'];
+      const techdocsRef =
+        entity.metadata.annotations?.['backstage.io/techdocs-ref'];
+
+      if (input.supersedesDocRef) {
+        const expectedPrefix = `techdocs:${normalizedEntityRef}/`;
+        if (!input.supersedesDocRef.startsWith(expectedPrefix)) {
+          throw new InputError(
+            `supersedesDocRef must belong to ${normalizedEntityRef} (expected prefix "${expectedPrefix}")`,
+          );
+        }
+        const existingOutline = await deps.store.getOutline(
+          input.supersedesDocRef,
+        );
+        if (!existingOutline) {
+          throw new NotFoundError('Superseded document not found');
+        }
+      }
 
       const relatedHits = await deps.store.search(
         `${input.title} ${input.context}`,
@@ -347,6 +375,7 @@ export function registerKnowledgeActions(
         consequencesOrActions: input.consequencesOrActions,
         owner,
         sourceLocation,
+        techdocsRef,
         supersedesDocRef: input.supersedesDocRef,
       });
 

@@ -77,6 +77,7 @@ export {
   type RrfScoredItem,
 } from './store/rrf';
 export {
+  MAX_ORG_DOC_TITLE_CHARS,
   draftOrgDocument,
   type DraftOrgDocInput,
   type DraftedOrgDoc,

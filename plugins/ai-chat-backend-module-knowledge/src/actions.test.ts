@@ -258,5 +258,39 @@ describe('registerKnowledgeActions', () => {
     expect(out.output.supersededUpdate?.statusBanner).toContain(
       'Superseded by',
     );
+
+    // Cross-entity supersedesDocRef is rejected.
+    await expect(
+      draftAction.action({
+        input: {
+          kind: 'adr',
+          entityRef: 'component:default/payments',
+          title: 'Cross Entity Ref',
+          context: 'ctx',
+          decisionOrSummary: 'dec',
+          supersedesDocRef: 'techdocs:component:default/secret/deploy',
+        },
+        credentials: aliceCreds,
+        secrets: undefined,
+        logger,
+      }),
+    ).rejects.toThrow(/must belong to component:default\/payments/i);
+
+    // Non-existent supersedesDocRef returns 404.
+    await expect(
+      draftAction.action({
+        input: {
+          kind: 'adr',
+          entityRef: 'component:default/payments',
+          title: 'Missing Target',
+          context: 'ctx',
+          decisionOrSummary: 'dec',
+          supersedesDocRef: 'techdocs:component:default/payments/missing',
+        },
+        credentials: aliceCreds,
+        secrets: undefined,
+        logger,
+      }),
+    ).rejects.toThrow(NotFoundError);
   });
 });

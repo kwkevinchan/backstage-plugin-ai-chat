@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge.svg)](https://www.npmjs.com/package/@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/LICENSE)
 
-Optional Backstage AI Chat backend module that indexes TechDocs and Catalog documentation into PostgreSQL (`tsvector` full-text search with ASCII + CJK bigram tokenization) and registers three permission-checked Backstage Actions:
+Optional Backstage AI Chat backend module that indexes TechDocs and Catalog documentation into PostgreSQL (`tsvector` full-text search with ASCII + CJK bigram tokenization, plus optional `pgvector` hybrid RRF) and registers four permission-checked Backstage Actions:
 
 - `knowledge.search`
 - `knowledge.get_doc_outline`
@@ -61,7 +61,8 @@ aiChat:
 
 ### Behavior & Security Notes
 
-- **Caller permissions**: All three actions enforce the caller's Catalog entity read permissions. `knowledge.search` filters by readable entities before ranking; `knowledge.get_doc_outline` and `knowledge.read_section` return `NotFoundError` (404) for unreadable or missing documents without leaking existence.
+- **Caller permissions**: All four actions enforce the caller's Catalog entity read permissions. `knowledge.search` filters by readable entities before ranking; `knowledge.get_doc_outline`, `knowledge.read_section`, and `knowledge.draft_org_doc` return `NotFoundError` (404) for unreadable or missing documents/entities without leaking existence.
+- **Organizational ADR / postmortem drafting**: `knowledge.draft_org_doc` is read-only and never holds git write credentials. It returns the drafted Markdown and a fenced `codeAgentSpec` that can be dispatched to a coding agent via the existing async-task dispatch tool or direct-start button to open a PR/MR for human review.
 - **Bounded output**: `knowledge.search` returns heading paths, document/section references, and compact snippets; `knowledge.read_section` returns paginated full section text bounded by `maxSectionChars`.
 - **Incremental sync**: Runs on `SchedulerService`, skips unchanged documents by SHA-256 content hash, preserves indexed TechDocs on transient non-404 errors, and deletes documents removed from Catalog or returning 404.
 

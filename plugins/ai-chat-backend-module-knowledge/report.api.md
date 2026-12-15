@@ -139,6 +139,8 @@ export interface DraftOrgDocInput {
   // (undocumented)
   supersedesDocRef?: string;
   // (undocumented)
+  techdocsRef?: string;
+  // (undocumented)
   title: string;
 }
 
@@ -318,6 +320,9 @@ export interface KnowledgeSyncerDeps {
   // (undocumented)
   store: KnowledgeStore;
 }
+
+// @public
+export const MAX_ORG_DOC_TITLE_CHARS = 200;
 
 // @public
 export class MemoryKnowledgeStore implements KnowledgeStore {
