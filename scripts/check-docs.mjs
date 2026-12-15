@@ -97,6 +97,11 @@ const PUBLIC_PACKAGES = [
     dir: 'plugins/ai-chat-backend-module-memory',
     reports: ['report.api.md'],
   },
+  {
+    name: '@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider',
+    dir: 'plugins/auth-backend-module-keycloak-bearer-provider',
+    reports: ['report.api.md'],
+  },
 ];
 
 const PLACEHOLDER_REFS = new Set(['path#symbol', '檔案#符號']);
