@@ -201,6 +201,40 @@ describe('MemoryExtractor trust boundary and background worker', () => {
     ).toEqual([{ content: 'User prefers X', source: 'inferred' }]);
   });
 
+  it('stores verbatim quote for stated memories and downgrades rewrites with extra tokens', () => {
+    const userMsg = "I don't use Vim for TypeScript";
+
+    // Dropping negation ("don't") still stores the verbatim user quote so negation is preserved.
+    const preserved = enforceSourceTrustBoundary(
+      [
+        {
+          content: 'use Vim for TypeScript',
+          source: 'stated',
+          quote: userMsg,
+        },
+      ],
+      [userMsg],
+    );
+    expect(preserved).toEqual([
+      { content: userMsg, source: 'stated', quote: userMsg },
+    ]);
+
+    // Adding tokens not present in the quote downgrades to inferred.
+    const extraTokens = enforceSourceTrustBoundary(
+      [
+        {
+          content: 'User loves Vim and Emacs',
+          source: 'stated',
+          quote: userMsg,
+        },
+      ],
+      [userMsg],
+    );
+    expect(extraTokens).toEqual([
+      { content: 'User loves Vim and Emacs', source: 'inferred' },
+    ]);
+  });
+
   it('handles extraction errors gracefully without throwing', async () => {
     const store = new MemoryMemoryStore();
     const queue = new InMemoryExtractionQueue();

@@ -163,11 +163,16 @@ export function enforceSourceTrustBoundary(
     const allInQuote =
       candTokens.length > 0 && candTokens.every(t => quoteTokenSet.has(t));
 
-    out.push({
-      content,
-      source: allInQuote ? 'stated' : 'inferred',
-      ...(allInQuote ? { quote: candidate.quote?.trim() } : {}),
-    });
+    if (allInQuote) {
+      const verbatimQuote = candidate.quote!.trim().slice(0, 500);
+      out.push({
+        content: verbatimQuote,
+        source: 'stated',
+        quote: verbatimQuote,
+      });
+    } else {
+      out.push({ content, source: 'inferred' });
+    }
   }
   return out;
 }
