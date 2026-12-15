@@ -1,5 +1,17 @@
 # @kwkevinchan/backstage-plugin-ai-chat
 
+## 0.4.0
+
+### Minor Changes
+
+- 572a7f7: Add optional token exchange for async task dispatch. When `aiChat.tokenExchange.enabled` is on, a dispatch that carries a human-identity grant can include an encrypted orchestrator ticket. Sessions can auto-approve allowed dispatch tools, owners can start a configured task directly, and a waiting task can ask the initiator to sign in again. The switch stays off by default.
+
+### Patch Changes
+
+- Updated dependencies [572a7f7]
+  - @kwkevinchan/backstage-plugin-ai-chat-common@0.4.0
+  - @kwkevinchan/backstage-plugin-ai-chat-react@0.4.0
+
 ## 0.3.0
 
 ### Minor Changes
