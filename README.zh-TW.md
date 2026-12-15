@@ -25,6 +25,7 @@ Backstage AI Chat 為 Backstage 提供具權限控管與稽核紀錄的 AI 對�
 | [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`](plugins/ai-chat-backend-module-workflow/README.md)                           | 後端         | 選用 | 選用 `workflow-webhook` 外部 `AgentRuntime` 模組。                        |
 | [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`](plugins/ai-chat-backend-module-dify/README.md)                                   | 後端         | 選用 | 選用 `dify` 外部 `AgentRuntime` 模組。                                    |
 | [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`](plugins/ai-chat-backend-module-knowledge/README.md)                         | 後端         | 選用 | 選用 TechDocs 與 Catalog 全文知識檢索模組（需 PostgreSQL）。              |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`](plugins/ai-chat-backend-module-memory/README.md)                               | 後端         | 選用 | 選用個人記憶儲存、生命週期與背景抽取模組（需 PostgreSQL）。               |
 | [`@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider`](plugins/auth-backend-module-keycloak-bearer-provider/README.md) | 後端（auth） | 選用 | 選用 Keycloak Bearer JWT proxy auth provider（換 Backstage 使用者權杖）。 |
 
 ## 裝進自己的 Backstage

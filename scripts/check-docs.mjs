@@ -93,6 +93,11 @@ const PUBLIC_PACKAGES = [
     reports: ['report.api.md'],
   },
   {
+    name: '@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory',
+    dir: 'plugins/ai-chat-backend-module-memory',
+    reports: ['report.api.md'],
+  },
+  {
     name: '@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider',
     dir: 'plugins/auth-backend-module-keycloak-bearer-provider',
     reports: ['report.api.md'],
@@ -429,6 +434,7 @@ const CONFIG_SCHEMA_PACKAGE_JSONS = [
   'plugins/ai-chat-backend/package.json',
   'plugins/ai-chat-backend-module-a2a/package.json',
   'plugins/ai-chat-backend-module-knowledge/package.json',
+  'plugins/ai-chat-backend-module-memory/package.json',
 ];
 const CONFIG_REFERENCE_DOCS = [
   'docs/reference/configuration.md',

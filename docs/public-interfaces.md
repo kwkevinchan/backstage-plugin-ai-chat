@@ -37,6 +37,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`              | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`              | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`                  | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`                  | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`             | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md`             | 49      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`                | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`                | 42      |
 | `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` | backend-plugin-module | `plugins/auth-backend-module-keycloak-bearer-provider/report.api.md` | 5       |
 
 ## `@kwkevinchan/ai-chat-harness`
@@ -709,6 +710,13 @@ Paths are relative to `/api/ai-chat`. For request, response, and error details o
 | `DELETE` | `/sessions/{id}/queue/{queuedId}`             | Remove a queued message                              |
 | `POST`   | `/sessions/{id}/queue/{queuedId}/insert`      | Move a queued message into a running Run             |
 | `GET`    | `/sessions/{id}/stream`                       | Follow an active Run                                 |
+
+### Optional Module Routes
+
+When `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` is installed, it mounts the following user-only routes under `/api/ai-chat` (outside the core OpenAPI spec):
+
+- `GET /api/ai-chat/memories`: List the caller's own personal memories (user credentials only; rejects service principals).
+- `DELETE /api/ai-chat/memories/:id`: Delete one of the caller's own memories (returns 404 when missing or owned by another user).
 
 ## Permissions and Config Keys
 
