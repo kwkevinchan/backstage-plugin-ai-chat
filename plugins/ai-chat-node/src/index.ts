@@ -33,6 +33,13 @@ export {
   type AiChatRunItemsExtensionPoint,
   type AiChatRunItemsReader,
 } from './runItems';
+export {
+  aiChatModelsExtensionPoint,
+  type AiChatGenerateTextInput,
+  type AiChatGenerateTextResult,
+  type AiChatModelsExtensionPoint,
+  type AiChatModelsHandle,
+} from './modelAccess';
 export type { Item } from '@kwkevinchan/ai-chat-harness';
 export type { AiChatBackendExtensionPoint } from './extensionPoint';
 export {
@@ -46,10 +53,32 @@ export {
 } from './agentRuntime';
 export {
   DEFAULT_MODEL_PROVIDER,
+  type AiChatModelFetch,
   type AiChatModelProviders,
   type ModelProviderFactory,
   type ModelProviderSettings,
 } from './modelProvider';
+export {
+  DEFAULT_EMBEDDING_PROVIDER,
+  type AiChatEmbeddingClient,
+  type AiChatEmbeddingProviders,
+  type EmbeddingProviderFactory,
+  type EmbeddingProviderSettings,
+} from './embeddingProvider';
+export {
+  DEFAULT_OAUTH2_REFRESH_SKEW_SECONDS,
+  DEFAULT_OAUTH2_TOKEN_TIMEOUT_MS,
+  OAUTH2_PLACEHOLDER_API_KEY,
+  OAuth2ClientCredentialsTokenProvider,
+  createBearerAuthFetch,
+  createOAuth2ClientCredentialsFetch,
+  readProviderAuthConfig,
+  type BearerTokenProvider,
+  type ConfigLike,
+  type OAuth2ClientCredentialsAuthConfig,
+  type OAuth2ClientCredentialsOptions,
+  type ProviderAuthConfig,
+} from './auth';
 export {
   assertSafeExternalUrl,
   createSafeExternalFetch,

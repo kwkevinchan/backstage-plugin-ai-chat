@@ -23,7 +23,9 @@ import {
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import {
   aiChatHarnessExtensionPoint,
+  aiChatModelsExtensionPoint,
   aiChatRunItemsExtensionPoint,
+  readProviderAuthConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   DEFAULT_CORE_MAX_CHARS,
@@ -36,6 +38,7 @@ import {
   PgExtractionQueue,
 } from './extraction/ExtractionQueue';
 import {
+  AiChatModelMemoryExtractor,
   HeuristicMemoryExtractor,
   OpenAiCompatibleMemoryExtractor,
   type MemoryExtractor,
@@ -92,6 +95,7 @@ export const aiChatMemoryModule = createBackendModule({
         catalog: catalogServiceRef,
         harness: aiChatHarnessExtensionPoint,
         runItems: aiChatRunItemsExtensionPoint,
+        models: aiChatModelsExtensionPoint,
       },
       async init({
         database,
@@ -104,6 +108,7 @@ export const aiChatMemoryModule = createBackendModule({
         catalog,
         harness,
         runItems,
+        models,
       }) {
         const db = await database.getClient();
         assertPostgresMemoryDatabase(db);
@@ -152,30 +157,67 @@ export const aiChatMemoryModule = createBackendModule({
         let extractor: MemoryExtractor = new HeuristicMemoryExtractor();
         const modelConfig = memConfig?.getOptionalConfig('extractionModel');
         if (modelConfig) {
-          const baseUrl = modelConfig.getString('baseUrl').trim();
-          if (!/^https?:\/\//i.test(baseUrl)) {
+          const rawModelId = modelConfig.getOptionalString('modelId');
+          const modelId = rawModelId?.trim();
+          if (rawModelId !== undefined && !modelId) {
             throw new Error(
-              'Invalid config aiChat.memory.extractionModel.baseUrl: must start with http:// or https://',
+              'Invalid config aiChat.memory.extractionModel.modelId: must be a non-empty string',
             );
           }
-          const model = modelConfig.getString('model').trim();
-          if (!model) {
-            throw new Error(
-              'Invalid config aiChat.memory.extractionModel.model: must be a non-empty string',
-            );
-          }
+          const rawBaseUrl = modelConfig.getOptionalString('baseUrl')?.trim();
+          const rawModel = modelConfig.getOptionalString('model')?.trim();
           const apiKey = modelConfig.getOptionalString('apiKey');
+          const auth = readProviderAuthConfig(
+            modelConfig,
+            'aiChat.memory.extractionModel',
+            apiKey,
+          );
+          const hasInline = Boolean(
+            rawBaseUrl !== undefined ||
+              rawModel !== undefined ||
+              apiKey !== undefined ||
+              auth !== undefined,
+          );
           const timeoutSeconds = readPositiveInt(
             modelConfig.getOptionalNumber('timeoutSeconds'),
             DEFAULT_EXTRACTION_TIMEOUT_SECONDS,
             'aiChat.memory.extractionModel.timeoutSeconds',
           );
-          extractor = new OpenAiCompatibleMemoryExtractor({
-            baseUrl,
-            model,
-            apiKey,
-            timeoutSeconds,
-          });
+
+          if (modelId !== undefined && hasInline) {
+            throw new Error(
+              'Invalid config aiChat.memory.extractionModel: cannot set both modelId and inline baseUrl/model/apiKey/auth',
+            );
+          }
+
+          if (modelId !== undefined || !hasInline) {
+            // Delegate through ai-chat-backend's lazy models handle (default aiChat.llm or named modelId).
+            extractor = new AiChatModelMemoryExtractor({
+              models: models.getModelsHandle(),
+              ...(modelId !== undefined && { modelId }),
+              timeoutSeconds,
+            });
+          } else {
+            const baseUrl = (rawBaseUrl ?? '').trim();
+            if (!/^https?:\/\//i.test(baseUrl)) {
+              throw new Error(
+                'Invalid config aiChat.memory.extractionModel.baseUrl: must start with http:// or https://',
+              );
+            }
+            const model = (rawModel ?? '').trim();
+            if (!model) {
+              throw new Error(
+                'Invalid config aiChat.memory.extractionModel.model: must be a non-empty string',
+              );
+            }
+            extractor = new OpenAiCompatibleMemoryExtractor({
+              baseUrl,
+              model,
+              apiKey,
+              ...(auth !== undefined && { auth }),
+              timeoutSeconds,
+            });
+          }
         }
 
         const store = new PgMemoryStore({

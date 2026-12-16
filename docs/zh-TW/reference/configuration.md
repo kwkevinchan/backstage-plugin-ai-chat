@@ -28,7 +28,9 @@
 
 ## 模型
 
-`aiChat.llm` 是 id 為 `default` 的模型。沒有設 `model` 的 Agent 用這個模型。`aiChat.models` 加其他模型，每個模型的欄位和 `aiChat.llm` 相同。
+`aiChat.llm` 是 id 為 `default` 的模型。沒有設 `model` 的 Agent 用這個模型。`aiChat.models` 加其他模型，每個模型的欄位和 `aiChat.llm` 相同。`aiChat.embedding`（id 為 `default`）與 `aiChat.embeddings` 定義選填的託管 embedding 供應商，可供後端模組（例如 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`）透過 `aiChatModelsExtensionPoint` 複用。
+
+每個模型或 embedding 設定可選擇靜態 `apiKey` 或動態 `auth` 區塊（`type: oauth2-client-credentials`），兩者不可同時設定。
 
 ```yaml
 aiChat:
@@ -44,7 +46,8 @@ aiChat:
     # 後端不做私有網段檢查（無 SSRF 檢查），由管理者負責設定可信的端點。
     baseUrl: https://api.openai.com/v1
     # 送給模型供應商的 API key。未設時，內建供應商改讀各自 SDK 環境變數（OPENAI_API_KEY、
-    # ANTHROPIC_API_KEY、AZURE_API_KEY、GOOGLE_GENERATIVE_AI_API_KEY），openai-compatible 則不送認證標頭。密鑰欄位。
+    # ANTHROPIC_API_KEY、AZURE_API_KEY、GOOGLE_GENERATIVE_AI_API_KEY），openai-compatible 則不送認證標頭。
+    # 不可與 auth 同時設定。密鑰欄位。
     apiKey: ${OPENAI_API_KEY}
     # 每個請求送出的模型名稱（provider 為 azure 時為 Azure deployment name）。必填。
     model: gpt-4o-mini
@@ -79,7 +82,7 @@ aiChat:
       provider: openai-compatible
       # 和 aiChat.llm.baseUrl 相同。provider 是 openai-compatible 或 azure 時必填。
       baseUrl: https://llm.example.com/v1
-      # 和 aiChat.llm.apiKey 相同。密鑰欄位。
+      # 和 aiChat.llm.apiKey 相同。不可與 auth 同時設定。密鑰欄位。
       apiKey: ${FAST_LLM_KEY}
       # 必填。
       model: small-model
@@ -99,7 +102,66 @@ aiChat:
       reasoning: false
       # 模型上下文視窗大小（token 數，選填）。正整數。
       contextWindow: 64000
+    enterprise:
+      provider: openai-compatible
+      baseUrl: https://gateway.example.com/v1
+      # 動態 OAuth 2.0 client_credentials 認證（與 apiKey 互斥）。
+      # 權杖會快取在記憶體中、到期前主動更新，並在遇到 HTTP 401 時重試一次。
+      auth:
+        type: oauth2-client-credentials
+        tokenUrl: https://idp.example.com/oauth/token
+        clientId: ${LLM_OAUTH_CLIENT_ID}
+        clientSecret: ${LLM_OAUTH_CLIENT_SECRET}
+        scope: llm:invoke
+        audience: https://gateway.example.com
+        refreshSkewSeconds: 60
+      model: enterprise-chat
+  embedding:
+    # 選填的預設託管 embedding 供應商（id 為 default）。
+    # 內建供應商：openai-compatible、openai、azure、google。可由後端模組透過 addEmbeddingProvider 註冊更多供應商。預設：openai-compatible。
+    provider: openai-compatible
+    # embeddings API 的 base URL。provider 為 openai-compatible 或 azure 時必填。
+    baseUrl: https://api.openai.com/v1
+    # 靜態 API key。不可與 auth 同時設定。密鑰欄位。
+    apiKey: ${OPENAI_API_KEY}
+    # Embedding 模型名稱（Azure 為 deployment name）。設定 embedding 時必填。
+    model: text-embedding-3-small
+    # 模型輸出的向量維度。正整數。設定 embedding 時必填。
+    dimensions: 1536
+    # 是否在 embedding API 請求帶上 dimensions 參數。預設：false。
+    sendDimensions: false
+    # 請求逾時秒數。正整數。預設：30。
+    timeoutSeconds: 30
+    # 單次批次 embedding 請求最多送出的文字筆數。正整數。預設：64。
+    batchSize: 64
+  embeddings:
+    # 其他具名 embedding 供應商。鍵名規則與模型 id 相同，且不可為 default。
+    multilingual:
+      provider: openai-compatible
+      baseUrl: https://embed.example.com/v1
+      # 動態 OAuth 2.0 client_credentials 認證（與 apiKey 互斥）。
+      auth:
+        type: oauth2-client-credentials
+        tokenUrl: https://idp.example.com/oauth/token
+        clientId: ${EMBED_OAUTH_CLIENT_ID}
+        clientSecret: ${EMBED_OAUTH_CLIENT_SECRET}
+        scope: embeddings:invoke
+        audience: https://embed.example.com
+        refreshSkewSeconds: 60
+      model: text-embedding-3-large
+      dimensions: 3072
+      sendDimensions: false
+      timeoutSeconds: 30
+      batchSize: 64
+    static-key-embed:
+      provider: openai-compatible
+      baseUrl: https://embed.example.com/v1
+      apiKey: ${EMBED_API_KEY}
+      model: text-embedding-3-small
+      dimensions: 1536
 ```
+
+`aiChat.llm` 與 `aiChat.embedding` 同樣可改用 `auth` 區塊取代 `apiKey`：`aiChat.llm.auth`（`aiChat.llm.auth.type`、`aiChat.llm.auth.tokenUrl`、`aiChat.llm.auth.clientId`、`aiChat.llm.auth.clientSecret`、`aiChat.llm.auth.scope`、`aiChat.llm.auth.audience`、`aiChat.llm.auth.refreshSkewSeconds`）與 `aiChat.embedding.auth`（`aiChat.embedding.auth.type`、`aiChat.embedding.auth.tokenUrl`、`aiChat.embedding.auth.clientId`、`aiChat.embedding.auth.clientSecret`、`aiChat.embedding.auth.scope`、`aiChat.embedding.auth.audience`、`aiChat.embedding.auth.refreshSkewSeconds`）。
 
 `aiChat.llm.images` 控制預設模型（及未切換模型時）的圖片支援；當使用者切換至 `aiChat.models.<id>` 中的模型時，圖片附件的可用狀態會同步依該模型的 `images` 設定調整。
 
@@ -744,6 +806,8 @@ aiChat:
 
 需要選裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` 後端模組與 PostgreSQL 資料庫（在 SQLite 上啟動時直接失敗並報錯）。會註冊 `knowledge.search`、`knowledge.get_doc_outline`、`knowledge.read_section`、`knowledge.draft_org_doc` 四個 action。
 
+若要複用 `ai-chat-backend` 統一納管的 embedding 供應商（`aiChat.embedding` 或 `aiChat.embeddings.<id>`），請設定 `aiChat.knowledge.embeddingId`（或 `aiChat.knowledge.embedding.embeddingId`），或在已設定 `aiChat.embedding` 時省略兩者以自動複用。若維持行內 OpenAI 相容端點設定，請省略 `embeddingId` 並設定 `baseUrl`、`model` 與 `dimensions`（認證擇一使用 `apiKey` 或 `auth`，兩者互斥）。
+
 ```yaml
 aiChat:
   knowledge:
@@ -757,20 +821,35 @@ aiChat:
     chunkTokenLimit: 256
     # knowledge.read_section 單頁回傳的最大字元數。正整數。預設：12000。
     maxSectionChars: 12000
-    # 選填的 OpenAI 相容 embedding 設定，用於啟用 pgvector 混合檢索（RRF）。
-    # 未設定時只使用 PostgreSQL 全文檢索。
+    # 選填的託管 embedding 供應商 id（default 對應 aiChat.embedding，或 aiChat.embeddings 中的鍵）。
+    # 不可與 embedding.embeddingId 或行內 embedding 欄位並用。
+    embeddingId: multilingual
+    # 選填的 embedding 設定，用於啟用 pgvector 混合檢索（RRF）。
+    # 可設定 embeddingId 複用託管 embedding，或提供行內 baseUrl/model/dimensions。
+    # 若 aiChat.knowledge.embeddingId 與 aiChat.knowledge.embedding 皆未設定，有設定 aiChat.embedding 時會自動複用。
     embedding:
-      # OpenAI 相容 embeddings 端點的 base URL（不含結尾的 /embeddings）。
-      # 必須以 http:// 或 https:// 開頭。設定 embedding 時必填。
+      # 選填的託管 embedding 供應商 id（與行內欄位及頂層 embeddingId 互斥）。
+      embeddingId: multilingual
+      # 行內 OpenAI 相容 embeddings 端點的 base URL（不含結尾的 /embeddings）。
+      # 必須以 http:// 或 https:// 開頭。使用行內設定時必填。
       baseUrl: https://api.openai.com/v1
-      # 送給 embeddings 端點的模型名稱。設定 embedding 時必填。
+      # 送給行內 embeddings 端點的模型名稱。使用行內設定時必填。
       model: text-embedding-3-small
-      # 模型輸出的向量維度。正整數。設定 embedding 時必填。
+      # 行內模型輸出的向量維度。正整數。使用行內設定時必填。
       dimensions: 1536
-      # 是否在 embedding API 請求中帶上 dimensions 參數。預設：false。
+      # 是否在行內 embedding API 請求中帶上 dimensions 參數。預設：false。
       sendDimensions: false
-      # 選填的 API key，以 Authorization: Bearer 送出。密鑰欄位。
+      # 選填的行內 API key，以 Authorization: Bearer 送出。不可與 auth 同時設定。密鑰欄位。
       apiKey: ${OPENAI_API_KEY}
+      # 選填的行內 OAuth 2.0 client_credentials 認證（與 apiKey 互斥）。
+      auth:
+        type: oauth2-client-credentials
+        tokenUrl: https://idp.example.com/oauth/token
+        clientId: ${EMBED_OAUTH_CLIENT_ID}
+        clientSecret: ${EMBED_OAUTH_CLIENT_SECRET}
+        scope: embeddings:invoke
+        audience: https://embed.example.com
+        refreshSkewSeconds: 60
       # 請求逾時秒數。正整數。預設：30。
       timeoutSeconds: 30
 ```
@@ -778,6 +857,8 @@ aiChat:
 ## 個人記憶（`aiChat.memory`）
 
 需要選裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` 後端模組與 PostgreSQL 資料庫（在 SQLite 上啟動時直接失敗並報錯）。
+
+若要複用 `ai-chat-backend` 統一納管的模型（`aiChat.llm`、`aiChat.models.<id>` 或後端模組以 `addModelClient` 註冊的模型），請設定 `aiChat.memory.extractionModel.modelId`（或設為空物件 `extractionModel: {}` 以複用 `aiChat.llm`）。若維持行內 OpenAI 相容端點設定，請省略 `modelId` 並設定 `baseUrl` 與 `model`（認證擇一使用 `apiKey` 或 `auth`，兩者互斥）。
 
 ```yaml
 aiChat:
@@ -794,14 +875,26 @@ aiChat:
     shortTermSearchLimit: 5
     # 背景記憶抽取排程的間隔秒數。正整數。預設：60。
     extractionIntervalSeconds: 60
-    # 選填的 OpenAI 相容 Chat Completions 端點，供背景記憶抽取使用。
+    # 選填的背景記憶抽取模型設定。
     extractionModel:
-      # API 的 base URL（不含結尾的 /chat/completions）。必須以 http:// 或 https:// 開頭。設定 extractionModel 時必填。
+      # ai-chat-backend 納管的模型 id（default 對應 aiChat.llm、aiChat.models 的鍵或模組 addModelClient id）。
+      # 不可與行內 baseUrl/model/apiKey/auth 並用。
+      modelId: fast
+      # 行內 OpenAI 相容 API 的 base URL（不含結尾的 /chat/completions）。必須以 http:// 或 https:// 開頭。
       baseUrl: https://api.openai.com/v1
-      # 送給抽取端點的模型名稱。設定 extractionModel 時必填。
+      # 送給行內抽取端點的模型名稱。
       model: gpt-4o-mini
-      # 選填的 API key，以 Authorization: Bearer 送出。密鑰欄位。
+      # 選填的行內 API key，以 Authorization: Bearer 送出。不可與 auth 同時設定。密鑰欄位。
       apiKey: ${OPENAI_API_KEY}
+      # 選填的行內 OAuth 2.0 client_credentials 認證（與 apiKey 互斥）。
+      auth:
+        type: oauth2-client-credentials
+        tokenUrl: https://idp.example.com/oauth/token
+        clientId: ${MEMORY_OAUTH_CLIENT_ID}
+        clientSecret: ${MEMORY_OAUTH_CLIENT_SECRET}
+        scope: llm:invoke
+        audience: https://llm.example.com
+        refreshSkewSeconds: 60
       # 請求逾時秒數。正整數。預設：30。
       timeoutSeconds: 30
 ```
@@ -876,15 +969,18 @@ aiChat:
 
 下列欄位在 `config.d.ts` 標成 `@visibility secret` 或 `@deepVisibility secret`。Backstage 不把它們送到前端。請用環境變數代入，不要寫進版本庫。
 
-| 設定鍵                                                        | 用途                               |
-| ------------------------------------------------------------- | ---------------------------------- |
-| `aiChat.llm.apiKey`、`aiChat.models.<id>.apiKey`              | 模型伺服器的金鑰                   |
-| `aiChat.mcp.boundarySecret`                                   | MCP 輸出邊界標記的密鑰             |
-| `aiChat.mcpServers.<id>.headers.<name>`                       | 送給 MCP server 的標頭             |
-| `aiChat.mcpServers.<id>.env.<name>`                           | stdio MCP 程序的環境變數           |
-| `aiChat.agents.<id>.runtimeOptions.apiKey`                    | 外部 runtime（如 Dify）的 API 密鑰 |
-| `aiChat.agents.<id>.runtimeOptions.auth.token`、`auth.apiKey` | 外部 runtime（A2A、workflow）憑證  |
-| `aiChat.asyncTasks.<id>.humanIdentity.secret`                 | 長任務授權的 HMAC 密鑰             |
-| `aiChat.a2a.targets.<id>.auth.token`、`auth.apiKey`           | 送給 A2A Agent 的憑證              |
-| `aiChat.knowledge.embedding.apiKey`                           | 知識檢索 embedding 端點的 API 金鑰 |
-| `aiChat.memory.extractionModel.apiKey`                        | 個人記憶抽取端點的 API 金鑰        |
+| 設定鍵                                                                                    | 用途                                      |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `aiChat.llm.apiKey`、`aiChat.models.<id>.apiKey`                                          | 模型伺服器的金鑰                          |
+| `aiChat.llm.auth.clientSecret`、`aiChat.models.<id>.auth.clientSecret`                    | 模型供應商的 OAuth 2.0 client secret      |
+| `aiChat.embedding.apiKey`、`aiChat.embeddings.<id>.apiKey`                                | 託管 embedding 供應商的金鑰               |
+| `aiChat.embedding.auth.clientSecret`、`aiChat.embeddings.<id>.auth.clientSecret`          | 託管 embedding 的 OAuth 2.0 client secret |
+| `aiChat.mcp.boundarySecret`                                                               | MCP 輸出邊界標記的密鑰                    |
+| `aiChat.mcpServers.<id>.headers.<name>`                                                   | 送給 MCP server 的標頭                    |
+| `aiChat.mcpServers.<id>.env.<name>`                                                       | stdio MCP 程序的環境變數                  |
+| `aiChat.agents.<id>.runtimeOptions.apiKey`                                                | 外部 runtime（如 Dify）的 API 密鑰        |
+| `aiChat.agents.<id>.runtimeOptions.auth.token`、`auth.apiKey`                             | 外部 runtime（A2A、workflow）憑證         |
+| `aiChat.asyncTasks.<id>.humanIdentity.secret`                                             | 長任務授權的 HMAC 密鑰                    |
+| `aiChat.a2a.targets.<id>.auth.token`、`auth.apiKey`                                       | 送給 A2A Agent 的憑證                     |
+| `aiChat.knowledge.embedding.apiKey`、`aiChat.knowledge.embedding.auth.clientSecret`       | 行內知識檢索 embedding 端點的憑證         |
+| `aiChat.memory.extractionModel.apiKey`、`aiChat.memory.extractionModel.auth.clientSecret` | 行內個人記憶抽取端點的憑證                |

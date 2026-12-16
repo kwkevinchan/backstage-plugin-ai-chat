@@ -21,9 +21,14 @@ import {
 } from '@backstage/backend-plugin-api';
 import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
+import {
+  aiChatModelsExtensionPoint,
+  readProviderAuthConfig,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { DEFAULT_MAX_SECTION_CHARS, registerKnowledgeActions } from './actions';
 import { DEFAULT_CHUNK_TOKEN_LIMIT } from './chunking/markdownChunker';
 import {
+  DeferredBackendEmbeddingClient,
   OpenAiCompatibleEmbeddingClient,
   type EmbeddingClient,
 } from './embedding/EmbeddingClient';
@@ -89,6 +94,7 @@ export const aiChatKnowledgeModule = createBackendModule({
         discovery: coreServices.discovery,
         catalog: catalogServiceRef,
         actionsRegistry: actionsRegistryServiceRef,
+        models: aiChatModelsExtensionPoint,
       },
       async init({
         database,
@@ -99,6 +105,7 @@ export const aiChatKnowledgeModule = createBackendModule({
         discovery,
         catalog,
         actionsRegistry,
+        models,
       }) {
         const db = await database.getClient();
         assertPostgresDatabase(db);
@@ -140,43 +147,123 @@ export const aiChatKnowledgeModule = createBackendModule({
         );
 
         let embeddingClient: EmbeddingClient | undefined;
+        const rawTopEmbeddingId =
+          knowledgeConfig?.getOptionalString('embeddingId');
+        const topEmbeddingId = rawTopEmbeddingId?.trim();
+        if (rawTopEmbeddingId !== undefined && !topEmbeddingId) {
+          throw new Error(
+            'Invalid config aiChat.knowledge.embeddingId: must be a non-empty string',
+          );
+        }
+
         const embeddingConfig = knowledgeConfig?.getOptionalConfig('embedding');
-        if (embeddingConfig) {
-          const baseUrl = embeddingConfig.getString('baseUrl').trim();
-          if (!/^https?:\/\//i.test(baseUrl)) {
+        const managedDefaultEmbedding =
+          config.getOptionalConfig('aiChat.embedding');
+
+        const useManagedEmbedding = async (embeddingId?: string) => {
+          const targetKey =
+            !embeddingId || embeddingId === 'default'
+              ? 'aiChat.embedding'
+              : `aiChat.embeddings.${embeddingId}`;
+          const targetConfig = config.getOptionalConfig(targetKey);
+          if (!targetConfig) {
             throw new Error(
-              `Invalid config aiChat.knowledge.embedding.baseUrl: must start with http:// or https://`,
-            );
-          }
-          const model = embeddingConfig.getString('model').trim();
-          if (!model) {
-            throw new Error(
-              'Invalid config aiChat.knowledge.embedding.model: must be a non-empty string',
+              `Invalid config aiChat.knowledge: referenced embedding "${
+                embeddingId ?? 'default'
+              }" is not defined at ${targetKey}`,
             );
           }
           const dimensions = readPositiveInt(
-            embeddingConfig.getNumber('dimensions'),
+            targetConfig.getNumber('dimensions'),
             0,
-            'aiChat.knowledge.embedding.dimensions',
+            `${targetKey}.dimensions`,
           );
-          const sendDimensions =
-            embeddingConfig.getOptionalBoolean('sendDimensions') ?? false;
-          const apiKey = embeddingConfig.getOptionalString('apiKey');
-          const timeoutSeconds = readPositiveInt(
-            embeddingConfig.getOptionalNumber('timeoutSeconds'),
-            DEFAULT_EMBEDDING_TIMEOUT_SECONDS,
-            'aiChat.knowledge.embedding.timeoutSeconds',
-          );
-
           await ensurePgVectorSchema(db, dimensions);
-          embeddingClient = new OpenAiCompatibleEmbeddingClient({
-            baseUrl,
-            model,
+          embeddingClient = new DeferredBackendEmbeddingClient({
             dimensions,
-            sendDimensions,
-            apiKey,
-            timeoutSeconds,
+            models: models.getModelsHandle(),
+            ...(embeddingId !== undefined && { embeddingId }),
           });
+        };
+
+        if (embeddingConfig) {
+          const rawNestedId = embeddingConfig.getOptionalString('embeddingId');
+          const nestedEmbeddingId = rawNestedId?.trim();
+          if (rawNestedId !== undefined && !nestedEmbeddingId) {
+            throw new Error(
+              'Invalid config aiChat.knowledge.embedding.embeddingId: must be a non-empty string',
+            );
+          }
+          if (topEmbeddingId && nestedEmbeddingId) {
+            throw new Error(
+              'Invalid config aiChat.knowledge: cannot set both embeddingId and embedding.embeddingId',
+            );
+          }
+          const resolvedId = topEmbeddingId ?? nestedEmbeddingId;
+          const rawBaseUrl = embeddingConfig.getOptionalString('baseUrl');
+          const rawModel = embeddingConfig.getOptionalString('model');
+          const rawDimensions = embeddingConfig.getOptionalNumber('dimensions');
+          const apiKey = embeddingConfig.getOptionalString('apiKey');
+          const providerAuth = readProviderAuthConfig(
+            embeddingConfig,
+            'aiChat.knowledge.embedding',
+            apiKey,
+          );
+          const hasInline = Boolean(
+            rawBaseUrl !== undefined ||
+              rawModel !== undefined ||
+              rawDimensions !== undefined ||
+              apiKey !== undefined ||
+              providerAuth !== undefined,
+          );
+          if (resolvedId !== undefined && hasInline) {
+            throw new Error(
+              'Invalid config aiChat.knowledge.embedding: cannot combine embeddingId with inline baseUrl/model/dimensions/apiKey/auth',
+            );
+          }
+          if (resolvedId !== undefined || !hasInline) {
+            await useManagedEmbedding(resolvedId);
+          } else {
+            const baseUrl = (rawBaseUrl ?? '').trim();
+            if (!/^https?:\/\//i.test(baseUrl)) {
+              throw new Error(
+                'Invalid config aiChat.knowledge.embedding.baseUrl: must start with http:// or https://',
+              );
+            }
+            const model = (rawModel ?? '').trim();
+            if (!model) {
+              throw new Error(
+                'Invalid config aiChat.knowledge.embedding.model: must be a non-empty string',
+              );
+            }
+            const dimensions = readPositiveInt(
+              embeddingConfig.getNumber('dimensions'),
+              0,
+              'aiChat.knowledge.embedding.dimensions',
+            );
+            const sendDimensions =
+              embeddingConfig.getOptionalBoolean('sendDimensions') ?? false;
+            const timeoutSeconds = readPositiveInt(
+              embeddingConfig.getOptionalNumber('timeoutSeconds'),
+              DEFAULT_EMBEDDING_TIMEOUT_SECONDS,
+              'aiChat.knowledge.embedding.timeoutSeconds',
+            );
+
+            await ensurePgVectorSchema(db, dimensions);
+            embeddingClient = new OpenAiCompatibleEmbeddingClient({
+              baseUrl,
+              model,
+              dimensions,
+              sendDimensions,
+              apiKey,
+              ...(providerAuth !== undefined && { auth: providerAuth }),
+              timeoutSeconds,
+            });
+          }
+        } else if (topEmbeddingId !== undefined) {
+          await useManagedEmbedding(topEmbeddingId);
+        } else if (managedDefaultEmbedding) {
+          await useManagedEmbedding(undefined);
         }
 
         const store = new PgKnowledgeStore({

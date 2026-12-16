@@ -23,7 +23,9 @@ import { metricsServiceFactory } from '@backstage/backend-defaults/alpha';
 import exampleModule from '@kwkevinchan/backstage-plugin-ai-chat-backend-module-example';
 import {
   aiChatHarnessExtensionPoint,
+  aiChatModelsExtensionPoint,
   aiChatRunItemsExtensionPoint,
+  type AiChatModelsHandle,
   type AiChatRunItems,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
@@ -1739,6 +1741,181 @@ describe('aiChatPlugin', () => {
       await waitForTitle(dbEnabled, created.body.id, 'Catalog skill title');
     } finally {
       await dbEnabled.destroy();
+    }
+  });
+
+  it('exposes managed LLM and embedding clients through aiChatModelsExtensionPoint with OAuth2, custom fetch, and addEmbeddingProvider', async () => {
+    const observedHeaders: Array<{ url: string; auth: string | null }> = [];
+    const customFetch = jest.fn(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        const headers = new Headers(init?.headers);
+        observedHeaders.push({ url, auth: headers.get('authorization') });
+        if (url === 'https://auth.example.com/oauth/token') {
+          return new Response(
+            JSON.stringify({
+              access_token: 'managed-oauth-token',
+              expires_in: 300,
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (url === 'https://llm.example.com/v1/chat/completions') {
+          return new Response(text('Hello from managed OAuth2 LLM'), {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+          });
+        }
+        if (url === 'https://embed.example.com/v1/embeddings') {
+          return new Response(
+            JSON.stringify({
+              data: [{ index: 0, embedding: [0.25, 0.5, 0.75] }],
+              usage: { prompt_tokens: 2 },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response('Not found', { status: 404 });
+      },
+    ) as unknown as typeof fetch;
+
+    let capturedHandle: AiChatModelsHandle | undefined;
+    const customEmbedFactory = jest.fn(settings => ({
+      dimensions: settings.dimensions,
+      embed: async (texts: readonly string[]) =>
+        texts.map(t => [t.length, settings.dimensions, 1]),
+    }));
+
+    const consumerModule = createBackendModule({
+      pluginId: 'ai-chat',
+      moduleId: 'managed-models-consumer',
+      register(env) {
+        env.registerInit({
+          deps: {
+            harness: aiChatHarnessExtensionPoint,
+            models: aiChatModelsExtensionPoint,
+          },
+          async init({ harness, models }) {
+            harness.setModelFetch(customFetch);
+            harness.addEmbeddingProvider('corp-embed', customEmbedFactory);
+            harness.addModelClient('module-mock', {
+              capabilities: { parallelToolCalls: false, images: false },
+              async *stream() {
+                yield { type: 'text', text: 'From module client' };
+              },
+            });
+            capturedHandle = models.getModelsHandle();
+          },
+        });
+      },
+    });
+
+    const db = await createDb();
+    let backend: Awaited<ReturnType<typeof startTestBackend>> | undefined;
+    try {
+      backend = await startTestBackend({
+        features: [
+          aiChatPlugin,
+          consumerModule,
+          mockServices.rootConfig.factory({
+            data: {
+              aiChat: {
+                llm: {
+                  baseUrl: 'https://llm.example.com/v1',
+                  model: 'oauth-chat',
+                  auth: {
+                    type: 'oauth2-client-credentials',
+                    tokenUrl: 'https://auth.example.com/oauth/token',
+                    clientId: 'chat-client',
+                    clientSecret: 'chat-secret',
+                  },
+                },
+                embedding: {
+                  baseUrl: 'https://embed.example.com/v1',
+                  model: 'oauth-embed',
+                  dimensions: 3,
+                  auth: {
+                    type: 'oauth2-client-credentials',
+                    tokenUrl: 'https://auth.example.com/oauth/token',
+                    clientId: 'embed-client',
+                    clientSecret: 'embed-secret',
+                  },
+                },
+                embeddings: {
+                  corp: {
+                    provider: 'corp-embed',
+                    model: 'corp-v1',
+                    dimensions: 3,
+                  },
+                },
+              },
+            },
+          }),
+          mockServices.database.factory({ knex: db }),
+          mockServices.auditor.mock().factory,
+          mockServices.httpAuth.factory({
+            defaultCredentials: mockCredentials.none(),
+          }),
+          createServiceFactory({
+            service: actionsServiceRef,
+            deps: {},
+            factory: () => new FakeActions([]),
+          }),
+        ],
+      });
+
+      expect(capturedHandle).toBeDefined();
+
+      // Default managed LLM using OAuth2 + custom fetch
+      const defaultResult = await capturedHandle!.generateText({
+        system: 'Be concise.',
+        prompt: 'Hi',
+      });
+      expect(defaultResult.text).toBe('Hello from managed OAuth2 LLM');
+
+      // Module-registered ModelClient via addModelClient
+      const moduleResult = await capturedHandle!.generateText({
+        modelId: 'module-mock',
+        prompt: 'Ping',
+      });
+      expect(moduleResult.text).toBe('From module client');
+
+      // Default managed embedding using OAuth2 + custom fetch
+      const defaultEmbed = await capturedHandle!.getEmbeddingClient();
+      expect(defaultEmbed).toBeDefined();
+      expect(defaultEmbed!.dimensions).toBe(3);
+      await expect(defaultEmbed!.embed(['hello'])).resolves.toEqual([
+        [0.25, 0.5, 0.75],
+      ]);
+
+      // Named embedding via custom addEmbeddingProvider
+      const corpEmbed = await capturedHandle!.getEmbeddingClient('corp');
+      expect(corpEmbed).toBeDefined();
+      await expect(corpEmbed!.embed(['abcd'])).resolves.toEqual([[4, 3, 1]]);
+      expect(customEmbedFactory).toHaveBeenCalledWith(
+        expect.objectContaining({
+          model: 'corp-v1',
+          dimensions: 3,
+          fetch: customFetch,
+        }),
+      );
+
+      // Verify Bearer token was attached via OAuth2 on both LLM and embedding calls
+      expect(observedHeaders).toEqual(
+        expect.arrayContaining([
+          {
+            url: 'https://llm.example.com/v1/chat/completions',
+            auth: 'Bearer managed-oauth-token',
+          },
+          {
+            url: 'https://embed.example.com/v1/embeddings',
+            auth: 'Bearer managed-oauth-token',
+          },
+        ]),
+      );
+    } finally {
+      await backend?.stop();
+      await db.destroy();
     }
   });
 });

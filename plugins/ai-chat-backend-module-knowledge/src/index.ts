@@ -34,7 +34,9 @@ export {
   type TechDocsSearchIndexEntry,
 } from './chunking/markdownChunker';
 export {
+  DeferredBackendEmbeddingClient,
   OpenAiCompatibleEmbeddingClient,
+  type DeferredBackendEmbeddingClientOptions,
   type EmbeddingClient,
   type OpenAiCompatibleEmbeddingClientOptions,
 } from './embedding/EmbeddingClient';

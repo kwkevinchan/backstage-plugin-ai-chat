@@ -95,7 +95,36 @@ export interface AiChatAgentRuntimes {
 // @public
 export type AiChatBackendExtensionPoint = AiChatHarnessExtensionPoint &
   AiChatModelProviders &
+  AiChatEmbeddingProviders &
+  AiChatModelFetch &
   AiChatAgentRuntimes;
+
+// @public
+export interface AiChatEmbeddingClient {
+  // (undocumented)
+  readonly dimensions: number;
+  // (undocumented)
+  embed(texts: readonly string[]): Promise<number[][]>;
+}
+
+// @public
+export interface AiChatEmbeddingProviders {
+  addEmbeddingProvider(name: string, factory: EmbeddingProviderFactory): void;
+}
+
+// @public
+export interface AiChatGenerateTextInput {
+  modelId?: string;
+  prompt: string;
+  signal?: AbortSignal;
+  system?: string;
+}
+
+// @public
+export interface AiChatGenerateTextResult {
+  // (undocumented)
+  readonly text: string;
+}
 
 export { AiChatHarnessExtensionPoint };
 
@@ -103,8 +132,31 @@ export { AiChatHarnessExtensionPoint };
 export const aiChatHarnessExtensionPoint: ExtensionPoint<AiChatBackendExtensionPoint>;
 
 // @public
+export interface AiChatModelFetch {
+  setModelFetch(fetchImpl: typeof fetch): void;
+}
+
+// @public
 export interface AiChatModelProviders {
   addModelProvider(name: string, factory: ModelProviderFactory): void;
+}
+
+// @public
+export interface AiChatModelsExtensionPoint {
+  getModelsHandle(): AiChatModelsHandle;
+}
+
+// @public
+export const aiChatModelsExtensionPoint: ExtensionPoint<AiChatModelsExtensionPoint>;
+
+// @public
+export interface AiChatModelsHandle {
+  generateText(
+    input: AiChatGenerateTextInput,
+  ): Promise<AiChatGenerateTextResult>;
+  getEmbeddingClient(
+    embeddingId?: string,
+  ): Promise<AiChatEmbeddingClient | undefined>;
 }
 
 // @public
@@ -136,9 +188,39 @@ export function assertSafeExternalUrl(
   options?: SafeExternalUrlOptions,
 ): Promise<URL>;
 
+// @public
+export interface BearerTokenProvider {
+  getToken(): Promise<string>;
+  invalidate(failedToken?: string): void;
+  // (undocumented)
+  readonly supportsRefresh: boolean;
+}
+
 export { BeforeToolCallDecision };
 
+// @public
+export interface ConfigLike {
+  // (undocumented)
+  getOptionalConfig(key: string): ConfigLike | undefined;
+  // (undocumented)
+  getOptionalNumber(key: string): number | undefined;
+  // (undocumented)
+  getOptionalString(key: string): string | undefined;
+}
+
 export { ContextProvider };
+
+// @public
+export function createBearerAuthFetch(
+  tokenProvider: BearerTokenProvider,
+  baseFetch?: typeof fetch,
+): typeof fetch;
+
+// @public
+export function createOAuth2ClientCredentialsFetch(
+  config: OAuth2ClientCredentialsAuthConfig,
+  options?: OAuth2ClientCredentialsOptions,
+): typeof fetch;
 
 // @public
 export function createSafeExternalFetch(
@@ -150,7 +232,16 @@ export function createSafeExternalFetch(
 export const DEFAULT_AGENT_RUNTIME = 'harness';
 
 // @public
+export const DEFAULT_EMBEDDING_PROVIDER = 'openai-compatible';
+
+// @public
 export const DEFAULT_MODEL_PROVIDER = 'openai-compatible';
+
+// @public
+export const DEFAULT_OAUTH2_REFRESH_SKEW_SECONDS = 60;
+
+// @public
+export const DEFAULT_OAUTH2_TOKEN_TIMEOUT_MS = 10000;
 
 // @public
 export type DnsLookupFn = (hostname: string) => Promise<
@@ -159,6 +250,23 @@ export type DnsLookupFn = (hostname: string) => Promise<
     family: number;
   }[]
 >;
+
+// @public
+export type EmbeddingProviderFactory = (
+  settings: EmbeddingProviderSettings,
+) => unknown;
+
+// @public
+export type EmbeddingProviderSettings = {
+  model: string;
+  dimensions: number;
+  sendDimensions?: boolean;
+  apiKey?: string;
+  baseUrl?: string;
+  timeoutMs?: number;
+  auth?: ProviderAuthConfig;
+  fetch?: typeof fetch;
+};
 
 // @public
 export type ExternalRuntimeAsyncTaskStatus =
@@ -246,13 +354,72 @@ export type ModelProviderSettings = {
   baseUrl?: string;
   reportUsage?: boolean;
   parallelToolCalls?: boolean;
+  auth?: ProviderAuthConfig;
+  fetch?: typeof fetch;
 };
 
 export { ModelStreamOptions };
 
 export { ModelToolCall };
 
+// @public
+export const OAUTH2_PLACEHOLDER_API_KEY = 'oauth2-client-credentials';
+
+// @public
+export interface OAuth2ClientCredentialsAuthConfig {
+  // (undocumented)
+  audience?: string;
+  // (undocumented)
+  clientId: string;
+  // (undocumented)
+  clientSecret: string;
+  // (undocumented)
+  refreshSkewSeconds?: number;
+  // (undocumented)
+  scope?: string;
+  // (undocumented)
+  tokenUrl: string;
+  // (undocumented)
+  type: 'oauth2-client-credentials';
+}
+
+// @public
+export interface OAuth2ClientCredentialsOptions {
+  // (undocumented)
+  fetchImpl?: typeof fetch;
+  // (undocumented)
+  now?: () => number;
+  // (undocumented)
+  timeoutMs?: number;
+}
+
+// @public
+export class OAuth2ClientCredentialsTokenProvider
+  implements BearerTokenProvider
+{
+  constructor(
+    config: OAuth2ClientCredentialsAuthConfig,
+    options?: OAuth2ClientCredentialsOptions,
+  );
+  // (undocumented)
+  getToken(): Promise<string>;
+  // (undocumented)
+  invalidate(failedToken?: string): void;
+  // (undocumented)
+  readonly supportsRefresh = true;
+}
+
 export { PlanningMode };
+
+// @public
+export type ProviderAuthConfig = OAuth2ClientCredentialsAuthConfig;
+
+// @public
+export function readProviderAuthConfig(
+  block: ConfigLike,
+  keyPrefix: string,
+  apiKey?: string,
+): ProviderAuthConfig | undefined;
 
 export { RunSummary };
 

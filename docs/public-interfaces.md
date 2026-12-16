@@ -22,30 +22,23 @@ HTTP routes, permissions, and config keys do not carry separate tags. They follo
 
 The export count is the number of lines starting with `export` in each API report. `yarn check:docs` verifies that this table matches the API reports.
 
-| Entrypoint                                                      | Role                  | API Report                                              | Exports |
-| --------------------------------------------------------------- | --------------------- | ------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                  | node-library          | `packages/ai-chat-harness/report.api.md`                | 121     |
-| `@kwkevinchan/ai-chat-harness/testing`                          | node-library          | `packages/ai-chat-harness/report-testing.api.md`        | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                  | common-library        | `plugins/ai-chat-common/report.api.md`                  | 109     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                    | node-library          | `plugins/ai-chat-node/report.api.md`                    | 49      |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                   | web-library           | `plugins/ai-chat-react/report.api.md`                   | 23      |
-| `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`             | web-library           | `plugins/ai-chat-react/report-alpha.api.md`             | 8       |
-| `@kwkevinchan/backstage-plugin-ai-chat`                         | frontend-plugin       | `plugins/ai-chat/report.api.md`                         | 10      |
-| `@kwkevinchan/backstage-plugin-ai-chat/alpha`                   | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                   | 1       |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend`                 | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                 | 11      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`      | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`      | 15      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow` | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md` | 11      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`     | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`     | 11      |
-
-<<<<<<< HEAD
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md` | 49 |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md` | 51 |
-=======
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md` | 55 |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md` | 51 |
-
-> > > > > > > origin/main
-> > > > > > > | `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` | backend-plugin-module | `plugins/auth-backend-module-keycloak-bearer-provider/report.api.md` | 5 |
+| Entrypoint                                                                   | Role                  | API Report                                                           | Exports |
+| ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 121     |
+| `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 109     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 72      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
+| `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 10      |
+| `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1       |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend`                              | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                              | 11      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`                   | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`                   | 15      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`              | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`              | 11      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`                  | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`                  | 11      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`             | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md`             | 57      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`                | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`                | 53      |
+| `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` | backend-plugin-module | `plugins/auth-backend-module-keycloak-bearer-provider/report.api.md` | 5       |
 
 ## `@kwkevinchan/ai-chat-harness`
 
@@ -415,33 +408,56 @@ const path = chatPaths.session('s1');
 
 Extension point and helper functions for writing AI Chat backend modules.
 
-| Export                           | Kind      | Purpose                                                                            |
-| -------------------------------- | --------- | ---------------------------------------------------------------------------------- |
-| `aiChatHarnessExtensionPoint`    | const     | Extension point for backend modules                                                |
-| `aiChatRunItemsExtensionPoint`   | const     | Read-only extension point: the Session Items of one run                            |
-| `AiChatRunItemsReader`           | interface | `readRunItems({ runId, userRef })`: the items of the run, or `undefined`           |
-| `AiChatRunItems`                 | interface | The session id, run id and items that `readRunItems` returns                       |
-| `AiChatBackendExtensionPoint`    | type      | Extension point type: harness registrations, model providers, external runtimes    |
-| `AiChatModelProviders`           | interface | `addModelProvider`: registers a named model provider                               |
-| `ModelProviderFactory`           | type      | Creates a model for Vercel AI SDK `streamText`                                     |
-| `ModelProviderSettings`          | type      | Settings passed to a model provider                                                |
-| `DEFAULT_MODEL_PROVIDER`         | const     | Built-in provider id used when `provider` is omitted                               |
-| `AiChatAgentRuntimes`            | interface | `addAgentRuntime`: registers an external runtime                                   |
-| `AgentRuntime`                   | interface | External Agent or workflow runtime                                                 |
-| `AgentRuntimeCapabilities`       | type      | Capabilities declared by an external runtime, such as images and inserted messages |
-| `AgentRuntimeTurnInput`          | type      | Input passed to `runTurn` for one user message                                     |
-| `ExternalRuntimeEvent`           | type      | Events produced by `runTurn`                                                       |
-| `ExternalRuntimeAsyncTaskStatus` | type      | Long task status handed off by an external runtime                                 |
-| `DEFAULT_AGENT_RUNTIME`          | const     | Built-in runtime used when `runtime` is omitted: local harness loop                |
-| `assertSafeExternalUrl`          | function  | Checks outbound URL safety and blocks internal networks                            |
-| `safeExternalFetch`              | function  | `fetch` that re-checks every redirect                                              |
-| `createSafeExternalFetch`        | function  | Wraps a `fetch` to re-check every redirect                                         |
-| `SafeExternalUrlOptions`         | type      | Options for URL safety checks                                                      |
-| `SafeExternalFetchOptions`       | type      | Options for `safeExternalFetch`                                                    |
-| `DnsLookupFn`                    | type      | DNS lookup function used by `assertSafeExternalUrl`                                |
-| `isBlockedIpAddress`             | function  | Whether an IP address is loopback, private, link-local, or reserved                |
-| `urlForLog`                      | function  | Strips credentials, query, and fragment from a URL before logging                  |
-| `sanitizeErrorForLog`            | function  | Masks secrets and Bearer tokens in errors before logging                           |
+| Export                                 | Kind      | Purpose                                                                                                     |
+| -------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------- |
+| `aiChatHarnessExtensionPoint`          | const     | Extension point for backend modules                                                                         |
+| `aiChatRunItemsExtensionPoint`         | const     | Read-only extension point: the Session Items of one run                                                     |
+| `AiChatRunItemsReader`                 | interface | `readRunItems({ runId, userRef })`: the items of the run, or `undefined`                                    |
+| `AiChatRunItems`                       | interface | The session id, run id and items that `readRunItems` returns                                                |
+| `aiChatModelsExtensionPoint`           | const     | Lazy extension point giving backend modules runtime access to managed LLMs and embeddings                   |
+| `AiChatModelsExtensionPoint`           | interface | `getModelsHandle()`: returns a lazy `AiChatModelsHandle` connected after `ai-chat-backend` startup          |
+| `AiChatModelsHandle`                   | interface | Runtime handle for `generateText(...)` and `getEmbeddingClient(embeddingId?)`                               |
+| `AiChatGenerateTextInput`              | interface | Input to `AiChatModelsHandle.generateText` (`modelId?`, `system?`, `prompt`, `signal?`)                     |
+| `AiChatGenerateTextResult`             | interface | Text result returned by `AiChatModelsHandle.generateText`                                                   |
+| `AiChatBackendExtensionPoint`          | type      | Extension point type: harness registrations, model/embedding providers, model fetch, external runtimes      |
+| `AiChatModelProviders`                 | interface | `addModelProvider`: registers a named model provider                                                        |
+| `ModelProviderFactory`                 | type      | Creates a model for Vercel AI SDK `streamText`                                                              |
+| `ModelProviderSettings`                | type      | Settings passed to a model provider (including optional `auth` and `fetch`)                                 |
+| `DEFAULT_MODEL_PROVIDER`               | const     | Built-in provider id used when `provider` is omitted                                                        |
+| `AiChatModelFetch`                     | interface | `setModelFetch`: registers an optional custom `fetch` used for LLM, embedding, and OAuth 2.0 token requests |
+| `AiChatEmbeddingProviders`             | interface | `addEmbeddingProvider`: registers a named embedding provider                                                |
+| `AiChatEmbeddingClient`                | interface | Embedding client (`dimensions`, `embed(texts)`) returned by `getEmbeddingClient` or custom factories        |
+| `EmbeddingProviderFactory`             | type      | Creates an AI SDK `EmbeddingModel` or `AiChatEmbeddingClient` for `aiChat.embedding` / `aiChat.embeddings`  |
+| `EmbeddingProviderSettings`            | type      | Settings passed to an embedding provider (including `dimensions`, optional `auth`, and `fetch`)             |
+| `DEFAULT_EMBEDDING_PROVIDER`           | const     | Built-in embedding provider id used when `provider` is omitted (`openai-compatible`)                        |
+| `ProviderAuthConfig`                   | type      | Dynamic provider authentication configuration (currently `OAuth2ClientCredentialsAuthConfig`)               |
+| `OAuth2ClientCredentialsAuthConfig`    | interface | Configuration for OAuth 2.0 `client_credentials` token acquisition                                          |
+| `OAuth2ClientCredentialsOptions`       | interface | Runtime options (`fetchImpl`, `timeoutMs`, `now`) for `OAuth2ClientCredentialsTokenProvider`                |
+| `OAuth2ClientCredentialsTokenProvider` | class     | In-memory caching, single-flight, skew-refreshing OAuth 2.0 `client_credentials` token provider             |
+| `BearerTokenProvider`                  | interface | Interface for bearer token acquisition and invalidation (`getToken`, `invalidate`, `supportsRefresh`)       |
+| `ConfigLike`                           | interface | Minimal structural config interface accepted by `readProviderAuthConfig`                                    |
+| `createBearerAuthFetch`                | function  | Wraps `fetch` to attach `Authorization: Bearer`, strip placeholder SDK keys, and retry once on HTTP 401     |
+| `createOAuth2ClientCredentialsFetch`   | function  | Convenience helper combining `OAuth2ClientCredentialsTokenProvider` with `createBearerAuthFetch`            |
+| `readProviderAuthConfig`               | function  | Reads and validates `auth` from config, enforcing mutual exclusion with `apiKey`                            |
+| `DEFAULT_OAUTH2_REFRESH_SKEW_SECONDS`  | const     | Default proactive token refresh skew in seconds (`60`)                                                      |
+| `DEFAULT_OAUTH2_TOKEN_TIMEOUT_MS`      | const     | Default HTTP timeout for OAuth 2.0 token requests in milliseconds (`10000`)                                 |
+| `OAUTH2_PLACEHOLDER_API_KEY`           | const     | Placeholder key passed to AI SDK factories when OAuth 2.0 `auth` replaces static `apiKey`                   |
+| `AiChatAgentRuntimes`                  | interface | `addAgentRuntime`: registers an external runtime                                                            |
+| `AgentRuntime`                         | interface | External Agent or workflow runtime                                                                          |
+| `AgentRuntimeCapabilities`             | type      | Capabilities declared by an external runtime, such as images and inserted messages                          |
+| `AgentRuntimeTurnInput`                | type      | Input passed to `runTurn` for one user message                                                              |
+| `ExternalRuntimeEvent`                 | type      | Events produced by `runTurn`                                                                                |
+| `ExternalRuntimeAsyncTaskStatus`       | type      | Long task status handed off by an external runtime                                                          |
+| `DEFAULT_AGENT_RUNTIME`                | const     | Built-in runtime used when `runtime` is omitted: local harness loop                                         |
+| `assertSafeExternalUrl`                | function  | Checks outbound URL safety and blocks internal networks                                                     |
+| `safeExternalFetch`                    | function  | `fetch` that re-checks every redirect                                                                       |
+| `createSafeExternalFetch`              | function  | Wraps a `fetch` to re-check every redirect                                                                  |
+| `SafeExternalUrlOptions`               | type      | Options for URL safety checks                                                                               |
+| `SafeExternalFetchOptions`             | type      | Options for `safeExternalFetch`                                                                             |
+| `DnsLookupFn`                          | type      | DNS lookup function used by `assertSafeExternalUrl`                                                         |
+| `isBlockedIpAddress`                   | function  | Whether an IP address is loopback, private, link-local, or reserved                                         |
+| `urlForLog`                            | function  | Strips credentials, query, and fragment from a URL before logging                                           |
+| `sanitizeErrorForLog`                  | function  | Masks secrets and Bearer tokens in errors before logging                                                    |
 
 The following 23 exports are re-exported from `@kwkevinchan/ai-chat-harness` (see the harness tables above): `AgentDefinition`, `AiChatHarnessExtensionPoint`, `BeforeToolCallDecision`, `ContextProvider`, `HookName`, `Hooks`, `Item`, `ModelChunk`, `ModelClient`, `ModelImage`, `ModelImageData`, `ModelInput`, `ModelMessage`, `ModelStreamOptions`, `ModelToolCall`, `PlanningMode`, `RunSummary`, `Skill`, `SkillProvider`, `StepContext`, `ToolCall`, `ToolDescriptor`, `ToolResult`.
 

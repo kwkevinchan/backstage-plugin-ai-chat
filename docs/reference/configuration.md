@@ -28,7 +28,9 @@ Contents:
 
 ## Models
 
-`aiChat.llm` is the model with id `default`. Agents that omit `model` use it. `aiChat.models` adds more models with the same fields as `aiChat.llm`.
+`aiChat.llm` is the model with id `default`. Agents that omit `model` use it. `aiChat.models` adds more models with the same fields as `aiChat.llm`. `aiChat.embedding` (id `default`) and `aiChat.embeddings` define optional managed embedding providers that backend modules (such as `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`) can reuse through `aiChatModelsExtensionPoint`.
+
+Each model or embedding entry accepts either a static `apiKey` or a dynamic `auth` block (`type: oauth2-client-credentials`), never both.
 
 ```yaml
 aiChat:
@@ -47,7 +49,8 @@ aiChat:
     baseUrl: https://api.openai.com/v1
     # API key for the model provider. When omitted, built-in providers fall back to their SDK
     # environment variables (OPENAI_API_KEY, ANTHROPIC_API_KEY, AZURE_API_KEY,
-    # GOOGLE_GENERATIVE_AI_API_KEY), or omit auth headers for openai-compatible. Secret field.
+    # GOOGLE_GENERATIVE_AI_API_KEY), or omit auth headers for openai-compatible.
+    # Cannot be combined with auth. Secret field.
     apiKey: ${OPENAI_API_KEY}
     # Model name (or Azure deployment name for provider: azure) sent with every request. Required.
     model: gpt-4o-mini
@@ -82,7 +85,7 @@ aiChat:
       provider: openai-compatible
       # Same as aiChat.llm.baseUrl. Required when provider is openai-compatible or azure.
       baseUrl: https://llm.example.com/v1
-      # Same as aiChat.llm.apiKey. Secret field.
+      # Same as aiChat.llm.apiKey. Cannot be combined with auth. Secret field.
       apiKey: ${FAST_LLM_KEY}
       # Required.
       model: small-model
@@ -103,7 +106,67 @@ aiChat:
       reasoning: false
       # Optional context window size in tokens. Positive integer.
       contextWindow: 64000
+    enterprise:
+      provider: openai-compatible
+      baseUrl: https://gateway.example.com/v1
+      # Dynamic OAuth 2.0 client_credentials authentication (mutually exclusive with apiKey).
+      # Tokens are cached in memory, refreshed proactively before expiry, and retried once on HTTP 401.
+      auth:
+        type: oauth2-client-credentials
+        tokenUrl: https://idp.example.com/oauth/token
+        clientId: ${LLM_OAUTH_CLIENT_ID}
+        clientSecret: ${LLM_OAUTH_CLIENT_SECRET}
+        scope: llm:invoke
+        audience: https://gateway.example.com
+        refreshSkewSeconds: 60
+      model: enterprise-chat
+  embedding:
+    # Optional default managed embedding provider (id: default).
+    # Built-in providers: openai-compatible, openai, azure, google. Additional providers can be registered
+    # by a backend module via addEmbeddingProvider. Default: openai-compatible.
+    provider: openai-compatible
+    # Base URL of the embeddings API. Required when provider is openai-compatible or azure.
+    baseUrl: https://api.openai.com/v1
+    # Static API key. Cannot be combined with auth. Secret field.
+    apiKey: ${OPENAI_API_KEY}
+    # Embedding model name (or Azure deployment name). Required when embedding is set.
+    model: text-embedding-3-small
+    # Vector dimensionality produced by the model. Positive integer. Required when embedding is set.
+    dimensions: 1536
+    # Whether to include dimensions in embedding API requests. Default: false.
+    sendDimensions: false
+    # Request timeout in seconds. Positive integer. Default: 30.
+    timeoutSeconds: 30
+    # Maximum texts per embedding batch request. Positive integer. Default: 64.
+    batchSize: 64
+  embeddings:
+    # Additional named embedding providers. Key follows model id rules and must not be default.
+    multilingual:
+      provider: openai-compatible
+      baseUrl: https://embed.example.com/v1
+      # Dynamic OAuth 2.0 client_credentials authentication (mutually exclusive with apiKey).
+      auth:
+        type: oauth2-client-credentials
+        tokenUrl: https://idp.example.com/oauth/token
+        clientId: ${EMBED_OAUTH_CLIENT_ID}
+        clientSecret: ${EMBED_OAUTH_CLIENT_SECRET}
+        scope: embeddings:invoke
+        audience: https://embed.example.com
+        refreshSkewSeconds: 60
+      model: text-embedding-3-large
+      dimensions: 3072
+      sendDimensions: false
+      timeoutSeconds: 30
+      batchSize: 64
+    static-key-embed:
+      provider: openai-compatible
+      baseUrl: https://embed.example.com/v1
+      apiKey: ${EMBED_API_KEY}
+      model: text-embedding-3-small
+      dimensions: 1536
 ```
+
+`aiChat.llm` and `aiChat.embedding` also accept the same `auth` block instead of `apiKey`: `aiChat.llm.auth` (`aiChat.llm.auth.type`, `aiChat.llm.auth.tokenUrl`, `aiChat.llm.auth.clientId`, `aiChat.llm.auth.clientSecret`, `aiChat.llm.auth.scope`, `aiChat.llm.auth.audience`, `aiChat.llm.auth.refreshSkewSeconds`) and `aiChat.embedding.auth` (`aiChat.embedding.auth.type`, `aiChat.embedding.auth.tokenUrl`, `aiChat.embedding.auth.clientId`, `aiChat.embedding.auth.clientSecret`, `aiChat.embedding.auth.scope`, `aiChat.embedding.auth.audience`, `aiChat.embedding.auth.refreshSkewSeconds`).
 
 `aiChat.llm.images` controls image support for the default model (and globally when no other model is selected). When a user switches to a model in `aiChat.models.<id>`, image attachment availability follows that model's `images` setting.
 
@@ -756,6 +819,8 @@ aiChat:
 
 Requires the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` backend module and a PostgreSQL database (startup fails fast on SQLite). Registers `knowledge.search`, `knowledge.get_doc_outline`, `knowledge.read_section`, and `knowledge.draft_org_doc` actions.
 
+To reuse an embedding provider managed by `ai-chat-backend` (`aiChat.embedding` or `aiChat.embeddings.<id>`), set `aiChat.knowledge.embeddingId` (or `aiChat.knowledge.embedding.embeddingId`), or omit both when `aiChat.embedding` is configured. To keep an inline OpenAI-compatible endpoint instead, omit `embeddingId` and set `baseUrl`, `model`, and `dimensions` (with either `apiKey` or `auth`, never both).
+
 ```yaml
 aiChat:
   knowledge:
@@ -769,20 +834,35 @@ aiChat:
     chunkTokenLimit: 256
     # Maximum characters returned per page by knowledge.read_section. Positive integer. Default: 12000.
     maxSectionChars: 12000
-    # Optional OpenAI-compatible embedding configuration for pgvector hybrid search.
-    # When omitted, only PostgreSQL full-text search is used.
+    # Optional id of a managed embedding provider (default for aiChat.embedding, or a key in aiChat.embeddings).
+    # Cannot be combined with embedding.embeddingId or inline embedding settings.
+    embeddingId: multilingual
+    # Optional embedding configuration for pgvector hybrid search.
+    # Either set embeddingId to reuse a managed embedding, or set inline baseUrl/model/dimensions.
+    # When both aiChat.knowledge.embeddingId and aiChat.knowledge.embedding are omitted, aiChat.embedding is reused automatically if set.
     embedding:
-      # Base URL of an OpenAI-compatible embeddings endpoint (without trailing /embeddings).
-      # Must start with http:// or https://. Required when embedding is set.
+      # Optional id of a managed embedding provider (mutually exclusive with inline fields and top-level embeddingId).
+      embeddingId: multilingual
+      # Base URL of an inline OpenAI-compatible embeddings endpoint (without trailing /embeddings).
+      # Must start with http:// or https://. Required when using inline settings.
       baseUrl: https://api.openai.com/v1
-      # Embedding model name sent to the embeddings endpoint. Required when embedding is set.
+      # Embedding model name sent to the inline embeddings endpoint. Required when using inline settings.
       model: text-embedding-3-small
-      # Vector dimensionality produced by the model. Positive integer. Required when embedding is set.
+      # Vector dimensionality produced by the inline model. Positive integer. Required when using inline settings.
       dimensions: 1536
-      # Whether to include the dimensions parameter in embedding API requests. Default: false.
+      # Whether to include the dimensions parameter in inline embedding API requests. Default: false.
       sendDimensions: false
-      # Optional API key sent as Authorization: Bearer. Secret field.
+      # Optional API key sent as Authorization: Bearer for inline requests. Cannot be combined with auth. Secret field.
       apiKey: ${OPENAI_API_KEY}
+      # Optional OAuth 2.0 client_credentials auth for inline requests (mutually exclusive with apiKey).
+      auth:
+        type: oauth2-client-credentials
+        tokenUrl: https://idp.example.com/oauth/token
+        clientId: ${EMBED_OAUTH_CLIENT_ID}
+        clientSecret: ${EMBED_OAUTH_CLIENT_SECRET}
+        scope: embeddings:invoke
+        audience: https://embed.example.com
+        refreshSkewSeconds: 60
       # Request timeout in seconds. Positive integer. Default: 30.
       timeoutSeconds: 30
 ```
@@ -790,6 +870,8 @@ aiChat:
 ## Personal Memory (`aiChat.memory`)
 
 Requires the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` backend module and a PostgreSQL database (startup fails fast on SQLite).
+
+To reuse a model managed by `ai-chat-backend` (`aiChat.llm`, `aiChat.models.<id>`, or a module `addModelClient`), set `aiChat.memory.extractionModel.modelId` (or an empty `extractionModel: {}` block to use `aiChat.llm`). To use an inline OpenAI-compatible endpoint instead, omit `modelId` and set `baseUrl` and `model` (with either `apiKey` or `auth`, never both).
 
 ```yaml
 aiChat:
@@ -806,14 +888,26 @@ aiChat:
     shortTermSearchLimit: 5
     # Interval in seconds between background memory extraction runs. Positive integer. Default: 60.
     extractionIntervalSeconds: 60
-    # Optional OpenAI-compatible Chat Completions endpoint for background memory extraction.
+    # Optional model configuration for background memory extraction.
     extractionModel:
-      # Base URL of the API (without trailing /chat/completions). Must start with http:// or https://. Required when extractionModel is set.
+      # Id of a model managed by ai-chat-backend (default for aiChat.llm, a key in aiChat.models, or a module addModelClient id).
+      # Cannot be combined with inline baseUrl/model/apiKey/auth.
+      modelId: fast
+      # Base URL of an inline OpenAI-compatible API (without trailing /chat/completions). Must start with http:// or https://.
       baseUrl: https://api.openai.com/v1
-      # Model name sent to the extraction endpoint. Required when extractionModel is set.
+      # Model name sent to the inline extraction endpoint.
       model: gpt-4o-mini
-      # Optional API key sent as Authorization: Bearer. Secret field.
+      # Optional API key sent as Authorization: Bearer for inline requests. Cannot be combined with auth. Secret field.
       apiKey: ${OPENAI_API_KEY}
+      # Optional OAuth 2.0 client_credentials auth for inline requests (mutually exclusive with apiKey).
+      auth:
+        type: oauth2-client-credentials
+        tokenUrl: https://idp.example.com/oauth/token
+        clientId: ${MEMORY_OAUTH_CLIENT_ID}
+        clientSecret: ${MEMORY_OAUTH_CLIENT_SECRET}
+        scope: llm:invoke
+        audience: https://llm.example.com
+        refreshSkewSeconds: 60
       # Request timeout in seconds. Positive integer. Default: 30.
       timeoutSeconds: 30
 ```
@@ -888,15 +982,18 @@ The block above carries `check-docs: skip-config` because runtime-specific neste
 
 The fields below are marked `@visibility secret` or `@deepVisibility secret` in `config.d.ts`. Backstage never sends them to the frontend. Inject them through environment variables and never commit them to source control.
 
-| Config Key                                                    | Purpose                                           |
-| ------------------------------------------------------------- | ------------------------------------------------- |
-| `aiChat.llm.apiKey`, `aiChat.models.<id>.apiKey`              | Model server API key                              |
-| `aiChat.mcp.boundarySecret`                                   | Secret for MCP output boundary markers            |
-| `aiChat.mcpServers.<id>.headers.<name>`                       | Headers sent to an MCP server                     |
-| `aiChat.mcpServers.<id>.env.<name>`                           | Environment variables for stdio MCP               |
-| `aiChat.agents.<id>.runtimeOptions.apiKey`                    | API key for external runtimes (Dify)              |
-| `aiChat.agents.<id>.runtimeOptions.auth.token`, `auth.apiKey` | Credentials for external runtimes (A2A, workflow) |
-| `aiChat.asyncTasks.<id>.humanIdentity.secret`                 | HMAC secret for long task grants                  |
-| `aiChat.a2a.targets.<id>.auth.token`, `auth.apiKey`           | Credentials sent to an A2A Agent                  |
-| `aiChat.knowledge.embedding.apiKey`                           | API key for knowledge embedding endpoint          |
-| `aiChat.memory.extractionModel.apiKey`                        | API key for personal memory extraction endpoint   |
+| Config Key                                                                                | Purpose                                                 |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `aiChat.llm.apiKey`, `aiChat.models.<id>.apiKey`                                          | Model server API key                                    |
+| `aiChat.llm.auth.clientSecret`, `aiChat.models.<id>.auth.clientSecret`                    | OAuth 2.0 client secret for model providers             |
+| `aiChat.embedding.apiKey`, `aiChat.embeddings.<id>.apiKey`                                | Managed embedding provider API key                      |
+| `aiChat.embedding.auth.clientSecret`, `aiChat.embeddings.<id>.auth.clientSecret`          | OAuth 2.0 client secret for managed embedding providers |
+| `aiChat.mcp.boundarySecret`                                                               | Secret for MCP output boundary markers                  |
+| `aiChat.mcpServers.<id>.headers.<name>`                                                   | Headers sent to an MCP server                           |
+| `aiChat.mcpServers.<id>.env.<name>`                                                       | Environment variables for stdio MCP                     |
+| `aiChat.agents.<id>.runtimeOptions.apiKey`                                                | API key for external runtimes (Dify)                    |
+| `aiChat.agents.<id>.runtimeOptions.auth.token`, `auth.apiKey`                             | Credentials for external runtimes (A2A, workflow)       |
+| `aiChat.asyncTasks.<id>.humanIdentity.secret`                                             | HMAC secret for long task grants                        |
+| `aiChat.a2a.targets.<id>.auth.token`, `auth.apiKey`                                       | Credentials sent to an A2A Agent                        |
+| `aiChat.knowledge.embedding.apiKey`, `aiChat.knowledge.embedding.auth.clientSecret`       | Credentials for inline knowledge embedding endpoint     |
+| `aiChat.memory.extractionModel.apiKey`, `aiChat.memory.extractionModel.auth.clientSecret` | Credentials for inline memory extraction endpoint       |

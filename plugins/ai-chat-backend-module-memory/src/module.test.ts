@@ -27,6 +27,7 @@ import {
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import {
   aiChatHarnessExtensionPoint,
+  aiChatModelsExtensionPoint,
   aiChatRunItemsExtensionPoint,
   type Hooks,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
@@ -56,6 +57,7 @@ describe('aiChatMemoryModule onRunEnd hook', () => {
           addAgent: jest.fn(),
           addAgentRuntime: jest.fn(),
           addContextProvider: jest.fn(),
+          addEmbeddingProvider: jest.fn(),
           addHook: (name, fn) => {
             if (name === 'onRunEnd') {
               onRunEndHooks.push(fn as Hooks['onRunEnd']);
@@ -65,9 +67,16 @@ describe('aiChatMemoryModule onRunEnd hook', () => {
           addModelProvider: jest.fn(),
           addSkill: jest.fn(),
           addSkillProvider: jest.fn(),
+          setModelFetch: jest.fn(),
         });
         reg.registerExtensionPoint(aiChatRunItemsExtensionPoint, {
           getRunItemsReader: () => ({ readRunItems }),
+        });
+        reg.registerExtensionPoint(aiChatModelsExtensionPoint, {
+          getModelsHandle: () => ({
+            generateText: jest.fn(async () => ({ text: '{"memories":[]}' })),
+            getEmbeddingClient: jest.fn(async () => undefined),
+          }),
         });
         reg.registerInit({
           deps: { logger: coreServices.logger },

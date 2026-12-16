@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
-import { OpenAiCompatibleEmbeddingClient } from './EmbeddingClient';
+import type { AiChatModelsHandle } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import {
+  DeferredBackendEmbeddingClient,
+  OpenAiCompatibleEmbeddingClient,
+} from './EmbeddingClient';
 
 describe('OpenAiCompatibleEmbeddingClient', () => {
   it('batches requests, attaches bearer token, and sorts vectors by response index', async () => {
@@ -111,6 +115,106 @@ describe('OpenAiCompatibleEmbeddingClient', () => {
     });
     await expect(client2.embed(['hello'])).rejects.toThrow(
       /dimension mismatch/i,
+    );
+  });
+
+  it('supports OAuth 2.0 client_credentials auth and rejects combining apiKey and auth', async () => {
+    expect(
+      () =>
+        new OpenAiCompatibleEmbeddingClient({
+          baseUrl: 'https://embeddings.example.com/v1',
+          model: 'text-embedding-3-small',
+          dimensions: 3,
+          apiKey: 'static-key',
+          auth: {
+            type: 'oauth2-client-credentials',
+            tokenUrl: 'https://auth.example.com/oauth/token',
+            clientId: 'cid',
+            clientSecret: 'csec',
+          },
+        }),
+    ).toThrow(/both apiKey and auth/);
+
+    const fetchMock = jest.fn(async (url: string, init?: RequestInit) => {
+      if (url === 'https://auth.example.com/oauth/token') {
+        return new Response(
+          JSON.stringify({
+            access_token: 'oauth-embed-token',
+            expires_in: 300,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      const headers = new Headers(init?.headers);
+      expect(headers.get('authorization')).toBe('Bearer oauth-embed-token');
+      return new Response(
+        JSON.stringify({ data: [{ index: 0, embedding: [0.1, 0.2, 0.3] }] }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as unknown as typeof fetch;
+
+    const client = new OpenAiCompatibleEmbeddingClient({
+      baseUrl: 'https://embeddings.example.com/v1',
+      model: 'text-embedding-3-small',
+      dimensions: 3,
+      auth: {
+        type: 'oauth2-client-credentials',
+        tokenUrl: 'https://auth.example.com/oauth/token',
+        clientId: 'cid',
+        clientSecret: 'csec',
+      },
+      fetchImpl: fetchMock,
+    });
+
+    await expect(client.embed(['hello'])).resolves.toEqual([[0.1, 0.2, 0.3]]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('DeferredBackendEmbeddingClient', () => {
+  it('delegates to ai-chat-backend managed embedding handle and handles empty/missing clients', async () => {
+    const embedMock = jest.fn(async (texts: readonly string[]) =>
+      texts.map(() => [1, 2, 3]),
+    );
+    const getEmbeddingClient = jest.fn(async (id?: string) =>
+      id === 'missing'
+        ? undefined
+        : {
+            dimensions: 3,
+            embed: embedMock,
+          },
+    );
+    const models: AiChatModelsHandle = {
+      generateText: jest.fn(),
+      getEmbeddingClient,
+    };
+
+    const defaultClient = new DeferredBackendEmbeddingClient({
+      dimensions: 3,
+      models,
+    });
+    expect(await defaultClient.embed([])).toEqual([]);
+    expect(getEmbeddingClient).not.toHaveBeenCalled();
+
+    expect(await defaultClient.embed(['hello'])).toEqual([[1, 2, 3]]);
+    expect(getEmbeddingClient).toHaveBeenCalledWith(undefined);
+    expect(embedMock).toHaveBeenCalledWith(['hello']);
+
+    const namedClient = new DeferredBackendEmbeddingClient({
+      dimensions: 3,
+      models,
+      embeddingId: 'custom-embed',
+    });
+    expect(await namedClient.embed(['world'])).toEqual([[1, 2, 3]]);
+    expect(getEmbeddingClient).toHaveBeenCalledWith('custom-embed');
+
+    const missingClient = new DeferredBackendEmbeddingClient({
+      dimensions: 3,
+      models,
+      embeddingId: 'missing',
+    });
+    await expect(missingClient.embed(['fail'])).rejects.toThrow(
+      /Managed embedding client "missing" is not configured/,
     );
   });
 });

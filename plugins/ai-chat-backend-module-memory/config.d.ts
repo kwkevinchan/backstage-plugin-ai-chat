@@ -51,25 +51,63 @@ export interface Config {
        */
       extractionIntervalSeconds?: number;
       /**
-       * Optional OpenAI-compatible Chat Completions endpoint used for
-       * background memory extraction. When omitted, a deterministic local
-       * extractor handles explicit user preference statements.
+       * Optional model configuration for background memory extraction. Either
+       * reference a model managed by `ai-chat-backend` via `modelId` (or set an
+       * empty block `{}` to reuse `aiChat.llm`), or provide an inline
+       * OpenAI-compatible endpoint (`baseUrl`, `model`, optional `apiKey` or
+       * `auth`). When omitted, a deterministic local extractor handles explicit
+       * user preference statements.
        */
       extractionModel?: {
         /**
-         * Base URL of the OpenAI-compatible API (without trailing
+         * Id of a model managed by `ai-chat-backend` (`default` for
+         * `aiChat.llm`, a key in `aiChat.models`, or a module `addModelClient`
+         * id). Cannot be combined with inline `baseUrl`/`model`/`apiKey`/`auth`.
+         */
+        modelId?: string;
+        /**
+         * Base URL of an inline OpenAI-compatible API (without trailing
          * `/chat/completions`). Must start with `http://` or `https://`.
+         * Required when configuring an inline endpoint.
          */
-        baseUrl: string;
+        baseUrl?: string;
         /**
-         * Model name sent to the extraction endpoint.
+         * Model name sent to the inline extraction endpoint. Required when
+         * configuring an inline endpoint.
          */
-        model: string;
+        model?: string;
         /**
-         * Optional API key sent as `Authorization: Bearer`.
+         * Optional API key sent as `Authorization: Bearer` for an inline
+         * endpoint. Cannot be combined with `auth`.
          * @visibility secret
          */
         apiKey?: string;
+        /**
+         * Optional OAuth 2.0 `client_credentials` authentication for an inline
+         * endpoint. Mutually exclusive with `apiKey`.
+         */
+        auth?: {
+          /** Authentication grant type. Must be `oauth2-client-credentials`. */
+          type: 'oauth2-client-credentials';
+          /** OAuth 2.0 token endpoint URL (`http://` or `https://`). */
+          tokenUrl: string;
+          /** OAuth 2.0 client identifier. */
+          clientId: string;
+          /**
+           * OAuth 2.0 client secret.
+           * @visibility secret
+           */
+          clientSecret: string;
+          /** Optional space-delimited OAuth 2.0 scopes. */
+          scope?: string;
+          /** Optional OAuth 2.0 `audience` token parameter. */
+          audience?: string;
+          /**
+           * Seconds before token expiry to proactively refresh the cached
+           * access token. Non-negative integer. Defaults to 60.
+           */
+          refreshSkewSeconds?: number;
+        };
         /**
          * Request timeout in seconds. Positive integer. Default: 30.
          */

@@ -18,6 +18,7 @@ import type { LanguageModel } from 'ai';
 import { InputError } from '@backstage/errors';
 import {
   DEFAULT_MODEL_PROVIDER,
+  OAUTH2_PLACEHOLDER_API_KEY,
   type ModelProviderFactory,
   type ModelProviderSettings,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
@@ -52,29 +53,39 @@ function requireModelName(provider: string, model: string): string {
   return model;
 }
 
+function effectiveApiKey(settings: ModelProviderSettings): string | undefined {
+  if (settings.apiKey !== undefined) return settings.apiKey;
+  if (settings.auth !== undefined) return OAUTH2_PLACEHOLDER_API_KEY;
+  return undefined;
+}
+
 /**
  * Built-in factory for `provider: openai` (`@ai-sdk/openai`).
- * Uses `OPENAI_API_KEY` from the environment when `apiKey` is omitted.
+ * Uses `OPENAI_API_KEY` from the environment when `apiKey` and `auth` are omitted.
  */
 export function openaiFactory(settings: ModelProviderSettings): LanguageModel {
   const model = requireModelName('openai', settings.model);
+  const apiKey = effectiveApiKey(settings);
   return createOpenAI({
-    ...(settings.apiKey !== undefined && { apiKey: settings.apiKey }),
+    ...(apiKey !== undefined && { apiKey }),
     ...(settings.baseUrl !== undefined && { baseURL: settings.baseUrl }),
+    ...(settings.fetch !== undefined && { fetch: settings.fetch }),
   }).languageModel(model);
 }
 
 /**
  * Built-in factory for `provider: anthropic` (`@ai-sdk/anthropic`).
- * Uses `ANTHROPIC_API_KEY` from the environment when `apiKey` is omitted.
+ * Uses `ANTHROPIC_API_KEY` from the environment when `apiKey` and `auth` are omitted.
  */
 export function anthropicFactory(
   settings: ModelProviderSettings,
 ): LanguageModel {
   const model = requireModelName('anthropic', settings.model);
+  const apiKey = effectiveApiKey(settings);
   return createAnthropic({
-    ...(settings.apiKey !== undefined && { apiKey: settings.apiKey }),
+    ...(apiKey !== undefined && { apiKey }),
     ...(settings.baseUrl !== undefined && { baseURL: settings.baseUrl }),
+    ...(settings.fetch !== undefined && { fetch: settings.fetch }),
   }).languageModel(model);
 }
 
@@ -82,7 +93,7 @@ export function anthropicFactory(
  * Built-in factory for `provider: azure` (`@ai-sdk/azure`).
  * `model` is the Azure deployment name and `baseUrl` is the Azure OpenAI
  * `/openai` endpoint (required). Uses `AZURE_API_KEY` from the environment
- * when `apiKey` is omitted.
+ * when `apiKey` and `auth` are omitted.
  */
 export function azureFactory(settings: ModelProviderSettings): LanguageModel {
   const model = requireModelName('azure', settings.model);
@@ -91,22 +102,25 @@ export function azureFactory(settings: ModelProviderSettings): LanguageModel {
       'azure models need aiChat.llm.baseUrl or aiChat.models.<id>.baseUrl',
     );
   }
+  const apiKey = effectiveApiKey(settings);
   return createAzure({
     baseURL: settings.baseUrl,
-    ...(settings.apiKey !== undefined && { apiKey: settings.apiKey }),
+    ...(apiKey !== undefined && { apiKey }),
+    ...(settings.fetch !== undefined && { fetch: settings.fetch }),
   }).languageModel(model);
 }
 
 /**
  * Built-in factory for `provider: google` (`@ai-sdk/google`).
- * Uses `GOOGLE_GENERATIVE_AI_API_KEY` from the environment when `apiKey` is
- * omitted.
+ * Uses `GOOGLE_GENERATIVE_AI_API_KEY` from the environment when `apiKey` and `auth` are omitted.
  */
 export function googleFactory(settings: ModelProviderSettings): LanguageModel {
   const model = requireModelName('google', settings.model);
+  const apiKey = effectiveApiKey(settings);
   return createGoogle({
-    ...(settings.apiKey !== undefined && { apiKey: settings.apiKey }),
+    ...(apiKey !== undefined && { apiKey }),
     ...(settings.baseUrl !== undefined && { baseURL: settings.baseUrl }),
+    ...(settings.fetch !== undefined && { fetch: settings.fetch }),
   }).languageModel(model);
 }
 
