@@ -15,9 +15,19 @@
  */
 
 import type { HttpAuthService } from '@backstage/backend-plugin-api';
-import { NotAllowedError, NotFoundError } from '@backstage/errors';
+import {
+  ConflictError,
+  InputError,
+  NotAllowedError,
+  NotFoundError,
+} from '@backstage/errors';
 import express from 'express';
-import type { MemoryStore } from './store/MemoryStore';
+import {
+  assertOptionalMemoryKind,
+  normalizeMemoryContent,
+  type MemoryRecord,
+  type MemoryStore,
+} from './store/MemoryStore';
 
 /**
  * Dependencies for {@link createMemoryRouter}.
@@ -29,9 +39,36 @@ export interface CreateMemoryRouterDeps {
   httpAuth: Pick<HttpAuthService, 'credentials'>;
 }
 
+function serializeMemory(m: MemoryRecord) {
+  return {
+    id: m.id,
+    content: m.content,
+    source: m.source,
+    kind: m.kind,
+    createdAt: m.createdAt.toISOString(),
+    lastUsedAt: m.lastUsedAt.toISOString(),
+    ...(m.expiresAt ? { expiresAt: m.expiresAt.toISOString() } : {}),
+    useCount: m.useCount,
+    ...(m.sourceSessionId ? { sourceSessionId: m.sourceSessionId } : {}),
+    ...(m.sourceRunId ? { sourceRunId: m.sourceRunId } : {}),
+  };
+}
+
+function assertObjectBody(body: unknown): Record<string, unknown> {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new InputError('Request body must be a JSON object');
+  }
+  return body as Record<string, unknown>;
+}
+
 /**
  * Creates the Express router mounted at `/memories` on the `ai-chat` backend:
  * - `GET /`: lists the authenticated user's own personal memories.
+ * - `POST /`: creates a `stated` personal memory (`{ content, kind? }`) for the
+ *   authenticated user and returns `201` with `{ memory }`.
+ * - `PATCH /:id`: updates `content` and/or `kind` on one of the authenticated
+ *   user's own memories and returns `200` with `{ memory }` (`404` when not
+ *   found or owned by another user).
  * - `DELETE /:id`: deletes one of the authenticated user's own memories
  *   (returns 404 when not found or owned by another user).
  *
@@ -45,6 +82,7 @@ export function createMemoryRouter(
   deps: CreateMemoryRouterDeps,
 ): express.Router {
   const router = express.Router();
+  router.use(express.json({ limit: '64kb' }));
 
   async function requireUserRef(req: express.Request): Promise<string> {
     const credentials = await deps.httpAuth.credentials(req, {
@@ -62,19 +100,57 @@ export function createMemoryRouter(
       const userRef = await requireUserRef(req);
       const memories = await deps.store.list(userRef);
       res.json({
-        memories: memories.map(m => ({
-          id: m.id,
-          content: m.content,
-          source: m.source,
-          kind: m.kind,
-          createdAt: m.createdAt.toISOString(),
-          lastUsedAt: m.lastUsedAt.toISOString(),
-          ...(m.expiresAt ? { expiresAt: m.expiresAt.toISOString() } : {}),
-          useCount: m.useCount,
-          ...(m.sourceSessionId ? { sourceSessionId: m.sourceSessionId } : {}),
-          ...(m.sourceRunId ? { sourceRunId: m.sourceRunId } : {}),
-        })),
+        memories: memories.map(serializeMemory),
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/', async (req, res, next) => {
+    try {
+      const userRef = await requireUserRef(req);
+      const body = assertObjectBody(req.body);
+      const content = normalizeMemoryContent(body.content);
+      const kind = assertOptionalMemoryKind(body.kind);
+
+      const result = await deps.store.upsert(userRef, {
+        content,
+        source: 'stated',
+        ...(kind !== undefined ? { kind } : {}),
+      });
+      if (result.status === 'rejected_full') {
+        throw new ConflictError(result.reason);
+      }
+      res.status(201).json({ memory: serializeMemory(result.memory) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/:id', async (req, res, next) => {
+    try {
+      const userRef = await requireUserRef(req);
+      const body = assertObjectBody(req.body);
+      if (body.content === undefined && body.kind === undefined) {
+        throw new InputError(
+          'Request body must specify at least one of content or kind',
+        );
+      }
+      const content =
+        body.content !== undefined
+          ? normalizeMemoryContent(body.content)
+          : undefined;
+      const kind = assertOptionalMemoryKind(body.kind);
+
+      const updated = await deps.store.update(userRef, req.params.id, {
+        ...(content !== undefined ? { content } : {}),
+        ...(kind !== undefined ? { kind } : {}),
+      });
+      if (!updated) {
+        throw new NotFoundError('Memory not found');
+      }
+      res.status(200).json({ memory: serializeMemory(updated) });
     } catch (err) {
       next(err);
     }

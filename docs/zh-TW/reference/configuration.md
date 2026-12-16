@@ -856,7 +856,7 @@ aiChat:
 
 ## 個人記憶（`aiChat.memory`）
 
-需要選裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` 後端模組與 PostgreSQL 資料庫（在 SQLite 上啟動時直接失敗並報錯）。
+需要選裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` 後端模組與 PostgreSQL 資料庫（在 SQLite 上啟動時直接失敗並報錯）。會註冊 `memory.list`、`memory.save`、`memory.update`、`memory.delete` 四個 Backstage Actions（嚴格限定登入使用者；寫入與刪除需經使用者核准），並提供使用者隔離的 `/api/ai-chat/memories` CRUD 端點（`GET`、`POST`、`PATCH /:id`、`DELETE /:id`）。
 
 若要複用 `ai-chat-backend` 統一納管的模型（`aiChat.llm`、`aiChat.models.<id>` 或後端模組以 `addModelClient` 註冊的模型），請設定 `aiChat.memory.extractionModel.modelId`（或設為空物件 `extractionModel: {}` 以複用 `aiChat.llm`）。若維持行內 OpenAI 相容端點設定，請省略 `modelId` 並設定 `baseUrl` 與 `model`（認證擇一使用 `apiKey` 或 `auth`，兩者互斥）。
 

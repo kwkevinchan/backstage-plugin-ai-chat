@@ -234,6 +234,80 @@ function runMemoryStoreContractSuite(
         if (cleanup) await cleanup();
       }
     });
+
+    it('supports explicit kind on upsert, update() with search token re-indexing, length cap, and user isolation', async () => {
+      const clock = new FakeClock('2026-01-01T00:00:00.000Z');
+      const { store, cleanup } = await createStore({ clock });
+      try {
+        // Explicit short_term on stated memory sets expiresAt.
+        const created = await store.upsert(alice, {
+          content: '我目前正在排查 payments-api 逾時問題',
+          source: 'stated',
+          kind: 'short_term',
+        });
+        expect(created.status).toBe('stored');
+        if (created.status !== 'stored') return;
+        expect(created.memory.source).toBe('stated');
+        expect(created.memory.kind).toBe('short_term');
+        expect(created.memory.expiresAt).toBeDefined();
+
+        // Reject content over 500 chars on upsert and update.
+        await expect(
+          store.upsert(alice, {
+            content: 'a'.repeat(501),
+            source: 'stated',
+          }),
+        ).rejects.toThrow(/at most 500/i);
+        await expect(
+          store.update(alice, created.memory.id, { content: 'a'.repeat(501) }),
+        ).rejects.toThrow(/at most 500/i);
+        await expect(
+          store.update(alice, created.memory.id, {}),
+        ).rejects.toThrow(/at least one/i);
+
+        // Bob cannot update Alice's memory.
+        expect(
+          await store.update(bob, created.memory.id, {
+            content: 'Hijacked',
+          }),
+        ).toBeUndefined();
+
+        // Updating content re-indexes search tokens and promoting to long_term clears expiresAt.
+        clock.advanceDays(5);
+        const updated = await store.update(alice, created.memory.id, {
+          content: '偏好以繁體中文與 TypeScript 範例回覆',
+          kind: 'long_term',
+        });
+        expect(updated).toBeDefined();
+        expect(updated!.content).toBe('偏好以繁體中文與 TypeScript 範例回覆');
+        expect(updated!.kind).toBe('long_term');
+        expect(updated!.expiresAt).toBeUndefined();
+        expect(await store.search(alice, 'payments-api')).toHaveLength(0);
+        expect(await store.search(alice, '繁體中文')).toHaveLength(1);
+
+        // Demoting long_term -> short_term assigns a fresh expiresAt.
+        const demoted = await store.update(alice, created.memory.id, {
+          kind: 'short_term',
+        });
+        expect(demoted?.kind).toBe('short_term');
+        expect(demoted?.expiresAt).toBeDefined();
+
+        // Expired short-term memory cannot be updated and returns undefined.
+        clock.advanceDays(31);
+        expect(
+          await store.update(alice, created.memory.id, {
+            content: 'Too late',
+          }),
+        ).toBeUndefined();
+
+        // Non-existent id returns undefined.
+        expect(
+          await store.update(alice, 'does-not-exist', { content: 'x' }),
+        ).toBeUndefined();
+      } finally {
+        if (cleanup) await cleanup();
+      }
+    });
   });
 }
 

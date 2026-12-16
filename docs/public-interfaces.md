@@ -37,7 +37,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`              | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`              | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`                  | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`                  | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`             | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md`             | 57      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`                | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`                | 53      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`                | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`                | 57      |
 | `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` | backend-plugin-module | `plugins/auth-backend-module-keycloak-bearer-provider/report.api.md` | 5       |
 
 ## `@kwkevinchan/ai-chat-harness`
@@ -752,10 +752,12 @@ Paths are relative to `/api/ai-chat`. For request, response, and error details o
 
 ### Optional Module Routes
 
-When `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` is installed, it mounts the following user-only routes under `/api/ai-chat` (outside the core OpenAPI spec):
+When `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` is installed, it mounts the following user-only routes under `/api/ai-chat` (outside the core OpenAPI spec) and registers the `memory.list`, `memory.save`, `memory.update`, and `memory.delete` Backstage Actions:
 
 - `GET /api/ai-chat/memories`: List the caller's own personal memories (user credentials only; rejects service principals).
-- `DELETE /api/ai-chat/memories/:id`: Delete one of the caller's own memories (returns 404 when missing or owned by another user).
+- `POST /api/ai-chat/memories`: Create a stated personal memory for the caller (`201`, returns `400` on invalid content/kind, `409` when `maxMemoriesPerUser` is reached).
+- `PATCH /api/ai-chat/memories/:id`: Update `content` and/or `kind` on one of the caller's own memories (`200`, returns `400` on invalid/empty patch, `404` when missing or owned by another user).
+- `DELETE /api/ai-chat/memories/:id`: Delete one of the caller's own memories (`204`, returns `404` when missing or owned by another user).
 
 ## Permissions and Config Keys
 

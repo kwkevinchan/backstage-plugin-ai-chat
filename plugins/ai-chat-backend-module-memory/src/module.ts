@@ -20,6 +20,7 @@ import {
   createBackendModule,
   resolvePackagePath,
 } from '@backstage/backend-plugin-api';
+import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import {
   aiChatHarnessExtensionPoint,
@@ -27,6 +28,7 @@ import {
   aiChatRunItemsExtensionPoint,
   readProviderAuthConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { registerMemoryActions } from './actions';
 import {
   DEFAULT_CORE_MAX_CHARS,
   DEFAULT_SHORT_TERM_SEARCH_LIMIT,
@@ -75,7 +77,8 @@ function readPositiveInt(
 /**
  * Optional Backstage backend module for `ai-chat` that provides per-user
  * personal memory storage, lifecycle management, background extraction,
- * ContextProvider injection, and `/memories` list/delete HTTP endpoints.
+ * ContextProvider injection, `/memories` CRUD HTTP endpoints, and
+ * `memory.list` / `memory.save` / `memory.update` / `memory.delete` actions.
  *
  * @public
  */
@@ -93,6 +96,7 @@ export const aiChatMemoryModule = createBackendModule({
         httpAuth: coreServices.httpAuth,
         urlReader: coreServices.urlReader,
         catalog: catalogServiceRef,
+        actionsRegistry: actionsRegistryServiceRef,
         harness: aiChatHarnessExtensionPoint,
         runItems: aiChatRunItemsExtensionPoint,
         models: aiChatModelsExtensionPoint,
@@ -106,6 +110,7 @@ export const aiChatMemoryModule = createBackendModule({
         httpAuth,
         urlReader,
         catalog,
+        actionsRegistry,
         harness,
         runItems,
         models,
@@ -279,6 +284,8 @@ export const aiChatMemoryModule = createBackendModule({
         const mount = express.Router();
         mount.use('/memories', createMemoryRouter({ store, httpAuth }));
         httpRouter.use(mount);
+
+        registerMemoryActions({ actionsRegistry, store });
 
         await scheduler.scheduleTask({
           id: 'ai-chat-memory-extraction',

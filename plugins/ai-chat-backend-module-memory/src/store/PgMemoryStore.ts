@@ -15,6 +15,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { InputError } from '@backstage/errors';
 import type { Knex } from 'knex';
 import {
   DEFAULT_MAX_MEMORIES_PER_USER,
@@ -22,10 +23,12 @@ import {
   DEFAULT_PROMOTION_THRESHOLD,
   DEFAULT_SHORT_TERM_TTL_DAYS,
   addDays,
+  assertOptionalMemoryKind,
   assertUserRef,
   buildMemorySearchTokens,
   buildMemoryTsQuery,
   jaccardSimilarity,
+  normalizeMemoryContent,
   type MemoryClock,
   type MemoryKind,
   type MemoryRecord,
@@ -33,6 +36,7 @@ import {
   type MemorySource,
   type MemoryStore,
   type MemoryStoreCapabilities,
+  type UpdateMemoryPatch,
   type UpsertMemoryInput,
   type UpsertMemoryResult,
 } from './MemoryStore';
@@ -160,10 +164,8 @@ export class PgMemoryStore implements MemoryStore {
     input: UpsertMemoryInput,
   ): Promise<UpsertMemoryResult> {
     const user = assertUserRef(userRef);
-    const content = input.content.trim();
-    if (!content) {
-      throw new Error('Memory content must not be empty');
-    }
+    const content = normalizeMemoryContent(input.content);
+    const requestedKind = assertOptionalMemoryKind(input.kind);
 
     const now = this.clock.now();
     await this.expire(user);
@@ -187,9 +189,10 @@ export class PgMemoryStore implements MemoryStore {
 
     if (existingRow) {
       const kind: MemoryKind =
-        input.source === 'stated' || existingRow.kind === 'long_term'
+        requestedKind ??
+        (input.source === 'stated' || existingRow.kind === 'long_term'
           ? 'long_term'
-          : 'short_term';
+          : 'short_term');
       const source: MemorySource =
         input.source === 'stated' || existingRow.source === 'stated'
           ? 'stated'
@@ -240,7 +243,7 @@ export class PgMemoryStore implements MemoryStore {
     }
 
     const kind: MemoryKind =
-      input.source === 'stated' ? 'long_term' : 'short_term';
+      requestedKind ?? (input.source === 'stated' ? 'long_term' : 'short_term');
     const expiresAt =
       kind === 'long_term' ? null : addDays(now, this.shortTermTtlDays);
 
@@ -265,6 +268,60 @@ export class PgMemoryStore implements MemoryStore {
       .where({ user_ref: user, id })
       .first();
     return { status: 'stored', memory: rowToRecord(inserted!) };
+  }
+
+  async update(
+    userRef: string,
+    id: string,
+    patch: UpdateMemoryPatch,
+  ): Promise<MemoryRecord | undefined> {
+    const user = assertUserRef(userRef);
+    const trimmedId = typeof id === 'string' ? id.trim() : '';
+    if (!trimmedId) return undefined;
+
+    if (patch.content === undefined && patch.kind === undefined) {
+      throw new InputError('Update requires at least one of content or kind');
+    }
+    const nextContentInput =
+      patch.content !== undefined
+        ? normalizeMemoryContent(patch.content)
+        : undefined;
+    const nextKindInput = assertOptionalMemoryKind(patch.kind);
+
+    const now = this.clock.now();
+    const existing = await this.db<MemoryRow>(TABLE)
+      .where({ user_ref: user, id: trimmedId })
+      .first();
+    if (!existing) return undefined;
+    if (
+      existing.kind === 'short_term' &&
+      existing.expires_at &&
+      new Date(existing.expires_at).getTime() <= now.getTime()
+    ) {
+      return undefined;
+    }
+
+    const content = nextContentInput ?? existing.content;
+    const kind: MemoryKind = nextKindInput ?? existing.kind;
+    const expiresAt =
+      kind === 'long_term' ? null : addDays(now, this.shortTermTtlDays);
+    const searchTokens = buildMemorySearchTokens(content);
+
+    await this.db(TABLE)
+      .where({ user_ref: user, id: trimmedId })
+      .update({
+        content,
+        kind,
+        last_used_at: now,
+        expires_at: expiresAt,
+        search_tokens: searchTokens,
+        search_tsv: this.db.raw("to_tsvector('simple', ?)", [searchTokens]),
+      });
+
+    const updated = await this.db<MemoryRow>(TABLE)
+      .where({ user_ref: user, id: trimmedId })
+      .first();
+    return updated ? rowToRecord(updated) : undefined;
   }
 
   async list(userRef: string): Promise<MemoryRecord[]> {
