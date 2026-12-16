@@ -5746,6 +5746,7 @@ __metadata:
   dependencies:
     "@backstage/backend-plugin-api": "backstage:^"
     "@backstage/cli": "backstage:^"
+    "@backstage/config": "backstage:^"
     "@kwkevinchan/ai-chat-harness": "workspace:^"
     fast-check: "npm:^4.11.0"
   languageName: unknown

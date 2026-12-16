@@ -16,11 +16,9 @@
 
 import type { EmbeddingModel } from 'ai';
 import { InputError } from '@backstage/errors';
-import {
-  DEFAULT_EMBEDDING_PROVIDER,
-  OAUTH2_PLACEHOLDER_API_KEY,
-  type EmbeddingProviderFactory,
-  type EmbeddingProviderSettings,
+import type {
+  EmbeddingProviderFactory,
+  EmbeddingProviderSettings,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   createAzure,
@@ -28,6 +26,14 @@ import {
   createOpenAI,
   createOpenAICompatible,
 } from './aiSdk';
+
+/** Built-in embedding provider id used when `provider` is omitted. */
+export const DEFAULT_EMBEDDING_PROVIDER = 'openai-compatible';
+
+// Non-empty placeholder passed to AI SDK provider factories when OAuth 2.0
+// `auth` replaces static `apiKey`; stripped unconditionally by
+// `createOAuth2ClientCredentialsFetch` before requests leave the process.
+const OAUTH2_PLACEHOLDER_API_KEY = 'oauth2-client-credentials';
 
 /** Names of embedding providers built into the backend plugin. */
 export const BUILT_IN_EMBEDDING_PROVIDERS: ReadonlySet<string> = new Set([

@@ -59,6 +59,7 @@
   },
   "dependencies": {
     "@backstage/backend-plugin-api": "backstage:^",
+    "@backstage/config": "backstage:^",
     "@kwkevinchan/ai-chat-harness": "workspace:^"
   },
   "devDependencies": {

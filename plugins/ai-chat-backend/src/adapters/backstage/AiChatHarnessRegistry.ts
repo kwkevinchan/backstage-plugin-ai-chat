@@ -34,12 +34,14 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   DEFAULT_AGENT_RUNTIME,
-  DEFAULT_EMBEDDING_PROVIDER,
   DEFAULT_MODEL_PROVIDER,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { Logger } from '../../application/ports';
 import type { ToolOutputRule } from '../../domain';
-import { isBuiltInEmbeddingProvider } from '../model/builtInEmbeddingProviders';
+import {
+  DEFAULT_EMBEDDING_PROVIDER,
+  isBuiltInEmbeddingProvider,
+} from '../model/builtInEmbeddingProviders';
 import { isBuiltInModelProvider } from '../model/builtInProviders';
 import { limitSkillContent } from '../skills/limitSkillContent';
 import { limitToolResult, toolOutputLimitsOf } from './ActionsToolGateway';

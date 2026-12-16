@@ -27,6 +27,7 @@ import {
   builtInEmbeddingProviders,
   openaiCompatibleEmbeddingFactory,
 } from './builtInEmbeddingProviders';
+import { builtInModelProviders } from './builtInProviders';
 import {
   DeferredModelsHandle,
   createManagedModelsHandle,
@@ -303,5 +304,99 @@ describe('managed LLM & Embedding config and providers', () => {
     const resolvedEmbed = await pendingEmbed;
     expect(resolvedEmbed?.dimensions).toBe(2);
     expect(await resolvedEmbed?.embed(['q'])).toEqual([[0.25, 0.75]]);
+  });
+
+  it('strips SDK API key headers and attaches Bearer token across all built-in LLM and embedding providers', async () => {
+    const authConfig = {
+      type: 'oauth2-client-credentials' as const,
+      tokenUrl: 'https://idp.example.com/oauth/token',
+      clientId: 'cid',
+      clientSecret: 'csec',
+    };
+
+    const runProviderProbe = async (
+      invoke: (oauthFetch: typeof fetch) => Promise<void>,
+    ) => {
+      const captured: Array<{
+        authorization: string | null;
+        apiKey: string | null;
+        xApiKey: string | null;
+        xGoogApiKey: string | null;
+      }> = [];
+      const baseFetch = (async (input: string | URL, init?: RequestInit) => {
+        if (String(input) === authConfig.tokenUrl) {
+          return new Response(
+            JSON.stringify({ access_token: 'oauth-tok', expires_in: 300 }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
+        const headers = new Headers(init?.headers);
+        captured.push({
+          authorization: headers.get('authorization'),
+          apiKey: headers.get('api-key'),
+          xApiKey: headers.get('x-api-key'),
+          xGoogApiKey: headers.get('x-goog-api-key'),
+        });
+        // Short-circuit after capturing outbound headers so no provider-specific
+        // response payload parsing is needed.
+        return new Response(JSON.stringify({ error: 'probe' }), {
+          status: 500,
+          headers: { 'content-type': 'application/json' },
+        });
+      }) as typeof fetch;
+
+      const oauthFetch = createOAuth2ClientCredentialsFetch(authConfig, {
+        fetchImpl: baseFetch,
+      });
+      await invoke(oauthFetch).catch(() => undefined);
+      expect(captured).toHaveLength(1);
+      expect(captured[0]).toEqual({
+        authorization: 'Bearer oauth-tok',
+        apiKey: null,
+        xApiKey: null,
+        xGoogApiKey: null,
+      });
+    };
+
+    const llmProviders = builtInModelProviders();
+    for (const name of [
+      'openai-compatible',
+      'openai',
+      'anthropic',
+      'azure',
+      'google',
+    ]) {
+      const factory = llmProviders.get(name)!;
+      await runProviderProbe(async oauthFetch => {
+        const model = factory({
+          model: 'probe-model',
+          baseUrl: 'https://provider.example.com/v1',
+          auth: authConfig,
+          fetch: oauthFetch,
+        }) as {
+          doStream: (opts: unknown) => Promise<unknown>;
+        };
+        await model.doStream({
+          prompt: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+        });
+      });
+    }
+
+    const embedProviders = builtInEmbeddingProviders();
+    for (const name of ['openai-compatible', 'openai', 'azure', 'google']) {
+      const factory = embedProviders.get(name)!;
+      await runProviderProbe(async oauthFetch => {
+        const model = factory({
+          model: 'probe-embed',
+          dimensions: 3,
+          baseUrl: 'https://provider.example.com/v1',
+          auth: authConfig,
+          fetch: oauthFetch,
+        }) as {
+          doEmbed: (opts: unknown) => Promise<unknown>;
+        };
+        await model.doEmbed({ values: ['hi'] });
+      });
+    }
   });
 });

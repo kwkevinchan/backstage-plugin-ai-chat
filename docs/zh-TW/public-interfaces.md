@@ -27,7 +27,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 121    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 109    |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 72     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 10     |
@@ -408,58 +408,74 @@ const path = chatPaths.session('s1');
 
 寫 AI Chat 後端模組用的擴充點和工具函式。
 
-| 匯出                                   | 類型      | 用途                                                                                        |
-| -------------------------------------- | --------- | ------------------------------------------------------------------------------------------- |
-| `aiChatHarnessExtensionPoint`          | const     | 後端模組用的擴充點                                                                          |
-| `aiChatRunItemsExtensionPoint`         | const     | 唯讀的擴充點：讀一個 Run 的 Session Item                                                    |
-| `AiChatRunItemsReader`                 | interface | `readRunItems({ runId, userRef })`：該 Run 的 Item，沒有就回 `undefined`                    |
-| `AiChatRunItems`                       | interface | `readRunItems` 回傳的 session id、run id 和 Item                                            |
-| `aiChatModelsExtensionPoint`           | const     | 延遲繫結擴充點，讓後端模組於執行期存取 `ai-chat-backend` 納管的 LLM 與 embedding            |
-| `AiChatModelsExtensionPoint`           | interface | `getModelsHandle()`：取得在 `ai-chat-backend` 啟動後自動連線的延遲 `AiChatModelsHandle`     |
-| `AiChatModelsHandle`                   | interface | 執行期呼叫介面：`generateText(...)` 與 `getEmbeddingClient(embeddingId?)`                   |
-| `AiChatGenerateTextInput`              | interface | `AiChatModelsHandle.generateText` 的輸入（`modelId?`、`system?`、`prompt`、`signal?`）      |
-| `AiChatGenerateTextResult`             | interface | `AiChatModelsHandle.generateText` 回傳的文字結果                                            |
-| `AiChatBackendExtensionPoint`          | type      | 擴充點的型別：harness 註冊、模型／embedding 供應者、自訂 fetch、外部執行環境                |
-| `AiChatModelProviders`                 | interface | `addModelProvider`：註冊有名稱的模型供應者                                                  |
-| `ModelProviderFactory`                 | type      | 為 Vercel AI SDK 的 `streamText` 建立模型                                                   |
-| `ModelProviderSettings`                | type      | 傳給模型供應者的設定（含選填 `auth` 與 `fetch`）                                            |
-| `DEFAULT_MODEL_PROVIDER`               | const     | 沒寫 `provider` 時用的內建供應者 id                                                         |
-| `AiChatModelFetch`                     | interface | `setModelFetch`：註冊選填的自訂 `fetch`，套用於 LLM、embedding 與 OAuth 2.0 權杖請求        |
-| `AiChatEmbeddingProviders`             | interface | `addEmbeddingProvider`：註冊有名稱的 embedding 供應者                                       |
-| `AiChatEmbeddingClient`                | interface | `getEmbeddingClient` 或自訂工廠回傳的 embedding 客戶端（`dimensions`、`embed(texts)`）      |
-| `EmbeddingProviderFactory`             | type      | 為 `aiChat.embedding`／`aiChat.embeddings` 建立 AI SDK `EmbeddingModel` 或 embedding 客戶端 |
-| `EmbeddingProviderSettings`            | type      | 傳給 embedding 供應者的設定（含 `dimensions`、選填 `auth` 與 `fetch`）                      |
-| `DEFAULT_EMBEDDING_PROVIDER`           | const     | 沒寫 `provider` 時用的內建 embedding 供應者 id（`openai-compatible`）                       |
-| `ProviderAuthConfig`                   | type      | 供應商動態認證設定（目前為 `OAuth2ClientCredentialsAuthConfig`）                            |
-| `OAuth2ClientCredentialsAuthConfig`    | interface | OAuth 2.0 `client_credentials` 取得存取權杖的設定                                           |
-| `OAuth2ClientCredentialsOptions`       | interface | `OAuth2ClientCredentialsTokenProvider` 的執行期選項（`fetchImpl`、`timeoutMs`、`now`）      |
-| `OAuth2ClientCredentialsTokenProvider` | class     | 支援記憶體快取、single-flight 併發合併與到期前主動更新的 OAuth 2.0 權杖供應者               |
-| `BearerTokenProvider`                  | interface | Bearer 權杖取得與失效介面（`getToken`、`invalidate`、`supportsRefresh`）                    |
-| `ConfigLike`                           | interface | `readProviderAuthConfig` 接受的最小結構化設定介面                                           |
-| `createBearerAuthFetch`                | function  | 包裝 `fetch` 以附加 `Authorization: Bearer`、清除佔位金鑰並在 HTTP 401 重試一次             |
-| `createOAuth2ClientCredentialsFetch`   | function  | 結合 `OAuth2ClientCredentialsTokenProvider` 與 `createBearerAuthFetch` 的便捷函式           |
-| `readProviderAuthConfig`               | function  | 從設定讀取並驗證 `auth`，同時檢查與 `apiKey` 的互斥限制                                     |
-| `DEFAULT_OAUTH2_REFRESH_SKEW_SECONDS`  | const     | 預設權杖到期前提前更新秒數（`60`）                                                          |
-| `DEFAULT_OAUTH2_TOKEN_TIMEOUT_MS`      | const     | 預設 OAuth 2.0 權杖端點 HTTP 逾時毫秒數（`10000`）                                          |
-| `OAUTH2_PLACEHOLDER_API_KEY`           | const     | 啟用 OAuth 2.0 `auth` 時傳給 AI SDK 工廠的佔位金鑰常數                                      |
-| `AiChatAgentRuntimes`                  | interface | `addAgentRuntime`：註冊外部執行環境                                                         |
-| `AgentRuntime`                         | interface | 外部的 Agent 或工作流程執行環境                                                             |
-| `AgentRuntimeCapabilities`             | type      | 外部執行環境宣告的能力，例如圖片、插入訊息                                                  |
-| `AgentRuntimeTurnInput`                | type      | 一輪使用者訊息傳給 `runTurn` 的輸入                                                         |
-| `ExternalRuntimeEvent`                 | type      | `runTurn` 產生的事件                                                                        |
-| `ExternalRuntimeAsyncTaskStatus`       | type      | 外部執行環境交出的長任務狀態                                                                |
-| `DEFAULT_AGENT_RUNTIME`                | const     | 沒寫 `runtime` 時用的內建執行環境：本機的 harness 迴圈                                      |
-| `assertSafeExternalUrl`                | function  | 檢查對外的 URL 安全，擋下內部網路                                                           |
-| `safeExternalFetch`                    | function  | 每一次重新導向都檢查的 `fetch`                                                              |
-| `createSafeExternalFetch`              | function  | 包裝成每一次重新導向都檢查的 `fetch`                                                        |
-| `SafeExternalUrlOptions`               | type      | URL 檢查的選項                                                                              |
-| `SafeExternalFetchOptions`             | type      | `safeExternalFetch` 的選項                                                                  |
-| `DnsLookupFn`                          | type      | `assertSafeExternalUrl` 用的 DNS 查詢函式                                                   |
-| `isBlockedIpAddress`                   | function  | IP 位址是否屬於 loopback、私有、link-local 或保留的範圍                                     |
-| `urlForLog`                            | function  | 寫日誌前去掉 URL 的帳號密碼、查詢參數和片段                                                 |
-| `sanitizeErrorForLog`                  | function  | 寫日誌前遮蔽錯誤裡的密鑰和 Bearer 權杖                                                      |
+| 匯出                                 | 類型      | 用途                                                                                        |
+| ------------------------------------ | --------- | ------------------------------------------------------------------------------------------- |
+| `aiChatHarnessExtensionPoint`        | const     | 後端模組用的擴充點                                                                          |
+| `aiChatRunItemsExtensionPoint`       | const     | 唯讀的擴充點：讀一個 Run 的 Session Item                                                    |
+| `AiChatRunItemsReader`               | interface | `readRunItems({ runId, userRef })`：該 Run 的 Item，沒有就回 `undefined`                    |
+| `AiChatRunItems`                     | interface | `readRunItems` 回傳的 session id、run id 和 Item                                            |
+| `aiChatModelsExtensionPoint`         | const     | 延遲繫結擴充點，讓後端模組於執行期存取 `ai-chat-backend` 納管的 LLM 與 embedding            |
+| `AiChatModelsExtensionPoint`         | interface | `getModelsHandle()`：取得在 `ai-chat-backend` 啟動後自動連線的延遲 `AiChatModelsHandle`     |
+| `AiChatModelsHandle`                 | interface | 執行期呼叫介面：`generateText(...)` 與 `getEmbeddingClient(embeddingId?)`                   |
+| `AiChatGenerateTextInput`            | interface | `AiChatModelsHandle.generateText` 的輸入（`modelId?`、`system?`、`prompt`、`signal?`）      |
+| `AiChatGenerateTextResult`           | interface | `AiChatModelsHandle.generateText` 回傳的文字結果                                            |
+| `AiChatBackendExtensionPoint`        | type      | 擴充點的型別：harness 註冊、模型／embedding 供應者、自訂 fetch、外部執行環境                |
+| `AiChatModelProviders`               | interface | `addModelProvider`：註冊有名稱的模型供應者                                                  |
+| `ModelProviderFactory`               | type      | 為 Vercel AI SDK 的 `streamText` 建立模型                                                   |
+| `ModelProviderSettings`              | type      | 傳給模型供應者的設定（含選填 `auth` 與 `fetch`）                                            |
+| `DEFAULT_MODEL_PROVIDER`             | const     | 沒寫 `provider` 時用的內建供應者 id                                                         |
+| `AiChatModelFetch`                   | interface | `setModelFetch`：註冊選填的自訂 `fetch`，套用於 LLM、embedding 與 OAuth 2.0 權杖請求        |
+| `AiChatEmbeddingProviders`           | interface | `addEmbeddingProvider`：註冊有名稱的 embedding 供應者                                       |
+| `AiChatEmbeddingClient`              | interface | `getEmbeddingClient` 或自訂工廠回傳的 embedding 客戶端（`dimensions`、`embed(texts)`）      |
+| `EmbeddingProviderFactory`           | type      | 為 `aiChat.embedding`／`aiChat.embeddings` 建立 AI SDK `EmbeddingModel` 或 embedding 客戶端 |
+| `EmbeddingProviderSettings`          | type      | 傳給 embedding 供應者的設定（含 `dimensions`、選填 `auth` 與 `fetch`）                      |
+| `ProviderAuthConfig`                 | type      | 供應商動態認證設定（目前為 `OAuth2ClientCredentialsAuthConfig`）                            |
+| `OAuth2ClientCredentialsAuthConfig`  | interface | OAuth 2.0 `client_credentials` 取得存取權杖的設定                                           |
+| `OAuth2ClientCredentialsOptions`     | interface | `createOAuth2ClientCredentialsFetch` 的執行期選項（`fetchImpl`、`timeoutMs`、`now`）        |
+| `createOAuth2ClientCredentialsFetch` | function  | 建立具備快取、single-flight、提前刷新與 401 重試一次的 OAuth 2.0 `client_credentials` fetch |
+| `readProviderAuthConfig`             | function  | 從 Backstage `Config` 讀取並驗證 `auth`，同時檢查與 `apiKey` 的互斥限制                     |
+| `AiChatAgentRuntimes`                | interface | `addAgentRuntime`：註冊外部執行環境                                                         |
+| `AgentRuntime`                       | interface | 外部的 Agent 或工作流程執行環境                                                             |
+| `AgentRuntimeCapabilities`           | type      | 外部執行環境宣告的能力，例如圖片、插入訊息                                                  |
+| `AgentRuntimeTurnInput`              | type      | 一輪使用者訊息傳給 `runTurn` 的輸入                                                         |
+| `ExternalRuntimeEvent`               | type      | `runTurn` 產生的事件                                                                        |
+| `ExternalRuntimeAsyncTaskStatus`     | type      | 外部執行環境交出的長任務狀態                                                                |
+| `DEFAULT_AGENT_RUNTIME`              | const     | 沒寫 `runtime` 時用的內建執行環境：本機的 harness 迴圈                                      |
+| `assertSafeExternalUrl`              | function  | 檢查對外的 URL 安全，擋下內部網路                                                           |
+| `safeExternalFetch`                  | function  | 每一次重新導向都檢查的 `fetch`                                                              |
+| `createSafeExternalFetch`            | function  | 包裝成每一次重新導向都檢查的 `fetch`                                                        |
+| `SafeExternalUrlOptions`             | type      | URL 檢查的選項                                                                              |
+| `SafeExternalFetchOptions`           | type      | `safeExternalFetch` 的選項                                                                  |
+| `DnsLookupFn`                        | type      | `assertSafeExternalUrl` 用的 DNS 查詢函式                                                   |
+| `isBlockedIpAddress`                 | function  | IP 位址是否屬於 loopback、私有、link-local 或保留的範圍                                     |
+| `urlForLog`                          | function  | 寫日誌前去掉 URL 的帳號密碼、查詢參數和片段                                                 |
+| `sanitizeErrorForLog`                | function  | 寫日誌前遮蔽錯誤裡的密鑰和 Bearer 權杖                                                      |
 
 下列 23 個匯出從 `@kwkevinchan/ai-chat-harness` 轉出，用途見 harness 的表：`AgentDefinition`、`AiChatHarnessExtensionPoint`、`BeforeToolCallDecision`、`ContextProvider`、`HookName`、`Hooks`、`Item`、`ModelChunk`、`ModelClient`、`ModelImage`、`ModelImageData`、`ModelInput`、`ModelMessage`、`ModelStreamOptions`、`ModelToolCall`、`PlanningMode`、`RunSummary`、`Skill`、`SkillProvider`、`StepContext`、`ToolCall`、`ToolDescriptor`、`ToolResult`。
+
+若需使用靜態 `apiKey` 與內建 OAuth 2.0 `client_credentials` 以外的驗證方式（例如 mTLS、AWS SigV4、雲端 Managed Identity 或企業客製換票），請透過 `setModelFetch` 注入自訂 `fetch`（或在自訂 `addModelProvider`／`addEmbeddingProvider` 工廠內包裝 `fetch`）：
+
+```ts
+import { createBackendModule } from '@backstage/backend-plugin-api';
+import { aiChatHarnessExtensionPoint } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+
+export const customAuthModule = createBackendModule({
+  pluginId: 'ai-chat',
+  moduleId: 'custom-model-auth',
+  register(env) {
+    env.registerInit({
+      deps: { aiChat: aiChatHarnessExtensionPoint },
+      async init({ aiChat }) {
+        aiChat.setModelFetch(async (input, init) => {
+          const headers = new Headers(init?.headers);
+          headers.set('x-corp-signature', await signRequest(input, init));
+          return fetch(input, { ...init, headers });
+        });
+      },
+    });
+  },
+});
+```
 
 ```ts
 import { createBackendModule } from '@backstage/backend-plugin-api';

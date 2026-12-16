@@ -14,29 +14,10 @@
  * limitations under the License.
  */
 
-/**
- * Default number of seconds before token expiry to proactively refresh an
- * OAuth 2.0 `client_credentials` access token.
- *
- * @public
- */
-export const DEFAULT_OAUTH2_REFRESH_SKEW_SECONDS = 60;
+import type { Config } from '@backstage/config';
 
-/**
- * Default timeout in milliseconds for one OAuth 2.0 token endpoint request.
- *
- * @public
- */
-export const DEFAULT_OAUTH2_TOKEN_TIMEOUT_MS = 10_000;
-
-/**
- * Placeholder API key passed to third-party provider SDKs that require a
- * non-empty `apiKey` string even when authentication is injected by an
- * OAuth 2.0 `fetch` wrapper. Stripped before requests leave the process.
- *
- * @public
- */
-export const OAUTH2_PLACEHOLDER_API_KEY = 'oauth2-client-credentials';
+const DEFAULT_OAUTH2_REFRESH_SKEW_SECONDS = 60;
+const DEFAULT_OAUTH2_TOKEN_TIMEOUT_MS = 10_000;
 
 /**
  * OAuth 2.0 `client_credentials` authentication configuration shared by LLM
@@ -61,12 +42,7 @@ export interface OAuth2ClientCredentialsAuthConfig {
  */
 export type ProviderAuthConfig = OAuth2ClientCredentialsAuthConfig;
 
-/**
- * Provides Bearer access tokens for an upstream model or embedding endpoint.
- *
- * @public
- */
-export interface BearerTokenProvider {
+interface BearerTokenProvider {
   readonly supportsRefresh: boolean;
   /** Returns a Bearer token without the `Bearer ` prefix. */
   getToken(): Promise<string>;
@@ -78,8 +54,7 @@ export interface BearerTokenProvider {
 }
 
 /**
- * Options for {@link OAuth2ClientCredentialsTokenProvider} and
- * {@link createOAuth2ClientCredentialsFetch}.
+ * Options for {@link createOAuth2ClientCredentialsFetch}.
  *
  * @public
  */
@@ -89,26 +64,17 @@ export interface OAuth2ClientCredentialsOptions {
   timeoutMs?: number;
 }
 
-/**
- * Minimal structural subset of Backstage `Config` accepted by
- * {@link readProviderAuthConfig} so `ai-chat-node` does not require a runtime
- * dependency on `@backstage/config`.
- *
- * @public
- */
-export interface ConfigLike {
-  getOptionalConfig(key: string): ConfigLike | undefined;
-  getOptionalString(key: string): string | undefined;
-  getOptionalNumber(key: string): number | undefined;
-}
-
 type CachedToken = {
   token: string;
   refreshAt: number;
 };
 
 const SAFE_OAUTH_ERROR_RE = /^[A-Za-z0-9_.-]{1,64}$/;
-const PLACEHOLDER_API_KEY_HEADERS = ['api-key', 'x-api-key', 'x-goog-api-key'];
+// Provider SDK API key headers stripped unconditionally in OAuth 2.0 Bearer
+// mode (`@ai-sdk/azure`: api-key, `@ai-sdk/anthropic`: x-api-key,
+// `@ai-sdk/google`: x-goog-api-key). `authorization` (used by `@ai-sdk/openai`
+// and `@ai-sdk/openai-compatible`) is overwritten directly with Bearer token.
+const SDK_API_KEY_HEADERS = ['api-key', 'x-api-key', 'x-goog-api-key'];
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -158,12 +124,10 @@ function isRetryableBody(body: BodyInit | null | undefined): boolean {
 }
 
 /**
- * In-memory OAuth 2.0 `client_credentials` token provider with single-flight
- * deduplication, proactive refresh before expiry (clamped to half the TTL for
- * short-lived tokens), and sanitized errors that never echo `clientSecret` or
- * access tokens.
- *
- * @public
+ * Package-internal in-memory OAuth 2.0 `client_credentials` token provider
+ * with single-flight deduplication, proactive refresh before expiry (clamped
+ * to half the TTL for short-lived tokens), and sanitized errors that never
+ * echo `clientSecret` or access tokens.
  */
 export class OAuth2ClientCredentialsTokenProvider
   implements BearerTokenProvider
@@ -331,14 +295,7 @@ export class OAuth2ClientCredentialsTokenProvider
   }
 }
 
-/**
- * Wraps a `fetch` implementation so every request carries an
- * `Authorization: Bearer <token>` header from `tokenProvider` and retries once
- * after invalidating the cache when the upstream returns HTTP 401.
- *
- * @public
- */
-export function createBearerAuthFetch(
+function createBearerAuthFetch(
   tokenProvider: BearerTokenProvider,
   baseFetch: typeof fetch = fetch,
 ): typeof fetch {
@@ -350,10 +307,8 @@ export function createBearerAuthFetch(
     const headers = new Headers(
       init?.headers ?? (input instanceof Request ? input.headers : undefined),
     );
-    for (const key of PLACEHOLDER_API_KEY_HEADERS) {
-      if (headers.get(key) === OAUTH2_PLACEHOLDER_API_KEY) {
-        headers.delete(key);
-      }
+    for (const key of SDK_API_KEY_HEADERS) {
+      headers.delete(key);
     }
     headers.set('authorization', `Bearer ${token}`);
     return [input, { ...init, headers }];
@@ -409,7 +364,7 @@ export function createOAuth2ClientCredentialsFetch(
  * @public
  */
 export function readProviderAuthConfig(
-  block: ConfigLike,
+  block: Config,
   keyPrefix: string,
   apiKey?: string,
 ): ProviderAuthConfig | undefined {
