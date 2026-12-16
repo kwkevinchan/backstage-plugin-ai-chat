@@ -42,6 +42,7 @@ describe('readAiChatConfig', () => {
         reasoning: false,
       },
       models: new Map(),
+      embeddings: new Map(),
       maxSteps: 10,
       maxToolCallsPerRun: 30,
       maxToolCallsPerStep: 8,

@@ -29,14 +29,17 @@ import type {
 import type {
   AgentRuntime,
   AiChatBackendExtensionPoint,
+  EmbeddingProviderFactory,
   ModelProviderFactory,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   DEFAULT_AGENT_RUNTIME,
+  DEFAULT_EMBEDDING_PROVIDER,
   DEFAULT_MODEL_PROVIDER,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { Logger } from '../../application/ports';
 import type { ToolOutputRule } from '../../domain';
+import { isBuiltInEmbeddingProvider } from '../model/builtInEmbeddingProviders';
 import { isBuiltInModelProvider } from '../model/builtInProviders';
 import { limitSkillContent } from '../skills/limitSkillContent';
 import { limitToolResult, toolOutputLimitsOf } from './ActionsToolGateway';
@@ -59,9 +62,9 @@ function isHookName(value: unknown): value is HookName {
  * What backend modules add through `aiChatHarnessExtensionPoint` (X-02).
  * The plugin registers this object before the modules run, then reads the
  * agents, hooks, skills, skill providers, model clients, model providers,
- * agent runtimes and context providers when it builds the catalog and the
- * host. A repeated agent, skill, skill provider, model, provider, runtime or
- * context provider id is refused and the first registration stays.
+ * embedding providers, optional custom fetch, agent runtimes and context
+ * providers when it builds the catalog and the host. A repeated registration
+ * is refused and the first registration stays.
  */
 export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
   private readonly agentList: AgentDefinition[] = [];
@@ -69,6 +72,11 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
   private readonly skillProviderList: SkillProvider[] = [];
   private readonly modelClientMap = new Map<string, ModelClient>();
   private readonly modelProviderMap = new Map<string, ModelProviderFactory>();
+  private readonly embeddingProviderMap = new Map<
+    string,
+    EmbeddingProviderFactory
+  >();
+  private customModelFetch?: typeof fetch;
   private readonly agentRuntimeMap = new Map<string, AgentRuntime>();
   private readonly contextProviderList: ContextProvider[] = [];
   private readonly hookLists: {
@@ -176,6 +184,48 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
   }
 
   /**
+   * Registers a named embedding factory used when `aiChat.embedding.provider`
+   * or `aiChat.embeddings.<id>.provider` is this name.
+   */
+  addEmbeddingProvider(name: string, factory: EmbeddingProviderFactory): void {
+    if (typeof name !== 'string') {
+      throw new InputError('an embedding provider needs a string name');
+    }
+    assertExtensionId(name, `embedding provider ${name}`);
+    if (name === DEFAULT_EMBEDDING_PROVIDER) {
+      throw new InputError(
+        `embedding provider ${name} is the built-in default; use another name`,
+      );
+    }
+    if (isBuiltInEmbeddingProvider(name)) {
+      throw new InputError(
+        `embedding provider ${name} is a built-in provider; use another name`,
+      );
+    }
+    if (typeof factory !== 'function') {
+      throw new InputError(`embedding provider ${name} must be a function`);
+    }
+    if (this.embeddingProviderMap.has(name)) {
+      throw new InputError(`embedding provider ${name} is already registered`);
+    }
+    this.embeddingProviderMap.set(name, factory);
+  }
+
+  /**
+   * Registers a custom `fetch` implementation used as the base transport for
+   * model and embedding requests (for example mTLS, SigV4, or custom headers).
+   */
+  setModelFetch(fetchImpl: typeof fetch): void {
+    if (typeof fetchImpl !== 'function') {
+      throw new InputError('model fetch must be a function');
+    }
+    if (this.customModelFetch !== undefined) {
+      throw new InputError('model fetch is already registered');
+    }
+    this.customModelFetch = fetchImpl;
+  }
+
+  /**
    * Registers an external agent runtime used when `aiChat.agents.<id>.runtime`
    * matches `runtime.id`.
    */
@@ -230,6 +280,14 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
 
   modelProviders(): ReadonlyMap<string, ModelProviderFactory> {
     return new Map(this.modelProviderMap);
+  }
+
+  embeddingProviders(): ReadonlyMap<string, EmbeddingProviderFactory> {
+    return new Map(this.embeddingProviderMap);
+  }
+
+  modelFetch(): typeof fetch | undefined {
+    return this.customModelFetch;
   }
 
   agentRuntimes(): ReadonlyMap<string, AgentRuntime> {

@@ -30,10 +30,12 @@ export {
   type MemoryExtractionWorkerDeps,
 } from './extraction/ExtractionQueue';
 export {
+  AiChatModelMemoryExtractor,
   HeuristicMemoryExtractor,
   OpenAiCompatibleMemoryExtractor,
   enforceSourceTrustBoundary,
   partitionRunItemsForExtraction,
+  type AiChatModelMemoryExtractorOptions,
   type ExtractedMemoryCandidate,
   type MemoryExtractionInput,
   type MemoryExtractor,

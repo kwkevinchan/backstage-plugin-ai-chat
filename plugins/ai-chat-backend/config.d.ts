@@ -47,10 +47,42 @@ export interface Config {
        * API key sent to the model provider. When omitted, built-in providers
        * fall back to their SDK environment variables (`OPENAI_API_KEY`,
        * `ANTHROPIC_API_KEY`, `AZURE_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`)
-       * or omit auth headers for `openai-compatible`.
+       * or omit auth headers for `openai-compatible`. Cannot be combined with
+       * `auth`.
        * @visibility secret
        */
       apiKey?: string;
+      /**
+       * Dynamic authentication for the model provider (currently OAuth 2.0
+       * `client_credentials`). Mutually exclusive with `apiKey`.
+       */
+      auth?: {
+        /** Authentication grant type. Must be `oauth2-client-credentials`. */
+        type: 'oauth2-client-credentials';
+        /**
+         * OAuth 2.0 token endpoint URL (must start with `http://` or
+         * `https://`). Not checked against private network ranges (no SSRF
+         * check); administrators are responsible for configuring trusted
+         * endpoints.
+         */
+        tokenUrl: string;
+        /** OAuth 2.0 client identifier. */
+        clientId: string;
+        /**
+         * OAuth 2.0 client secret.
+         * @visibility secret
+         */
+        clientSecret: string;
+        /** Optional space-delimited OAuth 2.0 scopes. */
+        scope?: string;
+        /** Optional OAuth 2.0 `audience` token parameter. */
+        audience?: string;
+        /**
+         * Seconds before token expiry to proactively refresh the cached access
+         * token. Non-negative integer. Defaults to 60.
+         */
+        refreshSkewSeconds?: number;
+      };
       /** Model name (or Azure deployment name for `provider: azure`) sent with each request. */
       model: string;
       /** Seconds to wait for the model to finish one answer. Defaults to 120. */
@@ -127,10 +159,37 @@ export interface Config {
          */
         baseUrl?: string;
         /**
-         * Sent as `Authorization: Bearer <apiKey>`.
+         * Sent as `Authorization: Bearer <apiKey>`. Cannot be combined with
+         * `auth`.
          * @visibility secret
          */
         apiKey?: string;
+        /**
+         * Dynamic authentication for this model (currently OAuth 2.0
+         * `client_credentials`). Mutually exclusive with `apiKey`.
+         */
+        auth?: {
+          /** Authentication grant type. Must be `oauth2-client-credentials`. */
+          type: 'oauth2-client-credentials';
+          /** OAuth 2.0 token endpoint URL (`http://` or `https://`). */
+          tokenUrl: string;
+          /** OAuth 2.0 client identifier. */
+          clientId: string;
+          /**
+           * OAuth 2.0 client secret.
+           * @visibility secret
+           */
+          clientSecret: string;
+          /** Optional space-delimited OAuth 2.0 scopes. */
+          scope?: string;
+          /** Optional OAuth 2.0 `audience` token parameter. */
+          audience?: string;
+          /**
+           * Seconds before token expiry to proactively refresh the cached
+           * access token. Non-negative integer. Defaults to 60.
+           */
+          refreshSkewSeconds?: number;
+        };
         /** Model name sent with each request. */
         model: string;
         /** Seconds to wait for one answer. Defaults to 120. */
@@ -159,6 +218,132 @@ export interface Config {
          * display and context usage gauge calculations.
          */
         contextWindow?: number;
+      };
+    };
+    /**
+     * Optional default managed embedding provider (`default`), reusable by
+     * backend modules such as `ai-chat-backend-module-knowledge` via
+     * `aiChatModelsExtensionPoint`.
+     */
+    embedding?: {
+      /**
+       * Embedding provider factory. Built-in values are `openai-compatible`,
+       * `openai`, `azure`, and `google`. Additional providers can be registered
+       * by a backend module with `addEmbeddingProvider`. Defaults to
+       * `openai-compatible`.
+       */
+      provider?: string;
+      /**
+       * Base URL of the embeddings API. Required when `provider` is
+       * `openai-compatible` (the default) or `azure`; optional for `openai` and
+       * `google`. Not checked against private network ranges (no SSRF check).
+       */
+      baseUrl?: string;
+      /**
+       * Static API key for the embedding provider. Cannot be combined with
+       * `auth`.
+       * @visibility secret
+       */
+      apiKey?: string;
+      /**
+       * Dynamic authentication for the embedding provider (currently OAuth 2.0
+       * `client_credentials`). Mutually exclusive with `apiKey`.
+       */
+      auth?: {
+        /** Authentication grant type. Must be `oauth2-client-credentials`. */
+        type: 'oauth2-client-credentials';
+        /** OAuth 2.0 token endpoint URL (`http://` or `https://`). */
+        tokenUrl: string;
+        /** OAuth 2.0 client identifier. */
+        clientId: string;
+        /**
+         * OAuth 2.0 client secret.
+         * @visibility secret
+         */
+        clientSecret: string;
+        /** Optional space-delimited OAuth 2.0 scopes. */
+        scope?: string;
+        /** Optional OAuth 2.0 `audience` token parameter. */
+        audience?: string;
+        /**
+         * Seconds before token expiry to proactively refresh the cached access
+         * token. Non-negative integer. Defaults to 60.
+         */
+        refreshSkewSeconds?: number;
+      };
+      /** Embedding model name (or Azure deployment name for `provider: azure`). */
+      model: string;
+      /** Vector dimensionality produced by the model (positive integer). */
+      dimensions: number;
+      /**
+       * Whether to include `dimensions` in requests to the embedding endpoint.
+       * Defaults to false.
+       */
+      sendDimensions?: boolean;
+      /** Request timeout in seconds. Positive integer. Defaults to 30. */
+      timeoutSeconds?: number;
+      /** Maximum texts per embedding batch request. Positive integer. Defaults to 64. */
+      batchSize?: number;
+    };
+    /**
+     * Additional named embedding providers, by id, referenced by backend
+     * modules (for example `aiChat.knowledge.embeddingId`). The id `default`
+     * refers to `aiChat.embedding` and cannot be used here.
+     */
+    embeddings?: {
+      [embeddingId: string]: {
+        /**
+         * As `embedding.provider`. Built-in values: `openai-compatible`,
+         * `openai`, `azure`, `google`. Defaults to `openai-compatible`.
+         */
+        provider?: string;
+        /**
+         * Base URL of the embeddings API. Required when `provider` is
+         * `openai-compatible` or `azure`.
+         */
+        baseUrl?: string;
+        /**
+         * Static API key for the embedding provider. Cannot be combined with
+         * `auth`.
+         * @visibility secret
+         */
+        apiKey?: string;
+        /**
+         * Dynamic authentication for this embedding provider (currently OAuth
+         * 2.0 `client_credentials`). Mutually exclusive with `apiKey`.
+         */
+        auth?: {
+          /** Authentication grant type. Must be `oauth2-client-credentials`. */
+          type: 'oauth2-client-credentials';
+          /** OAuth 2.0 token endpoint URL (`http://` or `https://`). */
+          tokenUrl: string;
+          /** OAuth 2.0 client identifier. */
+          clientId: string;
+          /**
+           * OAuth 2.0 client secret.
+           * @visibility secret
+           */
+          clientSecret: string;
+          /** Optional space-delimited OAuth 2.0 scopes. */
+          scope?: string;
+          /** Optional OAuth 2.0 `audience` token parameter. */
+          audience?: string;
+          /**
+           * Seconds before token expiry to proactively refresh the cached
+           * access token. Non-negative integer. Defaults to 60.
+           */
+          refreshSkewSeconds?: number;
+        };
+        /** Embedding model name (or Azure deployment name). */
+        model: string;
+        /** Vector dimensionality produced by the model (positive integer). */
+        dimensions: number;
+        /** As `embedding.sendDimensions`. Defaults to false. */
+        sendDimensions?: boolean;
+        /** As `embedding.timeoutSeconds`. Defaults to 30. */
+        timeoutSeconds?: number;
+        /** As `embedding.batchSize`. Defaults to 64. */
+        batchSize?: number;
       };
     };
     /**

@@ -37,6 +37,7 @@ export function openaiCompatibleFactory(
     name: 'openai-compatible',
     baseURL: settings.baseUrl,
     ...(settings.apiKey !== undefined && { apiKey: settings.apiKey }),
+    ...(settings.fetch !== undefined && { fetch: settings.fetch }),
     includeUsage: settings.reportUsage !== false,
     ...(parallel && {
       transformRequestBody: (args: Record<string, unknown>) => {

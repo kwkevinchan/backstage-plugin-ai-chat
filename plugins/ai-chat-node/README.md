@@ -52,6 +52,10 @@ backend.
   A hook that throws fails closed.
 - `addModelProvider`, `addModelClient`: another model provider or a model
   client.
+- `addEmbeddingProvider`: another embedding provider for `aiChat.embedding` and
+  `aiChat.embeddings.<id>`.
+- `setModelFetch`: optional custom `fetch` used for LLM, embedding, and OAuth
+  2.0 token requests.
 - `addAgentRuntime`: an external agent or workflow runtime. The host still
   enforces permissions, limits, auditing, and redaction.
 - `addContextProvider`: extra text for the model context before each call.
@@ -65,6 +69,13 @@ example from an `onRunEnd` hook, instead of reading the tables of the chat. The
 reader never writes. Modules start before the plugin opens its database, so
 keep the reader from the module init and use it later: a call made before the
 database is ready waits for it.
+
+A third extension point, `aiChatModelsExtensionPoint`, gives backend modules
+runtime access to the LLMs and embedding clients managed by `ai-chat-backend`
+(including built-in providers, custom providers, OAuth 2.0 `client_credentials`,
+and custom `fetch`). Keep the lazy handle returned by `getModelsHandle()` during
+module init and invoke `generateText(...)` or `getEmbeddingClient(id?)` at
+runtime; calls made before the plugin finishes startup wait for it.
 
 ## Documentation
 

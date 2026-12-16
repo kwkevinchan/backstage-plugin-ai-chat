@@ -14,6 +14,12 @@
  * limitations under the License.
  */
 
+import {
+  createOAuth2ClientCredentialsFetch,
+  type AiChatModelsHandle,
+  type ProviderAuthConfig,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
+
 /**
  * Client interface for generating dense text embeddings.
  *
@@ -35,6 +41,7 @@ export interface OpenAiCompatibleEmbeddingClientOptions {
   dimensions: number;
   sendDimensions?: boolean;
   apiKey?: string;
+  auth?: ProviderAuthConfig;
   timeoutSeconds?: number;
   batchSize?: number;
   fetchImpl?: typeof fetch;
@@ -60,6 +67,11 @@ export class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: OpenAiCompatibleEmbeddingClientOptions) {
+    if (options.apiKey && options.auth) {
+      throw new Error(
+        'OpenAiCompatibleEmbeddingClient cannot use both apiKey and auth',
+      );
+    }
     this.dimensions = options.dimensions;
     this.endpointUrl = `${options.baseUrl.replace(/\/+$/, '')}/embeddings`;
     this.model = options.model;
@@ -67,7 +79,12 @@ export class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
     this.apiKey = options.apiKey;
     this.timeoutMs = (options.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000;
     this.batchSize = Math.max(1, options.batchSize ?? DEFAULT_BATCH_SIZE);
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    const baseFetch = options.fetchImpl ?? fetch;
+    this.fetchImpl = options.auth
+      ? createOAuth2ClientCredentialsFetch(options.auth, {
+          fetchImpl: baseFetch,
+        })
+      : baseFetch;
   }
 
   async embed(texts: readonly string[]): Promise<number[][]> {
@@ -151,5 +168,51 @@ export class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
     } finally {
       clearTimeout(timer);
     }
+  }
+}
+
+/**
+ * Options for {@link DeferredBackendEmbeddingClient}.
+ *
+ * @public
+ */
+export interface DeferredBackendEmbeddingClientOptions {
+  /** Expected vector dimensionality (matches pgvector column width). */
+  dimensions: number;
+  /** Lazy handle provided by `ai-chat-backend` via `aiChatModelsExtensionPoint`. */
+  models: AiChatModelsHandle;
+  /** Optional embedding id (`default` for `aiChat.embedding`, or a key in `aiChat.embeddings`). */
+  embeddingId?: string;
+}
+
+/**
+ * Delegates embedding calls at runtime to an embedding provider managed by
+ * `ai-chat-backend` (including built-in providers, custom
+ * `addEmbeddingProvider`, OAuth 2.0 `client_credentials`, and custom `fetch`).
+ *
+ * @public
+ */
+export class DeferredBackendEmbeddingClient implements EmbeddingClient {
+  readonly dimensions: number;
+  private readonly models: AiChatModelsHandle;
+  private readonly embeddingId?: string;
+
+  constructor(options: DeferredBackendEmbeddingClientOptions) {
+    this.dimensions = options.dimensions;
+    this.models = options.models;
+    this.embeddingId = options.embeddingId;
+  }
+
+  async embed(texts: readonly string[]): Promise<number[][]> {
+    if (texts.length === 0) return [];
+    const client = await this.models.getEmbeddingClient(this.embeddingId);
+    if (!client) {
+      throw new Error(
+        `Managed embedding client "${
+          this.embeddingId ?? 'default'
+        }" is not configured in ai-chat-backend`,
+      );
+    }
+    return client.embed(texts);
   }
 }

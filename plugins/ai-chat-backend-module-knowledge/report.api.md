@@ -4,12 +4,14 @@
 
 ```ts
 import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
+import { AiChatModelsHandle } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { AuthService } from '@backstage/backend-plugin-api';
 import { BackendFeature } from '@backstage/backend-plugin-api';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
 import type { DiscoveryService } from '@backstage/backend-plugin-api';
 import type { Knex } from 'knex';
 import type { LoggerService } from '@backstage/backend-plugin-api';
+import { ProviderAuthConfig } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 
 // @public
 const aiChatKnowledgeModule: BackendFeature;
@@ -97,6 +99,22 @@ export const DEFAULT_RRF_K = 60;
 
 // @public
 export const DEFAULT_STRONG_SIGNAL_RATIO = 2;
+
+// @public
+export class DeferredBackendEmbeddingClient implements EmbeddingClient {
+  constructor(options: DeferredBackendEmbeddingClientOptions);
+  // (undocumented)
+  readonly dimensions: number;
+  // (undocumented)
+  embed(texts: readonly string[]): Promise<number[][]>;
+}
+
+// @public
+export interface DeferredBackendEmbeddingClientOptions {
+  dimensions: number;
+  embeddingId?: string;
+  models: AiChatModelsHandle;
+}
 
 // @public
 export interface DraftedOrgDoc {
@@ -375,6 +393,8 @@ export class OpenAiCompatibleEmbeddingClient implements EmbeddingClient {
 export interface OpenAiCompatibleEmbeddingClientOptions {
   // (undocumented)
   apiKey?: string;
+  // (undocumented)
+  auth?: ProviderAuthConfig;
   // (undocumented)
   baseUrl: string;
   // (undocumented)

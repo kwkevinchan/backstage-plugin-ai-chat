@@ -31,7 +31,11 @@ import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
 import {
   aiChatHarnessExtensionPoint,
+  aiChatModelsExtensionPoint,
   aiChatRunItemsExtensionPoint,
+  createOAuth2ClientCredentialsFetch,
+  type AiChatEmbeddingClient,
+  type ProviderAuthConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { createToolGateway } from './createToolGateway';
 import { AsyncTaskToolGateway } from './adapters/asyncTasks/AsyncTaskToolGateway';
@@ -51,8 +55,14 @@ import { registerSessionAccess } from './adapters/backstage/sessionAccess';
 import { registerToolsetAccess } from './adapters/backstage/toolsetAccess';
 import { createRouter } from './adapters/http';
 import { inputConfigOf } from './adapters/http/controllers/attachments';
+import { wrapEmbeddingProviderResult } from './adapters/model/AiSdkEmbeddingClient';
 import { AiSdkModelClient } from './adapters/model/AiSdkModelClient';
+import { builtInEmbeddingProviders } from './adapters/model/builtInEmbeddingProviders';
 import { builtInModelProviders } from './adapters/model/builtInProviders';
+import {
+  DeferredModelsHandle,
+  createManagedModelsHandle,
+} from './adapters/model/DeferredModelsHandle';
 import {
   S3AttachmentObjects,
   S3ExpiredSessionStore,
@@ -82,7 +92,11 @@ import {
   KnexRunItemsReader,
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
-import { readAiChatConfig, type ModelSettings } from './config';
+import {
+  readAiChatConfig,
+  type EmbeddingSettings,
+  type ModelSettings,
+} from './config';
 import { readMcpConfig } from './mcpConfig';
 import {
   DEFAULT_MODEL_ID,
@@ -149,6 +163,12 @@ export const aiChatPlugin = createBackendPlugin({
     const runItems = new DeferredRunItemsReader();
     env.registerExtensionPoint(aiChatRunItemsExtensionPoint, {
       getRunItemsReader: () => runItems,
+    });
+    // Modules access managed LLM and embedding clients through this lazy
+    // handle, connected once providers are initialized below.
+    const modelsHandle = new DeferredModelsHandle();
+    env.registerExtensionPoint(aiChatModelsExtensionPoint, {
+      getModelsHandle: () => modelsHandle,
     });
     env.registerInit({
       deps: {
@@ -336,6 +356,18 @@ export const aiChatPlugin = createBackendPlugin({
           agents: catalog,
           access,
         });
+        const baseFetch = harnessExtensions.modelFetch();
+        const resolveFetch = (
+          providerAuth?: ProviderAuthConfig,
+        ): typeof fetch | undefined => {
+          if (providerAuth) {
+            return createOAuth2ClientCredentialsFetch(
+              providerAuth,
+              baseFetch ? { fetchImpl: baseFetch } : {},
+            );
+          }
+          return baseFetch;
+        };
         const factories = builtInModelProviders();
         for (const [name, factory] of harnessExtensions.modelProviders()) {
           if (factories.has(name)) {
@@ -359,8 +391,15 @@ export const aiChatPlugin = createBackendPlugin({
               `model provider ${settings.provider} is not registered`,
             );
           }
+          const fetchImpl = resolveFetch(settings.auth);
           return new AiSdkModelClient(
-            asLanguageModel(factory(settings), settings.provider),
+            asLanguageModel(
+              factory({
+                ...settings,
+                ...(fetchImpl !== undefined && { fetch: fetchImpl }),
+              }),
+              settings.provider,
+            ),
             {
               provider: settings.provider,
               images: settings.images,
@@ -371,6 +410,71 @@ export const aiChatPlugin = createBackendPlugin({
             },
           );
         };
+        const defaultModelClient = clientOf(aiChat.llm);
+        const extraModelClients = new Map<string, ModelClient>([
+          ...[...aiChat.models].map(
+            ([id, settings]) => [id, clientOf(settings)] as const,
+          ),
+          ...moduleModels,
+        ]);
+        const allModelClients = new Map<string, ModelClient>([
+          [DEFAULT_MODEL_ID, defaultModelClient],
+          ...extraModelClients,
+        ]);
+
+        const embeddingFactories = builtInEmbeddingProviders();
+        for (const [name, factory] of harnessExtensions.embeddingProviders()) {
+          if (embeddingFactories.has(name)) {
+            throw new InputError(
+              `embedding provider ${name} is already registered`,
+            );
+          }
+          embeddingFactories.set(name, factory);
+        }
+        const configuredEmbeddings = new Map<string, EmbeddingSettings>([
+          ...(aiChat.embedding
+            ? ([[DEFAULT_MODEL_ID, aiChat.embedding]] as const)
+            : []),
+          ...aiChat.embeddings,
+        ]);
+        for (const [id, settings] of configuredEmbeddings) {
+          if (!embeddingFactories.has(settings.provider)) {
+            throw new InputError(
+              `embedding ${id}: unknown provider ${settings.provider}`,
+            );
+          }
+        }
+        const resolvedEmbeddings = new Map<string, AiChatEmbeddingClient>();
+        for (const [id, settings] of configuredEmbeddings) {
+          const factory = embeddingFactories.get(settings.provider)!;
+          const fetchImpl = resolveFetch(settings.auth);
+          const providerSettings = {
+            model: settings.model,
+            dimensions: settings.dimensions,
+            sendDimensions: settings.sendDimensions,
+            ...(settings.apiKey !== undefined && { apiKey: settings.apiKey }),
+            ...(settings.baseUrl !== undefined && {
+              baseUrl: settings.baseUrl,
+            }),
+            timeoutMs: settings.timeoutMs,
+            ...(settings.auth !== undefined && { auth: settings.auth }),
+            ...(fetchImpl !== undefined && { fetch: fetchImpl }),
+          };
+          resolvedEmbeddings.set(
+            id,
+            wrapEmbeddingProviderResult(
+              factory(providerSettings),
+              { ...providerSettings, batchSize: settings.batchSize },
+              settings.provider,
+            ),
+          );
+        }
+        modelsHandle.connect(
+          createManagedModelsHandle({
+            models: allModelClients,
+            embeddings: resolvedEmbeddings,
+          }),
+        );
         const modelMetadata = new Map(
           [...configuredModels].map(([id, settings]) => [
             id,
@@ -480,13 +584,8 @@ export const aiChatPlugin = createBackendPlugin({
           entities,
           agents: catalog,
           tools: asyncTools ?? toolGateway.gateway,
-          model: clientOf(aiChat.llm),
-          models: new Map([
-            ...[...aiChat.models].map(
-              ([id, settings]) => [id, clientOf(settings)] as const,
-            ),
-            ...moduleModels,
-          ]),
+          model: defaultModelClient,
+          models: extraModelClients,
           modelMetadata,
           rateLimits: {
             limiter: new KnexModelCallLimiter(db),

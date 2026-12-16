@@ -32,7 +32,12 @@ import {
   LOAD_SKILL_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
 } from '@kwkevinchan/ai-chat-harness';
-import { DEFAULT_MODEL_PROVIDER } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import {
+  DEFAULT_EMBEDDING_PROVIDER,
+  DEFAULT_MODEL_PROVIDER,
+  readProviderAuthConfig,
+  type ProviderAuthConfig,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   DEFAULT_MODEL_ID,
   DEFAULT_NOTIFICATION_LINK_PATH,
@@ -55,6 +60,8 @@ export interface ModelSettings {
   /** Required when `provider` is `openai-compatible`; optional for other providers. */
   baseUrl?: string;
   apiKey?: string;
+  /** Optional OAuth 2.0 `client_credentials` auth (mutually exclusive with `apiKey`). */
+  auth?: ProviderAuthConfig;
   model: string;
   timeoutMs: number;
   /** The model reads images (IN-05). */
@@ -73,11 +80,31 @@ export interface ModelSettings {
   contextWindow?: number;
 }
 
+/** One embedding server: `aiChat.embedding`, or an entry of `aiChat.embeddings`. */
+export interface EmbeddingSettings {
+  /** Named factory; `openai-compatible`, `openai`, `azure`, `google` are built in. */
+  provider: string;
+  /** Required when `provider` is `openai-compatible` or `azure`. */
+  baseUrl?: string;
+  apiKey?: string;
+  /** Optional OAuth 2.0 `client_credentials` auth (mutually exclusive with `apiKey`). */
+  auth?: ProviderAuthConfig;
+  model: string;
+  dimensions: number;
+  sendDimensions: boolean;
+  timeoutMs: number;
+  batchSize: number;
+}
+
 export interface AiChatConfig {
   /** The model `default`. */
   llm: ModelSettings;
   /** The models of `aiChat.models`, by id; `default` is not among them. */
   models: ReadonlyMap<string, ModelSettings>;
+  /** Optional default embedding model (`aiChat.embedding`, id `default`). */
+  embedding?: EmbeddingSettings;
+  /** Optional named embedding models (`aiChat.embeddings.<id>`). */
+  embeddings: ReadonlyMap<string, EmbeddingSettings>;
   maxSteps: number;
   /** Most tool calls the model requests in one run. */
   maxToolCallsPerRun: number;
@@ -531,11 +558,24 @@ function readModel(config: Config, key: string): ModelSettings {
     }
     title = trimmed;
   }
+  const apiKey = config.getOptionalString(`${key}.apiKey`);
+  const block = config.getOptionalConfig(key);
+  let auth: ProviderAuthConfig | undefined;
+  if (block) {
+    try {
+      auth = readProviderAuthConfig(block, `aiChat.${key}`, apiKey);
+    } catch (error) {
+      throw new InputError(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
   const contextWindowKey = `${key}.contextWindow`;
   return {
     provider,
     ...(baseUrl !== undefined && { baseUrl }),
-    apiKey: config.getOptionalString(`${key}.apiKey`),
+    apiKey,
+    ...(auth !== undefined && { auth }),
     model: config.getString(`${key}.model`),
     timeoutMs:
       positiveInt(config, `${key}.timeoutSeconds`, DEFAULT_TIMEOUT_SECONDS) *
@@ -553,6 +593,100 @@ function readModel(config: Config, key: string): ModelSettings {
       requestsPerMinute: positiveInt(config, rateKey, 1),
     }),
   };
+}
+
+const DEFAULT_EMBEDDING_TIMEOUT_SECONDS = 30;
+const DEFAULT_EMBEDDING_BATCH_SIZE = 64;
+
+/**
+ * One embedding server, at `key` of the `aiChat` section: `embedding`, or
+ * `embeddings.<id>`.
+ */
+function readEmbedding(config: Config, key: string): EmbeddingSettings {
+  const provider =
+    config.getOptionalString(`${key}.provider`) ?? DEFAULT_EMBEDDING_PROVIDER;
+  if (!MODEL_ID.test(provider) || provider.length > MAX_MODEL_ID_LENGTH) {
+    throw new InputError(
+      `aiChat.${key}.provider must start with a letter, may only have letters, digits, - and _ between them, and has at most ${MAX_MODEL_ID_LENGTH} characters`,
+    );
+  }
+  const requiresBaseUrl =
+    provider === DEFAULT_EMBEDDING_PROVIDER || provider === 'azure';
+  const rawBaseUrl = requiresBaseUrl
+    ? config.getString(`${key}.baseUrl`)
+    : config.getOptionalString(`${key}.baseUrl`);
+  const baseUrl = rawBaseUrl?.trim().replace(/\/+$/, '');
+  if (baseUrl !== undefined && !/^https?:\/\//i.test(baseUrl)) {
+    throw new InputError(
+      `aiChat.${key}.baseUrl must start with http:// or https://`,
+    );
+  }
+  const model = config.getString(`${key}.model`).trim();
+  if (!model) {
+    throw new InputError(`aiChat.${key}.model must be a non-empty string`);
+  }
+  const dimensions = config.getNumber(`${key}.dimensions`);
+  if (!Number.isInteger(dimensions) || dimensions <= 0) {
+    throw new InputError(
+      `aiChat.${key}.dimensions must be a positive integer, got ${dimensions}`,
+    );
+  }
+  const apiKey = config.getOptionalString(`${key}.apiKey`);
+  const block = config.getOptionalConfig(key);
+  let auth: ProviderAuthConfig | undefined;
+  if (block) {
+    try {
+      auth = readProviderAuthConfig(block, `aiChat.${key}`, apiKey);
+    } catch (error) {
+      throw new InputError(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
+  return {
+    provider,
+    ...(baseUrl !== undefined && { baseUrl }),
+    ...(apiKey !== undefined && { apiKey }),
+    ...(auth !== undefined && { auth }),
+    model,
+    dimensions,
+    sendDimensions: config.getOptionalBoolean(`${key}.sendDimensions`) ?? false,
+    timeoutMs:
+      positiveInt(
+        config,
+        `${key}.timeoutSeconds`,
+        DEFAULT_EMBEDDING_TIMEOUT_SECONDS,
+      ) * 1000,
+    batchSize: positiveInt(
+      config,
+      `${key}.batchSize`,
+      DEFAULT_EMBEDDING_BATCH_SIZE,
+    ),
+  };
+}
+
+/**
+ * `aiChat.embeddings`: named embedding models besides `aiChat.embedding`
+ * (`default`).
+ */
+function readEmbeddings(config: Config): Map<string, EmbeddingSettings> {
+  const embeddings = new Map<string, EmbeddingSettings>();
+  const block = config.getOptionalConfig('embeddings');
+  for (const id of block?.keys() ?? []) {
+    const path = `aiChat.embeddings.${id}`;
+    if (!MODEL_ID.test(id) || id.length > MAX_MODEL_ID_LENGTH) {
+      throw new InputError(
+        `${path}: the id must start with a letter, may only have letters, digits, - and _ between them, and has at most ${MAX_MODEL_ID_LENGTH} characters`,
+      );
+    }
+    if (id === DEFAULT_MODEL_ID) {
+      throw new InputError(
+        `${path}: the embedding default is aiChat.embedding; use another id`,
+      );
+    }
+    embeddings.set(id, readEmbedding(config, `embeddings.${id}`));
+  }
+  return embeddings;
 }
 
 /**
@@ -774,9 +908,14 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     DEFAULT_MAX_TOOL_OUTPUT_CHARS,
     MIN_MAX_TOOL_OUTPUT_CHARS,
   );
+  const embedding = config.getOptionalConfig('embedding')
+    ? readEmbedding(config, 'embedding')
+    : undefined;
   return {
     llm: readModel(config, 'llm'),
     models: readModels(config),
+    ...(embedding !== undefined && { embedding }),
+    embeddings: readEmbeddings(config),
     maxSteps: positiveInt(config, 'maxSteps', DEFAULT_MAX_STEPS),
     maxToolCallsPerRun: positiveInt(
       config,

@@ -96,6 +96,8 @@ describe('the example module', () => {
             models.set(id, client);
           },
           addModelProvider() {},
+          addEmbeddingProvider() {},
+          setModelFetch() {},
           addAgentRuntime() {},
           addContextProvider(provider) {
             providers.push(provider);

@@ -5640,6 +5640,7 @@ __metadata:
     "@backstage/plugin-catalog-common": "backstage:^"
     "@backstage/plugin-catalog-node": "backstage:^"
     "@backstage/plugin-permission-common": "backstage:^"
+    "@kwkevinchan/backstage-plugin-ai-chat-node": "workspace:^"
     better-sqlite3: "npm:^12.0.0"
     knex: "npm:^3.1.0"
     pg: "npm:^8.11.3"

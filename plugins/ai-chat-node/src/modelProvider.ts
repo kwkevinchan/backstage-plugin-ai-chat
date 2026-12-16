@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import type { ProviderAuthConfig } from './auth';
+
 /**
  * Settings passed to a registered model provider factory when
  * `aiChat.llm.provider` or `aiChat.models.<id>.provider` names it.
@@ -28,6 +30,14 @@ export type ModelProviderSettings = {
   reportUsage?: boolean;
   /** Ask the server for parallel tool calls when tools are sent. */
   parallelToolCalls?: boolean;
+  /** Optional OAuth 2.0 `client_credentials` authentication settings. */
+  auth?: ProviderAuthConfig;
+  /**
+   * Optional custom `fetch` transport (already wrapped with `auth` when
+   * configured, or provided via `setModelFetch` for mTLS / SigV4 / custom
+   * headers).
+   */
+  fetch?: typeof fetch;
 };
 
 /**
@@ -54,6 +64,18 @@ export interface AiChatModelProviders {
    * `aiChat.models.<id>.provider` is that name.
    */
   addModelProvider(name: string, factory: ModelProviderFactory): void;
+}
+
+/**
+ * Registers a custom `fetch` implementation used by `ai-chat-backend` when
+ * calling built-in/custom model and embedding providers (and OAuth2 token
+ * endpoints), enabling mTLS, AWS SigV4, or custom authentication headers.
+ *
+ * @public
+ */
+export interface AiChatModelFetch {
+  /** Sets the base `fetch` implementation for LLM and embedding requests. */
+  setModelFetch(fetchImpl: typeof fetch): void;
 }
 
 /** The built-in provider id, used when `provider` is omitted. @public */
