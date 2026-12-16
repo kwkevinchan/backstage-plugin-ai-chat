@@ -300,6 +300,10 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
     return this.contextProviderList.length;
   }
 
+  hasContextProvider(id: string): boolean {
+    return this.contextProviderList.some(provider => provider.id === id);
+  }
+
   skillProviderCount(): number {
     return this.skillProviderList.length;
   }

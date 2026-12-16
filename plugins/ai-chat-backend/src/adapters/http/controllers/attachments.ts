@@ -147,6 +147,7 @@ export function inputConfigOf(settings: {
   tokenExchange?: ChatInputConfig['tokenExchange'];
   allowAutoApproveTasks?: boolean;
   directStarts?: ChatInputConfig['directStarts'];
+  memories?: ChatInputConfig['memories'];
 }): ChatInputConfig {
   return {
     images: { ...settings.images, mediaTypes: [...IMAGE_MEDIA_TYPES] },
@@ -177,5 +178,6 @@ export function inputConfigOf(settings: {
     ...(settings.directStarts && settings.directStarts.length > 0
       ? { directStarts: settings.directStarts }
       : {}),
+    ...(settings.memories ? { memories: settings.memories } : {}),
   };
 }

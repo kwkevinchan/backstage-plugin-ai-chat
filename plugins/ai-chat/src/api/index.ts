@@ -15,4 +15,12 @@
  */
 
 export { aiChatApiRef, aiChatIdpTokenApiRef } from './types';
-export type { AiChatApi, AiChatIdpTokenApi } from './types';
+export type {
+  AiChatApi,
+  AiChatIdpTokenApi,
+  ChatMemory,
+  ChatMemoryKind,
+  ChatMemorySource,
+  CreateChatMemoryRequest,
+  UpdateChatMemoryRequest,
+} from './types';

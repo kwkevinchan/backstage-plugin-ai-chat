@@ -30,7 +30,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
-| `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 10     |
+| `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 15     |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend`                              | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                              | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`                   | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`                   | 15     |
@@ -587,6 +587,11 @@ export const createIssueResult = AiChatToolResultBlueprint.make({
 | `AiChatIdpTokenApi`               | interface | 身份提供者 token 的來源。可省略，聊天沒有它也能啟動    |
 | `createAiChatToolResultsApi`      | function  | 用各外掛的結果元件建立結果元件 API（舊前端系統）       |
 | `createAiChatReferenceSourcesApi` | function  | 建立「加入引用」選單的來源 API（舊前端系統）           |
+| `ChatMemory`                      | interface | `/api/ai-chat/memories` 回傳的個人記憶紀錄             |
+| `ChatMemoryKind`                  | type      | 個人記憶保存類型（`'short_term' \| 'long_term'`）      |
+| `ChatMemorySource`                | type      | 個人記憶來源（`'stated' \| 'inferred'`）               |
+| `CreateChatMemoryRequest`         | interface | 新增個人記憶的請求內容                                 |
+| `UpdateChatMemoryRequest`         | interface | 更新個人記憶的請求內容                                 |
 
 ```tsx
 import { Route } from 'react-router-dom';

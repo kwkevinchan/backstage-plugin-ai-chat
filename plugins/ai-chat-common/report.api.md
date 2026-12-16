@@ -241,6 +241,9 @@ export interface ChatInputConfig {
     maxPendingPerSession: number;
   };
   insertMaxPerRun: number;
+  memories?: {
+    enabled: boolean;
+  };
   models?: ChatModelInfo[];
   pageSnapshot?: {
     enabled: boolean;

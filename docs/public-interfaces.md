@@ -30,7 +30,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
-| `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 10      |
+| `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 15      |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1       |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend`                              | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                              | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`                   | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`                   | 15      |
@@ -587,6 +587,11 @@ Frontend plugin: chat page, side panel, and entity page tab.
 | `AiChatIdpTokenApi`               | interface | Identity-provider token source. Optional; the chat starts without it             |
 | `createAiChatToolResultsApi`      | function  | Builds the result components API from plugin components (legacy frontend system) |
 | `createAiChatReferenceSourcesApi` | function  | Builds the Add Reference menu sources API (legacy frontend system)               |
+| `ChatMemory`                      | interface | Personal memory record returned by `/api/ai-chat/memories`                       |
+| `ChatMemoryKind`                  | type      | Personal memory retention tier (`'short_term' \| 'long_term'`)                   |
+| `ChatMemorySource`                | type      | Origin of a personal memory (`'stated' \| 'inferred'`)                           |
+| `CreateChatMemoryRequest`         | interface | Request body for creating a personal memory                                      |
+| `UpdateChatMemoryRequest`         | interface | Request body for updating a personal memory                                      |
 
 ```tsx
 import { Route } from 'react-router-dom';

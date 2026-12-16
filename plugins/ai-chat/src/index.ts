@@ -26,4 +26,12 @@ export { AiChatPanel } from './ui/AiChatPanel';
 export { aiChatApiRef, aiChatIdpTokenApiRef } from './api';
 export { createAiChatToolResultsApi } from './application/toolResultsApi';
 export { createAiChatReferenceSourcesApi } from './application/referenceSourcesApi';
-export type { AiChatApi, AiChatIdpTokenApi } from './api';
+export type {
+  AiChatApi,
+  AiChatIdpTokenApi,
+  ChatMemory,
+  ChatMemoryKind,
+  ChatMemorySource,
+  CreateChatMemoryRequest,
+  UpdateChatMemoryRequest,
+} from './api';
