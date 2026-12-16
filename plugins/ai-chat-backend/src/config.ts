@@ -33,11 +33,11 @@ import {
   UPDATE_PLAN_TOOL_ID,
 } from '@kwkevinchan/ai-chat-harness';
 import {
-  DEFAULT_EMBEDDING_PROVIDER,
   DEFAULT_MODEL_PROVIDER,
   readProviderAuthConfig,
   type ProviderAuthConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { DEFAULT_EMBEDDING_PROVIDER } from './adapters/model/builtInEmbeddingProviders';
 import {
   DEFAULT_MODEL_ID,
   DEFAULT_NOTIFICATION_LINK_PATH,

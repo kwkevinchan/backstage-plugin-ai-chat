@@ -69,6 +69,3 @@ export interface AiChatEmbeddingProviders {
    */
   addEmbeddingProvider(name: string, factory: EmbeddingProviderFactory): void;
 }
-
-/** The built-in embedding provider id, used when `provider` is omitted. @public */
-export const DEFAULT_EMBEDDING_PROVIDER = 'openai-compatible';

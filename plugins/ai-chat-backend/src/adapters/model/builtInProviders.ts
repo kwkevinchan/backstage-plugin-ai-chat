@@ -18,7 +18,6 @@ import type { LanguageModel } from 'ai';
 import { InputError } from '@backstage/errors';
 import {
   DEFAULT_MODEL_PROVIDER,
-  OAUTH2_PLACEHOLDER_API_KEY,
   type ModelProviderFactory,
   type ModelProviderSettings,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
@@ -29,6 +28,11 @@ import {
   createOpenAI,
 } from './aiSdk';
 import { openaiCompatibleFactory } from './openaiCompatible';
+
+// Non-empty placeholder passed to AI SDK provider factories when OAuth 2.0
+// `auth` replaces static `apiKey`; stripped unconditionally by
+// `createOAuth2ClientCredentialsFetch` before requests leave the process.
+const OAUTH2_PLACEHOLDER_API_KEY = 'oauth2-client-credentials';
 
 /** Names of model providers built into the backend plugin. */
 export const BUILT_IN_MODEL_PROVIDERS: ReadonlySet<string> = new Set([

@@ -6,6 +6,7 @@
 import { AgentDefinition } from '@kwkevinchan/ai-chat-harness';
 import { AiChatHarnessExtensionPoint } from '@kwkevinchan/ai-chat-harness';
 import { BeforeToolCallDecision } from '@kwkevinchan/ai-chat-harness';
+import type { Config } from '@backstage/config';
 import { ContextProvider } from '@kwkevinchan/ai-chat-harness';
 import { ExtensionPoint } from '@backstage/backend-plugin-api';
 import { HookName } from '@kwkevinchan/ai-chat-harness';
@@ -188,33 +189,9 @@ export function assertSafeExternalUrl(
   options?: SafeExternalUrlOptions,
 ): Promise<URL>;
 
-// @public
-export interface BearerTokenProvider {
-  getToken(): Promise<string>;
-  invalidate(failedToken?: string): void;
-  // (undocumented)
-  readonly supportsRefresh: boolean;
-}
-
 export { BeforeToolCallDecision };
 
-// @public
-export interface ConfigLike {
-  // (undocumented)
-  getOptionalConfig(key: string): ConfigLike | undefined;
-  // (undocumented)
-  getOptionalNumber(key: string): number | undefined;
-  // (undocumented)
-  getOptionalString(key: string): string | undefined;
-}
-
 export { ContextProvider };
-
-// @public
-export function createBearerAuthFetch(
-  tokenProvider: BearerTokenProvider,
-  baseFetch?: typeof fetch,
-): typeof fetch;
 
 // @public
 export function createOAuth2ClientCredentialsFetch(
@@ -232,16 +209,7 @@ export function createSafeExternalFetch(
 export const DEFAULT_AGENT_RUNTIME = 'harness';
 
 // @public
-export const DEFAULT_EMBEDDING_PROVIDER = 'openai-compatible';
-
-// @public
 export const DEFAULT_MODEL_PROVIDER = 'openai-compatible';
-
-// @public
-export const DEFAULT_OAUTH2_REFRESH_SKEW_SECONDS = 60;
-
-// @public
-export const DEFAULT_OAUTH2_TOKEN_TIMEOUT_MS = 10000;
 
 // @public
 export type DnsLookupFn = (hostname: string) => Promise<
@@ -363,9 +331,6 @@ export { ModelStreamOptions };
 export { ModelToolCall };
 
 // @public
-export const OAUTH2_PLACEHOLDER_API_KEY = 'oauth2-client-credentials';
-
-// @public
 export interface OAuth2ClientCredentialsAuthConfig {
   // (undocumented)
   audience?: string;
@@ -393,22 +358,6 @@ export interface OAuth2ClientCredentialsOptions {
   timeoutMs?: number;
 }
 
-// @public
-export class OAuth2ClientCredentialsTokenProvider
-  implements BearerTokenProvider
-{
-  constructor(
-    config: OAuth2ClientCredentialsAuthConfig,
-    options?: OAuth2ClientCredentialsOptions,
-  );
-  // (undocumented)
-  getToken(): Promise<string>;
-  // (undocumented)
-  invalidate(failedToken?: string): void;
-  // (undocumented)
-  readonly supportsRefresh = true;
-}
-
 export { PlanningMode };
 
 // @public
@@ -416,7 +365,7 @@ export type ProviderAuthConfig = OAuth2ClientCredentialsAuthConfig;
 
 // @public
 export function readProviderAuthConfig(
-  block: ConfigLike,
+  block: Config,
   keyPrefix: string,
   apiKey?: string,
 ): ProviderAuthConfig | undefined;

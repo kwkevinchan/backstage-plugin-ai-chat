@@ -14,12 +14,11 @@
  * limitations under the License.
  */
 
+import { ConfigReader } from '@backstage/config';
 import {
-  OAUTH2_PLACEHOLDER_API_KEY,
   OAuth2ClientCredentialsTokenProvider,
   createOAuth2ClientCredentialsFetch,
   readProviderAuthConfig,
-  type ConfigLike,
   type OAuth2ClientCredentialsAuthConfig,
 } from './auth';
 
@@ -42,25 +41,10 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function makeConfig(data: Record<string, unknown>): ConfigLike {
-  const wrap = (obj: Record<string, unknown>): ConfigLike => ({
-    getOptionalConfig(key: string) {
-      const val = obj[key];
-      if (val && typeof val === 'object' && !Array.isArray(val)) {
-        return wrap(val as Record<string, unknown>);
-      }
-      return undefined;
-    },
-    getOptionalString(key: string) {
-      const val = obj[key];
-      return typeof val === 'string' ? val : undefined;
-    },
-    getOptionalNumber(key: string) {
-      const val = obj[key];
-      return typeof val === 'number' ? val : undefined;
-    },
-  });
-  return wrap(data);
+function makeConfig(
+  data: ConstructorParameters<typeof ConfigReader>[0],
+): ConfigReader {
+  return new ConfigReader(data);
 }
 
 describe('OAuth2ClientCredentialsTokenProvider', () => {
@@ -188,11 +172,16 @@ describe('OAuth2ClientCredentialsTokenProvider', () => {
 });
 
 describe('createOAuth2ClientCredentialsFetch', () => {
-  it('injects Bearer token, strips placeholder SDK headers, and retries once on HTTP 401', async () => {
+  it('injects Bearer token, strips SDK API key headers unconditionally, and retries once on HTTP 401', async () => {
     let tokenSeq = 0;
     let upstreamCalls = 0;
-    const seenHeaders: Array<{ auth: string | null; apiKey: string | null }> =
-      [];
+    const seenHeaders: Array<{
+      auth: string | null;
+      apiKey: string | null;
+      xApiKey: string | null;
+      xGoogApiKey: string | null;
+      custom: string | null;
+    }> = [];
 
     const authFetch = createOAuth2ClientCredentialsFetch(baseConfig, {
       fetchImpl: (async (url: string | URL, init?: RequestInit) => {
@@ -208,6 +197,9 @@ describe('createOAuth2ClientCredentialsFetch', () => {
         seenHeaders.push({
           auth: headers.get('authorization'),
           apiKey: headers.get('api-key'),
+          xApiKey: headers.get('x-api-key'),
+          xGoogApiKey: headers.get('x-goog-api-key'),
+          custom: headers.get('x-trace-id'),
         });
         if (upstreamCalls === 1) {
           return jsonResponse({ error: 'unauthorized' }, 401);
@@ -220,7 +212,11 @@ describe('createOAuth2ClientCredentialsFetch', () => {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
-        'api-key': OAUTH2_PLACEHOLDER_API_KEY,
+        authorization: 'Bearer placeholder-from-sdk',
+        'api-key': 'any-azure-placeholder',
+        'x-api-key': 'any-anthropic-placeholder',
+        'x-goog-api-key': 'any-google-placeholder',
+        'x-trace-id': 'trace-123',
       },
       body: JSON.stringify({ model: 'm' }),
     });
@@ -229,8 +225,20 @@ describe('createOAuth2ClientCredentialsFetch', () => {
     expect(tokenSeq).toBe(2);
     expect(upstreamCalls).toBe(2);
     expect(seenHeaders).toEqual([
-      { auth: 'Bearer tok-1', apiKey: null },
-      { auth: 'Bearer tok-2', apiKey: null },
+      {
+        auth: 'Bearer tok-1',
+        apiKey: null,
+        xApiKey: null,
+        xGoogApiKey: null,
+        custom: 'trace-123',
+      },
+      {
+        auth: 'Bearer tok-2',
+        apiKey: null,
+        xApiKey: null,
+        xGoogApiKey: null,
+        custom: 'trace-123',
+      },
     ]);
   });
 
