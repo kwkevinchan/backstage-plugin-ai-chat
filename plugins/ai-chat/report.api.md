@@ -42,6 +42,7 @@ import type { UpdateQueuedMessageRequest } from '@kwkevinchan/backstage-plugin-a
 // @public
 export interface AiChatApi {
   cancelRun(id: string, runId: string): Promise<void>;
+  createMemory?(request: CreateChatMemoryRequest): Promise<ChatMemory>;
   // (undocumented)
   createSession(request?: CreateChatSessionRequest): Promise<ChatSession>;
   createShare(id: string, request: CreateChatShareRequest): Promise<ChatShare>;
@@ -52,6 +53,7 @@ export interface AiChatApi {
     signal?: AbortSignal,
   ): Promise<Response>;
   deleteAttachment(sessionId: string, attachmentId: string): Promise<void>;
+  deleteMemory?(id: string): Promise<void>;
   // (undocumented)
   deleteQueuedMessage(id: string, queuedId: string): Promise<void>;
   // (undocumented)
@@ -78,6 +80,7 @@ export interface AiChatApi {
     limit?: number;
     cursor?: string;
   }): Promise<ChatExpiredSessionList>;
+  listMemories?(): Promise<ChatMemory[] | undefined>;
   listModelInputs(id: string, runId: string): Promise<ChatModelInputList>;
   listSessionPage(options?: {
     query?: string;
@@ -119,6 +122,10 @@ export interface AiChatApi {
     id: string,
     request: StartAsyncTaskRequest,
   ): Promise<StartAsyncTaskResponse>;
+  updateMemory?(
+    id: string,
+    request: UpdateChatMemoryRequest,
+  ): Promise<ChatMemory>;
   // (undocumented)
   updateQueuedMessage(
     id: string,
@@ -170,6 +177,36 @@ export const aiChatPlugin: BackstagePlugin<
 >;
 
 // @public
+export interface ChatMemory {
+  // (undocumented)
+  content: string;
+  // (undocumented)
+  createdAt: string;
+  // (undocumented)
+  expiresAt?: string;
+  // (undocumented)
+  id: string;
+  // (undocumented)
+  kind: ChatMemoryKind;
+  // (undocumented)
+  lastUsedAt: string;
+  // (undocumented)
+  source: ChatMemorySource;
+  // (undocumented)
+  sourceRunId?: string;
+  // (undocumented)
+  sourceSessionId?: string;
+  // (undocumented)
+  useCount: number;
+}
+
+// @public
+export type ChatMemoryKind = 'short_term' | 'long_term';
+
+// @public
+export type ChatMemorySource = 'stated' | 'inferred';
+
+// @public
 export function createAiChatReferenceSourcesApi(
   sources: Iterable<AiChatReferenceSource>,
 ): AiChatReferenceSourcesApi;
@@ -180,5 +217,21 @@ export function createAiChatToolResultsApi(
 ): AiChatToolResultsApi;
 
 // @public
+export interface CreateChatMemoryRequest {
+  // (undocumented)
+  content: string;
+  // (undocumented)
+  kind?: ChatMemoryKind;
+}
+
+// @public
 export const EntityAiChatContent: () => JSX.Element;
+
+// @public
+export interface UpdateChatMemoryRequest {
+  // (undocumented)
+  content?: string;
+  // (undocumented)
+  kind?: ChatMemoryKind;
+}
 ```

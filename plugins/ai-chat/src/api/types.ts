@@ -217,6 +217,74 @@ export interface AiChatApi {
   readAttachment(sessionId: string, attachmentId: string): Promise<Blob>;
   /** Deletes a pending (unused, unreserved) image of the session. */
   deleteAttachment(sessionId: string, attachmentId: string): Promise<void>;
+  /**
+   * Lists the signed-in user's personal memories from `/api/ai-chat/memories`.
+   * Returns `undefined` when the backend does not have the optional memory
+   * module installed (HTTP 404).
+   */
+  listMemories?(): Promise<ChatMemory[] | undefined>;
+  /** Creates a stated personal memory for the signed-in user. */
+  createMemory?(request: CreateChatMemoryRequest): Promise<ChatMemory>;
+  /** Updates `content` and/or `kind` on one of the signed-in user's memories. */
+  updateMemory?(
+    id: string,
+    request: UpdateChatMemoryRequest,
+  ): Promise<ChatMemory>;
+  /** Deletes one of the signed-in user's personal memories. */
+  deleteMemory?(id: string): Promise<void>;
+}
+
+/**
+ * Retention tier of a personal memory.
+ *
+ * @public
+ */
+export type ChatMemoryKind = 'short_term' | 'long_term';
+
+/**
+ * Origin of a personal memory (`stated` from explicit user input or
+ * `inferred` from background extraction).
+ *
+ * @public
+ */
+export type ChatMemorySource = 'stated' | 'inferred';
+
+/**
+ * One personal memory record returned by `/api/ai-chat/memories`.
+ *
+ * @public
+ */
+export interface ChatMemory {
+  id: string;
+  content: string;
+  source: ChatMemorySource;
+  kind: ChatMemoryKind;
+  createdAt: string;
+  lastUsedAt: string;
+  expiresAt?: string;
+  useCount: number;
+  sourceSessionId?: string;
+  sourceRunId?: string;
+}
+
+/**
+ * Request body for `POST /api/ai-chat/memories`.
+ *
+ * @public
+ */
+export interface CreateChatMemoryRequest {
+  content: string;
+  kind?: ChatMemoryKind;
+}
+
+/**
+ * Request body for `PATCH /api/ai-chat/memories/:id`.
+ *
+ * @public
+ */
+export interface UpdateChatMemoryRequest {
+  content?: string;
+  kind?: ChatMemoryKind;
 }
 
 /**

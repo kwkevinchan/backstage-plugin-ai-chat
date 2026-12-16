@@ -480,4 +480,60 @@ describe('AiChatClient', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(idpHeader(fetch)).toBeUndefined();
   });
+
+  it('lists, creates, updates, and deletes personal memories', async () => {
+    const sample = {
+      id: 'mem/1',
+      content: 'Prefer concise answers',
+      source: 'stated' as const,
+      kind: 'long_term' as const,
+      createdAt: '2026-12-15T10:00:00.000Z',
+      lastUsedAt: '2026-12-16T08:00:00.000Z',
+      useCount: 2,
+    };
+    const { client, fetch } = setup(() =>
+      json({ memories: [sample], memory: sample }),
+    );
+    expect(await client.listMemories()).toEqual([sample]);
+    expect(
+      await client.createMemory({
+        content: 'Prefer concise answers',
+        kind: 'long_term',
+      }),
+    ).toEqual(sample);
+    expect(
+      await client.updateMemory('mem/1', {
+        content: 'Prefer bullet points',
+        kind: 'long_term',
+      }),
+    ).toEqual(sample);
+    await client.deleteMemory('mem/1');
+
+    expect(urls(fetch)).toEqual([
+      ['GET', 'http://backend/api/ai-chat/memories'],
+      ['POST', 'http://backend/api/ai-chat/memories'],
+      ['PATCH', 'http://backend/api/ai-chat/memories/mem%2F1'],
+      ['DELETE', 'http://backend/api/ai-chat/memories/mem%2F1'],
+    ]);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
+      content: 'Prefer concise answers',
+      kind: 'long_term',
+    });
+    expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+      content: 'Prefer bullet points',
+      kind: 'long_term',
+    });
+  });
+
+  it('returns undefined from listMemories on 404 and throws on server errors', async () => {
+    const missing = setup(new Response('Not Found', { status: 404 }));
+    expect(await missing.client.listMemories()).toBeUndefined();
+
+    const failing = setup(
+      json({ error: { name: 'InternalError', message: 'boom' } }, 500),
+    );
+    await expect(failing.client.listMemories()).rejects.toBeInstanceOf(
+      ResponseError,
+    );
+  });
 });

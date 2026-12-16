@@ -47,7 +47,13 @@ import {
   type UpdateChatShareRequest,
   type UpdateQueuedMessageRequest,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { AiChatApi, AiChatIdpTokenApi } from '../api';
+import type {
+  AiChatApi,
+  AiChatIdpTokenApi,
+  ChatMemory,
+  CreateChatMemoryRequest,
+  UpdateChatMemoryRequest,
+} from '../api';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -416,6 +422,40 @@ export class AiChatClient implements AiChatApi {
     attachmentId: string,
   ): Promise<void> {
     await this.request(chatPaths.attachment(sessionId, attachmentId), {
+      method: 'DELETE',
+    });
+  }
+
+  async listMemories(): Promise<ChatMemory[] | undefined> {
+    const baseUrl = await this.discoveryApi.getBaseUrl('ai-chat');
+    const response = await this.fetchApi.fetch(`${baseUrl}/memories`);
+    if (response.status === 404) return undefined;
+    if (!response.ok) throw await ResponseError.fromResponse(response);
+    const body = (await response.json()) as { memories?: ChatMemory[] };
+    return Array.isArray(body?.memories) ? body.memories : [];
+  }
+
+  async createMemory(request: CreateChatMemoryRequest): Promise<ChatMemory> {
+    const response = await this.post('/memories', request);
+    const body = (await response.json()) as { memory: ChatMemory };
+    return body.memory;
+  }
+
+  async updateMemory(
+    id: string,
+    request: UpdateChatMemoryRequest,
+  ): Promise<ChatMemory> {
+    const response = await this.request(`/memories/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(request),
+    });
+    const body = (await response.json()) as { memory: ChatMemory };
+    return body.memory;
+  }
+
+  async deleteMemory(id: string): Promise<void> {
+    await this.request(`/memories/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
   }

@@ -34,6 +34,7 @@ import { Button, ButtonIcon, SearchField } from '@backstage/ui';
 import {
   RiAddLine,
   RiArchiveLine,
+  RiBrainLine,
   RiCheckLine,
   RiCloseLine,
   RiDeleteBinLine,
@@ -436,6 +437,11 @@ export interface ThreadListSidebarProps {
   onCollapse?(): void;
   /** Called after selecting any conversation (active, archived, expired, or New chat). */
   onSelectConversation?(): void;
+  /** When provided, renders a Personal memories button in the sidebar footer. */
+  memories?: {
+    count: number;
+    onOpen(): void;
+  };
 }
 
 /** Conversation list built on assistant-ui's ThreadList primitives. */
@@ -458,6 +464,7 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
     sidebarId,
     onCollapse,
     onSelectConversation,
+    memories,
   } = props;
   const tabs = Boolean(expired?.enabled);
   const tab: SidebarTab = tabs ? props.tab ?? 'sessions' : 'sessions';
@@ -632,6 +639,27 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
             </ThreadListPrimitive.Root>
             {hasMore && onLoadMore && <LoadMore onLoadMore={onLoadMore} />}
           </>
+        )}
+        {memories && (
+          <div className={cx('chat-sidebar-footer')}>
+            <button
+              type="button"
+              className={cx('chat-sidebar-memory-btn')}
+              onClick={() => {
+                onClearError();
+                memories.onOpen();
+                onSelectConversation?.();
+              }}
+            >
+              <span className={cx('chat-sidebar-memory-btn-label')}>
+                <RiBrainLine size="1em" aria-hidden="true" />
+                <span>Personal memories</span>
+              </span>
+              <span className={cx('chat-sidebar-memory-count')}>
+                {memories.count}
+              </span>
+            </button>
+          </div>
         )}
       </nav>
       {confirm && (

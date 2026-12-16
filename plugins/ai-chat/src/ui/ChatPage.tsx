@@ -41,6 +41,7 @@ import { useApi, useApiHolder } from '@backstage/core-plugin-api';
 import { Button, ButtonIcon, FullPage, PluginHeader } from '@backstage/ui';
 import {
   RiAddLine,
+  RiBrainLine,
   RiChat3Line,
   RiSideBarLine,
   RiSparkling2Line,
@@ -90,12 +91,14 @@ import {
   usePageContext,
   useRouteEntityRef,
 } from '../application/usePageContext';
+import { usePersonalMemories } from '../application/usePersonalMemories';
 import { resolveModelSelection } from '../domain/modelSelector';
 import { pageKey } from '../domain/references';
 import type { OutgoingMessage } from '../domain/types';
 import { useToolsets } from '../application/useToolsets';
 import { DraftComposer } from './Composer';
 import { ExpiredSessionView } from './ExpiredSessionView';
+import { MemoriesDialog } from './MemoriesDialog';
 import { QuickPrompts } from './QuickPrompts';
 import { SessionView } from './SessionView';
 import { cx } from './styles';
@@ -738,6 +741,15 @@ function ChatPageBody(props: ChatPageBodyProps) {
   const sidebarId = useId();
   const { collapse: collapseSidebar, isDrawerOpen } = sidebar;
 
+  const memories = usePersonalMemories(api);
+  const { clearError: clearMemoriesError, reload: reloadMemories } = memories;
+  const [memoriesOpen, setMemoriesOpen] = useState(false);
+  const openMemories = useCallback(() => {
+    clearMemoriesError();
+    setMemoriesOpen(true);
+    void reloadMemories();
+  }, [clearMemoriesError, reloadMemories]);
+
   useEffect(() => {
     if (!isDrawerOpen) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -749,7 +761,13 @@ function ChatPageBody(props: ChatPageBodyProps) {
       ) {
         return;
       }
-      if (document.querySelector('[role="alertdialog"]')) return;
+      if (
+        document.querySelector(
+          '[role="alertdialog"], [data-memories-dialog="true"]',
+        )
+      ) {
+        return;
+      }
       collapseSidebar();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -800,6 +818,14 @@ function ChatPageBody(props: ChatPageBodyProps) {
       onTabChange={onTabChange}
       hasMore={hasMoreSessions}
       onLoadMore={onLoadMoreSessions}
+      memories={
+        memories.supported
+          ? {
+              count: memories.items.length,
+              onOpen: openMemories,
+            }
+          : undefined
+      }
     />
   );
 
@@ -852,6 +878,16 @@ function ChatPageBody(props: ChatPageBodyProps) {
             >
               New chat
             </Button>
+            {memories.supported && (
+              <Button
+                variant="tertiary"
+                size="small"
+                iconStart={<RiBrainLine size="1em" />}
+                onPress={openMemories}
+              >
+                Personal memories
+              </Button>
+            )}
           </div>
         )}
         <Routes>
@@ -863,6 +899,19 @@ function ChatPageBody(props: ChatPageBodyProps) {
           <Route path=":sessionId" element={<OpenSession {...basics} />} />
         </Routes>
       </div>
+      {memoriesOpen && memories.supported && (
+        <MemoriesDialog
+          items={memories.items}
+          loading={memories.loading}
+          error={memories.error}
+          onReload={memories.reload}
+          onCreate={memories.create}
+          onUpdate={memories.update}
+          onDelete={memories.remove}
+          onClearError={memories.clearError}
+          onClose={() => setMemoriesOpen(false)}
+        />
+      )}
     </div>
   );
 }
