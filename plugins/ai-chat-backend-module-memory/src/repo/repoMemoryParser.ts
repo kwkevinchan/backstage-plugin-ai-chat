@@ -145,6 +145,39 @@ export function matchesRepoMemoryGlob(
   return new RegExp(re).test(normPath);
 }
 
+function unquoteYamlScalar(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      if (typeof parsed === 'string') return parsed;
+    } catch {
+      // Fall back to single-pass YAML double-quoted unescaping for sequences
+      // that are valid YAML but not strict JSON.
+    }
+    return trimmed.slice(1, -1).replace(/\\(.)/g, (_match, ch: string) => {
+      switch (ch) {
+        case 'n':
+          return '\n';
+        case 'r':
+          return '\r';
+        case 't':
+          return '\t';
+        case '"':
+          return '"';
+        case '\\':
+          return '\\';
+        default:
+          return `\\${ch}`;
+      }
+    });
+  }
+  if (trimmed.length >= 2 && trimmed.startsWith("'") && trimmed.endsWith("'")) {
+    return trimmed.slice(1, -1).replace(/''/g, "'");
+  }
+  return trimmed;
+}
+
 /**
  * Parses a `.ai-chat/memory/*.md` file with YAML frontmatter (`paths`,
  * `last_verified`, optional `title`). Returns `undefined` when the file name
@@ -180,10 +213,7 @@ export function parseRepoMemoryFile(
     if (!line || line.startsWith('#')) continue;
 
     if (inPathsList && line.startsWith('- ')) {
-      const val = line
-        .slice(2)
-        .trim()
-        .replace(/^['"]|['"]$/g, '');
+      const val = unquoteYamlScalar(line.slice(2));
       if (val) paths.push(val);
       continue;
     }
@@ -198,11 +228,11 @@ export function parseRepoMemoryFile(
       if (rawVal.startsWith('[') && rawVal.endsWith(']')) {
         const inner = rawVal.slice(1, -1);
         for (const item of inner.split(',')) {
-          const cleaned = item.trim().replace(/^['"]|['"]$/g, '');
+          const cleaned = unquoteYamlScalar(item);
           if (cleaned) paths.push(cleaned);
         }
       } else if (rawVal) {
-        const cleaned = rawVal.replace(/^['"]|['"]$/g, '');
+        const cleaned = unquoteYamlScalar(rawVal);
         if (cleaned) paths.push(cleaned);
       } else {
         inPathsList = true;
@@ -211,12 +241,12 @@ export function parseRepoMemoryFile(
     }
 
     if (key === 'last_verified') {
-      lastVerified = rawVal.replace(/^['"]|['"]$/g, '');
+      lastVerified = unquoteYamlScalar(rawVal);
       continue;
     }
 
     if (key === 'title') {
-      title = rawVal.replace(/^['"]|['"]$/g, '').slice(0, 120) || undefined;
+      title = unquoteYamlScalar(rawVal).slice(0, 120) || undefined;
     }
   }
 
