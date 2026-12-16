@@ -96,4 +96,64 @@ describe('repoMemoryParser', () => {
     );
     expect(withBom?.paths).toEqual(['src/']);
   });
+
+  it('unescapes JSON/YAML double-quoted and YAML single-quoted frontmatter strings', () => {
+    const today = new Date('2026-12-15T00:00:00Z');
+
+    // Matches JSON.stringify output written by repository memory writers.
+    const rawTitle = '金額 "四捨五入" 規則';
+    const fromJsonStringify = parseRepoMemoryFile(
+      'billing-rounding.md',
+      [
+        '---',
+        'paths:',
+        `  - ${JSON.stringify('src/billing/**')}`,
+        'last_verified: 2026-12-15',
+        `title: ${JSON.stringify(rawTitle)}`,
+        '---',
+        '- 金額只在整筆計算的最後四捨五入到小數兩位。',
+      ].join('\n'),
+      today,
+    );
+    expect(fromJsonStringify).toEqual({
+      name: 'billing-rounding.md',
+      paths: ['src/billing/**'],
+      lastVerified: '2026-12-15',
+      title: '金額 "四捨五入" 規則',
+      body: '- 金額只在整筆計算的最後四捨五入到小數兩位。',
+      stale: false,
+    });
+
+    // Double-quoted escapes: \", \\, \n, and literal \\n (no double unescaping).
+    const doubleEscaped = parseRepoMemoryFile(
+      'escapes.md',
+      [
+        '---',
+        'paths: ["src/a/**", "src/b/**"]',
+        'last_verified: "2026-12-15"',
+        'title: "a\\\\b \\"c\\"\\nd \\\\n"',
+        '---',
+        'Body',
+      ].join('\n'),
+      today,
+    );
+    expect(doubleEscaped?.title).toBe('a\\b "c"\nd \\n');
+    expect(doubleEscaped?.paths).toEqual(['src/a/**', 'src/b/**']);
+
+    // Single-quoted YAML scalars unescape doubled single quotes ('') and keep backslashes literal.
+    const singleQuoted = parseRepoMemoryFile(
+      'single-quote.md',
+      [
+        '---',
+        "paths: ['src/it''s/**']",
+        "last_verified: '2026-12-15'",
+        "title: 'Alice''s \"quote\" \\\\ keep'",
+        '---',
+        'Body',
+      ].join('\n'),
+      today,
+    );
+    expect(singleQuoted?.title).toBe('Alice\'s "quote" \\\\ keep');
+    expect(singleQuoted?.paths).toEqual(["src/it's/**"]);
+  });
 });
