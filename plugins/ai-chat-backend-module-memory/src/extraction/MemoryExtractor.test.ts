@@ -404,4 +404,68 @@ describe('MemoryExtractor trust boundary and background worker', () => {
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it('instructs the model to keep the user original language without translating and preserves Traditional Chinese stated memories', async () => {
+    const userMessage = '我偏好用繁體中文回答，而且範例都用 TypeScript 寫。';
+    const zhQuote = '我偏好用繁體中文回答，而且範例都用 TypeScript 寫';
+
+    const capturedPrompts: Array<{ system?: string; prompt: string }> = [];
+    const models: AiChatModelsHandle = {
+      generateText: jest.fn(async input => {
+        capturedPrompts.push({ system: input.system, prompt: input.prompt });
+        return {
+          text: JSON.stringify({
+            memories: [
+              {
+                content: zhQuote,
+                source: 'stated',
+                quote: zhQuote,
+              },
+            ],
+          }),
+        };
+      }),
+      getEmbeddingClient: jest.fn(),
+    };
+
+    const extractor = new AiChatModelMemoryExtractor({ models });
+    const candidates = await extractor.extract({
+      userTexts: [userMessage],
+      untrustedTexts: [],
+    });
+
+    expect(capturedPrompts).toHaveLength(1);
+    expect(capturedPrompts[0].system).toMatch(/original language/i);
+    expect(capturedPrompts[0].system).toMatch(/without translating/i);
+    expect(capturedPrompts[0].prompt).toMatch(/original language/i);
+    expect(capturedPrompts[0].prompt).toMatch(/NEVER translate/i);
+    expect(capturedPrompts[0].prompt).toMatch(/same original wording/i);
+    expect(candidates).toEqual([
+      {
+        content: zhQuote,
+        source: 'stated',
+        quote: zhQuote,
+      },
+    ]);
+
+    // Contrast: if a model ignores the prompt and translates content to English
+    // while keeping a Traditional Chinese quote, trust boundary downgrades it.
+    expect(
+      enforceSourceTrustBoundary(
+        [
+          {
+            content: 'User prefers Traditional Chinese replies and TypeScript',
+            source: 'stated',
+            quote: zhQuote,
+          },
+        ],
+        [userMessage],
+      ),
+    ).toEqual([
+      {
+        content: 'User prefers Traditional Chinese replies and TypeScript',
+        source: 'inferred',
+      },
+    ]);
+  });
 });
