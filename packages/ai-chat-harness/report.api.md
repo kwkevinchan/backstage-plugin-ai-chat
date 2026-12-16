@@ -20,6 +20,7 @@ export type AdvanceRunDeps = {
   extensions: Extensions;
   observer?: RunObserver;
   modelInputs?: ModelInputLog;
+  prompts?: PromptOverrides;
 };
 
 // @public
@@ -90,7 +91,10 @@ export type AttachmentRef = {
 };
 
 // @public
-export function baseSystemPromptOf(agent: AgentDefinition): string;
+export function baseSystemPromptOf(
+  agent: AgentDefinition,
+  prompts?: PromptOverrides,
+): string;
 
 // @public
 export type BeforeToolCallDecision =
@@ -109,6 +113,7 @@ export type BeforeToolCallDecision =
 export function buildSummaryInput(
   plan: SummaryPlan,
   budget: ContextBudget,
+  prompts?: PromptOverrides,
 ): ModelInput;
 
 // @public
@@ -496,6 +501,7 @@ export type ModelInputExtra = {
   tools: ToolDescriptor[];
   images?: boolean;
   instructions?: string[];
+  prompts?: PromptOverrides;
 };
 
 // @public
@@ -540,6 +546,7 @@ export function modelInputOf(
 export function modelInputOfRecord(
   items: readonly Item[],
   record: ModelInputRecord,
+  prompts?: PromptOverrides,
 ): ModelInput;
 
 // @public
@@ -696,6 +703,17 @@ export type PolicyName = 'allow' | 'ask' | 'deny';
 // @public
 export type PolicySettings = {
   byTool?: Readonly<Record<string, PolicyName>>;
+};
+
+// @public
+export type PromptOverrides = {
+  summary?: string;
+  summaryNotice?: string;
+  referencesNotice?: string;
+  pageNotice?: string;
+  toolResultNotice?: string;
+  contextProvidersNotice?: string;
+  skillToolNotice?: string;
 };
 
 // @public

@@ -40,6 +40,7 @@ import type {
   ItemBody,
   Limits,
   PolicySettings,
+  PromptOverrides,
   RunUsage,
 } from '../domain';
 import { FakeClock, FakeRunControl, SequentialIdGenerator } from './fakes';
@@ -112,6 +113,8 @@ export async function kit(options: {
   modelId?: string;
   /** Keeps the model inputs; a `RecordingModelInputs` by default. */
   modelInputs?: ModelInputLog;
+  /** Optional overrides for built-in prompts and notices. */
+  prompts?: PromptOverrides;
 }) {
   const clock = new FakeClock();
   const items = new InMemoryItemLog({ clock });
@@ -133,6 +136,7 @@ export async function kit(options: {
     run,
     clock,
     ids,
+    ...(options.prompts !== undefined && { prompts: options.prompts }),
     // The host lists the built-in `plan` provider; the kit does the same
     // unless a test gives its own providers.
     extensions: {

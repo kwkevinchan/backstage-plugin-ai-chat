@@ -63,6 +63,7 @@ export {
   type ModelMessage,
   type ModelReasoning,
   type ModelToolCall,
+  type PromptOverrides,
   type SeqRange,
   type SummaryPlan,
 } from './modelInput';

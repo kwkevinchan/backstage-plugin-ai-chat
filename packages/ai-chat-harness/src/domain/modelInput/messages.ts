@@ -30,7 +30,7 @@ import {
   REFERENCES_NOTICE,
   SHORTENED_OUTPUT,
 } from './notices';
-import type { ModelMessage, ModelReasoning } from './types';
+import type { ModelMessage, ModelReasoning, PromptOverrides } from './types';
 
 /** What the log says about the calls in it. */
 type Lookup = {
@@ -98,6 +98,7 @@ export function toSegments(
   items: readonly Item[],
   lookup: Lookup,
   includeReasoningAfterSeq?: number,
+  prompts?: PromptOverrides,
 ): Segment[] {
   const segments: Segment[] = [];
   // Kept in an object: the helpers below change it, which the compiler does
@@ -180,7 +181,7 @@ export function toSegments(
           messages: [
             {
               role: 'user',
-              content: userContent(item),
+              content: userContent(item, prompts),
               ...(item.attachments && item.attachments.length > 0
                 ? {
                     images: item.attachments.map(ref => ({
@@ -249,11 +250,11 @@ export function toSegments(
  * value is written as JSON: a line break or a quote in it cannot end the
  * line and start text that looks like the user's.
  */
-function userContent(item: UserMessageBody): string {
+function userContent(item: UserMessageBody, prompts?: PromptOverrides): string {
   const before = [
-    ...(item.page ? [pageLine(item.page)] : []),
+    ...(item.page ? [pageLine(item.page, prompts)] : []),
     ...(item.references && item.references.length > 0
-      ? [referencesBlock(item.references)]
+      ? [referencesBlock(item.references, prompts)]
       : []),
   ];
   return before.length > 0 ? `${before.join('\n')}\n\n${item.text}` : item.text;
@@ -265,7 +266,7 @@ function neutralizeSnapshotTags(text: string): string {
   return text.replace(SNAPSHOT_TAG, match => match.replace(/</g, '< '));
 }
 
-function pageLine(page: PageContext): string {
+function pageLine(page: PageContext, prompts?: PromptOverrides): string {
   const path = JSON.stringify(page.path);
   const where = page.entityRef
     ? `the page of ${JSON.stringify(page.entityRef)} (${path})`
@@ -276,7 +277,7 @@ function pageLine(page: PageContext): string {
   }
   if (page.snapshot) {
     lines.push(
-      PAGE_SNAPSHOT_NOTICE,
+      prompts?.pageNotice ?? PAGE_SNAPSHOT_NOTICE,
       '<current_page_snapshot>',
       neutralizeSnapshotTags(page.snapshot),
       '</current_page_snapshot>',
@@ -302,7 +303,10 @@ function entityJson(entity: ReferencedEntity): string {
   return JSON.stringify(ordered, null, 2);
 }
 
-function referencesBlock(references: MessageReference[]): string {
+function referencesBlock(
+  references: MessageReference[],
+  prompts?: PromptOverrides,
+): string {
   const parts = references.map((reference, index) => {
     const label = `Reference ${index + 1}:`;
     if (reference.kind === 'text') {
@@ -323,7 +327,7 @@ function referencesBlock(references: MessageReference[]): string {
       ? `${label} the entity ${ref}:\n${entityJson(reference.entity)}`
       : `${label} the entity ${ref}, whose details are not available to this user.`;
   });
-  return [REFERENCES_NOTICE, ...parts].join('\n');
+  return [prompts?.referencesNotice ?? REFERENCES_NOTICE, ...parts].join('\n');
 }
 
 export function oneLine(content: string): string {

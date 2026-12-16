@@ -19,6 +19,7 @@ import {
   type Item,
   type ItemLog,
   type ModelInput,
+  type PromptOverrides,
   type SeqRange,
 } from '@kwkevinchan/ai-chat-harness';
 import { RunNotFound, type Principal } from '../../domain';
@@ -63,8 +64,9 @@ function firstSeqOf(records: readonly StoredModelInput[]): number {
 function viewOf(
   items: readonly Item[],
   record: StoredModelInput,
+  prompts?: PromptOverrides,
 ): StepModelInputView {
-  const input = modelInputOfRecord(items, record);
+  const input = modelInputOfRecord(items, record, prompts);
   const { layout } = record;
   const answered = new Set(
     input.messages.flatMap(message =>
@@ -106,6 +108,7 @@ export class ListModelInputs {
       runs: RunRepository;
       items: ItemLog;
       modelInputs: ModelInputRepository;
+      prompts?: PromptOverrides;
     },
   ) {}
 
@@ -118,7 +121,7 @@ export class ListModelInputs {
     sessionId: string;
     runId: string;
   }): Promise<StepModelInputView[]> {
-    const { runs, items, modelInputs } = this.deps;
+    const { runs, items, modelInputs, prompts } = this.deps;
     const session = await authorizeOwnerRead(
       this.deps,
       input.sessionId,
@@ -131,6 +134,6 @@ export class ListModelInputs {
     const log = await items.read(session.id, {
       afterSeq: firstSeqOf(records) - 1,
     });
-    return records.map(record => viewOf(log, record));
+    return records.map(record => viewOf(log, record, prompts));
   }
 }

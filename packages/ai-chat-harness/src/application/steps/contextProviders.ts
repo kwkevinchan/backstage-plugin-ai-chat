@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { PromptOverrides } from '../../domain';
 import type {
   ContextProvider,
   Extensions,
@@ -143,6 +144,7 @@ function block(id: string, text: string): string {
 export async function runContextProviders(
   extensions: Extensions,
   ctx: StepContext,
+  prompts?: PromptOverrides,
 ): Promise<
   | { aborted: true }
   | { aborted?: false; text?: string; providers: ContextProviderRecord[] }
@@ -201,7 +203,9 @@ export async function runContextProviders(
   }
   if (blocks.length === 0) return { providers: records };
   return {
-    text: [CONTEXT_NOTICE, ...blocks].join('\n\n'),
+    text: [prompts?.contextProvidersNotice ?? CONTEXT_NOTICE, ...blocks].join(
+      '\n\n',
+    ),
     providers: records,
   };
 }

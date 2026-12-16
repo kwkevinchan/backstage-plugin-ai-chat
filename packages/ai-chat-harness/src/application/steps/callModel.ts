@@ -216,7 +216,11 @@ export async function* callModel(
   const firstStepNote = planOffered
     ? `Only ${UPDATE_PLAN_TOOL_ID} is available in this step: write the plan first.`
     : 'No tool is available in this step.';
-  const provided = await runContextProviders(deps.extensions, stepCtx);
+  const provided = await runContextProviders(
+    deps.extensions,
+    stepCtx,
+    deps.prompts,
+  );
   if (provided.aborted) {
     return {
       toolCallsRequested: 0,
@@ -227,7 +231,9 @@ export async function* callModel(
   // Skills stay in the system prefix. The plan-first note is step-dependent,
   // so it joins the provider text in the trailing message instead.
   const staticInstructions =
-    loadSkillOffered && !planFirst ? [skillsContextBlock(activeSkills)] : [];
+    loadSkillOffered && !planFirst
+      ? [skillsContextBlock(activeSkills, deps.prompts)]
+      : [];
   const planNotice = planFirst && planOffered ? [PLAN_FIRST_NOTICE] : [];
   const instructions = [...staticInstructions, ...planNotice];
   const extra = {
@@ -238,6 +244,7 @@ export async function* callModel(
     ],
     tools: offered,
     images: req.model.capabilities.images,
+    ...(deps.prompts !== undefined && { prompts: deps.prompts }),
   };
 
   let current = items;
@@ -298,7 +305,7 @@ export async function* callModel(
     req.ctx.sessionId,
     {
       step,
-      system: baseSystemPromptOf(req.agent),
+      system: baseSystemPromptOf(req.agent, deps.prompts),
       instructions,
       ...(provided.text !== undefined && { provided: provided.text }),
       tools: input.tools,

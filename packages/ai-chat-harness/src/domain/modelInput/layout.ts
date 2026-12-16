@@ -97,6 +97,7 @@ export function layoutOf(
     inCausalOrder(live),
     lookupOf(live),
     latestDirectUserSeq(items),
+    extra.prompts,
   );
   if (extra.images !== true) {
     for (const segment of segments) {
@@ -104,12 +105,13 @@ export function layoutOf(
     }
   }
 
-  const system = systemPromptOf(agent, extra.instructions ?? []);
+  const system = systemPromptOf(agent, extra.instructions ?? [], extra.prompts);
+  const summaryNotice = extra.prompts?.summaryNotice ?? SUMMARY_NOTICE;
   const summaryMessages: ModelMessage[] = newest
     ? [
         {
           role: 'user',
-          content: `${SUMMARY_NOTICE}\n${newest.text}`,
+          content: `${summaryNotice}\n${newest.text}`,
         },
       ]
     : [];

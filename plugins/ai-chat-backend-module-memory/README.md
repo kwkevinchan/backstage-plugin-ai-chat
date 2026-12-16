@@ -44,6 +44,8 @@ aiChat:
     shortTermSearchLimit: 5
     # Background extraction scheduler interval in seconds. Positive integer. Default: 60.
     extractionIntervalSeconds: 60
+    # Optional extra instructions appended to the extraction prompt (non-empty string, up to 4000 chars).
+    extractionInstructions: 'Focus on durable role, owned services, and workflow preferences. Ignore one-off debugging commands.'
     # Optional OpenAI-compatible Chat Completions endpoint for background memory extraction.
     extractionModel:
       baseUrl: https://api.openai.com/v1

@@ -623,6 +623,7 @@ export const aiChatPlugin = createBackendPlugin({
               maxImageBytesPerInput: aiChat.input.images.maxBytesPerInput,
             },
           },
+          ...(aiChat.prompts !== undefined && { prompts: aiChat.prompts }),
           retentionDays: aiChat.retentionDays,
           ...(aiChat.expiredSessions.store === 's3' && {
             expiredSessions: {

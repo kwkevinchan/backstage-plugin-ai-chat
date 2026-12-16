@@ -202,7 +202,10 @@ const SKILL_TRUST_NOTICE =
  * Formats only each skill's id and one-line description for the model context
  * (X-04). Never calls `skill.load()`.
  */
-export function skillsContextBlock(skills: readonly Skill[]): string {
+export function skillsContextBlock(
+  skills: readonly Skill[],
+  prompts?: { skillToolNotice?: string },
+): string {
   if (skills.length === 0) return '';
   const lines = skills.map(
     skill => `- ${skill.id}: ${normalizeInline(skill.description)}`,
@@ -210,7 +213,7 @@ export function skillsContextBlock(skills: readonly Skill[]): string {
   return [
     'Available skills (call `load_skill` with the skill `id` when you need its full instructions):',
     ...lines,
-    SKILL_TRUST_NOTICE,
+    prompts?.skillToolNotice ?? SKILL_TRUST_NOTICE,
   ].join('\n');
 }
 

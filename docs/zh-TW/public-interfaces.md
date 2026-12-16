@@ -24,7 +24,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 
 | 入口                                                                         | 角色                  | API 報告                                                             | 匯出數 |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 121    |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 109    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64     |
@@ -139,6 +139,7 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 | `SummaryPlan`        | type     | 要變成摘要的舊紀錄                                 |
 | `buildSummaryInput`  | function | 建立產生摘要的請求                                 |
 | `baseSystemPromptOf` | function | Agent 的系統提示，加上工具輸出的說明               |
+| `PromptOverrides`    | type     | 選填的系統內建摘要提示詞與不可信任資料提示語覆寫   |
 
 ### 工具和政策
 

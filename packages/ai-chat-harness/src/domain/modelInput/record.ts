@@ -26,7 +26,12 @@ import {
 import { EARLIER_OMITTED, STEPS_OMITTED, SUMMARY_NOTICE } from './notices';
 import { inRanges } from './ranges';
 import { joinParts, trailingContent } from './system';
-import type { ModelInput, ModelInputRecord, ModelMessage } from './types';
+import type {
+  ModelInput,
+  ModelInputRecord,
+  ModelMessage,
+  PromptOverrides,
+} from './types';
 
 /**
  * The model input that `record` was made for, from the log (D-34): the items
@@ -39,6 +44,7 @@ import type { ModelInput, ModelInputRecord, ModelMessage } from './types';
 export function modelInputOfRecord(
   items: readonly Item[],
   record: ModelInputRecord,
+  prompts?: PromptOverrides,
 ): ModelInput {
   const { layout } = record;
   const live = items.filter(
@@ -48,6 +54,7 @@ export function modelInputOfRecord(
     inCausalOrder(live),
     lookupOf(live),
     latestDirectUserSeq(live),
+    prompts,
   );
   const callSeqs = new Map<string, number>();
   for (const item of live) {
@@ -58,9 +65,10 @@ export function modelInputOfRecord(
     item => item.kind === 'summary' && item.seq === layout.summarySeq,
   );
   if (summary?.kind === 'summary') {
+    const summaryNotice = prompts?.summaryNotice ?? SUMMARY_NOTICE;
     messages.push({
       role: 'user',
-      content: `${SUMMARY_NOTICE}\n${summary.text}`,
+      content: `${summaryNotice}\n${summary.text}`,
     });
   }
   if (layout.earlierOmitted && layout.summarySeq === undefined) {
