@@ -889,7 +889,7 @@ aiChat:
 
 ## Personal Memory (`aiChat.memory`)
 
-Requires the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` backend module and a PostgreSQL database (startup fails fast on SQLite).
+Requires the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` backend module and a PostgreSQL database (startup fails fast on SQLite). Registers the `memory.list`, `memory.save`, `memory.update`, and `memory.delete` Backstage Actions (all strictly user-scoped; write actions require approval) and exposes user-scoped CRUD endpoints at `/api/ai-chat/memories` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`).
 
 To reuse a model managed by `ai-chat-backend` (`aiChat.llm`, `aiChat.models.<id>`, or a module `addModelClient`), set `aiChat.memory.extractionModel.modelId` (or an empty `extractionModel: {}` block to use `aiChat.llm`). To use an inline OpenAI-compatible endpoint instead, omit `modelId` and set `baseUrl` and `model` (with either `apiKey` or `auth`, never both).
 

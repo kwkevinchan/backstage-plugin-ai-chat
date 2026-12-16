@@ -15,14 +15,17 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { InputError } from '@backstage/errors';
 import {
   DEFAULT_MAX_MEMORIES_PER_USER,
   DEFAULT_MERGE_SIMILARITY_THRESHOLD,
   DEFAULT_PROMOTION_THRESHOLD,
   DEFAULT_SHORT_TERM_TTL_DAYS,
   addDays,
+  assertOptionalMemoryKind,
   assertUserRef,
   jaccardSimilarity,
+  normalizeMemoryContent,
   tokenizeForMemory,
   type MemoryClock,
   type MemoryKind,
@@ -30,6 +33,7 @@ import {
   type MemorySearchOptions,
   type MemoryStore,
   type MemoryStoreCapabilities,
+  type UpdateMemoryPatch,
   type UpsertMemoryInput,
   type UpsertMemoryResult,
 } from './MemoryStore';
@@ -111,10 +115,8 @@ export class MemoryMemoryStore implements MemoryStore {
     input: UpsertMemoryInput,
   ): Promise<UpsertMemoryResult> {
     const user = assertUserRef(userRef);
-    const content = input.content.trim();
-    if (!content) {
-      throw new Error('Memory content must not be empty');
-    }
+    const content = normalizeMemoryContent(input.content);
+    const requestedKind = assertOptionalMemoryKind(input.kind);
 
     const now = this.clock.now();
     await this.expire(user);
@@ -134,9 +136,10 @@ export class MemoryMemoryStore implements MemoryStore {
 
     if (existing) {
       const kind: MemoryKind =
-        input.source === 'stated' || existing.kind === 'long_term'
+        requestedKind ??
+        (input.source === 'stated' || existing.kind === 'long_term'
           ? 'long_term'
-          : 'short_term';
+          : 'short_term');
       const updated: MemoryRecord = {
         ...existing,
         content,
@@ -170,7 +173,7 @@ export class MemoryMemoryStore implements MemoryStore {
     }
 
     const kind: MemoryKind =
-      input.source === 'stated' ? 'long_term' : 'short_term';
+      requestedKind ?? (input.source === 'stated' ? 'long_term' : 'short_term');
     const record: MemoryRecord = {
       id,
       userRef: user,
@@ -191,6 +194,45 @@ export class MemoryMemoryStore implements MemoryStore {
     };
     map.set(id, record);
     return { status: 'stored', memory: cloneRecord(record) };
+  }
+
+  async update(
+    userRef: string,
+    id: string,
+    patch: UpdateMemoryPatch,
+  ): Promise<MemoryRecord | undefined> {
+    const user = assertUserRef(userRef);
+    const trimmedId = typeof id === 'string' ? id.trim() : '';
+    if (!trimmedId) return undefined;
+
+    if (patch.content === undefined && patch.kind === undefined) {
+      throw new InputError('Update requires at least one of content or kind');
+    }
+    const nextContent =
+      patch.content !== undefined
+        ? normalizeMemoryContent(patch.content)
+        : undefined;
+    const nextKindInput = assertOptionalMemoryKind(patch.kind);
+
+    const now = this.clock.now();
+    const map = this.byUser.get(user);
+    if (!map) return undefined;
+    const existing = map.get(trimmedId);
+    if (!existing || this.isExpired(existing, now)) {
+      return undefined;
+    }
+
+    const kind: MemoryKind = nextKindInput ?? existing.kind;
+    const updated: MemoryRecord = {
+      ...existing,
+      content: nextContent ?? existing.content,
+      kind,
+      lastUsedAt: now,
+      expiresAt:
+        kind === 'long_term' ? undefined : addDays(now, this.shortTermTtlDays),
+    };
+    map.set(trimmedId, updated);
+    return cloneRecord(updated);
   }
 
   async list(userRef: string): Promise<MemoryRecord[]> {

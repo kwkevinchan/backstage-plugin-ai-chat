@@ -15,7 +15,12 @@
  */
 
 import { mockCredentials } from '@backstage/backend-test-utils';
-import { NotAllowedError, NotFoundError } from '@backstage/errors';
+import {
+  ConflictError,
+  InputError,
+  NotAllowedError,
+  NotFoundError,
+} from '@backstage/errors';
 import express from 'express';
 import request from 'supertest';
 import { createMemoryRouter } from './router';
@@ -49,8 +54,16 @@ describe('createMemoryRouter', () => {
         res: express.Response,
         _next: express.NextFunction,
       ) => {
+        if (err instanceof InputError) {
+          res.status(400).json({ error: err.message });
+          return;
+        }
         if (err instanceof NotFoundError) {
           res.status(404).json({ error: err.message });
+          return;
+        }
+        if (err instanceof ConflictError) {
+          res.status(409).json({ error: err.message });
           return;
         }
         if (err instanceof NotAllowedError) {
@@ -106,5 +119,102 @@ describe('createMemoryRouter', () => {
       .set('x-test-user', 'user:default/alice')
       .expect(204);
     expect(await store.list('user:default/alice')).toHaveLength(0);
+  });
+
+  it('creates and updates user-scoped memories via POST and PATCH with validation and isolation', async () => {
+    const store = new MemoryMemoryStore({ maxMemoriesPerUser: 2 });
+    const app = buildApp(store);
+
+    // Unauthenticated & service principals rejected.
+    await request(app).post('/memories').send({ content: 'x' }).expect(403);
+    await request(app)
+      .post('/memories')
+      .set('x-test-user', 'service')
+      .send({ content: 'x' })
+      .expect(403);
+
+    // Invalid payloads rejected with 400.
+    await request(app)
+      .post('/memories')
+      .set('x-test-user', 'user:default/alice')
+      .send({ content: '   ' })
+      .expect(400);
+    await request(app)
+      .post('/memories')
+      .set('x-test-user', 'user:default/alice')
+      .send({ content: 'x'.repeat(501) })
+      .expect(400);
+    await request(app)
+      .post('/memories')
+      .set('x-test-user', 'user:default/alice')
+      .send({ content: 'valid', kind: 'invalid' })
+      .expect(400);
+
+    // Create stated short_term memory -> 201 with expiresAt.
+    const createRes = await request(app)
+      .post('/memories')
+      .set('x-test-user', 'user:default/alice')
+      .send({ content: '我偏好用繁體中文回覆', kind: 'short_term' })
+      .expect(201);
+    expect(createRes.body.memory).toMatchObject({
+      content: '我偏好用繁體中文回覆',
+      source: 'stated',
+      kind: 'short_term',
+    });
+    expect(createRes.body.memory.expiresAt).toBeDefined();
+    const aliceId = createRes.body.memory.id;
+
+    // Bob cannot patch Alice's memory -> 404.
+    await request(app)
+      .patch(`/memories/${aliceId}`)
+      .set('x-test-user', 'user:default/bob')
+      .send({ content: 'Bob hijack' })
+      .expect(404);
+
+    // Service principal cannot patch -> 403.
+    await request(app)
+      .patch(`/memories/${aliceId}`)
+      .set('x-test-user', 'service')
+      .send({ content: 'Service hijack' })
+      .expect(403);
+
+    // Empty patch rejected -> 400.
+    await request(app)
+      .patch(`/memories/${aliceId}`)
+      .set('x-test-user', 'user:default/alice')
+      .send({})
+      .expect(400);
+
+    // Alice updates content and promotes to long_term -> 200, expiresAt cleared.
+    const patchRes = await request(app)
+      .patch(`/memories/${aliceId}`)
+      .set('x-test-user', 'user:default/alice')
+      .send({ content: '一律以繁體中文和 TypeScript 回答', kind: 'long_term' })
+      .expect(200);
+    expect(patchRes.body.memory).toMatchObject({
+      id: aliceId,
+      content: '一律以繁體中文和 TypeScript 回答',
+      kind: 'long_term',
+    });
+    expect(patchRes.body.memory.expiresAt).toBeUndefined();
+
+    // Non-existent id -> 404.
+    await request(app)
+      .patch('/memories/missing-id')
+      .set('x-test-user', 'user:default/alice')
+      .send({ content: 'Updated' })
+      .expect(404);
+
+    // Filling maxMemoriesPerUser with long_term memories -> 409 Conflict.
+    await request(app)
+      .post('/memories')
+      .set('x-test-user', 'user:default/alice')
+      .send({ content: 'Second long-term memory' })
+      .expect(201);
+    await request(app)
+      .post('/memories')
+      .set('x-test-user', 'user:default/alice')
+      .send({ content: 'Third overflows cap' })
+      .expect(409);
   });
 });

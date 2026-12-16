@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory.svg)](https://www.npmjs.com/package/@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/LICENSE)
 
-Optional Backstage AI Chat backend module that provides per-user personal memory storage (`MemoryStore`), lifecycle management (30-day short-term TTL, usage extension, promotion to long-term, compaction), asynchronous background extraction via `SchedulerService`, `ContextProvider` injection, and user-scoped `/memories` list/delete HTTP endpoints.
+Optional Backstage AI Chat backend module that provides per-user personal memory storage (`MemoryStore`), lifecycle management (30-day short-term TTL, usage extension, promotion to long-term, compaction), asynchronous background extraction via `SchedulerService`, `ContextProvider` injection, user-scoped `/memories` CRUD HTTP endpoints (`GET`, `POST`, `PATCH`, `DELETE`), and `memory.*` Backstage Actions (`memory.list`, `memory.save`, `memory.update`, `memory.delete`).
 
 ## Requirements
 
@@ -46,17 +46,33 @@ aiChat:
     extractionIntervalSeconds: 60
     # Optional extra instructions appended to the extraction prompt (non-empty string, up to 4000 chars).
     extractionInstructions: 'Focus on durable role, owned services, and workflow preferences. Ignore one-off debugging commands.'
-    # Optional OpenAI-compatible Chat Completions endpoint for background memory extraction.
+    # Optional model configuration for background memory extraction (managed modelId or inline endpoint).
     extractionModel:
-      baseUrl: https://api.openai.com/v1
-      model: gpt-4o-mini
-      apiKey: ${OPENAI_API_KEY}
+      modelId: default
       timeoutSeconds: 30
 ```
 
+## HTTP API (`/api/ai-chat/memories`)
+
+All routes require authenticated `user` credentials (service tokens and unauthenticated callers are rejected) and strictly scope reads and writes to the signed-in user:
+
+- `GET /api/ai-chat/memories`: lists the caller's personal memories (`{ memories }`).
+- `POST /api/ai-chat/memories`: creates a `stated` personal memory (`{ content, kind? }`, `content` 1–500 chars) and returns `201` with `{ memory }` (`409` if `maxMemoriesPerUser` is full of long-term memories).
+- `PATCH /api/ai-chat/memories/:id`: updates `content` and/or `kind` (`long_term` clears `expiresAt`) and returns `200` with `{ memory }` (`404` when not found or owned by another user).
+- `DELETE /api/ai-chat/memories/:id`: deletes a memory and returns `204` (`404` when not found or owned by another user).
+
+## Backstage Actions (`memory.*`)
+
+Registered via `actionsRegistryServiceRef` so AI Chat and MCP clients can manage personal memories under Backstage's approval flow. All four actions derive `userRef` strictly from `credentials` (never from tool input) and reject non-user principals:
+
+- `memory.list` (`readOnly: true`): lists the signed-in user's memories with optional `kind`, `query`, and `limit` filters.
+- `memory.save` (`readOnly: false`, `destructive: false`): creates a `stated` memory (`content`, optional `kind`) after explicit user approval.
+- `memory.update` (`readOnly: false`, `idempotent: true`): updates an existing memory's `content` and/or `kind` by `id` after explicit user approval.
+- `memory.delete` (`readOnly: false`, `destructive: true`): deletes an existing memory by `id` after explicit user approval.
+
 ### Behavior & Security Notes
 
-- **Strict per-user isolation**: Every `MemoryStore` operation requires `userRef`. `GET /api/ai-chat/memories` and `DELETE /api/ai-chat/memories/:id` accept user credentials only (rejecting service principals) and return 404 for memories owned by other users. Administrators cannot read other users' memories.
+- **Strict per-user isolation**: Every `MemoryStore` operation requires `userRef`. All `/api/ai-chat/memories` routes and `memory.*` Actions accept user credentials only (rejecting service principals) and return 404 for memories owned by other users. Administrators cannot read or mutate other users' memories.
 - **Trust boundary on extraction**: Only text typed directly by the user (`user_message.text`) with a verbatim quote can produce `source: 'stated'` (long-term) memories. Tool outputs, pasted references, page snapshots, and agent replies are treated as untrusted content and forced to `source: 'inferred'` (short-term). When `aiChat.memory.extractionModel` is configured, conversation text and tool outputs are sent to that endpoint for extraction.
 - **Repository memory (`repo-memory` ContextProvider)**: When a chat session (`ctx.sessionEntityRef`) or page (`page.entityRef`) is bound to a Backstage Catalog entity readable by the caller, reads `.ai-chat/memory/*.md` from the repository root of the entity's `backstage.io/source-location` via `UrlReaderService.search`. Each file uses YAML frontmatter (`paths` globs and `last_verified: YYYY-MM-DD`, optional `title`). Globs are matched against paths mentioned in the latest user message (falling back to all valid files when none are mentioned or no slash tokens match), and files whose `last_verified` is strictly older than 180 days are marked `[stale: last_verified YYYY-MM-DD]`. Skips loading when no entity is bound.
 - **Session & deletion semantics**: Deleting a chat session does not delete personal memories that were extracted from it. Deleting a memory removes it from storage, search, and `ContextProvider` immediately (including any merged record that absorbed the deleted ID), but does not retroactively modify historical model input logs already sent to a model (which follow session deletion).

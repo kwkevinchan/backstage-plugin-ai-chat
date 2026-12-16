@@ -16,6 +16,10 @@
 
 export { aiChatMemoryModule as default, aiChatMemoryModule } from './module';
 export {
+  registerMemoryActions,
+  type RegisterMemoryActionsDeps,
+} from './actions';
+export {
   DEFAULT_CORE_MAX_CHARS,
   DEFAULT_SHORT_TERM_SEARCH_LIMIT,
   createMemoryContextProvider,
@@ -64,6 +68,7 @@ export {
   DEFAULT_MERGE_SIMILARITY_THRESHOLD,
   DEFAULT_PROMOTION_THRESHOLD,
   DEFAULT_SHORT_TERM_TTL_DAYS,
+  MAX_MEMORY_CONTENT_CHARS,
   assertUserRef,
   type MemoryClock,
   type MemoryKind,
@@ -72,6 +77,7 @@ export {
   type MemorySource,
   type MemoryStore,
   type MemoryStoreCapabilities,
+  type UpdateMemoryPatch,
   type UpsertMemoryInput,
   type UpsertMemoryResult,
 } from './store/MemoryStore';

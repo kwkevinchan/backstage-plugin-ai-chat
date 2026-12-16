@@ -37,7 +37,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`              | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`              | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`                  | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`                  | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`             | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md`             | 57     |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`                | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`                | 53     |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`                | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`                | 57     |
 | `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` | backend-plugin-module | `plugins/auth-backend-module-keycloak-bearer-provider/report.api.md` | 5      |
 
 ## `@kwkevinchan/ai-chat-harness`
@@ -753,10 +753,12 @@ backend.add(
 
 ### 選裝模組的路由
 
-安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` 時，會在 `/api/ai-chat` 下掛載以下僅限使用者憑證的路由（不包含在核心 OpenAPI 規格內）：
+安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` 時，會在 `/api/ai-chat` 下掛載以下僅限使用者憑證的路由（不包含在核心 OpenAPI 規格內），並註冊 `memory.list`、`memory.save`、`memory.update`、`memory.delete` 四個 Backstage Actions：
 
 - `GET /api/ai-chat/memories`：列出呼叫者自己的個人記憶（僅限使用者憑證；拒絕服務身分）。
-- `DELETE /api/ai-chat/memories/:id`：刪除呼叫者自己的一筆個人記憶（不存在或屬他人回 404）。
+- `POST /api/ai-chat/memories`：為呼叫者新增一筆主動建立的個人記憶（回 `201`；內容或 `kind` 無效回 `400`；達 `maxMemoriesPerUser` 上限回 `409`）。
+- `PATCH /api/ai-chat/memories/:id`：更新呼叫者自己某筆記憶的 `content` 與／或 `kind`（回 `200`；空更新或內容無效回 `400`；不存在或屬他人回 `404`）。
+- `DELETE /api/ai-chat/memories/:id`：刪除呼叫者自己的一筆個人記憶（回 `204`；不存在或屬他人回 `404`）。
 
 ## 權限和設定鍵
 
