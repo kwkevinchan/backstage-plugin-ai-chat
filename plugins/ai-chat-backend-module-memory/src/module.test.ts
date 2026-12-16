@@ -19,6 +19,7 @@ import {
   createBackendPlugin,
   createServiceFactory,
 } from '@backstage/backend-plugin-api';
+import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import {
   TestDatabases,
   mockServices,
@@ -48,6 +49,7 @@ describe('aiChatMemoryModule onRunEnd hook', () => {
 
     const db = await databases.init('POSTGRES_16');
     const onRunEndHooks: Hooks['onRunEnd'][] = [];
+    const registeredActions: string[] = [];
     const readRunItems = jest.fn(async () => undefined);
 
     const stubHostPlugin = createBackendPlugin({
@@ -91,10 +93,21 @@ describe('aiChatMemoryModule onRunEnd hook', () => {
       factory: () => ({ getEntityByRef: async () => undefined } as any),
     });
 
+    const mockActionsRegistryFactory = createServiceFactory({
+      service: actionsRegistryServiceRef,
+      deps: {},
+      factory: () => ({
+        register: (opts: { name: string }) => {
+          registeredActions.push(opts.name);
+        },
+      }),
+    });
+
     const { server } = await startTestBackend({
       features: [
         mockServices.database.factory({ knex: db }),
         mockCatalogFactory,
+        mockActionsRegistryFactory,
         stubHostPlugin,
         aiChatMemoryModule,
       ],
@@ -102,6 +115,12 @@ describe('aiChatMemoryModule onRunEnd hook', () => {
 
     try {
       expect(onRunEndHooks).toHaveLength(1);
+      expect(registeredActions.sort()).toEqual([
+        'memory.delete',
+        'memory.list',
+        'memory.save',
+        'memory.update',
+      ]);
 
       await onRunEndHooks[0]({
         sessionId: 'sess-1',
