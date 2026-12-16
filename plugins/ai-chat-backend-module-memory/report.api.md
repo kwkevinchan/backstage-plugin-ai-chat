@@ -31,6 +31,7 @@ export class AiChatModelMemoryExtractor implements MemoryExtractor {
 
 // @public
 export interface AiChatModelMemoryExtractorOptions {
+  extractionInstructions?: string;
   modelId?: string;
   models: AiChatModelsHandle;
   timeoutSeconds?: number;
@@ -386,6 +387,7 @@ export interface OpenAiCompatibleMemoryExtractorOptions {
   auth?: ProviderAuthConfig;
   // (undocumented)
   baseUrl: string;
+  extractionInstructions?: string;
   // (undocumented)
   fetchImpl?: typeof fetch;
   // (undocumented)

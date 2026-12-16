@@ -72,7 +72,7 @@ export async function* summarize(
 ): AsyncGenerator<HarnessEvent, SummarizeResult> {
   yield { type: 'summary.started', coversUpToSeq: plan.coversUpToSeq };
 
-  const input = buildSummaryInput(plan, req.budget);
+  const input = buildSummaryInput(plan, req.budget, deps.prompts);
   const startedAt = deps.clock.now().getTime();
   let reported: { inputTokens: number; outputTokens: number } | undefined;
   const observe = (outcome: ModelCallOutcome, errorStatus?: number) => {

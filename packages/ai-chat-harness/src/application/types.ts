@@ -19,6 +19,7 @@ import type {
   ContextBudget,
   Limits,
   PolicySettings,
+  PromptOverrides,
   RunUsage,
 } from '../domain';
 import type { Extensions } from './ports/extensions';
@@ -43,6 +44,8 @@ export type AdvanceRunDeps = {
   observer?: RunObserver;
   /** Keeps the record of each model input (D-34). Nothing is kept without it. */
   modelInputs?: ModelInputLog;
+  /** Optional overrides for built-in prompts and untrusted-data notices. */
+  prompts?: PromptOverrides;
 };
 
 /**

@@ -43,6 +43,7 @@ import {
   AiChatModelMemoryExtractor,
   HeuristicMemoryExtractor,
   OpenAiCompatibleMemoryExtractor,
+  normalizeExtractionInstructions,
   type MemoryExtractor,
 } from './extraction/MemoryExtractor';
 import { createMemoryRouter } from './router';
@@ -158,6 +159,10 @@ export const aiChatMemoryModule = createBackendModule({
           DEFAULT_EXTRACTION_INTERVAL_SECONDS,
           'aiChat.memory.extractionIntervalSeconds',
         );
+        const extractionInstructions = normalizeExtractionInstructions(
+          memConfig?.getOptionalString('extractionInstructions'),
+          'config aiChat.memory.extractionInstructions',
+        );
 
         let extractor: MemoryExtractor = new HeuristicMemoryExtractor();
         const modelConfig = memConfig?.getOptionalConfig('extractionModel');
@@ -200,6 +205,9 @@ export const aiChatMemoryModule = createBackendModule({
             extractor = new AiChatModelMemoryExtractor({
               models: models.getModelsHandle(),
               ...(modelId !== undefined && { modelId }),
+              ...(extractionInstructions !== undefined && {
+                extractionInstructions,
+              }),
               timeoutSeconds,
             });
           } else {
@@ -220,6 +228,9 @@ export const aiChatMemoryModule = createBackendModule({
               model,
               apiKey,
               ...(auth !== undefined && { auth }),
+              ...(extractionInstructions !== undefined && {
+                extractionInstructions,
+              }),
               timeoutSeconds,
             });
           }

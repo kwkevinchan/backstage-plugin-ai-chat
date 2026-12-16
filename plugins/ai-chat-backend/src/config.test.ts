@@ -1128,3 +1128,63 @@ describe('aiChat.quickPrompts', () => {
     );
   });
 });
+
+describe('aiChat.prompts', () => {
+  const baseLlm = {
+    baseUrl: 'http://127.0.0.1:4000/v1',
+    model: 'demo',
+    apiKey: 'secret',
+  };
+
+  const read = (prompts?: unknown) =>
+    readAiChatConfig(
+      mockServices.rootConfig({
+        data: {
+          aiChat: {
+            llm: baseLlm,
+            ...(prompts !== undefined ? { prompts } : {}),
+          } as any,
+        },
+      }),
+    ).prompts;
+
+  it('returns undefined when omitted or empty', () => {
+    expect(read(undefined)).toBeUndefined();
+    expect(read({})).toBeUndefined();
+  });
+
+  it('reads and trims all supported prompt overrides', () => {
+    expect(
+      read({
+        summary: '  Custom summary prompt.  ',
+        summaryNotice: '  Custom summary notice.  ',
+        referencesNotice: 'Custom references notice.',
+        pageNotice: 'Custom page notice.',
+        toolResultNotice: 'Custom tool notice.',
+        contextProvidersNotice: 'Custom context notice.',
+        skillToolNotice: 'Custom skill notice.',
+      }),
+    ).toEqual({
+      summary: 'Custom summary prompt.',
+      summaryNotice: 'Custom summary notice.',
+      referencesNotice: 'Custom references notice.',
+      pageNotice: 'Custom page notice.',
+      toolResultNotice: 'Custom tool notice.',
+      contextProvidersNotice: 'Custom context notice.',
+      skillToolNotice: 'Custom skill notice.',
+    });
+  });
+
+  it('rejects blank, NUL, and oversized prompt overrides with key path', () => {
+    expect(() => read({ summary: '   ' })).toThrow(
+      /aiChat\.prompts\.summary must be a non-empty string/,
+    );
+    expect(() => read({ toolResultNotice: 'bad\u0000text' })).toThrow(
+      /aiChat\.prompts\.toolResultNotice must not contain NUL/,
+    );
+    expect(() => read({ pageNotice: 'x'.repeat(4001) })).toThrow(
+      /aiChat\.prompts\.pageNotice must be at most 4000 characters/,
+    );
+    expect(() => read({ summaryNotice: 'x'.repeat(4000) })).not.toThrow();
+  });
+});

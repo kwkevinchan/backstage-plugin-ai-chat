@@ -22,6 +22,7 @@ import {
   type IdGenerator,
   type ItemLog,
   type ModelClient,
+  type PromptOverrides,
   type ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
@@ -185,6 +186,8 @@ export type HostPorts = {
   /** Shared telemetry instance when the caller also measures adapters outside the host. */
   telemetry?: RunTelemetry;
   settings: RunSettings;
+  /** Optional overrides for built-in harness prompts and untrusted-data notices (`aiChat.prompts`). */
+  prompts?: PromptOverrides;
   /** `aiChat.input.queue.maxMessages`; 5 by default. */
   queueMaxMessages?: number;
   /** `aiChat.input.insert.maxPerRun`; 5 by default. */
@@ -354,6 +357,7 @@ export function createHost(ports: HostPorts) {
     extensions,
     observer: telemetry,
     modelInputs: ports.modelInputs,
+    ...(ports.prompts !== undefined && { prompts: ports.prompts }),
   });
   const advance =
     ports.agentRuntimes && ports.agentRuntimes.size > 0 && ports.externalThreads
@@ -664,6 +668,7 @@ export function createHost(ports: HostPorts) {
         runs,
         items,
         modelInputs: ports.modelInputs,
+        ...(ports.prompts !== undefined && { prompts: ports.prompts }),
       }),
       resumeQueue: { execute: queueService.resume.bind(queueService) },
       followSession: new FollowSession({

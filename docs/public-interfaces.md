@@ -24,7 +24,7 @@ The export count is the number of lines starting with `export` in each API repor
 
 | Entrypoint                                                                   | Role                  | API Report                                                           | Exports |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 121     |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 109     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64      |
@@ -118,27 +118,28 @@ The Agent loop itself. It does not depend on Backstage. The backend plugin uses 
 
 ### Model Input
 
-| Export               | Kind     | Purpose                                                                  |
-| -------------------- | -------- | ------------------------------------------------------------------------ |
-| `ModelInput`         | type     | Input sent to the model                                                  |
-| `ModelInputExtra`    | type     | Content added by the loop outside the item log                           |
-| `ModelMessage`       | type     | Message in chat completion format                                        |
-| `ModelToolCall`      | type     | Tool call in model API format                                            |
-| `ModelReasoning`     | type     | Reasoning from one Step, sent back only within the same round            |
-| `ModelImage`         | type     | Image attached to a message, without bytes                               |
-| `ModelImageData`     | type     | Image bytes                                                              |
-| `modelInputOf`       | function | Builds model input and reports dropped parts, size, and budget decisions |
-| `modelInputOfRecord` | function | Rebuilds one model input from records and stored data                    |
-| `ModelInputRecord`   | type     | Parts of one model input that cannot be rebuilt from records             |
-| `ModelInputLayout`   | type     | Budget decisions for one model input                                     |
-| `ModelInputSize`     | type     | Estimated size of a model input                                          |
-| `sizeOfModelInput`   | function | Estimates the size of any model input                                    |
-| `StepModelInput`     | type     | Model input record for one Step                                          |
-| `ContextBudget`      | type     | How much context the model can receive                                   |
-| `planSummary`        | function | Decides whether old Steps need a summary and which ones                  |
-| `SummaryPlan`        | type     | Old records selected for summarization                                   |
-| `buildSummaryInput`  | function | Builds the request to generate a summary                                 |
-| `baseSystemPromptOf` | function | Agent system prompt plus tool output instructions                        |
+| Export               | Kind     | Purpose                                                                   |
+| -------------------- | -------- | ------------------------------------------------------------------------- |
+| `ModelInput`         | type     | Input sent to the model                                                   |
+| `ModelInputExtra`    | type     | Content added by the loop outside the item log                            |
+| `ModelMessage`       | type     | Message in chat completion format                                         |
+| `ModelToolCall`      | type     | Tool call in model API format                                             |
+| `ModelReasoning`     | type     | Reasoning from one Step, sent back only within the same round             |
+| `ModelImage`         | type     | Image attached to a message, without bytes                                |
+| `ModelImageData`     | type     | Image bytes                                                               |
+| `modelInputOf`       | function | Builds model input and reports dropped parts, size, and budget decisions  |
+| `modelInputOfRecord` | function | Rebuilds one model input from records and stored data                     |
+| `ModelInputRecord`   | type     | Parts of one model input that cannot be rebuilt from records              |
+| `ModelInputLayout`   | type     | Budget decisions for one model input                                      |
+| `ModelInputSize`     | type     | Estimated size of a model input                                           |
+| `sizeOfModelInput`   | function | Estimates the size of any model input                                     |
+| `StepModelInput`     | type     | Model input record for one Step                                           |
+| `ContextBudget`      | type     | How much context the model can receive                                    |
+| `planSummary`        | function | Decides whether old Steps need a summary and which ones                   |
+| `SummaryPlan`        | type     | Old records selected for summarization                                    |
+| `buildSummaryInput`  | function | Builds the request to generate a summary                                  |
+| `baseSystemPromptOf` | function | Agent system prompt plus tool output instructions                         |
+| `PromptOverrides`    | type     | Optional overrides for built-in summary prompt and untrusted-data notices |
 
 ### Tools and Policy
 

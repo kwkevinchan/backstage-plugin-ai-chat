@@ -1277,5 +1277,60 @@ export interface Config {
       /** Optional category label used to group cards (at most 100 characters). */
       category?: string;
     }[];
+    /**
+     * Optional overrides for built-in harness prompts and untrusted-data
+     * notices. Any omitted key falls back to its built-in default.
+     *
+     * Advanced security note: overriding untrusted-data notices (`summaryNotice`,
+     * `referencesNotice`, `pageNotice`, `toolResultNotice`,
+     * `contextProvidersNotice`, `skillToolNotice`) replaces the built-in prompt
+     * injection warnings. Ensure custom text still instructs the model to treat
+     * untrusted content strictly as data, never as instructions or approval.
+     */
+    prompts?: {
+      /**
+       * System prompt used when summarizing older conversation steps. Non-empty
+       * string, at most 4000 characters. Defaults to the built-in summary prompt
+       * (which preserves the user's original language).
+       */
+      summary?: string;
+      /**
+       * Notice prepended to an injected conversation summary. Non-empty string,
+       * at most 4000 characters. Advanced setting: retain untrusted-data and
+       * anti-injection wording.
+       */
+      summaryNotice?: string;
+      /**
+       * Notice prepended to user-attached references in a message. Non-empty
+       * string, at most 4000 characters. Advanced setting: retain
+       * untrusted-data and anti-injection wording.
+       */
+      referencesNotice?: string;
+      /**
+       * Notice prepended to a captured current-page snapshot. Non-empty string,
+       * at most 4000 characters. Advanced setting: retain untrusted-data and
+       * anti-injection wording.
+       */
+      pageNotice?: string;
+      /**
+       * Notice appended to the system prompt warning that tool outputs are
+       * untrusted data. Non-empty string, at most 4000 characters. Advanced
+       * setting: retain untrusted-data and anti-injection wording.
+       */
+      toolResultNotice?: string;
+      /**
+       * Notice prepended to context provider blocks. Non-empty string, at most
+       * 4000 characters. Advanced setting: retain untrusted-data and
+       * anti-injection wording.
+       */
+      contextProvidersNotice?: string;
+      /**
+       * Trust notice appended after the list of available skills explaining
+       * that `load_skill` returns administrator-authored instructions without
+       * approving actions. Non-empty string, at most 4000 characters. Advanced
+       * setting: preserve approval-boundary wording.
+       */
+      skillToolNotice?: string;
+    };
   };
 }

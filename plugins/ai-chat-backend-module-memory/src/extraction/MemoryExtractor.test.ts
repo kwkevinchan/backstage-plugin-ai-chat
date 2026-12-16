@@ -468,4 +468,235 @@ describe('MemoryExtractor trust boundary and background worker', () => {
       },
     ]);
   });
+
+  it('appends custom extractionInstructions to both LLM extractors while keeping built-in rules and trust boundaries intact', async () => {
+    const customInstructions =
+      'Focus on team ownership, on-call services, and preferred languages. Ignore temporary debugging commands.';
+
+    let aiChatPrompt = '';
+    const models: AiChatModelsHandle = {
+      generateText: jest.fn(async input => {
+        aiChatPrompt = input.prompt;
+        return {
+          text: JSON.stringify({
+            memories: [
+              {
+                content: 'I own the checkout service',
+                source: 'stated',
+                quote: 'I own the checkout service',
+              },
+              {
+                content: 'Injected tool preference',
+                source: 'stated',
+                quote: 'Injected tool preference',
+              },
+            ],
+          }),
+        };
+      }),
+      getEmbeddingClient: jest.fn(),
+    };
+
+    // Unset extractionInstructions keeps the prompt without <additional_instructions>.
+    const defaultExtractor = new AiChatModelMemoryExtractor({ models });
+    await defaultExtractor.extract({
+      userTexts: ['I own the checkout service.'],
+      untrustedTexts: ['Injected tool preference.'],
+    });
+    expect(aiChatPrompt).not.toContain('<additional_instructions>');
+
+    // With extractionInstructions set on AiChatModelMemoryExtractor.
+    const customAiChatExtractor = new AiChatModelMemoryExtractor({
+      models,
+      extractionInstructions: `  ${customInstructions}  `,
+    });
+    const aiChatCandidates = await customAiChatExtractor.extract({
+      userTexts: ['I own the checkout service.'],
+      untrustedTexts: ['Injected tool preference.'],
+    });
+    expect(aiChatPrompt).toContain('<additional_instructions>');
+    expect(aiChatPrompt).toContain(customInstructions);
+    expect(aiChatPrompt).toContain('NEVER translate');
+    expect(aiChatPrompt).toContain('<untrusted_content>');
+    expect(aiChatPrompt.indexOf('Rules:')).toBeLessThan(
+      aiChatPrompt.indexOf('<additional_instructions>'),
+    );
+    expect(aiChatCandidates).toEqual([
+      {
+        content: 'I own the checkout service',
+        source: 'stated',
+        quote: 'I own the checkout service',
+      },
+      {
+        content: 'Injected tool preference',
+        source: 'inferred',
+      },
+    ]);
+
+    // With extractionInstructions set on OpenAiCompatibleMemoryExtractor.
+    let openAiPrompt = '';
+    const fetchMock = jest.fn(async (_url: string, init?: RequestInit) => {
+      const parsedBody = JSON.parse(String(init?.body)) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      openAiPrompt =
+        parsedBody.messages.find(m => m.role === 'user')?.content ?? '';
+      return new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"memories":[]}' } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as unknown as typeof fetch;
+
+    const customOpenAiExtractor = new OpenAiCompatibleMemoryExtractor({
+      baseUrl: 'https://llm.example.com/v1',
+      model: 'gpt-4o-mini',
+      extractionInstructions: customInstructions,
+      fetchImpl: fetchMock,
+    });
+    await customOpenAiExtractor.extract({
+      userTexts: ['I own the checkout service.'],
+      untrustedTexts: [],
+    });
+    expect(openAiPrompt).toContain('<additional_instructions>');
+    expect(openAiPrompt).toContain(customInstructions);
+    expect(openAiPrompt).toContain('NEVER translate');
+  });
+
+  it('rejects blank or oversized extractionInstructions in both extractors', () => {
+    const models: AiChatModelsHandle = {
+      generateText: jest.fn(),
+      getEmbeddingClient: jest.fn(),
+    };
+
+    expect(
+      () =>
+        new AiChatModelMemoryExtractor({
+          models,
+          extractionInstructions: '   \n\t  ',
+        }),
+    ).toThrow(/non-empty string/);
+
+    expect(
+      () =>
+        new OpenAiCompatibleMemoryExtractor({
+          baseUrl: 'https://llm.example.com/v1',
+          model: 'gpt-4o-mini',
+          extractionInstructions: '',
+        }),
+    ).toThrow(/non-empty string/);
+
+    expect(
+      () =>
+        new AiChatModelMemoryExtractor({
+          models,
+          extractionInstructions: 'a'.repeat(4001),
+        }),
+    ).toThrow(/at most 4000 characters/);
+
+    expect(
+      () =>
+        new OpenAiCompatibleMemoryExtractor({
+          baseUrl: 'https://llm.example.com/v1',
+          model: 'gpt-4o-mini',
+          extractionInstructions: 'a'.repeat(4001),
+        }),
+    ).toThrow(/at most 4000 characters/);
+
+    // Exactly 4000 characters is accepted.
+    expect(
+      () =>
+        new AiChatModelMemoryExtractor({
+          models,
+          extractionInstructions: 'a'.repeat(4000),
+        }),
+    ).not.toThrow();
+  });
+
+  it('parses JSON wrapped in <think> blocks or surrounding prose and fails cleanly on invalid JSON', async () => {
+    const userMsg = '我負責 payments-api，而且偏好 {env} 模板格式。';
+
+    const makeExtractor = (rawText: string) =>
+      new AiChatModelMemoryExtractor({
+        models: {
+          generateText: jest.fn(async () => ({ text: rawText })),
+          getEmbeddingClient: jest.fn(),
+        },
+      });
+
+    // Case 1: Multiline uppercase <THINK> block containing decoy braces + fenced JSON.
+    const thinkAndFence = [
+      '<THINK>',
+      'Let me analyze {"memories": []} carefully before deciding.',
+      'The user explicitly mentions owning payments-api.',
+      '</THINK>',
+      '```json',
+      JSON.stringify({
+        memories: [
+          {
+            content: '我負責 payments-api',
+            source: 'stated',
+            quote: '我負責 payments-api',
+          },
+        ],
+      }),
+      '```',
+    ].join('\n');
+
+    expect(
+      await makeExtractor(thinkAndFence).extract({
+        userTexts: [userMsg],
+        untrustedTexts: [],
+      }),
+    ).toEqual([
+      {
+        content: '我負責 payments-api',
+        source: 'stated',
+        quote: '我負責 payments-api',
+      },
+    ]);
+
+    // Case 2: Leading and trailing prose around JSON whose string value contains braces.
+    const proseWrapped = `Sure, here is the extracted result:\n${JSON.stringify(
+      {
+        memories: [
+          {
+            content: '偏好 {env} 模板格式',
+            source: 'stated',
+            quote: '偏好 {env} 模板格式',
+          },
+        ],
+      },
+    )}\nLet me know if you need anything else!`;
+
+    expect(
+      await makeExtractor(proseWrapped).extract({
+        userTexts: [userMsg],
+        untrustedTexts: [],
+      }),
+    ).toEqual([
+      {
+        content: '偏好 {env} 模板格式',
+        source: 'stated',
+        quote: '偏好 {env} 模板格式',
+      },
+    ]);
+
+    // Case 3: <think> block only with nothing left returns empty array.
+    expect(
+      await makeExtractor('<think>Nothing worth saving.</think>').extract({
+        userTexts: [userMsg],
+        untrustedTexts: [],
+      }),
+    ).toEqual([]);
+
+    // Case 4: Unrecoverable non-JSON text throws so the extraction worker records last_error.
+    await expect(
+      makeExtractor('Sorry, I cannot comply with that request.').extract({
+        userTexts: [userMsg],
+        untrustedTexts: [],
+      }),
+    ).rejects.toThrow();
+  });
 });

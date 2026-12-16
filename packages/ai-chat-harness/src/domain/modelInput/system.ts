@@ -15,7 +15,11 @@
  */
 
 import type { AgentDefinition } from '../agent';
-import { TRAILING_CONTEXT_NOTICE, UNTRUSTED_OUTPUT_NOTICE } from './types';
+import {
+  TRAILING_CONTEXT_NOTICE,
+  UNTRUSTED_OUTPUT_NOTICE,
+  type PromptOverrides,
+} from './types';
 
 export function joinParts(parts: readonly (string | undefined)[]): string {
   return parts
@@ -27,10 +31,11 @@ export function joinParts(parts: readonly (string | undefined)[]): string {
 export function systemPromptOf(
   agent: AgentDefinition,
   instructions: readonly string[],
+  prompts?: PromptOverrides,
 ): string {
   return joinParts([
     agent.systemPrompt,
-    UNTRUSTED_OUTPUT_NOTICE,
+    prompts?.toolResultNotice ?? UNTRUSTED_OUTPUT_NOTICE,
     ...instructions,
   ]);
 }
@@ -51,6 +56,9 @@ export function trailingContent(parts: readonly string[]): string {
  *
  * @public
  */
-export function baseSystemPromptOf(agent: AgentDefinition): string {
-  return systemPromptOf(agent, []);
+export function baseSystemPromptOf(
+  agent: AgentDefinition,
+  prompts?: PromptOverrides,
+): string {
+  return systemPromptOf(agent, [], prompts);
 }

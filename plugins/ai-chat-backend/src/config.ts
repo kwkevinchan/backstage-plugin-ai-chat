@@ -31,6 +31,7 @@ import {
 import {
   LOAD_SKILL_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
+  type PromptOverrides,
 } from '@kwkevinchan/ai-chat-harness';
 import {
   DEFAULT_MODEL_PROVIDER,
@@ -190,6 +191,11 @@ export interface AiChatConfig {
    * `aiChat.quickPrompts` is not set.
    */
   quickPrompts: ChatQuickPrompt[];
+  /**
+   * Optional overrides for built-in harness prompts and untrusted-data notices
+   * (`aiChat.prompts`). Undefined when omitted or empty.
+   */
+  prompts?: PromptOverrides;
 }
 
 /**
@@ -892,6 +898,45 @@ function readQuickPrompts(config: Config): ChatQuickPrompt[] {
   });
 }
 
+const MAX_PROMPT_OVERRIDE_LENGTH = 4000;
+const PROMPT_OVERRIDE_KEYS: readonly (keyof PromptOverrides)[] = [
+  'summary',
+  'summaryNotice',
+  'referencesNotice',
+  'pageNotice',
+  'toolResultNotice',
+  'contextProvidersNotice',
+  'skillToolNotice',
+];
+
+function readPrompts(config: Config): PromptOverrides | undefined {
+  const section = config.getOptionalConfig('prompts');
+  if (!section) return undefined;
+  const out: PromptOverrides = {};
+  let hasAny = false;
+  for (const key of PROMPT_OVERRIDE_KEYS) {
+    const raw = section.getOptionalString(key);
+    if (raw === undefined) continue;
+    if (raw.includes('\u0000')) {
+      throw new InputError(
+        `aiChat.prompts.${key} must not contain NUL characters`,
+      );
+    }
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      throw new InputError(`aiChat.prompts.${key} must be a non-empty string`);
+    }
+    if (trimmed.length > MAX_PROMPT_OVERRIDE_LENGTH) {
+      throw new InputError(
+        `aiChat.prompts.${key} must be at most ${MAX_PROMPT_OVERRIDE_LENGTH} characters, got ${trimmed.length}`,
+      );
+    }
+    out[key] = trimmed;
+    hasAny = true;
+  }
+  return hasAny ? out : undefined;
+}
+
 /** Reads and checks the `aiChat` section of the configuration. */
 export function readAiChatConfig(root: Config): AiChatConfig {
   const config = root.getConfig('aiChat');
@@ -911,6 +956,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
   const embedding = config.getOptionalConfig('embedding')
     ? readEmbedding(config, 'embedding')
     : undefined;
+  const prompts = readPrompts(config);
   return {
     llm: readModel(config, 'llm'),
     models: readModels(config),
@@ -1024,5 +1070,6 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     asyncTasks: readAsyncTasks(root),
     tokenExchange: readTokenExchange(root),
     quickPrompts: readQuickPrompts(config),
+    ...(prompts !== undefined && { prompts }),
   };
 }

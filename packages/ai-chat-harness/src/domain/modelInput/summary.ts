@@ -27,6 +27,7 @@ import {
   type ContextBudget,
   type ModelInput,
   type ModelInputExtra,
+  type PromptOverrides,
   type SummaryPlan,
 } from './types';
 
@@ -115,11 +116,18 @@ const SUMMARY_OUTPUT_LIMIT = 1500;
 export function buildSummaryInput(
   plan: SummaryPlan,
   budget: ContextBudget,
+  prompts?: PromptOverrides,
 ): ModelInput {
+  const summaryPrompt = prompts?.summary ?? SUMMARY_PROMPT;
   const lookup = lookupOf(plan.items);
   const lines: string[] = [];
   const toolOf = new Map<string, string>();
-  for (const segment of toSegments(inCausalOrder(plan.items), lookup)) {
+  for (const segment of toSegments(
+    inCausalOrder(plan.items),
+    lookup,
+    undefined,
+    prompts,
+  )) {
     for (const message of segment.messages) {
       if (message.role === 'user') {
         const images = (segment.attachments ?? []).map(
@@ -153,7 +161,7 @@ export function buildSummaryInput(
       : [];
   const room =
     budget.tokenBudget -
-    estimateTokens(SUMMARY_PROMPT) -
+    estimateTokens(summaryPrompt) -
     head.reduce((sum, line) => sum + estimateTokens(line), 0);
   let used = 0;
   let first = lines.length;
@@ -166,7 +174,7 @@ export function buildSummaryInput(
   const kept = lines.slice(first);
   const cut = first > 0 ? ['[The earlier part is left out.]'] : [];
   return {
-    system: SUMMARY_PROMPT,
+    system: summaryPrompt,
     messages: [
       {
         role: 'user',

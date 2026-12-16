@@ -17,6 +17,7 @@
 export type { ContextBudget } from './modelInput/types';
 export { DEFAULT_TOKENS_PER_IMAGE } from './modelInput/types';
 export type { ModelImage } from './modelInput/types';
+export type { PromptOverrides } from './modelInput/types';
 export type { ModelInputExtra } from './modelInput/types';
 export type { ModelToolCall } from './modelInput/types';
 export type { ModelReasoning } from './modelInput/types';

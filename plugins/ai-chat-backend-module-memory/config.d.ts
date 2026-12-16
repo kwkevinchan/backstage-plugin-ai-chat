@@ -51,6 +51,15 @@ export interface Config {
        */
       extractionIntervalSeconds?: number;
       /**
+       * Optional additional instructions appended to the background memory
+       * extraction prompt (for example, team-specific criteria or examples of
+       * what to remember and what to ignore). Built-in JSON output format,
+       * original language preservation, `<untrusted_content>` trust boundary,
+       * and `stated`/`quote` rules remain enforced. Non-empty string, maximum
+       * 4000 characters.
+       */
+      extractionInstructions?: string;
+      /**
        * Optional model configuration for background memory extraction. Either
        * reference a model managed by `ai-chat-backend` via `modelId` (or set an
        * empty block `{}` to reuse `aiChat.llm`), or provide an inline
