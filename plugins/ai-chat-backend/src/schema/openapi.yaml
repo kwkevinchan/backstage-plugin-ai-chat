@@ -332,6 +332,13 @@ components:
                 description: JSON schema of the form. The client does not run schema code.
                 additionalProperties: true
             required: [sourceId, title, inputSchema]
+        memories:
+          type: object
+          description: Whether the optional personal memories module (`/memories`) is installed on this backend.
+          properties:
+            enabled:
+              type: boolean
+          required: [enabled]
       required: [images, insertMaxPerRun, queueMaxMessages, references]
     ChatQuickPrompt:
       type: object

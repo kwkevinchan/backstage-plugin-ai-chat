@@ -528,6 +528,26 @@ describe('the references of a message', () => {
     expect(config.pageSnapshot).toEqual({ enabled: false, maxChars: 4000 });
   });
 
+  it('includes memories capability in GET /input-config when provided', () => {
+    const disabled = inputConfigOf({
+      images: testInputConfig.images,
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5 },
+      memories: { enabled: false },
+    });
+    expect(disabled.memories).toEqual({ enabled: false });
+
+    const enabled = inputConfigOf({
+      images: testInputConfig.images,
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5 },
+      memories: { enabled: true },
+    });
+    expect(enabled.memories).toEqual({ enabled: true });
+  });
+
   it('rejects page.snapshot over 8000 characters or containing NUL with 400', async () => {
     const b = await start([]);
     const id = await newSession(b);

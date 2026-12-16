@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ResponseError } from '@backstage/errors';
+import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type {
   AiChatApi,
   ChatMemory,
@@ -27,8 +28,9 @@ import { describeError } from '../adapters/describeError';
 export interface PersonalMemoriesState {
   /**
    * True when the backend exposes `/api/ai-chat/memories` for this user.
-   * Stays false when the optional memory module is not installed (HTTP 404)
-   * or when the client does not implement `listMemories`.
+   * Stays false when the optional memory module is not installed (reported via
+   * `GET /input-config` or HTTP 404) or when the client does not implement
+   * `listMemories`.
    */
   supported: boolean;
   items: ChatMemory[];
@@ -52,10 +54,15 @@ function isUnsupportedError(error: unknown): boolean {
 }
 
 /**
- * Loads and mutates the signed-in user's personal memories. Gracefully hides
- * the feature when the backend does not expose `/api/ai-chat/memories`.
+ * Loads and mutates the signed-in user's personal memories. Skips probing
+ * `/api/ai-chat/memories` when `GET /input-config` reports `memories.enabled: false`
+ * so browsers do not log 404 errors, while still degrading gracefully on HTTP 404
+ * against older backends that omit `memories` from `/input-config`.
  */
-export function usePersonalMemories(api: AiChatApi): PersonalMemoriesState {
+export function usePersonalMemories(
+  api: AiChatApi,
+  inputConfig?: ChatInputConfig,
+): PersonalMemoriesState {
   const [supported, setSupported] = useState(false);
   const [items, setItems] = useState<ChatMemory[]>([]);
   const [loading, setLoading] = useState(false);
@@ -65,6 +72,9 @@ export function usePersonalMemories(api: AiChatApi): PersonalMemoriesState {
   const supportedRef = useRef(false);
   const generation = useRef(0);
 
+  const explicitlyDisabled = inputConfig?.memories?.enabled === false;
+  const readyToProbe = inputConfig !== undefined && !explicitlyDisabled;
+
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -73,7 +83,7 @@ export function usePersonalMemories(api: AiChatApi): PersonalMemoriesState {
   }, []);
 
   const reload = useCallback(async () => {
-    if (!api.listMemories) {
+    if (!api.listMemories || explicitlyDisabled) {
       if (mounted.current) {
         supportedRef.current = false;
         setSupported(false);
@@ -113,11 +123,20 @@ export function usePersonalMemories(api: AiChatApi): PersonalMemoriesState {
         setLoading(false);
       }
     }
-  }, [api]);
+  }, [api, explicitlyDisabled]);
 
   useEffect(() => {
+    if (!readyToProbe) {
+      if (explicitlyDisabled && mounted.current) {
+        supportedRef.current = false;
+        setSupported(false);
+        setItems([]);
+        setLoading(false);
+      }
+      return;
+    }
     void reload();
-  }, [reload]);
+  }, [explicitlyDisabled, readyToProbe, reload]);
 
   const create = useCallback(
     async (

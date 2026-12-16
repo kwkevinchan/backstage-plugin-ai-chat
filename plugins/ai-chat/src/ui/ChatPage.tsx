@@ -741,7 +741,8 @@ function ChatPageBody(props: ChatPageBodyProps) {
   const sidebarId = useId();
   const { collapse: collapseSidebar, isDrawerOpen } = sidebar;
 
-  const memories = usePersonalMemories(api);
+  const inputConfig = useInputConfig(api);
+  const memories = usePersonalMemories(api, inputConfig);
   const { clearError: clearMemoriesError, reload: reloadMemories } = memories;
   const [memoriesOpen, setMemoriesOpen] = useState(false);
   const openMemories = useCallback(() => {
@@ -774,7 +775,6 @@ function ChatPageBody(props: ChatPageBodyProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [collapseSidebar, isDrawerOpen]);
 
-  const inputConfig = useInputConfig(api);
   const [contents] = useState(createSendContentsStore);
   const basics: Basics = {
     api,

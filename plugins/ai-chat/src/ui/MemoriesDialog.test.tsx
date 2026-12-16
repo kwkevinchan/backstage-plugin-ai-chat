@@ -60,6 +60,27 @@ describe('Personal memories management panel', () => {
     window.localStorage.clear();
   });
 
+  it('skips probing /memories and hides the entry when inputConfig reports memories disabled', async () => {
+    const baseApi = mockApi();
+    const baseConfig = await baseApi.getInputConfig();
+    const api = mockApi({
+      getInputConfig: jest.fn().mockResolvedValue({
+        ...baseConfig,
+        memories: { enabled: false },
+      }),
+      listMemories: jest.fn().mockResolvedValue([LONG_MEMORY]),
+    });
+
+    await renderChatPage(api);
+
+    await waitFor(() => expect(api.getInputConfig).toHaveBeenCalledTimes(1));
+    expect(api.listMemories).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole('button', { name: /Personal memories/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('hides the Personal memories entry without errors when backend returns 404 (undefined)', async () => {
     const api = mockApi({
       listMemories: jest.fn().mockResolvedValue(undefined),

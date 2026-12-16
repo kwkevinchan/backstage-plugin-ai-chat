@@ -792,6 +792,10 @@ export const aiChatPlugin = createBackendPlugin({
                     ]
                   : [],
               ),
+              memories: {
+                enabled:
+                  harnessExtensions.hasContextProvider('personal-memory'),
+              },
             }),
             logger,
           }),

@@ -283,6 +283,8 @@ export interface ChatInputConfig {
   allowAutoApproveTasks?: boolean;
   /** Sources that offer a direct-start button. Absent when none do. */
   directStarts?: ChatDirectStart[];
+  /** Whether the optional personal memories module (`/memories`) is installed. */
+  memories?: { enabled: boolean };
 }
 
 /** @public */
