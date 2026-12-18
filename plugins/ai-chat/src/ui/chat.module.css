@@ -60,6 +60,20 @@
 .chat-layout-collapsed {
   grid-template-columns: minmax(0, 1fr);
 }
+/* Fullscreen overlay covering Backstage navigation sidebar (z-index 1100) and header while staying beneath body portals (z-index >= 1300 / 100000). */
+.chat-layout-fullscreen {
+  --chat-column-max-width: 1440px;
+  position: fixed;
+  inset: 0;
+  z-index: 1150;
+  width: 100vw;
+  height: 100dvh;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+.chat-layout-fullscreen .chat-message-user {
+  max-width: min(960px, 88%);
+}
 .chat-main-pane {
   display: flex;
   flex-direction: column;
@@ -67,13 +81,24 @@
   min-height: 0;
   height: 100%;
 }
-.chat-main-collapsed-bar {
+.chat-main-topbar {
   display: flex;
   align-items: center;
   gap: var(--bui-space-1);
   padding: var(--bui-space-2) var(--bui-space-3);
   border-bottom: 1px solid var(--bui-border-1);
   background: var(--bui-bg-app);
+  flex-shrink: 0;
+}
+.chat-main-collapsed-bar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--bui-space-1);
+  min-width: 0;
+}
+.chat-fullscreen-btn {
+  margin-left: auto;
   flex-shrink: 0;
 }
 .chat-sidebar-backdrop {

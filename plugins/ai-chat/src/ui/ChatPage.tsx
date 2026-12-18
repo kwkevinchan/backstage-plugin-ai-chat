@@ -43,6 +43,8 @@ import {
   RiAddLine,
   RiBrainLine,
   RiChat3Line,
+  RiFullscreenExitLine,
+  RiFullscreenLine,
   RiSideBarLine,
   RiSparkling2Line,
 } from '@remixicon/react';
@@ -108,6 +110,16 @@ import { ToolsetPanel } from './ToolsetPanel';
 const SEARCH_DEBOUNCE_MS = 250;
 const EMPTY_MESSAGES: readonly ThreadMessage[] = [];
 const NOOP_ON_NEW = async () => {};
+const FULLSCREEN_OVERLAY_SELECTOR = [
+  '[role="menu"]',
+  '[role="listbox"]',
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+  '[data-react-aria-top-layer]',
+  '.react-aria-Popover',
+  '.react-aria-ModalOverlay',
+  '.react-aria-Underlay',
+].join(',');
 
 /**
  * Minimal thread runtime hosted by `useRemoteThreadListRuntime`. The active
@@ -741,6 +753,8 @@ function ChatPageBody(props: ChatPageBodyProps) {
   const sidebarId = useId();
   const { collapse: collapseSidebar, isDrawerOpen } = sidebar;
 
+  const [fullscreen, setFullscreen] = useState(false);
+
   const inputConfig = useInputConfig(api);
   const memories = usePersonalMemories(api, inputConfig);
   const { clearError: clearMemoriesError, reload: reloadMemories } = memories;
@@ -774,6 +788,43 @@ function ChatPageBody(props: ChatPageBodyProps) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [collapseSidebar, isDrawerOpen]);
+
+  useEffect(() => {
+    if (!fullscreen) return undefined;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+    };
+  }, [fullscreen]);
+
+  useEffect(() => {
+    if (!fullscreen) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229
+      ) {
+        return;
+      }
+      if (
+        isDrawerOpen ||
+        memoriesOpen ||
+        document.querySelector(FULLSCREEN_OVERLAY_SELECTOR)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fullscreen, isDrawerOpen, memoriesOpen]);
 
   const [contents] = useState(createSendContentsStore);
   const basics: Basics = {
@@ -834,7 +885,9 @@ function ChatPageBody(props: ChatPageBodyProps) {
       className={cx(
         'chat-layout',
         (sidebar.collapsed || sidebar.isNarrow) && 'chat-layout-collapsed',
+        fullscreen && 'chat-layout-fullscreen',
       )}
+      data-fullscreen={fullscreen ? 'true' : undefined}
     >
       {!sidebar.isNarrow && !sidebar.collapsed && sidebarElement}
       {sidebar.isDrawerOpen && (
@@ -856,40 +909,57 @@ function ChatPageBody(props: ChatPageBodyProps) {
         </>
       )}
       <div className={cx('chat-main-pane')}>
-        {sidebar.collapsed && (
-          <div className={cx('chat-main-collapsed-bar')}>
-            <ButtonIcon
-              variant="tertiary"
-              size="small"
-              icon={<RiSideBarLine size="1em" />}
-              aria-label="Expand conversations sidebar"
-              aria-expanded={false}
-              aria-controls={sidebarId}
-              onPress={sidebar.expand}
-            />
-            <Button
-              variant="tertiary"
-              size="small"
-              iconStart={<RiAddLine size="1em" />}
-              onPress={() => {
-                onClearError();
-                handleNewChat();
-              }}
-            >
-              New chat
-            </Button>
-            {memories.supported && (
+        <div className={cx('chat-main-topbar')}>
+          {sidebar.collapsed && (
+            <div className={cx('chat-main-collapsed-bar')}>
+              <ButtonIcon
+                variant="tertiary"
+                size="small"
+                icon={<RiSideBarLine size="1em" />}
+                aria-label="Expand conversations sidebar"
+                aria-expanded={false}
+                aria-controls={sidebarId}
+                onPress={sidebar.expand}
+              />
               <Button
                 variant="tertiary"
                 size="small"
-                iconStart={<RiBrainLine size="1em" />}
-                onPress={openMemories}
+                iconStart={<RiAddLine size="1em" />}
+                onPress={() => {
+                  onClearError();
+                  handleNewChat();
+                }}
               >
-                Personal memories
+                New chat
               </Button>
-            )}
-          </div>
-        )}
+              {memories.supported && (
+                <Button
+                  variant="tertiary"
+                  size="small"
+                  iconStart={<RiBrainLine size="1em" />}
+                  onPress={openMemories}
+                >
+                  Personal memories
+                </Button>
+              )}
+            </div>
+          )}
+          <ButtonIcon
+            className={cx('chat-fullscreen-btn')}
+            variant="tertiary"
+            size="small"
+            icon={
+              fullscreen ? (
+                <RiFullscreenExitLine size="1em" />
+              ) : (
+                <RiFullscreenLine size="1em" />
+              )
+            }
+            aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            aria-pressed={fullscreen}
+            onPress={() => setFullscreen(current => !current)}
+          />
+        </div>
         <Routes>
           <Route index element={<NewSession {...basics} />} />
           <Route
