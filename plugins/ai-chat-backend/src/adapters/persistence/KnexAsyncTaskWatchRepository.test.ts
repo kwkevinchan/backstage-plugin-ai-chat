@@ -75,17 +75,6 @@ describe('KnexAsyncTaskWatchRepository and async_task_watches migration', () => 
         dispatchedAt: t0,
         nextCheckAt: t0,
       });
-      // Duplicate insert is ignored without error.
-      await repo.recordDispatch({
-        sessionId: s1.id,
-        taskId: 'wf-1',
-        sourceId: 'temporal',
-        ownerRef: s1.ownerRef,
-        ids: { workflowId: 'wf-1', runId: 'run-999' },
-        dispatchedAt: '2026-06-01T01:00:00.000Z',
-        nextCheckAt: '2026-06-01T01:00:00.000Z',
-      });
-
       const due = await repo.listDue({ now: t0, limit: 10 });
       expect(due).toHaveLength(1);
       expect(due[0]).toMatchObject({
@@ -127,6 +116,44 @@ describe('KnexAsyncTaskWatchRepository and async_task_watches migration', () => 
       expect(
         await repo.listDue({ now: '2026-06-02T00:00:00.000Z', limit: 10 }),
       ).toEqual([]);
+
+      // Re-dispatching the same taskId overwrites ids/timestamps and clears notification state.
+      const t2 = '2026-06-01T02:00:00.000Z';
+      await repo.recordDispatch({
+        sessionId: s1.id,
+        taskId: 'wf-1',
+        sourceId: 'temporal',
+        ownerRef: s1.ownerRef,
+        ids: { workflowId: 'wf-1', runId: 'run-2' },
+        dispatchedAt: t2,
+        nextCheckAt: t2,
+      });
+      const redispatched = await repo.listDue({ now: t2, limit: 10 });
+      expect(redispatched).toHaveLength(1);
+      expect(redispatched[0]).toMatchObject({
+        sessionId: s1.id,
+        taskId: 'wf-1',
+        ids: { workflowId: 'wf-1', runId: 'run-2' },
+        dispatchedAt: t2,
+        nextCheckAt: t2,
+      });
+      const rawRow = await db('async_task_watches')
+        .where({ session_id: s1.id, task_id: 'wf-1' })
+        .first();
+      expect(rawRow).toMatchObject({
+        last_checked_at: null,
+        terminal_status: null,
+        notified_at: null,
+        summarized_at: null,
+      });
+      expect(
+        await repo.claimNotification({
+          sessionId: s1.id,
+          taskId: 'wf-1',
+          status: 'completed',
+          notifiedAt: t2,
+        }),
+      ).toBe(true);
 
       // Old unnotified row is deleted by deleteExpired.
       await repo.recordDispatch({

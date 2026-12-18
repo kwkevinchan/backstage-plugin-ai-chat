@@ -103,7 +103,17 @@ export class KnexAsyncTaskWatchRepository implements AsyncTaskWatchRepository {
         summarized_at: null,
       })
       .onConflict(['session_id', 'task_id'])
-      .ignore();
+      .merge({
+        source_id: input.sourceId,
+        owner_ref: input.ownerRef,
+        ids_json: JSON.stringify(input.ids),
+        dispatched_at: input.dispatchedAt,
+        last_checked_at: null,
+        next_check_at: input.nextCheckAt,
+        terminal_status: null,
+        notified_at: null,
+        summarized_at: null,
+      });
   }
 
   async listDue(input: {

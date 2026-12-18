@@ -26,11 +26,7 @@ import {
 } from '@backstage/backend-plugin-api/alpha';
 import { InputError } from '@backstage/errors';
 import type { LanguageModel } from 'ai';
-import type { ModelClient, ToolDescriptor } from '@kwkevinchan/ai-chat-harness';
-import {
-  ASYNC_TASK_CONTRACT_VERSION,
-  ASYNC_TASK_KIND,
-} from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { ModelClient } from '@kwkevinchan/ai-chat-harness';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
 import {
@@ -47,6 +43,10 @@ import { KeycloakTokenExchange } from './adapters/tokenExchange/exchange';
 import { TemporalWorkflowSignaler } from './adapters/tokenExchange/signal';
 import { MemoryAsyncTaskPollLimit } from './adapters/asyncTasks/MemoryAsyncTaskPollLimit';
 import { asyncTaskContextProvider } from './adapters/asyncTasks/syncSessionTasks';
+import {
+  createServiceActionsListCache,
+  createWatchdogStatusChecker,
+} from './adapters/asyncTasks/watchdogStatusChecker';
 import { AiChatHarnessRegistry } from './adapters/backstage/AiChatHarnessRegistry';
 import { AuditorAuditLog } from './adapters/backstage/AuditorAuditLog';
 import { BackstageMetrics } from './adapters/backstage/BackstageMetrics';
@@ -506,8 +506,9 @@ export const aiChatPlugin = createBackendPlugin({
           }
         }
         const audit = new AuditorAuditLog(auditor);
+        const watchdogActionsListCache = createServiceActionsListCache(actions);
         const toolGateway = createToolGateway({
-          actions,
+          actions: watchdogActionsListCache.actions,
           catalog,
           logger,
           enabledToolsets: ctx =>
@@ -716,61 +717,18 @@ export const aiChatPlugin = createBackendPlugin({
               })(),
               ...(asyncTaskWatches &&
                 (() => {
-                  const toolsBySession = new Map<
-                    string,
-                    Promise<ToolDescriptor[]>
-                  >();
+                  const checker = createWatchdogStatusChecker({
+                    getOwnServiceCredentials: () =>
+                      auth.getOwnServiceCredentials(),
+                    refresh: args => asyncTools.refresh(args),
+                    actionsListCache: watchdogActionsListCache,
+                  });
                   return {
                     watchdog: {
                       watches: asyncTaskWatches,
                       settings: aiChat.asyncTaskWatchdog,
-                      beginTick: () => toolsBySession.clear(),
-                      checkStatus: async (watch, signal) => {
-                        const credentials =
-                          await auth.getOwnServiceCredentials();
-                        const principal: Principal = {
-                          userRef: watch.ownerRef,
-                          ownershipRefs: [watch.ownerRef],
-                          credentials,
-                        };
-                        const ctx = {
-                          sessionId: watch.sessionId,
-                          runId: 'async-task-watchdog',
-                          principal,
-                        };
-                        const listTools = () => {
-                          let cached = toolsBySession.get(watch.sessionId);
-                          if (!cached) {
-                            cached = asyncTools.list(ctx);
-                            toolsBySession.set(watch.sessionId, cached);
-                          }
-                          return cached;
-                        };
-                        const refreshed = await asyncTools.refresh({
-                          snapshot: {
-                            version: ASYNC_TASK_CONTRACT_VERSION,
-                            kind: ASYNC_TASK_KIND,
-                            sourceId: watch.sourceId,
-                            sessionId: watch.sessionId,
-                            taskId: watch.taskId,
-                            status: 'working',
-                            ids: watch.ids,
-                            ...(watch.ids.workflowId && {
-                              workflowId: watch.ids.workflowId,
-                            }),
-                            ...(watch.ids.runId && { runId: watch.ids.runId }),
-                            ...(watch.ids.namespace && {
-                              namespace: watch.ids.namespace,
-                            }),
-                            createdAt: watch.dispatchedAt,
-                          },
-                          ctx,
-                          signal,
-                          listTools,
-                        });
-                        // Keep only the status; drop summary, error, awaited, artifacts.
-                        return refreshed?.status;
-                      },
+                      beginTick: checker.beginTick,
+                      checkStatus: checker.checkStatus,
                     },
                   };
                 })()),
