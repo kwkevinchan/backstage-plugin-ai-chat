@@ -25,7 +25,12 @@ import {
   type TextMessagePartProps,
 } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
-import { RiArrowRightSLine, RiSparkling2Line } from '@remixicon/react';
+import {
+  RiArrowRightSLine,
+  RiCheckLine,
+  RiFileCopyLine,
+  RiSparkling2Line,
+} from '@remixicon/react';
 import type {
   ChatInsertedData,
   ChatNoticeData,
@@ -35,6 +40,7 @@ import type {
   ChatTool,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { useCopyToClipboard } from '../application/useCopyToClipboard';
 import type { DecisionInfo } from '../domain/itemsToMessages';
 import { runIdOfMessage } from '../domain/modelInputs';
 import { referenceInputOf, type ShownReference } from '../domain/references';
@@ -124,6 +130,60 @@ const SendTextAgainContext = createContext<
   ((message: OutgoingMessage) => void) | undefined
 >(undefined);
 
+function rawTextOfParts(
+  parts: ReadonlyArray<{ type: string; text?: string }>,
+  indices?: readonly number[],
+): string {
+  const selected = indices ? indices.map(i => parts[i]) : parts;
+  return selected
+    .filter(
+      (part): part is { type: 'text'; text: string } =>
+        part?.type === 'text' &&
+        typeof part.text === 'string' &&
+        part.text.length > 0,
+    )
+    .map(part => part.text)
+    .join('\n\n');
+}
+
+function MessageCopyAction({
+  text,
+  align,
+}: {
+  text: string;
+  align: 'start' | 'end';
+}) {
+  const { copied, copy } = useCopyToClipboard();
+  if (!text) return null;
+  return (
+    <div
+      className={cx(
+        'chat-message-actions',
+        align === 'end'
+          ? 'chat-message-actions-user'
+          : 'chat-message-actions-assistant',
+      )}
+    >
+      <button
+        type="button"
+        className={cx('chat-copy-button', copied && 'chat-copy-button-copied')}
+        aria-label={copied ? 'Copied' : 'Copy message'}
+        onClick={() => void copy(text)}
+      >
+        {copied ? (
+          <RiCheckLine size="1em" aria-hidden="true" />
+        ) : (
+          <RiFileCopyLine size="1em" aria-hidden="true" />
+        )}
+        <span>{copied ? 'Copied' : 'Copy'}</span>
+      </button>
+      <span className={cx('chat-sr-only')} role="status" aria-live="polite">
+        {copied ? 'Copied' : ''}
+      </span>
+    </div>
+  );
+}
+
 function UserText({ text }: TextMessagePartProps) {
   if (!text) return null;
   return <div className={cx('chat-message', 'chat-message-user')}>{text}</div>;
@@ -151,9 +211,12 @@ function Inserted({ data }: DataMessagePartProps<ChatInsertedData>) {
         <MessageReferences references={data.references} />
       )}
       {data.text && (
-        <div className={cx('chat-message', 'chat-message-user')}>
-          {data.text}
-        </div>
+        <>
+          <div className={cx('chat-message', 'chat-message-user')}>
+            {data.text}
+          </div>
+          <MessageCopyAction text={data.text} align="end" />
+        </>
       )}
       <ChatImages
         attachments={data.attachments ?? []}
@@ -248,6 +311,12 @@ function UserReferences() {
 }
 
 function UserMessage() {
+  const parts = useAuiState(s => s.message.parts);
+  const rawText = useMemo(
+    () =>
+      rawTextOfParts(parts as ReadonlyArray<{ type: string; text?: string }>),
+    [parts],
+  );
   return (
     <MessagePrimitive.Root style={{ display: 'contents' }}>
       <UserReferences />
@@ -259,6 +328,7 @@ function UserMessage() {
         </ul>
       </AuiIf>
       <MessagePrimitive.Parts components={{ Text: UserText, data }} />
+      <MessageCopyAction text={rawText} align="end" />
     </MessagePrimitive.Root>
   );
 }
@@ -387,11 +457,27 @@ function AssistantMessage() {
       }),
     [partition.stepIndices, parts, toolResults],
   );
+  const copyText = useMemo(() => {
+    const typed = parts as ReadonlyArray<{ type: string; text?: string }>;
+    if (partition.stepIndices.length === 0) {
+      return rawTextOfParts(typed);
+    }
+    return rawTextOfParts(typed, [
+      ...partition.beforeIndices,
+      ...partition.afterIndices,
+    ]);
+  }, [
+    parts,
+    partition.afterIndices,
+    partition.beforeIndices,
+    partition.stepIndices.length,
+  ]);
 
   if (partition.stepIndices.length === 0) {
     return (
       <MessagePrimitive.Root style={{ display: 'contents' }}>
         <MessagePrimitive.Parts components={assistantPartComponents} />
+        {!isRunning && <MessageCopyAction text={copyText} align="start" />}
         <AssistantUsage />
       </MessagePrimitive.Root>
     );
@@ -427,6 +513,7 @@ function AssistantMessage() {
           components={pinnedToolResultPartComponents}
         />
       ))}
+      {!isRunning && <MessageCopyAction text={copyText} align="start" />}
       <AssistantUsage />
     </MessagePrimitive.Root>
   );

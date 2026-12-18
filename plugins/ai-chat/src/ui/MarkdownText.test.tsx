@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { configApiRef, type ConfigApi } from '@backstage/core-plugin-api';
 import { TestApiProvider } from '@backstage/test-utils';
+import { COPIED_RESET_MS } from '../application/useCopyToClipboard';
 import { LinkedText } from './LinkedText';
 import { safeUrl } from './MarkdownText';
 import {
@@ -279,5 +280,127 @@ describe('LinkedText', () => {
     expect(link).toHaveAttribute('href', 'https://example.test/w/1');
     expect(link).toHaveTextContent('https://example.test/w/1');
     expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+});
+
+function setClipboard(
+  clipboard: { writeText: (text: string) => Promise<void> } | undefined,
+) {
+  Object.defineProperty(navigator, 'clipboard', {
+    value: clipboard,
+    configurable: true,
+  });
+}
+
+describe('MarkdownText code block copy', () => {
+  const originalClipboard = Object.getOwnPropertyDescriptor(
+    navigator,
+    'clipboard',
+  );
+
+  afterEach(() => {
+    jest.useRealTimers();
+    if (originalClipboard) {
+      Object.defineProperty(navigator, 'clipboard', originalClipboard);
+    } else {
+      setClipboard(undefined);
+    }
+  });
+
+  it('copies pure code from a labeled fenced code block and resets copied feedback', async () => {
+    jest.useFakeTimers();
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    setClipboard({ writeText });
+
+    renderMarkdown({
+      text: 'Before\n\n```ts\nconst x = 1;\nconsole.log(x);\n```\n\nAfter',
+    });
+
+    expect(screen.getByText('ts')).toBeInTheDocument();
+    const copyButton = screen.getByRole('button', { name: 'Copy code' });
+
+    await act(async () => {
+      fireEvent.click(copyButton);
+    });
+    expect(writeText).toHaveBeenCalledWith('const x = 1;\nconsole.log(x);');
+    expect(copyButton).toHaveAccessibleName('Copied');
+
+    act(() => {
+      jest.advanceTimersByTime(COPIED_RESET_MS);
+    });
+    expect(copyButton).toHaveAccessibleName('Copy code');
+  });
+
+  it('copies pure code from an unlabeled fenced code block', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    setClipboard({ writeText });
+
+    renderMarkdown({
+      text: '```\nplain line\n```',
+    });
+
+    const copyButton = screen.getByRole('button', { name: 'Copy code' });
+    await act(async () => {
+      fireEvent.click(copyButton);
+    });
+    expect(writeText).toHaveBeenCalledWith('plain line');
+  });
+
+  it('does not add a code copy button to mermaid blocks', () => {
+    const { unmount } = renderMarkdown({
+      text: '```mermaid\ngraph TD\n  A --> B\n```',
+    });
+
+    expect(
+      screen.queryByRole('button', { name: 'Copy code' }),
+    ).not.toBeInTheDocument();
+    unmount();
+  });
+
+  it('fails quietly when navigator.clipboard is unavailable or rejects', async () => {
+    setClipboard(undefined);
+    renderMarkdown({
+      text: '```sh\necho hi\n```',
+    });
+
+    const copyButton = screen.getByRole('button', { name: 'Copy code' });
+    await act(async () => {
+      fireEvent.click(copyButton);
+    });
+    expect(copyButton).toHaveAccessibleName('Copy code');
+
+    const writeText = jest.fn().mockRejectedValue(new Error('Denied'));
+    setClipboard({ writeText });
+    await act(async () => {
+      fireEvent.click(copyButton);
+    });
+    expect(writeText).toHaveBeenCalledWith('echo hi');
+    expect(copyButton).toHaveAccessibleName('Copy code');
+  });
+
+  it('hides the code copy button while streaming', () => {
+    renderThread([assistantText('```ts\nconst partial = 1;\n```')], {
+      isRunning: true,
+      list: { busy: true },
+    });
+
+    expect(
+      screen.queryByRole('button', { name: 'Copy code' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('announces copied state in a live status region', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    setClipboard({ writeText });
+
+    renderMarkdown({ text: '```sh\necho ok\n```' });
+    const copyButton = screen.getByRole('button', { name: 'Copy code' });
+    const statuses = screen.getAllByRole('status');
+    expect(statuses.every(el => el.textContent === '')).toBe(true);
+
+    await act(async () => {
+      fireEvent.click(copyButton);
+    });
+    expect(statuses.some(el => el.textContent === 'Copied')).toBe(true);
   });
 });
