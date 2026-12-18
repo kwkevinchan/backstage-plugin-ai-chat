@@ -16,8 +16,13 @@
 
 import { useCallback, type ComponentProps } from 'react';
 import { configApiRef, useApiHolder } from '@backstage/core-plugin-api';
-import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
+import {
+  MarkdownTextPrimitive,
+  type CodeHeaderProps,
+} from '@assistant-ui/react-markdown';
+import { RiCheckLine, RiFileCopyLine } from '@remixicon/react';
 import remarkGfm from 'remark-gfm';
+import { useCopyToClipboard } from '../application/useCopyToClipboard';
 import { Anchor } from './LinkedText';
 import { MermaidDiagram } from './MermaidDiagram';
 import { cx } from './styles';
@@ -102,10 +107,40 @@ function ListItem({ children }: Props<'li'>) {
   return <li>{children}</li>;
 }
 
+function CodeBlockHeader({ language, code }: CodeHeaderProps) {
+  const { copied, copy } = useCopyToClipboard();
+  const textToCopy = code.replace(/\n$/, '');
+
+  return (
+    <div className={cx('chat-code-header')}>
+      <span className={cx('chat-code-language')}>{language || ''}</span>
+      <button
+        type="button"
+        className={cx('chat-copy-button', copied && 'chat-copy-button-copied')}
+        aria-label={copied ? 'Copied' : 'Copy code'}
+        onClick={() => void copy(textToCopy)}
+      >
+        {copied ? (
+          <RiCheckLine size="1em" aria-hidden="true" />
+        ) : (
+          <RiFileCopyLine size="1em" aria-hidden="true" />
+        )}
+        <span>{copied ? 'Copied' : 'Copy'}</span>
+      </button>
+    </div>
+  );
+}
+
 const EmptyCodeHeader = () => null;
 const plugins = [remarkGfm];
 const disallowed = ['img'];
-const components = { a: Link, section: Section, h2: Heading2, li: ListItem };
+const components = {
+  a: Link,
+  section: Section,
+  h2: Heading2,
+  li: ListItem,
+  CodeHeader: CodeBlockHeader,
+};
 const componentsByLanguage = {
   mermaid: {
     SyntaxHighlighter: MermaidDiagram,
