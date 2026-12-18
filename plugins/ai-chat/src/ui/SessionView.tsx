@@ -479,22 +479,35 @@ export function SessionView(props: SessionViewProps) {
     }
   };
 
-  const fork = async (upToSeq?: number) => {
-    if (forking) return;
-    setForking(true);
-    setShareError(undefined);
-    try {
-      const created =
-        upToSeq !== undefined
-          ? await api.forkSession(sessionId, { upToSeq })
-          : await api.forkSession(sessionId);
-      props.onForked?.(created);
-    } catch (cause) {
-      setShareError(describeError(cause));
-    } finally {
-      setForking(false);
-    }
-  };
+  const forkingRef = useRef(false);
+  const onForked = props.onForked;
+  const fork = useCallback(
+    async (upToSeq?: number) => {
+      if (forkingRef.current) return;
+      forkingRef.current = true;
+      setForking(true);
+      setShareError(undefined);
+      try {
+        const created =
+          upToSeq !== undefined
+            ? await api.forkSession(sessionId, { upToSeq })
+            : await api.forkSession(sessionId);
+        onForked?.(created);
+      } catch (cause) {
+        setShareError(describeError(cause));
+      } finally {
+        forkingRef.current = false;
+        setForking(false);
+      }
+    },
+    [api, sessionId, onForked],
+  );
+  const forkFromSeq = useCallback(
+    (seq: number) => {
+      void fork(seq);
+    },
+    [fork],
+  );
 
   const [recoveredNotice, setRecoveredNotice] = useState<string>();
   const recoverQueueDraft = useCallback(
@@ -635,7 +648,7 @@ export function SessionView(props: SessionViewProps) {
               onSendTextAgain={
                 shared || running || chat.busy ? undefined : chat.sendTextAgain
               }
-              onForkFromSeq={seq => void fork(seq)}
+              onForkFromSeq={forkFromSeq}
               forking={forking}
               runUsage={chat.runUsage}
               loadModelInputs={shared ? undefined : loadModelInputs}

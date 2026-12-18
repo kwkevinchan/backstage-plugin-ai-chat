@@ -71,6 +71,8 @@ You get the tool outputs with your permissions. Before you share, make sure that
 
 1. To fork an entire conversation of your own, select **Fork** next to **Share** in the session toolbar. The button shows `Forking…` while the copy is created.
 2. To start a new branch from a specific earlier message, select **Fork from here** under any saved user message or completed reply. Only messages up to that point (and their images) are copied into the new Session.
+   - A shared read-only Session also shows **Fork from here**. The copy contains only the part of the share that you can see, up to that message.
+   - If a Run is still in progress, **Fork** and **Fork from here** copy only the items that are already saved.
 3. In the banner of a shared Session or an expired Session, select **Copy to my sessions**. The button shows `Copying…`.
 4. When the copy is done, the page opens the new Session. You are the owner of the new Session.
 5. Ask your next question in the new Session.
