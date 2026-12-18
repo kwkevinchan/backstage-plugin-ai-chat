@@ -97,4 +97,47 @@ describe('MessageList fork from here button', () => {
     const button = screen.getByRole('button', { name: 'Fork from here' });
     expect(button).toBeDisabled();
   });
+
+  it('hides Fork from here on unread user messages to avoid mismatched truncation order', () => {
+    const onForkFromSeq = jest.fn();
+    const messages: ChatUiMessage[] = [
+      {
+        id: 'item_2',
+        role: 'user',
+        metadata: { seq: 2 },
+        parts: [{ type: 'text', text: 'Original question' }],
+      },
+      {
+        id: 'run_r1',
+        role: 'assistant',
+        metadata: { seq: 5 },
+        parts: [{ type: 'text', text: 'Final answer' }],
+      },
+      {
+        id: 'item_4',
+        role: 'user',
+        metadata: { seq: 4 },
+        parts: [
+          { type: 'text', text: 'Unread inserted message' },
+          { type: 'data-unread', data: { seq: 4, sendAgain: true } },
+        ],
+      },
+    ];
+
+    renderThread(messages, { list: { onForkFromSeq } });
+
+    const forkButtons = screen.getAllByRole('button', {
+      name: 'Fork from here',
+    });
+    expect(forkButtons).toHaveLength(2);
+    fireEvent.click(forkButtons[0]);
+    expect(onForkFromSeq).toHaveBeenLastCalledWith(2);
+    fireEvent.click(forkButtons[1]);
+    expect(onForkFromSeq).toHaveBeenLastCalledWith(5);
+
+    // Copy remains available for all three messages.
+    expect(
+      screen.getAllByRole('button', { name: 'Copy message' }),
+    ).toHaveLength(3);
+  });
 });

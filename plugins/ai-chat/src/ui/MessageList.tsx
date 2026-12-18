@@ -27,6 +27,8 @@ import {
 import { Button } from '@backstage/ui';
 import {
   RiArrowRightSLine,
+  RiCheckLine,
+  RiFileCopyLine,
   RiGitBranchLine,
   RiSparkling2Line,
 } from '@remixicon/react';
@@ -39,6 +41,7 @@ import type {
   ChatTool,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { useCopyToClipboard } from '../application/useCopyToClipboard';
 import type { DecisionInfo } from '../domain/itemsToMessages';
 import { runIdOfMessage } from '../domain/modelInputs';
 import { referenceInputOf, type ShownReference } from '../domain/references';
@@ -137,15 +140,36 @@ const ForkActionContext = createContext<{
   forking: boolean;
 }>({ forking: false });
 
-function MessageForkAction({
+function rawTextOfParts(
+  parts: ReadonlyArray<{ type: string; text?: string }>,
+  indices?: readonly number[],
+): string {
+  const selected = indices ? indices.map(i => parts[i]) : parts;
+  return selected
+    .filter(
+      (part): part is { type: 'text'; text: string } =>
+        part?.type === 'text' &&
+        typeof part.text === 'string' &&
+        part.text.length > 0,
+    )
+    .map(part => part.text)
+    .join('\n\n');
+}
+
+function MessageActions({
+  text,
   seq,
   align,
 }: {
+  text?: string;
   seq?: number;
   align: 'start' | 'end';
 }) {
+  const { copied, copy } = useCopyToClipboard();
   const { onFork, forking } = useContext(ForkActionContext);
-  if (!onFork || typeof seq !== 'number') return null;
+  const canCopy = Boolean(text);
+  const canFork = Boolean(onFork && typeof seq === 'number');
+  if (!canCopy && !canFork) return null;
   return (
     <div
       className={cx(
@@ -155,16 +179,41 @@ function MessageForkAction({
           : 'chat-message-actions-assistant',
       )}
     >
-      <button
-        type="button"
-        className={cx('chat-message-action-button')}
-        aria-label="Fork from here"
-        disabled={forking}
-        onClick={() => onFork(seq)}
-      >
-        <RiGitBranchLine size="1em" aria-hidden="true" />
-        <span>Fork from here</span>
-      </button>
+      {canCopy && text && (
+        <>
+          <button
+            type="button"
+            className={cx(
+              'chat-copy-button',
+              copied && 'chat-copy-button-copied',
+            )}
+            aria-label={copied ? 'Copied' : 'Copy message'}
+            onClick={() => void copy(text)}
+          >
+            {copied ? (
+              <RiCheckLine size="1em" aria-hidden="true" />
+            ) : (
+              <RiFileCopyLine size="1em" aria-hidden="true" />
+            )}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+          <span className={cx('chat-sr-only')} role="status" aria-live="polite">
+            {copied ? 'Copied' : ''}
+          </span>
+        </>
+      )}
+      {canFork && onFork && typeof seq === 'number' && (
+        <button
+          type="button"
+          className={cx('chat-copy-button')}
+          aria-label="Fork from here"
+          disabled={forking}
+          onClick={() => onFork(seq)}
+        >
+          <RiGitBranchLine size="1em" aria-hidden="true" />
+          <span>Fork from here</span>
+        </button>
+      )}
     </div>
   );
 }
@@ -204,7 +253,7 @@ function Inserted({ data }: DataMessagePartProps<ChatInsertedData>) {
         attachments={data.attachments ?? []}
         className="chat-message-images"
       />
-      <MessageForkAction seq={data.seq} align="end" />
+      <MessageActions text={data.text} seq={data.seq} align="end" />
     </>
   );
 }
@@ -297,6 +346,16 @@ function UserMessage() {
   const seq = useAuiState(
     s => s.message.metadata?.custom?.seq as number | undefined,
   );
+  const parts = useAuiState(s => s.message.parts);
+  const hasUnread = useMemo(
+    () => parts.some(part => part.type === 'data' && part.name === 'unread'),
+    [parts],
+  );
+  const rawText = useMemo(
+    () =>
+      rawTextOfParts(parts as ReadonlyArray<{ type: string; text?: string }>),
+    [parts],
+  );
   return (
     <MessagePrimitive.Root style={{ display: 'contents' }}>
       <UserReferences />
@@ -308,7 +367,11 @@ function UserMessage() {
         </ul>
       </AuiIf>
       <MessagePrimitive.Parts components={{ Text: UserText, data }} />
-      <MessageForkAction seq={seq} align="end" />
+      <MessageActions
+        text={rawText}
+        seq={hasUnread ? undefined : seq}
+        align="end"
+      />
     </MessagePrimitive.Root>
   );
 }
@@ -440,12 +503,29 @@ function AssistantMessage() {
       }),
     [partition.stepIndices, parts, toolResults],
   );
+  const copyText = useMemo(() => {
+    const typed = parts as ReadonlyArray<{ type: string; text?: string }>;
+    if (partition.stepIndices.length === 0) {
+      return rawTextOfParts(typed);
+    }
+    return rawTextOfParts(typed, [
+      ...partition.beforeIndices,
+      ...partition.afterIndices,
+    ]);
+  }, [
+    parts,
+    partition.afterIndices,
+    partition.beforeIndices,
+    partition.stepIndices.length,
+  ]);
 
   if (partition.stepIndices.length === 0) {
     return (
       <MessagePrimitive.Root style={{ display: 'contents' }}>
         <MessagePrimitive.Parts components={assistantPartComponents} />
-        {!isRunning && <MessageForkAction seq={seq} align="start" />}
+        {!isRunning && (
+          <MessageActions text={copyText} seq={seq} align="start" />
+        )}
         <AssistantUsage />
       </MessagePrimitive.Root>
     );
@@ -481,7 +561,7 @@ function AssistantMessage() {
           components={pinnedToolResultPartComponents}
         />
       ))}
-      {!isRunning && <MessageForkAction seq={seq} align="start" />}
+      {!isRunning && <MessageActions text={copyText} seq={seq} align="start" />}
       <AssistantUsage />
     </MessagePrimitive.Root>
   );
