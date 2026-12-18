@@ -26,7 +26,11 @@ import {
 } from '@backstage/backend-plugin-api/alpha';
 import { InputError } from '@backstage/errors';
 import type { LanguageModel } from 'ai';
-import type { ModelClient } from '@kwkevinchan/ai-chat-harness';
+import type { ModelClient, ToolDescriptor } from '@kwkevinchan/ai-chat-harness';
+import {
+  ASYNC_TASK_CONTRACT_VERSION,
+  ASYNC_TASK_KIND,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
 import {
@@ -75,6 +79,7 @@ import {
 } from './adapters/skills/loadSkillDirectories';
 import {
   assertSingleSqliteConnection,
+  KnexAsyncTaskWatchRepository,
   KnexAttachmentStore,
   KnexExpiredSessionRepository,
   KnexItemLog,
@@ -107,6 +112,7 @@ import {
 } from './application';
 import type { Principal } from './domain';
 import {
+  DelegatingAsyncTaskNotifier,
   DelegatingExpiredRunNotifier,
   DelegatingNotifier,
   NoopRunCancelSignal,
@@ -149,9 +155,13 @@ export const aiChatPlugin = createBackendPlugin({
       },
     });
     const expiredRunNotifier = new DelegatingExpiredRunNotifier();
+    const asyncTaskNotifier = new DelegatingAsyncTaskNotifier();
     env.registerExtensionPoint(aiChatNotificationsExtensionPoint, {
       setExpiredRunNotifier(next) {
         expiredRunNotifier.use(next);
+      },
+      setAsyncTaskNotifier(next) {
+        asyncTaskNotifier.use(next);
       },
     });
     // Modules of this plugin run their init before this one, and they add to
@@ -545,6 +555,10 @@ export const aiChatPlugin = createBackendPlugin({
           signalName: tokenExchange.reauthSignal,
           logger,
         });
+        const asyncTaskWatches =
+          asyncSources.length > 0
+            ? new KnexAsyncTaskWatchRepository(db)
+            : undefined;
         const asyncTools =
           asyncSources.length > 0
             ? new AsyncTaskToolGateway({
@@ -557,6 +571,7 @@ export const aiChatPlugin = createBackendPlugin({
                 policy: () => catalog.policy(),
                 tokenExchange,
                 exchange: exchanger,
+                watches: asyncTaskWatches,
               })
             : undefined;
         // A connection of its own, outside the pool. SQLite has no
@@ -664,6 +679,7 @@ export const aiChatPlugin = createBackendPlugin({
           },
           notifier,
           expiredRunNotifier,
+          asyncTaskNotifier,
           notificationLinkPath: aiChat.notifications.linkPath,
           cancelSignal,
           ...(asyncTools && {
@@ -698,6 +714,66 @@ export const aiChatPlugin = createBackendPlugin({
                 );
                 return (sourceId: string) => bySource.get(sourceId);
               })(),
+              ...(asyncTaskWatches &&
+                (() => {
+                  const toolsBySession = new Map<
+                    string,
+                    Promise<ToolDescriptor[]>
+                  >();
+                  return {
+                    watchdog: {
+                      watches: asyncTaskWatches,
+                      settings: aiChat.asyncTaskWatchdog,
+                      beginTick: () => toolsBySession.clear(),
+                      checkStatus: async (watch, signal) => {
+                        const credentials =
+                          await auth.getOwnServiceCredentials();
+                        const principal: Principal = {
+                          userRef: watch.ownerRef,
+                          ownershipRefs: [watch.ownerRef],
+                          credentials,
+                        };
+                        const ctx = {
+                          sessionId: watch.sessionId,
+                          runId: 'async-task-watchdog',
+                          principal,
+                        };
+                        const listTools = () => {
+                          let cached = toolsBySession.get(watch.sessionId);
+                          if (!cached) {
+                            cached = asyncTools.list(ctx);
+                            toolsBySession.set(watch.sessionId, cached);
+                          }
+                          return cached;
+                        };
+                        const refreshed = await asyncTools.refresh({
+                          snapshot: {
+                            version: ASYNC_TASK_CONTRACT_VERSION,
+                            kind: ASYNC_TASK_KIND,
+                            sourceId: watch.sourceId,
+                            sessionId: watch.sessionId,
+                            taskId: watch.taskId,
+                            status: 'working',
+                            ids: watch.ids,
+                            ...(watch.ids.workflowId && {
+                              workflowId: watch.ids.workflowId,
+                            }),
+                            ...(watch.ids.runId && { runId: watch.ids.runId }),
+                            ...(watch.ids.namespace && {
+                              namespace: watch.ids.namespace,
+                            }),
+                            createdAt: watch.dispatchedAt,
+                          },
+                          ctx,
+                          signal,
+                          listTools,
+                        });
+                        // Keep only the status; drop summary, error, awaited, artifacts.
+                        return refreshed?.status;
+                      },
+                    },
+                  };
+                })()),
             },
           }),
         });
@@ -720,6 +796,20 @@ export const aiChatPlugin = createBackendPlugin({
             await host.useCases.expireStaleRuns.execute();
           },
         });
+
+        if (host.useCases.pollAsyncTaskWatches) {
+          const pollWatches = host.useCases.pollAsyncTaskWatches;
+          const intervalSeconds = aiChat.asyncTaskWatchdog.intervalSeconds;
+          await scheduler.scheduleTask({
+            id: 'ai-chat-watch-async-tasks',
+            scope: 'global',
+            frequency: { seconds: intervalSeconds },
+            timeout: { seconds: Math.max(30, intervalSeconds) },
+            fn: async () => {
+              await pollWatches.execute();
+            },
+          });
+        }
 
         await scheduler.scheduleTask({
           id: 'ai-chat-purge-unused-attachments',

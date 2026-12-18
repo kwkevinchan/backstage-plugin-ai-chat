@@ -26,7 +26,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 109    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 112    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
@@ -341,12 +341,15 @@ const clock = new FakeClock();
 
 ### Signals
 
-| 匯出                        | 類型  | 用途                                  |
-| --------------------------- | ----- | ------------------------------------- |
-| `AI_CHAT_SIGNAL_CHANNEL`    | const | 後端通知擁有者對話變更的 Signals 頻道 |
-| `SESSION_SIGNAL_ACTIVITIES` | const | 頻道上的活動名稱                      |
-| `SessionSignalActivity`     | type  | 一個活動名稱                          |
-| `SessionActivitySignal`     | type  | 頻道上一則訊息的內容                  |
+| 匯出                           | 類型  | 用途                                                                    |
+| ------------------------------ | ----- | ----------------------------------------------------------------------- |
+| `AI_CHAT_SIGNAL_CHANNEL`       | const | 後端通知擁有者對話變更的 Signals 頻道                                   |
+| `SESSION_SIGNAL_ACTIVITIES`    | const | 頻道上的活動名稱                                                        |
+| `SessionSignalActivity`        | type  | 一個活動名稱                                                            |
+| `SessionActivitySignal`        | type  | 頻道上一則訊息的內容                                                    |
+| `ASYNC_TASK_TERMINAL_STATUSES` | const | 觸發完成訊號的非同步任務終態（`completed`、`failed`、`canceled`）       |
+| `AsyncTaskTerminalStatus`      | type  | `ASYNC_TASK_TERMINAL_STATUSES` 的其中一種狀態                           |
+| `AsyncTaskSignal`              | type  | `AI_CHAT_SIGNAL_CHANNEL` 上的非同步任務完成訊號（不含 `activity` 欄位） |
 
 ### 長任務
 

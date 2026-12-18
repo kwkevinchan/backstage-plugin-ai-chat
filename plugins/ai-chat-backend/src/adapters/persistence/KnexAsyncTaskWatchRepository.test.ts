@@ -1,0 +1,169 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { resolvePackagePath } from '@backstage/backend-plugin-api';
+import { createDb } from '../../__testUtils__';
+import { KnexAsyncTaskWatchRepository } from './KnexAsyncTaskWatchRepository';
+import { KnexAttachmentStore } from './KnexAttachmentStore';
+import { KnexSessionRepository } from './KnexSessionRepository';
+import { rollbackPast } from './migrationTestUtils';
+
+describe('KnexAsyncTaskWatchRepository and async_task_watches migration', () => {
+  const migrationConfig = {
+    directory: resolvePackagePath(
+      '@kwkevinchan/backstage-plugin-ai-chat-backend',
+      'migrations',
+    ),
+  };
+  const NOW = new Date('2026-06-01T00:00:00.000Z');
+  const clock = { now: () => NOW };
+
+  it('migrates up/down, enforces conditional claimNotification, expires old rows, and cascades on session delete', async () => {
+    const db = await createDb();
+    try {
+      await db.migrate.latest(migrationConfig);
+      expect(await db.schema.hasTable('async_task_watches')).toBe(true);
+
+      let seq = 0;
+      const ids = { next: () => `id-${++seq}` };
+      const logger = {
+        debug: jest.fn(),
+        info: jest.fn(),
+        warn: jest.fn(),
+        error: jest.fn(),
+      };
+      const attachments = new KnexAttachmentStore(db, clock, ids);
+      const sessions = new KnexSessionRepository(
+        db,
+        clock,
+        ids,
+        logger,
+        attachments,
+      );
+      const repo = new KnexAsyncTaskWatchRepository(db);
+
+      const s1 = await sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        title: 'Deploy check',
+      });
+      const s2 = await sessions.create({
+        ownerRef: 'user:default/bob',
+        agentId: 'default',
+      });
+
+      const t0 = '2026-06-01T00:00:00.000Z';
+      await repo.recordDispatch({
+        sessionId: s1.id,
+        taskId: 'wf-1',
+        sourceId: 'temporal',
+        ownerRef: s1.ownerRef,
+        ids: { workflowId: 'wf-1', runId: 'run-1', namespace: 'default' },
+        dispatchedAt: t0,
+        nextCheckAt: t0,
+      });
+      // Duplicate insert is ignored without error.
+      await repo.recordDispatch({
+        sessionId: s1.id,
+        taskId: 'wf-1',
+        sourceId: 'temporal',
+        ownerRef: s1.ownerRef,
+        ids: { workflowId: 'wf-1', runId: 'run-999' },
+        dispatchedAt: '2026-06-01T01:00:00.000Z',
+        nextCheckAt: '2026-06-01T01:00:00.000Z',
+      });
+
+      const due = await repo.listDue({ now: t0, limit: 10 });
+      expect(due).toHaveLength(1);
+      expect(due[0]).toMatchObject({
+        sessionId: s1.id,
+        taskId: 'wf-1',
+        sourceId: 'temporal',
+        ownerRef: 'user:default/alice',
+        ids: { workflowId: 'wf-1', runId: 'run-1', namespace: 'default' },
+        dispatchedAt: t0,
+      });
+
+      // Rescheduling moves it out of due until the new timestamp.
+      const t1 = '2026-06-01T00:01:00.000Z';
+      await repo.scheduleNextCheck({
+        sessionId: s1.id,
+        taskId: 'wf-1',
+        checkedAt: t0,
+        nextCheckAt: t1,
+      });
+      expect(await repo.listDue({ now: t0, limit: 10 })).toHaveLength(0);
+      expect(await repo.listDue({ now: t1, limit: 10 })).toHaveLength(1);
+
+      // Only one of two concurrent claimNotification calls succeeds.
+      const [first, second] = await Promise.all([
+        repo.claimNotification({
+          sessionId: s1.id,
+          taskId: 'wf-1',
+          status: 'completed',
+          notifiedAt: t1,
+        }),
+        repo.claimNotification({
+          sessionId: s1.id,
+          taskId: 'wf-1',
+          status: 'completed',
+          notifiedAt: t1,
+        }),
+      ]);
+      expect([first, second].filter(Boolean)).toHaveLength(1);
+      expect(
+        await repo.listDue({ now: '2026-06-02T00:00:00.000Z', limit: 10 }),
+      ).toEqual([]);
+
+      // Old unnotified row is deleted by deleteExpired.
+      await repo.recordDispatch({
+        sessionId: s1.id,
+        taskId: 'wf-old',
+        sourceId: 'temporal',
+        ownerRef: s1.ownerRef,
+        ids: { workflowId: 'wf-old', runId: 'r-old' },
+        dispatchedAt: '2026-05-01T00:00:00.000Z',
+        nextCheckAt: '2026-05-01T00:00:00.000Z',
+      });
+      expect(await repo.deleteExpired('2026-05-15T00:00:00.000Z')).toBe(1);
+
+      // Deleting a session cascades to its watch rows.
+      await repo.recordDispatch({
+        sessionId: s2.id,
+        taskId: 'wf-cascade',
+        sourceId: 'temporal',
+        ownerRef: s2.ownerRef,
+        ids: { workflowId: 'wf-cascade', runId: 'r-c' },
+        dispatchedAt: t0,
+        nextCheckAt: t0,
+      });
+      await sessions.delete(s2.id);
+      const remaining = await db('async_task_watches').where({
+        session_id: s2.id,
+      });
+      expect(remaining).toHaveLength(0);
+
+      await rollbackPast(
+        db,
+        migrationConfig,
+        '20260119000000_async_task_watches.js',
+      );
+      expect(await db.schema.hasTable('async_task_watches')).toBe(false);
+    } finally {
+      await db.destroy();
+    }
+  });
+});

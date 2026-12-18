@@ -80,6 +80,13 @@ describe('readAiChatConfig', () => {
       },
       attachments: { store: 'database' },
       asyncTasks: { sources: [] },
+      asyncTaskWatchdog: {
+        intervalSeconds: 30,
+        batchSize: 20,
+        maxBackoffSeconds: 300,
+        orphanGraceSeconds: 600,
+        maxAgeSeconds: 604800,
+      },
       tokenExchange: {
         enabled: false,
         ticketTtlSeconds: 300,

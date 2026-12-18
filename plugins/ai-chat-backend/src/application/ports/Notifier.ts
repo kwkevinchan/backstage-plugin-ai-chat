@@ -14,7 +14,10 @@
  * limitations under the License.
  */
 
-import type { SessionSignalActivity } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type {
+  AsyncTaskTerminalStatus,
+  SessionSignalActivity,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 
 /**
  * What the owner of a session is told when a run changes (B-05).
@@ -35,11 +38,22 @@ export interface Notifier {
     sessionId: string;
     activity: SessionActivity;
   }): Promise<void>;
+
+  /** Tells the owner that an async task reached a terminal status. */
+  notifyAsyncTask?(input: {
+    ownerRef: string;
+    sessionId: string;
+    taskId: string;
+    status: AsyncTaskTerminalStatus;
+  }): Promise<void>;
 }
 
 /** Does nothing. Used when Signals is not installed: the page polls instead. */
 export class NoopNotifier implements Notifier {
   async notify(_input: Parameters<Notifier['notify']>[0]): Promise<void> {}
+  async notifyAsyncTask(
+    _input: Parameters<NonNullable<Notifier['notifyAsyncTask']>>[0],
+  ): Promise<void> {}
 }
 
 /**
@@ -55,5 +69,11 @@ export class DelegatingNotifier implements Notifier {
 
   notify(input: Parameters<Notifier['notify']>[0]): Promise<void> {
     return this.inner.notify(input);
+  }
+
+  notifyAsyncTask(
+    input: Parameters<NonNullable<Notifier['notifyAsyncTask']>>[0],
+  ): Promise<void> {
+    return this.inner.notifyAsyncTask?.(input) ?? Promise.resolve();
   }
 }

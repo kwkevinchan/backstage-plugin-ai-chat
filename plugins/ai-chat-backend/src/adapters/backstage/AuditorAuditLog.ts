@@ -116,6 +116,15 @@ function metaOf(event: AuditEvent) {
         grantExpiresAt: event.grantExpiresAt ?? null,
         grantFingerprint: event.grantFingerprint ?? null,
       };
+    case 'async-task-terminal':
+      return {
+        actor: event.actorRef,
+        onBehalfOf: event.onBehalfOf,
+        sessionId: event.sessionId,
+        taskId: event.taskId,
+        sourceId: event.sourceId,
+        status: event.status,
+      };
     default:
       return {
         actor: event.actorRef,

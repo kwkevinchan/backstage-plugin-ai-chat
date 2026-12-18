@@ -50,6 +50,7 @@ import {
   ListSessionTools,
   ListToolsets,
   NameSession,
+  PollAsyncTaskWatches,
   PurgeExpiredSessions,
   PurgeUnusedAttachments,
   QueueService,
@@ -72,12 +73,16 @@ import {
   HostModelClient,
   ModelCatalog,
   type AfterRun,
+  type AsyncTaskWatchdogSettings,
   type ImageSettings,
   type ModelMetadata,
   type ReferenceSettings,
   type RunSettings,
 } from './application';
-import { MAX_REFERENCES_PER_MESSAGE } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import {
+  MAX_REFERENCES_PER_MESSAGE,
+  type AsyncTaskStatus,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   stripEnvelopeKeys,
   stripGrantKey,
@@ -92,11 +97,15 @@ import type { WorkflowSignaler } from './adapters/tokenExchange/signal';
 import type { AsyncTaskSourceConfig } from './asyncTasksConfig';
 import type { TokenExchangeConfig } from './tokenExchangeConfig';
 import {
+  NoopAsyncTaskNotifier,
   NoopMetrics,
   NoopNotifier,
   type AccessControl,
+  type AsyncTaskNotifier,
   type AsyncTaskPollLimiter,
   type AsyncTaskRefresher,
+  type AsyncTaskWatch,
+  type AsyncTaskWatchRepository,
   type RunCancelSignal,
   type AgentCatalog,
   type AttachmentStore,
@@ -227,6 +236,11 @@ export type HostPorts = {
    */
   expiredRunNotifier?: ExpiredRunNotifier;
   /**
+   * Tells the owner when a dispatched async task reaches a terminal status.
+   * Omitted when the Notifications module is not installed.
+   */
+  asyncTaskNotifier?: AsyncTaskNotifier;
+  /**
    * `aiChat.notifications.linkPath`: the path of the chat page that the link
    * of a notice opens. `/ai-chat` when not given.
    */
@@ -261,6 +275,15 @@ export type HostPorts = {
     refresher?: AsyncTaskRefresher;
     limiter?: AsyncTaskPollLimiter;
     refreshTimeoutMs?: (sourceId: string) => number | undefined;
+    watchdog?: {
+      watches: AsyncTaskWatchRepository;
+      checkStatus: (
+        watch: AsyncTaskWatch,
+        signal: AbortSignal,
+      ) => Promise<AsyncTaskStatus | undefined>;
+      beginTick?: () => void;
+      settings?: Partial<AsyncTaskWatchdogSettings>;
+    };
   };
   /**
    * Sources used for direct start, auto approval and re-login. Token exchange
@@ -764,6 +787,24 @@ export function createHost(ports: HostPorts) {
         runEnded,
         notifyExpired,
         audit,
+      }),
+      ...(ports.asyncTasks?.watchdog && {
+        pollAsyncTaskWatches: new PollAsyncTaskWatches({
+          watches: ports.asyncTasks.watchdog.watches,
+          items,
+          sessions,
+          checkStatus: ports.asyncTasks.watchdog.checkStatus,
+          beginTick: ports.asyncTasks.watchdog.beginTick,
+          notifier: ports.notifier ?? new NoopNotifier(),
+          asyncTaskNotifier:
+            ports.asyncTaskNotifier ?? new NoopAsyncTaskNotifier(),
+          audit,
+          clock,
+          logger,
+          linkPath: ports.notificationLinkPath,
+          statusTimeoutMs: ports.asyncTasks.refreshTimeoutMs,
+          settings: ports.asyncTasks.watchdog.settings,
+        }),
       }),
     },
   };

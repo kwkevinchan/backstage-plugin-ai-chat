@@ -26,7 +26,7 @@ The export count is the number of lines starting with `export` in each API repor
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 109     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 112     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
@@ -341,12 +341,15 @@ Types, permissions, constants, and functions shared between frontend and backend
 
 ### Signals
 
-| Export                      | Kind  | Purpose                                             |
-| --------------------------- | ----- | --------------------------------------------------- |
-| `AI_CHAT_SIGNAL_CHANNEL`    | const | Signals channel notifying owners of Session changes |
-| `SESSION_SIGNAL_ACTIVITIES` | const | Activity names emitted on the channel               |
-| `SessionSignalActivity`     | type  | One activity name                                   |
-| `SessionActivitySignal`     | type  | Payload of one message on the channel               |
+| Export                         | Kind  | Purpose                                                                                          |
+| ------------------------------ | ----- | ------------------------------------------------------------------------------------------------ |
+| `AI_CHAT_SIGNAL_CHANNEL`       | const | Signals channel notifying owners of Session changes                                              |
+| `SESSION_SIGNAL_ACTIVITIES`    | const | Activity names emitted on the channel                                                            |
+| `SessionSignalActivity`        | type  | One activity name                                                                                |
+| `SessionActivitySignal`        | type  | Payload of one message on the channel                                                            |
+| `ASYNC_TASK_TERMINAL_STATUSES` | const | Terminal async-task statuses that trigger completion signals (`completed`, `failed`, `canceled`) |
+| `AsyncTaskTerminalStatus`      | type  | One status from `ASYNC_TASK_TERMINAL_STATUSES`                                                   |
+| `AsyncTaskSignal`              | type  | Async-task completion signal payload on `AI_CHAT_SIGNAL_CHANNEL` (no `activity` field)           |
 
 ### Long Tasks
 

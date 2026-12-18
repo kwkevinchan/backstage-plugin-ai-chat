@@ -155,6 +155,23 @@ export type McpToolChangeAuditEvent = {
   expected?: string;
 };
 
+/**
+ * Recorded when the background watchdog detects that an async task reached a
+ * terminal status and dispatches completion notifications on behalf of the
+ * session owner. Contains no task content.
+ */
+export type AsyncTaskTerminalAuditEvent = {
+  eventId: 'async-task-terminal';
+  /** The service principal performing the background notification. */
+  actorRef: string;
+  /** The entity ref of the session owner notified. */
+  onBehalfOf: string;
+  sessionId: string;
+  taskId: string;
+  sourceId: string;
+  status: 'completed' | 'failed' | 'canceled';
+};
+
 export type AuditEvent =
   | ToolAuditEvent
   | ExpireAuditEvent
@@ -164,6 +181,7 @@ export type AuditEvent =
   | ForkAuditEvent
   | AttachmentAuditEvent
   | AsyncTaskAuditEvent
+  | AsyncTaskTerminalAuditEvent
   | McpToolChangeAuditEvent;
 
 /** An event that has begun; end it with `success` or `fail`. */

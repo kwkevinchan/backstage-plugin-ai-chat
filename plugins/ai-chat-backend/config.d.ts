@@ -994,6 +994,40 @@ export interface Config {
       };
     };
     /**
+     * Background watchdog that periodically checks unfinished async tasks and
+     * notifies the session owner when they reach a terminal status.
+     */
+    asyncTaskWatchdog?: {
+      /**
+       * How often the global scheduler task runs, in seconds. Defaults to 30.
+       * @visibility backend
+       */
+      intervalSeconds?: number;
+      /**
+       * Maximum number of due tasks checked per tick. Defaults to 20.
+       * @visibility backend
+       */
+      batchSize?: number;
+      /**
+       * Upper bound on per-task backoff between checks, in seconds. Defaults
+       * to 300.
+       * @visibility backend
+       */
+      maxBackoffSeconds?: number;
+      /**
+       * Grace period before deleting a watch row whose task never appeared in
+       * the session item log, in seconds. Defaults to 600 (10 minutes).
+       * @visibility backend
+       */
+      orphanGraceSeconds?: number;
+      /**
+       * Maximum age of an unnotified watch before the watchdog stops tracking
+       * it, in seconds. Defaults to 604800 (7 days).
+       * @visibility backend
+       */
+      maxAgeSeconds?: number;
+    };
+    /**
      * Long-running tasks the chat hands to existing actions and does not
      * wait for. The chat does not talk to Temporal itself. `preset: temporal`
      * fills the paths for the public Temporal plugin actions

@@ -21,17 +21,22 @@ import {
   type ExtensionPoint,
 } from '@backstage/backend-plugin-api';
 import { notificationService } from '@backstage/plugin-notifications-node';
-import type { ExpiredRunNotifier } from './application/ports';
+import type {
+  AsyncTaskNotifier,
+  ExpiredRunNotifier,
+} from './application/ports';
+import { BackstageAsyncTaskNotifier } from './adapters/backstage/BackstageAsyncTaskNotifier';
 import { BackstageExpiredRunNotifier } from './adapters/backstage/BackstageExpiredRunNotifier';
 
 /**
- * Where the Notifications module installs the expired-run notifier. The
- * plugin registers it. The notification service ref is not a dependency of
- * the plugin: Backstage 1.56 has no optional service, so a plugin that
- * required Notifications would not start without it.
+ * Where the Notifications module installs the expired-run and async-task
+ * notifiers. The plugin registers it. The notification service ref is not a
+ * dependency of the plugin: Backstage 1.56 has no optional service, so a
+ * plugin that required Notifications would not start without it.
  */
 export interface AiChatNotificationsExtension {
   setExpiredRunNotifier(notifier: ExpiredRunNotifier): void;
+  setAsyncTaskNotifier?(notifier: AsyncTaskNotifier): void;
 }
 
 /** @internal */
@@ -41,11 +46,10 @@ export const aiChatNotificationsExtensionPoint: ExtensionPoint<AiChatNotificatio
   });
 
 /**
- * Sends a Backstage notification to the session owner when a run ends as
- * `expired`: its lease was not renewed (H-04), or the backend shut down before
- * the run finished (H-11). Add it next to the plugin when
- * `@backstage/plugin-notifications-backend` is installed. Without this module
- * the plugin does not call Notifications.
+ * Sends Backstage notifications to the session owner when a run ends as
+ * `expired` (H-04a, H-11) or when a dispatched async task finishes. Add it
+ * next to the plugin when `@backstage/plugin-notifications-backend` is
+ * installed. Without this module the plugin does not call Notifications.
  *
  * @public
  */
@@ -62,6 +66,9 @@ export const aiChatNotificationsModule = createBackendModule({
       async init({ notifications, logger, aiChat }) {
         aiChat.setExpiredRunNotifier(
           new BackstageExpiredRunNotifier(notifications, logger),
+        );
+        aiChat.setAsyncTaskNotifier?.(
+          new BackstageAsyncTaskNotifier(notifications, logger),
         );
       },
     });

@@ -42,6 +42,12 @@ import { DEFAULT_EMBEDDING_PROVIDER } from './adapters/model/builtInEmbeddingPro
 import {
   DEFAULT_MODEL_ID,
   DEFAULT_NOTIFICATION_LINK_PATH,
+  DEFAULT_WATCHDOG_BATCH_SIZE,
+  DEFAULT_WATCHDOG_INTERVAL_SECONDS,
+  DEFAULT_WATCHDOG_MAX_AGE_SECONDS,
+  DEFAULT_WATCHDOG_MAX_BACKOFF_SECONDS,
+  DEFAULT_WATCHDOG_ORPHAN_GRACE_SECONDS,
+  type AsyncTaskWatchdogSettings,
 } from './application';
 import {
   DEFAULT_IMAGE_LIMITS,
@@ -181,6 +187,8 @@ export interface AiChatConfig {
    * is not set.
    */
   asyncTasks: AsyncTasksConfig;
+  /** Settings for the background async-task completion watchdog. */
+  asyncTaskWatchdog: AsyncTaskWatchdogSettings;
   /**
    * Exchanges the user's access token for an orchestrator token. Off unless
    * `aiChat.tokenExchange.enabled` is true. Secrets are required only then.
@@ -385,6 +393,53 @@ function readNotifications(config: Config): AiChatConfig['notifications'] {
     );
   }
   return { linkPath: value.replace(/\/+$/, '') };
+}
+
+function readAsyncTaskWatchdog(config: Config): AsyncTaskWatchdogSettings {
+  const intervalSeconds = positiveInt(
+    config,
+    'asyncTaskWatchdog.intervalSeconds',
+    DEFAULT_WATCHDOG_INTERVAL_SECONDS,
+    1,
+    3600,
+  );
+  const maxBackoffSeconds = positiveInt(
+    config,
+    'asyncTaskWatchdog.maxBackoffSeconds',
+    DEFAULT_WATCHDOG_MAX_BACKOFF_SECONDS,
+    1,
+    86400,
+  );
+  if (intervalSeconds > maxBackoffSeconds) {
+    throw new InputError(
+      `aiChat.asyncTaskWatchdog.intervalSeconds (${intervalSeconds}) must not be greater than aiChat.asyncTaskWatchdog.maxBackoffSeconds (${maxBackoffSeconds})`,
+    );
+  }
+  return {
+    intervalSeconds,
+    batchSize: positiveInt(
+      config,
+      'asyncTaskWatchdog.batchSize',
+      DEFAULT_WATCHDOG_BATCH_SIZE,
+      1,
+      500,
+    ),
+    maxBackoffSeconds,
+    orphanGraceSeconds: positiveInt(
+      config,
+      'asyncTaskWatchdog.orphanGraceSeconds',
+      DEFAULT_WATCHDOG_ORPHAN_GRACE_SECONDS,
+      0,
+      86400,
+    ),
+    maxAgeSeconds: positiveInt(
+      config,
+      'asyncTaskWatchdog.maxAgeSeconds',
+      DEFAULT_WATCHDOG_MAX_AGE_SECONDS,
+      60,
+      365 * 24 * 60 * 60,
+    ),
+  };
 }
 
 /**
@@ -1068,6 +1123,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     skills: readSkillsConfig(config),
     attachments: readAttachmentStore(config),
     asyncTasks: readAsyncTasks(root),
+    asyncTaskWatchdog: readAsyncTaskWatchdog(config),
     tokenExchange: readTokenExchange(root),
     quickPrompts: readQuickPrompts(config),
     ...(prompts !== undefined && { prompts }),
