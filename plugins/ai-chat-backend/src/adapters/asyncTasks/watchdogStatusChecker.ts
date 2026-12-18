@@ -53,7 +53,13 @@ export function createServiceActionsListCache<TActions extends ListableActions>(
             options.credentials === activeCredentials
           ) {
             if (!cachedList) {
-              cachedList = target.list(options);
+              const pending = target.list(options);
+              cachedList = pending;
+              pending.catch(() => {
+                if (cachedList === pending) {
+                  cachedList = undefined;
+                }
+              });
             }
             return cachedList;
           }

@@ -341,17 +341,13 @@ export class AsyncTaskToolGateway implements ToolGateway {
     snapshot: AsyncTaskSnapshot;
     ctx: CallContext;
     signal: AbortSignal;
-    /** Optional per-tick cached tool listing (used by the background watchdog). */
-    listTools?: () => Promise<ToolDescriptor[]>;
   }): Promise<AsyncTaskSnapshot | undefined> {
     const source = this.deps.sources.find(
       item => item.id === args.snapshot.sourceId,
     );
     if (!source) return undefined;
     try {
-      const listed = args.listTools
-        ? await args.listTools()
-        : await this.deps.inner.list(args.ctx);
+      const listed = await this.deps.inner.list(args.ctx);
       const tool = listed.find(item => item.id === source.statusAction);
       if (!tool || tool.readOnly !== true) {
         this.deps.logger.warn('async task status was skipped', {
