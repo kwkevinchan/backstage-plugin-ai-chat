@@ -2037,4 +2037,153 @@ describe('quickPrompts on the empty chat page', () => {
       ).toBeNull(),
     );
   });
+
+  it('toggles fullscreen mode with button and Escape, locks body scroll, and restores on unmount', async () => {
+    const api = mockApi();
+    const rendered = await renderPage(api, '/ai-chat');
+
+    const enterBtn = await screen.findByRole('button', {
+      name: 'Enter fullscreen',
+    });
+    expect(enterBtn).toHaveAttribute('aria-pressed', 'false');
+    const layout = enterBtn.closest('[class*="chat-layout"]') as HTMLElement;
+    expect(layout).toBeInTheDocument();
+    expect(layout).not.toHaveAttribute('data-fullscreen', 'true');
+
+    // Type a draft message to ensure toggling fullscreen preserves input state.
+    const box = screen.getByLabelText('Message');
+    await userEvent.type(box, 'Keep this draft');
+
+    // Enter fullscreen via button.
+    await userEvent.click(enterBtn);
+    const exitBtn = screen.getByRole('button', { name: 'Exit fullscreen' });
+    expect(exitBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(layout).toHaveAttribute('data-fullscreen', 'true');
+    expect(layout.className).toContain('chat-layout-fullscreen');
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(screen.getByLabelText('Message')).toHaveValue('Keep this draft');
+
+    // Exit fullscreen via Escape when no overlay is open.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(
+      screen.getByRole('button', { name: 'Enter fullscreen' }),
+    ).toHaveAttribute('aria-pressed', 'false');
+    expect(layout).not.toHaveAttribute('data-fullscreen', 'true');
+    expect(document.body.style.overflow).toBe('');
+
+    // Enter again and exit via button click.
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Enter fullscreen' }),
+    );
+    expect(layout).toHaveAttribute('data-fullscreen', 'true');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Exit fullscreen' }),
+    );
+    expect(layout).not.toHaveAttribute('data-fullscreen', 'true');
+
+    // Re-enter and unmount: body overflow must be restored cleanly.
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Enter fullscreen' }),
+    );
+    expect(document.body.style.overflow).toBe('hidden');
+    rendered.unmount();
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('closes MemoriesDialog on Escape without exiting fullscreen until a second Escape', async () => {
+    const api = mockApi({
+      listMemories: jest.fn().mockResolvedValue([
+        {
+          id: 'm1',
+          content: 'Prefer concise diffs',
+          source: 'stated',
+          kind: 'long_term',
+          createdAt: '2026-12-01T00:00:00.000Z',
+          lastUsedAt: '2026-12-02T00:00:00.000Z',
+          useCount: 1,
+        },
+      ]),
+    });
+
+    await renderPage(api, '/ai-chat');
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Enter fullscreen' }),
+    );
+    const exitBtn = screen.getByRole('button', { name: 'Exit fullscreen' });
+    const layout = exitBtn.closest('[class*="chat-layout"]') as HTMLElement;
+    expect(layout).toHaveAttribute('data-fullscreen', 'true');
+
+    await userEvent.click(
+      await screen.findByRole('button', { name: /Personal memories/i }),
+    );
+    expect(
+      await screen.findByRole('dialog', { name: /Personal memories/i }),
+    ).toBeInTheDocument();
+
+    // First Escape closes MemoriesDialog only; fullscreen remains active.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: /Personal memories/i }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(layout).toHaveAttribute('data-fullscreen', 'true');
+    expect(
+      screen.getByRole('button', { name: 'Exit fullscreen' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // Second Escape exits fullscreen.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(layout).not.toHaveAttribute('data-fullscreen', 'true');
+    expect(
+      screen.getByRole('button', { name: 'Enter fullscreen' }),
+    ).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('closes the narrow sidebar drawer on Escape without exiting fullscreen until a second Escape', async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = jest.fn().mockImplementation((query: string) => ({
+      matches: query === CHAT_SIDEBAR_NARROW_MEDIA_QUERY,
+      media: query,
+      onchange: null,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+      addListener: jest.fn(),
+      removeListener: jest.fn(),
+      dispatchEvent: jest.fn(),
+    }));
+    try {
+      const api = mockApi();
+      await renderPage(api, '/ai-chat');
+
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Enter fullscreen' }),
+      );
+      const layout = screen
+        .getByRole('button', { name: 'Exit fullscreen' })
+        .closest('[class*="chat-layout"]') as HTMLElement;
+      expect(layout).toHaveAttribute('data-fullscreen', 'true');
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Expand conversations sidebar' }),
+      );
+      expect(
+        screen.getByRole('dialog', { name: 'Conversations' }),
+      ).toBeInTheDocument();
+
+      // First Escape closes the sidebar drawer only; fullscreen stays on.
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(
+        screen.queryByRole('dialog', { name: 'Conversations' }),
+      ).toBeNull();
+      expect(layout).toHaveAttribute('data-fullscreen', 'true');
+
+      // Second Escape exits fullscreen.
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(layout).not.toHaveAttribute('data-fullscreen', 'true');
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
 });
