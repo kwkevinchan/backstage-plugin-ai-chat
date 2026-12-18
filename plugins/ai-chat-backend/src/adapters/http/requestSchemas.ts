@@ -361,6 +361,10 @@ export const afterSeqQuery = z.object({
   afterSeq: z.coerce.number().int().min(0).max(MAX_AFTER_SEQ).optional(),
 });
 
+export const forkSessionBody = z.object({
+  upToSeq: z.number().int().min(1).max(MAX_AFTER_SEQ).optional(),
+});
+
 /**
  * Single-source registry mapping every JSON request-body operation in
  * `src/schema/openapi.yaml` to its runtime Zod schema (which is compile-time
@@ -380,6 +384,7 @@ export const REQUEST_BODY_CONTRACTS: Record<string, z.ZodTypeAny> = {
   'POST /sessions/{id}/resume': resumeBody,
   'POST /sessions/{id}/shares': createShareBody,
   'PATCH /sessions/{id}/shares/{shareId}': updateShareBody,
+  'POST /sessions/{id}/fork': forkSessionBody,
 };
 
 /** The parsed value, or an `InputError` (400) that names the fields. */

@@ -2205,8 +2205,14 @@
   background: var(--bui-bg-app);
   flex-shrink: 0;
 }
-.session-toolbar-share {
+.session-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bui-space-1);
   margin-left: auto;
+  flex-shrink: 0;
+}
+.session-toolbar-share {
   flex-shrink: 0;
 }
 .share-live-banner,
@@ -2838,9 +2844,10 @@
   gap: var(--bui-space-2);
 }
 
-/* Message and Markdown fenced code block copy controls */
+/* Message action row (copy, fork from here) and Markdown code block headers */
 .chat-message-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--bui-space-1);
   margin-top: calc(var(--bui-space-3) * -1);
@@ -2895,7 +2902,7 @@
   transition: background-color 120ms ease, color 120ms ease,
     border-color 120ms ease;
 }
-.chat-copy-button:hover {
+.chat-copy-button:hover:not(:disabled) {
   border-color: var(--bui-border-1);
   background: var(--bui-bg-neutral-2);
   color: var(--bui-fg-primary);
@@ -2904,8 +2911,12 @@
   outline: 2px solid var(--bui-ring);
   outline-offset: 1px;
 }
+.chat-copy-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .chat-copy-button-copied,
-.chat-copy-button-copied:hover {
+.chat-copy-button-copied:hover:not(:disabled) {
   color: var(--bui-fg-success-on-bg);
 }
 .chat-sr-only {

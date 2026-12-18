@@ -22,7 +22,12 @@ import type {
 import type { ForkSession, ShareService } from '../../../application';
 import type { Principal } from '../../../domain';
 import { toChatSession, toChatShare } from '../presenters/session';
-import { createShareBody, parse, updateShareBody } from '../requestSchemas';
+import {
+  createShareBody,
+  forkSessionBody,
+  parse,
+  updateShareBody,
+} from '../requestSchemas';
 
 export type ShareUseCases = {
   listShares: { execute: ShareService['list'] };
@@ -104,9 +109,18 @@ export class SharesController {
   }
 
   /** `POST /sessions/:id/fork` */
-  async fork(principal: Principal, sessionId: string): Promise<ChatSession> {
+  async fork(
+    principal: Principal,
+    sessionId: string,
+    body?: unknown,
+  ): Promise<ChatSession> {
+    const request = parse(forkSessionBody, body);
     return toChatSession(
-      await this.useCases.forkSession.execute({ principal, sessionId }),
+      await this.useCases.forkSession.execute({
+        principal,
+        sessionId,
+        ...(request.upToSeq !== undefined && { upToSeq: request.upToSeq }),
+      }),
     );
   }
 }

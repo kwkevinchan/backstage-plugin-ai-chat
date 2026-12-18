@@ -19,7 +19,12 @@ import {
   type Item,
   type ItemBody,
 } from '@kwkevinchan/ai-chat-harness';
-import { AgentNotFound, type Principal, type Session } from '../../domain';
+import {
+  AgentNotFound,
+  type Principal,
+  type Session,
+  type Share,
+} from '../../domain';
 import type { AuditEvent } from '../ports';
 import { ForkSession } from './ForkSession';
 
@@ -46,6 +51,7 @@ function makeHarness(opts: {
   seedItems?: (sessionId: string, drafts: ItemBody[]) => Promise<Item[]>;
   deleteSession?: jest.Mock;
   source?: Session;
+  shares?: Share[];
   /** The agents that the catalog no longer has. */
   removedAgents?: string[];
   agentError?: Error;
@@ -55,6 +61,20 @@ function makeHarness(opts: {
   const createdSessions: Session[] = [];
   const deleteSession = opts.deleteSession ?? jest.fn(async () => {});
   const seedItems = opts.seedItems ?? jest.fn(async () => []);
+  const copyAttachments = jest.fn(
+    async ({ ids }: { ids: readonly string[] }) =>
+      new Map(
+        ids.map(id => [
+          id,
+          {
+            id: `copied-${id}`,
+            mediaType: 'image/png',
+            name: `${id}.png`,
+            size: 42,
+          },
+        ]),
+      ),
+  );
 
   const usecase = new ForkSession({
     sessions: {
@@ -86,10 +106,10 @@ function makeHarness(opts: {
       latest: jest.fn(),
     } as never,
     attachments: {
-      copy: jest.fn(async () => new Map()),
+      copy: copyAttachments,
     } as never,
     shares: {
-      listBySession: jest.fn(async () => []),
+      listBySession: jest.fn(async () => opts.shares ?? []),
     } as never,
     access: {
       canReadSession: jest.fn(async () => true),
@@ -136,7 +156,14 @@ function makeHarness(opts: {
     },
   });
 
-  return { usecase, auditEvents, deleteSession, seedItems, createdSessions };
+  return {
+    usecase,
+    auditEvents,
+    deleteSession,
+    seedItems,
+    copyAttachments,
+    createdSessions,
+  };
 }
 
 describe('ForkSession', () => {
@@ -328,5 +355,131 @@ describe('ForkSession', () => {
     );
     expect(insertedItem).toBeDefined();
     expect(states.get(insertedItem!.seq)).toBe('unread');
+  });
+
+  describe('upToSeq truncation', () => {
+    const t1 = '2026-11-26T00:00:01.000Z';
+    const t2 = '2026-11-26T00:00:02.000Z';
+    const t3 = '2026-11-26T00:00:03.000Z';
+    const t4 = '2026-11-26T00:00:04.000Z';
+
+    const items: Item[] = [
+      {
+        sessionId: 's-src',
+        seq: 1,
+        createdAt: t1,
+        runId: 'r-1',
+        kind: 'user_message',
+        text: 'turn 1',
+        attachments: [
+          { id: 'att-1', mediaType: 'image/png', name: 'a.png', size: 10 },
+        ],
+      },
+      {
+        sessionId: 's-src',
+        seq: 2,
+        createdAt: t2,
+        runId: 'r-1',
+        kind: 'agent_message',
+        text: 'reply 1',
+      },
+      {
+        sessionId: 's-src',
+        seq: 3,
+        createdAt: t3,
+        runId: 'r-2',
+        kind: 'user_message',
+        text: 'turn 2',
+        attachments: [
+          { id: 'att-2', mediaType: 'image/png', name: 'b.png', size: 20 },
+        ],
+      },
+      {
+        sessionId: 's-src',
+        seq: 4,
+        createdAt: t4,
+        runId: 'r-2',
+        kind: 'agent_message',
+        text: 'reply 2',
+      },
+    ];
+
+    it('truncates items to seq <= upToSeq and copies only attachments in scope', async () => {
+      let seeded: ItemBody[] = [];
+      const { usecase, copyAttachments, auditEvents } = makeHarness({
+        sourceItems: items,
+        seedItems: jest.fn(async (_id: string, bodies: ItemBody[]) => {
+          seeded = bodies;
+          return [];
+        }),
+      });
+
+      await usecase.execute({
+        principal: bob,
+        sessionId: sourceSession.id,
+        upToSeq: 2,
+      });
+
+      expect(seeded).toEqual([
+        expect.objectContaining({
+          kind: 'user_message',
+          text: 'turn 1',
+          attachments: [expect.objectContaining({ id: 'copied-att-1' })],
+        }),
+        expect.objectContaining({
+          kind: 'agent_message',
+          text: 'reply 1',
+        }),
+      ]);
+      expect(copyAttachments).toHaveBeenCalledWith(
+        expect.objectContaining({ ids: ['att-1'] }),
+      );
+      expect(auditEvents[0]).toMatchObject({
+        eventId: 'session-fork',
+        copiedItems: 2,
+        copiedAttachments: 1,
+        outcome: 'success',
+      });
+    });
+
+    it('enforces sharee snapshot scope even when upToSeq is larger than the share boundary', async () => {
+      const carol: Principal = {
+        userRef: 'user:default/carol',
+        ownershipRefs: ['user:default/carol'],
+        credentials: {} as Principal['credentials'],
+      };
+      let seeded: ItemBody[] = [];
+      const { usecase, copyAttachments } = makeHarness({
+        sourceItems: items,
+        shares: [
+          {
+            id: 'sh-1',
+            sessionId: sourceSession.id,
+            subjectRef: carol.userRef,
+            upToSeq: 2,
+            createdBy: bob.userRef,
+            createdAt: t2,
+          },
+        ],
+        seedItems: jest.fn(async (_id: string, bodies: ItemBody[]) => {
+          seeded = bodies;
+          return [];
+        }),
+      });
+
+      await usecase.execute({
+        principal: carol,
+        sessionId: sourceSession.id,
+        upToSeq: 4,
+      });
+
+      expect(seeded.map(b => (b as { text?: string }).text)).toEqual([
+        'turn 1',
+        'reply 1',
+      ]);
+      expect(copyAttachments).toHaveBeenCalledWith(
+        expect.objectContaining({ ids: ['att-1'] }),
+      );
+    });
   });
 });

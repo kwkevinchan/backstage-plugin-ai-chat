@@ -60,7 +60,12 @@ export interface AiChatApi {
   deleteSession(id: string): Promise<void>;
   follow(id: string, signal?: AbortSignal): Promise<Response | undefined>;
   forkExpiredSession(id: string): Promise<ChatSession>;
-  forkSession(id: string): Promise<ChatSession>;
+  forkSession(
+    id: string,
+    options?: {
+      upToSeq?: number;
+    },
+  ): Promise<ChatSession>;
   getExpiredSession(id: string): Promise<ChatExpiredSession>;
   getInputConfig(): Promise<ChatInputConfig>;
   getQueue(id: string): Promise<ChatQueue>;

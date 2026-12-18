@@ -17,6 +17,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderInTestApp } from '@backstage/test-utils';
+import type { ChatSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   answer,
   busyRefusal,
@@ -29,6 +30,7 @@ import {
   openStream,
   refusal,
   run,
+  session,
   streamResponse,
   user,
 } from '../testData';
@@ -1344,5 +1346,96 @@ describe('what the model saw (D-34)', () => {
     expect(await screen.findByText('service-a')).toBeInTheDocument();
     expect(screen.queryByText('What the model saw')).not.toBeInTheDocument();
     expect(api.listModelInputs).not.toHaveBeenCalled();
+  });
+});
+
+describe('SessionView fork actions', () => {
+  it('forks the whole own session from the toolbar Fork button and shows Forking… while in flight', async () => {
+    let resolveFork!: (s: ChatSession) => void;
+    const forked = { ...session, id: 's-forked' };
+    const api = mockApi({
+      forkSession: jest.fn(
+        () =>
+          new Promise<ChatSession>(resolve => {
+            resolveFork = resolve;
+          }),
+      ),
+    });
+    const onForked = jest.fn();
+
+    await renderInTestApp(
+      <SessionView
+        api={api}
+        detail={detail({
+          items: items(user('first'), answer('reply one')),
+        })}
+        toolsets={[]}
+        onForked={onForked}
+      />,
+      { routeEntries: ['/ai-chat/s-1'] },
+    );
+
+    const forkBtn = await screen.findByRole('button', { name: 'Fork' });
+    await userEvent.click(forkBtn);
+
+    expect(api.forkSession).toHaveBeenCalledWith('s-1');
+    const inFlightBtn = screen.getByRole('button', { name: 'Forking…' });
+    expect(inFlightBtn).toBeDisabled();
+
+    resolveFork(forked);
+    await waitFor(() => expect(onForked).toHaveBeenCalledWith(forked));
+  });
+
+  it('forks from a specific message with upToSeq and shows errors in the alert banner', async () => {
+    const forked = { ...session, id: 's-branch' };
+    const api = mockApi({
+      forkSession: jest
+        .fn()
+        .mockResolvedValueOnce(forked)
+        .mockRejectedValueOnce(new Error('Fork failed on server')),
+    });
+    const onForked = jest.fn();
+
+    await renderInTestApp(
+      <SessionView
+        api={api}
+        detail={detail({
+          items: items(
+            user('turn one'),
+            call('c1'),
+            {
+              kind: 'tool_result',
+              callId: 'c1',
+              status: 'ok',
+              output: { ok: true },
+              runId: 'r-1',
+            },
+            answer('answer one'),
+            { kind: 'user_message', text: 'turn two', runId: 'r-2' },
+            { kind: 'agent_message', text: 'answer two', runId: 'r-2' },
+          ),
+        })}
+        toolsets={[]}
+        onForked={onForked}
+      />,
+      { routeEntries: ['/ai-chat/s-1'] },
+    );
+
+    const buttons = await screen.findAllByRole('button', {
+      name: 'Fork from here',
+    });
+    expect(buttons).toHaveLength(4);
+
+    // Click Fork from here on the first assistant reply (items seq 2..4 -> upToSeq 4).
+    await userEvent.click(buttons[1]);
+    expect(api.forkSession).toHaveBeenCalledWith('s-1', { upToSeq: 4 });
+    await waitFor(() => expect(onForked).toHaveBeenCalledWith(forked));
+
+    // Clicking another message when fork fails shows the error banner.
+    await userEvent.click(buttons[0]);
+    expect(api.forkSession).toHaveBeenLastCalledWith('s-1', { upToSeq: 1 });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Fork failed on server',
+    );
   });
 });

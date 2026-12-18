@@ -16,6 +16,7 @@
 
 import { act, renderHook, waitFor } from '@testing-library/react';
 import {
+  answer,
   call,
   detail,
   items,
@@ -146,6 +147,73 @@ describe('useSessionChat', () => {
       expect(result.current.runUsage).toEqual({ 'run_r-1': usage }),
     );
     expect(api.getSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('attaches persisted seq to matching live messages once a run completes', async () => {
+    const api = mockApi();
+    api.sendMessage.mockResolvedValue(
+      streamResponse([
+        { type: 'start', messageId: 'run_r-1' },
+        runChunks('running'),
+        { type: 'start-step' },
+        ...text('t1', 'Hello there'),
+        { type: 'finish-step' },
+        runChunks('completed'),
+        { type: 'finish', finishReason: 'stop' },
+      ]),
+    );
+    api.getSession.mockResolvedValue(
+      detail({
+        runs: [run('completed')],
+        items: items(user('hi'), answer('Hello there')),
+      }),
+    );
+    const { result } = render(api, detail({ runs: [] }));
+
+    await act(() => result.current.send('hi'));
+
+    await waitFor(() =>
+      expect(result.current.messages.map(m => m.metadata?.seq)).toEqual([1, 2]),
+    );
+  });
+
+  it('leaves live messages untouched when persisted snapshot message count differs', async () => {
+    const api = mockApi();
+    api.sendMessage.mockResolvedValue(
+      streamResponse([
+        { type: 'start', messageId: 'run_r-1' },
+        runChunks('running'),
+        { type: 'start-step' },
+        ...text('t1', 'Hello there'),
+        { type: 'finish-step' },
+        runChunks('completed'),
+        { type: 'finish', finishReason: 'stop' },
+      ]),
+    );
+    const usage = {
+      steps: 1,
+      toolCalls: 0,
+      elapsedSeconds: 1,
+      inputTokens: 10,
+      outputTokens: 2,
+    };
+    api.getSession.mockResolvedValue(
+      detail({
+        runs: [{ ...run('completed'), usage }],
+        items: items(user('hi'), answer('Hello there'), user('extra')),
+      }),
+    );
+    const { result } = render(api, detail({ runs: [] }));
+
+    await act(() => result.current.send('hi'));
+
+    await waitFor(() =>
+      expect(result.current.runUsage).toEqual({ 'run_r-1': usage }),
+    );
+    expect(result.current.messages.map(m => m.metadata?.seq)).toEqual([
+      undefined,
+      undefined,
+    ]);
   });
 
   it('stores a decision that is not the last one at once and shows only that card changed', async () => {

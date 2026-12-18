@@ -743,7 +743,7 @@ describe('the references of a user message', () => {
       references,
     });
     const [message] = itemsToMessages(detail({ items: log }));
-    expect(message.metadata).toEqual({ references });
+    expect(message.metadata).toEqual({ seq: 1, references });
     expect(lastUserDraft(log)).toEqual({
       text: 'what is this',
       references: [
@@ -751,6 +751,27 @@ describe('the references of a user message', () => {
         { kind: 'text', text: 'notes', title: 'Notes' },
       ],
     });
+  });
+
+  it('records persisted seq on user messages and the last persisted item seq on multi-item assistant replies', () => {
+    const messages = itemsToMessages(
+      detail({
+        items: items(
+          user('first question'),
+          call('c1'),
+          {
+            kind: 'tool_result',
+            callId: 'c1',
+            status: 'ok',
+            output: { ok: true },
+            runId: 'r-1',
+          },
+          answer('final answer'),
+        ),
+      }),
+    );
+    expect(messages[0].metadata?.seq).toBe(1);
+    expect(messages[1].metadata?.seq).toBe(4);
   });
 
   it('keeps an undecided tool call as approval-requested for a sharee when the run waits for approval', () => {

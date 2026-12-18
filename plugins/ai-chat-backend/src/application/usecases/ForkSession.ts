@@ -57,6 +57,7 @@ export class ForkSession {
   async execute(input: {
     principal: Principal;
     sessionId: string;
+    upToSeq?: number;
   }): Promise<Session> {
     const reader = await authorizeRead(
       this.deps,
@@ -64,12 +65,15 @@ export class ForkSession {
       input.principal,
     );
     const source = reader.session;
-    const kept = forkedItems(
-      reader.isOwner
-        ? await this.deps.items.read(source.id)
-        : (await shareeView(this.deps, source, input.principal, reader.shares))
-            .visible,
-    );
+    const visible = reader.isOwner
+      ? await this.deps.items.read(source.id)
+      : (await shareeView(this.deps, source, input.principal, reader.shares))
+          .visible;
+    const scoped =
+      input.upToSeq === undefined
+        ? visible
+        : visible.filter(item => item.seq <= input.upToSeq!);
+    const kept = forkedItems(scoped);
     const attachmentIds = forkedAttachmentIds(kept);
     return writeFork(this.deps, {
       principal: input.principal,

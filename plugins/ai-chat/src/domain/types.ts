@@ -50,11 +50,16 @@ export type ChatUiDataParts = {
   [K in keyof ChatDataParts]: ChatDataParts[K];
 } & { unread: ChatUnreadData; summary: ChatSummaryData };
 
-/** Images and references of a user message, kept on the message so the screen can draw them. */
+/** Images, references, and persisted sequence number kept on a message. */
 export interface ChatMessageMetadata {
   attachments?: ChatAttachment[];
   /** As sent, or as the backend stored them. */
   references?: ShownReference[];
+  /**
+   * The sequence number of the last persisted item represented by this
+   * message. Used to fork the conversation up to this point.
+   */
+  seq?: number;
 }
 
 /**

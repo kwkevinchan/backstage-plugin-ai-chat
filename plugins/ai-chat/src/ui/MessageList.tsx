@@ -29,6 +29,7 @@ import {
   RiArrowRightSLine,
   RiCheckLine,
   RiFileCopyLine,
+  RiGitBranchLine,
   RiSparkling2Line,
 } from '@remixicon/react';
 import type {
@@ -112,6 +113,10 @@ export interface MessageListProps {
   onSendAgain?(): void;
   /** Sends a message that the run did not read again, with its images and references. */
   onSendTextAgain?(message: OutgoingMessage): void;
+  /** Forks the conversation up to and including the given persisted item seq. */
+  onForkFromSeq?(upToSeq: number): void;
+  /** A fork request is currently in progress. */
+  forking?: boolean;
   /** The usage of the runs that ended, by the id of their assistant message. */
   runUsage?: Record<string, ChatRunUsage>;
   /**
@@ -130,6 +135,11 @@ const SendTextAgainContext = createContext<
   ((message: OutgoingMessage) => void) | undefined
 >(undefined);
 
+const ForkActionContext = createContext<{
+  onFork?: (upToSeq: number) => void;
+  forking: boolean;
+}>({ forking: false });
+
 function rawTextOfParts(
   parts: ReadonlyArray<{ type: string; text?: string }>,
   indices?: readonly number[],
@@ -146,15 +156,20 @@ function rawTextOfParts(
     .join('\n\n');
 }
 
-function MessageCopyAction({
+function MessageActions({
   text,
+  seq,
   align,
 }: {
-  text: string;
+  text?: string;
+  seq?: number;
   align: 'start' | 'end';
 }) {
   const { copied, copy } = useCopyToClipboard();
-  if (!text) return null;
+  const { onFork, forking } = useContext(ForkActionContext);
+  const canCopy = Boolean(text);
+  const canFork = Boolean(onFork && typeof seq === 'number');
+  if (!canCopy && !canFork) return null;
   return (
     <div
       className={cx(
@@ -164,22 +179,41 @@ function MessageCopyAction({
           : 'chat-message-actions-assistant',
       )}
     >
-      <button
-        type="button"
-        className={cx('chat-copy-button', copied && 'chat-copy-button-copied')}
-        aria-label={copied ? 'Copied' : 'Copy message'}
-        onClick={() => void copy(text)}
-      >
-        {copied ? (
-          <RiCheckLine size="1em" aria-hidden="true" />
-        ) : (
-          <RiFileCopyLine size="1em" aria-hidden="true" />
-        )}
-        <span>{copied ? 'Copied' : 'Copy'}</span>
-      </button>
-      <span className={cx('chat-sr-only')} role="status" aria-live="polite">
-        {copied ? 'Copied' : ''}
-      </span>
+      {canCopy && text && (
+        <>
+          <button
+            type="button"
+            className={cx(
+              'chat-copy-button',
+              copied && 'chat-copy-button-copied',
+            )}
+            aria-label={copied ? 'Copied' : 'Copy message'}
+            onClick={() => void copy(text)}
+          >
+            {copied ? (
+              <RiCheckLine size="1em" aria-hidden="true" />
+            ) : (
+              <RiFileCopyLine size="1em" aria-hidden="true" />
+            )}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+          <span className={cx('chat-sr-only')} role="status" aria-live="polite">
+            {copied ? 'Copied' : ''}
+          </span>
+        </>
+      )}
+      {canFork && onFork && typeof seq === 'number' && (
+        <button
+          type="button"
+          className={cx('chat-copy-button')}
+          aria-label="Fork from here"
+          disabled={forking}
+          onClick={() => onFork(seq)}
+        >
+          <RiGitBranchLine size="1em" aria-hidden="true" />
+          <span>Fork from here</span>
+        </button>
+      )}
     </div>
   );
 }
@@ -211,17 +245,15 @@ function Inserted({ data }: DataMessagePartProps<ChatInsertedData>) {
         <MessageReferences references={data.references} />
       )}
       {data.text && (
-        <>
-          <div className={cx('chat-message', 'chat-message-user')}>
-            {data.text}
-          </div>
-          <MessageCopyAction text={data.text} align="end" />
-        </>
+        <div className={cx('chat-message', 'chat-message-user')}>
+          {data.text}
+        </div>
       )}
       <ChatImages
         attachments={data.attachments ?? []}
         className="chat-message-images"
       />
+      <MessageActions text={data.text} seq={data.seq} align="end" />
     </>
   );
 }
@@ -311,7 +343,14 @@ function UserReferences() {
 }
 
 function UserMessage() {
+  const seq = useAuiState(
+    s => s.message.metadata?.custom?.seq as number | undefined,
+  );
   const parts = useAuiState(s => s.message.parts);
+  const hasUnread = useMemo(
+    () => parts.some(part => part.type === 'data' && part.name === 'unread'),
+    [parts],
+  );
   const rawText = useMemo(
     () =>
       rawTextOfParts(parts as ReadonlyArray<{ type: string; text?: string }>),
@@ -328,7 +367,11 @@ function UserMessage() {
         </ul>
       </AuiIf>
       <MessagePrimitive.Parts components={{ Text: UserText, data }} />
-      <MessageCopyAction text={rawText} align="end" />
+      <MessageActions
+        text={rawText}
+        seq={hasUnread ? undefined : seq}
+        align="end"
+      />
     </MessagePrimitive.Root>
   );
 }
@@ -438,6 +481,9 @@ function AssistantMessage() {
   const busy = useContext(BusyContext);
   const { toolResults } = useContext(ToolCallViewContext);
   const parts = useAuiState(s => s.message.parts);
+  const seq = useAuiState(
+    s => s.message.metadata?.custom?.seq as number | undefined,
+  );
   const isRunning = useAuiState(
     s => s.message.status?.type === 'running' || (busy && s.message.isLast),
   );
@@ -477,7 +523,9 @@ function AssistantMessage() {
     return (
       <MessagePrimitive.Root style={{ display: 'contents' }}>
         <MessagePrimitive.Parts components={assistantPartComponents} />
-        {!isRunning && <MessageCopyAction text={copyText} align="start" />}
+        {!isRunning && (
+          <MessageActions text={copyText} seq={seq} align="start" />
+        )}
         <AssistantUsage />
       </MessagePrimitive.Root>
     );
@@ -513,7 +561,7 @@ function AssistantMessage() {
           components={pinnedToolResultPartComponents}
         />
       ))}
-      {!isRunning && <MessageCopyAction text={copyText} align="start" />}
+      {!isRunning && <MessageActions text={copyText} seq={seq} align="start" />}
       <AssistantUsage />
     </MessagePrimitive.Root>
   );
@@ -528,6 +576,10 @@ const messageComponents = { UserMessage, AssistantMessage };
  */
 export function MessageList(props: MessageListProps) {
   const empty = useAuiState(s => s.thread.messages.length === 0);
+  const forkAction = useMemo(
+    () => ({ onFork: props.onForkFromSeq, forking: Boolean(props.forking) }),
+    [props.onForkFromSeq, props.forking],
+  );
   return (
     <BusyContext.Provider value={props.busy}>
       <ToolCallViewContext.Provider
@@ -540,60 +592,65 @@ export function MessageList(props: MessageListProps) {
         }}
       >
         <SendTextAgainContext.Provider value={props.onSendTextAgain}>
-          <RunUsageContext.Provider value={props.runUsage ?? NO_USAGE}>
-            <ModelInputsLoaderContext.Provider value={props.loadModelInputs}>
-              <ThreadPrimitive.Viewport
-                className={cx('chat-timeline')}
-                role="region"
-                aria-label="Conversation"
-                aria-busy={props.busy}
-              >
-                <div className={cx('chat-timeline-inner')}>
-                  {empty && !props.error && (
-                    <div className={cx('chat-empty')}>
-                      <div className={cx('chat-empty-icon')} aria-hidden="true">
-                        <RiSparkling2Line size={24} />
+          <ForkActionContext.Provider value={forkAction}>
+            <RunUsageContext.Provider value={props.runUsage ?? NO_USAGE}>
+              <ModelInputsLoaderContext.Provider value={props.loadModelInputs}>
+                <ThreadPrimitive.Viewport
+                  className={cx('chat-timeline')}
+                  role="region"
+                  aria-label="Conversation"
+                  aria-busy={props.busy}
+                >
+                  <div className={cx('chat-timeline-inner')}>
+                    {empty && !props.error && (
+                      <div className={cx('chat-empty')}>
+                        <div
+                          className={cx('chat-empty-icon')}
+                          aria-hidden="true"
+                        >
+                          <RiSparkling2Line size={24} />
+                        </div>
+                        <p className={cx('chat-empty-text')}>{EMPTY_TEXT}</p>
                       </div>
-                      <p className={cx('chat-empty-text')}>{EMPTY_TEXT}</p>
-                    </div>
-                  )}
-                  <ThreadPrimitive.Messages components={messageComponents} />
-                  {props.notice && (
-                    <div className={cx('chat-notice')} role="status">
-                      {NOTICE_TEXT[props.notice]}
-                    </div>
-                  )}
-                  {props.busyWait && (
-                    <div className={cx('chat-notice')} role="status">
-                      {BUSY_WAIT_TEXT}
-                    </div>
-                  )}
-                  {props.interrupted && !props.busy && (
-                    <div className={cx('chat-notice')} role="status">
-                      The last run stopped before it gave an answer.
-                      {props.onSendAgain && (
-                        <>
-                          {' '}
-                          <Button
-                            size="small"
-                            variant="tertiary"
-                            onPress={props.onSendAgain}
-                          >
-                            Send the message again
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  )}
-                  {props.error && (
-                    <div className={cx('chat-error')} role="alert">
-                      {props.error}
-                    </div>
-                  )}
-                </div>
-              </ThreadPrimitive.Viewport>
-            </ModelInputsLoaderContext.Provider>
-          </RunUsageContext.Provider>
+                    )}
+                    <ThreadPrimitive.Messages components={messageComponents} />
+                    {props.notice && (
+                      <div className={cx('chat-notice')} role="status">
+                        {NOTICE_TEXT[props.notice]}
+                      </div>
+                    )}
+                    {props.busyWait && (
+                      <div className={cx('chat-notice')} role="status">
+                        {BUSY_WAIT_TEXT}
+                      </div>
+                    )}
+                    {props.interrupted && !props.busy && (
+                      <div className={cx('chat-notice')} role="status">
+                        The last run stopped before it gave an answer.
+                        {props.onSendAgain && (
+                          <>
+                            {' '}
+                            <Button
+                              size="small"
+                              variant="tertiary"
+                              onPress={props.onSendAgain}
+                            >
+                              Send the message again
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                    {props.error && (
+                      <div className={cx('chat-error')} role="alert">
+                        {props.error}
+                      </div>
+                    )}
+                  </div>
+                </ThreadPrimitive.Viewport>
+              </ModelInputsLoaderContext.Provider>
+            </RunUsageContext.Provider>
+          </ForkActionContext.Provider>
         </SendTextAgainContext.Provider>
       </ToolCallViewContext.Provider>
     </BusyContext.Provider>

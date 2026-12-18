@@ -486,4 +486,74 @@ describe('forking a shared session and shared view metadata (P2-05)', () => {
     expect(texts).not.toContain('secret after expiry');
     expect(texts).not.toContain('after expiry');
   });
+
+  it('truncates forked items and copied images when upToSeq is provided and rejects invalid upToSeq with 400', async () => {
+    const b = await start([
+      [say('Answer one')],
+      [say('Answer two')],
+      [say('Answer three')],
+      [say('Answer four')],
+    ]);
+    const id = await newSession(b);
+    const att1 = await upload(b, id, 'image/png');
+    await send(b, id, 'Question one', { attachmentIds: [att1] });
+    const att2 = await upload(b, id, 'image/png');
+    await send(b, id, 'Question two', { attachmentIds: [att2] });
+    await send(b, id, 'Question three');
+
+    const sourceDetail = (
+      await as('jane', request(b.app).get(`/sessions/${id}`)).expect(200)
+    ).body;
+    const answerOne = sourceDetail.items.find(
+      (i: { kind: string; text?: string }) =>
+        i.kind === 'agent_message' && i.text === 'Answer one',
+    );
+    expect(answerOne).toBeDefined();
+
+    // Invalid upToSeq values return 400.
+    for (const bad of [0, -2, 1.5, '2', null]) {
+      await as('jane', request(b.app).post(`/sessions/${id}/fork`))
+        .send({ upToSeq: bad })
+        .expect(400);
+    }
+
+    // Truncated fork up to Answer one copies only turn 1 and its image.
+    const forked = (
+      await as('jane', request(b.app).post(`/sessions/${id}/fork`))
+        .send({ upToSeq: answerOne.seq })
+        .expect(201)
+    ).body;
+    const forkedDetail = (
+      await as('jane', request(b.app).get(`/sessions/${forked.id}`)).expect(200)
+    ).body;
+    expect(
+      forkedDetail.items.map((i: { kind: string; text?: string }) => [
+        i.kind,
+        i.text,
+      ]),
+    ).toEqual([
+      ['user_message', 'Question one'],
+      ['agent_message', 'Answer one'],
+    ]);
+    expect(forkedDetail.items[0].attachments).toHaveLength(1);
+    expect(forkedDetail.items[0].attachments[0].id).not.toBe(att1);
+
+    // Sharee cannot escape snapshot boundary even with a large upToSeq.
+    await as('jane', request(b.app).post(`/sessions/${id}/shares`))
+      .send({ subjectRef: 'user:default/bob', mode: 'snapshot' })
+      .expect(201);
+    await send(b, id, 'Question four after snapshot');
+
+    const bobFork = (
+      await as('bob', request(b.app).post(`/sessions/${id}/fork`))
+        .send({ upToSeq: 9999 })
+        .expect(201)
+    ).body;
+    const bobDetail = (
+      await as('bob', request(b.app).get(`/sessions/${bobFork.id}`)).expect(200)
+    ).body;
+    expect(bobDetail.items.map((i: { text?: string }) => i.text)).not.toContain(
+      'Question four after snapshot',
+    );
+  });
 });

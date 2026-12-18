@@ -43,7 +43,7 @@ describe('chat.module.css layout invariants', () => {
       /\.session-toolbar\s*\{[^}]*align-items:\s*flex-start\s*;/s,
     );
     expect(css).toMatch(
-      /\.session-toolbar-share\s*\{[^}]*margin-left:\s*auto\s*;[^}]*flex-shrink:\s*0\s*;/s,
+      /\.session-toolbar-actions\s*\{[^}]*margin-left:\s*auto\s*;[^}]*flex-shrink:\s*0\s*;/s,
     );
   });
 });
