@@ -67,11 +67,13 @@ You get the tool outputs with your permissions. Before you share, make sure that
 
 ![A shared Session: the banner says Shared snapshot — read-only, and Copy to my sessions is on the right.](../images/chat-18-shared-view.png)
 
-### Copy a Session
+### Copy or fork a Session
 
-1. In the banner of a shared Session or an expired Session, select **Copy to my sessions**. The button shows `Copying…`.
-2. When the copy is done, the page opens the new Session. You are the owner of the new Session.
-3. Ask your next question in the new Session.
+1. To fork an entire conversation of your own, select **Fork** next to **Share** in the session toolbar. The button shows `Forking…` while the copy is created.
+2. To start a new branch from a specific earlier message, select **Fork from here** under any saved user message or completed reply. Only messages up to that point (and their images) are copied into the new Session.
+3. In the banner of a shared Session or an expired Session, select **Copy to my sessions**. The button shows `Copying…`.
+4. When the copy is done, the page opens the new Session. You are the owner of the new Session.
+5. Ask your next question in the new Session.
 
 ![The new Session after a copy: only user messages and model replies, no tool cards.](../images/chat-19-copied-conversation.png)
 

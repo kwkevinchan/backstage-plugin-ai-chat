@@ -107,6 +107,10 @@ export function toThreadMessage(message: ChatUiMessage): ThreadMessageLike {
     message.role === 'user' ? message.metadata?.attachments ?? [] : [];
   const references =
     message.role === 'user' ? message.metadata?.references ?? [] : [];
+  const seq = message.metadata?.seq;
+  const custom: Record<string, unknown> = {};
+  if (references.length > 0) custom.references = references;
+  if (seq !== undefined) custom.seq = seq;
   return {
     id: message.id,
     role: message.role,
@@ -114,6 +118,6 @@ export function toThreadMessage(message: ChatUiMessage): ThreadMessageLike {
     ...(attachments.length > 0 && {
       attachments: attachments.map(toCompleteAttachment),
     }),
-    ...(references.length > 0 && { metadata: { custom: { references } } }),
+    ...(Object.keys(custom).length > 0 && { metadata: { custom } }),
   };
 }

@@ -416,7 +416,14 @@ export function useSessionChat(options: UseSessionChatOptions) {
         completedRun.current = false;
         api.getSession(sessionId).then(
           detail => {
-            if (mounted.current) setRuns(detail.runs);
+            if (!mounted.current) return;
+            setRuns(detail.runs);
+            if (detail.items.length > 0) {
+              const persisted = itemsToMessages(detail);
+              chatRef.current?.setMessages(current =>
+                attachPersistedSeq(current, persisted),
+              );
+            }
           },
           () => {
             // The answer shows no usage.
@@ -860,4 +867,34 @@ export function useSessionChat(options: UseSessionChatOptions) {
     decide,
     stop,
   };
+}
+
+/**
+ * Copies persisted item sequence numbers from a fresh session snapshot onto
+ * matching live messages when their count and roles align, without replacing
+ * message ids or parts.
+ */
+function attachPersistedSeq(
+  current: ChatUiMessage[],
+  persisted: readonly ChatUiMessage[],
+): ChatUiMessage[] {
+  if (current.length === 0 || current.length !== persisted.length) {
+    return current;
+  }
+  let changed = false;
+  const next = current.map((message, index) => {
+    const stored = persisted[index];
+    if (message.role !== stored.role) return message;
+    const seq = stored.metadata?.seq;
+    if (seq === undefined || message.metadata?.seq === seq) return message;
+    changed = true;
+    return {
+      ...message,
+      metadata: {
+        ...message.metadata,
+        seq,
+      },
+    };
+  });
+  return changed ? next : current;
 }

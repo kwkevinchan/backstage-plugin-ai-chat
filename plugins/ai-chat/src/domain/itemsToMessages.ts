@@ -240,11 +240,17 @@ export function itemsToMessages(
       message = {
         id: item.runId ? messageIdOfRun(item.runId) : `turn_${turn}`,
         role: 'assistant',
+        metadata: { seq: item.seq },
         parts: [],
       };
       assistant.set(key, message);
       messages.push(message);
       newStep.add(key);
+    } else {
+      message.metadata = {
+        ...message.metadata,
+        seq: Math.max(message.metadata?.seq ?? 0, item.seq),
+      };
     }
     if (
       (item.kind === 'agent_message' ||
@@ -455,17 +461,18 @@ export function lastUserText(items: readonly ChatItem[]): string | undefined {
   return lastUserDraft(items)?.text;
 }
 
-/** Metadata for a user message that has images or references. Omitted when it has none. */
+/** Metadata for a persisted user message: its item seq, plus any images or references. */
 function messageMetadata(item: {
+  seq: number;
   attachments?: ChatAttachment[];
   references?: ChatMessageReference[];
 }) {
-  const { attachments, references } = item;
+  const { seq, attachments, references } = item;
   const hasImages = Boolean(attachments && attachments.length > 0);
   const hasReferences = Boolean(references && references.length > 0);
-  if (!hasImages && !hasReferences) return {};
   return {
     metadata: {
+      seq,
       ...(hasImages && { attachments }),
       ...(hasReferences && { references }),
     },

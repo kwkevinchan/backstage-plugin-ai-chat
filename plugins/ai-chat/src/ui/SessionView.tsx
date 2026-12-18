@@ -19,7 +19,7 @@ import { AssistantRuntimeProvider, ThreadPrimitive } from '@assistant-ui/react';
 import { identityApiRef, useApiHolder } from '@backstage/core-plugin-api';
 import type { JsonObject } from '@backstage/types';
 import { Button } from '@backstage/ui';
-import { RiShareForwardLine } from '@remixicon/react';
+import { RiGitBranchLine, RiShareForwardLine } from '@remixicon/react';
 import {
   aiChatToolResultsApiRef,
   AsyncTaskActionsProvider,
@@ -479,11 +479,15 @@ export function SessionView(props: SessionViewProps) {
     }
   };
 
-  const fork = async () => {
+  const fork = async (upToSeq?: number) => {
+    if (forking) return;
     setForking(true);
     setShareError(undefined);
     try {
-      const created = await api.forkSession(sessionId);
+      const created =
+        upToSeq !== undefined
+          ? await api.forkSession(sessionId, { upToSeq })
+          : await api.forkSession(sessionId);
       props.onForked?.(created);
     } catch (cause) {
       setShareError(describeError(cause));
@@ -563,7 +567,7 @@ export function SessionView(props: SessionViewProps) {
                   variant="secondary"
                   size="small"
                   isDisabled={forking}
-                  onPress={fork}
+                  onPress={() => void fork()}
                 >
                   {forking ? 'Copying…' : 'Copy to my sessions'}
                 </Button>
@@ -577,15 +581,26 @@ export function SessionView(props: SessionViewProps) {
                   disabled={running}
                   onChange={changeToolsets}
                 />
-                <Button
-                  className={cx('session-toolbar-share')}
-                  variant="tertiary"
-                  size="small"
-                  iconStart={<RiShareForwardLine size="1em" />}
-                  onPress={() => setShareOpen(open => !open)}
-                >
-                  Share
-                </Button>
+                <div className={cx('session-toolbar-actions')}>
+                  <Button
+                    variant="tertiary"
+                    size="small"
+                    iconStart={<RiGitBranchLine size="1em" />}
+                    isDisabled={forking}
+                    onPress={() => void fork()}
+                  >
+                    {forking ? 'Forking…' : 'Fork'}
+                  </Button>
+                  <Button
+                    className={cx('session-toolbar-share')}
+                    variant="tertiary"
+                    size="small"
+                    iconStart={<RiShareForwardLine size="1em" />}
+                    onPress={() => setShareOpen(open => !open)}
+                  >
+                    Share
+                  </Button>
+                </div>
               </div>
             )}
             {!shared && shareOpen && (
@@ -620,6 +635,8 @@ export function SessionView(props: SessionViewProps) {
               onSendTextAgain={
                 shared || running || chat.busy ? undefined : chat.sendTextAgain
               }
+              onForkFromSeq={seq => void fork(seq)}
+              forking={forking}
               runUsage={chat.runUsage}
               loadModelInputs={shared ? undefined : loadModelInputs}
             />

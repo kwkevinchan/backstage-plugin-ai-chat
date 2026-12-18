@@ -2334,7 +2334,19 @@ paths:
       operationId: forkSession
       tags: [Shares]
       summary: Copy a readable session into a new session owned by the caller.
-      description: Copies only `user_message`, `agent_message`, and `plan_update` items within the caller's visible scope. Tool calls, tool outputs, approvals, summaries, reasoning, notes, queued messages, and shares are omitted. Images referenced by copied user messages are duplicated as new attachments owned by the caller.
+      description: Copies only `user_message`, `agent_message`, and `plan_update` items within the caller's visible scope (and up to `upToSeq` when provided). Tool calls, tool outputs, approvals, summaries, reasoning, notes, queued messages, and shares are omitted. Images referenced by copied user messages are duplicated as new attachments owned by the caller.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                upToSeq:
+                  type: integer
+                  minimum: 1
+                  maximum: 2147483647
+                  description: Copy only visible items with `seq <= upToSeq`. When omitted, copies all visible items.
       responses:
         '201':
           description: The newly created copy of the session.
@@ -2342,6 +2354,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChatSession'
+        '400':
+          $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

@@ -205,8 +205,13 @@ export class AiChatClient implements AiChatApi {
     await this.request(chatPaths.share(id, shareId), { method: 'DELETE' });
   }
 
-  async forkSession(id: string): Promise<ChatSession> {
-    const response = await this.post(chatPaths.forkSession(id), {});
+  async forkSession(
+    id: string,
+    options?: { upToSeq?: number },
+  ): Promise<ChatSession> {
+    const body =
+      options?.upToSeq !== undefined ? { upToSeq: options.upToSeq } : {};
+    const response = await this.post(chatPaths.forkSession(id), body);
     return (await response.json()) as ChatSession;
   }
 

@@ -97,8 +97,12 @@ export interface AiChatApi {
   ): Promise<ChatShare>;
   /** Cancels a share; 404 when it is cancelled already. */
   revokeShare(id: string, shareId: string): Promise<void>;
-  /** Copies a readable session into a new session owned by the caller (SH-04). */
-  forkSession(id: string): Promise<ChatSession>;
+  /**
+   * Copies a readable session into a new session owned by the caller (SH-04).
+   * When `options.upToSeq` is given, only visible items with `seq <= upToSeq`
+   * are copied.
+   */
+  forkSession(id: string, options?: { upToSeq?: number }): Promise<ChatSession>;
   /**
    * The sessions of the user that the retention removed and the backend kept
    * (SE-07), and whether it keeps any.

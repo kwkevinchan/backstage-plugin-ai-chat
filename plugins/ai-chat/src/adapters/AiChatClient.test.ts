@@ -98,6 +98,19 @@ describe('AiChatClient', () => {
     ]);
   });
 
+  it('forks a session with an empty body or with upToSeq', async () => {
+    const forked = { id: 's-new' };
+    const { client, fetch } = setup(() => json(forked));
+    expect(await client.forkSession('a/b')).toEqual(forked);
+    expect(await client.forkSession('a/b', { upToSeq: 5 })).toEqual(forked);
+    expect(urls(fetch)).toEqual([
+      ['POST', 'http://backend/api/ai-chat/sessions/a%2Fb/fork'],
+      ['POST', 'http://backend/api/ai-chat/sessions/a%2Fb/fork'],
+    ]);
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({});
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ upToSeq: 5 });
+  });
+
   it('throws the answer of a refused share', async () => {
     const { client } = setup(
       json({ error: { name: 'ShareNotFound', message: 'x' } }, 404),

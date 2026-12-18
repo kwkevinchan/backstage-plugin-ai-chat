@@ -323,12 +323,13 @@ Revokes a share. Recipients lose access starting on their next request.
 Copies a readable Session into a new Session owned by the caller.
 
 - Who can call: owner, share recipients.
-- Copies only `user_message`, `agent_message`, and `plan_update` records visible to the caller.
+- Request body (optional): `{ upToSeq? }`. When `upToSeq` (positive integer `>= 1`) is given, copies only visible records with `seq <= upToSeq`. When omitted or `{}` is sent, copies all visible records.
+- Copies only `user_message`, `agent_message`, and `plan_update` records visible to the caller (within `upToSeq` when set).
 - Does not copy tool calls, tool outputs, approvals, summaries, reasoning, notes, queue, or shares.
 - Images referenced by copied user messages are copied as new images owned by the caller.
 - The new Session keeps only toolsets usable by the caller. If none remain, it uses the default toolsets usable by the caller.
 - Response 201: the new `ChatSession`.
-- Errors: 404.
+- Errors: 400 (`upToSeq` is not a positive integer), 404.
 
 ## Expired Sessions
 

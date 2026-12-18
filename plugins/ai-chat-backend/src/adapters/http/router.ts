@@ -250,7 +250,7 @@ export function createRouter(options: RouterOptions): express.Router {
   router.post(
     '/sessions/:id/fork',
     route(async (user, req, res) => {
-      res.status(201).json(await shares.fork(user, req.params.id));
+      res.status(201).json(await shares.fork(user, req.params.id, req.body));
     }),
   );
   router.get(
