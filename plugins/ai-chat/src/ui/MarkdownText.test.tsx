@@ -377,4 +377,30 @@ describe('MarkdownText code block copy', () => {
     expect(writeText).toHaveBeenCalledWith('echo hi');
     expect(copyButton).toHaveAccessibleName('Copy code');
   });
+
+  it('hides the code copy button while streaming', () => {
+    renderThread([assistantText('```ts\nconst partial = 1;\n```')], {
+      isRunning: true,
+      list: { busy: true },
+    });
+
+    expect(
+      screen.queryByRole('button', { name: 'Copy code' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('announces copied state in a live status region', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    setClipboard({ writeText });
+
+    renderMarkdown({ text: '```sh\necho ok\n```' });
+    const copyButton = screen.getByRole('button', { name: 'Copy code' });
+    const statuses = screen.getAllByRole('status');
+    expect(statuses.every(el => el.textContent === '')).toBe(true);
+
+    await act(async () => {
+      fireEvent.click(copyButton);
+    });
+    expect(statuses.some(el => el.textContent === 'Copied')).toBe(true);
+  });
 });

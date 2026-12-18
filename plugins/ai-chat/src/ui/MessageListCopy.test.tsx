@@ -171,4 +171,51 @@ describe('MessageList copy button', () => {
     expect(writeText).toHaveBeenCalledWith('Hello world');
     expect(button).toHaveAccessibleName('Copy message');
   });
+
+  it('copies only the final answer for messages with collapsed work steps and announces status', async () => {
+    jest.useFakeTimers();
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    setClipboard({ writeText });
+
+    const messages: ChatUiMessage[] = [
+      {
+        id: 'run_steps',
+        role: 'assistant',
+        parts: [
+          {
+            type: 'tool-example:check',
+            toolCallId: 'c1',
+            input: {},
+            state: 'output-available',
+            output: { ok: true },
+          } as never,
+          { type: 'text', text: 'Intermediate reasoning between tools.' },
+          {
+            type: 'tool-example:check',
+            toolCallId: 'c2',
+            input: {},
+            state: 'output-available',
+            output: { ok: true },
+          } as never,
+          { type: 'text', text: 'Final answer after tools.' },
+        ],
+      },
+    ];
+    renderThread(messages);
+
+    const button = screen.getByRole('button', { name: 'Copy message' });
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('');
+
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(writeText).toHaveBeenCalledWith('Final answer after tools.');
+    expect(status).toHaveTextContent('Copied');
+
+    act(() => {
+      jest.advanceTimersByTime(COPIED_RESET_MS);
+    });
+    expect(status).toHaveTextContent('');
+  });
 });

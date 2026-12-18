@@ -16,6 +16,7 @@
 
 import { useCallback, type ComponentProps } from 'react';
 import { configApiRef, useApiHolder } from '@backstage/core-plugin-api';
+import { useAuiState } from '@assistant-ui/react';
 import {
   MarkdownTextPrimitive,
   type CodeHeaderProps,
@@ -108,25 +109,37 @@ function ListItem({ children }: Props<'li'>) {
 }
 
 function CodeBlockHeader({ language, code }: CodeHeaderProps) {
+  const streaming = useAuiState(
+    s =>
+      s.part.status.type === 'running' || s.message.status?.type === 'running',
+  );
   const { copied, copy } = useCopyToClipboard();
   const textToCopy = code.replace(/\n$/, '');
 
   return (
     <div className={cx('chat-code-header')}>
       <span className={cx('chat-code-language')}>{language || ''}</span>
-      <button
-        type="button"
-        className={cx('chat-copy-button', copied && 'chat-copy-button-copied')}
-        aria-label={copied ? 'Copied' : 'Copy code'}
-        onClick={() => void copy(textToCopy)}
-      >
-        {copied ? (
-          <RiCheckLine size="1em" aria-hidden="true" />
-        ) : (
-          <RiFileCopyLine size="1em" aria-hidden="true" />
-        )}
-        <span>{copied ? 'Copied' : 'Copy'}</span>
-      </button>
+      {!streaming && (
+        <button
+          type="button"
+          className={cx(
+            'chat-copy-button',
+            copied && 'chat-copy-button-copied',
+          )}
+          aria-label={copied ? 'Copied' : 'Copy code'}
+          onClick={() => void copy(textToCopy)}
+        >
+          {copied ? (
+            <RiCheckLine size="1em" aria-hidden="true" />
+          ) : (
+            <RiFileCopyLine size="1em" aria-hidden="true" />
+          )}
+          <span>{copied ? 'Copied' : 'Copy'}</span>
+        </button>
+      )}
+      <span className={cx('chat-sr-only')} role="status" aria-live="polite">
+        {copied ? 'Copied' : ''}
+      </span>
     </div>
   );
 }

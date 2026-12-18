@@ -177,6 +177,9 @@ function MessageCopyAction({
         )}
         <span>{copied ? 'Copied' : 'Copy'}</span>
       </button>
+      <span className={cx('chat-sr-only')} role="status" aria-live="polite">
+        {copied ? 'Copied' : ''}
+      </span>
     </div>
   );
 }
