@@ -1,2 +1,4 @@
 # False positive: a fake JWT built for a credential-refusal test, split in a later commit.
 50be1b11cc8821d0b62fe5c000916459b077ec20:plugins/ai-chat-backend/src/integration/tokenExchange.test.ts:jwt:625
+# False positive: test placeholder string in KnexDelegationRepository test, simplified in a later commit.
+43c2b879151979052ba8668d7ded66f47e62243d:plugins/ai-chat-backend/src/adapters/persistence/KnexDelegationRepository.test.ts:generic-api-key:152

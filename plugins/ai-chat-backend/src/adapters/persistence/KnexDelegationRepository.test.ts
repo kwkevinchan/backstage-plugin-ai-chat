@@ -149,7 +149,7 @@ describe('KnexDelegationRepository and delegations migration', () => {
           planHash: 'hash-3',
           exchangeClientId: 'ai-chat-delegation',
           keycloakSid: 'sid-1',
-          encryptedRefreshToken: 'jwe-chain2-v1',
+          encryptedRefreshToken: 'cipher-2',
           lastRenewedAt: t0,
           nextRenewAt: tDue,
           expiresAt: tExp,
