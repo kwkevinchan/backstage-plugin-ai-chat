@@ -54,6 +54,13 @@ describe('signals adapter', () => {
     expect(
       parseSessionActivitySignal({ sessionId: 's-1', activity: 'unknown' }),
     ).toBeUndefined();
+    expect(
+      parseSessionActivitySignal({
+        sessionId: 's-1',
+        taskId: 'wf-1',
+        status: 'completed',
+      }),
+    ).toBeUndefined();
   });
 
   it('returns undefined from getOptionalSignalApi when Signals is absent or throws', () => {

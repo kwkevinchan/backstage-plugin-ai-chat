@@ -16,9 +16,19 @@
 
 export type { AgentCatalog } from './AgentCatalog';
 export type { AsyncTaskPollLimiter, AsyncTaskRefresher } from './AsyncTasks';
+export type { AsyncTaskNotice, AsyncTaskNotifier } from './AsyncTaskNotifier';
+export {
+  DelegatingAsyncTaskNotifier,
+  NoopAsyncTaskNotifier,
+} from './AsyncTaskNotifier';
+export type {
+  AsyncTaskWatch,
+  AsyncTaskWatchRepository,
+} from './AsyncTaskWatchRepository';
 export type { AttachmentStore } from './AttachmentStore';
 export type {
   AsyncTaskAuditEvent,
+  AsyncTaskTerminalAuditEvent,
   AuditEvent,
   AuditLog,
   AuditSpan,

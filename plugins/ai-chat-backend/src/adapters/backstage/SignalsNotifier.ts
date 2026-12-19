@@ -17,6 +17,8 @@
 import type { SignalsService } from '@backstage/plugin-signals-node';
 import {
   AI_CHAT_SIGNAL_CHANNEL,
+  type AsyncTaskSignal,
+  type AsyncTaskTerminalStatus,
   type SessionActivitySignal,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { Notifier, SessionActivity } from '../../application/ports';
@@ -24,9 +26,9 @@ import type { Notifier, SessionActivity } from '../../application/ports';
 export { AI_CHAT_SIGNAL_CHANNEL };
 
 /**
- * Publishes the activity of a session to its owner (B-05). A failure of
- * `publish` is swallowed: the run must not fail because the notification did,
- * and the page polls when Signals is not there.
+ * Publishes session activity and async-task completion events to the session
+ * owner (B-05). A failure of `publish` is swallowed: runs and watchdog ticks
+ * must not fail because the notification did.
  */
 export class SignalsNotifier implements Notifier {
   constructor(private readonly signals: Pick<SignalsService, 'publish'>) {}
@@ -47,6 +49,27 @@ export class SignalsNotifier implements Notifier {
       });
     } catch {
       // The page still learns the state from the list.
+    }
+  }
+
+  async notifyAsyncTask(input: {
+    ownerRef: string;
+    sessionId: string;
+    taskId: string;
+    status: AsyncTaskTerminalStatus;
+  }): Promise<void> {
+    try {
+      await this.signals.publish({
+        recipients: { type: 'user', entityRef: input.ownerRef },
+        channel: AI_CHAT_SIGNAL_CHANNEL,
+        message: {
+          sessionId: input.sessionId,
+          taskId: input.taskId,
+          status: input.status,
+        } satisfies AsyncTaskSignal,
+      });
+    } catch {
+      // The page still learns the state from polling.
     }
   }
 }

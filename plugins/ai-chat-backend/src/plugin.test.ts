@@ -241,6 +241,116 @@ describe('aiChatPlugin', () => {
     }
   });
 
+  it('schedules the async task watchdog by default and disables both scheduling and watch writes when enabled is false', async () => {
+    const startWithWatchdog = async (enabled?: boolean) => {
+      const scheduler = mockServices.scheduler.mock();
+      const db = await createDb();
+      const fakeActions = new FakeActions([
+        {
+          id: 'temporal:start-workflow',
+          readOnly: false,
+          run: () => ({
+            workflowId: 'wf-switch-1',
+            runId: 'run-switch-1',
+            namespace: 'default',
+          }),
+        },
+        {
+          id: 'temporal:get-workflow',
+          readOnly: true,
+          run: () => ({ status: 'Running' }),
+        },
+      ]);
+      const backend = await startTestBackend({
+        features: [
+          aiChatPlugin,
+          mockServices.rootConfig.factory({
+            data: {
+              aiChat: {
+                llm: { baseUrl: 'http://127.0.0.1:9', model: 'test-model' },
+                asyncTasks: {
+                  temporal: {
+                    preset: 'temporal',
+                    directStart: {
+                      title: 'Start workflow',
+                      inputSchema: { type: 'object' },
+                    },
+                  },
+                },
+                ...(enabled !== undefined
+                  ? { asyncTaskWatchdog: { enabled } }
+                  : {}),
+              },
+            },
+          }),
+          mockServices.database.factory({ knex: db }),
+          mockServices.auditor.mock().factory,
+          mockServices.httpAuth.factory({
+            defaultCredentials: mockCredentials.user('user:default/alice'),
+          }),
+          scheduler.factory,
+          createServiceFactory({
+            service: actionsServiceRef,
+            deps: {},
+            factory: () => fakeActions,
+          }),
+        ],
+      });
+      return { backend, scheduler, db };
+    };
+
+    // Default (enabled omitted -> true): schedules ai-chat-watch-async-tasks and writes watches.
+    const enabledRun = await startWithWatchdog();
+    try {
+      const task = enabledRun.scheduler.scheduleTask.mock.calls
+        .map(scheduled => scheduled[0])
+        .find(options => options.id === 'ai-chat-watch-async-tasks');
+      expect(task).toMatchObject({
+        id: 'ai-chat-watch-async-tasks',
+        scope: 'global',
+      });
+
+      const created = await request(enabledRun.backend.server)
+        .post('/api/ai-chat/sessions')
+        .send({ title: 'Watchdog on test' });
+      expect(created.status).toBe(201);
+      const sessionId = created.body.id as string;
+
+      const dispatched = await request(enabledRun.backend.server)
+        .post(`/api/ai-chat/sessions/${sessionId}/async-tasks`)
+        .send({ sourceId: 'temporal', input: {} });
+      expect(dispatched.status).toBe(201);
+      expect(await enabledRun.db('async_task_watches')).toHaveLength(1);
+    } finally {
+      await enabledRun.backend.stop();
+      await enabledRun.db.destroy();
+    }
+
+    // Explicitly disabled (enabled: false): does not schedule and does not write async_task_watches.
+    const disabledRun = await startWithWatchdog(false);
+    try {
+      const task = disabledRun.scheduler.scheduleTask.mock.calls
+        .map(scheduled => scheduled[0])
+        .find(options => options.id === 'ai-chat-watch-async-tasks');
+      expect(task).toBeUndefined();
+
+      const created = await request(disabledRun.backend.server)
+        .post('/api/ai-chat/sessions')
+        .send({ title: 'Watchdog off test' });
+      expect(created.status).toBe(201);
+      const sessionId = created.body.id as string;
+
+      const dispatched = await request(disabledRun.backend.server)
+        .post(`/api/ai-chat/sessions/${sessionId}/async-tasks`)
+        .send({ sourceId: 'temporal', input: {} });
+      expect(dispatched.status).toBe(201);
+      expect(await disabledRun.db('async_task_watches')).toHaveLength(0);
+    } finally {
+      await disabledRun.backend.stop();
+      await disabledRun.db.destroy();
+    }
+  });
+
   it('registers the session read permission and its rules', async () => {
     const server = await startBackend();
     const metadata = await request(server)

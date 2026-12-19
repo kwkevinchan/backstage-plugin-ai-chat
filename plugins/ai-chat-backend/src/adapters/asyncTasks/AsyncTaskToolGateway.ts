@@ -16,6 +16,7 @@
 
 import {
   asyncTaskGrantFingerprint,
+  isTerminalAsyncTaskStatus,
   mintAsyncTaskGrant,
   publicAsyncTask,
   type AsyncTaskSnapshot,
@@ -34,7 +35,11 @@ import {
   type ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
 import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
-import type { AuditLog, Logger } from '../../application/ports';
+import type {
+  AsyncTaskWatchRepository,
+  AuditLog,
+  Logger,
+} from '../../application/ports';
 import type { Principal } from '../../domain';
 import { matchesActionPattern } from '../../domain/toolset';
 import { dispatchAuth } from '../tokenExchange/context';
@@ -84,6 +89,8 @@ export class AsyncTaskToolGateway implements ToolGateway {
       /** Absent or disabled: no exchange and no ticket. */
       tokenExchange?: TokenExchangeConfig;
       exchange?: TokenExchanger;
+      /** Optional watchdog store; failures while recording are logged and ignored. */
+      watches?: Pick<AsyncTaskWatchRepository, 'recordDispatch'>;
     },
   ) {}
 
@@ -296,6 +303,32 @@ export class AsyncTaskToolGateway implements ToolGateway {
       hidden,
     );
     await this.record({ ...auditBase, taskId: snapshot.taskId }, 'success');
+    if (this.deps.watches && !isTerminalAsyncTaskStatus(snapshot.status)) {
+      const ids: Record<string, string> = {};
+      if (snapshot.ids) {
+        for (const [key, value] of Object.entries(snapshot.ids)) {
+          if (typeof value === 'string') ids[key] = value;
+        }
+      }
+      try {
+        await this.deps.watches.recordDispatch({
+          sessionId: ctx.sessionId,
+          taskId: snapshot.taskId,
+          sourceId: source.id,
+          ownerRef: envelope.requestedBy,
+          ids,
+          dispatchedAt: now,
+          nextCheckAt: now,
+        });
+      } catch (error) {
+        this.deps.logger.warn('Could not record async task watch', {
+          sessionId: ctx.sessionId,
+          taskId: snapshot.taskId,
+          sourceId: source.id,
+          error: error instanceof Error ? error.name : 'failed',
+        });
+      }
+    }
     return { status: 'ok', output: snapshot };
   }
 
@@ -314,9 +347,8 @@ export class AsyncTaskToolGateway implements ToolGateway {
     );
     if (!source) return undefined;
     try {
-      const tool = (await this.deps.inner.list(args.ctx)).find(
-        item => item.id === source.statusAction,
-      );
+      const listed = await this.deps.inner.list(args.ctx);
+      const tool = listed.find(item => item.id === source.statusAction);
       if (!tool || tool.readOnly !== true) {
         this.deps.logger.warn('async task status was skipped', {
           reason: 'not-readable',

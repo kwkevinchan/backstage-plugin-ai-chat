@@ -43,6 +43,10 @@ import { KeycloakTokenExchange } from './adapters/tokenExchange/exchange';
 import { TemporalWorkflowSignaler } from './adapters/tokenExchange/signal';
 import { MemoryAsyncTaskPollLimit } from './adapters/asyncTasks/MemoryAsyncTaskPollLimit';
 import { asyncTaskContextProvider } from './adapters/asyncTasks/syncSessionTasks';
+import {
+  createServiceActionsListCache,
+  createWatchdogStatusChecker,
+} from './adapters/asyncTasks/watchdogStatusChecker';
 import { AiChatHarnessRegistry } from './adapters/backstage/AiChatHarnessRegistry';
 import { AuditorAuditLog } from './adapters/backstage/AuditorAuditLog';
 import { BackstageMetrics } from './adapters/backstage/BackstageMetrics';
@@ -75,6 +79,7 @@ import {
 } from './adapters/skills/loadSkillDirectories';
 import {
   assertSingleSqliteConnection,
+  KnexAsyncTaskWatchRepository,
   KnexAttachmentStore,
   KnexExpiredSessionRepository,
   KnexItemLog,
@@ -107,6 +112,7 @@ import {
 } from './application';
 import type { Principal } from './domain';
 import {
+  DelegatingAsyncTaskNotifier,
   DelegatingExpiredRunNotifier,
   DelegatingNotifier,
   NoopRunCancelSignal,
@@ -149,9 +155,13 @@ export const aiChatPlugin = createBackendPlugin({
       },
     });
     const expiredRunNotifier = new DelegatingExpiredRunNotifier();
+    const asyncTaskNotifier = new DelegatingAsyncTaskNotifier();
     env.registerExtensionPoint(aiChatNotificationsExtensionPoint, {
       setExpiredRunNotifier(next) {
         expiredRunNotifier.use(next);
+      },
+      setAsyncTaskNotifier(next) {
+        asyncTaskNotifier.use(next);
       },
     });
     // Modules of this plugin run their init before this one, and they add to
@@ -496,8 +506,11 @@ export const aiChatPlugin = createBackendPlugin({
           }
         }
         const audit = new AuditorAuditLog(auditor);
+        const watchdogActionsListCache = aiChat.asyncTaskWatchdog.enabled
+          ? createServiceActionsListCache(actions)
+          : undefined;
         const toolGateway = createToolGateway({
-          actions,
+          actions: watchdogActionsListCache?.actions ?? actions,
           catalog,
           logger,
           enabledToolsets: ctx =>
@@ -545,6 +558,10 @@ export const aiChatPlugin = createBackendPlugin({
           signalName: tokenExchange.reauthSignal,
           logger,
         });
+        const asyncTaskWatches =
+          asyncSources.length > 0 && aiChat.asyncTaskWatchdog.enabled
+            ? new KnexAsyncTaskWatchRepository(db)
+            : undefined;
         const asyncTools =
           asyncSources.length > 0
             ? new AsyncTaskToolGateway({
@@ -557,6 +574,7 @@ export const aiChatPlugin = createBackendPlugin({
                 policy: () => catalog.policy(),
                 tokenExchange,
                 exchange: exchanger,
+                watches: asyncTaskWatches,
               })
             : undefined;
         // A connection of its own, outside the pool. SQLite has no
@@ -664,6 +682,7 @@ export const aiChatPlugin = createBackendPlugin({
           },
           notifier,
           expiredRunNotifier,
+          asyncTaskNotifier,
           notificationLinkPath: aiChat.notifications.linkPath,
           cancelSignal,
           ...(asyncTools && {
@@ -698,6 +717,23 @@ export const aiChatPlugin = createBackendPlugin({
                 );
                 return (sourceId: string) => bySource.get(sourceId);
               })(),
+              ...(asyncTaskWatches &&
+                (() => {
+                  const checker = createWatchdogStatusChecker({
+                    getOwnServiceCredentials: () =>
+                      auth.getOwnServiceCredentials(),
+                    refresh: args => asyncTools.refresh(args),
+                    actionsListCache: watchdogActionsListCache,
+                  });
+                  return {
+                    watchdog: {
+                      watches: asyncTaskWatches,
+                      settings: aiChat.asyncTaskWatchdog,
+                      beginTick: checker.beginTick,
+                      checkStatus: checker.checkStatus,
+                    },
+                  };
+                })()),
             },
           }),
         });
@@ -720,6 +756,20 @@ export const aiChatPlugin = createBackendPlugin({
             await host.useCases.expireStaleRuns.execute();
           },
         });
+
+        if (host.useCases.pollAsyncTaskWatches) {
+          const pollWatches = host.useCases.pollAsyncTaskWatches;
+          const intervalSeconds = aiChat.asyncTaskWatchdog.intervalSeconds;
+          await scheduler.scheduleTask({
+            id: 'ai-chat-watch-async-tasks',
+            scope: 'global',
+            frequency: { seconds: intervalSeconds },
+            timeout: { seconds: Math.max(30, intervalSeconds) },
+            fn: async () => {
+              await pollWatches.execute();
+            },
+          });
+        }
 
         await scheduler.scheduleTask({
           id: 'ai-chat-purge-unused-attachments',

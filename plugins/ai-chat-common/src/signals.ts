@@ -55,3 +55,36 @@ export type SessionActivitySignal = {
   sessionId: string;
   activity: SessionSignalActivity;
 };
+
+/**
+ * The terminal async-task statuses that trigger completion signals and
+ * notifications.
+ *
+ * @public
+ */
+export const ASYNC_TASK_TERMINAL_STATUSES = [
+  'completed',
+  'failed',
+  'canceled',
+] as const;
+
+/**
+ * One terminal status of {@link ASYNC_TASK_TERMINAL_STATUSES}.
+ *
+ * @public
+ */
+export type AsyncTaskTerminalStatus =
+  (typeof ASYNC_TASK_TERMINAL_STATUSES)[number];
+
+/**
+ * The payload of one async-task completion message on
+ * {@link AI_CHAT_SIGNAL_CHANNEL}. Intentionally omits the `activity` field so
+ * older clients that only parse {@link SessionActivitySignal} ignore it.
+ *
+ * @public
+ */
+export type AsyncTaskSignal = {
+  sessionId: string;
+  taskId: string;
+  status: AsyncTaskTerminalStatus;
+};
