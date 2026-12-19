@@ -1258,7 +1258,13 @@ function buildReportPrompt(
         // Ignore malformed persisted JSON.
       }
     }
-    return `Background delegation stopped because the circuit breaker tripped (${chain.blockedCallsCount}/${chain.circuitBreakerLimit} blocked calls) for goal: ${plan.goal}. Summarize where execution stopped, note that concrete blocked calls were queued for owner approval, and list remaining unexecuted steps without calling any tools.${pendingNote}${unexecuted}${describeDynamicSteps(chain)}${summaryBlock}`;
+    return `Background delegation stopped because the circuit breaker tripped (${
+      chain.blockedCallsCount
+    }/${chain.circuitBreakerLimit} blocked calls) for goal: ${
+      plan.goal
+    }. Summarize where execution stopped, note that concrete blocked calls were queued for owner approval, and list remaining unexecuted steps without calling any tools.${pendingNote}${unexecuted}${describeDynamicSteps(
+      chain,
+    )}${summaryBlock}`;
   }
   if (chain.useCase === 'proactive_report' && chain.asyncTask) {
     const { taskId, toolId, input } = chain.asyncTask;
@@ -1272,5 +1278,9 @@ function buildReportPrompt(
   const redispatchNote = allowRedispatch
     ? ` If a step's DoD is not yet met, you may call \`${REDISPATCH_DELEGATION_STEP_TOOL_ID}\` to redispatch that single step.`
     : '';
-  return `Report the result of delegated goal "${plan.goal}"${ref} to the user concisely. Include any steps added during execution and their linked DoD.${redispatchNote}${pendingNote}${describeDynamicSteps(chain)}${summaryBlock}`;
+  return `Report the result of delegated goal "${
+    plan.goal
+  }"${ref} to the user concisely. Include any steps added during execution and their linked DoD.${redispatchNote}${pendingNote}${describeDynamicSteps(
+    chain,
+  )}${summaryBlock}`;
 }
