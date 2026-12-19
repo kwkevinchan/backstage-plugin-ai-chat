@@ -269,6 +269,11 @@ describe('createWatchdogStatusChecker', () => {
       async deleteExpired() {
         return 0;
       },
+      async deleteAll() {
+        const size = rows.size;
+        rows.clear();
+        return size;
+      },
     };
 
     await watches.recordDispatch({
@@ -471,6 +476,11 @@ describe('createWatchdogStatusChecker', () => {
       },
       async deleteExpired() {
         return 0;
+      },
+      async deleteAll() {
+        const size = rows.size;
+        rows.clear();
+        return size;
       },
     };
 

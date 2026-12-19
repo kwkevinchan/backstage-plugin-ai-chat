@@ -241,10 +241,13 @@ describe('aiChatPlugin', () => {
     }
   });
 
-  it('schedules the async task watchdog by default and disables both scheduling and watch writes when enabled is false', async () => {
-    const startWithWatchdog = async (enabled?: boolean) => {
+  it('schedules the async task watchdog by default, and when disabled clears stale watch rows and stops scheduling/writing', async () => {
+    const startWithWatchdog = async (
+      enabled?: boolean,
+      existingDb?: Awaited<ReturnType<typeof createDb>>,
+    ) => {
       const scheduler = mockServices.scheduler.mock();
-      const db = await createDb();
+      const db = existingDb ?? (await createDb());
       const fakeActions = new FakeActions([
         {
           id: 'temporal:start-workflow',
@@ -299,55 +302,60 @@ describe('aiChatPlugin', () => {
       return { backend, scheduler, db };
     };
 
-    // Default (enabled omitted -> true): schedules ai-chat-watch-async-tasks and writes watches.
-    const enabledRun = await startWithWatchdog();
+    const sharedDb = await createDb();
     try {
-      const task = enabledRun.scheduler.scheduleTask.mock.calls
-        .map(scheduled => scheduled[0])
-        .find(options => options.id === 'ai-chat-watch-async-tasks');
-      expect(task).toMatchObject({
-        id: 'ai-chat-watch-async-tasks',
-        scope: 'global',
-      });
+      // Default (enabled omitted -> true): schedules ai-chat-watch-async-tasks and writes watches.
+      const enabledRun = await startWithWatchdog(undefined, sharedDb);
+      try {
+        const task = enabledRun.scheduler.scheduleTask.mock.calls
+          .map(scheduled => scheduled[0])
+          .find(options => options.id === 'ai-chat-watch-async-tasks');
+        expect(task).toMatchObject({
+          id: 'ai-chat-watch-async-tasks',
+          scope: 'global',
+        });
 
-      const created = await request(enabledRun.backend.server)
-        .post('/api/ai-chat/sessions')
-        .send({ title: 'Watchdog on test' });
-      expect(created.status).toBe(201);
-      const sessionId = created.body.id as string;
+        const created = await request(enabledRun.backend.server)
+          .post('/api/ai-chat/sessions')
+          .send({ title: 'Watchdog on test' });
+        expect(created.status).toBe(201);
+        const sessionId = created.body.id as string;
 
-      const dispatched = await request(enabledRun.backend.server)
-        .post(`/api/ai-chat/sessions/${sessionId}/async-tasks`)
-        .send({ sourceId: 'temporal', input: {} });
-      expect(dispatched.status).toBe(201);
-      expect(await enabledRun.db('async_task_watches')).toHaveLength(1);
+        const dispatched = await request(enabledRun.backend.server)
+          .post(`/api/ai-chat/sessions/${sessionId}/async-tasks`)
+          .send({ sourceId: 'temporal', input: {} });
+        expect(dispatched.status).toBe(201);
+        expect(await sharedDb('async_task_watches')).toHaveLength(1);
+      } finally {
+        await enabledRun.backend.stop();
+      }
+
+      // Restart with enabled: false against the same DB:
+      // clears pre-existing watch rows on startup, does not schedule, and does not record new watches.
+      const disabledRun = await startWithWatchdog(false, sharedDb);
+      try {
+        const task = disabledRun.scheduler.scheduleTask.mock.calls
+          .map(scheduled => scheduled[0])
+          .find(options => options.id === 'ai-chat-watch-async-tasks');
+        expect(task).toBeUndefined();
+        expect(await sharedDb('async_task_watches')).toHaveLength(0);
+
+        const created = await request(disabledRun.backend.server)
+          .post('/api/ai-chat/sessions')
+          .send({ title: 'Watchdog off test' });
+        expect(created.status).toBe(201);
+        const sessionId = created.body.id as string;
+
+        const dispatched = await request(disabledRun.backend.server)
+          .post(`/api/ai-chat/sessions/${sessionId}/async-tasks`)
+          .send({ sourceId: 'temporal', input: {} });
+        expect(dispatched.status).toBe(201);
+        expect(await sharedDb('async_task_watches')).toHaveLength(0);
+      } finally {
+        await disabledRun.backend.stop();
+      }
     } finally {
-      await enabledRun.backend.stop();
-      await enabledRun.db.destroy();
-    }
-
-    // Explicitly disabled (enabled: false): does not schedule and does not write async_task_watches.
-    const disabledRun = await startWithWatchdog(false);
-    try {
-      const task = disabledRun.scheduler.scheduleTask.mock.calls
-        .map(scheduled => scheduled[0])
-        .find(options => options.id === 'ai-chat-watch-async-tasks');
-      expect(task).toBeUndefined();
-
-      const created = await request(disabledRun.backend.server)
-        .post('/api/ai-chat/sessions')
-        .send({ title: 'Watchdog off test' });
-      expect(created.status).toBe(201);
-      const sessionId = created.body.id as string;
-
-      const dispatched = await request(disabledRun.backend.server)
-        .post(`/api/ai-chat/sessions/${sessionId}/async-tasks`)
-        .send({ sourceId: 'temporal', input: {} });
-      expect(dispatched.status).toBe(201);
-      expect(await disabledRun.db('async_task_watches')).toHaveLength(0);
-    } finally {
-      await disabledRun.backend.stop();
-      await disabledRun.db.destroy();
+      await sharedDb.destroy();
     }
   });
 

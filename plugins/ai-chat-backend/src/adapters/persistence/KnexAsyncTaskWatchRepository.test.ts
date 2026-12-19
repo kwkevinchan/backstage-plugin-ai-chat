@@ -208,6 +208,43 @@ describe('KnexAsyncTaskWatchRepository and async_task_watches migration', () => 
       });
       expect(await repo.deleteExpired('2026-05-15T00:00:00.000Z')).toBe(1);
 
+      // consecutiveFailures persists via scheduleNextCheck and resets on re-dispatch or success.
+      await repo.recordDispatch({
+        sessionId: s1.id,
+        taskId: 'wf-fail-count',
+        sourceId: 'temporal',
+        ownerRef: s1.ownerRef,
+        ids: { workflowId: 'wf-fail-count', runId: 'r-f' },
+        dispatchedAt: t0,
+        nextCheckAt: t0,
+      });
+      await repo.scheduleNextCheck({
+        sessionId: s1.id,
+        taskId: 'wf-fail-count',
+        dispatchedAt: t0,
+        checkedAt: t0,
+        nextCheckAt: t1,
+        consecutiveFailures: 3,
+      });
+      const failedList = await repo.listDue({ now: t1, limit: 10 });
+      expect(failedList).toHaveLength(1);
+      expect(failedList[0].consecutiveFailures).toBe(3);
+
+      await repo.scheduleNextCheck({
+        sessionId: s1.id,
+        taskId: 'wf-fail-count',
+        dispatchedAt: t0,
+        checkedAt: t1,
+        nextCheckAt: t2,
+        consecutiveFailures: 0,
+      });
+      const resetList = await repo.listDue({ now: t2, limit: 10 });
+      expect(resetList[0].consecutiveFailures).toBe(0);
+
+      // deleteAll clears every watch row regardless of age or notification state.
+      expect(await repo.deleteAll()).toBeGreaterThanOrEqual(1);
+      expect(await db('async_task_watches')).toHaveLength(0);
+
       // Deleting a session cascades to its watch rows.
       await repo.recordDispatch({
         sessionId: s2.id,
@@ -224,6 +261,17 @@ describe('KnexAsyncTaskWatchRepository and async_task_watches migration', () => 
       });
       expect(remaining).toHaveLength(0);
 
+      expect(
+        await db.schema.hasColumn('async_task_watches', 'consecutive_failures'),
+      ).toBe(true);
+      await rollbackPast(
+        db,
+        migrationConfig,
+        '20260120000000_async_task_watch_failures.js',
+      );
+      expect(
+        await db.schema.hasColumn('async_task_watches', 'consecutive_failures'),
+      ).toBe(false);
       await rollbackPast(
         db,
         migrationConfig,

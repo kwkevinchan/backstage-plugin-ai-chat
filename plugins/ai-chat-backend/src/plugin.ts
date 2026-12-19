@@ -558,6 +558,22 @@ export const aiChatPlugin = createBackendPlugin({
           signalName: tokenExchange.reauthSignal,
           logger,
         });
+        if (!aiChat.asyncTaskWatchdog.enabled) {
+          try {
+            const removed = await new KnexAsyncTaskWatchRepository(
+              db,
+            ).deleteAll();
+            if (removed > 0) {
+              logger.info(
+                `Cleared ${removed} stale async task watch row(s) because aiChat.asyncTaskWatchdog.enabled is false`,
+              );
+            }
+          } catch (error) {
+            logger.warn('Could not clear stale async task watches on startup', {
+              reason: error instanceof Error ? error.name : 'failed',
+            });
+          }
+        }
         const asyncTaskWatches =
           asyncSources.length > 0 && aiChat.asyncTaskWatchdog.enabled
             ? new KnexAsyncTaskWatchRepository(db)
