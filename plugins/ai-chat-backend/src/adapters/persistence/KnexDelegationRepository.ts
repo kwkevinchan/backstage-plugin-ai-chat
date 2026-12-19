@@ -784,11 +784,13 @@ export class KnexDelegationRepository implements DelegationRepository {
       const trippedAt = chainRow.tripped_at ?? input.nowIso;
 
       if (input.keepGrantForReporting) {
-        // Keep the root delegation (depth 0) in `reporting` so background
+        // Keep the root delegation (no parent) in `reporting` so background
         // renewal stays alive while waiting for the main-session lease to write
         // the tool-less stop explanation; immediately terminate & clear all
-        // child delegations (depth > 0).
-        const childActive = activeRows.filter(r => Number(r.depth) > 0);
+        // child delegations (those with a parent).
+        const childActive = activeRows.filter(
+          r => r.parent_delegation_id !== null,
+        );
         const childIds = childActive.map(r => r.id);
         const childCleared = toClearedCredentials(childActive);
 
@@ -807,7 +809,9 @@ export class KnexDelegationRepository implements DelegationRepository {
             });
         }
 
-        const rootActive = activeRows.filter(r => Number(r.depth) === 0);
+        const rootActive = activeRows.filter(
+          r => r.parent_delegation_id === null,
+        );
         if (rootActive.length > 0) {
           await trx<DelegationRow>(DELEGATIONS_TABLE)
             .whereIn(
@@ -958,7 +962,6 @@ export class KnexDelegationRepository implements DelegationRepository {
       if (
         Number(row.used_total_tokens) >= Number(row.max_total_tokens) ||
         Number(row.used_tool_calls) >= Number(row.max_tool_calls) ||
-        Number(row.used_steps) >= Number(row.max_steps) ||
         Date.parse(row.expires_at) <= nowMs ||
         wallClockExceeded
       ) {
@@ -971,7 +974,6 @@ export class KnexDelegationRepository implements DelegationRepository {
         .whereIn('status', ['active', 'reporting'])
         .andWhere('used_tool_calls', '<', Number(row.max_tool_calls))
         .andWhere('used_total_tokens', '<', Number(row.max_total_tokens))
-        .andWhere('used_steps', '<', Number(row.max_steps))
         .andWhere('expires_at', '>', input.nowIso)
         .update({
           used_tool_calls: Number(row.used_tool_calls) + 1,
@@ -1368,7 +1370,8 @@ export class KnexDelegationRepository implements DelegationRepository {
             .where({ id: candidate.id })
             .first();
           const rootDelegation = await trx<DelegationRow>(DELEGATIONS_TABLE)
-            .where({ chain_id: candidate.id, depth: 0 })
+            .where({ chain_id: candidate.id })
+            .whereNull('parent_delegation_id')
             .first();
           if (refreshedChain && rootDelegation) {
             list.push({

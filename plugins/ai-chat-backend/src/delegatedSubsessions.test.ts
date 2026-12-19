@@ -1173,6 +1173,159 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
     }
   });
 
+  it('lets a child run call tools after redispatch brings used_steps up to max_steps without raising the breaker', async () => {
+    let modelTurns = 0;
+    const env = await createEnv({
+      scriptModel: () => {
+        modelTurns += 1;
+        if (modelTurns === 1) {
+          return [
+            {
+              type: 'tool_call',
+              modelCallId: 'm-1',
+              toolId: 'catalog:get-entity',
+              input: {},
+            },
+            { type: 'usage', inputTokens: 10, outputTokens: 5 },
+          ];
+        }
+        return [
+          { type: 'text', text: 'Done.' },
+          { type: 'usage', inputTokens: 10, outputTokens: 5 },
+        ];
+      },
+    });
+    try {
+      const alice = makePrincipal('user:default/alice');
+      const main = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const plan = basePlan({
+        steps: [basePlan().steps[0]],
+        allowedTools: ['catalog:get-entity'],
+        directWriteTools: [],
+        budget: {
+          maxTotalTokens: 10_000,
+          maxToolCalls: 10,
+          maxSteps: 2,
+          maxWallClockSeconds: 1800,
+        },
+      });
+      const issued = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-budget-steps',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        budget: plan.budget,
+        planJson: JSON.stringify(plan),
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        circuitBreakerLimit: 3,
+        maxActiveSubagentChainsPerUser: 2,
+      });
+      // The first step is done and the redispatch took the second one:
+      // used_steps == max_steps while the redispatched child still has to run.
+      await env.delegationRepo.recordChainUsage({
+        chainId: issued.chain.id,
+        stepsDelta: 2,
+        nowIso: env.clock.now().toISOString(),
+      });
+      const before = await env.delegationRepo.getChain(issued.chain.id);
+      expect(before!.usedSteps).toBe(before!.maxSteps);
+
+      const started = await env.host.delegation!.executor!.runChildDelegation(
+        issued.delegation.id,
+      );
+      expect(started).toBe('started');
+      await new Promise(resolve => setTimeout(resolve, 250));
+
+      expect(env.invokedCalls.map(c => c.toolId)).toEqual([
+        'catalog:get-entity',
+      ]);
+      const after = await env.delegationRepo.getChain(issued.chain.id);
+      expect(after!.blockedCallsCount).toBe(0);
+      expect(after!.trippedAt).toBeUndefined();
+      expect(after!.usedToolCalls).toBe(1);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('keeps the depth on redispatch and only adds depth for nested sub-delegation', async () => {
+    const env = await createEnv();
+    try {
+      const alice = makePrincipal('user:default/alice');
+      const main = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const plan = basePlan({
+        budget: {
+          maxTotalTokens: 10_000,
+          maxToolCalls: 10,
+          maxSteps: 10,
+          maxWallClockSeconds: 1800,
+        },
+      });
+      const expiresAt = new Date(
+        env.clock.now().getTime() + 600_000,
+      ).toISOString();
+      const root = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-depth',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        budget: plan.budget,
+        planJson: JSON.stringify(plan),
+        expiresAt,
+        circuitBreakerLimit: 3,
+        maxActiveSubagentChainsPerUser: 2,
+      });
+      const grants = env.host.delegation!.grants;
+      const nested1 = await grants.issueSubGrant({
+        parentDelegationId: root.delegation.id,
+        planJson: JSON.stringify(plan),
+        expiresAt,
+      });
+      const nested2 = await grants.issueSubGrant({
+        parentDelegationId: nested1.delegation.id,
+        planJson: JSON.stringify(plan),
+        expiresAt,
+      });
+      // Nested sub-delegation adds depth and stops at maxDepth (2).
+      expect(nested1.delegation.depth).toBe(1);
+      expect(nested2.delegation.depth).toBe(2);
+      await expect(
+        grants.issueSubGrant({
+          parentDelegationId: nested2.delegation.id,
+          planJson: JSON.stringify(plan),
+          expiresAt,
+        }),
+      ).rejects.toThrow(/depth/i);
+
+      // Redispatch re-runs at the same level, even at maxDepth, and repeatedly.
+      let parent = nested2.delegation;
+      for (let i = 0; i < 4; i += 1) {
+        const { draft } = await grants.prepareSubGrant({
+          parentDelegationId: parent.id,
+          planJson: JSON.stringify(plan),
+          expiresAt,
+          status: 'active',
+          redispatch: true,
+        });
+        expect(draft.depth).toBe(2);
+        parent = await env.delegationRepo.createChildDelegation(draft);
+      }
+      expect(parent.depth).toBe(2);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
   it('offers redispatch_delegation_step only for eligible subagent report runs and executes atomic redispatch', async () => {
     const offeredToolIds: string[][] = [];
     let invokeRedispatch = true;
@@ -1266,7 +1419,8 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         d => d.parentDelegationId === sub.delegation.id,
       );
       expect(child).toBeDefined();
-      expect(child!.depth).toBe(1);
+      // Redispatch re-runs the step at the same nesting level.
+      expect(child!.depth).toBe(sub.delegation.depth);
 
       // Subagent report run with usedSteps === maxSteps must NOT offer redispatch_delegation_step.
       const exhaustedCountBefore = offeredToolIds.length;

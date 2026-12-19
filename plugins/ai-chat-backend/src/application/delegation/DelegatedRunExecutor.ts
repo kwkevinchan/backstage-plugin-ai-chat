@@ -30,7 +30,6 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   BackendBusy,
-  HARD_MAX_DELEGATION_DEPTH,
   HARD_MAX_DELEGATION_STEPS,
   RunAlreadyActive,
   RunNotFound,
@@ -332,15 +331,10 @@ export class DelegatedRunExecutor {
           this.deps.maxStepsPerChain,
           HARD_MAX_DELEGATION_STEPS,
         );
-        const effectiveMaxDepth = Math.min(
-          this.deps.maxDepth,
-          HARD_MAX_DELEGATION_DEPTH,
-        );
         const allowRedispatch =
           !disableTools &&
           chain.useCase === 'subagent' &&
           chain.usedSteps < effectiveMaxSteps &&
-          delegation.depth < effectiveMaxDepth &&
           Boolean(this.deps.delegations.redispatchStep);
         const hooks = this.buildDelegatedHooks({
           delegation,
@@ -424,7 +418,7 @@ export class DelegatedRunExecutor {
 
   /**
    * Programmatically redispatches a single step from a `subagent` report run,
-   * validating the step ID, depth, step cap, and subset bounds before minting
+   * validating the step ID, step cap, and subset bounds before minting
    * the child grant and transitioning the chain back to `active`.
    */
   async redispatchStep(input: {
@@ -459,6 +453,7 @@ export class DelegatedRunExecutor {
     const derived = deriveChildExecutionPlan({
       parentPlan,
       parentDepth: reporting.depth,
+      redispatch: true,
       parentExpiresAt: reporting.expiresAt,
       chain,
       maxDepth: this.deps.maxDepth,
@@ -481,6 +476,7 @@ export class DelegatedRunExecutor {
       planJson: JSON.stringify(derived.plan),
       expiresAt: derived.expiresAt,
       status: 'active',
+      redispatch: true,
       signal: input.signal,
     });
 

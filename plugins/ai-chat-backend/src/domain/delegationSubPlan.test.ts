@@ -101,6 +101,36 @@ describe('deriveChildExecutionPlan', () => {
     expect(result.reason).toMatch(/depth/i);
   });
 
+  it('keeps the parent depth on redispatch and still bounds it by the step limit', () => {
+    const atMaxDepth = deriveChildExecutionPlan({
+      parentPlan,
+      parentDepth: 2,
+      parentExpiresAt: '2026-06-15T10:10:00.000Z',
+      chain: makeChain({ usedSteps: 9, maxSteps: 10 }),
+      maxDepth: 2,
+      maxStepsPerChain: HARD_MAX_DELEGATION_STEPS,
+      nowIso,
+      stepIds: ['s1'],
+      redispatch: true,
+    });
+    expect(atMaxDepth.ok).toBe(true);
+
+    const exhausted = deriveChildExecutionPlan({
+      parentPlan,
+      parentDepth: 2,
+      parentExpiresAt: '2026-06-15T10:10:00.000Z',
+      chain: makeChain({ usedSteps: 10, maxSteps: 10 }),
+      maxDepth: 2,
+      maxStepsPerChain: HARD_MAX_DELEGATION_STEPS,
+      nowIso,
+      stepIds: ['s1'],
+      redispatch: true,
+    });
+    expect(exhausted.ok).toBe(false);
+    if (exhausted.ok) return;
+    expect(exhausted.reason).toMatch(/step limit/i);
+  });
+
   it('rejects step 11 when chain usedSteps reaches the hard cap of 10', () => {
     const result = deriveChildExecutionPlan({
       parentPlan,

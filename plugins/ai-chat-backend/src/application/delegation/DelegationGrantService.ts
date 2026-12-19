@@ -82,6 +82,11 @@ export type IssueSubGrantInput = {
   planJson: string;
   expiresAt: string;
   status?: Extract<DelegationStatus, 'queued' | 'active'>;
+  /**
+   * Re-runs a step at the same nesting level as the parent: the child keeps the
+   * parent's depth and is not subject to the maximum nesting depth.
+   */
+  redispatch?: boolean;
   signal?: AbortSignal;
 };
 
@@ -231,8 +236,8 @@ export class DelegationGrantService {
         permanent: true,
       });
     }
-    const nextDepth = parent.depth + 1;
-    if (nextDepth > this.options.maxDepth) {
+    const nextDepth = input.redispatch ? parent.depth : parent.depth + 1;
+    if (!input.redispatch && nextDepth > this.options.maxDepth) {
       throw new Error(
         `Sub-delegation depth ${nextDepth} exceeds maximum depth ${this.options.maxDepth}`,
       );

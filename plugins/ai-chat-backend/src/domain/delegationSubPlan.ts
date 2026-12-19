@@ -45,6 +45,12 @@ export type DeriveChildPlanInput = {
   maxDepth: number;
   maxStepsPerChain: number;
   nowIso: string;
+  /**
+   * Re-runs a step at the same nesting level as the parent. The depth does not
+   * increase, so the maximum nesting depth is not applied; only the chain step
+   * limit bounds redispatching.
+   */
+  redispatch?: boolean;
   /** Subset of parent step IDs to assign to the child delegation. */
   stepIds?: readonly string[];
   /** Optional narrowed tool allowlist (must be a subset of parent's allowedTools). */
@@ -68,7 +74,8 @@ export type DeriveChildPlanResult =
  * parent plan without re-drafting through a model.
  *
  * Enforces:
- * - maximum sub-delegation depth (`<= min(maxDepth, 2)`)
+ * - maximum sub-delegation depth (`<= min(maxDepth, 2)`), except for
+ *   same-level redispatch, which keeps the parent's depth
  * - chain-wide total step limit (`usedSteps < min(chain.maxSteps, maxStepsPerChain, 10)`)
  * - tool allowlists (`child.allowedTools ⊆ parent.allowedTools`,
  *   `child.directWriteTools ⊆ parent.directWriteTools`)
@@ -81,8 +88,10 @@ export function deriveChildExecutionPlan(
   input: DeriveChildPlanInput,
 ): DeriveChildPlanResult {
   const effectiveMaxDepth = Math.min(input.maxDepth, HARD_MAX_DELEGATION_DEPTH);
-  const nextDepth = input.parentDepth + 1;
-  if (nextDepth > effectiveMaxDepth) {
+  const nextDepth = input.redispatch
+    ? input.parentDepth
+    : input.parentDepth + 1;
+  if (!input.redispatch && nextDepth > effectiveMaxDepth) {
     return {
       ok: false,
       reason: `Sub-delegation depth ${nextDepth} exceeds maximum allowed depth ${effectiveMaxDepth}`,
