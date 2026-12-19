@@ -132,26 +132,38 @@ export class KnexAsyncTaskWatchRepository implements AsyncTaskWatchRepository {
   async scheduleNextCheck(input: {
     sessionId: string;
     taskId: string;
+    dispatchedAt: string;
     checkedAt: string;
     nextCheckAt: string;
+    ids?: Record<string, string>;
   }): Promise<void> {
     await this.db<WatchRow>(TABLE)
-      .where({ session_id: input.sessionId, task_id: input.taskId })
+      .where({
+        session_id: input.sessionId,
+        task_id: input.taskId,
+        dispatched_at: input.dispatchedAt,
+      })
       .whereNull('notified_at')
       .update({
         last_checked_at: input.checkedAt,
         next_check_at: input.nextCheckAt,
+        ...(input.ids !== undefined && { ids_json: JSON.stringify(input.ids) }),
       });
   }
 
   async claimNotification(input: {
     sessionId: string;
     taskId: string;
+    dispatchedAt: string;
     status: AsyncTaskTerminalStatus;
     notifiedAt: string;
   }): Promise<boolean> {
     const updated = await this.db<WatchRow>(TABLE)
-      .where({ session_id: input.sessionId, task_id: input.taskId })
+      .where({
+        session_id: input.sessionId,
+        task_id: input.taskId,
+        dispatched_at: input.dispatchedAt,
+      })
       .whereNull('notified_at')
       .update({
         terminal_status: input.status,
@@ -161,9 +173,17 @@ export class KnexAsyncTaskWatchRepository implements AsyncTaskWatchRepository {
     return updated > 0;
   }
 
-  async delete(sessionId: string, taskId: string): Promise<void> {
+  async delete(
+    sessionId: string,
+    taskId: string,
+    dispatchedAt: string,
+  ): Promise<void> {
     await this.db<WatchRow>(TABLE)
-      .where({ session_id: sessionId, task_id: taskId })
+      .where({
+        session_id: sessionId,
+        task_id: taskId,
+        dispatched_at: dispatchedAt,
+      })
       .delete();
   }
 

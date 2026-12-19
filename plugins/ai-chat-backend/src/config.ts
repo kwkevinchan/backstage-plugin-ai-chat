@@ -43,6 +43,7 @@ import {
   DEFAULT_MODEL_ID,
   DEFAULT_NOTIFICATION_LINK_PATH,
   DEFAULT_WATCHDOG_BATCH_SIZE,
+  DEFAULT_WATCHDOG_ENABLED,
   DEFAULT_WATCHDOG_INTERVAL_SECONDS,
   DEFAULT_WATCHDOG_MAX_AGE_SECONDS,
   DEFAULT_WATCHDOG_MAX_BACKOFF_SECONDS,
@@ -396,6 +397,9 @@ function readNotifications(config: Config): AiChatConfig['notifications'] {
 }
 
 function readAsyncTaskWatchdog(config: Config): AsyncTaskWatchdogSettings {
+  const enabled =
+    config.getOptionalBoolean('asyncTaskWatchdog.enabled') ??
+    DEFAULT_WATCHDOG_ENABLED;
   const intervalSeconds = positiveInt(
     config,
     'asyncTaskWatchdog.intervalSeconds',
@@ -416,6 +420,7 @@ function readAsyncTaskWatchdog(config: Config): AsyncTaskWatchdogSettings {
     );
   }
   return {
+    enabled,
     intervalSeconds,
     batchSize: positiveInt(
       config,

@@ -42,7 +42,11 @@ export type AsyncTaskWatch = {
 
 /** Persistence port for the background async-task watchdog. */
 export interface AsyncTaskWatchRepository {
-  /** Records a newly dispatched task; ignores duplicates for `(sessionId, taskId)`. */
+  /**
+   * Records a dispatched task, replacing any existing watch row for the same
+   * `(sessionId, taskId)` so a re-dispatched task gets a fresh `dispatchedAt`
+   * and cleared notification state.
+   */
   recordDispatch(input: {
     sessionId: string;
     taskId: string;
@@ -56,28 +60,43 @@ export interface AsyncTaskWatchRepository {
   /** Returns unnotified watches whose `nextCheckAt <= now`, oldest first. */
   listDue(input: { now: string; limit: number }): Promise<AsyncTaskWatch[]>;
 
-  /** Advances `lastCheckedAt` and `nextCheckAt` after a non-terminal poll. */
+  /**
+   * Advances `lastCheckedAt` and `nextCheckAt` (and optionally updates `ids`,
+   * e.g. after a workflow continue-as-new) for a specific dispatch when it has
+   * not yet been notified.
+   */
   scheduleNextCheck(input: {
     sessionId: string;
     taskId: string;
+    dispatchedAt: string;
     checkedAt: string;
     nextCheckAt: string;
+    ids?: Record<string, string>;
   }): Promise<void>;
 
   /**
-   * Conditionally marks a watch as notified (`WHERE notified_at IS NULL`).
-   * Returns `true` only to the caller that won the transition so concurrent
-   * backend replicas emit at most one notification per task.
+   * Conditionally marks a specific dispatch as notified
+   * (`WHERE dispatched_at = ? AND notified_at IS NULL`). Returns `true` only to
+   * the caller that won the transition so concurrent backend replicas emit at
+   * most one notification and a stale poll cannot claim a newer re-dispatch.
    */
   claimNotification(input: {
     sessionId: string;
     taskId: string;
+    dispatchedAt: string;
     status: AsyncTaskTerminalStatus;
     notifiedAt: string;
   }): Promise<boolean>;
 
-  /** Removes a watch row (for example, an orphan past its grace period). */
-  delete(sessionId: string, taskId: string): Promise<void>;
+  /**
+   * Removes a watch row matching `(sessionId, taskId, dispatchedAt)` (for
+   * example, an orphan past its grace period).
+   */
+  delete(
+    sessionId: string,
+    taskId: string,
+    dispatchedAt: string,
+  ): Promise<void>;
 
   /** Removes unnotified watches dispatched strictly before `cutoffIso`. */
   deleteExpired(cutoffIso: string): Promise<number>;

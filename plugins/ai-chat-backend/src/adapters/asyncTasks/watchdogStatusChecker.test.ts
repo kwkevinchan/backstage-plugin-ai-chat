@@ -26,6 +26,7 @@ import type {
   ItemLog,
   ToolDescriptor,
   ToolGateway,
+  ToolOutput,
 } from '@kwkevinchan/ai-chat-harness';
 import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
 import type {
@@ -74,6 +75,7 @@ function makeSource(): AsyncTaskSourceConfig {
     },
     statusMap: {
       Running: 'working',
+      ContinuedAsNew: 'working',
       Completed: 'completed',
       Failed: 'failed',
       Canceled: 'canceled',
@@ -319,6 +321,213 @@ describe('createWatchdogStatusChecker', () => {
       sessionTitle: 'Public session title',
       status: 'failed' as AsyncTaskTerminalStatus,
       link: '/ai-chat/s-1',
+    });
+
+    const dumped = JSON.stringify({
+      rows: [...rows.values()],
+      signals: signalPublish.mock.calls,
+      notifications: notificationSend.mock.calls,
+      audit: auditEvents,
+      logs: [
+        logger.debug.mock.calls,
+        logger.info.mock.calls,
+        logger.warn.mock.calls,
+        logger.error.mock.calls,
+      ],
+    });
+    expect(dumped).not.toContain(canary);
+  });
+
+  it('persists new runId across 2+ continue-as-new hops until terminal while stripping payload content', async () => {
+    const canary = 'CANARY-CONTINUE-AS-NEW-44110';
+    const serviceCreds = { $$type: 'service', principal: 'plugin:ai-chat' };
+    const queriedRunIds: string[] = [];
+    const logger = makeLogger();
+    const auditEvents: AuditEvent[] = [];
+
+    const statusDescriptor: ToolDescriptor = {
+      id: 'temporal:get',
+      description: 'Read workflow status',
+      inputSchema: { type: 'object' },
+      schemaHash: 's',
+      readOnly: true,
+    };
+
+    const inner: ToolGateway = {
+      list: jest.fn(async () => [statusDescriptor]),
+      validate: async () => ({ valid: true }),
+      execute: jest.fn(async (call): Promise<ToolOutput> => {
+        const runId = (call.input as { runId?: string }).runId ?? '';
+        queriedRunIds.push(runId);
+        if (runId === 'run-1') {
+          return {
+            status: 'ok' as const,
+            output: {
+              status: 'ContinuedAsNew',
+              continuedAsNewRunId: 'run-2',
+              summary: `hop1 ${canary}`,
+            },
+          };
+        }
+        if (runId === 'run-2') {
+          return {
+            status: 'ok' as const,
+            output: {
+              status: 'ContinuedAsNew',
+              continuedAsNewRunId: 'run-3',
+              summary: `hop2 ${canary}`,
+            },
+          };
+        }
+        return {
+          status: 'ok' as const,
+          output: {
+            status: 'Completed',
+            summary: `done ${canary}`,
+            failure: `err ${canary}`,
+          },
+        };
+      }),
+    };
+
+    const dispatchItem: Item = {
+      id: 'i-1',
+      sessionId: 's-1',
+      runId: 'r-1',
+      seq: 1,
+      createdAt: '2026-06-01T00:00:00.000Z',
+      kind: 'tool_result',
+      callId: 'c-1',
+      status: 'ok',
+      output: {
+        version: ASYNC_TASK_CONTRACT_VERSION,
+        kind: ASYNC_TASK_KIND,
+        sourceId: 'temporal',
+        sessionId: 's-1',
+        taskId: 'wf-can',
+        status: 'working',
+        ids: { workflowId: 'wf-can', runId: 'run-1', namespace: 'default' },
+        createdAt: '2026-06-01T00:00:00.000Z',
+      },
+    } as unknown as Item;
+
+    let now = new Date('2026-06-01T00:00:30.000Z');
+    const tickClock: Clock = { now: () => now };
+
+    const gateway = new AsyncTaskToolGateway({
+      inner,
+      sources: [makeSource()],
+      items: makeItems([dispatchItem]),
+      audit: makeAudit(auditEvents),
+      clock: tickClock,
+      logger,
+      policy: async () => ({}),
+    });
+
+    const checker = createWatchdogStatusChecker({
+      getOwnServiceCredentials: jest.fn(async () => serviceCreds),
+      refresh: args => gateway.refresh(args),
+    });
+
+    const rows = new Map<string, AsyncTaskWatch>();
+    const watches: AsyncTaskWatchRepository = {
+      async recordDispatch(input) {
+        rows.set(`${input.sessionId}:${input.taskId}`, {
+          ...input,
+          ids: { ...input.ids },
+        });
+      },
+      async listDue({ now: nowIso, limit }) {
+        return [...rows.values()]
+          .filter(r => !r.notifiedAt && r.nextCheckAt <= nowIso)
+          .slice(0, limit)
+          .map(r => ({ ...r, ids: { ...r.ids } }));
+      },
+      async scheduleNextCheck(input) {
+        const row = rows.get(`${input.sessionId}:${input.taskId}`);
+        if (row && row.dispatchedAt === input.dispatchedAt && !row.notifiedAt) {
+          row.lastCheckedAt = input.checkedAt;
+          row.nextCheckAt = input.nextCheckAt;
+          if (input.ids !== undefined) {
+            row.ids = { ...input.ids };
+          }
+        }
+      },
+      async claimNotification(input) {
+        const row = rows.get(`${input.sessionId}:${input.taskId}`);
+        if (!row || row.dispatchedAt !== input.dispatchedAt || row.notifiedAt) {
+          return false;
+        }
+        row.terminalStatus = input.status;
+        row.notifiedAt = input.notifiedAt;
+        return true;
+      },
+      async delete(sessionId, taskId, dispatchedAt) {
+        const key = `${sessionId}:${taskId}`;
+        const row = rows.get(key);
+        if (row && row.dispatchedAt === dispatchedAt) {
+          rows.delete(key);
+        }
+      },
+      async deleteExpired() {
+        return 0;
+      },
+    };
+
+    await watches.recordDispatch({
+      sessionId: 's-1',
+      taskId: 'wf-can',
+      sourceId: 'temporal',
+      ownerRef: 'user:default/alice',
+      ids: { workflowId: 'wf-can', runId: 'run-1', namespace: 'default' },
+      dispatchedAt: '2026-06-01T00:00:00.000Z',
+      nextCheckAt: '2026-06-01T00:00:00.000Z',
+    });
+
+    const signalPublish = jest.fn(async () => undefined);
+    const notificationSend = jest.fn(async () => undefined);
+
+    const poll = new PollAsyncTaskWatches({
+      watches,
+      items: makeItems([dispatchItem]),
+      sessions: {
+        get: async () =>
+          ({
+            id: 's-1',
+            ownerRef: 'user:default/alice',
+            title: 'Multi-hop workflow',
+          } as never),
+      } as never,
+      notifier: {
+        notify: async () => undefined,
+        notifyAsyncTask: signalPublish,
+      } as never,
+      asyncTaskNotifier: { notifyAsyncTask: notificationSend },
+      audit: makeAudit(auditEvents),
+      clock: tickClock,
+      logger,
+      beginTick: checker.beginTick,
+      checkStatus: checker.checkStatus,
+    });
+
+    // Tick 1: gateway follows run-1 -> run-2 (1 hop), observes continuedAsNewRunId=run-3,
+    // persists run-3 into the watch row without notifying yet.
+    const tick1 = await poll.execute();
+    expect(tick1).toEqual({ checked: 1, notified: 0 });
+    expect(rows.get('s-1:wf-can')?.ids.runId).toBe('run-3');
+    expect(notificationSend).not.toHaveBeenCalled();
+
+    // Tick 2: polls run-3 directly and observes Completed.
+    now = new Date('2026-06-01T00:02:00.000Z');
+    const tick2 = await poll.execute();
+    expect(tick2).toEqual({ checked: 1, notified: 1 });
+    expect(queriedRunIds).toEqual(['run-1', 'run-2', 'run-3']);
+    expect(notificationSend).toHaveBeenCalledTimes(1);
+    expect(signalPublish).toHaveBeenCalledWith({
+      ownerRef: 'user:default/alice',
+      sessionId: 's-1',
+      taskId: 'wf-can',
+      status: 'completed',
     });
 
     const dumped = JSON.stringify({

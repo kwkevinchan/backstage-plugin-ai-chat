@@ -86,28 +86,38 @@ describe('KnexAsyncTaskWatchRepository and async_task_watches migration', () => 
         dispatchedAt: t0,
       });
 
-      // Rescheduling moves it out of due until the new timestamp.
+      // Rescheduling moves it out of due until the new timestamp and persists updated ids.
       const t1 = '2026-06-01T00:01:00.000Z';
       await repo.scheduleNextCheck({
         sessionId: s1.id,
         taskId: 'wf-1',
+        dispatchedAt: t0,
         checkedAt: t0,
         nextCheckAt: t1,
+        ids: { workflowId: 'wf-1', runId: 'run-1b', namespace: 'default' },
       });
       expect(await repo.listDue({ now: t0, limit: 10 })).toHaveLength(0);
-      expect(await repo.listDue({ now: t1, limit: 10 })).toHaveLength(1);
+      const dueAfterReschedule = await repo.listDue({ now: t1, limit: 10 });
+      expect(dueAfterReschedule).toHaveLength(1);
+      expect(dueAfterReschedule[0].ids).toEqual({
+        workflowId: 'wf-1',
+        runId: 'run-1b',
+        namespace: 'default',
+      });
 
       // Only one of two concurrent claimNotification calls succeeds.
       const [first, second] = await Promise.all([
         repo.claimNotification({
           sessionId: s1.id,
           taskId: 'wf-1',
+          dispatchedAt: t0,
           status: 'completed',
           notifiedAt: t1,
         }),
         repo.claimNotification({
           sessionId: s1.id,
           taskId: 'wf-1',
+          dispatchedAt: t0,
           status: 'completed',
           notifiedAt: t1,
         }),
@@ -128,6 +138,27 @@ describe('KnexAsyncTaskWatchRepository and async_task_watches migration', () => 
         dispatchedAt: t2,
         nextCheckAt: t2,
       });
+
+      // Stale mutations from an older dispatch (t0) must not affect the newer dispatch (t2).
+      await repo.scheduleNextCheck({
+        sessionId: s1.id,
+        taskId: 'wf-1',
+        dispatchedAt: t0,
+        checkedAt: t2,
+        nextCheckAt: '2026-06-01T03:00:00.000Z',
+        ids: { workflowId: 'wf-1', runId: 'stale-run' },
+      });
+      expect(
+        await repo.claimNotification({
+          sessionId: s1.id,
+          taskId: 'wf-1',
+          dispatchedAt: t0,
+          status: 'failed',
+          notifiedAt: t2,
+        }),
+      ).toBe(false);
+      await repo.delete(s1.id, 'wf-1', t0);
+
       const redispatched = await repo.listDue({ now: t2, limit: 10 });
       expect(redispatched).toHaveLength(1);
       expect(redispatched[0]).toMatchObject({
@@ -150,10 +181,20 @@ describe('KnexAsyncTaskWatchRepository and async_task_watches migration', () => 
         await repo.claimNotification({
           sessionId: s1.id,
           taskId: 'wf-1',
+          dispatchedAt: t2,
           status: 'completed',
           notifiedAt: t2,
         }),
       ).toBe(true);
+
+      // Deleting with matching dispatchedAt removes the row.
+      await repo.delete(s1.id, 'wf-1', t2);
+      expect(
+        await db('async_task_watches').where({
+          session_id: s1.id,
+          task_id: 'wf-1',
+        }),
+      ).toHaveLength(0);
 
       // Old unnotified row is deleted by deleteExpired.
       await repo.recordDispatch({

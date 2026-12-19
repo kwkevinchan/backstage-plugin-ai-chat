@@ -28,7 +28,10 @@ import type {
   AsyncTaskWatchRepository,
   AuditEvent,
 } from '../ports';
-import { PollAsyncTaskWatches } from './PollAsyncTaskWatches';
+import {
+  PollAsyncTaskWatches,
+  type AsyncTaskStatusCheckResult,
+} from './PollAsyncTaskWatches';
 
 class InMemoryWatchRepo implements AsyncTaskWatchRepository {
   rows = new Map<string, AsyncTaskWatch>();
@@ -47,9 +50,7 @@ class InMemoryWatchRepo implements AsyncTaskWatchRepository {
     nextCheckAt: string;
   }) {
     const k = this.key(input.sessionId, input.taskId);
-    if (!this.rows.has(k)) {
-      this.rows.set(k, { ...input, ids: { ...input.ids } });
-    }
+    this.rows.set(k, { ...input, ids: { ...input.ids } });
   }
 
   async listDue(input: { now: string; limit: number }) {
@@ -63,32 +64,44 @@ class InMemoryWatchRepo implements AsyncTaskWatchRepository {
   async scheduleNextCheck(input: {
     sessionId: string;
     taskId: string;
+    dispatchedAt: string;
     checkedAt: string;
     nextCheckAt: string;
+    ids?: Record<string, string>;
   }) {
     const row = this.rows.get(this.key(input.sessionId, input.taskId));
-    if (row && !row.notifiedAt) {
+    if (row && row.dispatchedAt === input.dispatchedAt && !row.notifiedAt) {
       row.lastCheckedAt = input.checkedAt;
       row.nextCheckAt = input.nextCheckAt;
+      if (input.ids !== undefined) {
+        row.ids = { ...input.ids };
+      }
     }
   }
 
   async claimNotification(input: {
     sessionId: string;
     taskId: string;
+    dispatchedAt: string;
     status: AsyncTaskTerminalStatus;
     notifiedAt: string;
   }) {
     const row = this.rows.get(this.key(input.sessionId, input.taskId));
-    if (!row || row.notifiedAt) return false;
+    if (!row || row.dispatchedAt !== input.dispatchedAt || row.notifiedAt) {
+      return false;
+    }
     row.terminalStatus = input.status;
     row.notifiedAt = input.notifiedAt;
     row.lastCheckedAt = input.notifiedAt;
     return true;
   }
 
-  async delete(sessionId: string, taskId: string) {
-    this.rows.delete(this.key(sessionId, taskId));
+  async delete(sessionId: string, taskId: string, dispatchedAt: string) {
+    const k = this.key(sessionId, taskId);
+    const row = this.rows.get(k);
+    if (row && row.dispatchedAt === dispatchedAt) {
+      this.rows.delete(k);
+    }
   }
 
   async deleteExpired(cutoffIso: string) {
@@ -131,7 +144,9 @@ function dispatchItem(
 function makeEnv(opts?: {
   now?: string;
   items?: Item[];
-  checkStatus?: (watch: AsyncTaskWatch) => Promise<AsyncTaskStatus | undefined>;
+  checkStatus?: (
+    watch: AsyncTaskWatch,
+  ) => Promise<AsyncTaskStatus | AsyncTaskStatusCheckResult | undefined>;
   sessionTitle?: string;
   orphanGraceSeconds?: number;
 }) {
@@ -375,5 +390,195 @@ describe('PollAsyncTaskWatches', () => {
       status: 'failed',
       link: '/ai-chat/s-1',
     });
+  });
+
+  it('fences stale poll results and orphan deletes when a task is re-dispatched mid-poll', async () => {
+    let reDispatched = false;
+    const env = makeEnv({
+      now: '2026-06-01T00:01:00.000Z',
+      items: [dispatchItem('wf-1')],
+      checkStatus: async watch => {
+        if (
+          !reDispatched &&
+          watch.dispatchedAt === '2026-06-01T00:00:00.000Z'
+        ) {
+          reDispatched = true;
+          await env.watches.recordDispatch({
+            sessionId: 's-1',
+            taskId: 'wf-1',
+            sourceId: 'temporal',
+            ownerRef: 'user:default/alice',
+            ids: { workflowId: 'wf-1', runId: 'r-new' },
+            dispatchedAt: '2026-06-01T00:00:55.000Z',
+            nextCheckAt: '2026-06-01T00:00:55.000Z',
+          });
+          // Stale poll observes terminal status for the old run.
+          return 'completed';
+        }
+        return 'working';
+      },
+    });
+    await env.watches.recordDispatch({
+      sessionId: 's-1',
+      taskId: 'wf-1',
+      sourceId: 'temporal',
+      ownerRef: 'user:default/alice',
+      ids: { workflowId: 'wf-1', runId: 'r-old' },
+      dispatchedAt: '2026-06-01T00:00:00.000Z',
+      nextCheckAt: '2026-06-01T00:00:00.000Z',
+    });
+
+    const res = await env.useCase.execute();
+    expect(res.notified).toBe(0);
+    expect(env.signalPublish).not.toHaveBeenCalled();
+    expect(env.notificationSend).not.toHaveBeenCalled();
+    const row = env.watches.rows.get('s-1::wf-1');
+    expect(row).toMatchObject({
+      dispatchedAt: '2026-06-01T00:00:55.000Z',
+      ids: { workflowId: 'wf-1', runId: 'r-new' },
+      nextCheckAt: '2026-06-01T00:00:55.000Z',
+    });
+    expect(row?.notifiedAt).toBeUndefined();
+
+    // Also ensure a stale orphan delete cannot remove a newly re-dispatched row.
+    const orphanEnv = makeEnv({
+      now: '2026-06-01T00:20:00.000Z',
+      items: [],
+      orphanGraceSeconds: 600,
+      checkStatus: async watch => {
+        if (watch.dispatchedAt === '2026-06-01T00:00:00.000Z') {
+          await orphanEnv.watches.recordDispatch({
+            sessionId: 's-1',
+            taskId: 'wf-orphan-re',
+            sourceId: 'temporal',
+            ownerRef: 'user:default/alice',
+            ids: { workflowId: 'wf-orphan-re', runId: 'r-fresh' },
+            dispatchedAt: '2026-06-01T00:19:50.000Z',
+            nextCheckAt: '2026-06-01T00:19:50.000Z',
+          });
+        }
+        return 'completed';
+      },
+    });
+    await orphanEnv.watches.recordDispatch({
+      sessionId: 's-1',
+      taskId: 'wf-orphan-re',
+      sourceId: 'temporal',
+      ownerRef: 'user:default/alice',
+      ids: { workflowId: 'wf-orphan-re', runId: 'r-stale' },
+      dispatchedAt: '2026-06-01T00:00:00.000Z',
+      nextCheckAt: '2026-06-01T00:00:00.000Z',
+    });
+    await orphanEnv.useCase.execute();
+    expect(orphanEnv.watches.rows.get('s-1::wf-orphan-re')).toMatchObject({
+      dispatchedAt: '2026-06-01T00:19:50.000Z',
+      ids: { workflowId: 'wf-orphan-re', runId: 'r-fresh' },
+    });
+  });
+
+  it('persists updated ids across non-terminal polls so multi-hop continue-as-new reaches terminal status', async () => {
+    const seenRunIds: string[] = [];
+    const env = makeEnv({
+      now: '2026-06-01T00:00:30.000Z',
+      items: [dispatchItem('wf-can')],
+      checkStatus: async watch => {
+        seenRunIds.push(watch.ids.runId);
+        if (watch.ids.runId === 'run-1') {
+          return {
+            status: 'working',
+            ids: { workflowId: 'wf-can', runId: 'run-2', namespace: 'default' },
+          };
+        }
+        if (watch.ids.runId === 'run-2') {
+          return {
+            status: 'working',
+            ids: { workflowId: 'wf-can', runId: 'run-3', namespace: 'default' },
+          };
+        }
+        return {
+          status: 'completed',
+          ids: { workflowId: 'wf-can', runId: 'run-3', namespace: 'default' },
+        };
+      },
+    });
+    await env.watches.recordDispatch({
+      sessionId: 's-1',
+      taskId: 'wf-can',
+      sourceId: 'temporal',
+      ownerRef: 'user:default/alice',
+      ids: { workflowId: 'wf-can', runId: 'run-1', namespace: 'default' },
+      dispatchedAt: '2026-06-01T00:00:00.000Z',
+      nextCheckAt: '2026-06-01T00:00:00.000Z',
+    });
+
+    await env.useCase.execute();
+    expect(env.watches.rows.get('s-1::wf-can')?.ids.runId).toBe('run-2');
+    expect(env.notificationSend).not.toHaveBeenCalled();
+
+    env.setNow('2026-06-01T00:02:00.000Z');
+    await env.useCase.execute();
+    expect(env.watches.rows.get('s-1::wf-can')?.ids.runId).toBe('run-3');
+    expect(env.notificationSend).not.toHaveBeenCalled();
+
+    env.setNow('2026-06-01T00:05:00.000Z');
+    const finalRes = await env.useCase.execute();
+    expect(finalRes.notified).toBe(1);
+    expect(seenRunIds).toEqual(['run-1', 'run-2', 'run-3']);
+    expect(env.notificationSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('reschedules failing watches with backoff so errors do not starve other due watches', async () => {
+    const polled: string[] = [];
+    const env = makeEnv({
+      now: '2026-06-01T00:01:00.000Z',
+      items: [dispatchItem('wf-ok')],
+      checkStatus: async watch => {
+        polled.push(watch.taskId);
+        if (watch.taskId === 'wf-fail') {
+          throw new Error('upstream timeout');
+        }
+        return 'completed';
+      },
+    });
+    await env.watches.recordDispatch({
+      sessionId: 's-1',
+      taskId: 'wf-fail',
+      sourceId: 'temporal',
+      ownerRef: 'user:default/alice',
+      ids: { workflowId: 'wf-fail', runId: 'r-1' },
+      dispatchedAt: '2026-06-01T00:00:00.000Z',
+      nextCheckAt: '2026-06-01T00:00:00.000Z',
+    });
+    await env.watches.recordDispatch({
+      sessionId: 's-1',
+      taskId: 'wf-ok',
+      sourceId: 'temporal',
+      ownerRef: 'user:default/alice',
+      ids: { workflowId: 'wf-ok', runId: 'r-2' },
+      dispatchedAt: '2026-06-01T00:00:00.000Z',
+      nextCheckAt: '2026-06-01T00:00:01.000Z',
+    });
+
+    const firstTick = await env.useCase.execute();
+    expect(firstTick).toEqual({ checked: 2, notified: 1 });
+    expect(env.logger.warn).toHaveBeenCalledWith(
+      'async task watchdog item failed',
+      expect.objectContaining({ taskId: 'wf-fail', reason: 'Error' }),
+    );
+    const failedRow = env.watches.rows.get('s-1::wf-fail');
+    expect(failedRow?.lastCheckedAt).toBe('2026-06-01T00:01:00.000Z');
+    expect(failedRow?.nextCheckAt).toBe('2026-06-01T00:01:30.000Z');
+
+    // Before backoff elapses, wf-fail is not retried.
+    env.setNow('2026-06-01T00:01:10.000Z');
+    const secondTick = await env.useCase.execute();
+    expect(secondTick).toEqual({ checked: 0, notified: 0 });
+    expect(polled).toEqual(['wf-fail', 'wf-ok']);
+
+    // Once backoff elapses, wf-fail becomes due again.
+    env.setNow('2026-06-01T00:01:30.000Z');
+    const thirdTick = await env.useCase.execute();
+    expect(thirdTick).toEqual({ checked: 1, notified: 0 });
+    expect(polled).toEqual(['wf-fail', 'wf-ok', 'wf-fail']);
   });
 });

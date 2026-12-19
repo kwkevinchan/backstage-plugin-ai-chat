@@ -73,6 +73,7 @@ import {
   HostModelClient,
   ModelCatalog,
   type AfterRun,
+  type AsyncTaskStatusCheckResult,
   type AsyncTaskWatchdogSettings,
   type ImageSettings,
   type ModelMetadata,
@@ -280,7 +281,7 @@ export type HostPorts = {
       checkStatus: (
         watch: AsyncTaskWatch,
         signal: AbortSignal,
-      ) => Promise<AsyncTaskStatus | undefined>;
+      ) => Promise<AsyncTaskStatus | AsyncTaskStatusCheckResult | undefined>;
       beginTick?: () => void;
       settings?: Partial<AsyncTaskWatchdogSettings>;
     };

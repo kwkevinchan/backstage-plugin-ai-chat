@@ -89,11 +89,13 @@ export type { SessionTool } from './usecases/ListSessionTools';
 export { ListToolsets } from './usecases/ListToolsets';
 export {
   DEFAULT_WATCHDOG_BATCH_SIZE,
+  DEFAULT_WATCHDOG_ENABLED,
   DEFAULT_WATCHDOG_INTERVAL_SECONDS,
   DEFAULT_WATCHDOG_MAX_AGE_SECONDS,
   DEFAULT_WATCHDOG_MAX_BACKOFF_SECONDS,
   DEFAULT_WATCHDOG_ORPHAN_GRACE_SECONDS,
   PollAsyncTaskWatches,
+  type AsyncTaskStatusCheckResult,
   type AsyncTaskWatchdogSettings,
 } from './usecases/PollAsyncTaskWatches';
 export { PurgeExpiredSessions } from './usecases/PurgeExpiredSessions';

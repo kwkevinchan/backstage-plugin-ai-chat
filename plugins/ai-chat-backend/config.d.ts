@@ -999,6 +999,13 @@ export interface Config {
      */
     asyncTaskWatchdog?: {
       /**
+       * Whether the background async-task completion watchdog is enabled.
+       * Defaults to `true`. When `false`, the backend does not record rows in
+       * `async_task_watches` and does not schedule `ai-chat-watch-async-tasks`.
+       * @visibility backend
+       */
+      enabled?: boolean;
+      /**
        * How often the global scheduler task runs, in seconds. Defaults to 30.
        * @visibility backend
        */

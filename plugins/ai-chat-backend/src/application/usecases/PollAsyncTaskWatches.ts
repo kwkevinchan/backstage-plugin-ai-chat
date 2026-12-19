@@ -32,6 +32,7 @@ import type {
   SessionRepository,
 } from '../ports';
 
+export const DEFAULT_WATCHDOG_ENABLED = true;
 export const DEFAULT_WATCHDOG_INTERVAL_SECONDS = 30;
 export const DEFAULT_WATCHDOG_BATCH_SIZE = 20;
 export const DEFAULT_WATCHDOG_MAX_BACKOFF_SECONDS = 300;
@@ -40,12 +41,36 @@ export const DEFAULT_WATCHDOG_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 const SERVICE_ACTOR_REF = 'service:ai-chat';
 
 export type AsyncTaskWatchdogSettings = {
+  enabled: boolean;
   intervalSeconds: number;
   batchSize: number;
   maxBackoffSeconds: number;
   orphanGraceSeconds: number;
   maxAgeSeconds: number;
 };
+
+/**
+ * Minimal status result returned by the watchdog checker. Carries only status
+ * and optional updated plain-string identifiers (e.g. a new `runId` after
+ * Temporal continue-as-new) — never task payload content.
+ */
+export type AsyncTaskStatusCheckResult = {
+  status: AsyncTaskStatus;
+  ids?: Record<string, string>;
+};
+
+function sameStringRecord(
+  a: Record<string, string>,
+  b: Record<string, string>,
+): boolean {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
 
 /**
  * Checks due async-task watches using the backend's own service identity and
@@ -67,7 +92,7 @@ export class PollAsyncTaskWatches {
       checkStatus: (
         watch: AsyncTaskWatch,
         signal: AbortSignal,
-      ) => Promise<AsyncTaskStatus | undefined>;
+      ) => Promise<AsyncTaskStatus | AsyncTaskStatusCheckResult | undefined>;
       notifier: Pick<Notifier, 'notifyAsyncTask'>;
       asyncTaskNotifier: AsyncTaskNotifier;
       audit: AuditLog;
@@ -82,6 +107,7 @@ export class PollAsyncTaskWatches {
   ) {
     this.linkPath = deps.linkPath ?? DEFAULT_NOTIFICATION_LINK_PATH;
     this.settings = {
+      enabled: deps.settings?.enabled ?? DEFAULT_WATCHDOG_ENABLED,
       intervalSeconds:
         deps.settings?.intervalSeconds ?? DEFAULT_WATCHDOG_INTERVAL_SECONDS,
       batchSize: deps.settings?.batchSize ?? DEFAULT_WATCHDOG_BATCH_SIZE,
@@ -128,6 +154,25 @@ export class PollAsyncTaskWatches {
           sourceId: watch.sourceId,
           reason: error instanceof Error ? error.name : 'failed',
         });
+        try {
+          await this.deps.watches.scheduleNextCheck({
+            sessionId: watch.sessionId,
+            taskId: watch.taskId,
+            dispatchedAt: watch.dispatchedAt,
+            checkedAt: nowIso,
+            nextCheckAt: this.nextCheckIso(watch, now),
+          });
+        } catch (rescheduleError) {
+          this.deps.logger.warn('async task watchdog reschedule failed', {
+            sessionId: watch.sessionId,
+            taskId: watch.taskId,
+            sourceId: watch.sourceId,
+            reason:
+              rescheduleError instanceof Error
+                ? rescheduleError.name
+                : 'failed',
+          });
+        }
       }
     }
     return { checked, notified };
@@ -140,7 +185,16 @@ export class PollAsyncTaskWatches {
   ): Promise<boolean> {
     const timeoutMs = this.deps.statusTimeoutMs?.(watch.sourceId) ?? 1500;
     const signal = AbortSignal.timeout(Math.max(100, timeoutMs));
-    const status = await this.deps.checkStatus(watch, signal);
+    const checked = await this.deps.checkStatus(watch, signal);
+    const status = typeof checked === 'string' ? checked : checked?.status;
+    const refreshedIds =
+      typeof checked === 'object' && checked !== null ? checked.ids : undefined;
+    const updatedIds =
+      refreshedIds &&
+      Object.keys(refreshedIds).length > 0 &&
+      !sameStringRecord(watch.ids, refreshedIds)
+        ? refreshedIds
+        : undefined;
 
     this.deps.logger.debug?.('async task watchdog checked', {
       sessionId: watch.sessionId,
@@ -153,8 +207,10 @@ export class PollAsyncTaskWatches {
       await this.deps.watches.scheduleNextCheck({
         sessionId: watch.sessionId,
         taskId: watch.taskId,
+        dispatchedAt: watch.dispatchedAt,
         checkedAt: nowIso,
         nextCheckAt: this.nextCheckIso(watch, now),
+        ...(updatedIds !== undefined && { ids: updatedIds }),
       });
       return false;
     }
@@ -169,13 +225,19 @@ export class PollAsyncTaskWatches {
         ? now.getTime() - dispatchedMs
         : this.settings.orphanGraceSeconds * 1000;
       if (ageMs >= this.settings.orphanGraceSeconds * 1000) {
-        await this.deps.watches.delete(watch.sessionId, watch.taskId);
+        await this.deps.watches.delete(
+          watch.sessionId,
+          watch.taskId,
+          watch.dispatchedAt,
+        );
       } else {
         await this.deps.watches.scheduleNextCheck({
           sessionId: watch.sessionId,
           taskId: watch.taskId,
+          dispatchedAt: watch.dispatchedAt,
           checkedAt: nowIso,
           nextCheckAt: this.nextCheckIso(watch, now),
+          ...(updatedIds !== undefined && { ids: updatedIds }),
         });
       }
       return false;
@@ -186,6 +248,7 @@ export class PollAsyncTaskWatches {
       await this.deps.watches.claimNotification({
         sessionId: watch.sessionId,
         taskId: watch.taskId,
+        dispatchedAt: watch.dispatchedAt,
         status: latest.status as AsyncTaskTerminalStatus,
         notifiedAt: nowIso,
       });
@@ -195,6 +258,7 @@ export class PollAsyncTaskWatches {
     const claimed = await this.deps.watches.claimNotification({
       sessionId: watch.sessionId,
       taskId: watch.taskId,
+      dispatchedAt: watch.dispatchedAt,
       status: terminalStatus,
       notifiedAt: nowIso,
     });

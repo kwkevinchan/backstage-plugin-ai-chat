@@ -506,9 +506,11 @@ export const aiChatPlugin = createBackendPlugin({
           }
         }
         const audit = new AuditorAuditLog(auditor);
-        const watchdogActionsListCache = createServiceActionsListCache(actions);
+        const watchdogActionsListCache = aiChat.asyncTaskWatchdog.enabled
+          ? createServiceActionsListCache(actions)
+          : undefined;
         const toolGateway = createToolGateway({
-          actions: watchdogActionsListCache.actions,
+          actions: watchdogActionsListCache?.actions ?? actions,
           catalog,
           logger,
           enabledToolsets: ctx =>
@@ -557,7 +559,7 @@ export const aiChatPlugin = createBackendPlugin({
           logger,
         });
         const asyncTaskWatches =
-          asyncSources.length > 0
+          asyncSources.length > 0 && aiChat.asyncTaskWatchdog.enabled
             ? new KnexAsyncTaskWatchRepository(db)
             : undefined;
         const asyncTools =

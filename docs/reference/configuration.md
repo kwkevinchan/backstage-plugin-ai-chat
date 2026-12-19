@@ -586,11 +586,12 @@ aiChat:
 
 ### Async Task Watchdog
 
-When at least one source is configured under `aiChat.asyncTasks`, the backend registers a global scheduled task (`ai-chat-watch-async-tasks`) that checks unfinished tasks using the backend's own service credentials and notifies the session owner via Signals and Backstage Notifications (when the corresponding modules are installed) once a task reaches `completed`, `failed`, or `canceled`.
+When at least one source is configured under `aiChat.asyncTasks` and `aiChat.asyncTaskWatchdog.enabled` is `true` (the default), the backend registers a global scheduled task (`ai-chat-watch-async-tasks`) that checks unfinished tasks using the backend's own service credentials and notifies the session owner via Signals and Backstage Notifications (when the corresponding modules are installed) once a task reaches `completed`, `failed`, or `canceled`. Set `aiChat.asyncTaskWatchdog.enabled: false` to disable both watch recording and the scheduled task.
 
 | Key                                           | Type    | Default  | Description                                                                                                           |
 | --------------------------------------------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
 | `aiChat.asyncTaskWatchdog`                    | object  | `{}`     | Settings for the background async-task completion watchdog.                                                           |
+| `aiChat.asyncTaskWatchdog.enabled`            | boolean | `true`   | Whether the background watchdog records dispatched watches and schedules `ai-chat-watch-async-tasks`.                 |
 | `aiChat.asyncTaskWatchdog.intervalSeconds`    | integer | `30`     | How often the global scheduler task runs, in seconds (`1`–`3600`).                                                    |
 | `aiChat.asyncTaskWatchdog.batchSize`          | integer | `20`     | Maximum number of due tasks checked per tick (`1`–`500`).                                                             |
 | `aiChat.asyncTaskWatchdog.maxBackoffSeconds`  | integer | `300`    | Upper bound on per-task backoff between checks, in seconds (`1`–`86400`; must be `>= intervalSeconds`).               |

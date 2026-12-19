@@ -18,15 +18,30 @@ import {
   ASYNC_TASK_CONTRACT_VERSION,
   ASYNC_TASK_KIND,
   type AsyncTaskSnapshot,
-  type AsyncTaskStatus,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { CallContext } from '@kwkevinchan/ai-chat-harness';
+import type { AsyncTaskStatusCheckResult } from '../../application';
 import type { AsyncTaskWatch } from '../../application/ports';
 import type { Principal } from '../../domain';
 
 type ListableActions = {
   list(options: { credentials: any }): Promise<any>;
 };
+
+function extractStringIds(
+  raw: Record<string, unknown> | undefined,
+): Record<string, string> | undefined {
+  if (!raw) return undefined;
+  const ids: Record<string, string> = {};
+  let count = 0;
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === 'string') {
+      ids[key] = value;
+      count += 1;
+    }
+  }
+  return count > 0 ? ids : undefined;
+}
 
 /**
  * Per-tick cache for `actions.list` scoped strictly to the watchdog's active
@@ -88,8 +103,10 @@ export function createServiceActionsListCache<TActions extends ListableActions>(
 
 /**
  * Builds the watchdog status-checking callback wired to the plugin's own
- * service credentials. Only the refreshed `status` is returned; payload fields
- * (`summary`, `error`, `awaited`, `artifacts`, etc.) are discarded here.
+ * service credentials. Only the refreshed `status` and plain-string `ids`
+ * (e.g. a new `runId` after Temporal continue-as-new) are returned; payload
+ * fields (`summary`, `error`, `awaited`, `artifacts`, `detailUrl`, etc.) are
+ * discarded here.
  */
 export function createWatchdogStatusChecker(deps: {
   getOwnServiceCredentials: () => Promise<unknown>;
@@ -107,7 +124,7 @@ export function createWatchdogStatusChecker(deps: {
   checkStatus(
     watch: AsyncTaskWatch,
     signal: AbortSignal,
-  ): Promise<AsyncTaskStatus | undefined>;
+  ): Promise<AsyncTaskStatusCheckResult | undefined>;
 } {
   let tickCredentials: Promise<unknown> | undefined;
 
@@ -119,7 +136,7 @@ export function createWatchdogStatusChecker(deps: {
     async checkStatus(
       watch: AsyncTaskWatch,
       signal: AbortSignal,
-    ): Promise<AsyncTaskStatus | undefined> {
+    ): Promise<AsyncTaskStatusCheckResult | undefined> {
       if (!tickCredentials) {
         tickCredentials = deps.getOwnServiceCredentials();
       }
@@ -153,8 +170,14 @@ export function createWatchdogStatusChecker(deps: {
         ctx,
         signal,
       });
-      // Keep only the status; drop summary, error, awaited, artifacts.
-      return refreshed?.status;
+      if (!refreshed) return undefined;
+      // Keep only status and plain-string identifiers; drop summary, error,
+      // awaited, artifacts, detailUrl, and any other payload fields.
+      const ids = extractStringIds(refreshed.ids);
+      return {
+        status: refreshed.status,
+        ...(ids !== undefined && { ids }),
+      };
     },
   };
 }
