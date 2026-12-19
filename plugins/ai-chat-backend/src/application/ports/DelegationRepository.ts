@@ -412,11 +412,36 @@ export interface DelegationRepository {
     childSessionId: string,
   ): Promise<void>;
 
+  /**
+   * Moves a delegation from `active` to `reporting` and charges nothing itself.
+   * Returns `true` only for the call that made the transition; every other
+   * state (including an already `reporting` delegation) returns `false`, so
+   * callers can charge plan steps exactly once.
+   */
   markDelegationReporting?(input: {
     chainId: string;
     delegationId: string;
     nowIso: string;
   }): Promise<boolean>;
+
+  /**
+   * Atomically claims the dispatch of an `active` delegation by moving its
+   * `next_dispatch_at` to `leaseUntilIso`, but only while the delegation is
+   * due (`next_dispatch_at` unset or `<= nowIso`). Returns `true` for exactly
+   * one concurrent caller; the claim expires on its own at `leaseUntilIso`.
+   */
+  claimChildDispatch?(input: {
+    delegationId: string;
+    nowIso: string;
+    leaseUntilIso: string;
+  }): Promise<boolean>;
+
+  /** Releases a dispatch claim made by `claimChildDispatch` (no-op if it expired or was replaced). */
+  releaseChildDispatch?(input: {
+    delegationId: string;
+    leaseUntilIso: string;
+    nowIso: string;
+  }): Promise<void>;
 
   markReportDispatched?(input: {
     delegationId: string;

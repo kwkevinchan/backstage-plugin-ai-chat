@@ -502,12 +502,15 @@ export class DelegatedApprovalForbidden extends ChatDomainError {
   }
 }
 
-/** Drafting a delegation plan requires at least one persisted user message in the session. */
+/**
+ * Drafting a delegation plan requires a persisted user message written in the
+ * session itself; messages copied in by a fork do not count.
+ */
 export class DelegationDraftUserMessageMissing extends ChatDomainError {
   constructor(sessionId: string) {
     super(
       'DELEGATION_DRAFT_USER_MESSAGE_MISSING',
-      `Session ${sessionId} has no user message to draft a delegation plan from`,
+      `Session ${sessionId} has no user message of its own to draft a delegation plan from`,
     );
   }
 }

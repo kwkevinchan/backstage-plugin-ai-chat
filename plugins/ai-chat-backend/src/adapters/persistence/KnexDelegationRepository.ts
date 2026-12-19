@@ -1417,8 +1417,7 @@ export class KnexDelegationRepository implements DelegationRepository {
         return false;
       }
       const delUpdated = await trx<DelegationRow>(DELEGATIONS_TABLE)
-        .where({ id: input.delegationId })
-        .whereIn('status', ['active', 'reporting'])
+        .where({ id: input.delegationId, status: 'active' })
         .update({
           status: 'reporting',
           report_pending: true,
@@ -1435,6 +1434,41 @@ export class KnexDelegationRepository implements DelegationRepository {
         });
       return true;
     });
+  }
+
+  async claimChildDispatch(input: {
+    delegationId: string;
+    nowIso: string;
+    leaseUntilIso: string;
+  }): Promise<boolean> {
+    const updated = await this.db<DelegationRow>(DELEGATIONS_TABLE)
+      .where({ id: input.delegationId, status: 'active' })
+      .andWhere(qb => {
+        qb.whereNull('next_dispatch_at').orWhere(
+          'next_dispatch_at',
+          '<=',
+          input.nowIso,
+        );
+      })
+      .update({
+        next_dispatch_at: input.leaseUntilIso,
+        updated_at: input.nowIso,
+      });
+    return updated === 1;
+  }
+
+  async releaseChildDispatch(input: {
+    delegationId: string;
+    leaseUntilIso: string;
+    nowIso: string;
+  }): Promise<void> {
+    await this.db<DelegationRow>(DELEGATIONS_TABLE)
+      .where({
+        id: input.delegationId,
+        status: 'active',
+        next_dispatch_at: input.leaseUntilIso,
+      })
+      .update({ next_dispatch_at: null, updated_at: input.nowIso });
   }
 
   async markReportDispatched(input: {

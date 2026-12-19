@@ -152,20 +152,21 @@ export class DelegationPlanService {
     await assertOwnerCanRead(this.options, session, input.principal);
     assertNotChildSession(session);
 
+    // A fork copies the original author's messages. A plan is only drafted
+    // from a message the session owner wrote after the fork, never from copied
+    // text.
     const latestUserMessage = await readLatestUserMessage(
       this.options.items,
       session.id,
+      session.forkedCopiedUpToSeq ?? 0,
     );
     if (!latestUserMessage) {
       throw new DelegationDraftUserMessageMissing(session.id);
     }
     const userTurnText = latestUserMessage.text;
-    const forkBoundary = session.forkedCopiedUpToSeq ?? 0;
-    const isInheritedFromFork = latestUserMessage.seq <= forkBoundary;
 
-    const origin: DelegationPlanOrigin = isInheritedFromFork
-      ? 'other'
-      : input.origin ?? 'isolated_user_turn_draft';
+    const origin: DelegationPlanOrigin =
+      input.origin ?? 'isolated_user_turn_draft';
 
     const agent = await this.options.agents.agent(session.agentId);
     const model = this.options.models.forAgent(agent);
@@ -454,18 +455,26 @@ function parseStoredPlan(planJson: string): ExecutionPlan {
   return JSON.parse(planJson) as ExecutionPlan;
 }
 
+/**
+ * The newest non-empty user message written after `afterSeq` (the last item
+ * copied in by a fork; `0` when the session is not a fork).
+ */
 async function readLatestUserMessage(
   items: DraftItemReader,
   sessionId: string,
+  afterSeq: number,
 ): Promise<{ seq: number; text: string } | undefined> {
   if (items.latestUserMessage) {
     const latest = await items.latestUserMessage(sessionId);
     const trimmed = latest?.text.trim();
-    return latest && trimmed ? { seq: latest.seq, text: trimmed } : undefined;
+    return latest && trimmed && latest.seq > afterSeq
+      ? { seq: latest.seq, text: trimmed }
+      : undefined;
   }
   const all = await items.read(sessionId);
   for (let i = all.length - 1; i >= 0; i -= 1) {
     const item = all[i];
+    if (item.seq <= afterSeq) break;
     if (item.kind === 'user_message') {
       const trimmed = item.text.trim();
       if (trimmed) return { seq: item.seq, text: trimmed };

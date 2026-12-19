@@ -516,8 +516,31 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
     });
   }
 
-  it('prevents auto-approval from forked user messages until the fork owner sends a new message', async () => {
-    const env = await createEnv({ canAutoApprove: true });
+  it('refuses to draft from messages copied by a fork until the fork owner sends a new message', async () => {
+    let modelCalls = 0;
+    const draftJson = JSON.stringify(
+      basePlan({
+        allowedTools: ['catalog:get-entity'],
+        directWriteTools: [],
+        budget: {
+          maxTotalTokens: 5000,
+          maxToolCalls: 5,
+          maxSteps: 3,
+          maxWallClockSeconds: 600,
+        },
+        ttlSeconds: 600,
+      }),
+    );
+    const env = await createEnv({
+      canAutoApprove: true,
+      scriptModel: () => {
+        modelCalls += 1;
+        return [
+          { type: 'text', text: draftJson },
+          { type: 'usage', inputTokens: 10, outputTokens: 20 },
+        ];
+      },
+    });
     try {
       const alice = makePrincipal('user:default/alice');
       const bob = makePrincipal('user:default/bob');
@@ -546,15 +569,25 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
 
       await env.sessions.update(bobFork.id, { autoApproveDelegation: true });
 
+      // Drafting without a message of his own would read Alice's copied text.
       const firstProposal = await request(env.app)
         .post(`/api/ai-chat/sessions/${bobFork.id}/delegations/draft`)
         .set('x-test-user', bob.userRef)
         .set('AI-Chat-IdP-Token', 'idp-bob')
         .send({});
-      expect(firstProposal.status).toBe(201);
-      expect(firstProposal.body.mode).toBe('awaiting_confirm');
+      expect(firstProposal.status).toBe(400);
+      expect(firstProposal.body.error.name).toBe(
+        'DelegationDraftUserMessageMissing',
+      );
+      expect(modelCalls).toBe(0);
+      const drafts = await request(env.app)
+        .get(`/api/ai-chat/sessions/${bobFork.id}/delegations/drafts`)
+        .set('x-test-user', bob.userRef);
+      expect(drafts.status).toBe(200);
+      expect(drafts.body.items).toEqual([]);
 
-      // Once Bob sends his own message after forkedCopiedUpToSeq, auto-approval applies.
+      // Once Bob sends his own message after forkedCopiedUpToSeq, drafting
+      // works as before and auto-approval applies.
       await appendUserMsg(env, bobFork.id, 'Now check payments entity for me');
       const secondProposal = await request(env.app)
         .post(`/api/ai-chat/sessions/${bobFork.id}/delegations/draft`)
@@ -564,6 +597,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
       expect(secondProposal.status).toBe(201);
       expect(secondProposal.body.mode).toBe('auto_approved');
       expect(secondProposal.body.status).toBe('active');
+      expect(modelCalls).toBeGreaterThanOrEqual(1);
     } finally {
       await env.db.destroy();
     }
@@ -1321,6 +1355,156 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         parent = await env.delegationRepo.createChildDelegation(draft);
       }
       expect(parent.depth).toBe(2);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  async function issueChildGrant(
+    env: Awaited<ReturnType<typeof createEnv>>,
+    tag: string,
+  ) {
+    const alice = makePrincipal('user:default/alice');
+    const main = await env.sessions.create({
+      ownerRef: alice.userRef,
+      agentId: 'default',
+      enabledToolsets: [],
+    });
+    const plan = basePlan({
+      allowedTools: ['catalog:get-entity'],
+      directWriteTools: [],
+      budget: {
+        maxTotalTokens: 10_000,
+        maxToolCalls: 10,
+        maxSteps: 6,
+        maxWallClockSeconds: 1800,
+      },
+    });
+    const issued = await env.host.delegation!.grants.issueGrant({
+      rootSessionId: main.id,
+      ownerRef: alice.userRef,
+      subjectToken: `idp-${tag}`,
+      useCase: 'subagent',
+      approvalMode: 'manual',
+      budget: plan.budget,
+      planJson: JSON.stringify(plan),
+      expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+      circuitBreakerLimit: 3,
+      maxActiveSubagentChainsPerUser: 2,
+    });
+    return { alice, main, plan, issued };
+  }
+
+  it('does not run a child twice when its run ended before the delegation moved to reporting, and charges the plan steps once', async () => {
+    const env = await createEnv();
+    try {
+      const { alice, main, plan, issued } = await issueChildGrant(env, 'dup-a');
+      // The first dispatch already ran and ended; the backend stopped before
+      // the delegation became `reporting`.
+      const childSession = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+        parentSessionId: main.id,
+        delegationId: issued.delegation.id,
+      });
+      await env.delegationRepo.attachChildSession!(
+        issued.delegation.id,
+        childSession.id,
+      );
+      const firstRun = await env.runs.start(childSession.id, {
+        delegationId: issued.delegation.id,
+        runKind: 'delegated_child',
+      });
+      await finishRun(env, firstRun);
+
+      const first = await env.host.delegation!.executor!.runChildDelegation(
+        issued.delegation.id,
+      );
+      expect(first).toBe('skipped');
+      const second = await env.host.delegation!.executor!.runChildDelegation(
+        issued.delegation.id,
+      );
+      expect(second).toBe('skipped');
+
+      const childRuns = (await env.runs.listBySession(childSession.id)).filter(
+        r => r.runKind === 'delegated_child',
+      );
+      expect(childRuns).toHaveLength(1);
+      const delegation = await env.delegationRepo.getDelegation(
+        issued.delegation.id,
+      );
+      expect(delegation!.status).toBe('reporting');
+      const chain = await env.delegationRepo.getChain(issued.chain.id);
+      expect(chain!.usedSteps).toBe(plan.steps.length);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('moves a delegation to reporting only once so plan steps are not charged twice', async () => {
+    const env = await createEnv();
+    try {
+      const { issued } = await issueChildGrant(env, 'dup-b');
+      const mark = () =>
+        env.delegationRepo.markDelegationReporting!({
+          chainId: issued.chain.id,
+          delegationId: issued.delegation.id,
+          nowIso: env.clock.now().toISOString(),
+        });
+      const results = await Promise.all([mark(), mark()]);
+      expect(results.filter(Boolean)).toHaveLength(1);
+      expect(await mark()).toBe(false);
+      const delegation = await env.delegationRepo.getDelegation(
+        issued.delegation.id,
+      );
+      expect(delegation!.status).toBe('reporting');
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('lets only one dispatcher claim a new delegation and creates one child session and one run', async () => {
+    const env = await createEnv();
+    try {
+      const { issued } = await issueChildGrant(env, 'dup-c');
+      const claim = (leaseSeconds: number) =>
+        env.delegationRepo.claimChildDispatch!({
+          delegationId: issued.delegation.id,
+          nowIso: env.clock.now().toISOString(),
+          leaseUntilIso: new Date(
+            env.clock.now().getTime() + leaseSeconds * 1000,
+          ).toISOString(),
+        });
+      // Two dispatchers (for example two backend instances) race for it.
+      const claims = await Promise.all([claim(120), claim(120)]);
+      expect(claims.filter(Boolean)).toHaveLength(1);
+
+      // The loser, and the local executor, skip it and create nothing.
+      const skipped = await env.host.delegation!.executor!.runChildDelegation(
+        issued.delegation.id,
+      );
+      expect(skipped).toBe('skipped');
+      const claimed = await env.delegationRepo.getDelegation(
+        issued.delegation.id,
+      );
+      expect(claimed!.childSessionId).toBeUndefined();
+
+      // A claim whose dispatcher disappeared expires on its own.
+      env.clock.advanceSeconds(121);
+      const started = await env.host.delegation!.executor!.runChildDelegation(
+        issued.delegation.id,
+      );
+      expect(started).toBe('started');
+      await new Promise(resolve => setTimeout(resolve, 250));
+      const after = await env.delegationRepo.getDelegation(
+        issued.delegation.id,
+      );
+      expect(after!.childSessionId).toBeDefined();
+      const childRuns = (
+        await env.runs.listBySession(after!.childSessionId!)
+      ).filter(r => r.runKind === 'delegated_child');
+      expect(childRuns).toHaveLength(1);
     } finally {
       await env.db.destroy();
     }

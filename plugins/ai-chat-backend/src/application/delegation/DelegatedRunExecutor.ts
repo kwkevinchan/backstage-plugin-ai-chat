@@ -60,6 +60,8 @@ export const REDISPATCH_DELEGATION_STEP_TOOL_ID = 'redispatch_delegation_step';
 
 const MAX_RETRY_BACKOFF_SECONDS = 300;
 const BASE_RETRY_BACKOFF_SECONDS = 10;
+/** How long a dispatcher owns an `active` delegation before another may claim it. */
+const CHILD_DISPATCH_CLAIM_SECONDS = 120;
 
 export type DelegatedRunExecutorDeps = {
   sessions: SessionRepository;
@@ -108,6 +110,8 @@ export class DelegatedRunExecutor {
       return 'skipped';
     }
     this.inFlightChildren.add(delegationId);
+    let claim: { delegationId: string; leaseUntilIso: string } | undefined;
+    let keepClaim = false;
     try {
       const delegation = await this.deps.delegations.getDelegation(
         delegationId,
@@ -122,6 +126,21 @@ export class DelegatedRunExecutor {
         return 'skipped';
       }
 
+      // Claim the dispatch atomically so that concurrent ticks and other
+      // backend instances never start the same delegation twice.
+      if (this.deps.delegations.claimChildDispatch) {
+        const leaseUntilIso = new Date(
+          now.getTime() + CHILD_DISPATCH_CLAIM_SECONDS * 1000,
+        ).toISOString();
+        const claimed = await this.deps.delegations.claimChildDispatch({
+          delegationId: delegation.id,
+          nowIso: now.toISOString(),
+          leaseUntilIso,
+        });
+        if (!claimed) return 'skipped';
+        claim = { delegationId: delegation.id, leaseUntilIso };
+      }
+
       const plan = parsePlan(delegation.planJson);
       const principal = await this.safeResolvePrincipal(delegation, signal);
       if (!principal) return 'skipped';
@@ -134,9 +153,34 @@ export class DelegatedRunExecutor {
         rootSession,
         plan,
       );
+      // Another dispatcher attached its own child session first.
+      if (!childSession) return 'skipped';
 
       const existingActive = await this.deps.runs.findActive(childSession.id);
-      if (existingActive) return 'skipped';
+      if (existingActive) {
+        keepClaim = true;
+        return 'skipped';
+      }
+
+      // A child run of this delegation already ended (for example the backend
+      // stopped before the delegation moved to `reporting`): finish the
+      // transition instead of running the plan again.
+      const priorRuns = (await this.deps.runs.listBySession(childSession.id))
+        .filter(
+          r =>
+            r.runKind === 'delegated_child' &&
+            r.delegationId === delegation.id &&
+            !(r.status === 'failed' && r.endReason === 'not_started'),
+        )
+        .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+      const lastPrior = priorRuns[priorRuns.length - 1];
+      if (lastPrior) {
+        keepClaim = true;
+        if (lastPrior.endedAt !== undefined) {
+          await this.onChildRunDone(delegation.id, lastPrior.id);
+        }
+        return 'skipped';
+      }
 
       let slot;
       try {
@@ -144,6 +188,7 @@ export class DelegatedRunExecutor {
       } catch (error) {
         if (error instanceof BackendBusy || error instanceof ShuttingDown) {
           await this.scheduleRetry(delegation, now);
+          keepClaim = true;
           return 'retry';
         }
         throw error;
@@ -163,7 +208,10 @@ export class DelegatedRunExecutor {
         });
       } catch (error) {
         slot.release();
-        if (error instanceof RunAlreadyActive) return 'skipped';
+        if (error instanceof RunAlreadyActive) {
+          keepClaim = true;
+          return 'skipped';
+        }
         throw error;
       }
 
@@ -223,6 +271,7 @@ export class DelegatedRunExecutor {
               error: error instanceof Error ? error.message : String(error),
             });
           });
+        keepClaim = true;
         return 'started';
       } catch (error) {
         slot.release();
@@ -231,6 +280,19 @@ export class DelegatedRunExecutor {
       }
     } finally {
       this.inFlightChildren.delete(delegationId);
+      if (claim && !keepClaim) {
+        try {
+          await this.deps.delegations.releaseChildDispatch?.({
+            ...claim,
+            nowIso: this.deps.clock.now().toISOString(),
+          });
+        } catch (error) {
+          this.deps.logger.warn('Could not release child dispatch claim', {
+            delegationId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
     }
   }
 
@@ -860,7 +922,7 @@ export class DelegatedRunExecutor {
     delegation: DelegationRecord,
     rootSession: Session,
     plan: ExecutionPlan,
-  ): Promise<Session> {
+  ): Promise<Session | undefined> {
     if (delegation.childSessionId) {
       return this.deps.sessions.get(delegation.childSessionId);
     }
@@ -882,6 +944,20 @@ export class DelegatedRunExecutor {
       delegationId: delegation.id,
     });
     await this.deps.delegations.attachChildSession?.(delegation.id, created.id);
+    const attached = await this.deps.delegations.getDelegation(delegation.id);
+    if (attached && attached.childSessionId !== created.id) {
+      // Lost the attach race: drop the session that never got linked.
+      try {
+        await this.deps.sessions.delete(created.id);
+      } catch (error) {
+        this.deps.logger.warn('Could not remove unattached child session', {
+          delegationId: delegation.id,
+          sessionId: created.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      return undefined;
+    }
     return created;
   }
 

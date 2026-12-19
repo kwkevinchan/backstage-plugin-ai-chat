@@ -2795,7 +2795,7 @@ paths:
       operationId: proposeDelegationPlan
       tags: [Delegations]
       summary: Draft an isolated execution plan for a delegated run.
-      description: Drafts an execution plan using only the session's latest persisted user message, administrator upper-bound template, and sanitized tool list (excluding untrusted tool descriptions). Returns 400 (`DelegationDraftUserMessageMissing`) when the session has no user message, 403 (`DelegatedApprovalForbidden`) for delegated credentials, and 404 (`DelegationDisabled`) when delegation is disabled or inactive. Automatically approves and issues a grant only when all five auto-approval gates hold and an identity-provider token is present; otherwise stores a pre-confirmation draft.
+      description: Drafts an execution plan using only the session's latest persisted user message, administrator upper-bound template, and sanitized tool list (excluding untrusted tool descriptions). Returns 400 (`DelegationDraftUserMessageMissing`) when the session has no user message of its own (a forked session must receive a new message first; copied messages are never used), 403 (`DelegatedApprovalForbidden`) for delegated credentials, and 404 (`DelegationDisabled`) when delegation is disabled or inactive. Automatically approves and issues a grant only when all five auto-approval gates hold and an identity-provider token is present; otherwise stores a pre-confirmation draft.
       responses:
         '201':
           description: Draft created or plan auto-approved.
