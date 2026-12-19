@@ -76,8 +76,10 @@ export type RenewDelegationsSummary = {
  *   ciphertexts, notifies the owner via Backstage Notifications, and records
  *   `delegation-renew-failed`.
  * - Client configuration error (`401` / `invalid_client`): logs an error and
- *   records one `delegation-renew-failed` audit event without invalidating
- *   grants or sending notifications, so the next tick retries once fixed.
+ *   records one `delegation-renew-failed` audit event for that OAuth client
+ *   without invalidating grants or sending notifications, skips only remaining
+ *   grants sharing the same `exchangeClientId` in the current tick, and allows
+ *   other clients (e.g. primary vs. sub-delegation) to continue renewing.
  */
 export class RenewDelegations {
   private readonly batchSize: number;
@@ -96,9 +98,10 @@ export class RenewDelegations {
     };
 
     const attempted = new Set<string>();
-    let stopTickForClientConfig = false;
+    const failedClientIds = new Set<string>();
+    let cursor: { nextRenewAt: string; id: string } | undefined;
 
-    while (!signal?.aborted && !stopTickForClientConfig) {
+    while (!signal?.aborted) {
       const now = this.options.clock.now();
       const nowIso = now.toISOString();
       const nowMs = now.getTime();
@@ -106,27 +109,42 @@ export class RenewDelegations {
       const due = await this.options.delegations.listDueForRenewal({
         now: nowIso,
         limit: this.batchSize,
+        ...(cursor ? { after: cursor } : {}),
+        ...(failedClientIds.size > 0
+          ? { excludeClientIds: [...failedClientIds] }
+          : {}),
       });
-      const fresh = due.filter(d => !attempted.has(d.id));
-      if (fresh.length === 0) {
+      if (due.length === 0) {
         break;
       }
 
-      for (const candidate of fresh) {
-        if (signal?.aborted || stopTickForClientConfig) break;
+      const last = due[due.length - 1];
+      const nextCursor = last.nextRenewAt
+        ? { nextRenewAt: last.nextRenewAt, id: last.id }
+        : undefined;
+
+      for (const candidate of due) {
+        if (signal?.aborted) break;
+        if (
+          attempted.has(candidate.id) ||
+          failedClientIds.has(candidate.exchangeClientId)
+        ) {
+          summary.skipped += 1;
+          continue;
+        }
         attempted.add(candidate.id);
         summary.checked += 1;
 
         try {
-          const stoppedByConfig = await this.renewOne(
+          const failedClientId = await this.renewOne(
             candidate,
             nowIso,
             nowMs,
             summary,
             signal,
           );
-          if (stoppedByConfig) {
-            stopTickForClientConfig = true;
+          if (failedClientId) {
+            failedClientIds.add(failedClientId);
           }
         } catch (error) {
           this.options.logger.warn(
@@ -139,6 +157,11 @@ export class RenewDelegations {
           );
         }
       }
+
+      if (due.length < this.batchSize || !nextCursor) {
+        break;
+      }
+      cursor = nextCursor;
     }
 
     return summary;
@@ -150,7 +173,7 @@ export class RenewDelegations {
     nowMs: number,
     summary: RenewDelegationsSummary,
     signal?: AbortSignal,
-  ): Promise<boolean> {
+  ): Promise<string | undefined> {
     type LockResult =
       | { kind: 'skipped' }
       | { kind: 'renewed' }
@@ -287,20 +310,21 @@ export class RenewDelegations {
 
     if (!outcome || outcome.kind === 'skipped') {
       summary.skipped += 1;
-      return false;
+      return undefined;
     }
 
     if (outcome.kind === 'renewed') {
       summary.renewed += 1;
-      return false;
+      return undefined;
     }
 
     if (outcome.kind === 'client_config_error') {
       this.options.logger.error(
-        'Delegation client configuration error during renewal; keeping delegations active for retry',
+        'Delegation client configuration error during renewal; skipping this client for the rest of the tick and keeping delegations active for retry',
         {
           delegationId: outcome.row.id,
           chainId: outcome.row.chainId,
+          exchangeClientId: outcome.row.exchangeClientId,
           error: 'client_config_error',
           ...(outcome.status !== undefined && { status: outcome.status }),
         },
@@ -313,7 +337,7 @@ export class RenewDelegations {
         delegationId: outcome.row.id,
         errorName: 'client_config_error',
       });
-      return true;
+      return outcome.row.exchangeClientId;
     }
 
     if (outcome.kind === 'transient_error') {
@@ -325,7 +349,7 @@ export class RenewDelegations {
           error: outcome.errorName,
         },
       );
-      return false;
+      return undefined;
     }
 
     if (outcome.kind === 'expired') {
@@ -353,7 +377,7 @@ export class RenewDelegations {
         reason: skippedForSibling ? 'sibling_active' : 'grant_expired',
       });
       await this.notifyOwner(outcome.row);
-      return false;
+      return undefined;
     }
 
     if (outcome.kind === 'failed_invalidated') {
@@ -375,7 +399,7 @@ export class RenewDelegations {
       await this.notifyOwner(outcome.row);
     }
 
-    return false;
+    return undefined;
   }
 
   private async invokeInvalidatedHook(

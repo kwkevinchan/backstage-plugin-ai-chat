@@ -150,9 +150,21 @@ export class DelegatedIdentityResolver {
         signal,
       });
 
-    if (bs.userEntityRef && bs.userEntityRef !== kc.ownerRef) {
+    if (!bs.userEntityRef || bs.userEntityRef !== kc.ownerRef) {
+      this.options.logger.warn(
+        'Backstage user token principal missing or mismatched for delegation',
+        {
+          delegationId,
+          chainId: kc.delegation.chainId,
+          reason: !bs.userEntityRef
+            ? 'missing_principal'
+            : 'principal_mismatch',
+        },
+      );
       throw new DelegationTokenError(
-        'Backstage user token principal does not match delegation owner',
+        !bs.userEntityRef
+          ? 'Backstage user token response is missing userEntityRef'
+          : 'Backstage user token principal does not match delegation owner',
         { code: 'unauthorized', permanent: true },
       );
     }
@@ -403,14 +415,25 @@ export class DelegatedIdentityResolver {
     let keycloakRevoked = false;
     let skippedForSibling = false;
     if (input.reason === 'grant_expired' && this.revokeHelper) {
-      const revoked = await this.revokeHelper({
-        credentials: input.clearedCredentials,
-        excludeDelegationIds: input.delegationIds,
-        forceRevokeKeycloak: false,
-        signal,
-      });
-      keycloakRevoked = revoked.keycloakRevoked;
-      skippedForSibling = revoked.skippedForSibling;
+      try {
+        const revoked = await this.revokeHelper({
+          credentials: input.clearedCredentials,
+          excludeDelegationIds: input.delegationIds,
+          forceRevokeKeycloak: false,
+          signal,
+        });
+        keycloakRevoked = revoked.keycloakRevoked;
+        skippedForSibling = revoked.skippedForSibling;
+      } catch (error) {
+        this.options.logger.warn(
+          'Could not revoke Keycloak session for expired delegation',
+          {
+            delegationId: input.row.id,
+            chainId: input.row.chainId,
+            error: error instanceof Error ? error.name : 'failed',
+          },
+        );
+      }
     }
 
     try {

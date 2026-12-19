@@ -200,6 +200,8 @@ export interface DelegationRepository {
   listDueForRenewal(input: {
     now: string;
     limit: number;
+    after?: { nextRenewAt: string; id: string };
+    excludeClientIds?: readonly string[];
   }): Promise<DelegationRecord[]>;
 
   /**

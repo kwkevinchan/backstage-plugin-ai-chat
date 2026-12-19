@@ -257,13 +257,30 @@ export class KnexDelegationRepository implements DelegationRepository {
   async listDueForRenewal(input: {
     now: string;
     limit: number;
+    after?: { nextRenewAt: string; id: string };
+    excludeClientIds?: readonly string[];
   }): Promise<DelegationRecord[]> {
-    const rows = await this.db<DelegationRow>(DELEGATIONS_TABLE)
+    const query = this.db<DelegationRow>(DELEGATIONS_TABLE)
       .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
       .whereNotNull('encrypted_refresh_token')
       .whereNotNull('next_renew_at')
-      .andWhere('next_renew_at', '<=', input.now)
+      .andWhere('next_renew_at', '<=', input.now);
+    if (input.excludeClientIds && input.excludeClientIds.length > 0) {
+      query.whereNotIn('exchange_client_id', [...input.excludeClientIds]);
+    }
+    if (input.after) {
+      const { nextRenewAt, id } = input.after;
+      query.andWhere(qb => {
+        qb.where('next_renew_at', '>', nextRenewAt).orWhere(inner => {
+          inner
+            .where('next_renew_at', '=', nextRenewAt)
+            .andWhere('id', '>', id);
+        });
+      });
+    }
+    const rows = await query
       .orderBy('next_renew_at', 'asc')
+      .orderBy('id', 'asc')
       .limit(input.limit);
     return rows.map(toDelegation);
   }
