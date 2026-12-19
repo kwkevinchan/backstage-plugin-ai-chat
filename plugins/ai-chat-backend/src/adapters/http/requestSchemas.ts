@@ -137,8 +137,22 @@ export const updateSessionBody = requestContract<UpdateChatSessionRequest>()(
     modelId: id.nullable().optional(),
     reasoningEffort: reasoningEffort.nullable().optional(),
     autoApproveTasks: z.boolean().optional(),
+    autoApproveDelegation: z.boolean().optional(),
   }),
 );
+
+export const pendingActionsQuery = z.object({
+  status: z
+    .enum([
+      'pending',
+      'executing',
+      'executed',
+      'rejected',
+      'expired',
+      'cancelled',
+    ])
+    .optional(),
+});
 
 const sourceId = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 

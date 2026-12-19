@@ -117,6 +117,13 @@ describe('the OpenAPI spec', () => {
       'DirectStartRejected',
       'NotTaskRequester',
       'AsyncTaskReauthFailed',
+      'DelegationDisabled',
+      'DelegationDraftNotFound',
+      'DelegationDraftConflict',
+      'DelegationIdpTokenRequired',
+      'PendingActionNotFound',
+      'PendingActionConflict',
+      'DelegatedApprovalForbidden',
     ];
     for (const name of names) expect(description).toContain(`\`${name}\``);
   });
@@ -199,6 +206,15 @@ describe('the OpenAPI spec', () => {
       chatPaths.expiredSessions(),
       chatPaths.expiredSession('{id}'),
       chatPaths.forkExpiredSession('{id}'),
+      chatPaths.delegationDraft('{id}'),
+      chatPaths.delegationDrafts('{id}'),
+      chatPaths.confirmDelegationDraft('{id}', '{draftId}'),
+      chatPaths.rejectDelegationDraft('{id}', '{draftId}'),
+      chatPaths.delegationPendingActions('{id}'),
+      chatPaths.approveDelegationPendingAction('{id}', '{actionId}'),
+      chatPaths.rejectDelegationPendingAction('{id}', '{actionId}'),
+      chatPaths.approveAllDelegationPendingActions('{id}'),
+      chatPaths.rejectAllDelegationPendingActions('{id}'),
     ].map(path => decodeURIComponent(path));
     expect(paths.sort()).toEqual(Object.keys(spec.paths).sort());
   });

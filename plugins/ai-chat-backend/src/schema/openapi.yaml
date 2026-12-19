@@ -35,6 +35,8 @@ tags:
     description: Read-only shares of a session. Only the owner of the session lists, makes, changes and cancels them; each change is written to the auditor.
   - name: Expired sessions
     description: Sessions that the retention removed and the backend kept in an object store (`aiChat.retention.expired`). Only the owner reads them, read-only; a share does not carry over. Another user's expired session answers 404, like one that does not exist.
+  - name: Delegations
+    description: Delegated-run execution plan drafts and pending actions awaiting owner confirmation or approval (`aiChat.delegation`). Returns 404 (`DelegationDisabled`) when delegation is disabled or inactive.
 security:
   - JWT: []
 components:
@@ -151,7 +153,7 @@ components:
           properties:
             name:
               type: string
-              description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `InsertNotSupported`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes`, `ModelNotAllowed`, `ReasoningNotSupported`, `ModelSelectionNotSupported` (400), `BackendBusy` (503), and the ones of the sections that follow: `TooManyActiveRuns`, `AsyncTaskPollLimited` (429), `ExpiredSessionNotFound`, `ShareNotFound` (404), `InvalidShare`, `LiveSharingDisabled`, `TooManyReferences`, `EmptyMessage` (400), `AttachmentInUse` (409), `DirectStartRejected` (400 or 403), `NotTaskRequester` (403), and `AsyncTaskReauthFailed` (400 or 502).'
+              description: 'The name of the error. The errors of the input phase keep their own name, so a client can tell apart errors of one status: `RunNotRunning`, `InsertLimitReached`, `InsertNotSupported`, `NoActiveRun`, `QueueFull`, `QueueChanged`, `TooManyPendingAttachments` (409), `QueuedMessageNotFound`, `AttachmentNotFound` (404, or 400 when a message names an image that is not in the session), `UnsupportedAttachmentType` (415), `AttachmentTooLarge` (413), and `InvalidAttachment`, `TooManyAttachments`, `ImagesNotSupported`, `TooManyImageBytes`, `ModelNotAllowed`, `ReasoningNotSupported`, `ModelSelectionNotSupported` (400), `BackendBusy` (503), and the ones of the sections that follow: `TooManyActiveRuns`, `AsyncTaskPollLimited` (429), `ExpiredSessionNotFound`, `ShareNotFound` (404), `InvalidShare`, `LiveSharingDisabled`, `TooManyReferences`, `EmptyMessage` (400), `AttachmentInUse` (409), `DirectStartRejected` (400 or 403), `NotTaskRequester` (403), `AsyncTaskReauthFailed` (400 or 502), `DelegationDisabled`, `DelegationDraftNotFound`, `PendingActionNotFound` (404), `DelegationAlreadyActive`, `DelegationDraftConflict`, `PendingActionConflict` (409), `DelegationIdpTokenRequired`, `DelegationDraftUserMessageMissing` (400), and `DelegatedApprovalForbidden` (403).'
             message:
               type: string
           required: [name, message]
@@ -339,6 +341,13 @@ components:
             enabled:
               type: boolean
           required: [enabled]
+        delegation:
+          type: object
+          description: Present when delegated runs (`aiChat.delegation`) are active on this backend. Absent when disabled or inactive.
+          properties:
+            enabled:
+              type: boolean
+          required: [enabled]
       required: [images, insertMaxPerRun, queueMaxMessages, references]
     ChatQuickPrompt:
       type: object
@@ -417,6 +426,9 @@ components:
         autoApproveTasks:
           type: boolean
           description: When true, eligible async task dispatches are approved as `auto:<user>` without a prompt. Absent or false means off. A forked session starts false.
+        autoApproveDelegation:
+          type: boolean
+          description: When true and all five auto-approval gates hold, drafted delegation execution plans may start without a confirmation card. Absent or false means off. A forked session starts false.
         archivedAt:
           type: string
         createdAt:
@@ -1241,6 +1253,165 @@ components:
           items:
             $ref: '#/components/schemas/ChatShare'
       required: [items]
+    DelegationBudget:
+      type: object
+      properties:
+        maxTotalTokens:
+          type: integer
+          minimum: 1
+        maxToolCalls:
+          type: integer
+          minimum: 1
+        maxSteps:
+          type: integer
+          minimum: 1
+          maximum: 10
+        maxWallClockSeconds:
+          type: integer
+          minimum: 1
+      required: [maxTotalTokens, maxToolCalls, maxSteps, maxWallClockSeconds]
+    ExecutionPlanStep:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        dod:
+          type: string
+      required: [id, title, dod]
+    ExecutionPlan:
+      type: object
+      properties:
+        goal:
+          type: string
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionPlanStep'
+        allowedTools:
+          type: array
+          items:
+            type: string
+        directWriteTools:
+          type: array
+          items:
+            type: string
+        budget:
+          $ref: '#/components/schemas/DelegationBudget'
+        ttlSeconds:
+          type: integer
+          minimum: 1
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+        [goal, steps, allowedTools, directWriteTools, budget, ttlSeconds]
+    DelegationDraft:
+      type: object
+      properties:
+        id:
+          type: string
+        rootSessionId:
+          type: string
+        status:
+          type: string
+          enum: [awaiting_confirm, confirmed, rejected, expired]
+        plan:
+          $ref: '#/components/schemas/ExecutionPlan'
+        planHash:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        [
+          id,
+          rootSessionId,
+          status,
+          plan,
+          planHash,
+          expiresAt,
+          createdAt,
+          updatedAt,
+        ]
+    DelegationPendingAction:
+      type: object
+      properties:
+        id:
+          type: string
+        chainId:
+          type: string
+        delegationId:
+          type: string
+        rootSessionId:
+          type: string
+        sourceSessionId:
+          type: string
+        sourceRunId:
+          type: string
+        callId:
+          type: string
+        toolId:
+          type: string
+        input:
+          type: object
+          additionalProperties: true
+        reason:
+          type: string
+          enum:
+            [
+              out_of_plan,
+              ask_not_direct_write,
+              unrelated_to_dod,
+              circuit_breaker_tripped,
+            ]
+        status:
+          type: string
+          enum: [pending, executing, executed, rejected, expired, cancelled]
+        decidedBy:
+          type: string
+        decidedAt:
+          type: string
+          format: date-time
+        resultStatus:
+          type: string
+          enum: [ok, error]
+        resultSummary:
+          type: object
+          additionalProperties: true
+        expiresAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        [
+          id,
+          chainId,
+          delegationId,
+          rootSessionId,
+          sourceSessionId,
+          sourceRunId,
+          callId,
+          toolId,
+          input,
+          reason,
+          status,
+          expiresAt,
+          createdAt,
+          updatedAt,
+        ]
 paths:
   /sessions:
     get:
@@ -1400,6 +1571,9 @@ paths:
                 autoApproveTasks:
                   type: boolean
                   description: Turns auto approval of eligible task dispatches on or off. Only the owner can change it.
+                autoApproveDelegation:
+                  type: boolean
+                  description: Turns automatic approval for eligible delegation execution plans on or off. Only the owner with non-delegated credentials can change it.
                 archived:
                   type: boolean
                 enabledToolsets:
@@ -2472,4 +2646,281 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/delegations/draft:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+    post:
+      operationId: proposeDelegationPlan
+      tags: [Delegations]
+      summary: Draft an isolated execution plan for a delegated run.
+      description: Drafts an execution plan using only the session's latest persisted user message, administrator upper-bound template, and sanitized tool list (excluding untrusted tool descriptions). Returns 400 (`DelegationDraftUserMessageMissing`) when the session has no user message, 403 (`DelegatedApprovalForbidden`) for delegated credentials, and 404 (`DelegationDisabled`) when delegation is disabled or inactive. Automatically approves and issues a grant only when all five auto-approval gates hold and an identity-provider token is present; otherwise stores a pre-confirmation draft.
+      responses:
+        '201':
+          description: Draft created or plan auto-approved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mode:
+                    type: string
+                    enum: [awaiting_confirm, auto_approved]
+                  plan:
+                    $ref: '#/components/schemas/ExecutionPlan'
+                  draft:
+                    $ref: '#/components/schemas/DelegationDraft'
+                  chainId:
+                    type: string
+                  delegationId:
+                    type: string
+                  autoApproveSkippedReasons:
+                    type: array
+                    items:
+                      type: string
+                required: [mode, plan]
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/delegations/drafts:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+    get:
+      operationId: listDelegationDrafts
+      tags: [Delegations]
+      summary: List awaiting-confirmation delegation drafts of the session.
+      description: Returns unexpired pre-confirmation execution plan drafts owned by the caller in this session.
+      responses:
+        '200':
+          description: Awaiting delegation drafts.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DelegationDraft'
+                required: [items]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/delegations/drafts/{draftId}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - name: draftId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: confirmDelegationDraft
+      tags: [Delegations]
+      summary: Confirm a delegation draft and issue the delegation grant using the current user token.
+      description: Atomically confirms an awaiting delegation draft and exchanges the live `AI-Chat-IdP-Token` header for a delegation grant. Returns 400 (`DelegationIdpTokenRequired`) when the header is missing, 403 (`DelegatedApprovalForbidden`) for delegated credentials, and 409 (`DelegationDraftConflict`) when the draft is no longer awaiting confirmation.
+      responses:
+        '200':
+          description: Draft confirmed and grant issued.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  draft:
+                    $ref: '#/components/schemas/DelegationDraft'
+                  chainId:
+                    type: string
+                  delegationId:
+                    type: string
+                  plan:
+                    $ref: '#/components/schemas/ExecutionPlan'
+                required: [draft, chainId, delegationId, plan]
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/delegations/drafts/{draftId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - name: draftId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: rejectDelegationDraft
+      tags: [Delegations]
+      summary: Reject an awaiting delegation draft without issuing any grant.
+      description: Marks an awaiting delegation draft as rejected so it can no longer be confirmed. Does not issue a delegation grant.
+      responses:
+        '204':
+          description: Draft rejected.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/delegations/pending-actions:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - name: status
+        in: query
+        required: false
+        description: Optional status filter for pending actions.
+        allowReserved: true
+        schema:
+          type: string
+          enum: [pending, executing, executed, rejected, expired, cancelled]
+    get:
+      operationId: listDelegationPendingActions
+      tags: [Delegations]
+      summary: List pending actions queued for owner approval in this session.
+      description: Returns delegated-run tool calls queued for owner review in this session, optionally filtered by `status`.
+      responses:
+        '200':
+          description: Pending actions list.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DelegationPendingAction'
+                required: [items]
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/delegations/pending-actions/{actionId}/approve:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - name: actionId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: approveDelegationPendingAction
+      tags: [Delegations]
+      summary: Approve and execute one pending action once using the approving user's live credentials.
+      description: Atomically claims a pending action, re-verifies live tool policy and input schema hash, and executes the tool once with the approving user's live credentials. Refuses delegated credentials with 403 and duplicate or expired approvals with 409.
+      responses:
+        '200':
+          description: Pending action executed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegationPendingAction'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/delegations/pending-actions/{actionId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - name: actionId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: rejectDelegationPendingAction
+      tags: [Delegations]
+      summary: Reject one pending action without executing it.
+      description: Transitions a pending action to `rejected` without invoking the tool. Refuses delegated credentials with 403.
+      responses:
+        '200':
+          description: Pending action rejected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegationPendingAction'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/delegations/pending-actions/approve-all:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+    post:
+      operationId: approveAllDelegationPendingActions
+      tags: [Delegations]
+      summary: Approve and execute all currently pending actions in the session using the approving user's live credentials.
+      description: Iterates through all currently pending actions in the session and executes each once under live policy and schema checks with the approving user's live credentials. Refuses delegated credentials with 403.
+      responses:
+        '200':
+          description: Executed pending actions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DelegationPendingAction'
+                required: [items]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/delegations/pending-actions/reject-all:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+    post:
+      operationId: rejectAllDelegationPendingActions
+      tags: [Delegations]
+      summary: Reject all currently pending actions in the session.
+      description: Marks every currently pending action in the session as `rejected` without invoking any tool. Refuses delegated credentials with 403.
+      responses:
+        '200':
+          description: Number of rejected pending actions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  rejectedCount:
+                    type: integer
+                    minimum: 0
+                required: [rejectedCount]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
           $ref: '#/components/responses/Error'

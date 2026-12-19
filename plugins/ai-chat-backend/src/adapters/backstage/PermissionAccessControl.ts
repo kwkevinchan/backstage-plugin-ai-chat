@@ -21,6 +21,7 @@ import type {
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import type { PolicyDecision } from '@backstage/plugin-permission-common';
 import {
+  aiChatDelegationAutoApprovePermission,
   aiChatRunCancelPermission,
   aiChatSessionReadPermission,
   aiChatToolsetUsePermission,
@@ -134,5 +135,23 @@ export class PermissionAccessControl implements AccessControl {
     return input.toolsetIds.filter(id =>
       this.deps.toolsetAuthorizer(decision, { id }),
     );
+  }
+
+  /**
+   * `ai-chat.delegation.auto-approve` (D-38, D-44). Returns `false` whenever
+   * `permission.enabled !== true` so automatic delegation approval never turns
+   * on when the permission framework is off.
+   */
+  async canAutoApproveDelegation(principal: Principal): Promise<boolean> {
+    if (this.deps.permissionsEnabled !== true) {
+      return false;
+    }
+    const [decision] = await this.deps.permissions.authorize(
+      [{ permission: aiChatDelegationAutoApprovePermission }],
+      {
+        credentials: principal.credentials as BackstageCredentials,
+      },
+    );
+    return decision.result === AuthorizeResult.ALLOW;
   }
 }

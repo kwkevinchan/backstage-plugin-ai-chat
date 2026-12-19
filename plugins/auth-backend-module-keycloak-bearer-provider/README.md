@@ -47,7 +47,7 @@ auth:
           # Or: preferredUsernameMatchingUserEntityName
 ```
 
-If your deployment needs a custom sign-in resolver (for example matching an enterprise claim), register your own provider factory using the exported `keycloakBearerAuthenticator` and `createProxyAuthProviderFactory` from `@backstage/plugin-auth-node`.
+If your deployment needs a custom sign-in resolver (for example matching an enterprise claim), register your own provider factory using the exported `keycloakBearerAuthenticator` and `createProxyAuthProviderFactory` from `@backstage/plugin-auth-node`. The built-in resolvers automatically embed a signed `delegated: true` claim on every issued Backstage user token so downstream plugins (such as `ai-chat-backend`) can refuse delegated credentials on interactive confirmation and approval endpoints; **custom sign-in resolvers do not add this claim automatically** and must explicitly pass `delegated: true` in `ctx.issueToken({ claims: { sub, ent, delegated: true } })`.
 
 ## Keycloak setup
 

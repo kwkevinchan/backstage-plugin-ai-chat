@@ -28,6 +28,13 @@ import {
   AttachmentNotFound,
   AttachmentTooLarge,
   BackendBusy,
+  DelegatedApprovalForbidden,
+  DelegationAlreadyActive,
+  DelegationDisabled,
+  DelegationDraftConflict,
+  DelegationDraftNotFound,
+  DelegationDraftUserMessageMissing,
+  DelegationIdpTokenRequired,
   EmptyMessage,
   ExpiredSessionNotFound,
   ImagesNotSupported,
@@ -40,6 +47,8 @@ import {
   ModelSelectionNotSupported,
   NoActiveRun,
   NotSessionOwner,
+  PendingActionConflict,
+  PendingActionNotFound,
   QueueChanged,
   QueuedMessageNotFound,
   QueueFull,
@@ -151,6 +160,29 @@ export function toHttpError(error: unknown): unknown {
   }
   if (error instanceof AsyncTaskNotFound) {
     return new NotFoundError(error.message);
+  }
+  if (
+    error instanceof DelegationDisabled ||
+    error instanceof DelegationDraftNotFound ||
+    error instanceof PendingActionNotFound
+  ) {
+    return new NamedHttpError(error.name, 404, error.message);
+  }
+  if (
+    error instanceof DelegationAlreadyActive ||
+    error instanceof DelegationDraftConflict ||
+    error instanceof PendingActionConflict
+  ) {
+    return new NamedHttpError(error.name, 409, error.message);
+  }
+  if (error instanceof DelegatedApprovalForbidden) {
+    return new NamedHttpError(error.name, 403, error.message);
+  }
+  if (
+    error instanceof DelegationIdpTokenRequired ||
+    error instanceof DelegationDraftUserMessageMissing
+  ) {
+    return new NamedHttpError(error.name, 400, error.message);
   }
   if (error instanceof NotTaskRequester) {
     return new NamedHttpError(error.name, 403, error.message);

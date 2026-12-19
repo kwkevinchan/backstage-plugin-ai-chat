@@ -29,15 +29,56 @@ export const MAX_DELEGATION_STEPS_PER_CHAIN = 10;
 export const DEFAULT_DELEGATION_RENEWAL_INTERVAL_SECONDS = 600;
 export const DEFAULT_DELEGATION_RENEW_BEFORE_IDLE_SECONDS = 900;
 export const DEFAULT_BACKSTAGE_TOKEN_BUFFER_SECONDS = 30;
+export const DEFAULT_DELEGATION_DISPATCH_INTERVAL_SECONDS = 15;
+export const DEFAULT_DELEGATION_PLAN_TTL_SECONDS = 7200;
+export const DEFAULT_DELEGATION_UPPER_BOUND_MAX_PLAN_TTL_SECONDS = 28_800;
+export const DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS = 3600;
+export const DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS = 3;
+export const DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS = 24;
+export const DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS = 86_400;
+
+export const DEFAULT_DELEGATION_UPPER_BOUND_BUDGET = {
+  maxTotalTokens: 100_000,
+  maxToolCalls: 40,
+  maxSteps: 10,
+  maxWallClockSeconds: 7200,
+} as const;
+
+export const DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET = {
+  maxTotalTokens: 30_000,
+  maxToolCalls: 15,
+  maxSteps: 5,
+  maxWallClockSeconds: 1800,
+} as const;
+
+/** Tool categories that can never enter the auto-approve template. */
+export const FORBIDDEN_AUTO_APPROVE_CATEGORIES: ReadonlySet<string> = new Set([
+  'merge',
+  'deploy',
+  'permission',
+]);
 
 const MIN_CHAINS_PER_USER = 1;
 const MAX_CHAINS_PER_USER = 20;
 const MIN_RENEWAL_SECONDS = 30;
 const MAX_RENEWAL_SECONDS = 86_400;
+const MIN_DISPATCH_INTERVAL_SECONDS = 5;
+const MAX_DISPATCH_INTERVAL_SECONDS = 3600;
 const MIN_BUFFER_SECONDS = 0;
 const MAX_BUFFER_SECONDS = 600;
 const MIN_TIMEOUT_MS = 1000;
 const MAX_TIMEOUT_MS = 60_000;
+const MIN_PLAN_TTL_SECONDS = 60;
+const MAX_PLAN_TTL_SECONDS = 86_400;
+const MIN_PENDING_ACTION_TTL_SECONDS = 60;
+const MAX_PENDING_ACTION_TTL_SECONDS = 604_800;
+const MIN_CIRCUIT_BREAKER_CALLS = 1;
+const MAX_CIRCUIT_BREAKER_CALLS = 100;
+const MIN_COOLDOWN_HOURS = 1;
+const MAX_COOLDOWN_HOURS = 720;
+const MAX_BUDGET_TOKENS = 10_000_000;
+const MAX_BUDGET_TOOL_CALLS = 1000;
+const MAX_BUDGET_WALL_CLOCK_SECONDS = 86_400;
 
 /**
  * Dedicated OAuth 2.0 Token Exchange client for delegated runs. Must use a
@@ -70,6 +111,54 @@ export type DelegationRenewalConfig = {
   renewBeforeIdleSeconds: number;
 };
 
+/** Budget caps shared by a delegation chain. */
+export type DelegationBudgetConfig = {
+  maxTotalTokens: number;
+  maxToolCalls: number;
+  maxSteps: number;
+  maxWallClockSeconds: number;
+};
+
+/** Administrator upper-bound template applied before confirmation or execution. */
+export type DelegationUpperBoundConfig = {
+  allowedTools: string[];
+  directWriteTools: string[];
+  maxPlanTtlSeconds: number;
+  budget: DelegationBudgetConfig;
+};
+
+/**
+ * Stricter template for automatic approval. Wildcards (`*`) are forbidden;
+ * `merge`, `deploy`, `permission`, and untagged write tools are rejected.
+ */
+export type DelegationAutoApproveConfig = {
+  allowedTools: string[];
+  directWriteTools: string[];
+  maxPlanTtlSeconds: number;
+  maxBudget: DelegationBudgetConfig;
+};
+
+/** Circuit-breaker threshold and auto-approve cooldown window. */
+export type DelegationCircuitBreakerConfig = {
+  maxBlockedCalls: number;
+  autoApproveCooldownHours: number;
+};
+
+/** Default settings for drafted plans and pending actions. */
+export type DelegationDefaultsConfig = {
+  planTtlSeconds: number;
+};
+
+/** Pending action expiry settings. */
+export type DelegationPendingActionsConfig = {
+  ttlSeconds: number;
+};
+
+/** Delegation scheduler dispatch interval settings. */
+export type DelegationSchedulerConfig = {
+  dispatchIntervalSeconds: number;
+};
+
 /**
  * Delegated-run configuration (`aiChat.delegation`).
  *
@@ -90,7 +179,15 @@ export type DelegationConfig = {
   tokenExchange?: DelegationTokenExchangeConfig;
   subDelegation: DelegationSubDelegationConfig;
   renewal: DelegationRenewalConfig;
+  scheduler: DelegationSchedulerConfig;
   backstageTokenBufferSeconds: number;
+  defaults: DelegationDefaultsConfig;
+  toolCategories: Record<string, string>;
+  deny: string[];
+  upperBound: DelegationUpperBoundConfig;
+  autoApprove: DelegationAutoApproveConfig;
+  circuitBreaker: DelegationCircuitBreakerConfig;
+  pendingActions: DelegationPendingActionsConfig;
 };
 
 /** Reads and validates `aiChat.delegation`. */
@@ -154,6 +251,19 @@ export function readDelegationConfig(
         )
       : DEFAULT_DELEGATION_RENEW_BEFORE_IDLE_SECONDS,
   };
+  const schedulerBlock = block.getOptionalConfig('scheduler');
+  const scheduler: DelegationSchedulerConfig = {
+    dispatchIntervalSeconds: schedulerBlock
+      ? readRange(
+          schedulerBlock,
+          'dispatchIntervalSeconds',
+          `${path}.scheduler`,
+          DEFAULT_DELEGATION_DISPATCH_INTERVAL_SECONDS,
+          MIN_DISPATCH_INTERVAL_SECONDS,
+          MAX_DISPATCH_INTERVAL_SECONDS,
+        )
+      : DEFAULT_DELEGATION_DISPATCH_INTERVAL_SECONDS,
+  };
   const backstageTokenBufferSeconds = readRange(
     block,
     'backstageTokenBufferSeconds',
@@ -165,17 +275,101 @@ export function readDelegationConfig(
   const subDelegation = readSubDelegation(
     block.getOptionalConfig('subDelegation'),
   );
+  const toolCategories = readToolCategories(
+    block.getOptionalConfig('toolCategories'),
+    `${path}.toolCategories`,
+  );
+  const deny = readToolPatternList(block, 'deny', path, {
+    allowWildcard: true,
+  });
+  const upperBound = readUpperBound(
+    block.getOptionalConfig('upperBound'),
+    `${path}.upperBound`,
+    maxStepsPerChain,
+  );
+  const autoApprove = readAutoApprove(
+    block.getOptionalConfig('autoApprove'),
+    `${path}.autoApprove`,
+    maxStepsPerChain,
+    upperBound.maxPlanTtlSeconds,
+    toolCategories,
+  );
+  const defaultsBlock = block.getOptionalConfig('defaults');
+  const defaultPlanTtlFallback = Math.min(
+    DEFAULT_DELEGATION_PLAN_TTL_SECONDS,
+    upperBound.maxPlanTtlSeconds,
+  );
+  const defaults: DelegationDefaultsConfig = {
+    planTtlSeconds: defaultsBlock
+      ? readRange(
+          defaultsBlock,
+          'planTtlSeconds',
+          `${path}.defaults`,
+          defaultPlanTtlFallback,
+          MIN_PLAN_TTL_SECONDS,
+          upperBound.maxPlanTtlSeconds,
+        )
+      : defaultPlanTtlFallback,
+  };
+  const circuitBreakerBlock = block.getOptionalConfig('circuitBreaker');
+  const circuitBreaker: DelegationCircuitBreakerConfig = {
+    maxBlockedCalls: circuitBreakerBlock
+      ? readRange(
+          circuitBreakerBlock,
+          'maxBlockedCalls',
+          `${path}.circuitBreaker`,
+          DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS,
+          MIN_CIRCUIT_BREAKER_CALLS,
+          MAX_CIRCUIT_BREAKER_CALLS,
+        )
+      : DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS,
+    autoApproveCooldownHours: circuitBreakerBlock
+      ? readRange(
+          circuitBreakerBlock,
+          'autoApproveCooldownHours',
+          `${path}.circuitBreaker`,
+          DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS,
+          MIN_COOLDOWN_HOURS,
+          MAX_COOLDOWN_HOURS,
+        )
+      : DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS,
+  };
+  const pendingActionsBlock = block.getOptionalConfig('pendingActions');
+  const pendingActions: DelegationPendingActionsConfig = {
+    ttlSeconds: pendingActionsBlock
+      ? readRange(
+          pendingActionsBlock,
+          'ttlSeconds',
+          `${path}.pendingActions`,
+          DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS,
+          MIN_PENDING_ACTION_TTL_SECONDS,
+          MAX_PENDING_ACTION_TTL_SECONDS,
+        )
+      : DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS,
+  };
 
-  const inactive = (disabledReason: string): DelegationConfig => ({
-    enabled: true,
-    active: false,
-    disabledReason,
+  const shared = {
     maxChainsPerUser,
     maxDepth,
     maxStepsPerChain,
     subDelegation,
     renewal,
+    scheduler,
     backstageTokenBufferSeconds,
+    defaults,
+    toolCategories,
+    deny,
+    upperBound,
+    autoApprove,
+    circuitBreaker,
+    pendingActions,
+  };
+
+  const inactive = (disabledReason: string): DelegationConfig => ({
+    enabled: true,
+    active: false,
+    disabledReason,
+    ...shared,
   });
 
   if (!orchestratorTokenExchange.enabled) {
@@ -248,9 +442,7 @@ export function readDelegationConfig(
   return {
     enabled: true,
     active: true,
-    maxChainsPerUser,
-    maxDepth,
-    maxStepsPerChain,
+    ...shared,
     tokenExchange: {
       tokenUrl,
       revocationUrl,
@@ -260,9 +452,6 @@ export function readDelegationConfig(
       encryptionKey,
       timeoutMs,
     },
-    subDelegation,
-    renewal,
-    backstageTokenBufferSeconds,
   };
 }
 
@@ -278,7 +467,34 @@ function disabled(): DelegationConfig {
       intervalSeconds: DEFAULT_DELEGATION_RENEWAL_INTERVAL_SECONDS,
       renewBeforeIdleSeconds: DEFAULT_DELEGATION_RENEW_BEFORE_IDLE_SECONDS,
     },
+    scheduler: {
+      dispatchIntervalSeconds: DEFAULT_DELEGATION_DISPATCH_INTERVAL_SECONDS,
+    },
     backstageTokenBufferSeconds: DEFAULT_BACKSTAGE_TOKEN_BUFFER_SECONDS,
+    defaults: {
+      planTtlSeconds: DEFAULT_DELEGATION_PLAN_TTL_SECONDS,
+    },
+    toolCategories: {},
+    deny: [],
+    upperBound: {
+      allowedTools: [],
+      directWriteTools: [],
+      maxPlanTtlSeconds: DEFAULT_DELEGATION_UPPER_BOUND_MAX_PLAN_TTL_SECONDS,
+      budget: { ...DEFAULT_DELEGATION_UPPER_BOUND_BUDGET },
+    },
+    autoApprove: {
+      allowedTools: [],
+      directWriteTools: [],
+      maxPlanTtlSeconds: DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS,
+      maxBudget: { ...DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET },
+    },
+    circuitBreaker: {
+      maxBlockedCalls: DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS,
+      autoApproveCooldownHours: DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS,
+    },
+    pendingActions: {
+      ttlSeconds: DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS,
+    },
   };
 }
 
@@ -418,4 +634,228 @@ function readRange(
     );
   }
   return value;
+}
+
+function readToolCategories(
+  block: Config | undefined,
+  path: string,
+): Record<string, string> {
+  if (!block) return {};
+  const result: Record<string, string> = {};
+  for (const key of block.keys()) {
+    const toolId = key.trim();
+    const raw = block.getOptionalString(key)?.trim().toLowerCase();
+    if (!toolId || !raw) {
+      throw new InputError(
+        `${path}.${key} must be a non-empty category string`,
+      );
+    }
+    result[toolId] = raw;
+  }
+  return result;
+}
+
+function readToolPatternList(
+  block: Config | undefined,
+  key: string,
+  path: string,
+  options: { allowWildcard: boolean },
+): string[] {
+  if (!block) return [];
+  const raw = block.getOptionalStringArray(key);
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of raw) {
+    const trimmed = entry.trim();
+    if (!trimmed) {
+      throw new InputError(`${path}.${key} entries must be non-empty strings`);
+    }
+    if (!options.allowWildcard && trimmed.includes('*')) {
+      throw new InputError(
+        `${path}.${key} cannot contain wildcards ("*"): "${trimmed}"`,
+      );
+    }
+    if (!seen.has(trimmed)) {
+      seen.add(trimmed);
+      out.push(trimmed);
+    }
+  }
+  return out;
+}
+
+function readBudget(
+  block: Config | undefined,
+  path: string,
+  defaults: DelegationBudgetConfig,
+  maxStepsCap: number,
+): DelegationBudgetConfig {
+  const defaultMaxSteps = Math.min(defaults.maxSteps, maxStepsCap);
+  if (!block) {
+    return { ...defaults, maxSteps: defaultMaxSteps };
+  }
+  return {
+    maxTotalTokens: readRange(
+      block,
+      'maxTotalTokens',
+      path,
+      defaults.maxTotalTokens,
+      1,
+      MAX_BUDGET_TOKENS,
+    ),
+    maxToolCalls: readRange(
+      block,
+      'maxToolCalls',
+      path,
+      defaults.maxToolCalls,
+      1,
+      MAX_BUDGET_TOOL_CALLS,
+    ),
+    maxSteps: readRange(
+      block,
+      'maxSteps',
+      path,
+      defaultMaxSteps,
+      1,
+      maxStepsCap,
+    ),
+    maxWallClockSeconds: readRange(
+      block,
+      'maxWallClockSeconds',
+      path,
+      defaults.maxWallClockSeconds,
+      MIN_PLAN_TTL_SECONDS,
+      MAX_BUDGET_WALL_CLOCK_SECONDS,
+    ),
+  };
+}
+
+function readUpperBound(
+  block: Config | undefined,
+  path: string,
+  maxStepsPerChain: number,
+): DelegationUpperBoundConfig {
+  if (!block) {
+    return {
+      allowedTools: [],
+      directWriteTools: [],
+      maxPlanTtlSeconds: DEFAULT_DELEGATION_UPPER_BOUND_MAX_PLAN_TTL_SECONDS,
+      budget: {
+        ...DEFAULT_DELEGATION_UPPER_BOUND_BUDGET,
+        maxSteps: Math.min(
+          DEFAULT_DELEGATION_UPPER_BOUND_BUDGET.maxSteps,
+          maxStepsPerChain,
+        ),
+      },
+    };
+  }
+  const allowedTools = readToolPatternList(block, 'allowedTools', path, {
+    allowWildcard: true,
+  });
+  const directWriteTools = readToolPatternList(
+    block,
+    'directWriteTools',
+    path,
+    { allowWildcard: true },
+  );
+  const maxPlanTtlSeconds = readRange(
+    block,
+    'maxPlanTtlSeconds',
+    path,
+    DEFAULT_DELEGATION_UPPER_BOUND_MAX_PLAN_TTL_SECONDS,
+    MIN_PLAN_TTL_SECONDS,
+    MAX_PLAN_TTL_SECONDS,
+  );
+  const budget = readBudget(
+    block.getOptionalConfig('budget'),
+    `${path}.budget`,
+    DEFAULT_DELEGATION_UPPER_BOUND_BUDGET,
+    maxStepsPerChain,
+  );
+  return {
+    allowedTools,
+    directWriteTools,
+    maxPlanTtlSeconds,
+    budget,
+  };
+}
+
+function readAutoApprove(
+  block: Config | undefined,
+  path: string,
+  maxStepsPerChain: number,
+  upperBoundMaxPlanTtlSeconds: number,
+  toolCategories: Record<string, string>,
+): DelegationAutoApproveConfig {
+  const defaultTtl = Math.min(
+    DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS,
+    upperBoundMaxPlanTtlSeconds,
+  );
+  if (!block) {
+    return {
+      allowedTools: [],
+      directWriteTools: [],
+      maxPlanTtlSeconds: defaultTtl,
+      maxBudget: {
+        ...DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET,
+        maxSteps: Math.min(
+          DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET.maxSteps,
+          maxStepsPerChain,
+        ),
+      },
+    };
+  }
+  const allowedTools = readToolPatternList(block, 'allowedTools', path, {
+    allowWildcard: false,
+  });
+  const directWriteTools = readToolPatternList(
+    block,
+    'directWriteTools',
+    path,
+    { allowWildcard: false },
+  );
+
+  for (const toolId of allowedTools) {
+    const category = toolCategories[toolId];
+    if (category && FORBIDDEN_AUTO_APPROVE_CATEGORIES.has(category)) {
+      throw new InputError(
+        `${path}.allowedTools cannot include tool "${toolId}" with forbidden category "${category}"`,
+      );
+    }
+  }
+
+  for (const toolId of directWriteTools) {
+    const category = toolCategories[toolId];
+    if (!category) {
+      throw new InputError(
+        `${path}.directWriteTools cannot include untagged write tool "${toolId}"; assign an allowed category in aiChat.delegation.toolCategories`,
+      );
+    }
+    if (FORBIDDEN_AUTO_APPROVE_CATEGORIES.has(category)) {
+      throw new InputError(
+        `${path}.directWriteTools cannot include tool "${toolId}" with forbidden category "${category}"`,
+      );
+    }
+  }
+
+  const maxPlanTtlSeconds = readRange(
+    block,
+    'maxPlanTtlSeconds',
+    path,
+    defaultTtl,
+    MIN_PLAN_TTL_SECONDS,
+    upperBoundMaxPlanTtlSeconds,
+  );
+  const maxBudget = readBudget(
+    block.getOptionalConfig('maxBudget'),
+    `${path}.maxBudget`,
+    DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET,
+    maxStepsPerChain,
+  );
+  return {
+    allowedTools,
+    directWriteTools,
+    maxPlanTtlSeconds,
+    maxBudget,
+  };
 }

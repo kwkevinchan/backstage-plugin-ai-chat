@@ -22,11 +22,19 @@ import type {
 import type { Request } from 'express';
 import type { Principal } from '../../domain';
 
+const LIMITED_USER_TOKEN_TYP = 'vnd.backstage.limited-user';
+
 /**
  * Reads the signed-in user from a request: only a user is accepted, never a
  * service. `credentials` is what the tools run with; `credentialsExpireAt` is
  * when the token of the user stops working, so a run can end before that (V-06).
  * The expiry is left out when the token cannot tell it.
+ *
+ * After `httpAuth.credentials` cryptographically verifies the Backstage token,
+ * inspects its signed claims for `delegated: true` (issued by `keycloak-bearer`)
+ * or a `vnd.backstage.limited-user` header (which strips custom claims) so
+ * delegated credentials cannot confirm plans, approve pending actions, or toggle
+ * `autoApproveDelegation`.
  */
 export async function principalFromRequest(
   req: Request,
@@ -47,10 +55,74 @@ export async function principalFromRequest(
   } catch {
     // A token that cannot say when it expires: the configured limit applies.
   }
+  const delegated = isDelegatedRequestToken(req);
   return {
     userRef: info.userEntityRef,
     ownershipRefs: info.ownershipEntityRefs,
     credentials,
     ...(credentialsExpireAt !== undefined && { credentialsExpireAt }),
+    ...(delegated && { delegated: true }),
   };
+}
+
+function isDelegatedRequestToken(req: Request): boolean {
+  const token = extractRequestToken(req);
+  if (!token) {
+    return false;
+  }
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return false;
+  }
+  try {
+    const header = JSON.parse(
+      Buffer.from(parts[0], 'base64url').toString('utf8'),
+    ) as { typ?: unknown };
+    if (header.typ === LIMITED_USER_TOKEN_TYP) {
+      return true;
+    }
+    const payload = JSON.parse(
+      Buffer.from(parts[1], 'base64url').toString('utf8'),
+    ) as { delegated?: unknown };
+    return payload.delegated === true;
+  } catch {
+    return false;
+  }
+}
+
+function readHeader(req: Request, name: string): string | undefined {
+  if (typeof req.header === 'function') {
+    return req.header(name);
+  }
+  const value = req.headers?.[name.toLowerCase()];
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value[0];
+  return undefined;
+}
+
+function extractRequestToken(req: Request): string | undefined {
+  const authHeader = readHeader(req, 'authorization');
+  if (authHeader) {
+    const match = authHeader.match(/^Bearer\s+(\S+)$/i);
+    if (match) return match[1];
+  }
+  const cookieHeader = readHeader(req, 'cookie');
+  if (cookieHeader) {
+    for (const part of cookieHeader.split(';')) {
+      const idx = part.indexOf('=');
+      if (idx <= 0) continue;
+      const name = part.slice(0, idx).trim();
+      if (name === 'backstage-user-cookie') {
+        const value = part.slice(idx + 1).trim();
+        if (value) {
+          try {
+            return decodeURIComponent(value);
+          } catch {
+            return value;
+          }
+        }
+      }
+    }
+  }
+  return undefined;
 }

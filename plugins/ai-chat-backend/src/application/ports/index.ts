@@ -52,17 +52,26 @@ export {
   NoopDelegationNotifier,
 } from './DelegationNotifier';
 export type {
+  CircuitBreakerIncrementResult,
   ClearedDelegationCredential,
   CreateChainInput,
+  CreateDelegationDraftInput,
   CreateDelegationInput,
+  CreatePendingActionInput,
   DelegationApprovalMode,
   DelegationChainRecord,
+  DelegationDraftRecord,
+  DelegationDraftStatus,
   DelegationLockHandle,
+  DelegationPendingActionReason,
+  DelegationPendingActionRecord,
+  DelegationPendingActionStatus,
   DelegationRecord,
   DelegationRepository,
   DelegationStatus,
   DelegationTerminalStatus,
   DelegationUseCase,
+  ReserveToolCallBudgetResult,
 } from './DelegationRepository';
 export { ACTIVE_DELEGATION_STATUSES } from './DelegationRepository';
 export type {

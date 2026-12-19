@@ -36,6 +36,8 @@ import {
   type ChatSessionDetail,
   type ChatShare,
   type ChatToolset,
+  type DelegationDraft,
+  type DelegationPendingAction,
   type SessionSignalActivity,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
@@ -67,6 +69,8 @@ import {
 import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
 import { Composer } from './Composer';
 import { ComposerQueue, DRAFT_RECOVERED_TEXT } from './ComposerQueue';
+import { DelegationPendingActionsPanel } from './DelegationPendingActionsPanel';
+import { DelegationPlanCard } from './DelegationPlanCard';
 import { latestContextInputTokens } from '../domain/contextGauge';
 import { resolveModelSelection } from '../domain/modelSelector';
 import type { OutgoingMessage } from '../domain/types';
@@ -533,6 +537,152 @@ export function SessionView(props: SessionViewProps) {
     [signalApi],
   );
 
+  const delegationEnabled =
+    !shared && inputConfig?.delegation?.enabled === true;
+  const [delegationDrafts, setDelegationDrafts] = useState<DelegationDraft[]>(
+    [],
+  );
+  const [pendingActions, setPendingActions] = useState<
+    DelegationPendingAction[]
+  >([]);
+  const [delegationBusyDraftId, setDelegationBusyDraftId] = useState<string>();
+  const [delegationBusyActionId, setDelegationBusyActionId] =
+    useState<string>();
+  const [delegationBulkBusy, setDelegationBulkBusy] = useState(false);
+  const [delegationError, setDelegationError] = useState<string>();
+
+  useEffect(() => {
+    if (!delegationEnabled) return undefined;
+    let cancelled = false;
+    const loadDrafts = api.listDelegationDrafts
+      ? api.listDelegationDrafts(sessionId).catch(() => [])
+      : Promise.resolve([]);
+    const loadPending = api.listDelegationPendingActions
+      ? api
+          .listDelegationPendingActions(sessionId, { status: 'pending' })
+          .catch(() => [])
+      : Promise.resolve([]);
+    Promise.all([loadDrafts, loadPending]).then(([drafts, actions]) => {
+      if (cancelled) return;
+      setDelegationDrafts(drafts);
+      setPendingActions(actions);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, delegationEnabled, sessionId]);
+
+  const confirmDelegationDraft = useCallback(
+    async (draftId: string) => {
+      if (!api.confirmDelegationDraft) return;
+      setDelegationBusyDraftId(draftId);
+      setDelegationError(undefined);
+      try {
+        await api.confirmDelegationDraft(sessionId, draftId);
+        setDelegationDrafts(prev => prev.filter(d => d.id !== draftId));
+      } catch (error) {
+        setDelegationError(describeError(error));
+      } finally {
+        setDelegationBusyDraftId(undefined);
+      }
+    },
+    [api, sessionId],
+  );
+
+  const rejectDelegationDraft = useCallback(
+    async (draftId: string) => {
+      if (!api.rejectDelegationDraft) return;
+      setDelegationBusyDraftId(draftId);
+      setDelegationError(undefined);
+      try {
+        await api.rejectDelegationDraft(sessionId, draftId);
+        setDelegationDrafts(prev => prev.filter(d => d.id !== draftId));
+      } catch (error) {
+        setDelegationError(describeError(error));
+      } finally {
+        setDelegationBusyDraftId(undefined);
+      }
+    },
+    [api, sessionId],
+  );
+
+  const approvePendingAction = useCallback(
+    async (actionId: string) => {
+      if (!api.approveDelegationPendingAction) return;
+      setDelegationBusyActionId(actionId);
+      setDelegationError(undefined);
+      try {
+        const updated = await api.approveDelegationPendingAction(
+          sessionId,
+          actionId,
+        );
+        setPendingActions(prev =>
+          prev.map(a => (a.id === actionId ? updated : a)),
+        );
+      } catch (error) {
+        setDelegationError(describeError(error));
+      } finally {
+        setDelegationBusyActionId(undefined);
+      }
+    },
+    [api, sessionId],
+  );
+
+  const rejectPendingAction = useCallback(
+    async (actionId: string) => {
+      if (!api.rejectDelegationPendingAction) return;
+      setDelegationBusyActionId(actionId);
+      setDelegationError(undefined);
+      try {
+        const updated = await api.rejectDelegationPendingAction(
+          sessionId,
+          actionId,
+        );
+        setPendingActions(prev =>
+          prev.map(a => (a.id === actionId ? updated : a)),
+        );
+      } catch (error) {
+        setDelegationError(describeError(error));
+      } finally {
+        setDelegationBusyActionId(undefined);
+      }
+    },
+    [api, sessionId],
+  );
+
+  const approveAllPendingActions = useCallback(async () => {
+    if (!api.approveAllDelegationPendingActions) return;
+    setDelegationBulkBusy(true);
+    setDelegationError(undefined);
+    try {
+      const updated = await api.approveAllDelegationPendingActions(sessionId);
+      const byId = new Map(updated.map(item => [item.id, item]));
+      setPendingActions(prev => prev.map(a => byId.get(a.id) ?? a));
+    } catch (error) {
+      setDelegationError(describeError(error));
+    } finally {
+      setDelegationBulkBusy(false);
+    }
+  }, [api, sessionId]);
+
+  const rejectAllPendingActions = useCallback(async () => {
+    if (!api.rejectAllDelegationPendingActions) return;
+    setDelegationBulkBusy(true);
+    setDelegationError(undefined);
+    try {
+      await api.rejectAllDelegationPendingActions(sessionId);
+      setPendingActions(prev =>
+        prev.map(a =>
+          a.status === 'pending' ? { ...a, status: 'rejected' } : a,
+        ),
+      );
+    } catch (error) {
+      setDelegationError(describeError(error));
+    } finally {
+      setDelegationBulkBusy(false);
+    }
+  }, [api, sessionId]);
+
   const taskActions = {
     tokenExchangeEnabled: inputConfig?.tokenExchange?.enabled === true,
     viewerRef,
@@ -668,6 +818,35 @@ export function SessionView(props: SessionViewProps) {
                 runUsage={chat.runUsage}
                 loadModelInputs={shared ? undefined : loadModelInputs}
               />
+              {delegationEnabled &&
+                (delegationDrafts.length > 0 || pendingActions.length > 0) && (
+                  <div className={cx('delegation-region')}>
+                    {delegationDrafts.map(draft => (
+                      <DelegationPlanCard
+                        key={draft.id}
+                        draft={draft}
+                        busy={delegationBusyDraftId === draft.id}
+                        error={delegationError}
+                        onConfirm={id => void confirmDelegationDraft(id)}
+                        onReject={id => void rejectDelegationDraft(id)}
+                      />
+                    ))}
+                    <DelegationPendingActionsPanel
+                      actions={pendingActions}
+                      busyActionId={delegationBusyActionId}
+                      bulkBusy={delegationBulkBusy}
+                      error={
+                        delegationDrafts.length === 0
+                          ? delegationError
+                          : undefined
+                      }
+                      onApprove={id => void approvePendingAction(id)}
+                      onReject={id => void rejectPendingAction(id)}
+                      onApproveAll={() => void approveAllPendingActions()}
+                      onRejectAll={() => void rejectAllPendingActions()}
+                    />
+                  </div>
+                )}
               {!shared && (
                 <div className={cx('chat-composer-dock')}>
                   <ComposerQueue

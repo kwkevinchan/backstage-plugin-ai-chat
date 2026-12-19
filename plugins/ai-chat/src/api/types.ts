@@ -30,12 +30,18 @@ import type {
   ChatTool,
   ChatToolset,
   ChatAttachment,
+  ConfirmDelegationDraftResponse,
   CreateChatSessionRequest,
   CreateChatShareRequest,
   DecideToolCallRequest,
+  DelegationDraft,
+  DelegationPendingAction,
+  DelegationPendingActionStatus,
   InsertChatMessageRequest,
   InsertQueuedMessageRequest,
+  ProposeDelegationPlanResponse,
   QueueChatMessageRequest,
+  RejectAllPendingActionsResponse,
   ReorderQueueRequest,
   ResumeChatRunRequest,
   SendChatMessageRequest,
@@ -236,6 +242,40 @@ export interface AiChatApi {
   ): Promise<ChatMemory>;
   /** Deletes one of the signed-in user's personal memories. */
   deleteMemory?(id: string): Promise<void>;
+  /** Drafts an isolated delegated execution plan from the session's latest user message. */
+  proposeDelegationPlan?(id: string): Promise<ProposeDelegationPlanResponse>;
+  /** Lists awaiting-confirmation delegation drafts of this session. */
+  listDelegationDrafts?(id: string): Promise<DelegationDraft[]>;
+  /** Confirms a delegation draft and issues the delegation grant. */
+  confirmDelegationDraft?(
+    id: string,
+    draftId: string,
+  ): Promise<ConfirmDelegationDraftResponse>;
+  /** Rejects an awaiting delegation draft without issuing any grant. */
+  rejectDelegationDraft?(id: string, draftId: string): Promise<void>;
+  /** Lists delegated-run pending actions for this session. */
+  listDelegationPendingActions?(
+    id: string,
+    options?: { status?: DelegationPendingActionStatus },
+  ): Promise<DelegationPendingAction[]>;
+  /** Approves and executes one pending action using live user credentials. */
+  approveDelegationPendingAction?(
+    id: string,
+    actionId: string,
+  ): Promise<DelegationPendingAction>;
+  /** Rejects one pending action without executing it. */
+  rejectDelegationPendingAction?(
+    id: string,
+    actionId: string,
+  ): Promise<DelegationPendingAction>;
+  /** Approves and executes all pending actions in this session. */
+  approveAllDelegationPendingActions?(
+    id: string,
+  ): Promise<DelegationPendingAction[]>;
+  /** Rejects all pending actions in this session. */
+  rejectAllDelegationPendingActions?(
+    id: string,
+  ): Promise<RejectAllPendingActionsResponse>;
 }
 
 /**

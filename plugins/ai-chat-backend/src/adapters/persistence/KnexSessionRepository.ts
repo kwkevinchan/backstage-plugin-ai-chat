@@ -33,13 +33,15 @@ import {
   reserveSeq,
   writeItems,
 } from './transactions';
-import type {
-  ExpiredSession,
-  Logger,
-  SessionListCursor,
-  SessionRepository,
+import {
+  ACTIVE_DELEGATION_STATUSES,
+  type ExpiredSession,
+  type Logger,
+  type SessionListCursor,
+  type SessionRepository,
 } from '../../application/ports';
 import {
+  DelegationAlreadyActive,
   RunAlreadyActive,
   SessionNotFound,
   normalizeSearchQuery,
@@ -62,6 +64,7 @@ type SessionRow = {
   forked_from_seq: number | null;
   pinned: boolean | number;
   auto_approve_tasks: boolean | number;
+  auto_approve_delegation?: boolean | number;
   archived_at: string | null;
   created_at: string;
   updated_at: string;
@@ -191,6 +194,9 @@ export class KnexSessionRepository implements SessionRepository {
     if (patch.autoApproveTasks !== undefined) {
       changes.auto_approve_tasks = patch.autoApproveTasks;
     }
+    if (patch.autoApproveDelegation !== undefined) {
+      changes.auto_approve_delegation = patch.autoApproveDelegation;
+    }
     if (patch.archived !== undefined) {
       changes.archived_at = patch.archived ? now : null;
     }
@@ -258,6 +264,9 @@ export class KnexSessionRepository implements SessionRepository {
             .where({ active_session_id: sessionId })
             .first('id');
           if (active) throw new RunAlreadyActive(sessionId);
+          if (await hasActiveDelegation(trx, sessionId)) {
+            throw new DelegationAlreadyActive(sessionId);
+          }
           const keys = await releaseAttachmentObjects(
             trx,
             { sessionId },
@@ -466,6 +475,9 @@ async function deleteExpired(
         if (!session) return undefined;
         const after = await runIds(trx, sessionId);
         if (!sameIds(held, after)) throw new DeleteRestart();
+        if (await hasActiveDelegation(trx, sessionId)) {
+          return undefined;
+        }
         const now = opts.clock.now();
         if (opts.keep) {
           await keepExpired(trx, sessionId, now, { ...opts, keep: opts.keep });
@@ -491,6 +503,27 @@ async function deleteExpired(
     }
   }
   return undefined;
+}
+
+async function hasActiveDelegation(
+  trx: Knex.Transaction,
+  sessionId: string,
+): Promise<boolean> {
+  const activeChain = await trx('delegation_chains')
+    .where({ root_session_id: sessionId })
+    .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
+    .first('id');
+  if (activeChain) return true;
+
+  const activeGrant = await trx('delegations')
+    .where(qb => {
+      qb.where({ root_session_id: sessionId }).orWhere({
+        child_session_id: sessionId,
+      });
+    })
+    .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
+    .first('id');
+  return Boolean(activeGrant);
 }
 
 /**
@@ -583,6 +616,9 @@ function toSession(row: SessionRow): Session {
       }),
     pinned: Boolean(row.pinned),
     autoApproveTasks: Boolean(row.auto_approve_tasks),
+    ...(Boolean(row.auto_approve_delegation) && {
+      autoApproveDelegation: true,
+    }),
     ...(row.archived_at !== null && { archivedAt: row.archived_at }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,

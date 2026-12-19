@@ -241,4 +241,137 @@ describe('readDelegationConfig', () => {
       readDelegationConfig(tooManySteps, readTokenExchange(tooManySteps)),
     ).toThrow(/maxStepsPerChain/);
   });
+
+  it('reads defaults for scheduler, plan TTL, upperBound, autoApprove, circuitBreaker, and pendingActions', () => {
+    const root = new ConfigReader({ aiChat: {} });
+    const cfg = readDelegationConfig(root, readTokenExchange(root));
+    expect(cfg.scheduler).toEqual({ dispatchIntervalSeconds: 15 });
+    expect(cfg.defaults).toEqual({ planTtlSeconds: 7200 });
+    expect(cfg.circuitBreaker).toEqual({
+      maxBlockedCalls: 3,
+      autoApproveCooldownHours: 24,
+    });
+    expect(cfg.pendingActions).toEqual({ ttlSeconds: 86_400 });
+    expect(cfg.upperBound.budget.maxSteps).toBe(10);
+    expect(cfg.autoApprove.allowedTools).toEqual([]);
+    expect(cfg.autoApprove.directWriteTools).toEqual([]);
+  });
+
+  it('rejects wildcards in autoApprove.allowedTools and autoApprove.directWriteTools', () => {
+    const wildcardAllowed = new ConfigReader({
+      aiChat: {
+        delegation: {
+          enabled: true,
+          autoApprove: { allowedTools: ['github:*'] },
+        },
+      },
+    });
+    expect(() =>
+      readDelegationConfig(wildcardAllowed, readTokenExchange(wildcardAllowed)),
+    ).toThrow(/wildcard|\*/i);
+
+    const wildcardDirect = new ConfigReader({
+      aiChat: {
+        delegation: {
+          enabled: true,
+          autoApprove: { directWriteTools: ['*'] },
+        },
+      },
+    });
+    expect(() =>
+      readDelegationConfig(wildcardDirect, readTokenExchange(wildcardDirect)),
+    ).toThrow(/wildcard|\*/i);
+  });
+
+  it('rejects untagged tools and merge/deploy/permission categories in autoApprove.directWriteTools', () => {
+    const untagged = new ConfigReader({
+      aiChat: {
+        delegation: {
+          enabled: true,
+          autoApprove: {
+            directWriteTools: ['jira:create-issue'],
+          },
+        },
+      },
+    });
+    expect(() =>
+      readDelegationConfig(untagged, readTokenExchange(untagged)),
+    ).toThrow(/toolCategories|category/i);
+
+    for (const forbidden of ['merge', 'deploy', 'permission']) {
+      const cfg = new ConfigReader({
+        aiChat: {
+          delegation: {
+            enabled: true,
+            toolCategories: { 'tool:danger': forbidden },
+            autoApprove: {
+              directWriteTools: ['tool:danger'],
+            },
+          },
+        },
+      });
+      expect(() => readDelegationConfig(cfg, readTokenExchange(cfg))).toThrow(
+        new RegExp(forbidden, 'i'),
+      );
+    }
+
+    const allowedForbidden = new ConfigReader({
+      aiChat: {
+        delegation: {
+          enabled: true,
+          toolCategories: { 'github:merge-pr': 'merge' },
+          autoApprove: {
+            allowedTools: ['github:merge-pr'],
+          },
+        },
+      },
+    });
+    expect(() =>
+      readDelegationConfig(
+        allowedForbidden,
+        readTokenExchange(allowedForbidden),
+      ),
+    ).toThrow(/merge/i);
+  });
+
+  it('accepts properly tagged safe directWriteTools in autoApprove and enforces maxSteps bounds', () => {
+    const valid = new ConfigReader({
+      aiChat: {
+        delegation: {
+          enabled: true,
+          maxStepsPerChain: 6,
+          toolCategories: {
+            'jira:add-comment': 'comment',
+          },
+          upperBound: {
+            allowedTools: ['catalog:*', 'jira:add-comment'],
+            directWriteTools: ['jira:add-comment'],
+            budget: { maxSteps: 6 },
+          },
+          autoApprove: {
+            allowedTools: ['catalog:get-entity', 'jira:add-comment'],
+            directWriteTools: ['jira:add-comment'],
+            maxBudget: { maxSteps: 4 },
+          },
+        },
+      },
+    });
+    const cfg = readDelegationConfig(valid, readTokenExchange(valid));
+    expect(cfg.autoApprove.directWriteTools).toEqual(['jira:add-comment']);
+    expect(cfg.upperBound.budget.maxSteps).toBe(6);
+    expect(cfg.autoApprove.maxBudget.maxSteps).toBe(4);
+
+    const exceedsChain = new ConfigReader({
+      aiChat: {
+        delegation: {
+          enabled: true,
+          maxStepsPerChain: 4,
+          upperBound: { budget: { maxSteps: 5 } },
+        },
+      },
+    });
+    expect(() =>
+      readDelegationConfig(exceedsChain, readTokenExchange(exceedsChain)),
+    ).toThrow(/maxSteps/);
+  });
 });

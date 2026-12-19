@@ -44,4 +44,10 @@ export interface AccessControl {
     principal: Principal;
     toolsetIds: readonly string[];
   }): Promise<string[]>;
+  /**
+   * Whether the principal is granted `ai-chat.delegation.auto-approve`. Must
+   * return `false` whenever the Backstage permission framework is disabled
+   * (`permission.enabled !== true`).
+   */
+  canAutoApproveDelegation?(principal: Principal): Promise<boolean>;
 }
