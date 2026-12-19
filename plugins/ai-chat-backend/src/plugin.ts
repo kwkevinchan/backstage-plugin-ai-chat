@@ -605,7 +605,7 @@ export const aiChatPlugin = createBackendPlugin({
           asyncSources.length > 0 && aiChat.asyncTaskWatchdog.enabled
             ? new KnexAsyncTaskWatchRepository(db)
             : undefined;
-        let hostRef: ReturnType<typeof createHost> | undefined;
+        const hostRef: { current?: ReturnType<typeof createHost> } = {};
         const asyncTools =
           asyncSources.length > 0
             ? new AsyncTaskToolGateway({
@@ -623,7 +623,7 @@ export const aiChatPlugin = createBackendPlugin({
                   aiChat.delegation.proactiveReport.enabled &&
                   asyncTaskWatches && {
                     proactiveReport: input =>
-                      hostRef?.delegation?.proactive?.issue({
+                      hostRef.current?.delegation?.proactive?.issue({
                         ...input,
                       }) ?? Promise.resolve(false),
                   }),
@@ -887,7 +887,7 @@ export const aiChatPlugin = createBackendPlugin({
             },
           }),
         });
-        hostRef = host;
+        hostRef.current = host;
         if (
           aiChat.delegation.active &&
           aiChat.delegation.proactiveReport.enabled &&
