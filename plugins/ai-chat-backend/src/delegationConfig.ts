@@ -382,7 +382,11 @@ export function readDelegationConfig(
       'auth.experimentalDynamicClientRegistration.enabled',
     ) === true;
   const cimdEnabled =
-    root.getOptionalBoolean('auth.clientIdMetadataDocuments.enabled') === true;
+    root.getOptionalBoolean('auth.clientIdMetadataDocuments.enabled') ===
+      true ||
+    root.getOptionalBoolean(
+      'auth.experimentalClientIdMetadataDocuments.enabled',
+    ) === true;
   if (dcrEnabled || cimdEnabled) {
     return inactive(
       'aiChat.delegation.enabled is true, but Backstage DCR/CIMD OIDC endpoints are enabled (which allow delegated user tokens to mint tokens without the delegated claim); delegation will remain inactive',

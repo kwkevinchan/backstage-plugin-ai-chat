@@ -958,8 +958,8 @@ export const aiChatPlugin = createBackendPlugin({
 
         const configuredAgents = await catalog.listAgents();
         const requireOwnershipClaim =
-          config.getOptionalBoolean('auth.omitIdentityTokenOwnershipClaim') !==
-          true;
+          config.getOptionalBoolean('auth.omitIdentityTokenOwnershipClaim') ===
+          false;
         httpRouter.use(
           createRouter({
             principal: req =>

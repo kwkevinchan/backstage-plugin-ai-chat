@@ -409,6 +409,21 @@ describe('readDelegationConfig', () => {
     const cimdCfg = readDelegationConfig(withCimd, readTokenExchange(withCimd));
     expect(cimdCfg.enabled).toBe(true);
     expect(cimdCfg.active).toBe(false);
+
+    const withExpCimd = new ConfigReader({
+      auth: { experimentalClientIdMetadataDocuments: { enabled: true } },
+      aiChat: {
+        tokenExchange: orchestratorEnabledConfig(),
+        delegation: baseDelegation,
+      },
+    });
+    const expCimdCfg = readDelegationConfig(
+      withExpCimd,
+      readTokenExchange(withExpCimd),
+    );
+    expect(expCimdCfg.enabled).toBe(true);
+    expect(expCimdCfg.active).toBe(false);
+    expect(expCimdCfg.disabledReason).toMatch(/DCR|CIMD/i);
     expect(cimdCfg.disabledReason).toMatch(/DCR|CIMD/i);
   });
 });

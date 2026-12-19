@@ -28,9 +28,9 @@ const PLUGIN_TOKEN_TYP = 'vnd.backstage.plugin';
 
 export type PrincipalFromRequestOptions = {
   /**
-   * When true (default when `auth.omitIdentityTokenOwnershipClaim` is not set),
-   * a `vnd.backstage.user` token lacking an array `ent` claim (such as tokens
-   * minted by Backstage's DCR/CIMD OIDC endpoints) is treated as delegated.
+   * When true (when `auth.omitIdentityTokenOwnershipClaim` is explicitly set
+   * to `false` — Backstage 1.56 defaults it to `true`), a `vnd.backstage.user`
+   * token lacking an array `ent` claim is treated as delegated.
    */
   requireOwnershipClaim?: boolean;
 };
