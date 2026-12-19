@@ -212,7 +212,7 @@ backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
 backend.start();
 ```
 
-Backstage Signals (`@backstage/plugin-signals-backend` and `aiChatSignalsModule`) is optional: without it, the backend starts normally and the frontend falls back to polling.
+Backstage Signals (`@backstage/plugin-signals-backend` and `aiChatSignalsModule`) is optional: without it, the backend starts normally and the frontend falls back to polling. When Signals is installed, terminal task toasts use `toastApiRef` (with a clickable link to open the conversation) in the New Frontend System; on the legacy frontend system where the plugin falls back to `alertApiRef`, the toast has no clickable link and clicking it cannot open the conversation.
 
 ### 2. Configuration (`app-config.yaml`)
 

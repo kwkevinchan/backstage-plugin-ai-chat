@@ -41,6 +41,12 @@ export {
   useAsyncTaskActions,
   type AsyncTaskActions,
 } from './ui/asyncTaskActions';
+export {
+  AsyncTaskSignalsContext,
+  AsyncTaskSignalsProvider,
+  useAsyncTaskSignals,
+  type AsyncTaskSignalSource,
+} from './ui/asyncTaskSignals';
 export { AiChatLauncher, type AiChatLauncherProps } from './ui/AiChatLauncher';
 export {
   aiChatToolResultsApiRef,
