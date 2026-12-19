@@ -254,6 +254,7 @@ function useTaskPolling(
       inFlight = true;
       // The wait before the next read; `delay` is the backoff of the reads.
       let next: number;
+      let rateLimited = false;
       try {
         const base = await discovery.getBaseUrl('ai-chat');
         const response = await fetchApi.fetch(
@@ -280,9 +281,11 @@ function useTaskPolling(
           stopped = true;
           return;
         } else if (response.status === 429) {
-          if (hintStatus) {
+          rateLimited = true;
+          const fallbackStatus = hintStatus ?? pendingSignalStatus;
+          if (fallbackStatus) {
             // Update the displayed status immediately; keep polling for full content.
-            setSignalStatus(hintStatus);
+            setSignalStatus(fallbackStatus);
           }
           next = Math.max(delay, retryAfterMs(response) ?? delay);
         }
@@ -293,7 +296,10 @@ function useTaskPolling(
         inFlight = false;
       }
       if (stopped) return;
-      if (pendingSignalStatus !== undefined) {
+      if (rateLimited) {
+        // Respect Retry-After (or polling backoff) instead of firing an immediate retry.
+        pendingSignalStatus = undefined;
+      } else if (pendingSignalStatus !== undefined) {
         const queuedStatus = pendingSignalStatus;
         pendingSignalStatus = undefined;
         if (!document.hidden) {

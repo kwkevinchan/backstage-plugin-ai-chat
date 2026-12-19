@@ -636,4 +636,199 @@ describe('AsyncTaskResult', () => {
       jest.useRealTimers();
     }
   });
+
+  it('waits for Retry-After instead of immediately retrying when a signal arrives during an in-flight 429 read', async () => {
+    jest.useFakeTimers();
+    try {
+      const listeners = new Set<(event: AsyncTaskSignal) => void>();
+      const signalSource: AsyncTaskSignalSource = {
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      };
+      const emit = (event: AsyncTaskSignal) => {
+        for (const fn of [...listeners]) fn(event);
+      };
+
+      let resolveFirst!: (value: unknown) => void;
+      const firstResponse = new Promise(resolve => {
+        resolveFirst = resolve;
+      });
+      const fetch = jest
+        .fn()
+        .mockReturnValueOnce(firstResponse)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () =>
+            task('completed', { summary: 'Fetched after Retry-After' }),
+        });
+
+      const panel = panelApi();
+      const discovery: DiscoveryApi = {
+        getBaseUrl: async () => 'http://backstage.example/api/ai-chat',
+      };
+
+      render(
+        <TestApiProvider
+          apis={[
+            [aiChatPanelApiRef, panel],
+            [discoveryApiRef, discovery],
+            [fetchApiRef, { fetch }],
+          ]}
+        >
+          <AsyncTaskSignalsProvider value={signalSource}>
+            <AsyncTaskResult
+              actionId="demo:start"
+              input={{}}
+              status="complete"
+              output={task('working')}
+            />
+          </AsyncTaskSignalsProvider>
+        </TestApiProvider>,
+      );
+
+      // Start the initial scheduled poll (1000ms); keep the request in flight.
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+        await Promise.resolve();
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      // Signal arrives while the first read is still in flight, then that read returns 429 with Retry-After: 10.
+      await act(async () => {
+        emit({ sessionId: 's1', taskId: 'wf-1', status: 'completed' });
+        resolveFirst({
+          ok: false,
+          status: 429,
+          headers: new Headers({ 'Retry-After': '10' }),
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // Card shows signaled terminal status immediately, and NO second fetch is fired right away.
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('async-task').getAttribute('data-status')).toBe(
+        'completed',
+      );
+      expect(screen.getByText('Completed')).toBeTruthy();
+
+      // Still no retry before Retry-After elapses.
+      await act(async () => {
+        jest.advanceTimersByTime(9000);
+        await Promise.resolve();
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      // After 10s total, retries once and loads full summary.
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Fetched after Retry-After')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('falls back to the polling interval when an in-flight 429 with a queued signal has no Retry-After header', async () => {
+    jest.useFakeTimers();
+    try {
+      const listeners = new Set<(event: AsyncTaskSignal) => void>();
+      const signalSource: AsyncTaskSignalSource = {
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      };
+      const emit = (event: AsyncTaskSignal) => {
+        for (const fn of [...listeners]) fn(event);
+      };
+
+      let resolveFirst!: (value: unknown) => void;
+      const firstResponse = new Promise(resolve => {
+        resolveFirst = resolve;
+      });
+      const fetch = jest
+        .fn()
+        .mockReturnValueOnce(firstResponse)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () =>
+            task('canceled', { summary: 'Fetched after backoff interval' }),
+        });
+
+      const panel = panelApi();
+      const discovery: DiscoveryApi = {
+        getBaseUrl: async () => 'http://backstage.example/api/ai-chat',
+      };
+
+      render(
+        <TestApiProvider
+          apis={[
+            [aiChatPanelApiRef, panel],
+            [discoveryApiRef, discovery],
+            [fetchApiRef, { fetch }],
+          ]}
+        >
+          <AsyncTaskSignalsProvider value={signalSource}>
+            <AsyncTaskResult
+              actionId="demo:start"
+              input={{}}
+              status="complete"
+              output={task('working')}
+            />
+          </AsyncTaskSignalsProvider>
+        </TestApiProvider>,
+      );
+
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+        await Promise.resolve();
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        emit({ sessionId: 's1', taskId: 'wf-1', status: 'canceled' });
+        resolveFirst({
+          ok: false,
+          status: 429,
+          headers: new Headers(),
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // No immediate retry; backoff delay doubled from 1000ms to 2000ms.
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('async-task').getAttribute('data-status')).toBe(
+        'canceled',
+      );
+
+      await act(async () => {
+        jest.advanceTimersByTime(1500);
+        await Promise.resolve();
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        jest.advanceTimersByTime(500);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Fetched after backoff interval')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

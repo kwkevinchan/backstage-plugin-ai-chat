@@ -212,7 +212,7 @@ backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
 backend.start();
 ```
 
-Backstage Signals（`@backstage/plugin-signals-backend` 與 `aiChatSignalsModule`）為選配：未安裝時後端照常啟動，前端自動退回輪詢。
+Backstage Signals（`@backstage/plugin-signals-backend` 與 `aiChatSignalsModule`）為選配：未安裝時後端照常啟動，前端自動退回輪詢。安裝 Signals 時，新前端系統的任務終態 toast 會透過 `toastApiRef` 附上可點擊開啟對話的連結；在舊前端系統退回 `alertApiRef` 時，toast 沒有連結，點了開不到對話。
 
 ### 2. 設定檔（`app-config.yaml`）
 
