@@ -144,6 +144,10 @@ describe('readAiChatConfig', () => {
         pendingActions: {
           ttlSeconds: 86400,
         },
+        proactiveReport: {
+          enabled: false,
+          ssoSessionMaxSeconds: 36000,
+        },
       },
       quickPrompts: [],
     });

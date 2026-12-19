@@ -298,7 +298,15 @@ export class KnexDelegationRepository implements DelegationRepository {
         }
       }
 
-      const chainRow: ChainRow = {
+      // Optional columns come from later migrations; leave them out unless
+      // they carry a value so older schemas keep working.
+      const chainRow: Omit<
+        ChainRow,
+        'dynamic_steps_json' | 'async_task_id' | 'async_task_binding_json'
+      > &
+        Partial<
+          Pick<ChainRow, 'async_task_id' | 'async_task_binding_json'>
+        > = {
         id: input.chain.id,
         root_session_id: input.chain.rootSessionId,
         owner_ref: input.chain.ownerRef,
@@ -320,15 +328,14 @@ export class KnexDelegationRepository implements DelegationRepository {
         started_at: startedAt,
         ended_at: null,
         end_reason: null,
-        dynamic_steps_json: null,
-        async_task_id: input.chain.asyncTask?.taskId ?? null,
-        async_task_binding_json: input.chain.asyncTask
-          ? JSON.stringify(input.chain.asyncTask)
-          : null,
+        ...(input.chain.asyncTask && {
+          async_task_id: input.chain.asyncTask.taskId,
+          async_task_binding_json: JSON.stringify(input.chain.asyncTask),
+        }),
         created_at: input.chain.createdAt,
         updated_at: input.chain.createdAt,
       };
-      await trx<ChainRow>(CHAINS_TABLE).insert(chainRow);
+      await trx(CHAINS_TABLE).insert(chainRow);
 
       const delegationRow = buildDelegationInsert({
         ...input.delegation,
