@@ -88,3 +88,39 @@ export type AsyncTaskSignal = {
   taskId: string;
   status: AsyncTaskTerminalStatus;
 };
+
+const TERMINAL_TASK_STATUSES = new Set<string>(ASYNC_TASK_TERMINAL_STATUSES);
+
+/**
+ * Validates an incoming Signals payload on {@link AI_CHAT_SIGNAL_CHANNEL} as an
+ * {@link AsyncTaskSignal}. Returns `undefined` when malformed or when the
+ * message carries an `activity` field (i.e. a {@link SessionActivitySignal}).
+ *
+ * @public
+ */
+export function parseAsyncTaskSignal(
+  message: unknown,
+): AsyncTaskSignal | undefined {
+  if (!message || typeof message !== 'object') return undefined;
+  const record = message as Record<string, unknown>;
+  if ('activity' in record && record.activity !== undefined) {
+    return undefined;
+  }
+  if (typeof record.sessionId !== 'string' || !record.sessionId) {
+    return undefined;
+  }
+  if (typeof record.taskId !== 'string' || !record.taskId) {
+    return undefined;
+  }
+  if (
+    typeof record.status !== 'string' ||
+    !TERMINAL_TASK_STATUSES.has(record.status)
+  ) {
+    return undefined;
+  }
+  return {
+    sessionId: record.sessionId,
+    taskId: record.taskId,
+    status: record.status as AsyncTaskTerminalStatus,
+  };
+}

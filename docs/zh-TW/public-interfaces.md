@@ -26,9 +26,9 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 112    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 113    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64     |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 27     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 15     |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1      |
@@ -341,15 +341,16 @@ const clock = new FakeClock();
 
 ### Signals
 
-| 匯出                           | 類型  | 用途                                                                    |
-| ------------------------------ | ----- | ----------------------------------------------------------------------- |
-| `AI_CHAT_SIGNAL_CHANNEL`       | const | 後端通知擁有者對話變更的 Signals 頻道                                   |
-| `SESSION_SIGNAL_ACTIVITIES`    | const | 頻道上的活動名稱                                                        |
-| `SessionSignalActivity`        | type  | 一個活動名稱                                                            |
-| `SessionActivitySignal`        | type  | 頻道上一則訊息的內容                                                    |
-| `ASYNC_TASK_TERMINAL_STATUSES` | const | 觸發完成訊號的非同步任務終態（`completed`、`failed`、`canceled`）       |
-| `AsyncTaskTerminalStatus`      | type  | `ASYNC_TASK_TERMINAL_STATUSES` 的其中一種狀態                           |
-| `AsyncTaskSignal`              | type  | `AI_CHAT_SIGNAL_CHANNEL` 上的非同步任務完成訊號（不含 `activity` 欄位） |
+| 匯出                           | 類型     | 用途                                                                            |
+| ------------------------------ | -------- | ------------------------------------------------------------------------------- |
+| `AI_CHAT_SIGNAL_CHANNEL`       | const    | 後端通知擁有者對話變更的 Signals 頻道                                           |
+| `SESSION_SIGNAL_ACTIVITIES`    | const    | 頻道上的活動名稱                                                                |
+| `SessionSignalActivity`        | type     | 一個活動名稱                                                                    |
+| `SessionActivitySignal`        | type     | 頻道上一則訊息的內容                                                            |
+| `ASYNC_TASK_TERMINAL_STATUSES` | const    | 觸發完成訊號的非同步任務終態（`completed`、`failed`、`canceled`）               |
+| `AsyncTaskTerminalStatus`      | type     | `ASYNC_TASK_TERMINAL_STATUSES` 的其中一種狀態                                   |
+| `AsyncTaskSignal`              | type     | `AI_CHAT_SIGNAL_CHANNEL` 上的非同步任務完成訊號（不含 `activity` 欄位）         |
+| `parseAsyncTaskSignal`         | function | 驗證收到的 Signals 訊息是否為 `AsyncTaskSignal`（忽略 `SessionActivitySignal`） |
 
 ### 長任務
 
@@ -531,6 +532,10 @@ export const teamContextModule = createBackendModule({
 | `AsyncTaskActionsContext`      | const     | 帶這些動作的 context。預設隱藏按鈕                                            |
 | `AsyncTaskActionsProvider`     | function  | 把 `AsyncTaskActions` 提供給結果卡片                                          |
 | `useAsyncTaskActions`          | function  | 讀目前的 `AsyncTaskActions`                                                   |
+| `AsyncTaskSignalSource`        | interface | 把非同步任務終態事件（`AsyncTaskSignal`）送進 `AsyncTaskResult` 的訂閱來源    |
+| `AsyncTaskSignalsContext`      | const     | 攜帶可選 `AsyncTaskSignalSource` 的 context（未提供時維持原本輪詢）           |
+| `AsyncTaskSignalsProvider`     | function  | 把 `AsyncTaskSignalSource` 提供給底下的 `AsyncTaskResult` 卡片                |
+| `useAsyncTaskSignals`          | function  | 讀目前的 `AsyncTaskSignalSource`                                              |
 
 ```tsx
 import { useAiChatPanel } from '@kwkevinchan/backstage-plugin-ai-chat-react';

@@ -4,6 +4,7 @@
 
 ```ts
 import { ApiRef } from '@backstage/frontend-plugin-api';
+import type { AsyncTaskSignal } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatReferenceInput } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ComponentType } from 'react';
 import { Context } from 'react';
@@ -125,6 +126,22 @@ export function AsyncTaskActionsProvider(props: {
 export function AsyncTaskResult(props: AiChatToolResultProps): JSX.Element;
 
 // @public
+export const AsyncTaskSignalsContext: Context<
+  AsyncTaskSignalSource | undefined
+>;
+
+// @public
+export interface AsyncTaskSignalSource {
+  subscribe(listener: (event: AsyncTaskSignal) => void): () => void;
+}
+
+// @public
+export function AsyncTaskSignalsProvider(props: {
+  value: AsyncTaskSignalSource | undefined;
+  children: ReactNode;
+}): JSX.Element;
+
+// @public
 export function asyncTaskToolResults(
   actionIds: readonly string[],
 ): AiChatToolResult[];
@@ -138,4 +155,7 @@ export function useAiChatPanel(): {
 
 // @public
 export function useAsyncTaskActions(): AsyncTaskActions;
+
+// @public
+export function useAsyncTaskSignals(): AsyncTaskSignalSource | undefined;
 ```

@@ -42,12 +42,15 @@ describe('ai-chat-react package', () => {
       'AsyncTaskActionsContext',
       'AsyncTaskActionsProvider',
       'AsyncTaskResult',
+      'AsyncTaskSignalsContext',
+      'AsyncTaskSignalsProvider',
       'aiChatPanelApiRef',
       'aiChatReferenceSourcesApiRef',
       'aiChatToolResultsApiRef',
       'asyncTaskToolResults',
       'useAiChatPanel',
       'useAsyncTaskActions',
+      'useAsyncTaskSignals',
     ]);
     expect(published.aiChatToolResultsApiRef.id).toBe(
       'plugin.ai-chat.tool-results',

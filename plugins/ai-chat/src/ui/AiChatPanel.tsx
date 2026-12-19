@@ -67,6 +67,7 @@ import {
   isOnChatRootPath,
   useChatRootPath,
 } from '../application/useChatRootPath';
+import { useAsyncTaskToasts } from '../application/useAsyncTaskToasts';
 import {
   panelTabAriaLabel,
   usePanelActivity,
@@ -166,6 +167,7 @@ function isInsidePanelPortal(target: EventTarget | null): boolean {
 function AiChatPanelInner() {
   const location = useLocation();
   const chatRootPath = useChatRootPath();
+  useAsyncTaskToasts(chatRootPath);
   const api = useApi(aiChatApiRef);
   useBindIdpToken(api);
   const panelApi = useApi(aiChatPanelApiRef);

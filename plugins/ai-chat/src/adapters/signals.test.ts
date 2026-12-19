@@ -16,9 +16,12 @@
 
 import {
   AI_CHAT_SIGNAL_CHANNEL,
+  createAsyncTaskSignalSource,
   getOptionalSignalApi,
+  parseAsyncTaskSignal,
   parseSessionActivitySignal,
   signalApiRef,
+  subscribeOptionalAsyncTaskSignal,
   subscribeOptionalSignal,
   type SignalApi,
 } from './signals';
@@ -111,12 +114,58 @@ describe('signals adapter', () => {
     expect(cleanup).toBeDefined();
     handler?.({ sessionId: 's-1', activity: 'running' });
     handler?.({ sessionId: '', activity: 'running' });
+    handler?.({ sessionId: 's-1', taskId: 'wf-1', status: 'completed' });
     expect(onEvent).toHaveBeenCalledTimes(1);
     expect(onEvent).toHaveBeenCalledWith({
       sessionId: 's-1',
       activity: 'running',
     });
     expect(() => cleanup?.()).not.toThrow();
+    expect(unsubscribeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('parses and delivers terminal async-task signals while ignoring session activity events', () => {
+    expect(
+      parseAsyncTaskSignal({
+        sessionId: 's-1',
+        taskId: 'wf-1',
+        status: 'completed',
+      }),
+    ).toEqual({ sessionId: 's-1', taskId: 'wf-1', status: 'completed' });
+    expect(
+      parseAsyncTaskSignal({ sessionId: 's-1', activity: 'replied' }),
+    ).toBeUndefined();
+
+    expect(createAsyncTaskSignalSource(undefined)).toBeUndefined();
+    expect(
+      subscribeOptionalAsyncTaskSignal(undefined, jest.fn()),
+    ).toBeUndefined();
+
+    let handler: ((message: unknown) => void) | undefined;
+    const unsubscribeMock = jest.fn();
+    const liveApi: SignalApi = {
+      subscribe: (channel, cb) => {
+        expect(channel).toBe(AI_CHAT_SIGNAL_CHANNEL);
+        handler = cb as (message: unknown) => void;
+        return { unsubscribe: unsubscribeMock };
+      },
+    };
+    const source = createAsyncTaskSignalSource(liveApi);
+    expect(source).toBeDefined();
+    const listener = jest.fn();
+    const stop = source!.subscribe(listener);
+
+    handler?.({ sessionId: 's-1', activity: 'replied' });
+    handler?.({ sessionId: 's-1', taskId: 'wf-1', status: 'working' });
+    handler?.({ sessionId: 's-1', taskId: 'wf-1', status: 'failed' });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith({
+      sessionId: 's-1',
+      taskId: 'wf-1',
+      status: 'failed',
+    });
+    stop();
     expect(unsubscribeMock).toHaveBeenCalledTimes(1);
   });
 });

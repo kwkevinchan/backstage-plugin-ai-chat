@@ -23,6 +23,7 @@ import { RiGitBranchLine, RiShareForwardLine } from '@remixicon/react';
 import {
   aiChatToolResultsApiRef,
   AsyncTaskActionsProvider,
+  AsyncTaskSignalsProvider,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import {
   DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
@@ -46,6 +47,10 @@ import {
 } from '../adapters/assistantUi/sessionRuntime';
 import { describeError } from '../adapters/describeError';
 import { serializeCurrentPage } from '../adapters/serializeCurrentPage';
+import {
+  createAsyncTaskSignalSource,
+  getOptionalSignalApi,
+} from '../adapters/signals';
 import {
   createSendContentsStore,
   useSendContents,
@@ -521,6 +526,13 @@ export function SessionView(props: SessionViewProps) {
     [runtime],
   );
 
+  const signalApiHolder = useApiHolder();
+  const signalApi = getOptionalSignalApi(signalApiHolder);
+  const taskSignals = useMemo(
+    () => createAsyncTaskSignalSource(signalApi),
+    [signalApi],
+  );
+
   const taskActions = {
     tokenExchangeEnabled: inputConfig?.tokenExchange?.enabled === true,
     viewerRef,
@@ -532,187 +544,192 @@ export function SessionView(props: SessionViewProps) {
 
   return (
     <AsyncTaskActionsProvider value={taskActions}>
-      <AssistantRuntimeProvider runtime={runtime}>
-        <AttachmentLoaderContext.Provider value={loadAttachment}>
-          <ThreadPrimitive.Root className={cx('chat-main')}>
-            {!shared && activeLiveShares.length > 0 && (
-              <div
-                className={cx('share-live-banner')}
-                role="status"
-                aria-label="Live sharing"
-              >
-                <span>Live sharing with:</span>
-                {activeLiveShares.map(share => (
-                  <span key={share.id} className={cx('share-live-recipient')}>
-                    <span>{share.subjectRef}</span>
-                    <Button
-                      variant="tertiary"
-                      size="small"
-                      onPress={() => stopLiveShare(share.id)}
-                      aria-label={`Stop live sharing with ${share.subjectRef}`}
-                    >
-                      Stop
-                    </Button>
-                  </span>
-                ))}
-              </div>
-            )}
-            {shared && (
-              <div
-                className={cx('share-readonly-banner')}
-                role="status"
-                aria-label="Shared conversation"
-              >
-                <span>
-                  {shared.mode === 'snapshot'
-                    ? `Shared snapshot${
-                        shared.snapshotAt
-                          ? ` (${formatShareTime(shared.snapshotAt)})`
-                          : ''
-                      } — read-only`
-                    : `Shared live conversation${
-                        shared.expiresAt
-                          ? ` (expires ${formatShareTime(shared.expiresAt)})`
-                          : ''
-                      } — read-only`}
-                </span>
-                <Button
-                  variant="secondary"
-                  size="small"
-                  isDisabled={forking}
-                  onPress={() => void fork()}
+      <AsyncTaskSignalsProvider value={taskSignals}>
+        <AssistantRuntimeProvider runtime={runtime}>
+          <AttachmentLoaderContext.Provider value={loadAttachment}>
+            <ThreadPrimitive.Root className={cx('chat-main')}>
+              {!shared && activeLiveShares.length > 0 && (
+                <div
+                  className={cx('share-live-banner')}
+                  role="status"
+                  aria-label="Live sharing"
                 >
-                  {forking ? 'Copying…' : 'Copy to my sessions'}
-                </Button>
-              </div>
-            )}
-            {!shared && (
-              <div className={cx('session-toolbar')}>
-                <ToolsetPanel
-                  toolsets={toolsets}
-                  enabled={enabled}
-                  disabled={running}
-                  onChange={changeToolsets}
-                />
-                <div className={cx('session-toolbar-actions')}>
+                  <span>Live sharing with:</span>
+                  {activeLiveShares.map(share => (
+                    <span key={share.id} className={cx('share-live-recipient')}>
+                      <span>{share.subjectRef}</span>
+                      <Button
+                        variant="tertiary"
+                        size="small"
+                        onPress={() => stopLiveShare(share.id)}
+                        aria-label={`Stop live sharing with ${share.subjectRef}`}
+                      >
+                        Stop
+                      </Button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {shared && (
+                <div
+                  className={cx('share-readonly-banner')}
+                  role="status"
+                  aria-label="Shared conversation"
+                >
+                  <span>
+                    {shared.mode === 'snapshot'
+                      ? `Shared snapshot${
+                          shared.snapshotAt
+                            ? ` (${formatShareTime(shared.snapshotAt)})`
+                            : ''
+                        } — read-only`
+                      : `Shared live conversation${
+                          shared.expiresAt
+                            ? ` (expires ${formatShareTime(shared.expiresAt)})`
+                            : ''
+                        } — read-only`}
+                  </span>
                   <Button
-                    variant="tertiary"
+                    variant="secondary"
                     size="small"
-                    iconStart={<RiGitBranchLine size="1em" />}
                     isDisabled={forking}
                     onPress={() => void fork()}
                   >
-                    {forking ? 'Forking…' : 'Fork'}
-                  </Button>
-                  <Button
-                    className={cx('session-toolbar-share')}
-                    variant="tertiary"
-                    size="small"
-                    iconStart={<RiShareForwardLine size="1em" />}
-                    onPress={() => setShareOpen(open => !open)}
-                  >
-                    Share
+                    {forking ? 'Copying…' : 'Copy to my sessions'}
                   </Button>
                 </div>
-              </div>
-            )}
-            {!shared && shareOpen && (
-              <ShareDialog
-                api={api}
-                sessionId={sessionId}
-                shareUrl={`${
-                  typeof window !== 'undefined' ? window.location.origin : ''
-                }${chatRootPath}/${encodeURIComponent(sessionId)}`}
-                shares={shares}
-                onSharesChange={setShares}
-                onClose={() => setShareOpen(false)}
+              )}
+              {!shared && (
+                <div className={cx('session-toolbar')}>
+                  <ToolsetPanel
+                    toolsets={toolsets}
+                    enabled={enabled}
+                    disabled={running}
+                    onChange={changeToolsets}
+                  />
+                  <div className={cx('session-toolbar-actions')}>
+                    <Button
+                      variant="tertiary"
+                      size="small"
+                      iconStart={<RiGitBranchLine size="1em" />}
+                      isDisabled={forking}
+                      onPress={() => void fork()}
+                    >
+                      {forking ? 'Forking…' : 'Fork'}
+                    </Button>
+                    <Button
+                      className={cx('session-toolbar-share')}
+                      variant="tertiary"
+                      size="small"
+                      iconStart={<RiShareForwardLine size="1em" />}
+                      onPress={() => setShareOpen(open => !open)}
+                    >
+                      Share
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {!shared && shareOpen && (
+                <ShareDialog
+                  api={api}
+                  sessionId={sessionId}
+                  shareUrl={`${
+                    typeof window !== 'undefined' ? window.location.origin : ''
+                  }${chatRootPath}/${encodeURIComponent(sessionId)}`}
+                  shares={shares}
+                  onSharesChange={setShares}
+                  onClose={() => setShareOpen(false)}
+                />
+              )}
+              {(toolsetError || shareError || directStartError) && (
+                <div className={cx('chat-error')} role="alert">
+                  {toolsetError ?? shareError ?? directStartError}
+                </div>
+              )}
+              <MessageList
+                busy={chat.busy}
+                disabled={chat.deciding || Boolean(shared)}
+                notice={chat.notice}
+                busyWait={chat.busyWait}
+                tools={tools}
+                decisions={chat.decisions}
+                toolResults={toolResults}
+                toolResultsReadOnly={Boolean(shared)}
+                error={chat.error}
+                interrupted={!shared && chat.interrupted && chat.canResend}
+                onSendAgain={shared ? undefined : chat.sendAgain}
+                onSendTextAgain={
+                  shared || running || chat.busy
+                    ? undefined
+                    : chat.sendTextAgain
+                }
+                onForkFromSeq={forkFromSeq}
+                forking={forking}
+                runUsage={chat.runUsage}
+                loadModelInputs={shared ? undefined : loadModelInputs}
               />
-            )}
-            {(toolsetError || shareError || directStartError) && (
-              <div className={cx('chat-error')} role="alert">
-                {toolsetError ?? shareError ?? directStartError}
-              </div>
-            )}
-            <MessageList
-              busy={chat.busy}
-              disabled={chat.deciding || Boolean(shared)}
-              notice={chat.notice}
-              busyWait={chat.busyWait}
-              tools={tools}
-              decisions={chat.decisions}
-              toolResults={toolResults}
-              toolResultsReadOnly={Boolean(shared)}
-              error={chat.error}
-              interrupted={!shared && chat.interrupted && chat.canResend}
-              onSendAgain={shared ? undefined : chat.sendAgain}
-              onSendTextAgain={
-                shared || running || chat.busy ? undefined : chat.sendTextAgain
-              }
-              onForkFromSeq={forkFromSeq}
-              forking={forking}
-              runUsage={chat.runUsage}
-              loadModelInputs={shared ? undefined : loadModelInputs}
-            />
-            {!shared && (
-              <div className={cx('chat-composer-dock')}>
-                <ComposerQueue
-                  queue={queue}
-                  paused={chat.queuePaused}
-                  pausedReason={chat.queuePausedReason}
-                  notice={recoveredNotice ?? chat.queueNotice}
-                  onContinue={() => {
-                    setRecoveredNotice(undefined);
-                    chat.continueQueue();
-                  }}
-                  moving={chat.queueMoving}
-                  canSendNow={
-                    chat.activeRun?.status === 'running' &&
-                    !chat.followingNext &&
-                    !chat.sendingNow
-                  }
-                  maxMessages={queueMax}
-                  onRecoverDraft={recoverQueueDraft}
-                />
-                <Composer
-                  hint={hint}
-                  placeholder={placeholder}
-                  sendLabel={waiting ? 'Queue' : undefined}
-                  canQueue={running && !waiting}
-                  canStop={running}
-                  rejections={rejections}
-                  onRemoveAttachment={attachments?.remove}
-                  contents={contents}
-                  contextUsage={{
-                    inputTokens: latestContextInputTokens(chat.runs),
-                    tokenBudget: modelSelection.tokenBudget,
-                  }}
-                  modelSelector={{
-                    showModelSelector: modelSelection.showModelSelector,
-                    showReasoningSelector: modelSelection.showReasoningSelector,
-                    models: modelSelection.models,
-                    modelId: modelSelection.effectiveModelId,
-                    reasoningEffort: modelSelection.effectiveReasoningEffort,
-                    disabled: inRun,
-                    onModelChange: changeModel,
-                    onReasoningChange: changeReasoning,
-                  }}
-                  directStarts={inputConfig?.directStarts}
-                  onDirectStart={startTask}
-                  autoApprove={
-                    inputConfig?.allowAutoApproveTasks
-                      ? {
-                          enabled: autoApprove,
-                          disabled: inRun,
-                          onChange: changeAutoApprove,
-                        }
-                      : undefined
-                  }
-                />
-              </div>
-            )}
-          </ThreadPrimitive.Root>
-        </AttachmentLoaderContext.Provider>
-      </AssistantRuntimeProvider>
+              {!shared && (
+                <div className={cx('chat-composer-dock')}>
+                  <ComposerQueue
+                    queue={queue}
+                    paused={chat.queuePaused}
+                    pausedReason={chat.queuePausedReason}
+                    notice={recoveredNotice ?? chat.queueNotice}
+                    onContinue={() => {
+                      setRecoveredNotice(undefined);
+                      chat.continueQueue();
+                    }}
+                    moving={chat.queueMoving}
+                    canSendNow={
+                      chat.activeRun?.status === 'running' &&
+                      !chat.followingNext &&
+                      !chat.sendingNow
+                    }
+                    maxMessages={queueMax}
+                    onRecoverDraft={recoverQueueDraft}
+                  />
+                  <Composer
+                    hint={hint}
+                    placeholder={placeholder}
+                    sendLabel={waiting ? 'Queue' : undefined}
+                    canQueue={running && !waiting}
+                    canStop={running}
+                    rejections={rejections}
+                    onRemoveAttachment={attachments?.remove}
+                    contents={contents}
+                    contextUsage={{
+                      inputTokens: latestContextInputTokens(chat.runs),
+                      tokenBudget: modelSelection.tokenBudget,
+                    }}
+                    modelSelector={{
+                      showModelSelector: modelSelection.showModelSelector,
+                      showReasoningSelector:
+                        modelSelection.showReasoningSelector,
+                      models: modelSelection.models,
+                      modelId: modelSelection.effectiveModelId,
+                      reasoningEffort: modelSelection.effectiveReasoningEffort,
+                      disabled: inRun,
+                      onModelChange: changeModel,
+                      onReasoningChange: changeReasoning,
+                    }}
+                    directStarts={inputConfig?.directStarts}
+                    onDirectStart={startTask}
+                    autoApprove={
+                      inputConfig?.allowAutoApproveTasks
+                        ? {
+                            enabled: autoApprove,
+                            disabled: inRun,
+                            onChange: changeAutoApprove,
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+              )}
+            </ThreadPrimitive.Root>
+          </AttachmentLoaderContext.Provider>
+        </AssistantRuntimeProvider>
+      </AsyncTaskSignalsProvider>
     </AsyncTaskActionsProvider>
   );
 }

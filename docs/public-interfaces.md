@@ -26,9 +26,9 @@ The export count is the number of lines starting with `export` in each API repor
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 112     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 113     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64      |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 27      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 15      |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1       |
@@ -341,15 +341,16 @@ Types, permissions, constants, and functions shared between frontend and backend
 
 ### Signals
 
-| Export                         | Kind  | Purpose                                                                                          |
-| ------------------------------ | ----- | ------------------------------------------------------------------------------------------------ |
-| `AI_CHAT_SIGNAL_CHANNEL`       | const | Signals channel notifying owners of Session changes                                              |
-| `SESSION_SIGNAL_ACTIVITIES`    | const | Activity names emitted on the channel                                                            |
-| `SessionSignalActivity`        | type  | One activity name                                                                                |
-| `SessionActivitySignal`        | type  | Payload of one message on the channel                                                            |
-| `ASYNC_TASK_TERMINAL_STATUSES` | const | Terminal async-task statuses that trigger completion signals (`completed`, `failed`, `canceled`) |
-| `AsyncTaskTerminalStatus`      | type  | One status from `ASYNC_TASK_TERMINAL_STATUSES`                                                   |
-| `AsyncTaskSignal`              | type  | Async-task completion signal payload on `AI_CHAT_SIGNAL_CHANNEL` (no `activity` field)           |
+| Export                         | Kind     | Purpose                                                                                          |
+| ------------------------------ | -------- | ------------------------------------------------------------------------------------------------ |
+| `AI_CHAT_SIGNAL_CHANNEL`       | const    | Signals channel notifying owners of Session changes                                              |
+| `SESSION_SIGNAL_ACTIVITIES`    | const    | Activity names emitted on the channel                                                            |
+| `SessionSignalActivity`        | type     | One activity name                                                                                |
+| `SessionActivitySignal`        | type     | Payload of one message on the channel                                                            |
+| `ASYNC_TASK_TERMINAL_STATUSES` | const    | Terminal async-task statuses that trigger completion signals (`completed`, `failed`, `canceled`) |
+| `AsyncTaskTerminalStatus`      | type     | One status from `ASYNC_TASK_TERMINAL_STATUSES`                                                   |
+| `AsyncTaskSignal`              | type     | Async-task completion signal payload on `AI_CHAT_SIGNAL_CHANNEL` (no `activity` field)           |
+| `parseAsyncTaskSignal`         | function | Validates an incoming Signals payload as an `AsyncTaskSignal` (ignores `SessionActivitySignal`)  |
 
 ### Long Tasks
 
@@ -531,6 +532,10 @@ Components and APIs for other frontend plugins: opening the side panel, adding r
 | `AsyncTaskActionsContext`      | const     | Context that carries those actions. Default hides the button                               |
 | `AsyncTaskActionsProvider`     | function  | Provides `AsyncTaskActions` to the result card                                             |
 | `useAsyncTaskActions`          | function  | Reads the current `AsyncTaskActions`                                                       |
+| `AsyncTaskSignalSource`        | interface | Subscription source delivering terminal `AsyncTaskSignal` events to `AsyncTaskResult`      |
+| `AsyncTaskSignalsContext`      | const     | Context carrying an optional `AsyncTaskSignalSource` (falls back to polling when unset)    |
+| `AsyncTaskSignalsProvider`     | function  | Provides an `AsyncTaskSignalSource` to descendant `AsyncTaskResult` cards                  |
+| `useAsyncTaskSignals`          | function  | Reads the current `AsyncTaskSignalSource`                                                  |
 
 ```tsx
 import { useAiChatPanel } from '@kwkevinchan/backstage-plugin-ai-chat-react';

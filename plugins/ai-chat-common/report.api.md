@@ -916,6 +916,11 @@ export function mintAsyncTaskGrant(args: {
 }): Promise<string>;
 
 // @public
+export function parseAsyncTaskSignal(
+  message: unknown,
+): AsyncTaskSignal | undefined;
+
+// @public
 export function publicAsyncTask(value: AsyncTaskSnapshot): AsyncTaskSnapshot;
 
 // @public
