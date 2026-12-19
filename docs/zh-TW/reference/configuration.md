@@ -576,17 +576,17 @@ aiChat:
 
 ### 非同步任務看門狗
 
-只要 `aiChat.asyncTasks` 至少設定了一個來源且 `aiChat.asyncTaskWatchdog.enabled` 為 `true`（預設值），後端就會透過 scheduler 註冊一個全域排程工作（`ai-chat-watch-async-tasks`），使用後端自己的 service 身分定期檢查尚未結束的任務，並在任務進入 `completed`、`failed` 或 `canceled` 時透過 Signals 與 Backstage Notifications（若已安裝對應模組）通知對話擁有者。設為 `false` 時，後端不會寫入監看列，也不會註冊該排程工作。
+只要 `aiChat.asyncTasks` 至少設定了一個來源且 `aiChat.asyncTaskWatchdog.enabled` 為 `true`（預設值），後端就會透過 scheduler 註冊一個全域排程工作（`ai-chat-watch-async-tasks`），使用後端自己的 service 身分定期檢查尚未結束的任務，並在任務進入 `completed`、`failed` 或 `canceled` 時透過 Signals 與 Backstage Notifications（若已安裝對應模組）通知對話擁有者。設為 `false` 時，後端不會寫入監看列，也不會註冊該排程工作，並會於啟動時清除舊有的監看列。
 
-| 設定鍵                                        | 型別    | 預設值   | 說明                                                                          |
-| --------------------------------------------- | ------- | -------- | ----------------------------------------------------------------------------- |
-| `aiChat.asyncTaskWatchdog`                    | object  | `{}`     | 背景非同步任務完成看門狗設定。                                                |
-| `aiChat.asyncTaskWatchdog.enabled`            | boolean | `true`   | 是否啟用背景看門狗（寫入監看列並排程 `ai-chat-watch-async-tasks`）。          |
-| `aiChat.asyncTaskWatchdog.intervalSeconds`    | integer | `30`     | 全域排程工作的執行間隔，單位秒（`1`–`3600`）。                                |
-| `aiChat.asyncTaskWatchdog.batchSize`          | integer | `20`     | 每一輪最多檢查幾筆到期任務（`1`–`500`）。                                     |
-| `aiChat.asyncTaskWatchdog.maxBackoffSeconds`  | integer | `300`    | 單一任務檢查退避上限，單位秒（`1`–`86400`，必須 `>= intervalSeconds`）。      |
-| `aiChat.asyncTaskWatchdog.orphanGraceSeconds` | integer | `600`    | 派工後若未出現在對話紀錄裡，刪除孤兒列前的寬限時間，單位秒（`0`–`86400`）。   |
-| `aiChat.asyncTaskWatchdog.maxAgeSeconds`      | integer | `604800` | 未通知的監看列最長追蹤時間，超過後停止追蹤並刪除，單位秒（`60`–`31536000`）。 |
+| 設定鍵                                        | 型別    | 預設值   | 說明                                                                                                    |
+| --------------------------------------------- | ------- | -------- | ------------------------------------------------------------------------------------------------------- |
+| `aiChat.asyncTaskWatchdog`                    | object  | `{}`     | 背景非同步任務完成看門狗設定。                                                                          |
+| `aiChat.asyncTaskWatchdog.enabled`            | boolean | `true`   | 是否啟用背景看門狗（寫入監看列並排程 `ai-chat-watch-async-tasks`；設為 `false` 時啟動會清除舊監看列）。 |
+| `aiChat.asyncTaskWatchdog.intervalSeconds`    | integer | `30`     | 全域排程工作的執行間隔，單位秒（`1`–`3600`）。                                                          |
+| `aiChat.asyncTaskWatchdog.batchSize`          | integer | `20`     | 每一輪最多檢查幾筆到期任務（`1`–`500`）。                                                               |
+| `aiChat.asyncTaskWatchdog.maxBackoffSeconds`  | integer | `300`    | 單一任務檢查退避上限，單位秒（`1`–`86400`，必須 `>= intervalSeconds`）。                                |
+| `aiChat.asyncTaskWatchdog.orphanGraceSeconds` | integer | `600`    | 派工後若未出現在對話紀錄裡，刪除孤兒列前的寬限時間，單位秒（`0`–`86400`）。                             |
+| `aiChat.asyncTaskWatchdog.maxAgeSeconds`      | integer | `604800` | 未通知的監看列最長追蹤時間，超過後停止追蹤並刪除，單位秒（`60`–`31536000`）。                           |
 
 ```yaml
 aiChat:

@@ -33,6 +33,8 @@ export type AsyncTaskWatch = {
   lastCheckedAt?: string;
   /** ISO 8601. */
   nextCheckAt: string;
+  /** Number of consecutive status-check failures for exponential backoff. */
+  consecutiveFailures?: number;
   terminalStatus?: AsyncTaskTerminalStatus;
   /** ISO 8601. */
   notifiedAt?: string;
@@ -62,8 +64,8 @@ export interface AsyncTaskWatchRepository {
 
   /**
    * Advances `lastCheckedAt` and `nextCheckAt` (and optionally updates `ids`,
-   * e.g. after a workflow continue-as-new) for a specific dispatch when it has
-   * not yet been notified.
+   * e.g. after a workflow continue-as-new, and `consecutiveFailures`) for a
+   * specific dispatch when it has not yet been notified.
    */
   scheduleNextCheck(input: {
     sessionId: string;
@@ -72,6 +74,7 @@ export interface AsyncTaskWatchRepository {
     checkedAt: string;
     nextCheckAt: string;
     ids?: Record<string, string>;
+    consecutiveFailures?: number;
   }): Promise<void>;
 
   /**
@@ -100,4 +103,7 @@ export interface AsyncTaskWatchRepository {
 
   /** Removes unnotified watches dispatched strictly before `cutoffIso`. */
   deleteExpired(cutoffIso: string): Promise<number>;
+
+  /** Removes all watch rows (used when the watchdog is disabled). */
+  deleteAll(): Promise<number>;
 }

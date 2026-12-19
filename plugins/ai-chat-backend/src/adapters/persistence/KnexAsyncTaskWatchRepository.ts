@@ -32,6 +32,7 @@ type WatchRow = {
   dispatched_at: string;
   last_checked_at: string | null;
   next_check_at: string;
+  consecutive_failures: number;
   terminal_status: string | null;
   notified_at: string | null;
   summarized_at: string | null;
@@ -67,6 +68,7 @@ function toWatch(row: WatchRow): AsyncTaskWatch {
     dispatchedAt: row.dispatched_at,
     ...(row.last_checked_at !== null && { lastCheckedAt: row.last_checked_at }),
     nextCheckAt: row.next_check_at,
+    consecutiveFailures: Number(row.consecutive_failures ?? 0),
     ...(row.terminal_status !== null && {
       terminalStatus: row.terminal_status as AsyncTaskTerminalStatus,
     }),
@@ -98,6 +100,7 @@ export class KnexAsyncTaskWatchRepository implements AsyncTaskWatchRepository {
         dispatched_at: input.dispatchedAt,
         last_checked_at: null,
         next_check_at: input.nextCheckAt,
+        consecutive_failures: 0,
         terminal_status: null,
         notified_at: null,
         summarized_at: null,
@@ -110,6 +113,7 @@ export class KnexAsyncTaskWatchRepository implements AsyncTaskWatchRepository {
         dispatched_at: input.dispatchedAt,
         last_checked_at: null,
         next_check_at: input.nextCheckAt,
+        consecutive_failures: 0,
         terminal_status: null,
         notified_at: null,
         summarized_at: null,
@@ -136,6 +140,7 @@ export class KnexAsyncTaskWatchRepository implements AsyncTaskWatchRepository {
     checkedAt: string;
     nextCheckAt: string;
     ids?: Record<string, string>;
+    consecutiveFailures?: number;
   }): Promise<void> {
     await this.db<WatchRow>(TABLE)
       .where({
@@ -148,6 +153,9 @@ export class KnexAsyncTaskWatchRepository implements AsyncTaskWatchRepository {
         last_checked_at: input.checkedAt,
         next_check_at: input.nextCheckAt,
         ...(input.ids !== undefined && { ids_json: JSON.stringify(input.ids) }),
+        ...(input.consecutiveFailures !== undefined && {
+          consecutive_failures: input.consecutiveFailures,
+        }),
       });
   }
 
@@ -169,6 +177,7 @@ export class KnexAsyncTaskWatchRepository implements AsyncTaskWatchRepository {
         terminal_status: input.status,
         notified_at: input.notifiedAt,
         last_checked_at: input.notifiedAt,
+        consecutive_failures: 0,
       });
     return updated > 0;
   }
@@ -192,5 +201,9 @@ export class KnexAsyncTaskWatchRepository implements AsyncTaskWatchRepository {
       .whereNull('notified_at')
       .andWhere('dispatched_at', '<', cutoffIso)
       .delete();
+  }
+
+  async deleteAll(): Promise<number> {
+    return this.db<WatchRow>(TABLE).delete();
   }
 }

@@ -1001,7 +1001,8 @@ export interface Config {
       /**
        * Whether the background async-task completion watchdog is enabled.
        * Defaults to `true`. When `false`, the backend does not record rows in
-       * `async_task_watches` and does not schedule `ai-chat-watch-async-tasks`.
+       * `async_task_watches`, does not schedule `ai-chat-watch-async-tasks`,
+       * and clears any previously recorded rows on startup.
        * @visibility backend
        */
       enabled?: boolean;

@@ -50,7 +50,11 @@ class InMemoryWatchRepo implements AsyncTaskWatchRepository {
     nextCheckAt: string;
   }) {
     const k = this.key(input.sessionId, input.taskId);
-    this.rows.set(k, { ...input, ids: { ...input.ids } });
+    this.rows.set(k, {
+      ...input,
+      ids: { ...input.ids },
+      consecutiveFailures: 0,
+    });
   }
 
   async listDue(input: { now: string; limit: number }) {
@@ -68,6 +72,7 @@ class InMemoryWatchRepo implements AsyncTaskWatchRepository {
     checkedAt: string;
     nextCheckAt: string;
     ids?: Record<string, string>;
+    consecutiveFailures?: number;
   }) {
     const row = this.rows.get(this.key(input.sessionId, input.taskId));
     if (row && row.dispatchedAt === input.dispatchedAt && !row.notifiedAt) {
@@ -75,6 +80,9 @@ class InMemoryWatchRepo implements AsyncTaskWatchRepository {
       row.nextCheckAt = input.nextCheckAt;
       if (input.ids !== undefined) {
         row.ids = { ...input.ids };
+      }
+      if (input.consecutiveFailures !== undefined) {
+        row.consecutiveFailures = input.consecutiveFailures;
       }
     }
   }
@@ -93,6 +101,7 @@ class InMemoryWatchRepo implements AsyncTaskWatchRepository {
     row.terminalStatus = input.status;
     row.notifiedAt = input.notifiedAt;
     row.lastCheckedAt = input.notifiedAt;
+    row.consecutiveFailures = 0;
     return true;
   }
 
@@ -112,6 +121,12 @@ class InMemoryWatchRepo implements AsyncTaskWatchRepository {
         count += 1;
       }
     }
+    return count;
+  }
+
+  async deleteAll() {
+    const count = this.rows.size;
+    this.rows.clear();
     return count;
   }
 }
@@ -567,18 +582,100 @@ describe('PollAsyncTaskWatches', () => {
     );
     const failedRow = env.watches.rows.get('s-1::wf-fail');
     expect(failedRow?.lastCheckedAt).toBe('2026-06-01T00:01:00.000Z');
-    expect(failedRow?.nextCheckAt).toBe('2026-06-01T00:01:30.000Z');
+    expect(failedRow?.consecutiveFailures).toBe(1);
+    expect(failedRow?.nextCheckAt).toBe('2026-06-01T00:02:00.000Z');
 
     // Before backoff elapses, wf-fail is not retried.
-    env.setNow('2026-06-01T00:01:10.000Z');
+    env.setNow('2026-06-01T00:01:30.000Z');
     const secondTick = await env.useCase.execute();
     expect(secondTick).toEqual({ checked: 0, notified: 0 });
     expect(polled).toEqual(['wf-fail', 'wf-ok']);
 
-    // Once backoff elapses, wf-fail becomes due again.
-    env.setNow('2026-06-01T00:01:30.000Z');
+    // Once backoff elapses, wf-fail becomes due again and backs off further.
+    env.setNow('2026-06-01T00:02:00.000Z');
     const thirdTick = await env.useCase.execute();
     expect(thirdTick).toEqual({ checked: 1, notified: 0 });
     expect(polled).toEqual(['wf-fail', 'wf-ok', 'wf-fail']);
+    expect(env.watches.rows.get('s-1::wf-fail')?.consecutiveFailures).toBe(2);
+    expect(env.watches.rows.get('s-1::wf-fail')?.nextCheckAt).toBe(
+      '2026-06-01T00:04:00.000Z',
+    );
+  });
+
+  it('backs off exponentially by consecutive failure count up to maxBackoffSeconds and resets to zero on success', async () => {
+    const outcomes: Array<'throw' | undefined | AsyncTaskStatus> = [
+      'throw',
+      undefined,
+      undefined,
+      'throw',
+      'working',
+      undefined,
+    ];
+    let step = 0;
+    const env = makeEnv({
+      now: '2026-06-01T00:00:00.000Z',
+      items: [dispatchItem('wf-flaky')],
+      checkStatus: async () => {
+        const next = outcomes[step++];
+        if (next === 'throw') throw new Error('network error');
+        return next;
+      },
+    });
+    await env.watches.recordDispatch({
+      sessionId: 's-1',
+      taskId: 'wf-flaky',
+      sourceId: 'temporal',
+      ownerRef: 'user:default/alice',
+      ids: { workflowId: 'wf-flaky', runId: 'r-1' },
+      dispatchedAt: '2026-06-01T00:00:00.000Z',
+      nextCheckAt: '2026-06-01T00:00:00.000Z',
+    });
+
+    // Failure 1 (throw): 30 * 2^1 = 60s -> 00:01:00
+    await env.useCase.execute();
+    expect(env.watches.rows.get('s-1::wf-flaky')).toMatchObject({
+      consecutiveFailures: 1,
+      nextCheckAt: '2026-06-01T00:01:00.000Z',
+    });
+
+    // Failure 2 (undefined): 30 * 2^2 = 120s -> 00:03:00
+    env.setNow('2026-06-01T00:01:00.000Z');
+    await env.useCase.execute();
+    expect(env.watches.rows.get('s-1::wf-flaky')).toMatchObject({
+      consecutiveFailures: 2,
+      nextCheckAt: '2026-06-01T00:03:00.000Z',
+    });
+
+    // Failure 3 (undefined): 30 * 2^3 = 240s -> 00:07:00
+    env.setNow('2026-06-01T00:03:00.000Z');
+    await env.useCase.execute();
+    expect(env.watches.rows.get('s-1::wf-flaky')).toMatchObject({
+      consecutiveFailures: 3,
+      nextCheckAt: '2026-06-01T00:07:00.000Z',
+    });
+
+    // Failure 4 (throw): capped at maxBackoffSeconds (300s) -> 00:12:00
+    env.setNow('2026-06-01T00:07:00.000Z');
+    await env.useCase.execute();
+    expect(env.watches.rows.get('s-1::wf-flaky')).toMatchObject({
+      consecutiveFailures: 4,
+      nextCheckAt: '2026-06-01T00:12:00.000Z',
+    });
+
+    // Successful non-terminal poll resets consecutiveFailures to 0.
+    env.setNow('2026-06-01T00:12:00.000Z');
+    await env.useCase.execute();
+    expect(env.watches.rows.get('s-1::wf-flaky')).toMatchObject({
+      consecutiveFailures: 0,
+      nextCheckAt: '2026-06-01T00:17:00.000Z',
+    });
+
+    // Next failure starts back at consecutiveFailures = 1 (60s -> 00:18:00).
+    env.setNow('2026-06-01T00:17:00.000Z');
+    await env.useCase.execute();
+    expect(env.watches.rows.get('s-1::wf-flaky')).toMatchObject({
+      consecutiveFailures: 1,
+      nextCheckAt: '2026-06-01T00:18:00.000Z',
+    });
   });
 });

@@ -154,13 +154,15 @@ export class PollAsyncTaskWatches {
           sourceId: watch.sourceId,
           reason: error instanceof Error ? error.name : 'failed',
         });
+        const nextFailures = (watch.consecutiveFailures ?? 0) + 1;
         try {
           await this.deps.watches.scheduleNextCheck({
             sessionId: watch.sessionId,
             taskId: watch.taskId,
             dispatchedAt: watch.dispatchedAt,
             checkedAt: nowIso,
-            nextCheckAt: this.nextCheckIso(watch, now),
+            nextCheckAt: this.failureBackoffIso(nextFailures, now),
+            consecutiveFailures: nextFailures,
           });
         } catch (rescheduleError) {
           this.deps.logger.warn('async task watchdog reschedule failed', {
@@ -203,13 +205,27 @@ export class PollAsyncTaskWatches {
       status: status ?? 'unavailable',
     });
 
-    if (!status || !isTerminalAsyncTaskStatus(status)) {
+    if (!status) {
+      const nextFailures = (watch.consecutiveFailures ?? 0) + 1;
+      await this.deps.watches.scheduleNextCheck({
+        sessionId: watch.sessionId,
+        taskId: watch.taskId,
+        dispatchedAt: watch.dispatchedAt,
+        checkedAt: nowIso,
+        nextCheckAt: this.failureBackoffIso(nextFailures, now),
+        consecutiveFailures: nextFailures,
+      });
+      return false;
+    }
+
+    if (!isTerminalAsyncTaskStatus(status)) {
       await this.deps.watches.scheduleNextCheck({
         sessionId: watch.sessionId,
         taskId: watch.taskId,
         dispatchedAt: watch.dispatchedAt,
         checkedAt: nowIso,
         nextCheckAt: this.nextCheckIso(watch, now),
+        consecutiveFailures: 0,
         ...(updatedIds !== undefined && { ids: updatedIds }),
       });
       return false;
@@ -237,6 +253,7 @@ export class PollAsyncTaskWatches {
           dispatchedAt: watch.dispatchedAt,
           checkedAt: nowIso,
           nextCheckAt: this.nextCheckIso(watch, now),
+          consecutiveFailures: 0,
           ...(updatedIds !== undefined && { ids: updatedIds }),
         });
       }
@@ -303,6 +320,14 @@ export class PollAsyncTaskWatches {
     }
 
     return true;
+  }
+
+  private failureBackoffIso(consecutiveFailures: number, now: Date): string {
+    const base = Math.max(1, this.settings.intervalSeconds);
+    const max = Math.max(base, this.settings.maxBackoffSeconds);
+    const exponent = Math.max(1, Math.min(30, consecutiveFailures));
+    const step = Math.min(max, base * 2 ** exponent);
+    return new Date(now.getTime() + step * 1000).toISOString();
   }
 
   private nextCheckIso(watch: AsyncTaskWatch, now: Date): string {
