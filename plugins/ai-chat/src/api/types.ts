@@ -30,6 +30,7 @@ import type {
   ChatTool,
   ChatToolset,
   ChatAttachment,
+  ChatDelegationSummary,
   ConfirmDelegationDraftResponse,
   CreateChatSessionRequest,
   CreateChatShareRequest,
@@ -47,6 +48,7 @@ import type {
   SendChatMessageRequest,
   StartAsyncTaskRequest,
   StartAsyncTaskResponse,
+  StopDelegationChainResponse,
   UpdateChatSessionRequest,
   UpdateChatShareRequest,
   UpdateQueuedMessageRequest,
@@ -276,6 +278,13 @@ export interface AiChatApi {
   rejectAllDelegationPendingActions?(
     id: string,
   ): Promise<RejectAllPendingActionsResponse>;
+  /** Lists delegation chains belonging to a main session. */
+  listDelegations?(id: string): Promise<ChatDelegationSummary[]>;
+  /** Stops a delegation chain and cancels its active runs and pending actions. */
+  stopDelegationChain?(
+    id: string,
+    chainId: string,
+  ): Promise<StopDelegationChainResponse>;
 }
 
 /**

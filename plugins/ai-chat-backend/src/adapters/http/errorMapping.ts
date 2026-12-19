@@ -28,8 +28,11 @@ import {
   AttachmentNotFound,
   AttachmentTooLarge,
   BackendBusy,
+  ChildSessionReadOnly,
   DelegatedApprovalForbidden,
+  DelegatedReportInProgress,
   DelegationAlreadyActive,
+  DelegationChainNotFound,
   DelegationDisabled,
   DelegationDraftConflict,
   DelegationDraftNotFound,
@@ -163,12 +166,14 @@ export function toHttpError(error: unknown): unknown {
   }
   if (
     error instanceof DelegationDisabled ||
+    error instanceof DelegationChainNotFound ||
     error instanceof DelegationDraftNotFound ||
     error instanceof PendingActionNotFound
   ) {
     return new NamedHttpError(error.name, 404, error.message);
   }
   if (
+    error instanceof DelegatedReportInProgress ||
     error instanceof DelegationAlreadyActive ||
     error instanceof DelegationDraftConflict ||
     error instanceof PendingActionConflict
@@ -179,6 +184,7 @@ export function toHttpError(error: unknown): unknown {
     return new NamedHttpError(error.name, 403, error.message);
   }
   if (
+    error instanceof ChildSessionReadOnly ||
     error instanceof DelegationIdpTokenRequired ||
     error instanceof DelegationDraftUserMessageMissing
   ) {

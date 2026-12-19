@@ -235,6 +235,35 @@ export function itemsToMessages(
     if (item.kind === 'summary' && detail.shared) continue;
     if (item.kind === 'reasoning' && detail.shared) continue;
     const key = item.runId ?? `turn-${turn}`;
+    if (item.kind === 'delegation_trigger') {
+      let message = assistant.get(key);
+      const delegationMeta = {
+        chainId: item.chainId,
+        delegationId: item.delegationId,
+        triggerKind: item.triggerKind,
+        ...(item.childSessionId !== undefined && {
+          childSessionId: item.childSessionId,
+        }),
+      };
+      if (!message) {
+        message = {
+          id: item.runId ? messageIdOfRun(item.runId) : `turn_${turn}`,
+          role: 'assistant',
+          metadata: { seq: item.seq, delegation: delegationMeta },
+          parts: [],
+        };
+        assistant.set(key, message);
+        messages.push(message);
+        newStep.add(key);
+      } else {
+        message.metadata = {
+          ...message.metadata,
+          seq: Math.max(message.metadata?.seq ?? 0, item.seq),
+          delegation: delegationMeta,
+        };
+      }
+      continue;
+    }
     let message = assistant.get(key);
     if (!message) {
       message = {

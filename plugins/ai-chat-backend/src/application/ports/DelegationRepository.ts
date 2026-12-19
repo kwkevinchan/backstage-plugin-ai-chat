@@ -182,9 +182,12 @@ export interface DelegationRepository {
   createChainWithRootDelegation(input: {
     chain: CreateChainInput;
     delegation: CreateDelegationInput;
+    /** When set for `useCase === 'subagent'`, queues the chain if the owner already has >= this many active/reporting subagent chains. */
+    maxActiveSubagentChainsPerUser?: number;
   }): Promise<{
     chain: DelegationChainRecord;
     delegation: DelegationRecord;
+    queuedAheadCount?: number;
   }>;
 
   createChildDelegation(
@@ -377,6 +380,101 @@ export interface DelegationRepository {
     chainId: string;
     nowIso: string;
   }): Promise<number>;
+
+  // ---- Chain listing, quota queue, dispatch & redispatch ----
+
+  listChainsBySession?(rootSessionId: string): Promise<
+    Array<{
+      chain: DelegationChainRecord;
+      delegations: DelegationRecord[];
+      queuedAheadCount?: number;
+    }>
+  >;
+
+  expireQueuedChains?(nowIso: string): Promise<
+    Array<{
+      chain: DelegationChainRecord;
+      delegationIds: string[];
+      clearedCredentials: ClearedDelegationCredential[];
+    }>
+  >;
+
+  promoteQueuedChains?(input: {
+    maxChainsPerUser: number;
+    nowIso: string;
+    ownerRef?: string;
+  }): Promise<
+    Array<{ chain: DelegationChainRecord; delegation: DelegationRecord }>
+  >;
+
+  attachChildSession?(
+    delegationId: string,
+    childSessionId: string,
+  ): Promise<void>;
+
+  /**
+   * Moves a delegation from `active` to `reporting` and charges nothing itself.
+   * Returns `true` only for the call that made the transition; every other
+   * state (including an already `reporting` delegation) returns `false`, so
+   * callers can charge plan steps exactly once.
+   */
+  markDelegationReporting?(input: {
+    chainId: string;
+    delegationId: string;
+    nowIso: string;
+  }): Promise<boolean>;
+
+  /**
+   * Atomically claims the dispatch of an `active` delegation by moving its
+   * `next_dispatch_at` to `leaseUntilIso`, but only while the delegation is
+   * due (`next_dispatch_at` unset or `<= nowIso`). Returns `true` for exactly
+   * one concurrent caller; the claim expires on its own at `leaseUntilIso`.
+   */
+  claimChildDispatch?(input: {
+    delegationId: string;
+    nowIso: string;
+    leaseUntilIso: string;
+  }): Promise<boolean>;
+
+  /** Releases a dispatch claim made by `claimChildDispatch` (no-op if it expired or was replaced). */
+  releaseChildDispatch?(input: {
+    delegationId: string;
+    leaseUntilIso: string;
+    nowIso: string;
+  }): Promise<void>;
+
+  markReportDispatched?(input: {
+    delegationId: string;
+    nowIso: string;
+  }): Promise<void>;
+
+  scheduleDispatchRetry?(input: {
+    delegationId: string;
+    nextDispatchAt: string;
+    nowIso: string;
+  }): Promise<void>;
+
+  listRunnableDelegations?(input: {
+    nowIso: string;
+    limit: number;
+  }): Promise<DelegationRecord[]>;
+
+  listPendingReports?(input: {
+    nowIso: string;
+    limit: number;
+    rootSessionId?: string;
+  }): Promise<DelegationRecord[]>;
+
+  redispatchStep?(input: {
+    chainId: string;
+    reportingDelegationId: string;
+    newDelegation: CreateDelegationInput;
+    maxStepsPerChain: number;
+    nowIso: string;
+  }): Promise<
+    | { ok: true; chain: DelegationChainRecord; delegation: DelegationRecord }
+    | { ok: false; reason: string }
+  >;
 }
 
 export type DelegationDraftStatus =

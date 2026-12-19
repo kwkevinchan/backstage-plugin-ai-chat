@@ -746,6 +746,7 @@ export const aiChatPlugin = createBackendPlugin({
                   timeoutMs: aiChat.delegation.tokenExchange.timeoutMs,
                   now: () => clock.now(),
                 }),
+                maxChainsPerUser: aiChat.delegation.maxChainsPerUser,
                 maxDepth: aiChat.delegation.maxDepth,
                 maxStepsPerChain: aiChat.delegation.maxStepsPerChain,
                 defaultPlanTtlSeconds:
@@ -774,6 +775,30 @@ export const aiChatPlugin = createBackendPlugin({
                 circuitBreaker: aiChat.delegation.circuitBreaker,
                 pendingActionTtlSeconds:
                   aiChat.delegation.pendingActions.ttlSeconds,
+                resolveDelegatedPrincipal: async (delegationId, signal) => {
+                  const resolver = host.delegation?.identityResolver;
+                  if (!resolver) {
+                    throw new Error('Delegation identity resolver unavailable');
+                  }
+                  const resolved = await resolver.getBackstageUserToken(
+                    delegationId,
+                    signal,
+                  );
+                  const credentials = await auth.authenticate(resolved.token);
+                  if (!auth.isPrincipal(credentials, 'user')) {
+                    throw new Error(
+                      'Delegated Backstage token did not authenticate as a user principal',
+                    );
+                  }
+                  const info = await userInfo.getUserInfo(credentials);
+                  return {
+                    userRef: info.userEntityRef,
+                    ownershipRefs: info.ownershipEntityRefs,
+                    credentials,
+                    credentialsExpireAt: resolved.expiresAt.toISOString(),
+                    delegated: true,
+                  };
+                },
                 ...(writeQuota && { writeQuota }),
               },
             }),
@@ -883,6 +908,21 @@ export const aiChatPlugin = createBackendPlugin({
           });
         }
 
+        if (host.useCases.dispatchDelegations) {
+          const dispatchDelegations = host.useCases.dispatchDelegations;
+          const intervalSeconds =
+            aiChat.delegation.scheduler.dispatchIntervalSeconds;
+          await scheduler.scheduleTask({
+            id: 'ai-chat-dispatch-delegations',
+            scope: 'global',
+            frequency: { seconds: intervalSeconds },
+            timeout: { seconds: Math.max(30, intervalSeconds) },
+            fn: async abortSignal => {
+              await dispatchDelegations.execute(abortSignal);
+            },
+          });
+        }
+
         await scheduler.scheduleTask({
           id: 'ai-chat-purge-unused-attachments',
           frequency: PURGE_ATTACHMENTS_EVERY,
@@ -917,10 +957,17 @@ export const aiChatPlugin = createBackendPlugin({
         });
 
         const configuredAgents = await catalog.listAgents();
+        const requireOwnershipClaim =
+          config.getOptionalBoolean('auth.omitIdentityTokenOwnershipClaim') ===
+          false;
         httpRouter.use(
           createRouter({
             principal: req =>
-              principalFromRequest(req, { httpAuth, userInfo, auth }),
+              principalFromRequest(
+                req,
+                { httpAuth, userInfo, auth },
+                { requireOwnershipClaim },
+              ),
             useCases: host.useCases,
             inputConfig: inputConfigOf({
               images: {

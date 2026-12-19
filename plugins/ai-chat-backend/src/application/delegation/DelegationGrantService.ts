@@ -20,6 +20,7 @@ import {
   DelegationTokenError,
   type AuditLog,
   type ClearedDelegationCredential,
+  type CreateDelegationInput,
   type DelegationApprovalMode,
   type DelegationChainRecord,
   type DelegationCrypto,
@@ -71,6 +72,7 @@ export type IssueGrantInput = {
   };
   circuitBreakerLimit: number;
   expiresAt: string;
+  maxActiveSubagentChainsPerUser?: number;
   signal?: AbortSignal;
 };
 
@@ -80,6 +82,11 @@ export type IssueSubGrantInput = {
   planJson: string;
   expiresAt: string;
   status?: Extract<DelegationStatus, 'queued' | 'active'>;
+  /**
+   * Re-runs a step at the same nesting level as the parent: the child keeps the
+   * parent's depth and is not subject to the maximum nesting depth.
+   */
+  redispatch?: boolean;
   signal?: AbortSignal;
 };
 
@@ -115,6 +122,7 @@ export class DelegationGrantService {
   async issueGrant(input: IssueGrantInput): Promise<{
     chain: DelegationChainRecord;
     delegation: DelegationRecord;
+    queuedAheadCount?: number;
   }> {
     if (!input.subjectToken) {
       throw new DelegationTokenError(
@@ -158,6 +166,9 @@ export class DelegationGrantService {
 
     const created =
       await this.options.delegations.createChainWithRootDelegation({
+        ...(input.maxActiveSubagentChainsPerUser !== undefined && {
+          maxActiveSubagentChainsPerUser: input.maxActiveSubagentChainsPerUser,
+        }),
         chain: {
           id: chainId,
           rootSessionId: input.rootSessionId,
@@ -211,9 +222,11 @@ export class DelegationGrantService {
    * exchanging the parent's Keycloak access token (using a dedicated
    * sub-delegation client or optional scopes when configured).
    */
-  async issueSubGrant(
-    input: IssueSubGrantInput,
-  ): Promise<{ delegation: DelegationRecord }> {
+  async prepareSubGrant(input: IssueSubGrantInput): Promise<{
+    parent: DelegationRecord;
+    nextDepth: number;
+    draft: CreateDelegationInput;
+  }> {
     const parent = await this.options.delegations.getDelegation(
       input.parentDelegationId,
     );
@@ -223,8 +236,8 @@ export class DelegationGrantService {
         permanent: true,
       });
     }
-    const nextDepth = parent.depth + 1;
-    if (nextDepth > this.options.maxDepth) {
+    const nextDepth = input.redispatch ? parent.depth : parent.depth + 1;
+    if (!input.redispatch && nextDepth > this.options.maxDepth) {
       throw new Error(
         `Sub-delegation depth ${nextDepth} exceeds maximum depth ${this.options.maxDepth}`,
       );
@@ -277,7 +290,7 @@ export class DelegationGrantService {
     );
 
     const childSid = exchanged.sid ?? parent.keycloakSid;
-    const child = await this.options.delegations.createChildDelegation({
+    const draft: CreateDelegationInput = {
       id: delegationId,
       chainId: parent.chainId,
       parentDelegationId: parent.id,
@@ -295,14 +308,23 @@ export class DelegationGrantService {
       nextRenewAt,
       expiresAt: input.expiresAt,
       createdAt: nowIso,
-    });
+    };
+
+    return { parent, nextDepth, draft };
+  }
+
+  async issueSubGrant(
+    input: IssueSubGrantInput,
+  ): Promise<{ delegation: DelegationRecord }> {
+    const { parent, nextDepth, draft } = await this.prepareSubGrant(input);
+    const child = await this.options.delegations.createChildDelegation(draft);
 
     await this.recordAudit({
       eventId: 'delegation-sub-issue',
       actorRef: parent.ownerRef,
       sessionId: parent.rootSessionId,
       chainId: parent.chainId,
-      delegationId,
+      delegationId: draft.id,
       parentDelegationId: parent.id,
       depth: nextDepth,
     });

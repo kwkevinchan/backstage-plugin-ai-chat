@@ -467,7 +467,7 @@ export class DelegatedCallEvaluator {
         if (input.keepGrantForReporting === false) {
           this.options.identityResolver.evictMany(res.delegationIds);
         } else {
-          // Evict terminated child delegations (depth > 0) immediately.
+          // Evict terminated child delegations (those with a parent) immediately.
           const clearedIds = res.clearedCredentials.map(c => c.delegationId);
           if (clearedIds.length > 0) {
             this.options.identityResolver.evictMany(clearedIds);
@@ -612,7 +612,8 @@ function isChainBudgetExhausted(
 ): boolean {
   if (chain.usedTotalTokens >= chain.maxTotalTokens) return true;
   if (chain.usedToolCalls >= chain.maxToolCalls) return true;
-  if (chain.usedSteps >= chain.maxSteps) return true;
+  // Plan steps are charged only when a step completes or is redispatched
+  // (checked atomically in `redispatchStep`), so they never gate tool calls.
   if (Date.parse(chain.expiresAt) <= nowMs) return true;
   if (chain.startedAt) {
     const elapsedSeconds = (nowMs - Date.parse(chain.startedAt)) / 1000;

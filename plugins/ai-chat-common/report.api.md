@@ -206,6 +206,82 @@ export interface ChatDecisionResponse {
 }
 
 // @public
+export type ChatDelegationApprovalMode =
+  | 'manual'
+  | 'auto_approved'
+  | 'fixed_template';
+
+// @public
+export interface ChatDelegationList {
+  // (undocumented)
+  items: ChatDelegationSummary[];
+}
+
+// @public
+export type ChatDelegationStatus =
+  | 'queued'
+  | 'active'
+  | 'reporting'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'expired'
+  | 'tripped';
+
+// @public
+export interface ChatDelegationSummary {
+  // (undocumented)
+  approvalMode: ChatDelegationApprovalMode;
+  // (undocumented)
+  blockedCallsCount: number;
+  // (undocumented)
+  chainId: string;
+  childSessionId?: string;
+  // (undocumented)
+  circuitBreakerLimit: number;
+  // (undocumented)
+  createdAt: string;
+  delegationId?: string;
+  // (undocumented)
+  endedAt?: string;
+  // (undocumented)
+  endReason?: string;
+  // (undocumented)
+  expiresAt: string;
+  // (undocumented)
+  goal?: string;
+  // (undocumented)
+  maxSteps: number;
+  // (undocumented)
+  maxToolCalls: number;
+  // (undocumented)
+  maxTotalTokens: number;
+  queuedAheadCount?: number;
+  // (undocumented)
+  rootSessionId: string;
+  // (undocumented)
+  startedAt?: string;
+  // (undocumented)
+  status: ChatDelegationStatus;
+  // (undocumented)
+  trippedAt?: string;
+  unexecutedSteps?: ExecutionPlanStep[];
+  // (undocumented)
+  updatedAt: string;
+  // (undocumented)
+  useCase: ChatDelegationUseCase;
+  // (undocumented)
+  usedSteps: number;
+  // (undocumented)
+  usedToolCalls: number;
+  // (undocumented)
+  usedTotalTokens: number;
+}
+
+// @public
+export type ChatDelegationUseCase = 'proactive_report' | 'subagent';
+
+// @public
 export type ChatDelivery = 'direct' | 'inserted' | 'queued';
 
 // @public
@@ -378,6 +454,18 @@ export type ChatItemBody =
       readUpToSeq?: number;
     }
   | {
+      kind: 'delegation_trigger';
+      text: string;
+      delegationId: string;
+      chainId: string;
+      triggerKind:
+        | 'subagent_start'
+        | 'subagent_report'
+        | 'circuit_breaker_report'
+        | 'proactive_report';
+      childSessionId?: string;
+    }
+  | {
       kind: 'note';
       text: string;
     };
@@ -502,6 +590,8 @@ export const chatPaths: {
   expiredSessions: () => string;
   expiredSession: (id: string) => string;
   forkExpiredSession: (id: string) => string;
+  delegations: (id: string) => string;
+  stopDelegationChain: (id: string, chainId: string) => string;
   delegationDraft: (id: string) => string;
   delegationDrafts: (id: string) => string;
   confirmDelegationDraft: (id: string, draftId: string) => string;
@@ -616,12 +706,14 @@ export type ChatReferenceInput =
 export interface ChatRun {
   // (undocumented)
   cancelRequested: boolean;
+  delegationId?: string;
   // (undocumented)
   endedAt?: string;
   endReason?: string;
   // (undocumented)
   id: string;
   modelId?: string;
+  runKind?: ChatRunKind;
   // (undocumented)
   sessionId: string;
   // (undocumented)
@@ -640,6 +732,9 @@ export interface ChatRunData {
   // (undocumented)
   status: ChatRunStatus;
 }
+
+// @public
+export type ChatRunKind = 'user' | 'delegated_child' | 'delegated_report';
 
 // @public
 export type ChatRunStatus =
@@ -675,6 +770,7 @@ export interface ChatSession {
   autoApproveTasks?: boolean;
   // (undocumented)
   createdAt: string;
+  delegationId?: string;
   enabledToolsets: string[];
   entityRef?: string;
   // (undocumented)
@@ -682,6 +778,7 @@ export interface ChatSession {
   modelId?: string;
   // (undocumented)
   ownerRef: string;
+  parentSessionId?: string;
   // (undocumented)
   pinned: boolean;
   previewTitle?: string;
@@ -841,6 +938,10 @@ export interface ConfirmDelegationDraftResponse {
   draft: DelegationDraft;
   // (undocumented)
   plan: ExecutionPlan;
+  // (undocumented)
+  queuedAheadCount?: number;
+  // (undocumented)
+  status?: 'active' | 'queued';
 }
 
 // @public
@@ -1102,6 +1203,10 @@ export interface ProposeDelegationPlanResponse {
   mode: 'awaiting_confirm' | 'auto_approved';
   // (undocumented)
   plan: ExecutionPlan;
+  // (undocumented)
+  queuedAheadCount?: number;
+  // (undocumented)
+  status?: 'active' | 'queued';
 }
 
 // @public
@@ -1182,6 +1287,14 @@ export interface StartAsyncTaskResponse {
   runId: string;
   // (undocumented)
   task?: AsyncTaskSnapshot;
+}
+
+// @public
+export interface StopDelegationChainResponse {
+  // (undocumented)
+  cancelledPendingActions: number;
+  // (undocumented)
+  chain: ChatDelegationSummary;
 }
 
 // @public

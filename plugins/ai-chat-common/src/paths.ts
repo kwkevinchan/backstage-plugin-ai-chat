@@ -77,6 +77,12 @@ export const chatPaths = {
   expiredSession: (id: string) => `/expired-sessions/${encodeURIComponent(id)}`,
   forkExpiredSession: (id: string) =>
     `/expired-sessions/${encodeURIComponent(id)}/fork`,
+  delegations: (id: string) =>
+    `/sessions/${encodeURIComponent(id)}/delegations`,
+  stopDelegationChain: (id: string, chainId: string) =>
+    `/sessions/${encodeURIComponent(id)}/delegations/${encodeURIComponent(
+      chainId,
+    )}/stop`,
   delegationDraft: (id: string) =>
     `/sessions/${encodeURIComponent(id)}/delegations/draft`,
   delegationDrafts: (id: string) =>

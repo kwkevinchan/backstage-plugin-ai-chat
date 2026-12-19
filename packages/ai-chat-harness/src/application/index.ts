@@ -15,7 +15,13 @@
  */
 
 export { AdvanceRun } from './AdvanceRun';
-export type { AdvanceRunDeps, AdvanceRunRequest } from './types';
+export type {
+  AdvanceRunDeps,
+  AdvanceRunRequest,
+  DelegatedExtraTool,
+  DelegatedRunHooks,
+  DelegatedToolDecision,
+} from './types';
 export type { HarnessEvent, RunOutcome } from './events';
 export type { Clock } from './ports/Clock';
 export {

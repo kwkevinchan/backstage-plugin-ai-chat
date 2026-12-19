@@ -502,12 +502,15 @@ export class DelegatedApprovalForbidden extends ChatDomainError {
   }
 }
 
-/** Drafting a delegation plan requires at least one persisted user message in the session. */
+/**
+ * Drafting a delegation plan requires a persisted user message written in the
+ * session itself; messages copied in by a fork do not count.
+ */
 export class DelegationDraftUserMessageMissing extends ChatDomainError {
   constructor(sessionId: string) {
     super(
       'DELEGATION_DRAFT_USER_MESSAGE_MISSING',
-      `Session ${sessionId} has no user message to draft a delegation plan from`,
+      `Session ${sessionId} has no user message of its own to draft a delegation plan from`,
     );
   }
 }
@@ -518,6 +521,42 @@ export class DelegationAlreadyActive extends ChatDomainError {
     super(
       'DELEGATION_ALREADY_ACTIVE',
       `Session ${sessionId} still has an active delegation; stop it before deleting the session`,
+    );
+  }
+}
+
+/** A delegated sub-session is strictly read-only and rejects mutations. */
+export class ChildSessionReadOnly extends ChatDomainError {
+  readonly sessionId: string;
+
+  constructor(sessionId: string) {
+    super(
+      'CHILD_SESSION_READ_ONLY',
+      `Sub-session ${sessionId} is read-only; return to the main conversation to make changes`,
+    );
+    this.sessionId = sessionId;
+  }
+}
+
+/** Inserting messages into an active delegated report run is forbidden. */
+export class DelegatedReportInProgress extends ChatDomainError {
+  readonly runId: string;
+
+  constructor(runId: string) {
+    super(
+      'DELEGATED_REPORT_IN_PROGRESS',
+      `Run ${runId} is a delegated report run and does not accept inserted messages; queue your message instead`,
+    );
+    this.runId = runId;
+  }
+}
+
+/** The session has no delegation chain with this id. */
+export class DelegationChainNotFound extends ChatDomainError {
+  constructor(chainId: string) {
+    super(
+      'DELEGATION_CHAIN_NOT_FOUND',
+      `There is no delegation chain ${chainId}`,
     );
   }
 }

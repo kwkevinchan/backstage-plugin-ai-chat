@@ -31,7 +31,7 @@ import {
 import { DirectStartRejected, type Principal } from '../../domain';
 import type { RunSupervisor } from '../RunSupervisor';
 import type { DispatchAuthStore } from '../dispatchContext';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
 import type { RunSettings } from '../buildRunRequest';
 import type {
   AccessControl,
@@ -116,6 +116,7 @@ export class StartAsyncTask {
   }): Promise<StartAsyncTaskResult> {
     const session = await this.deps.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
     const source = this.deps.sources.find(item => item.id === input.sourceId);
     if (!source?.directStart) {
       throw new DirectStartRejected('This source cannot be started directly');

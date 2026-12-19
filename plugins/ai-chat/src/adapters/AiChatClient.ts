@@ -32,6 +32,8 @@ import {
   type ChatTool,
   type ChatToolset,
   type ChatAttachment,
+  type ChatDelegationList,
+  type ChatDelegationSummary,
   type ConfirmDelegationDraftResponse,
   type CreateChatSessionRequest,
   type CreateChatShareRequest,
@@ -49,6 +51,7 @@ import {
   type SendChatMessageRequest,
   type StartAsyncTaskRequest,
   type StartAsyncTaskResponse,
+  type StopDelegationChainResponse,
   type UpdateChatSessionRequest,
   type UpdateChatShareRequest,
   type UpdateQueuedMessageRequest,
@@ -558,5 +561,21 @@ export class AiChatClient implements AiChatApi {
       {},
     );
     return (await response.json()) as RejectAllPendingActionsResponse;
+  }
+
+  async listDelegations(id: string): Promise<ChatDelegationSummary[]> {
+    const response = await this.request(chatPaths.delegations(id));
+    return ((await response.json()) as ChatDelegationList).items;
+  }
+
+  async stopDelegationChain(
+    id: string,
+    chainId: string,
+  ): Promise<StopDelegationChainResponse> {
+    const response = await this.post(
+      chatPaths.stopDelegationChain(id, chainId),
+      {},
+    );
+    return (await response.json()) as StopDelegationChainResponse;
   }
 }

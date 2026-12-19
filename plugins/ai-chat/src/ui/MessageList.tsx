@@ -117,6 +117,8 @@ export interface MessageListProps {
   onForkFromSeq?(upToSeq: number): void;
   /** A fork request is currently in progress. */
   forking?: boolean;
+  /** Opens a related session (such as a delegated sub-session). */
+  onOpenSession?(sessionId: string): void;
   /** The usage of the runs that ended, by the id of their assistant message. */
   runUsage?: Record<string, ChatRunUsage>;
   /**
@@ -139,6 +141,10 @@ const ForkActionContext = createContext<{
   onFork?: (upToSeq: number) => void;
   forking: boolean;
 }>({ forking: false });
+
+const OpenSessionContext = createContext<
+  ((sessionId: string) => void) | undefined
+>(undefined);
 
 function rawTextOfParts(
   parts: ReadonlyArray<{ type: string; text?: string }>,
@@ -479,10 +485,19 @@ function AssistantWorkSteps({
 
 function AssistantMessage() {
   const busy = useContext(BusyContext);
+  const onOpenSession = useContext(OpenSessionContext);
   const { toolResults } = useContext(ToolCallViewContext);
   const parts = useAuiState(s => s.message.parts);
   const seq = useAuiState(
     s => s.message.metadata?.custom?.seq as number | undefined,
+  );
+  const delegationChildSessionId = useAuiState(
+    s =>
+      (
+        s.message.metadata?.custom?.delegation as
+          | { childSessionId?: string }
+          | undefined
+      )?.childSessionId,
   );
   const isRunning = useAuiState(
     s => s.message.status?.type === 'running' || (busy && s.message.isLast),
@@ -519,10 +534,24 @@ function AssistantMessage() {
     partition.stepIndices.length,
   ]);
 
+  const subSessionLink =
+    delegationChildSessionId && onOpenSession ? (
+      <div className={cx('chat-delegation-link-row')}>
+        <Button
+          variant="tertiary"
+          size="small"
+          onPress={() => onOpenSession(delegationChildSessionId)}
+        >
+          View sub-session
+        </Button>
+      </div>
+    ) : null;
+
   if (partition.stepIndices.length === 0) {
     return (
       <MessagePrimitive.Root style={{ display: 'contents' }}>
         <MessagePrimitive.Parts components={assistantPartComponents} />
+        {subSessionLink}
         {!isRunning && (
           <MessageActions text={copyText} seq={seq} align="start" />
         )}
@@ -561,6 +590,7 @@ function AssistantMessage() {
           components={pinnedToolResultPartComponents}
         />
       ))}
+      {subSessionLink}
       {!isRunning && <MessageActions text={copyText} seq={seq} align="start" />}
       <AssistantUsage />
     </MessagePrimitive.Root>
@@ -593,63 +623,69 @@ export function MessageList(props: MessageListProps) {
       >
         <SendTextAgainContext.Provider value={props.onSendTextAgain}>
           <ForkActionContext.Provider value={forkAction}>
-            <RunUsageContext.Provider value={props.runUsage ?? NO_USAGE}>
-              <ModelInputsLoaderContext.Provider value={props.loadModelInputs}>
-                <ThreadPrimitive.Viewport
-                  className={cx('chat-timeline')}
-                  role="region"
-                  aria-label="Conversation"
-                  aria-busy={props.busy}
+            <OpenSessionContext.Provider value={props.onOpenSession}>
+              <RunUsageContext.Provider value={props.runUsage ?? NO_USAGE}>
+                <ModelInputsLoaderContext.Provider
+                  value={props.loadModelInputs}
                 >
-                  <div className={cx('chat-timeline-inner')}>
-                    {empty && !props.error && (
-                      <div className={cx('chat-empty')}>
-                        <div
-                          className={cx('chat-empty-icon')}
-                          aria-hidden="true"
-                        >
-                          <RiSparkling2Line size={24} />
+                  <ThreadPrimitive.Viewport
+                    className={cx('chat-timeline')}
+                    role="region"
+                    aria-label="Conversation"
+                    aria-busy={props.busy}
+                  >
+                    <div className={cx('chat-timeline-inner')}>
+                      {empty && !props.error && (
+                        <div className={cx('chat-empty')}>
+                          <div
+                            className={cx('chat-empty-icon')}
+                            aria-hidden="true"
+                          >
+                            <RiSparkling2Line size={24} />
+                          </div>
+                          <p className={cx('chat-empty-text')}>{EMPTY_TEXT}</p>
                         </div>
-                        <p className={cx('chat-empty-text')}>{EMPTY_TEXT}</p>
-                      </div>
-                    )}
-                    <ThreadPrimitive.Messages components={messageComponents} />
-                    {props.notice && (
-                      <div className={cx('chat-notice')} role="status">
-                        {NOTICE_TEXT[props.notice]}
-                      </div>
-                    )}
-                    {props.busyWait && (
-                      <div className={cx('chat-notice')} role="status">
-                        {BUSY_WAIT_TEXT}
-                      </div>
-                    )}
-                    {props.interrupted && !props.busy && (
-                      <div className={cx('chat-notice')} role="status">
-                        The last run stopped before it gave an answer.
-                        {props.onSendAgain && (
-                          <>
-                            {' '}
-                            <Button
-                              size="small"
-                              variant="tertiary"
-                              onPress={props.onSendAgain}
-                            >
-                              Send the message again
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    )}
-                    {props.error && (
-                      <div className={cx('chat-error')} role="alert">
-                        {props.error}
-                      </div>
-                    )}
-                  </div>
-                </ThreadPrimitive.Viewport>
-              </ModelInputsLoaderContext.Provider>
-            </RunUsageContext.Provider>
+                      )}
+                      <ThreadPrimitive.Messages
+                        components={messageComponents}
+                      />
+                      {props.notice && (
+                        <div className={cx('chat-notice')} role="status">
+                          {NOTICE_TEXT[props.notice]}
+                        </div>
+                      )}
+                      {props.busyWait && (
+                        <div className={cx('chat-notice')} role="status">
+                          {BUSY_WAIT_TEXT}
+                        </div>
+                      )}
+                      {props.interrupted && !props.busy && (
+                        <div className={cx('chat-notice')} role="status">
+                          The last run stopped before it gave an answer.
+                          {props.onSendAgain && (
+                            <>
+                              {' '}
+                              <Button
+                                size="small"
+                                variant="tertiary"
+                                onPress={props.onSendAgain}
+                              >
+                                Send the message again
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                      {props.error && (
+                        <div className={cx('chat-error')} role="alert">
+                          {props.error}
+                        </div>
+                      )}
+                    </div>
+                  </ThreadPrimitive.Viewport>
+                </ModelInputsLoaderContext.Provider>
+              </RunUsageContext.Provider>
+            </OpenSessionContext.Provider>
           </ForkActionContext.Provider>
         </SendTextAgainContext.Provider>
       </ToolCallViewContext.Provider>

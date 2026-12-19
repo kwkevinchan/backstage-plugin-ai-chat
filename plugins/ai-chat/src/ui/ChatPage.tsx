@@ -200,9 +200,13 @@ function OpenSession({
       .then(detail => {
         if (cancelled) return;
         setState({ id: sessionId, detail });
-        // Do not let read-only shared views or archived sessions overwrite the
-        // user's active conversation memory.
-        if (!detail.shared && !detail.session.archivedAt) {
+        // Do not let read-only shared views, child sub-sessions, or archived
+        // sessions overwrite the user's active conversation memory.
+        if (
+          !detail.shared &&
+          !detail.session.parentSessionId &&
+          !detail.session.archivedAt
+        ) {
           onActiveSessionChange(sessionId);
         }
       })
@@ -271,6 +275,9 @@ function OpenSession({
       pageKey={page ? chatPageKey(basePath, page.entityRef) : undefined}
       liveActivity={liveActivity}
       onChanged={onChanged}
+      onOpenSession={targetId => {
+        navigate(`${basePath}/${encodeURIComponent(targetId)}`);
+      }}
       onForked={forked => {
         onActiveSessionChange(forked.id);
         onChanged();

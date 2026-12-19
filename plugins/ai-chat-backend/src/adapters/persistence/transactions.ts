@@ -35,6 +35,7 @@ import {
   type AttachmentMeta,
   type LeasedRun,
   type Run,
+  type RunKind,
 } from '../../domain';
 
 /*
@@ -53,6 +54,8 @@ export type RunRow = {
   id: string;
   session_id: string;
   parent_run_id: string | null;
+  delegation_id: string | null;
+  run_kind: RunKind;
   model_id: string | null;
   reasoning_effort: ReasoningEffort | null;
   status: RunStatus;
@@ -88,13 +91,20 @@ export function newRunRow(
   deps: { clock: Clock; ids: IdGenerator; leaseSeconds: number },
   sessionId: string,
   parentRunId?: string,
-  opts?: { modelId?: string; reasoningEffort?: ReasoningEffort },
+  opts?: {
+    delegationId?: string;
+    runKind?: RunKind;
+    modelId?: string;
+    reasoningEffort?: ReasoningEffort;
+  },
 ): RunRow {
   const now = deps.clock.now();
   return {
     id: deps.ids.next(),
     session_id: sessionId,
     parent_run_id: parentRunId ?? null,
+    delegation_id: opts?.delegationId ?? null,
+    run_kind: opts?.runKind ?? 'user',
     model_id: opts?.modelId ?? null,
     reasoning_effort: opts?.reasoningEffort ?? null,
     status: 'running',
@@ -124,9 +134,11 @@ export const DEFAULT_APPROVAL_TIMEOUT_SECONDS = 86400;
 
 /**
  * Inserts the row of a new run, in the transaction of the caller, once the
- * owner of its session has fewer than `runsPerUser` active runs in other
- * sessions (P-05). A run of the same session is left to the unique index on
- * `active_session_id` (`RunAlreadyActive`). Throws `TooManyActiveRuns`.
+ * owner of its session has fewer than `runsPerUser` active interactive `user`
+ * runs in other sessions (P-05). Delegated child and report runs never count
+ * against `runsPerUser` and are not blocked by it. A run of the same session
+ * is left to the unique index on `active_session_id` (`RunAlreadyActive`).
+ * Throws `TooManyActiveRuns`.
  *
  * Two transactions that start runs of one user at the same time must count
  * one after the other. PostgreSQL takes a transaction advisory lock on the
@@ -139,24 +151,27 @@ export async function insertRun(
   row: RunRow,
   runsPerUser: number,
 ): Promise<void> {
-  const session = await trx('sessions')
-    .where({ id: row.session_id })
-    .first<{ owner_ref: string } | undefined>('owner_ref');
-  if (session) {
-    if (isPostgres(trx)) {
-      await trx.raw('select pg_advisory_xact_lock(hashtext(?))', [
-        `ai-chat:runs:${session.owner_ref}`,
-      ]);
-    }
-    const [{ count }] = await trx('runs')
-      .join('sessions', 'sessions.id', 'runs.session_id')
-      .where('sessions.owner_ref', session.owner_ref)
-      .whereNot('runs.session_id', row.session_id)
-      .whereNull('runs.parent_run_id')
-      .whereIn('runs.status', ['running', 'waiting_approval'])
-      .count<{ count: number | string }[]>({ count: '*' });
-    if (Number(count) >= runsPerUser) {
-      throw new TooManyActiveRuns(runsPerUser);
+  if ((row.run_kind ?? 'user') === 'user') {
+    const session = await trx('sessions')
+      .where({ id: row.session_id })
+      .first<{ owner_ref: string } | undefined>('owner_ref');
+    if (session) {
+      if (isPostgres(trx)) {
+        await trx.raw('select pg_advisory_xact_lock(hashtext(?))', [
+          `ai-chat:runs:${session.owner_ref}`,
+        ]);
+      }
+      const [{ count }] = await trx('runs')
+        .join('sessions', 'sessions.id', 'runs.session_id')
+        .where('sessions.owner_ref', session.owner_ref)
+        .whereNot('runs.session_id', row.session_id)
+        .whereNull('runs.parent_run_id')
+        .where('runs.run_kind', 'user')
+        .whereIn('runs.status', ['running', 'waiting_approval'])
+        .count<{ count: number | string }[]>({ count: '*' });
+      if (Number(count) >= runsPerUser) {
+        throw new TooManyActiveRuns(runsPerUser);
+      }
     }
   }
   await trx('runs').insert(row);
@@ -499,6 +514,8 @@ export function toRun(row: RunRow): Run {
     id: row.id,
     sessionId: row.session_id,
     ...(row.parent_run_id !== null && { parentRunId: row.parent_run_id }),
+    ...(row.delegation_id !== null && { delegationId: row.delegation_id }),
+    ...(row.run_kind !== undefined && { runKind: row.run_kind }),
     ...(row.model_id !== null && { modelId: row.model_id }),
     ...(row.reasoning_effort !== null && {
       reasoningEffort: row.reasoning_effort,

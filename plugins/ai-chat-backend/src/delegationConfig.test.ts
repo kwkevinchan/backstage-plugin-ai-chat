@@ -374,4 +374,56 @@ describe('readDelegationConfig', () => {
       readDelegationConfig(exceedsChain, readTokenExchange(exceedsChain)),
     ).toThrow(/maxSteps/);
   });
+
+  it('stays inactive when Backstage experimental DCR or CIMD OIDC endpoints are enabled', () => {
+    const baseDelegation = {
+      enabled: true,
+      tokenExchange: {
+        tokenUrl:
+          'https://kc.example.com/realms/demo/protocol/openid-connect/token',
+        clientId: 'ai-chat-delegation',
+        clientSecret: 'del-secret',
+        audience: 'ai-chat-delegation',
+        encryptionKey: DELEGATION_KEY,
+      },
+    };
+    const withDcr = new ConfigReader({
+      auth: { experimentalDynamicClientRegistration: { enabled: true } },
+      aiChat: {
+        tokenExchange: orchestratorEnabledConfig(),
+        delegation: baseDelegation,
+      },
+    });
+    const dcrCfg = readDelegationConfig(withDcr, readTokenExchange(withDcr));
+    expect(dcrCfg.enabled).toBe(true);
+    expect(dcrCfg.active).toBe(false);
+    expect(dcrCfg.disabledReason).toMatch(/DCR|CIMD/i);
+
+    const withCimd = new ConfigReader({
+      auth: { clientIdMetadataDocuments: { enabled: true } },
+      aiChat: {
+        tokenExchange: orchestratorEnabledConfig(),
+        delegation: baseDelegation,
+      },
+    });
+    const cimdCfg = readDelegationConfig(withCimd, readTokenExchange(withCimd));
+    expect(cimdCfg.enabled).toBe(true);
+    expect(cimdCfg.active).toBe(false);
+
+    const withExpCimd = new ConfigReader({
+      auth: { experimentalClientIdMetadataDocuments: { enabled: true } },
+      aiChat: {
+        tokenExchange: orchestratorEnabledConfig(),
+        delegation: baseDelegation,
+      },
+    });
+    const expCimdCfg = readDelegationConfig(
+      withExpCimd,
+      readTokenExchange(withExpCimd),
+    );
+    expect(expCimdCfg.enabled).toBe(true);
+    expect(expCimdCfg.active).toBe(false);
+    expect(expCimdCfg.disabledReason).toMatch(/DCR|CIMD/i);
+    expect(cimdCfg.disabledReason).toMatch(/DCR|CIMD/i);
+  });
 });

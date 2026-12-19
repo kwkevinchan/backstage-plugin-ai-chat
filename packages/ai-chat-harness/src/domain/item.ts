@@ -277,6 +277,32 @@ export type ReasoningBody = {
   providerMetadata?: JsonObject;
 };
 
+/**
+ * Identifies why a delegated run started inside a session log.
+ *
+ * @public
+ */
+export type DelegationTriggerKind =
+  | 'subagent_start'
+  | 'subagent_report'
+  | 'circuit_breaker_report'
+  | 'proactive_report';
+
+/**
+ * Non-user trigger that starts a delegated child run or report run in the log.
+ * Unlike `user_message`, frontends never render it as a user chat bubble.
+ *
+ * @public
+ */
+export type DelegationTriggerBody = {
+  kind: 'delegation_trigger';
+  text: string;
+  delegationId: string;
+  chainId: string;
+  triggerKind: DelegationTriggerKind;
+  childSessionId?: string;
+};
+
 /** A remark for the reader of the session. It is not sent to the model. @public */
 export type NoteBody = { kind: 'note'; text: string };
 
@@ -296,6 +322,7 @@ export type ItemBody =
   | PlanUpdateBody
   | SummaryBody
   | ReasoningBody
+  | DelegationTriggerBody
   | NoteBody;
 
 /** @public */

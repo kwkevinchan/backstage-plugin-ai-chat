@@ -21,6 +21,8 @@ export {
   type AgentMessageBody,
   type ApprovalBody,
   type AttachmentRef,
+  type DelegationTriggerBody,
+  type DelegationTriggerKind,
   type Delivery,
   type Item,
   type ItemBody,

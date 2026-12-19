@@ -15,7 +15,7 @@
  */
 
 import { RunAlreadyActive, type Principal } from '../../domain';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
 import type { AccessControl, RunRepository, SessionRepository } from '../ports';
 
 /**
@@ -42,6 +42,7 @@ export class DeleteSession {
     const { sessions, runs } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
     if (await runs.findActive(input.sessionId)) {
       throw new RunAlreadyActive(input.sessionId);
     }

@@ -24,9 +24,9 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 
 | 入口                                                                         | 角色                  | API 報告                                                             | 匯出數 |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122    |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 127    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 128    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 135    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 27     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
@@ -772,6 +772,8 @@ backend.add(
 | `POST`   | `/sessions/{id}/delegations/pending-actions/{actionId}/reject`  | 拒絕一筆待核准動作                               |
 | `POST`   | `/sessions/{id}/delegations/pending-actions/approve-all`        | 全部核准並執行對話中所有待核准動作               |
 | `POST`   | `/sessions/{id}/delegations/pending-actions/reject-all`         | 全部拒絕對話中所有待核准動作                     |
+| `GET`    | `/sessions/{id}/delegations`                                    | 列出主對話的委派鏈清單                           |
+| `POST`   | `/sessions/{id}/delegations/{chainId}/stop`                     | 停止委派鏈並取消其執行中 run 與待核准動作        |
 
 ### 選裝模組的路由
 

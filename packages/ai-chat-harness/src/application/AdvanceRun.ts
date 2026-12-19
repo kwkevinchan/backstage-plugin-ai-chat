@@ -127,7 +127,9 @@ export class AdvanceRun {
           });
           trimmed = step.trimmed ?? trimmed;
           if (step.summaryFailed) summarize = false;
-          if (!step.noStep) usage.stepsUsed += 1;
+          if (!step.noStep) {
+            usage.stepsUsed += 1;
+          }
           usage.toolCallsUsed += step.toolCallsRequested;
           const stopped = stoppedBy(outer, deadline);
           if (stopped) return end(stopped);
@@ -139,10 +141,25 @@ export class AdvanceRun {
           const stopped = stoppedBy(outer, deadline);
           if (stopped) return end(stopped);
           if (result === 'cancelled') return end({ status: 'cancelled' });
+          if (typeof result === 'object' && result.stop) {
+            return end({ status: 'completed', endReason: result.endReason });
+          }
           break;
         }
-        case 'wait_approval':
+        case 'wait_approval': {
+          if (req.delegation?.evaluateToolCall) {
+            const delegated = openCallsForDelegation(items);
+            const result = yield* executeTools(deps, req, items, delegated);
+            const stopped = stoppedBy(outer, deadline);
+            if (stopped) return end(stopped);
+            if (result === 'cancelled') return end({ status: 'cancelled' });
+            if (typeof result === 'object' && result.stop) {
+              return end({ status: 'completed', endReason: result.endReason });
+            }
+            break;
+          }
           return end({ status: 'waiting_approval', pending: action.pending });
+        }
         case 'complete':
           return end({ status: 'completed' });
         case 'stop':
@@ -160,6 +177,47 @@ export class AdvanceRun {
 
 function assertNever(value: never): never {
   throw new Error(`Unexpected next action: ${JSON.stringify(value)}`);
+}
+
+/** Collects open calls of the latest step for delegated evaluation (no waiting_approval). */
+function openCallsForDelegation(items: readonly Item[]): {
+  calls: Extract<Item, { kind: 'tool_call' }>[];
+  interrupted: Extract<Item, { kind: 'tool_call' }>[];
+} {
+  let start = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (
+      item.kind === 'delegation_trigger' ||
+      (item.kind === 'user_message' && item.delivery !== 'inserted')
+    ) {
+      start = i + 1;
+      break;
+    }
+  }
+  const withResult = new Set<string>();
+  const started = new Set<string>();
+  const allCalls: Extract<Item, { kind: 'tool_call' }>[] = [];
+  for (let i = start; i < items.length; i++) {
+    const item = items[i];
+    if (item.kind === 'tool_call') allCalls.push(item);
+    else if (item.kind === 'tool_result') withResult.add(item.callId);
+    else if (item.kind === 'tool_started') started.add(item.callId);
+  }
+  const last = allCalls[allCalls.length - 1];
+  if (!last) return { calls: [], interrupted: [] };
+  const open = allCalls
+    .filter(
+      call =>
+        call.step === last.step &&
+        call.runId === last.runId &&
+        !withResult.has(call.callId),
+    )
+    .sort((a, b) => a.position - b.position);
+  return {
+    calls: open.filter(call => !started.has(call.callId)),
+    interrupted: open.filter(call => started.has(call.callId)),
+  };
 }
 
 /** The step number of the newest call of this run in the log, or 0. */

@@ -250,6 +250,14 @@ export type DelegationAuditEvent =
       sessionId: string;
       chainId: string;
       blockedCallsCount: number;
+    }
+  | {
+      eventId: 'delegation-redispatch';
+      actorRef: string;
+      sessionId: string;
+      chainId: string;
+      delegationId: string;
+      stepId: string;
     };
 
 export type AuditEvent =

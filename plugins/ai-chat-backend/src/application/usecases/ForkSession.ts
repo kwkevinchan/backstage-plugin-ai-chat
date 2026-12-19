@@ -26,7 +26,11 @@ import type {
   SessionRepository,
   ShareRepository,
 } from '../ports';
-import { authorizeRead, shareeView } from '../sessionRead';
+import {
+  assertNotChildSession,
+  authorizeRead,
+  shareeView,
+} from '../sessionRead';
 
 /**
  * Copies a session the caller may read into a new session owned by the caller
@@ -65,6 +69,7 @@ export class ForkSession {
       input.principal,
     );
     const source = reader.session;
+    assertNotChildSession(source);
     const visible = reader.isOwner
       ? await this.deps.items.read(source.id)
       : (await shareeView(this.deps, source, input.principal, reader.shares))

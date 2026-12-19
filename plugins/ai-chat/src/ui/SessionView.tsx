@@ -28,6 +28,7 @@ import {
 import {
   DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
   type ChatAttachment,
+  type ChatDelegationSummary,
   type ChatInputConfig,
   type ChatPageContext,
   type ChatReasoningEffort,
@@ -71,6 +72,7 @@ import { Composer } from './Composer';
 import { ComposerQueue, DRAFT_RECOVERED_TEXT } from './ComposerQueue';
 import { DelegationPendingActionsPanel } from './DelegationPendingActionsPanel';
 import { DelegationPlanCard } from './DelegationPlanCard';
+import { DelegationsPanel } from './DelegationsPanel';
 import { latestContextInputTokens } from '../domain/contextGauge';
 import { resolveModelSelection } from '../domain/modelSelector';
 import type { OutgoingMessage } from '../domain/types';
@@ -121,6 +123,8 @@ export interface SessionViewProps {
   onChanged?(): void;
   /** Called after a sharee copies this session into their own new session (SH-04). */
   onForked?(session: ChatSession): void;
+  /** Navigates to a related session (such as a parent or delegated sub-session). */
+  onOpenSession?(sessionId: string): void;
 }
 
 /** One session: its messages, the toolsets, the input box. Keyed by the session. */
@@ -443,11 +447,16 @@ export function SessionView(props: SessionViewProps) {
   }, [addReferences, firstNotSent, runtime]);
   // While a run goes on the box takes messages: Enter inserts, Ctrl or Cmd
   // with Enter queues, and a run that waits for a decision only queues.
+  const isDelegatedReport = chat.activeRun?.runKind === 'delegated_report';
   let hint: string | undefined;
   let placeholder: string | undefined;
   if (waiting) {
     hint =
       'An action waits for your decision. New messages can only be queued; they are sent when the run ends.';
+    placeholder = 'Write a message to queue (Enter or Ctrl/Cmd+Enter queues)';
+  } else if (isDelegatedReport) {
+    hint =
+      'A background delegation report is being written. New messages will be queued until it finishes.';
     placeholder = 'Write a message to queue (Enter or Ctrl/Cmd+Enter queues)';
   } else if (running) {
     placeholder =
@@ -457,13 +466,16 @@ export function SessionView(props: SessionViewProps) {
   }
 
   const shared = detail.shared;
+  const parentSessionId = detail.session.parentSessionId;
+  const isChild = Boolean(parentSessionId);
+  const readOnly = Boolean(shared) || isChild;
   const [shares, setShares] = useState<ChatShare[]>([]);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareError, setShareError] = useState<string>();
   const [forking, setForking] = useState(false);
 
   useEffect(() => {
-    if (shared) return () => undefined;
+    if (readOnly) return () => undefined;
     let cancelled = false;
     api
       .listShares(sessionId)
@@ -474,7 +486,7 @@ export function SessionView(props: SessionViewProps) {
     return () => {
       cancelled = true;
     };
-  }, [api, sessionId, shared]);
+  }, [api, sessionId, readOnly]);
 
   const activeLiveShares = shares.filter(s => s.mode === 'live' && !s.expired);
 
@@ -538,18 +550,42 @@ export function SessionView(props: SessionViewProps) {
   );
 
   const delegationEnabled =
-    !shared && inputConfig?.delegation?.enabled === true;
+    !readOnly && inputConfig?.delegation?.enabled === true;
   const [delegationDrafts, setDelegationDrafts] = useState<DelegationDraft[]>(
     [],
   );
   const [pendingActions, setPendingActions] = useState<
     DelegationPendingAction[]
   >([]);
+  const [delegationChains, setDelegationChains] = useState<
+    ChatDelegationSummary[]
+  >([]);
+  const [stoppingChainId, setStoppingChainId] = useState<string>();
   const [delegationBusyDraftId, setDelegationBusyDraftId] = useState<string>();
   const [delegationBusyActionId, setDelegationBusyActionId] =
     useState<string>();
   const [delegationBulkBusy, setDelegationBulkBusy] = useState(false);
   const [delegationError, setDelegationError] = useState<string>();
+
+  const refreshDelegations = useCallback(async () => {
+    if (!delegationEnabled) return;
+    const [drafts, actions, chains] = await Promise.all([
+      api.listDelegationDrafts
+        ? api.listDelegationDrafts(sessionId).catch(() => [])
+        : Promise.resolve([]),
+      api.listDelegationPendingActions
+        ? api
+            .listDelegationPendingActions(sessionId, { status: 'pending' })
+            .catch(() => [])
+        : Promise.resolve([]),
+      api.listDelegations
+        ? api.listDelegations(sessionId).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+    setDelegationDrafts(drafts);
+    setPendingActions(actions);
+    setDelegationChains(chains);
+  }, [api, delegationEnabled, sessionId]);
 
   useEffect(() => {
     if (!delegationEnabled) return undefined;
@@ -562,15 +598,21 @@ export function SessionView(props: SessionViewProps) {
           .listDelegationPendingActions(sessionId, { status: 'pending' })
           .catch(() => [])
       : Promise.resolve([]);
-    Promise.all([loadDrafts, loadPending]).then(([drafts, actions]) => {
-      if (cancelled) return;
-      setDelegationDrafts(drafts);
-      setPendingActions(actions);
-    });
+    const loadChains = api.listDelegations
+      ? api.listDelegations(sessionId).catch(() => [])
+      : Promise.resolve([]);
+    Promise.all([loadDrafts, loadPending, loadChains]).then(
+      ([drafts, actions, chains]) => {
+        if (cancelled) return;
+        setDelegationDrafts(drafts);
+        setPendingActions(actions);
+        setDelegationChains(chains);
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [api, delegationEnabled, sessionId]);
+  }, [api, delegationEnabled, sessionId, running]);
 
   const confirmDelegationDraft = useCallback(
     async (draftId: string) => {
@@ -580,13 +622,31 @@ export function SessionView(props: SessionViewProps) {
       try {
         await api.confirmDelegationDraft(sessionId, draftId);
         setDelegationDrafts(prev => prev.filter(d => d.id !== draftId));
+        await refreshDelegations();
       } catch (error) {
         setDelegationError(describeError(error));
       } finally {
         setDelegationBusyDraftId(undefined);
       }
     },
-    [api, sessionId],
+    [api, refreshDelegations, sessionId],
+  );
+
+  const stopDelegationChain = useCallback(
+    async (chainId: string) => {
+      if (!api.stopDelegationChain) return;
+      setStoppingChainId(chainId);
+      setDelegationError(undefined);
+      try {
+        await api.stopDelegationChain(sessionId, chainId);
+        await refreshDelegations();
+      } catch (error) {
+        setDelegationError(describeError(error));
+      } finally {
+        setStoppingChainId(undefined);
+      }
+    },
+    [api, refreshDelegations, sessionId],
   );
 
   const rejectDelegationDraft = useCallback(
@@ -698,7 +758,7 @@ export function SessionView(props: SessionViewProps) {
         <AssistantRuntimeProvider runtime={runtime}>
           <AttachmentLoaderContext.Provider value={loadAttachment}>
             <ThreadPrimitive.Root className={cx('chat-main')}>
-              {!shared && activeLiveShares.length > 0 && (
+              {!readOnly && activeLiveShares.length > 0 && (
                 <div
                   className={cx('share-live-banner')}
                   role="status"
@@ -718,6 +778,34 @@ export function SessionView(props: SessionViewProps) {
                       </Button>
                     </span>
                   ))}
+                </div>
+              )}
+              {isChild && parentSessionId && (
+                <div
+                  className={cx('subsession-readonly-banner')}
+                  role="status"
+                  aria-label="Sub-session"
+                >
+                  <span>Delegated sub-session — read-only</span>
+                  <div className={cx('subsession-banner-actions')}>
+                    {running && (
+                      <Button
+                        variant="tertiary"
+                        size="small"
+                        onPress={() => void chat.stop()}
+                      >
+                        Stop
+                      </Button>
+                    )}
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      isDisabled={!props.onOpenSession}
+                      onPress={() => props.onOpenSession?.(parentSessionId)}
+                    >
+                      Return to main conversation
+                    </Button>
+                  </div>
                 </div>
               )}
               {shared && (
@@ -749,7 +837,7 @@ export function SessionView(props: SessionViewProps) {
                   </Button>
                 </div>
               )}
-              {!shared && (
+              {!readOnly && (
                 <div className={cx('session-toolbar')}>
                   <ToolsetPanel
                     toolsets={toolsets}
@@ -779,7 +867,7 @@ export function SessionView(props: SessionViewProps) {
                   </div>
                 </div>
               )}
-              {!shared && shareOpen && (
+              {!readOnly && shareOpen && (
                 <ShareDialog
                   api={api}
                   sessionId={sessionId}
@@ -798,29 +886,44 @@ export function SessionView(props: SessionViewProps) {
               )}
               <MessageList
                 busy={chat.busy}
-                disabled={chat.deciding || Boolean(shared)}
+                disabled={chat.deciding || readOnly}
                 notice={chat.notice}
                 busyWait={chat.busyWait}
                 tools={tools}
                 decisions={chat.decisions}
                 toolResults={toolResults}
-                toolResultsReadOnly={Boolean(shared)}
+                toolResultsReadOnly={readOnly}
                 error={chat.error}
-                interrupted={!shared && chat.interrupted && chat.canResend}
-                onSendAgain={shared ? undefined : chat.sendAgain}
+                interrupted={!readOnly && chat.interrupted && chat.canResend}
+                onSendAgain={readOnly ? undefined : chat.sendAgain}
                 onSendTextAgain={
-                  shared || running || chat.busy
+                  readOnly || running || chat.busy
                     ? undefined
                     : chat.sendTextAgain
                 }
-                onForkFromSeq={forkFromSeq}
+                onForkFromSeq={readOnly ? undefined : forkFromSeq}
                 forking={forking}
+                onOpenSession={props.onOpenSession}
                 runUsage={chat.runUsage}
                 loadModelInputs={shared ? undefined : loadModelInputs}
               />
               {delegationEnabled &&
-                (delegationDrafts.length > 0 || pendingActions.length > 0) && (
+                (delegationChains.length > 0 ||
+                  delegationDrafts.length > 0 ||
+                  pendingActions.length > 0) && (
                   <div className={cx('delegation-region')}>
+                    <DelegationsPanel
+                      chains={delegationChains}
+                      stoppingChainId={stoppingChainId}
+                      error={
+                        delegationDrafts.length === 0 &&
+                        pendingActions.length === 0
+                          ? delegationError
+                          : undefined
+                      }
+                      onStop={chainId => void stopDelegationChain(chainId)}
+                      onOpenSubSession={props.onOpenSession}
+                    />
                     {delegationDrafts.map(draft => (
                       <DelegationPlanCard
                         key={draft.id}
@@ -847,7 +950,7 @@ export function SessionView(props: SessionViewProps) {
                     />
                   </div>
                 )}
-              {!shared && (
+              {!readOnly && (
                 <div className={cx('chat-composer-dock')}>
                   <ComposerQueue
                     queue={queue}
@@ -861,6 +964,7 @@ export function SessionView(props: SessionViewProps) {
                     moving={chat.queueMoving}
                     canSendNow={
                       chat.activeRun?.status === 'running' &&
+                      !isDelegatedReport &&
                       !chat.followingNext &&
                       !chat.sendingNow
                     }
@@ -870,8 +974,10 @@ export function SessionView(props: SessionViewProps) {
                   <Composer
                     hint={hint}
                     placeholder={placeholder}
-                    sendLabel={waiting ? 'Queue' : undefined}
-                    canQueue={running && !waiting}
+                    sendLabel={
+                      waiting || isDelegatedReport ? 'Queue' : undefined
+                    }
+                    canQueue={running && !waiting && !isDelegatedReport}
                     canStop={running}
                     rejections={rejections}
                     onRemoveAttachment={attachments?.remove}

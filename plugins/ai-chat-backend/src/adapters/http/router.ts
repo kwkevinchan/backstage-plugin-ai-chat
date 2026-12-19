@@ -511,6 +511,20 @@ export function createRouter(options: RouterOptions): express.Router {
       );
     }),
   );
+  router.get(
+    '/sessions/:id/delegations',
+    route(async (user, req, res) => {
+      res.json(await delegations.listChains(user, req.params.id));
+    }),
+  );
+  router.post(
+    '/sessions/:id/delegations/:chainId/stop',
+    route(async (user, req, res) => {
+      res.json(
+        await delegations.stopChain(user, req.params.id, req.params.chainId),
+      );
+    }),
+  );
 
   return router;
 }
