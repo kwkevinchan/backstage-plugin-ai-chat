@@ -329,6 +329,10 @@ export class DelegationGrantService {
       endedAt: nowIso,
     });
 
+    if (result.alreadyTerminal) {
+      return { delegationIds: [], keycloakRevoked: false };
+    }
+
     this.options.identityResolver.evictMany(result.delegationIds);
 
     if (result.chain && this.options.onChainInvalidated) {
@@ -391,6 +395,10 @@ export class DelegationGrantService {
       endedAt: nowIso,
     });
 
+    if (result.revokedIds.length === 0) {
+      return { revokedIds: [], keycloakRevoked: false };
+    }
+
     this.options.identityResolver.evictMany(result.revokedIds);
 
     const { keycloakRevoked, skippedForSibling } =
@@ -422,7 +430,9 @@ export class DelegationGrantService {
   /**
    * Reference-counted Keycloak RFC 7009 `/revoke`: for each distinct
    * `(ownerRef, keycloakSid, exchangeClientId)` cleared, invokes `/revoke`
-   * only when no other active delegation shares that tuple (or when forced).
+   * only when no other active delegation shares that tuple (or
+   * `(ownerRef, exchangeClientId)` when `keycloakSid` is absent), unless
+   * `forceRevokeKeycloak` is true.
    */
   async revokeKeycloakIfUnshared(input: {
     credentials: readonly ClearedDelegationCredential[];
@@ -444,11 +454,11 @@ export class DelegationGrantService {
     let skippedForSibling = false;
 
     for (const cred of byKey.values()) {
-      if (!input.forceRevokeKeycloak && cred.keycloakSid) {
+      if (!input.forceRevokeKeycloak) {
         const otherActive =
           await this.options.delegations.countOtherActiveForClient({
             ownerRef: cred.ownerRef,
-            keycloakSid: cred.keycloakSid,
+            ...(cred.keycloakSid ? { keycloakSid: cred.keycloakSid } : {}),
             exchangeClientId: cred.exchangeClientId,
             excludeDelegationIds: input.excludeDelegationIds,
           });

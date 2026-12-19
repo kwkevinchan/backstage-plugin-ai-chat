@@ -592,6 +592,9 @@ export function createHost(ports: HostPorts) {
           ...(cfg.subDelegation && { subDelegation: cfg.subDelegation }),
           onChainInvalidated: cfg.onChainInvalidated,
         });
+        identityResolver.setRevokeHelper(
+          grants.revokeKeycloakIfUnshared.bind(grants),
+        );
         const renew = new RenewDelegations({
           delegations: cfg.repository,
           crypto: cfg.crypto,

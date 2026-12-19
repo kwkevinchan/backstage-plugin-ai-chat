@@ -854,8 +854,8 @@ export const aiChatPlugin = createBackendPlugin({
             scope: 'global',
             frequency: { seconds: intervalSeconds },
             timeout: { seconds: Math.max(30, intervalSeconds) },
-            fn: async () => {
-              await renewDelegations.execute();
+            fn: async abortSignal => {
+              await renewDelegations.execute(abortSignal);
             },
           });
         }

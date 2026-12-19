@@ -213,8 +213,17 @@ export interface DelegationRepository {
   ): Promise<T | undefined>;
 
   /**
+   * Cheap single-row check confirming the delegation is still active
+   * (`status IN ('queued','active','reporting')`), still holds an encrypted
+   * refresh token, and has not passed `expires_at`.
+   */
+  isActiveGrant(delegationId: string, nowIso: string): Promise<boolean>;
+
+  /**
    * Marks the chain and all its non-terminal delegations with `status` and
-   * immediately clears `encrypted_refresh_token = NULL`.
+   * immediately clears `encrypted_refresh_token = NULL`. Already-terminal
+   * chains and delegations are preserved without overwriting `status` or
+   * `ended_at`.
    */
   invalidateChain(input: {
     chainId: string;
@@ -223,13 +232,15 @@ export interface DelegationRepository {
     endedAt: string;
   }): Promise<{
     chain?: DelegationChainRecord;
+    alreadyTerminal: boolean;
     delegationIds: string[];
     clearedCredentials: ClearedDelegationCredential[];
   }>;
 
   /**
-   * Marks the target delegation and all its descendants with `status` and
-   * clears `encrypted_refresh_token = NULL` in a single transaction.
+   * Marks the target delegation and all its non-terminal descendants with
+   * `status` and clears `encrypted_refresh_token = NULL` in a single
+   * transaction.
    */
   revokeDelegationTree(input: {
     delegationId: string;
@@ -246,12 +257,13 @@ export interface DelegationRepository {
 
   /**
    * Counts other active delegations (`status IN ('queued','active','reporting')`
-   * with a non-null encrypted refresh token) sharing the same
-   * `(owner_ref, keycloak_sid, exchange_client_id)` tuple.
+   * with a non-null encrypted refresh token) sharing `(owner_ref, keycloak_sid,
+   * exchange_client_id)` — or `(owner_ref, exchange_client_id)` when
+   * `keycloakSid` is absent.
    */
   countOtherActiveForClient(input: {
     ownerRef: string;
-    keycloakSid: string;
+    keycloakSid?: string;
     exchangeClientId: string;
     excludeDelegationIds?: readonly string[];
   }): Promise<number>;

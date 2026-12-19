@@ -20,6 +20,7 @@ import {
   DelegationTokenError,
   type AuditLog,
   type BackstageUserTokenClient,
+  type ClearedDelegationCredential,
   type DelegationCrypto,
   type DelegationNotifier,
   type DelegationOAuthClient,
@@ -37,6 +38,13 @@ export type ChainInvalidatedEvent = {
   reason: string;
 };
 
+export type RevokeKeycloakHelper = (input: {
+  credentials: readonly ClearedDelegationCredential[];
+  excludeDelegationIds: readonly string[];
+  forceRevokeKeycloak: boolean;
+  signal?: AbortSignal;
+}) => Promise<{ keycloakRevoked: boolean; skippedForSibling: boolean }>;
+
 export type DelegatedIdentityResolverOptions = {
   delegations: DelegationRepository;
   crypto: DelegationCrypto;
@@ -52,6 +60,7 @@ export type DelegatedIdentityResolverOptions = {
   subDelegationClient?: DelegationOAuthClient;
   getSessionTitle?: (sessionId: string) => Promise<string | undefined>;
   onChainInvalidated?: (event: ChainInvalidatedEvent) => Promise<void> | void;
+  revokeKeycloakIfUnshared?: RevokeKeycloakHelper;
 };
 
 export type ResolvedBackstageUserToken = {
@@ -71,11 +80,23 @@ type CachedToken = {
  * cluster-internal `keycloak-bearer` refresh. Cache lifetime is strictly
  * bounded by `min(keycloakAccessExp, backstageTokenExp) - bufferSeconds` and
  * never exceeds the Keycloak access token expiry.
+ *
+ * Every cache hit (and post-exchange cache write) verifies against the
+ * database that the delegation is still active with its ciphertext intact so
+ * revocations take effect immediately across replicas and concurrent calls.
  */
 export class DelegatedIdentityResolver {
   private readonly cache = new Map<string, CachedToken>();
+  private revokeHelper?: RevokeKeycloakHelper;
 
-  constructor(private readonly options: DelegatedIdentityResolverOptions) {}
+  constructor(private readonly options: DelegatedIdentityResolverOptions) {
+    this.revokeHelper = options.revokeKeycloakIfUnshared;
+  }
+
+  /** Attaches the reference-counted Keycloak revocation helper after wiring. */
+  setRevokeHelper(helper: RevokeKeycloakHelper): void {
+    this.revokeHelper = helper;
+  }
 
   /** Evicts a single delegation's cached Backstage user token. */
   evict(delegationId: string): void {
@@ -91,22 +112,34 @@ export class DelegatedIdentityResolver {
 
   /**
    * Returns a valid Backstage user token whose principal is the delegation's
-   * `ownerRef`. Uses the in-memory cache when still valid; on miss, acquires a
-   * fresh Keycloak access token under a row lock and exchanges it through
-   * `keycloak-bearer`.
+   * `ownerRef`. On cache hit, verifies via a single-row lookup that the grant
+   * is still active and has not been revoked on another replica.
    */
   async getBackstageUserToken(
     delegationId: string,
     signal?: AbortSignal,
   ): Promise<ResolvedBackstageUserToken> {
-    const nowMs = this.options.clock.now().getTime();
+    const now = this.options.clock.now();
+    const nowMs = now.getTime();
+    const nowIso = now.toISOString();
     const cached = this.cache.get(delegationId);
     if (cached && cached.expiresAtMs > nowMs) {
-      return {
-        token: cached.token,
-        ownerRef: cached.ownerRef,
-        expiresAt: new Date(cached.expiresAtMs),
-      };
+      const stillActive = await this.options.delegations.isActiveGrant(
+        delegationId,
+        nowIso,
+      );
+      if (stillActive) {
+        return {
+          token: cached.token,
+          ownerRef: cached.ownerRef,
+          expiresAt: new Date(cached.expiresAtMs),
+        };
+      }
+      this.cache.delete(delegationId);
+      throw new DelegationTokenError(
+        'Delegation grant is not active or no longer exists',
+        { code: 'invalid_grant', permanent: true },
+      );
     }
     this.cache.delete(delegationId);
 
@@ -117,7 +150,27 @@ export class DelegatedIdentityResolver {
         signal,
       });
 
-    const afterExchangeMs = this.options.clock.now().getTime();
+    if (bs.userEntityRef && bs.userEntityRef !== kc.ownerRef) {
+      throw new DelegationTokenError(
+        'Backstage user token principal does not match delegation owner',
+        { code: 'unauthorized', permanent: true },
+      );
+    }
+
+    const afterExchange = this.options.clock.now();
+    const afterExchangeMs = afterExchange.getTime();
+    const stillActiveAfter = await this.options.delegations.isActiveGrant(
+      delegationId,
+      afterExchange.toISOString(),
+    );
+    if (!stillActiveAfter) {
+      this.cache.delete(delegationId);
+      throw new DelegationTokenError(
+        'Delegation grant is not active or no longer exists',
+        { code: 'invalid_grant', permanent: true },
+      );
+    }
+
     const kcExpMs = kc.accessExpiresAt
       ? kc.accessExpiresAt.getTime()
       : bs.expiresAt.getTime();
@@ -172,6 +225,7 @@ export class DelegatedIdentityResolver {
           kind: 'invalidated';
           row: DelegationRecord;
           delegationIds: string[];
+          clearedCredentials: ClearedDelegationCredential[];
           errorName: string;
           reason: 'grant_expired' | 'renewal_failed';
         };
@@ -197,6 +251,7 @@ export class DelegatedIdentityResolver {
               kind: 'invalidated',
               row,
               delegationIds: cleared.delegationIds,
+              clearedCredentials: cleared.clearedCredentials,
               errorName: 'grant_expired',
               reason: 'grant_expired',
             };
@@ -258,9 +313,24 @@ export class DelegatedIdentityResolver {
                 kind: 'invalidated',
                 row,
                 delegationIds: cleared.delegationIds,
+                clearedCredentials: cleared.clearedCredentials,
                 errorName: error.code,
                 reason: 'renewal_failed',
               };
+            }
+            if (
+              error instanceof DelegationTokenError &&
+              error.code === 'client_config_error'
+            ) {
+              this.options.logger.error(
+                'Delegation client configuration error during token refresh; keeping delegation active',
+                {
+                  delegationId: row.id,
+                  chainId: row.chainId,
+                  error: error.code,
+                  ...(error.status !== undefined && { status: error.status }),
+                },
+              );
             }
             throw error;
           }
@@ -276,7 +346,7 @@ export class DelegatedIdentityResolver {
 
     if (outcome.kind === 'invalidated') {
       this.evictMany(outcome.delegationIds);
-      await this.handleInvalidatedSideEffects(outcome);
+      await this.handleInvalidatedSideEffects(outcome, signal);
       throw new DelegationTokenError(
         `Delegation grant invalidated (${outcome.reason})`,
         { code: 'invalid_grant', permanent: true },
@@ -303,12 +373,16 @@ export class DelegatedIdentityResolver {
     return undefined;
   }
 
-  private async handleInvalidatedSideEffects(input: {
-    row: DelegationRecord;
-    delegationIds: string[];
-    errorName: string;
-    reason: 'grant_expired' | 'renewal_failed';
-  }): Promise<void> {
+  private async handleInvalidatedSideEffects(
+    input: {
+      row: DelegationRecord;
+      delegationIds: string[];
+      clearedCredentials: ClearedDelegationCredential[];
+      errorName: string;
+      reason: 'grant_expired' | 'renewal_failed';
+    },
+    signal?: AbortSignal,
+  ): Promise<void> {
     if (this.options.onChainInvalidated) {
       try {
         await this.options.onChainInvalidated({
@@ -324,6 +398,19 @@ export class DelegatedIdentityResolver {
           error: error instanceof Error ? error.name : 'failed',
         });
       }
+    }
+
+    let keycloakRevoked = false;
+    let skippedForSibling = false;
+    if (input.reason === 'grant_expired' && this.revokeHelper) {
+      const revoked = await this.revokeHelper({
+        credentials: input.clearedCredentials,
+        excludeDelegationIds: input.delegationIds,
+        forceRevokeKeycloak: false,
+        signal,
+      });
+      keycloakRevoked = revoked.keycloakRevoked;
+      skippedForSibling = revoked.skippedForSibling;
     }
 
     try {
@@ -343,8 +430,8 @@ export class DelegatedIdentityResolver {
               sessionId: input.row.rootSessionId,
               chainId: input.row.chainId,
               delegationId: input.row.id,
-              keycloakRevoked: false,
-              reason: input.reason,
+              keycloakRevoked,
+              reason: skippedForSibling ? 'sibling_active' : input.reason,
             },
       );
       await span.success();

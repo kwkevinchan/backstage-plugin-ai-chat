@@ -92,9 +92,17 @@ export class DelegationJweCrypto implements DelegationCrypto {
     }
     const [protectedHeader, , ivPart, ciphertextPart, tagPart] = parts;
     const iv = Buffer.from(ivPart, 'base64url');
+    if (iv.length !== 12) {
+      throw new Error('The delegation credential IV must be 12 bytes');
+    }
     const ciphertext = Buffer.from(ciphertextPart, 'base64url');
     const tag = Buffer.from(tagPart, 'base64url');
-    const decipher = createDecipheriv('aes-256-gcm', this.key, iv);
+    if (tag.length !== 16) {
+      throw new Error('The delegation credential auth tag must be 16 bytes');
+    }
+    const decipher = createDecipheriv('aes-256-gcm', this.key, iv, {
+      authTagLength: 16,
+    });
     decipher.setAAD(Buffer.from(protectedHeader, 'ascii'));
     decipher.setAuthTag(tag);
     const json = Buffer.concat([

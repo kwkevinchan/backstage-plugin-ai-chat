@@ -325,6 +325,21 @@ export class KnexDelegationRepository implements DelegationRepository {
     });
   }
 
+  async isActiveGrant(delegationId: string, nowIso: string): Promise<boolean> {
+    const row = await this.db<DelegationRow>(DELEGATIONS_TABLE)
+      .select('status', 'encrypted_refresh_token', 'expires_at')
+      .where('id', delegationId)
+      .first();
+    if (!row) return false;
+    if (
+      !ACTIVE_DELEGATION_STATUSES.includes(row.status as DelegationStatus) ||
+      !row.encrypted_refresh_token
+    ) {
+      return false;
+    }
+    return row.expires_at > nowIso;
+  }
+
   async invalidateChain(input: {
     chainId: string;
     status: DelegationTerminalStatus;
@@ -332,6 +347,7 @@ export class KnexDelegationRepository implements DelegationRepository {
     endedAt: string;
   }): Promise<{
     chain?: DelegationChainRecord;
+    alreadyTerminal: boolean;
     delegationIds: string[];
     clearedCredentials: ClearedDelegationCredential[];
   }> {
@@ -396,22 +412,31 @@ export class KnexDelegationRepository implements DelegationRepository {
         }
       }
 
-      const revokedIds = subtree.map(r => r.id);
-      const clearedCredentials = toClearedCredentials(subtree);
+      const activeSubtree = subtree.filter(r =>
+        ACTIVE_DELEGATION_STATUSES.includes(r.status as DelegationStatus),
+      );
+      const revokedIds = activeSubtree.map(r => r.id);
+      const clearedCredentials = toClearedCredentials(activeSubtree);
 
-      await trx<DelegationRow>(DELEGATIONS_TABLE)
-        .whereIn('id', revokedIds)
-        .update({
-          status: input.status,
-          encrypted_refresh_token: null,
-          next_renew_at: null,
-          report_pending: false,
-          ended_at: input.endedAt,
-          end_reason: input.endReason,
-          updated_at: input.endedAt,
-        });
+      if (revokedIds.length > 0) {
+        await trx<DelegationRow>(DELEGATIONS_TABLE)
+          .whereIn('id', revokedIds)
+          .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
+          .update({
+            status: input.status,
+            encrypted_refresh_token: null,
+            next_renew_at: null,
+            report_pending: false,
+            ended_at: input.endedAt,
+            end_reason: input.endReason,
+            updated_at: input.endedAt,
+          });
+      }
 
-      if (input.status === 'cancelled' || input.status === 'expired') {
+      if (
+        revokedIds.length > 0 &&
+        (input.status === 'cancelled' || input.status === 'expired')
+      ) {
         await trx(PENDING_ACTIONS_TABLE)
           .whereIn('delegation_id', revokedIds)
           .where('status', 'pending')
@@ -421,14 +446,17 @@ export class KnexDelegationRepository implements DelegationRepository {
           });
       }
 
-      // If the root delegation itself was revoked, transition the chain too.
+      // If the root delegation itself was revoked while active, transition the chain too.
       if (target.parent_delegation_id === null) {
-        await trx<ChainRow>(CHAINS_TABLE).where('id', target.chain_id).update({
-          status: input.status,
-          ended_at: input.endedAt,
-          end_reason: input.endReason,
-          updated_at: input.endedAt,
-        });
+        await trx<ChainRow>(CHAINS_TABLE)
+          .where('id', target.chain_id)
+          .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
+          .update({
+            status: input.status,
+            ended_at: input.endedAt,
+            end_reason: input.endReason,
+            updated_at: input.endedAt,
+          });
       }
 
       return {
@@ -443,16 +471,18 @@ export class KnexDelegationRepository implements DelegationRepository {
 
   async countOtherActiveForClient(input: {
     ownerRef: string;
-    keycloakSid: string;
+    keycloakSid?: string;
     exchangeClientId: string;
     excludeDelegationIds?: readonly string[];
   }): Promise<number> {
     const query = this.db<DelegationRow>(DELEGATIONS_TABLE)
       .where('owner_ref', input.ownerRef)
-      .andWhere('keycloak_sid', input.keycloakSid)
       .andWhere('exchange_client_id', input.exchangeClientId)
       .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
       .whereNotNull('encrypted_refresh_token');
+    if (input.keycloakSid) {
+      query.andWhere('keycloak_sid', input.keycloakSid);
+    }
     if (input.excludeDelegationIds && input.excludeDelegationIds.length > 0) {
       query.whereNotIn('id', [...input.excludeDelegationIds]);
     }
@@ -473,6 +503,7 @@ async function invalidateChainInTrx(
   },
 ): Promise<{
   chain?: DelegationChainRecord;
+  alreadyTerminal: boolean;
   delegationIds: string[];
   clearedCredentials: ClearedDelegationCredential[];
 }> {
@@ -482,7 +513,11 @@ async function invalidateChainInTrx(
   }
   const chainRow = await chainQuery.first();
   if (!chainRow) {
-    return { delegationIds: [], clearedCredentials: [] };
+    return {
+      alreadyTerminal: false,
+      delegationIds: [],
+      clearedCredentials: [],
+    };
   }
 
   const delegationsQuery = trx<DelegationRow>(DELEGATIONS_TABLE).where(
@@ -493,27 +528,51 @@ async function invalidateChainInTrx(
     delegationsQuery.forUpdate();
   }
   const delegationRows = await delegationsQuery;
-  const delegationIds = delegationRows.map(r => r.id);
-  const clearedCredentials = toClearedCredentials(delegationRows);
+  const activeRows = delegationRows.filter(r =>
+    ACTIVE_DELEGATION_STATUSES.includes(r.status as DelegationStatus),
+  );
+  const chainActive = ACTIVE_DELEGATION_STATUSES.includes(
+    chainRow.status as DelegationStatus,
+  );
 
-  await trx<DelegationRow>(DELEGATIONS_TABLE)
-    .where('chain_id', input.chainId)
-    .update({
-      status: input.status,
-      encrypted_refresh_token: null,
-      next_renew_at: null,
-      report_pending: false,
-      ended_at: input.endedAt,
-      end_reason: input.endReason,
-      updated_at: input.endedAt,
-    });
+  if (!chainActive && activeRows.length === 0) {
+    return {
+      chain: toChain(chainRow),
+      alreadyTerminal: true,
+      delegationIds: [],
+      clearedCredentials: [],
+    };
+  }
 
-  await trx<ChainRow>(CHAINS_TABLE).where('id', input.chainId).update({
-    status: input.status,
-    ended_at: input.endedAt,
-    end_reason: input.endReason,
-    updated_at: input.endedAt,
-  });
+  const delegationIds = activeRows.map(r => r.id);
+  const clearedCredentials = toClearedCredentials(activeRows);
+
+  if (delegationIds.length > 0) {
+    await trx<DelegationRow>(DELEGATIONS_TABLE)
+      .whereIn('id', delegationIds)
+      .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
+      .update({
+        status: input.status,
+        encrypted_refresh_token: null,
+        next_renew_at: null,
+        report_pending: false,
+        ended_at: input.endedAt,
+        end_reason: input.endReason,
+        updated_at: input.endedAt,
+      });
+  }
+
+  if (chainActive) {
+    await trx<ChainRow>(CHAINS_TABLE)
+      .where('id', input.chainId)
+      .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
+      .update({
+        status: input.status,
+        ended_at: input.endedAt,
+        end_reason: input.endReason,
+        updated_at: input.endedAt,
+      });
+  }
 
   if (input.status === 'cancelled' || input.status === 'expired') {
     await trx(PENDING_ACTIONS_TABLE)
@@ -531,6 +590,7 @@ async function invalidateChainInTrx(
 
   return {
     ...(updatedChain ? { chain: toChain(updatedChain) } : {}),
+    alreadyTerminal: false,
     delegationIds,
     clearedCredentials,
   };

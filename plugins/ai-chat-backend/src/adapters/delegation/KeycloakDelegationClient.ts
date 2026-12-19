@@ -32,7 +32,6 @@ const TOKEN_TYPE_REFRESH = 'urn:ietf:params:oauth:token-type:refresh_token';
 const KNOWN_PERMANENT_OAUTH_ERRORS = new Set([
   'invalid_grant',
   'invalid_token',
-  'unauthorized_client',
   'access_denied',
 ]);
 
@@ -403,13 +402,27 @@ async function classifyTokenFailure(
   } catch {
     // Response body is intentionally ignored if not valid JSON.
   }
+  if (
+    response.status === 401 ||
+    oauthError === 'invalid_client' ||
+    oauthError === 'unauthorized_client'
+  ) {
+    return new DelegationTokenError(
+      `Delegation ${label} rejected client credentials (HTTP ${response.status})`,
+      {
+        code: 'client_config_error',
+        status: response.status,
+        permanent: false,
+      },
+    );
+  }
   if (oauthError === 'invalid_grant') {
     return new DelegationTokenError(
       `Delegation ${label} rejected with invalid_grant (HTTP ${response.status})`,
       { code: 'invalid_grant', status: response.status, permanent: true },
     );
   }
-  if (response.status === 401 || response.status === 403) {
+  if (response.status === 403) {
     return new DelegationTokenError(
       `Delegation ${label} unauthorized (HTTP ${response.status})`,
       { code: 'unauthorized', status: response.status, permanent: true },

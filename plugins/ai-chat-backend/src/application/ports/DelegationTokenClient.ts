@@ -39,6 +39,7 @@ export type BackstageUserTokenResult = {
 export type DelegationTokenErrorCode =
   | 'invalid_grant'
   | 'unauthorized'
+  | 'client_config_error'
   | 'http_error'
   | 'network_error'
   | 'malformed_response';

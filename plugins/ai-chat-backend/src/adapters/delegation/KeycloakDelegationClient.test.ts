@@ -59,6 +59,27 @@ describe('DelegationJweCrypto', () => {
         delegationId: 'del-other',
       }),
     ).toThrow(/mismatch/);
+
+    // Truncated IV or auth tag is rejected explicitly.
+    const parts = compact.split('.');
+    const badIv = [
+      parts[0],
+      '',
+      Buffer.alloc(8).toString('base64url'),
+      parts[3],
+      parts[4],
+    ].join('.');
+    expect(() => crypto.decryptRefreshToken(badIv, header)).toThrow(/12 bytes/);
+    const badTag = [
+      parts[0],
+      '',
+      parts[2],
+      parts[3],
+      Buffer.alloc(12).toString('base64url'),
+    ].join('.');
+    expect(() => crypto.decryptRefreshToken(badTag, header)).toThrow(
+      /16 bytes/,
+    );
   });
 });
 
@@ -215,6 +236,55 @@ describe('KeycloakDelegationTokenClient', () => {
     ).rejects.toMatchObject({
       code: 'http_error',
       status: 503,
+      permanent: false,
+    });
+  });
+
+  it('classifies HTTP 401 and 400 invalid_client as retryable client_config_error', async () => {
+    const fetch401: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          error: 'invalid_client',
+          error_description: 'Invalid client credentials',
+        }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } },
+      );
+    const client401 = new KeycloakDelegationTokenClient({
+      tokenUrl,
+      revocationUrl,
+      clientId: 'ai-chat-delegation',
+      clientSecret: 'bad-secret',
+      audience: 'ai-chat-delegation',
+      timeoutMs: 5000,
+      fetch: fetch401,
+    });
+    await expect(
+      client401.refresh({ refreshToken: 'rt-1' }),
+    ).rejects.toMatchObject({
+      code: 'client_config_error',
+      status: 401,
+      permanent: false,
+    });
+
+    const fetch400InvalidClient: typeof fetch = async () =>
+      new Response(JSON.stringify({ error: 'invalid_client' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    const client400 = new KeycloakDelegationTokenClient({
+      tokenUrl,
+      revocationUrl,
+      clientId: 'ai-chat-delegation',
+      clientSecret: 'bad-secret',
+      audience: 'ai-chat-delegation',
+      timeoutMs: 5000,
+      fetch: fetch400InvalidClient,
+    });
+    await expect(
+      client400.refresh({ refreshToken: 'rt-1' }),
+    ).rejects.toMatchObject({
+      code: 'client_config_error',
+      status: 400,
       permanent: false,
     });
   });

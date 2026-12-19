@@ -74,6 +74,10 @@ describe('Delegated-run grants, sub-delegation, renewal, identity cache, and ref
     subDelegationScopes?: string[];
     maxDepth?: number;
     backstageTokenBufferSeconds?: number;
+    batchSize?: number;
+    omitSid?: boolean;
+    bsUserEntityRef?: string;
+    onBsFetch?: () => Promise<void> | void;
   }) {
     const db = await createDb();
     await db.migrate.latest(migrationConfig);
@@ -142,11 +146,24 @@ describe('Delegated-run grants, sub-delegation, renewal, identity cache, and ref
     let kcCounter = 0;
     let kcAccessLifetimeSeconds = 300;
     let bsAccessLifetimeSeconds = 3600;
-    let failNextRefreshWithInvalidGrant = false;
+    let refreshFailureMode:
+      | undefined
+      | 'invalid_grant'
+      | 'http_401'
+      | 'invalid_client';
     const revokedTokens: string[] = [];
     const exchangeRequests: Array<Record<string, string>> = [];
     const refreshRequests: Array<Record<string, string>> = [];
     let bsRefreshCount = 0;
+
+    const buildAccessToken = (expSec: number, counter: number) =>
+      options?.omitSid
+        ? fakeJwt({ exp: expSec, jti: `kc-at-${counter}` })
+        : fakeJwt({
+            sid: 'sso-sid-1',
+            exp: expSec,
+            jti: `kc-at-${counter}`,
+          });
 
     const fakeKcFetch: typeof fetch = async (input, init) => {
       const url = String(input);
@@ -159,8 +176,8 @@ describe('Delegated-run grants, sub-delegation, renewal, identity cache, and ref
       }
       if (params.grant_type === 'refresh_token') {
         refreshRequests.push(params);
-        if (failNextRefreshWithInvalidGrant) {
-          failNextRefreshWithInvalidGrant = false;
+        if (refreshFailureMode === 'invalid_grant') {
+          refreshFailureMode = undefined;
           return new Response(
             JSON.stringify({
               error: 'invalid_grant',
@@ -169,15 +186,29 @@ describe('Delegated-run grants, sub-delegation, renewal, identity cache, and ref
             { status: 400, headers: { 'Content-Type': 'application/json' } },
           );
         }
+        if (refreshFailureMode === 'http_401') {
+          return new Response(
+            JSON.stringify({
+              error: 'invalid_client',
+              error_description: 'Bad client secret',
+            }),
+            { status: 401, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (refreshFailureMode === 'invalid_client') {
+          return new Response(
+            JSON.stringify({
+              error: 'invalid_client',
+              error_description: 'Unknown client',
+            }),
+            { status: 400, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
         kcCounter += 1;
         const expSec = Math.floor(nowMs / 1000) + kcAccessLifetimeSeconds;
         return new Response(
           JSON.stringify({
-            access_token: fakeJwt({
-              sid: 'sso-sid-1',
-              exp: expSec,
-              jti: `kc-at-${kcCounter}`,
-            }),
+            access_token: buildAccessToken(expSec, kcCounter),
             refresh_token: `rt-rotated-${kcCounter}-canary-secret`,
             expires_in: kcAccessLifetimeSeconds,
           }),
@@ -189,11 +220,7 @@ describe('Delegated-run grants, sub-delegation, renewal, identity cache, and ref
       const expSec = Math.floor(nowMs / 1000) + kcAccessLifetimeSeconds;
       return new Response(
         JSON.stringify({
-          access_token: fakeJwt({
-            sid: 'sso-sid-1',
-            exp: expSec,
-            jti: `kc-at-${kcCounter}`,
-          }),
+          access_token: buildAccessToken(expSec, kcCounter),
           refresh_token: `rt-issued-${kcCounter}-canary-secret`,
           expires_in: kcAccessLifetimeSeconds,
         }),
@@ -203,17 +230,19 @@ describe('Delegated-run grants, sub-delegation, renewal, identity cache, and ref
 
     const fakeBsFetch: typeof fetch = async () => {
       bsRefreshCount += 1;
+      await options?.onBsFetch?.();
       const expSec = Math.floor(nowMs / 1000) + bsAccessLifetimeSeconds;
+      const userRef = options?.bsUserEntityRef ?? 'user:default/alice';
       return new Response(
         JSON.stringify({
           backstageIdentity: {
             token: fakeJwt({
-              sub: 'user:default/alice',
+              sub: userRef,
               exp: expSec,
               jti: `bs-${bsRefreshCount}`,
             }),
             expiresInSeconds: bsAccessLifetimeSeconds,
-            identity: { type: 'user', userEntityRef: 'user:default/alice' },
+            identity: { type: 'user', userEntityRef: userRef },
           },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -278,6 +307,9 @@ describe('Delegated-run grants, sub-delegation, renewal, identity cache, and ref
       },
       onChainInvalidated,
     });
+    identityResolver.setRevokeHelper(
+      grants.revokeKeycloakIfUnshared.bind(grants),
+    );
 
     const renew = new RenewDelegations({
       delegations: repo,
@@ -291,6 +323,7 @@ describe('Delegated-run grants, sub-delegation, renewal, identity cache, and ref
       logger,
       renewBeforeIdleSeconds: 900,
       notificationLinkPath: '/ai-chat',
+      ...(options?.batchSize !== undefined && { batchSize: options.batchSize }),
       subDelegationClient: options?.subDelegationClient,
       getSessionTitle: async id => (await sessions.get(id))?.title,
       onChainInvalidated,
@@ -304,6 +337,7 @@ describe('Delegated-run grants, sub-delegation, renewal, identity cache, and ref
       grants,
       identityResolver,
       renew,
+      logger,
       auditEvents,
       notices,
       logCalls,
@@ -317,7 +351,12 @@ describe('Delegated-run grants, sub-delegation, renewal, identity cache, and ref
         bsAccessLifetimeSeconds = bsSec;
       },
       failNextRefresh: () => {
-        failNextRefreshWithInvalidGrant = true;
+        refreshFailureMode = 'invalid_grant';
+      },
+      setRefreshFailureMode: (
+        mode: undefined | 'invalid_grant' | 'http_401' | 'invalid_client',
+      ) => {
+        refreshFailureMode = mode;
       },
     };
   }
@@ -610,6 +649,278 @@ describe('Delegated-run grants, sub-delegation, renewal, identity cache, and ref
         chainId: second.chain.id,
         keycloakRevoked: true,
         reason: 'user_stopped',
+      });
+
+      // Duplicate revocation of an already-terminal chain preserves endedAt and emits no extra audit.
+      const priorAuditCount = env.auditEvents.length;
+      const dup = await env.grants.revokeChain({
+        chainId: second.chain.id,
+        endReason: 'duplicate_call',
+      });
+      expect(dup).toEqual({ delegationIds: [], keycloakRevoked: false });
+      expect(env.auditEvents).toHaveLength(priorAuditCount);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('drains all due delegations across multiple batches and respects AbortSignal', async () => {
+    const env = await setup({ batchSize: 2 });
+    try {
+      const expiresAt = '2026-06-01T02:00:00.000Z';
+      for (let i = 0; i < 5; i += 1) {
+        await env.grants.issueGrant({
+          rootSessionId: env.session.id,
+          ownerRef: env.session.ownerRef,
+          subjectToken: 'idp-access',
+          useCase: 'subagent',
+          approvalMode: 'manual',
+          planJson: '{}',
+          budget: {
+            maxTotalTokens: 10_000,
+            maxToolCalls: 10,
+            maxSteps: 3,
+            maxWallClockSeconds: 7200,
+          },
+          circuitBreakerLimit: 3,
+          expiresAt,
+        });
+      }
+
+      env.clock.advanceSeconds(901);
+      const summary = await env.renew.execute();
+      expect(summary).toEqual({
+        checked: 5,
+        renewed: 5,
+        expired: 0,
+        failed: 0,
+        skipped: 0,
+      });
+
+      // AbortSignal immediately stops renewal when already aborted.
+      env.clock.advanceSeconds(901);
+      const ac = new AbortController();
+      ac.abort();
+      const abortedSummary = await env.renew.execute(ac.signal);
+      expect(abortedSummary.checked).toBe(0);
+      expect(abortedSummary.renewed).toBe(0);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('immediately rejects cached Backstage tokens after cross-replica revocation or in-flight revocation race', async () => {
+    let revokeDuringBsFetch: (() => Promise<void>) | undefined;
+    const env = await setup({
+      onBsFetch: async () => {
+        if (revokeDuringBsFetch) {
+          const fn = revokeDuringBsFetch;
+          revokeDuringBsFetch = undefined;
+          await fn();
+        }
+      },
+    });
+    try {
+      const { chain, delegation } = await env.grants.issueGrant({
+        rootSessionId: env.session.id,
+        ownerRef: env.session.ownerRef,
+        subjectToken: 'idp-access',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        planJson: '{}',
+        budget: {
+          maxTotalTokens: 10_000,
+          maxToolCalls: 10,
+          maxSteps: 3,
+          maxWallClockSeconds: 7200,
+        },
+        circuitBreakerLimit: 3,
+        expiresAt: '2026-06-01T02:00:00.000Z',
+      });
+
+      // Populate cache on this replica.
+      const first = await env.identityResolver.getBackstageUserToken(
+        delegation.id,
+      );
+      expect(first.token).toBeTruthy();
+
+      // Simulate another replica revoking directly in the DB without calling local evict().
+      await env.repo.invalidateChain({
+        chainId: chain.id,
+        status: 'cancelled',
+        endReason: 'remote_replica_revoke',
+        endedAt: env.clock.now().toISOString(),
+      });
+
+      // Cache hit must detect DB revocation immediately instead of serving the cached token.
+      await expect(
+        env.identityResolver.getBackstageUserToken(delegation.id),
+      ).rejects.toMatchObject({ code: 'invalid_grant', permanent: true });
+
+      // Now test the in-flight race: revoked while keycloak-bearer refresh is in flight.
+      const second = await env.grants.issueGrant({
+        rootSessionId: env.session.id,
+        ownerRef: env.session.ownerRef,
+        subjectToken: 'idp-access',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        planJson: '{}',
+        budget: {
+          maxTotalTokens: 10_000,
+          maxToolCalls: 10,
+          maxSteps: 3,
+          maxWallClockSeconds: 7200,
+        },
+        circuitBreakerLimit: 3,
+        expiresAt: '2026-06-01T02:00:00.000Z',
+      });
+      revokeDuringBsFetch = async () => {
+        await env.repo.invalidateChain({
+          chainId: second.chain.id,
+          status: 'cancelled',
+          endReason: 'in_flight_revoke',
+          endedAt: env.clock.now().toISOString(),
+        });
+      };
+
+      await expect(
+        env.identityResolver.getBackstageUserToken(second.delegation.id),
+      ).rejects.toMatchObject({ code: 'invalid_grant', permanent: true });
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('rejects Backstage user token when keycloak-bearer principal does not match delegation ownerRef', async () => {
+    const env = await setup({ bsUserEntityRef: 'user:default/bob' });
+    try {
+      const { delegation } = await env.grants.issueGrant({
+        rootSessionId: env.session.id,
+        ownerRef: 'user:default/alice',
+        subjectToken: 'idp-access',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        planJson: '{}',
+        budget: {
+          maxTotalTokens: 10_000,
+          maxToolCalls: 10,
+          maxSteps: 3,
+          maxWallClockSeconds: 7200,
+        },
+        circuitBreakerLimit: 3,
+        expiresAt: '2026-06-01T02:00:00.000Z',
+      });
+      await expect(
+        env.identityResolver.getBackstageUserToken(delegation.id),
+      ).rejects.toMatchObject({ code: 'unauthorized', permanent: true });
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('counts active siblings by (ownerRef, exchangeClientId) when keycloakSid is absent', async () => {
+    const env = await setup({ omitSid: true });
+    try {
+      const common = {
+        rootSessionId: env.session.id,
+        ownerRef: env.session.ownerRef,
+        subjectToken: 'idp-access',
+        useCase: 'subagent' as const,
+        approvalMode: 'manual' as const,
+        planJson: '{}',
+        budget: {
+          maxTotalTokens: 10_000,
+          maxToolCalls: 10,
+          maxSteps: 3,
+          maxWallClockSeconds: 7200,
+        },
+        circuitBreakerLimit: 3,
+        expiresAt: '2026-06-01T02:00:00.000Z',
+      };
+      const first = await env.grants.issueGrant(common);
+      const second = await env.grants.issueGrant(common);
+      expect(first.delegation.keycloakSid).toBeUndefined();
+      expect(second.delegation.keycloakSid).toBeUndefined();
+
+      const rev1 = await env.grants.revokeChain({
+        chainId: first.chain.id,
+        endReason: 'user_stopped',
+      });
+      expect(rev1.keycloakRevoked).toBe(false);
+      expect(env.revokedTokens).toHaveLength(0);
+
+      const rev2 = await env.grants.revokeChain({
+        chainId: second.chain.id,
+        endReason: 'user_stopped',
+      });
+      expect(rev2.keycloakRevoked).toBe(true);
+      expect(env.revokedTokens).toHaveLength(1);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('treats 401 / invalid_client during renewal as retryable config error without invalidating grants or notifying owners', async () => {
+    const env = await setup();
+    try {
+      const common = {
+        rootSessionId: env.session.id,
+        ownerRef: env.session.ownerRef,
+        subjectToken: 'idp-access',
+        useCase: 'subagent' as const,
+        approvalMode: 'manual' as const,
+        planJson: '{}',
+        budget: {
+          maxTotalTokens: 10_000,
+          maxToolCalls: 10,
+          maxSteps: 3,
+          maxWallClockSeconds: 7200,
+        },
+        circuitBreakerLimit: 3,
+        expiresAt: '2026-06-01T02:00:00.000Z',
+      };
+      const first = await env.grants.issueGrant(common);
+      const second = await env.grants.issueGrant(common);
+
+      env.clock.advanceSeconds(901);
+      env.setRefreshFailureMode('http_401');
+
+      const failedTick = await env.renew.execute();
+      expect(failedTick.renewed).toBe(0);
+      expect(failedTick.failed).toBe(0);
+      expect(failedTick.expired).toBe(0);
+
+      // Both chains stay active with ciphertexts intact; zero notifications; one error log + one audit event.
+      expect((await env.repo.getChain(first.chain.id))?.status).toBe('active');
+      expect((await env.repo.getChain(second.chain.id))?.status).toBe('active');
+      expect(
+        (await env.repo.getDelegation(first.delegation.id))
+          ?.encryptedRefreshToken,
+      ).toBeTruthy();
+      expect(
+        (await env.repo.getDelegation(second.delegation.id))
+          ?.encryptedRefreshToken,
+      ).toBeTruthy();
+      expect(env.notices).toHaveLength(0);
+      expect(env.invalidatedEvents).toHaveLength(0);
+      expect(env.logger.error).toHaveBeenCalledTimes(1);
+      expect(
+        env.auditEvents.filter(
+          e =>
+            e.eventId === 'delegation-renew-failed' &&
+            e.errorName === 'client_config_error',
+        ),
+      ).toHaveLength(1);
+
+      // Once the client secret is fixed, the next tick renews both delegations cleanly.
+      env.setRefreshFailureMode(undefined);
+      const recoveredTick = await env.renew.execute();
+      expect(recoveredTick).toEqual({
+        checked: 2,
+        renewed: 2,
+        expired: 0,
+        failed: 0,
+        skipped: 0,
       });
     } finally {
       await env.db.destroy();
