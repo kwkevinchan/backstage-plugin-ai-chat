@@ -58,6 +58,20 @@ import type {
 import { ChildSessionReadOnly, type Principal } from './domain';
 import { createHost } from './host';
 
+/** Polls until `condition` holds; slower databases need more than a fixed sleep. */
+async function waitFor(
+  condition: () => boolean | Promise<boolean>,
+  timeoutMs = 15_000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!(await condition())) {
+    if (Date.now() > deadline) {
+      throw new Error('Timed out waiting for the condition');
+    }
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+}
+
 function schemaHashOf(tool: Pick<ToolDescriptor, 'inputSchema'>): string {
   return createHash('sha256')
     .update(JSON.stringify(tool.inputSchema))
@@ -868,7 +882,10 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         g1.delegation.id,
       );
       expect(started).toBe('started');
-      await new Promise(resolve => setTimeout(resolve, 200));
+      await waitFor(async () => {
+        const c = await env.delegationRepo.getChain(g1.chain.id);
+        return c!.usedSteps >= 2;
+      });
 
       // Verify evaluator outcomes & owner delegated credentials (not service).
       expect(env.invokedCalls.map(c => c.toolId)).toEqual([
@@ -1189,7 +1206,10 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         issued.delegation.id,
       );
       expect(started).toBe('started');
-      await new Promise(resolve => setTimeout(resolve, 250));
+      await waitFor(async () => {
+        const c = await env.delegationRepo.getChain(issued.chain.id);
+        return c!.usedSteps >= 1;
+      });
 
       expect(modelTurns).toBeGreaterThanOrEqual(4);
       expect(env.invokedCalls.map(c => c.toolId)).toEqual([
@@ -1273,7 +1293,10 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         issued.delegation.id,
       );
       expect(started).toBe('started');
-      await new Promise(resolve => setTimeout(resolve, 250));
+      await waitFor(async () => {
+        const c = await env.delegationRepo.getChain(issued.chain.id);
+        return c!.usedSteps >= 3;
+      });
 
       expect(env.invokedCalls.map(c => c.toolId)).toEqual([
         'catalog:get-entity',
@@ -1496,7 +1519,14 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         issued.delegation.id,
       );
       expect(started).toBe('started');
-      await new Promise(resolve => setTimeout(resolve, 250));
+      await waitFor(async () => {
+        const d = await env.delegationRepo.getDelegation(issued.delegation.id);
+        if (!d?.childSessionId) return false;
+        const runs = await env.runs.listBySession(d.childSessionId);
+        return runs.some(
+          r => r.runKind === 'delegated_child' && r.endedAt !== undefined,
+        );
+      });
       const after = await env.delegationRepo.getDelegation(
         issued.delegation.id,
       );
@@ -1585,7 +1615,10 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         sub.delegation.id,
       );
       expect(subRes).toBe('started');
-      await new Promise(resolve => setTimeout(resolve, 250));
+      await waitFor(async () => {
+        const c = await env.delegationRepo.getChain(sub.chain.id);
+        return offeredToolIds.length > 0 && c!.usedSteps >= 2;
+      });
 
       expect(offeredToolIds[0]).toContain('redispatch_delegation_step');
       const chainAfterRd = await env.delegationRepo.getChain(sub.chain.id);
@@ -1636,7 +1669,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
       await env.host.delegation!.executor!.runReportDelegation(
         exhausted.delegation.id,
       );
-      await new Promise(resolve => setTimeout(resolve, 200));
+      await waitFor(() => offeredToolIds.length > exhaustedCountBefore);
       expect(offeredToolIds.length).toBeGreaterThan(exhaustedCountBefore);
       expect(offeredToolIds[exhaustedCountBefore]).not.toContain(
         'redispatch_delegation_step',
@@ -1664,7 +1697,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
       await env.host.delegation!.executor!.runReportDelegation(
         proactive.delegation.id,
       );
-      await new Promise(resolve => setTimeout(resolve, 200));
+      await waitFor(() => offeredToolIds.length > proactiveCountBefore);
       expect(offeredToolIds.length).toBeGreaterThan(proactiveCountBefore);
       expect(offeredToolIds[proactiveCountBefore]).not.toContain(
         'redispatch_delegation_step',
