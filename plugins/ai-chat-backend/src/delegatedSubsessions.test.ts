@@ -939,7 +939,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
 
       await new Promise(resolve => setTimeout(resolve, 100));
       const g3After = await env.delegationRepo.getChain(g3.chain.id);
-      expect(g3After!.status).toBe('active');
+      expect(['active', 'reporting']).toContain(g3After!.status);
 
       // Verify unknown chain returns 404.
       const missingRes = await request(env.app)

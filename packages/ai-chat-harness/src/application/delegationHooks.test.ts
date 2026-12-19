@@ -107,7 +107,7 @@ describe('delegation_trigger and DelegatedRunHooks', () => {
     const usageDeltas: Array<{ tokensDelta?: number; stepsDelta?: number }> = [];
     const afterExecute = jest.fn(async () => {});
     const evaluateToolCall = jest.fn(async ({ call }) => {
-      if (call.modelCallId === 'c-write') {
+      if (call.input.text === 'ok') {
         return {
           action: 'execute' as const,
           writeToolStarted: true,
@@ -129,7 +129,7 @@ describe('delegation_trigger and DelegatedRunHooks', () => {
     });
 
     expect(outcome).toEqual({ status: 'completed' });
-    expect(t.tools.executed.map(c => c.modelCallId)).toEqual(['c-write']);
+    expect(t.tools.executed.map(c => c.input.text)).toEqual(['ok']);
     expect(afterExecute).toHaveBeenCalledTimes(1);
     expect(evaluateToolCall).toHaveBeenCalledTimes(2);
     expect(usageDeltas.reduce((s, d) => s + (d.stepsDelta ?? 0), 0)).toBe(2);
@@ -137,10 +137,10 @@ describe('delegation_trigger and DelegatedRunHooks', () => {
 
     const persisted = await t.read();
     const writeCall = persisted.find(
-      i => i.kind === 'tool_call' && i.modelCallId === 'c-write',
+      i => i.kind === 'tool_call' && i.input.text === 'ok',
     );
     const skipCall = persisted.find(
-      i => i.kind === 'tool_call' && i.modelCallId === 'c-skip',
+      i => i.kind === 'tool_call' && i.input.text === 'blocked',
     );
     expect(writeCall && writeCall.kind === 'tool_call').toBe(true);
     expect(skipCall && skipCall.kind === 'tool_call').toBe(true);
