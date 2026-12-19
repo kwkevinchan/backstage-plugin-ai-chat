@@ -974,7 +974,9 @@ export function SessionView(props: SessionViewProps) {
                   <Composer
                     hint={hint}
                     placeholder={placeholder}
-                    sendLabel={waiting || isDelegatedReport ? 'Queue' : undefined}
+                    sendLabel={
+                      waiting || isDelegatedReport ? 'Queue' : undefined
+                    }
                     canQueue={running && !waiting && !isDelegatedReport}
                     canStop={running}
                     rejections={rejections}

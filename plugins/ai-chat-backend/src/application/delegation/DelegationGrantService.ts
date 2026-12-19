@@ -217,9 +217,7 @@ export class DelegationGrantService {
    * exchanging the parent's Keycloak access token (using a dedicated
    * sub-delegation client or optional scopes when configured).
    */
-  async prepareSubGrant(
-    input: IssueSubGrantInput,
-  ): Promise<{
+  async prepareSubGrant(input: IssueSubGrantInput): Promise<{
     parent: DelegationRecord;
     nextDepth: number;
     draft: CreateDelegationInput;

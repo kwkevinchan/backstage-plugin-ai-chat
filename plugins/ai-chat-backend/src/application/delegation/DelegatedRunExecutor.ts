@@ -408,7 +408,11 @@ export class DelegatedRunExecutor {
     narrowedInstruction: string;
     signal?: AbortSignal;
   }): Promise<
-    | { ok: true; childDelegation: DelegationRecord; chain: DelegationChainRecord }
+    | {
+        ok: true;
+        childDelegation: DelegationRecord;
+        chain: DelegationChainRecord;
+      }
     | { ok: false; reason: string }
   > {
     const reporting = await this.deps.delegations.getDelegation(
@@ -419,7 +423,10 @@ export class DelegatedRunExecutor {
     }
     const chain = await this.deps.delegations.getChain(reporting.chainId);
     if (!chain || chain.useCase !== 'subagent') {
-      return { ok: false, reason: 'Redispatch is only allowed for subagent chains' };
+      return {
+        ok: false,
+        reason: 'Redispatch is only allowed for subagent chains',
+      };
     }
     const nowIso = this.deps.clock.now().toISOString();
     const parentPlan = parsePlan(reporting.planJson);
@@ -437,7 +444,10 @@ export class DelegatedRunExecutor {
     if (!derived.ok) return derived;
 
     if (!this.deps.delegations.redispatchStep) {
-      return { ok: false, reason: 'Repository does not support redispatchStep' };
+      return {
+        ok: false,
+        reason: 'Repository does not support redispatchStep',
+      };
     }
 
     const { draft } = await this.deps.grants.prepareSubGrant({
@@ -582,7 +592,10 @@ export class DelegatedRunExecutor {
 
   private async onReportRunDone(delegationId: string): Promise<void> {
     const nowIso = this.deps.clock.now().toISOString();
-    await this.deps.delegations.markReportDispatched?.({ delegationId, nowIso });
+    await this.deps.delegations.markReportDispatched?.({
+      delegationId,
+      nowIso,
+    });
     const delegation = await this.deps.delegations.getDelegation(delegationId);
     if (!delegation) return;
     const chain = await this.deps.delegations.getChain(delegation.chainId);
@@ -660,7 +673,10 @@ export class DelegatedRunExecutor {
             input: c.input,
             schemaHash: c.schemaHash,
           })),
-          unexecutedSteps: remainingPlanSteps(input.plan, input.chain.usedSteps),
+          unexecutedSteps: remainingPlanSteps(
+            input.plan,
+            input.chain.usedSteps,
+          ),
           signal: input.signal,
         });
 
@@ -733,7 +749,9 @@ export class DelegatedRunExecutor {
     const created = await this.deps.sessions.create({
       ownerRef: delegation.ownerRef,
       agentId: rootSession.agentId,
-      ...(rootSession.modelId !== undefined && { modelId: rootSession.modelId }),
+      ...(rootSession.modelId !== undefined && {
+        modelId: rootSession.modelId,
+      }),
       ...(rootSession.reasoningEffort !== undefined && {
         reasoningEffort: rootSession.reasoningEffort,
       }),
@@ -771,7 +789,8 @@ export class DelegatedRunExecutor {
   ): Promise<void> {
     const backoffSeconds = Math.min(
       MAX_RETRY_BACKOFF_SECONDS,
-      BASE_RETRY_BACKOFF_SECONDS * 2 ** Math.min(delegation.dispatchAttempts, 5),
+      BASE_RETRY_BACKOFF_SECONDS *
+        2 ** Math.min(delegation.dispatchAttempts, 5),
     );
     const nextDispatchAt = new Date(
       now.getTime() + backoffSeconds * 1000,

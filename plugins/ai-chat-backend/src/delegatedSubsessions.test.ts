@@ -158,9 +158,7 @@ async function createEnv(options?: {
       const full = await sessions.get(session.id);
       if (full?.parentSessionId !== undefined) return false;
       const list = await shares.listBySession(session.id);
-      return list.some(
-        s => !s.revokedAt && s.subjectRef === principal.userRef,
-      );
+      return list.some(s => !s.revokedAt && s.subjectRef === principal.userRef);
     },
     canCancelRun: async ({ session, principal }) =>
       session.ownerRef === principal.userRef,
@@ -472,7 +470,9 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
       });
 
       await db.migrate.down({ directory: dir });
-      expect(await db('sessions').where({ id: 's-keep' }).first()).toBeDefined();
+      expect(
+        await db('sessions').where({ id: 's-keep' }).first(),
+      ).toBeDefined();
       expect(await db('runs').where({ id: 'r-keep' }).first()).toBeDefined();
       expect(await db.raw('PRAGMA foreign_key_check')).toEqual([]);
 
@@ -491,7 +491,11 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
     text: string,
   ) {
     const r = await env.runs.start(sessionId);
-    await env.items.append(sessionId, [{ kind: 'user_message', text }], r.fence);
+    await env.items.append(
+      sessionId,
+      [{ kind: 'user_message', text }],
+      r.fence,
+    );
     await env.runs.transition(r.id, 'completed', {
       leaseOwner: r.fence.leaseOwner,
     });
@@ -582,7 +586,9 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
 
       // Hidden from list, search, and entity filter.
       const listed = await request(env.app)
-        .get('/api/ai-chat/sessions?q=Subagent&entityRef=component:default/payments')
+        .get(
+          '/api/ai-chat/sessions?q=Subagent&entityRef=component:default/payments',
+        )
         .set('x-test-user', alice.userRef);
       expect(listed.status).toBe(200);
       expect(listed.body.items.map((s: { id: string }) => s.id)).toEqual([]);
@@ -656,7 +662,8 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
 
       // Expired purge exports parent with childSessions.
       const oldIso = '2026-01-01T00:00:00.000Z';
-      await env.db('sessions')
+      await env
+        .db('sessions')
         .whereIn('id', [parent.id, child.id])
         .update({ updated_at: oldIso });
       const exported: unknown[] = [];
@@ -828,9 +835,9 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         'catalog:get-entity',
         'jira:add-comment',
       ]);
-      expect(
-        env.invokedCalls.every(c => c.principal.delegated === true),
-      ).toBe(true);
+      expect(env.invokedCalls.every(c => c.principal.delegated === true)).toBe(
+        true,
+      );
       expect(
         env.auditEvents.some(e => e.eventId === 'delegation-direct-write'),
       ).toBe(true);
@@ -842,7 +849,9 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         nowIso: env.clock.now().toISOString(),
       });
       expect(
-        pendingForChain.filter(p => p.chainId === g1.chain.id).map(p => p.toolId),
+        pendingForChain
+          .filter(p => p.chainId === g1.chain.id)
+          .map(p => p.toolId),
       ).toEqual(['github:create-pr']);
 
       const updatedChain1 = await env.delegationRepo.getChain(g1.chain.id);
@@ -865,7 +874,9 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         delegationId: g1.delegation.id,
       });
       const insertRes = await request(env.app)
-        .post(`/api/ai-chat/sessions/${main.id}/runs/${manualReportRun.id}/messages`)
+        .post(
+          `/api/ai-chat/sessions/${main.id}/runs/${manualReportRun.id}/messages`,
+        )
         .set('x-test-user', alice.userRef)
         .send({ text: 'interrupt report' });
       expect(insertRes.status).toBe(409);
@@ -881,7 +892,9 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         .set('x-test-user', alice.userRef)
         .send({ runId: manualReportRun.id });
       expect(promoteQueuedRes.status).toBe(409);
-      expect(promoteQueuedRes.body.error.name).toBe('DelegatedReportInProgress');
+      expect(promoteQueuedRes.body.error.name).toBe(
+        'DelegatedReportInProgress',
+      );
 
       // While delegated_report runs, user can still start a user run in `other` even with runsPerUser = 1.
       const otherUserRun = await env.runs.start(other.id, { runKind: 'user' });
@@ -909,7 +922,10 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         parentSessionId: main.id,
         delegationId: g2.delegation.id,
       });
-      await env.delegationRepo.attachChildSession?.(g2.delegation.id, g2Child.id);
+      await env.delegationRepo.attachChildSession?.(
+        g2.delegation.id,
+        g2Child.id,
+      );
       const g2ActiveRun = await env.runs.start(g2Child.id, {
         runKind: 'delegated_child',
         delegationId: g2.delegation.id,
@@ -931,7 +947,9 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
       expect(listRes.body.items.length).toBe(4);
 
       const stopRes = await request(env.app)
-        .post(`/api/ai-chat/sessions/${main.id}/delegations/${g2.chain.id}/stop`)
+        .post(
+          `/api/ai-chat/sessions/${main.id}/delegations/${g2.chain.id}/stop`,
+        )
         .set('x-test-user', alice.userRef)
         .send({});
       expect(stopRes.status).toBe(200);

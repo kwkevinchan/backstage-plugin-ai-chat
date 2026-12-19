@@ -168,7 +168,9 @@ function toSummary(
   let goal: string | undefined;
   if (delegations[0]?.planJson) {
     try {
-      const parsed = JSON.parse(delegations[0].planJson) as Partial<ExecutionPlan>;
+      const parsed = JSON.parse(
+        delegations[0].planJson,
+      ) as Partial<ExecutionPlan>;
       if (typeof parsed.goal === 'string') goal = parsed.goal;
     } catch {
       // Ignore malformed stored plan JSON.

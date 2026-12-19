@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
-import { AdvanceRun, emptyExtensions, type DelegatedRunHooks } from '../application';
+import {
+  AdvanceRun,
+  emptyExtensions,
+  type DelegatedRunHooks,
+} from '../application';
 import { decideNextAction, type Item } from '../domain';
 import { tool } from '../domain/fixtures';
 import { latestDirectUserSeq, toSegments } from '../domain/modelInput/messages';
@@ -104,7 +108,8 @@ describe('delegation_trigger and DelegatedRunHooks', () => {
       ],
     });
 
-    const usageDeltas: Array<{ tokensDelta?: number; stepsDelta?: number }> = [];
+    const usageDeltas: Array<{ tokensDelta?: number; stepsDelta?: number }> =
+      [];
     const afterExecute = jest.fn(async () => {});
     const evaluateToolCall = jest.fn(async ({ call }) => {
       if (call.input.text === 'ok') {
@@ -149,7 +154,9 @@ describe('delegation_trigger and DelegatedRunHooks', () => {
     const skipCallId =
       skipCall?.kind === 'tool_call' ? skipCall.callId : undefined;
     expect(
-      persisted.some(i => i.kind === 'tool_started' && i.callId === writeCallId),
+      persisted.some(
+        i => i.kind === 'tool_started' && i.callId === writeCallId,
+      ),
     ).toBe(true);
     expect(
       persisted.find(i => i.kind === 'tool_result' && i.callId === skipCallId),

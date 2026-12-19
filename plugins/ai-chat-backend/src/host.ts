@@ -903,12 +903,14 @@ export function createHost(ports: HostPorts) {
           clock,
           logger,
           onChainStopped: ownerRef => {
-            void schedulerRef.current?.promoteForOwner(ownerRef).catch(error => {
-              logger.warn('Failed to promote queued chains after stop', {
-                ownerRef,
-                error: error instanceof Error ? error.message : String(error),
+            void schedulerRef.current
+              ?.promoteForOwner(ownerRef)
+              .catch(error => {
+                logger.warn('Failed to promote queued chains after stop', {
+                  ownerRef,
+                  error: error instanceof Error ? error.message : String(error),
+                });
               });
-            });
           },
         });
         return {

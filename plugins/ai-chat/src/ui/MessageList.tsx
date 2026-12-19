@@ -629,60 +629,62 @@ export function MessageList(props: MessageListProps) {
                   value={props.loadModelInputs}
                 >
                   <ThreadPrimitive.Viewport
-                  className={cx('chat-timeline')}
-                  role="region"
-                  aria-label="Conversation"
-                  aria-busy={props.busy}
-                >
-                  <div className={cx('chat-timeline-inner')}>
-                    {empty && !props.error && (
-                      <div className={cx('chat-empty')}>
-                        <div
-                          className={cx('chat-empty-icon')}
-                          aria-hidden="true"
-                        >
-                          <RiSparkling2Line size={24} />
+                    className={cx('chat-timeline')}
+                    role="region"
+                    aria-label="Conversation"
+                    aria-busy={props.busy}
+                  >
+                    <div className={cx('chat-timeline-inner')}>
+                      {empty && !props.error && (
+                        <div className={cx('chat-empty')}>
+                          <div
+                            className={cx('chat-empty-icon')}
+                            aria-hidden="true"
+                          >
+                            <RiSparkling2Line size={24} />
+                          </div>
+                          <p className={cx('chat-empty-text')}>{EMPTY_TEXT}</p>
                         </div>
-                        <p className={cx('chat-empty-text')}>{EMPTY_TEXT}</p>
-                      </div>
-                    )}
-                    <ThreadPrimitive.Messages components={messageComponents} />
-                    {props.notice && (
-                      <div className={cx('chat-notice')} role="status">
-                        {NOTICE_TEXT[props.notice]}
-                      </div>
-                    )}
-                    {props.busyWait && (
-                      <div className={cx('chat-notice')} role="status">
-                        {BUSY_WAIT_TEXT}
-                      </div>
-                    )}
-                    {props.interrupted && !props.busy && (
-                      <div className={cx('chat-notice')} role="status">
-                        The last run stopped before it gave an answer.
-                        {props.onSendAgain && (
-                          <>
-                            {' '}
-                            <Button
-                              size="small"
-                              variant="tertiary"
-                              onPress={props.onSendAgain}
-                            >
-                              Send the message again
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                    )}
-                    {props.error && (
-                      <div className={cx('chat-error')} role="alert">
-                        {props.error}
-                      </div>
-                    )}
-                  </div>
-                </ThreadPrimitive.Viewport>
-              </ModelInputsLoaderContext.Provider>
-            </RunUsageContext.Provider>
+                      )}
+                      <ThreadPrimitive.Messages
+                        components={messageComponents}
+                      />
+                      {props.notice && (
+                        <div className={cx('chat-notice')} role="status">
+                          {NOTICE_TEXT[props.notice]}
+                        </div>
+                      )}
+                      {props.busyWait && (
+                        <div className={cx('chat-notice')} role="status">
+                          {BUSY_WAIT_TEXT}
+                        </div>
+                      )}
+                      {props.interrupted && !props.busy && (
+                        <div className={cx('chat-notice')} role="status">
+                          The last run stopped before it gave an answer.
+                          {props.onSendAgain && (
+                            <>
+                              {' '}
+                              <Button
+                                size="small"
+                                variant="tertiary"
+                                onPress={props.onSendAgain}
+                              >
+                                Send the message again
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                      {props.error && (
+                        <div className={cx('chat-error')} role="alert">
+                          {props.error}
+                        </div>
+                      )}
+                    </div>
+                  </ThreadPrimitive.Viewport>
+                </ModelInputsLoaderContext.Provider>
+              </RunUsageContext.Provider>
             </OpenSessionContext.Provider>
           </ForkActionContext.Provider>
         </SendTextAgainContext.Provider>

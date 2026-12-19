@@ -10,6 +10,7 @@ import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat
 import { ApiRef } from '@backstage/frontend-plugin-api';
 import { BackstagePlugin } from '@backstage/core-plugin-api';
 import type { ChatAttachment } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { ChatDelegationSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatExpiredSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatExpiredSessionList } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -41,6 +42,7 @@ import { RouteRef } from '@backstage/core-plugin-api';
 import type { SendChatMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { StartAsyncTaskRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { StartAsyncTaskResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { StopDelegationChainResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { UpdateChatSessionRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { UpdateChatShareRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { UpdateQueuedMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -105,6 +107,7 @@ export interface AiChatApi {
       status?: DelegationPendingActionStatus;
     },
   ): Promise<DelegationPendingAction[]>;
+  listDelegations?(id: string): Promise<ChatDelegationSummary[]>;
   listExpiredSessions(options?: {
     limit?: number;
     cursor?: string;
@@ -160,6 +163,10 @@ export interface AiChatApi {
     id: string,
     request: StartAsyncTaskRequest,
   ): Promise<StartAsyncTaskResponse>;
+  stopDelegationChain?(
+    id: string,
+    chainId: string,
+  ): Promise<StopDelegationChainResponse>;
   updateMemory?(
     id: string,
     request: UpdateChatMemoryRequest,

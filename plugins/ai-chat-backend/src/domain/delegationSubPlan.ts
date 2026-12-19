@@ -80,10 +80,7 @@ export type DeriveChildPlanResult =
 export function deriveChildExecutionPlan(
   input: DeriveChildPlanInput,
 ): DeriveChildPlanResult {
-  const effectiveMaxDepth = Math.min(
-    input.maxDepth,
-    HARD_MAX_DELEGATION_DEPTH,
-  );
+  const effectiveMaxDepth = Math.min(input.maxDepth, HARD_MAX_DELEGATION_DEPTH);
   const nextDepth = input.parentDepth + 1;
   if (nextDepth > effectiveMaxDepth) {
     return {
@@ -115,7 +112,11 @@ export function deriveChildExecutionPlan(
   const parentExpiryMs = Date.parse(input.parentExpiresAt);
   const chainExpiryMs = Date.parse(input.chain.expiresAt);
   const maxExpiryMs = Math.min(parentExpiryMs, chainExpiryMs);
-  if (Number.isNaN(nowMs) || Number.isNaN(maxExpiryMs) || maxExpiryMs <= nowMs) {
+  if (
+    Number.isNaN(nowMs) ||
+    Number.isNaN(maxExpiryMs) ||
+    maxExpiryMs <= nowMs
+  ) {
     return {
       ok: false,
       reason: 'Parent delegation or chain has already expired',
@@ -210,7 +211,10 @@ export function deriveChildExecutionPlan(
   );
   const remainingSteps = Math.max(0, effectiveMaxSteps - input.chain.usedSteps);
   const elapsedSeconds = input.chain.startedAt
-    ? Math.max(0, Math.floor((nowMs - Date.parse(input.chain.startedAt)) / 1000))
+    ? Math.max(
+        0,
+        Math.floor((nowMs - Date.parse(input.chain.startedAt)) / 1000),
+      )
     : 0;
   const remainingWallClockSeconds = Math.max(
     0,
@@ -286,10 +290,7 @@ export function deriveChildExecutionPlan(
   };
 
   const expiresAt = new Date(resolvedExpiryMs).toISOString();
-  const ttlSeconds = Math.max(
-    1,
-    Math.floor((resolvedExpiryMs - nowMs) / 1000),
-  );
+  const ttlSeconds = Math.max(1, Math.floor((resolvedExpiryMs - nowMs) / 1000));
   const goal = (input.goal?.trim() || input.parentPlan.goal).slice(0, 500);
 
   return {
