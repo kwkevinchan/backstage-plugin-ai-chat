@@ -1170,7 +1170,7 @@ describe('token exchange on dispatch', () => {
 });
 
 describe('proactive report on dispatch', () => {
-  const watches = { recordDispatch: async () => true };
+  const watches = { recordDispatch: async () => {} };
 
   function setup(
     options: {

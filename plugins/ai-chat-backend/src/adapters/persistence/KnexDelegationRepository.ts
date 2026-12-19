@@ -105,9 +105,9 @@ type ChainRow = {
   started_at: string | null;
   ended_at: string | null;
   end_reason: string | null;
-  async_task_id: string | null;
-  async_task_binding_json: string | null;
-  dynamic_steps_json: string | null;
+  async_task_id?: string | null;
+  async_task_binding_json?: string | null;
+  dynamic_steps_json?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -138,7 +138,7 @@ type DelegationRow = {
   updated_at: string;
 };
 
-function parseDynamicSteps(raw: string | null): DelegationDynamicStep[] {
+function parseDynamicSteps(raw?: string | null): DelegationDynamicStep[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -183,7 +183,7 @@ function toChain(row: ChainRow): DelegationChainRecord {
 }
 
 function parseAsyncTaskBinding(
-  json: string | null,
+  json?: string | null,
 ): DelegationAsyncTaskBinding | undefined {
   if (!json) return undefined;
   try {
@@ -300,13 +300,7 @@ export class KnexDelegationRepository implements DelegationRepository {
 
       // Optional columns come from later migrations; leave them out unless
       // they carry a value so older schemas keep working.
-      const chainRow: Omit<
-        ChainRow,
-        'dynamic_steps_json' | 'async_task_id' | 'async_task_binding_json'
-      > &
-        Partial<
-          Pick<ChainRow, 'async_task_id' | 'async_task_binding_json'>
-        > = {
+      const chainRow: ChainRow = {
         id: input.chain.id,
         root_session_id: input.chain.rootSessionId,
         owner_ref: input.chain.ownerRef,

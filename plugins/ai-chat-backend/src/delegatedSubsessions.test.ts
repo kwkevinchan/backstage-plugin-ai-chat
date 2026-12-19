@@ -417,11 +417,11 @@ async function createEnv(options?: {
             rebuildStatusInput: (
               _sourceId: string,
               taskId: string,
-              ids: Readonly<Record<string, string>>,
+              taskIds: Readonly<Record<string, string>>,
             ) => ({
               namespace: 'default',
               workflowId: taskId,
-              runId: ids.runId ?? 'run-1',
+              runId: taskIds.runId ?? 'run-1',
             }),
           },
         }),
