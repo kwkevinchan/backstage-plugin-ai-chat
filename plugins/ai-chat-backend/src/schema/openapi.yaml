@@ -35,6 +35,8 @@ tags:
     description: Read-only shares of a session. Only the owner of the session lists, makes, changes and cancels them; each change is written to the auditor.
   - name: Expired sessions
     description: Sessions that the retention removed and the backend kept in an object store (`aiChat.retention.expired`). Only the owner reads them, read-only; a share does not carry over. Another user's expired session answers 404, like one that does not exist.
+  - name: Delegations
+    description: Delegated-run execution plan drafts and pending actions awaiting owner confirmation or approval (`aiChat.delegation`). Returns 404 (`DelegationDisabled`) when delegation is disabled or inactive.
 security:
   - JWT: []
 components:
@@ -2704,6 +2706,7 @@ paths:
       operationId: listDelegationDrafts
       tags: [Delegations]
       summary: List awaiting-confirmation delegation drafts of the session.
+      description: Returns unexpired pre-confirmation execution plan drafts owned by the caller in this session.
       responses:
         '200':
           description: Awaiting delegation drafts.
@@ -2735,6 +2738,7 @@ paths:
       operationId: confirmDelegationDraft
       tags: [Delegations]
       summary: Confirm a delegation draft and issue the delegation grant using the current user token.
+      description: Atomically confirms an awaiting delegation draft and exchanges the live `AI-Chat-IdP-Token` header for a delegation grant. Returns 400 (`DelegationIdpTokenRequired`) when the header is missing, 403 (`DelegatedApprovalForbidden`) for delegated credentials, and 409 (`DelegationDraftConflict`) when the draft is no longer awaiting confirmation.
       responses:
         '200':
           description: Draft confirmed and grant issued.
@@ -2774,6 +2778,7 @@ paths:
       operationId: rejectDelegationDraft
       tags: [Delegations]
       summary: Reject an awaiting delegation draft without issuing any grant.
+      description: Marks an awaiting delegation draft as rejected so it can no longer be confirmed. Does not issue a delegation grant.
       responses:
         '204':
           description: Draft rejected.
@@ -2791,6 +2796,8 @@ paths:
       - name: status
         in: query
         required: false
+        description: Optional status filter for pending actions.
+        allowReserved: true
         schema:
           type: string
           enum: [pending, executing, executed, rejected, expired, cancelled]
@@ -2798,6 +2805,7 @@ paths:
       operationId: listDelegationPendingActions
       tags: [Delegations]
       summary: List pending actions queued for owner approval in this session.
+      description: Returns delegated-run tool calls queued for owner review in this session, optionally filtered by `status`.
       responses:
         '200':
           description: Pending actions list.
@@ -2831,6 +2839,7 @@ paths:
       operationId: approveDelegationPendingAction
       tags: [Delegations]
       summary: Approve and execute one pending action once using the approving user's live credentials.
+      description: Atomically claims a pending action, re-verifies live tool policy and input schema hash, and executes the tool once with the approving user's live credentials. Refuses delegated credentials with 403 and duplicate or expired approvals with 409.
       responses:
         '200':
           description: Pending action executed.
@@ -2858,6 +2867,7 @@ paths:
       operationId: rejectDelegationPendingAction
       tags: [Delegations]
       summary: Reject one pending action without executing it.
+      description: Transitions a pending action to `rejected` without invoking the tool. Refuses delegated credentials with 403.
       responses:
         '200':
           description: Pending action rejected.
@@ -2880,6 +2890,7 @@ paths:
       operationId: approveAllDelegationPendingActions
       tags: [Delegations]
       summary: Approve and execute all currently pending actions in the session using the approving user's live credentials.
+      description: Iterates through all currently pending actions in the session and executes each once under live policy and schema checks with the approving user's live credentials. Refuses delegated credentials with 403.
       responses:
         '200':
           description: Executed pending actions.
@@ -2906,6 +2917,7 @@ paths:
       operationId: rejectAllDelegationPendingActions
       tags: [Delegations]
       summary: Reject all currently pending actions in the session.
+      description: Marks every currently pending action in the session as `rejected` without invoking any tool. Refuses delegated credentials with 403.
       responses:
         '200':
           description: Number of rejected pending actions.
