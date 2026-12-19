@@ -186,7 +186,12 @@ export class DelegationGrantService {
           circuitBreakerLimit: input.circuitBreakerLimit,
           expiresAt: input.expiresAt,
           ...(input.asyncTask ? { asyncTask: input.asyncTask } : {}),
-          ...(status === 'active' ? { startedAt: nowIso } : {}),
+          // A proactive report chain starts its wall-clock when the report begins
+          // (see markDelegationReporting), not at dispatch: the task it reports
+          // on may run for a long time first.
+          ...(status === 'active' && !input.asyncTask
+            ? { startedAt: nowIso }
+            : {}),
           createdAt: nowIso,
         },
         delegation: {

@@ -1003,10 +1003,18 @@ export class DelegatedRunExecutor {
       disableTools: input.disableTools,
       ...(extraTools.length > 0 && { extraTools }),
       onUsage: async delta => {
-        if (!delta.tokensDelta) return;
+        // A proactive report runs in the main conversation, so its input
+        // tokens are mostly the conversation history, not work of the report.
+        // Only the tokens the report generates count against its budget.
+        const tokensDelta =
+          input.chain.useCase === 'proactive_report' &&
+          delta.outputTokens !== undefined
+            ? delta.outputTokens
+            : delta.tokensDelta;
+        if (!tokensDelta) return;
         await this.deps.delegations.recordChainUsage({
           chainId: input.chain.id,
-          tokensDelta: delta.tokensDelta,
+          tokensDelta,
           nowIso: this.deps.clock.now().toISOString(),
         });
       },

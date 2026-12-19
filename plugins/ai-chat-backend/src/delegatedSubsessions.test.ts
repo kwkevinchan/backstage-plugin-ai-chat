@@ -2065,6 +2065,103 @@ describe('proactive reports of asynchronous tasks', () => {
     }
   });
 
+  it('counts the report wall-clock from the end of the task, not from dispatch', async () => {
+    let calls = 0;
+    const env = await createEnv({
+      proactiveReport: true,
+      scriptModel: () => {
+        calls += 1;
+        if (calls === 1) {
+          return [
+            {
+              type: 'tool_call',
+              modelCallId: 'st-1',
+              toolId: statusToolId,
+              input: binding().input,
+            },
+            { type: 'usage', inputTokens: 10, outputTokens: 5 },
+          ];
+        }
+        return [
+          { type: 'text', text: 'Workflow wf-1 completed.' },
+          { type: 'usage', inputTokens: 10, outputTokens: 5 },
+        ];
+      },
+    });
+    try {
+      const main = await env.sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const { chain } = await issueProactive(env, main.id);
+      // The task runs for 20 minutes, longer than the 10 minute report budget.
+      env.clock.advanceSeconds(1200);
+      await env.host.delegation!.proactive!.onTaskTerminal({
+        sessionId: main.id,
+        taskId: 'wf-1',
+      });
+      await waitFor(async () => {
+        const c = await env.delegationRepo.getChain(chain!.id);
+        return c!.status === 'completed' || c!.status === 'tripped';
+      });
+      const ended = await env.delegationRepo.getChain(chain!.id);
+      expect(ended!.status).toBe('completed');
+      expect(ended!.blockedCallsCount).toBe(0);
+      expect(env.invokedCalls).toHaveLength(1);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('does not charge the main conversation history to the report token budget', async () => {
+    let calls = 0;
+    const env = await createEnv({
+      proactiveReport: true,
+      scriptModel: () => {
+        calls += 1;
+        if (calls === 1) {
+          return [
+            {
+              type: 'tool_call',
+              modelCallId: 'st-1',
+              toolId: statusToolId,
+              input: binding().input,
+            },
+            { type: 'usage', inputTokens: 25000, outputTokens: 5 },
+          ];
+        }
+        return [
+          { type: 'text', text: 'Workflow wf-1 completed.' },
+          { type: 'usage', inputTokens: 25000, outputTokens: 5 },
+        ];
+      },
+    });
+    try {
+      const main = await env.sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const { chain } = await issueProactive(env, main.id);
+      // The model reports a prompt far larger than the 20000 token budget.
+      await env.host.delegation!.proactive!.onTaskTerminal({
+        sessionId: main.id,
+        taskId: 'wf-1',
+      });
+      await waitFor(async () => {
+        const c = await env.delegationRepo.getChain(chain!.id);
+        return c!.status === 'completed' || c!.status === 'tripped';
+      });
+      const ended = await env.delegationRepo.getChain(chain!.id);
+      expect(ended!.status).toBe('completed');
+      expect(ended!.blockedCallsCount).toBe(0);
+      expect(env.invokedCalls).toHaveLength(1);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
   it('keeps the grant no longer than the SSO Session Max and follows the task to its new run id', async () => {
     const env = await createEnv({ proactiveReport: true });
     try {

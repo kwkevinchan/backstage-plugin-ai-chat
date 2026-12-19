@@ -1469,6 +1469,13 @@ export class KnexDelegationRepository implements DelegationRepository {
           status: 'reporting',
           updated_at: input.nowIso,
         });
+      if (chain.use_case === 'proactive_report' && chain.started_at === null) {
+        // The report's wall-clock budget counts from here, not from dispatch.
+        await trx<ChainRow>(CHAINS_TABLE)
+          .where({ id: input.chainId })
+          .whereNull('started_at')
+          .update({ started_at: input.nowIso });
+      }
       return true;
     });
   }
