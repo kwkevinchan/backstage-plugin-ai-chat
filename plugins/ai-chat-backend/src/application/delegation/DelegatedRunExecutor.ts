@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import { createHash } from 'node:crypto';
 import type {
   Clock,
   DelegatedExtraTool,
@@ -686,9 +685,7 @@ export class DelegatedRunExecutor {
         'Redispatch a single step from the current subagent execution plan when its DoD is not yet met. Counts as one step against the chain step budget.',
       readOnly: false,
       inputSchema,
-      schemaHash: createHash('sha256')
-        .update(JSON.stringify(inputSchema))
-        .digest('hex'),
+      schemaHash: 'redispatch-delegation-step-v1',
     };
     return {
       descriptor,

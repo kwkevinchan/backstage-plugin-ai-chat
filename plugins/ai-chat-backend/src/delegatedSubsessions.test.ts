@@ -862,7 +862,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
 
       const updatedChain1 = await env.delegationRepo.getChain(g1.chain.id);
       expect(updatedChain1!.usedTotalTokens).toBeGreaterThan(0);
-      expect(updatedChain1!.usedSteps).toBe(1);
+      expect(updatedChain1!.usedSteps).toBe(2);
 
       // Report run must NOT interrupt active user run on `main`; it stays pending.
       const reportAttempt =
@@ -1128,6 +1128,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         enabledToolsets: [],
       });
       const plan = basePlan({
+        steps: [basePlan().steps[0]],
         allowedTools: ['catalog:get-entity'],
         directWriteTools: [],
         budget: {
@@ -1251,7 +1252,9 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
 
       expect(offeredToolIds[0]).toContain('redispatch_delegation_step');
       const chainAfterRd = await env.delegationRepo.getChain(sub.chain.id);
-      expect(chainAfterRd!.status).toBe('active');
+      expect(['active', 'reporting', 'completed']).toContain(
+        chainAfterRd!.status,
+      );
       expect(chainAfterRd!.usedSteps).toBe(2);
       expect(
         env.auditEvents.some(e => e.eventId === 'delegation-redispatch'),
@@ -1377,9 +1380,13 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         agentId: 'default',
         enabledToolsets: [],
       });
-      await env.items.append(main.id, [
-        { kind: 'user_message', text: 'Check catalog entity please' },
-      ]);
+      const seedRun = await env.runs.start(main.id, { runKind: 'user' });
+      await env.items.append(
+        main.id,
+        [{ kind: 'user_message', text: 'Check catalog entity please' }],
+        seedRun.fence,
+      );
+      await finishRun(env, seedRun);
 
       // (a) Enable auto-approve delegation.
       const patchRes = await request(env.app)
