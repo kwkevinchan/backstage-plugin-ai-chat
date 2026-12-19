@@ -57,3 +57,17 @@ export const aiChatToolsetUsePermission = createPermission({
   attributes: {},
   resourceType: 'ai-chat-toolset',
 });
+
+/**
+ * Whether the caller may enable automatic approval of delegated-run execution
+ * plans that fall within the administrator's auto-approve template, budget
+ * threshold, and cooldown window. When the Backstage permission framework is
+ * disabled (`permission.enabled !== true`), the backend treats this permission
+ * as not granted so automatic delegation approval never turns on by default.
+ *
+ * @public
+ */
+export const aiChatDelegationAutoApprovePermission = createPermission({
+  name: 'ai-chat.delegation.auto-approve',
+  attributes: {},
+});

@@ -31,3 +31,4 @@ export * from './permissions';
 export * from './asyncTask';
 export * from './asyncTaskGrant';
 export * from './signals';
+export * from './delegation';

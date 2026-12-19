@@ -35,8 +35,10 @@ import {
   CancelRun,
   CreateSession,
   DecideApproval,
+  DelegatedCallEvaluator,
   DelegatedIdentityResolver,
   DelegationGrantService,
+  DelegationPlanService,
   DeleteAttachment,
   DeleteSession,
   ExpireStaleRuns,
@@ -52,6 +54,7 @@ import {
   ListSessionTools,
   ListToolsets,
   NameSession,
+  PendingActionService,
   PollAsyncTaskWatches,
   PurgeExpiredSessions,
   PurgeUnusedAttachments,
@@ -101,6 +104,17 @@ import type { TokenExchanger } from './adapters/tokenExchange/exchange';
 import { encryptTicket } from './adapters/tokenExchange/jwe';
 import type { WorkflowSignaler } from './adapters/tokenExchange/signal';
 import type { AsyncTaskSourceConfig } from './asyncTasksConfig';
+import {
+  DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS,
+  DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET,
+  DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS,
+  DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS,
+  DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN,
+  DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS,
+  DEFAULT_DELEGATION_PLAN_TTL_SECONDS,
+  DEFAULT_DELEGATION_UPPER_BOUND_BUDGET,
+  DEFAULT_DELEGATION_UPPER_BOUND_MAX_PLAN_TTL_SECONDS,
+} from './delegationConfig';
 import type { TokenExchangeConfig } from './tokenExchangeConfig';
 import {
   NoopAsyncTaskNotifier,
@@ -137,6 +151,7 @@ import {
   type SessionPreviewReader,
   type SessionRepository,
   type ShareRepository,
+  type WriteQuota,
 } from './application/ports';
 import {
   DEFAULT_IMAGE_LIMITS,
@@ -147,6 +162,8 @@ import {
   DEFAULT_RETENTION_DAYS,
   type LiveShareLimits,
   type PageSnapshotSettings,
+  type PlanAutoApproveTemplate,
+  type PlanUpperBoundTemplate,
 } from './domain';
 
 /** The ports of the host: what the use cases and the supervisor run on. */
@@ -323,12 +340,24 @@ export type HostPorts = {
     tokenClient: DelegationTokenClient;
     backstageTokenClient: BackstageUserTokenClient;
     maxDepth: number;
+    maxStepsPerChain?: number;
+    defaultPlanTtlSeconds?: number;
     renewBeforeIdleSeconds: number;
     backstageTokenBufferSeconds: number;
     subDelegation?: {
       client?: DelegationOAuthClient;
       scopes: readonly string[];
     };
+    toolCategories?: Readonly<Record<string, string>>;
+    deny?: readonly string[];
+    upperBound?: PlanUpperBoundTemplate;
+    autoApprove?: PlanAutoApproveTemplate;
+    circuitBreaker?: {
+      maxBlockedCalls: number;
+      autoApproveCooldownHours: number;
+    };
+    pendingActionTtlSeconds?: number;
+    writeQuota?: { quota: WriteQuota; perMinute: number };
     onChainInvalidated?: (event: ChainInvalidatedEvent) => Promise<void> | void;
   };
 };
@@ -613,7 +642,90 @@ export function createHost(ports: HostPorts) {
           getSessionTitle,
           onChainInvalidated: cfg.onChainInvalidated,
         });
-        return { identityResolver, grants, renew };
+        const maxStepsPerChain =
+          cfg.maxStepsPerChain ?? DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN;
+        const defaultPlanTtlSeconds =
+          cfg.defaultPlanTtlSeconds ?? DEFAULT_DELEGATION_PLAN_TTL_SECONDS;
+        const toolCategories = cfg.toolCategories ?? {};
+        const delegationDeny = cfg.deny ?? [];
+        const upperBound: PlanUpperBoundTemplate = cfg.upperBound ?? {
+          allowedTools: ['*'],
+          directWriteTools: [],
+          maxPlanTtlSeconds:
+            DEFAULT_DELEGATION_UPPER_BOUND_MAX_PLAN_TTL_SECONDS,
+          budget: { ...DEFAULT_DELEGATION_UPPER_BOUND_BUDGET },
+        };
+        const autoApprove: PlanAutoApproveTemplate = cfg.autoApprove ?? {
+          allowedTools: [],
+          directWriteTools: [],
+          maxPlanTtlSeconds:
+            DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS,
+          maxBudget: { ...DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET },
+        };
+        const circuitBreakerMaxBlockedCalls =
+          cfg.circuitBreaker?.maxBlockedCalls ??
+          DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS;
+        const autoApproveCooldownHours =
+          cfg.circuitBreaker?.autoApproveCooldownHours ??
+          DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS;
+        const pendingActionTtlSeconds =
+          cfg.pendingActionTtlSeconds ??
+          DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS;
+        const plans = new DelegationPlanService({
+          sessions,
+          shares,
+          access,
+          agents,
+          models,
+          tools: ports.tools,
+          delegations: cfg.repository,
+          crypto: cfg.crypto,
+          grants,
+          clock,
+          ids: ports.ids,
+          maxStepsPerChain,
+          defaultPlanTtlSeconds,
+          toolCategories,
+          delegationDeny,
+          upperBound,
+          autoApprove,
+          circuitBreakerMaxBlockedCalls,
+          autoApproveCooldownHours,
+        });
+        const callEvaluator = new DelegatedCallEvaluator({
+          delegations: cfg.repository,
+          audit,
+          clock,
+          ids: ports.ids,
+          logger,
+          delegationDeny,
+          pendingActionTtlSeconds,
+          ...(cfg.writeQuota && { writeQuota: cfg.writeQuota }),
+          identityResolver,
+          grants,
+          onChainInvalidated: cfg.onChainInvalidated,
+        });
+        const pendingActions = new PendingActionService({
+          sessions,
+          shares,
+          access,
+          agents,
+          tools: ports.tools,
+          delegations: cfg.repository,
+          audit,
+          clock,
+          logger,
+          delegationDeny,
+          ...(ports.toolOutput && { toolOutputRules: ports.toolOutput.rules }),
+        });
+        return {
+          identityResolver,
+          grants,
+          renew,
+          plans,
+          callEvaluator,
+          pendingActions,
+        };
       })()
     : undefined;
   return {
@@ -910,6 +1022,8 @@ export function createHost(ports: HostPorts) {
       }),
       ...(delegationServices && {
         renewDelegations: delegationServices.renew,
+        delegationPlans: delegationServices.plans,
+        pendingActions: delegationServices.pendingActions,
       }),
     },
   };

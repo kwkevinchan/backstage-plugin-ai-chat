@@ -43,6 +43,12 @@ export type Session = {
    * user without a prompt. Forks do not copy it. Defaults to false.
    */
   autoApproveTasks: boolean;
+  /**
+   * When true, eligible delegated-run execution plans may bypass manual
+   * confirmation when all five auto-approval conditions hold. Forks do not
+   * copy it. Defaults to false.
+   */
+  autoApproveDelegation?: boolean;
   /** ISO 8601; set when the session is archived. */
   archivedAt?: string;
   createdAt: string;
@@ -76,6 +82,8 @@ export type SessionPatch = {
   reasoningEffort?: ReasoningEffort | null;
   /** Turns auto approval of eligible task dispatches on or off. */
   autoApproveTasks?: boolean;
+  /** Turns auto approval of eligible delegated-run plans on or off. */
+  autoApproveDelegation?: boolean;
 };
 
 /**

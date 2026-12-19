@@ -26,7 +26,7 @@ The export count is the number of lines starting with `export` in each API repor
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 113     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 129     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 27      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
@@ -725,44 +725,53 @@ backend.add(
 
 Paths are relative to `/api/ai-chat`. For request, response, and error details of each route, see the [HTTP API Reference](reference/http-api.md). `yarn check:docs` verifies that this table matches `plugins/ai-chat-backend/src/schema/openapi.yaml`.
 
-| Method   | Path                                          | Purpose                                              |
-| -------- | --------------------------------------------- | ---------------------------------------------------- |
-| `GET`    | `/sessions`                                   | List the caller's Sessions                           |
-| `POST`   | `/sessions`                                   | Create a Session                                     |
-| `GET`    | `/sessions/{id}`                              | Read Session records and any active Run              |
-| `PATCH`  | `/sessions/{id}`                              | Update title, pinned, archived, or toolsets          |
-| `DELETE` | `/sessions/{id}`                              | Delete a Session                                     |
-| `GET`    | `/sessions/{id}/tools`                        | List tools offered to the model in a Session         |
-| `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | Read one long task                                   |
-| `POST`   | `/sessions/{id}/async-tasks`                  | Start one long task from the direct-start form       |
-| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`  | Sign in again for a task waiting on authorization    |
-| `GET`    | `/sessions/{id}/shares`                       | List shares                                          |
-| `POST`   | `/sessions/{id}/shares`                       | Create a share                                       |
-| `PATCH`  | `/sessions/{id}/shares/{shareId}`             | Update a share                                       |
-| `DELETE` | `/sessions/{id}/shares/{shareId}`             | Revoke a share                                       |
-| `POST`   | `/sessions/{id}/fork`                         | Fork a Session                                       |
-| `GET`    | `/expired-sessions`                           | List the caller's expired Sessions                   |
-| `GET`    | `/expired-sessions/{id}`                      | Read one expired Session                             |
-| `POST`   | `/expired-sessions/{id}/fork`                 | Fork an expired Session                              |
-| `GET`    | `/toolsets`                                   | List usable toolsets                                 |
-| `GET`    | `/input-config`                               | Read what a message may include                      |
-| `POST`   | `/sessions/{id}/attachments`                  | Upload an image                                      |
-| `GET`    | `/sessions/{id}/attachments/{attachmentId}`   | Read an image                                        |
-| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`   | Delete an unused image                               |
-| `POST`   | `/sessions/{id}/runs`                         | Send a message, start a Run, and return a stream     |
-| `POST`   | `/sessions/{id}/runs/{runId}/messages`        | Insert a message into a running Run                  |
-| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`    | Read model inputs for each Step                      |
-| `POST`   | `/sessions/{id}/runs/{runId}/cancel`          | Request a Run to stop                                |
-| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision` | Approve or deny a tool call                          |
-| `POST`   | `/sessions/{id}/resume`                       | Resume a Run whose tool calls all have decisions     |
-| `GET`    | `/sessions/{id}/queue`                        | Read the queue                                       |
-| `POST`   | `/sessions/{id}/queue`                        | Add a message to the queue                           |
-| `PUT`    | `/sessions/{id}/queue/order`                  | Reorder the queue                                    |
-| `POST`   | `/sessions/{id}/queue/resume`                 | Immediately send the first message of a paused queue |
-| `PATCH`  | `/sessions/{id}/queue/{queuedId}`             | Update a queued message                              |
-| `DELETE` | `/sessions/{id}/queue/{queuedId}`             | Remove a queued message                              |
-| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`      | Move a queued message into a running Run             |
-| `GET`    | `/sessions/{id}/stream`                       | Follow an active Run                                 |
+| Method   | Path                                                            | Purpose                                                                |
+| -------- | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `GET`    | `/sessions`                                                     | List the caller's Sessions                                             |
+| `POST`   | `/sessions`                                                     | Create a Session                                                       |
+| `GET`    | `/sessions/{id}`                                                | Read Session records and any active Run                                |
+| `PATCH`  | `/sessions/{id}`                                                | Update title, pinned, archived, or toolsets                            |
+| `DELETE` | `/sessions/{id}`                                                | Delete a Session                                                       |
+| `GET`    | `/sessions/{id}/tools`                                          | List tools offered to the model in a Session                           |
+| `GET`    | `/sessions/{id}/async-tasks/{taskId}`                           | Read one long task                                                     |
+| `POST`   | `/sessions/{id}/async-tasks`                                    | Start one long task from the direct-start form                         |
+| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`                    | Sign in again for a task waiting on authorization                      |
+| `GET`    | `/sessions/{id}/shares`                                         | List shares                                                            |
+| `POST`   | `/sessions/{id}/shares`                                         | Create a share                                                         |
+| `PATCH`  | `/sessions/{id}/shares/{shareId}`                               | Update a share                                                         |
+| `DELETE` | `/sessions/{id}/shares/{shareId}`                               | Revoke a share                                                         |
+| `POST`   | `/sessions/{id}/fork`                                           | Fork a Session                                                         |
+| `GET`    | `/expired-sessions`                                             | List the caller's expired Sessions                                     |
+| `GET`    | `/expired-sessions/{id}`                                        | Read one expired Session                                               |
+| `POST`   | `/expired-sessions/{id}/fork`                                   | Fork an expired Session                                                |
+| `GET`    | `/toolsets`                                                     | List usable toolsets                                                   |
+| `GET`    | `/input-config`                                                 | Read what a message may include                                        |
+| `POST`   | `/sessions/{id}/attachments`                                    | Upload an image                                                        |
+| `GET`    | `/sessions/{id}/attachments/{attachmentId}`                     | Read an image                                                          |
+| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`                     | Delete an unused image                                                 |
+| `POST`   | `/sessions/{id}/runs`                                           | Send a message, start a Run, and return a stream                       |
+| `POST`   | `/sessions/{id}/runs/{runId}/messages`                          | Insert a message into a running Run                                    |
+| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`                      | Read model inputs for each Step                                        |
+| `POST`   | `/sessions/{id}/runs/{runId}/cancel`                            | Request a Run to stop                                                  |
+| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision`                   | Approve or deny a tool call                                            |
+| `POST`   | `/sessions/{id}/resume`                                         | Resume a Run whose tool calls all have decisions                       |
+| `GET`    | `/sessions/{id}/queue`                                          | Read the queue                                                         |
+| `POST`   | `/sessions/{id}/queue`                                          | Add a message to the queue                                             |
+| `PUT`    | `/sessions/{id}/queue/order`                                    | Reorder the queue                                                      |
+| `POST`   | `/sessions/{id}/queue/resume`                                   | Immediately send the first message of a paused queue                   |
+| `PATCH`  | `/sessions/{id}/queue/{queuedId}`                               | Update a queued message                                                |
+| `DELETE` | `/sessions/{id}/queue/{queuedId}`                               | Remove a queued message                                                |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`                        | Move a queued message into a running Run                               |
+| `GET`    | `/sessions/{id}/stream`                                         | Follow an active Run                                                   |
+| `POST`   | `/sessions/{id}/delegations/draft`                              | Draft an isolated execution plan for a delegated run                   |
+| `GET`    | `/sessions/{id}/delegations/drafts`                             | List awaiting-confirmation delegation drafts of a Session              |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/confirm`           | Confirm a delegation draft and issue the delegation grant              |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/reject`            | Reject an awaiting delegation draft                                    |
+| `GET`    | `/sessions/{id}/delegations/pending-actions`                    | List delegated-run pending actions awaiting owner approval             |
+| `POST`   | `/sessions/{id}/delegations/pending-actions/{actionId}/approve` | Approve and execute one pending action once with live user credentials |
+| `POST`   | `/sessions/{id}/delegations/pending-actions/{actionId}/reject`  | Reject one pending action without executing it                         |
+| `POST`   | `/sessions/{id}/delegations/pending-actions/approve-all`        | Approve and execute all pending actions of a Session                   |
+| `POST`   | `/sessions/{id}/delegations/pending-actions/reject-all`         | Reject all pending actions of a Session                                |
 
 ### Optional Module Routes
 

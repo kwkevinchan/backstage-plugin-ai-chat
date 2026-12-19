@@ -14,7 +14,10 @@
  * limitations under the License.
  */
 
-import { aiChatSessionReadPermission } from './permissions';
+import {
+  aiChatDelegationAutoApprovePermission,
+  aiChatSessionReadPermission,
+} from './permissions';
 
 describe('aiChatSessionReadPermission', () => {
   it('is the resource permission for reading a session', () => {
@@ -23,6 +26,16 @@ describe('aiChatSessionReadPermission', () => {
       name: 'ai-chat.session.read',
       attributes: { action: 'read' },
       resourceType: 'ai-chat-session',
+    });
+  });
+});
+
+describe('aiChatDelegationAutoApprovePermission', () => {
+  it('is the basic permission for automatic delegation approval', () => {
+    expect(aiChatDelegationAutoApprovePermission).toEqual({
+      type: 'basic',
+      name: 'ai-chat.delegation.auto-approve',
+      attributes: {},
     });
   });
 });

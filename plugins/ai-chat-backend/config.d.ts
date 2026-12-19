@@ -1452,6 +1452,141 @@ export interface Config {
        * @visibility backend
        */
       backstageTokenBufferSeconds?: number;
+      /**
+       * Background delegation dispatcher schedule settings.
+       * @visibility backend
+       */
+      scheduler?: {
+        /**
+         * How often the delegation dispatcher polls queued work, in seconds.
+         * Integer from 5 to 3600. Defaults to 15.
+         * @visibility backend
+         */
+        dispatchIntervalSeconds?: number;
+      };
+      /**
+       * Default values for drafted execution plans.
+       * @visibility backend
+       */
+      defaults?: {
+        /**
+         * Default execution plan lifetime in seconds. Integer from 60 up to
+         * `upperBound.maxPlanTtlSeconds`. Defaults to 7200 (2 hours).
+         * @visibility backend
+         */
+        planTtlSeconds?: number;
+      };
+      /**
+       * Risk category labels per tool id (for example `merge`, `deploy`,
+       * `permission`, `ticket`). Tools in `merge`, `deploy`, or `permission`,
+       * as well as untagged write tools, are forbidden from `autoApprove`.
+       * @visibility backend
+       */
+      toolCategories?: Record<string, string>;
+      /**
+       * Tool ids or `prefix:*` patterns unconditionally denied in delegated
+       * runs. Stripped before plan confirmation and counted toward the circuit
+       * breaker if invoked during execution.
+       * @visibility backend
+       */
+      deny?: string[];
+      /**
+       * Administrator upper-bound template applied to every drafted execution
+       * plan before confirmation or auto-approval.
+       * @visibility backend
+       */
+      upperBound?: {
+        /**
+         * Tool ids or `prefix:*` patterns allowed in delegated execution plans.
+         * @visibility backend
+         */
+        allowedTools?: string[];
+        /**
+         * Tool ids or `prefix:*` patterns permitted in a plan's direct write
+         * list (executed without per-call prompts once the plan is confirmed).
+         * @visibility backend
+         */
+        directWriteTools?: string[];
+        /**
+         * Maximum plan lifetime in seconds. Integer from 60 to 86400. Defaults
+         * to 28800 (8 hours).
+         * @visibility backend
+         */
+        maxPlanTtlSeconds?: number;
+        /**
+         * Maximum chain-wide budget caps.
+         * @visibility backend
+         */
+        budget?: {
+          /** Maximum total tokens across the chain. Defaults to 100000. @visibility backend */
+          maxTotalTokens?: number;
+          /** Maximum total tool calls across the chain. Defaults to 40. @visibility backend */
+          maxToolCalls?: number;
+          /** Maximum total steps across the chain (at most `maxStepsPerChain`, max 10). Defaults to 10. @visibility backend */
+          maxSteps?: number;
+          /** Maximum active wall-clock seconds across the chain. Defaults to 7200. @visibility backend */
+          maxWallClockSeconds?: number;
+        };
+      };
+      /**
+       * Stricter template for automatic plan approval. Wildcards (`*`) are
+       * rejected at startup. Tools categorized as `merge`, `deploy`, or
+       * `permission` and untagged write tools cannot be listed here.
+       * @visibility backend
+       */
+      autoApprove?: {
+        /** Exact tool ids allowed for auto-approved plans (no wildcards). @visibility backend */
+        allowedTools?: string[];
+        /** Exact write tool ids allowed for auto-approved plans (must have an allowed category; no wildcards). @visibility backend */
+        directWriteTools?: string[];
+        /** Maximum plan TTL in seconds for auto-approved plans. Defaults to 3600. @visibility backend */
+        maxPlanTtlSeconds?: number;
+        /**
+         * Strict upper thresholds: all four plan budget values must be strictly
+         * less than (`<`) these thresholds to qualify for automatic approval.
+         * @visibility backend
+         */
+        maxBudget?: {
+          /** Strict token ceiling. Defaults to 30000. @visibility backend */
+          maxTotalTokens?: number;
+          /** Strict tool-call ceiling. Defaults to 15. @visibility backend */
+          maxToolCalls?: number;
+          /** Strict step ceiling. Defaults to 5. @visibility backend */
+          maxSteps?: number;
+          /** Strict wall-clock ceiling in seconds. Defaults to 1800. @visibility backend */
+          maxWallClockSeconds?: number;
+        };
+      };
+      /**
+       * Chain-wide circuit breaker settings.
+       * @visibility backend
+       */
+      circuitBreaker?: {
+        /**
+         * Number of blocked calls at or above which (`>=`) the circuit breaker
+         * trips and halts the chain. Integer from 1 to 100. Defaults to 3.
+         * @visibility backend
+         */
+        maxBlockedCalls?: number;
+        /**
+         * Hours after a circuit-breaker trip during which the owner cannot use
+         * automatic delegation approval. Integer from 1 to 720. Defaults to 24.
+         * @visibility backend
+         */
+        autoApproveCooldownHours?: number;
+      };
+      /**
+       * Settings for delegated-run pending actions awaiting owner approval.
+       * @visibility backend
+       */
+      pendingActions?: {
+        /**
+         * Pending action lifetime in seconds before automatic expiration.
+         * Integer from 60 to 604800. Defaults to 86400 (24 hours).
+         * @visibility backend
+         */
+        ttlSeconds?: number;
+      };
     };
     /**
      * Starter prompt cards shown on the empty chat page before the first

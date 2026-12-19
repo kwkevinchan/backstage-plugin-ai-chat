@@ -32,12 +32,19 @@ import {
   type ChatTool,
   type ChatToolset,
   type ChatAttachment,
+  type ConfirmDelegationDraftResponse,
   type CreateChatSessionRequest,
   type CreateChatShareRequest,
   type DecideToolCallRequest,
+  type DelegationDraft,
+  type DelegationPendingAction,
+  type DelegationPendingActionStatus,
   type InsertChatMessageRequest,
   type InsertQueuedMessageRequest,
+  type ProposeDelegationPlanRequest,
+  type ProposeDelegationPlanResponse,
   type QueueChatMessageRequest,
+  type RejectAllPendingActionsResponse,
   type ReorderQueueRequest,
   type ResumeChatRunRequest,
   type SendChatMessageRequest,
@@ -463,5 +470,95 @@ export class AiChatClient implements AiChatApi {
     await this.request(`/memories/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
+  }
+
+  async proposeDelegationPlan(
+    id: string,
+    request: ProposeDelegationPlanRequest,
+  ): Promise<ProposeDelegationPlanResponse> {
+    const response = await this.post(
+      chatPaths.delegationDraft(id),
+      request,
+      undefined,
+      true,
+    );
+    return (await response.json()) as ProposeDelegationPlanResponse;
+  }
+
+  async listDelegationDrafts(id: string): Promise<DelegationDraft[]> {
+    const response = await this.request(chatPaths.delegationDrafts(id));
+    return (await response.json()).items as DelegationDraft[];
+  }
+
+  async confirmDelegationDraft(
+    id: string,
+    draftId: string,
+  ): Promise<ConfirmDelegationDraftResponse> {
+    const response = await this.post(
+      chatPaths.confirmDelegationDraft(id, draftId),
+      {},
+      undefined,
+      true,
+    );
+    return (await response.json()) as ConfirmDelegationDraftResponse;
+  }
+
+  async rejectDelegationDraft(id: string, draftId: string): Promise<void> {
+    await this.post(chatPaths.rejectDelegationDraft(id, draftId), {});
+  }
+
+  async listDelegationPendingActions(
+    id: string,
+    options?: { status?: DelegationPendingActionStatus },
+  ): Promise<DelegationPendingAction[]> {
+    const search = options?.status
+      ? `?status=${encodeURIComponent(options.status)}`
+      : '';
+    const response = await this.request(
+      `${chatPaths.delegationPendingActions(id)}${search}`,
+    );
+    return (await response.json()).items as DelegationPendingAction[];
+  }
+
+  async approveDelegationPendingAction(
+    id: string,
+    actionId: string,
+  ): Promise<DelegationPendingAction> {
+    const response = await this.post(
+      chatPaths.approveDelegationPendingAction(id, actionId),
+      {},
+    );
+    return (await response.json()) as DelegationPendingAction;
+  }
+
+  async rejectDelegationPendingAction(
+    id: string,
+    actionId: string,
+  ): Promise<DelegationPendingAction> {
+    const response = await this.post(
+      chatPaths.rejectDelegationPendingAction(id, actionId),
+      {},
+    );
+    return (await response.json()) as DelegationPendingAction;
+  }
+
+  async approveAllDelegationPendingActions(
+    id: string,
+  ): Promise<DelegationPendingAction[]> {
+    const response = await this.post(
+      chatPaths.approveAllDelegationPendingActions(id),
+      {},
+    );
+    return (await response.json()).items as DelegationPendingAction[];
+  }
+
+  async rejectAllDelegationPendingActions(
+    id: string,
+  ): Promise<RejectAllPendingActionsResponse> {
+    const response = await this.post(
+      chatPaths.rejectAllDelegationPendingActions(id),
+      {},
+    );
+    return (await response.json()) as RejectAllPendingActionsResponse;
   }
 }

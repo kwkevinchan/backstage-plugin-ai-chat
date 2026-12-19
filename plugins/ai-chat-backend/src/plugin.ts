@@ -29,6 +29,7 @@ import type { LanguageModel } from 'ai';
 import type { ModelClient } from '@kwkevinchan/ai-chat-harness';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
+import { aiChatDelegationAutoApprovePermission } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   aiChatHarnessExtensionPoint,
   aiChatModelsExtensionPoint,
@@ -359,6 +360,9 @@ export const aiChatPlugin = createBackendPlugin({
         );
         const shares = new KnexShareRepository(db, clock, ids);
         const modelInputs = new KnexModelInputLog(db, clock);
+        permissionsRegistry.addPermissions([
+          aiChatDelegationAutoApprovePermission,
+        ]);
         const authorizer = registerSessionAccess(permissionsRegistry, {
           sessions,
           shares,
@@ -520,6 +524,13 @@ export const aiChatPlugin = createBackendPlugin({
         const watchdogActionsListCache = aiChat.asyncTaskWatchdog.enabled
           ? createServiceActionsListCache(actions)
           : undefined;
+        const writeQuota =
+          aiChat.writesPerMinute !== undefined
+            ? {
+                quota: new KnexWriteQuota(db),
+                perMinute: aiChat.writesPerMinute,
+              }
+            : undefined;
         const toolGateway = createToolGateway({
           actions: watchdogActionsListCache?.actions ?? actions,
           catalog,
@@ -531,10 +542,9 @@ export const aiChatPlugin = createBackendPlugin({
             }),
           maxOutputChars: aiChat.maxToolOutputChars,
           toolOutput: aiChat.toolOutput,
-          ...(aiChat.writesPerMinute !== undefined && {
+          ...(writeQuota && {
             writeQuota: {
-              quota: new KnexWriteQuota(db),
-              perMinute: aiChat.writesPerMinute,
+              ...writeQuota,
               clock,
             },
           }),
@@ -735,6 +745,9 @@ export const aiChatPlugin = createBackendPlugin({
                   now: () => clock.now(),
                 }),
                 maxDepth: aiChat.delegation.maxDepth,
+                maxStepsPerChain: aiChat.delegation.maxStepsPerChain,
+                defaultPlanTtlSeconds:
+                  aiChat.delegation.defaults.planTtlSeconds,
                 renewBeforeIdleSeconds:
                   aiChat.delegation.renewal.renewBeforeIdleSeconds,
                 backstageTokenBufferSeconds:
@@ -752,6 +765,14 @@ export const aiChatPlugin = createBackendPlugin({
                     }),
                   scopes: aiChat.delegation.subDelegation.scopes,
                 },
+                toolCategories: aiChat.delegation.toolCategories,
+                deny: aiChat.delegation.deny,
+                upperBound: aiChat.delegation.upperBound,
+                autoApprove: aiChat.delegation.autoApprove,
+                circuitBreaker: aiChat.delegation.circuitBreaker,
+                pendingActionTtlSeconds:
+                  aiChat.delegation.pendingActions.ttlSeconds,
+                ...(writeQuota && { writeQuota }),
               },
             }),
           ...(asyncTools && {
@@ -935,6 +956,9 @@ export const aiChatPlugin = createBackendPlugin({
                 enabled:
                   harnessExtensions.hasContextProvider('personal-memory'),
               },
+              ...(aiChat.delegation.active && {
+                delegation: { enabled: true },
+              }),
             }),
             logger,
           }),

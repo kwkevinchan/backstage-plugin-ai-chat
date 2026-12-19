@@ -15,6 +15,7 @@
  */
 
 import {
+  DelegatedApprovalForbidden,
   UnknownToolset,
   type Principal,
   type Session,
@@ -63,6 +64,12 @@ export class UpdateSession {
     const { sessions, agents, models } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    if (
+      input.patch.autoApproveDelegation !== undefined &&
+      input.principal.delegated
+    ) {
+      throw new DelegatedApprovalForbidden();
+    }
     if (input.patch.enabledToolsets !== undefined) {
       // The user chooses among the toolsets the administrator defined, no more.
       const known = await agents.toolsets();

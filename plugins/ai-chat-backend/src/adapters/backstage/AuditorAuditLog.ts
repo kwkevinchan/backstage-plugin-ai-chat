@@ -161,6 +161,43 @@ function metaOf(event: AuditEvent) {
         keycloakRevoked: event.keycloakRevoked,
         reason: event.reason ?? null,
       };
+    case 'delegation-direct-write':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        chainId: event.chainId,
+        delegationId: event.delegationId,
+        runId: event.runId,
+        toolId: event.toolId,
+      };
+    case 'delegation-pending-create':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        chainId: event.chainId,
+        delegationId: event.delegationId,
+        actionId: event.actionId,
+        toolId: event.toolId,
+        reason: event.reason,
+      };
+    case 'delegation-pending-approve':
+    case 'delegation-pending-reject':
+    case 'delegation-pending-execute':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        chainId: event.chainId,
+        actionId: event.actionId,
+        toolId: event.toolId,
+        status: event.status,
+      };
+    case 'delegation-circuit-breaker':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        chainId: event.chainId,
+        blockedCallsCount: event.blockedCallsCount,
+      };
     default:
       return {
         actor: event.actorRef,

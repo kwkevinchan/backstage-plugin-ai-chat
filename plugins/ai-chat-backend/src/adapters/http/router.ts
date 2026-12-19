@@ -43,6 +43,10 @@ import {
   AsyncTasksController,
   type AsyncTaskUseCases,
 } from './controllers/asyncTasks';
+import {
+  DelegationsController,
+  type DelegationUseCases,
+} from './controllers/delegations';
 import { toHttpError } from './errorMapping';
 import {
   dispatchAuth,
@@ -69,7 +73,8 @@ export type RouterOptions = {
     AttachmentUseCases &
     ShareUseCases &
     ExpiredSessionUseCases &
-    AsyncTaskUseCases;
+    AsyncTaskUseCases &
+    DelegationUseCases;
   /** The answer of `GET /input-config`. */
   inputConfig: ChatInputConfig;
   logger: Logger;
@@ -112,6 +117,7 @@ export function createRouter(options: RouterOptions): express.Router {
   const attachments = new AttachmentsController(useCases);
   const shares = new SharesController(useCases);
   const expired = new ExpiredSessionsController(useCases);
+  const delegations = new DelegationsController(useCases);
   const router = Router();
   router.use(express.json({ limit: JSON_BODY_LIMIT }));
 
@@ -423,6 +429,93 @@ export function createRouter(options: RouterOptions): express.Router {
       if (!(await runs.follow(user, req.params.id, req.query, res))) {
         res.status(204).end();
       }
+    }),
+  );
+  router.post(
+    '/sessions/:id/delegations/draft',
+    route(async (user, req, res) => {
+      const idpToken = readIdpToken(req, logger);
+      res
+        .status(201)
+        .json(
+          await delegations.proposePlan(
+            user,
+            req.params.id,
+            req.body,
+            idpToken,
+          ),
+        );
+    }),
+  );
+  router.get(
+    '/sessions/:id/delegations/drafts',
+    route(async (user, req, res) => {
+      res.json(await delegations.listDrafts(user, req.params.id));
+    }),
+  );
+  router.post(
+    '/sessions/:id/delegations/drafts/:draftId/confirm',
+    route(async (user, req, res) => {
+      const idpToken = readIdpToken(req, logger);
+      res.json(
+        await delegations.confirmDraft(
+          user,
+          req.params.id,
+          req.params.draftId,
+          idpToken,
+        ),
+      );
+    }),
+  );
+  router.post(
+    '/sessions/:id/delegations/drafts/:draftId/reject',
+    route(async (user, req, res) => {
+      await delegations.rejectDraft(user, req.params.id, req.params.draftId);
+      res.status(204).end();
+    }),
+  );
+  router.get(
+    '/sessions/:id/delegations/pending-actions',
+    route(async (user, req, res) => {
+      res.json(
+        await delegations.listPendingActions(user, req.params.id, req.query),
+      );
+    }),
+  );
+  router.post(
+    '/sessions/:id/delegations/pending-actions/approve-all',
+    route(async (user, req, res) => {
+      res.json(await delegations.approveAllPendingActions(user, req.params.id));
+    }),
+  );
+  router.post(
+    '/sessions/:id/delegations/pending-actions/reject-all',
+    route(async (user, req, res) => {
+      res.json(await delegations.rejectAllPendingActions(user, req.params.id));
+    }),
+  );
+  router.post(
+    '/sessions/:id/delegations/pending-actions/:actionId/approve',
+    route(async (user, req, res) => {
+      res.json(
+        await delegations.approvePendingAction(
+          user,
+          req.params.id,
+          req.params.actionId,
+        ),
+      );
+    }),
+  );
+  router.post(
+    '/sessions/:id/delegations/pending-actions/:actionId/reject',
+    route(async (user, req, res) => {
+      res.json(
+        await delegations.rejectPendingAction(
+          user,
+          req.params.id,
+          req.params.actionId,
+        ),
+      );
     }),
   );
 

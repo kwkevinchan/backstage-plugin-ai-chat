@@ -106,7 +106,44 @@ describe('readAiChatConfig', () => {
           intervalSeconds: 600,
           renewBeforeIdleSeconds: 900,
         },
+        scheduler: {
+          dispatchIntervalSeconds: 15,
+        },
         backstageTokenBufferSeconds: 30,
+        defaults: {
+          planTtlSeconds: 7200,
+        },
+        toolCategories: {},
+        deny: [],
+        upperBound: {
+          allowedTools: [],
+          directWriteTools: [],
+          maxPlanTtlSeconds: 28800,
+          budget: {
+            maxTotalTokens: 100000,
+            maxToolCalls: 40,
+            maxSteps: 10,
+            maxWallClockSeconds: 7200,
+          },
+        },
+        autoApprove: {
+          allowedTools: [],
+          directWriteTools: [],
+          maxPlanTtlSeconds: 3600,
+          maxBudget: {
+            maxTotalTokens: 30000,
+            maxToolCalls: 15,
+            maxSteps: 5,
+            maxWallClockSeconds: 1800,
+          },
+        },
+        circuitBreaker: {
+          maxBlockedCalls: 3,
+          autoApproveCooldownHours: 24,
+        },
+        pendingActions: {
+          ttlSeconds: 86400,
+        },
       },
       quickPrompts: [],
     });

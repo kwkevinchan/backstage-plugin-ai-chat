@@ -1,0 +1,469 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type {
+  DelegationBudget,
+  ExecutionPlan,
+  ExecutionPlanStep,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
+
+/** Risk categories that can never qualify for automatic delegation approval. */
+export const FORBIDDEN_AUTO_APPROVE_TOOL_CATEGORIES: ReadonlySet<string> =
+  new Set(['merge', 'deploy', 'permission']);
+
+/** Origin marker proving a plan came from the isolated single-turn drafter. */
+export type DelegationPlanOrigin = 'isolated_user_turn_draft' | 'other';
+
+/**
+ * Sanitized tool descriptor passed into plan drafting. Remote MCP descriptions
+ * are deliberately omitted so untrusted remote text cannot influence drafting.
+ */
+export type DraftAvailableTool = {
+  id: string;
+  readOnly: boolean;
+  category?: string;
+  /** Administrator-authored summary only (never raw remote MCP description). */
+  adminSummary?: string;
+};
+
+/** Administrator upper-bound template for plan clamping. */
+export type PlanUpperBoundTemplate = {
+  allowedTools: readonly string[];
+  directWriteTools: readonly string[];
+  maxPlanTtlSeconds: number;
+  budget: DelegationBudget;
+};
+
+/** Administrator auto-approve template (exact tool ids only, no wildcards). */
+export type PlanAutoApproveTemplate = {
+  allowedTools: readonly string[];
+  directWriteTools: readonly string[];
+  maxPlanTtlSeconds: number;
+  maxBudget: DelegationBudget;
+};
+
+/**
+ * Strictly typed inputs to the isolated plan drafting call.
+ *
+ * Deliberately excludes conversation history items, tool outputs, context
+ * provider text, attachments, and page snapshots at the type level.
+ */
+export type ExecutionPlanDraftInput = {
+  userTurnText: string;
+  upperBound: PlanUpperBoundTemplate;
+  availableTools: readonly DraftAvailableTool[];
+  maxStepsPerChain: number;
+  defaultPlanTtlSeconds: number;
+};
+
+/** Raw unvalidated plan candidate returned by the drafting model. */
+export type RawExecutionPlanDraft = {
+  goal: string;
+  steps: Array<{ id?: string; title: string; dod: string }>;
+  allowedTools: string[];
+  directWriteTools: string[];
+  budget?: Partial<DelegationBudget>;
+  ttlSeconds?: number;
+};
+
+/** Why automatic approval did not apply (one entry per failed condition). */
+export type AutoApproveSkippedReason =
+  | 'missing_permission'
+  | 'session_toggle_off'
+  | 'tool_outside_auto_approve_template'
+  | 'direct_write_outside_auto_approve_template'
+  | 'forbidden_or_untagged_tool_category'
+  | 'ttl_exceeds_auto_approve_limit'
+  | 'non_isolated_draft_origin'
+  | 'budget_not_below_threshold'
+  | 'circuit_breaker_cooldown_active';
+
+export type AutoApproveEvaluation = {
+  eligible: boolean;
+  skippedReasons: AutoApproveSkippedReason[];
+};
+
+/** Matches a tool id against an exact id or trailing `prefix:*` wildcard pattern. */
+export function matchesToolPattern(toolId: string, pattern: string): boolean {
+  if (pattern === '*') return true;
+  if (pattern.endsWith('*')) {
+    return toolId.startsWith(pattern.slice(0, -1));
+  }
+  return toolId === pattern;
+}
+
+/** Returns true if `toolId` matches any pattern in `patterns`. */
+export function matchesAnyToolPattern(
+  toolId: string,
+  patterns: readonly string[],
+): boolean {
+  return patterns.some(pattern => matchesToolPattern(toolId, pattern));
+}
+
+/**
+ * Enforces administrator `deny`, D-06 `policy: deny`, and `upperBound` limits
+ * on a drafted execution plan before it is shown on a confirmation card or
+ * evaluated for auto-approval.
+ */
+export function sanitizeAndClampPlan(
+  raw: RawExecutionPlanDraft,
+  options: {
+    upperBound: PlanUpperBoundTemplate;
+    availableTools: readonly DraftAvailableTool[];
+    delegationDeny: readonly string[];
+    policyDeniedToolIds: ReadonlySet<string>;
+    maxStepsPerChain: number;
+    defaultPlanTtlSeconds: number;
+  },
+): ExecutionPlan {
+  const goal = raw.goal.trim().slice(0, 500);
+  if (!goal) {
+    throw new Error('Execution plan draft is missing a non-empty goal');
+  }
+
+  const maxStepsCap = Math.max(
+    1,
+    Math.min(10, options.maxStepsPerChain, options.upperBound.budget.maxSteps),
+  );
+
+  const steps: ExecutionPlanStep[] = [];
+  for (const rawStep of raw.steps) {
+    if (steps.length >= maxStepsCap) break;
+    const title = rawStep.title.trim().slice(0, 200);
+    const dod = rawStep.dod.trim().slice(0, 400);
+    if (!title || !dod) continue;
+    steps.push({
+      id: `step-${steps.length + 1}`,
+      title,
+      dod,
+    });
+  }
+  if (steps.length === 0) {
+    throw new Error(
+      'Execution plan draft must contain at least one valid step',
+    );
+  }
+
+  const availableSet = new Set(options.availableTools.map(t => t.id));
+  const isDenied = (id: string) =>
+    options.policyDeniedToolIds.has(id) ||
+    matchesAnyToolPattern(id, options.delegationDeny);
+
+  const allowedSet = new Set<string>();
+  const allowedTools: string[] = [];
+  for (const rawId of raw.allowedTools) {
+    const id = rawId.trim();
+    if (!id || allowedSet.has(id)) continue;
+    if (!availableSet.has(id)) continue;
+    if (isDenied(id)) continue;
+    if (!matchesAnyToolPattern(id, options.upperBound.allowedTools)) continue;
+    allowedSet.add(id);
+    allowedTools.push(id);
+  }
+
+  const directWriteSet = new Set<string>();
+  const directWriteTools: string[] = [];
+  for (const rawId of raw.directWriteTools) {
+    const id = rawId.trim();
+    if (!id || directWriteSet.has(id)) continue;
+    if (!availableSet.has(id)) continue;
+    if (isDenied(id)) continue;
+    if (!matchesAnyToolPattern(id, options.upperBound.directWriteTools)) {
+      continue;
+    }
+    if (!allowedSet.has(id)) {
+      // Ensure every direct write tool is also present in allowedTools when
+      // permitted by upperBound.allowedTools.
+      if (!matchesAnyToolPattern(id, options.upperBound.allowedTools)) {
+        continue;
+      }
+      allowedSet.add(id);
+      allowedTools.push(id);
+    }
+    directWriteSet.add(id);
+    directWriteTools.push(id);
+  }
+
+  const rawBudget = raw.budget ?? {};
+  const ub = options.upperBound.budget;
+  const budget: DelegationBudget = {
+    maxTotalTokens: clampInt(
+      rawBudget.maxTotalTokens,
+      ub.maxTotalTokens,
+      1,
+      ub.maxTotalTokens,
+    ),
+    maxToolCalls: clampInt(
+      rawBudget.maxToolCalls,
+      ub.maxToolCalls,
+      1,
+      ub.maxToolCalls,
+    ),
+    maxSteps: clampInt(
+      rawBudget.maxSteps,
+      Math.max(steps.length, Math.min(ub.maxSteps, maxStepsCap)),
+      steps.length,
+      maxStepsCap,
+    ),
+    maxWallClockSeconds: clampInt(
+      rawBudget.maxWallClockSeconds,
+      ub.maxWallClockSeconds,
+      60,
+      ub.maxWallClockSeconds,
+    ),
+  };
+
+  const defaultTtl = Math.min(
+    options.defaultPlanTtlSeconds,
+    options.upperBound.maxPlanTtlSeconds,
+  );
+  const ttlSeconds = clampInt(
+    raw.ttlSeconds,
+    defaultTtl,
+    60,
+    options.upperBound.maxPlanTtlSeconds,
+  );
+
+  return {
+    goal,
+    steps,
+    allowedTools,
+    directWriteTools,
+    budget,
+    ttlSeconds,
+  };
+}
+
+/**
+ * Evaluates all five auto-approval conditions for a clamped execution plan.
+ * Returns `eligible: true` only when every single condition holds.
+ */
+export function evaluateAutoApproveEligibility(input: {
+  plan: ExecutionPlan;
+  origin: DelegationPlanOrigin;
+  hasAutoApprovePermission: boolean;
+  sessionAutoApproveDelegation: boolean;
+  autoApproveTemplate: PlanAutoApproveTemplate;
+  availableTools: readonly DraftAvailableTool[];
+  toolCategories: Readonly<Record<string, string>>;
+  hasRecentCircuitBreakerTrip: boolean;
+}): AutoApproveEvaluation {
+  const skippedReasons: AutoApproveSkippedReason[] = [];
+
+  // Condition 1: permission granted (with permission.enabled === true) AND owner enabled session toggle.
+  if (!input.hasAutoApprovePermission) {
+    skippedReasons.push('missing_permission');
+  }
+  if (!input.sessionAutoApproveDelegation) {
+    skippedReasons.push('session_toggle_off');
+  }
+
+  // Condition 2: plan falls strictly inside exact auto-approve template AND runtime category re-check passes.
+  const templateAllowed = new Set(
+    input.autoApproveTemplate.allowedTools.filter(t => !t.includes('*')),
+  );
+  const templateDirectWrite = new Set(
+    input.autoApproveTemplate.directWriteTools.filter(t => !t.includes('*')),
+  );
+  const toolById = new Map(input.availableTools.map(t => [t.id, t]));
+
+  let toolOutsideTemplate = false;
+  let directWriteOutsideTemplate = false;
+  let forbiddenOrUntaggedCategory = false;
+
+  for (const id of input.plan.allowedTools) {
+    if (!templateAllowed.has(id) && !templateDirectWrite.has(id)) {
+      toolOutsideTemplate = true;
+    }
+    const tool = toolById.get(id);
+    const category = (
+      input.toolCategories[id] ??
+      tool?.category ??
+      ''
+    ).toLowerCase();
+    if (category && FORBIDDEN_AUTO_APPROVE_TOOL_CATEGORIES.has(category)) {
+      forbiddenOrUntaggedCategory = true;
+    }
+    if ((!tool || !tool.readOnly) && !category) {
+      forbiddenOrUntaggedCategory = true;
+    }
+  }
+
+  for (const id of input.plan.directWriteTools) {
+    if (!templateDirectWrite.has(id)) {
+      directWriteOutsideTemplate = true;
+    }
+    const tool = toolById.get(id);
+    const category = (
+      input.toolCategories[id] ??
+      tool?.category ??
+      ''
+    ).toLowerCase();
+    if (!category || FORBIDDEN_AUTO_APPROVE_TOOL_CATEGORIES.has(category)) {
+      forbiddenOrUntaggedCategory = true;
+    }
+  }
+
+  if (toolOutsideTemplate) {
+    skippedReasons.push('tool_outside_auto_approve_template');
+  }
+  if (directWriteOutsideTemplate) {
+    skippedReasons.push('direct_write_outside_auto_approve_template');
+  }
+  if (forbiddenOrUntaggedCategory) {
+    skippedReasons.push('forbidden_or_untagged_tool_category');
+  }
+  if (input.plan.ttlSeconds > input.autoApproveTemplate.maxPlanTtlSeconds) {
+    skippedReasons.push('ttl_exceeds_auto_approve_limit');
+  }
+
+  // Condition 3: isolated single-turn drafting origin.
+  if (input.origin !== 'isolated_user_turn_draft') {
+    skippedReasons.push('non_isolated_draft_origin');
+  }
+
+  // Condition 4: all four budget limits strictly less than (`<`) maxBudget thresholds.
+  const b = input.plan.budget;
+  const max = input.autoApproveTemplate.maxBudget;
+  if (
+    !(
+      b.maxTotalTokens < max.maxTotalTokens &&
+      b.maxToolCalls < max.maxToolCalls &&
+      b.maxSteps < max.maxSteps &&
+      b.maxWallClockSeconds < max.maxWallClockSeconds
+    )
+  ) {
+    skippedReasons.push('budget_not_below_threshold');
+  }
+
+  // Condition 5: no circuit-breaker trip within the cooldown window.
+  if (input.hasRecentCircuitBreakerTrip) {
+    skippedReasons.push('circuit_breaker_cooldown_active');
+  }
+
+  return {
+    eligible: skippedReasons.length === 0,
+    skippedReasons,
+  };
+}
+
+/**
+ * Deterministic check for whether a dynamically added step is linked to an
+ * open (unfinished) DoD step in the execution plan.
+ */
+export function isDynamicStepLinkedToOpenDod(input: {
+  parentDodId?: string;
+  plan: Pick<ExecutionPlan, 'steps'>;
+  completedStepIds: ReadonlySet<string>;
+}): boolean {
+  const id = input.parentDodId?.trim();
+  if (!id) return false;
+  if (input.completedStepIds.has(id)) return false;
+  return input.plan.steps.some(step => step.id === id);
+}
+
+/**
+ * Validates and narrows a child execution plan against its parent plan on the
+ * server side. Throws if the requested child plan exceeds the parent's tools,
+ * direct writes, remaining budget, expiry, or steps.
+ */
+export function narrowPlanForChild(input: {
+  parentPlan: ExecutionPlan;
+  remainingBudget: DelegationBudget;
+  requested: {
+    goal: string;
+    stepIds: readonly string[];
+    allowedTools: readonly string[];
+    directWriteTools: readonly string[];
+    budget: DelegationBudget;
+    ttlSeconds: number;
+  };
+}): ExecutionPlan {
+  const parentAllowed = new Set(input.parentPlan.allowedTools);
+  const parentDirectWrite = new Set(input.parentPlan.directWriteTools);
+  const parentStepMap = new Map(input.parentPlan.steps.map(s => [s.id, s]));
+
+  for (const id of input.requested.allowedTools) {
+    if (!parentAllowed.has(id)) {
+      throw new Error(
+        `Child execution plan tool "${id}" is not allowed by parent plan`,
+      );
+    }
+  }
+  for (const id of input.requested.directWriteTools) {
+    if (!parentDirectWrite.has(id)) {
+      throw new Error(
+        `Child execution plan direct write tool "${id}" is not allowed by parent plan`,
+      );
+    }
+  }
+
+  const steps: ExecutionPlanStep[] = [];
+  for (const stepId of input.requested.stepIds) {
+    const parentStep = parentStepMap.get(stepId);
+    if (!parentStep) {
+      throw new Error(
+        `Child execution plan step "${stepId}" does not exist in parent plan`,
+      );
+    }
+    steps.push({ ...parentStep });
+  }
+  if (steps.length === 0) {
+    throw new Error(
+      'Child execution plan must inherit at least one parent step',
+    );
+  }
+
+  const rb = input.remainingBudget;
+  const req = input.requested.budget;
+  if (
+    req.maxTotalTokens > rb.maxTotalTokens ||
+    req.maxToolCalls > rb.maxToolCalls ||
+    req.maxSteps > rb.maxSteps ||
+    req.maxWallClockSeconds > rb.maxWallClockSeconds
+  ) {
+    throw new Error(
+      'Child execution plan budget exceeds remaining parent chain budget',
+    );
+  }
+  if (input.requested.ttlSeconds > input.parentPlan.ttlSeconds) {
+    throw new Error(
+      'Child execution plan TTL exceeds parent execution plan TTL',
+    );
+  }
+
+  return {
+    goal: input.requested.goal.trim().slice(0, 500) || input.parentPlan.goal,
+    steps,
+    allowedTools: [...new Set(input.requested.allowedTools)],
+    directWriteTools: [...new Set(input.requested.directWriteTools)],
+    budget: { ...req },
+    ttlSeconds: input.requested.ttlSeconds,
+  };
+}
+
+function clampInt(
+  value: unknown,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const num =
+    typeof value === 'number' && Number.isFinite(value)
+      ? Math.trunc(value)
+      : fallback;
+  return Math.max(min, Math.min(max, num));
+}

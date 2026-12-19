@@ -34,3 +34,27 @@ export {
   type RenewDelegationsOptions,
   type RenewDelegationsSummary,
 } from './RenewDelegations';
+export {
+  buildDraftModelInput,
+  DEFAULT_PLAN_DRAFT_TIMEOUT_MS,
+  DraftExecutionPlan,
+  parseRawExecutionPlanDraft,
+} from './DraftExecutionPlan';
+export {
+  DEFAULT_DRAFT_EXPIRY_SECONDS,
+  DelegationPlanService,
+  type ConfirmDraftResult,
+  type DelegationPlanServiceOptions,
+  type ProposePlanResult,
+} from './DelegationPlanService';
+export {
+  DelegatedCallEvaluator,
+  type DelegatedCallDecision,
+  type DelegatedCallEvaluatorOptions,
+  type DelegatedToolCall,
+  type EvaluateDelegatedCallInput,
+} from './DelegatedCallEvaluator';
+export {
+  PendingActionService,
+  type PendingActionServiceOptions,
+} from './PendingActionService';

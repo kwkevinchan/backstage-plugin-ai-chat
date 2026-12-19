@@ -62,6 +62,7 @@ type SessionRow = {
   forked_from_seq: number | null;
   pinned: boolean | number;
   auto_approve_tasks: boolean | number;
+  auto_approve_delegation?: boolean | number;
   archived_at: string | null;
   created_at: string;
   updated_at: string;
@@ -190,6 +191,9 @@ export class KnexSessionRepository implements SessionRepository {
     if (patch.pinned !== undefined) changes.pinned = patch.pinned;
     if (patch.autoApproveTasks !== undefined) {
       changes.auto_approve_tasks = patch.autoApproveTasks;
+    }
+    if (patch.autoApproveDelegation !== undefined) {
+      changes.auto_approve_delegation = patch.autoApproveDelegation;
     }
     if (patch.archived !== undefined) {
       changes.archived_at = patch.archived ? now : null;
@@ -583,6 +587,9 @@ function toSession(row: SessionRow): Session {
       }),
     pinned: Boolean(row.pinned),
     autoApproveTasks: Boolean(row.auto_approve_tasks),
+    ...(Boolean(row.auto_approve_delegation) && {
+      autoApproveDelegation: true,
+    }),
     ...(row.archived_at !== null && { archivedAt: row.archived_at }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,

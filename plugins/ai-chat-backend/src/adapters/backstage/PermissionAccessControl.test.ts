@@ -369,4 +369,71 @@ describe('PermissionAccessControl', () => {
       ).rejects.toThrow('permission backend is down');
     });
   });
+
+  describe('canAutoApproveDelegation (D-38 fail-closed)', () => {
+    it('always returns false when permission.enabled is false even if authorize would return ALLOW', async () => {
+      const authorize = jest.fn(async () => [
+        { result: AuthorizeResult.ALLOW },
+      ]);
+      const permissions = {
+        authorize,
+        authorizeConditional: async () => [{ result: AuthorizeResult.ALLOW }],
+      } as unknown as PermissionsService;
+
+      const accessDefault = new PermissionAccessControl({
+        permissions,
+        authorizer,
+        toolsetAuthorizer,
+      });
+      expect(await accessDefault.canAutoApproveDelegation(jane)).toBe(false);
+      expect(authorize).not.toHaveBeenCalled();
+
+      const accessExplicitFalse = new PermissionAccessControl({
+        permissions,
+        authorizer,
+        toolsetAuthorizer,
+        permissionsEnabled: false,
+      });
+      expect(await accessExplicitFalse.canAutoApproveDelegation(jane)).toBe(
+        false,
+      );
+      expect(authorize).not.toHaveBeenCalled();
+    });
+
+    it('checks ai-chat.delegation.auto-approve when permission.enabled is true', async () => {
+      const allowPermissions = {
+        authorize: jest.fn(async () => [{ result: AuthorizeResult.ALLOW }]),
+        authorizeConditional: async () => [{ result: AuthorizeResult.ALLOW }],
+      } as unknown as PermissionsService;
+      const allowAccess = new PermissionAccessControl({
+        permissions: allowPermissions,
+        authorizer,
+        toolsetAuthorizer,
+        permissionsEnabled: true,
+      });
+      expect(await allowAccess.canAutoApproveDelegation(jane)).toBe(true);
+      expect(allowPermissions.authorize).toHaveBeenCalledWith(
+        [
+          {
+            permission: expect.objectContaining({
+              name: 'ai-chat.delegation.auto-approve',
+            }),
+          },
+        ],
+        { credentials: jane.credentials },
+      );
+
+      const denyPermissions = {
+        authorize: jest.fn(async () => [{ result: AuthorizeResult.DENY }]),
+        authorizeConditional: async () => [{ result: AuthorizeResult.DENY }],
+      } as unknown as PermissionsService;
+      const denyAccess = new PermissionAccessControl({
+        permissions: denyPermissions,
+        authorizer,
+        toolsetAuthorizer,
+        permissionsEnabled: true,
+      });
+      expect(await denyAccess.canAutoApproveDelegation(jane)).toBe(false);
+    });
+  });
 });

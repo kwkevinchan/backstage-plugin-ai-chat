@@ -68,6 +68,12 @@ export interface ChatSession {
    * without a prompt. Absent means false. Forked sessions start false.
    */
   autoApproveTasks?: boolean;
+  /**
+   * When true, eligible delegated-run plans may bypass the confirmation card
+   * if all five auto-approval conditions hold. Absent means false. Forked
+   * sessions start false.
+   */
+  autoApproveDelegation?: boolean;
   archivedAt?: string;
   createdAt: string;
   updatedAt: string;
@@ -276,6 +282,10 @@ export interface ChatInputConfig {
     enabled: boolean;
     /** Maximum characters captured per page snapshot (default `6000`, max `8000`). */
     maxChars: number;
+  };
+  /** Whether delegated runs (plan confirmations and pending actions) are active on this backend. */
+  delegation?: {
+    enabled: boolean;
   };
   /** Whether the backend exchanges an identity-provider token. Off when absent. */
   tokenExchange?: { enabled: boolean };
@@ -660,6 +670,8 @@ export interface UpdateChatSessionRequest {
   reasoningEffort?: ChatReasoningEffort | null;
   /** Turns auto approval of eligible task dispatches on or off. */
   autoApproveTasks?: boolean;
+  /** Turns auto approval of eligible delegated-run plans on or off. */
+  autoApproveDelegation?: boolean;
 }
 
 /** The body of `POST /sessions/:id/async-tasks`. @public */

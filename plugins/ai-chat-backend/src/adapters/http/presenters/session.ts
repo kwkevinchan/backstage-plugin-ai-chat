@@ -78,6 +78,9 @@ export function toChatSession(
     enabledToolsets: session.enabledToolsets,
     pinned: session.pinned,
     autoApproveTasks: session.autoApproveTasks === true,
+    ...(session.autoApproveDelegation === true && {
+      autoApproveDelegation: true,
+    }),
     ...(session.archivedAt !== undefined && { archivedAt: session.archivedAt }),
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,

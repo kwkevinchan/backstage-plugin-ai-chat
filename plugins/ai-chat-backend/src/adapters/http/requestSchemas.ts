@@ -31,6 +31,7 @@ import {
   type DecideToolCallRequest,
   type InsertChatMessageRequest,
   type InsertQueuedMessageRequest,
+  type ProposeDelegationPlanRequest,
   type QueueChatMessageRequest,
   type ReorderQueueRequest,
   type ResumeChatRunRequest,
@@ -137,8 +138,29 @@ export const updateSessionBody = requestContract<UpdateChatSessionRequest>()(
     modelId: id.nullable().optional(),
     reasoningEffort: reasoningEffort.nullable().optional(),
     autoApproveTasks: z.boolean().optional(),
+    autoApproveDelegation: z.boolean().optional(),
   }),
 );
+
+export const proposeDelegationPlanBody =
+  requestContract<ProposeDelegationPlanRequest>()(
+    z.object({
+      text: noNulString(MAX_MESSAGE_LENGTH, { min: 1, trim: true }),
+    }),
+  );
+
+export const pendingActionsQuery = z.object({
+  status: z
+    .enum([
+      'pending',
+      'executing',
+      'executed',
+      'rejected',
+      'expired',
+      'cancelled',
+    ])
+    .optional(),
+});
 
 const sourceId = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 
@@ -385,6 +407,7 @@ export const REQUEST_BODY_CONTRACTS: Record<string, z.ZodTypeAny> = {
   'POST /sessions/{id}/shares': createShareBody,
   'PATCH /sessions/{id}/shares/{shareId}': updateShareBody,
   'POST /sessions/{id}/fork': forkSessionBody,
+  'POST /sessions/{id}/delegations/draft': proposeDelegationPlanBody,
 };
 
 /** The parsed value, or an `InputError` (400) that names the fields. */

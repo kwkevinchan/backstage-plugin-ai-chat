@@ -148,6 +148,7 @@ export function inputConfigOf(settings: {
   allowAutoApproveTasks?: boolean;
   directStarts?: ChatInputConfig['directStarts'];
   memories?: ChatInputConfig['memories'];
+  delegation?: ChatInputConfig['delegation'];
 }): ChatInputConfig {
   return {
     images: { ...settings.images, mediaTypes: [...IMAGE_MEDIA_TYPES] },
@@ -179,5 +180,6 @@ export function inputConfigOf(settings: {
       ? { directStarts: settings.directStarts }
       : {}),
     ...(settings.memories ? { memories: settings.memories } : {}),
+    ...(settings.delegation ? { delegation: settings.delegation } : {}),
   };
 }

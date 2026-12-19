@@ -1,0 +1,115 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { render, screen, fireEvent } from '@testing-library/react';
+import type { DelegationDraft } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { DelegationPlanCard } from './DelegationPlanCard';
+
+const sampleDraft: DelegationDraft = {
+  id: 'draft-1',
+  rootSessionId: 'session-1',
+  status: 'awaiting_confirm',
+  planHash: 'abc123',
+  expiresAt: '2026-06-15T12:00:00.000Z',
+  createdAt: '2026-06-15T10:00:00.000Z',
+  updatedAt: '2026-06-15T10:00:00.000Z',
+  plan: {
+    goal: 'Check failing service and comment on Jira ticket',
+    steps: [
+      {
+        id: 'step-1',
+        title: 'Inspect catalog entity',
+        dod: 'Owner and annotations retrieved',
+      },
+      {
+        id: 'step-2',
+        title: 'Post status update',
+        dod: 'Comment visible on ticket',
+      },
+    ],
+    allowedTools: ['catalog:get-entity', 'jira:add-comment'],
+    directWriteTools: ['jira:add-comment'],
+    budget: {
+      maxTotalTokens: 15000,
+      maxToolCalls: 8,
+      maxSteps: 4,
+      maxWallClockSeconds: 1800,
+    },
+    ttlSeconds: 3600,
+    expiresAt: '2026-06-15T11:00:00.000Z',
+  },
+};
+
+describe('DelegationPlanCard', () => {
+  it('displays goal, steps with DoD, read-only tools, red directWriteTools warning, budget, and triggers confirm/cancel', () => {
+    const onConfirm = jest.fn();
+    const onReject = jest.fn();
+
+    render(
+      <DelegationPlanCard
+        draft={sampleDraft}
+        onConfirm={onConfirm}
+        onReject={onReject}
+      />,
+    );
+
+    expect(
+      screen.getByText('Check failing service and comment on Jira ticket'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Inspect catalog entity')).toBeInTheDocument();
+    expect(
+      screen.getByText('DoD: Owner and annotations retrieved'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('catalog:get-entity')).toBeInTheDocument();
+
+    const warning = screen.getByTestId('delegation-direct-writes-warning');
+    expect(warning).toHaveAttribute('role', 'alert');
+    expect(warning).toHaveTextContent('jira:add-comment');
+    expect(warning).toHaveTextContent(/without asking again/i);
+
+    expect(screen.getByText('30m')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm & start' }));
+    expect(onConfirm).toHaveBeenCalledWith('draft-1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onReject).toHaveBeenCalledWith('draft-1');
+  });
+
+  it('omits the directWriteTools danger warning when no unattended write tools are requested', () => {
+    const readOnlyDraft: DelegationDraft = {
+      ...sampleDraft,
+      plan: {
+        ...sampleDraft.plan,
+        allowedTools: ['catalog:get-entity'],
+        directWriteTools: [],
+      },
+    };
+
+    render(
+      <DelegationPlanCard
+        draft={readOnlyDraft}
+        onConfirm={jest.fn()}
+        onReject={jest.fn()}
+      />,
+    );
+
+    expect(
+      screen.queryByTestId('delegation-direct-writes-warning'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('catalog:get-entity')).toBeInTheDocument();
+  });
+});

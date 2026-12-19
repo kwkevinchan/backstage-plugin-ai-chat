@@ -33,4 +33,10 @@ export type Principal = {
    * beyond it (see `runLimits`).
    */
   credentialsExpireAt?: string;
+  /**
+   * True when these credentials were minted from a delegation grant rather
+   * than a live user request. Delegated principals are never allowed to
+   * confirm plans or approve pending actions.
+   */
+  delegated?: boolean;
 };

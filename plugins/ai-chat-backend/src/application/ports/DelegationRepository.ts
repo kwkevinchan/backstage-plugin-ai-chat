@@ -269,4 +269,196 @@ export interface DelegationRepository {
     exchangeClientId: string;
     excludeDelegationIds?: readonly string[];
   }): Promise<number>;
+
+  // ---- Drafts (pre-confirmation) ----
+
+  createDraft(
+    input: CreateDelegationDraftInput,
+  ): Promise<DelegationDraftRecord>;
+
+  getDraft(draftId: string): Promise<DelegationDraftRecord | undefined>;
+
+  listAwaitingDrafts(input: {
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<DelegationDraftRecord[]>;
+
+  claimDraftForConfirmation(input: {
+    draftId: string;
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<DelegationDraftRecord | undefined>;
+
+  revertDraftToAwaitingConfirm(input: {
+    draftId: string;
+    nowIso: string;
+  }): Promise<void>;
+
+  rejectDraft(input: {
+    draftId: string;
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<boolean>;
+
+  // ---- Circuit breaker & chain budget ----
+
+  hasRecentCircuitBreakerTrip(input: {
+    ownerRef: string;
+    sinceIso: string;
+  }): Promise<boolean>;
+
+  incrementBlockedCallsAndMaybeTrip(input: {
+    chainId: string;
+    nowIso: string;
+    unexecutedStepsJson?: string;
+    keepGrantForReporting: boolean;
+  }): Promise<CircuitBreakerIncrementResult>;
+
+  recordChainUsage(input: {
+    chainId: string;
+    tokensDelta?: number;
+    toolCallsDelta?: number;
+    stepsDelta?: number;
+    nowIso: string;
+  }): Promise<DelegationChainRecord | undefined>;
+
+  // ---- Pending actions ----
+
+  createPendingAction(
+    input: CreatePendingActionInput,
+  ): Promise<{ action: DelegationPendingActionRecord; created: boolean }>;
+
+  getPendingAction(
+    actionId: string,
+  ): Promise<DelegationPendingActionRecord | undefined>;
+
+  listPendingActions(input: {
+    rootSessionId: string;
+    ownerRef: string;
+    status?: DelegationPendingActionStatus;
+    nowIso: string;
+  }): Promise<DelegationPendingActionRecord[]>;
+
+  claimPendingActionForExecution(input: {
+    actionId: string;
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<DelegationPendingActionRecord | undefined>;
+
+  completePendingAction(input: {
+    actionId: string;
+    resultStatus: 'ok' | 'error';
+    resultSummaryJson?: string;
+    nowIso: string;
+  }): Promise<DelegationPendingActionRecord | undefined>;
+
+  rejectPendingAction(input: {
+    actionId: string;
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<DelegationPendingActionRecord | undefined>;
+
+  cancelPendingActionsForChain(input: {
+    chainId: string;
+    nowIso: string;
+  }): Promise<number>;
 }
+
+export type DelegationDraftStatus =
+  | 'awaiting_confirm'
+  | 'confirmed'
+  | 'rejected'
+  | 'expired';
+
+export type DelegationDraftRecord = {
+  id: string;
+  rootSessionId: string;
+  ownerRef: string;
+  status: DelegationDraftStatus;
+  origin: string;
+  planJson: string;
+  planHash: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreateDelegationDraftInput = {
+  id: string;
+  rootSessionId: string;
+  ownerRef: string;
+  origin: string;
+  planJson: string;
+  planHash: string;
+  expiresAt: string;
+  createdAt: string;
+};
+
+export type DelegationPendingActionReason =
+  | 'out_of_plan'
+  | 'ask_not_direct_write'
+  | 'unrelated_to_dod'
+  | 'circuit_breaker_tripped';
+
+export type DelegationPendingActionStatus =
+  | 'pending'
+  | 'executing'
+  | 'executed'
+  | 'rejected'
+  | 'expired'
+  | 'cancelled';
+
+export type DelegationPendingActionRecord = {
+  id: string;
+  chainId: string;
+  delegationId: string;
+  rootSessionId: string;
+  sourceSessionId: string;
+  sourceRunId: string;
+  callId: string;
+  ownerRef: string;
+  toolId: string;
+  inputJson: string;
+  schemaHash: string;
+  reason: DelegationPendingActionReason;
+  status: DelegationPendingActionStatus;
+  decidedBy?: string;
+  decidedAt?: string;
+  resultStatus?: 'ok' | 'error';
+  resultSummaryJson?: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CreatePendingActionInput = {
+  id: string;
+  chainId: string;
+  delegationId: string;
+  rootSessionId: string;
+  sourceSessionId: string;
+  sourceRunId: string;
+  callId: string;
+  ownerRef: string;
+  toolId: string;
+  inputJson: string;
+  schemaHash: string;
+  reason: DelegationPendingActionReason;
+  expiresAt: string;
+  createdAt: string;
+};
+
+export type CircuitBreakerIncrementResult = {
+  found: boolean;
+  blockedCallsCount: number;
+  circuitBreakerLimit: number;
+  tripped: boolean;
+  alreadyTripped: boolean;
+  delegationIds: string[];
+  clearedCredentials: ClearedDelegationCredential[];
+};

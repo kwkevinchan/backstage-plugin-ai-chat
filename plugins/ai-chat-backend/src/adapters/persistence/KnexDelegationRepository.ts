@@ -17,12 +17,20 @@
 import type { Knex } from 'knex';
 import {
   ACTIVE_DELEGATION_STATUSES,
+  type CircuitBreakerIncrementResult,
   type ClearedDelegationCredential,
   type CreateChainInput,
+  type CreateDelegationDraftInput,
   type CreateDelegationInput,
+  type CreatePendingActionInput,
   type DelegationApprovalMode,
   type DelegationChainRecord,
+  type DelegationDraftRecord,
+  type DelegationDraftStatus,
   type DelegationLockHandle,
+  type DelegationPendingActionReason,
+  type DelegationPendingActionRecord,
+  type DelegationPendingActionStatus,
   type DelegationRecord,
   type DelegationRepository,
   type DelegationStatus,
@@ -33,7 +41,44 @@ import { isPostgres } from './postgres';
 
 const CHAINS_TABLE = 'delegation_chains';
 const DELEGATIONS_TABLE = 'delegations';
+const DRAFTS_TABLE = 'delegation_drafts';
 const PENDING_ACTIONS_TABLE = 'delegation_pending_actions';
+
+type DraftRow = {
+  id: string;
+  root_session_id: string;
+  owner_ref: string;
+  status: string;
+  origin: string;
+  plan_json: string;
+  plan_hash: string;
+  expires_at: string;
+  created_at: string;
+  updated_at: string;
+};
+
+type PendingActionRow = {
+  id: string;
+  chain_id: string;
+  delegation_id: string;
+  root_session_id: string;
+  source_session_id: string;
+  source_run_id: string;
+  call_id: string;
+  owner_ref: string;
+  tool_id: string;
+  input_json: string;
+  schema_hash: string;
+  reason: string;
+  status: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  result_status: string | null;
+  result_summary_json: string | null;
+  expires_at: string;
+  created_at: string;
+  updated_at: string;
+};
 
 type ChainRow = {
   id: string;
@@ -508,6 +553,524 @@ export class KnexDelegationRepository implements DelegationRepository {
       .first();
     return Number(row?.count ?? 0);
   }
+
+  // ---- Drafts (pre-confirmation) ----
+
+  async createDraft(
+    input: CreateDelegationDraftInput,
+  ): Promise<DelegationDraftRecord> {
+    const row: DraftRow = {
+      id: input.id,
+      root_session_id: input.rootSessionId,
+      owner_ref: input.ownerRef,
+      status: 'awaiting_confirm',
+      origin: input.origin,
+      plan_json: input.planJson,
+      plan_hash: input.planHash,
+      expires_at: input.expiresAt,
+      created_at: input.createdAt,
+      updated_at: input.createdAt,
+    };
+    await this.db<DraftRow>(DRAFTS_TABLE).insert(row);
+    return toDraft(row);
+  }
+
+  async getDraft(draftId: string): Promise<DelegationDraftRecord | undefined> {
+    const row = await this.db<DraftRow>(DRAFTS_TABLE)
+      .where('id', draftId)
+      .first();
+    return row ? toDraft(row) : undefined;
+  }
+
+  async listAwaitingDrafts(input: {
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<DelegationDraftRecord[]> {
+    await this.db<DraftRow>(DRAFTS_TABLE)
+      .where({
+        root_session_id: input.rootSessionId,
+        owner_ref: input.ownerRef,
+        status: 'awaiting_confirm',
+      })
+      .andWhere('expires_at', '<=', input.nowIso)
+      .update({
+        status: 'expired',
+        updated_at: input.nowIso,
+      });
+
+    const rows = await this.db<DraftRow>(DRAFTS_TABLE)
+      .where({
+        root_session_id: input.rootSessionId,
+        owner_ref: input.ownerRef,
+        status: 'awaiting_confirm',
+      })
+      .andWhere('expires_at', '>', input.nowIso)
+      .orderBy('created_at', 'asc');
+    return rows.map(toDraft);
+  }
+
+  async claimDraftForConfirmation(input: {
+    draftId: string;
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<DelegationDraftRecord | undefined> {
+    const updated = await this.db<DraftRow>(DRAFTS_TABLE)
+      .where({
+        id: input.draftId,
+        root_session_id: input.rootSessionId,
+        owner_ref: input.ownerRef,
+        status: 'awaiting_confirm',
+      })
+      .andWhere('expires_at', '>', input.nowIso)
+      .update({
+        status: 'confirmed',
+        updated_at: input.nowIso,
+      });
+    if (updated === 0) {
+      return undefined;
+    }
+    return this.getDraft(input.draftId);
+  }
+
+  async revertDraftToAwaitingConfirm(input: {
+    draftId: string;
+    nowIso: string;
+  }): Promise<void> {
+    await this.db<DraftRow>(DRAFTS_TABLE)
+      .where({ id: input.draftId, status: 'confirmed' })
+      .update({
+        status: 'awaiting_confirm',
+        updated_at: input.nowIso,
+      });
+  }
+
+  async rejectDraft(input: {
+    draftId: string;
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<boolean> {
+    const updated = await this.db<DraftRow>(DRAFTS_TABLE)
+      .where({
+        id: input.draftId,
+        root_session_id: input.rootSessionId,
+        owner_ref: input.ownerRef,
+        status: 'awaiting_confirm',
+      })
+      .andWhere('expires_at', '>', input.nowIso)
+      .update({
+        status: 'rejected',
+        updated_at: input.nowIso,
+      });
+    return updated > 0;
+  }
+
+  // ---- Circuit breaker & chain budget ----
+
+  async hasRecentCircuitBreakerTrip(input: {
+    ownerRef: string;
+    sinceIso: string;
+  }): Promise<boolean> {
+    const row = await this.db<ChainRow>(CHAINS_TABLE)
+      .where('owner_ref', input.ownerRef)
+      .whereNotNull('tripped_at')
+      .andWhere('tripped_at', '>=', input.sinceIso)
+      .first('id');
+    return Boolean(row);
+  }
+
+  async incrementBlockedCallsAndMaybeTrip(input: {
+    chainId: string;
+    nowIso: string;
+    unexecutedStepsJson?: string;
+    keepGrantForReporting: boolean;
+  }): Promise<CircuitBreakerIncrementResult> {
+    return this.db.transaction(async trx => {
+      const chainQuery = trx<ChainRow>(CHAINS_TABLE).where('id', input.chainId);
+      if (isPostgres(trx)) {
+        chainQuery.forUpdate();
+      }
+      const chainRow = await chainQuery.first();
+      if (!chainRow) {
+        return {
+          found: false,
+          blockedCallsCount: 0,
+          circuitBreakerLimit: 0,
+          tripped: false,
+          alreadyTripped: false,
+          delegationIds: [],
+          clearedCredentials: [],
+        };
+      }
+
+      const alreadyTripped = Boolean(chainRow.tripped_at);
+      const nextCount = Number(chainRow.blocked_calls_count) + 1;
+      const limit = Number(chainRow.circuit_breaker_limit);
+      const shouldTrip = nextCount >= limit;
+
+      if (!shouldTrip) {
+        await trx<ChainRow>(CHAINS_TABLE).where('id', input.chainId).update({
+          blocked_calls_count: nextCount,
+          updated_at: input.nowIso,
+        });
+        return {
+          found: true,
+          blockedCallsCount: nextCount,
+          circuitBreakerLimit: limit,
+          tripped: false,
+          alreadyTripped,
+          delegationIds: [],
+          clearedCredentials: [],
+        };
+      }
+
+      const delegationsQuery = trx<DelegationRow>(DELEGATIONS_TABLE).where(
+        'chain_id',
+        input.chainId,
+      );
+      if (isPostgres(trx)) {
+        delegationsQuery.forUpdate();
+      }
+      const delegationRows = await delegationsQuery;
+      const activeRows = delegationRows.filter(r =>
+        ACTIVE_DELEGATION_STATUSES.includes(r.status as DelegationStatus),
+      );
+
+      const unexecutedJson =
+        input.unexecutedStepsJson ?? chainRow.unexecuted_steps_json ?? null;
+      const trippedAt = chainRow.tripped_at ?? input.nowIso;
+
+      if (input.keepGrantForReporting) {
+        // Keep the root delegation (depth 0) in `reporting` so background
+        // renewal stays alive while waiting for the main-session lease to write
+        // the tool-less stop explanation; immediately terminate & clear all
+        // child delegations (depth > 0).
+        const childActive = activeRows.filter(r => Number(r.depth) > 0);
+        const childIds = childActive.map(r => r.id);
+        const childCleared = toClearedCredentials(childActive);
+
+        if (childIds.length > 0) {
+          await trx<DelegationRow>(DELEGATIONS_TABLE)
+            .whereIn('id', childIds)
+            .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
+            .update({
+              status: 'tripped',
+              encrypted_refresh_token: null,
+              next_renew_at: null,
+              report_pending: false,
+              ended_at: input.nowIso,
+              end_reason: 'circuit_breaker_tripped',
+              updated_at: input.nowIso,
+            });
+        }
+
+        const rootActive = activeRows.filter(r => Number(r.depth) === 0);
+        if (rootActive.length > 0) {
+          await trx<DelegationRow>(DELEGATIONS_TABLE)
+            .whereIn(
+              'id',
+              rootActive.map(r => r.id),
+            )
+            .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
+            .update({
+              status: 'reporting',
+              report_pending: true,
+              end_reason: 'circuit_breaker_tripped',
+              updated_at: input.nowIso,
+            });
+        }
+
+        await trx<ChainRow>(CHAINS_TABLE)
+          .where('id', input.chainId)
+          .update({
+            blocked_calls_count: nextCount,
+            tripped_at: trippedAt,
+            unexecuted_steps_json: unexecutedJson,
+            end_reason: 'circuit_breaker_tripped',
+            ...(ACTIVE_DELEGATION_STATUSES.includes(
+              chainRow.status as DelegationStatus,
+            )
+              ? { status: 'reporting' }
+              : {}),
+            updated_at: input.nowIso,
+          });
+
+        return {
+          found: true,
+          blockedCallsCount: nextCount,
+          circuitBreakerLimit: limit,
+          tripped: true,
+          alreadyTripped,
+          delegationIds: activeRows.map(r => r.id),
+          clearedCredentials: childCleared,
+        };
+      }
+
+      // Grant expired/unavailable or no report needed: transition immediately
+      // to terminal `tripped` and clear all encrypted refresh tokens.
+      const activeIds = activeRows.map(r => r.id);
+      const clearedCredentials = toClearedCredentials(activeRows);
+
+      if (activeIds.length > 0) {
+        await trx<DelegationRow>(DELEGATIONS_TABLE)
+          .whereIn('id', activeIds)
+          .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
+          .update({
+            status: 'tripped',
+            encrypted_refresh_token: null,
+            next_renew_at: null,
+            report_pending: false,
+            ended_at: input.nowIso,
+            end_reason: 'circuit_breaker_tripped',
+            updated_at: input.nowIso,
+          });
+      }
+
+      await trx<ChainRow>(CHAINS_TABLE)
+        .where('id', input.chainId)
+        .update({
+          blocked_calls_count: nextCount,
+          tripped_at: trippedAt,
+          unexecuted_steps_json: unexecutedJson,
+          end_reason: 'circuit_breaker_tripped',
+          ...(ACTIVE_DELEGATION_STATUSES.includes(
+            chainRow.status as DelegationStatus,
+          )
+            ? { status: 'tripped', ended_at: input.nowIso }
+            : {}),
+          updated_at: input.nowIso,
+        });
+
+      return {
+        found: true,
+        blockedCallsCount: nextCount,
+        circuitBreakerLimit: limit,
+        tripped: true,
+        alreadyTripped,
+        delegationIds: activeIds,
+        clearedCredentials,
+      };
+    });
+  }
+
+  async recordChainUsage(input: {
+    chainId: string;
+    tokensDelta?: number;
+    toolCallsDelta?: number;
+    stepsDelta?: number;
+    nowIso: string;
+  }): Promise<DelegationChainRecord | undefined> {
+    return this.db.transaction(async trx => {
+      const query = trx<ChainRow>(CHAINS_TABLE).where('id', input.chainId);
+      if (isPostgres(trx)) {
+        query.forUpdate();
+      }
+      const row = await query.first();
+      if (!row) return undefined;
+
+      const updated: ChainRow = {
+        ...row,
+        used_total_tokens:
+          Number(row.used_total_tokens) + (input.tokensDelta ?? 0),
+        used_tool_calls:
+          Number(row.used_tool_calls) + (input.toolCallsDelta ?? 0),
+        used_steps: Number(row.used_steps) + (input.stepsDelta ?? 0),
+        updated_at: input.nowIso,
+      };
+      await trx<ChainRow>(CHAINS_TABLE).where('id', input.chainId).update({
+        used_total_tokens: updated.used_total_tokens,
+        used_tool_calls: updated.used_tool_calls,
+        used_steps: updated.used_steps,
+        updated_at: updated.updated_at,
+      });
+      return toChain(updated);
+    });
+  }
+
+  // ---- Pending actions ----
+
+  async createPendingAction(
+    input: CreatePendingActionInput,
+  ): Promise<{ action: DelegationPendingActionRecord; created: boolean }> {
+    const existing = await this.db<PendingActionRow>(PENDING_ACTIONS_TABLE)
+      .where({
+        delegation_id: input.delegationId,
+        call_id: input.callId,
+      })
+      .first();
+    if (existing) {
+      return { action: toPendingAction(existing), created: false };
+    }
+
+    const row: PendingActionRow = {
+      id: input.id,
+      chain_id: input.chainId,
+      delegation_id: input.delegationId,
+      root_session_id: input.rootSessionId,
+      source_session_id: input.sourceSessionId,
+      source_run_id: input.sourceRunId,
+      call_id: input.callId,
+      owner_ref: input.ownerRef,
+      tool_id: input.toolId,
+      input_json: input.inputJson,
+      schema_hash: input.schemaHash,
+      reason: input.reason,
+      status: 'pending',
+      decided_by: null,
+      decided_at: null,
+      result_status: null,
+      result_summary_json: null,
+      expires_at: input.expiresAt,
+      created_at: input.createdAt,
+      updated_at: input.createdAt,
+    };
+
+    await this.db<PendingActionRow>(PENDING_ACTIONS_TABLE)
+      .insert(row)
+      .onConflict(['delegation_id', 'call_id'])
+      .ignore();
+
+    const stored = await this.db<PendingActionRow>(PENDING_ACTIONS_TABLE)
+      .where({
+        delegation_id: input.delegationId,
+        call_id: input.callId,
+      })
+      .first();
+    if (!stored) {
+      throw new Error('Failed to store delegation pending action');
+    }
+    return {
+      action: toPendingAction(stored),
+      created: stored.id === input.id,
+    };
+  }
+
+  async getPendingAction(
+    actionId: string,
+  ): Promise<DelegationPendingActionRecord | undefined> {
+    const row = await this.db<PendingActionRow>(PENDING_ACTIONS_TABLE)
+      .where('id', actionId)
+      .first();
+    return row ? toPendingAction(row) : undefined;
+  }
+
+  async listPendingActions(input: {
+    rootSessionId: string;
+    ownerRef: string;
+    status?: DelegationPendingActionStatus;
+    nowIso: string;
+  }): Promise<DelegationPendingActionRecord[]> {
+    await this.db<PendingActionRow>(PENDING_ACTIONS_TABLE)
+      .where({
+        root_session_id: input.rootSessionId,
+        owner_ref: input.ownerRef,
+        status: 'pending',
+      })
+      .andWhere('expires_at', '<=', input.nowIso)
+      .update({
+        status: 'expired',
+        updated_at: input.nowIso,
+      });
+
+    const query = this.db<PendingActionRow>(PENDING_ACTIONS_TABLE).where({
+      root_session_id: input.rootSessionId,
+      owner_ref: input.ownerRef,
+    });
+    if (input.status) {
+      query.andWhere('status', input.status);
+    }
+    const rows = await query.orderBy('created_at', 'asc').orderBy('id', 'asc');
+    return rows.map(toPendingAction);
+  }
+
+  async claimPendingActionForExecution(input: {
+    actionId: string;
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<DelegationPendingActionRecord | undefined> {
+    const updated = await this.db<PendingActionRow>(PENDING_ACTIONS_TABLE)
+      .where({
+        id: input.actionId,
+        root_session_id: input.rootSessionId,
+        owner_ref: input.ownerRef,
+        status: 'pending',
+      })
+      .andWhere('expires_at', '>', input.nowIso)
+      .update({
+        status: 'executing',
+        decided_by: input.ownerRef,
+        decided_at: input.nowIso,
+        updated_at: input.nowIso,
+      });
+    if (updated === 0) {
+      return undefined;
+    }
+    return this.getPendingAction(input.actionId);
+  }
+
+  async completePendingAction(input: {
+    actionId: string;
+    resultStatus: 'ok' | 'error';
+    resultSummaryJson?: string;
+    nowIso: string;
+  }): Promise<DelegationPendingActionRecord | undefined> {
+    const updated = await this.db<PendingActionRow>(PENDING_ACTIONS_TABLE)
+      .where({ id: input.actionId, status: 'executing' })
+      .update({
+        status: 'executed',
+        result_status: input.resultStatus,
+        result_summary_json: input.resultSummaryJson ?? null,
+        updated_at: input.nowIso,
+      });
+    if (updated === 0) {
+      return undefined;
+    }
+    return this.getPendingAction(input.actionId);
+  }
+
+  async rejectPendingAction(input: {
+    actionId: string;
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<DelegationPendingActionRecord | undefined> {
+    const updated = await this.db<PendingActionRow>(PENDING_ACTIONS_TABLE)
+      .where({
+        id: input.actionId,
+        root_session_id: input.rootSessionId,
+        owner_ref: input.ownerRef,
+        status: 'pending',
+      })
+      .andWhere('expires_at', '>', input.nowIso)
+      .update({
+        status: 'rejected',
+        decided_by: input.ownerRef,
+        decided_at: input.nowIso,
+        updated_at: input.nowIso,
+      });
+    if (updated === 0) {
+      return undefined;
+    }
+    return this.getPendingAction(input.actionId);
+  }
+
+  async cancelPendingActionsForChain(input: {
+    chainId: string;
+    nowIso: string;
+  }): Promise<number> {
+    return this.db<PendingActionRow>(PENDING_ACTIONS_TABLE)
+      .where({
+        chain_id: input.chainId,
+        status: 'pending',
+      })
+      .update({
+        status: 'cancelled',
+        updated_at: input.nowIso,
+      });
+  }
 }
 
 async function invalidateChainInTrx(
@@ -638,5 +1201,49 @@ function buildDelegationInsert(input: CreateDelegationInput): DelegationRow {
     end_reason: null,
     created_at: input.createdAt,
     updated_at: input.createdAt,
+  };
+}
+
+function toDraft(row: DraftRow): DelegationDraftRecord {
+  return {
+    id: row.id,
+    rootSessionId: row.root_session_id,
+    ownerRef: row.owner_ref,
+    status: row.status as DelegationDraftStatus,
+    origin: row.origin,
+    planJson: row.plan_json,
+    planHash: row.plan_hash,
+    expiresAt: row.expires_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toPendingAction(row: PendingActionRow): DelegationPendingActionRecord {
+  return {
+    id: row.id,
+    chainId: row.chain_id,
+    delegationId: row.delegation_id,
+    rootSessionId: row.root_session_id,
+    sourceSessionId: row.source_session_id,
+    sourceRunId: row.source_run_id,
+    callId: row.call_id,
+    ownerRef: row.owner_ref,
+    toolId: row.tool_id,
+    inputJson: row.input_json,
+    schemaHash: row.schema_hash,
+    reason: row.reason as DelegationPendingActionReason,
+    status: row.status as DelegationPendingActionStatus,
+    ...(row.decided_by !== null && { decidedBy: row.decided_by }),
+    ...(row.decided_at !== null && { decidedAt: row.decided_at }),
+    ...(row.result_status !== null && {
+      resultStatus: row.result_status as 'ok' | 'error',
+    }),
+    ...(row.result_summary_json !== null && {
+      resultSummaryJson: row.result_summary_json,
+    }),
+    expiresAt: row.expires_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }

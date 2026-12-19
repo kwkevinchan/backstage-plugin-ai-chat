@@ -446,3 +446,58 @@ export class ModelSelectionNotSupported extends ChatDomainError {
     );
   }
 }
+
+/** Delegated runs are disabled or inactive on this backend. */
+export class DelegationDisabled extends ChatDomainError {
+  constructor() {
+    super('DELEGATION_DISABLED', 'Delegated runs are not enabled');
+  }
+}
+
+/** The session has no execution plan draft with this id. */
+export class DelegationDraftNotFound extends ChatDomainError {
+  constructor(draftId: string) {
+    super('DELEGATION_DRAFT_NOT_FOUND', `There is no draft ${draftId}`);
+  }
+}
+
+/** The execution plan draft is no longer awaiting confirmation (already decided or expired). */
+export class DelegationDraftConflict extends ChatDomainError {
+  constructor(message: string) {
+    super('DELEGATION_DRAFT_CONFLICT', message);
+  }
+}
+
+/** Confirming or auto-approving a delegation requires a live IdP bearer token on the request. */
+export class DelegationIdpTokenRequired extends ChatDomainError {
+  constructor() {
+    super(
+      'DELEGATION_IDP_TOKEN_REQUIRED',
+      'Sign in again so a fresh identity token can be exchanged for this delegation',
+    );
+  }
+}
+
+/** The session has no pending action with this id. */
+export class PendingActionNotFound extends ChatDomainError {
+  constructor(actionId: string) {
+    super('PENDING_ACTION_NOT_FOUND', `There is no pending action ${actionId}`);
+  }
+}
+
+/** The pending action has already been claimed, decided, cancelled, or expired. */
+export class PendingActionConflict extends ChatDomainError {
+  constructor(message: string) {
+    super('PENDING_ACTION_CONFLICT', message);
+  }
+}
+
+/** A delegated credential attempted to confirm a plan or approve a pending action. */
+export class DelegatedApprovalForbidden extends ChatDomainError {
+  constructor() {
+    super(
+      'DELEGATED_APPROVAL_FORBIDDEN',
+      'Delegated credentials cannot confirm plans or approve pending actions',
+    );
+  }
+}

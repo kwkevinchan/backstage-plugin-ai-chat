@@ -77,6 +77,36 @@ export const chatPaths = {
   expiredSession: (id: string) => `/expired-sessions/${encodeURIComponent(id)}`,
   forkExpiredSession: (id: string) =>
     `/expired-sessions/${encodeURIComponent(id)}/fork`,
+  delegationDraft: (id: string) =>
+    `/sessions/${encodeURIComponent(id)}/delegations/draft`,
+  delegationDrafts: (id: string) =>
+    `/sessions/${encodeURIComponent(id)}/delegations/drafts`,
+  confirmDelegationDraft: (id: string, draftId: string) =>
+    `/sessions/${encodeURIComponent(
+      id,
+    )}/delegations/drafts/${encodeURIComponent(draftId)}/confirm`,
+  rejectDelegationDraft: (id: string, draftId: string) =>
+    `/sessions/${encodeURIComponent(
+      id,
+    )}/delegations/drafts/${encodeURIComponent(draftId)}/reject`,
+  delegationPendingActions: (id: string) =>
+    `/sessions/${encodeURIComponent(id)}/delegations/pending-actions`,
+  approveDelegationPendingAction: (id: string, actionId: string) =>
+    `/sessions/${encodeURIComponent(
+      id,
+    )}/delegations/pending-actions/${encodeURIComponent(actionId)}/approve`,
+  rejectDelegationPendingAction: (id: string, actionId: string) =>
+    `/sessions/${encodeURIComponent(
+      id,
+    )}/delegations/pending-actions/${encodeURIComponent(actionId)}/reject`,
+  approveAllDelegationPendingActions: (id: string) =>
+    `/sessions/${encodeURIComponent(
+      id,
+    )}/delegations/pending-actions/approve-all`,
+  rejectAllDelegationPendingActions: (id: string) =>
+    `/sessions/${encodeURIComponent(
+      id,
+    )}/delegations/pending-actions/reject-all`,
 };
 
 /**

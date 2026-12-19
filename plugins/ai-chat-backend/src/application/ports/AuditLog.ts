@@ -212,6 +212,44 @@ export type DelegationAuditEvent =
       delegationId: string;
       keycloakRevoked: boolean;
       reason?: string;
+    }
+  | {
+      eventId: 'delegation-direct-write';
+      actorRef: string;
+      sessionId: string;
+      chainId: string;
+      delegationId: string;
+      runId: string;
+      toolId: string;
+    }
+  | {
+      eventId: 'delegation-pending-create';
+      actorRef: string;
+      sessionId: string;
+      chainId: string;
+      delegationId: string;
+      actionId: string;
+      toolId: string;
+      reason: string;
+    }
+  | {
+      eventId:
+        | 'delegation-pending-approve'
+        | 'delegation-pending-reject'
+        | 'delegation-pending-execute';
+      actorRef: string;
+      sessionId: string;
+      chainId: string;
+      actionId: string;
+      toolId: string;
+      status: string;
+    }
+  | {
+      eventId: 'delegation-circuit-breaker';
+      actorRef: string;
+      sessionId: string;
+      chainId: string;
+      blockedCallsCount: number;
     };
 
 export type AuditEvent =
