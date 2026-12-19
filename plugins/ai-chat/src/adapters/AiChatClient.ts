@@ -41,7 +41,6 @@ import {
   type DelegationPendingActionStatus,
   type InsertChatMessageRequest,
   type InsertQueuedMessageRequest,
-  type ProposeDelegationPlanRequest,
   type ProposeDelegationPlanResponse,
   type QueueChatMessageRequest,
   type RejectAllPendingActionsResponse,
@@ -474,11 +473,10 @@ export class AiChatClient implements AiChatApi {
 
   async proposeDelegationPlan(
     id: string,
-    request: ProposeDelegationPlanRequest,
   ): Promise<ProposeDelegationPlanResponse> {
     const response = await this.post(
       chatPaths.delegationDraft(id),
-      request,
+      {},
       undefined,
       true,
     );

@@ -36,6 +36,7 @@ import {
   type DelegationStatus,
   type DelegationTerminalStatus,
   type DelegationUseCase,
+  type ReserveToolCallBudgetResult,
 } from '../../application/ports';
 import { isPostgres } from './postgres';
 
@@ -886,6 +887,85 @@ export class KnexDelegationRepository implements DelegationRepository {
         updated_at: updated.updated_at,
       });
       return toChain(updated);
+    });
+  }
+
+  async reserveToolCallBudget(input: {
+    chainId: string;
+    nowIso: string;
+  }): Promise<ReserveToolCallBudgetResult> {
+    const nowMs = Date.parse(input.nowIso);
+    return this.db.transaction(async trx => {
+      const query = trx<ChainRow>(CHAINS_TABLE).where('id', input.chainId);
+      if (isPostgres(trx)) {
+        query.forUpdate();
+      }
+      const row = await query.first();
+      if (!row) {
+        return { allowed: false, reason: 'not_found' };
+      }
+      const chain = toChain(row);
+      if (row.tripped_at !== null) {
+        return { allowed: false, reason: 'tripped', chain };
+      }
+      if (row.status !== 'active' && row.status !== 'reporting') {
+        return { allowed: false, reason: 'inactive', chain };
+      }
+      const wallClockExceeded =
+        row.started_at !== null &&
+        (nowMs - Date.parse(row.started_at)) / 1000 >=
+          Number(row.max_wall_clock_seconds);
+      if (
+        Number(row.used_total_tokens) >= Number(row.max_total_tokens) ||
+        Number(row.used_tool_calls) >= Number(row.max_tool_calls) ||
+        Number(row.used_steps) >= Number(row.max_steps) ||
+        Date.parse(row.expires_at) <= nowMs ||
+        wallClockExceeded
+      ) {
+        return { allowed: false, reason: 'budget_exhausted', chain };
+      }
+
+      const updatedCount = await trx<ChainRow>(CHAINS_TABLE)
+        .where('id', input.chainId)
+        .whereNull('tripped_at')
+        .whereIn('status', ['active', 'reporting'])
+        .andWhere('used_tool_calls', '<', Number(row.max_tool_calls))
+        .andWhere('used_total_tokens', '<', Number(row.max_total_tokens))
+        .andWhere('used_steps', '<', Number(row.max_steps))
+        .andWhere('expires_at', '>', input.nowIso)
+        .update({
+          used_tool_calls: Number(row.used_tool_calls) + 1,
+          updated_at: input.nowIso,
+        });
+      if (updatedCount === 0) {
+        const latest = await trx<ChainRow>(CHAINS_TABLE)
+          .where('id', input.chainId)
+          .first();
+        if (!latest) {
+          return { allowed: false, reason: 'not_found' };
+        }
+        const latestChain = toChain(latest);
+        if (latest.tripped_at !== null) {
+          return { allowed: false, reason: 'tripped', chain: latestChain };
+        }
+        if (latest.status !== 'active' && latest.status !== 'reporting') {
+          return { allowed: false, reason: 'inactive', chain: latestChain };
+        }
+        return {
+          allowed: false,
+          reason: 'budget_exhausted',
+          chain: latestChain,
+        };
+      }
+
+      return {
+        allowed: true,
+        chain: {
+          ...chain,
+          usedToolCalls: chain.usedToolCalls + 1,
+          updatedAt: input.nowIso,
+        },
+      };
     });
   }
 

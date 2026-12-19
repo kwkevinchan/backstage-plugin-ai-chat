@@ -325,6 +325,16 @@ export interface DelegationRepository {
     nowIso: string;
   }): Promise<DelegationChainRecord | undefined>;
 
+  /**
+   * Atomically checks chain liveness (not tripped, active/reporting) and all
+   * four budget caps + expiry under a row lock, and conditionally increments
+   * `used_tool_calls` by 1 when allowed.
+   */
+  reserveToolCallBudget(input: {
+    chainId: string;
+    nowIso: string;
+  }): Promise<ReserveToolCallBudgetResult>;
+
   // ---- Pending actions ----
 
   createPendingAction(
@@ -462,3 +472,11 @@ export type CircuitBreakerIncrementResult = {
   delegationIds: string[];
   clearedCredentials: ClearedDelegationCredential[];
 };
+
+export type ReserveToolCallBudgetResult =
+  | { allowed: true; chain: DelegationChainRecord }
+  | {
+      allowed: false;
+      reason: 'not_found' | 'tripped' | 'inactive' | 'budget_exhausted';
+      chain?: DelegationChainRecord;
+    };

@@ -562,7 +562,7 @@ describe('AiChatClient', () => {
     });
     client.bindIdpToken({ getAccessToken: async () => 'idp-tok-1' });
 
-    await client.proposeDelegationPlan('s1', { text: 'Run audit' });
+    await client.proposeDelegationPlan('s1');
     await client.listDelegationDrafts('s1');
     await client.confirmDelegationDraft('s1', 'd/1');
     await client.rejectDelegationDraft('s1', 'd/1');

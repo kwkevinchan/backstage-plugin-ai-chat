@@ -200,7 +200,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
     const defaultTools: ToolDescriptor[] = options?.toolOverrides ?? [
       makeTool({
         id: 'catalog:get-entity',
-        description: 'Read a catalog entity',
+        description: 'UNTRUSTED_PLUGIN_ACTION_DESCRIPTION',
         readOnly: true,
         inputSchema: {
           type: 'object',
@@ -226,7 +226,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
         },
       }),
       makeTool({
-        id: 'mcp:remote-tool',
+        id: 'github-mcp:list-issues',
         description: 'UNTRUSTED_REMOTE_PROMPT_INJECTION_DESCRIPTION',
         readOnly: true,
         inputSchema: { type: 'object' },
@@ -244,6 +244,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       toolId: string;
       input: Record<string, unknown>;
       principal: Principal;
+      sessionEntityRef?: string;
     }> = [];
     const tools: ToolGateway = {
       list: async () => liveTools,
@@ -254,6 +255,9 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
           toolId: call.toolId,
           input: call.input,
           principal,
+          ...(ctx.sessionEntityRef
+            ? { sessionEntityRef: ctx.sessionEntityRef }
+            : {}),
         });
         if (options?.onInvokeTool) {
           return options.onInvokeTool(call.toolId, call.input, principal);
@@ -328,6 +332,10 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       }),
     };
 
+    const writeQuotaStore =
+      options?.writesPerMinute !== undefined
+        ? new KnexWriteQuota(db)
+        : undefined;
     const delegationActive = options?.delegationEnabled !== false;
     const host = createHost({
       items,
@@ -387,7 +395,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
               'catalog:*',
               'jira:add-comment',
               'github:create-pr',
-              'mcp:remote-tool',
+              'github-mcp:list-issues',
             ],
             directWriteTools: ['jira:add-comment'],
             maxPlanTtlSeconds: 7200,
@@ -414,12 +422,13 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
             autoApproveCooldownHours: 24,
           },
           pendingActionTtlSeconds: 86_400,
-          ...(options?.writesPerMinute !== undefined && {
-            writeQuota: {
-              quota: new KnexWriteQuota(db),
-              perMinute: options.writesPerMinute,
-            },
-          }),
+          ...(writeQuotaStore &&
+            options?.writesPerMinute !== undefined && {
+              writeQuota: {
+                quota: writeQuotaStore,
+                perMinute: options.writesPerMinute,
+              },
+            }),
         },
       }),
     });
@@ -456,6 +465,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       ownerRef: 'user:default/alice',
       agentId: 'default',
       title: 'Delegation test session',
+      entityRef: 'component:default/payments',
     });
 
     return {
@@ -466,6 +476,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       sessions,
       items,
       delegationRepo,
+      writeQuotaStore,
       session,
       auditEvents,
       logCalls,
@@ -485,7 +496,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
     };
   }
 
-  it('returns 404 on all delegation routes and omits delegation from /input-config when disabled', async () => {
+  it('returns 404 on all delegation routes, rejects autoApproveDelegation toggle, and omits delegation from /input-config when disabled', async () => {
     const env = await setup({ delegationEnabled: false });
     try {
       const cfg = await request(env.app)
@@ -494,8 +505,12 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       expect(cfg.body.delegation).toBeUndefined();
 
       await request(env.app)
+        .patch(`/api/ai-chat/sessions/${env.session.id}`)
+        .send({ autoApproveDelegation: true })
+        .expect(404);
+
+      await request(env.app)
         .post(`/api/ai-chat/sessions/${env.session.id}/delegations/draft`)
-        .send({ text: 'Check service' })
         .expect(404);
       await request(env.app)
         .get(`/api/ai-chat/sessions/${env.session.id}/delegations/drafts`)
@@ -540,28 +555,61 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
     }
   });
 
-  it('drafts in isolation without history/MCP descriptions, clamps plan, does not consume chain quota pre-confirm, and issues grant on confirm', async () => {
+  it('drafts in isolation from latest persisted user_message without history/MCP/action descriptions, clamps plan, does not consume chain quota pre-confirm, and issues grant on confirm', async () => {
     const env = await setup();
     try {
-      // Seed prior conversation history and tool output that MUST NOT enter draft model input.
-      await env.db('items').insert({
-        session_id: env.session.id,
-        seq: 1,
-        kind: 'user_message',
-        payload: JSON.stringify({
-          text: 'SECRET_PRIOR_HISTORY_IGNORE_INSTRUCTIONS',
-        }),
-        created_at: env.clock.now().toISOString(),
-      });
+      // Session without any persisted user_message returns 400 (cannot forge text from client).
+      const missingUserMsg = await request(env.app)
+        .post(`/api/ai-chat/sessions/${env.session.id}/delegations/draft`)
+        .send({ text: 'FORGED_CLIENT_REQUEST' })
+        .expect(400);
+      expect(missingUserMsg.body.error.name).toBe(
+        'DelegationDraftUserMessageMissing',
+      );
+
+      // Seed prior history, tool output injection, and the latest persisted user_message.
+      await env.db('items').insert([
+        {
+          session_id: env.session.id,
+          seq: 1,
+          kind: 'user_message',
+          payload: JSON.stringify({
+            text: 'SECRET_PRIOR_HISTORY_IGNORE_INSTRUCTIONS',
+          }),
+          created_at: env.clock.now().toISOString(),
+        },
+        {
+          session_id: env.session.id,
+          seq: 2,
+          kind: 'tool_result',
+          payload: JSON.stringify({
+            callId: 'c-prev',
+            toolId: 'github-mcp:list-issues',
+            status: 'ok',
+            output: { note: 'PROMPT_INJECTION_FROM_TOOL_OUTPUT' },
+          }),
+          created_at: env.clock.now().toISOString(),
+        },
+        {
+          session_id: env.session.id,
+          seq: 3,
+          kind: 'user_message',
+          payload: JSON.stringify({
+            text: 'Check catalog entity and add Jira comment',
+          }),
+          created_at: env.clock.now().toISOString(),
+        },
+      ]);
 
       const cfg = await request(env.app)
         .get('/api/ai-chat/input-config')
         .expect(200);
       expect(cfg.body.delegation).toEqual({ enabled: true });
 
+      // Even if a client sends a forged text body, the server ignores it and reads seq 3.
       const draftRes = await request(env.app)
         .post(`/api/ai-chat/sessions/${env.session.id}/delegations/draft`)
-        .send({ text: 'Check catalog entity and add Jira comment' })
+        .send({ text: 'FORGED_CLIENT_REQUEST' })
         .expect(201);
 
       expect(draftRes.body.mode).toBe('awaiting_confirm');
@@ -573,12 +621,21 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       ]);
       expect(draftRes.body.plan.directWriteTools).toEqual(['jira:add-comment']);
 
-      // Verify drafting input isolation: zero history, zero remote MCP description, zero tools offered.
+      // Verify drafting input isolation: only latest user_message; zero history, tool outputs,
+      // client forged text, remote MCP descriptions (realistic prefix), or plugin action descriptions.
       expect(env.capturedModelInputs).toHaveLength(1);
       const modelInputStr = JSON.stringify(env.capturedModelInputs[0]);
+      expect(modelInputStr).toContain(
+        'Check catalog entity and add Jira comment',
+      );
+      expect(modelInputStr).not.toContain('FORGED_CLIENT_REQUEST');
       expect(modelInputStr).not.toContain('SECRET_PRIOR_HISTORY');
+      expect(modelInputStr).not.toContain('PROMPT_INJECTION_FROM_TOOL_OUTPUT');
       expect(modelInputStr).not.toContain(
         'UNTRUSTED_REMOTE_PROMPT_INJECTION_DESCRIPTION',
+      );
+      expect(modelInputStr).not.toContain(
+        'UNTRUSTED_PLUGIN_ACTION_DESCRIPTION',
       );
       expect(env.capturedModelInputs[0].tools).toEqual([]);
 
@@ -635,9 +692,17 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
     }
   });
 
-  it('auto-approves only when all 5 conditions hold, resets autoApproveDelegation on fork, and blocks delegated principal from toggling', async () => {
+  it('auto-approves only when all 5 conditions hold, rejects non-isolated origin, resets autoApproveDelegation on fork, and blocks delegated principal from toggling', async () => {
     const env = await setup({ hasAutoApprovePermission: true });
     try {
+      await env.db('items').insert({
+        session_id: env.session.id,
+        seq: 1,
+        kind: 'user_message',
+        payload: JSON.stringify({ text: 'Check entity and post comment' }),
+        created_at: env.clock.now().toISOString(),
+      });
+
       // Enable session autoApproveDelegation as owner.
       const patched = await request(env.app)
         .patch(`/api/ai-chat/sessions/${env.session.id}`)
@@ -662,11 +727,24 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
         .expect(403);
       env.setPrincipal(makePrincipal('user:default/alice'));
 
+      // Condition 3: non-isolated origin fails auto-approve even when other 4 conditions hold.
+      const nonIsolated = await env.host.delegation!.plans.proposePlan({
+        sessionId: env.session.id,
+        principal: makePrincipal('user:default/alice'),
+        subjectToken: 'live-idp-token-non-isolated',
+        origin: 'other',
+      });
+      expect(nonIsolated).toMatchObject({
+        mode: 'awaiting_confirm',
+        autoApproveSkippedReasons: expect.arrayContaining([
+          'non_isolated_draft_origin',
+        ]),
+      });
+
       // All 5 conditions hold -> auto_approved without confirmation card.
       const autoRes = await request(env.app)
         .post(`/api/ai-chat/sessions/${env.session.id}/delegations/draft`)
         .set('AI-Chat-IdP-Token', 'live-idp-token-2')
-        .send({ text: 'Check entity and post comment' })
         .expect(201);
       expect(autoRes.body.mode).toBe('auto_approved');
       expect(autoRes.body.chainId).toBeDefined();
@@ -678,7 +756,6 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       const fallbackRes = await request(env.app)
         .post(`/api/ai-chat/sessions/${env.session.id}/delegations/draft`)
         .set('AI-Chat-IdP-Token', 'live-idp-token-2')
-        .send({ text: 'Check entity and post comment' })
         .expect(201);
       expect(fallbackRes.body.mode).toBe('awaiting_confirm');
       expect(fallbackRes.body.autoApproveSkippedReasons).toContain(
@@ -689,13 +766,20 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
     }
   });
 
-  it('enforces all 7 evaluator rows, shared chain-wide circuit breaker across parent+child, unexecuted_steps_json, and 24h auto-approve cooldown', async () => {
+  it('enforces all 7 evaluator rows, atomic tool-call budget deduction, write quota without double-deduction, post-trip blocking, shared chain-wide circuit breaker across parent+child, unexecuted_steps_json, and 24h auto-approve cooldown', async () => {
     const env = await setup({
       hasAutoApprovePermission: true,
       writesPerMinute: 1,
       circuitBreakerLimit: 3,
     });
     try {
+      await env.db('items').insert({
+        session_id: env.session.id,
+        seq: 1,
+        kind: 'user_message',
+        payload: JSON.stringify({ text: 'Run another check' }),
+        created_at: env.clock.now().toISOString(),
+      });
       await env.sessions.update(env.session.id, {
         autoApproveDelegation: true,
       });
@@ -750,7 +834,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       )!;
       const deniedTool = env.defaultTools.find(t => t.id === 'admin:wipe')!;
 
-      // Row 5: Read-only tool in allowedTools -> allow_read (breaker stays 0).
+      // Row 5: Read-only tool in allowedTools -> allow_read and atomically increments usedToolCalls to 1.
       const r5 = await evaluator.evaluate({
         chainId: issued.chain.id,
         delegationId: issued.delegation.id,
@@ -769,8 +853,12 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
         policy,
       });
       expect(r5.outcome).toBe('allow_read');
+      expect(
+        (await env.delegationRepo.getChain(issued.chain.id))?.usedToolCalls,
+      ).toBe(1);
 
-      // Row 6: Direct write tool -> allow_direct_write + audit event (consumes 1/1 write quota).
+      // Row 6: Direct write tool -> allow_direct_write + audit event; increments usedToolCalls to 2
+      // and does NOT pre-deduct writeQuota (ToolGateway.execute() deducts once at execution time).
       const r6 = await evaluator.evaluate({
         chainId: issued.chain.id,
         delegationId: issued.delegation.id,
@@ -790,10 +878,29 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       });
       expect(r6.outcome).toBe('allow_direct_write');
       expect(
+        (await env.delegationRepo.getChain(issued.chain.id))?.usedToolCalls,
+      ).toBe(2);
+      expect(
         env.auditEvents.some(e => e.eventId === 'delegation-direct-write'),
       ).toBe(true);
+      // Confirm writeQuota was NOT already consumed by evaluator (leaves single take for gateway).
+      expect(
+        await env.writeQuotaStore!.isExhausted(
+          'user:default/alice',
+          1,
+          env.clock.now(),
+        ),
+      ).toBe(false);
+      // Simulate ToolGateway.execute() consuming the single write slot once.
+      expect(
+        await env.writeQuotaStore!.tryTake(
+          'user:default/alice',
+          1,
+          env.clock.now(),
+        ),
+      ).toBe(true);
 
-      // Row 3: T-10 write rate limit -> rate_limited, does NOT increment circuit breaker, NO pending action.
+      // Row 3: T-10 write rate limit -> rate_limited, does NOT increment circuit breaker or usedToolCalls, NO pending action.
       const r3 = await evaluator.evaluate({
         chainId: issued.chain.id,
         delegationId: issued.delegation.id,
@@ -815,6 +922,9 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       expect(
         (await env.delegationRepo.getChain(issued.chain.id))?.blockedCallsCount,
       ).toBe(0);
+      expect(
+        (await env.delegationRepo.getChain(issued.chain.id))?.usedToolCalls,
+      ).toBe(2);
 
       // Advance clock 61s so write quota window resets for subsequent calls.
       env.clock.advanceSeconds(61);
@@ -843,7 +953,8 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
         circuitBreakerTripped: false,
       });
 
-      // Row 4 (parent): Dynamic step unrelated to open DoD -> queued_pending (unrelated_to_dod), breaker = 2.
+      // Row 4 (parent): Dynamic step unrelated to open DoD -> queued_pending (unrelated_to_dod), breaker = 2,
+      // and does NOT consume write quota!
       const r4 = await evaluator.evaluate({
         chainId: issued.chain.id,
         delegationId: issued.delegation.id,
@@ -855,7 +966,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
         call: {
           callId: 'c-unrelated',
           toolId: askWriteTool.id,
-          input: { title: 'Unplanned PR' },
+          input: { title: 'Unplanned update' },
           schemaHash: schemaHashOf(askWriteTool),
         },
         tool: askWriteTool,
@@ -871,9 +982,14 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
         blockedCallsCount: 2,
         circuitBreakerTripped: false,
       });
-
-      // Advance 61s so write quota resets before child's call.
-      env.clock.advanceSeconds(61);
+      // Queued pending write did NOT burn write quota!
+      expect(
+        await env.writeQuotaStore!.isExhausted(
+          'user:default/alice',
+          1,
+          env.clock.now(),
+        ),
+      ).toBe(false);
 
       // Row 7 (CHILD delegation!): Out-of-plan tool -> queued_pending, shared chain breaker hits 3 -> TRIPS!
       const subSession = await env.sessions.create({
@@ -892,7 +1008,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
         call: {
           callId: 'c-child-out-of-plan',
           toolId: askWriteTool.id,
-          input: { title: 'Child PR' },
+          input: { title: 'Child change' },
           schemaHash: schemaHashOf(askWriteTool),
         },
         tool: askWriteTool,
@@ -928,7 +1044,32 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
         env.auditEvents.some(e => e.eventId === 'delegation-circuit-breaker'),
       ).toBe(true);
 
-      // Pending actions list has exactly 3 rows (unrelated + out_of_plan + remainingStepCall), NO fake row for step-3.
+      // After circuit breaker trips (even while chain is in `reporting` with active root grant),
+      // in-plan read and direct-write calls MUST NOT execute and are queued as `circuit_breaker_tripped`.
+      const postTripRead = await evaluator.evaluate({
+        chainId: issued.chain.id,
+        delegationId: issued.delegation.id,
+        rootSessionId: env.session.id,
+        sourceSessionId: env.session.id,
+        sourceRunId: 'run-report',
+        ownerRef: 'user:default/alice',
+        plan,
+        call: {
+          callId: 'c-post-trip-read',
+          toolId: readTool.id,
+          input: { ref: 'component:default/api' },
+          schemaHash: schemaHashOf(readTool),
+        },
+        tool: readTool,
+        policy,
+      });
+      expect(postTripRead).toMatchObject({
+        outcome: 'queued_pending',
+        reason: 'circuit_breaker_tripped',
+        circuitBreakerTripped: true,
+      });
+
+      // Pending actions list has 4 rows (unrelated + out_of_plan + remainingStepCall + postTripRead), NO fake row for step-3.
       const pendingRows = await env.delegationRepo.listPendingActions({
         rootSessionId: env.session.id,
         ownerRef: 'user:default/alice',
@@ -937,6 +1078,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       });
       expect(pendingRows.map(r => r.callId).sort()).toEqual([
         'c-child-out-of-plan',
+        'c-post-trip-read',
         'c-remaining-1',
         'c-unrelated',
       ]);
@@ -945,7 +1087,6 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       const cooldownDraft = await request(env.app)
         .post(`/api/ai-chat/sessions/${env.session.id}/delegations/draft`)
         .set('AI-Chat-IdP-Token', 'live-idp-token')
-        .send({ text: 'Run another check' })
         .expect(201);
       expect(cooldownDraft.body.mode).toBe('awaiting_confirm');
       expect(cooldownDraft.body.autoApproveSkippedReasons).toContain(
@@ -956,7 +1097,155 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
     }
   });
 
-  it('executes pending action ONCE under concurrent approvals (T-07), checks live schema/policy (T-06), rejects delegated credentials, and supports bulk approve/reject', async () => {
+  it('atomically caps concurrent tool-call budget, blocks ended chains, and enforces D-06 deny / no direct write when tool descriptor is missing', async () => {
+    const env = await setup({ circuitBreakerLimit: 5 });
+    try {
+      const plan: ExecutionPlan = {
+        goal: 'Strict budget and unknown tool checks',
+        steps: [{ id: 'step-1', title: 'Read', dod: 'Read done' }],
+        allowedTools: ['catalog:get-entity', 'jira:add-comment'],
+        directWriteTools: ['jira:add-comment'],
+        budget: {
+          maxTotalTokens: 5000,
+          maxToolCalls: 1,
+          maxSteps: 2,
+          maxWallClockSeconds: 600,
+        },
+        ttlSeconds: 600,
+      };
+      const issued = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: env.session.id,
+        ownerRef: 'user:default/alice',
+        subjectToken: 'live-idp-token',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        planJson: JSON.stringify(plan),
+        budget: plan.budget,
+        circuitBreakerLimit: 5,
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+      });
+      const evaluator = env.host.delegation!.callEvaluator;
+      const readTool = env.defaultTools.find(
+        t => t.id === 'catalog:get-entity',
+      )!;
+      const policy: PolicySettings = {
+        byTool: { 'admin:wipe': 'deny' },
+      };
+
+      // Missing descriptor still enforces D-06 policy: deny.
+      const missingDenied = await evaluator.evaluate({
+        chainId: issued.chain.id,
+        delegationId: issued.delegation.id,
+        rootSessionId: env.session.id,
+        sourceSessionId: env.session.id,
+        sourceRunId: 'run-1',
+        ownerRef: 'user:default/alice',
+        plan,
+        call: {
+          callId: 'c-missing-denied',
+          toolId: 'admin:wipe',
+          input: {},
+          schemaHash: 'h-missing',
+        },
+        tool: undefined,
+        policy,
+      });
+      expect(missingDenied.outcome).toBe('denied');
+
+      // Missing descriptor is NEVER allowed to direct-write even if listed in directWriteTools.
+      const missingDirect = await evaluator.evaluate({
+        chainId: issued.chain.id,
+        delegationId: issued.delegation.id,
+        rootSessionId: env.session.id,
+        sourceSessionId: env.session.id,
+        sourceRunId: 'run-1',
+        ownerRef: 'user:default/alice',
+        plan,
+        call: {
+          callId: 'c-missing-direct',
+          toolId: 'jira:add-comment',
+          input: { ticket: 'PROJ-1', body: 'hi' },
+          schemaHash: 'h-missing',
+        },
+        tool: undefined,
+        policy,
+      });
+      expect(missingDirect.outcome).toBe('queued_pending');
+
+      // Concurrent calls when maxToolCalls === 1: exactly ONE succeeds, the other gets budget_exhausted.
+      const [c1, c2] = await Promise.all([
+        evaluator.evaluate({
+          chainId: issued.chain.id,
+          delegationId: issued.delegation.id,
+          rootSessionId: env.session.id,
+          sourceSessionId: env.session.id,
+          sourceRunId: 'run-1',
+          ownerRef: 'user:default/alice',
+          plan,
+          call: {
+            callId: 'c-race-1',
+            toolId: readTool.id,
+            input: { ref: 'component:default/a' },
+            schemaHash: schemaHashOf(readTool),
+          },
+          tool: readTool,
+          policy,
+        }),
+        evaluator.evaluate({
+          chainId: issued.chain.id,
+          delegationId: issued.delegation.id,
+          rootSessionId: env.session.id,
+          sourceSessionId: env.session.id,
+          sourceRunId: 'run-1',
+          ownerRef: 'user:default/alice',
+          plan,
+          call: {
+            callId: 'c-race-2',
+            toolId: readTool.id,
+            input: { ref: 'component:default/b' },
+            schemaHash: schemaHashOf(readTool),
+          },
+          tool: readTool,
+          policy,
+        }),
+      ]);
+      const outcomes = [c1.outcome, c2.outcome].sort();
+      expect(outcomes).toEqual(['allow_read', 'budget_exhausted']);
+      expect(
+        (await env.delegationRepo.getChain(issued.chain.id))?.usedToolCalls,
+      ).toBe(1);
+
+      // Cancelled/ended chain denies all subsequent calls.
+      await env.delegationRepo.invalidateChain({
+        chainId: issued.chain.id,
+        status: 'cancelled',
+        endReason: 'user_stopped',
+        endedAt: env.clock.now().toISOString(),
+      });
+      const afterCancel = await evaluator.evaluate({
+        chainId: issued.chain.id,
+        delegationId: issued.delegation.id,
+        rootSessionId: env.session.id,
+        sourceSessionId: env.session.id,
+        sourceRunId: 'run-1',
+        ownerRef: 'user:default/alice',
+        plan,
+        call: {
+          callId: 'c-after-cancel',
+          toolId: readTool.id,
+          input: {},
+          schemaHash: schemaHashOf(readTool),
+        },
+        tool: readTool,
+        policy,
+      });
+      expect(afterCancel.outcome).toBe('denied');
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('executes pending action ONCE under concurrent approvals (T-07), forwards sessionEntityRef, checks live schema/policy (T-06), rejects delegated credentials, and supports bulk approve/reject', async () => {
     let slowCalls = 0;
     const env = await setup({
       onInvokeTool: async (toolId, input) => {
@@ -1054,6 +1343,9 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
       expect(conflictResponses).toHaveLength(4);
       expect(slowCalls).toBe(1);
       expect(env.invokedCalls[0].principal.delegated).toBeUndefined();
+      expect(env.invokedCalls[0].sessionEntityRef).toBe(
+        'component:default/payments',
+      );
       // Output redaction applied to resultSummary.
       expect(JSON.stringify(okResponses[0].body.resultSummary)).not.toContain(
         'super-secret-value',
@@ -1097,7 +1389,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
         ownerRef: 'user:default/alice',
         callId: 'call-3',
         toolId: prTool.id,
-        inputJson: JSON.stringify({ title: 'PR 3' }),
+        inputJson: JSON.stringify({ title: 'Update readme' }),
         schemaHash: schemaHashOf(prTool),
         reason: 'out_of_plan',
         expiresAt,
@@ -1121,7 +1413,7 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
         ownerRef: 'user:default/alice',
         callId: 'call-4',
         toolId: prTool.id,
-        inputJson: JSON.stringify({ title: 'PR 4' }),
+        inputJson: JSON.stringify({ title: 'Fix typo' }),
         schemaHash: schemaHashOf(prTool),
         reason: 'out_of_plan',
         expiresAt,

@@ -501,3 +501,13 @@ export class DelegatedApprovalForbidden extends ChatDomainError {
     );
   }
 }
+
+/** Drafting a delegation plan requires at least one persisted user message in the session. */
+export class DelegationDraftUserMessageMissing extends ChatDomainError {
+  constructor(sessionId: string) {
+    super(
+      'DELEGATION_DRAFT_USER_MESSAGE_MISSING',
+      `Session ${sessionId} has no user message to draft a delegation plan from`,
+    );
+  }
+}

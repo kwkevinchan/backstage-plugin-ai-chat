@@ -31,7 +31,6 @@ import {
   type DecideToolCallRequest,
   type InsertChatMessageRequest,
   type InsertQueuedMessageRequest,
-  type ProposeDelegationPlanRequest,
   type QueueChatMessageRequest,
   type ReorderQueueRequest,
   type ResumeChatRunRequest,
@@ -141,13 +140,6 @@ export const updateSessionBody = requestContract<UpdateChatSessionRequest>()(
     autoApproveDelegation: z.boolean().optional(),
   }),
 );
-
-export const proposeDelegationPlanBody =
-  requestContract<ProposeDelegationPlanRequest>()(
-    z.object({
-      text: noNulString(MAX_MESSAGE_LENGTH, { min: 1, trim: true }),
-    }),
-  );
 
 export const pendingActionsQuery = z.object({
   status: z
@@ -407,7 +399,6 @@ export const REQUEST_BODY_CONTRACTS: Record<string, z.ZodTypeAny> = {
   'POST /sessions/{id}/shares': createShareBody,
   'PATCH /sessions/{id}/shares/{shareId}': updateShareBody,
   'POST /sessions/{id}/fork': forkSessionBody,
-  'POST /sessions/{id}/delegations/draft': proposeDelegationPlanBody,
 };
 
 /** The parsed value, or an `InputError` (400) that names the fields. */

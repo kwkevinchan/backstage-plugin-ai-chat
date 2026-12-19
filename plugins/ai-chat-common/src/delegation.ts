@@ -106,12 +106,6 @@ export interface DelegationPendingAction {
   updatedAt: string;
 }
 
-/** Body of `POST /sessions/:id/delegations/draft`. @public */
-export interface ProposeDelegationPlanRequest {
-  /** Single-turn user request text used to draft the plan in isolation. */
-  text: string;
-}
-
 /** Response of `POST /sessions/:id/delegations/draft`. @public */
 export interface ProposeDelegationPlanResponse {
   mode: 'awaiting_confirm' | 'auto_approved';

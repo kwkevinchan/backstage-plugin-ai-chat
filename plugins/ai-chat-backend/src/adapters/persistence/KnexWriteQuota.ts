@@ -61,4 +61,18 @@ export class KnexWriteQuota implements WriteQuota {
       .returning('writes');
     return rows.length > 0;
   }
+
+  async isExhausted(
+    userRef: string,
+    perMinute: number,
+    now: Date,
+  ): Promise<boolean> {
+    if (perMinute <= 0) return true;
+    const startMs = Math.floor(now.getTime() / MINUTE_MS) * MINUTE_MS;
+    const windowStart = new Date(startMs).toISOString();
+    const row = await this.knex('write_quota_windows')
+      .where({ user_ref: userRef, window_start: windowStart })
+      .first<{ writes: number | string }>('writes');
+    return row !== undefined && Number(row.writes) >= perMinute;
+  }
 }

@@ -62,4 +62,73 @@ describe('principalFromRequest', () => {
       principalFromRequest(request(mockCredentials.service.header()), services),
     ).rejects.toThrow();
   });
+
+  it('marks principal.delegated when the verified Backstage user JWT carries delegated: true', async () => {
+    const jwt = [
+      Buffer.from(
+        JSON.stringify({ typ: 'vnd.backstage.user', alg: 'ES256' }),
+      ).toString('base64url'),
+      Buffer.from(
+        JSON.stringify({ sub: 'user:default/jane', delegated: true }),
+      ).toString('base64url'),
+      'sig',
+    ].join('.');
+    const principal = await principalFromRequest(request(`Bearer ${jwt}`), {
+      ...services,
+      httpAuth: mockServices.httpAuth.mock({
+        credentials: jest
+          .fn()
+          .mockResolvedValue(mockCredentials.user('user:default/jane')),
+      }),
+    });
+    expect(principal.delegated).toBe(true);
+  });
+
+  it('marks principal.delegated for vnd.backstage.limited-user tokens so uip downgrade cannot bypass approval checks', async () => {
+    const limitedJwt = [
+      Buffer.from(
+        JSON.stringify({ typ: 'vnd.backstage.limited-user', alg: 'ES256' }),
+      ).toString('base64url'),
+      Buffer.from(JSON.stringify({ sub: 'user:default/jane' })).toString(
+        'base64url',
+      ),
+      'sig',
+    ].join('.');
+    const principal = await principalFromRequest(
+      request(`Bearer ${limitedJwt}`),
+      {
+        ...services,
+        httpAuth: mockServices.httpAuth.mock({
+          credentials: jest
+            .fn()
+            .mockResolvedValue(mockCredentials.user('user:default/jane')),
+        }),
+      },
+    );
+    expect(principal.delegated).toBe(true);
+  });
+
+  it('does not mark principal.delegated for a normal interactive Backstage user JWT', async () => {
+    const normalJwt = [
+      Buffer.from(
+        JSON.stringify({ typ: 'vnd.backstage.user', alg: 'ES256' }),
+      ).toString('base64url'),
+      Buffer.from(JSON.stringify({ sub: 'user:default/jane' })).toString(
+        'base64url',
+      ),
+      'sig',
+    ].join('.');
+    const principal = await principalFromRequest(
+      request(`Bearer ${normalJwt}`),
+      {
+        ...services,
+        httpAuth: mockServices.httpAuth.mock({
+          credentials: jest
+            .fn()
+            .mockResolvedValue(mockCredentials.user('user:default/jane')),
+        }),
+      },
+    );
+    expect(principal.delegated).toBeUndefined();
+  });
 });

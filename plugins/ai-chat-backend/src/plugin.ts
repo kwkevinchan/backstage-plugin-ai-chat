@@ -360,9 +360,11 @@ export const aiChatPlugin = createBackendPlugin({
         );
         const shares = new KnexShareRepository(db, clock, ids);
         const modelInputs = new KnexModelInputLog(db, clock);
-        permissionsRegistry.addPermissions([
-          aiChatDelegationAutoApprovePermission,
-        ]);
+        if (aiChat.delegation.enabled) {
+          permissionsRegistry.addPermissions([
+            aiChatDelegationAutoApprovePermission,
+          ]);
+        }
         const authorizer = registerSessionAccess(permissionsRegistry, {
           sessions,
           shares,

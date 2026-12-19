@@ -71,6 +71,7 @@ export type {
   DelegationStatus,
   DelegationTerminalStatus,
   DelegationUseCase,
+  ReserveToolCallBudgetResult,
 } from './DelegationRepository';
 export { ACTIVE_DELEGATION_STATUSES } from './DelegationRepository';
 export type {

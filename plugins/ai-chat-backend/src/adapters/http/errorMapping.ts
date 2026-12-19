@@ -32,6 +32,7 @@ import {
   DelegationDisabled,
   DelegationDraftConflict,
   DelegationDraftNotFound,
+  DelegationDraftUserMessageMissing,
   DelegationIdpTokenRequired,
   EmptyMessage,
   ExpiredSessionNotFound,
@@ -175,7 +176,10 @@ export function toHttpError(error: unknown): unknown {
   if (error instanceof DelegatedApprovalForbidden) {
     return new NamedHttpError(error.name, 403, error.message);
   }
-  if (error instanceof DelegationIdpTokenRequired) {
+  if (
+    error instanceof DelegationIdpTokenRequired ||
+    error instanceof DelegationDraftUserMessageMissing
+  ) {
     return new NamedHttpError(error.name, 400, error.message);
   }
   if (error instanceof NotTaskRequester) {

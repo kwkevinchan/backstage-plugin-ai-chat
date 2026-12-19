@@ -333,7 +333,14 @@ describe('authModuleKeycloakBearerProvider', () => {
         3600,
       );
 
-      // 5. Returned Backstage token authenticates as a real user principal.
+      // 5. Returned Backstage token carries signed `delegated: true` and authenticates as a real user principal.
+      const [, payloadPart] = okBody.backstageIdentity.token.split('.');
+      const decodedPayload = JSON.parse(
+        Buffer.from(payloadPart, 'base64url').toString('utf8'),
+      ) as { sub?: string; delegated?: boolean };
+      expect(decodedPayload.sub).toBe('user:default/alice');
+      expect(decodedPayload.delegated).toBe(true);
+
       const probeRes = await fetch(`${baseUrl}/api/whoami-probe/me`, {
         headers: {
           Authorization: `Bearer ${okBody.backstageIdentity.token}`,

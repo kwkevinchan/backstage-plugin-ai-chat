@@ -47,7 +47,8 @@ exports.up = async function up(knex) {
       .string('root_session_id', 64)
       .notNullable()
       .references('id')
-      .inTable('sessions');
+      .inTable('sessions')
+      .onDelete('CASCADE');
     table.string('owner_ref', 255).notNullable();
     table.string('status', 32).notNullable();
     table.string('origin', 64).notNullable();

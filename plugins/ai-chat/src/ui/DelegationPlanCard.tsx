@@ -51,7 +51,9 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
   const { draft, busy = false, error, onConfirm, onReject } = props;
   const { plan } = draft;
   const directWriteSet = new Set(plan.directWriteTools);
-  const readOnlyTools = plan.allowedTools.filter(t => !directWriteSet.has(t));
+  const otherAllowedTools = plan.allowedTools.filter(
+    t => !directWriteSet.has(t),
+  );
   const hasDirectWrites = plan.directWriteTools.length > 0;
   const expiresAt = plan.expiresAt ?? draft.expiresAt;
 
@@ -86,13 +88,13 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
         </ol>
       </div>
 
-      {readOnlyTools.length > 0 && (
+      {otherAllowedTools.length > 0 && (
         <div className={cx('delegation-section')}>
           <div className={cx('delegation-section-label')}>
-            Read-only tools ({readOnlyTools.length})
+            Allowed tools ({otherAllowedTools.length})
           </div>
           <div className={cx('delegation-tool-chips')}>
-            {readOnlyTools.map(toolId => (
+            {otherAllowedTools.map(toolId => (
               <code key={toolId} className={cx('delegation-tool-chip')}>
                 {toolId}
               </code>

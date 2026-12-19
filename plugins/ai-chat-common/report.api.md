@@ -1090,11 +1090,6 @@ export function parseAsyncTaskSignal(
 ): AsyncTaskSignal | undefined;
 
 // @public
-export interface ProposeDelegationPlanRequest {
-  text: string;
-}
-
-// @public
 export interface ProposeDelegationPlanResponse {
   autoApproveSkippedReasons?: string[];
   // (undocumented)

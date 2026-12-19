@@ -155,15 +155,32 @@ export class DelegatedCallEvaluator {
     const now = this.options.clock.now();
     const nowIso = now.toISOString();
     const nowMs = now.getTime();
-    const policyDecision = input.tool
-      ? decidePolicy(input.tool, input.policy)
-      : 'ask';
+    const policyDescriptor: ToolDescriptor = input.tool ?? {
+      id: input.call.toolId,
+      readOnly: false,
+      description: '',
+      inputSchema: {},
+      schemaHash: input.call.schemaHash,
+    };
+    const policyDecision = decidePolicy(policyDescriptor, input.policy);
+
+    const chain = await this.options.delegations.getChain(input.chainId);
 
     // Row 1: Administrator delegation.deny or D-06 policy deny -> reject, +1 breaker, NO pending action.
     if (
       policyDecision === 'deny' ||
       matchesAnyToolPattern(input.call.toolId, this.options.delegationDeny)
     ) {
+      if (!chain || isChainEndedOrTripped(chain)) {
+        return {
+          outcome: 'denied',
+          modelMessage: `Tool "${input.call.toolId}" is denied by administrator policy.`,
+          blockedCallsCount: chain?.blockedCallsCount ?? 0,
+          circuitBreakerTripped: Boolean(
+            chain?.trippedAt || chain?.status === 'tripped',
+          ),
+        };
+      }
       const trip = await this.bumpBreakerAndHandleTrip(input, nowIso, nowMs, {
         includeCurrentCallOnTrip: false,
       });
@@ -178,9 +195,52 @@ export class DelegatedCallEvaluator {
       };
     }
 
+    // Never allow execution on a missing, already-tripped, or non-active chain.
+    if (!chain) {
+      return {
+        outcome: 'denied',
+        modelMessage: 'Delegation chain is no longer active.',
+        blockedCallsCount: 0,
+        circuitBreakerTripped: false,
+      };
+    }
+    if (chain.trippedAt) {
+      if (chain.status === 'reporting' || chain.status === 'tripped') {
+        const pendingAction = await this.queuePendingAction(
+          input,
+          input.call,
+          'circuit_breaker_tripped',
+          nowIso,
+          nowMs,
+        );
+        return {
+          outcome: 'queued_pending',
+          reason: 'circuit_breaker_tripped',
+          pendingAction,
+          modelMessage:
+            'Circuit breaker has already tripped for this delegation chain; tool call queued for owner approval.',
+          blockedCallsCount: chain.blockedCallsCount,
+          circuitBreakerTripped: true,
+        };
+      }
+      return {
+        outcome: 'denied',
+        modelMessage: 'Delegation chain is no longer active.',
+        blockedCallsCount: chain.blockedCallsCount,
+        circuitBreakerTripped: true,
+      };
+    }
+    if (chain.status !== 'active' && chain.status !== 'reporting') {
+      return {
+        outcome: 'denied',
+        modelMessage: `Delegation chain is not executable (${chain.status}).`,
+        blockedCallsCount: chain.blockedCallsCount,
+        circuitBreakerTripped: false,
+      };
+    }
+
     // Row 2: Shared chain budget exhausted -> reject, +1 breaker; queues call only if trip occurs.
-    const chain = await this.options.delegations.getChain(input.chainId);
-    if (chain && isChainBudgetExhausted(chain, nowMs)) {
+    if (isChainBudgetExhausted(chain, nowMs)) {
       const trip = await this.bumpBreakerAndHandleTrip(input, nowIso, nowMs, {
         includeCurrentCallOnTrip: true,
       });
@@ -195,15 +255,16 @@ export class DelegatedCallEvaluator {
       };
     }
 
-    // Row 3: T-10 write rate limit -> reject, does NOT count toward circuit breaker, NO pending action.
+    // Row 3: T-10 write rate limit -> read-only check so pending/blocked calls
+    // never consume quota and allowed writes are deducted once by ToolGateway.execute().
     const isWriteLike = !input.tool || !input.tool.readOnly;
-    if (isWriteLike && this.options.writeQuota) {
-      const allowedByQuota = await this.options.writeQuota.quota.tryTake(
+    if (isWriteLike && this.options.writeQuota?.quota.isExhausted) {
+      const exhausted = await this.options.writeQuota.quota.isExhausted(
         input.ownerRef,
         this.options.writeQuota.perMinute,
         now,
       );
-      if (!allowedByQuota) {
+      if (exhausted) {
         return {
           outcome: 'rate_limited',
           modelMessage: 'Write rate limit exceeded. Try again later.',
@@ -250,16 +311,69 @@ export class DelegatedCallEvaluator {
       input.call.toolId,
     );
 
-    // Row 5: Read-only, D-06 policy === 'allow' (never 'ask' / egress), and in plan.allowedTools -> direct execute.
-    if (input.tool?.readOnly && policyDecision === 'allow' && inAllowedTools) {
-      return {
-        outcome: 'allow_read',
-        circuitBreakerTripped: false,
-      };
-    }
+    const isEligibleRead =
+      Boolean(input.tool?.readOnly) &&
+      policyDecision === 'allow' &&
+      inAllowedTools;
+    const isEligibleDirectWrite = Boolean(input.tool) && inDirectWriteTools;
 
-    // Row 6: Write tool (or policy === 'ask' read-only/egress tool) explicitly listed in plan.directWriteTools -> direct execute + audit.
-    if (inDirectWriteTools) {
+    // Row 5 / Row 6: Atomically reserve tool-call budget under lock before allowing execution.
+    if (isEligibleRead || isEligibleDirectWrite) {
+      const reservation = await this.options.delegations.reserveToolCallBudget({
+        chainId: input.chainId,
+        nowIso,
+      });
+      if (!reservation.allowed) {
+        if (reservation.reason === 'tripped') {
+          const pendingAction = await this.queuePendingAction(
+            input,
+            input.call,
+            'circuit_breaker_tripped',
+            nowIso,
+            nowMs,
+          );
+          return {
+            outcome: 'queued_pending',
+            reason: 'circuit_breaker_tripped',
+            pendingAction,
+            modelMessage:
+              'Circuit breaker has already tripped for this delegation chain; tool call queued for owner approval.',
+            blockedCallsCount: reservation.chain?.blockedCallsCount ?? 0,
+            circuitBreakerTripped: true,
+          };
+        }
+        if (
+          reservation.reason === 'inactive' ||
+          reservation.reason === 'not_found'
+        ) {
+          return {
+            outcome: 'denied',
+            modelMessage: 'Delegation chain is no longer active.',
+            blockedCallsCount: reservation.chain?.blockedCallsCount ?? 0,
+            circuitBreakerTripped: false,
+          };
+        }
+        const trip = await this.bumpBreakerAndHandleTrip(input, nowIso, nowMs, {
+          includeCurrentCallOnTrip: true,
+        });
+        return {
+          outcome: 'budget_exhausted',
+          modelMessage: 'Delegation budget is exhausted.',
+          blockedCallsCount: trip.blockedCallsCount,
+          circuitBreakerTripped: trip.tripped,
+          ...(trip.trippedPendingActions
+            ? { trippedPendingActions: trip.trippedPendingActions }
+            : {}),
+        };
+      }
+
+      if (isEligibleRead) {
+        return {
+          outcome: 'allow_read',
+          circuitBreakerTripped: false,
+        };
+      }
+
       await this.recordAudit({
         eventId: 'delegation-direct-write',
         actorRef: input.ownerRef,
@@ -470,6 +584,16 @@ export class DelegatedCallEvaluator {
       });
     }
   }
+}
+
+function isChainEndedOrTripped(chain: {
+  status: string;
+  trippedAt?: string;
+}): boolean {
+  return (
+    Boolean(chain.trippedAt) ||
+    (chain.status !== 'active' && chain.status !== 'reporting')
+  );
 }
 
 function isChainBudgetExhausted(

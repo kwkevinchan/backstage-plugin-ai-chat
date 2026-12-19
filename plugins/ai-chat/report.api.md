@@ -32,7 +32,6 @@ import type { DelegationPendingAction } from '@kwkevinchan/backstage-plugin-ai-c
 import type { DelegationPendingActionStatus } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { InsertChatMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { InsertQueuedMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { ProposeDelegationPlanRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ProposeDelegationPlanResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { QueueChatMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { RejectAllPendingActionsResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -129,10 +128,7 @@ export interface AiChatApi {
   listShares(id: string): Promise<ChatShare[]>;
   // (undocumented)
   listToolsets(): Promise<ChatToolset[]>;
-  proposeDelegationPlan?(
-    id: string,
-    request: ProposeDelegationPlanRequest,
-  ): Promise<ProposeDelegationPlanResponse>;
+  proposeDelegationPlan?(id: string): Promise<ProposeDelegationPlanResponse>;
   queueMessage(
     id: string,
     request: QueueChatMessageRequest,

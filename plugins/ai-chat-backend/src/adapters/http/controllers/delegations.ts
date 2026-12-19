@@ -28,11 +28,7 @@ import type {
   PendingActionService,
 } from '../../../application';
 import { DelegationDisabled, type Principal } from '../../../domain';
-import {
-  parse,
-  pendingActionsQuery,
-  proposeDelegationPlanBody,
-} from '../requestSchemas';
+import { parse, pendingActionsQuery } from '../requestSchemas';
 
 export type DelegationUseCases = {
   delegationPlans?: Pick<
@@ -56,15 +52,12 @@ export class DelegationsController {
   async proposePlan(
     principal: Principal,
     sessionId: string,
-    body: unknown,
     subjectToken?: string,
   ): Promise<ProposeDelegationPlanResponse> {
     const plans = this.requirePlans();
-    const { text } = parse(proposeDelegationPlanBody, body);
     const result = await plans.proposePlan({
       sessionId,
       principal,
-      userTurnText: text,
       ...(subjectToken !== undefined && { subjectToken }),
     });
     if (result.mode === 'auto_approved') {

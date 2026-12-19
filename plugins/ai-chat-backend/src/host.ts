@@ -673,6 +673,7 @@ export function createHost(ports: HostPorts) {
           DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS;
         const plans = new DelegationPlanService({
           sessions,
+          items,
           shares,
           access,
           agents,
@@ -810,6 +811,7 @@ export function createHost(ports: HostPorts) {
         notify,
         logger,
         runEnded,
+        delegationEnabled: Boolean(delegationServices),
       }),
       deleteSession: new DeleteSession({ sessions, access, runs }),
       sendMessage: new SendMessage({

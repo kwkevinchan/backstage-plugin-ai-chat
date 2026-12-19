@@ -25,4 +25,10 @@ export interface WriteQuota {
    * between callers at the same time, also on other backends.
    */
   tryTake(userRef: string, perMinute: number, now: Date): Promise<boolean>;
+
+  /**
+   * Read-only check for whether `userRef` has already reached `perMinute` in
+   * the minute of `now` without consuming a slot.
+   */
+  isExhausted?(userRef: string, perMinute: number, now: Date): Promise<boolean>;
 }

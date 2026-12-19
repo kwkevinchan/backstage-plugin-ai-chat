@@ -437,14 +437,7 @@ export function createRouter(options: RouterOptions): express.Router {
       const idpToken = readIdpToken(req, logger);
       res
         .status(201)
-        .json(
-          await delegations.proposePlan(
-            user,
-            req.params.id,
-            req.body,
-            idpToken,
-          ),
-        );
+        .json(await delegations.proposePlan(user, req.params.id, idpToken));
     }),
   );
   router.get(

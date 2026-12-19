@@ -39,7 +39,6 @@ import type {
   DelegationPendingActionStatus,
   InsertChatMessageRequest,
   InsertQueuedMessageRequest,
-  ProposeDelegationPlanRequest,
   ProposeDelegationPlanResponse,
   QueueChatMessageRequest,
   RejectAllPendingActionsResponse,
@@ -243,11 +242,8 @@ export interface AiChatApi {
   ): Promise<ChatMemory>;
   /** Deletes one of the signed-in user's personal memories. */
   deleteMemory?(id: string): Promise<void>;
-  /** Drafts an isolated delegated execution plan for this session. */
-  proposeDelegationPlan?(
-    id: string,
-    request: ProposeDelegationPlanRequest,
-  ): Promise<ProposeDelegationPlanResponse>;
+  /** Drafts an isolated delegated execution plan from the session's latest user message. */
+  proposeDelegationPlan?(id: string): Promise<ProposeDelegationPlanResponse>;
   /** Lists awaiting-confirmation delegation drafts of this session. */
   listDelegationDrafts?(id: string): Promise<DelegationDraft[]>;
   /** Confirms a delegation draft and issues the delegation grant. */

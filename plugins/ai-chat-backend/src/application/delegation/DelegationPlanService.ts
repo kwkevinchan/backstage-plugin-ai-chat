@@ -18,6 +18,7 @@ import {
   decidePolicy,
   type Clock,
   type IdGenerator,
+  type ItemLog,
   type ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
 import type {
@@ -28,9 +29,11 @@ import {
   DelegatedApprovalForbidden,
   DelegationDraftConflict,
   DelegationDraftNotFound,
+  DelegationDraftUserMessageMissing,
   DelegationIdpTokenRequired,
   evaluateAutoApproveEligibility,
   type AutoApproveSkippedReason,
+  type DelegationPlanOrigin,
   type DraftAvailableTool,
   type PlanAutoApproveTemplate,
   type PlanUpperBoundTemplate,
@@ -53,8 +56,15 @@ import { DraftExecutionPlan } from './DraftExecutionPlan';
 /** Default draft expiry before confirmation (30 minutes). */
 export const DEFAULT_DRAFT_EXPIRY_SECONDS = 1800;
 
+export type DraftItemReader = Pick<ItemLog, 'read'> & {
+  latestUserMessage?(
+    sessionId: string,
+  ): Promise<{ seq: number; text: string } | undefined>;
+};
+
 export type DelegationPlanServiceOptions = {
   sessions: SessionRepository;
+  items: DraftItemReader;
   shares: ShareRepository;
   access: Pick<
     AccessControl,
@@ -73,6 +83,8 @@ export type DelegationPlanServiceOptions = {
   defaultPlanTtlSeconds: number;
   draftExpirySeconds?: number;
   toolCategories: Readonly<Record<string, string>>;
+  /** Optional administrator-authored tool summaries; raw tool descriptions are never forwarded. */
+  toolSummaries?: Readonly<Record<string, string>>;
   delegationDeny: readonly string[];
   upperBound: PlanUpperBoundTemplate;
   autoApprove: PlanAutoApproveTemplate;
@@ -122,8 +134,9 @@ export class DelegationPlanService {
   async proposePlan(input: {
     sessionId: string;
     principal: Principal;
-    userTurnText: string;
     subjectToken?: string;
+    /** Internal caller origin; defaults to isolated server-read user turn. */
+    origin?: DelegationPlanOrigin;
     signal?: AbortSignal;
   }): Promise<ProposePlanResult> {
     if (input.principal.delegated) {
@@ -131,6 +144,17 @@ export class DelegationPlanService {
     }
     const session = await this.options.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.options, session, input.principal);
+
+    const userTurnText = await readLatestUserMessageText(
+      this.options.items,
+      session.id,
+    );
+    if (!userTurnText) {
+      throw new DelegationDraftUserMessageMissing(session.id);
+    }
+
+    const origin: DelegationPlanOrigin =
+      input.origin ?? 'isolated_user_turn_draft';
 
     const agent = await this.options.agents.agent(session.agentId);
     const model = this.options.models.forAgent(agent);
@@ -154,21 +178,20 @@ export class DelegationPlanService {
         continue;
       }
       const category = this.options.toolCategories[tool.id];
-      // Omit remote MCP arbitrary descriptions from drafting input.
-      const isRemoteMcp = tool.id.startsWith('mcp:');
+      // Never forward untrusted remote MCP or plugin-authored tool descriptions
+      // into drafting input; only administrator-authored summaries are allowed.
+      const adminSummary = this.options.toolSummaries?.[tool.id]?.trim();
       availableTools.push({
         id: tool.id,
         readOnly: tool.readOnly,
         ...(category ? { category } : {}),
-        ...(!isRemoteMcp && tool.description
-          ? { adminSummary: tool.description.slice(0, 200) }
-          : {}),
+        ...(adminSummary ? { adminSummary: adminSummary.slice(0, 200) } : {}),
       });
     }
 
     const plan = await this.drafter.execute({
       input: {
-        userTurnText: input.userTurnText,
+        userTurnText,
         upperBound: this.options.upperBound,
         availableTools,
         maxStepsPerChain: this.options.maxStepsPerChain,
@@ -203,7 +226,7 @@ export class DelegationPlanService {
 
     const evaluation = evaluateAutoApproveEligibility({
       plan: planWithExpiry,
-      origin: 'isolated_user_turn_draft',
+      origin,
       hasAutoApprovePermission,
       sessionAutoApproveDelegation: session.autoApproveDelegation === true,
       autoApproveTemplate: this.options.autoApprove,
@@ -243,7 +266,7 @@ export class DelegationPlanService {
       id: this.options.ids.next(),
       rootSessionId: session.id,
       ownerRef: session.ownerRef,
-      origin: 'isolated_user_turn_draft',
+      origin,
       planJson,
       planHash,
       expiresAt: draftExpiresAt,
@@ -387,6 +410,26 @@ export class DelegationPlanService {
 
 function parseStoredPlan(planJson: string): ExecutionPlan {
   return JSON.parse(planJson) as ExecutionPlan;
+}
+
+async function readLatestUserMessageText(
+  items: DraftItemReader,
+  sessionId: string,
+): Promise<string | undefined> {
+  if (items.latestUserMessage) {
+    const latest = await items.latestUserMessage(sessionId);
+    const trimmed = latest?.text.trim();
+    return trimmed ? trimmed : undefined;
+  }
+  const all = await items.read(sessionId);
+  for (let i = all.length - 1; i >= 0; i -= 1) {
+    const item = all[i];
+    if (item.kind === 'user_message') {
+      const trimmed = item.text.trim();
+      if (trimmed) return trimmed;
+    }
+  }
+  return undefined;
 }
 
 function toPublicDraft(

@@ -41,6 +41,7 @@ export {
   DelegationDisabled,
   DelegationDraftConflict,
   DelegationDraftNotFound,
+  DelegationDraftUserMessageMissing,
   DelegationIdpTokenRequired,
   EmptyMessage,
   ExpiredSessionNotFound,

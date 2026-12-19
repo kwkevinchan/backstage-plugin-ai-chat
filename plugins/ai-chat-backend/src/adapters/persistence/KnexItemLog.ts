@@ -228,6 +228,19 @@ export class KnexItemLog implements ItemLog, SessionPreviewReader {
     return row ? (toItem(row) as PlanUpdateItem) : undefined;
   }
 
+  async latestUserMessage(
+    sessionId: string,
+  ): Promise<{ seq: number; text: string } | undefined> {
+    const row = await this.knex<ItemRow>('items')
+      .where({ session_id: sessionId, kind: 'user_message' })
+      .orderBy('seq', 'desc')
+      .first('seq', 'payload');
+    if (!row) return undefined;
+    const parsed = JSON.parse(row.payload) as { text?: unknown };
+    if (typeof parsed.text !== 'string') return undefined;
+    return { seq: Number(row.seq), text: parsed.text };
+  }
+
   async append(
     sessionId: string,
     drafts: ItemDraft[],

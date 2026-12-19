@@ -135,7 +135,12 @@ export class PendingActionService {
       status: 'claimed',
     });
 
-    return this.executeClaimedAction(claimed, input.principal, input.signal);
+    return this.executeClaimedAction(
+      claimed,
+      input.principal,
+      session.entityRef,
+      input.signal,
+    );
   }
 
   async approveAll(input: {
@@ -271,6 +276,7 @@ export class PendingActionService {
   private async executeClaimedAction(
     claimed: DelegationPendingActionRecord,
     principal: Principal,
+    sessionEntityRef?: string,
     signal?: AbortSignal,
   ): Promise<DelegationPendingAction> {
     const finish = async (
@@ -316,6 +322,7 @@ export class PendingActionService {
       principal,
       sessionId: claimed.rootSessionId,
       runId: claimed.sourceRunId,
+      ...(sessionEntityRef ? { sessionEntityRef } : {}),
     };
     const policy = await this.options.agents.policy();
     const liveTools = await this.options.tools.list(callCtx, {
