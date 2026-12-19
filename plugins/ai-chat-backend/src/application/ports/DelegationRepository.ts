@@ -1,0 +1,258 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/** Lifecycle status shared by `delegation_chains` and `delegations`. */
+export type DelegationStatus =
+  | 'queued'
+  | 'active'
+  | 'reporting'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'expired'
+  | 'tripped';
+
+/** Non-terminal statuses eligible for renewal and counted as active grants. */
+export const ACTIVE_DELEGATION_STATUSES: readonly DelegationStatus[] = [
+  'queued',
+  'active',
+  'reporting',
+];
+
+export type DelegationTerminalStatus =
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'expired'
+  | 'tripped';
+
+export type DelegationUseCase = 'proactive_report' | 'subagent';
+export type DelegationApprovalMode =
+  | 'manual'
+  | 'auto_approved'
+  | 'fixed_template';
+
+/** Row in `delegation_chains`. */
+export type DelegationChainRecord = {
+  id: string;
+  rootSessionId: string;
+  ownerRef: string;
+  status: DelegationStatus;
+  useCase: DelegationUseCase;
+  approvalMode: DelegationApprovalMode;
+  maxTotalTokens: number;
+  maxToolCalls: number;
+  maxSteps: number;
+  maxWallClockSeconds: number;
+  usedTotalTokens: number;
+  usedToolCalls: number;
+  usedSteps: number;
+  blockedCallsCount: number;
+  circuitBreakerLimit: number;
+  trippedAt?: string;
+  unexecutedStepsJson?: string;
+  expiresAt: string;
+  startedAt?: string;
+  endedAt?: string;
+  endReason?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/**
+ * Row in `delegations`. `encryptedRefreshToken` is always a JWE ciphertext or
+ * omitted (`NULL` once ended) — never a plaintext token.
+ */
+export type DelegationRecord = {
+  id: string;
+  chainId: string;
+  parentDelegationId?: string;
+  rootSessionId: string;
+  childSessionId?: string;
+  ownerRef: string;
+  depth: number;
+  status: DelegationStatus;
+  planJson: string;
+  planHash: string;
+  exchangeClientId: string;
+  keycloakSid?: string;
+  encryptedRefreshToken?: string;
+  lastRenewedAt?: string;
+  nextRenewAt?: string;
+  reportPending: boolean;
+  nextDispatchAt?: string;
+  dispatchAttempts: number;
+  expiresAt: string;
+  endedAt?: string;
+  endReason?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/**
+ * Metadata and ciphertext captured in memory just before clearing a delegation
+ * row so the caller can decide whether to invoke Keycloak `/revoke`.
+ */
+export type ClearedDelegationCredential = {
+  delegationId: string;
+  chainId: string;
+  rootSessionId: string;
+  ownerRef: string;
+  exchangeClientId: string;
+  keycloakSid?: string;
+  encryptedRefreshToken: string;
+};
+
+export type CreateChainInput = {
+  id: string;
+  rootSessionId: string;
+  ownerRef: string;
+  status: DelegationStatus;
+  useCase: DelegationUseCase;
+  approvalMode: DelegationApprovalMode;
+  maxTotalTokens: number;
+  maxToolCalls: number;
+  maxSteps: number;
+  maxWallClockSeconds: number;
+  circuitBreakerLimit: number;
+  expiresAt: string;
+  startedAt?: string;
+  createdAt: string;
+};
+
+export type CreateDelegationInput = {
+  id: string;
+  chainId: string;
+  parentDelegationId?: string;
+  rootSessionId: string;
+  childSessionId?: string;
+  ownerRef: string;
+  depth: number;
+  status: DelegationStatus;
+  planJson: string;
+  planHash: string;
+  exchangeClientId: string;
+  keycloakSid?: string;
+  encryptedRefreshToken: string;
+  lastRenewedAt: string;
+  nextRenewAt: string;
+  expiresAt: string;
+  createdAt: string;
+};
+
+/**
+ * Operations available inside {@link DelegationRepository.withLockedDelegation}.
+ * `delegation` reflects the latest persisted row re-read after acquiring the
+ * database row lock.
+ */
+export interface DelegationLockHandle {
+  readonly delegation: DelegationRecord;
+  updateRenewed(input: {
+    encryptedRefreshToken: string;
+    keycloakSid?: string;
+    lastRenewedAt: string;
+    nextRenewAt: string;
+    updatedAt: string;
+  }): Promise<DelegationRecord>;
+  invalidateChain(input: {
+    status: DelegationTerminalStatus;
+    endReason: string;
+    endedAt: string;
+  }): Promise<{
+    clearedCredentials: ClearedDelegationCredential[];
+    delegationIds: string[];
+  }>;
+}
+
+/** Persistence port for delegation chains and grants. */
+export interface DelegationRepository {
+  createChainWithRootDelegation(input: {
+    chain: CreateChainInput;
+    delegation: CreateDelegationInput;
+  }): Promise<{
+    chain: DelegationChainRecord;
+    delegation: DelegationRecord;
+  }>;
+
+  createChildDelegation(
+    input: CreateDelegationInput,
+  ): Promise<DelegationRecord>;
+
+  getChain(chainId: string): Promise<DelegationChainRecord | undefined>;
+
+  getDelegation(delegationId: string): Promise<DelegationRecord | undefined>;
+
+  listDelegationsByChain(chainId: string): Promise<DelegationRecord[]>;
+
+  listDueForRenewal(input: {
+    now: string;
+    limit: number;
+  }): Promise<DelegationRecord[]>;
+
+  /**
+   * Acquires a row lock (`SELECT ... FOR UPDATE` on PostgreSQL) on the
+   * delegation row inside a transaction, re-reads the latest row, and passes
+   * it to `fn`. Returns `undefined` when no such row exists.
+   */
+  withLockedDelegation<T>(
+    delegationId: string,
+    fn: (handle: DelegationLockHandle) => Promise<T>,
+  ): Promise<T | undefined>;
+
+  /**
+   * Marks the chain and all its non-terminal delegations with `status` and
+   * immediately clears `encrypted_refresh_token = NULL`.
+   */
+  invalidateChain(input: {
+    chainId: string;
+    status: DelegationTerminalStatus;
+    endReason: string;
+    endedAt: string;
+  }): Promise<{
+    chain?: DelegationChainRecord;
+    delegationIds: string[];
+    clearedCredentials: ClearedDelegationCredential[];
+  }>;
+
+  /**
+   * Marks the target delegation and all its descendants with `status` and
+   * clears `encrypted_refresh_token = NULL` in a single transaction.
+   */
+  revokeDelegationTree(input: {
+    delegationId: string;
+    status: DelegationTerminalStatus;
+    endReason: string;
+    endedAt: string;
+  }): Promise<{
+    chainId?: string;
+    rootSessionId?: string;
+    ownerRef?: string;
+    revokedIds: string[];
+    clearedCredentials: ClearedDelegationCredential[];
+  }>;
+
+  /**
+   * Counts other active delegations (`status IN ('queued','active','reporting')`
+   * with a non-null encrypted refresh token) sharing the same
+   * `(owner_ref, keycloak_sid, exchange_client_id)` tuple.
+   */
+  countOtherActiveForClient(input: {
+    ownerRef: string;
+    keycloakSid: string;
+    exchangeClientId: string;
+    excludeDelegationIds?: readonly string[];
+  }): Promise<number>;
+}

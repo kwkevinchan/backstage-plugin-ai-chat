@@ -95,6 +95,19 @@ describe('readAiChatConfig', () => {
         temporalPluginId: 'temporal',
         reauthSignal: 'reauth',
       },
+      delegation: {
+        enabled: false,
+        active: false,
+        maxChainsPerUser: 2,
+        maxDepth: 2,
+        maxStepsPerChain: 10,
+        subDelegation: { scopes: [] },
+        renewal: {
+          intervalSeconds: 600,
+          renewBeforeIdleSeconds: 900,
+        },
+        backstageTokenBufferSeconds: 30,
+      },
       quickPrompts: [],
     });
   });

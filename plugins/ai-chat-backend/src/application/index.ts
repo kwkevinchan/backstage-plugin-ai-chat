@@ -114,3 +114,19 @@ export type { ShareServiceDeps } from './usecases/ShareService';
 export { StartNextQueued } from './usecases/StartNextQueued';
 export { UploadAttachment } from './usecases/UploadAttachment';
 export { UpdateSession } from './usecases/UpdateSession';
+export {
+  DEFAULT_RENEW_DELEGATIONS_BATCH_SIZE,
+  DelegatedIdentityResolver,
+  DelegationGrantService,
+  RenewDelegations,
+  type ChainInvalidatedEvent,
+  type DelegatedIdentityResolverOptions,
+  type DelegationGrantServiceOptions,
+  type IssueGrantInput,
+  type IssueSubGrantInput,
+  type RenewDelegationsOptions,
+  type RenewDelegationsSummary,
+  type ResolvedBackstageUserToken,
+  type RevokeChainInput,
+  type RevokeDelegationInput,
+} from './delegation';

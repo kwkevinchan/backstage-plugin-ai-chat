@@ -32,12 +32,48 @@ export type {
   AuditEvent,
   AuditLog,
   AuditSpan,
+  DelegationAuditEvent,
   ExpireAuditEvent,
   McpToolChangeAuditEvent,
   QueueAuditEvent,
   ShareAuditEvent,
   ToolAuditEvent,
 } from './AuditLog';
+export type {
+  DelegationCipherHeader,
+  DelegationCrypto,
+} from './DelegationCrypto';
+export type {
+  DelegationExpiredNotice,
+  DelegationNotifier,
+} from './DelegationNotifier';
+export {
+  DelegatingDelegationNotifier,
+  NoopDelegationNotifier,
+} from './DelegationNotifier';
+export type {
+  ClearedDelegationCredential,
+  CreateChainInput,
+  CreateDelegationInput,
+  DelegationApprovalMode,
+  DelegationChainRecord,
+  DelegationLockHandle,
+  DelegationRecord,
+  DelegationRepository,
+  DelegationStatus,
+  DelegationTerminalStatus,
+  DelegationUseCase,
+} from './DelegationRepository';
+export { ACTIVE_DELEGATION_STATUSES } from './DelegationRepository';
+export type {
+  BackstageUserTokenClient,
+  BackstageUserTokenResult,
+  DelegationOAuthClient,
+  DelegationTokenClient,
+  DelegationTokenErrorCode,
+  DelegationTokenResult,
+} from './DelegationTokenClient';
+export { DelegationTokenError } from './DelegationTokenClient';
 export type { EntityReader } from './EntityReader';
 export type {
   ExpiredSession,

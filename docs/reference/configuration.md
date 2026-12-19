@@ -806,6 +806,39 @@ createApiFactory({
 });
 ```
 
+## Delegated runs (`aiChat.delegation`, off by default)
+
+`aiChat.delegation` configures delegated-run grants, sub-delegation token exchange, background refresh-token renewal, and Backstage user-token resolution through `keycloak-bearer`. It is off by default (`enabled: false`): while off, no delegation services are wired, no background renewal task is scheduled, and no additional outbound requests are made.
+
+Delegation requires `aiChat.tokenExchange.enabled: true` and a dedicated OAuth 2.0 Token Exchange client under `aiChat.delegation.tokenExchange` with both a different `clientId` and a different 32-byte `encryptionKey` from `aiChat.tokenExchange`. Using a dedicated client prevents an RFC 7009 `/revoke` call for a delegation grant from revoking orchestrator tickets in the same Keycloak SSO session. If `aiChat.delegation.enabled` is `true` while `aiChat.tokenExchange.enabled` is `false`, `aiChat.delegation.tokenExchange` is omitted, or the `clientId` or `encryptionKey` matches `aiChat.tokenExchange`, startup logs a warning and keeps delegation inactive.
+
+| Setting                                            | Type            | Default | Description                                                                                                                                                      |
+| -------------------------------------------------- | --------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aiChat.delegation`                                | object          | `{}`    | Delegated-run grant and renewal settings.                                                                                                                        |
+| `aiChat.delegation.enabled`                        | boolean         | `false` | Master switch for delegated-run grants and the global `ai-chat-renew-delegations` task.                                                                          |
+| `aiChat.delegation.maxChainsPerUser`               | integer         | `2`     | Maximum concurrent active or reporting subagent chains per user (`1`–`20`).                                                                                      |
+| `aiChat.delegation.maxDepth`                       | integer         | `2`     | Maximum sub-delegation depth (`1`–`2`; hard ceiling `2`).                                                                                                        |
+| `aiChat.delegation.maxStepsPerChain`               | integer         | `10`    | Maximum steps across a delegation chain (`1`–`10`; hard ceiling `10`).                                                                                           |
+| `aiChat.delegation.tokenExchange`                  | object          | —       | Dedicated token-exchange client for delegated runs. Required when `enabled` is `true`.                                                                           |
+| `aiChat.delegation.tokenExchange.tokenUrl`         | string          | —       | Token endpoint URL. Set this, or `baseUrl` together with `realm`, not both.                                                                                      |
+| `aiChat.delegation.tokenExchange.baseUrl`          | string          | —       | Keycloak base URL without a realm path. Used with `realm`.                                                                                                       |
+| `aiChat.delegation.tokenExchange.realm`            | string          | —       | Keycloak realm name. Used with `baseUrl`.                                                                                                                        |
+| `aiChat.delegation.tokenExchange.revocationUrl`    | string          | derived | RFC 7009 revocation endpoint URL. Defaults to `tokenUrl` with trailing `/token` replaced by `/revoke`.                                                           |
+| `aiChat.delegation.tokenExchange.clientId`         | string          | —       | Dedicated exchange client id. Must differ from `aiChat.tokenExchange.clientId`.                                                                                  |
+| `aiChat.delegation.tokenExchange.clientSecret`     | string (secret) | —       | Client secret for the dedicated exchange client.                                                                                                                 |
+| `aiChat.delegation.tokenExchange.audience`         | string          | —       | Target audience requested on delegation token exchange.                                                                                                          |
+| `aiChat.delegation.tokenExchange.encryptionKey`    | string (secret) | —       | 32-byte base64 or base64url key for direct JWE (`A256GCM`) refresh-token storage. Must differ from `aiChat.tokenExchange.encryptionKey`.                         |
+| `aiChat.delegation.tokenExchange.timeoutMs`        | integer         | `10000` | Timeout in milliseconds for delegation token requests (`1000`–`60000`).                                                                                          |
+| `aiChat.delegation.subDelegation`                  | object          | `{}`    | Optional dedicated client or OAuth scopes for sub-delegation exchanges.                                                                                          |
+| `aiChat.delegation.subDelegation.clientId`         | string          | —       | Optional dedicated client id for sub-delegation exchanges. Must be set with `clientSecret` and `audience`, and must differ from `aiChat.tokenExchange.clientId`. |
+| `aiChat.delegation.subDelegation.clientSecret`     | string (secret) | —       | Client secret for the dedicated sub-delegation client.                                                                                                           |
+| `aiChat.delegation.subDelegation.audience`         | string          | —       | Target audience for the dedicated sub-delegation client.                                                                                                         |
+| `aiChat.delegation.subDelegation.scopes`           | string[]        | `[]`    | Optional OAuth scopes requested during sub-delegation exchanges.                                                                                                 |
+| `aiChat.delegation.renewal`                        | object          | `{}`    | Background renewal schedule settings.                                                                                                                            |
+| `aiChat.delegation.renewal.intervalSeconds`        | integer         | `600`   | Interval in seconds between global `ai-chat-renew-delegations` runs (`30`–`86400`).                                                                              |
+| `aiChat.delegation.renewal.renewBeforeIdleSeconds` | integer         | `900`   | Minimum seconds before idle expiry at which active grants are renewed (`30`–`86400`).                                                                            |
+| `aiChat.delegation.backstageTokenBufferSeconds`    | integer         | `30`    | Safety buffer in seconds subtracted from `min(keycloakAccessExp, backstageTokenExp)` when caching delegated Backstage user tokens (`0`–`600`).                   |
+
 ## A2A Targets (`aiChat.a2a`)
 
 This section applies only when `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` is installed. When `aiChat.a2a.targets` is set, the module registers `a2a:send-message` (write) and `a2a:get-task` (read-only), accepting only the target ids listed here.

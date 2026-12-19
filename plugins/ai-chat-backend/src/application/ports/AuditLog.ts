@@ -172,6 +172,48 @@ export type AsyncTaskTerminalAuditEvent = {
   status: 'completed' | 'failed' | 'canceled';
 };
 
+/**
+ * Lifecycle events for delegated-run grants (issue, sub-delegation, renewal
+ * failure, revocation, expiration). Carries identifiers and fixed reason
+ * labels only — never tokens, refresh tokens, JWEs, or tool payloads.
+ */
+export type DelegationAuditEvent =
+  | {
+      eventId: 'delegation-issue';
+      actorRef: string;
+      sessionId: string;
+      chainId: string;
+      delegationId: string;
+      useCase: 'proactive_report' | 'subagent';
+      approvalMode: 'manual' | 'auto_approved' | 'fixed_template';
+    }
+  | {
+      eventId: 'delegation-sub-issue';
+      actorRef: string;
+      sessionId: string;
+      chainId: string;
+      delegationId: string;
+      parentDelegationId: string;
+      depth: number;
+    }
+  | {
+      eventId: 'delegation-renew-failed';
+      actorRef: string;
+      sessionId: string;
+      chainId: string;
+      delegationId: string;
+      errorName: string;
+    }
+  | {
+      eventId: 'delegation-revoke' | 'delegation-expire';
+      actorRef: string;
+      sessionId: string;
+      chainId: string;
+      delegationId: string;
+      keycloakRevoked: boolean;
+      reason?: string;
+    };
+
 export type AuditEvent =
   | ToolAuditEvent
   | ExpireAuditEvent
@@ -182,6 +224,7 @@ export type AuditEvent =
   | AttachmentAuditEvent
   | AsyncTaskAuditEvent
   | AsyncTaskTerminalAuditEvent
+  | DelegationAuditEvent
   | McpToolChangeAuditEvent;
 
 /** An event that has begun; end it with `success` or `fail`. */
