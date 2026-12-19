@@ -69,7 +69,10 @@ export type DelegatedRunExecutorDeps = {
   settings: RunSettings;
   delegations: DelegationRepository;
   evaluator: Pick<DelegatedCallEvaluator, 'evaluate'>;
-  grants: Pick<DelegationGrantService, 'issueSubGrant' | 'revokeChain'>;
+  grants: Pick<
+    DelegationGrantService,
+    'issueSubGrant' | 'prepareSubGrant' | 'revokeChain'
+  >;
   resolveDelegatedPrincipal: (
     delegationId: string,
     signal?: AbortSignal,
@@ -433,7 +436,11 @@ export class DelegatedRunExecutor {
     });
     if (!derived.ok) return derived;
 
-    const minted = await this.deps.grants.issueSubGrant({
+    if (!this.deps.delegations.redispatchStep) {
+      return { ok: false, reason: 'Repository does not support redispatchStep' };
+    }
+
+    const { draft } = await this.deps.grants.prepareSubGrant({
       parentDelegationId: reporting.id,
       planJson: JSON.stringify(derived.plan),
       expiresAt: derived.expiresAt,
@@ -441,32 +448,10 @@ export class DelegatedRunExecutor {
       signal: input.signal,
     });
 
-    if (!this.deps.delegations.redispatchStep) {
-      return { ok: false, reason: 'Repository does not support redispatchStep' };
-    }
     const recorded = await this.deps.delegations.redispatchStep({
       chainId: chain.id,
       reportingDelegationId: reporting.id,
-      newDelegation: {
-        id: minted.delegation.id,
-        chainId: chain.id,
-        parentDelegationId: reporting.id,
-        rootSessionId: reporting.rootSessionId,
-        ownerRef: reporting.ownerRef,
-        depth: minted.delegation.depth,
-        status: 'active',
-        planJson: minted.delegation.planJson,
-        planHash: minted.delegation.planHash,
-        exchangeClientId: minted.delegation.exchangeClientId,
-        ...(minted.delegation.keycloakSid !== undefined && {
-          keycloakSid: minted.delegation.keycloakSid,
-        }),
-        encryptedRefreshToken: minted.delegation.encryptedRefreshToken ?? '',
-        lastRenewedAt: minted.delegation.lastRenewedAt ?? nowIso,
-        nextRenewAt: minted.delegation.nextRenewAt ?? nowIso,
-        expiresAt: minted.delegation.expiresAt,
-        createdAt: nowIso,
-      },
+      newDelegation: draft,
       maxStepsPerChain: this.deps.maxStepsPerChain,
       nowIso,
     });
@@ -479,11 +464,11 @@ export class DelegatedRunExecutor {
       actorRef: reporting.ownerRef,
       sessionId: reporting.rootSessionId,
       chainId: chain.id,
-      delegationId: minted.delegation.id,
+      delegationId: recorded.delegation.id,
       stepId: input.stepId,
     });
     await span.success();
-    this.deps.onRedispatched?.(chain.id, minted.delegation.id);
+    this.deps.onRedispatched?.(chain.id, recorded.delegation.id);
     return {
       ok: true,
       childDelegation: recorded.delegation,

@@ -64,13 +64,17 @@ describe('delegation_trigger and DelegatedRunHooks', () => {
     expect(
       decideNextAction(
         [trigger],
-        { steps: 0, toolCalls: 0, elapsedSeconds: 0 },
+        { stepsUsed: 0, toolCallsUsed: 0, elapsedSeconds: 0 },
         defaultLimits,
       ),
     ).toEqual({ type: 'call_model' });
 
     expect(latestDirectUserSeq([trigger])).toBe(1);
-    const segments = toSegments([trigger], {});
+    const segments = toSegments([trigger], {
+      results: new Map(),
+      decisions: new Map(),
+      started: new Set(),
+    });
     expect(segments).toHaveLength(1);
     expect(segments[0].role).toBe('user');
     expect(segments[0].messages).toEqual([
@@ -103,7 +107,7 @@ describe('delegation_trigger and DelegatedRunHooks', () => {
     const usageDeltas: Array<{ tokensDelta?: number; stepsDelta?: number }> = [];
     const afterExecute = jest.fn(async () => {});
     const evaluateToolCall = jest.fn(async ({ call }) => {
-      if (call.callId === 'c-write') {
+      if (call.modelCallId === 'c-write') {
         return {
           action: 'execute' as const,
           writeToolStarted: true,
@@ -125,21 +129,33 @@ describe('delegation_trigger and DelegatedRunHooks', () => {
     });
 
     expect(outcome).toEqual({ status: 'completed' });
-    expect(t.tools.executed.map(c => c.callId)).toEqual(['c-write']);
+    expect(t.tools.executed.map(c => c.modelCallId)).toEqual(['c-write']);
     expect(afterExecute).toHaveBeenCalledTimes(1);
     expect(evaluateToolCall).toHaveBeenCalledTimes(2);
     expect(usageDeltas.reduce((s, d) => s + (d.stepsDelta ?? 0), 0)).toBe(2);
     expect(usageDeltas.reduce((s, d) => s + (d.tokensDelta ?? 0), 0)).toBe(210);
 
     const persisted = await t.read();
+    const writeCall = persisted.find(
+      i => i.kind === 'tool_call' && i.modelCallId === 'c-write',
+    );
+    const skipCall = persisted.find(
+      i => i.kind === 'tool_call' && i.modelCallId === 'c-skip',
+    );
+    expect(writeCall && writeCall.kind === 'tool_call').toBe(true);
+    expect(skipCall && skipCall.kind === 'tool_call').toBe(true);
+    const writeCallId =
+      writeCall?.kind === 'tool_call' ? writeCall.callId : undefined;
+    const skipCallId =
+      skipCall?.kind === 'tool_call' ? skipCall.callId : undefined;
     expect(
-      persisted.some(i => i.kind === 'tool_started' && i.callId === 'c-write'),
+      persisted.some(i => i.kind === 'tool_started' && i.callId === writeCallId),
     ).toBe(true);
     expect(
-      persisted.find(i => i.kind === 'tool_result' && i.callId === 'c-skip'),
+      persisted.find(i => i.kind === 'tool_result' && i.callId === skipCallId),
     ).toMatchObject({
       status: 'ok',
-      output: { message: 'Queued for owner approval' },
+      message: 'Queued for owner approval',
     });
   });
 

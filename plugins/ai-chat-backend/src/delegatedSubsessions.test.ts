@@ -43,6 +43,7 @@ import {
   KnexSessionRepository,
   KnexShareRepository,
 } from './adapters/persistence';
+import { createAfterRun } from './application';
 import type {
   AccessControl,
   AgentCatalog,
@@ -154,7 +155,8 @@ async function createEnv(options?: {
   const access: AccessControl = {
     canReadSession: async ({ session, principal }) => {
       if (session.ownerRef === principal.userRef) return true;
-      if (session.parentSessionId !== undefined) return false;
+      const full = await sessions.get(session.id);
+      if (full?.parentSessionId !== undefined) return false;
       const list = await shares.listBySession(session.id);
       return list.some(
         s => !s.revokedAt && s.subjectRef === principal.userRef,
@@ -989,7 +991,6 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
       await env.queue.add(main.id, { text: 'next question' }, { max: 5 });
       await finishRun(env, reportRun);
 
-      const { createAfterRun } = await import('./application');
       const afterRun = createAfterRun({
         queue: env.queue,
         startNext: { execute: jest.fn() } as never,

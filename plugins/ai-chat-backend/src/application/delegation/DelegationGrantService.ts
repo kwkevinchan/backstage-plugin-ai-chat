@@ -20,6 +20,7 @@ import {
   DelegationTokenError,
   type AuditLog,
   type ClearedDelegationCredential,
+  type CreateDelegationInput,
   type DelegationApprovalMode,
   type DelegationChainRecord,
   type DelegationCrypto,
@@ -216,9 +217,13 @@ export class DelegationGrantService {
    * exchanging the parent's Keycloak access token (using a dedicated
    * sub-delegation client or optional scopes when configured).
    */
-  async issueSubGrant(
+  async prepareSubGrant(
     input: IssueSubGrantInput,
-  ): Promise<{ delegation: DelegationRecord }> {
+  ): Promise<{
+    parent: DelegationRecord;
+    nextDepth: number;
+    draft: CreateDelegationInput;
+  }> {
     const parent = await this.options.delegations.getDelegation(
       input.parentDelegationId,
     );
@@ -282,7 +287,7 @@ export class DelegationGrantService {
     );
 
     const childSid = exchanged.sid ?? parent.keycloakSid;
-    const child = await this.options.delegations.createChildDelegation({
+    const draft: CreateDelegationInput = {
       id: delegationId,
       chainId: parent.chainId,
       parentDelegationId: parent.id,
@@ -300,14 +305,23 @@ export class DelegationGrantService {
       nextRenewAt,
       expiresAt: input.expiresAt,
       createdAt: nowIso,
-    });
+    };
+
+    return { parent, nextDepth, draft };
+  }
+
+  async issueSubGrant(
+    input: IssueSubGrantInput,
+  ): Promise<{ delegation: DelegationRecord }> {
+    const { parent, nextDepth, draft } = await this.prepareSubGrant(input);
+    const child = await this.options.delegations.createChildDelegation(draft);
 
     await this.recordAudit({
       eventId: 'delegation-sub-issue',
       actorRef: parent.ownerRef,
       sessionId: parent.rootSessionId,
       chainId: parent.chainId,
-      delegationId,
+      delegationId: draft.id,
       parentDelegationId: parent.id,
       depth: nextDepth,
     });
