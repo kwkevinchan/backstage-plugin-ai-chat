@@ -194,12 +194,22 @@ export function decisionOf(
 export function dedupeKeyOf(body: ItemBody): string | undefined;
 
 // @public
+export type DelegatedExtraTool = {
+  descriptor: ToolDescriptor;
+  validate?(input: JsonObject): ValidationResult;
+  execute(
+    call: ToolCallItem,
+    opts: {
+      signal: AbortSignal;
+    },
+  ): Promise<ToolOutput>;
+};
+
+// @public
 export type DelegatedRunHooks = {
   disableTools?: boolean;
-  onUsage?(delta: {
-    tokensDelta?: number;
-    stepsDelta?: number;
-  }): Promise<void> | void;
+  extraTools?: readonly DelegatedExtraTool[];
+  onUsage?(delta: { tokensDelta?: number }): Promise<void> | void;
   evaluateToolCall?(input: {
     call: ToolCallItem;
     tool: ToolDescriptor | undefined;

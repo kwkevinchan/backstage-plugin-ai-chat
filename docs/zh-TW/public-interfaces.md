@@ -24,7 +24,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 
 | 入口                                                                         | 角色                  | API 報告                                                             | 匯出數 |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 126    |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 127    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 135    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64     |
