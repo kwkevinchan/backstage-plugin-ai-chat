@@ -856,7 +856,7 @@ createApiFactory({
 | `aiChat.delegation.pendingActions.ttlSeconds`                 | integer        | `86400`  | 待核准動作逾期失效秒數（`60`–`604800`）。                                                                                             |
 | `aiChat.delegation.proactiveReport`                           | object         | `{}`     | 主動開口設定。需要 `aiChat.asyncTaskWatchdog.enabled`。                                                                               |
 | `aiChat.delegation.proactiveReport.enabled`                   | boolean        | `false`  | 為 true 時，使用者在場的請求派出非同步任務，會順帶簽發一張固定 1 步的委派；看門狗偵測到任務結束後，助理在主對話回報結果。             |
-| `aiChat.delegation.proactiveReport.ssoSessionMaxSeconds`      | integer        | `36000`  | 身分提供者的 SSO Session Max。主動開口的 grant 不會超過這個時間（`300`–`2592000`）。                                                  |
+| `aiChat.delegation.proactiveReport.ssoSessionMaxSeconds`      | integer        | `36000`  | 主動開口的 grant 從派出任務起最多等任務結束多久。請設成身分提供者 SSO Session Max 或更短（`300`–`2592000`）。                         |
 
 ## A2A 目標（`aiChat.a2a`）
 

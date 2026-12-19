@@ -882,7 +882,7 @@ export class DelegatedRunExecutor {
     const descriptor: ToolDescriptor = {
       id: ADD_PLAN_STEP_TOOL_ID,
       description:
-        'Declare a step you add to your own plan before calling a tool for it. Name the plan step (DoD) it serves in parentDodId. A step not linked to an open DoD is queued for the owner to approve instead of running. Counts as one step against the chain step limit.',
+        'Declare a step you add to your own plan before calling a tool for it. Name the plan step (DoD) it serves in parentDodId. A step not linked to a plan step is queued for the owner to approve instead of running. Counts as one step against the chain step limit.',
       readOnly: false,
       inputSchema: {
         type: 'object',
@@ -962,7 +962,7 @@ export class DelegatedRunExecutor {
             usedSteps: result.chain.usedSteps,
             maxSteps: result.chain.maxSteps,
             ...(!linked && {
-              note: 'This step is not linked to an open DoD; its tool call will be queued for owner approval.',
+              note: 'This step is not linked to a plan step; its tool call will be queued for owner approval.',
             }),
           },
         };

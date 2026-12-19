@@ -2464,3 +2464,113 @@ describe('steps a subagent adds to its own plan', () => {
     }
   });
 });
+
+describe('propose_delegation tool', () => {
+  const TOOL_ID = 'propose_delegation';
+
+  it('is offered in a user-present run and triggers the plan proposal from the latest user message', async () => {
+    const offered: string[][] = [];
+    let mainCalls = 0;
+    const draftJson = JSON.stringify(
+      basePlan({
+        allowedTools: ['catalog:get-entity'],
+        directWriteTools: [],
+      }),
+    );
+    const env = await createEnv({
+      scriptModel: input => {
+        if (input.tools.length === 0) {
+          // The isolated drafting call has no tools.
+          return [
+            { type: 'text', text: draftJson },
+            { type: 'usage', inputTokens: 10, outputTokens: 20 },
+          ];
+        }
+        offered.push(input.tools.map(t => t.id));
+        mainCalls += 1;
+        if (mainCalls === 1) {
+          return [
+            {
+              type: 'tool_call',
+              modelCallId: 'pd-1',
+              toolId: TOOL_ID,
+              input: { plan: 'ignored text from the model' },
+            },
+            { type: 'usage', inputTokens: 10, outputTokens: 5 },
+          ];
+        }
+        return [
+          { type: 'text', text: 'Please review the plan.' },
+          { type: 'usage', inputTokens: 10, outputTokens: 5 },
+        ];
+      },
+    });
+    try {
+      const main = await env.sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      await request(env.app)
+        .post(`/api/ai-chat/sessions/${main.id}/runs`)
+        .set('AI-Chat-IdP-Token', 'live-idp-token')
+        .send({ text: 'Check the catalog entity in the background' })
+        .expect(200);
+
+      expect(offered[0]).toContain(TOOL_ID);
+      const drafts = await env.delegationRepo.listAwaitingDrafts({
+        rootSessionId: main.id,
+        ownerRef: 'user:default/alice',
+        nowIso: env.clock.now().toISOString(),
+      });
+      expect(drafts).toHaveLength(1);
+      expect(JSON.stringify(drafts[0])).not.toContain('ignored text');
+      const items = await env.items.read(main.id);
+      expect(
+        items.find(i => i.kind === 'tool_result' && i.status === 'ok'),
+      ).toBeDefined();
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('is not offered to delegated report runs', async () => {
+    const offered: string[][] = [];
+    const env = await createEnv({
+      proactiveReport: true,
+      scriptModel: input => {
+        offered.push(input.tools.map(t => t.id));
+        return [
+          { type: 'text', text: 'done' },
+          { type: 'usage', inputTokens: 10, outputTokens: 5 },
+        ];
+      },
+    });
+    try {
+      const main = await env.sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      await env.host.delegation!.proactive!.issue({
+        sessionId: main.id,
+        ownerRef: 'user:default/alice',
+        subjectToken: 'idp-proactive',
+        binding: {
+          taskId: 'wf-1',
+          sourceId: 'temporal',
+          toolId: 'temporal:describe-workflow',
+          input: { namespace: 'default', workflowId: 'wf-1', runId: 'run-1' },
+        },
+      });
+      await env.host.delegation!.proactive!.onTaskTerminal({
+        sessionId: main.id,
+        taskId: 'wf-1',
+      });
+      await waitFor(() => offered.length > 0);
+      expect(offered[0]).not.toContain(TOOL_ID);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+});

@@ -1601,9 +1601,10 @@ export interface Config {
          */
         enabled?: boolean;
         /**
-         * The identity provider's SSO Session Max for signed-in users, in
-         * seconds. A proactive grant never outlives it. Integer from 300 to
-         * 2592000. Defaults to 36000 (10 hours, the Keycloak default).
+         * The longest a proactive grant waits for its task to end, in seconds,
+         * counted from dispatch. Set it to the identity provider's SSO Session
+         * Max or less. Integer from 300 to 2592000. Defaults to 36000 (10
+         * hours, the Keycloak default).
          * @visibility backend
          */
         ssoSessionMaxSeconds?: number;

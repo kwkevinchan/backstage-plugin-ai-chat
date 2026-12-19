@@ -870,7 +870,7 @@ Delegation requires `aiChat.tokenExchange.enabled: true` and a dedicated OAuth 2
 | `aiChat.delegation.pendingActions.ttlSeconds`                 | integer         | `86400`  | Lifetime in seconds before an undecided pending action expires (`60`–`604800`).                                                                                                                   |
 | `aiChat.delegation.proactiveReport`                           | object          | `{}`     | Proactive report settings. Needs `aiChat.asyncTaskWatchdog.enabled`.                                                                                                                              |
 | `aiChat.delegation.proactiveReport.enabled`                   | boolean         | `false`  | When true, a task dispatched from a user-present request also issues a fixed one-step delegation. The assistant reports the task's result in the main conversation once the watchdog sees it end. |
-| `aiChat.delegation.proactiveReport.ssoSessionMaxSeconds`      | integer         | `36000`  | The identity provider's SSO Session Max. A proactive grant never outlives it (`300`–`2592000`).                                                                                                   |
+| `aiChat.delegation.proactiveReport.ssoSessionMaxSeconds`      | integer         | `36000`  | The longest a proactive grant waits for its task to end, counted from dispatch. Set it to the identity provider's SSO Session Max or less (`300`–`2592000`).                                      |
 
 ## A2A Targets (`aiChat.a2a`)
 
