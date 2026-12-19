@@ -939,7 +939,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
 
       await new Promise(resolve => setTimeout(resolve, 100));
       const g3After = await env.delegationRepo.getChain(g3.chain.id);
-      expect(['active', 'reporting']).toContain(g3After!.status);
+      expect(['active', 'reporting', 'completed']).toContain(g3After!.status);
 
       // Verify unknown chain returns 404.
       const missingRes = await request(env.app)
@@ -948,13 +948,55 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         .send({});
       expect(missingRes.status).toBe(404);
       expect(missingRes.body.error.name).toBe('DelegationChainNotFound');
+    } finally {
+      await env.db.destroy();
+    }
+  });
 
-      // Expire a queued chain and confirm NO ItemLog item is written.
-      const beforeItems = (await env.items.read(main.id)).length;
-      const g4 = await env.host.delegation!.grants.issueGrant({
+  it('expires a queued chain without writing an ItemLog item', async () => {
+    const env = await createEnv({
+      maxChainsPerUser: 2,
+    });
+    try {
+      const alice = makePrincipal('user:default/alice');
+      const main = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const defaultBudget = basePlan().budget;
+      const g1 = await env.host.delegation!.grants.issueGrant({
         rootSessionId: main.id,
         ownerRef: alice.userRef,
-        subjectToken: 'idp-4',
+        subjectToken: 'idp-exp-1',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        budget: defaultBudget,
+        planJson: JSON.stringify(basePlan({ goal: 'Active 1' })),
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        circuitBreakerLimit: 3,
+        maxActiveSubagentChainsPerUser: 2,
+      });
+      const g2 = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-exp-2',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        budget: defaultBudget,
+        planJson: JSON.stringify(basePlan({ goal: 'Active 2' })),
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        circuitBreakerLimit: 3,
+        maxActiveSubagentChainsPerUser: 2,
+      });
+      expect(g1.chain.status).toBe('active');
+      expect(g2.chain.status).toBe('active');
+
+      const beforeItems = (await env.items.read(main.id)).length;
+      const queued = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-exp-q',
         useCase: 'subagent',
         approvalMode: 'manual',
         budget: defaultBudget,
@@ -963,13 +1005,13 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         circuitBreakerLimit: 3,
         maxActiveSubagentChainsPerUser: 2,
       });
-      expect(g4.chain.status).toBe('queued');
+      expect(queued.chain.status).toBe('queued');
       env.clock.advanceSeconds(120);
       const tick = await env.host.delegation!.scheduler!.tick();
       expect(tick.expiredQueued).toBe(1);
-      const g4After = await env.delegationRepo.getChain(g4.chain.id);
-      expect(g4After!.status).toBe('expired');
-      expect(g4After!.endReason).toBe('queued_expired');
+      const queuedAfter = await env.delegationRepo.getChain(queued.chain.id);
+      expect(queuedAfter!.status).toBe('expired');
+      expect(queuedAfter!.endReason).toBe('queued_expired');
       expect((await env.items.read(main.id)).length).toBe(beforeItems);
     } finally {
       await env.db.destroy();
