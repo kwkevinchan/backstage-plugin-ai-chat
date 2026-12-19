@@ -35,6 +35,8 @@ import {
   CancelRun,
   CreateSession,
   DecideApproval,
+  DelegatedIdentityResolver,
+  DelegationGrantService,
   DeleteAttachment,
   DeleteSession,
   ExpireStaleRuns,
@@ -57,6 +59,7 @@ import {
   ReadAsyncTask,
   ReadAttachment,
   ReauthAsyncTask,
+  RenewDelegations,
   ResumeRun,
   RunSupervisor,
   RunTelemetry,
@@ -70,11 +73,13 @@ import {
   createNotifyExpired,
   createRunEnded,
   DEFAULT_MODEL_ID,
+  DEFAULT_NOTIFICATION_LINK_PATH,
   HostModelClient,
   ModelCatalog,
   type AfterRun,
   type AsyncTaskStatusCheckResult,
   type AsyncTaskWatchdogSettings,
+  type ChainInvalidatedEvent,
   type ImageSettings,
   type ModelMetadata,
   type ReferenceSettings,
@@ -99,6 +104,7 @@ import type { AsyncTaskSourceConfig } from './asyncTasksConfig';
 import type { TokenExchangeConfig } from './tokenExchangeConfig';
 import {
   NoopAsyncTaskNotifier,
+  NoopDelegationNotifier,
   NoopMetrics,
   NoopNotifier,
   type AccessControl,
@@ -107,6 +113,12 @@ import {
   type AsyncTaskRefresher,
   type AsyncTaskWatch,
   type AsyncTaskWatchRepository,
+  type BackstageUserTokenClient,
+  type DelegationCrypto,
+  type DelegationNotifier,
+  type DelegationOAuthClient,
+  type DelegationRepository,
+  type DelegationTokenClient,
   type RunCancelSignal,
   type AgentCatalog,
   type AttachmentStore,
@@ -287,6 +299,11 @@ export type HostPorts = {
     };
   };
   /**
+   * Tells the owner when a delegation grant expires or fails background
+   * renewal. Omitted when the Notifications module is not installed.
+   */
+  delegationNotifier?: DelegationNotifier;
+  /**
    * Sources used for direct start, auto approval and re-login. Token exchange
    * is optional and off when `tokenExchange` is missing or disabled.
    */
@@ -295,6 +312,24 @@ export type HostPorts = {
     tokenExchange?: TokenExchangeConfig;
     exchange?: TokenExchanger;
     signaler?: WorkflowSignaler;
+  };
+  /**
+   * Delegated-run grant persistence, encryption, token exchange, and renewal.
+   * Omitted when `aiChat.delegation` is disabled or inactive.
+   */
+  delegation?: {
+    repository: DelegationRepository;
+    crypto: DelegationCrypto;
+    tokenClient: DelegationTokenClient;
+    backstageTokenClient: BackstageUserTokenClient;
+    maxDepth: number;
+    renewBeforeIdleSeconds: number;
+    backstageTokenBufferSeconds: number;
+    subDelegation?: {
+      client?: DelegationOAuthClient;
+      scopes: readonly string[];
+    };
+    onChainInvalidated?: (event: ChainInvalidatedEvent) => Promise<void> | void;
   };
 };
 
@@ -516,9 +551,75 @@ export function createHost(ports: HostPorts) {
     startNext,
     logger,
   });
+  const delegationLinkPath =
+    ports.notificationLinkPath ?? DEFAULT_NOTIFICATION_LINK_PATH;
+  const delegationServices = ports.delegation
+    ? (() => {
+        const cfg = ports.delegation;
+        const delegationNotifier =
+          ports.delegationNotifier ?? new NoopDelegationNotifier();
+        const getSessionTitle = async (sessionId: string) =>
+          (await sessions.get(sessionId))?.title;
+        const identityResolver = new DelegatedIdentityResolver({
+          delegations: cfg.repository,
+          crypto: cfg.crypto,
+          tokenClient: cfg.tokenClient,
+          backstageTokenClient: cfg.backstageTokenClient,
+          audit,
+          notifier: delegationNotifier,
+          clock,
+          logger,
+          renewBeforeIdleSeconds: cfg.renewBeforeIdleSeconds,
+          backstageTokenBufferSeconds: cfg.backstageTokenBufferSeconds,
+          notificationLinkPath: delegationLinkPath,
+          ...(cfg.subDelegation?.client && {
+            subDelegationClient: cfg.subDelegation.client,
+          }),
+          getSessionTitle,
+          onChainInvalidated: cfg.onChainInvalidated,
+        });
+        const grants = new DelegationGrantService({
+          delegations: cfg.repository,
+          crypto: cfg.crypto,
+          tokenClient: cfg.tokenClient,
+          identityResolver,
+          audit,
+          clock,
+          ids: ports.ids,
+          logger,
+          maxDepth: cfg.maxDepth,
+          renewBeforeIdleSeconds: cfg.renewBeforeIdleSeconds,
+          ...(cfg.subDelegation && { subDelegation: cfg.subDelegation }),
+          onChainInvalidated: cfg.onChainInvalidated,
+        });
+        identityResolver.setRevokeHelper(
+          grants.revokeKeycloakIfUnshared.bind(grants),
+        );
+        const renew = new RenewDelegations({
+          delegations: cfg.repository,
+          crypto: cfg.crypto,
+          tokenClient: cfg.tokenClient,
+          identityResolver,
+          grants,
+          audit,
+          notifier: delegationNotifier,
+          clock,
+          logger,
+          renewBeforeIdleSeconds: cfg.renewBeforeIdleSeconds,
+          notificationLinkPath: delegationLinkPath,
+          ...(cfg.subDelegation?.client && {
+            subDelegationClient: cfg.subDelegation.client,
+          }),
+          getSessionTitle,
+          onChainInvalidated: cfg.onChainInvalidated,
+        });
+        return { identityResolver, grants, renew };
+      })()
+    : undefined;
   return {
     supervisor,
     models,
+    ...(delegationServices && { delegation: delegationServices }),
     useCases: {
       createSession: new CreateSession({
         sessions,
@@ -806,6 +907,9 @@ export function createHost(ports: HostPorts) {
           statusTimeoutMs: ports.asyncTasks.refreshTimeoutMs,
           settings: ports.asyncTasks.watchdog.settings,
         }),
+      }),
+      ...(delegationServices && {
+        renewDelegations: delegationServices.renew,
       }),
     },
   };

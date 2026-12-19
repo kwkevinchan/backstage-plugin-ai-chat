@@ -792,6 +792,39 @@ createApiFactory({
 });
 ```
 
+## 委派執行（`aiChat.delegation`，預設關閉）
+
+`aiChat.delegation` 設定委派執行的 grant 簽發、子委派換票、背景續票排程，以及透過 `keycloak-bearer` 取得 Backstage 使用者權杖。預設為關閉（`enabled: false`）：關閉時不建立委派服務、不註冊背景續票排程工作，也不會新增任何對外請求。
+
+啟用委派需要同時開啟 `aiChat.tokenExchange.enabled: true`，並在 `aiChat.delegation.tokenExchange` 設定獨立的 OAuth 2.0 Token Exchange 用戶端，其 `clientId` 與 32-byte `encryptionKey` 都必須不同於 `aiChat.tokenExchange`，避免撤銷委派 grant 時透過 RFC 7009 `/revoke` 影響同一 Keycloak SSO session 下的編排器 ticket。若 `aiChat.delegation.enabled` 為 `true` 但 `aiChat.tokenExchange.enabled` 為 `false`、未設定 `aiChat.delegation.tokenExchange`，或 `clientId`／`encryptionKey` 與 `aiChat.tokenExchange` 相同，啟動時會記錄警告並維持委派停用。
+
+| 設定鍵                                             | 型別           | 預設值  | 說明                                                                                                                                  |
+| -------------------------------------------------- | -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `aiChat.delegation`                                | object         | `{}`    | 委派執行 grant 與續票設定。                                                                                                           |
+| `aiChat.delegation.enabled`                        | boolean        | `false` | 委派 grant 與全域排程工作 `ai-chat-renew-delegations` 的總開關。                                                                      |
+| `aiChat.delegation.maxChainsPerUser`               | integer        | `2`     | 每位使用者同時進行中或回報中的 subagent 委派串上限（`1`–`20`）。                                                                      |
+| `aiChat.delegation.maxDepth`                       | integer        | `2`     | 子委派最大深度（`1`–`2`，硬上限 `2`）。                                                                                               |
+| `aiChat.delegation.maxStepsPerChain`               | integer        | `10`    | 單一委派串最大總步數（`1`–`10`，硬上限 `10`）。                                                                                       |
+| `aiChat.delegation.tokenExchange`                  | object         | —       | 委派專用的 token exchange 用戶端。`enabled` 為 `true` 時必填。                                                                        |
+| `aiChat.delegation.tokenExchange.tokenUrl`         | string         | —       | token 端點網址。設此項，或同時設 `baseUrl` 與 `realm`，不可混用。                                                                     |
+| `aiChat.delegation.tokenExchange.baseUrl`          | string         | —       | Keycloak base URL（不含 realm 路徑），與 `realm` 搭配使用。                                                                           |
+| `aiChat.delegation.tokenExchange.realm`            | string         | —       | Keycloak realm 名稱，與 `baseUrl` 搭配使用。                                                                                          |
+| `aiChat.delegation.tokenExchange.revocationUrl`    | string         | 推導值  | RFC 7009 撤銷端點網址。省略時由 `tokenUrl` 結尾的 `/token` 換成 `/revoke` 推導。                                                      |
+| `aiChat.delegation.tokenExchange.clientId`         | string         | —       | 委派專用用戶端 id，必須與 `aiChat.tokenExchange.clientId` 不同。                                                                      |
+| `aiChat.delegation.tokenExchange.clientSecret`     | string（密鑰） | —       | 委派專用用戶端密鑰。                                                                                                                  |
+| `aiChat.delegation.tokenExchange.audience`         | string         | —       | 委派換票請求的目標 audience。                                                                                                         |
+| `aiChat.delegation.tokenExchange.encryptionKey`    | string（密鑰） | —       | 32-byte base64 或 base64url 金鑰，用於直接 JWE（`A256GCM`）加密儲存 refresh token；必須與 `aiChat.tokenExchange.encryptionKey` 不同。 |
+| `aiChat.delegation.tokenExchange.timeoutMs`        | integer        | `10000` | 委派 token 請求逾時毫秒數（`1000`–`60000`）。                                                                                         |
+| `aiChat.delegation.subDelegation`                  | object         | `{}`    | 選填的子委派專用用戶端或縮窄 OAuth scopes 設定。                                                                                      |
+| `aiChat.delegation.subDelegation.clientId`         | string         | —       | 選填的子委派專用用戶端 id；須與 `clientSecret`、`audience` 同時設定，且不可與 `aiChat.tokenExchange.clientId` 相同。                  |
+| `aiChat.delegation.subDelegation.clientSecret`     | string（密鑰） | —       | 子委派專用用戶端密鑰。                                                                                                                |
+| `aiChat.delegation.subDelegation.audience`         | string         | —       | 子委派專用用戶端的目標 audience。                                                                                                     |
+| `aiChat.delegation.subDelegation.scopes`           | string[]       | `[]`    | 子委派換票時選填請求的 OAuth scopes。                                                                                                 |
+| `aiChat.delegation.renewal`                        | object         | `{}`    | 背景續票排程設定。                                                                                                                    |
+| `aiChat.delegation.renewal.intervalSeconds`        | integer        | `600`   | 全域排程工作 `ai-chat-renew-delegations` 執行間隔秒數（`30`–`86400`）。                                                               |
+| `aiChat.delegation.renewal.renewBeforeIdleSeconds` | integer        | `900`   | 在閒置逾時前提前續票的門檻秒數（`30`–`86400`）。                                                                                      |
+| `aiChat.delegation.backstageTokenBufferSeconds`    | integer        | `30`    | 快取委派 Backstage 使用者 token 時，從 `min(keycloakAccessExp, backstageTokenExp)` 扣除的安全餘裕秒數（`0`–`600`）。                  |
+
 ## A2A 目標（`aiChat.a2a`）
 
 這一段只在安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` 時有用。設了 `aiChat.a2a.targets` 時，模組註冊 action `a2a:send-message`（會寫入）和 `a2a:get-task`（唯讀）。這兩個 action 只接受這裡列出的目標 id。

@@ -23,20 +23,23 @@ import {
 import { notificationService } from '@backstage/plugin-notifications-node';
 import type {
   AsyncTaskNotifier,
+  DelegationNotifier,
   ExpiredRunNotifier,
 } from './application/ports';
 import { BackstageAsyncTaskNotifier } from './adapters/backstage/BackstageAsyncTaskNotifier';
+import { BackstageDelegationNotifier } from './adapters/backstage/BackstageDelegationNotifier';
 import { BackstageExpiredRunNotifier } from './adapters/backstage/BackstageExpiredRunNotifier';
 
 /**
- * Where the Notifications module installs the expired-run and async-task
- * notifiers. The plugin registers it. The notification service ref is not a
- * dependency of the plugin: Backstage 1.56 has no optional service, so a
- * plugin that required Notifications would not start without it.
+ * Where the Notifications module installs the expired-run, async-task, and
+ * delegation notifiers. The plugin registers it. The notification service ref
+ * is not a dependency of the plugin: Backstage 1.56 has no optional service,
+ * so a plugin that required Notifications would not start without it.
  */
 export interface AiChatNotificationsExtension {
   setExpiredRunNotifier(notifier: ExpiredRunNotifier): void;
   setAsyncTaskNotifier?(notifier: AsyncTaskNotifier): void;
+  setDelegationNotifier?(notifier: DelegationNotifier): void;
 }
 
 /** @internal */
@@ -47,9 +50,10 @@ export const aiChatNotificationsExtensionPoint: ExtensionPoint<AiChatNotificatio
 
 /**
  * Sends Backstage notifications to the session owner when a run ends as
- * `expired` (H-04a, H-11) or when a dispatched async task finishes. Add it
- * next to the plugin when `@backstage/plugin-notifications-backend` is
- * installed. Without this module the plugin does not call Notifications.
+ * `expired` (H-04a, H-11), when a dispatched async task finishes, or when a
+ * delegation grant expires. Add it next to the plugin when
+ * `@backstage/plugin-notifications-backend` is installed. Without this module
+ * the plugin does not call Notifications.
  *
  * @public
  */
@@ -69,6 +73,9 @@ export const aiChatNotificationsModule = createBackendModule({
         );
         aiChat.setAsyncTaskNotifier?.(
           new BackstageAsyncTaskNotifier(notifications, logger),
+        );
+        aiChat.setDelegationNotifier?.(
+          new BackstageDelegationNotifier(notifications, logger),
         );
       },
     });

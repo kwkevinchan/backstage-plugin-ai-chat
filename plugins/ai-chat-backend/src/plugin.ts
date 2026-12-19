@@ -78,9 +78,15 @@ import {
   mergeSkills,
 } from './adapters/skills/loadSkillDirectories';
 import {
+  DelegationJweCrypto,
+  KeycloakBearerBackstageClient,
+  KeycloakDelegationTokenClient,
+} from './adapters/delegation';
+import {
   assertSingleSqliteConnection,
   KnexAsyncTaskWatchRepository,
   KnexAttachmentStore,
+  KnexDelegationRepository,
   KnexExpiredSessionRepository,
   KnexItemLog,
   KnexModelCallLimiter,
@@ -113,6 +119,7 @@ import {
 import type { Principal } from './domain';
 import {
   DelegatingAsyncTaskNotifier,
+  DelegatingDelegationNotifier,
   DelegatingExpiredRunNotifier,
   DelegatingNotifier,
   NoopRunCancelSignal,
@@ -156,12 +163,16 @@ export const aiChatPlugin = createBackendPlugin({
     });
     const expiredRunNotifier = new DelegatingExpiredRunNotifier();
     const asyncTaskNotifier = new DelegatingAsyncTaskNotifier();
+    const delegationNotifier = new DelegatingDelegationNotifier();
     env.registerExtensionPoint(aiChatNotificationsExtensionPoint, {
       setExpiredRunNotifier(next) {
         expiredRunNotifier.use(next);
       },
       setAsyncTaskNotifier(next) {
         asyncTaskNotifier.use(next);
+      },
+      setDelegationNotifier(next) {
+        delegationNotifier.use(next);
       },
     });
     // Modules of this plugin run their init before this one, and they add to
@@ -699,8 +710,50 @@ export const aiChatPlugin = createBackendPlugin({
           notifier,
           expiredRunNotifier,
           asyncTaskNotifier,
+          delegationNotifier,
           notificationLinkPath: aiChat.notifications.linkPath,
           cancelSignal,
+          ...(aiChat.delegation.active &&
+            aiChat.delegation.tokenExchange && {
+              delegation: {
+                repository: new KnexDelegationRepository(db),
+                crypto: new DelegationJweCrypto(
+                  aiChat.delegation.tokenExchange.encryptionKey,
+                ),
+                tokenClient: new KeycloakDelegationTokenClient({
+                  tokenUrl: aiChat.delegation.tokenExchange.tokenUrl,
+                  revocationUrl: aiChat.delegation.tokenExchange.revocationUrl,
+                  clientId: aiChat.delegation.tokenExchange.clientId,
+                  clientSecret: aiChat.delegation.tokenExchange.clientSecret,
+                  audience: aiChat.delegation.tokenExchange.audience,
+                  timeoutMs: aiChat.delegation.tokenExchange.timeoutMs,
+                  now: () => clock.now(),
+                }),
+                backstageTokenClient: new KeycloakBearerBackstageClient({
+                  discovery,
+                  timeoutMs: aiChat.delegation.tokenExchange.timeoutMs,
+                  now: () => clock.now(),
+                }),
+                maxDepth: aiChat.delegation.maxDepth,
+                renewBeforeIdleSeconds:
+                  aiChat.delegation.renewal.renewBeforeIdleSeconds,
+                backstageTokenBufferSeconds:
+                  aiChat.delegation.backstageTokenBufferSeconds,
+                subDelegation: {
+                  ...(aiChat.delegation.subDelegation.clientId &&
+                    aiChat.delegation.subDelegation.clientSecret &&
+                    aiChat.delegation.subDelegation.audience && {
+                      client: {
+                        clientId: aiChat.delegation.subDelegation.clientId,
+                        clientSecret:
+                          aiChat.delegation.subDelegation.clientSecret,
+                        audience: aiChat.delegation.subDelegation.audience,
+                      },
+                    }),
+                  scopes: aiChat.delegation.subDelegation.scopes,
+                },
+              },
+            }),
           ...(asyncTools && {
             asyncTasks: {
               refresher: {
@@ -753,6 +806,12 @@ export const aiChatPlugin = createBackendPlugin({
             },
           }),
         });
+        if (aiChat.delegation.enabled && !aiChat.delegation.active) {
+          logger.warn(
+            aiChat.delegation.disabledReason ??
+              'aiChat.delegation.enabled is true, but delegation prerequisites are not met; delegation will remain inactive',
+          );
+        }
         // Before shutdown, not at the shutdown of the plugin: by then the
         // HTTP routers of the plugins answer 503, so a notice sent through
         // the Notifications backend would be refused. The listener is
@@ -783,6 +842,20 @@ export const aiChatPlugin = createBackendPlugin({
             timeout: { seconds: Math.max(30, intervalSeconds) },
             fn: async () => {
               await pollWatches.execute();
+            },
+          });
+        }
+
+        if (host.useCases.renewDelegations) {
+          const renewDelegations = host.useCases.renewDelegations;
+          const intervalSeconds = aiChat.delegation.renewal.intervalSeconds;
+          await scheduler.scheduleTask({
+            id: 'ai-chat-renew-delegations',
+            scope: 'global',
+            frequency: { seconds: intervalSeconds },
+            timeout: { seconds: Math.max(30, intervalSeconds) },
+            fn: async abortSignal => {
+              await renewDelegations.execute(abortSignal);
             },
           });
         }

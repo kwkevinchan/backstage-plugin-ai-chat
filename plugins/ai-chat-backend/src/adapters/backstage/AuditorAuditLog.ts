@@ -125,6 +125,42 @@ function metaOf(event: AuditEvent) {
         sourceId: event.sourceId,
         status: event.status,
       };
+    case 'delegation-issue':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        chainId: event.chainId,
+        delegationId: event.delegationId,
+        useCase: event.useCase,
+        approvalMode: event.approvalMode,
+      };
+    case 'delegation-sub-issue':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        chainId: event.chainId,
+        delegationId: event.delegationId,
+        parentDelegationId: event.parentDelegationId,
+        depth: event.depth,
+      };
+    case 'delegation-renew-failed':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        chainId: event.chainId,
+        delegationId: event.delegationId,
+        errorName: event.errorName,
+      };
+    case 'delegation-revoke':
+    case 'delegation-expire':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        chainId: event.chainId,
+        delegationId: event.delegationId,
+        keycloakRevoked: event.keycloakRevoked,
+        reason: event.reason ?? null,
+      };
     default:
       return {
         actor: event.actorRef,

@@ -17,6 +17,10 @@
 import { Config } from '@backstage/config';
 import { readAsyncTasks, type AsyncTasksConfig } from './asyncTasksConfig';
 import {
+  readDelegationConfig,
+  type DelegationConfig,
+} from './delegationConfig';
+import {
   readTokenExchange,
   type TokenExchangeConfig,
 } from './tokenExchangeConfig';
@@ -195,6 +199,12 @@ export interface AiChatConfig {
    * `aiChat.tokenExchange.enabled` is true. Secrets are required only then.
    */
   tokenExchange: TokenExchangeConfig;
+  /**
+   * Delegated-run grant configuration. Off by default; active only when
+   * `aiChat.tokenExchange.enabled` is true and an independent exchange client
+   * and encryption key are configured under `aiChat.delegation.tokenExchange`.
+   */
+  delegation: DelegationConfig;
   /**
    * Starter prompt cards shown on the empty chat page. Empty when
    * `aiChat.quickPrompts` is not set.
@@ -1017,6 +1027,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     ? readEmbedding(config, 'embedding')
     : undefined;
   const prompts = readPrompts(config);
+  const tokenExchange = readTokenExchange(root);
   return {
     llm: readModel(config, 'llm'),
     models: readModels(config),
@@ -1129,7 +1140,8 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     attachments: readAttachmentStore(config),
     asyncTasks: readAsyncTasks(root),
     asyncTaskWatchdog: readAsyncTaskWatchdog(config),
-    tokenExchange: readTokenExchange(root),
+    tokenExchange,
+    delegation: readDelegationConfig(root, tokenExchange),
     quickPrompts: readQuickPrompts(config),
     ...(prompts !== undefined && { prompts }),
   };

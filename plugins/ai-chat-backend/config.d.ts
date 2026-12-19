@@ -1306,6 +1306,154 @@ export interface Config {
       reauthSignal?: string;
     };
     /**
+     * Delegated-run grants and background renewal. Off by default. Requires
+     * `aiChat.tokenExchange.enabled: true` and an independent exchange client
+     * and encryption key under `aiChat.delegation.tokenExchange`.
+     */
+    delegation?: {
+      /**
+       * Master switch. Off by default. When enabled without
+       * `aiChat.tokenExchange.enabled: true` or without an independent
+       * `delegation.tokenExchange` client and key, startup logs a warning and
+       * keeps delegation inactive.
+       * @visibility backend
+       */
+      enabled?: boolean;
+      /**
+       * Maximum concurrent active or reporting subagent chains per user.
+       * Integer from 1 to 20. Defaults to 2.
+       * @visibility backend
+       */
+      maxChainsPerUser?: number;
+      /**
+       * Maximum sub-delegation depth. Hard ceiling is 2 (integer from 1 to 2).
+       * Defaults to 2.
+       * @visibility backend
+       */
+      maxDepth?: number;
+      /**
+       * Maximum steps across an entire delegation chain. Hard ceiling is 10
+       * (integer from 1 to 10). Defaults to 10.
+       * @visibility backend
+       */
+      maxStepsPerChain?: number;
+      /**
+       * Dedicated OAuth 2.0 Token Exchange client for delegated runs. Must use
+       * a different `clientId` and `encryptionKey` from `aiChat.tokenExchange`
+       * so revoking a delegation cannot invalidate orchestrator tickets in the
+       * same SSO session.
+       * @visibility backend
+       */
+      tokenExchange?: {
+        /**
+         * Token endpoint URL. Set this, or `baseUrl` together with `realm`,
+         * not both.
+         * @visibility backend
+         */
+        tokenUrl?: string;
+        /**
+         * Keycloak base URL, without a realm path. Used with `realm` when
+         * `tokenUrl` is not set.
+         * @visibility backend
+         */
+        baseUrl?: string;
+        /**
+         * Keycloak realm. Used with `baseUrl`.
+         * @visibility backend
+         */
+        realm?: string;
+        /**
+         * RFC 7009 token revocation endpoint URL. When omitted, derived by
+         * replacing a trailing `/token` on `tokenUrl` with `/revoke`.
+         * @visibility backend
+         */
+        revocationUrl?: string;
+        /**
+         * Client id of the dedicated delegation exchange client. Must differ
+         * from `aiChat.tokenExchange.clientId`.
+         * @visibility backend
+         */
+        clientId?: string;
+        /**
+         * Client secret of the dedicated delegation exchange client.
+         * @visibility secret
+         */
+        clientSecret?: string;
+        /**
+         * Target audience requested on delegation token exchange.
+         * @visibility backend
+         */
+        audience?: string;
+        /**
+         * 32-byte key (base64 or base64url) used as the direct JWE (`A256GCM`)
+         * content encryption key for stored delegation refresh tokens. Must
+         * differ from `aiChat.tokenExchange.encryptionKey`.
+         * @visibility secret
+         */
+        encryptionKey?: string;
+        /**
+         * Milliseconds before a delegation token request times out. Integer
+         * from 1000 to 60000. Defaults to 10000.
+         * @visibility backend
+         */
+        timeoutMs?: number;
+      };
+      /**
+       * Optional dedicated client or narrow OAuth scopes used when exchanging
+       * a parent delegation token for a sub-delegation grant.
+       * @visibility backend
+       */
+      subDelegation?: {
+        /**
+         * Optional dedicated client id for sub-delegation exchanges. Must be
+         * set together with `clientSecret` and `audience`, and must differ from
+         * `aiChat.tokenExchange.clientId`.
+         * @visibility backend
+         */
+        clientId?: string;
+        /**
+         * Client secret for the dedicated sub-delegation client.
+         * @visibility secret
+         */
+        clientSecret?: string;
+        /**
+         * Target audience for the dedicated sub-delegation client.
+         * @visibility backend
+         */
+        audience?: string;
+        /**
+         * Optional OAuth scopes requested during sub-delegation token exchange.
+         * @visibility backend
+         */
+        scopes?: string[];
+      };
+      /**
+       * Background renewal schedule for active delegation grants.
+       * @visibility backend
+       */
+      renewal?: {
+        /**
+         * How often the global renewal task runs, in seconds. Integer from 30
+         * to 86400. Defaults to 600.
+         * @visibility backend
+         */
+        intervalSeconds?: number;
+        /**
+         * Minimum seconds before idle expiry at which an active delegation is
+         * renewed. Integer from 30 to 86400. Defaults to 900.
+         * @visibility backend
+         */
+        renewBeforeIdleSeconds?: number;
+      };
+      /**
+       * Safety buffer in seconds subtracted from the earlier of the Keycloak
+       * access token and Backstage user token expiry when caching delegated
+       * Backstage user tokens. Integer from 0 to 600. Defaults to 30.
+       * @visibility backend
+       */
+      backstageTokenBufferSeconds?: number;
+    };
+    /**
      * Starter prompt cards shown on the empty chat page before the first
      * message. Omitted or empty shows no cards.
      */
