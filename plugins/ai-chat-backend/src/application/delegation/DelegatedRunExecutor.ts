@@ -330,11 +330,15 @@ export class DelegatedRunExecutor {
           disableTools,
           signal,
         });
-        const triggerKind = chain.trippedAt
-          ? 'circuit_breaker_report'
-          : chain.useCase === 'proactive_report'
-          ? 'proactive_report'
-          : 'subagent_report';
+        let triggerKind:
+          | 'circuit_breaker_report'
+          | 'proactive_report'
+          | 'subagent_report' = 'subagent_report';
+        if (chain.trippedAt) {
+          triggerKind = 'circuit_breaker_report';
+        } else if (chain.useCase === 'proactive_report') {
+          triggerKind = 'proactive_report';
+        }
 
         const childSummary = delegation.childSessionId
           ? await this.readChildOutcomeSummary(
@@ -722,6 +726,12 @@ export class DelegatedRunExecutor {
               status: 'error',
               message: decision.modelMessage,
             };
+          default:
+            throw new Error(
+              `Unexpected evaluator outcome: ${String(
+                (decision as { outcome?: unknown }).outcome,
+              )}`,
+            );
         }
       },
     };

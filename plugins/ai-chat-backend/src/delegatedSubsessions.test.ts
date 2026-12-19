@@ -272,15 +272,6 @@ async function createEnv(options?: {
         sid: `sid-${exchSeq}`,
       };
     },
-    exchangeSubDelegation: async () => {
-      exchSeq += 1;
-      return {
-        accessToken: `kc-sub-access-${exchSeq}`,
-        refreshToken: `kc-sub-refresh-${exchSeq}`,
-        accessExpiresAt: new Date(nowMs + 300_000),
-        sid: `sub-sid-${exchSeq}`,
-      };
-    },
     refresh: async () => ({
       accessToken: 'kc-refreshed',
       refreshToken: 'kc-refreshed-rt',
@@ -768,6 +759,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         budget: defaultBudget,
         planJson: JSON.stringify(basePlan({ goal: 'Chain 1' })),
         expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        circuitBreakerLimit: 3,
         maxActiveSubagentChainsPerUser: 2,
       });
       const g2 = await env.host.delegation!.grants.issueGrant({
@@ -779,6 +771,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         budget: defaultBudget,
         planJson: JSON.stringify(basePlan({ goal: 'Chain 2' })),
         expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        circuitBreakerLimit: 3,
         maxActiveSubagentChainsPerUser: 2,
       });
       const g3 = await env.host.delegation!.grants.issueGrant({
@@ -790,6 +783,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         budget: defaultBudget,
         planJson: JSON.stringify(basePlan({ goal: 'Chain 3' })),
         expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        circuitBreakerLimit: 3,
         maxActiveSubagentChainsPerUser: 2,
       });
       // proactive_report does NOT count toward the 2-chain subagent quota.
@@ -808,6 +802,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
           }),
         ),
         expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        circuitBreakerLimit: 3,
         maxActiveSubagentChainsPerUser: 2,
       });
 
@@ -963,6 +958,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         budget: defaultBudget,
         planJson: JSON.stringify(basePlan({ goal: 'Expiring queued' })),
         expiresAt: new Date(env.clock.now().getTime() + 60_000).toISOString(),
+        circuitBreakerLimit: 3,
         maxActiveSubagentChainsPerUser: 2,
       });
       expect(g4.chain.status).toBe('queued');
@@ -987,10 +983,10 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         agentId: 'default',
         enabledToolsets: [],
       });
-      await env.queue.add(main.id, { text: 'next question' }, { max: 5 });
       const reportRun = await env.runs.start(main.id, {
         runKind: 'delegated_report',
       });
+      await env.queue.add(main.id, { text: 'next question' }, { max: 5 });
       await finishRun(env, reportRun);
 
       const { createAfterRun } = await import('./application');

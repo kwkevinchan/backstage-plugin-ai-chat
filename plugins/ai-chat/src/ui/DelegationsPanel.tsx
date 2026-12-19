@@ -98,11 +98,12 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
             (chain.status === 'expired' || chain.status === 'failed') &&
             chain.endReason !== undefined &&
             AUTH_END_REASONS.has(chain.endReason);
-          const statusLabel = isQueued
-            ? `Queued (${chain.queuedAheadCount ?? 0} ahead)`
-            : isQueuedExpired
-            ? 'Queued expired'
-            : STATUS_LABELS[chain.status];
+          let statusLabel = STATUS_LABELS[chain.status];
+          if (isQueued) {
+            statusLabel = `Queued (${chain.queuedAheadCount ?? 0} ahead)`;
+          } else if (isQueuedExpired) {
+            statusLabel = 'Queued expired';
+          }
 
           return (
             <li

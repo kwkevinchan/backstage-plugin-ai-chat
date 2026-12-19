@@ -15,9 +15,9 @@
  */
 
 import type { ExecutionPlan } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { DelegationChainRecord } from '../application/ports';
 import {
   deriveChildExecutionPlan,
+  type DeriveChildPlanInput,
   HARD_MAX_DELEGATION_DEPTH,
   HARD_MAX_DELEGATION_STEPS,
 } from './delegationSubPlan';
@@ -40,15 +40,9 @@ const parentPlan: ExecutionPlan = {
 };
 
 function makeChain(
-  overrides?: Partial<DelegationChainRecord>,
-): DelegationChainRecord {
+  overrides?: Partial<DeriveChildPlanInput['chain']>,
+): DeriveChildPlanInput['chain'] {
   return {
-    id: 'chain-1',
-    rootSessionId: 'session-1',
-    ownerRef: 'user:default/alice',
-    status: 'active',
-    useCase: 'subagent',
-    approvalMode: 'manual',
     maxTotalTokens: 10_000,
     maxToolCalls: 10,
     maxSteps: 6,
@@ -56,11 +50,7 @@ function makeChain(
     usedTotalTokens: 2_000,
     usedToolCalls: 3,
     usedSteps: 2,
-    blockedCallsCount: 0,
-    circuitBreakerLimit: 3,
     expiresAt: '2026-06-15T10:10:00.000Z',
-    createdAt: '2026-06-15T10:00:00.000Z',
-    updatedAt: '2026-06-15T10:02:00.000Z',
     ...overrides,
   };
 }
