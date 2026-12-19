@@ -60,9 +60,15 @@ export {
 } from './PendingActionService';
 export {
   DelegatedRunExecutor,
+  ADD_PLAN_STEP_TOOL_ID,
   REDISPATCH_DELEGATION_STEP_TOOL_ID,
   type DelegatedRunExecutorDeps,
 } from './DelegatedRunExecutor';
+export {
+  ProactiveReportService,
+  type IssueProactiveReportInput,
+  type ProactiveReportServiceOptions,
+} from './ProactiveReportService';
 export {
   DelegationScheduler,
   type DelegationSchedulerDeps,

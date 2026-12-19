@@ -22,6 +22,7 @@ import {
   type ClearedDelegationCredential,
   type CreateDelegationInput,
   type DelegationApprovalMode,
+  type DelegationAsyncTaskBinding,
   type DelegationChainRecord,
   type DelegationCrypto,
   type DelegationOAuthClient,
@@ -72,6 +73,8 @@ export type IssueGrantInput = {
   };
   circuitBreakerLimit: number;
   expiresAt: string;
+  /** Set for a `proactive_report` chain: the one task it reports on. */
+  asyncTask?: DelegationAsyncTaskBinding;
   maxActiveSubagentChainsPerUser?: number;
   signal?: AbortSignal;
 };
@@ -182,7 +185,13 @@ export class DelegationGrantService {
           maxWallClockSeconds: input.budget.maxWallClockSeconds,
           circuitBreakerLimit: input.circuitBreakerLimit,
           expiresAt: input.expiresAt,
-          ...(status === 'active' ? { startedAt: nowIso } : {}),
+          ...(input.asyncTask ? { asyncTask: input.asyncTask } : {}),
+          // A proactive report chain starts its wall-clock when the report begins
+          // (see markDelegationReporting), not at dispatch: the task it reports
+          // on may run for a long time first.
+          ...(status === 'active' && !input.asyncTask
+            ? { startedAt: nowIso }
+            : {}),
           createdAt: nowIso,
         },
         delegation: {

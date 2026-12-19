@@ -20,6 +20,8 @@ import {
   type CircuitBreakerIncrementResult,
   type ClearedDelegationCredential,
   type CreateChainInput,
+  type DelegationAsyncTaskBinding,
+  type DelegationDynamicStep,
   type CreateDelegationDraftInput,
   type CreateDelegationInput,
   type CreatePendingActionInput,
@@ -103,6 +105,9 @@ type ChainRow = {
   started_at: string | null;
   ended_at: string | null;
   end_reason: string | null;
+  async_task_id?: string | null;
+  async_task_binding_json?: string | null;
+  dynamic_steps_json?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -133,7 +138,19 @@ type DelegationRow = {
   updated_at: string;
 };
 
+function parseDynamicSteps(raw?: string | null): DelegationDynamicStep[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as DelegationDynamicStep[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 function toChain(row: ChainRow): DelegationChainRecord {
+  const asyncTask = parseAsyncTaskBinding(row.async_task_binding_json);
+  const dynamicSteps = parseDynamicSteps(row.dynamic_steps_json);
   return {
     id: row.id,
     rootSessionId: row.root_session_id,
@@ -158,9 +175,23 @@ function toChain(row: ChainRow): DelegationChainRecord {
     ...(row.started_at !== null && { startedAt: row.started_at }),
     ...(row.ended_at !== null && { endedAt: row.ended_at }),
     ...(row.end_reason !== null && { endReason: row.end_reason }),
+    ...(asyncTask && { asyncTask }),
+    ...(dynamicSteps.length > 0 && { dynamicSteps }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function parseAsyncTaskBinding(
+  json?: string | null,
+): DelegationAsyncTaskBinding | undefined {
+  if (!json) return undefined;
+  try {
+    const parsed = JSON.parse(json) as DelegationAsyncTaskBinding;
+    return typeof parsed?.taskId === 'string' ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function toDelegation(row: DelegationRow): DelegationRecord {
@@ -267,6 +298,8 @@ export class KnexDelegationRepository implements DelegationRepository {
         }
       }
 
+      // Optional columns come from later migrations; leave them out unless
+      // they carry a value so older schemas keep working.
       const chainRow: ChainRow = {
         id: input.chain.id,
         root_session_id: input.chain.rootSessionId,
@@ -289,10 +322,14 @@ export class KnexDelegationRepository implements DelegationRepository {
         started_at: startedAt,
         ended_at: null,
         end_reason: null,
+        ...(input.chain.asyncTask && {
+          async_task_id: input.chain.asyncTask.taskId,
+          async_task_binding_json: JSON.stringify(input.chain.asyncTask),
+        }),
         created_at: input.chain.createdAt,
         updated_at: input.chain.createdAt,
       };
-      await trx<ChainRow>(CHAINS_TABLE).insert(chainRow);
+      await trx(CHAINS_TABLE).insert(chainRow);
 
       const delegationRow = buildDelegationInsert({
         ...input.delegation,
@@ -1432,6 +1469,13 @@ export class KnexDelegationRepository implements DelegationRepository {
           status: 'reporting',
           updated_at: input.nowIso,
         });
+      if (chain.use_case === 'proactive_report' && chain.started_at === null) {
+        // The report's wall-clock budget counts from here, not from dispatch.
+        await trx<ChainRow>(CHAINS_TABLE)
+          .where({ id: input.chainId })
+          .whereNull('started_at')
+          .update({ started_at: input.nowIso });
+      }
       return true;
     });
   }
@@ -1498,12 +1542,59 @@ export class KnexDelegationRepository implements DelegationRepository {
       });
   }
 
+  async findProactiveChainByTask(input: {
+    rootSessionId: string;
+    taskId: string;
+  }): Promise<
+    { chain: DelegationChainRecord; delegation: DelegationRecord } | undefined
+  > {
+    const chainRow = await this.db<ChainRow>(CHAINS_TABLE)
+      .where({
+        root_session_id: input.rootSessionId,
+        async_task_id: input.taskId,
+        use_case: 'proactive_report',
+        status: 'active',
+      })
+      .orderBy('created_at', 'desc')
+      .first();
+    if (!chainRow) return undefined;
+    const delegationRow = await this.db<DelegationRow>(DELEGATIONS_TABLE)
+      .where({ chain_id: chainRow.id, status: 'active' })
+      .first();
+    if (!delegationRow) return undefined;
+    return {
+      chain: toChain(chainRow),
+      delegation: toDelegation(delegationRow),
+    };
+  }
+
+  async updateAsyncTaskBinding(input: {
+    chainId: string;
+    binding: DelegationAsyncTaskBinding;
+    nowIso: string;
+  }): Promise<void> {
+    await this.db<ChainRow>(CHAINS_TABLE)
+      .where({ id: input.chainId })
+      .update({
+        async_task_binding_json: JSON.stringify(input.binding),
+        updated_at: input.nowIso,
+      });
+  }
+
   async listRunnableDelegations(input: {
     nowIso: string;
     limit: number;
   }): Promise<DelegationRecord[]> {
+    // A proactive-report chain waits for its task to end; it never runs a
+    // child session.
     const rows = await this.db<DelegationRow>(DELEGATIONS_TABLE)
       .where({ status: 'active' })
+      .whereNotIn(
+        'chain_id',
+        this.db<ChainRow>(CHAINS_TABLE)
+          .where({ use_case: 'proactive_report' })
+          .select('id'),
+      )
       .whereNotNull('encrypted_refresh_token')
       .andWhere('expires_at', '>', input.nowIso)
       .andWhere(qb => {
@@ -1611,6 +1702,65 @@ export class KnexDelegationRepository implements DelegationRepository {
         chain: toChain(refreshedChain!),
         delegation: toDelegation(delegationRow),
       };
+    });
+  }
+
+  async addDynamicStep(input: {
+    chainId: string;
+    step: DelegationDynamicStep;
+    reservedSteps: number;
+    maxStepsPerChain: number;
+    nowIso: string;
+  }): Promise<
+    { ok: true; chain: DelegationChainRecord } | { ok: false; reason: string }
+  > {
+    return this.db.transaction(async trx => {
+      const chainQuery = trx<ChainRow>(CHAINS_TABLE).where({
+        id: input.chainId,
+      });
+      if (isPostgres(trx)) chainQuery.forUpdate();
+      const chain = await chainQuery.first();
+      if (!chain) {
+        return { ok: false as const, reason: 'Delegation chain not found' };
+      }
+      if (chain.tripped_at) {
+        return {
+          ok: false as const,
+          reason: 'Delegation chain circuit breaker has tripped',
+        };
+      }
+      if (chain.status !== 'active') {
+        return {
+          ok: false as const,
+          reason: `Delegation chain is not active (${chain.status})`,
+        };
+      }
+      if (chain.expires_at <= input.nowIso) {
+        return { ok: false as const, reason: 'Delegation chain has expired' };
+      }
+      const cap = Math.min(chain.max_steps, input.maxStepsPerChain, 10);
+      const used = chain.used_steps + input.reservedSteps;
+      if (used >= cap) {
+        return {
+          ok: false as const,
+          reason: `Delegation chain step limit reached (${used}/${cap})`,
+        };
+      }
+      const steps = [
+        ...parseDynamicSteps(chain.dynamic_steps_json),
+        input.step,
+      ];
+      await trx<ChainRow>(CHAINS_TABLE)
+        .where({ id: input.chainId })
+        .update({
+          used_steps: chain.used_steps + 1,
+          dynamic_steps_json: JSON.stringify(steps),
+          updated_at: input.nowIso,
+        });
+      const refreshed = await trx<ChainRow>(CHAINS_TABLE)
+        .where({ id: input.chainId })
+        .first();
+      return { ok: true as const, chain: toChain(refreshed!) };
     });
   }
 }

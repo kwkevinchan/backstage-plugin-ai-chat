@@ -371,7 +371,11 @@ export async function* callModel(
     if (!reported) return;
     const tokensDelta = reported.inputTokens + reported.outputTokens;
     if (tokensDelta > 0) {
-      await req.delegation?.onUsage?.({ tokensDelta });
+      await req.delegation?.onUsage?.({
+        tokensDelta,
+        inputTokens: reported.inputTokens,
+        outputTokens: reported.outputTokens,
+      });
     }
   };
   try {

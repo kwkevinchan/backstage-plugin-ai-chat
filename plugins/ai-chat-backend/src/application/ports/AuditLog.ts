@@ -258,6 +258,26 @@ export type DelegationAuditEvent =
       chainId: string;
       delegationId: string;
       stepId: string;
+      usedSteps: number;
+    }
+  | {
+      eventId: 'delegation-run-start';
+      actorRef: string;
+      sessionId: string;
+      chainId: string;
+      delegationId: string;
+      runId: string;
+      runKind: 'delegated_child' | 'delegated_report';
+    }
+  | {
+      eventId: 'delegation-run-end';
+      actorRef: string;
+      sessionId: string;
+      chainId: string;
+      delegationId: string;
+      runId: string;
+      runKind: 'delegated_child' | 'delegated_report';
+      endReason: string;
     };
 
 export type AuditEvent =

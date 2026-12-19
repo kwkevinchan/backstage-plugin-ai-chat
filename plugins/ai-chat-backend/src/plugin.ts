@@ -29,7 +29,10 @@ import type { LanguageModel } from 'ai';
 import type { ModelClient } from '@kwkevinchan/ai-chat-harness';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
-import { aiChatDelegationAutoApprovePermission } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import {
+  aiChatDelegationAutoApprovePermission,
+  type AsyncTaskSnapshot,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   aiChatHarnessExtensionPoint,
   aiChatModelsExtensionPoint,
@@ -40,6 +43,7 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { createToolGateway } from './createToolGateway';
 import { AsyncTaskToolGateway } from './adapters/asyncTasks/AsyncTaskToolGateway';
+import { statusInputOf } from './adapters/asyncTasks/mapTask';
 import { KeycloakTokenExchange } from './adapters/tokenExchange/exchange';
 import { TemporalWorkflowSignaler } from './adapters/tokenExchange/signal';
 import { MemoryAsyncTaskPollLimit } from './adapters/asyncTasks/MemoryAsyncTaskPollLimit';
@@ -601,6 +605,7 @@ export const aiChatPlugin = createBackendPlugin({
           asyncSources.length > 0 && aiChat.asyncTaskWatchdog.enabled
             ? new KnexAsyncTaskWatchRepository(db)
             : undefined;
+        const hostRef: { current?: ReturnType<typeof createHost> } = {};
         const asyncTools =
           asyncSources.length > 0
             ? new AsyncTaskToolGateway({
@@ -614,6 +619,14 @@ export const aiChatPlugin = createBackendPlugin({
                 tokenExchange,
                 exchange: exchanger,
                 watches: asyncTaskWatches,
+                ...(aiChat.delegation.active &&
+                  aiChat.delegation.proactiveReport.enabled &&
+                  asyncTaskWatches && {
+                    proactiveReport: input =>
+                      hostRef.current?.delegation?.proactive?.issue({
+                        ...input,
+                      }) ?? Promise.resolve(false),
+                  }),
               })
             : undefined;
         // A connection of its own, outside the pool. SQLite has no
@@ -775,6 +788,26 @@ export const aiChatPlugin = createBackendPlugin({
                 circuitBreaker: aiChat.delegation.circuitBreaker,
                 pendingActionTtlSeconds:
                   aiChat.delegation.pendingActions.ttlSeconds,
+                ...(asyncTaskWatches && {
+                  proactiveReport: {
+                    enabled: aiChat.delegation.proactiveReport.enabled,
+                    ssoSessionMaxSeconds:
+                      aiChat.delegation.proactiveReport.ssoSessionMaxSeconds,
+                    watchMaxAgeSeconds: aiChat.asyncTaskWatchdog.maxAgeSeconds,
+                    rebuildStatusInput: (sourceId, taskId, taskIds) => {
+                      const source = asyncSources.find(s => s.id === sourceId);
+                      return source
+                        ? statusInputOf(
+                            {
+                              taskId,
+                              ids: taskIds,
+                            } as unknown as AsyncTaskSnapshot,
+                            source,
+                          )
+                        : undefined;
+                    },
+                  },
+                }),
                 resolveDelegatedPrincipal: async (delegationId, signal) => {
                   const resolver = host.delegation?.identityResolver;
                   if (!resolver) {
@@ -854,6 +887,16 @@ export const aiChatPlugin = createBackendPlugin({
             },
           }),
         });
+        hostRef.current = host;
+        if (
+          aiChat.delegation.active &&
+          aiChat.delegation.proactiveReport.enabled &&
+          !asyncTaskWatches
+        ) {
+          logger.warn(
+            'aiChat.delegation.proactiveReport.enabled is true, but the async task watchdog is off or no async task source is configured; proactive reports will not be issued',
+          );
+        }
         if (aiChat.delegation.enabled && !aiChat.delegation.active) {
           logger.warn(
             aiChat.delegation.disabledReason ??

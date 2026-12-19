@@ -36,6 +36,8 @@ export const DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS = 3600;
 export const DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS = 3;
 export const DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS = 24;
 export const DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS = 86_400;
+/** Keycloak's default SSO Session Max (10 hours). */
+export const DEFAULT_DELEGATION_PROACTIVE_SSO_SESSION_MAX_SECONDS = 36_000;
 
 export const DEFAULT_DELEGATION_UPPER_BOUND_BUDGET = {
   maxTotalTokens: 100_000,
@@ -72,6 +74,8 @@ const MIN_PLAN_TTL_SECONDS = 60;
 const MAX_PLAN_TTL_SECONDS = 86_400;
 const MIN_PENDING_ACTION_TTL_SECONDS = 60;
 const MAX_PENDING_ACTION_TTL_SECONDS = 604_800;
+const MIN_SSO_SESSION_MAX_SECONDS = 300;
+const MAX_SSO_SESSION_MAX_SECONDS = 2_592_000;
 const MIN_CIRCUIT_BREAKER_CALLS = 1;
 const MAX_CIRCUIT_BREAKER_CALLS = 100;
 const MIN_COOLDOWN_HOURS = 1;
@@ -154,6 +158,20 @@ export type DelegationPendingActionsConfig = {
   ttlSeconds: number;
 };
 
+/**
+ * Proactive report settings. When enabled, a task dispatched from a
+ * user-present request also issues a fixed one-step delegation that lets the
+ * assistant report the task's result once it ends.
+ */
+export type DelegationProactiveReportConfig = {
+  enabled: boolean;
+  /**
+   * The identity provider's SSO Session Max for the signed-in user. A
+   * proactive grant never outlives it.
+   */
+  ssoSessionMaxSeconds: number;
+};
+
 /** Delegation scheduler dispatch interval settings. */
 export type DelegationSchedulerConfig = {
   dispatchIntervalSeconds: number;
@@ -188,6 +206,7 @@ export type DelegationConfig = {
   autoApprove: DelegationAutoApproveConfig;
   circuitBreaker: DelegationCircuitBreakerConfig;
   pendingActions: DelegationPendingActionsConfig;
+  proactiveReport: DelegationProactiveReportConfig;
 };
 
 /** Reads and validates `aiChat.delegation`. */
@@ -348,6 +367,21 @@ export function readDelegationConfig(
       : DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS,
   };
 
+  const proactiveBlock = block.getOptionalConfig('proactiveReport');
+  const proactiveReport: DelegationProactiveReportConfig = {
+    enabled: proactiveBlock?.getOptionalBoolean('enabled') === true,
+    ssoSessionMaxSeconds: proactiveBlock
+      ? readRange(
+          proactiveBlock,
+          'ssoSessionMaxSeconds',
+          `${path}.proactiveReport`,
+          DEFAULT_DELEGATION_PROACTIVE_SSO_SESSION_MAX_SECONDS,
+          MIN_SSO_SESSION_MAX_SECONDS,
+          MAX_SSO_SESSION_MAX_SECONDS,
+        )
+      : DEFAULT_DELEGATION_PROACTIVE_SSO_SESSION_MAX_SECONDS,
+  };
+
   const shared = {
     maxChainsPerUser,
     maxDepth,
@@ -363,6 +397,7 @@ export function readDelegationConfig(
     autoApprove,
     circuitBreaker,
     pendingActions,
+    proactiveReport,
   };
 
   const inactive = (disabledReason: string): DelegationConfig => ({
@@ -509,6 +544,11 @@ function disabled(): DelegationConfig {
     },
     pendingActions: {
       ttlSeconds: DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS,
+    },
+    proactiveReport: {
+      enabled: false,
+      ssoSessionMaxSeconds:
+        DEFAULT_DELEGATION_PROACTIVE_SSO_SESSION_MAX_SECONDS,
     },
   };
 }

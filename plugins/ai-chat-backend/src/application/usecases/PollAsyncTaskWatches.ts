@@ -103,6 +103,16 @@ export class PollAsyncTaskWatches {
       settings?: Partial<AsyncTaskWatchdogSettings>;
       /** Optional hook invoked at the start of a tick (e.g. to clear per-tick caches). */
       beginTick?: () => void;
+      /**
+       * Called once when a task ends and this tick claimed its notification.
+       * A failure is logged and does not stop the notification.
+       */
+      onTerminal?: (watch: AsyncTaskWatch) => Promise<void>;
+      /**
+       * Called when a watch is dropped without a notification: the user
+       * already saw the end of the task, or the task is no longer found.
+       */
+      onUnreported?: (watch: AsyncTaskWatch) => Promise<void>;
     },
   ) {
     this.linkPath = deps.linkPath ?? DEFAULT_NOTIFICATION_LINK_PATH;
@@ -246,6 +256,7 @@ export class PollAsyncTaskWatches {
           watch.taskId,
           watch.dispatchedAt,
         );
+        await this.runHook('unreported', this.deps.onUnreported, watch);
       } else {
         await this.deps.watches.scheduleNextCheck({
           sessionId: watch.sessionId,
@@ -269,6 +280,7 @@ export class PollAsyncTaskWatches {
         status: latest.status as AsyncTaskTerminalStatus,
         notifiedAt: nowIso,
       });
+      await this.runHook('unreported', this.deps.onUnreported, watch);
       return false;
     }
 
@@ -282,6 +294,11 @@ export class PollAsyncTaskWatches {
     if (!claimed) {
       return false;
     }
+    await this.runHook(
+      'terminal',
+      this.deps.onTerminal,
+      updatedIds ? { ...watch, ids: updatedIds } : watch,
+    );
 
     const span = await this.deps.audit.begin({
       eventId: 'async-task-terminal',
@@ -320,6 +337,24 @@ export class PollAsyncTaskWatches {
     }
 
     return true;
+  }
+
+  private async runHook(
+    name: 'terminal' | 'unreported',
+    hook: ((watch: AsyncTaskWatch) => Promise<void>) | undefined,
+    watch: AsyncTaskWatch,
+  ): Promise<void> {
+    if (!hook) return;
+    try {
+      await hook(watch);
+    } catch (error) {
+      this.deps.logger.warn(`async task watchdog ${name} hook failed`, {
+        sessionId: watch.sessionId,
+        taskId: watch.taskId,
+        sourceId: watch.sourceId,
+        reason: error instanceof Error ? error.name : 'failed',
+      });
+    }
   }
 
   private failureBackoffIso(consecutiveFailures: number, now: Date): string {

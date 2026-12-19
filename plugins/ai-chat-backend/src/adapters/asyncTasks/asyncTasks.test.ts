@@ -203,6 +203,11 @@ function gateway(
     tokenExchange?: TokenExchangeConfig;
     exchange?: TokenExchanger;
     warnings?: unknown[];
+    watches?: ConstructorParameters<typeof AsyncTaskToolGateway>[0]['watches'];
+    proactiveReport?: ConstructorParameters<
+      typeof AsyncTaskToolGateway
+    >[0]['proactiveReport'];
+    principal?: Record<string, unknown>;
   } = {},
 ) {
   const inner = options.inner ?? new Inner();
@@ -231,6 +236,8 @@ function gateway(
     policy: async () => ({}),
     tokenExchange: options.tokenExchange,
     exchange: options.exchange,
+    watches: options.watches,
+    proactiveReport: options.proactiveReport,
   });
   const ctx: CallContext = {
     sessionId: 's1',
@@ -238,6 +245,7 @@ function gateway(
     principal: {
       userRef: 'user:default/jane',
       credentials: { token: TOKEN },
+      ...options.principal,
     },
   };
   return { wrapped, inner, audit, ctx };
@@ -1158,5 +1166,86 @@ describe('token exchange on dispatch', () => {
     expect(JSON.stringify(warnings)).toContain('exchange-failed');
     expect(JSON.stringify(warnings)).not.toContain('user-token-b');
     expect(JSON.stringify(output)).not.toContain('user-token-b');
+  });
+});
+
+describe('proactive report on dispatch', () => {
+  const watches = { recordDispatch: async () => {} };
+
+  function setup(
+    options: {
+      principal?: Record<string, unknown>;
+      proactiveReport?: jest.Mock;
+      withReport?: boolean;
+    } = {},
+  ) {
+    const proactiveReport = options.proactiveReport ?? jest.fn(async () => {});
+    const warnings: unknown[] = [];
+    const env = gateway({
+      watches,
+      warnings,
+      principal: options.principal,
+      proactiveReport:
+        options.withReport === false ? undefined : proactiveReport,
+    });
+    const run = (idpToken?: string) =>
+      dispatchAuth.run(
+        { ...(idpToken && { idpToken }), trigger: 'model' },
+        () =>
+          env.wrapped.execute(call({ workflowId: 'wf-1' }), env.ctx, {
+            signal: AbortSignal.timeout(1000),
+          }),
+      );
+    return { ...env, proactiveReport, warnings, run };
+  }
+
+  it('prepares a report bound to the dispatched task when the user is present', async () => {
+    const { run, proactiveReport } = setup();
+    const output = await run('user-token-a');
+    expect(output.status).toBe('ok');
+    expect(proactiveReport).toHaveBeenCalledTimes(1);
+    expect(proactiveReport).toHaveBeenCalledWith({
+      sessionId: 's1',
+      ownerRef: 'user:default/jane',
+      subjectToken: 'user-token-a',
+      binding: {
+        taskId: 'wf-1',
+        sourceId: 'demo',
+        toolId: 'demo:status',
+        input: { workflowId: 'wf-1', runId: 'run-1' },
+      },
+    });
+  });
+
+  it('prepares nothing without the user token', async () => {
+    const { run, proactiveReport } = setup();
+    await run();
+    expect(proactiveReport).not.toHaveBeenCalled();
+  });
+
+  it('prepares nothing from inside a delegated run', async () => {
+    const { run, proactiveReport } = setup({ principal: { delegated: true } });
+    await run('user-token-a');
+    expect(proactiveReport).not.toHaveBeenCalled();
+  });
+
+  it('adds no new path while the switch is off', async () => {
+    const { run, proactiveReport } = setup({ withReport: false });
+    const output = await run('user-token-a');
+    expect(output.status).toBe('ok');
+    expect(proactiveReport).not.toHaveBeenCalled();
+  });
+
+  it('still dispatches when preparing the report fails', async () => {
+    const { run, warnings } = setup({
+      proactiveReport: jest.fn(async () => {
+        throw new Error('boom');
+      }),
+    });
+    const output = await run('user-token-a');
+    expect(output.status).toBe('ok');
+    expect(JSON.stringify(warnings)).toContain(
+      'Could not issue proactive report grant',
+    );
   });
 });
