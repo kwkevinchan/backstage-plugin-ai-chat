@@ -264,6 +264,10 @@ export class DelegatedRunExecutor {
           { slot },
         );
         void handle.events[Symbol.asyncIterator]().return?.();
+        await this.auditRun('delegation-run-start', delegation, chain.id, {
+          runId: run.id,
+          runKind: 'delegated_child',
+        });
         void handle.done
           .then(() => this.onChildRunDone(delegation.id, run.id))
           .catch(error => {
@@ -460,8 +464,12 @@ export class DelegatedRunExecutor {
           { slot },
         );
         void handle.events[Symbol.asyncIterator]().return?.();
+        await this.auditRun('delegation-run-start', delegation, chain.id, {
+          runId: run.id,
+          runKind: 'delegated_report',
+        });
         void handle.done
-          .then(() => this.onReportRunDone(delegation.id))
+          .then(() => this.onReportRunDone(delegation.id, run.id))
           .catch(error => {
             this.deps.logger.warn('Failed to finalize delegated report run', {
               delegationId: delegation.id,
@@ -562,6 +570,7 @@ export class DelegatedRunExecutor {
       chainId: chain.id,
       delegationId: recorded.delegation.id,
       stepId: input.stepId,
+      usedSteps: recorded.chain.usedSteps,
     });
     await span.success();
     this.deps.onRedispatched?.(chain.id, recorded.delegation.id);
@@ -572,6 +581,57 @@ export class DelegatedRunExecutor {
     };
   }
 
+  private async runEndReason(runId: string): Promise<string> {
+    try {
+      const run = await this.deps.runs.get(runId);
+      return run?.status ?? 'unknown';
+    } catch {
+      return 'unknown';
+    }
+  }
+
+  private async auditRun(
+    eventId: 'delegation-run-start' | 'delegation-run-end',
+    delegation: { id: string; ownerRef: string; rootSessionId: string },
+    chainId: string,
+    extra: {
+      runId: string;
+      runKind: 'delegated_child' | 'delegated_report';
+      endReason?: string;
+    },
+  ): Promise<void> {
+    try {
+      const span = await this.deps.audit.begin(
+        eventId === 'delegation-run-start'
+          ? {
+              eventId,
+              actorRef: delegation.ownerRef,
+              sessionId: delegation.rootSessionId,
+              chainId,
+              delegationId: delegation.id,
+              runId: extra.runId,
+              runKind: extra.runKind,
+            }
+          : {
+              eventId,
+              actorRef: delegation.ownerRef,
+              sessionId: delegation.rootSessionId,
+              chainId,
+              delegationId: delegation.id,
+              runId: extra.runId,
+              runKind: extra.runKind,
+              endReason: extra.endReason ?? 'unknown',
+            },
+      );
+      await span.success();
+    } catch (error) {
+      this.deps.logger.warn('Could not record delegated run audit event', {
+        delegationId: delegation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   private async onChildRunDone(
     delegationId: string,
     runId?: string,
@@ -580,6 +640,13 @@ export class DelegatedRunExecutor {
     if (!delegation) return;
     const chain = await this.deps.delegations.getChain(delegation.chainId);
     if (!chain) return;
+    if (runId) {
+      await this.auditRun('delegation-run-end', delegation, chain.id, {
+        runId,
+        runKind: 'delegated_child',
+        endReason: await this.runEndReason(runId),
+      });
+    }
 
     if (
       chain.status === 'cancelled' ||
@@ -684,7 +751,10 @@ export class DelegatedRunExecutor {
     };
   }
 
-  private async onReportRunDone(delegationId: string): Promise<void> {
+  private async onReportRunDone(
+    delegationId: string,
+    runId?: string,
+  ): Promise<void> {
     const nowIso = this.deps.clock.now().toISOString();
     await this.deps.delegations.markReportDispatched?.({
       delegationId,
@@ -694,6 +764,13 @@ export class DelegatedRunExecutor {
     if (!delegation) return;
     const chain = await this.deps.delegations.getChain(delegation.chainId);
     if (!chain) return;
+    if (runId) {
+      await this.auditRun('delegation-run-end', delegation, chain.id, {
+        runId,
+        runKind: 'delegated_report',
+        endReason: await this.runEndReason(runId),
+      });
+    }
 
     if (chain.status === 'active') {
       // A redispatch transitioned the chain back to active during the report run.
@@ -869,18 +946,6 @@ export class DelegatedRunExecutor {
             return {
               action: 'execute',
               writeToolStarted: true,
-              afterExecute: async () => {
-                const span = await this.deps.audit.begin({
-                  eventId: 'delegation-direct-write',
-                  actorRef: input.delegation.ownerRef,
-                  sessionId: input.sourceSessionId,
-                  runId: input.sourceRunId,
-                  chainId: input.chain.id,
-                  delegationId: input.delegation.id,
-                  toolId: call.toolId,
-                });
-                await span.success();
-              },
             };
           case 'queued_pending':
             return {

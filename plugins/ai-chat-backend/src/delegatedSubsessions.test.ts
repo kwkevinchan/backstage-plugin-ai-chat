@@ -927,7 +927,15 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         true,
       );
       expect(
-        env.auditEvents.some(e => e.eventId === 'delegation-direct-write'),
+        env.auditEvents.filter(e => e.eventId === 'delegation-direct-write'),
+      ).toHaveLength(1);
+      expect(
+        env.auditEvents.some(
+          e =>
+            e.eventId === 'delegation-run-start' &&
+            e.runKind === 'delegated_child' &&
+            e.delegationId === g1.delegation.id,
+        ),
       ).toBe(true);
 
       const pendingForChain = await env.delegationRepo.listPendingActions({
@@ -999,8 +1007,8 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
       });
       expect(redispatched.ok).toBe(true);
       expect(
-        env.auditEvents.some(e => e.eventId === 'delegation-redispatch'),
-      ).toBe(true);
+        env.auditEvents.find(e => e.eventId === 'delegation-redispatch'),
+      ).toMatchObject({ stepId: 'step-1', usedSteps: expect.any(Number) });
 
       // Invalidation cancels an active child run on g2.
       const g2Child = await env.sessions.create({
@@ -1032,7 +1040,8 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         .get(`/api/ai-chat/sessions/${main.id}/delegations`)
         .set('x-test-user', alice.userRef);
       expect(listRes.status).toBe(200);
-      expect(listRes.body.items.length).toBe(4);
+      // Three subagent chains; the proactive-report chain is not listed.
+      expect(listRes.body.items.length).toBe(3);
 
       const stopRes = await request(env.app)
         .post(
@@ -2028,6 +2037,20 @@ describe('proactive reports of asynchronous tasks', () => {
         r => r.runKind,
       );
       expect(runKinds).toEqual(['delegated_report']);
+      await waitFor(() =>
+        env.auditEvents.some(
+          e =>
+            e.eventId === 'delegation-run-end' &&
+            e.runKind === 'delegated_report',
+        ),
+      );
+      expect(
+        env.auditEvents.some(
+          e =>
+            e.eventId === 'delegation-run-start' &&
+            e.runKind === 'delegated_report',
+        ),
+      ).toBe(true);
     } finally {
       await env.db.destroy();
     }
