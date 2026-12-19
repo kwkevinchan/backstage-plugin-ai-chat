@@ -27,6 +27,7 @@ import {
 } from '@kwkevinchan/ai-chat-harness';
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { AgentRuntimeDispatcher } from './application/AgentRuntimeDispatcher';
+import { ProposeDelegationToolGateway } from './application/delegation/ProposeDelegationToolGateway';
 import { ExternalRuntimeRunner } from './application/ExternalRuntimeRunner';
 import type { ExternalThreadRepository } from './application/ports';
 import type { Principal, ToolOutputRule } from './domain';
@@ -457,9 +458,20 @@ export function createHost(ports: HostPorts) {
         logger,
       })
     : items;
+  const planServiceRef: { current?: DelegationPlanService } = {};
   const advanceHarness = new AdvanceRun({
     items: loopItems,
-    tools: new AuditedToolGateway(ports.tools, audit, logger),
+    tools: new AuditedToolGateway(
+      ports.delegation
+        ? new ProposeDelegationToolGateway({
+            inner: ports.tools,
+            plans: () => planServiceRef.current,
+            dispatchAuth,
+          })
+        : ports.tools,
+      audit,
+      logger,
+    ),
     run: runs,
     clock,
     ids: ports.ids,
@@ -942,6 +954,7 @@ export function createHost(ports: HostPorts) {
               });
           },
         });
+        planServiceRef.current = plans;
         return {
           identityResolver,
           grants,
