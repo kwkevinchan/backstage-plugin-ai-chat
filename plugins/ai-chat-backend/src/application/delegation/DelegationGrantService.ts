@@ -71,6 +71,7 @@ export type IssueGrantInput = {
   };
   circuitBreakerLimit: number;
   expiresAt: string;
+  maxActiveSubagentChainsPerUser?: number;
   signal?: AbortSignal;
 };
 
@@ -115,6 +116,7 @@ export class DelegationGrantService {
   async issueGrant(input: IssueGrantInput): Promise<{
     chain: DelegationChainRecord;
     delegation: DelegationRecord;
+    queuedAheadCount?: number;
   }> {
     if (!input.subjectToken) {
       throw new DelegationTokenError(
@@ -158,6 +160,9 @@ export class DelegationGrantService {
 
     const created =
       await this.options.delegations.createChainWithRootDelegation({
+        ...(input.maxActiveSubagentChainsPerUser !== undefined && {
+          maxActiveSubagentChainsPerUser: input.maxActiveSubagentChainsPerUser,
+        }),
         chain: {
           id: chainId,
           rootSessionId: input.rootSessionId,

@@ -28,6 +28,12 @@ export type ExpiredSession = {
   runs: Run[];
   items: Item[];
   queue: QueuedMessage[];
+  /** Descendant delegated sub-sessions archived alongside the root session. */
+  childSessions?: Array<{
+    session: Session;
+    runs: Run[];
+    items: Item[];
+  }>;
 
   /** ISO 8601; when the retention removed the session. */
   expiredAt: string;

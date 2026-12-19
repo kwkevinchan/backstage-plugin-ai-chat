@@ -66,6 +66,9 @@ export interface SessionRepository {
     },
   ): Promise<Session[]>;
 
+  /** Returns direct child sub-sessions of `parentSessionId`, oldest first. */
+  listChildSessions?(parentSessionId: string): Promise<Session[]>;
+
   /**
    * Binds the session to the entity, only while it is bound to none (SE-02):
    * a binding never changes. Returns whether this call wrote it; of two calls

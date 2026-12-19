@@ -22,7 +22,7 @@ import {
   type Principal,
 } from '../../domain';
 import { latestAsyncTask } from '../asyncTaskNotes';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
 import type { AccessControl, Logger, SessionRepository } from '../ports';
 import type {
   DispatchAuthStore,
@@ -60,6 +60,7 @@ export class ReauthAsyncTask {
   }): Promise<void> {
     const session = await this.deps.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
     const snapshot = latestAsyncTask(
       await this.deps.items.read(input.sessionId),
       input.taskId,

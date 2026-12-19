@@ -26,7 +26,9 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   AgentNotFound,
+  DelegatedReportInProgress,
   InsertNotSupported,
+  RunNotFound,
   RunNotRunning,
   sanitizePageContext,
   type PageSnapshotSettings,
@@ -42,13 +44,14 @@ import {
   type ReferenceInput,
   type ReferenceSettings,
 } from '../references';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
 import type {
   AccessControl,
   AgentCatalog,
   AttachmentStore,
   EntityReader,
   Logger,
+  RunRepository,
   SessionRepository,
 } from '../ports';
 
@@ -65,6 +68,7 @@ export class InsertMessage {
       sessions: SessionRepository;
       access: Pick<AccessControl, 'canReadSession'>;
       items: ItemLog;
+      runs?: Pick<RunRepository, 'get'>;
       attachments: AttachmentStore;
       images: ImageSettings;
       entities: EntityReader;
@@ -78,10 +82,11 @@ export class InsertMessage {
 
   /**
    * Returns the item that was written. Throws `NotSessionOwner`,
-   * `InsertNotSupported`, `RunNotRunning` (the run waits for an approval, has
-   * ended, is another run or has no live lease), `InsertLimitReached`, or, for
-   * the images, `ImagesNotSupported`, `TooManyAttachments`, `UnknownAttachment`
-   * or `TooManyImageBytes` (the images of the messages of the run, with these,
+   * `ChildSessionReadOnly`, `DelegatedReportInProgress`, `InsertNotSupported`,
+   * `RunNotRunning` (the run waits for an approval, has ended, is another run
+   * or has no live lease), `InsertLimitReached`, or, for the images,
+   * `ImagesNotSupported`, `TooManyAttachments`, `UnknownAttachment` or
+   * `TooManyImageBytes` (the images of the messages of the run, with these,
    * are over the limit; checked in the transaction of the write), or
    * `TooManyReferences`.
    */
@@ -97,6 +102,21 @@ export class InsertMessage {
     const { sessions, items } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
+    if (this.deps.runs) {
+      let targetRun;
+      try {
+        targetRun = await this.deps.runs.get(input.runId);
+      } catch (error) {
+        if (!(error instanceof RunNotFound)) throw error;
+      }
+      if (
+        targetRun?.sessionId === session.id &&
+        targetRun.runKind === 'delegated_report'
+      ) {
+        throw new DelegatedReportInProgress(targetRun.id);
+      }
+    }
     if (this.deps.agents && this.deps.runtimes) {
       let agent;
       try {

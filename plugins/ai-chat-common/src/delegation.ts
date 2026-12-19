@@ -106,6 +106,59 @@ export interface DelegationPendingAction {
   updatedAt: string;
 }
 
+/** Lifecycle status of a delegation chain. @public */
+export type ChatDelegationStatus =
+  | 'queued'
+  | 'active'
+  | 'reporting'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'expired'
+  | 'tripped';
+
+/** Use case that initiated a delegation chain. @public */
+export type ChatDelegationUseCase = 'proactive_report' | 'subagent';
+
+/** Approval mode used to authorize a delegation chain. @public */
+export type ChatDelegationApprovalMode =
+  | 'manual'
+  | 'auto_approved'
+  | 'fixed_template';
+
+/** Summary of a delegation chain for the owning session's delegation list. @public */
+export interface ChatDelegationSummary {
+  chainId: string;
+  rootSessionId: string;
+  /** Active or latest delegation id within the chain, if any. */
+  delegationId?: string;
+  /** Latest read-only sub-session id created by this chain, if any. */
+  childSessionId?: string;
+  goal?: string;
+  status: ChatDelegationStatus;
+  useCase: ChatDelegationUseCase;
+  approvalMode: ChatDelegationApprovalMode;
+  usedTotalTokens: number;
+  maxTotalTokens: number;
+  usedToolCalls: number;
+  maxToolCalls: number;
+  usedSteps: number;
+  maxSteps: number;
+  blockedCallsCount: number;
+  circuitBreakerLimit: number;
+  /** Number of subagent chains ahead of this queued chain. */
+  queuedAheadCount?: number;
+  /** Unexecuted plan steps persisted when the circuit breaker trips. */
+  unexecutedSteps?: ExecutionPlanStep[];
+  trippedAt?: string;
+  startedAt?: string;
+  endedAt?: string;
+  endReason?: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 /** Response of `POST /sessions/:id/delegations/draft`. @public */
 export interface ProposeDelegationPlanResponse {
   mode: 'awaiting_confirm' | 'auto_approved';
@@ -113,6 +166,8 @@ export interface ProposeDelegationPlanResponse {
   draft?: DelegationDraft;
   chainId?: string;
   delegationId?: string;
+  status?: 'active' | 'queued';
+  queuedAheadCount?: number;
   /** Present when auto-approval did not apply and manual confirmation is required. */
   autoApproveSkippedReasons?: string[];
 }
@@ -123,11 +178,24 @@ export interface ConfirmDelegationDraftResponse {
   chainId: string;
   delegationId: string;
   plan: ExecutionPlan;
+  status?: 'active' | 'queued';
+  queuedAheadCount?: number;
 }
 
 /** Response of `GET /sessions/:id/delegations/drafts`. @public */
 export interface DelegationDraftList {
   items: DelegationDraft[];
+}
+
+/** Response of `GET /sessions/:id/delegations`. @public */
+export interface ChatDelegationList {
+  items: ChatDelegationSummary[];
+}
+
+/** Response of `POST /sessions/:id/delegations/:chainId/stop`. @public */
+export interface StopDelegationChainResponse {
+  chain: ChatDelegationSummary;
+  cancelledPendingActions: number;
 }
 
 /** Response of `GET /sessions/:id/delegations/pending-actions`. @public */

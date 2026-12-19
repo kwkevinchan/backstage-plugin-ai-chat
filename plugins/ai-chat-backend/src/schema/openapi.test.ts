@@ -164,6 +164,7 @@ describe('the OpenAPI spec', () => {
       [
         'agent_message',
         'approval',
+        'delegation_trigger',
         'note',
         'plan_update',
         'reasoning',
@@ -215,6 +216,8 @@ describe('the OpenAPI spec', () => {
       chatPaths.rejectDelegationPendingAction('{id}', '{actionId}'),
       chatPaths.approveAllDelegationPendingActions('{id}'),
       chatPaths.rejectAllDelegationPendingActions('{id}'),
+      chatPaths.delegations('{id}'),
+      chatPaths.stopDelegationChain('{id}', '{chainId}'),
     ].map(path => decodeURIComponent(path));
     expect(paths.sort()).toEqual(Object.keys(spec.paths).sort());
   });

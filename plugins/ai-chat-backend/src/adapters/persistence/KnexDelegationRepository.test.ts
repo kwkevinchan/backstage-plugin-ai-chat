@@ -472,12 +472,23 @@ describe('KnexDelegationRepository and delegations migration', () => {
         new KnexAttachmentStore(db, clock, ids),
       );
       const repo = new KnexDelegationRepository(db);
-      const session = await sessions.create({
-        ownerRef: 'user:default/alice',
-        agentId: 'default',
-        title: 'Pre-upgrade session',
-      });
       const t0 = '2026-06-01T00:00:00.000Z';
+      const session = {
+        id: 'upgrade-1',
+        ownerRef: 'user:default/alice',
+      };
+      await db('sessions').insert({
+        id: session.id,
+        owner_ref: session.ownerRef,
+        agent_id: 'default',
+        title: 'Pre-upgrade session',
+        enabled_toolsets: '[]',
+        pinned: false,
+        auto_approve_tasks: false,
+        auto_approve_delegation: false,
+        created_at: t0,
+        updated_at: t0,
+      });
       const tExp = '2026-06-01T02:00:00.000Z';
       await repo.createChainWithRootDelegation({
         chain: {

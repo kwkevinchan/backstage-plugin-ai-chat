@@ -198,6 +198,14 @@ function metaOf(event: AuditEvent) {
         chainId: event.chainId,
         blockedCallsCount: event.blockedCallsCount,
       };
+    case 'delegation-redispatch':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        chainId: event.chainId,
+        delegationId: event.delegationId,
+        stepId: event.stepId,
+      };
     default:
       return {
         actor: event.actorRef,

@@ -207,11 +207,14 @@ export async function* callModel(
   const available = planFirst
     ? [planTool]
     : [...externalTools, ...(loadSkillTool ? [loadSkillTool] : []), planTool];
-  const byId = new Map(available.map(tool => [tool.id, tool]));
-  // A tool the policy denies is not offered to the model.
-  const offered = available.filter(
-    tool => decidePolicy(tool, req.policy) !== 'deny',
-  );
+  const byId = req.delegation?.disableTools
+    ? new Map<string, ToolDescriptor>()
+    : new Map(available.map(tool => [tool.id, tool]));
+  // A tool the policy denies is not offered to the model. Delegated stop reports
+  // may also disable all tools for a tool-less explanation turn.
+  const offered = req.delegation?.disableTools
+    ? []
+    : available.filter(tool => decidePolicy(tool, req.policy) !== 'deny');
   const planOffered = offered.includes(planTool);
   const firstStepNote = planOffered
     ? `Only ${UPDATE_PLAN_TOOL_ID} is available in this step: write the plan first.`
@@ -342,6 +345,13 @@ export async function* callModel(
       ...(provided.providers.length > 0 && { providers: provided.providers }),
     });
   };
+  const reportTokens = async () => {
+    if (!reported) return;
+    const tokensDelta = reported.inputTokens + reported.outputTokens;
+    if (tokensDelta > 0) {
+      await req.delegation?.onUsage?.({ tokensDelta });
+    }
+  };
   try {
     // A client that does not look at the signal must not keep the run going.
     for await (const chunk of untilAborted(
@@ -420,9 +430,11 @@ export async function* callModel(
   } catch (error) {
     if (req.signal.aborted) {
       observe(abortedOutcome(req.signal));
+      await reportTokens();
       return { toolCallsRequested: 0, outcome: { status: 'cancelled' } };
     }
     observe('failed', errorStatusOf(error));
+    await reportTokens();
     return {
       toolCallsRequested: 0,
       outcome: {
@@ -435,9 +447,11 @@ export async function* callModel(
 
   if (req.signal.aborted) {
     observe(abortedOutcome(req.signal));
+    await reportTokens();
     return { toolCallsRequested: 0, outcome: { status: 'cancelled' } };
   }
   observe(text.trim().length === 0 && requested.length === 0 ? 'empty' : 'ok');
+  await reportTokens();
 
   const drafts: ItemDraft[] = [];
   const draftIds: (string | undefined)[] = [];

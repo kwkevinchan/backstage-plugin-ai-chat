@@ -117,6 +117,12 @@ export async function* summarize(
 
   const summary = text.trim().slice(0, SUMMARY_MAX_CHARS);
   observe(summary.length === 0 ? 'empty' : 'ok');
+  if (reported) {
+    const tokensDelta = reported.inputTokens + reported.outputTokens;
+    if (tokensDelta > 0) {
+      await req.delegation?.onUsage?.({ tokensDelta });
+    }
+  }
   if (summary.length === 0) {
     yield { type: 'summary.failed' };
     return { status: 'failed' };

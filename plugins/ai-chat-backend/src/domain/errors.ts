@@ -521,3 +521,39 @@ export class DelegationAlreadyActive extends ChatDomainError {
     );
   }
 }
+
+/** A delegated sub-session is strictly read-only and rejects mutations. */
+export class ChildSessionReadOnly extends ChatDomainError {
+  readonly sessionId: string;
+
+  constructor(sessionId: string) {
+    super(
+      'CHILD_SESSION_READ_ONLY',
+      `Sub-session ${sessionId} is read-only; return to the main conversation to make changes`,
+    );
+    this.sessionId = sessionId;
+  }
+}
+
+/** Inserting messages into an active delegated report run is forbidden. */
+export class DelegatedReportInProgress extends ChatDomainError {
+  readonly runId: string;
+
+  constructor(runId: string) {
+    super(
+      'DELEGATED_REPORT_IN_PROGRESS',
+      `Run ${runId} is a delegated report run and does not accept inserted messages; queue your message instead`,
+    );
+    this.runId = runId;
+  }
+}
+
+/** The session has no delegation chain with this id. */
+export class DelegationChainNotFound extends ChatDomainError {
+  constructor(chainId: string) {
+    super(
+      'DELEGATION_CHAIN_NOT_FOUND',
+      `There is no delegation chain ${chainId}`,
+    );
+  }
+}

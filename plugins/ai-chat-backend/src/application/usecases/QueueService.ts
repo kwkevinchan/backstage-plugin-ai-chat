@@ -21,9 +21,11 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   AgentNotFound,
+  DelegatedReportInProgress,
   EmptyMessage,
   InsertNotSupported,
   QueuedMessageNotFound,
+  RunNotFound,
   sanitizePageContext,
   type PageSnapshotSettings,
   type Principal,
@@ -47,7 +49,11 @@ import {
   type ReferenceSettings,
 } from '../references';
 import type { RunHandle } from '../RunSupervisor';
-import { assertOwnerCanRead, authorizeOwnerRead } from '../sessionRead';
+import {
+  assertNotChildSession,
+  assertOwnerCanRead,
+  authorizeOwnerRead,
+} from '../sessionRead';
 import type { StartNextQueued } from './StartNextQueued';
 
 /** The queue of a session, and whether it waits for the user. */
@@ -127,6 +133,7 @@ export class QueueService {
       input.sessionId,
       input.principal,
     );
+    assertNotChildSession(session);
     return queueViewOf(this.deps, session.id);
   }
 
@@ -147,6 +154,7 @@ export class QueueService {
     const { sessions, queue, maxMessages } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
     await bindAttachments(this.deps, session.id, input.attachmentIds);
     const references = await resolveReferences(
       this.deps,
@@ -181,6 +189,7 @@ export class QueueService {
       this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
     if (this.deps.agents && this.deps.runtimes) {
       let agent;
       try {
@@ -194,6 +203,18 @@ export class QueueService {
           throw new InsertNotSupported();
         }
       }
+    }
+    let targetRun;
+    try {
+      targetRun = await this.deps.runs.get(input.runId);
+    } catch (error) {
+      if (!(error instanceof RunNotFound)) throw error;
+    }
+    if (
+      targetRun?.sessionId === session.id &&
+      targetRun.runKind === 'delegated_report'
+    ) {
+      throw new DelegatedReportInProgress(targetRun.id);
     }
     return queue.insert(session.id, input.queuedId, input.runId, {
       maxInsertsPerRun,
@@ -221,6 +242,7 @@ export class QueueService {
     const { sessions, queue } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
     const current = (await queue.list(session.id)).find(
       message => message.id === input.queuedId,
     );
@@ -261,6 +283,7 @@ export class QueueService {
     const { sessions, queue } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
     await queue.remove(session.id, input.queuedId);
   }
 
@@ -276,6 +299,7 @@ export class QueueService {
     const { sessions, queue } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
     await queue.reorder(session.id, input.ids);
     return queueViewOf(this.deps, session.id);
   }
@@ -291,6 +315,7 @@ export class QueueService {
     const { sessions, startNext } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
     const started = await startNext.execute({
       principal: input.principal,
       sessionId: session.id,

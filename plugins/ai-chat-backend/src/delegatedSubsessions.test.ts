@@ -1,0 +1,1037 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import express from 'express';
+import knex from 'knex';
+import request from 'supertest';
+import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
+import { mockServices } from '@backstage/backend-test-utils';
+import type {
+  ModelChunk,
+  ModelClient,
+  ModelInput,
+  ToolDescriptor,
+  ToolGateway,
+} from '@kwkevinchan/ai-chat-harness';
+import type { ExecutionPlan } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { createMigratedDb } from './__testUtils__';
+import { DelegationJweCrypto } from './adapters/delegation';
+import { createRouter } from './adapters/http';
+import { inputConfigOf } from './adapters/http/controllers/attachments';
+import {
+  KnexAttachmentStore,
+  KnexDelegationRepository,
+  KnexItemLog,
+  KnexModelInputLog,
+  KnexQueuedMessageRepository,
+  KnexRunRepository,
+  KnexSessionRepository,
+  KnexShareRepository,
+} from './adapters/persistence';
+import type {
+  AccessControl,
+  AgentCatalog,
+  AuditEvent,
+  AuditLog,
+  BackstageUserTokenClient,
+  DelegationTokenClient,
+  EntityReader,
+} from './application/ports';
+import { ChildSessionReadOnly, type Principal } from './domain';
+import { createHost } from './host';
+
+function schemaHashOf(tool: Pick<ToolDescriptor, 'inputSchema'>): string {
+  return createHash('sha256')
+    .update(JSON.stringify(tool.inputSchema))
+    .digest('hex');
+}
+
+function makeTool(spec: Omit<ToolDescriptor, 'schemaHash'>): ToolDescriptor {
+  return { ...spec, schemaHash: schemaHashOf(spec) };
+}
+
+function makePrincipal(
+  userRef: string,
+  options?: { delegated?: boolean; ownershipRefs?: string[] },
+): Principal {
+  return {
+    userRef,
+    ownershipRefs: options?.ownershipRefs ?? [userRef],
+    credentials: {
+      $$type: '@backstage/BackstageCredentials',
+      principal: { type: 'user', userEntityRef: userRef },
+    } as Principal['credentials'],
+    ...(options?.delegated ? { delegated: true } : {}),
+  };
+}
+
+function basePlan(overrides?: Partial<ExecutionPlan>): ExecutionPlan {
+  return {
+    goal: 'Inspect service and comment',
+    steps: [
+      { id: 'step-1', title: 'Read catalog', dod: 'Entity checked' },
+      { id: 'step-2', title: 'Post comment', dod: 'Ticket updated' },
+    ],
+    allowedTools: ['catalog:get-entity', 'jira:add-comment'],
+    directWriteTools: ['jira:add-comment'],
+    budget: {
+      maxTotalTokens: 10_000,
+      maxToolCalls: 10,
+      maxSteps: 6,
+      maxWallClockSeconds: 1800,
+    },
+    ttlSeconds: 1800,
+    ...overrides,
+  };
+}
+
+async function createEnv(options?: {
+  runsPerUser?: number;
+  maxChainsPerUser?: number;
+  delegationEnabled?: boolean;
+  scriptModel?: (input: ModelInput) => ModelChunk[];
+  canAutoApprove?: boolean;
+}) {
+  const db = await createMigratedDb();
+  let nowMs = Date.parse('2026-06-15T10:00:00.000Z');
+  const clock = {
+    now: () => new Date(nowMs),
+    advanceSeconds: (sec: number) => {
+      nowMs += sec * 1000;
+    },
+  };
+  let idSeq = 0;
+  const ids = { next: () => `id-${++idSeq}` };
+  const logger = {
+    debug: jest.fn(),
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+  };
+  const auditEvents: AuditEvent[] = [];
+  const audit: AuditLog = {
+    begin: async event => {
+      auditEvents.push(event);
+      return { success: async () => {}, fail: async () => {} };
+    },
+  };
+  const attachments = new KnexAttachmentStore(db, clock, ids);
+  const sessions = new KnexSessionRepository(
+    db,
+    clock,
+    ids,
+    logger,
+    attachments,
+  );
+  const runsPerUser = options?.runsPerUser ?? 5;
+  const runs = new KnexRunRepository(db, clock, ids, {
+    runsPerUser,
+    approvalTimeoutSeconds: 300,
+  });
+  const items = new KnexItemLog(db, clock);
+  const queue = new KnexQueuedMessageRepository(db, clock, ids, {
+    runsPerUser,
+  });
+  const shares = new KnexShareRepository(db, clock, ids);
+  const modelInputs = new KnexModelInputLog(db, clock);
+  const entities: EntityReader = { read: async () => undefined };
+
+  const access: AccessControl = {
+    canReadSession: async ({ session, principal }) => {
+      if (session.ownerRef === principal.userRef) return true;
+      if (session.parentSessionId !== undefined) return false;
+      const list = await shares.listBySession(session.id);
+      return list.some(
+        s => !s.revokedAt && s.subjectRef === principal.userRef,
+      );
+    },
+    canCancelRun: async ({ session, principal }) =>
+      session.ownerRef === principal.userRef,
+    usableToolsets: async ({ toolsetIds }) => [...toolsetIds],
+    canAutoApproveDelegation: async () => options?.canAutoApprove ?? false,
+  };
+
+  const agents: AgentCatalog = {
+    defaultAgentId: () => 'default',
+    listAgents: async () => [
+      {
+        id: 'default',
+        name: 'Default',
+        description: 'Default agent',
+        systemPrompt: 'You are helpful.',
+        skills: [],
+      },
+    ],
+    agent: async () => ({
+      id: 'default',
+      name: 'Default',
+      description: 'Default agent',
+      systemPrompt: 'You are helpful.',
+      skills: [],
+    }),
+    toolsets: async () => [],
+    policy: async () => ({
+      byTool: { 'admin:wipe': 'deny' },
+    }),
+  };
+
+  const toolList: ToolDescriptor[] = [
+    makeTool({
+      id: 'catalog:get-entity',
+      description: 'Read entity',
+      readOnly: true,
+      inputSchema: { type: 'object' },
+    }),
+    makeTool({
+      id: 'jira:add-comment',
+      description: 'Add comment',
+      readOnly: false,
+      inputSchema: { type: 'object' },
+    }),
+    makeTool({
+      id: 'github:create-pr',
+      description: 'Create PR',
+      readOnly: false,
+      inputSchema: { type: 'object' },
+    }),
+    makeTool({
+      id: 'admin:wipe',
+      description: 'Admin wipe',
+      readOnly: false,
+      inputSchema: { type: 'object' },
+    }),
+  ];
+
+  const invokedCalls: Array<{ toolId: string; principal: Principal }> = [];
+  const tools: ToolGateway = {
+    list: async () => toolList,
+    validate: async (_id, input) => ({ valid: true, input }),
+    execute: async (call, ctx) => {
+      invokedCalls.push({
+        toolId: call.toolId,
+        principal: ctx.principal as Principal,
+      });
+      return { status: 'ok', output: { ok: true, toolId: call.toolId } };
+    },
+  };
+
+  const defaultDraftJson = JSON.stringify(
+    basePlan({
+      allowedTools: ['catalog:get-entity'],
+      directWriteTools: [],
+      budget: {
+        maxTotalTokens: 5000,
+        maxToolCalls: 5,
+        maxSteps: 3,
+        maxWallClockSeconds: 600,
+      },
+      ttlSeconds: 600,
+    }),
+  );
+
+  const model: ModelClient = {
+    capabilities: { images: false, reasoning: false, parallelToolCalls: false },
+    async *stream(input: ModelInput) {
+      if (options?.scriptModel) {
+        for (const ev of options.scriptModel(input)) {
+          yield ev;
+        }
+        return;
+      }
+      yield { type: 'text', text: defaultDraftJson };
+      yield { type: 'usage', inputTokens: 10, outputTokens: 20 };
+    },
+  };
+
+  const delegationRepo = new KnexDelegationRepository(db);
+  const crypto = new DelegationJweCrypto(Buffer.alloc(32, 0x44));
+  let exchSeq = 0;
+  const tokenClient: DelegationTokenClient = {
+    defaultClientId: 'ai-chat-delegation',
+    exchangeFromSubject: async () => {
+      exchSeq += 1;
+      return {
+        accessToken: `kc-access-${exchSeq}`,
+        refreshToken: `kc-refresh-${exchSeq}`,
+        accessExpiresAt: new Date(nowMs + 300_000),
+        sid: `sid-${exchSeq}`,
+      };
+    },
+    exchangeSubDelegation: async () => {
+      exchSeq += 1;
+      return {
+        accessToken: `kc-sub-access-${exchSeq}`,
+        refreshToken: `kc-sub-refresh-${exchSeq}`,
+        accessExpiresAt: new Date(nowMs + 300_000),
+        sid: `sub-sid-${exchSeq}`,
+      };
+    },
+    refresh: async () => ({
+      accessToken: 'kc-refreshed',
+      refreshToken: 'kc-refreshed-rt',
+      accessExpiresAt: new Date(nowMs + 300_000),
+      sid: 'sid-1',
+    }),
+    revoke: async () => {},
+  };
+  const backstageTokenClient: BackstageUserTokenClient = {
+    exchangeForBackstageUserToken: async () => ({
+      token: 'bs-delegated-token',
+      expiresAt: new Date(nowMs + 600_000),
+      userEntityRef: 'user:default/alice',
+    }),
+  };
+
+  const delegationNotifier = {
+    notifyDelegationExpired: jest.fn(async () => {}),
+  };
+
+  const host = createHost({
+    items,
+    sessions,
+    runs,
+    queue,
+    agents,
+    entities,
+    attachments,
+    shares,
+    modelInputs,
+    access,
+    tools,
+    model,
+    audit,
+    clock,
+    ids,
+    logger,
+    delegationNotifier,
+    retentionDays: 1,
+    settings: {
+      limits: {
+        maxSteps: 10,
+        maxToolCallsPerRun: 20,
+        runTimeoutSeconds: 60,
+        maxToolCallsPerStep: 5,
+        readConcurrency: 2,
+        toolTimeoutSeconds: 30,
+      },
+      budget: {
+        tokenBudget: 8000,
+        keepRecentSteps: 4,
+        tokensPerImage: 1000,
+        maxImageBytesPerInput: 1024 * 1024,
+      },
+    },
+    ...(options?.delegationEnabled !== false && {
+      delegation: {
+        repository: delegationRepo,
+        crypto,
+        tokenClient,
+        backstageTokenClient,
+        maxChainsPerUser: options?.maxChainsPerUser ?? 2,
+        maxDepth: 2,
+        maxStepsPerChain: 10,
+        defaultPlanTtlSeconds: 7200,
+        renewBeforeIdleSeconds: 900,
+        backstageTokenBufferSeconds: 30,
+        toolCategories: {
+          'jira:add-comment': 'comment',
+          'github:create-pr': 'pr',
+        },
+        deny: ['admin:wipe'],
+        upperBound: {
+          allowedTools: ['catalog:*', 'jira:add-comment', 'github:create-pr'],
+          directWriteTools: ['jira:add-comment'],
+          maxPlanTtlSeconds: 7200,
+          budget: {
+            maxTotalTokens: 50_000,
+            maxToolCalls: 20,
+            maxSteps: 10,
+            maxWallClockSeconds: 3600,
+          },
+        },
+        autoApprove: {
+          allowedTools: ['catalog:get-entity'],
+          directWriteTools: [],
+          maxPlanTtlSeconds: 3600,
+          maxBudget: {
+            maxTotalTokens: 10_000,
+            maxToolCalls: 10,
+            maxSteps: 5,
+            maxWallClockSeconds: 1800,
+          },
+        },
+        circuitBreaker: { maxBlockedCalls: 3, autoApproveCooldownHours: 24 },
+        pendingActionTtlSeconds: 86_400,
+        resolveDelegatedPrincipal: async () =>
+          makePrincipal('user:default/alice', { delegated: true }),
+      },
+    }),
+  });
+
+  const router = createRouter({
+    principal: async req => {
+      const userRef = req.header('x-test-user') ?? 'user:default/alice';
+      const delegated = req.header('x-test-delegated') === 'true';
+      return makePrincipal(userRef, { delegated });
+    },
+    useCases: host.useCases,
+    inputConfig: inputConfigOf({
+      images: {
+        enabled: false,
+        maxPerMessage: 4,
+        maxBytes: 1024,
+        maxBytesPerInput: 2048,
+        maxPendingPerSession: 4,
+      },
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5 },
+      context: { tokenBudget: 8000 },
+      models: [],
+      agentModels: {},
+      defaultAgentId: 'default',
+      delegation: { enabled: options?.delegationEnabled !== false },
+    }),
+    logger,
+  });
+
+  const app = express();
+  app.use('/api/ai-chat', router);
+  app.use(
+    MiddlewareFactory.create({
+      config: mockServices.rootConfig(),
+      logger: mockServices.logger.mock(),
+    }).error(),
+  );
+
+  return {
+    db,
+    app,
+    host,
+    clock,
+    sessions,
+    runs,
+    items,
+    queue,
+    shares,
+    delegationRepo,
+    auditEvents,
+    invokedCalls,
+    delegationNotifier,
+  };
+}
+
+describe('delegated sub-sessions, report runs, quota queuing, and fork boundary', () => {
+  it('migrates up -> down -> up cleanly on SQLite with foreign keys enabled and pre-existing rows', async () => {
+    const db = knex({
+      client: 'better-sqlite3',
+      connection: { filename: ':memory:' },
+      useNullAsDefault: true,
+      pool: {
+        afterCreate: (
+          conn: { pragma: (sql: string) => void },
+          done: (err?: Error | null) => void,
+        ) => {
+          conn.pragma('foreign_keys = ON');
+          done(null);
+        },
+      },
+    });
+    try {
+      const dir = path.resolve(__dirname, '../migrations');
+      await db.migrate.latest({ directory: dir });
+      const now = new Date().toISOString();
+      await db('sessions').insert({
+        id: 's-keep',
+        owner_ref: 'user:default/alice',
+        agent_id: 'default',
+        enabled_toolsets: '[]',
+        pinned: false,
+        created_at: now,
+        updated_at: now,
+      });
+      await db('runs').insert({
+        id: 'r-keep',
+        session_id: 's-keep',
+        status: 'completed',
+        steps_used: 1,
+        tool_calls_used: 0,
+        elapsed_seconds: 1,
+        cancel_requested: false,
+        started_at: now,
+        ended_at: now,
+        run_kind: 'user',
+      });
+
+      await db.migrate.down({ directory: dir });
+      expect(await db('sessions').where({ id: 's-keep' }).first()).toBeDefined();
+      expect(await db('runs').where({ id: 'r-keep' }).first()).toBeDefined();
+      expect(await db.raw('PRAGMA foreign_key_check')).toEqual([]);
+
+      await db.migrate.latest({ directory: dir });
+      expect(await db.raw('PRAGMA foreign_key_check')).toEqual([]);
+      const migratedRun = await db('runs').where({ id: 'r-keep' }).first();
+      expect(migratedRun.run_kind).toBe('user');
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  async function appendUserMsg(
+    env: Awaited<ReturnType<typeof createEnv>>,
+    sessionId: string,
+    text: string,
+  ) {
+    const r = await env.runs.start(sessionId);
+    await env.items.append(sessionId, [{ kind: 'user_message', text }], r.fence);
+    await env.runs.transition(r.id, 'completed', {
+      leaseOwner: r.fence.leaseOwner,
+    });
+  }
+
+  async function finishRun(
+    env: Awaited<ReturnType<typeof createEnv>>,
+    run: { id: string; fence: { leaseOwner: string } },
+  ) {
+    await env.runs.transition(run.id, 'completed', {
+      leaseOwner: run.fence.leaseOwner,
+    });
+  }
+
+  it('prevents auto-approval from forked user messages until the fork owner sends a new message', async () => {
+    const env = await createEnv({ canAutoApprove: true });
+    try {
+      const alice = makePrincipal('user:default/alice');
+      const bob = makePrincipal('user:default/bob');
+      const aliceSession = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      await appendUserMsg(
+        env,
+        aliceSession.id,
+        'Check catalog entity for payments',
+      );
+      await env.shares.add({
+        sessionId: aliceSession.id,
+        createdBy: alice.userRef,
+        subjectRef: bob.userRef,
+        upToSeq: 1,
+      });
+
+      const bobFork = await env.host.useCases.forkSession.execute({
+        principal: bob,
+        sessionId: aliceSession.id,
+      });
+      expect(bobFork.forkedCopiedUpToSeq).toBe(1);
+
+      await env.sessions.update(bobFork.id, { autoApproveDelegation: true });
+
+      const firstProposal = await request(env.app)
+        .post(`/api/ai-chat/sessions/${bobFork.id}/delegations/draft`)
+        .set('x-test-user', bob.userRef)
+        .set('AI-Chat-IdP-Token', 'idp-bob')
+        .send({});
+      expect(firstProposal.status).toBe(201);
+      expect(firstProposal.body.mode).toBe('awaiting_confirm');
+
+      // Once Bob sends his own message after forkedCopiedUpToSeq, auto-approval applies.
+      await appendUserMsg(env, bobFork.id, 'Now check payments entity for me');
+      const secondProposal = await request(env.app)
+        .post(`/api/ai-chat/sessions/${bobFork.id}/delegations/draft`)
+        .set('x-test-user', bob.userRef)
+        .set('AI-Chat-IdP-Token', 'idp-bob')
+        .send({});
+      expect(secondProposal.status).toBe(201);
+      expect(secondProposal.body.mode).toBe('auto_approved');
+      expect(secondProposal.body.status).toBe('active');
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('enforces Design Draft E sub-session isolation, read-only guards, sharee denial, fork skipping, bottom-up delete, and expired export', async () => {
+    const env = await createEnv();
+    try {
+      const alice = makePrincipal('user:default/alice');
+      const bob = makePrincipal('user:default/bob');
+      const parent = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        entityRef: 'component:default/payments',
+        title: 'Main ops thread',
+        enabledToolsets: [],
+      });
+      const child = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        entityRef: 'component:default/payments',
+        title: 'Subagent task',
+        enabledToolsets: [],
+        parentSessionId: parent.id,
+      });
+
+      // Hidden from list, search, and entity filter.
+      const listed = await request(env.app)
+        .get('/api/ai-chat/sessions?q=Subagent&entityRef=component:default/payments')
+        .set('x-test-user', alice.userRef);
+      expect(listed.status).toBe(200);
+      expect(listed.body.items.map((s: { id: string }) => s.id)).toEqual([]);
+
+      const allListed = await request(env.app)
+        .get('/api/ai-chat/sessions')
+        .set('x-test-user', alice.userRef);
+      expect(allListed.body.items.map((s: { id: string }) => s.id)).toEqual([
+        parent.id,
+      ]);
+
+      // Mutations on child session fail with 400 ChildSessionReadOnly.
+      await expect(
+        env.host.useCases.updateSession.execute({
+          principal: alice,
+          sessionId: child.id,
+          patch: { title: 'Renamed' },
+        }),
+      ).rejects.toThrow(ChildSessionReadOnly);
+      await expect(
+        env.host.useCases.deleteSession.execute({
+          principal: alice,
+          sessionId: child.id,
+        }),
+      ).rejects.toThrow(ChildSessionReadOnly);
+      const forkChildRes = await request(env.app)
+        .post(`/api/ai-chat/sessions/${child.id}/fork`)
+        .set('x-test-user', alice.userRef)
+        .send({});
+      expect(forkChildRes.status).toBe(400);
+      expect(forkChildRes.body.error.name).toBe('ChildSessionReadOnly');
+
+      // Sharee of parent gets 404 on child session; owner reads child read-only.
+      await env.shares.add({
+        sessionId: parent.id,
+        createdBy: alice.userRef,
+        subjectRef: bob.userRef,
+      });
+      const bobReadChild = await request(env.app)
+        .get(`/api/ai-chat/sessions/${child.id}`)
+        .set('x-test-user', bob.userRef);
+      expect(bobReadChild.status).toBe(404);
+
+      const aliceReadChild = await request(env.app)
+        .get(`/api/ai-chat/sessions/${child.id}`)
+        .set('x-test-user', alice.userRef);
+      expect(aliceReadChild.status).toBe(200);
+      expect(aliceReadChild.body.session.parentSessionId).toBe(parent.id);
+      expect(aliceReadChild.body.shared).toBeUndefined();
+
+      // Forking parent does not copy child sessions.
+      const forkedParent = await env.host.useCases.forkSession.execute({
+        principal: alice,
+        sessionId: parent.id,
+      });
+      const forkedChildren = await env.sessions.listChildSessions?.(
+        forkedParent.id,
+      );
+      expect(forkedChildren ?? []).toEqual([]);
+
+      // Delete parent blocks when child has an active run, then deletes bottom-up once idle.
+      const childRun = await env.runs.start(child.id, {
+        runKind: 'delegated_child',
+      });
+      const blockedDel = await request(env.app)
+        .delete(`/api/ai-chat/sessions/${parent.id}`)
+        .set('x-test-user', alice.userRef);
+      expect(blockedDel.status).toBe(409);
+
+      await finishRun(env, childRun);
+
+      // Expired purge exports parent with childSessions.
+      const oldIso = '2026-01-01T00:00:00.000Z';
+      await env.db('sessions')
+        .whereIn('id', [parent.id, child.id])
+        .update({ updated_at: oldIso });
+      const exported: unknown[] = [];
+      const purged = await env.sessions.purgeExpired(
+        new Date('2026-06-01T00:00:00.000Z'),
+        async payload => {
+          exported.push(payload);
+          return 's3://bucket/expired-key';
+        },
+      );
+      expect(purged).toBe(1);
+      expect(exported).toHaveLength(1);
+      expect(
+        (exported[0] as { childSessions?: Array<{ session: { id: string } }> })
+          .childSessions?.[0].session.id,
+      ).toBe(child.id);
+      expect(
+        await env.db('sessions').where({ id: parent.id }).first(),
+      ).toBeUndefined();
+      expect(
+        await env.db('sessions').where({ id: child.id }).first(),
+      ).toBeUndefined();
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('executes child run with evaluator + usage tracking, blocks report inserts with 409, queues reports behind user runs, pauses queue after delegated runs, cancels on invalidation, and enforces 2-chain FIFO quota', async () => {
+    let modelTurn = 0;
+    const env = await createEnv({
+      runsPerUser: 1,
+      maxChainsPerUser: 2,
+      scriptModel: input => {
+        const last = input.messages[input.messages.length - 1];
+        const text =
+          typeof last?.content === 'string'
+            ? last.content
+            : JSON.stringify(last?.content ?? '');
+        if (text.includes('Execute delegated goal:')) {
+          modelTurn += 1;
+          if (modelTurn === 1) {
+            return [
+              {
+                type: 'tool_call',
+                modelCallId: 'tc-read',
+                toolId: 'catalog:get-entity',
+                input: {},
+              },
+              {
+                type: 'tool_call',
+                modelCallId: 'tc-write',
+                toolId: 'jira:add-comment',
+                input: {},
+              },
+              {
+                type: 'tool_call',
+                modelCallId: 'tc-oop',
+                toolId: 'github:create-pr',
+                input: {},
+              },
+              {
+                type: 'tool_call',
+                modelCallId: 'tc-deny',
+                toolId: 'admin:wipe',
+                input: {},
+              },
+              { type: 'usage', inputTokens: 100, outputTokens: 50 },
+            ];
+          }
+          return [
+            { type: 'text', text: 'Child finished inspecting and commenting.' },
+            { type: 'usage', inputTokens: 40, outputTokens: 20 },
+          ];
+        }
+        return [
+          { type: 'text', text: 'Summary: delegated task finished.' },
+          { type: 'usage', inputTokens: 30, outputTokens: 10 },
+        ];
+      },
+    });
+    try {
+      const alice = makePrincipal('user:default/alice');
+      const main = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const other = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+
+      const defaultBudget = basePlan().budget;
+      // Issue 3 subagent chains: 3rd must queue with queuedAheadCount === 2.
+      const g1 = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-1',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        budget: defaultBudget,
+        planJson: JSON.stringify(basePlan({ goal: 'Chain 1' })),
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        maxActiveSubagentChainsPerUser: 2,
+      });
+      const g2 = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-2',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        budget: defaultBudget,
+        planJson: JSON.stringify(basePlan({ goal: 'Chain 2' })),
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        maxActiveSubagentChainsPerUser: 2,
+      });
+      const g3 = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-3',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        budget: defaultBudget,
+        planJson: JSON.stringify(basePlan({ goal: 'Chain 3' })),
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        maxActiveSubagentChainsPerUser: 2,
+      });
+      // proactive_report does NOT count toward the 2-chain subagent quota.
+      const proactive = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-p',
+        useCase: 'proactive_report',
+        approvalMode: 'fixed_template',
+        budget: defaultBudget,
+        planJson: JSON.stringify(
+          basePlan({
+            goal: 'Proactive check',
+            allowedTools: ['catalog:get-entity'],
+            directWriteTools: [],
+          }),
+        ),
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        maxActiveSubagentChainsPerUser: 2,
+      });
+
+      expect(g1.chain.status).toBe('active');
+      expect(g2.chain.status).toBe('active');
+      expect(g3.chain.status).toBe('queued');
+      expect(g3.queuedAheadCount).toBe(2);
+      expect(proactive.chain.status).toBe('active');
+
+      // Start an active interactive user run on `main` (runsPerUser = 1).
+      const userRun = await env.runs.start(main.id, { runKind: 'user' });
+      // Child delegation runs even while userRun occupies runsPerUser = 1.
+      const started = await env.host.delegation!.executor!.runChildDelegation(
+        g1.delegation.id,
+      );
+      expect(started).toBe('started');
+      await new Promise(resolve => setTimeout(resolve, 200));
+
+      // Verify evaluator outcomes & owner delegated credentials (not service).
+      expect(env.invokedCalls.map(c => c.toolId)).toEqual([
+        'catalog:get-entity',
+        'jira:add-comment',
+      ]);
+      expect(
+        env.invokedCalls.every(c => c.principal.delegated === true),
+      ).toBe(true);
+      expect(
+        env.auditEvents.some(e => e.eventId === 'delegation-direct-write'),
+      ).toBe(true);
+
+      const pendingForChain = await env.delegationRepo.listPendingActions({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        status: 'pending',
+        nowIso: env.clock.now().toISOString(),
+      });
+      expect(
+        pendingForChain.filter(p => p.chainId === g1.chain.id).map(p => p.toolId),
+      ).toEqual(['github:create-pr']);
+
+      const updatedChain1 = await env.delegationRepo.getChain(g1.chain.id);
+      expect(updatedChain1!.usedTotalTokens).toBeGreaterThan(0);
+      expect(updatedChain1!.usedSteps).toBeGreaterThan(0);
+
+      // Report run must NOT interrupt active user run on `main`; it stays pending.
+      const reportAttempt =
+        await env.host.delegation!.executor!.runReportDelegation(
+          g1.delegation.id,
+        );
+      expect(reportAttempt).toBe('retry');
+
+      // Active delegated_child run does not block user from starting a user run once `userRun` ends.
+      await finishRun(env, userRun);
+
+      // Verify InsertMessage & QueueService.insert reject delegated_report runs with 409 DelegatedReportInProgress.
+      const manualReportRun = await env.runs.start(main.id, {
+        runKind: 'delegated_report',
+        delegationId: g1.delegation.id,
+      });
+      const insertRes = await request(env.app)
+        .post(`/api/ai-chat/sessions/${main.id}/runs/${manualReportRun.id}/messages`)
+        .set('x-test-user', alice.userRef)
+        .send({ text: 'interrupt report' });
+      expect(insertRes.status).toBe(409);
+      expect(insertRes.body.error.name).toBe('DelegatedReportInProgress');
+
+      const queuedItem = await env.queue.add(
+        main.id,
+        { text: 'wait my turn' },
+        { max: 5 },
+      );
+      const promoteQueuedRes = await request(env.app)
+        .post(`/api/ai-chat/sessions/${main.id}/queue/${queuedItem.id}/insert`)
+        .set('x-test-user', alice.userRef)
+        .send({ runId: manualReportRun.id });
+      expect(promoteQueuedRes.status).toBe(409);
+      expect(promoteQueuedRes.body.error.name).toBe('DelegatedReportInProgress');
+
+      // While delegated_report runs, user can still start a user run in `other` even with runsPerUser = 1.
+      const otherUserRun = await env.runs.start(other.id, { runKind: 'user' });
+      expect(otherUserRun.runKind).toBe('user');
+      await finishRun(env, otherUserRun);
+      await finishRun(env, manualReportRun);
+
+      // Now redispatch a step on g1 while reporting.
+      const redispatched = await env.host.delegation!.executor!.redispatchStep({
+        reportingDelegationId: g1.delegation.id,
+        stepId: 'step-1',
+        reason: 'Needs recheck',
+        narrowedInstruction: 'Re-read catalog entity',
+      });
+      expect(redispatched.ok).toBe(true);
+      expect(
+        env.auditEvents.some(e => e.eventId === 'delegation-redispatch'),
+      ).toBe(true);
+
+      // Invalidation cancels an active child run on g2.
+      const g2Child = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+        parentSessionId: main.id,
+        delegationId: g2.delegation.id,
+      });
+      await env.delegationRepo.attachChildSession?.(g2.delegation.id, g2Child.id);
+      const g2ActiveRun = await env.runs.start(g2Child.id, {
+        runKind: 'delegated_child',
+        delegationId: g2.delegation.id,
+      });
+      await env.host.delegation!.grants.revokeChain({
+        chainId: g2.chain.id,
+        status: 'cancelled',
+        endReason: 'invalidated_test',
+      });
+      const g2RunAfterRevoke = await env.runs.get(g2ActiveRun.id);
+      expect(g2RunAfterRevoke.cancelRequested).toBe(true);
+      await finishRun(env, g2ActiveRun);
+
+      // List & verify stopping g2 already promoted g3.
+      const listRes = await request(env.app)
+        .get(`/api/ai-chat/sessions/${main.id}/delegations`)
+        .set('x-test-user', alice.userRef);
+      expect(listRes.status).toBe(200);
+      expect(listRes.body.items.length).toBe(4);
+
+      const stopRes = await request(env.app)
+        .post(`/api/ai-chat/sessions/${main.id}/delegations/${g2.chain.id}/stop`)
+        .set('x-test-user', alice.userRef)
+        .send({});
+      expect(stopRes.status).toBe(200);
+      expect(stopRes.body.chain.status).toBe('cancelled');
+
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const g3After = await env.delegationRepo.getChain(g3.chain.id);
+      expect(g3After!.status).toBe('active');
+
+      // Verify unknown chain returns 404.
+      const missingRes = await request(env.app)
+        .post(`/api/ai-chat/sessions/${main.id}/delegations/no-such-chain/stop`)
+        .set('x-test-user', alice.userRef)
+        .send({});
+      expect(missingRes.status).toBe(404);
+      expect(missingRes.body.error.name).toBe('DelegationChainNotFound');
+
+      // Expire a queued chain and confirm NO ItemLog item is written.
+      const beforeItems = (await env.items.read(main.id)).length;
+      const g4 = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-4',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        budget: defaultBudget,
+        planJson: JSON.stringify(basePlan({ goal: 'Expiring queued' })),
+        expiresAt: new Date(env.clock.now().getTime() + 60_000).toISOString(),
+        maxActiveSubagentChainsPerUser: 2,
+      });
+      expect(g4.chain.status).toBe('queued');
+      env.clock.advanceSeconds(120);
+      const tick = await env.host.delegation!.scheduler!.tick();
+      expect(tick.expiredQueued).toBe(1);
+      const g4After = await env.delegationRepo.getChain(g4.chain.id);
+      expect(g4After!.status).toBe('expired');
+      expect(g4After!.endReason).toBe('queued_expired');
+      expect((await env.items.read(main.id)).length).toBe(beforeItems);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('pauses queued user messages with reason credentials after a delegated report run ends', async () => {
+    const env = await createEnv();
+    try {
+      const alice = makePrincipal('user:default/alice');
+      const main = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      await env.queue.add(main.id, { text: 'next question' }, { max: 5 });
+      const reportRun = await env.runs.start(main.id, {
+        runKind: 'delegated_report',
+      });
+      await finishRun(env, reportRun);
+
+      const { createAfterRun } = await import('./application');
+      const afterRun = createAfterRun({
+        queue: env.queue,
+        startNext: { execute: jest.fn() } as never,
+        supervisor: env.host.supervisor,
+        clock: env.clock,
+        settings: {
+          limits: {
+            maxSteps: 10,
+            maxToolCallsPerRun: 20,
+            runTimeoutSeconds: 60,
+            maxToolCallsPerStep: 5,
+            readConcurrency: 2,
+            toolTimeoutSeconds: 30,
+          },
+          budget: {
+            tokenBudget: 8000,
+            keepRecentSteps: 4,
+            tokensPerImage: 1000,
+            maxImageBytesPerInput: 1024 * 1024,
+          },
+        },
+        logger: {
+          debug: jest.fn(),
+          info: jest.fn(),
+          warn: jest.fn(),
+          error: jest.fn(),
+        },
+      });
+
+      const state = await afterRun({
+        run: reportRun,
+        outcome: { status: 'completed' },
+        principal: makePrincipal(alice.userRef, { delegated: true }),
+      });
+      expect(state.paused).toBe(true);
+      expect(state.pausedReason).toBe('credentials');
+    } finally {
+      await env.db.destroy();
+    }
+  });
+});

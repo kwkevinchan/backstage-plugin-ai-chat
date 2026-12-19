@@ -772,6 +772,8 @@ backend.add(
 | `POST`   | `/sessions/{id}/delegations/pending-actions/{actionId}/reject`  | 拒絕一筆待核准動作                               |
 | `POST`   | `/sessions/{id}/delegations/pending-actions/approve-all`        | 全部核准並執行對話中所有待核准動作               |
 | `POST`   | `/sessions/{id}/delegations/pending-actions/reject-all`         | 全部拒絕對話中所有待核准動作                     |
+| `GET`    | `/sessions/{id}/delegations`                                    | 列出主對話的委派鏈清單                           |
+| `POST`   | `/sessions/{id}/delegations/{chainId}/stop`                     | 停止委派鏈並取消其執行中 run 與待核准動作        |
 
 ### 選裝模組的路由
 

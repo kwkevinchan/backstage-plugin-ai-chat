@@ -108,14 +108,17 @@ describe('principalFromRequest', () => {
     expect(principal.delegated).toBe(true);
   });
 
-  it('does not mark principal.delegated for a normal interactive Backstage user JWT', async () => {
+  it('does not mark principal.delegated for a normal interactive Backstage user JWT with ent', async () => {
     const normalJwt = [
       Buffer.from(
         JSON.stringify({ typ: 'vnd.backstage.user', alg: 'ES256' }),
       ).toString('base64url'),
-      Buffer.from(JSON.stringify({ sub: 'user:default/jane' })).toString(
-        'base64url',
-      ),
+      Buffer.from(
+        JSON.stringify({
+          sub: 'user:default/jane',
+          ent: ['user:default/jane'],
+        }),
+      ).toString('base64url'),
       'sig',
     ].join('.');
     const principal = await principalFromRequest(
@@ -128,7 +131,139 @@ describe('principalFromRequest', () => {
             .mockResolvedValue(mockCredentials.user('user:default/jane')),
         }),
       },
+      { requireOwnershipClaim: true },
     );
     expect(principal.delegated).toBeUndefined();
+  });
+
+  it('marks principal.delegated when credentials.principal carries an OBO actor', async () => {
+    const oboCreds = {
+      $$type: '@backstage/BackstageCredentials' as const,
+      principal: {
+        type: 'user' as const,
+        userEntityRef: 'user:default/jane',
+        actor: { type: 'service' as const, subject: 'plugin:other' },
+      },
+    };
+    const normalJwt = [
+      Buffer.from(
+        JSON.stringify({ typ: 'vnd.backstage.user', alg: 'ES256' }),
+      ).toString('base64url'),
+      Buffer.from(
+        JSON.stringify({
+          sub: 'user:default/jane',
+          ent: ['user:default/jane'],
+        }),
+      ).toString('base64url'),
+      'sig',
+    ].join('.');
+    const principal = await principalFromRequest(
+      request(`Bearer ${normalJwt}`),
+      {
+        ...services,
+        httpAuth: mockServices.httpAuth.mock({
+          credentials: jest.fn().mockResolvedValue(oboCreds),
+        }),
+      },
+    );
+    expect(principal.delegated).toBe(true);
+  });
+
+  it('marks principal.delegated for vnd.backstage.plugin tokens and tokens carrying an obo claim', async () => {
+    const pluginJwt = [
+      Buffer.from(
+        JSON.stringify({ typ: 'vnd.backstage.plugin', alg: 'ES256' }),
+      ).toString('base64url'),
+      Buffer.from(JSON.stringify({ sub: 'user:default/jane' })).toString(
+        'base64url',
+      ),
+      'sig',
+    ].join('.');
+    const oboClaimJwt = [
+      Buffer.from(
+        JSON.stringify({ typ: 'vnd.backstage.user', alg: 'ES256' }),
+      ).toString('base64url'),
+      Buffer.from(
+        JSON.stringify({
+          sub: 'user:default/jane',
+          ent: ['user:default/jane'],
+          obo: { sub: 'plugin:other' },
+        }),
+      ).toString('base64url'),
+      'sig',
+    ].join('.');
+    const mockedHttpAuth = mockServices.httpAuth.mock({
+      credentials: jest
+        .fn()
+        .mockResolvedValue(mockCredentials.user('user:default/jane')),
+    });
+    expect(
+      (
+        await principalFromRequest(request(`Bearer ${pluginJwt}`), {
+          ...services,
+          httpAuth: mockedHttpAuth,
+        })
+      ).delegated,
+    ).toBe(true);
+    expect(
+      (
+        await principalFromRequest(request(`Bearer ${oboClaimJwt}`), {
+          ...services,
+          httpAuth: mockedHttpAuth,
+        })
+      ).delegated,
+    ).toBe(true);
+  });
+
+  it('marks principal.delegated for unexpected JWT typ and missing ent claim when requireOwnershipClaim is true', async () => {
+    const unknownTypJwt = [
+      Buffer.from(
+        JSON.stringify({ typ: 'vnd.backstage.custom', alg: 'ES256' }),
+      ).toString('base64url'),
+      Buffer.from(JSON.stringify({ sub: 'user:default/jane' })).toString(
+        'base64url',
+      ),
+      'sig',
+    ].join('.');
+    const missingEntJwt = [
+      Buffer.from(
+        JSON.stringify({ typ: 'vnd.backstage.user', alg: 'ES256' }),
+      ).toString('base64url'),
+      Buffer.from(JSON.stringify({ sub: 'user:default/jane' })).toString(
+        'base64url',
+      ),
+      'sig',
+    ].join('.');
+    const mockedHttpAuth = mockServices.httpAuth.mock({
+      credentials: jest
+        .fn()
+        .mockResolvedValue(mockCredentials.user('user:default/jane')),
+    });
+    expect(
+      (
+        await principalFromRequest(request(`Bearer ${unknownTypJwt}`), {
+          ...services,
+          httpAuth: mockedHttpAuth,
+        })
+      ).delegated,
+    ).toBe(true);
+    expect(
+      (
+        await principalFromRequest(
+          request(`Bearer ${missingEntJwt}`),
+          { ...services, httpAuth: mockedHttpAuth },
+          { requireOwnershipClaim: true },
+        )
+      ).delegated,
+    ).toBe(true);
+    expect(
+      (
+        await principalFromRequest(
+          request(`Bearer ${missingEntJwt}`),
+          { ...services, httpAuth: mockedHttpAuth },
+          { requireOwnershipClaim: false },
+        )
+      ).delegated,
+    ).toBeUndefined();
   });
 });

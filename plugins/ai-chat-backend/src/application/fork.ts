@@ -171,6 +171,7 @@ export async function writeFork(
       ...(source.title !== undefined && { title: source.title }),
       ...(entityRef !== undefined && { entityRef }),
       enabledToolsets,
+      ...(kept.length > 0 && { forkedCopiedUpToSeq: kept.length }),
     });
     created = true;
 

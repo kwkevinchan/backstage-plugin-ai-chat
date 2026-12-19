@@ -18,6 +18,7 @@ import {
   decisionOf,
   needsApproval,
   type Item,
+  type StopReason,
   type ToolCallItem,
   type ToolResultBody,
 } from '../../domain';
@@ -109,7 +110,10 @@ export async function* executeTools(
   req: AdvanceRunRequest,
   items: readonly Item[],
   action: { calls: ToolCallItem[]; interrupted: ToolCallItem[] },
-): AsyncGenerator<HarnessEvent, 'cancelled' | undefined> {
+): AsyncGenerator<
+  HarnessEvent,
+  'cancelled' | { stop: true; endReason: StopReason } | undefined
+> {
   const calls = new Map(
     [...action.interrupted, ...action.calls].map(call => [call.callId, call]),
   );
@@ -147,6 +151,77 @@ export async function* executeTools(
   // A change that went over its time may still run: the later changes of the
   // step must not overtake it (D-09).
   let writeTimedOut = writeTimedOutIn(items, action.calls);
+
+  if (req.delegation?.evaluateToolCall) {
+    const evaluateToolCall = req.delegation.evaluateToolCall;
+    const listed = await settle(
+      () => deps.tools.list(req.ctx, { signal: req.signal }),
+      req.signal,
+    );
+    if (listed.aborted) return undefined;
+    const toolById = listed.ok
+      ? new Map(listed.value.map(tool => [tool.id, tool]))
+      : new Map();
+    for (let i = 0; i < action.calls.length; i++) {
+      if (req.signal.aborted) return undefined;
+      const call = action.calls[i];
+      const decision = await evaluateToolCall({
+        call,
+        tool: toolById.get(call.toolId),
+        remainingStepCalls: action.calls.slice(i + 1),
+        items,
+      });
+      if (req.signal.aborted) return undefined;
+      if (decision.action === 'skip') {
+        if (decision.deniedReason) {
+          measures.set(call.callId, { reason: decision.deniedReason });
+        }
+        yield* write({
+          kind: 'tool_result',
+          callId: call.callId,
+          status: decision.status,
+          ...(decision.deniedReason !== undefined && {
+            deniedReason: decision.deniedReason,
+          }),
+          message: decision.message,
+        });
+        if (decision.stopRun) {
+          return {
+            stop: true,
+            endReason: decision.endReason ?? 'circuit_breaker_tripped',
+          };
+        }
+        continue;
+      }
+      if (!call.readOnly && writeTimedOut) {
+        measures.set(call.callId, { reason: 'earlier_write_timed_out' });
+        yield* write({
+          kind: 'tool_result',
+          callId: call.callId,
+          status: 'denied',
+          deniedReason: 'earlier_write_timed_out',
+          message: AFTER_WRITE_TIMEOUT_MESSAGE,
+        });
+        continue;
+      }
+      if (!call.readOnly || decision.writeToolStarted) {
+        const { cancelRequested } = await deps.run.heartbeat(req.fence);
+        if (cancelRequested) return 'cancelled';
+        if (req.signal.aborted) return undefined;
+        yield* write({ kind: 'tool_started', callId: call.callId });
+        if (req.signal.aborted) return undefined;
+      }
+      const outcome = await settleCall(deps, req, call, 'allow', measures);
+      if (outcome.kind === 'aborted') return undefined;
+      if (outcome.kind === 'write') {
+        if (outcome.timedOut) writeTimedOut = true;
+        yield* write(...outcome.drafts);
+        await decision.afterExecute?.();
+      }
+    }
+    return undefined;
+  }
+
   for (const batch of batchesOf(action.calls)) {
     if (req.signal.aborted) return undefined;
     if (batch.concurrent) {

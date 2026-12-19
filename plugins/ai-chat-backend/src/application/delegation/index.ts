@@ -58,3 +58,16 @@ export {
   PendingActionService,
   type PendingActionServiceOptions,
 } from './PendingActionService';
+export {
+  DelegatedRunExecutor,
+  REDISPATCH_DELEGATION_STEP_TOOL_ID,
+  type DelegatedRunExecutorDeps,
+} from './DelegatedRunExecutor';
+export {
+  DelegationScheduler,
+  type DelegationSchedulerDeps,
+} from './DelegationScheduler';
+export {
+  DelegationChainService,
+  type DelegationChainServiceDeps,
+} from './DelegationChainService';

@@ -16,14 +16,17 @@
 
 import type {
   ApproveAllPendingActionsResponse,
+  ChatDelegationList,
   ConfirmDelegationDraftResponse,
   DelegationDraftList,
   DelegationPendingAction,
   DelegationPendingActionList,
   ProposeDelegationPlanResponse,
   RejectAllPendingActionsResponse,
+  StopDelegationChainResponse,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type {
+  DelegationChainService,
   DelegationPlanService,
   PendingActionService,
 } from '../../../application';
@@ -39,12 +42,13 @@ export type DelegationUseCases = {
     PendingActionService,
     'list' | 'approveOne' | 'approveAll' | 'rejectOne' | 'rejectAll'
   >;
+  delegationChains?: Pick<DelegationChainService, 'listChains' | 'stopChain'>;
 };
 
 /**
- * HTTP controller for delegated-run plan drafting, confirmation, and pending
- * action approval routes. When `aiChat.delegation` is disabled or inactive,
- * every route fails with `DelegationDisabled` (404).
+ * HTTP controller for delegated-run plan drafting, confirmation, chain listing
+ * and stopping, and pending action approval routes. When `aiChat.delegation`
+ * is disabled or inactive, every route fails with `DelegationDisabled` (404).
  */
 export class DelegationsController {
   constructor(private readonly useCases: DelegationUseCases) {}
@@ -66,6 +70,10 @@ export class DelegationsController {
         plan: result.plan,
         chainId: result.chainId,
         delegationId: result.delegationId,
+        status: result.status,
+        ...(result.queuedAheadCount !== undefined && {
+          queuedAheadCount: result.queuedAheadCount,
+        }),
       };
     }
     return {
@@ -160,6 +168,24 @@ export class DelegationsController {
     return { rejectedCount };
   }
 
+  async listChains(
+    principal: Principal,
+    sessionId: string,
+  ): Promise<ChatDelegationList> {
+    const chains = this.requireChains();
+    const items = await chains.listChains({ sessionId, principal });
+    return { items };
+  }
+
+  async stopChain(
+    principal: Principal,
+    sessionId: string,
+    chainId: string,
+  ): Promise<StopDelegationChainResponse> {
+    const chains = this.requireChains();
+    return chains.stopChain({ sessionId, chainId, principal });
+  }
+
   private requirePlans() {
     if (!this.useCases.delegationPlans) {
       throw new DelegationDisabled();
@@ -172,5 +198,12 @@ export class DelegationsController {
       throw new DelegationDisabled();
     }
     return this.useCases.pendingActions;
+  }
+
+  private requireChains() {
+    if (!this.useCases.delegationChains) {
+      throw new DelegationDisabled();
+    }
+    return this.useCases.delegationChains;
   }
 }

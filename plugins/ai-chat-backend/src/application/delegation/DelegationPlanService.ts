@@ -40,7 +40,7 @@ import {
   type Principal,
 } from '../../domain';
 import type { ModelCatalog } from '../models';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
 import type {
   AccessControl,
   AgentCatalog,
@@ -80,8 +80,10 @@ export type DelegationPlanServiceOptions = {
   ids: IdGenerator;
   drafter?: DraftExecutionPlan;
   maxStepsPerChain: number;
+  maxChainsPerUser?: number;
   defaultPlanTtlSeconds: number;
   draftExpirySeconds?: number;
+  onChainActivated?: (info: { chainId: string; delegationId: string }) => void;
   toolCategories: Readonly<Record<string, string>>;
   /** Optional administrator-authored tool summaries; raw tool descriptions are never forwarded. */
   toolSummaries?: Readonly<Record<string, string>>;
@@ -98,6 +100,8 @@ export type ProposePlanResult =
       plan: ExecutionPlan;
       chainId: string;
       delegationId: string;
+      status: 'active' | 'queued';
+      queuedAheadCount?: number;
     }
   | {
       mode: 'awaiting_confirm';
@@ -111,6 +115,8 @@ export type ConfirmDraftResult = {
   chainId: string;
   delegationId: string;
   plan: ExecutionPlan;
+  status: 'active' | 'queued';
+  queuedAheadCount?: number;
 };
 
 /**
@@ -144,17 +150,22 @@ export class DelegationPlanService {
     }
     const session = await this.options.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.options, session, input.principal);
+    assertNotChildSession(session);
 
-    const userTurnText = await readLatestUserMessageText(
+    const latestUserMessage = await readLatestUserMessage(
       this.options.items,
       session.id,
     );
-    if (!userTurnText) {
+    if (!latestUserMessage) {
       throw new DelegationDraftUserMessageMissing(session.id);
     }
+    const userTurnText = latestUserMessage.text;
+    const forkBoundary = session.forkedCopiedUpToSeq ?? 0;
+    const isInheritedFromFork = latestUserMessage.seq <= forkBoundary;
 
-    const origin: DelegationPlanOrigin =
-      input.origin ?? 'isolated_user_turn_draft';
+    const origin: DelegationPlanOrigin = isInheritedFromFork
+      ? 'other'
+      : input.origin ?? 'isolated_user_turn_draft';
 
     const agent = await this.options.agents.agent(session.agentId);
     const model = this.options.models.forAgent(agent);
@@ -249,13 +260,27 @@ export class DelegationPlanService {
         budget: planWithExpiry.budget,
         circuitBreakerLimit: this.options.circuitBreakerMaxBlockedCalls,
         expiresAt: planWithExpiry.expiresAt!,
+        ...(this.options.maxChainsPerUser !== undefined && {
+          maxActiveSubagentChainsPerUser: this.options.maxChainsPerUser,
+        }),
         signal: input.signal,
       });
+      const status = issued.chain.status === 'queued' ? 'queued' : 'active';
+      if (status === 'active') {
+        this.options.onChainActivated?.({
+          chainId: issued.chain.id,
+          delegationId: issued.delegation.id,
+        });
+      }
       return {
         mode: 'auto_approved',
         plan: planWithExpiry,
         chainId: issued.chain.id,
         delegationId: issued.delegation.id,
+        status,
+        ...(issued.queuedAheadCount !== undefined && {
+          queuedAheadCount: issued.queuedAheadCount,
+        }),
       };
     }
 
@@ -286,6 +311,7 @@ export class DelegationPlanService {
   }): Promise<DelegationDraft[]> {
     const session = await this.options.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.options, session, input.principal);
+    assertNotChildSession(session);
     const nowIso = this.options.clock.now().toISOString();
     const records = await this.options.delegations.listAwaitingDrafts({
       rootSessionId: session.id,
@@ -307,6 +333,7 @@ export class DelegationPlanService {
     }
     const session = await this.options.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.options, session, input.principal);
+    assertNotChildSession(session);
 
     if (!input.subjectToken) {
       throw new DelegationIdpTokenRequired();
@@ -356,13 +383,27 @@ export class DelegationPlanService {
         budget: finalPlan.budget,
         circuitBreakerLimit: this.options.circuitBreakerMaxBlockedCalls,
         expiresAt: resolvedExpiry,
+        ...(this.options.maxChainsPerUser !== undefined && {
+          maxActiveSubagentChainsPerUser: this.options.maxChainsPerUser,
+        }),
         signal: input.signal,
       });
+      const status = issued.chain.status === 'queued' ? 'queued' : 'active';
+      if (status === 'active') {
+        this.options.onChainActivated?.({
+          chainId: issued.chain.id,
+          delegationId: issued.delegation.id,
+        });
+      }
       return {
         draft: toPublicDraft(claimed, finalPlan),
         chainId: issued.chain.id,
         delegationId: issued.delegation.id,
         plan: finalPlan,
+        status,
+        ...(issued.queuedAheadCount !== undefined && {
+          queuedAheadCount: issued.queuedAheadCount,
+        }),
       };
     } catch (error) {
       // If token exchange fails before a chain is created, put the draft back
@@ -385,6 +426,7 @@ export class DelegationPlanService {
     }
     const session = await this.options.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.options, session, input.principal);
+    assertNotChildSession(session);
     const nowIso = this.options.clock.now().toISOString();
     const rejected = await this.options.delegations.rejectDraft({
       draftId: input.draftId,
@@ -412,21 +454,21 @@ function parseStoredPlan(planJson: string): ExecutionPlan {
   return JSON.parse(planJson) as ExecutionPlan;
 }
 
-async function readLatestUserMessageText(
+async function readLatestUserMessage(
   items: DraftItemReader,
   sessionId: string,
-): Promise<string | undefined> {
+): Promise<{ seq: number; text: string } | undefined> {
   if (items.latestUserMessage) {
     const latest = await items.latestUserMessage(sessionId);
     const trimmed = latest?.text.trim();
-    return trimmed ? trimmed : undefined;
+    return latest && trimmed ? { seq: latest.seq, text: trimmed } : undefined;
   }
   const all = await items.read(sessionId);
   for (let i = all.length - 1; i >= 0; i -= 1) {
     const item = all[i];
     if (item.kind === 'user_message') {
       const trimmed = item.text.trim();
-      if (trimmed) return trimmed;
+      if (trimmed) return { seq: item.seq, text: trimmed };
     }
   }
   return undefined;

@@ -100,11 +100,17 @@ export class KnexRunRepository implements RunRepository {
     sessionId: string,
     opts: {
       parentRunId?: string;
+      delegationId?: string;
+      runKind?: Run['runKind'];
       modelId?: string;
       reasoningEffort?: ReasoningEffort;
     } = {},
   ): Promise<LeasedRun> {
     const row = newRunRow(this.timing(), sessionId, opts.parentRunId, {
+      ...(opts.delegationId !== undefined && {
+        delegationId: opts.delegationId,
+      }),
+      ...(opts.runKind !== undefined && { runKind: opts.runKind }),
       ...(opts.modelId !== undefined && { modelId: opts.modelId }),
       ...(opts.reasoningEffort !== undefined && {
         reasoningEffort: opts.reasoningEffort,

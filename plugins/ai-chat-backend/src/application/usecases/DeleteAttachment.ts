@@ -15,7 +15,7 @@
  */
 
 import type { Principal } from '../../domain';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
 import type {
   AccessControl,
   AttachmentStore,
@@ -48,6 +48,7 @@ export class DeleteAttachment {
     const { sessions, attachments, audit } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
     const span = await audit.begin({
       eventId: 'attachment-delete',
       actorRef: input.principal.userRef,

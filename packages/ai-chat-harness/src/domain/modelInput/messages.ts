@@ -87,7 +87,10 @@ export function latestDirectUserSeq(
 ): number | undefined {
   let seq: number | undefined;
   for (const item of items) {
-    if (item.kind === 'user_message' && item.delivery !== 'inserted') {
+    if (
+      item.kind === 'delegation_trigger' ||
+      (item.kind === 'user_message' && item.delivery !== 'inserted')
+    ) {
       seq = item.seq;
     }
   }
@@ -191,6 +194,21 @@ export function toSegments(
                     })),
                   }
                 : {}),
+            },
+          ],
+        });
+        break;
+      case 'delegation_trigger':
+        close();
+        state.pendingReasoning = undefined;
+        segments.push({
+          role: 'user',
+          firstSeq: item.seq,
+          lastSeq: item.seq,
+          messages: [
+            {
+              role: 'user',
+              content: item.text,
             },
           ],
         });

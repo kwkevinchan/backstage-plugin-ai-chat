@@ -21,7 +21,7 @@ import type { ActivityNotifier } from '../notifyActivity';
 import { resumeIfDecided } from '../resumeIfDecided';
 import type { RunEnded } from '../runEnded';
 import type { RunHandle, RunSupervisor } from '../RunSupervisor';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
 import type {
   AccessControl,
   AgentCatalog,
@@ -68,6 +68,7 @@ export class ResumeRun {
   }): Promise<RunHandle | undefined> {
     const session = await this.deps.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
     const run = await this.deps.runs.findActive(session.id);
     if (!run) return undefined;
     return resumeIfDecided(this.deps, {

@@ -29,7 +29,7 @@ import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { AgentRuntimeDispatcher } from './application/AgentRuntimeDispatcher';
 import { ExternalRuntimeRunner } from './application/ExternalRuntimeRunner';
 import type { ExternalThreadRepository } from './application/ports';
-import type { ToolOutputRule } from './domain';
+import type { Principal, ToolOutputRule } from './domain';
 import {
   AuditedToolGateway,
   CancelRun,
@@ -37,8 +37,11 @@ import {
   DecideApproval,
   DelegatedCallEvaluator,
   DelegatedIdentityResolver,
+  DelegatedRunExecutor,
+  DelegationChainService,
   DelegationGrantService,
   DelegationPlanService,
+  DelegationScheduler,
   DeleteAttachment,
   DeleteSession,
   ExpireStaleRuns,
@@ -109,6 +112,7 @@ import {
   DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET,
   DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS,
   DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS,
+  DEFAULT_DELEGATION_MAX_CHAINS_PER_USER,
   DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN,
   DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS,
   DEFAULT_DELEGATION_PLAN_TTL_SECONDS,
@@ -339,6 +343,7 @@ export type HostPorts = {
     crypto: DelegationCrypto;
     tokenClient: DelegationTokenClient;
     backstageTokenClient: BackstageUserTokenClient;
+    maxChainsPerUser?: number;
     maxDepth: number;
     maxStepsPerChain?: number;
     defaultPlanTtlSeconds?: number;
@@ -358,6 +363,10 @@ export type HostPorts = {
     };
     pendingActionTtlSeconds?: number;
     writeQuota?: { quota: WriteQuota; perMinute: number };
+    resolveDelegatedPrincipal?: (
+      delegationId: string,
+      signal?: AbortSignal,
+    ) => Promise<Principal>;
     onChainInvalidated?: (event: ChainInvalidatedEvent) => Promise<void> | void;
   };
 };
@@ -496,11 +505,21 @@ export function createHost(ports: HostPorts) {
     clock,
     telemetry,
   });
-  const runEnded = createRunEnded({
+  const baseRunEnded = createRunEnded({
     hooks: ports.extensions?.hooks?.onRunEnd ?? [],
     logger,
     telemetry,
   });
+  const onUserRunEnded: { current?: (sessionId: string) => void } = {};
+  const runEnded = Object.assign(
+    (info: Parameters<typeof baseRunEnded>[0]) => {
+      baseRunEnded(info);
+      if (info.run.runKind === undefined || info.run.runKind === 'user') {
+        onUserRunEnded.current?.(info.run.sessionId);
+      }
+    },
+    { drain: baseRunEnded.drain.bind(baseRunEnded) },
+  );
   const notifyExpired =
     ports.expiredRunNotifier &&
     createNotifyExpired({
@@ -517,7 +536,10 @@ export function createHost(ports: HostPorts) {
     heartbeatMs: ports.heartbeatMs,
     afterRun: info => afterRun.current!(info),
     notify,
-    nameSession: info => nameSession.execute(info),
+    nameSession: info =>
+      info.run.runKind === undefined || info.run.runKind === 'user'
+        ? nameSession.execute(info)
+        : Promise.resolve(),
     notifyExpired,
     sessions,
     concurrentRunsLimit: ports.concurrentRunsLimit,
@@ -589,6 +611,69 @@ export function createHost(ports: HostPorts) {
           ports.delegationNotifier ?? new NoopDelegationNotifier();
         const getSessionTitle = async (sessionId: string) =>
           (await sessions.get(sessionId))?.title;
+        const executorRef: { current?: DelegatedRunExecutor } = {};
+        const schedulerRef: { current?: DelegationScheduler } = {};
+        const cancelDelegatedRun = async (runId: string) => {
+          await runs.requestCancel(runId);
+          supervisor.cancel(runId);
+          if (ports.cancelSignal) {
+            try {
+              await ports.cancelSignal.notify(runId);
+            } catch (error) {
+              logger.warn('Could not announce delegated run cancellation', {
+                runId,
+                error: error instanceof Error ? error.message : String(error),
+              });
+            }
+          }
+        };
+        const handleChainInvalidated = async (event: ChainInvalidatedEvent) => {
+          try {
+            await cfg.onChainInvalidated?.(event);
+          } catch (error) {
+            logger.warn('onChainInvalidated callback failed', {
+              chainId: event.chainId,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+          try {
+            const delegations = await cfg.repository.listDelegationsByChain(
+              event.chainId,
+            );
+            const delegationIds = new Set(delegations.map(d => d.id));
+            for (const del of delegations) {
+              if (!del.childSessionId) continue;
+              const active = await runs.findActive(del.childSessionId);
+              if (active) {
+                await cancelDelegatedRun(active.id);
+              }
+            }
+            const mainActive = await runs.findActive(event.rootSessionId);
+            if (
+              mainActive &&
+              mainActive.delegationId &&
+              delegationIds.has(mainActive.delegationId)
+            ) {
+              await cancelDelegatedRun(mainActive.id);
+            }
+          } catch (error) {
+            logger.warn('Failed to cancel active runs for invalidated chain', {
+              chainId: event.chainId,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+          void schedulerRef.current
+            ?.promoteForOwner(event.ownerRef)
+            .catch(error => {
+              logger.warn(
+                'Failed to promote queued chains after invalidation',
+                {
+                  ownerRef: event.ownerRef,
+                  error: error instanceof Error ? error.message : String(error),
+                },
+              );
+            });
+        };
         const identityResolver = new DelegatedIdentityResolver({
           delegations: cfg.repository,
           crypto: cfg.crypto,
@@ -605,7 +690,7 @@ export function createHost(ports: HostPorts) {
             subDelegationClient: cfg.subDelegation.client,
           }),
           getSessionTitle,
-          onChainInvalidated: cfg.onChainInvalidated,
+          onChainInvalidated: handleChainInvalidated,
         });
         const grants = new DelegationGrantService({
           delegations: cfg.repository,
@@ -619,7 +704,7 @@ export function createHost(ports: HostPorts) {
           maxDepth: cfg.maxDepth,
           renewBeforeIdleSeconds: cfg.renewBeforeIdleSeconds,
           ...(cfg.subDelegation && { subDelegation: cfg.subDelegation }),
-          onChainInvalidated: cfg.onChainInvalidated,
+          onChainInvalidated: handleChainInvalidated,
         });
         identityResolver.setRevokeHelper(
           grants.revokeKeycloakIfUnshared.bind(grants),
@@ -640,7 +725,7 @@ export function createHost(ports: HostPorts) {
             subDelegationClient: cfg.subDelegation.client,
           }),
           getSessionTitle,
-          onChainInvalidated: cfg.onChainInvalidated,
+          onChainInvalidated: handleChainInvalidated,
         });
         const maxStepsPerChain =
           cfg.maxStepsPerChain ?? DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN;
@@ -671,6 +756,8 @@ export function createHost(ports: HostPorts) {
         const pendingActionTtlSeconds =
           cfg.pendingActionTtlSeconds ??
           DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS;
+        const maxChainsPerUser =
+          cfg.maxChainsPerUser ?? DEFAULT_DELEGATION_MAX_CHAINS_PER_USER;
         const plans = new DelegationPlanService({
           sessions,
           items,
@@ -685,7 +772,20 @@ export function createHost(ports: HostPorts) {
           clock,
           ids: ports.ids,
           maxStepsPerChain,
+          maxChainsPerUser,
           defaultPlanTtlSeconds,
+          onChainActivated: info => {
+            if (!executorRef.current) return;
+            void executorRef.current
+              .runChildDelegation(info.delegationId)
+              .catch(error => {
+                logger.warn('Failed to dispatch activated delegation', {
+                  chainId: info.chainId,
+                  delegationId: info.delegationId,
+                  error: error instanceof Error ? error.message : String(error),
+                });
+              });
+          },
           toolCategories,
           delegationDeny,
           upperBound,
@@ -704,7 +804,7 @@ export function createHost(ports: HostPorts) {
           ...(cfg.writeQuota && { writeQuota: cfg.writeQuota }),
           identityResolver,
           grants,
-          onChainInvalidated: cfg.onChainInvalidated,
+          onChainInvalidated: handleChainInvalidated,
         });
         const pendingActions = new PendingActionService({
           sessions,
@@ -719,6 +819,98 @@ export function createHost(ports: HostPorts) {
           delegationDeny,
           ...(ports.toolOutput && { toolOutputRules: ports.toolOutput.rules }),
         });
+        const executor = cfg.resolveDelegatedPrincipal
+          ? new DelegatedRunExecutor({
+              sessions,
+              runs,
+              items,
+              supervisor,
+              agents,
+              models,
+              settings,
+              delegations: cfg.repository,
+              evaluator: callEvaluator,
+              grants,
+              resolveDelegatedPrincipal: cfg.resolveDelegatedPrincipal,
+              audit,
+              clock,
+              logger,
+              maxDepth: cfg.maxDepth,
+              maxStepsPerChain,
+              onChainEnded: ownerRef => {
+                void schedulerRef.current
+                  ?.promoteForOwner(ownerRef)
+                  .catch(error => {
+                    logger.warn('Failed to promote queued delegation chains', {
+                      ownerRef,
+                      error:
+                        error instanceof Error ? error.message : String(error),
+                    });
+                  });
+              },
+              onRedispatched: (chainId, delegationId) => {
+                void executorRef.current
+                  ?.runChildDelegation(delegationId)
+                  .catch(error => {
+                    logger.warn('Failed to dispatch redispatched delegation', {
+                      chainId,
+                      delegationId,
+                      error:
+                        error instanceof Error ? error.message : String(error),
+                    });
+                  });
+              },
+            })
+          : undefined;
+        executorRef.current = executor;
+        const scheduler = executor
+          ? new DelegationScheduler({
+              delegations: cfg.repository,
+              executor,
+              grants,
+              notifier: delegationNotifier,
+              clock,
+              logger,
+              maxChainsPerUser,
+              notificationLinkPath: delegationLinkPath,
+            })
+          : undefined;
+        schedulerRef.current = scheduler;
+        if (scheduler) {
+          onUserRunEnded.current = sessionId => {
+            void scheduler
+              .dispatchPendingReportsForSession(sessionId)
+              .catch(error => {
+                logger.warn(
+                  'Failed to dispatch pending delegation reports after run end',
+                  {
+                    sessionId,
+                    error:
+                      error instanceof Error ? error.message : String(error),
+                  },
+                );
+              });
+          };
+        }
+        const chains = new DelegationChainService({
+          sessions,
+          runs,
+          access,
+          delegations: cfg.repository,
+          grants,
+          supervisor,
+          cancelSignal: ports.cancelSignal,
+          clock,
+          logger,
+          onChainStopped: ownerRef => {
+            void schedulerRef.current?.promoteForOwner(ownerRef).catch(error => {
+              logger.warn('Failed to promote queued chains after stop', {
+                ownerRef,
+                error: error instanceof Error ? error.message : String(error),
+              });
+            });
+          },
+        });
         return {
           identityResolver,
           grants,
@@ -726,6 +918,9 @@ export function createHost(ports: HostPorts) {
           plans,
           callEvaluator,
           pendingActions,
+          chains,
+          ...(executor && { executor }),
+          ...(scheduler && { scheduler }),
         };
       })()
     : undefined;
@@ -879,6 +1074,7 @@ export function createHost(ports: HostPorts) {
         sessions,
         access,
         items,
+        runs,
         attachments,
         images,
         entities,
@@ -1026,6 +1222,13 @@ export function createHost(ports: HostPorts) {
         renewDelegations: delegationServices.renew,
         delegationPlans: delegationServices.plans,
         pendingActions: delegationServices.pendingActions,
+        delegationChains: delegationServices.chains,
+        ...(delegationServices.scheduler && {
+          dispatchDelegations: {
+            execute: (signal?: AbortSignal) =>
+              delegationServices.scheduler!.tick(signal),
+          },
+        }),
       }),
     },
   };

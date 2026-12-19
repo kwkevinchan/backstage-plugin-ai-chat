@@ -41,7 +41,7 @@ import {
   type ReferenceInput,
   type ReferenceSettings,
 } from '../references';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
 import { withTimeout } from '../withTimeout';
 import type { ActivityNotifier } from '../notifyActivity';
 import type { RunHandle, RunSlot, RunSupervisor } from '../RunSupervisor';
@@ -121,6 +121,7 @@ export class SendMessage {
     const { sessions, supervisor } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
+    assertNotChildSession(session);
     const slot = supervisor.reserve();
     try {
       return await this.start(session, input, slot);

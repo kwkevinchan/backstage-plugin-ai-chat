@@ -182,9 +182,12 @@ export interface DelegationRepository {
   createChainWithRootDelegation(input: {
     chain: CreateChainInput;
     delegation: CreateDelegationInput;
+    /** When set for `useCase === 'subagent'`, queues the chain if the owner already has >= this many active/reporting subagent chains. */
+    maxActiveSubagentChainsPerUser?: number;
   }): Promise<{
     chain: DelegationChainRecord;
     delegation: DelegationRecord;
+    queuedAheadCount?: number;
   }>;
 
   createChildDelegation(
@@ -377,6 +380,76 @@ export interface DelegationRepository {
     chainId: string;
     nowIso: string;
   }): Promise<number>;
+
+  // ---- Chain listing, quota queue, dispatch & redispatch ----
+
+  listChainsBySession?(rootSessionId: string): Promise<
+    Array<{
+      chain: DelegationChainRecord;
+      delegations: DelegationRecord[];
+      queuedAheadCount?: number;
+    }>
+  >;
+
+  expireQueuedChains?(nowIso: string): Promise<
+    Array<{
+      chain: DelegationChainRecord;
+      delegationIds: string[];
+      clearedCredentials: ClearedDelegationCredential[];
+    }>
+  >;
+
+  promoteQueuedChains?(input: {
+    maxChainsPerUser: number;
+    nowIso: string;
+    ownerRef?: string;
+  }): Promise<
+    Array<{ chain: DelegationChainRecord; delegation: DelegationRecord }>
+  >;
+
+  attachChildSession?(
+    delegationId: string,
+    childSessionId: string,
+  ): Promise<void>;
+
+  markDelegationReporting?(input: {
+    chainId: string;
+    delegationId: string;
+    nowIso: string;
+  }): Promise<boolean>;
+
+  markReportDispatched?(input: {
+    delegationId: string;
+    nowIso: string;
+  }): Promise<void>;
+
+  scheduleDispatchRetry?(input: {
+    delegationId: string;
+    nextDispatchAt: string;
+    nowIso: string;
+  }): Promise<void>;
+
+  listRunnableDelegations?(input: {
+    nowIso: string;
+    limit: number;
+  }): Promise<DelegationRecord[]>;
+
+  listPendingReports?(input: {
+    nowIso: string;
+    limit: number;
+    rootSessionId?: string;
+  }): Promise<DelegationRecord[]>;
+
+  redispatchStep?(input: {
+    chainId: string;
+    reportingDelegationId: string;
+    newDelegation: CreateDelegationInput;
+    maxStepsPerChain: number;
+    nowIso: string;
+  }): Promise<
+    | { ok: true; chain: DelegationChainRecord; delegation: DelegationRecord }
+    | { ok: false; reason: string }
+  >;
 }
 
 export type DelegationDraftStatus =

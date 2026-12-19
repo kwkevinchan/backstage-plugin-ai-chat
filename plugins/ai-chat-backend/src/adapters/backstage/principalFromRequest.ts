@@ -22,7 +22,18 @@ import type {
 import type { Request } from 'express';
 import type { Principal } from '../../domain';
 
+const USER_TOKEN_TYP = 'vnd.backstage.user';
 const LIMITED_USER_TOKEN_TYP = 'vnd.backstage.limited-user';
+const PLUGIN_TOKEN_TYP = 'vnd.backstage.plugin';
+
+export type PrincipalFromRequestOptions = {
+  /**
+   * When true (default when `auth.omitIdentityTokenOwnershipClaim` is not set),
+   * a `vnd.backstage.user` token lacking an array `ent` claim (such as tokens
+   * minted by Backstage's DCR/CIMD OIDC endpoints) is treated as delegated.
+   */
+  requireOwnershipClaim?: boolean;
+};
 
 /**
  * Reads the signed-in user from a request: only a user is accepted, never a
@@ -31,10 +42,14 @@ const LIMITED_USER_TOKEN_TYP = 'vnd.backstage.limited-user';
  * The expiry is left out when the token cannot tell it.
  *
  * After `httpAuth.credentials` cryptographically verifies the Backstage token,
- * inspects its signed claims for `delegated: true` (issued by `keycloak-bearer`)
- * or a `vnd.backstage.limited-user` header (which strips custom claims) so
- * delegated credentials cannot confirm plans, approve pending actions, or toggle
- * `autoApproveDelegation`.
+ * marks `principal.delegated = true` for any token that is not an interactive
+ * user identity token:
+ * - `delegated: true` claim (issued by `keycloak-bearer`)
+ * - `vnd.backstage.limited-user` tokens (uip downgrade strips custom claims)
+ * - `vnd.backstage.plugin` / OBO tokens (`credentials.principal.actor` or `obo` claim)
+ * - any unexpected JWT `typ` other than `vnd.backstage.user`
+ * - `vnd.backstage.user` tokens missing the `ent` array when ownership claims
+ *   are expected (blocks DCR/CIMD OIDC-minted tokens that drop `delegated`)
  */
 export async function principalFromRequest(
   req: Request,
@@ -43,6 +58,7 @@ export async function principalFromRequest(
     userInfo: UserInfoService;
     auth: AuthService;
   },
+  options?: PrincipalFromRequestOptions,
 ): Promise<Principal> {
   const credentials = await services.httpAuth.credentials(req, {
     allow: ['user'],
@@ -55,7 +71,11 @@ export async function principalFromRequest(
   } catch {
     // A token that cannot say when it expires: the configured limit applies.
   }
-  const delegated = isDelegatedRequestToken(req);
+  const hasActor =
+    (credentials.principal as { actor?: unknown }).actor !== undefined;
+  const delegated =
+    hasActor ||
+    isDelegatedRequestToken(req, options?.requireOwnershipClaim === true);
   return {
     userRef: info.userEntityRef,
     ownershipRefs: info.ownershipEntityRefs,
@@ -65,7 +85,10 @@ export async function principalFromRequest(
   };
 }
 
-function isDelegatedRequestToken(req: Request): boolean {
+function isDelegatedRequestToken(
+  req: Request,
+  requireOwnershipClaim: boolean,
+): boolean {
   const token = extractRequestToken(req);
   if (!token) {
     return false;
@@ -78,13 +101,29 @@ function isDelegatedRequestToken(req: Request): boolean {
     const header = JSON.parse(
       Buffer.from(parts[0], 'base64url').toString('utf8'),
     ) as { typ?: unknown };
-    if (header.typ === LIMITED_USER_TOKEN_TYP) {
+    if (
+      header.typ === LIMITED_USER_TOKEN_TYP ||
+      header.typ === PLUGIN_TOKEN_TYP
+    ) {
+      return true;
+    }
+    if (header.typ !== undefined && header.typ !== USER_TOKEN_TYP) {
       return true;
     }
     const payload = JSON.parse(
       Buffer.from(parts[1], 'base64url').toString('utf8'),
-    ) as { delegated?: unknown };
-    return payload.delegated === true;
+    ) as { delegated?: unknown; obo?: unknown; ent?: unknown };
+    if (payload.delegated === true || payload.obo !== undefined) {
+      return true;
+    }
+    if (
+      requireOwnershipClaim &&
+      header.typ === USER_TOKEN_TYP &&
+      !Array.isArray(payload.ent)
+    ) {
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }

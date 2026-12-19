@@ -108,7 +108,7 @@ export class GetSession {
       input.principal,
     );
     const { session } = reader;
-    if (!reader.isOwner) {
+    if (!reader.isOwner && session.parentSessionId === undefined) {
       return this.forSharee(
         session,
         input.principal,

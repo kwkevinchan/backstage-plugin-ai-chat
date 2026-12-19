@@ -793,4 +793,44 @@ describe('the references of a user message', () => {
       }),
     ]);
   });
+
+  it('does not render a user bubble for delegation_trigger and attaches delegation metadata to the assistant message', () => {
+    const messages = itemsToMessages(
+      detail({
+        items: items(
+          {
+            kind: 'delegation_trigger',
+            text: 'Report delegated goal outcome',
+            delegationId: 'del-1',
+            chainId: 'chain-1',
+            triggerKind: 'subagent_report',
+            childSessionId: 'sub-1',
+            runId: 'r-report',
+          },
+          {
+            kind: 'agent_message',
+            text: 'Sub-agent completed all checks.',
+            runId: 'r-report',
+          },
+        ),
+      }),
+    );
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0].role).toBe('assistant');
+    expect(messages[0].metadata?.delegation).toEqual({
+      chainId: 'chain-1',
+      delegationId: 'del-1',
+      triggerKind: 'subagent_report',
+      childSessionId: 'sub-1',
+    });
+    expect(messages[0].parts).toEqual([
+      { type: 'step-start' },
+      {
+        type: 'text',
+        text: 'Sub-agent completed all checks.',
+        state: 'done',
+      },
+    ]);
+  });
 });

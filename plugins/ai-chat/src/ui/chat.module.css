@@ -3087,3 +3087,114 @@
   overflow-x: auto;
   font-size: var(--bui-font-size-1);
 }
+.delegation-chains-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-space-2);
+  padding: var(--bui-space-3);
+  border: 1px solid var(--bui-border-1);
+  border-radius: var(--bui-radius-3);
+  background: var(--bui-bg-neutral-1);
+}
+.delegation-chain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-space-2);
+}
+.delegation-chain-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-space-1);
+  padding: var(--bui-space-2);
+  border: 1px solid var(--bui-border-1);
+  border-radius: var(--bui-radius-2);
+  background: var(--bui-bg-app);
+}
+.delegation-chain-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--bui-space-2);
+}
+.delegation-chain-goal {
+  font-size: var(--bui-font-size-2);
+  font-weight: 600;
+  color: var(--bui-fg-primary);
+}
+.delegation-chain-status {
+  padding: 2px var(--bui-space-2);
+  border-radius: var(--bui-radius-full);
+  font-size: var(--bui-font-size-1);
+  font-weight: 600;
+  background: var(--bui-bg-neutral-2);
+  color: var(--bui-fg-secondary);
+}
+.delegation-chain-status-active,
+.delegation-chain-status-reporting {
+  background: var(--bui-bg-info);
+  color: var(--bui-fg-info-on-bg);
+}
+.delegation-chain-status-queued {
+  background: var(--bui-bg-warning);
+  color: var(--bui-fg-warning-on-bg);
+}
+.delegation-chain-status-tripped,
+.delegation-chain-status-failed,
+.delegation-chain-status-expired,
+.delegation-chain-status-queued_expired {
+  background: var(--bui-bg-danger);
+  color: var(--bui-fg-danger-on-bg);
+}
+.delegation-chain-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bui-space-3);
+  font-size: var(--bui-font-size-1);
+  color: var(--bui-fg-secondary);
+}
+.delegation-chain-notice {
+  margin: 0;
+  font-size: var(--bui-font-size-1);
+  color: var(--bui-fg-danger);
+}
+.delegation-chain-unexecuted {
+  font-size: var(--bui-font-size-1);
+  color: var(--bui-fg-secondary);
+}
+.delegation-chain-unexecuted ul {
+  margin: var(--bui-space-1) 0 0;
+  padding-left: var(--bui-space-4);
+}
+.delegation-chain-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--bui-space-2);
+}
+.chat-delegation-link-row {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  margin-top: calc(var(--bui-space-2) * -1);
+}
+.subsession-readonly-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--bui-space-2);
+  padding: var(--bui-space-2) var(--bui-space-3);
+  border-bottom: 1px solid var(--bui-border-1);
+  background: var(--bui-bg-neutral-2);
+  color: var(--bui-fg-primary);
+  font-size: var(--bui-font-size-2);
+}
+.subsession-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bui-space-2);
+}

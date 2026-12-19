@@ -37,8 +37,11 @@ export {
   AttachmentNotFound,
   AttachmentTooLarge,
   ChatDomainError,
+  ChildSessionReadOnly,
   DelegatedApprovalForbidden,
+  DelegatedReportInProgress,
   DelegationAlreadyActive,
+  DelegationChainNotFound,
   DelegationDisabled,
   DelegationDraftConflict,
   DelegationDraftNotFound,
@@ -101,7 +104,7 @@ export {
 } from './queue';
 export { CREDENTIALS_MARGIN_SECONDS, runLimits } from './runLimits';
 export { truncateText } from './text';
-export type { LeasedRun, Run } from './run';
+export type { LeasedRun, Run, RunKind } from './run';
 export {
   DEFAULT_RETENTION_DAYS,
   isSessionExpired,
@@ -184,3 +187,10 @@ export {
   type PlanUpperBoundTemplate,
   type RawExecutionPlanDraft,
 } from './delegationPlan';
+export {
+  deriveChildExecutionPlan,
+  HARD_MAX_DELEGATION_DEPTH,
+  HARD_MAX_DELEGATION_STEPS,
+  type DeriveChildPlanInput,
+  type DeriveChildPlanResult,
+} from './delegationSubPlan';

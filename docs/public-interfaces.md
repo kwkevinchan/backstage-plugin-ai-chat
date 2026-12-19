@@ -772,6 +772,8 @@ Paths are relative to `/api/ai-chat`. For request, response, and error details o
 | `POST`   | `/sessions/{id}/delegations/pending-actions/{actionId}/reject`  | Reject one pending action without executing it                         |
 | `POST`   | `/sessions/{id}/delegations/pending-actions/approve-all`        | Approve and execute all pending actions of a Session                   |
 | `POST`   | `/sessions/{id}/delegations/pending-actions/reject-all`         | Reject all pending actions of a Session                                |
+| `GET`    | `/sessions/{id}/delegations`                                    | List delegation chains belonging to a main Session                     |
+| `POST`   | `/sessions/{id}/delegations/{chainId}/stop`                     | Stop a delegation chain and cancel its active runs and pending actions |
 
 ### Optional Module Routes
 
