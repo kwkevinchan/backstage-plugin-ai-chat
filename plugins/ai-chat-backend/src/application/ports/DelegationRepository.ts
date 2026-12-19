@@ -80,6 +80,8 @@ export type DelegationChainRecord = {
   endedAt?: string;
   endReason?: string;
   asyncTask?: DelegationAsyncTaskBinding;
+  /** Steps the subagent added to its own plan while running. */
+  dynamicSteps?: readonly DelegationDynamicStep[];
   createdAt: string;
   updatedAt: string;
 };
@@ -505,7 +507,37 @@ export interface DelegationRepository {
     | { ok: true; chain: DelegationChainRecord; delegation: DelegationRecord }
     | { ok: false; reason: string }
   >;
+
+  /**
+   * Appends a self-added step to the chain and charges it as one step against
+   * the chain step limit (`reservedSteps` are plan steps not yet charged).
+   */
+  addDynamicStep?(input: {
+    chainId: string;
+    step: DelegationDynamicStep;
+    reservedSteps: number;
+    maxStepsPerChain: number;
+    nowIso: string;
+  }): Promise<
+    { ok: true; chain: DelegationChainRecord } | { ok: false; reason: string }
+  >;
 }
+
+/**
+ * A step the subagent added to its own plan while running. A step that is
+ * not linked to an open DoD is still recorded (and counted against the step
+ * limit); the tool calls made for it are queued as pending actions.
+ */
+export type DelegationDynamicStep = {
+  id: string;
+  delegationId: string;
+  title: string;
+  toolId: string;
+  /** Plan step (DoD) this step serves, when it is linked to one. */
+  parentDodId?: string;
+  linked: boolean;
+  createdAt: string;
+};
 
 export type DelegationDraftStatus =
   | 'awaiting_confirm'

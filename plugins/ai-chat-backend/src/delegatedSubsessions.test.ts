@@ -2153,3 +2153,174 @@ describe('proactive reports of asynchronous tasks', () => {
     }
   });
 });
+
+describe('steps a subagent adds to its own plan', () => {
+  async function issueSubagent(
+    env: Awaited<ReturnType<typeof createEnv>>,
+    sessionId: string,
+    plan: ExecutionPlan,
+  ) {
+    return env.host.delegation!.grants.issueGrant({
+      rootSessionId: sessionId,
+      ownerRef: 'user:default/alice',
+      subjectToken: 'idp-sub',
+      useCase: 'subagent',
+      approvalMode: 'manual',
+      budget: plan.budget,
+      planJson: JSON.stringify(plan),
+      expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+      circuitBreakerLimit: 3,
+      maxActiveSubagentChainsPerUser: 2,
+    });
+  }
+
+  it('links added steps to a DoD, queues unrelated ones, and lists them in the report', async () => {
+    let childTurn = 0;
+    let reportPrompt = '';
+    const env = await createEnv({
+      scriptModel: input => {
+        const transcript = JSON.stringify(input.messages);
+        if (transcript.includes('Execute delegated goal:')) {
+          childTurn += 1;
+          const script: ModelChunk[][] = [
+            [
+              {
+                type: 'tool_call',
+                modelCallId: 'add-1',
+                toolId: 'add_plan_step',
+                input: {
+                  title: 'Fetch the entity',
+                  parentDodId: 'step-1',
+                  toolId: 'catalog:get-entity',
+                },
+              },
+            ],
+            [
+              {
+                type: 'tool_call',
+                modelCallId: 'read-1',
+                toolId: 'catalog:get-entity',
+                input: {},
+              },
+            ],
+            [
+              {
+                type: 'tool_call',
+                modelCallId: 'add-2',
+                toolId: 'add_plan_step',
+                input: {
+                  title: 'Something else',
+                  parentDodId: 'no-such-step',
+                  toolId: 'jira:add-comment',
+                },
+              },
+            ],
+            [
+              {
+                type: 'tool_call',
+                modelCallId: 'write-1',
+                toolId: 'jira:add-comment',
+                input: {},
+              },
+            ],
+          ];
+          return [
+            ...(script[childTurn - 1] ?? [
+              { type: 'text', text: 'Child finished.' } as ModelChunk,
+            ]),
+            { type: 'usage', inputTokens: 10, outputTokens: 5 },
+          ];
+        }
+        reportPrompt = transcript;
+        return [
+          { type: 'text', text: 'Reported.' },
+          { type: 'usage', inputTokens: 10, outputTokens: 5 },
+        ];
+      },
+    });
+    try {
+      const main = await env.sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const issued = await issueSubagent(env, main.id, basePlan());
+      await env.host.delegation!.executor!.runChildDelegation(
+        issued.delegation.id,
+      );
+      await waitFor(async () => {
+        const c = await env.delegationRepo.getChain(issued.chain.id);
+        return c!.status === 'completed' || c!.status === 'tripped';
+      });
+
+      const chain = await env.delegationRepo.getChain(issued.chain.id);
+      expect(chain!.dynamicSteps).toMatchObject([
+        { id: 'dynamic-1', parentDodId: 'step-1', linked: true },
+        { id: 'dynamic-2', linked: false },
+      ]);
+      // Two plan steps plus two added steps.
+      expect(chain!.usedSteps).toBe(4);
+      expect(chain!.blockedCallsCount).toBe(1);
+      expect(env.invokedCalls.map(c => c.toolId)).toEqual([
+        'catalog:get-entity',
+      ]);
+      const pending = await env.delegationRepo.listPendingActions({
+        rootSessionId: main.id,
+        ownerRef: 'user:default/alice',
+        nowIso: env.clock.now().toISOString(),
+      });
+      expect(pending).toHaveLength(1);
+      expect(pending[0]).toMatchObject({
+        toolId: 'jira:add-comment',
+        reason: 'unrelated_to_dod',
+      });
+      expect(reportPrompt).toContain('dynamic-1');
+      expect(reportPrompt).toContain('DoD of step step-1');
+      expect(reportPrompt).toContain('not linked to any DoD');
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('stops adding steps at the chain limit of 10, counting the plan steps', async () => {
+    const env = await createEnv();
+    try {
+      const main = await env.sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const plan = basePlan({
+        budget: { ...basePlan().budget, maxSteps: 10 },
+      });
+      const issued = await issueSubagent(env, main.id, plan);
+      const add = (n: number) =>
+        env.delegationRepo.addDynamicStep!({
+          chainId: issued.chain.id,
+          step: {
+            id: `dynamic-${n}`,
+            delegationId: issued.delegation.id,
+            title: `Added ${n}`,
+            toolId: 'catalog:get-entity',
+            parentDodId: 'step-1',
+            linked: true,
+            createdAt: env.clock.now().toISOString(),
+          },
+          reservedSteps: plan.steps.length,
+          maxStepsPerChain: 10,
+          nowIso: env.clock.now().toISOString(),
+        });
+      for (let n = 1; n <= 8; n += 1) {
+        expect((await add(n)).ok).toBe(true);
+      }
+      const rejected = await add(9);
+      expect(rejected).toMatchObject({ ok: false });
+      expect(rejected.ok === false && rejected.reason).toMatch(/step limit/i);
+      const chain = await env.delegationRepo.getChain(issued.chain.id);
+      expect(chain!.usedSteps).toBe(8);
+      expect(chain!.dynamicSteps).toHaveLength(8);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+});

@@ -46,6 +46,7 @@ import type {
   AgentCatalog,
   AuditLog,
   DelegationChainRecord,
+  DelegationDynamicStep,
   DelegationRecord,
   DelegationRepository,
   Logger,
@@ -57,6 +58,9 @@ import type { DelegationGrantService } from './DelegationGrantService';
 
 /** Built-in restricted tool name for redispatching a single step from a subagent report run. */
 export const REDISPATCH_DELEGATION_STEP_TOOL_ID = 'redispatch_delegation_step';
+
+/** Built-in restricted tool name a subagent uses to declare a step it adds to its own plan. */
+export const ADD_PLAN_STEP_TOOL_ID = 'add_plan_step';
 
 const MAX_RETRY_BACKOFF_SECONDS = 300;
 const BASE_RETRY_BACKOFF_SECONDS = 10;
@@ -241,6 +245,7 @@ export class DelegatedRunExecutor {
           policy,
           disableTools: false,
           allowRedispatch: false,
+          allowSelfAddedSteps: chain.useCase === 'subagent',
           signal,
         });
 
@@ -868,6 +873,103 @@ export class DelegatedRunExecutor {
     };
   }
 
+  private buildAddPlanStepTool(input: {
+    delegation: DelegationRecord;
+    chainId: string;
+    plan: ExecutionPlan;
+    announced: Map<string, { parentDodId?: string }[]>;
+  }): DelegatedExtraTool {
+    const descriptor: ToolDescriptor = {
+      id: ADD_PLAN_STEP_TOOL_ID,
+      description:
+        'Declare a step you add to your own plan before calling a tool for it. Name the plan step (DoD) it serves in parentDodId. A step not linked to an open DoD is queued for the owner to approve instead of running. Counts as one step against the chain step limit.',
+      readOnly: false,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: {
+            type: 'string',
+            description: 'What the added step does.',
+          },
+          parentDodId: {
+            type: 'string',
+            description: 'ID of the plan step whose DoD this step serves.',
+          },
+          toolId: {
+            type: 'string',
+            description: 'The tool you will call next for this step.',
+          },
+        },
+        required: ['title', 'parentDodId', 'toolId'],
+        additionalProperties: false,
+      },
+      schemaHash: 'add-plan-step-v1',
+    };
+    return {
+      descriptor,
+      validate: call => {
+        for (const key of ['title', 'parentDodId', 'toolId'] as const) {
+          const val = call[key];
+          if (typeof val !== 'string' || val.trim().length === 0) {
+            return {
+              valid: false,
+              message: `${key} must be a non-empty string`,
+            };
+          }
+        }
+        return { valid: true };
+      },
+      execute: async call => {
+        if (!this.deps.delegations.addDynamicStep) {
+          return { status: 'error', message: 'Adding steps is unavailable.' };
+        }
+        const parentDodId = String(call.input.parentDodId).trim();
+        const toolId = String(call.input.toolId).trim();
+        const linked = input.plan.steps.some(step => step.id === parentDodId);
+        const chain = await this.deps.delegations.getChain(input.chainId);
+        const step: DelegationDynamicStep = {
+          id: `dynamic-${(chain?.dynamicSteps?.length ?? 0) + 1}`,
+          delegationId: input.delegation.id,
+          title: String(call.input.title).trim().slice(0, 200),
+          toolId,
+          ...(linked && { parentDodId }),
+          linked,
+          createdAt: this.deps.clock.now().toISOString(),
+        };
+        const reservedSteps =
+          input.delegation.parentDelegationId === undefined &&
+          input.delegation.status === 'active'
+            ? Math.max(1, input.plan.steps.length)
+            : 0;
+        const result = await this.deps.delegations.addDynamicStep({
+          chainId: input.chainId,
+          step,
+          reservedSteps,
+          maxStepsPerChain: this.deps.maxStepsPerChain,
+          nowIso: step.createdAt,
+        });
+        if (!result.ok) {
+          return { status: 'error', message: result.reason };
+        }
+        const queue = input.announced.get(toolId) ?? [];
+        queue.push(linked ? { parentDodId } : {});
+        input.announced.set(toolId, queue);
+        return {
+          status: 'ok',
+          output: {
+            stepId: step.id,
+            linked,
+            usedSteps: result.chain.usedSteps,
+            maxSteps: result.chain.maxSteps,
+            ...(!linked && {
+              note: 'This step is not linked to an open DoD; its tool call will be queued for owner approval.',
+            }),
+          },
+        };
+      },
+    };
+  }
+
   private buildDelegatedHooks(input: {
     delegation: DelegationRecord;
     chain: DelegationChainRecord;
@@ -877,13 +979,29 @@ export class DelegatedRunExecutor {
     policy: Awaited<ReturnType<AgentCatalog['policy']>>;
     disableTools: boolean;
     allowRedispatch: boolean;
+    allowSelfAddedSteps?: boolean;
     signal?: AbortSignal;
   }): DelegatedRunHooks {
+    // Tool calls announced through `add_plan_step`, consumed by the next
+    // call to the same tool so the evaluator can check the DoD link.
+    const announced = new Map<string, { parentDodId?: string }[]>();
+    const extraTools: DelegatedExtraTool[] = [];
+    if (input.allowRedispatch) {
+      extraTools.push(this.buildRedispatchTool(input.delegation.id));
+    }
+    if (input.allowSelfAddedSteps) {
+      extraTools.push(
+        this.buildAddPlanStepTool({
+          delegation: input.delegation,
+          chainId: input.chain.id,
+          plan: input.plan,
+          announced,
+        }),
+      );
+    }
     return {
       disableTools: input.disableTools,
-      ...(input.allowRedispatch && {
-        extraTools: [this.buildRedispatchTool(input.delegation.id)],
-      }),
+      ...(extraTools.length > 0 && { extraTools }),
       onUsage: async delta => {
         if (!delta.tokensDelta) return;
         await this.deps.delegations.recordChainUsage({
@@ -913,6 +1031,18 @@ export class DelegatedRunExecutor {
             message: 'Redispatch is not allowed for this delegation.',
           };
         }
+        if (call.toolId === ADD_PLAN_STEP_TOOL_ID) {
+          if (input.allowSelfAddedSteps) {
+            return { action: 'execute', writeToolStarted: false };
+          }
+          return {
+            action: 'skip',
+            status: 'denied',
+            deniedReason: 'policy',
+            message: 'Adding plan steps is not allowed for this delegation.',
+          };
+        }
+        const dynamicStep = announced.get(call.toolId)?.shift();
         const decision = await this.deps.evaluator.evaluate({
           chainId: input.chain.id,
           delegationId: input.delegation.id,
@@ -936,6 +1066,14 @@ export class DelegatedRunExecutor {
             schemaHash: c.schemaHash,
           })),
           unexecutedSteps: [...input.plan.steps],
+          ...(dynamicStep && {
+            dynamicStep: {
+              ...(dynamicStep.parentDodId !== undefined && {
+                parentDodId: dynamicStep.parentDodId,
+              }),
+              completedStepIds: new Set<string>(),
+            },
+          }),
           signal: input.signal,
         });
 
@@ -1075,6 +1213,21 @@ function buildChildStartPrompt(plan: ExecutionPlan): string {
   return `Execute delegated goal: ${plan.goal}\n\nPlanned steps:\n${stepLines}`;
 }
 
+function describeDynamicSteps(chain: DelegationChainRecord): string {
+  const steps = chain.dynamicSteps ?? [];
+  if (steps.length === 0) return '';
+  return `\nSteps the subagent added during execution:\n${steps
+    .map(
+      step =>
+        `- [${step.id}] ${step.title} (tool ${step.toolId}; ${
+          step.linked
+            ? `DoD of step ${step.parentDodId}`
+            : 'not linked to any DoD, its call was queued for owner approval'
+        })`,
+    )
+    .join('\n')}`;
+}
+
 function buildReportPrompt(
   chain: DelegationChainRecord,
   delegation: DelegationRecord,
@@ -1105,7 +1258,7 @@ function buildReportPrompt(
         // Ignore malformed persisted JSON.
       }
     }
-    return `Background delegation stopped because the circuit breaker tripped (${chain.blockedCallsCount}/${chain.circuitBreakerLimit} blocked calls) for goal: ${plan.goal}. Summarize where execution stopped, note that concrete blocked calls were queued for owner approval, and list remaining unexecuted steps without calling any tools.${pendingNote}${unexecuted}${summaryBlock}`;
+    return `Background delegation stopped because the circuit breaker tripped (${chain.blockedCallsCount}/${chain.circuitBreakerLimit} blocked calls) for goal: ${plan.goal}. Summarize where execution stopped, note that concrete blocked calls were queued for owner approval, and list remaining unexecuted steps without calling any tools.${pendingNote}${unexecuted}${describeDynamicSteps(chain)}${summaryBlock}`;
   }
   if (chain.useCase === 'proactive_report' && chain.asyncTask) {
     const { taskId, toolId, input } = chain.asyncTask;
@@ -1119,5 +1272,5 @@ function buildReportPrompt(
   const redispatchNote = allowRedispatch
     ? ` If a step's DoD is not yet met, you may call \`${REDISPATCH_DELEGATION_STEP_TOOL_ID}\` to redispatch that single step.`
     : '';
-  return `Report the result of delegated goal "${plan.goal}"${ref} to the user concisely. Include any steps added during execution and their linked DoD.${redispatchNote}${pendingNote}${summaryBlock}`;
+  return `Report the result of delegated goal "${plan.goal}"${ref} to the user concisely. Include any steps added during execution and their linked DoD.${redispatchNote}${pendingNote}${describeDynamicSteps(chain)}${summaryBlock}`;
 }

@@ -130,6 +130,7 @@ export {
   parseRawExecutionPlanDraft,
   PendingActionService,
   ProactiveReportService,
+  ADD_PLAN_STEP_TOOL_ID,
   REDISPATCH_DELEGATION_STEP_TOOL_ID,
   RenewDelegations,
   type ChainInvalidatedEvent,

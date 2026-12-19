@@ -56,6 +56,7 @@ export type {
   ClearedDelegationCredential,
   CreateChainInput,
   DelegationAsyncTaskBinding,
+  DelegationDynamicStep,
   CreateDelegationDraftInput,
   CreateDelegationInput,
   CreatePendingActionInput,
