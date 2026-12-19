@@ -38,6 +38,7 @@ export {
   AttachmentTooLarge,
   ChatDomainError,
   DelegatedApprovalForbidden,
+  DelegationAlreadyActive,
   DelegationDisabled,
   DelegationDraftConflict,
   DelegationDraftNotFound,

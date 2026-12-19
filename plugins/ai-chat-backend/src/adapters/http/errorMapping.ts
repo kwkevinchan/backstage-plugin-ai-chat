@@ -29,6 +29,7 @@ import {
   AttachmentTooLarge,
   BackendBusy,
   DelegatedApprovalForbidden,
+  DelegationAlreadyActive,
   DelegationDisabled,
   DelegationDraftConflict,
   DelegationDraftNotFound,
@@ -168,6 +169,7 @@ export function toHttpError(error: unknown): unknown {
     return new NamedHttpError(error.name, 404, error.message);
   }
   if (
+    error instanceof DelegationAlreadyActive ||
     error instanceof DelegationDraftConflict ||
     error instanceof PendingActionConflict
   ) {

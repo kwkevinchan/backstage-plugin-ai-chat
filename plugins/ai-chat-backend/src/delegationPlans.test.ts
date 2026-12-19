@@ -680,6 +680,25 @@ describe('Delegated execution plans, pending actions, and chain circuit breaker'
         .expect(409);
       expect(env.getExchangeCount()).toBe(1);
 
+      // Deleting the session while the delegation grant is active returns 409 DelegationAlreadyActive.
+      const blockedDelete = await request(env.app)
+        .delete(`/api/ai-chat/sessions/${env.session.id}`)
+        .expect(409);
+      expect(blockedDelete.body.error.name).toBe('DelegationAlreadyActive');
+
+      // Once the chain is revoked (clearing ciphertext and revoking Keycloak), deleting succeeds with 204.
+      await env.host.delegation!.grants.revokeChain({
+        chainId: confirmRes.body.chainId,
+        status: 'cancelled',
+        endReason: 'user_stopped',
+      });
+      await request(env.app)
+        .delete(`/api/ai-chat/sessions/${env.session.id}`)
+        .expect(204);
+      expect(
+        await env.delegationRepo.getChain(confirmRes.body.chainId),
+      ).toBeUndefined();
+
       // Zero raw tokens leaked into logs or audit metadata.
       expect(JSON.stringify(env.logCalls)).not.toContain(
         'live-idp-access-token',

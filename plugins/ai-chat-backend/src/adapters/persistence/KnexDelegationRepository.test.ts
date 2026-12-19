@@ -16,6 +16,7 @@
 
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { createDb } from '../../__testUtils__';
+import { DelegationAlreadyActive } from '../../domain';
 import { KnexAttachmentStore } from './KnexAttachmentStore';
 import { KnexDelegationRepository } from './KnexDelegationRepository';
 import { KnexSessionRepository } from './KnexSessionRepository';
@@ -374,11 +375,23 @@ describe('KnexDelegationRepository and delegations migration', () => {
         return session;
       };
 
-      // 1. Manual session delete cascades all 4 delegation tables cleanly.
+      // 1. Manual session delete is refused while a delegation is active, then cascades once ended.
       const manual = await populateSession(
         'manual',
         '2026-06-01T00:00:00.000Z',
       );
+      await expect(sessions.delete(manual.id)).rejects.toThrow(
+        DelegationAlreadyActive,
+      );
+      expect(await repo.getChain('chain-manual')).toBeDefined();
+      expect(await repo.getDelegation('del-root-manual')).toBeDefined();
+
+      await repo.invalidateChain({
+        chainId: 'chain-manual',
+        status: 'cancelled',
+        endReason: 'user_stopped',
+        endedAt: '2026-06-01T00:05:00.000Z',
+      });
       await sessions.delete(manual.id);
       expect(await repo.getDraft('draft-manual')).toBeUndefined();
       expect(await repo.getChain('chain-manual')).toBeUndefined();
@@ -386,12 +399,29 @@ describe('KnexDelegationRepository and delegations migration', () => {
       expect(await repo.getDelegation('del-child-manual')).toBeUndefined();
       expect(await repo.getPendingAction('act-manual')).toBeUndefined();
 
-      // 2. Expired session purge exports session metadata before cascading away delegation tables.
+      // 2. Expired session purge skips sessions with active delegations, then exports and cascades once ended.
       const expired = await populateSession(
         'expired',
         '2026-06-01T00:00:00.000Z',
       );
       const exportedIds: string[] = [];
+      const skippedCount = await sessions.purgeExpired(
+        new Date('2026-06-02T00:00:00.000Z'),
+        async payload => {
+          exportedIds.push(payload.session.id);
+          return `expired/${payload.session.id}.json`;
+        },
+      );
+      expect(skippedCount).toBe(0);
+      expect(exportedIds).toEqual([]);
+      expect(await repo.getChain('chain-expired')).toBeDefined();
+
+      await repo.invalidateChain({
+        chainId: 'chain-expired',
+        status: 'expired',
+        endReason: 'grant_expired',
+        endedAt: '2026-06-01T02:00:00.000Z',
+      });
       const purged = await sessions.purgeExpired(
         new Date('2026-06-02T00:00:00.000Z'),
         async payload => {
@@ -406,6 +436,116 @@ describe('KnexDelegationRepository and delegations migration', () => {
       expect(await repo.getDelegation('del-root-expired')).toBeUndefined();
       expect(await repo.getDelegation('del-child-expired')).toBeUndefined();
       expect(await repo.getPendingAction('act-expired')).toBeUndefined();
+    } finally {
+      await db.destroy();
+    }
+  });
+
+  it('preserves existing delegation rows when upgrading through 20260123000000_delegation_fk_cascades.js', async () => {
+    const db = await createDb();
+    try {
+      const clientName = String(db.client?.config?.client ?? '');
+      if (clientName.includes('sqlite')) {
+        await db.raw('PRAGMA foreign_keys = ON');
+      }
+      // Migrate up to 20260122000000_delegation_plans.js (just before the FK cascade rebuild).
+      await db.migrate.latest(migrationConfig);
+      await rollbackPast(
+        db,
+        migrationConfig,
+        '20260123000000_delegation_fk_cascades.js',
+      );
+
+      let seq = 0;
+      const ids = { next: () => `upgrade-${++seq}` };
+      const logger = {
+        debug: jest.fn(),
+        info: jest.fn(),
+        warn: jest.fn(),
+        error: jest.fn(),
+      };
+      const sessions = new KnexSessionRepository(
+        db,
+        clock,
+        ids,
+        logger,
+        new KnexAttachmentStore(db, clock, ids),
+      );
+      const repo = new KnexDelegationRepository(db);
+      const session = await sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        title: 'Pre-upgrade session',
+      });
+      const t0 = '2026-06-01T00:00:00.000Z';
+      const tExp = '2026-06-01T02:00:00.000Z';
+      await repo.createChainWithRootDelegation({
+        chain: {
+          id: 'chain-pre',
+          rootSessionId: session.id,
+          ownerRef: session.ownerRef,
+          status: 'completed',
+          useCase: 'subagent',
+          approvalMode: 'manual',
+          maxTotalTokens: 10000,
+          maxToolCalls: 10,
+          maxSteps: 3,
+          maxWallClockSeconds: 3600,
+          circuitBreakerLimit: 3,
+          expiresAt: tExp,
+          startedAt: t0,
+          createdAt: t0,
+        },
+        delegation: {
+          id: 'del-pre-root',
+          chainId: 'chain-pre',
+          rootSessionId: session.id,
+          ownerRef: session.ownerRef,
+          depth: 0,
+          status: 'completed',
+          planJson: '{"goal":"pre"}',
+          planHash: 'hash-pre',
+          exchangeClientId: 'ai-chat-delegation',
+          encryptedRefreshToken: 'jwe-pre',
+          lastRenewedAt: t0,
+          nextRenewAt: t0,
+          expiresAt: tExp,
+          createdAt: t0,
+        },
+      });
+      await repo.createPendingAction({
+        id: 'act-pre',
+        chainId: 'chain-pre',
+        delegationId: 'del-pre-root',
+        rootSessionId: session.id,
+        sourceSessionId: session.id,
+        sourceRunId: 'run-pre',
+        callId: 'call-pre',
+        ownerRef: session.ownerRef,
+        toolId: 'demo:write',
+        inputJson: '{"k":"v"}',
+        schemaHash: 'sh-pre',
+        reason: 'out_of_plan',
+        expiresAt: tExp,
+        createdAt: t0,
+      });
+
+      // Now upgrade through 20260123000000_delegation_fk_cascades.js with existing rows in place.
+      await db.migrate.latest(migrationConfig);
+
+      expect((await repo.getChain('chain-pre'))?.status).toBe('completed');
+      expect((await repo.getDelegation('del-pre-root'))?.planHash).toBe(
+        'hash-pre',
+      );
+      expect((await repo.getPendingAction('act-pre'))?.toolId).toBe(
+        'demo:write',
+      );
+
+      // Deleting the session cascades all preserved rows cleanly with FKs enabled.
+      await sessions.delete(session.id);
+      expect(await repo.getChain('chain-pre')).toBeUndefined();
+      expect(await repo.getDelegation('del-pre-root')).toBeUndefined();
+      expect(await repo.getPendingAction('act-pre')).toBeUndefined();
     } finally {
       await db.destroy();
     }

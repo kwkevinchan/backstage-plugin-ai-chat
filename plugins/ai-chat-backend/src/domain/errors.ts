@@ -511,3 +511,13 @@ export class DelegationDraftUserMessageMissing extends ChatDomainError {
     );
   }
 }
+
+/** A session cannot be deleted while it still has an active, queued, or reporting delegation. */
+export class DelegationAlreadyActive extends ChatDomainError {
+  constructor(sessionId: string) {
+    super(
+      'DELEGATION_ALREADY_ACTIVE',
+      `Session ${sessionId} still has an active delegation; stop it before deleting the session`,
+    );
+  }
+}

@@ -33,13 +33,15 @@ import {
   reserveSeq,
   writeItems,
 } from './transactions';
-import type {
-  ExpiredSession,
-  Logger,
-  SessionListCursor,
-  SessionRepository,
+import {
+  ACTIVE_DELEGATION_STATUSES,
+  type ExpiredSession,
+  type Logger,
+  type SessionListCursor,
+  type SessionRepository,
 } from '../../application/ports';
 import {
+  DelegationAlreadyActive,
   RunAlreadyActive,
   SessionNotFound,
   normalizeSearchQuery,
@@ -262,6 +264,9 @@ export class KnexSessionRepository implements SessionRepository {
             .where({ active_session_id: sessionId })
             .first('id');
           if (active) throw new RunAlreadyActive(sessionId);
+          if (await hasActiveDelegation(trx, sessionId)) {
+            throw new DelegationAlreadyActive(sessionId);
+          }
           const keys = await releaseAttachmentObjects(
             trx,
             { sessionId },
@@ -470,6 +475,9 @@ async function deleteExpired(
         if (!session) return undefined;
         const after = await runIds(trx, sessionId);
         if (!sameIds(held, after)) throw new DeleteRestart();
+        if (await hasActiveDelegation(trx, sessionId)) {
+          return undefined;
+        }
         const now = opts.clock.now();
         if (opts.keep) {
           await keepExpired(trx, sessionId, now, { ...opts, keep: opts.keep });
@@ -495,6 +503,27 @@ async function deleteExpired(
     }
   }
   return undefined;
+}
+
+async function hasActiveDelegation(
+  trx: Knex.Transaction,
+  sessionId: string,
+): Promise<boolean> {
+  const activeChain = await trx('delegation_chains')
+    .where({ root_session_id: sessionId })
+    .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
+    .first('id');
+  if (activeChain) return true;
+
+  const activeGrant = await trx('delegations')
+    .where(qb => {
+      qb.where({ root_session_id: sessionId }).orWhere({
+        child_session_id: sessionId,
+      });
+    })
+    .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
+    .first('id');
+  return Boolean(activeGrant);
 }
 
 /**
