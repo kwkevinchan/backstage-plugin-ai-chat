@@ -21,6 +21,7 @@ import knex from 'knex';
 import request from 'supertest';
 import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
 import { mockServices } from '@backstage/backend-test-utils';
+import { ConfigReader } from '@backstage/config';
 import type {
   ModelChunk,
   ModelClient,
@@ -30,6 +31,7 @@ import type {
 } from '@kwkevinchan/ai-chat-harness';
 import type { ExecutionPlan } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { createMigratedDb } from './__testUtils__';
+import { principalFromRequest } from './adapters/backstage/principalFromRequest';
 import { DelegationJweCrypto } from './adapters/delegation';
 import { createRouter } from './adapters/http';
 import { inputConfigOf } from './adapters/http/controllers/attachments';
@@ -107,6 +109,7 @@ async function createEnv(options?: {
   delegationEnabled?: boolean;
   scriptModel?: (input: ModelInput) => ModelChunk[];
   canAutoApprove?: boolean;
+  principalResolver?: (req: express.Request) => Promise<Principal>;
 }) {
   const db = await createMigratedDb();
   let nowMs = Date.parse('2026-06-15T10:00:00.000Z');
@@ -376,6 +379,9 @@ async function createEnv(options?: {
 
   const router = createRouter({
     principal: async req => {
+      if (options?.principalResolver) {
+        return options.principalResolver(req);
+      }
       const userRef = req.header('x-test-user') ?? 'user:default/alice';
       const delegated = req.header('x-test-delegated') === 'true';
       return makePrincipal(userRef, { delegated });
@@ -856,7 +862,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
 
       const updatedChain1 = await env.delegationRepo.getChain(g1.chain.id);
       expect(updatedChain1!.usedTotalTokens).toBeGreaterThan(0);
-      expect(updatedChain1!.usedSteps).toBeGreaterThan(0);
+      expect(updatedChain1!.usedSteps).toBe(1);
 
       // Report run must NOT interrupt active user run on `main`; it stays pending.
       const reportAttempt =
@@ -1087,6 +1093,341 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
       });
       expect(state.paused).toBe(true);
       expect(state.pausedReason).toBe('credentials');
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('charges chain usedSteps per completed plan step, not per model turn', async () => {
+    let modelTurns = 0;
+    const env = await createEnv({
+      scriptModel: () => {
+        modelTurns += 1;
+        if (modelTurns <= 3) {
+          return [
+            {
+              type: 'tool_call',
+              modelCallId: `m-${modelTurns}`,
+              toolId: 'catalog:get-entity',
+              input: {},
+            },
+            { type: 'usage', inputTokens: 10, outputTokens: 5 },
+          ];
+        }
+        return [
+          { type: 'text', text: 'Completed 1 plan step across 4 model turns.' },
+          { type: 'usage', inputTokens: 10, outputTokens: 5 },
+        ];
+      },
+    });
+    try {
+      const alice = makePrincipal('user:default/alice');
+      const main = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const plan = basePlan({
+        allowedTools: ['catalog:get-entity'],
+        directWriteTools: [],
+        budget: {
+          maxTotalTokens: 10_000,
+          maxToolCalls: 10,
+          maxSteps: 2,
+          maxWallClockSeconds: 1800,
+        },
+      });
+      const issued = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-steps',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        budget: plan.budget,
+        planJson: JSON.stringify(plan),
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        circuitBreakerLimit: 3,
+        maxActiveSubagentChainsPerUser: 2,
+      });
+
+      const started = await env.host.delegation!.executor!.runChildDelegation(
+        issued.delegation.id,
+      );
+      expect(started).toBe('started');
+      await new Promise(resolve => setTimeout(resolve, 250));
+
+      expect(modelTurns).toBeGreaterThanOrEqual(4);
+      expect(env.invokedCalls.map(c => c.toolId)).toEqual([
+        'catalog:get-entity',
+        'catalog:get-entity',
+        'catalog:get-entity',
+      ]);
+      const chainAfter = await env.delegationRepo.getChain(issued.chain.id);
+      expect(chainAfter!.blockedCallsCount).toBe(0);
+      expect(chainAfter!.trippedAt).toBeUndefined();
+      // 1-step plan counts as 1 step (leaving 1 step for redispatch), not 4 model turns.
+      expect(chainAfter!.usedSteps).toBe(1);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('offers redispatch_delegation_step only for eligible subagent report runs and executes atomic redispatch', async () => {
+    const offeredToolIds: string[][] = [];
+    let invokeRedispatch = true;
+    const env = await createEnv({
+      scriptModel: input => {
+        offeredToolIds.push(input.tools.map(t => t.id));
+        const hasRedispatch = input.tools.some(
+          t => t.id === 'redispatch_delegation_step',
+        );
+        if (invokeRedispatch && hasRedispatch) {
+          invokeRedispatch = false;
+          return [
+            {
+              type: 'tool_call',
+              modelCallId: 'rd-1',
+              toolId: 'redispatch_delegation_step',
+              input: {
+                stepId: 'step-1',
+                reason: 'DoD needs follow-up check',
+                narrowedInstruction: 'Re-read catalog entity',
+              },
+            },
+            { type: 'usage', inputTokens: 15, outputTokens: 10 },
+          ];
+        }
+        return [
+          { type: 'text', text: 'Report complete.' },
+          { type: 'usage', inputTokens: 10, outputTokens: 5 },
+        ];
+      },
+    });
+    try {
+      const alice = makePrincipal('user:default/alice');
+      const main = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const subPlan = basePlan({
+        allowedTools: ['catalog:get-entity'],
+        directWriteTools: [],
+        budget: {
+          maxTotalTokens: 10_000,
+          maxToolCalls: 10,
+          maxSteps: 2,
+          maxWallClockSeconds: 1800,
+        },
+      });
+      const sub = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-rd-sub',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        budget: subPlan.budget,
+        planJson: JSON.stringify(subPlan),
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        circuitBreakerLimit: 3,
+        maxActiveSubagentChainsPerUser: 2,
+      });
+      await env.delegationRepo.markDelegationReporting!({
+        chainId: sub.chain.id,
+        delegationId: sub.delegation.id,
+        nowIso: env.clock.now().toISOString(),
+      });
+      await env.delegationRepo.recordChainUsage({
+        chainId: sub.chain.id,
+        stepsDelta: 1,
+        nowIso: env.clock.now().toISOString(),
+      });
+
+      const subRes = await env.host.delegation!.executor!.runReportDelegation(
+        sub.delegation.id,
+      );
+      expect(subRes).toBe('started');
+      await new Promise(resolve => setTimeout(resolve, 250));
+
+      expect(offeredToolIds[0]).toContain('redispatch_delegation_step');
+      const chainAfterRd = await env.delegationRepo.getChain(sub.chain.id);
+      expect(chainAfterRd!.status).toBe('active');
+      expect(chainAfterRd!.usedSteps).toBe(2);
+      expect(
+        env.auditEvents.some(e => e.eventId === 'delegation-redispatch'),
+      ).toBe(true);
+      const delegations = await env.delegationRepo.listDelegationsByChain(
+        sub.chain.id,
+      );
+      const child = delegations.find(
+        d => d.parentDelegationId === sub.delegation.id,
+      );
+      expect(child).toBeDefined();
+      expect(child!.depth).toBe(1);
+
+      // Subagent report run with usedSteps === maxSteps must NOT offer redispatch_delegation_step.
+      const exhaustedCountBefore = offeredToolIds.length;
+      const exhausted = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-rd-full',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        budget: { ...subPlan.budget, maxSteps: 1 },
+        planJson: JSON.stringify({
+          ...subPlan,
+          budget: { ...subPlan.budget, maxSteps: 1 },
+        }),
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        circuitBreakerLimit: 3,
+        maxActiveSubagentChainsPerUser: 2,
+      });
+      await env.delegationRepo.markDelegationReporting!({
+        chainId: exhausted.chain.id,
+        delegationId: exhausted.delegation.id,
+        nowIso: env.clock.now().toISOString(),
+      });
+      await env.delegationRepo.recordChainUsage({
+        chainId: exhausted.chain.id,
+        stepsDelta: 1,
+        nowIso: env.clock.now().toISOString(),
+      });
+      await env.host.delegation!.executor!.runReportDelegation(
+        exhausted.delegation.id,
+      );
+      await new Promise(resolve => setTimeout(resolve, 200));
+      expect(offeredToolIds.length).toBeGreaterThan(exhaustedCountBefore);
+      expect(offeredToolIds[exhaustedCountBefore]).not.toContain(
+        'redispatch_delegation_step',
+      );
+
+      // proactive_report must NOT offer redispatch_delegation_step.
+      const proactiveCountBefore = offeredToolIds.length;
+      const proactive = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'idp-rd-proactive',
+        useCase: 'proactive_report',
+        approvalMode: 'fixed_template',
+        budget: subPlan.budget,
+        planJson: JSON.stringify(subPlan),
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        circuitBreakerLimit: 3,
+        maxActiveSubagentChainsPerUser: 2,
+      });
+      await env.delegationRepo.markDelegationReporting!({
+        chainId: proactive.chain.id,
+        delegationId: proactive.delegation.id,
+        nowIso: env.clock.now().toISOString(),
+      });
+      await env.host.delegation!.executor!.runReportDelegation(
+        proactive.delegation.id,
+      );
+      await new Promise(resolve => setTimeout(resolve, 200));
+      expect(offeredToolIds.length).toBeGreaterThan(proactiveCountBefore);
+      expect(offeredToolIds[proactiveCountBefore]).not.toContain(
+        'redispatch_delegation_step',
+      );
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('allows a normal user JWT without ent under default Backstage 1.56 config to enable auto-approve, confirm drafts, and approve pending actions', async () => {
+    const alice = makePrincipal('user:default/alice');
+    const noEntJwt = [
+      Buffer.from(
+        JSON.stringify({ typ: 'vnd.backstage.user', alg: 'ES256' }),
+      ).toString('base64url'),
+      Buffer.from(JSON.stringify({ sub: alice.userRef })).toString('base64url'),
+      'sig',
+    ].join('.');
+    const defaultConfig = new ConfigReader({});
+    const requireOwnershipClaim =
+      defaultConfig.getOptionalBoolean(
+        'auth.omitIdentityTokenOwnershipClaim',
+      ) === false;
+    const mockedHttpAuth = mockServices.httpAuth.mock({
+      credentials: jest.fn().mockResolvedValue(alice.credentials),
+    });
+    const mockedUserInfo = mockServices.userInfo.mock({
+      getUserInfo: jest.fn().mockResolvedValue({
+        userEntityRef: alice.userRef,
+        ownershipEntityRefs: alice.ownershipRefs,
+      }),
+    });
+    const mockedAuth = mockServices.auth();
+
+    const env = await createEnv({
+      canAutoApprove: true,
+      principalResolver: req =>
+        principalFromRequest(
+          req,
+          {
+            httpAuth: mockedHttpAuth,
+            userInfo: mockedUserInfo,
+            auth: mockedAuth,
+          },
+          { requireOwnershipClaim },
+        ),
+    });
+    try {
+      const main = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      await env.items.append(main.id, [
+        { kind: 'user_message', text: 'Check catalog entity please' },
+      ]);
+
+      // (a) Enable auto-approve delegation.
+      const patchRes = await request(env.app)
+        .patch(`/api/ai-chat/sessions/${main.id}`)
+        .set('Authorization', `Bearer ${noEntJwt}`)
+        .send({ autoApproveDelegation: true });
+      expect(patchRes.status).toBe(200);
+      expect(patchRes.body.autoApproveDelegation).toBe(true);
+
+      // (b) Propose & confirm a delegation draft.
+      const draftRes = await request(env.app)
+        .post(`/api/ai-chat/sessions/${main.id}/delegations/draft`)
+        .set('Authorization', `Bearer ${noEntJwt}`)
+        .send({});
+      expect(draftRes.status).toBe(201);
+      const confirmRes = await request(env.app)
+        .post(
+          `/api/ai-chat/sessions/${main.id}/delegations/drafts/${draftRes.body.draft.id}/confirm`,
+        )
+        .set('Authorization', `Bearer ${noEntJwt}`)
+        .set('AI-Chat-IdP-Token', 'live-idp-token')
+        .send({});
+      expect(confirmRes.status).toBe(200);
+
+      // (c) Approve a pending action.
+      await env.delegationRepo.createPendingAction({
+        id: 'pa-no-ent-1',
+        chainId: confirmRes.body.chainId,
+        delegationId: confirmRes.body.delegationId,
+        rootSessionId: main.id,
+        sourceSessionId: main.id,
+        sourceRunId: 'run-1',
+        ownerRef: alice.userRef,
+        callId: 'call-no-ent-1',
+        toolId: 'github:create-pr',
+        inputJson: JSON.stringify({}),
+        schemaHash: schemaHashOf({ inputSchema: { type: 'object' } }),
+        reason: 'out_of_plan',
+        expiresAt: new Date(env.clock.now().getTime() + 300_000).toISOString(),
+        createdAt: env.clock.now().toISOString(),
+      });
+      const approveRes = await request(env.app)
+        .post(
+          `/api/ai-chat/sessions/${main.id}/delegations/pending-actions/pa-no-ent-1/approve`,
+        )
+        .set('Authorization', `Bearer ${noEntJwt}`)
+        .send({});
+      expect(approveRes.status).toBe(200);
     } finally {
       await env.db.destroy();
     }

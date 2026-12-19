@@ -265,5 +265,13 @@ describe('principalFromRequest', () => {
         )
       ).delegated,
     ).toBeUndefined();
+    expect(
+      (
+        await principalFromRequest(request(`Bearer ${missingEntJwt}`), {
+          ...services,
+          httpAuth: mockedHttpAuth,
+        })
+      ).delegated,
+    ).toBeUndefined();
   });
 });

@@ -61,6 +61,23 @@ export type DelegatedToolDecision =
     };
 
 /**
+ * A host-provided built-in tool offered only during a delegated run (such as
+ * `redispatch_delegation_step` during a subagent report run).
+ *
+ * @public
+ */
+export type DelegatedExtraTool = {
+  descriptor: ToolDescriptor;
+  validate?(
+    input: import('../domain').JsonObject,
+  ): import('./ports/ToolGateway').ValidationResult;
+  execute(
+    call: ToolCallItem,
+    opts: { signal: AbortSignal },
+  ): Promise<import('./ports/ToolGateway').ToolOutput>;
+};
+
+/**
  * Optional hooks injected by the host when running a delegated child run or
  * report run. Normal user runs leave this unset.
  *
@@ -69,11 +86,10 @@ export type DelegatedToolDecision =
 export type DelegatedRunHooks = {
   /** When true, offers no tools to the model (e.g. circuit-breaker stop report). */
   disableTools?: boolean;
-  /** Called after every model call (`tokensDelta`) and every step (`stepsDelta`). */
-  onUsage?(delta: {
-    tokensDelta?: number;
-    stepsDelta?: number;
-  }): Promise<void> | void;
+  /** Host-only tools injected for this delegated run (bypassing external ToolGateway). */
+  extraTools?: readonly DelegatedExtraTool[];
+  /** Called after every model call with token usage (`tokensDelta`). */
+  onUsage?(delta: { tokensDelta?: number }): Promise<void> | void;
   /** Evaluates a tool call before execution instead of pausing for approval. */
   evaluateToolCall?(input: {
     call: ToolCallItem;

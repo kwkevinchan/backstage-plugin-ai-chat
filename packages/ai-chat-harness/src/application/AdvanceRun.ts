@@ -129,7 +129,6 @@ export class AdvanceRun {
           if (step.summaryFailed) summarize = false;
           if (!step.noStep) {
             usage.stepsUsed += 1;
-            await req.delegation?.onUsage?.({ stepsDelta: 1 });
           }
           usage.toolCallsUsed += step.toolCallsRequested;
           const stopped = stoppedBy(outer, deadline);

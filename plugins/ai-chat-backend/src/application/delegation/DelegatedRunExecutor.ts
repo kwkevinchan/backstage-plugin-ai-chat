@@ -14,8 +14,10 @@
  * limitations under the License.
  */
 
+import { createHash } from 'node:crypto';
 import type {
   Clock,
+  DelegatedExtraTool,
   DelegatedRunHooks,
   DelegatedToolDecision,
   Item,
@@ -29,6 +31,8 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   BackendBusy,
+  HARD_MAX_DELEGATION_DEPTH,
+  HARD_MAX_DELEGATION_STEPS,
   RunAlreadyActive,
   RunNotFound,
   ShuttingDown,
@@ -188,6 +192,7 @@ export class DelegatedRunExecutor {
           sourceRunId: run.id,
           policy,
           disableTools: false,
+          allowRedispatch: false,
           signal,
         });
 
@@ -323,6 +328,21 @@ export class DelegatedRunExecutor {
           },
         );
         const disableTools = Boolean(chain.trippedAt);
+        const effectiveMaxSteps = Math.min(
+          chain.maxSteps,
+          this.deps.maxStepsPerChain,
+          HARD_MAX_DELEGATION_STEPS,
+        );
+        const effectiveMaxDepth = Math.min(
+          this.deps.maxDepth,
+          HARD_MAX_DELEGATION_DEPTH,
+        );
+        const allowRedispatch =
+          !disableTools &&
+          chain.useCase === 'subagent' &&
+          chain.usedSteps < effectiveMaxSteps &&
+          delegation.depth < effectiveMaxDepth &&
+          Boolean(this.deps.delegations.redispatchStep);
         const hooks = this.buildDelegatedHooks({
           delegation,
           chain,
@@ -331,6 +351,7 @@ export class DelegatedRunExecutor {
           sourceRunId: run.id,
           policy,
           disableTools,
+          allowRedispatch,
           signal,
         });
         let triggerKind:
@@ -358,7 +379,13 @@ export class DelegatedRunExecutor {
           [
             {
               kind: 'delegation_trigger',
-              text: buildReportPrompt(chain, delegation, plan, childSummary),
+              text: buildReportPrompt(
+                chain,
+                delegation,
+                plan,
+                childSummary,
+                allowRedispatch,
+              ),
               delegationId: delegation.id,
               chainId: chain.id,
               triggerKind,
@@ -539,6 +566,14 @@ export class DelegatedRunExecutor {
         nowIso: this.deps.clock.now().toISOString(),
       });
       if (transitioned) {
+        if (delegation.parentDelegationId === undefined) {
+          const plan = parsePlan(delegation.planJson);
+          await this.deps.delegations.recordChainUsage({
+            chainId: chain.id,
+            stepsDelta: Math.max(1, plan.steps.length),
+            nowIso: this.deps.clock.now().toISOString(),
+          });
+        }
         await this.runReportDelegation(delegationId);
       }
     }
@@ -607,6 +642,14 @@ export class DelegatedRunExecutor {
     }
 
     if (chain.status === 'reporting') {
+      if (chain.useCase === 'proactive_report' && !chain.trippedAt) {
+        const plan = parsePlan(delegation.planJson);
+        await this.deps.delegations.recordChainUsage({
+          chainId: chain.id,
+          stepsDelta: Math.max(1, plan.steps.length),
+          nowIso,
+        });
+      }
       await this.deps.grants.revokeChain({
         chainId: chain.id,
         status: chain.trippedAt ? 'tripped' : 'completed',
@@ -614,6 +657,81 @@ export class DelegatedRunExecutor {
       });
       this.deps.onChainEnded?.(delegation.ownerRef);
     }
+  }
+
+  private buildRedispatchTool(delegationId: string): DelegatedExtraTool {
+    const inputSchema = {
+      type: 'object',
+      properties: {
+        stepId: {
+          type: 'string',
+          description:
+            'ID of a step from the current execution plan to re-run.',
+        },
+        reason: {
+          type: 'string',
+          description: 'Short explanation of why the DoD was not yet met.',
+        },
+        narrowedInstruction: {
+          type: 'string',
+          description: 'Focused instruction for the redispatched child run.',
+        },
+      },
+      required: ['stepId', 'reason', 'narrowedInstruction'],
+      additionalProperties: false,
+    };
+    const descriptor: ToolDescriptor = {
+      id: REDISPATCH_DELEGATION_STEP_TOOL_ID,
+      description:
+        'Redispatch a single step from the current subagent execution plan when its DoD is not yet met. Counts as one step against the chain step budget.',
+      readOnly: false,
+      inputSchema,
+      schemaHash: createHash('sha256')
+        .update(JSON.stringify(inputSchema))
+        .digest('hex'),
+    };
+    return {
+      descriptor,
+      validate: input => {
+        for (const key of [
+          'stepId',
+          'reason',
+          'narrowedInstruction',
+        ] as const) {
+          const val = input[key];
+          if (typeof val !== 'string' || val.trim().length === 0) {
+            return {
+              valid: false,
+              message: `${key} must be a non-empty string`,
+            };
+          }
+        }
+        return { valid: true };
+      },
+      execute: async (call, { signal }) => {
+        const result = await this.redispatchStep({
+          reportingDelegationId: delegationId,
+          stepId: String(call.input.stepId).trim(),
+          reason: String(call.input.reason).trim(),
+          narrowedInstruction: String(call.input.narrowedInstruction).trim(),
+          signal,
+        });
+        if (!result.ok) {
+          return { status: 'error', message: result.reason };
+        }
+        return {
+          status: 'ok',
+          output: {
+            redispatched: true,
+            chainId: result.chain.id,
+            childDelegationId: result.childDelegation.id,
+            stepId: String(call.input.stepId).trim(),
+            usedSteps: result.chain.usedSteps,
+            maxSteps: result.chain.maxSteps,
+          },
+        };
+      },
+    };
   }
 
   private buildDelegatedHooks(input: {
@@ -624,20 +742,19 @@ export class DelegatedRunExecutor {
     sourceRunId: string;
     policy: Awaited<ReturnType<AgentCatalog['policy']>>;
     disableTools: boolean;
+    allowRedispatch: boolean;
     signal?: AbortSignal;
   }): DelegatedRunHooks {
     return {
       disableTools: input.disableTools,
+      ...(input.allowRedispatch && {
+        extraTools: [this.buildRedispatchTool(input.delegation.id)],
+      }),
       onUsage: async delta => {
-        if (!delta.tokensDelta && !delta.stepsDelta) return;
+        if (!delta.tokensDelta) return;
         await this.deps.delegations.recordChainUsage({
           chainId: input.chain.id,
-          ...(delta.tokensDelta !== undefined && {
-            tokensDelta: delta.tokensDelta,
-          }),
-          ...(delta.stepsDelta !== undefined && {
-            stepsDelta: delta.stepsDelta,
-          }),
+          tokensDelta: delta.tokensDelta,
           nowIso: this.deps.clock.now().toISOString(),
         });
       },
@@ -651,6 +768,17 @@ export class DelegatedRunExecutor {
         remainingStepCalls: readonly ToolCallItem[];
         items: readonly Item[];
       }): Promise<DelegatedToolDecision> => {
+        if (call.toolId === REDISPATCH_DELEGATION_STEP_TOOL_ID) {
+          if (input.allowRedispatch) {
+            return { action: 'execute', writeToolStarted: true };
+          }
+          return {
+            action: 'skip',
+            status: 'denied',
+            deniedReason: 'policy',
+            message: 'Redispatch is not allowed for this delegation.',
+          };
+        }
         const decision = await this.deps.evaluator.evaluate({
           chainId: input.chain.id,
           delegationId: input.delegation.id,
@@ -673,10 +801,7 @@ export class DelegatedRunExecutor {
             input: c.input,
             schemaHash: c.schemaHash,
           })),
-          unexecutedSteps: remainingPlanSteps(
-            input.plan,
-            input.chain.usedSteps,
-          ),
+          unexecutedSteps: [...input.plan.steps],
           signal: input.signal,
         });
 
@@ -807,14 +932,6 @@ function parsePlan(planJson: string): ExecutionPlan {
   return JSON.parse(planJson) as ExecutionPlan;
 }
 
-function remainingPlanSteps(
-  plan: ExecutionPlan,
-  usedSteps: number,
-): ExecutionPlanStep[] {
-  if (usedSteps <= 0) return [...plan.steps];
-  return plan.steps.slice(Math.min(usedSteps, plan.steps.length));
-}
-
 function buildChildStartPrompt(plan: ExecutionPlan): string {
   const stepLines = plan.steps
     .map(step => `- [${step.id}] ${step.title} (DoD: ${step.dod})`)
@@ -827,6 +944,7 @@ function buildReportPrompt(
   delegation: DelegationRecord,
   plan: ExecutionPlan,
   childSummary?: { lastAgentMessage?: string; pendingActionsCount: number },
+  allowRedispatch?: boolean,
 ): string {
   const pendingNote =
     childSummary && childSummary.pendingActionsCount > 0
@@ -856,5 +974,8 @@ function buildReportPrompt(
   const ref = delegation.childSessionId
     ? ` (sub-session ${delegation.childSessionId})`
     : '';
-  return `Report the result of delegated goal "${plan.goal}"${ref} to the user concisely. Include any steps added during execution and their linked DoD.${pendingNote}${summaryBlock}`;
+  const redispatchNote = allowRedispatch
+    ? ` If a step's DoD is not yet met, you may call \`${REDISPATCH_DELEGATION_STEP_TOOL_ID}\` to redispatch that single step.`
+    : '';
+  return `Report the result of delegated goal "${plan.goal}"${ref} to the user concisely. Include any steps added during execution and their linked DoD.${redispatchNote}${pendingNote}${summaryBlock}`;
 }

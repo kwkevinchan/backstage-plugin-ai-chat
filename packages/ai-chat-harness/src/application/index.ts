@@ -18,6 +18,7 @@ export { AdvanceRun } from './AdvanceRun';
 export type {
   AdvanceRunDeps,
   AdvanceRunRequest,
+  DelegatedExtraTool,
   DelegatedRunHooks,
   DelegatedToolDecision,
 } from './types';

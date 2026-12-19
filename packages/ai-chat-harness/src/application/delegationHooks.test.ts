@@ -108,8 +108,7 @@ describe('delegation_trigger and DelegatedRunHooks', () => {
       ],
     });
 
-    const usageDeltas: Array<{ tokensDelta?: number; stepsDelta?: number }> =
-      [];
+    const usageDeltas: Array<{ tokensDelta?: number }> = [];
     const afterExecute = jest.fn(async () => {});
     const evaluateToolCall = jest.fn(async ({ call }) => {
       if (call.input.text === 'ok') {
@@ -137,7 +136,6 @@ describe('delegation_trigger and DelegatedRunHooks', () => {
     expect(t.tools.executed.map(c => c.input.text)).toEqual(['ok']);
     expect(afterExecute).toHaveBeenCalledTimes(1);
     expect(evaluateToolCall).toHaveBeenCalledTimes(2);
-    expect(usageDeltas.reduce((s, d) => s + (d.stepsDelta ?? 0), 0)).toBe(2);
     expect(usageDeltas.reduce((s, d) => s + (d.tokensDelta ?? 0), 0)).toBe(210);
 
     const persisted = await t.read();
@@ -211,5 +209,62 @@ describe('delegation_trigger and DelegatedRunHooks', () => {
     });
     await runWithDelegation(t2, { disableTools: true });
     expect(t2.model.inputs[0].tools).toEqual([]);
+  });
+
+  it('offers, validates, evaluates, and executes host-provided extraTools without hitting ToolGateway', async () => {
+    const t = await kit({
+      log: [
+        {
+          kind: 'delegation_trigger',
+          text: 'Report result',
+          delegationId: 'del-1',
+          chainId: 'chain-1',
+          triggerKind: 'subagent_report',
+        },
+      ],
+      tools: [],
+      script: [
+        [callTool('c-extra', 'redispatch_delegation_step', { stepId: 's1' })],
+        [say('Redispatched step s1.')],
+      ],
+    });
+
+    const extraExecute = jest.fn(async () => ({
+      status: 'ok' as const,
+      output: { redispatched: true },
+    }));
+    const extraValidate = jest.fn(input =>
+      typeof input.stepId === 'string' && input.stepId.length > 0
+        ? { valid: true as const }
+        : { valid: false as const, message: 'stepId required' },
+    );
+    const evaluateToolCall = jest.fn(async ({ call, tool: desc }) => {
+      expect(call.toolId).toBe('redispatch_delegation_step');
+      expect(desc?.id).toBe('redispatch_delegation_step');
+      return { action: 'execute' as const, writeToolStarted: true };
+    });
+
+    const outcome = await runWithDelegation(t, {
+      extraTools: [
+        {
+          descriptor: tool({
+            id: 'redispatch_delegation_step',
+            readOnly: false,
+          }),
+          validate: extraValidate,
+          execute: extraExecute,
+        },
+      ],
+      evaluateToolCall,
+    });
+
+    expect(outcome).toEqual({ status: 'completed' });
+    expect(
+      t.model.inputs[0].tools.some(d => d.id === 'redispatch_delegation_step'),
+    ).toBe(true);
+    expect(extraValidate).toHaveBeenCalledWith({ stepId: 's1' });
+    expect(evaluateToolCall).toHaveBeenCalledTimes(1);
+    expect(extraExecute).toHaveBeenCalledTimes(1);
+    expect(t.tools.executed).toEqual([]);
   });
 });
