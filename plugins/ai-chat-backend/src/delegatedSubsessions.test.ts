@@ -414,6 +414,15 @@ async function createEnv(options?: {
             enabled: true,
             ssoSessionMaxSeconds: 36_000,
             watchMaxAgeSeconds: 7 * 86_400,
+            rebuildStatusInput: (
+              _sourceId: string,
+              taskId: string,
+              ids: Readonly<Record<string, string>>,
+            ) => ({
+              namespace: 'default',
+              workflowId: taskId,
+              runId: ids.runId ?? 'run-1',
+            }),
           },
         }),
         resolveDelegatedPrincipal: async () =>
@@ -2051,6 +2060,40 @@ describe('proactive reports of asynchronous tasks', () => {
             e.runKind === 'delegated_report',
         ),
       ).toBe(true);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('keeps the grant no longer than the SSO Session Max and follows the task to its new run id', async () => {
+    const env = await createEnv({ proactiveReport: true });
+    try {
+      const main = await env.sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const { chain } = await issueProactive(env, main.id);
+      // The SSO Session Max (10 h) is shorter than the watch window (7 d).
+      expect(Date.parse(chain!.expiresAt)).toBe(
+        env.clock.now().getTime() + 36_000_000,
+      );
+
+      await env.host.delegation!.proactive!.onTaskTerminal({
+        sessionId: main.id,
+        taskId: 'wf-1',
+        ids: { runId: 'run-2' },
+      });
+      const rebound = await env.delegationRepo.getChain(chain!.id);
+      expect(rebound!.asyncTask!.input).toEqual({
+        namespace: 'default',
+        workflowId: 'wf-1',
+        runId: 'run-2',
+      });
+      await waitFor(async () => {
+        const c = await env.delegationRepo.getChain(chain!.id);
+        return c!.status === 'completed' || c!.status === 'tripped';
+      });
     } finally {
       await env.db.destroy();
     }
