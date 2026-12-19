@@ -1587,6 +1587,27 @@ export interface Config {
          */
         ttlSeconds?: number;
       };
+      /**
+       * Proactive reports. When enabled, a task dispatched from a
+       * user-present request also issues a fixed one-step delegation, and the
+       * assistant reports the task's result in the main conversation once the
+       * watchdog sees it end. Requires `aiChat.asyncTaskWatchdog.enabled`.
+       * @visibility backend
+       */
+      proactiveReport?: {
+        /**
+         * Turns proactive reports on. Defaults to false.
+         * @visibility backend
+         */
+        enabled?: boolean;
+        /**
+         * The identity provider's SSO Session Max for signed-in users, in
+         * seconds. A proactive grant never outlives it. Integer from 300 to
+         * 2592000. Defaults to 36000 (10 hours, the Keycloak default).
+         * @visibility backend
+         */
+        ssoSessionMaxSeconds?: number;
+      };
     };
     /**
      * Starter prompt cards shown on the empty chat page before the first

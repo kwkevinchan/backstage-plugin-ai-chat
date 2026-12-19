@@ -38,6 +38,7 @@ import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
 import type {
   AsyncTaskWatchRepository,
   AuditLog,
+  DelegationAsyncTaskBinding,
   Logger,
 } from '../../application/ports';
 import type { Principal } from '../../domain';
@@ -91,6 +92,17 @@ export class AsyncTaskToolGateway implements ToolGateway {
       exchange?: TokenExchanger;
       /** Optional watchdog store; failures while recording are logged and ignored. */
       watches?: Pick<AsyncTaskWatchRepository, 'recordDispatch'>;
+      /**
+       * Optional. Issues the waiting proactive report of a dispatched task.
+       * Called only for a user-present dispatch whose watch was recorded; a
+       * failure is logged and ignored.
+       */
+      proactiveReport?: (input: {
+        sessionId: string;
+        ownerRef: string;
+        subjectToken: string;
+        binding: DelegationAsyncTaskBinding;
+      }) => Promise<unknown>;
     },
   ) {}
 
@@ -310,6 +322,7 @@ export class AsyncTaskToolGateway implements ToolGateway {
           if (typeof value === 'string') ids[key] = value;
         }
       }
+      let recorded = false;
       try {
         await this.deps.watches.recordDispatch({
           sessionId: ctx.sessionId,
@@ -320,6 +333,7 @@ export class AsyncTaskToolGateway implements ToolGateway {
           dispatchedAt: now,
           nextCheckAt: now,
         });
+        recorded = true;
       } catch (error) {
         this.deps.logger.warn('Could not record async task watch', {
           sessionId: ctx.sessionId,
@@ -327,6 +341,36 @@ export class AsyncTaskToolGateway implements ToolGateway {
           sourceId: source.id,
           error: error instanceof Error ? error.name : 'failed',
         });
+      }
+      // The proactive grant needs the user's own token, so it is issued only
+      // when the user is present, never from inside a delegated run.
+      const subjectToken = dispatchAuth.current()?.idpToken;
+      if (
+        recorded &&
+        this.deps.proactiveReport &&
+        subjectToken &&
+        !principal.delegated
+      ) {
+        try {
+          await this.deps.proactiveReport({
+            sessionId: ctx.sessionId,
+            ownerRef: envelope.requestedBy,
+            subjectToken,
+            binding: {
+              taskId: snapshot.taskId,
+              sourceId: source.id,
+              toolId: source.statusAction,
+              input: statusInputOf(mapped.snapshot, source),
+            },
+          });
+        } catch (error) {
+          this.deps.logger.warn('Could not issue proactive report grant', {
+            sessionId: ctx.sessionId,
+            taskId: snapshot.taskId,
+            sourceId: source.id,
+            error: error instanceof Error ? error.name : 'failed',
+          });
+        }
       }
     }
     return { status: 'ok', output: snapshot };

@@ -29,6 +29,7 @@ import type {
 import {
   isDynamicStepLinkedToOpenDod,
   matchesAnyToolPattern,
+  matchesBoundStatusInput,
 } from '../../domain';
 import type {
   AuditLog,
@@ -306,7 +307,15 @@ export class DelegatedCallEvaluator {
       };
     }
 
-    const inAllowedTools = input.plan.allowedTools.includes(input.call.toolId);
+    // A proactive report may read only the task it reports on: the status
+    // action with exactly the bound input. Any other input is out of plan.
+    const bound = chain.asyncTask;
+    const readsOtherTask =
+      bound !== undefined &&
+      input.call.toolId === bound.toolId &&
+      !matchesBoundStatusInput(input.call.input, bound.input);
+    const inAllowedTools =
+      input.plan.allowedTools.includes(input.call.toolId) && !readsOtherTask;
     const inDirectWriteTools = input.plan.directWriteTools.includes(
       input.call.toolId,
     );

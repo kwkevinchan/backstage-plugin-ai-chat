@@ -55,6 +55,7 @@ export type {
   CircuitBreakerIncrementResult,
   ClearedDelegationCredential,
   CreateChainInput,
+  DelegationAsyncTaskBinding,
   CreateDelegationDraftInput,
   CreateDelegationInput,
   CreatePendingActionInput,

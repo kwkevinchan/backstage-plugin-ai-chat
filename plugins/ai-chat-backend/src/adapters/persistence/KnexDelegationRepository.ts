@@ -20,6 +20,7 @@ import {
   type CircuitBreakerIncrementResult,
   type ClearedDelegationCredential,
   type CreateChainInput,
+  type DelegationAsyncTaskBinding,
   type CreateDelegationDraftInput,
   type CreateDelegationInput,
   type CreatePendingActionInput,
@@ -103,6 +104,8 @@ type ChainRow = {
   started_at: string | null;
   ended_at: string | null;
   end_reason: string | null;
+  async_task_id: string | null;
+  async_task_binding_json: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -134,6 +137,7 @@ type DelegationRow = {
 };
 
 function toChain(row: ChainRow): DelegationChainRecord {
+  const asyncTask = parseAsyncTaskBinding(row.async_task_binding_json);
   return {
     id: row.id,
     rootSessionId: row.root_session_id,
@@ -158,9 +162,22 @@ function toChain(row: ChainRow): DelegationChainRecord {
     ...(row.started_at !== null && { startedAt: row.started_at }),
     ...(row.ended_at !== null && { endedAt: row.ended_at }),
     ...(row.end_reason !== null && { endReason: row.end_reason }),
+    ...(asyncTask && { asyncTask }),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function parseAsyncTaskBinding(
+  json: string | null,
+): DelegationAsyncTaskBinding | undefined {
+  if (!json) return undefined;
+  try {
+    const parsed = JSON.parse(json) as DelegationAsyncTaskBinding;
+    return typeof parsed?.taskId === 'string' ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function toDelegation(row: DelegationRow): DelegationRecord {
@@ -289,6 +306,10 @@ export class KnexDelegationRepository implements DelegationRepository {
         started_at: startedAt,
         ended_at: null,
         end_reason: null,
+        async_task_id: input.chain.asyncTask?.taskId ?? null,
+        async_task_binding_json: input.chain.asyncTask
+          ? JSON.stringify(input.chain.asyncTask)
+          : null,
         created_at: input.chain.createdAt,
         updated_at: input.chain.createdAt,
       };
@@ -1498,12 +1519,59 @@ export class KnexDelegationRepository implements DelegationRepository {
       });
   }
 
+  async findProactiveChainByTask(input: {
+    rootSessionId: string;
+    taskId: string;
+  }): Promise<
+    { chain: DelegationChainRecord; delegation: DelegationRecord } | undefined
+  > {
+    const chainRow = await this.db<ChainRow>(CHAINS_TABLE)
+      .where({
+        root_session_id: input.rootSessionId,
+        async_task_id: input.taskId,
+        use_case: 'proactive_report',
+        status: 'active',
+      })
+      .orderBy('created_at', 'desc')
+      .first();
+    if (!chainRow) return undefined;
+    const delegationRow = await this.db<DelegationRow>(DELEGATIONS_TABLE)
+      .where({ chain_id: chainRow.id, status: 'active' })
+      .first();
+    if (!delegationRow) return undefined;
+    return {
+      chain: toChain(chainRow),
+      delegation: toDelegation(delegationRow),
+    };
+  }
+
+  async updateAsyncTaskBinding(input: {
+    chainId: string;
+    binding: DelegationAsyncTaskBinding;
+    nowIso: string;
+  }): Promise<void> {
+    await this.db<ChainRow>(CHAINS_TABLE)
+      .where({ id: input.chainId })
+      .update({
+        async_task_binding_json: JSON.stringify(input.binding),
+        updated_at: input.nowIso,
+      });
+  }
+
   async listRunnableDelegations(input: {
     nowIso: string;
     limit: number;
   }): Promise<DelegationRecord[]> {
+    // A proactive-report chain waits for its task to end; it never runs a
+    // child session.
     const rows = await this.db<DelegationRow>(DELEGATIONS_TABLE)
       .where({ status: 'active' })
+      .whereNotIn(
+        'chain_id',
+        this.db<ChainRow>(CHAINS_TABLE)
+          .where({ use_case: 'proactive_report' })
+          .select('id'),
+      )
       .whereNotNull('encrypted_refresh_token')
       .andWhere('expires_at', '>', input.nowIso)
       .andWhere(qb => {

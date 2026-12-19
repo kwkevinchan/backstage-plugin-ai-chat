@@ -135,6 +135,7 @@ async function createEnv(options?: {
   delegationEnabled?: boolean;
   scriptModel?: (input: ModelInput) => ModelChunk[];
   canAutoApprove?: boolean;
+  proactiveReport?: boolean;
   principalResolver?: (req: express.Request) => Promise<Principal>;
 }) {
   const db = await createMigratedDb();
@@ -239,6 +240,12 @@ async function createEnv(options?: {
       inputSchema: { type: 'object' },
     }),
     makeTool({
+      id: 'temporal:describe-workflow',
+      description: 'Read a workflow',
+      readOnly: true,
+      inputSchema: { type: 'object' },
+    }),
+    makeTool({
       id: 'admin:wipe',
       description: 'Admin wipe',
       readOnly: false,
@@ -246,13 +253,18 @@ async function createEnv(options?: {
     }),
   ];
 
-  const invokedCalls: Array<{ toolId: string; principal: Principal }> = [];
+  const invokedCalls: Array<{
+    toolId: string;
+    input: unknown;
+    principal: Principal;
+  }> = [];
   const tools: ToolGateway = {
     list: async () => toolList,
     validate: async (_id, input) => ({ valid: true, input }),
     execute: async (call, ctx) => {
       invokedCalls.push({
         toolId: call.toolId,
+        input: call.input,
         principal: ctx.principal as Principal,
       });
       return { status: 'ok', output: { ok: true, toolId: call.toolId } };
@@ -397,6 +409,13 @@ async function createEnv(options?: {
         },
         circuitBreaker: { maxBlockedCalls: 3, autoApproveCooldownHours: 24 },
         pendingActionTtlSeconds: 86_400,
+        ...(options?.proactiveReport && {
+          proactiveReport: {
+            enabled: true,
+            ssoSessionMaxSeconds: 36_000,
+            watchMaxAgeSeconds: 7 * 86_400,
+          },
+        }),
         resolveDelegatedPrincipal: async () =>
           makePrincipal('user:default/alice', { delegated: true }),
       },
@@ -1822,6 +1841,290 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         .set('Authorization', `Bearer ${noEntJwt}`)
         .send({});
       expect(approveRes.status).toBe(200);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+});
+
+describe('proactive reports of asynchronous tasks', () => {
+  const statusToolId = 'temporal:describe-workflow';
+  const binding = (taskId = 'wf-1') => ({
+    taskId,
+    sourceId: 'temporal',
+    toolId: statusToolId,
+    input: { namespace: 'default', workflowId: taskId, runId: 'run-1' },
+  });
+
+  async function issueProactive(
+    env: Awaited<ReturnType<typeof createEnv>>,
+    sessionId: string,
+    taskId = 'wf-1',
+  ) {
+    const issued = await env.host.delegation!.proactive!.issue({
+      sessionId,
+      ownerRef: 'user:default/alice',
+      subjectToken: 'idp-proactive',
+      binding: binding(taskId),
+    });
+    const [entry] = (await env.delegationRepo.listChainsBySession!(sessionId))
+      .filter(e => e.chain.asyncTask?.taskId === taskId)
+      .slice(0, 1);
+    return { issued, chain: entry?.chain, delegation: entry?.delegations[0] };
+  }
+
+  it('issues a fixed one-step plan with no write tools, no confirm card and no quota use, and stays dormant until the task ends', async () => {
+    const env = await createEnv({ proactiveReport: true, maxChainsPerUser: 1 });
+    try {
+      const main = await env.sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const { issued, chain, delegation } = await issueProactive(env, main.id);
+      expect(issued).toBe(true);
+      expect(chain).toMatchObject({
+        useCase: 'proactive_report',
+        approvalMode: 'fixed_template',
+        status: 'active',
+        asyncTask: binding(),
+      });
+      const plan = JSON.parse(delegation!.planJson) as ExecutionPlan;
+      expect(plan.steps).toHaveLength(1);
+      expect(plan.allowedTools).toEqual([statusToolId]);
+      expect(plan.directWriteTools).toEqual([]);
+      expect(plan.budget.maxSteps).toBe(1);
+      expect(
+        env.auditEvents.find(e => e.eventId === 'delegation-issue'),
+      ).toMatchObject({
+        useCase: 'proactive_report',
+        approvalMode: 'fixed_template',
+      });
+
+      // No confirmation card is involved.
+      expect(
+        await env.delegationRepo.listAwaitingDrafts({
+          rootSessionId: main.id,
+          ownerRef: 'user:default/alice',
+          nowIso: env.clock.now().toISOString(),
+        }),
+      ).toEqual([]);
+
+      // The chain does not occupy a subagent slot: a subagent chain still
+      // starts at once although maxChainsPerUser is 1.
+      const subPlan = basePlan({
+        allowedTools: ['catalog:get-entity'],
+        directWriteTools: [],
+      });
+      const sub = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: 'user:default/alice',
+        subjectToken: 'idp-sub',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        budget: subPlan.budget,
+        planJson: JSON.stringify(subPlan),
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+        circuitBreakerLimit: 3,
+        maxActiveSubagentChainsPerUser: 1,
+      });
+      expect(sub.chain.status).toBe('active');
+
+      // The waiting chain never runs a child session.
+      expect(
+        await env.host.delegation!.executor!.runChildDelegation(delegation!.id),
+      ).toBe('skipped');
+      const runnable = await env.delegationRepo.listRunnableDelegations!({
+        nowIso: env.clock.now().toISOString(),
+        limit: 10,
+      });
+      expect(runnable.map(d => d.chainId)).not.toContain(chain!.id);
+      expect(
+        await env.db('sessions').whereNotNull('parent_session_id'),
+      ).toHaveLength(0);
+
+      // It is not listed as a background delegation of the owner.
+      const listed = await env.host.delegation!.chains.listChains({
+        sessionId: main.id,
+        principal: makePrincipal('user:default/alice'),
+      });
+      expect(listed.every(c => c.useCase === 'subagent')).toBe(true);
+
+      // A second dispatch of the same task does not issue a second grant.
+      const again = await env.host.delegation!.proactive!.issue({
+        sessionId: main.id,
+        ownerRef: 'user:default/alice',
+        subjectToken: 'idp-proactive',
+        binding: binding(),
+      });
+      expect(again).toBe(false);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('opens a report run when the task ends: an assistant reply, no user bubble, bound status read, grant cleared', async () => {
+    let calls = 0;
+    const env = await createEnv({
+      proactiveReport: true,
+      scriptModel: () => {
+        calls += 1;
+        if (calls === 1) {
+          return [
+            {
+              type: 'tool_call',
+              modelCallId: 'st-1',
+              toolId: statusToolId,
+              input: binding().input,
+            },
+            { type: 'usage', inputTokens: 10, outputTokens: 5 },
+          ];
+        }
+        return [
+          { type: 'text', text: 'Workflow wf-1 completed.' },
+          { type: 'usage', inputTokens: 10, outputTokens: 5 },
+        ];
+      },
+    });
+    try {
+      const main = await env.sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const { chain, delegation } = await issueProactive(env, main.id);
+
+      const triggered = await env.host.delegation!.proactive!.onTaskTerminal({
+        sessionId: main.id,
+        taskId: 'wf-1',
+      });
+      expect(triggered).toBe(true);
+      await waitFor(async () => {
+        const c = await env.delegationRepo.getChain(chain!.id);
+        return c!.status === 'completed';
+      });
+
+      const items = await env.items.read(main.id);
+      expect(items.some(i => i.kind === 'user_message')).toBe(false);
+      const trigger = items.find(i => i.kind === 'delegation_trigger');
+      expect(trigger).toMatchObject({ triggerKind: 'proactive_report' });
+      expect(
+        items.some(
+          i =>
+            i.kind === 'agent_message' && i.text === 'Workflow wf-1 completed.',
+        ),
+      ).toBe(true);
+      expect(env.invokedCalls).toHaveLength(1);
+      expect(env.invokedCalls[0]).toMatchObject({
+        toolId: statusToolId,
+        input: binding().input,
+      });
+      expect(env.invokedCalls[0].principal.delegated).toBe(true);
+
+      const ended = await env.delegationRepo.getDelegation(delegation!.id);
+      expect(ended!.status).toBe('completed');
+      expect(ended!.encryptedRefreshToken).toBeUndefined();
+      const runKinds = (await env.runs.listBySession(main.id)).map(
+        r => r.runKind,
+      );
+      expect(runKinds).toEqual(['delegated_report']);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('refuses to read any task other than the bound one', async () => {
+    let calls = 0;
+    const env = await createEnv({
+      proactiveReport: true,
+      scriptModel: () => {
+        calls += 1;
+        if (calls === 1) {
+          return [
+            {
+              type: 'tool_call',
+              modelCallId: 'st-other',
+              toolId: statusToolId,
+              input: { ...binding().input, workflowId: 'wf-other' },
+            },
+            { type: 'usage', inputTokens: 10, outputTokens: 5 },
+          ];
+        }
+        return [
+          { type: 'text', text: 'Could not read the task.' },
+          { type: 'usage', inputTokens: 10, outputTokens: 5 },
+        ];
+      },
+    });
+    try {
+      const main = await env.sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const { chain } = await issueProactive(env, main.id);
+      await env.host.delegation!.proactive!.onTaskTerminal({
+        sessionId: main.id,
+        taskId: 'wf-1',
+      });
+      await waitFor(async () => {
+        const c = await env.delegationRepo.getChain(chain!.id);
+        return c!.status === 'completed' || c!.status === 'tripped';
+      });
+      expect(env.invokedCalls).toEqual([]);
+      const pending = await env.delegationRepo.listPendingActions({
+        rootSessionId: main.id,
+        ownerRef: 'user:default/alice',
+        nowIso: env.clock.now().toISOString(),
+      });
+      expect(pending).toHaveLength(1);
+      expect(pending[0]).toMatchObject({
+        toolId: statusToolId,
+        reason: 'out_of_plan',
+      });
+      const after = await env.delegationRepo.getChain(chain!.id);
+      expect(after!.blockedCallsCount).toBe(1);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('drops the waiting grant when the user already saw the end of the task', async () => {
+    const env = await createEnv({ proactiveReport: true });
+    try {
+      const main = await env.sessions.create({
+        ownerRef: 'user:default/alice',
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const { chain, delegation } = await issueProactive(env, main.id);
+      const dropped = await env.host.delegation!.proactive!.discard({
+        sessionId: main.id,
+        taskId: 'wf-1',
+        reason: 'task_already_reported',
+      });
+      expect(dropped).toBe(true);
+      expect((await env.delegationRepo.getChain(chain!.id))!.status).toBe(
+        'cancelled',
+      );
+      const row = await env.delegationRepo.getDelegation(delegation!.id);
+      expect(row!.encryptedRefreshToken).toBeUndefined();
+      // Nothing left to report.
+      expect(
+        await env.host.delegation!.proactive!.onTaskTerminal({
+          sessionId: main.id,
+          taskId: 'wf-1',
+        }),
+      ).toBe(false);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+
+  it('offers no proactive service while the switch is off', async () => {
+    const env = await createEnv();
+    try {
+      expect(env.host.delegation!.proactive).toBeUndefined();
     } finally {
       await env.db.destroy();
     }

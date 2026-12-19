@@ -25,7 +25,6 @@ import {
   type AsyncTaskSnapshot,
   type AsyncTaskStatus,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { JsonObject } from '@kwkevinchan/ai-chat-harness';
 import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
 import { readPointer } from './pointer';
 
@@ -151,8 +150,8 @@ export function mapStatusOutput(args: {
 export function statusInputOf(
   snapshot: AsyncTaskSnapshot,
   source: AsyncTaskSourceConfig,
-): JsonObject {
-  const input: JsonObject = {};
+): Record<string, string | number | boolean> {
+  const input: Record<string, string | number | boolean> = {};
   for (const [key, pointer] of Object.entries(source.statusInput)) {
     const value = readPointer(snapshot, pointer);
     if (

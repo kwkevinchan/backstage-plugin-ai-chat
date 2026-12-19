@@ -64,6 +64,11 @@ export {
   type DelegatedRunExecutorDeps,
 } from './DelegatedRunExecutor';
 export {
+  ProactiveReportService,
+  type IssueProactiveReportInput,
+  type ProactiveReportServiceOptions,
+} from './ProactiveReportService';
+export {
   DelegationScheduler,
   type DelegationSchedulerDeps,
 } from './DelegationScheduler';

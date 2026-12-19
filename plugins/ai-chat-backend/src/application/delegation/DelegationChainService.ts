@@ -67,9 +67,13 @@ export class DelegationChainService {
       return [];
     }
     const entries = await this.deps.delegations.listChainsBySession(session.id);
-    return entries.map(entry =>
-      toSummary(entry.chain, entry.delegations, entry.queuedAheadCount),
-    );
+    // A proactive report is plumbing for one task, not a background job the
+    // owner manages, so it is not listed.
+    return entries
+      .filter(entry => entry.chain.useCase === 'subagent')
+      .map(entry =>
+        toSummary(entry.chain, entry.delegations, entry.queuedAheadCount),
+      );
   }
 
   async stopChain(input: {

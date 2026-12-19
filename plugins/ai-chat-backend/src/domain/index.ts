@@ -188,6 +188,14 @@ export {
   type RawExecutionPlanDraft,
 } from './delegationPlan';
 export {
+  PROACTIVE_REPORT_BUDGET,
+  PROACTIVE_REPORT_DOD,
+  PROACTIVE_REPORT_STEP_ID,
+  buildProactiveReportPlan,
+  matchesBoundStatusInput,
+  type BoundStatusInput,
+} from './proactiveReportPlan';
+export {
   deriveChildExecutionPlan,
   HARD_MAX_DELEGATION_DEPTH,
   HARD_MAX_DELEGATION_STEPS,

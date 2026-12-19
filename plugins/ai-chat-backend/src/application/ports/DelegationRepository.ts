@@ -45,6 +45,17 @@ export type DelegationApprovalMode =
   | 'auto_approved'
   | 'fixed_template';
 
+/**
+ * The one asynchronous task a proactive-report chain reports on, and the
+ * exact status-action input a report run may read it with.
+ */
+export type DelegationAsyncTaskBinding = {
+  taskId: string;
+  sourceId: string;
+  toolId: string;
+  input: Record<string, string | number | boolean>;
+};
+
 /** Row in `delegation_chains`. */
 export type DelegationChainRecord = {
   id: string;
@@ -68,6 +79,7 @@ export type DelegationChainRecord = {
   startedAt?: string;
   endedAt?: string;
   endReason?: string;
+  asyncTask?: DelegationAsyncTaskBinding;
   createdAt: string;
   updatedAt: string;
 };
@@ -130,6 +142,7 @@ export type CreateChainInput = {
   circuitBreakerLimit: number;
   expiresAt: string;
   startedAt?: string;
+  asyncTask?: DelegationAsyncTaskBinding;
   createdAt: string;
 };
 
@@ -451,6 +464,23 @@ export interface DelegationRepository {
   scheduleDispatchRetry?(input: {
     delegationId: string;
     nextDispatchAt: string;
+    nowIso: string;
+  }): Promise<void>;
+
+  /**
+   * Finds the waiting proactive-report chain for a task: still `active`, not
+   * yet reporting. Returns `undefined` when there is none.
+   */
+  findProactiveChainByTask?(input: {
+    rootSessionId: string;
+    taskId: string;
+  }): Promise<
+    { chain: DelegationChainRecord; delegation: DelegationRecord } | undefined
+  >;
+
+  updateAsyncTaskBinding?(input: {
+    chainId: string;
+    binding: DelegationAsyncTaskBinding;
     nowIso: string;
   }): Promise<void>;
 
