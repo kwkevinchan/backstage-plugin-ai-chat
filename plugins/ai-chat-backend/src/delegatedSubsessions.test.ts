@@ -72,6 +72,18 @@ async function waitFor(
   }
 }
 
+/** Waits until `count()` stops growing, so later index-based assertions see settled state. */
+async function waitUntilStable(count: () => number): Promise<void> {
+  let last = -1;
+  await waitFor(async () => {
+    const current = count();
+    const stable = current === last;
+    last = current;
+    if (!stable) await new Promise(resolve => setTimeout(resolve, 200));
+    return stable;
+  });
+}
+
 function schemaHashOf(tool: Pick<ToolDescriptor, 'inputSchema'>): string {
   return createHash('sha256')
     .update(JSON.stringify(tool.inputSchema))
@@ -1640,6 +1652,9 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
       expect(child!.depth).toBe(sub.delegation.depth);
 
       // Subagent report run with usedSteps === maxSteps must NOT offer redispatch_delegation_step.
+      // The redispatched child and its report run of the first chain may
+      // still be running; let them finish so the indexes below stay exact.
+      await waitUntilStable(() => offeredToolIds.length);
       const exhaustedCountBefore = offeredToolIds.length;
       const exhausted = await env.host.delegation!.grants.issueGrant({
         rootSessionId: main.id,
@@ -1676,6 +1691,7 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
       );
 
       // proactive_report must NOT offer redispatch_delegation_step.
+      await waitUntilStable(() => offeredToolIds.length);
       const proactiveCountBefore = offeredToolIds.length;
       const proactive = await env.host.delegation!.grants.issueGrant({
         rootSessionId: main.id,
