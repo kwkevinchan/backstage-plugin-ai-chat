@@ -205,6 +205,26 @@ function metaOf(event: AuditEvent) {
         chainId: event.chainId,
         delegationId: event.delegationId,
         stepId: event.stepId,
+        usedSteps: event.usedSteps,
+      };
+    case 'delegation-run-start':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        chainId: event.chainId,
+        delegationId: event.delegationId,
+        runId: event.runId,
+        runKind: event.runKind,
+      };
+    case 'delegation-run-end':
+      return {
+        actor: event.actorRef,
+        sessionId: event.sessionId,
+        chainId: event.chainId,
+        delegationId: event.delegationId,
+        runId: event.runId,
+        runKind: event.runKind,
+        endReason: event.endReason,
       };
     default:
       return {

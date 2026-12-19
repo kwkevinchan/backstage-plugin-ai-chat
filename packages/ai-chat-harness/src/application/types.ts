@@ -88,8 +88,15 @@ export type DelegatedRunHooks = {
   disableTools?: boolean;
   /** Host-only tools injected for this delegated run (bypassing external ToolGateway). */
   extraTools?: readonly DelegatedExtraTool[];
-  /** Called after every model call with token usage (`tokensDelta`). */
-  onUsage?(delta: { tokensDelta?: number }): Promise<void> | void;
+  /**
+   * Called after every model call with token usage. `tokensDelta` is the sum
+   * of `inputTokens` and `outputTokens`.
+   */
+  onUsage?(delta: {
+    tokensDelta?: number;
+    inputTokens?: number;
+    outputTokens?: number;
+  }): Promise<void> | void;
   /** Evaluates a tool call before execution instead of pausing for approval. */
   evaluateToolCall?(input: {
     call: ToolCallItem;

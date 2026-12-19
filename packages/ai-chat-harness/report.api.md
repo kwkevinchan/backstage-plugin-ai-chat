@@ -209,7 +209,11 @@ export type DelegatedExtraTool = {
 export type DelegatedRunHooks = {
   disableTools?: boolean;
   extraTools?: readonly DelegatedExtraTool[];
-  onUsage?(delta: { tokensDelta?: number }): Promise<void> | void;
+  onUsage?(delta: {
+    tokensDelta?: number;
+    inputTokens?: number;
+    outputTokens?: number;
+  }): Promise<void> | void;
   evaluateToolCall?(input: {
     call: ToolCallItem;
     tool: ToolDescriptor | undefined;

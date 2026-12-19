@@ -120,7 +120,11 @@ export async function* summarize(
   if (reported) {
     const tokensDelta = reported.inputTokens + reported.outputTokens;
     if (tokensDelta > 0) {
-      await req.delegation?.onUsage?.({ tokensDelta });
+      await req.delegation?.onUsage?.({
+        tokensDelta,
+        inputTokens: reported.inputTokens,
+        outputTokens: reported.outputTokens,
+      });
     }
   }
   if (summary.length === 0) {

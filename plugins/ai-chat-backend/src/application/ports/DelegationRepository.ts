@@ -45,6 +45,17 @@ export type DelegationApprovalMode =
   | 'auto_approved'
   | 'fixed_template';
 
+/**
+ * The one asynchronous task a proactive-report chain reports on, and the
+ * exact status-action input a report run may read it with.
+ */
+export type DelegationAsyncTaskBinding = {
+  taskId: string;
+  sourceId: string;
+  toolId: string;
+  input: Record<string, string | number | boolean>;
+};
+
 /** Row in `delegation_chains`. */
 export type DelegationChainRecord = {
   id: string;
@@ -68,6 +79,9 @@ export type DelegationChainRecord = {
   startedAt?: string;
   endedAt?: string;
   endReason?: string;
+  asyncTask?: DelegationAsyncTaskBinding;
+  /** Steps the subagent added to its own plan while running. */
+  dynamicSteps?: readonly DelegationDynamicStep[];
   createdAt: string;
   updatedAt: string;
 };
@@ -130,6 +144,7 @@ export type CreateChainInput = {
   circuitBreakerLimit: number;
   expiresAt: string;
   startedAt?: string;
+  asyncTask?: DelegationAsyncTaskBinding;
   createdAt: string;
 };
 
@@ -454,6 +469,23 @@ export interface DelegationRepository {
     nowIso: string;
   }): Promise<void>;
 
+  /**
+   * Finds the waiting proactive-report chain for a task: still `active`, not
+   * yet reporting. Returns `undefined` when there is none.
+   */
+  findProactiveChainByTask?(input: {
+    rootSessionId: string;
+    taskId: string;
+  }): Promise<
+    { chain: DelegationChainRecord; delegation: DelegationRecord } | undefined
+  >;
+
+  updateAsyncTaskBinding?(input: {
+    chainId: string;
+    binding: DelegationAsyncTaskBinding;
+    nowIso: string;
+  }): Promise<void>;
+
   listRunnableDelegations?(input: {
     nowIso: string;
     limit: number;
@@ -475,7 +507,37 @@ export interface DelegationRepository {
     | { ok: true; chain: DelegationChainRecord; delegation: DelegationRecord }
     | { ok: false; reason: string }
   >;
+
+  /**
+   * Appends a self-added step to the chain and charges it as one step against
+   * the chain step limit (`reservedSteps` are plan steps not yet charged).
+   */
+  addDynamicStep?(input: {
+    chainId: string;
+    step: DelegationDynamicStep;
+    reservedSteps: number;
+    maxStepsPerChain: number;
+    nowIso: string;
+  }): Promise<
+    { ok: true; chain: DelegationChainRecord } | { ok: false; reason: string }
+  >;
 }
+
+/**
+ * A step the subagent added to its own plan while running. A step that is
+ * not linked to an open DoD is still recorded (and counted against the step
+ * limit); the tool calls made for it are queued as pending actions.
+ */
+export type DelegationDynamicStep = {
+  id: string;
+  delegationId: string;
+  title: string;
+  toolId: string;
+  /** Plan step (DoD) this step serves, when it is linked to one. */
+  parentDodId?: string;
+  linked: boolean;
+  createdAt: string;
+};
 
 export type DelegationDraftStatus =
   | 'awaiting_confirm'

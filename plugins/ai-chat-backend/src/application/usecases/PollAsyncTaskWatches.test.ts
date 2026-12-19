@@ -177,6 +177,8 @@ function makeEnv(opts?: {
   };
   const auditEvents: AuditEvent[] = [];
   const sessionItems = opts?.items ?? [];
+  const onTerminal = jest.fn(async (_watch: AsyncTaskWatch) => {});
+  const onUnreported = jest.fn(async (_watch: AsyncTaskWatch) => {});
 
   const useCase = new PollAsyncTaskWatches({
     watches,
@@ -205,6 +207,8 @@ function makeEnv(opts?: {
     },
     clock: { now: () => current },
     logger,
+    onTerminal,
+    onUnreported,
     linkPath: '/ai-chat',
     settings: {
       intervalSeconds: 30,
@@ -219,6 +223,8 @@ function makeEnv(opts?: {
     notificationSend,
     logger,
     auditEvents,
+    onTerminal,
+    onUnreported,
     setNow: (iso: string) => {
       current = new Date(iso);
     },
@@ -251,6 +257,12 @@ describe('PollAsyncTaskWatches', () => {
       status: 'completed',
     });
     expect(env.notificationSend).toHaveBeenCalledTimes(1);
+    expect(env.onTerminal).toHaveBeenCalledTimes(1);
+    expect(env.onTerminal.mock.calls[0][0]).toMatchObject({
+      sessionId: 's-1',
+      taskId: 'wf-1',
+    });
+    expect(env.onUnreported).not.toHaveBeenCalled();
     expect(env.auditEvents).toEqual([
       {
         eventId: 'async-task-terminal',
@@ -292,6 +304,11 @@ describe('PollAsyncTaskWatches', () => {
     expect(env.signalPublish).not.toHaveBeenCalled();
     expect(env.notificationSend).not.toHaveBeenCalled();
     expect(env.watches.rows.size).toBe(0);
+    expect(env.onUnreported).toHaveBeenCalledTimes(1);
+    expect(env.onUnreported.mock.calls[0][0]).toMatchObject({
+      taskId: 'wf-orphan',
+    });
+    expect(env.onTerminal).not.toHaveBeenCalled();
   });
 
   it('marks handled silently when ItemLog already has a terminal note', async () => {
@@ -326,6 +343,11 @@ describe('PollAsyncTaskWatches', () => {
     expect(env.notificationSend).not.toHaveBeenCalled();
     expect(env.auditEvents).toHaveLength(0);
     expect(env.watches.rows.get('s-1::wf-done')?.notifiedAt).toBeDefined();
+    expect(env.onUnreported).toHaveBeenCalledTimes(1);
+    expect(env.onUnreported.mock.calls[0][0]).toMatchObject({
+      taskId: 'wf-done',
+    });
+    expect(env.onTerminal).not.toHaveBeenCalled();
   });
 
   it('ignores non-terminal statuses including input-required and unknown', async () => {

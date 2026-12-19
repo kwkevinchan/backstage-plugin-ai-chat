@@ -27,6 +27,7 @@ import {
 } from '@kwkevinchan/ai-chat-harness';
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { AgentRuntimeDispatcher } from './application/AgentRuntimeDispatcher';
+import { ProposeDelegationToolGateway } from './application/delegation/ProposeDelegationToolGateway';
 import { ExternalRuntimeRunner } from './application/ExternalRuntimeRunner';
 import type { ExternalThreadRepository } from './application/ports';
 import type { Principal, ToolOutputRule } from './domain';
@@ -59,6 +60,7 @@ import {
   NameSession,
   PendingActionService,
   PollAsyncTaskWatches,
+  ProactiveReportService,
   PurgeExpiredSessions,
   PurgeUnusedAttachments,
   QueueService,
@@ -88,6 +90,7 @@ import {
   type ChainInvalidatedEvent,
   type ImageSettings,
   type ModelMetadata,
+  type ProactiveReportServiceOptions,
   type ReferenceSettings,
   type RunSettings,
 } from './application';
@@ -362,6 +365,16 @@ export type HostPorts = {
       autoApproveCooldownHours: number;
     };
     pendingActionTtlSeconds?: number;
+    /**
+     * Proactive reports of asynchronous tasks. Needs the watchdog; absent or
+     * disabled issues no proactive grant.
+     */
+    proactiveReport?: {
+      enabled: boolean;
+      ssoSessionMaxSeconds: number;
+      watchMaxAgeSeconds: number;
+      rebuildStatusInput?: ProactiveReportServiceOptions['rebuildStatusInput'];
+    };
     writeQuota?: { quota: WriteQuota; perMinute: number };
     resolveDelegatedPrincipal?: (
       delegationId: string,
@@ -445,9 +458,20 @@ export function createHost(ports: HostPorts) {
         logger,
       })
     : items;
+  const planServiceRef: { current?: DelegationPlanService } = {};
   const advanceHarness = new AdvanceRun({
     items: loopItems,
-    tools: new AuditedToolGateway(ports.tools, audit, logger),
+    tools: new AuditedToolGateway(
+      ports.delegation
+        ? new ProposeDelegationToolGateway({
+            inner: ports.tools,
+            plans: () => planServiceRef.current,
+            dispatchAuth,
+          })
+        : ports.tools,
+      audit,
+      logger,
+    ),
     run: runs,
     clock,
     ids: ports.ids,
@@ -892,6 +916,23 @@ export function createHost(ports: HostPorts) {
               });
           };
         }
+        const proactive =
+          scheduler && cfg.proactiveReport?.enabled
+            ? new ProactiveReportService({
+                delegations: cfg.repository,
+                grants,
+                dispatchReports: sessionId =>
+                  scheduler.dispatchPendingReportsForSession(sessionId),
+                ...(cfg.proactiveReport.rebuildStatusInput && {
+                  rebuildStatusInput: cfg.proactiveReport.rebuildStatusInput,
+                }),
+                clock,
+                logger,
+                circuitBreakerLimit: circuitBreakerMaxBlockedCalls,
+                ssoSessionMaxSeconds: cfg.proactiveReport.ssoSessionMaxSeconds,
+                watchMaxAgeSeconds: cfg.proactiveReport.watchMaxAgeSeconds,
+              })
+            : undefined;
         const chains = new DelegationChainService({
           sessions,
           runs,
@@ -913,6 +954,7 @@ export function createHost(ports: HostPorts) {
               });
           },
         });
+        planServiceRef.current = plans;
         return {
           identityResolver,
           grants,
@@ -923,6 +965,7 @@ export function createHost(ports: HostPorts) {
           chains,
           ...(executor && { executor }),
           ...(scheduler && { scheduler }),
+          ...(proactive && { proactive }),
         };
       })()
     : undefined;
@@ -1218,6 +1261,22 @@ export function createHost(ports: HostPorts) {
           linkPath: ports.notificationLinkPath,
           statusTimeoutMs: ports.asyncTasks.refreshTimeoutMs,
           settings: ports.asyncTasks.watchdog.settings,
+          ...(delegationServices?.proactive && {
+            onTerminal: async watch => {
+              await delegationServices.proactive?.onTaskTerminal({
+                sessionId: watch.sessionId,
+                taskId: watch.taskId,
+                ids: watch.ids,
+              });
+            },
+            onUnreported: async watch => {
+              await delegationServices.proactive?.discard({
+                sessionId: watch.sessionId,
+                taskId: watch.taskId,
+                reason: 'task_already_reported',
+              });
+            },
+          }),
         }),
       }),
       ...(delegationServices && {

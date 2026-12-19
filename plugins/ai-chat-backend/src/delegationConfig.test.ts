@@ -252,6 +252,10 @@ describe('readDelegationConfig', () => {
       autoApproveCooldownHours: 24,
     });
     expect(cfg.pendingActions).toEqual({ ttlSeconds: 86_400 });
+    expect(cfg.proactiveReport).toEqual({
+      enabled: false,
+      ssoSessionMaxSeconds: 36_000,
+    });
     expect(cfg.upperBound.budget.maxSteps).toBe(10);
     expect(cfg.autoApprove.allowedTools).toEqual([]);
     expect(cfg.autoApprove.directWriteTools).toEqual([]);

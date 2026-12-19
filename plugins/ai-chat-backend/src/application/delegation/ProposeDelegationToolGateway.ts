@@ -1,0 +1,153 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type {
+  CallContext,
+  JsonObject,
+  ToolCallItem,
+  ToolDescriptor,
+  ToolGateway,
+  ToolOutput,
+  ValidationResult,
+} from '@kwkevinchan/ai-chat-harness';
+import type { Principal } from '../../domain';
+import type { DispatchAuthStore } from '../dispatchContext';
+import type { DelegationPlanService } from './DelegationPlanService';
+
+/** Built-in tool a model calls in a user-present run to start a delegation. */
+export const PROPOSE_DELEGATION_TOOL_ID = 'propose_delegation';
+
+const DESCRIPTOR: ToolDescriptor = {
+  id: PROPOSE_DELEGATION_TOOL_ID,
+  description:
+    "Offer to run the user's current request in the background as a delegation. Call it when the request is long-running, spans several steps, or the user asks you to do it in the background. It takes no input: the plan is drafted separately from the user's latest message and the user confirms it before anything runs (or it starts at once when the user allowed automatic approval).",
+  readOnly: true,
+  inputSchema: {
+    type: 'object',
+    properties: {},
+    additionalProperties: false,
+  },
+  schemaHash: 'propose-delegation-v1',
+};
+
+/**
+ * Adds the built-in `propose_delegation` tool to a user-present run. The
+ * tool only sends a trigger: the plan is drafted from the user's own latest
+ * message by `DelegationPlanService.proposePlan`, never from text the model
+ * passes. It is not offered to delegated runs (child or report runs).
+ */
+export class ProposeDelegationToolGateway implements ToolGateway {
+  constructor(
+    private readonly deps: {
+      inner: ToolGateway;
+      /** Resolved lazily: the plan service is built after the gateway. */
+      plans: () => Pick<DelegationPlanService, 'proposePlan'> | undefined;
+      dispatchAuth: DispatchAuthStore;
+    },
+  ) {}
+
+  async list(
+    ctx: CallContext,
+    opts?: { signal: AbortSignal },
+  ): Promise<ToolDescriptor[]> {
+    const tools = await this.deps.inner.list(ctx, opts);
+    if (!this.offered(ctx)) return tools;
+    return [...tools.filter(t => t.id !== DESCRIPTOR.id), DESCRIPTOR];
+  }
+
+  async validate(
+    toolId: string,
+    input: JsonObject,
+    ctx: CallContext,
+    opts?: { signal: AbortSignal },
+  ): Promise<ValidationResult> {
+    if (toolId !== DESCRIPTOR.id) {
+      return this.deps.inner.validate(toolId, input, ctx, opts);
+    }
+    if (!this.offered(ctx)) {
+      return { valid: false, message: 'This tool is not available here.' };
+    }
+    return { valid: true, input: {} };
+  }
+
+  async execute(
+    call: ToolCallItem,
+    ctx: CallContext,
+    opts: { signal: AbortSignal },
+  ): Promise<ToolOutput> {
+    if (call.toolId !== DESCRIPTOR.id) {
+      return this.deps.inner.execute(call, ctx, opts);
+    }
+    const plans = this.deps.plans();
+    const principal = userPrincipalOf(ctx.principal);
+    if (!plans || !principal) {
+      return { status: 'error', message: 'This tool is not available here.' };
+    }
+    try {
+      const result = await plans.proposePlan({
+        sessionId: ctx.sessionId,
+        principal,
+        ...(this.deps.dispatchAuth.current()?.idpToken && {
+          subjectToken: this.deps.dispatchAuth.current()?.idpToken,
+        }),
+        signal: opts.signal,
+      });
+      return {
+        status: 'ok',
+        output:
+          result.mode === 'auto_approved'
+            ? {
+                mode: result.mode,
+                goal: result.plan.goal,
+                status: result.status,
+                message:
+                  'The delegation started in the background. Tell the user it is running and that a report will follow.',
+              }
+            : {
+                mode: result.mode,
+                goal: result.plan.goal,
+                message:
+                  'A confirmation card with the plan is shown to the user. Tell the user to review it; nothing runs until they confirm.',
+              },
+      };
+    } catch (error) {
+      return {
+        status: 'error',
+        message:
+          error instanceof Error
+            ? `Could not propose a delegation: ${error.name}`
+            : 'Could not propose a delegation.',
+      };
+    }
+  }
+
+  /** Only a user-present call is offered the tool, never a delegated run. */
+  private offered(ctx: CallContext): boolean {
+    return (
+      this.deps.plans() !== undefined &&
+      userPrincipalOf(ctx.principal) !== undefined
+    );
+  }
+}
+
+function userPrincipalOf(value: unknown): Principal | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const principal = value as Partial<Principal>;
+  if (typeof principal.userRef !== 'string') return undefined;
+  if (typeof principal.credentials !== 'object') return undefined;
+  if (principal.delegated) return undefined;
+  return principal as Principal;
+}
