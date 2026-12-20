@@ -202,3 +202,8 @@ export {
   type DeriveChildPlanInput,
   type DeriveChildPlanResult,
 } from './delegationSubPlan';
+export {
+  readPendingActionApproval,
+  withPendingActionApproval,
+  type PendingActionApproval,
+} from './pendingActionApproval';

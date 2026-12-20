@@ -30,6 +30,7 @@ import {
   type AsyncTaskSourceConfig,
 } from '../../asyncTasksConfig';
 import type { AuditEvent, AuditLog, Logger } from '../../application/ports';
+import { withPendingActionApproval } from '../../domain';
 import { DISPATCHED_WITHOUT_USER_AUTHORIZATION } from './AsyncTaskToolGateway';
 import { AsyncTaskToolGateway } from './AsyncTaskToolGateway';
 import { dispatchAuth } from '../tokenExchange/context';
@@ -362,6 +363,98 @@ describe('async task dispatch', () => {
       approval: 'approval',
       taskId: 'wf-1',
     });
+  });
+
+  it('dispatches a non-read-only temporal:start-workflow with pending-action approval and no approval item', async () => {
+    const items = {
+      read: async () => [],
+    } as unknown as ItemLog;
+    const { wrapped, inner, ctx } = gateway({
+      sources: [{ id: 'temporal', ...temporalAsyncTaskPreset() }],
+      items,
+    });
+    const approvedAt = '2026-01-01T00:00:05.000Z';
+    const output = await wrapped.execute(
+      call(
+        { workflowId: 'wf-1', args: { query: 'investigate' } },
+        {
+          toolId: 'temporal:start-workflow',
+          readOnly: false,
+          policy: 'ask',
+        },
+      ),
+      withPendingActionApproval(ctx, {
+        actionId: 'pa-1',
+        approvedBy: 'user:default/owner',
+        approvedAt,
+      }),
+      { signal: AbortSignal.timeout(1000) },
+    );
+    expect(output.status).toBe('ok');
+    expect(inner.executed).toHaveLength(1);
+    expect(inner.executed[0].input).toMatchObject({
+      args: {
+        query: 'investigate',
+        aiChat: {
+          requestedBy: 'user:default/jane',
+          approvedBy: 'user:default/owner',
+          approvedAt,
+          policy: 'approval',
+        },
+      },
+    });
+    expect(await items.read('s1')).toEqual([]);
+  });
+
+  it('refuses a non-read-only dispatch with no approval', async () => {
+    const { wrapped, inner, ctx } = gateway({
+      sources: [{ id: 'temporal', ...temporalAsyncTaskPreset() }],
+    });
+    const output = await wrapped.execute(
+      call(
+        { workflowId: 'wf-1', args: {} },
+        {
+          toolId: 'temporal:start-workflow',
+          readOnly: false,
+          policy: 'ask',
+        },
+      ),
+      ctx,
+      { signal: AbortSignal.timeout(1000) },
+    );
+    expect(output).toEqual({
+      status: 'error',
+      message: 'This call has no approval, so it was not dispatched.',
+    });
+    expect(inner.executed).toHaveLength(0);
+  });
+
+  it('ignores pending-action approval when the principal is delegated', async () => {
+    const { wrapped, inner, ctx } = gateway({
+      sources: [{ id: 'temporal', ...temporalAsyncTaskPreset() }],
+      principal: { delegated: true },
+    });
+    const output = await wrapped.execute(
+      call(
+        { workflowId: 'wf-1', args: {} },
+        {
+          toolId: 'temporal:start-workflow',
+          readOnly: false,
+          policy: 'ask',
+        },
+      ),
+      withPendingActionApproval(ctx, {
+        actionId: 'pa-1',
+        approvedBy: 'user:default/owner',
+        approvedAt: '2026-01-01T00:00:05.000Z',
+      }),
+      { signal: AbortSignal.timeout(1000) },
+    );
+    expect(output).toEqual({
+      status: 'error',
+      message: 'This call has no approval, so it was not dispatched.',
+    });
+    expect(inner.executed).toHaveLength(0);
   });
 
   it('refuses a token-sized bearer value but lets prose about bearer auth through', async () => {
