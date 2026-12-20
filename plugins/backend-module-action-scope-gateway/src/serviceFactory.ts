@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
-import type { ServiceFactory } from '@backstage/backend-plugin-api';
+import type {
+  DiscoveryService,
+  ServiceFactory,
+} from '@backstage/backend-plugin-api';
+import { HostDiscovery } from '@backstage/backend-defaults/discovery';
 import {
   rootHttpRouterServiceFactory,
   type RootHttpRouterFactoryOptions,
@@ -32,6 +36,8 @@ import {
  */
 export interface ActionScopeGatewayRootHttpRouterOptions
   extends RootHttpRouterFactoryOptions {
+  /** Optional discovery override (defaults to `HostDiscovery.fromConfig`). */
+  discovery?: DiscoveryService;
   /** Optional custom resolver override (useful in tests). */
   actionAttributesResolver?: ActionScopeGatewayMiddlewareOptions['actionAttributesResolver'];
 }
@@ -46,14 +52,24 @@ export interface ActionScopeGatewayRootHttpRouterOptions
 export function createActionScopeGatewayRootHttpRouterServiceFactory(
   options?: ActionScopeGatewayRootHttpRouterOptions,
 ): ServiceFactory {
-  const { actionAttributesResolver, configure, ...rest } = options ?? {};
+  const { discovery, actionAttributesResolver, configure, ...rest } =
+    options ?? {};
   return rootHttpRouterServiceFactory({
     ...rest,
     configure(ctx) {
       const gatewayConfig = readActionScopeGatewayConfig(ctx.config);
+      const gatewayLogger = ctx.logger.child({
+        component: 'action-scope-gateway',
+      });
+      const resolvedDiscovery =
+        discovery ??
+        HostDiscovery.fromConfig(ctx.config, {
+          logger: gatewayLogger,
+        });
       const gatewayMiddleware = createActionScopeGatewayMiddleware({
         config: gatewayConfig,
-        logger: ctx.logger.child({ component: 'action-scope-gateway' }),
+        logger: gatewayLogger,
+        discovery: resolvedDiscovery,
         actionAttributesResolver,
       });
       ctx.app.use(gatewayMiddleware);

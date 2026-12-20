@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { DiscoveryService } from '@backstage/backend-plugin-api';
 import type { ActionScopeCategory } from './config';
 
 /**
@@ -82,13 +83,11 @@ export interface ActionAttributesResolver {
     pluginId: string;
     actionId: string;
     authorizationHeader: string;
-    baseUrl: string;
   }): Promise<ActionLookupResult>;
 
   resolveMcpTool(params: {
     toolName: string;
     authorizationHeader: string;
-    baseUrl: string;
   }): Promise<ActionLookupResult>;
 }
 
@@ -118,21 +117,25 @@ function parseActionsResponse(body: unknown): ActionMetadataEntry[] {
 }
 
 /**
- * Default {@link ActionAttributesResolver} that fetches action metadata from
- * each plugin's `GET /api/<pluginId>/.backstage/actions/v1/actions` endpoint
- * and caches results for `cacheTtlMs`.
+ * Default {@link ActionAttributesResolver} that resolves each plugin's base
+ * URL through Backstage's `DiscoveryService`, fetches action metadata from
+ * `<pluginBaseUrl>/.backstage/actions/v1/actions`, and caches results for
+ * `cacheTtlMs`.
  */
 export class HttpActionAttributesResolver implements ActionAttributesResolver {
+  readonly #discovery: DiscoveryService;
   readonly #cacheTtlMs: number;
   readonly #pluginSources: string[];
   readonly #fetchImpl: typeof fetch;
   readonly #cache = new Map<string, CacheEntry>();
 
   constructor(options: {
+    discovery: DiscoveryService;
     cacheTtlMs: number;
     pluginSources: string[];
     fetchImpl?: typeof fetch;
   }) {
+    this.#discovery = options.discovery;
     this.#cacheTtlMs = options.cacheTtlMs;
     this.#pluginSources = options.pluginSources;
     this.#fetchImpl = options.fetchImpl ?? fetch;
@@ -142,11 +145,9 @@ export class HttpActionAttributesResolver implements ActionAttributesResolver {
     pluginId: string;
     actionId: string;
     authorizationHeader: string;
-    baseUrl: string;
   }): Promise<ActionLookupResult> {
     const first = await this.#loadPluginActions(
       params.pluginId,
-      params.baseUrl,
       params.authorizationHeader,
       false,
     );
@@ -164,7 +165,6 @@ export class HttpActionAttributesResolver implements ActionAttributesResolver {
     if (first.fromCache) {
       const refreshed = await this.#loadPluginActions(
         params.pluginId,
-        params.baseUrl,
         params.authorizationHeader,
         true,
       );
@@ -185,7 +185,6 @@ export class HttpActionAttributesResolver implements ActionAttributesResolver {
   async resolveMcpTool(params: {
     toolName: string;
     authorizationHeader: string;
-    baseUrl: string;
   }): Promise<ActionLookupResult> {
     const toolName = params.toolName.trim();
     if (!toolName) {
@@ -204,7 +203,6 @@ export class HttpActionAttributesResolver implements ActionAttributesResolver {
         pluginId,
         actionId,
         authorizationHeader: params.authorizationHeader,
-        baseUrl: params.baseUrl,
       });
       if (found.status !== 'not-found') {
         return found;
@@ -215,7 +213,6 @@ export class HttpActionAttributesResolver implements ActionAttributesResolver {
         pluginId,
         actionId: toolName,
         authorizationHeader: params.authorizationHeader,
-        baseUrl: params.baseUrl,
       });
       if (found.status !== 'not-found') {
         return found;
@@ -226,7 +223,6 @@ export class HttpActionAttributesResolver implements ActionAttributesResolver {
     for (const pluginId of this.#pluginSources) {
       const loaded = await this.#loadPluginActions(
         pluginId,
-        params.baseUrl,
         params.authorizationHeader,
         false,
       );
@@ -252,7 +248,6 @@ export class HttpActionAttributesResolver implements ActionAttributesResolver {
 
   async #loadPluginActions(
     pluginId: string,
-    baseUrl: string,
     authorizationHeader: string,
     forceRefresh: boolean,
   ): Promise<
@@ -261,7 +256,22 @@ export class HttpActionAttributesResolver implements ActionAttributesResolver {
     | { status: 'unauthenticated' }
     | { status: 'error'; message: string }
   > {
-    const cacheKey = `${baseUrl}|${pluginId}`;
+    let pluginBaseUrl: string;
+    try {
+      pluginBaseUrl = (await this.#discovery.getBaseUrl(pluginId)).replace(
+        /\/+$/,
+        '',
+      );
+    } catch (err) {
+      return {
+        status: 'error',
+        message: `Failed to resolve discovery URL for plugin ${pluginId}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      };
+    }
+
+    const cacheKey = `${pluginBaseUrl}|${pluginId}`;
     const now = Date.now();
     if (!forceRefresh && this.#cacheTtlMs > 0) {
       const cached = this.#cache.get(cacheKey);
@@ -270,9 +280,7 @@ export class HttpActionAttributesResolver implements ActionAttributesResolver {
       }
     }
 
-    const url = `${baseUrl.replace(/\/+$/, '')}/api/${encodeURIComponent(
-      pluginId,
-    )}/.backstage/actions/v1/actions`;
+    const url = `${pluginBaseUrl}/.backstage/actions/v1/actions`;
     let res: Response;
     try {
       res = await this.#fetchImpl(url, {

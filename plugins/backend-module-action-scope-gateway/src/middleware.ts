@@ -14,7 +14,10 @@
  * limitations under the License.
  */
 
-import type { LoggerService } from '@backstage/backend-plugin-api';
+import type {
+  DiscoveryService,
+  LoggerService,
+} from '@backstage/backend-plugin-api';
 import express, {
   type Request,
   type RequestHandler,
@@ -41,11 +44,11 @@ export interface ActionScopeGatewayMiddlewareOptions {
   config: ActionScopeGatewayConfig;
   logger: LoggerService;
   /**
-   * Optional override for resolving the local Backstage backend base URL used
-   * to fetch `/.backstage/actions/v1/actions`. Defaults to
-   * `http://127.0.0.1:<req.socket.localPort>`.
+   * Backstage discovery service used to resolve plugin base URLs for
+   * `/.backstage/actions/v1/actions` metadata lookups (required unless
+   * `actionAttributesResolver` is provided).
    */
-  getLocalBaseUrl?: (req: Request) => string;
+  discovery?: DiscoveryService;
   /** Optional custom resolver for testing or custom deployments. */
   actionAttributesResolver?: ActionAttributesResolver;
 }
@@ -60,17 +63,9 @@ function sendForbidden(res: Response, message: string): void {
 }
 
 function isMcpPath(path: string, mcpPathPrefix: string): boolean {
-  return path === mcpPathPrefix || path.startsWith(`${mcpPathPrefix}/`);
-}
-
-function defaultGetLocalBaseUrl(req: Request): string {
-  const port = req.socket?.localPort;
-  if (port && port > 0) {
-    return `http://127.0.0.1:${port}`;
-  }
-  const host = req.headers.host || '127.0.0.1:7007';
-  const proto = req.protocol || 'http';
-  return `${proto}://${host}`;
+  const lowerPath = path.toLowerCase();
+  const lowerPrefix = mcpPathPrefix.toLowerCase();
+  return lowerPath === lowerPrefix || lowerPath.startsWith(`${lowerPrefix}/`);
 }
 
 function extractMcpToolCallNames(body: unknown): string[] {
@@ -174,8 +169,8 @@ function parseJsonIfNeeded(
  * - MCP Actions (`POST /api/mcp-actions/...` JSON-RPC `tools/call`)
  *
  * Service-to-service tokens (`vnd.backstage.plugin`, static `externalAccess`),
- * interactive browser user tokens (no `scope`, no `delegated: true`), and
- * non-invoke endpoints pass through untouched.
+ * interactive browser user tokens (no configured action scope and no
+ * `delegated: true`), and non-invoke endpoints pass through untouched.
  *
  * @public
  */
@@ -183,13 +178,23 @@ export function createActionScopeGatewayMiddleware(
   options: ActionScopeGatewayMiddlewareOptions,
 ): RequestHandler {
   const { config, logger } = options;
-  const getLocalBaseUrl = options.getLocalBaseUrl ?? defaultGetLocalBaseUrl;
+  if (!options.actionAttributesResolver && !options.discovery) {
+    throw new Error(
+      'createActionScopeGatewayMiddleware requires either discovery or actionAttributesResolver',
+    );
+  }
   const resolver =
     options.actionAttributesResolver ??
     new HttpActionAttributesResolver({
+      discovery: options.discovery!,
       cacheTtlMs: config.actionCacheTtlMs,
       pluginSources: config.pluginSources,
     });
+  const configuredScopes = new Set<string>([
+    ...config.scopes.read,
+    ...config.scopes.write,
+    ...config.scopes.destructive,
+  ]);
   const jsonParser = express.json();
 
   return (req, res, next) => {
@@ -207,7 +212,7 @@ export function createActionScopeGatewayMiddleware(
     }
 
     const authHeader = req.header('authorization');
-    const token = inspectAuthorizationHeader(authHeader);
+    const token = inspectAuthorizationHeader(authHeader, configuredScopes);
     if (token.kind === 'pass-through') {
       next();
       return;
@@ -232,18 +237,18 @@ export function createActionScopeGatewayMiddleware(
         if (token.kind === 'delegated-without-scope') {
           if (config.enforceDelegatedScope) {
             logger.warn(
-              `Blocking delegated MCP tools/call without scope claim (sub=${
+              `Blocking delegated MCP tools/call without action scope (sub=${
                 token.sub ?? 'unknown'
               }, tools=${toolNames.join(',')})`,
             );
             sendForbidden(
               res,
-              'Delegated token is missing a scope claim and actionScopeGateway.enforceDelegatedScope is enabled',
+              'Delegated token is missing a configured action scope claim and actionScopeGateway.enforceDelegatedScope is enabled',
             );
             return;
           }
           logger.warn(
-            `Allowing delegated MCP tools/call without scope claim because actionScopeGateway.enforceDelegatedScope is false (sub=${
+            `Allowing delegated MCP tools/call without action scope because actionScopeGateway.enforceDelegatedScope is false (sub=${
               token.sub ?? 'unknown'
             }, tools=${toolNames.join(',')})`,
           );
@@ -251,12 +256,10 @@ export function createActionScopeGatewayMiddleware(
           return;
         }
 
-        const baseUrl = getLocalBaseUrl(req);
         for (const toolName of toolNames) {
           const lookup = await resolver.resolveMcpTool({
             toolName,
             authorizationHeader: authHeader!,
-            baseUrl,
           });
           const decision = checkLookupAgainstScopes(
             lookup,
@@ -286,18 +289,18 @@ export function createActionScopeGatewayMiddleware(
       if (token.kind === 'delegated-without-scope') {
         if (config.enforceDelegatedScope) {
           logger.warn(
-            `Blocking delegated action invoke without scope claim (sub=${
+            `Blocking delegated action invoke without action scope (sub=${
               token.sub ?? 'unknown'
             }, actionId=${actionId})`,
           );
           sendForbidden(
             res,
-            'Delegated token is missing a scope claim and actionScopeGateway.enforceDelegatedScope is enabled',
+            'Delegated token is missing a configured action scope claim and actionScopeGateway.enforceDelegatedScope is enabled',
           );
           return;
         }
         logger.warn(
-          `Allowing delegated action invoke without scope claim because actionScopeGateway.enforceDelegatedScope is false (sub=${
+          `Allowing delegated action invoke without action scope because actionScopeGateway.enforceDelegatedScope is false (sub=${
             token.sub ?? 'unknown'
           }, actionId=${actionId})`,
         );
@@ -305,12 +308,10 @@ export function createActionScopeGatewayMiddleware(
         return;
       }
 
-      const baseUrl = getLocalBaseUrl(req);
       const lookup = await resolver.resolveInvokeAction({
         pluginId,
         actionId,
         authorizationHeader: authHeader!,
-        baseUrl,
       });
       const decision = checkLookupAgainstScopes(
         lookup,

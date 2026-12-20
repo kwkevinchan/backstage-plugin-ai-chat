@@ -50,15 +50,16 @@ function parseScopes(raw: unknown): Set<string> {
  * Inspects an HTTP `Authorization` header to classify whether the request
  * carries a scoped or delegated Backstage user token (`typ: vnd.backstage.user`).
  *
- * - Missing, non-Bearer, opaque (e.g. static `externalAccess`), or non-user JWTs
- *   (e.g. internal `vnd.backstage.plugin` service tokens) return `pass-through`.
- * - Interactive user tokens (`vnd.backstage.user` with neither `scope` nor
- *   `delegated: true`) return `pass-through`.
- * - Downstream Backstage `httpAuth` always performs cryptographic JWT
- *   verification, so any forged or modified token is rejected with 401.
+ * A token is classified as `'scoped-user'` only when its `scope` claim
+ * intersects `configuredScopes` (the scopes configured under
+ * `actionScopeGateway.scopes`). Standard OIDC scopes such as `openid`,
+ * `profile`, and `email` do not trigger scope enforcement by themselves, so
+ * existing delegated token flows without action scopes fall into
+ * `'delegated-without-scope'` (controlled by `enforceDelegatedScope`).
  */
 export function inspectAuthorizationHeader(
   authHeader: string | undefined,
+  configuredScopes: ReadonlySet<string>,
 ): InspectedToken {
   if (!authHeader) {
     return { kind: 'pass-through' };
@@ -88,8 +89,11 @@ export function inspectAuthorizationHeader(
   const sub = typeof payload.sub === 'string' ? payload.sub : undefined;
   const delegated = payload.delegated === true;
   const scopes = parseScopes(payload.scope);
+  const hasConfiguredScope = Array.from(scopes).some(scope =>
+    configuredScopes.has(scope),
+  );
 
-  if (scopes.size > 0) {
+  if (hasConfiguredScope) {
     return { kind: 'scoped-user', sub, delegated, scopes };
   }
   if (delegated) {

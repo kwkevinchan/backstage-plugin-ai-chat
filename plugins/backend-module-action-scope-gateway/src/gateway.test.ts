@@ -42,7 +42,10 @@ import {
 import { authModuleKeycloakBearerProvider } from '@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider';
 import express from 'express';
 import { exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
-import { classifyActionAttributes } from './actionAttributes';
+import {
+  classifyActionAttributes,
+  HttpActionAttributesResolver,
+} from './actionAttributes';
 import { actionScopeGatewayRootHttpRouterServiceFactory } from './serviceFactory';
 
 const DEMO_FORBIDDEN_WRITE_PERMISSION = createPermission({
@@ -553,6 +556,9 @@ describe('actionScopeGatewayRootHttpRouterServiceFactory (end-to-end)', () => {
         'openid backstage-actions:read backstage-actions:write backstage-actions:destructive',
       );
       const delegatedNoScopeToken = await ctx.exchangeKeycloakToken(undefined);
+      const delegatedOidcOnlyToken = await ctx.exchangeKeycloakToken(
+        'openid profile email',
+      );
       const interactiveToken = await ctx.getInteractiveToken();
       const serviceToken = await ctx.getServiceToken();
 
@@ -586,6 +592,26 @@ describe('actionScopeGatewayRootHttpRouterServiceFactory (end-to-end)', () => {
       expect((await ctx.mcpCall('demo.delete-thing', readToken)).status).toBe(
         403,
       );
+
+      // 1b. Uppercase MCP path must not bypass scope enforcement (Express routing is case-insensitive).
+      const upperMcpWriteRes = await fetch(
+        `${ctx.baseUrl}/API/MCP-ACTIONS/V1`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${readToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 99,
+            method: 'tools/call',
+            params: { name: 'demo.delete-thing', arguments: {} },
+          }),
+        },
+      );
+      expect(upperMcpWriteRes.status).toBe(403);
+      expect(ctx.executedActions).not.toContain('demo:delete-thing');
 
       // 2. Read + Write scope: readOnly & write -> 200, destructive STILL 403 across both entrypoints.
       expect(
@@ -636,9 +662,16 @@ describe('actionScopeGatewayRootHttpRouterServiceFactory (end-to-end)', () => {
         (await ctx.invokeV1('demo:delete-thing', interactiveToken)).status,
       ).toBe(200);
 
-      // 7. Delegated token without scope passes when enforceDelegatedScope is false (default).
+      // 7. Delegated tokens without mapped action scopes (absent or only standard OIDC scopes
+      //    like `openid profile email`) pass when enforceDelegatedScope is false (default).
       expect(
         (await ctx.invokeV1('demo:write-thing', delegatedNoScopeToken)).status,
+      ).toBe(200);
+      expect(
+        (await ctx.invokeV1('demo:read-thing', delegatedOidcOnlyToken)).status,
+      ).toBe(200);
+      expect(
+        (await ctx.invokeV1('demo:write-thing', delegatedOidcOnlyToken)).status,
       ).toBe(200);
 
       // 8. MCP tools/list passes through for scoped tokens.
@@ -685,10 +718,13 @@ describe('actionScopeGatewayRootHttpRouterServiceFactory (end-to-end)', () => {
     }
   });
 
-  it('rejects delegated tokens without scope claim when enforceDelegatedScope is true', async () => {
+  it('rejects delegated tokens without mapped action scopes when enforceDelegatedScope is true', async () => {
     const ctx = await startGatewayBackend({ enforceDelegatedScope: true });
     try {
       const delegatedNoScopeToken = await ctx.exchangeKeycloakToken(undefined);
+      const delegatedOidcOnlyToken = await ctx.exchangeKeycloakToken(
+        'openid profile email',
+      );
       const interactiveToken = await ctx.getInteractiveToken();
 
       expect(
@@ -696,6 +732,12 @@ describe('actionScopeGatewayRootHttpRouterServiceFactory (end-to-end)', () => {
       ).toBe(403);
       expect(
         (await ctx.mcpCall('demo.read-thing', delegatedNoScopeToken)).status,
+      ).toBe(403);
+      expect(
+        (await ctx.invokeV1('demo:read-thing', delegatedOidcOnlyToken)).status,
+      ).toBe(403);
+      expect(
+        (await ctx.mcpCall('demo.read-thing', delegatedOidcOnlyToken)).status,
       ).toBe(403);
 
       // Interactive browser token (no delegated claim) still passes.
@@ -705,5 +747,48 @@ describe('actionScopeGatewayRootHttpRouterServiceFactory (end-to-end)', () => {
     } finally {
       await ctx.backend.stop();
     }
+  });
+
+  it('uses DiscoveryService to resolve HTTPS or non-loopback plugin URLs', async () => {
+    const requestedUrls: string[] = [];
+    const resolver = new HttpActionAttributesResolver({
+      discovery: {
+        getBaseUrl: async pluginId =>
+          `https://internal-plugins.example.com/custom/${pluginId}`,
+        getExternalBaseUrl: async pluginId =>
+          `https://public.example.com/api/${pluginId}`,
+      },
+      cacheTtlMs: 30_000,
+      pluginSources: ['demo'],
+      fetchImpl: async input => {
+        requestedUrls.push(String(input));
+        return new Response(
+          JSON.stringify({
+            actions: [
+              {
+                id: 'demo:read-thing',
+                name: 'read-thing',
+                attributes: { readOnly: true, destructive: false },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      },
+    });
+
+    const lookup = await resolver.resolveInvokeAction({
+      pluginId: 'demo',
+      actionId: 'demo:read-thing',
+      authorizationHeader: 'Bearer test-token',
+    });
+    expect(lookup).toEqual({
+      status: 'found',
+      actionId: 'demo:read-thing',
+      attributes: { readOnly: true, destructive: false },
+    });
+    expect(requestedUrls).toEqual([
+      'https://internal-plugins.example.com/custom/demo/.backstage/actions/v1/actions',
+    ]);
   });
 });

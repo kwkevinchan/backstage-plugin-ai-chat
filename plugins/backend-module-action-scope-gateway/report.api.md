@@ -4,8 +4,8 @@
 
 ```ts
 import type { Config } from '@backstage/config';
+import type { DiscoveryService } from '@backstage/backend-plugin-api';
 import type { LoggerService } from '@backstage/backend-plugin-api';
-import { Request as Request_2 } from 'express';
 import { RequestHandler } from 'express';
 import { RootHttpRouterFactoryOptions } from '@backstage/backend-defaults/rootHttpRouter';
 import type { ServiceFactory } from '@backstage/backend-plugin-api';
@@ -17,13 +17,11 @@ export interface ActionAttributesResolver {
     pluginId: string;
     actionId: string;
     authorizationHeader: string;
-    baseUrl: string;
   }): Promise<ActionLookupResult>;
   // (undocumented)
   resolveMcpTool(params: {
     toolName: string;
     authorizationHeader: string;
-    baseUrl: string;
   }): Promise<ActionLookupResult>;
 }
 
@@ -69,7 +67,7 @@ export interface ActionScopeGatewayMiddlewareOptions {
   actionAttributesResolver?: ActionAttributesResolver;
   // (undocumented)
   config: ActionScopeGatewayConfig;
-  getLocalBaseUrl?: (req: Request_2) => string;
+  discovery?: DiscoveryService;
   // (undocumented)
   logger: LoggerService;
 }
@@ -78,6 +76,7 @@ export interface ActionScopeGatewayMiddlewareOptions {
 export interface ActionScopeGatewayRootHttpRouterOptions
   extends RootHttpRouterFactoryOptions {
   actionAttributesResolver?: ActionScopeGatewayMiddlewareOptions['actionAttributesResolver'];
+  discovery?: DiscoveryService;
 }
 
 // @public
