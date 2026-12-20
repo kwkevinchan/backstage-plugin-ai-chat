@@ -59,6 +59,7 @@ import {
   useSendContents,
   type SendContentsStore,
 } from '../application/sendContents';
+import { useDelegationLiveRefresh } from '../application/useDelegationLiveRefresh';
 import { useSessionChat } from '../application/useSessionChat';
 import { useSessionTools } from '../application/useSessionTools';
 import { useInputConfig } from '../application/useInputConfig';
@@ -566,22 +567,42 @@ export function SessionView(props: SessionViewProps) {
     useState<string>();
   const [delegationBulkBusy, setDelegationBulkBusy] = useState(false);
   const [delegationError, setDelegationError] = useState<string>();
+  // Updated during render so an in-flight refresh can see a session change
+  // before its effect cleanup runs.
+  const delegationSessionRef = useRef(sessionId);
+  delegationSessionRef.current = sessionId;
 
   const refreshDelegations = useCallback(async () => {
     if (!delegationEnabled) return;
-    const [drafts, actions, chains] = await Promise.all([
-      api.listDelegationDrafts
-        ? api.listDelegationDrafts(sessionId).catch(() => [])
-        : Promise.resolve([]),
-      api.listDelegationPendingActions
-        ? api
-            .listDelegationPendingActions(sessionId, { status: 'pending' })
-            .catch(() => [])
-        : Promise.resolve([]),
-      api.listDelegations
-        ? api.listDelegations(sessionId).catch(() => [])
-        : Promise.resolve([]),
-    ]);
+    const requestedSessionId = sessionId;
+    let snapshot: [
+      DelegationDraft[],
+      DelegationPendingAction[],
+      ChatDelegationSummary[],
+    ];
+    try {
+      snapshot = await Promise.all([
+        api.listDelegationDrafts
+          ? api.listDelegationDrafts(requestedSessionId)
+          : Promise.resolve([]),
+        api.listDelegationPendingActions
+          ? api.listDelegationPendingActions(requestedSessionId, {
+              status: 'pending',
+            })
+          : Promise.resolve([]),
+        api.listDelegations
+          ? api.listDelegations(requestedSessionId)
+          : Promise.resolve([]),
+      ]);
+    } catch {
+      // A failed background read keeps the last snapshot, so one transient
+      // error does not hide a pending action or stop the live refresh.
+      return;
+    }
+    const [drafts, actions, chains] = snapshot;
+    // A refresh started for a session the user has left must not overwrite
+    // the session that is now on screen.
+    if (delegationSessionRef.current !== requestedSessionId) return;
     setDelegationDrafts(drafts);
     setPendingActions(actions);
     setDelegationChains(chains);
@@ -590,20 +611,25 @@ export function SessionView(props: SessionViewProps) {
   useEffect(() => {
     if (!delegationEnabled) return undefined;
     let cancelled = false;
+    const requestedSessionId = sessionId;
     const loadDrafts = api.listDelegationDrafts
-      ? api.listDelegationDrafts(sessionId).catch(() => [])
+      ? api.listDelegationDrafts(requestedSessionId).catch(() => [])
       : Promise.resolve([]);
     const loadPending = api.listDelegationPendingActions
       ? api
-          .listDelegationPendingActions(sessionId, { status: 'pending' })
+          .listDelegationPendingActions(requestedSessionId, {
+            status: 'pending',
+          })
           .catch(() => [])
       : Promise.resolve([]);
     const loadChains = api.listDelegations
-      ? api.listDelegations(sessionId).catch(() => [])
+      ? api.listDelegations(requestedSessionId).catch(() => [])
       : Promise.resolve([]);
     Promise.all([loadDrafts, loadPending, loadChains]).then(
       ([drafts, actions, chains]) => {
-        if (cancelled) return;
+        if (cancelled || delegationSessionRef.current !== requestedSessionId) {
+          return;
+        }
         setDelegationDrafts(drafts);
         setPendingActions(actions);
         setDelegationChains(chains);
@@ -613,6 +639,13 @@ export function SessionView(props: SessionViewProps) {
       cancelled = true;
     };
   }, [api, delegationEnabled, sessionId, running]);
+
+  useDelegationLiveRefresh({
+    enabled: delegationEnabled,
+    sessionId,
+    chains: delegationChains,
+    refresh: refreshDelegations,
+  });
 
   const confirmDelegationDraft = useCallback(
     async (draftId: string) => {
