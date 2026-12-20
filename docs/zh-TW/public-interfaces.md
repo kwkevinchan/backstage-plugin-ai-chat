@@ -39,6 +39,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`             | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md`             | 57     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`                | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`                | 57     |
 | `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` | backend-plugin-module | `plugins/auth-backend-module-keycloak-bearer-provider/report.api.md` | 5      |
+| `@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway`          | node-library          | `plugins/backend-module-action-scope-gateway/report.api.md`          | 15     |
 
 ## `@kwkevinchan/ai-chat-harness`
 

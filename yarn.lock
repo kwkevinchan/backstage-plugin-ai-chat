@@ -5816,7 +5816,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider@workspace:plugins/auth-backend-module-keycloak-bearer-provider":
+"@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider@workspace:^, @kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider@workspace:plugins/auth-backend-module-keycloak-bearer-provider":
   version: 0.0.0-use.local
   resolution: "@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider@workspace:plugins/auth-backend-module-keycloak-bearer-provider"
   dependencies:
@@ -5828,6 +5828,28 @@ __metadata:
     "@backstage/plugin-auth-backend": "backstage:^"
     "@backstage/plugin-auth-node": "backstage:^"
     "@backstage/plugin-catalog-node": "backstage:^"
+    "@types/express": "npm:^4.17.21"
+    express: "npm:^4.22.0"
+    jose: "npm:^5.9.6"
+  languageName: unknown
+  linkType: soft
+
+"@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway@workspace:plugins/backend-module-action-scope-gateway":
+  version: 0.0.0-use.local
+  resolution: "@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway@workspace:plugins/backend-module-action-scope-gateway"
+  dependencies:
+    "@backstage/backend-defaults": "backstage:^"
+    "@backstage/backend-plugin-api": "backstage:^"
+    "@backstage/backend-test-utils": "backstage:^"
+    "@backstage/cli": "backstage:^"
+    "@backstage/config": "backstage:^"
+    "@backstage/errors": "backstage:^"
+    "@backstage/plugin-auth-backend": "backstage:^"
+    "@backstage/plugin-auth-node": "backstage:^"
+    "@backstage/plugin-catalog-node": "backstage:^"
+    "@backstage/plugin-permission-common": "backstage:^"
+    "@backstage/plugin-permission-node": "backstage:^"
+    "@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider": "workspace:^"
     "@types/express": "npm:^4.17.21"
     express: "npm:^4.22.0"
     jose: "npm:^5.9.6"

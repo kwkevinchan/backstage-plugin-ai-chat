@@ -333,13 +333,52 @@ describe('authModuleKeycloakBearerProvider', () => {
         3600,
       );
 
-      // 5. Returned Backstage token carries signed `delegated: true` and authenticates as a real user principal.
+      // 5. Returned Backstage token carries signed `delegated: true`, omits `scope` when absent, and authenticates as a real user principal.
       const [, payloadPart] = okBody.backstageIdentity.token.split('.');
       const decodedPayload = JSON.parse(
         Buffer.from(payloadPart, 'base64url').toString('utf8'),
-      ) as { sub?: string; delegated?: boolean };
+      ) as { sub?: string; delegated?: boolean; scope?: string };
       expect(decodedPayload.sub).toBe('user:default/alice');
       expect(decodedPayload.delegated).toBe(true);
+      expect(decodedPayload.scope).toBeUndefined();
+
+      // 5b. Valid JWT with Keycloak `scope` claim -> Backstage token copies normalized `scope` alongside `delegated: true`.
+      const scopedJwt = await new SignJWT({
+        sub: 'kc-alice',
+        email: 'alice@example.com',
+        preferred_username: 'alice',
+        azp: 'orchestrator',
+        typ: 'Bearer',
+        scope:
+          'openid backstage-actions:read  backstage-actions:write backstage-actions:read',
+      })
+        .setProtectedHeader({ alg: 'RS256', kid: 'test-key-1' })
+        .setIssuer(issuer)
+        .setAudience(audience)
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .sign(privateKey);
+
+      const scopedRes = await fetch(
+        `${baseUrl}/api/auth/keycloak-bearer/refresh`,
+        {
+          headers: { Authorization: `Bearer ${scopedJwt}` },
+        },
+      );
+      expect(scopedRes.status).toBe(200);
+      const scopedBody = (await scopedRes.json()) as {
+        backstageIdentity: { token: string };
+      };
+      const [, scopedPayloadPart] =
+        scopedBody.backstageIdentity.token.split('.');
+      const decodedScopedPayload = JSON.parse(
+        Buffer.from(scopedPayloadPart, 'base64url').toString('utf8'),
+      ) as { sub?: string; delegated?: boolean; scope?: string };
+      expect(decodedScopedPayload.sub).toBe('user:default/alice');
+      expect(decodedScopedPayload.delegated).toBe(true);
+      expect(decodedScopedPayload.scope).toBe(
+        'openid backstage-actions:read backstage-actions:write',
+      );
 
       const probeRes = await fetch(`${baseUrl}/api/whoami-probe/me`, {
         headers: {
