@@ -41,8 +41,11 @@ import type {
   DelegationAsyncTaskBinding,
   Logger,
 } from '../../application/ports';
-import type { Principal } from '../../domain';
-import { matchesActionPattern } from '../../domain/toolset';
+import {
+  matchesActionPattern,
+  readPendingActionApproval,
+  type Principal,
+} from '../../domain';
 import { dispatchAuth } from '../tokenExchange/context';
 import type { TokenExchanger } from '../tokenExchange/exchange';
 import { encryptTicket } from '../tokenExchange/jwe';
@@ -182,7 +185,15 @@ export class AsyncTaskToolGateway implements ToolGateway {
       return { status: 'error', message: 'The call has no signed-in user.' };
     }
     let input = stripTrusted(normalized, source);
-    const approval = await this.approvalOf(ctx.sessionId, call.callId);
+    const pendingApproval = principal.delegated
+      ? undefined
+      : readPendingActionApproval(ctx);
+    const approval = pendingApproval
+      ? {
+          decidedBy: pendingApproval.approvedBy,
+          createdAt: pendingApproval.approvedAt,
+        }
+      : await this.approvalOf(ctx.sessionId, call.callId);
     const needsDecision = call.policy === 'ask' || call.readOnly !== true;
     if (needsDecision && !approval) {
       return {

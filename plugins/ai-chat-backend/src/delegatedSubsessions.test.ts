@@ -23,18 +23,22 @@ import { MiddlewareFactory } from '@backstage/backend-defaults/rootHttpRouter';
 import { mockServices } from '@backstage/backend-test-utils';
 import { ConfigReader } from '@backstage/config';
 import type {
+  JsonObject,
   ModelChunk,
   ModelClient,
   ModelInput,
   ToolDescriptor,
   ToolGateway,
+  ToolOutput,
 } from '@kwkevinchan/ai-chat-harness';
 import type { ExecutionPlan } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { createMigratedDb } from './__testUtils__';
+import { AsyncTaskToolGateway } from './adapters/asyncTasks/AsyncTaskToolGateway';
 import { principalFromRequest } from './adapters/backstage/principalFromRequest';
 import { DelegationJweCrypto } from './adapters/delegation';
 import { createRouter } from './adapters/http';
 import { inputConfigOf } from './adapters/http/controllers/attachments';
+import { temporalAsyncTaskPreset } from './asyncTasksConfig';
 import {
   KnexAttachmentStore,
   KnexDelegationRepository,
@@ -137,6 +141,7 @@ async function createEnv(options?: {
   canAutoApprove?: boolean;
   proactiveReport?: boolean;
   principalResolver?: (req: express.Request) => Promise<Principal>;
+  asyncTasks?: boolean;
 }) {
   const db = await createMigratedDb();
   let nowMs = Date.parse('2026-06-15T10:00:00.000Z');
@@ -251,6 +256,22 @@ async function createEnv(options?: {
       readOnly: false,
       inputSchema: { type: 'object' },
     }),
+    ...(options?.asyncTasks
+      ? [
+          makeTool({
+            id: 'temporal:start-workflow',
+            description: 'Start a Temporal workflow',
+            readOnly: false,
+            inputSchema: { type: 'object' },
+          }),
+          makeTool({
+            id: 'temporal:get-workflow',
+            description: 'Get a Temporal workflow',
+            readOnly: true,
+            inputSchema: { type: 'object' },
+          }),
+        ]
+      : []),
   ];
 
   const invokedCalls: Array<{
@@ -258,18 +279,44 @@ async function createEnv(options?: {
     input: unknown;
     principal: Principal;
   }> = [];
-  const tools: ToolGateway = {
+  const innerTools: ToolGateway = {
     list: async () => toolList,
     validate: async (_id, input) => ({ valid: true, input }),
-    execute: async (call, ctx) => {
+    execute: async (call, ctx): Promise<ToolOutput> => {
       invokedCalls.push({
         toolId: call.toolId,
         input: call.input,
         principal: ctx.principal as Principal,
       });
+      if (call.toolId === 'temporal:start-workflow') {
+        const workflowId =
+          typeof call.input.workflowId === 'string'
+            ? call.input.workflowId
+            : 'wf-1';
+        return {
+          status: 'ok',
+          output: {
+            workflowId,
+            runId: 'run-1',
+            namespace: 'default',
+            workflowUrl: `https://temporal.example/${workflowId}`,
+          },
+        };
+      }
       return { status: 'ok', output: { ok: true, toolId: call.toolId } };
     },
   };
+  const tools: ToolGateway = options?.asyncTasks
+    ? new AsyncTaskToolGateway({
+        inner: innerTools,
+        sources: [{ id: 'temporal', ...temporalAsyncTaskPreset() }],
+        items,
+        audit,
+        clock,
+        logger,
+        policy: () => agents.policy(),
+      })
+    : innerTools;
 
   const defaultDraftJson = JSON.stringify(
     basePlan({
@@ -1859,6 +1906,91 @@ describe('delegated sub-sessions, report runs, quota queuing, and fork boundary'
         .set('Authorization', `Bearer ${noEntJwt}`)
         .send({});
       expect(approveRes.status).toBe(200);
+    } finally {
+      await env.db.destroy();
+    }
+  });
+});
+
+describe('pending-action approval of async task dispatches', () => {
+  it('dispatches temporal:start-workflow once from approveOne without writing an approval item', async () => {
+    const alice = makePrincipal('user:default/alice');
+    const env = await createEnv({ asyncTasks: true });
+    try {
+      const main = await env.sessions.create({
+        ownerRef: alice.userRef,
+        agentId: 'default',
+        enabledToolsets: [],
+      });
+      const plan = basePlan({
+        allowedTools: ['catalog:get-entity', 'temporal:start-workflow'],
+        directWriteTools: ['temporal:start-workflow'],
+      });
+      const issued = await env.host.delegation!.grants.issueGrant({
+        rootSessionId: main.id,
+        ownerRef: alice.userRef,
+        subjectToken: 'live-idp-token',
+        useCase: 'subagent',
+        approvalMode: 'manual',
+        planJson: JSON.stringify(plan),
+        budget: plan.budget,
+        circuitBreakerLimit: 3,
+        expiresAt: new Date(env.clock.now().getTime() + 600_000).toISOString(),
+      });
+      const startTool = makeTool({
+        id: 'temporal:start-workflow',
+        description: 'Start a Temporal workflow',
+        readOnly: false,
+        inputSchema: { type: 'object' },
+      });
+      await env.delegationRepo.createPendingAction({
+        id: 'pa-temporal-1',
+        chainId: issued.chain.id,
+        delegationId: issued.delegation.id,
+        rootSessionId: main.id,
+        sourceSessionId: main.id,
+        sourceRunId: 'run-1',
+        ownerRef: alice.userRef,
+        callId: 'call-temporal-1',
+        toolId: startTool.id,
+        inputJson: JSON.stringify({
+          workflowId: 'wf-pending-1',
+          args: { query: 'investigate' },
+        }),
+        schemaHash: startTool.schemaHash,
+        reason: 'out_of_plan',
+        expiresAt: new Date(env.clock.now().getTime() + 300_000).toISOString(),
+        createdAt: env.clock.now().toISOString(),
+      });
+
+      const result = await env.host.useCases.pendingActions!.approveOne({
+        sessionId: main.id,
+        actionId: 'pa-temporal-1',
+        principal: alice,
+      });
+
+      expect(result.status).toBe('executed');
+      expect(result.resultStatus).toBe('ok');
+      expect(env.invokedCalls).toHaveLength(1);
+      expect(env.invokedCalls[0].toolId).toBe('temporal:start-workflow');
+      expect(env.invokedCalls[0].input).toMatchObject({
+        workflowId: 'wf-pending-1',
+        args: {
+          query: 'investigate',
+          aiChat: {
+            requestedBy: alice.userRef,
+            approvedBy: alice.userRef,
+            policy: 'approval',
+          },
+        },
+      });
+      const envelope = (env.invokedCalls[0].input as JsonObject).args as {
+        aiChat: { approvedAt: string };
+      };
+      expect(typeof envelope.aiChat.approvedAt).toBe('string');
+      expect(envelope.aiChat.approvedAt.length).toBeGreaterThan(0);
+      const items = await env.items.read(main.id);
+      expect(items.filter(item => item.kind === 'approval')).toHaveLength(0);
     } finally {
       await env.db.destroy();
     }

@@ -29,6 +29,7 @@ import {
   PendingActionNotFound,
   redactFields,
   toolOutputLimits,
+  withPendingActionApproval,
   type Principal,
   type ToolOutputRule,
 } from '../../domain';
@@ -398,7 +399,12 @@ export class PendingActionService {
           step: 1,
           position: 0,
         },
-        callCtx,
+        withPendingActionApproval(callCtx, {
+          actionId: claimed.id,
+          approvedBy: claimed.decidedBy ?? principal.userRef,
+          approvedAt:
+            claimed.decidedAt ?? this.options.clock.now().toISOString(),
+        }),
         { signal: execSignal },
       );
       if (execution.status === 'ok') {

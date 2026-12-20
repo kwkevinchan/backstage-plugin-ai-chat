@@ -477,7 +477,7 @@ export function createRouter(options: RouterOptions): express.Router {
   );
   router.post(
     '/sessions/:id/delegations/pending-actions/approve-all',
-    route(async (user, req, res) => {
+    withDispatch('user', async (user, req, res) => {
       res.json(await delegations.approveAllPendingActions(user, req.params.id));
     }),
   );
@@ -489,7 +489,7 @@ export function createRouter(options: RouterOptions): express.Router {
   );
   router.post(
     '/sessions/:id/delegations/pending-actions/:actionId/approve',
-    route(async (user, req, res) => {
+    withDispatch('user', async (user, req, res) => {
       res.json(
         await delegations.approvePendingAction(
           user,
