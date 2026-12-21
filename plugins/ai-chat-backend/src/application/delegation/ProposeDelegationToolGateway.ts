@@ -113,7 +113,7 @@ export class ProposeDelegationToolGateway implements ToolGateway {
                   ? { authorizationUrl: result.authorizationUrl }
                   : {}),
                 message:
-                  'This delegation met the automatic approval rules, so no confirmation card is shown. Present the authorizationUrl link to the user so they can authorize an offline token and start the workflow.',
+                  'This delegation met the automatic approval rules, so no confirmation card is shown. The chat already shows an Authorize & start button for it; ask the user to press that button. Do not repeat the authorization URL in your reply.',
               }
             : {
                 mode: result.mode,
