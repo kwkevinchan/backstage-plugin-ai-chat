@@ -74,6 +74,11 @@ export interface DelegationOfflineAuthPort {
     refreshToken?: string;
     idToken?: string;
   }>;
+  revokeRefreshToken?(input: {
+    offlineAuth: DelegationOfflineAuthConfig;
+    refreshToken: string;
+    signal?: AbortSignal;
+  }): Promise<void>;
 }
 
 /** Port for resolving a catalog `TemporalWorkflow` entityRef into a frozen workflow target. */

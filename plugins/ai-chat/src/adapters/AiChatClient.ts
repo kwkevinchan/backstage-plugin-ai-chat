@@ -40,7 +40,6 @@ import {
   type ChatAttachment,
   type ChatDelegationList,
   type ChatDelegationSummary,
-  type ConfirmDelegationDraftResponse,
   type CreateChatSessionRequest,
   type CreateChatShareRequest,
   type DecideToolCallRequest,
@@ -505,19 +504,6 @@ export class AiChatClient implements AiChatApi {
       request,
     );
     return (await response.json()) as AuthorizeDelegationDraftResponse;
-  }
-
-  async confirmDelegationDraft(
-    id: string,
-    draftId: string,
-  ): Promise<ConfirmDelegationDraftResponse> {
-    const response = await this.post(
-      chatPaths.confirmDelegationDraft(id, draftId),
-      {},
-      undefined,
-      true,
-    );
-    return (await response.json()) as ConfirmDelegationDraftResponse;
   }
 
   async rejectDelegationDraft(id: string, draftId: string): Promise<void> {

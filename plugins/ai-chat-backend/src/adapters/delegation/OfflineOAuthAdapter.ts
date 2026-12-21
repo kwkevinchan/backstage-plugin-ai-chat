@@ -119,4 +119,45 @@ export class DefaultDelegationOfflineAuthAdapter
         : {}),
     };
   }
+
+  async revokeRefreshToken(input: {
+    offlineAuth: DelegationOfflineAuthConfig;
+    refreshToken: string;
+    signal?: AbortSignal;
+  }): Promise<void> {
+    const revocationUrl = deriveRevocationUrl(input.offlineAuth.tokenUrl);
+    if (!revocationUrl) return;
+    const body = new URLSearchParams({
+      token: input.refreshToken,
+      token_type_hint: 'refresh_token',
+      client_id: input.offlineAuth.clientId,
+      client_secret: input.offlineAuth.clientSecret,
+    });
+    const timeout = AbortSignal.timeout(input.offlineAuth.timeoutMs);
+    const signal = input.signal
+      ? AbortSignal.any([input.signal, timeout])
+      : timeout;
+    const response = await this.fetchImpl(revocationUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: body.toString(),
+      signal,
+    });
+    if (!response.ok) {
+      throw new DelegationWorkflowError(
+        `OAuth token revocation failed with HTTP ${response.status}`,
+        502,
+      );
+    }
+  }
+}
+
+function deriveRevocationUrl(tokenUrl: string): string | undefined {
+  const trimmed = tokenUrl.replace(/\/+$/, '');
+  if (!trimmed.endsWith('/token')) {
+    return undefined;
+  }
+  return `${trimmed.slice(0, -'/token'.length)}/revoke`;
 }

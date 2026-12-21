@@ -30,7 +30,6 @@ import type { ChatSessionList } from '@kwkevinchan/backstage-plugin-ai-chat-comm
 import type { ChatShare } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatTool } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatToolset } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { ConfirmDelegationDraftResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { CreateChatSessionRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { CreateChatShareRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { DecideToolCallRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -69,10 +68,6 @@ export interface AiChatApi {
     request?: AuthorizeDelegationDraftRequest,
   ): Promise<AuthorizeDelegationDraftResponse>;
   cancelRun(id: string, runId: string): Promise<void>;
-  confirmDelegationDraft?(
-    id: string,
-    draftId: string,
-  ): Promise<ConfirmDelegationDraftResponse>;
   createMemory?(request: CreateChatMemoryRequest): Promise<ChatMemory>;
   // (undocumented)
   createSession(request?: CreateChatSessionRequest): Promise<ChatSession>;

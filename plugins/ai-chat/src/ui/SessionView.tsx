@@ -530,8 +530,6 @@ export function SessionView(props: SessionViewProps) {
 
   const delegationEnabled =
     !readOnly && inputConfig?.delegation?.enabled === true;
-  const delegationOfflineAuthEnabled =
-    inputConfig?.delegation?.offlineAuthEnabled === true;
   const [delegationDrafts, setDelegationDrafts] = useState<DelegationDraft[]>(
     [],
   );
@@ -687,33 +685,27 @@ export function SessionView(props: SessionViewProps) {
 
   const confirmDelegationDraft = useCallback(
     async (draftId: string) => {
+      if (!api.authorizeDelegationDraft) return;
       setDelegationBusyDraftId(draftId);
       setDelegationError(undefined);
       try {
-        if (delegationOfflineAuthEnabled && api.authorizeDelegationDraft) {
-          const redirectAfter =
-            typeof window !== 'undefined'
-              ? `${window.location.pathname}${window.location.search}`
-              : undefined;
-          const res = await api.authorizeDelegationDraft(sessionId, draftId, {
-            ...(redirectAfter ? { redirectAfter } : {}),
-          });
-          if (typeof window !== 'undefined') {
-            window.location.assign(res.authorizationUrl);
-          }
-          return;
+        const redirectAfter =
+          typeof window !== 'undefined'
+            ? `${window.location.pathname}${window.location.search}`
+            : undefined;
+        const res = await api.authorizeDelegationDraft(sessionId, draftId, {
+          ...(redirectAfter ? { redirectAfter } : {}),
+        });
+        if (typeof window !== 'undefined') {
+          window.location.assign(res.authorizationUrl);
         }
-        if (!api.confirmDelegationDraft) return;
-        await api.confirmDelegationDraft(sessionId, draftId);
-        setDelegationDrafts(prev => prev.filter(d => d.id !== draftId));
-        await refreshDelegations();
       } catch (error) {
         setDelegationError(describeError(error));
       } finally {
         setDelegationBusyDraftId(undefined);
       }
     },
-    [api, delegationOfflineAuthEnabled, refreshDelegations, sessionId],
+    [api, sessionId],
   );
 
   const rejectDelegationDraft = useCallback(
@@ -955,7 +947,6 @@ export function SessionView(props: SessionViewProps) {
                       key={draft.id}
                       draft={draft}
                       busy={delegationBusyDraftId === draft.id}
-                      offlineAuthEnabled={delegationOfflineAuthEnabled}
                       error={delegationError}
                       onConfirm={id => void confirmDelegationDraft(id)}
                       onReject={id => void rejectDelegationDraft(id)}

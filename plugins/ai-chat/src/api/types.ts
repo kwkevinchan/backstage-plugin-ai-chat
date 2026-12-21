@@ -37,7 +37,6 @@ import type {
   AuthorizeDelegationDraftResponse,
   ChatAttachment,
   ChatDelegationSummary,
-  ConfirmDelegationDraftResponse,
   CreateChatSessionRequest,
   CreateChatShareRequest,
   DecideToolCallRequest,
@@ -258,11 +257,6 @@ export interface AiChatApi {
     draftId: string,
     request?: AuthorizeDelegationDraftRequest,
   ): Promise<AuthorizeDelegationDraftResponse>;
-  /** Confirms a delegation draft and starts its external delegation workflow. */
-  confirmDelegationDraft?(
-    id: string,
-    draftId: string,
-  ): Promise<ConfirmDelegationDraftResponse>;
   /** Rejects an awaiting delegation draft without starting a workflow. */
   rejectDelegationDraft?(id: string, draftId: string): Promise<void>;
   /** Lists external delegations belonging to a session. */

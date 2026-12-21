@@ -602,35 +602,62 @@ export class DelegationService {
       );
     }
 
-    verifyOAuthTokenMatchesOwner(
-      stored.ownerRef,
-      tokenRes.idToken,
-      tokenRes.accessToken,
-    );
-
-    const claim = await this.options.store.claimDraftForConfirmation({
-      draftId: stored.draftId,
-      rootSessionId: stored.sessionId,
-      ownerRef: stored.ownerRef,
-      nowIso,
-    });
-    if (!claim) {
-      throw new DelegationDraftConflict(
-        `Draft ${stored.draftId} is no longer awaiting confirmation`,
-      );
-    }
-    const { draft: claimed, previousStatus } = claim;
-
-    const parsedPlan = parseStoredPlan(claimed.planJson);
-    const resolvedExpiry = new Date(
-      now.getTime() + parsedPlan.ttlSeconds * 1000,
-    ).toISOString();
-    const finalPlan: ExecutionPlan = {
-      ...parsedPlan,
-      expiresAt: resolvedExpiry,
+    const revokeUnusedToken = async () => {
+      if (!this.options.offlineAuthPort.revokeRefreshToken) return;
+      try {
+        await this.options.offlineAuthPort.revokeRefreshToken({
+          offlineAuth,
+          refreshToken: tokenRes.refreshToken!,
+          signal: input.signal,
+        });
+      } catch (revokeError) {
+        this.options.logger.warn(
+          `Could not revoke unused offline refresh token after delegation callback failure: ${
+            revokeError instanceof Error
+              ? revokeError.message
+              : String(revokeError)
+          }`,
+        );
+      }
     };
 
+    let claimedInfo:
+      | {
+          draftId: string;
+          previousStatus: 'awaiting_confirm' | 'auto_approve_pending';
+        }
+      | undefined;
+
     try {
+      verifyOAuthTokenMatchesOwner(
+        stored.ownerRef,
+        tokenRes.idToken,
+        tokenRes.accessToken,
+      );
+
+      const claim = await this.options.store.claimDraftForConfirmation({
+        draftId: stored.draftId,
+        rootSessionId: stored.sessionId,
+        ownerRef: stored.ownerRef,
+        nowIso,
+      });
+      if (!claim) {
+        throw new DelegationDraftConflict(
+          `Draft ${stored.draftId} is no longer awaiting confirmation`,
+        );
+      }
+      const { draft: claimed, previousStatus } = claim;
+      claimedInfo = { draftId: claimed.id, previousStatus };
+
+      const parsedPlan = parseStoredPlan(claimed.planJson);
+      const resolvedExpiry = new Date(
+        now.getTime() + parsedPlan.ttlSeconds * 1000,
+      ).toISOString();
+      const finalPlan: ExecutionPlan = {
+        ...parsedPlan,
+        expiresAt: resolvedExpiry,
+      };
+
       const delegationId = this.options.ids.next();
       const workflowId = `delegation-${delegationId}`;
       const sealedTicket =
@@ -666,11 +693,14 @@ export class DelegationService {
         redirectUrl: baseReturnUrl,
       };
     } catch (error) {
-      await this.options.store.revertDraftToAwaitingConfirm({
-        draftId: claimed.id,
-        status: previousStatus,
-        nowIso: this.options.clock.now().toISOString(),
-      });
+      await revokeUnusedToken();
+      if (claimedInfo) {
+        await this.options.store.revertDraftToAwaitingConfirm({
+          draftId: claimedInfo.draftId,
+          status: claimedInfo.previousStatus,
+          nowIso: this.options.clock.now().toISOString(),
+        });
+      }
       throw error;
     }
   }
@@ -1266,6 +1296,11 @@ export class DelegationService {
     const effectiveStatus: ChatDelegationStatus = closedWithoutResult
       ? 'failed'
       : live.status;
+    const mergedCircuitBreakerTripped =
+      record.circuitBreakerTripped || live.circuitBreakerTripped;
+    const mergedUsedTokens = Math.max(record.usedTokens, live.usedTokens);
+    const mergedToolCalls = Math.max(record.toolCalls, live.toolCalls);
+    const mergedExecutionMs = Math.max(record.executionMs, live.executionMs);
     const trippedAtIso =
       live.circuitBreakerTrippedAt !== undefined
         ? new Date(live.circuitBreakerTrippedAt).toISOString()
@@ -1295,10 +1330,10 @@ export class DelegationService {
       ...(workspaceId !== undefined ? { workspaceId } : {}),
       ...(summary !== undefined ? { summary } : {}),
       ...(endReason !== undefined ? { endReason } : {}),
-      usedTokens: live.usedTokens,
-      toolCalls: live.toolCalls,
-      executionMs: live.executionMs,
-      circuitBreakerTripped: live.circuitBreakerTripped,
+      usedTokens: mergedUsedTokens,
+      toolCalls: mergedToolCalls,
+      executionMs: mergedExecutionMs,
+      circuitBreakerTripped: mergedCircuitBreakerTripped,
       ...(trippedAtIso !== undefined
         ? { circuitBreakerTrippedAt: trippedAtIso }
         : {}),
@@ -1312,6 +1347,20 @@ export class DelegationService {
       live.finalResult &&
       !reportDeliveredAt
     ) {
+      const reportUsedTokens = Math.max(
+        mergedUsedTokens,
+        live.finalResult.usedTokens,
+      );
+      const reportToolCalls = Math.max(
+        mergedToolCalls,
+        live.finalResult.toolCalls,
+      );
+      const reportExecutionMs = Math.max(
+        mergedExecutionMs,
+        live.finalResult.executionMs,
+      );
+      const reportCircuitBreakerTripped =
+        mergedCircuitBreakerTripped || live.finalResult.circuitBreakerTripped;
       const reportText = formatDelegationReport({
         goal: record.goal,
         status: live.finalResult.status,
@@ -1319,8 +1368,8 @@ export class DelegationService {
         reason: live.finalResult.reason,
         workspaceId: live.finalResult.workspaceId ?? workspaceId,
         steps: live.finalResult.steps,
-        usedTokens: live.finalResult.usedTokens,
-        toolCalls: live.finalResult.toolCalls,
+        usedTokens: reportUsedTokens,
+        toolCalls: reportToolCalls,
         lostWorktreeStepId: live.finalResult.lostWorktreeStepId,
       });
       const res = await this.options.store.deliverReportIdempotent({
@@ -1331,10 +1380,10 @@ export class DelegationService {
         summary: live.finalResult.summary,
         endReason: live.finalResult.reason,
         workspaceId: live.finalResult.workspaceId ?? workspaceId,
-        usedTokens: live.finalResult.usedTokens,
-        toolCalls: live.finalResult.toolCalls,
-        executionMs: live.finalResult.executionMs,
-        circuitBreakerTripped: live.finalResult.circuitBreakerTripped,
+        usedTokens: reportUsedTokens,
+        toolCalls: reportToolCalls,
+        executionMs: reportExecutionMs,
+        circuitBreakerTripped: reportCircuitBreakerTripped,
         ...(trippedAtIso !== undefined
           ? { circuitBreakerTrippedAt: trippedAtIso }
           : {}),
@@ -1351,10 +1400,10 @@ export class DelegationService {
       ...(workspaceId !== undefined ? { workspaceId } : {}),
       ...(summary !== undefined ? { summary } : {}),
       ...(endReason !== undefined ? { endReason } : {}),
-      usedTokens: live.usedTokens,
-      toolCalls: live.toolCalls,
-      executionMs: live.executionMs,
-      circuitBreakerTripped: live.circuitBreakerTripped,
+      usedTokens: mergedUsedTokens,
+      toolCalls: mergedToolCalls,
+      executionMs: mergedExecutionMs,
+      circuitBreakerTripped: mergedCircuitBreakerTripped,
       ...(trippedAtIso !== undefined
         ? { circuitBreakerTrippedAt: trippedAtIso }
         : {}),
@@ -1364,7 +1413,14 @@ export class DelegationService {
 
     return toPublicSummary(
       updatedRecord,
-      { ...live, status: effectiveStatus },
+      {
+        ...live,
+        status: effectiveStatus,
+        usedTokens: mergedUsedTokens,
+        toolCalls: mergedToolCalls,
+        executionMs: mergedExecutionMs,
+        circuitBreakerTripped: mergedCircuitBreakerTripped,
+      },
       plan,
     );
   }
@@ -1640,16 +1696,17 @@ function toPublicSummary(
     completedSteps: live?.completedSteps ?? 0,
     failedSteps: live?.failedSteps ?? 0,
     consecutiveFailures: live?.consecutiveFailures ?? 0,
-    circuitBreakerTripped:
-      live?.circuitBreakerTripped ?? record.circuitBreakerTripped,
+    circuitBreakerTripped: Boolean(
+      record.circuitBreakerTripped || live?.circuitBreakerTripped,
+    ),
     ...(record.circuitBreakerTrippedAt
       ? { circuitBreakerTrippedAt: record.circuitBreakerTrippedAt }
       : {}),
-    usedTokens: live?.usedTokens ?? record.usedTokens,
+    usedTokens: Math.max(record.usedTokens, live?.usedTokens ?? 0),
     maxTotalTokens: record.maxTotalTokens,
-    toolCalls: live?.toolCalls ?? record.toolCalls,
+    toolCalls: Math.max(record.toolCalls, live?.toolCalls ?? 0),
     maxToolCalls: record.maxToolCalls,
-    executionMs: live?.executionMs ?? record.executionMs,
+    executionMs: Math.max(record.executionMs, live?.executionMs ?? 0),
     ...(record.summary !== undefined ? { summary: record.summary } : {}),
     ...(record.endReason !== undefined ? { endReason: record.endReason } : {}),
     ...(record.reportDeliveredAt

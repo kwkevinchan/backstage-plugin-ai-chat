@@ -574,7 +574,6 @@ describe('AiChatClient', () => {
     await client.authorizeDelegationDraft('s1', 'd/1', {
       redirectAfter: '/ai-chat/s1',
     });
-    await client.confirmDelegationDraft('s1', 'd/1');
     await client.rejectDelegationDraft('s1', 'd/1');
     await client.listDelegations('s1');
     await client.approveDelegationStep('s1', 'del/1', {
@@ -592,10 +591,6 @@ describe('AiChatClient', () => {
       [
         'POST',
         'http://backend/api/ai-chat/sessions/s1/delegations/drafts/d%2F1/authorize',
-      ],
-      [
-        'POST',
-        'http://backend/api/ai-chat/sessions/s1/delegations/drafts/d%2F1/confirm',
       ],
       [
         'POST',
@@ -619,10 +614,10 @@ describe('AiChatClient', () => {
     expect(fetch.mock.calls[0][1]?.headers).toMatchObject({
       'AI-Chat-IdP-Token': 'idp-tok-1',
     });
-    expect(fetch.mock.calls[3][1]?.headers).toMatchObject({
-      'AI-Chat-IdP-Token': 'idp-tok-1',
-    });
-    expect(fetch.mock.calls[6][1]?.headers).not.toHaveProperty(
+    expect(fetch.mock.calls[2][1]?.headers).not.toHaveProperty(
+      'AI-Chat-IdP-Token',
+    );
+    expect(fetch.mock.calls[5][1]?.headers).not.toHaveProperty(
       'AI-Chat-IdP-Token',
     );
   });

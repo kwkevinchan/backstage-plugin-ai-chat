@@ -1141,6 +1141,239 @@ describe('Temporal delegation service & action', () => {
       await h.db.destroy();
     }
   });
+
+  it('preserves circuit breaker state and usage counters on describe-fallback snapshots and leaves records untouched when getStatus throws', async () => {
+    const h = await createHarness({
+      offlineAuthEnabled: true,
+      canAutoApprove: true,
+      sessionAutoApprove: true,
+    });
+    try {
+      const proposed = await h.service.proposePlan({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      const state = new URL(proposed.authorizationUrl!).searchParams.get(
+        'state',
+      )!;
+      const started = await h.service.completeOfflineAuthCallback({
+        state,
+        code: 'code-cb-preserve',
+      });
+      const delegationId = started.delegationId!;
+      const workflowId = started.workflowId!;
+      const trippedAtMs = Date.parse(NOW_ISO);
+
+      // Step 1: record live progress with circuitBreakerTripped + non-zero usage.
+      h.wf.statuses.set(workflowId, {
+        ...h.wf.statuses.get(workflowId)!,
+        status: 'running',
+        circuitBreakerTripped: true,
+        circuitBreakerTrippedAt: trippedAtMs,
+        usedTokens: 4200,
+        toolCalls: 6,
+        executionMs: 12_345,
+      });
+      const initialList = await h.service.listDelegations({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      expect(initialList[0].circuitBreakerTripped).toBe(true);
+      expect(initialList[0].usedTokens).toBe(4200);
+      expect(initialList[0].toolCalls).toBe(6);
+      expect(initialList[0].executionMs).toBe(12_345);
+
+      // Step 2: both query() and describe() fail (getStatus throws) -> record remains unchanged.
+      const originalGetStatus = h.wf.client.getStatus;
+      h.wf.client.getStatus = async () => {
+        throw new Error('Temporal frontend unavailable');
+      };
+      const duringOutage = await h.service.listDelegations({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      expect(duringOutage[0].status).toBe('running');
+      expect(duringOutage[0].circuitBreakerTripped).toBe(true);
+      expect(duringOutage[0].circuitBreakerTrippedAt).toBe(NOW_ISO);
+      expect(duringOutage[0].usedTokens).toBe(4200);
+      expect(duringOutage[0].toolCalls).toBe(6);
+      expect(duringOutage[0].executionMs).toBe(12_345);
+
+      const recAfterOutage = await h.store.getRecord(delegationId);
+      expect(recAfterOutage?.status).toBe('running');
+      expect(recAfterOutage?.circuitBreakerTripped).toBe(true);
+      expect(recAfterOutage?.circuitBreakerTrippedAt).toBe(NOW_ISO);
+      expect(recAfterOutage?.usedTokens).toBe(4200);
+      expect(recAfterOutage?.toolCalls).toBe(6);
+      expect(recAfterOutage?.executionMs).toBe(12_345);
+
+      // Step 3: query() fails while describe() reports closed (synthetic zeroed fallback snapshot).
+      h.wf.client.getStatus = originalGetStatus;
+      h.wf.statuses.set(workflowId, {
+        delegationId,
+        owner: owner.userRef,
+        status: 'failed',
+        queuedForQuota: false,
+        currentStepIndex: 0,
+        totalSteps: 0,
+        completedSteps: 0,
+        failedSteps: 0,
+        consecutiveFailures: 0,
+        circuitBreakerTripped: false,
+        usedTokens: 0,
+        toolCalls: 0,
+        executionMs: 0,
+        planExpiresAt: 0,
+        appendedMessages: [],
+        resultFinalized: false,
+      });
+
+      const reconciled = await h.service.listDelegations({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      expect(reconciled[0].status).toBe('failed');
+      expect(reconciled[0].circuitBreakerTripped).toBe(true);
+      expect(reconciled[0].circuitBreakerTrippedAt).toBe(NOW_ISO);
+      expect(reconciled[0].usedTokens).toBe(4200);
+      expect(reconciled[0].toolCalls).toBe(6);
+      expect(reconciled[0].executionMs).toBe(12_345);
+
+      const recAfterFallback = await h.store.getRecord(delegationId);
+      expect(recAfterFallback?.status).toBe('failed');
+      expect(recAfterFallback?.circuitBreakerTripped).toBe(true);
+      expect(recAfterFallback?.circuitBreakerTrippedAt).toBe(NOW_ISO);
+      expect(recAfterFallback?.usedTokens).toBe(4200);
+      expect(recAfterFallback?.toolCalls).toBe(6);
+      expect(recAfterFallback?.executionMs).toBe(12_345);
+
+      // Condition 5 cooldown must still block auto-approval for this owner.
+      const nextProposal = await h.service.proposePlan({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      expect(nextProposal.mode).toBe('awaiting_confirm');
+    } finally {
+      await h.db.destroy();
+    }
+  });
+
+  it('revokes newly exchanged offline refresh tokens when callback owner check, draft claim, or workflow start fails', async () => {
+    const revokeCalls: Array<{ url: string; body: string }> = [];
+    let tokenOwner = 'bob';
+    let refreshSeq = 0;
+    let revokeStatus = 200;
+
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.endsWith('/revoke')) {
+        revokeCalls.push({ url, body: String(init?.body ?? '') });
+        return new Response('', { status: revokeStatus });
+      }
+      refreshSeq += 1;
+      return new Response(
+        JSON.stringify({
+          access_token: makeJwtPayload({ preferred_username: tokenOwner }),
+          refresh_token: `offline-refresh-${refreshSeq}`,
+          id_token: makeJwtPayload({ preferred_username: tokenOwner }),
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    };
+
+    const h = await createHarness({
+      offlineAuthEnabled: true,
+      fetchImpl,
+    });
+    try {
+      // 1. Owner mismatch -> revokes token and throws DelegationOAuthStateInvalid.
+      const proposed1 = await h.service.proposePlan({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      const auth1 = await h.service.beginOfflineAuth({
+        sessionId: h.session.id,
+        draftId: proposed1.draft!.id,
+        principal: owner,
+      });
+      await expect(
+        h.service.completeOfflineAuthCallback({
+          state: auth1.state,
+          code: 'code-mismatch',
+        }),
+      ).rejects.toThrow(DelegationOAuthStateInvalid);
+      expect(revokeCalls).toHaveLength(1);
+      expect(revokeCalls[0].url).toBe(
+        'https://kc.test/realms/demo/protocol/openid-connect/revoke',
+      );
+      expect(revokeCalls[0].body).toContain('token=offline-refresh-1');
+      expect(revokeCalls[0].body).toContain('token_type_hint=refresh_token');
+
+      // 2. Draft already rejected (claim conflict) -> revokes token and throws conflict.
+      tokenOwner = 'alice';
+      const auth2 = await h.service.beginOfflineAuth({
+        sessionId: h.session.id,
+        draftId: proposed1.draft!.id,
+        principal: owner,
+      });
+      await h.service.rejectDraft({
+        sessionId: h.session.id,
+        draftId: proposed1.draft!.id,
+        principal: owner,
+      });
+      await expect(
+        h.service.completeOfflineAuthCallback({
+          state: auth2.state,
+          code: 'code-conflict',
+        }),
+      ).rejects.toThrow(/no longer awaiting confirmation/i);
+      expect(revokeCalls).toHaveLength(2);
+      expect(revokeCalls[1].body).toContain('token=offline-refresh-2');
+
+      // 3. Workflow start fails (even when revoke returns 500) -> revokes, reverts draft, preserves original error.
+      const proposed3 = await h.service.proposePlan({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      const auth3 = await h.service.beginOfflineAuth({
+        sessionId: h.session.id,
+        draftId: proposed3.draft!.id,
+        principal: owner,
+      });
+      const originalStart = h.wf.client.startDelegation;
+      h.wf.client.startDelegation = async () => {
+        throw new Error('Temporal cluster unavailable');
+      };
+      revokeStatus = 500;
+      await expect(
+        h.service.completeOfflineAuthCallback({
+          state: auth3.state,
+          code: 'code-start-fail',
+        }),
+      ).rejects.toThrow(/Temporal cluster unavailable/);
+      expect(revokeCalls).toHaveLength(3);
+      expect(revokeCalls[2].body).toContain('token=offline-refresh-3');
+      const revertedDraft = await h.store.getDraft(proposed3.draft!.id);
+      expect(revertedDraft?.status).toBe('awaiting_confirm');
+
+      // 4. Successful callback does not revoke the token.
+      h.wf.client.startDelegation = originalStart;
+      revokeStatus = 200;
+      const auth4 = await h.service.beginOfflineAuth({
+        sessionId: h.session.id,
+        draftId: proposed3.draft!.id,
+        principal: owner,
+      });
+      const ok = await h.service.completeOfflineAuthCallback({
+        state: auth4.state,
+        code: 'code-ok',
+      });
+      expect(ok.delegationId).toBeDefined();
+      expect(revokeCalls).toHaveLength(3);
+    } finally {
+      await h.db.destroy();
+    }
+  });
 });
 
 describe('aiChatPlugin Temporal delegation HTTP routes', () => {

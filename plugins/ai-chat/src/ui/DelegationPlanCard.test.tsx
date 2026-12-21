@@ -72,7 +72,6 @@ describe('DelegationPlanCard', () => {
     render(
       <DelegationPlanCard
         draft={sampleDraft}
-        offlineAuthEnabled
         onConfirm={onConfirm}
         onReject={onReject}
       />,
@@ -138,7 +137,7 @@ describe('DelegationPlanCard', () => {
       screen.queryByTestId('delegation-direct-writes-warning'),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Confirm & start' }),
+      screen.getByRole('button', { name: 'Authorize & start' }),
     ).toBeInTheDocument();
   });
 });

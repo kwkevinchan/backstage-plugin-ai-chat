@@ -21,7 +21,6 @@ import { cx } from './styles';
 export interface DelegationPlanCardProps {
   draft: DelegationDraft;
   busy?: boolean;
-  offlineAuthEnabled?: boolean;
   error?: string;
   onConfirm(draftId: string): void;
   onReject(draftId: string): void;
@@ -49,14 +48,7 @@ function formatDuration(seconds: number): string {
  * `denyEntities`, budget caps, and expiry before starting the workflow.
  */
 export function DelegationPlanCard(props: DelegationPlanCardProps) {
-  const {
-    draft,
-    busy = false,
-    offlineAuthEnabled = false,
-    error,
-    onConfirm,
-    onReject,
-  } = props;
+  const { draft, busy = false, error, onConfirm, onReject } = props;
   const { plan } = draft;
   const directWriteSet = new Set(plan.directWriteTools);
   const otherAllowedTools = plan.allowedTools.filter(
@@ -236,12 +228,7 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
           isDisabled={busy}
           onPress={() => onConfirm(draft.id)}
         >
-          {(() => {
-            if (busy) {
-              return offlineAuthEnabled ? 'Redirecting…' : 'Confirming…';
-            }
-            return offlineAuthEnabled ? 'Authorize & start' : 'Confirm & start';
-          })()}
+          {busy ? 'Redirecting…' : 'Authorize & start'}
         </Button>
       </div>
     </section>

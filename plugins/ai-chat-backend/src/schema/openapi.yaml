@@ -2927,24 +2927,13 @@ paths:
           type: string
     post:
       operationId: confirmDelegationDraft
+      deprecated: true
       tags: [Delegations]
-      summary: Confirm a delegation draft and start the external delegation workflow.
-      description: Atomically confirms an awaiting delegation draft and starts the external delegation workflow. When `aiChat.delegation.offlineAuth.enabled` is true without a fallback token exchange, returns 400 (`DelegationIdpTokenRequired`) so the client uses `/authorize`.
+      summary: Direct draft confirmation endpoint (disabled; requires /authorize).
+      description: Direct confirmation without an OAuth 2.0 offline refresh token is disabled. Authenticated callers for an existing session always receive 400 (`DelegationIdpTokenRequired`) and must initiate OAuth 2.0 Authorization Code + PKCE via `POST /sessions/{id}/delegations/drafts/{draftId}/authorize` instead. Returns 403 for delegated principals and 404 when the session does not exist or delegation is disabled.
       responses:
         '200':
-          description: Draft confirmed and delegation workflow started.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  draft:
-                    $ref: '#/components/schemas/DelegationDraft'
-                  delegation:
-                    $ref: '#/components/schemas/ChatDelegationSummary'
-                  plan:
-                    $ref: '#/components/schemas/ExecutionPlan'
-                required: [draft, delegation, plan]
+          description: Unused; direct confirmation is disabled and always rejects with 400 (`DelegationIdpTokenRequired`).
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -2952,8 +2941,6 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
         '404':
-          $ref: '#/components/responses/Error'
-        '409':
           $ref: '#/components/responses/Error'
   /sessions/{id}/delegations/drafts/{draftId}/reject:
     parameters:
