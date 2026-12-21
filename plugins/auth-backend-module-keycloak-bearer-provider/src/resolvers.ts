@@ -24,7 +24,35 @@ import {
 } from '@backstage/plugin-auth-node';
 import type { KeycloakBearerResult } from './authenticator';
 
-function withDelegatedClaim(ctx: AuthResolverContext): AuthResolverContext {
+function extractScopeClaim(
+  claims: Record<string, unknown>,
+): string | undefined {
+  const raw = claims.scope;
+  let parts: string[];
+  if (typeof raw === 'string') {
+    parts = raw.trim().split(/\s+/).filter(Boolean);
+  } else if (Array.isArray(raw)) {
+    parts = raw
+      .filter((entry): entry is string => typeof entry === 'string')
+      .flatMap(entry => entry.trim().split(/\s+/))
+      .filter(Boolean);
+  } else {
+    return undefined;
+  }
+  if (parts.length === 0) {
+    return undefined;
+  }
+  return Array.from(new Set(parts)).join(' ');
+}
+
+function withDelegatedClaim(
+  ctx: AuthResolverContext,
+  scope?: string,
+): AuthResolverContext {
+  const extraClaims: Record<string, string | boolean> = {
+    delegated: true,
+    ...(scope ? { scope } : {}),
+  };
   return {
     findCatalogUser: query => ctx.findCatalogUser(query),
     resolveOwnershipEntityRefs: entity =>
@@ -34,7 +62,7 @@ function withDelegatedClaim(ctx: AuthResolverContext): AuthResolverContext {
         ...params,
         claims: {
           ...params.claims,
-          delegated: true,
+          ...extraClaims,
         },
       }),
     signInWithCatalogUser: async (query, options) => {
@@ -52,7 +80,7 @@ function withDelegatedClaim(ctx: AuthResolverContext): AuthResolverContext {
           claims: {
             sub,
             ent: ownershipEntityRefs,
-            delegated: true,
+            ...extraClaims,
           },
         });
       } catch (error) {
@@ -75,7 +103,7 @@ function withDelegatedClaim(ctx: AuthResolverContext): AuthResolverContext {
           claims: {
             sub,
             ent: [sub],
-            delegated: true,
+            ...extraClaims,
           },
         });
       }
@@ -88,7 +116,21 @@ function withDelegatedSignInResolver<TAuthResult, TOptions>(
 ): SignInResolverFactory<TAuthResult, TOptions> {
   const wrapped = ((...args: Parameters<typeof factory>) => {
     const resolver = factory(...args);
-    return (info, ctx) => resolver(info, withDelegatedClaim(ctx));
+    return (info, ctx) => {
+      const claims =
+        info &&
+        typeof info === 'object' &&
+        'result' in info &&
+        info.result &&
+        typeof info.result === 'object' &&
+        'claims' in info.result &&
+        info.result.claims &&
+        typeof info.result.claims === 'object'
+          ? (info.result.claims as Record<string, unknown>)
+          : {};
+      const scope = extractScopeClaim(claims);
+      return resolver(info, withDelegatedClaim(ctx, scope));
+    };
   }) as SignInResolverFactory<TAuthResult, TOptions>;
   if (factory.optionsJsonSchema) {
     wrapped.optionsJsonSchema = factory.optionsJsonSchema;
@@ -98,9 +140,9 @@ function withDelegatedSignInResolver<TAuthResult, TOptions>(
 
 /**
  * Built-in sign-in resolvers for the `keycloak-bearer` proxy auth provider.
- * Every issued Backstage user token carries a signed `delegated: true` claim so
- * downstream plugins can distinguish delegated credentials from interactive
- * browser sessions.
+ * Every issued Backstage user token carries a signed `delegated: true` claim
+ * and copies any `scope` claim from the verified Keycloak JWT so downstream
+ * gateways can enforce scope-based action restrictions.
  *
  * @public
  */
@@ -119,7 +161,10 @@ export namespace keycloakBearerSignInResolvers {
               'Keycloak bearer token is missing a preferred_username claim',
             );
           }
-          return withDelegatedClaim(ctx).signInWithCatalogUser({
+          const scope = extractScopeClaim(
+            info.result.claims as Record<string, unknown>,
+          );
+          return withDelegatedClaim(ctx, scope).signInWithCatalogUser({
             entityRef: { name: username.trim() },
           });
         };

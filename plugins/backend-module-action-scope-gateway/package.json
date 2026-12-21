@@ -1,0 +1,77 @@
+{
+  "name": "@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway",
+  "version": "0.1.0",
+  "description": "Root HTTP router scope gateway middleware for Backstage Actions Invoke API and MCP Actions, enforcing OAuth2 scopes on delegated user tokens against declared action attributes.",
+  "license": "Apache-2.0",
+  "keywords": [
+    "backstage",
+    "actions",
+    "mcp",
+    "oauth2",
+    "scope",
+    "gateway",
+    "security"
+  ],
+  "homepage": "https://github.com/kwkevinchan/backstage-plugin-ai-chat/tree/main/plugins/backend-module-action-scope-gateway",
+  "bugs": {
+    "url": "https://github.com/kwkevinchan/backstage-plugin-ai-chat/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kwkevinchan/backstage-plugin-ai-chat",
+    "directory": "plugins/backend-module-action-scope-gateway"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "typesVersions": {
+    "*": {
+      "package.json": [
+        "package.json"
+      ]
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "backstage": {
+    "role": "node-library"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "config.d.ts"
+  ],
+  "configSchema": "config.d.ts",
+  "scripts": {
+    "start": "backstage-cli package start",
+    "build": "backstage-cli package build",
+    "lint": "backstage-cli package lint",
+    "test": "backstage-cli package test",
+    "clean": "backstage-cli package clean",
+    "prepack": "backstage-cli package prepack",
+    "postpack": "backstage-cli package postpack"
+  },
+  "dependencies": {
+    "@backstage/backend-defaults": "backstage:^",
+    "@backstage/backend-plugin-api": "backstage:^",
+    "@backstage/config": "backstage:^",
+    "express": "^4.22.0",
+    "jose": "^5.9.6"
+  },
+  "devDependencies": {
+    "@backstage/backend-test-utils": "backstage:^",
+    "@backstage/cli": "backstage:^",
+    "@backstage/errors": "backstage:^",
+    "@backstage/plugin-auth-backend": "backstage:^",
+    "@backstage/plugin-auth-node": "backstage:^",
+    "@backstage/plugin-catalog-node": "backstage:^",
+    "@backstage/plugin-permission-common": "backstage:^",
+    "@backstage/plugin-permission-node": "backstage:^",
+    "@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider": "workspace:^",
+    "@types/express": "^4.17.21"
+  }
+}

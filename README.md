@@ -27,6 +27,7 @@ Install the two packages marked **Required**. Install an optional module only wh
 | [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`](plugins/ai-chat-backend-module-knowledge/README.md)                         | Backend            | Optional | Optional TechDocs and Catalog full-text knowledge retrieval module (Postgres). |
 | [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`](plugins/ai-chat-backend-module-memory/README.md)                               | Backend            | Optional | Optional per-user personal memory storage and extraction module (Postgres).    |
 | [`@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider`](plugins/auth-backend-module-keycloak-bearer-provider/README.md) | Backend (auth)     | Optional | Optional Keycloak Bearer JWT proxy auth provider for Backstage user tokens.    |
+| [`@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway`](plugins/backend-module-action-scope-gateway/README.md)                   | Backend (root)     | Optional | Root HTTP router scope gateway for Actions Invoke API (v1/v2) and MCP Actions. |
 
 ## Install in your Backstage app
 

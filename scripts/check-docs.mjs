@@ -102,6 +102,11 @@ const PUBLIC_PACKAGES = [
     dir: 'plugins/auth-backend-module-keycloak-bearer-provider',
     reports: ['report.api.md'],
   },
+  {
+    name: '@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway',
+    dir: 'plugins/backend-module-action-scope-gateway',
+    reports: ['report.api.md'],
+  },
 ];
 
 const PLACEHOLDER_REFS = new Set(['path#symbol', '檔案#符號']);
