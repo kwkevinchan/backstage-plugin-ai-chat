@@ -223,10 +223,9 @@ export class TemporalDelegationClient implements DelegationWorkflowClient {
     const client = await this.#getClient();
     const handle = client.workflow.getHandle(params.workflowId);
     try {
-      const snapshot =
-        await handle.query<DelegationWorkflowStatusSnapshot>(
-          'delegationStatus',
-        );
+      const snapshot = await handle.query<DelegationWorkflowStatusSnapshot>(
+        'delegationStatus',
+      );
       if (
         snapshot &&
         ACTIVE_SNAPSHOT_STATUSES.has(snapshot.status) &&

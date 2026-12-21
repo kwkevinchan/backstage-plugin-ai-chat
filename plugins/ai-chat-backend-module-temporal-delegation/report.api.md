@@ -9,7 +9,6 @@ import type { DelegationWorkflowClient } from '@kwkevinchan/backstage-plugin-ai-
 import type { DelegationWorkflowStartInput } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { DelegationWorkflowStartResult } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { DelegationWorkflowStatusSnapshot } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import type { DelegationWorkflowStepSpec } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { LoggerService } from '@backstage/backend-plugin-api';
 
 // @public
@@ -39,6 +38,11 @@ export interface TemporalClientLike {
     }>;
     getHandle(workflowId: string): {
       query<T>(queryName: string): Promise<T>;
+      describe?(): Promise<{
+        status?: {
+          name?: string;
+        };
+      }>;
       executeUpdate<T>(
         updateName: string,
         options: {
@@ -52,16 +56,6 @@ export interface TemporalClientLike {
 // @public
 export class TemporalDelegationClient implements DelegationWorkflowClient {
   constructor(options: TemporalDelegationClientOptions);
-  // (undocumented)
-  addStep(params: {
-    workflowId: string;
-    step: DelegationWorkflowStepSpec;
-    addedBy?: string;
-  }): Promise<{
-    accepted: true;
-    stepId: string;
-    totalSteps: number;
-  }>;
   // (undocumented)
   appendMessage(params: {
     workflowId: string;

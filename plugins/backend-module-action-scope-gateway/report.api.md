@@ -55,6 +55,7 @@ export interface ActionScopeGatewayConfig {
   enabled: boolean;
   // (undocumented)
   enforceDelegatedScope: boolean;
+  mcpDeniedActions: string[];
   // (undocumented)
   mcpPathPrefix: string;
   // (undocumented)

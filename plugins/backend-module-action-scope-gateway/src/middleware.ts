@@ -197,6 +197,21 @@ export function createActionScopeGatewayMiddleware(
     ...config.scopes.destructive,
     ...Object.values(config.actionScopes ?? {}).flat(),
   ]);
+  const mcpDeniedNormalized = new Set<string>();
+  for (const id of config.mcpDeniedActions ?? []) {
+    const lower = id.trim().toLowerCase();
+    if (!lower) continue;
+    mcpDeniedNormalized.add(lower);
+    mcpDeniedNormalized.add(lower.replace(/:/g, '.'));
+  }
+  const isMcpDenied = (candidate: string): boolean => {
+    const lower = candidate.trim().toLowerCase();
+    if (!lower) return false;
+    return (
+      mcpDeniedNormalized.has(lower) ||
+      mcpDeniedNormalized.has(lower.replace(/:/g, '.'))
+    );
+  };
   const jsonParser = express.json();
 
   return (req, res, next) => {
@@ -215,7 +230,7 @@ export function createActionScopeGatewayMiddleware(
 
     const authHeader = req.header('authorization');
     const token = inspectAuthorizationHeader(authHeader, configuredScopes);
-    if (token.kind === 'pass-through') {
+    if (!mcpMatch && token.kind === 'pass-through') {
       next();
       return;
     }
@@ -232,6 +247,21 @@ export function createActionScopeGatewayMiddleware(
         const toolNames = extractMcpToolCallNames(req.body);
         if (toolNames.length === 0) {
           // Non-tools/call MCP requests (initialize, tools/list, notifications) pass through.
+          next();
+          return;
+        }
+
+        for (const toolName of toolNames) {
+          if (isMcpDenied(toolName)) {
+            logger.warn(
+              `Action scope gateway denied MCP tools/call "${toolName}" because it is blocked on MCP`,
+            );
+            sendForbidden(res, `Action "${toolName}" is not allowed via MCP`);
+            return;
+          }
+        }
+
+        if (token.kind === 'pass-through') {
           next();
           return;
         }
@@ -263,6 +293,16 @@ export function createActionScopeGatewayMiddleware(
             toolName,
             authorizationHeader: authHeader!,
           });
+          if (lookup.status === 'found' && isMcpDenied(lookup.actionId)) {
+            logger.warn(
+              `Action scope gateway denied MCP tools/call "${toolName}" (${lookup.actionId}) because it is blocked on MCP`,
+            );
+            sendForbidden(
+              res,
+              `Action "${lookup.actionId}" is not allowed via MCP`,
+            );
+            return;
+          }
           const decision = checkLookupAgainstScopes(
             lookup,
             toolName || '<empty>',
@@ -287,6 +327,11 @@ export function createActionScopeGatewayMiddleware(
       // Direct invoke API: POST /api/<pluginId>/.backstage/actions/v1|v2/actions/:actionId/invoke
       const pluginId = decodeURIComponent(invokeMatch![1]);
       const actionId = decodeURIComponent(invokeMatch![2]);
+
+      if (token.kind === 'pass-through') {
+        next();
+        return;
+      }
 
       if (token.kind === 'delegated-without-scope') {
         if (config.enforceDelegatedScope) {

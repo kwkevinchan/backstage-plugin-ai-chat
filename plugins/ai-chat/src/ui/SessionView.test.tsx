@@ -1439,3 +1439,148 @@ describe('SessionView fork actions', () => {
     );
   });
 });
+
+describe('SessionView delegation polling', () => {
+  const delegationConfig = {
+    images: {
+      enabled: false,
+      mediaTypes: [],
+      maxPerMessage: 0,
+      maxBytes: 0,
+      maxBytesPerInput: 0,
+      maxPendingPerSession: 0,
+    },
+    insertMaxPerRun: 5,
+    queueMaxMessages: 5,
+    references: {
+      maxPerMessage: 5,
+      maxTextLength: 4000,
+    },
+    allowAutoApproveTasks: false,
+    delegation: { enabled: true, offlineAuthEnabled: true },
+  };
+
+  function summary(
+    status:
+      | 'queued'
+      | 'running'
+      | 'waiting_approval'
+      | 'completed'
+      | 'failed'
+      | 'stopped',
+    extra: Record<string, unknown> = {},
+  ) {
+    return {
+      id: `d-${status}`,
+      sessionId: 's-1',
+      workflowId: `wf-${status}`,
+      goal: `Delegation ${status}`,
+      status,
+      approvalMode: 'manual' as const,
+      queuedForQuota: false,
+      currentStepIndex: 0,
+      totalSteps: 1,
+      completedSteps: 0,
+      failedSteps: 0,
+      consecutiveFailures: 0,
+      circuitBreakerTripped: false,
+      usedTokens: 0,
+      maxTotalTokens: 1000,
+      toolCalls: 0,
+      maxToolCalls: 10,
+      executionMs: 0,
+      createdAt: '2026-12-21T00:00:00.000Z',
+      updatedAt: '2026-12-21T00:00:00.000Z',
+      ...extra,
+    };
+  }
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('does not poll queued or waiting_approval delegations', async () => {
+    jest.useFakeTimers();
+    const api = mockApi({
+      listDelegationDrafts: jest.fn().mockResolvedValue([]),
+      listDelegations: jest
+        .fn()
+        .mockResolvedValue([summary('queued'), summary('waiting_approval')]),
+    });
+
+    await renderInTestApp(
+      <SessionView
+        api={api}
+        detail={detail({ items: items(user('hi'), answer('ok')) })}
+        toolsets={[]}
+        inputConfig={delegationConfig}
+      />,
+      { routeEntries: ['/ai-chat/s-1'] },
+    );
+
+    await waitFor(() => expect(api.listDelegations).toHaveBeenCalledTimes(1));
+    jest.advanceTimersByTime(30_000);
+    await Promise.resolve();
+    expect(api.listDelegations).toHaveBeenCalledTimes(1);
+  });
+
+  it('polls running delegations every 5s and pauses while hidden', async () => {
+    jest.useFakeTimers();
+    let visibility: DocumentVisibilityState = 'visible';
+    const original = Object.getOwnPropertyDescriptor(
+      document,
+      'visibilityState',
+    );
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    });
+    try {
+      const api = mockApi({
+        listDelegationDrafts: jest.fn().mockResolvedValue([]),
+        listDelegations: jest.fn().mockResolvedValue([summary('running')]),
+      });
+
+      await renderInTestApp(
+        <SessionView
+          api={api}
+          detail={detail({ items: items(user('hi'), answer('ok')) })}
+          toolsets={[]}
+          inputConfig={delegationConfig}
+        />,
+        { routeEntries: ['/ai-chat/s-1'] },
+      );
+
+      await waitFor(() => expect(api.listDelegations).toHaveBeenCalledTimes(1));
+
+      jest.advanceTimersByTime(4_999);
+      await Promise.resolve();
+      expect(api.listDelegations).toHaveBeenCalledTimes(1);
+
+      jest.advanceTimersByTime(1);
+      await waitFor(() => expect(api.listDelegations).toHaveBeenCalledTimes(2));
+
+      // Hiding the tab clears the interval and stops polling.
+      visibility = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+      jest.advanceTimersByTime(15_000);
+      await Promise.resolve();
+      expect(api.listDelegations).toHaveBeenCalledTimes(2);
+
+      // Showing the tab refreshes immediately and resumes the 5s interval.
+      visibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      await waitFor(() => expect(api.listDelegations).toHaveBeenCalledTimes(3));
+
+      jest.advanceTimersByTime(5_000);
+      await waitFor(() => expect(api.listDelegations).toHaveBeenCalledTimes(4));
+    } finally {
+      if (original) {
+        Object.defineProperty(document, 'visibilityState', original);
+      } else {
+        delete (document as { visibilityState?: DocumentVisibilityState })
+          .visibilityState;
+      }
+    }
+  });
+});

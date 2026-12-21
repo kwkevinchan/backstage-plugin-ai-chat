@@ -39,18 +39,21 @@ actionScopeGateway:
     destructive: backstage-actions:destructive
   actionScopes:
     'ai-chat:deliver-delegation-result': backstage-actions:deliver
+  mcpDeniedActions:
+    - 'ai-chat:deliver-delegation-result'
 ```
 
-| Key                                        | Default                         | Description                                                                                                                  |
-| ------------------------------------------ | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `actionScopeGateway.enabled`               | `true`                          | Enable scope checks in the middleware.                                                                                       |
-| `actionScopeGateway.enforceDelegatedScope` | `false`                         | Reject `delegated: true` user tokens missing a `scope` claim with HTTP `403` (when `false`, logs a warning and allows).      |
-| `actionScopeGateway.mcpPathPrefix`         | `/api/mcp-actions`              | Mount prefix of `@backstage/plugin-mcp-actions-backend`.                                                                     |
-| `actionScopeGateway.actionCacheTtlMs`      | `30000`                         | Cache TTL in milliseconds for action attribute lookups from `GET /api/<pluginId>/.backstage/actions/v1/actions`.             |
-| `actionScopeGateway.scopes.read`           | `backstage-actions:read`        | Scope (or list of scopes) permitting `readOnly: true` actions.                                                               |
-| `actionScopeGateway.scopes.write`          | `backstage-actions:write`       | Scope (or list of scopes) permitting non-`readOnly` actions with explicit `destructive: false`.                              |
-| `actionScopeGateway.scopes.destructive`    | `backstage-actions:destructive` | Scope (or list of scopes) permitting `destructive: true` actions (including non-`readOnly` actions that omit `destructive`). |
-| `actionScopeGateway.actionScopes`          | `{}`                            | Per-action scope overrides keyed by full Backstage action id, checked instead of the default attribute-based scope mapping.  |
+| Key                                        | Default                                 | Description                                                                                                                  |
+| ------------------------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `actionScopeGateway.enabled`               | `true`                                  | Enable scope checks in the middleware.                                                                                       |
+| `actionScopeGateway.enforceDelegatedScope` | `false`                                 | Reject `delegated: true` user tokens missing a `scope` claim with HTTP `403` (when `false`, logs a warning and allows).      |
+| `actionScopeGateway.mcpPathPrefix`         | `/api/mcp-actions`                      | Mount prefix of `@backstage/plugin-mcp-actions-backend`.                                                                     |
+| `actionScopeGateway.actionCacheTtlMs`      | `30000`                                 | Cache TTL in milliseconds for action attribute lookups from `GET /api/<pluginId>/.backstage/actions/v1/actions`.             |
+| `actionScopeGateway.scopes.read`           | `backstage-actions:read`                | Scope (or list of scopes) permitting `readOnly: true` actions.                                                               |
+| `actionScopeGateway.scopes.write`          | `backstage-actions:write`               | Scope (or list of scopes) permitting non-`readOnly` actions with explicit `destructive: false`.                              |
+| `actionScopeGateway.scopes.destructive`    | `backstage-actions:destructive`         | Scope (or list of scopes) permitting `destructive: true` actions (including non-`readOnly` actions that omit `destructive`). |
+| `actionScopeGateway.actionScopes`          | `{}`                                    | Per-action scope overrides keyed by full Backstage action id, checked instead of the default attribute-based scope mapping.  |
+| `actionScopeGateway.mcpDeniedActions`      | `['ai-chat:deliver-delegation-result']` | Full Backstage action ids blocked on MCP `tools/call` requests regardless of token scope (including interactive sessions).   |
 
 ## Important behaviors and security boundaries
 

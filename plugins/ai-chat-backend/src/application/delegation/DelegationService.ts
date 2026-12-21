@@ -657,7 +657,6 @@ export class DelegationService {
             ? 'auto_approved'
             : 'manual',
         sealedTicket,
-        signal: input.signal,
       });
 
       return {
@@ -1272,14 +1271,21 @@ export class DelegationService {
         ? new Date(live.circuitBreakerTrippedAt).toISOString()
         : record.circuitBreakerTrippedAt;
     const summary = live.finalResult?.summary ?? record.summary;
-    const endReason =
-      live.finalResult?.reason ??
-      (closedWithoutResult
-        ? 'Delegation workflow closed without finalizing a result'
-        : TERMINAL_STATUSES.has(effectiveStatus) && !live.resultFinalized
-        ? record.endReason ??
-          'Delegation workflow ended without a finalized result'
-        : record.endReason);
+    let endReason = live.finalResult?.reason;
+    if (endReason === undefined) {
+      if (closedWithoutResult) {
+        endReason = 'Delegation workflow closed without finalizing a result';
+      } else if (
+        TERMINAL_STATUSES.has(effectiveStatus) &&
+        !live.resultFinalized
+      ) {
+        endReason =
+          record.endReason ??
+          'Delegation workflow ended without a finalized result';
+      } else {
+        endReason = record.endReason;
+      }
+    }
     const workspaceId =
       live.finalResult?.workspaceId ?? live.workspaceId ?? record.workspaceId;
 

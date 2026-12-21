@@ -74,5 +74,10 @@ export interface Config {
      * default attribute-based `scopes.{read,write,destructive}` mapping.
      */
     actionScopes?: Record<string, string | string[]>;
+    /**
+     * Full Backstage action ids blocked on MCP `tools/call` requests regardless
+     * of caller token scopes. Defaults to `['ai-chat:deliver-delegation-result']`.
+     */
+    mcpDeniedActions?: string | string[];
   };
 }

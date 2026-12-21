@@ -33,7 +33,7 @@ export const PROPOSE_DELEGATION_TOOL_ID = 'propose_delegation';
 const DESCRIPTOR: ToolDescriptor = {
   id: PROPOSE_DELEGATION_TOOL_ID,
   description:
-    "Offer to run the user's current request in the background as a delegation. Call it when the request is long-running, spans several steps, or the user asks you to do it in the background. It takes no input: the plan is drafted separately from the user's latest message and the user confirms it before anything runs (or it starts at once when the user allowed automatic approval).",
+    "Offer to run the user's current request in the background as a delegation. Call it when the request is long-running, spans several steps, or the user asks you to do it in the background. It takes no input: the plan is drafted separately from the user's latest message and the user confirms it before anything runs (or receives an authorization link directly when automatic approval applies).",
   readOnly: true,
   inputSchema: {
     type: 'object',

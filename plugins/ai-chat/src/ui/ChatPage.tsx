@@ -81,8 +81,6 @@ import {
   useSendContents,
   type SendContentsStore,
 } from '../application/sendContents';
-import { useAsyncTaskToasts } from '../application/useAsyncTaskToasts';
-import { useChatRootPath } from '../application/useChatRootPath';
 import { useChatSidebarCollapsed } from '../application/useChatSidebarCollapsed';
 import {
   useExpiredSessions,
@@ -995,7 +993,6 @@ function ChatPageBody(props: ChatPageBodyProps) {
 export function ChatPageContent() {
   const api = useApi(aiChatApiRef);
   useBindIdpToken(api);
-  useAsyncTaskToasts(useChatRootPath());
   const panelApi = useApiHolder().get(aiChatPanelApiRef);
   const panelStore = getOptionalAiChatPanelStore(panelApi);
   const toolsets = useToolsets(api);

@@ -47,6 +47,8 @@ export interface ActionScopeGatewayConfig {
   scopes: ActionScopeMapping;
   /** Optional per-action scope overrides keyed by full action id (`<pluginId>:<name>`). */
   actionScopes?: Record<string, string[]>;
+  /** Full action ids denied on MCP `tools/call` requests (regardless of token scope). */
+  mcpDeniedActions: string[];
   pluginSources: string[];
 }
 
@@ -60,6 +62,16 @@ export const DEFAULT_ACTION_SCOPES: ActionScopeMapping = {
   write: ['backstage-actions:write'],
   destructive: ['backstage-actions:destructive'],
 };
+
+/**
+ * Actions blocked on MCP `tools/call` by default (still callable via direct
+ * invoke when the caller holds the required scope).
+ *
+ * @public
+ */
+export const DEFAULT_MCP_DENIED_ACTIONS: readonly string[] = [
+  'ai-chat:deliver-delegation-result',
+];
 
 const DEFAULT_MCP_PATH_PREFIX = '/api/mcp-actions';
 const DEFAULT_ACTION_CACHE_TTL_MS = 30_000;
@@ -145,6 +157,10 @@ export function readActionScopeGatewayConfig(
   const pluginSources =
     config.getOptionalStringArray('backend.actions.pluginSources') ?? [];
 
+  const mcpDeniedActions = config.has('actionScopeGateway.mcpDeniedActions')
+    ? readScopeList(config, 'actionScopeGateway.mcpDeniedActions', [])
+    : [...DEFAULT_MCP_DENIED_ACTIONS];
+
   return {
     enabled,
     enforceDelegatedScope,
@@ -168,6 +184,7 @@ export function readActionScopeGatewayConfig(
       ),
     },
     actionScopes: readActionScopes(config),
+    mcpDeniedActions,
     pluginSources,
   };
 }

@@ -885,6 +885,52 @@ describe('actionScopeGatewayRootHttpRouterServiceFactory (end-to-end)', () => {
       );
       expect(deliverRes.status).toBe(200);
 
+      // Same action is unconditionally blocked via MCP even with deliver scope or interactive token.
+      const mcpDeliverRes = await fetch(
+        `http://127.0.0.1:${port}/api/mcp-actions/v1`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${readAndDeliverToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: {
+              name: 'ai-chat.deliver-delegation-result',
+              arguments: {},
+            },
+          }),
+        },
+      );
+      expect(mcpDeliverRes.status).toBe(403);
+
+      const interactiveToken = makeJwt({
+        sub: 'user:default/alice',
+      });
+      const mcpInteractiveRes = await fetch(
+        `http://127.0.0.1:${port}/api/mcp-actions/v1`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${interactiveToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 2,
+            method: 'tools/call',
+            params: {
+              name: 'ai-chat.deliver-delegation-result',
+              arguments: {},
+            },
+          }),
+        },
+      );
+      expect(mcpInteractiveRes.status).toBe(403);
+
       // Same token still cannot call a general write action!
       const writeRes = await fetch(
         `http://127.0.0.1:${port}/api/demo/.backstage/actions/v1/actions/${encodeURIComponent(

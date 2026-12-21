@@ -84,13 +84,6 @@ export const ASYNC_TASK_STATUSES: readonly [
 ];
 
 // @public
-export const ASYNC_TASK_TERMINAL_STATUSES: readonly [
-  'completed',
-  'failed',
-  'canceled',
-];
-
-// @public
 export type AsyncTaskArtifact = {
   name: string;
   description?: string;
@@ -150,13 +143,6 @@ export type AsyncTaskProgress = {
 };
 
 // @public
-export type AsyncTaskSignal = {
-  sessionId: string;
-  taskId: string;
-  status: AsyncTaskTerminalStatus;
-};
-
-// @public
 export type AsyncTaskSnapshot = {
   version: typeof ASYNC_TASK_CONTRACT_VERSION;
   kind: typeof ASYNC_TASK_KIND;
@@ -188,10 +174,6 @@ export type AsyncTaskSnapshot = {
 
 // @public (undocumented)
 export type AsyncTaskStatus = (typeof ASYNC_TASK_STATUSES)[number];
-
-// @public
-export type AsyncTaskTerminalStatus =
-  (typeof ASYNC_TASK_TERMINAL_STATUSES)[number];
 
 // @public
 export interface AuthorizeDelegationDraftRequest {
@@ -1203,11 +1185,6 @@ export function mintAsyncTaskGrant(args: {
   secret: string;
   claims: AsyncTaskGrantClaims;
 }): Promise<string>;
-
-// @public
-export function parseAsyncTaskSignal(
-  message: unknown,
-): AsyncTaskSignal | undefined;
 
 // @public
 export interface ProposeDelegationPlanResponse {

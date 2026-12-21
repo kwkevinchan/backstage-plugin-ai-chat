@@ -17,20 +17,13 @@
 import { createApiRef, type ApiHolder } from '@backstage/core-plugin-api';
 import {
   AI_CHAT_SIGNAL_CHANNEL,
-  parseAsyncTaskSignal,
   SESSION_SIGNAL_ACTIVITIES,
-  type AsyncTaskSignal,
-  type AsyncTaskTerminalStatus,
   type SessionActivitySignal,
   type SessionSignalActivity,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { AsyncTaskSignalSource } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 
 export {
   AI_CHAT_SIGNAL_CHANNEL,
-  parseAsyncTaskSignal,
-  type AsyncTaskSignal,
-  type AsyncTaskTerminalStatus,
   type SessionActivitySignal,
   type SessionSignalActivity,
 };
@@ -93,51 +86,6 @@ export function subscribeOptionalSignal(
   } catch {
     return undefined;
   }
-}
-
-/**
- * Subscribes to terminal async-task events on the AI chat Signals channel and
- * ignores session-activity or malformed payloads. Returns `undefined` when
- * Signals is absent or subscribing throws synchronously.
- */
-export function subscribeOptionalAsyncTaskSignal(
-  signals: SignalApi | undefined,
-  onEvent: (event: AsyncTaskSignal) => void,
-): (() => void) | undefined {
-  if (!signals) return undefined;
-  try {
-    const subscription = signals.subscribe(AI_CHAT_SIGNAL_CHANNEL, message => {
-      const event = parseAsyncTaskSignal(message);
-      if (event) onEvent(event);
-    });
-    return () => {
-      try {
-        subscription.unsubscribe();
-      } catch {
-        // Ignore teardown errors from an unavailable Signals transport.
-      }
-    };
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Wraps an optional Backstage `SignalApi` into an `AsyncTaskSignalSource` for
- * `AsyncTaskSignalsProvider`. Returns `undefined` when Signals is absent so
- * cards stay on their default polling schedule.
- */
-export function createAsyncTaskSignalSource(
-  signals: SignalApi | undefined,
-): AsyncTaskSignalSource | undefined {
-  if (!signals) return undefined;
-  return {
-    subscribe(listener) {
-      return (
-        subscribeOptionalAsyncTaskSignal(signals, listener) ?? (() => undefined)
-      );
-    },
-  };
 }
 
 const ACTIVITIES = new Set<string>(SESSION_SIGNAL_ACTIVITIES);

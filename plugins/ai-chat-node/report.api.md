@@ -301,16 +301,6 @@ export interface DelegationWorkflowBrief {
 // @public
 export interface DelegationWorkflowClient {
   // (undocumented)
-  addStep(params: {
-    workflowId: string;
-    step: DelegationWorkflowStepSpec;
-    addedBy?: string;
-  }): Promise<{
-    accepted: true;
-    stepId: string;
-    totalSteps: number;
-  }>;
-  // (undocumented)
   appendMessage(params: {
     workflowId: string;
     message: string;
