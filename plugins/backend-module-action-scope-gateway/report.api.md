@@ -50,6 +50,7 @@ export type ActionScopeCategory = 'read' | 'write' | 'destructive';
 export interface ActionScopeGatewayConfig {
   // (undocumented)
   actionCacheTtlMs: number;
+  actionScopes?: Record<string, string[]>;
   // (undocumented)
   enabled: boolean;
   // (undocumented)

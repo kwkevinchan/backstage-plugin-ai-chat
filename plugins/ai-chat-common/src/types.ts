@@ -74,10 +74,6 @@ export interface ChatSession {
    * sessions start false.
    */
   autoApproveDelegation?: boolean;
-  /** Parent session id when this session is a read-only delegated sub-session. */
-  parentSessionId?: string;
-  /** Delegation grant id associated with this sub-session, when set. */
-  delegationId?: string;
   archivedAt?: string;
   createdAt: string;
   updatedAt: string;
@@ -87,13 +83,6 @@ export interface ChatSession {
    */
   activity?: 'running' | 'waiting_approval';
 }
-
-/**
- * Distinguishes interactive user runs from delegated child and report runs.
- *
- * @public
- */
-export type ChatRunKind = 'user' | 'delegated_child' | 'delegated_report';
 
 /**
  * What a run has used so far. The tokens are what the model server reported,
@@ -117,10 +106,6 @@ export interface ChatRunUsage {
 export interface ChatRun {
   id: string;
   sessionId: string;
-  /** Associated delegation grant id for delegated child or report runs. */
-  delegationId?: string;
-  /** Run kind (`user` by default). */
-  runKind?: ChatRunKind;
   /** The model id used by this run, when recorded. */
   modelId?: string;
   status: ChatRunStatus;
@@ -298,9 +283,13 @@ export interface ChatInputConfig {
     /** Maximum characters captured per page snapshot (default `6000`, max `8000`). */
     maxChars: number;
   };
-  /** Whether delegated runs (plan confirmations and pending actions) are active on this backend. */
+  /** Whether delegated runs (Temporal delegation workflows) are active on this backend. */
   delegation?: {
     enabled: boolean;
+    /** Whether offline OAuth redirect is enabled before starting a delegation. */
+    offlineAuthEnabled?: boolean;
+    /** Optional Temporal UI base URL for linking to workflow executions. */
+    workflowUiBaseUrl?: string;
   };
   /** Whether the backend exchanges an identity-provider token. Off when absent. */
   tokenExchange?: { enabled: boolean };
@@ -381,19 +370,6 @@ export type ChatItemBody =
       text: string;
       /** See `agent_message`. */
       readUpToSeq?: number;
-    }
-  | {
-      /** Non-user trigger that starts a delegated child run or report run. */
-      kind: 'delegation_trigger';
-      text: string;
-      delegationId: string;
-      chainId: string;
-      triggerKind:
-        | 'subagent_start'
-        | 'subagent_report'
-        | 'circuit_breaker_report'
-        | 'proactive_report';
-      childSessionId?: string;
     }
   | { kind: 'note'; text: string };
 

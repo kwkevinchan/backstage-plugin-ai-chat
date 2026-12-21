@@ -68,11 +68,7 @@ export function createAfterRun(deps: {
     const items = await queue.list(run.sessionId);
     if (outcome.status === 'waiting_approval') return { items, paused: false };
     if (items.length === 0) return { items, paused: false };
-    if (
-      run.runKind === 'delegated_report' ||
-      run.runKind === 'delegated_child' ||
-      principal.delegated === true
-    ) {
+    if (principal.delegated === true) {
       return { items, paused: true, pausedReason: 'credentials' };
     }
     if (!isNormalEnd(outcome)) {

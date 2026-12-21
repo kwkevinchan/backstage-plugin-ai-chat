@@ -29,12 +29,7 @@ import {
 } from '@kwkevinchan/ai-chat-harness';
 import type { Knex } from 'knex';
 import type { SessionPreviewReader } from '../../application/ports';
-import {
-  DEFAULT_IMAGE_LIMITS,
-  DEFAULT_INSERT_MAX_PER_RUN,
-  DelegatedReportInProgress,
-  type RunKind,
-} from '../../domain';
+import { DEFAULT_IMAGE_LIMITS, DEFAULT_INSERT_MAX_PER_RUN } from '../../domain';
 import {
   checkImageBytes,
   checkInsertLimit,
@@ -51,11 +46,7 @@ import { isUniqueViolation } from './uniqueViolation';
  * that has not ended, but not the lease: an approval is written by whichever
  * backend gets the request, while the run waits and nobody holds the lease.
  */
-const HOST_KINDS: ReadonlySet<string> = new Set([
-  'user_message',
-  'delegation_trigger',
-  'approval',
-]);
+const HOST_KINDS: ReadonlySet<string> = new Set(['user_message', 'approval']);
 
 /**
  * What an append writes, which decides the lock it takes on the run and the
@@ -323,15 +314,11 @@ export class KnexItemLog implements ItemLog, SessionPreviewReader {
     ).first<{
       session_id: string;
       status: RunStatus;
-      run_kind: RunKind;
       lease_owner: string | null;
       lease_expires_at: string | null;
-    }>('session_id', 'status', 'run_kind', 'lease_owner', 'lease_expires_at');
+    }>('session_id', 'status', 'lease_owner', 'lease_expires_at');
     if (!run || run.session_id !== sessionId) {
       throw new LeaseLost(fence.runId);
-    }
-    if (kind === 'insert' && run.run_kind === 'delegated_report') {
-      throw new DelegatedReportInProgress(fence.runId);
     }
     let allowed: boolean;
     switch (kind) {

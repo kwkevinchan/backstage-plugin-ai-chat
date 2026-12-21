@@ -37,7 +37,7 @@ import type {
   SessionRepository,
   ShareRepository,
 } from '../ports';
-import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
+import { assertOwnerCanRead } from '../sessionRead';
 import {
   auditedShareWrite,
   latestSeq,
@@ -76,7 +76,6 @@ export class ShareService {
   }): Promise<ShareView[]> {
     const session = await this.deps.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    assertNotChildSession(session);
     const shares = await this.deps.shares.listBySession(session.id);
     return shares
       .filter(share => share.revokedAt === undefined)
@@ -102,7 +101,6 @@ export class ShareService {
     const { sessions, shares, items, audit, clock, ids, live } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    assertNotChildSession(session);
     const subjectRef = normalizeSubjectRef(input.subjectRef);
     if (subjectRef === undefined) {
       throw new InvalidShare(
@@ -173,7 +171,6 @@ export class ShareService {
     const { sessions, shares, items, audit, clock, live } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    assertNotChildSession(session);
     const share = await shares.get(session.id, input.shareId);
     if (share === undefined || share.revokedAt !== undefined) {
       throw new ShareNotFound(input.shareId);
@@ -233,7 +230,6 @@ export class ShareService {
     const { sessions, shares, audit } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    assertNotChildSession(session);
     const share = await shares.get(session.id, input.shareId);
     if (share === undefined || share.revokedAt !== undefined) {
       throw new ShareNotFound(input.shareId);

@@ -98,6 +98,11 @@ const PUBLIC_PACKAGES = [
     reports: ['report.api.md'],
   },
   {
+    name: '@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation',
+    dir: 'plugins/ai-chat-backend-module-temporal-delegation',
+    reports: ['report.api.md'],
+  },
+  {
     name: '@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider',
     dir: 'plugins/auth-backend-module-keycloak-bearer-provider',
     reports: ['report.api.md'],
@@ -440,6 +445,7 @@ const CONFIG_SCHEMA_PACKAGE_JSONS = [
   'plugins/ai-chat-backend-module-a2a/package.json',
   'plugins/ai-chat-backend-module-knowledge/package.json',
   'plugins/ai-chat-backend-module-memory/package.json',
+  'plugins/ai-chat-backend-module-temporal-delegation/package.json',
 ];
 const CONFIG_REFERENCE_DOCS = [
   'docs/reference/configuration.md',
@@ -481,12 +487,33 @@ export async function loadAiChatSchema(rootDir) {
     );
   }
   const own = entries[0];
-  // Each package declares its own keys under `aiChat`: merge the key maps.
+  const mergeObjectProps = (target, source) => {
+    const out = { ...target };
+    for (const [key, val] of Object.entries(source ?? {})) {
+      if (
+        out[key]?.type === 'object' &&
+        val?.type === 'object' &&
+        out[key]?.properties &&
+        val?.properties
+      ) {
+        out[key] = {
+          ...out[key],
+          ...val,
+          properties: mergeObjectProps(out[key].properties, val.properties),
+        };
+      } else {
+        out[key] = val;
+      }
+    }
+    return out;
+  };
+  // Each package declares its own keys under `aiChat`: deep-merge nested object key maps.
   const aiChat = stripRequired({
     ...own.value.properties.aiChat,
-    properties: Object.assign(
+    properties: entries.reduce(
+      (acc, entry) =>
+        mergeObjectProps(acc, entry.value.properties.aiChat.properties),
       {},
-      ...entries.map(entry => entry.value.properties.aiChat.properties),
     ),
   });
   const strict = await loadConfigSchema({

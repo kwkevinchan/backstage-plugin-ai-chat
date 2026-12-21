@@ -29,6 +29,12 @@ import type {
   ChatShare,
   ChatTool,
   ChatToolset,
+  AppendDelegationMessageRequest,
+  AppendDelegationMessageResponse,
+  ApproveDelegationStepRequest,
+  ApproveDelegationStepResponse,
+  AuthorizeDelegationDraftRequest,
+  AuthorizeDelegationDraftResponse,
   ChatAttachment,
   ChatDelegationSummary,
   ConfirmDelegationDraftResponse,
@@ -36,19 +42,17 @@ import type {
   CreateChatShareRequest,
   DecideToolCallRequest,
   DelegationDraft,
-  DelegationPendingAction,
-  DelegationPendingActionStatus,
   InsertChatMessageRequest,
   InsertQueuedMessageRequest,
   ProposeDelegationPlanResponse,
   QueueChatMessageRequest,
-  RejectAllPendingActionsResponse,
   ReorderQueueRequest,
   ResumeChatRunRequest,
   SendChatMessageRequest,
   StartAsyncTaskRequest,
   StartAsyncTaskResponse,
-  StopDelegationChainResponse,
+  StopDelegationRequest,
+  StopDelegationResponse,
   UpdateChatSessionRequest,
   UpdateChatShareRequest,
   UpdateQueuedMessageRequest,
@@ -248,43 +252,39 @@ export interface AiChatApi {
   proposeDelegationPlan?(id: string): Promise<ProposeDelegationPlanResponse>;
   /** Lists awaiting-confirmation delegation drafts of this session. */
   listDelegationDrafts?(id: string): Promise<DelegationDraft[]>;
-  /** Confirms a delegation draft and issues the delegation grant. */
+  /** Begins the OAuth 2.0 Authorization Code + PKCE flow for an awaiting delegation draft. */
+  authorizeDelegationDraft?(
+    id: string,
+    draftId: string,
+    request?: AuthorizeDelegationDraftRequest,
+  ): Promise<AuthorizeDelegationDraftResponse>;
+  /** Confirms a delegation draft and starts its external delegation workflow. */
   confirmDelegationDraft?(
     id: string,
     draftId: string,
   ): Promise<ConfirmDelegationDraftResponse>;
-  /** Rejects an awaiting delegation draft without issuing any grant. */
+  /** Rejects an awaiting delegation draft without starting a workflow. */
   rejectDelegationDraft?(id: string, draftId: string): Promise<void>;
-  /** Lists delegated-run pending actions for this session. */
-  listDelegationPendingActions?(
-    id: string,
-    options?: { status?: DelegationPendingActionStatus },
-  ): Promise<DelegationPendingAction[]>;
-  /** Approves and executes one pending action using live user credentials. */
-  approveDelegationPendingAction?(
-    id: string,
-    actionId: string,
-  ): Promise<DelegationPendingAction>;
-  /** Rejects one pending action without executing it. */
-  rejectDelegationPendingAction?(
-    id: string,
-    actionId: string,
-  ): Promise<DelegationPendingAction>;
-  /** Approves and executes all pending actions in this session. */
-  approveAllDelegationPendingActions?(
-    id: string,
-  ): Promise<DelegationPendingAction[]>;
-  /** Rejects all pending actions in this session. */
-  rejectAllDelegationPendingActions?(
-    id: string,
-  ): Promise<RejectAllPendingActionsResponse>;
-  /** Lists delegation chains belonging to a main session. */
+  /** Lists external delegations belonging to a session. */
   listDelegations?(id: string): Promise<ChatDelegationSummary[]>;
-  /** Stops a delegation chain and cancels its active runs and pending actions. */
-  stopDelegationChain?(
+  /** Approves or rejects a step currently awaiting approval in a delegation workflow. */
+  approveDelegationStep?(
     id: string,
-    chainId: string,
-  ): Promise<StopDelegationChainResponse>;
+    delegationId: string,
+    request: ApproveDelegationStepRequest,
+  ): Promise<ApproveDelegationStepResponse>;
+  /** Appends an owner follow-up message to a running delegation workflow. */
+  appendDelegationMessage?(
+    id: string,
+    delegationId: string,
+    request: AppendDelegationMessageRequest,
+  ): Promise<AppendDelegationMessageResponse>;
+  /** Stops a running or queued delegation workflow. */
+  stopDelegation?(
+    id: string,
+    delegationId: string,
+    request?: StopDelegationRequest,
+  ): Promise<StopDelegationResponse>;
 }
 
 /**

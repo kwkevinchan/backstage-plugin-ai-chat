@@ -21,11 +21,7 @@ import { needsApproval } from './policy';
 import type { RunUsage } from './run';
 
 /** @public */
-export type StopReason =
-  | 'max_steps'
-  | 'max_tool_calls'
-  | 'timeout'
-  | 'circuit_breaker_tripped';
+export type StopReason = 'max_steps' | 'max_tool_calls' | 'timeout';
 
 /**
  * What the loop does next.
@@ -157,7 +153,6 @@ function lastFlowItem(items: readonly Item[]): Item | undefined {
     const kind = items[i].kind;
     if (
       kind === 'user_message' ||
-      kind === 'delegation_trigger' ||
       kind === 'agent_message' ||
       kind === 'tool_call' ||
       kind === 'tool_result'
@@ -170,24 +165,20 @@ function lastFlowItem(items: readonly Item[]): Item | undefined {
 
 /**
  * The calls of the newest step since the first message of the run (the last
- * message of the user that is not inserted, or a `delegation_trigger`), in
- * the order of their position.
+ * message of the user that is not inserted), in the order of their position.
  * A message inserted between the calls and their results does not move the
  * start: the calls still have to run. The newest step is the one of the last
  * `tool_call` in the log, in its run. Every new run writes its own
- * `user_message` or `delegation_trigger` first, so the calls after that item
- * normally belong to one run; step numbers start again in each run, so the
- * run is compared as well in case a log has two. Calls of older steps have
- * their results or are closed when the model input is built.
+ * `user_message` first, so the calls after that message normally belong to one
+ * run; step numbers start again in each run, so the run is compared as well in
+ * case a log has two. Calls of older steps have their results or are closed
+ * when the model input is built.
  */
 function callsOfLastStep(items: readonly Item[]): ToolCallItem[] {
   let start = 0;
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
-    if (
-      item.kind === 'delegation_trigger' ||
-      (item.kind === 'user_message' && item.delivery !== 'inserted')
-    ) {
+    if (item.kind === 'user_message' && item.delivery !== 'inserted') {
       start = i + 1;
       break;
     }

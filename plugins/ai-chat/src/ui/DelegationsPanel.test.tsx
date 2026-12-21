@@ -18,24 +18,29 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { ChatDelegationSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { DelegationsPanel } from './DelegationsPanel';
 
-function chain(
+function delegation(
   overrides: Partial<ChatDelegationSummary>,
 ): ChatDelegationSummary {
   return {
-    chainId: 'chain-1',
-    rootSessionId: 'session-1',
-    status: 'active',
-    useCase: 'subagent',
+    id: 'del-1',
+    sessionId: 'session-1',
+    workflowId: 'delegation-del-1',
+    runId: 'run-1',
+    goal: 'Inspect service',
+    status: 'running',
     approvalMode: 'manual',
-    usedTotalTokens: 100,
-    maxTotalTokens: 5000,
-    usedToolCalls: 2,
+    queuedForQuota: false,
+    currentStepIndex: 0,
+    totalSteps: 3,
+    completedSteps: 1,
+    failedSteps: 0,
+    consecutiveFailures: 0,
+    circuitBreakerTripped: false,
+    usedTokens: 500,
+    maxTotalTokens: 10000,
+    toolCalls: 2,
     maxToolCalls: 20,
-    usedSteps: 1,
-    maxSteps: 5,
-    blockedCallsCount: 0,
-    circuitBreakerLimit: 3,
-    expiresAt: '2026-06-15T12:00:00.000Z',
+    executionMs: 1200,
     createdAt: '2026-06-15T10:00:00.000Z',
     updatedAt: '2026-06-15T10:01:00.000Z',
     ...overrides,
@@ -43,12 +48,13 @@ function chain(
 }
 
 describe('DelegationsPanel', () => {
-  it('renders nothing when there are only completed or cancelled chains', () => {
+  it('renders nothing when there are only completed or stopped delegations', () => {
     const { container } = render(
       <DelegationsPanel
-        chains={[
-          chain({ chainId: 'c1', status: 'completed' }),
-          chain({ chainId: 'c2', status: 'cancelled' }),
+        delegations={[
+          delegation({ id: 'd1', status: 'completed' }),
+          delegation({ id: 'd2', status: 'stopped' }),
+          delegation({ id: 'd3', status: 'cancelled' }),
         ]}
         onStop={jest.fn()}
       />,
@@ -56,77 +62,85 @@ describe('DelegationsPanel', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('renders active, queued, queued_expired, auth-expired, and tripped chains with actions', () => {
+  it('renders Temporal statuses, workflow UI link, step approval controls, follow-up message form, and Stop button', () => {
+    const onApproveStep = jest.fn();
+    const onAppendMessage = jest.fn();
     const onStop = jest.fn();
-    const onOpenSubSession = jest.fn();
 
     render(
       <DelegationsPanel
-        chains={[
-          chain({
-            chainId: 'c-active',
-            goal: 'Inspect deploy logs',
-            childSessionId: 'sub-1',
-            usedSteps: 2,
-            maxSteps: 6,
+        workflowUiBaseUrl="https://temporal.example/namespaces/default"
+        delegations={[
+          delegation({
+            id: 'd-waiting',
+            workflowId: 'delegation-d-waiting',
+            runId: 'run-w1',
+            goal: 'Deploy patch to staging',
+            status: 'waiting_approval',
+            workspaceId: 'ws-99',
+            completedSteps: 1,
+            totalSteps: 2,
+            waitingForApproval: {
+              stepId: 'step-2',
+              title: 'Run canary workflow',
+              entityRef: 'temporalworkflow:default/deploy-canary',
+              dod: 'Canary healthy',
+              requestedAt: '2026-06-15T10:01:00.000Z',
+              expiresAt: '2026-06-16T10:01:00.000Z',
+            },
           }),
-          chain({
-            chainId: 'c-queued',
-            goal: 'Draft PR',
-            status: 'queued',
-            queuedAheadCount: 2,
-          }),
-          chain({
-            chainId: 'c-qexp',
-            goal: 'Old queued task',
-            status: 'expired',
-            endReason: 'queued_expired',
-          }),
-          chain({
-            chainId: 'c-auth',
-            goal: 'Renewal check',
-            status: 'expired',
-            endReason: 'renewal_failed',
-          }),
-          chain({
-            chainId: 'c-tripped',
+          delegation({
+            id: 'd-tripped',
+            workflowId: 'delegation-d-tripped',
             goal: 'Mutating task',
-            status: 'tripped',
-            unexecutedSteps: [
-              { id: 's2', title: 'Update chart', dod: 'Chart updated' },
-            ],
+            status: 'failed',
+            circuitBreakerTripped: true,
+            endReason: 'Circuit breaker threshold reached',
           }),
         ]}
+        onApproveStep={onApproveStep}
+        onAppendMessage={onAppendMessage}
         onStop={onStop}
-        onOpenSubSession={onOpenSubSession}
       />,
     );
 
-    expect(screen.getByText('Background delegations (5)')).toBeInTheDocument();
-    expect(screen.getByText('Inspect deploy logs')).toBeInTheDocument();
-    expect(screen.getByText('Step 2/6')).toBeInTheDocument();
-    expect(screen.getByText('Queued (2 ahead)')).toBeInTheDocument();
-    expect(
-      screen.getByText('Queued delegation expired before starting.'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Delegation stopped because authorization expired (renewal_failed).',
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Background delegations (2)')).toBeInTheDocument();
+    expect(screen.getByText('Deploy patch to staging')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for approval')).toBeInTheDocument();
+    expect(screen.getByText('Steps 1/2')).toBeInTheDocument();
+    expect(screen.getByText('Workspace: ws-99')).toBeInTheDocument();
     expect(screen.getByText('Circuit breaker tripped')).toBeInTheDocument();
     expect(
-      screen.getByText('Update chart (DoD: Chart updated)'),
+      screen.getByText('Circuit breaker threshold reached'),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'View sub-session' }));
-    expect(onOpenSubSession).toHaveBeenCalledWith('sub-1');
+    const links = screen.getAllByRole('link', { name: 'View in Temporal UI' });
+    expect(links[0]).toHaveAttribute(
+      'href',
+      'https://temporal.example/namespaces/default/workflows/delegation-d-waiting/run-w1',
+    );
 
-    const stopButtons = screen.getAllByRole('button', { name: 'Stop' });
-    expect(stopButtons).toHaveLength(2);
-    fireEvent.click(stopButtons[0]);
-    expect(onStop).toHaveBeenCalledWith('c-active');
-    fireEvent.click(stopButtons[1]);
-    expect(onStop).toHaveBeenCalledWith('c-queued');
+    fireEvent.click(screen.getByRole('button', { name: 'Approve step' }));
+    expect(onApproveStep).toHaveBeenCalledWith(
+      'd-waiting',
+      'step-2',
+      'approve',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reject step' }));
+    expect(onApproveStep).toHaveBeenCalledWith('d-waiting', 'step-2', 'reject');
+
+    const input = screen.getByLabelText(
+      'Send follow-up to delegation d-waiting',
+    );
+    fireEvent.change(input, { target: { value: 'Also check latency' } });
+    fireEvent.submit(input.closest('form')!);
+    expect(onAppendMessage).toHaveBeenCalledWith(
+      'd-waiting',
+      'Also check latency',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(onStop).toHaveBeenCalledWith('d-waiting');
   });
 });

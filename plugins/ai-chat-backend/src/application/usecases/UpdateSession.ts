@@ -26,7 +26,7 @@ import { cancelWaitingRun } from '../cancelWaitingRun';
 import type { ModelCatalog } from '../models';
 import type { ActivityNotifier } from '../notifyActivity';
 import type { RunEnded } from '../runEnded';
-import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
+import { assertOwnerCanRead } from '../sessionRead';
 import type {
   AccessControl,
   AgentCatalog,
@@ -66,7 +66,6 @@ export class UpdateSession {
     const { sessions, agents, models } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    assertNotChildSession(session);
     if (input.patch.autoApproveDelegation !== undefined) {
       if (!this.deps.delegationEnabled) {
         throw new DelegationDisabled();

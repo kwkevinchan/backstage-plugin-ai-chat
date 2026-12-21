@@ -114,6 +114,51 @@ export function decryptTicket(compact: string, key: Buffer): DecryptedTicket {
   };
 }
 
+/**
+ * Seals an offline refresh token into a compact JWE (`alg: dir`, `enc: A256GCM`)
+ * bound to `(workflowId, requestedBy, exp, trigger)` in the authenticated
+ * protected header. Plaintext token material never leaves this function.
+ */
+export function sealOfflineRefreshTicket(
+  claims: {
+    workflowId: string;
+    requestedBy: string;
+    exp: number;
+    trigger: DispatchTrigger;
+    refreshToken: string;
+  },
+  key: Buffer,
+): string {
+  assertKey(key);
+  const header: TicketHeader = {
+    alg: 'dir',
+    enc: 'A256GCM',
+    workflowId: claims.workflowId,
+    requestedBy: claims.requestedBy,
+    exp: claims.exp,
+    trigger: claims.trigger,
+  };
+  const protectedHeader = Buffer.from(JSON.stringify(header), 'utf8').toString(
+    'base64url',
+  );
+  const iv = randomBytes(12);
+  const payload = JSON.stringify({ refreshToken: claims.refreshToken });
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  cipher.setAAD(Buffer.from(protectedHeader, 'ascii'));
+  const ciphertext = Buffer.concat([
+    cipher.update(payload, 'utf8'),
+    cipher.final(),
+  ]);
+  const tag = cipher.getAuthTag();
+  return [
+    protectedHeader,
+    '',
+    iv.toString('base64url'),
+    ciphertext.toString('base64url'),
+    tag.toString('base64url'),
+  ].join('.');
+}
+
 function assertKey(key: Buffer): void {
   if (key.length !== 32) {
     throw new Error('The ticket key must be 32 bytes');

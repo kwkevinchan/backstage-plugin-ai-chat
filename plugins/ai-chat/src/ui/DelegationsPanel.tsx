@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { useState } from 'react';
 import { Button } from '@backstage/ui';
 import type {
   ChatDelegationStatus,
@@ -22,49 +23,82 @@ import type {
 import { cx } from './styles';
 
 export interface DelegationsPanelProps {
-  chains: ChatDelegationSummary[];
-  stoppingChainId?: string;
+  delegations: ChatDelegationSummary[];
+  workflowUiBaseUrl?: string;
+  busyDelegationId?: string;
   error?: string;
-  onStop(chainId: string): void;
-  onOpenSubSession?(sessionId: string): void;
+  onApproveStep?(
+    delegationId: string,
+    stepId: string,
+    decision: 'approve' | 'reject',
+  ): void;
+  onAppendMessage?(delegationId: string, message: string): Promise<void> | void;
+  onStop(delegationId: string): void;
 }
 
 const STATUS_LABELS: Record<ChatDelegationStatus, string> = {
-  active: 'Running',
-  reporting: 'Reporting',
   queued: 'Queued',
-  tripped: 'Circuit breaker tripped',
+  running: 'Running',
+  waiting_approval: 'Waiting for approval',
   completed: 'Completed',
-  cancelled: 'Stopped',
-  expired: 'Expired',
   failed: 'Failed',
+  stopped: 'Stopped',
+  cancelled: 'Cancelled',
+  timed_out: 'Timed out',
+  expired: 'Expired',
 };
 
-const AUTH_END_REASONS = new Set([
-  'renewal_failed',
-  'grant_expired',
-  'invalidated',
+const ACTIVE_STATUSES: ReadonlySet<ChatDelegationStatus> = new Set([
+  'queued',
+  'running',
+  'waiting_approval',
 ]);
 
-function isVisibleChain(chain: ChatDelegationSummary): boolean {
+function isVisibleDelegation(item: ChatDelegationSummary): boolean {
   return (
-    chain.status === 'active' ||
-    chain.status === 'reporting' ||
-    chain.status === 'queued' ||
-    chain.status === 'tripped' ||
-    chain.status === 'expired' ||
-    chain.status === 'failed'
+    ACTIVE_STATUSES.has(item.status) ||
+    item.circuitBreakerTripped ||
+    item.status === 'failed' ||
+    item.status === 'timed_out' ||
+    item.status === 'expired'
   );
 }
 
+function buildWorkflowUiUrl(
+  baseUrl: string | undefined,
+  workflowId: string,
+  runId?: string,
+): string | undefined {
+  if (!baseUrl) return undefined;
+  const trimmed = baseUrl.replace(/\/+$/, '');
+  const base = `${trimmed}/workflows/${encodeURIComponent(workflowId)}`;
+  return runId ? `${base}/${encodeURIComponent(runId)}` : base;
+}
+
+function formatTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
+}
+
 /**
- * Panel displaying active, queued, and notable terminal delegation chains for
- * a main session. Supports viewing sub-sessions and stopping running or queued
- * chains.
+ * Panel displaying active, waiting-approval, and notable terminal external
+ * delegations for a session. Supports inline step approval, sending follow-up
+ * instructions, opening the external workflow UI, and stopping delegations.
  */
 export function DelegationsPanel(props: DelegationsPanelProps) {
-  const { chains, stoppingChainId, error, onStop, onOpenSubSession } = props;
-  const visible = chains.filter(isVisibleChain);
+  const {
+    delegations,
+    workflowUiBaseUrl,
+    busyDelegationId,
+    error,
+    onApproveStep,
+    onAppendMessage,
+    onStop,
+  } = props;
+  const [draftMessages, setDraftMessages] = useState<Record<string, string>>(
+    {},
+  );
+  const visible = delegations.filter(isVisibleDelegation);
   if (visible.length === 0) return null;
 
   return (
@@ -86,39 +120,35 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
       )}
 
       <ul className={cx('delegation-chain-list')}>
-        {visible.map(chain => {
-          const isRunning =
-            chain.status === 'active' || chain.status === 'reporting';
-          const isQueued = chain.status === 'queued';
-          const isQueuedExpired =
-            chain.status === 'expired' && chain.endReason === 'queued_expired';
-          const canStop = isRunning || isQueued;
-          const isStopping = stoppingChainId === chain.chainId;
-          const isAuthExpired =
-            (chain.status === 'expired' || chain.status === 'failed') &&
-            chain.endReason !== undefined &&
-            AUTH_END_REASONS.has(chain.endReason);
-          let statusLabel = STATUS_LABELS[chain.status];
-          if (isQueued) {
-            statusLabel = `Queued (${chain.queuedAheadCount ?? 0} ahead)`;
-          } else if (isQueuedExpired) {
-            statusLabel = 'Queued expired';
-          }
+        {visible.map(item => {
+          const isActive = ACTIVE_STATUSES.has(item.status);
+          const isBusy = busyDelegationId === item.id;
+          const workflowUrl = buildWorkflowUiUrl(
+            workflowUiBaseUrl,
+            item.workflowId,
+            item.runId,
+          );
+          const statusLabel = item.circuitBreakerTripped
+            ? 'Circuit breaker tripped'
+            : STATUS_LABELS[item.status];
+          const messageDraft = draftMessages[item.id] ?? '';
 
           return (
             <li
-              key={chain.chainId}
+              key={item.id}
               className={cx('delegation-chain-item')}
-              data-testid={`delegation-chain-item-${chain.chainId}`}
+              data-testid={`delegation-item-${item.id}`}
             >
               <div className={cx('delegation-chain-header')}>
                 <span className={cx('delegation-chain-goal')}>
-                  {chain.goal ?? `Delegation ${chain.chainId}`}
+                  {item.goal || `Delegation ${item.id}`}
                 </span>
                 <span
                   className={cx(
                     'delegation-chain-status',
-                    `delegation-chain-status-${chain.status}`,
+                    item.circuitBreakerTripped
+                      ? 'delegation-chain-status-failed'
+                      : `delegation-chain-status-${item.status}`,
                   )}
                 >
                   {statusLabel}
@@ -127,62 +157,140 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
 
               <div className={cx('delegation-chain-meta')}>
                 <span>
-                  Step {chain.usedSteps}/{chain.maxSteps}
+                  Steps {item.completedSteps}/{item.totalSteps}
                 </span>
-                {chain.useCase === 'proactive_report' && (
-                  <span>Proactive report</span>
+                {item.workspaceId && <span>Workspace: {item.workspaceId}</span>}
+                {item.maxTotalTokens > 0 && (
+                  <span>
+                    Tokens: {item.usedTokens.toLocaleString()}/
+                    {item.maxTotalTokens.toLocaleString()}
+                  </span>
+                )}
+                {item.maxToolCalls > 0 && (
+                  <span>
+                    Tool calls: {item.toolCalls}/{item.maxToolCalls}
+                  </span>
+                )}
+                {workflowUrl && (
+                  <a
+                    href={workflowUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={cx('delegation-workflow-link')}
+                  >
+                    View in Temporal UI
+                  </a>
                 )}
               </div>
 
-              {isQueuedExpired && (
+              {item.endReason && !isActive && (
                 <p className={cx('delegation-chain-notice')} role="status">
-                  Queued delegation expired before starting.
+                  {item.endReason}
                 </p>
               )}
 
-              {isAuthExpired && (
-                <p className={cx('delegation-chain-notice')} role="status">
-                  Delegation stopped because authorization expired (
-                  {chain.endReason}).
-                </p>
-              )}
-
-              {chain.status === 'tripped' &&
-                chain.unexecutedSteps &&
-                chain.unexecutedSteps.length > 0 && (
-                  <div className={cx('delegation-chain-unexecuted')}>
-                    <span>Unexecuted steps:</span>
-                    <ul>
-                      {chain.unexecutedSteps.map(step => (
-                        <li key={step.id}>
-                          {step.title} (DoD: {step.dod})
-                        </li>
-                      ))}
-                    </ul>
+              {item.waitingForApproval && (
+                <div
+                  className={cx('delegation-approval-box')}
+                  data-testid={`delegation-approval-${item.id}`}
+                >
+                  <div className={cx('delegation-approval-title')}>
+                    Step awaiting approval: {item.waitingForApproval.title}
                   </div>
-                )}
+                  {item.waitingForApproval.entityRef && (
+                    <code className={cx('delegation-tool-chip')}>
+                      {item.waitingForApproval.entityRef}
+                    </code>
+                  )}
+                  {item.waitingForApproval.dod && (
+                    <div className={cx('delegation-step-dod')}>
+                      DoD: {item.waitingForApproval.dod}
+                    </div>
+                  )}
+                  <div className={cx('delegation-card-expiry')}>
+                    Expires {formatTime(item.waitingForApproval.expiresAt)}
+                  </div>
+                  {onApproveStep && (
+                    <div className={cx('delegation-card-actions')}>
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        isDisabled={isBusy}
+                        onPress={() =>
+                          onApproveStep(
+                            item.id,
+                            item.waitingForApproval!.stepId,
+                            'reject',
+                          )
+                        }
+                      >
+                        Reject step
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="small"
+                        isDisabled={isBusy}
+                        onPress={() =>
+                          onApproveStep(
+                            item.id,
+                            item.waitingForApproval!.stepId,
+                            'approve',
+                          )
+                        }
+                      >
+                        Approve step
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
 
-              {(chain.childSessionId || canStop) && (
+              {isActive && onAppendMessage && (
+                <form
+                  className={cx('delegation-message-form')}
+                  onSubmit={async event => {
+                    event.preventDefault();
+                    const trimmed = messageDraft.trim();
+                    if (!trimmed || isBusy) return;
+                    await onAppendMessage(item.id, trimmed);
+                    setDraftMessages(prev => ({ ...prev, [item.id]: '' }));
+                  }}
+                >
+                  <input
+                    type="text"
+                    className={cx('delegation-message-input')}
+                    aria-label={`Send follow-up to delegation ${item.id}`}
+                    placeholder="Send follow-up instruction…"
+                    value={messageDraft}
+                    disabled={isBusy}
+                    onChange={e =>
+                      setDraftMessages(prev => ({
+                        ...prev,
+                        [item.id]: e.target.value,
+                      }))
+                    }
+                  />
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    size="small"
+                    isDisabled={isBusy || messageDraft.trim().length === 0}
+                  >
+                    Send
+                  </Button>
+                </form>
+              )}
+
+              {isActive && (
                 <div className={cx('delegation-chain-actions')}>
-                  {chain.childSessionId && onOpenSubSession && (
-                    <Button
-                      variant="secondary"
-                      size="small"
-                      onPress={() => onOpenSubSession(chain.childSessionId!)}
-                    >
-                      View sub-session
-                    </Button>
-                  )}
-                  {canStop && (
-                    <Button
-                      variant="tertiary"
-                      size="small"
-                      isDisabled={isStopping}
-                      onPress={() => onStop(chain.chainId)}
-                    >
-                      {isStopping ? 'Stopping…' : 'Stop'}
-                    </Button>
-                  )}
+                  <Button
+                    variant="tertiary"
+                    size="small"
+                    isDisabled={isBusy}
+                    onPress={() => onStop(item.id)}
+                  >
+                    {isBusy ? 'Working…' : 'Stop'}
+                  </Button>
                 </div>
               )}
             </li>

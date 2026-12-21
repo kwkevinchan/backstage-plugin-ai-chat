@@ -343,10 +343,14 @@ components:
           required: [enabled]
         delegation:
           type: object
-          description: Present when delegated runs (`aiChat.delegation`) are active on this backend. Absent when disabled or inactive.
+          description: Present when Temporal-backed delegations (`aiChat.delegation`) are active on this backend. Absent when disabled or inactive.
           properties:
             enabled:
               type: boolean
+            offlineAuthEnabled:
+              type: boolean
+            workflowUiBaseUrl:
+              type: string
           required: [enabled]
       required: [images, insertMaxPerRun, queueMaxMessages, references]
     ChatQuickPrompt:
@@ -429,12 +433,6 @@ components:
         autoApproveDelegation:
           type: boolean
           description: When true and all five auto-approval gates hold, drafted delegation execution plans may start without a confirmation card. Absent or false means off. A forked session starts false.
-        parentSessionId:
-          type: string
-          description: Set for read-only delegated child sub-sessions, pointing to the parent main session.
-        delegationId:
-          type: string
-          description: Set for delegated child sub-sessions, identifying the delegation that created this sub-session.
         archivedAt:
           type: string
         createdAt:
@@ -457,13 +455,6 @@ components:
         modelId:
           type: string
           description: Resolved model id used by this run, when recorded.
-        delegationId:
-          type: string
-          description: Set for delegated child and report runs.
-        runKind:
-          type: string
-          enum: [user, delegated_child, delegated_report]
-          description: Distinguishes interactive user runs from delegated child and report runs.
         status:
           type: string
           enum:
@@ -519,7 +510,6 @@ components:
         - $ref: '#/components/schemas/SummaryItem'
         - $ref: '#/components/schemas/ReasoningItem'
         - $ref: '#/components/schemas/NoteItem'
-        - $ref: '#/components/schemas/DelegationTriggerItem'
       discriminator:
         propertyName: kind
     ItemBase:
@@ -835,31 +825,6 @@ components:
             text:
               type: string
           required: [kind, text]
-    DelegationTriggerItem:
-      allOf:
-        - $ref: '#/components/schemas/ItemBase'
-        - type: object
-          properties:
-            kind:
-              const: delegation_trigger
-            text:
-              type: string
-            delegationId:
-              type: string
-            chainId:
-              type: string
-            triggerKind:
-              type: string
-              enum:
-                [
-                  subagent_start,
-                  subagent_report,
-                  circuit_breaker_report,
-                  proactive_report,
-                ]
-            childSessionId:
-              type: string
-          required: [kind, text, delegationId, chainId, triggerKind]
     ChatSharedView:
       type: object
       description: Present on `GET /sessions/{id}` when the caller reads someone else's session through a share. Absent for the owner.
@@ -1318,11 +1283,68 @@ components:
           type: string
         dod:
           type: string
+        kind:
+          type: string
+          enum: [agent, workflow]
+        entityRef:
+          type: string
+        requiresApproval:
+          type: boolean
+        instructions:
+          type: string
+        role:
+          type: string
+          enum: [researcher, coder]
+        repo:
+          type: string
+        baseBranch:
+          type: string
+        verifyCommands:
+          type: array
+          items:
+            type: string
+        verifyCwd:
+          type: string
+        input:
+          type: object
+          additionalProperties: true
       required: [id, title, dod]
+    ExecutionPlanBrief:
+      type: object
+      properties:
+        instructions:
+          type: string
+        userMessage:
+          type: string
+        memorySnippets:
+          type: array
+          items:
+            type: string
+        skills:
+          type: array
+          items:
+            type: string
+        attachments:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              content:
+                type: string
+              url:
+                type: string
+            required: [name]
+      required: [instructions]
     ExecutionPlan:
       type: object
       properties:
         goal:
+          type: string
+        brief:
+          $ref: '#/components/schemas/ExecutionPlanBrief'
+        workspaceId:
           type: string
         steps:
           type: array
@@ -1333,6 +1355,10 @@ components:
           items:
             type: string
         directWriteTools:
+          type: array
+          items:
+            type: string
+        denyEntities:
           type: array
           items:
             type: string
@@ -1380,52 +1406,104 @@ components:
           createdAt,
           updatedAt,
         ]
-    DelegationPendingAction:
+    DelegationPendingApproval:
+      type: object
+      properties:
+        stepId:
+          type: string
+        title:
+          type: string
+        entityRef:
+          type: string
+        dod:
+          type: string
+        requestedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+      required: [stepId, title, requestedAt, expiresAt]
+    ChatDelegationSummary:
       type: object
       properties:
         id:
           type: string
-        chainId:
+        sessionId:
           type: string
-        delegationId:
+        workflowId:
           type: string
-        rootSessionId:
+        runId:
           type: string
-        sourceSessionId:
+        taskQueue:
           type: string
-        sourceRunId:
+        namespace:
           type: string
-        callId:
+        goal:
           type: string
-        toolId:
-          type: string
-        input:
-          type: object
-          additionalProperties: true
-        reason:
+        status:
           type: string
           enum:
             [
-              out_of_plan,
-              ask_not_direct_write,
-              unrelated_to_dod,
-              circuit_breaker_tripped,
+              queued,
+              running,
+              waiting_approval,
+              completed,
+              failed,
+              stopped,
+              cancelled,
+              timed_out,
+              expired,
             ]
-        status:
+        approvalMode:
           type: string
-          enum: [pending, executing, executed, rejected, expired, cancelled]
-        decidedBy:
+          enum: [manual, auto_approved]
+        workspaceId:
           type: string
-        decidedAt:
+        queuedForQuota:
+          type: boolean
+        waitingForApproval:
+          $ref: '#/components/schemas/DelegationPendingApproval'
+        currentStepIndex:
+          type: integer
+          minimum: 0
+        totalSteps:
+          type: integer
+          minimum: 0
+        completedSteps:
+          type: integer
+          minimum: 0
+        failedSteps:
+          type: integer
+          minimum: 0
+        consecutiveFailures:
+          type: integer
+          minimum: 0
+        circuitBreakerTripped:
+          type: boolean
+        circuitBreakerTrippedAt:
           type: string
           format: date-time
-        resultStatus:
+        usedTokens:
+          type: integer
+          minimum: 0
+        maxTotalTokens:
+          type: integer
+          minimum: 0
+        toolCalls:
+          type: integer
+          minimum: 0
+        maxToolCalls:
+          type: integer
+          minimum: 0
+        executionMs:
+          type: integer
+          minimum: 0
+        summary:
           type: string
-          enum: [ok, error]
-        resultSummary:
-          type: object
-          additionalProperties: true
-        expiresAt:
+        endReason:
+          type: string
+        reportDeliveredAt:
           type: string
           format: date-time
         createdAt:
@@ -1437,119 +1515,23 @@ components:
       required:
         [
           id,
-          chainId,
-          delegationId,
-          rootSessionId,
-          sourceSessionId,
-          sourceRunId,
-          callId,
-          toolId,
-          input,
-          reason,
+          sessionId,
+          workflowId,
+          goal,
           status,
-          expiresAt,
-          createdAt,
-          updatedAt,
-        ]
-    ChatDelegationSummary:
-      type: object
-      properties:
-        chainId:
-          type: string
-        rootSessionId:
-          type: string
-        delegationId:
-          type: string
-        childSessionId:
-          type: string
-        goal:
-          type: string
-        status:
-          type: string
-          enum:
-            [
-              active,
-              reporting,
-              completed,
-              cancelled,
-              expired,
-              failed,
-              queued,
-              tripped,
-            ]
-        useCase:
-          type: string
-          enum: [subagent, proactive_report]
-        approvalMode:
-          type: string
-          enum: [manual, auto_approved, fixed_template]
-        usedTotalTokens:
-          type: integer
-          minimum: 0
-        maxTotalTokens:
-          type: integer
-          minimum: 0
-        usedToolCalls:
-          type: integer
-          minimum: 0
-        maxToolCalls:
-          type: integer
-          minimum: 0
-        usedSteps:
-          type: integer
-          minimum: 0
-        maxSteps:
-          type: integer
-          minimum: 0
-        blockedCallsCount:
-          type: integer
-          minimum: 0
-        circuitBreakerLimit:
-          type: integer
-          minimum: 1
-        queuedAheadCount:
-          type: integer
-          minimum: 0
-        unexecutedSteps:
-          type: array
-          items:
-            $ref: '#/components/schemas/ExecutionPlanStep'
-        trippedAt:
-          type: string
-          format: date-time
-        startedAt:
-          type: string
-          format: date-time
-        endedAt:
-          type: string
-          format: date-time
-        endReason:
-          type: string
-        expiresAt:
-          type: string
-          format: date-time
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-      required:
-        [
-          chainId,
-          rootSessionId,
-          status,
-          useCase,
           approvalMode,
-          usedTotalTokens,
+          queuedForQuota,
+          currentStepIndex,
+          totalSteps,
+          completedSteps,
+          failedSteps,
+          consecutiveFailures,
+          circuitBreakerTripped,
+          usedTokens,
           maxTotalTokens,
-          usedToolCalls,
+          toolCalls,
           maxToolCalls,
-          usedSteps,
-          maxSteps,
-          blockedCallsCount,
-          circuitBreakerLimit,
-          expiresAt,
+          executionMs,
           createdAt,
           updatedAt,
         ]
@@ -2795,7 +2777,7 @@ paths:
       operationId: proposeDelegationPlan
       tags: [Delegations]
       summary: Draft an isolated execution plan for a delegated run.
-      description: Drafts an execution plan using only the session's latest persisted user message, administrator upper-bound template, and sanitized tool list (excluding untrusted tool descriptions). Returns 400 (`DelegationDraftUserMessageMissing`) when the session has no user message of its own (a forked session must receive a new message first; copied messages are never used), 403 (`DelegatedApprovalForbidden`) for delegated credentials, and 404 (`DelegationDisabled`) when delegation is disabled or inactive. Automatically approves and issues a grant only when all five auto-approval gates hold and an identity-provider token is present; otherwise stores a pre-confirmation draft.
+      description: Drafts an execution plan using only the session's latest persisted user message, administrator upper-bound template, denyEntities list, and sanitized tool list (excluding untrusted tool descriptions). Returns 400 (`DelegationDraftUserMessageMissing` or `DelegationEntityDenied`), 403 (`DelegatedApprovalForbidden`) for delegated credentials, and 404 (`DelegationDisabled`) when delegation is disabled or inactive.
       responses:
         '201':
           description: Draft created or plan auto-approved.
@@ -2811,16 +2793,10 @@ paths:
                     $ref: '#/components/schemas/ExecutionPlan'
                   draft:
                     $ref: '#/components/schemas/DelegationDraft'
-                  chainId:
+                  delegation:
+                    $ref: '#/components/schemas/ChatDelegationSummary'
+                  authorizationUrl:
                     type: string
-                  delegationId:
-                    type: string
-                  status:
-                    type: string
-                    enum: [active, queued]
-                  queuedAheadCount:
-                    type: integer
-                    minimum: 0
                   autoApproveSkippedReasons:
                     type: array
                     items:
@@ -2861,6 +2837,86 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+  /sessions/{id}/delegations/drafts/{draftId}/authorize:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - name: draftId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: authorizeDelegationDraft
+      tags: [Delegations]
+      summary: Begin the OAuth 2.0 Authorization Code + PKCE offline token redirect for a pending draft.
+      description: Generates a single-use PKCE state bound to the owner and draft, scopes the request to read/deliver (plus write only if the plan contains write steps), and returns the identity provider authorization URL.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                redirectAfter:
+                  type: string
+                  maxLength: 512
+      responses:
+        '200':
+          description: Authorization URL and state created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  authorizationUrl:
+                    type: string
+                  state:
+                    type: string
+                required: [authorizationUrl, state]
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /delegations/oauth/callback:
+    get:
+      operationId: completeDelegationOAuthCallback
+      tags: [Delegations]
+      summary: Complete the OAuth 2.0 Authorization Code + PKCE callback and start the delegation workflow.
+      description: Atomically consumes the single-use PKCE state, exchanges the authorization code for an offline refresh token, seals it into a compact JWE bound to the workflow id and owner without persisting plaintext, starts the external delegation workflow, and redirects the browser back to the chat session.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          allowReserved: true
+          schema:
+            type: string
+        - name: code
+          in: query
+          required: false
+          allowReserved: true
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          allowReserved: true
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect back to the initiating chat session.
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
   /sessions/{id}/delegations/drafts/{draftId}/confirm:
     parameters:
       - $ref: '#/components/parameters/sessionId'
@@ -2872,11 +2928,11 @@ paths:
     post:
       operationId: confirmDelegationDraft
       tags: [Delegations]
-      summary: Confirm a delegation draft and issue the delegation grant using the current user token.
-      description: Atomically confirms an awaiting delegation draft and exchanges the live `AI-Chat-IdP-Token` header for a delegation grant. Returns 400 (`DelegationIdpTokenRequired`) when the header is missing, 403 (`DelegatedApprovalForbidden`) for delegated credentials, and 409 (`DelegationDraftConflict`) when the draft is no longer awaiting confirmation.
+      summary: Confirm a delegation draft and start the external delegation workflow.
+      description: Atomically confirms an awaiting delegation draft and starts the external delegation workflow. When `aiChat.delegation.offlineAuth.enabled` is true without a fallback token exchange, returns 400 (`DelegationIdpTokenRequired`) so the client uses `/authorize`.
       responses:
         '200':
-          description: Draft confirmed and grant issued.
+          description: Draft confirmed and delegation workflow started.
           content:
             application/json:
               schema:
@@ -2884,19 +2940,11 @@ paths:
                 properties:
                   draft:
                     $ref: '#/components/schemas/DelegationDraft'
-                  chainId:
-                    type: string
-                  delegationId:
-                    type: string
+                  delegation:
+                    $ref: '#/components/schemas/ChatDelegationSummary'
                   plan:
                     $ref: '#/components/schemas/ExecutionPlan'
-                  status:
-                    type: string
-                    enum: [active, queued]
-                  queuedAheadCount:
-                    type: integer
-                    minimum: 0
-                required: [draft, chainId, delegationId, plan]
+                required: [draft, delegation, plan]
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -2918,8 +2966,8 @@ paths:
     post:
       operationId: rejectDelegationDraft
       tags: [Delegations]
-      summary: Reject an awaiting delegation draft without issuing any grant.
-      description: Marks an awaiting delegation draft as rejected so it can no longer be confirmed. Does not issue a delegation grant.
+      summary: Reject an awaiting delegation draft without starting a workflow.
+      description: Marks an awaiting delegation draft as rejected so it can no longer be confirmed.
       responses:
         '204':
           description: Draft rejected.
@@ -2931,163 +2979,17 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-  /sessions/{id}/delegations/pending-actions:
-    parameters:
-      - $ref: '#/components/parameters/sessionId'
-      - name: status
-        in: query
-        required: false
-        description: Optional status filter for pending actions.
-        allowReserved: true
-        schema:
-          type: string
-          enum: [pending, executing, executed, rejected, expired, cancelled]
-    get:
-      operationId: listDelegationPendingActions
-      tags: [Delegations]
-      summary: List pending actions queued for owner approval in this session.
-      description: Returns delegated-run tool calls queued for owner review in this session, optionally filtered by `status`.
-      responses:
-        '200':
-          description: Pending actions list.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/DelegationPendingAction'
-                required: [items]
-        '400':
-          $ref: '#/components/responses/Error'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Error'
-        '404':
-          $ref: '#/components/responses/Error'
-  /sessions/{id}/delegations/pending-actions/{actionId}/approve:
-    parameters:
-      - $ref: '#/components/parameters/sessionId'
-      - name: actionId
-        in: path
-        required: true
-        schema:
-          type: string
-    post:
-      operationId: approveDelegationPendingAction
-      tags: [Delegations]
-      summary: Approve and execute one pending action once using the approving user's live credentials.
-      description: Atomically claims a pending action, re-verifies live tool policy and input schema hash, and executes the tool once with the approving user's live credentials. Refuses delegated credentials with 403 and duplicate or expired approvals with 409.
-      responses:
-        '200':
-          description: Pending action executed.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DelegationPendingAction'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Error'
-        '404':
-          $ref: '#/components/responses/Error'
-        '409':
-          $ref: '#/components/responses/Error'
-  /sessions/{id}/delegations/pending-actions/{actionId}/reject:
-    parameters:
-      - $ref: '#/components/parameters/sessionId'
-      - name: actionId
-        in: path
-        required: true
-        schema:
-          type: string
-    post:
-      operationId: rejectDelegationPendingAction
-      tags: [Delegations]
-      summary: Reject one pending action without executing it.
-      description: Transitions a pending action to `rejected` without invoking the tool. Refuses delegated credentials with 403.
-      responses:
-        '200':
-          description: Pending action rejected.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DelegationPendingAction'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Error'
-        '404':
-          $ref: '#/components/responses/Error'
-        '409':
-          $ref: '#/components/responses/Error'
-  /sessions/{id}/delegations/pending-actions/approve-all:
-    parameters:
-      - $ref: '#/components/parameters/sessionId'
-    post:
-      operationId: approveAllDelegationPendingActions
-      tags: [Delegations]
-      summary: Approve and execute all currently pending actions in the session using the approving user's live credentials.
-      description: Iterates through all currently pending actions in the session and executes each once under live policy and schema checks with the approving user's live credentials. Refuses delegated credentials with 403.
-      responses:
-        '200':
-          description: Executed pending actions.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  items:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/DelegationPendingAction'
-                required: [items]
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Error'
-        '404':
-          $ref: '#/components/responses/Error'
-  /sessions/{id}/delegations/pending-actions/reject-all:
-    parameters:
-      - $ref: '#/components/parameters/sessionId'
-    post:
-      operationId: rejectAllDelegationPendingActions
-      tags: [Delegations]
-      summary: Reject all currently pending actions in the session.
-      description: Marks every currently pending action in the session as `rejected` without invoking any tool. Refuses delegated credentials with 403.
-      responses:
-        '200':
-          description: Number of rejected pending actions.
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  rejectedCount:
-                    type: integer
-                    minimum: 0
-                required: [rejectedCount]
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Error'
-        '404':
-          $ref: '#/components/responses/Error'
   /sessions/{id}/delegations:
     parameters:
       - $ref: '#/components/parameters/sessionId'
     get:
-      operationId: listDelegationChains
+      operationId: listDelegations
       tags: [Delegations]
-      summary: List delegation chains belonging to a main session.
-      description: Returns active, reporting, queued, and historical delegation chains for the owner or admin of the main session. Refuses child sub-sessions with 400 (`ChildSessionReadOnly`) and returns 404 (`DelegationDisabled`) when delegation is disabled or inactive.
+      summary: List delegations belonging to a session.
+      description: Returns Temporal-backed delegations for the owner of the session, querying live workflow status once for active or undelivered workflows and triggering idempotent fallback report delivery if needed.
       responses:
         '200':
-          description: Delegation chains for the session.
+          description: Delegations for the session.
           content:
             application/json:
               schema:
@@ -3098,42 +3000,159 @@ paths:
                     items:
                       $ref: '#/components/schemas/ChatDelegationSummary'
                 required: [items]
-        '400':
-          $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/Error'
-  /sessions/{id}/delegations/{chainId}/stop:
+  /sessions/{id}/delegations/{delegationId}/approve-step:
     parameters:
       - $ref: '#/components/parameters/sessionId'
-      - name: chainId
+      - name: delegationId
         in: path
         required: true
         schema:
           type: string
     post:
-      operationId: stopDelegationChain
+      operationId: approveDelegationStep
       tags: [Delegations]
-      summary: Stop a delegation chain and cancel its active runs and pending actions.
-      description: Cancels active child or report runs belonging to the chain, cancels pending approval actions, clears stored grant ciphertexts, and marks the chain `cancelled`. Returns 400 (`ChildSessionReadOnly`) for child sub-sessions and 404 (`DelegationChainNotFound`) when the chain does not belong to the session.
+      summary: Approve or reject a step waiting for owner approval in the delegation workflow.
+      description: Sends the `approveStep` Update to the external delegation workflow. Refuses delegated credentials with 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                stepId:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                decision:
+                  type: string
+                  enum: [approve, reject]
+                reason:
+                  type: string
+                  maxLength: 1000
+              required: [stepId, decision]
       responses:
         '200':
-          description: Stopped delegation chain summary.
+          description: Step decision accepted by workflow.
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  chain:
-                    $ref: '#/components/schemas/ChatDelegationSummary'
-                  cancelledPendingActions:
-                    type: integer
-                    minimum: 0
-                required: [chain, cancelledPendingActions]
+                  accepted:
+                    type: boolean
+                    enum: [true]
+                  stepId:
+                    type: string
+                  decision:
+                    type: string
+                    enum: [approve, reject]
+                required: [accepted, stepId, decision]
         '400':
           $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
         '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/delegations/{delegationId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - name: delegationId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: appendDelegationMessage
+      tags: [Delegations]
+      summary: Append a supplementary message to a running delegation workflow.
+      description: Sends the `appendMessage` Update to the external delegation workflow. Refuses delegated credentials with 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+              required: [message]
+      responses:
+        '200':
+          description: Message accepted by workflow.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted:
+                    type: boolean
+                    enum: [true]
+                  totalMessages:
+                    type: integer
+                    minimum: 1
+                required: [accepted, totalMessages]
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+  /sessions/{id}/delegations/{delegationId}/stop:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - name: delegationId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: stopDelegation
+      tags: [Delegations]
+      summary: Stop a running or waiting delegation workflow.
+      description: Sends the `stopDelegation` Update to the external delegation workflow and returns the refreshed summary. Refuses delegated credentials with 403.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Stopped delegation summary.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  delegation:
+                    $ref: '#/components/schemas/ChatDelegationSummary'
+                required: [delegation]
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
           $ref: '#/components/responses/Error'

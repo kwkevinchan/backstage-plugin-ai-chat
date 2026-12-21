@@ -16,7 +16,6 @@
 
 import {
   asyncTaskGrantFingerprint,
-  isTerminalAsyncTaskStatus,
   mintAsyncTaskGrant,
   publicAsyncTask,
   type AsyncTaskSnapshot,
@@ -35,17 +34,8 @@ import {
   type ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
 import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
-import type {
-  AsyncTaskWatchRepository,
-  AuditLog,
-  DelegationAsyncTaskBinding,
-  Logger,
-} from '../../application/ports';
-import {
-  matchesActionPattern,
-  readPendingActionApproval,
-  type Principal,
-} from '../../domain';
+import type { AuditLog, Logger } from '../../application/ports';
+import { matchesActionPattern, type Principal } from '../../domain';
 import { dispatchAuth } from '../tokenExchange/context';
 import type { TokenExchanger } from '../tokenExchange/exchange';
 import { encryptTicket } from '../tokenExchange/jwe';
@@ -93,19 +83,6 @@ export class AsyncTaskToolGateway implements ToolGateway {
       /** Absent or disabled: no exchange and no ticket. */
       tokenExchange?: TokenExchangeConfig;
       exchange?: TokenExchanger;
-      /** Optional watchdog store; failures while recording are logged and ignored. */
-      watches?: Pick<AsyncTaskWatchRepository, 'recordDispatch'>;
-      /**
-       * Optional. Issues the waiting proactive report of a dispatched task.
-       * Called only for a user-present dispatch whose watch was recorded; a
-       * failure is logged and ignored.
-       */
-      proactiveReport?: (input: {
-        sessionId: string;
-        ownerRef: string;
-        subjectToken: string;
-        binding: DelegationAsyncTaskBinding;
-      }) => Promise<unknown>;
     },
   ) {}
 
@@ -185,15 +162,7 @@ export class AsyncTaskToolGateway implements ToolGateway {
       return { status: 'error', message: 'The call has no signed-in user.' };
     }
     let input = stripTrusted(normalized, source);
-    const pendingApproval = principal.delegated
-      ? undefined
-      : readPendingActionApproval(ctx);
-    const approval = pendingApproval
-      ? {
-          decidedBy: pendingApproval.approvedBy,
-          createdAt: pendingApproval.approvedAt,
-        }
-      : await this.approvalOf(ctx.sessionId, call.callId);
+    const approval = await this.approvalOf(ctx.sessionId, call.callId);
     const needsDecision = call.policy === 'ask' || call.readOnly !== true;
     if (needsDecision && !approval) {
       return {
@@ -326,64 +295,6 @@ export class AsyncTaskToolGateway implements ToolGateway {
       hidden,
     );
     await this.record({ ...auditBase, taskId: snapshot.taskId }, 'success');
-    if (this.deps.watches && !isTerminalAsyncTaskStatus(snapshot.status)) {
-      const ids: Record<string, string> = {};
-      if (snapshot.ids) {
-        for (const [key, value] of Object.entries(snapshot.ids)) {
-          if (typeof value === 'string') ids[key] = value;
-        }
-      }
-      let recorded = false;
-      try {
-        await this.deps.watches.recordDispatch({
-          sessionId: ctx.sessionId,
-          taskId: snapshot.taskId,
-          sourceId: source.id,
-          ownerRef: envelope.requestedBy,
-          ids,
-          dispatchedAt: now,
-          nextCheckAt: now,
-        });
-        recorded = true;
-      } catch (error) {
-        this.deps.logger.warn('Could not record async task watch', {
-          sessionId: ctx.sessionId,
-          taskId: snapshot.taskId,
-          sourceId: source.id,
-          error: error instanceof Error ? error.name : 'failed',
-        });
-      }
-      // The proactive grant needs the user's own token, so it is issued only
-      // when the user is present, never from inside a delegated run.
-      const subjectToken = dispatchAuth.current()?.idpToken;
-      if (
-        recorded &&
-        this.deps.proactiveReport &&
-        subjectToken &&
-        !principal.delegated
-      ) {
-        try {
-          await this.deps.proactiveReport({
-            sessionId: ctx.sessionId,
-            ownerRef: envelope.requestedBy,
-            subjectToken,
-            binding: {
-              taskId: snapshot.taskId,
-              sourceId: source.id,
-              toolId: source.statusAction,
-              input: statusInputOf(mapped.snapshot, source),
-            },
-          });
-        } catch (error) {
-          this.deps.logger.warn('Could not issue proactive report grant', {
-            sessionId: ctx.sessionId,
-            taskId: snapshot.taskId,
-            sourceId: source.id,
-            error: error instanceof Error ? error.name : 'failed',
-          });
-        }
-      }
-    }
     return { status: 'ok', output: snapshot };
   }
 

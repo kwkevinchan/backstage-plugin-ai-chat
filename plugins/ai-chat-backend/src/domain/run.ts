@@ -21,9 +21,6 @@ import type {
   RunUsage,
 } from '@kwkevinchan/ai-chat-harness';
 
-/** Distinguishes interactive user runs from delegated child and report runs. */
-export type RunKind = 'user' | 'delegated_child' | 'delegated_report';
-
 /**
  * One go of the agent loop in a session: from a message of the user to the
  * answer, over as many steps and approvals as it takes. A session has at most
@@ -33,10 +30,6 @@ export type Run = {
   id: string;
   sessionId: string;
   parentRunId?: string;
-  /** Associated delegation grant id for delegated child or report runs. */
-  delegationId?: string;
-  /** Run kind (`user` by default). */
-  runKind?: RunKind;
   /** Model id actually used for this run, when recorded. */
   modelId?: string;
   /** Reasoning effort requested for this run, when set. */

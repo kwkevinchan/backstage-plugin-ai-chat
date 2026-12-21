@@ -81,12 +81,6 @@ export function toChatSession(
     ...(session.autoApproveDelegation === true && {
       autoApproveDelegation: true,
     }),
-    ...(session.parentSessionId !== undefined && {
-      parentSessionId: session.parentSessionId,
-    }),
-    ...(session.delegationId !== undefined && {
-      delegationId: session.delegationId,
-    }),
     ...(session.archivedAt !== undefined && { archivedAt: session.archivedAt }),
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
@@ -102,8 +96,6 @@ export function toChatRun(run: Run, opts: { usage: boolean }): ChatRun {
   return {
     id: run.id,
     sessionId: run.sessionId,
-    ...(run.delegationId !== undefined && { delegationId: run.delegationId }),
-    ...(run.runKind !== undefined && { runKind: run.runKind }),
     ...(run.modelId !== undefined && { modelId: run.modelId }),
     status: run.status,
     cancelRequested: run.cancelRequested,

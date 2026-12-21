@@ -19,7 +19,7 @@ import type {
   RunControl,
   RunStatus,
 } from '@kwkevinchan/ai-chat-harness';
-import type { LeasedRun, Run, RunKind } from '../../domain';
+import type { LeasedRun, Run } from '../../domain';
 
 /** The statuses a run changes to without taking the lease. */
 export type RunTransitionTarget = Exclude<RunStatus, 'running'>;
@@ -34,15 +34,13 @@ export interface RunRepository extends RunControl {
    * `RunAlreadyActive` when the session has a run that has not ended (H-03):
    * of any number of calls at the same time for one session, one succeeds.
    * Throws `TooManyActiveRuns` when the owner of the session has
-   * `runsPerUser` interactive `user` runs going on in other sessions (P-05),
-   * also on other backends. Delegated child and report runs are excluded.
+   * `runsPerUser` active runs going on in other sessions (P-05),
+   * also on other backends.
    */
   start(
     sessionId: string,
     opts?: {
       parentRunId?: string;
-      delegationId?: string;
-      runKind?: RunKind;
       modelId?: string;
       reasoningEffort?: ReasoningEffort;
     },

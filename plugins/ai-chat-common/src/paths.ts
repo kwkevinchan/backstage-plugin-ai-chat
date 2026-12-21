@@ -79,14 +79,14 @@ export const chatPaths = {
     `/expired-sessions/${encodeURIComponent(id)}/fork`,
   delegations: (id: string) =>
     `/sessions/${encodeURIComponent(id)}/delegations`,
-  stopDelegationChain: (id: string, chainId: string) =>
-    `/sessions/${encodeURIComponent(id)}/delegations/${encodeURIComponent(
-      chainId,
-    )}/stop`,
   delegationDraft: (id: string) =>
     `/sessions/${encodeURIComponent(id)}/delegations/draft`,
   delegationDrafts: (id: string) =>
     `/sessions/${encodeURIComponent(id)}/delegations/drafts`,
+  authorizeDelegationDraft: (id: string, draftId: string) =>
+    `/sessions/${encodeURIComponent(
+      id,
+    )}/delegations/drafts/${encodeURIComponent(draftId)}/authorize`,
   confirmDelegationDraft: (id: string, draftId: string) =>
     `/sessions/${encodeURIComponent(
       id,
@@ -95,24 +95,18 @@ export const chatPaths = {
     `/sessions/${encodeURIComponent(
       id,
     )}/delegations/drafts/${encodeURIComponent(draftId)}/reject`,
-  delegationPendingActions: (id: string) =>
-    `/sessions/${encodeURIComponent(id)}/delegations/pending-actions`,
-  approveDelegationPendingAction: (id: string, actionId: string) =>
-    `/sessions/${encodeURIComponent(
-      id,
-    )}/delegations/pending-actions/${encodeURIComponent(actionId)}/approve`,
-  rejectDelegationPendingAction: (id: string, actionId: string) =>
-    `/sessions/${encodeURIComponent(
-      id,
-    )}/delegations/pending-actions/${encodeURIComponent(actionId)}/reject`,
-  approveAllDelegationPendingActions: (id: string) =>
-    `/sessions/${encodeURIComponent(
-      id,
-    )}/delegations/pending-actions/approve-all`,
-  rejectAllDelegationPendingActions: (id: string) =>
-    `/sessions/${encodeURIComponent(
-      id,
-    )}/delegations/pending-actions/reject-all`,
+  approveDelegationStep: (id: string, delegationId: string) =>
+    `/sessions/${encodeURIComponent(id)}/delegations/${encodeURIComponent(
+      delegationId,
+    )}/approve-step`,
+  appendDelegationMessage: (id: string, delegationId: string) =>
+    `/sessions/${encodeURIComponent(id)}/delegations/${encodeURIComponent(
+      delegationId,
+    )}/messages`,
+  stopDelegation: (id: string, delegationId: string) =>
+    `/sessions/${encodeURIComponent(id)}/delegations/${encodeURIComponent(
+      delegationId,
+    )}/stop`,
 };
 
 /**

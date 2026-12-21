@@ -67,5 +67,12 @@ export interface Config {
        */
       destructive?: string | string[];
     };
+    /**
+     * Optional per-action scope overrides keyed by full Backstage action id
+     * (for example `'ai-chat:deliver-delegation-result'`). When an invoked
+     * action matches an entry here, those scope(s) are checked instead of the
+     * default attribute-based `scopes.{read,write,destructive}` mapping.
+     */
+    actionScopes?: Record<string, string | string[]>;
   };
 }

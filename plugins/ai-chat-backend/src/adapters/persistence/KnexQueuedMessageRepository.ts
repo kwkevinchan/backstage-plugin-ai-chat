@@ -29,7 +29,6 @@ import {
   type AttachmentMeta,
   DEFAULT_IMAGE_LIMITS,
   DEFAULT_INSERT_MAX_PER_RUN,
-  DelegatedReportInProgress,
   NoActiveRun,
   QueueChanged,
   QueuedMessageNotFound,
@@ -358,9 +357,8 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
       const run = await trx('runs').where({ id: runId }).forShare().first<{
         session_id: string;
         status: RunStatus;
-        run_kind: string;
         lease_expires_at: string | null;
-      }>('session_id', 'status', 'run_kind', 'lease_expires_at');
+      }>('session_id', 'status', 'lease_expires_at');
       if (
         !run ||
         run.session_id !== sessionId ||
@@ -369,9 +367,6 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
         run.lease_expires_at < this.clock.now().toISOString()
       ) {
         throw new RunNotRunning(runId);
-      }
-      if (run.run_kind === 'delegated_report') {
-        throw new DelegatedReportInProgress(runId);
       }
       await this.lockSession(trx, sessionId);
       const row = await trx<QueuedRow>('queued_messages')

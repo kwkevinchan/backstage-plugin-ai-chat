@@ -26,6 +26,8 @@ import {
   MAX_REFERENCE_TITLE_LENGTH,
   MAX_REFERENCES_PER_MESSAGE,
   MAX_TITLE_LENGTH,
+  type AppendDelegationMessageRequest,
+  type ApproveDelegationStepRequest,
   type CreateChatSessionRequest,
   type CreateChatShareRequest,
   type DecideToolCallRequest,
@@ -141,17 +143,28 @@ export const updateSessionBody = requestContract<UpdateChatSessionRequest>()(
   }),
 );
 
-export const pendingActionsQuery = z.object({
-  status: z
-    .enum([
-      'pending',
-      'executing',
-      'executed',
-      'rejected',
-      'expired',
-      'cancelled',
-    ])
-    .optional(),
+export const authorizeDelegationDraftBody = z.object({
+  redirectAfter: noNulString(512, { min: 1 }).optional(),
+});
+
+export const approveDelegationStepBody =
+  requestContract<ApproveDelegationStepRequest>()(
+    z.object({
+      stepId: id,
+      decision: z.enum(['approve', 'reject']),
+      reason: noNulString(1000, { trim: true }).optional(),
+    }),
+  );
+
+export const appendDelegationMessageBody =
+  requestContract<AppendDelegationMessageRequest>()(
+    z.object({
+      message: noNulString(4000, { min: 1, trim: true }),
+    }),
+  );
+
+export const stopDelegationBody = z.object({
+  reason: noNulString(1000, { trim: true }).optional(),
 });
 
 const sourceId = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
@@ -399,6 +412,13 @@ export const REQUEST_BODY_CONTRACTS: Record<string, z.ZodTypeAny> = {
   'POST /sessions/{id}/shares': createShareBody,
   'PATCH /sessions/{id}/shares/{shareId}': updateShareBody,
   'POST /sessions/{id}/fork': forkSessionBody,
+  'POST /sessions/{id}/delegations/drafts/{draftId}/authorize':
+    authorizeDelegationDraftBody,
+  'POST /sessions/{id}/delegations/{delegationId}/approve-step':
+    approveDelegationStepBody,
+  'POST /sessions/{id}/delegations/{delegationId}/messages':
+    appendDelegationMessageBody,
+  'POST /sessions/{id}/delegations/{delegationId}/stop': stopDelegationBody,
 };
 
 /** The parsed value, or an `InputError` (400) that names the fields. */

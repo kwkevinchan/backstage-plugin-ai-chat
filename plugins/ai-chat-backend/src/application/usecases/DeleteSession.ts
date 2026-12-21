@@ -14,16 +14,18 @@
  * limitations under the License.
  */
 
-import { RunAlreadyActive, type Principal } from '../../domain';
-import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
+import {
+  DelegationAlreadyActive,
+  RunAlreadyActive,
+  type Principal,
+} from '../../domain';
+import { assertOwnerCanRead } from '../sessionRead';
 import type { AccessControl, RunRepository, SessionRepository } from '../ports';
 
 /**
  * Deletes a session of the signed-in user with its runs, items, queued
- * messages and images. A session with a run that has not ended is refused
- * (`RunAlreadyActive`). The delete locks that session's runs first and the
- * session row after them, the same order as an append, so the two wait
- * instead of deadlocking.
+ * messages and images. A session with an active run (`RunAlreadyActive`) or an
+ * active delegation (`DelegationAlreadyActive`) is refused.
  */
 export class DeleteSession {
   constructor(
@@ -31,10 +33,10 @@ export class DeleteSession {
       sessions: SessionRepository;
       access: Pick<AccessControl, 'canReadSession'>;
       runs: RunRepository;
+      hasActiveDelegation?: (sessionId: string) => Promise<boolean>;
     },
   ) {}
 
-  /** Throws `RunAlreadyActive` when a run has not ended. */
   async execute(input: {
     principal: Principal;
     sessionId: string;
@@ -42,9 +44,14 @@ export class DeleteSession {
     const { sessions, runs } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    assertNotChildSession(session);
     if (await runs.findActive(input.sessionId)) {
       throw new RunAlreadyActive(input.sessionId);
+    }
+    if (
+      this.deps.hasActiveDelegation &&
+      (await this.deps.hasActiveDelegation(input.sessionId))
+    ) {
+      throw new DelegationAlreadyActive(input.sessionId);
     }
     await sessions.delete(input.sessionId);
   }

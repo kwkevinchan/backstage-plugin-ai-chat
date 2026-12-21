@@ -28,16 +28,17 @@ import {
   AttachmentNotFound,
   AttachmentTooLarge,
   BackendBusy,
-  ChildSessionReadOnly,
   DelegatedApprovalForbidden,
-  DelegatedReportInProgress,
   DelegationAlreadyActive,
-  DelegationChainNotFound,
   DelegationDisabled,
   DelegationDraftConflict,
   DelegationDraftNotFound,
   DelegationDraftUserMessageMissing,
+  DelegationEntityDenied,
   DelegationIdpTokenRequired,
+  DelegationNotFound,
+  DelegationOAuthStateInvalid,
+  DelegationWorkflowError,
   EmptyMessage,
   ExpiredSessionNotFound,
   ImagesNotSupported,
@@ -50,8 +51,6 @@ import {
   ModelSelectionNotSupported,
   NoActiveRun,
   NotSessionOwner,
-  PendingActionConflict,
-  PendingActionNotFound,
   QueueChanged,
   QueuedMessageNotFound,
   QueueFull,
@@ -166,17 +165,14 @@ export function toHttpError(error: unknown): unknown {
   }
   if (
     error instanceof DelegationDisabled ||
-    error instanceof DelegationChainNotFound ||
-    error instanceof DelegationDraftNotFound ||
-    error instanceof PendingActionNotFound
+    error instanceof DelegationNotFound ||
+    error instanceof DelegationDraftNotFound
   ) {
     return new NamedHttpError(error.name, 404, error.message);
   }
   if (
-    error instanceof DelegatedReportInProgress ||
     error instanceof DelegationAlreadyActive ||
-    error instanceof DelegationDraftConflict ||
-    error instanceof PendingActionConflict
+    error instanceof DelegationDraftConflict
   ) {
     return new NamedHttpError(error.name, 409, error.message);
   }
@@ -184,11 +180,15 @@ export function toHttpError(error: unknown): unknown {
     return new NamedHttpError(error.name, 403, error.message);
   }
   if (
-    error instanceof ChildSessionReadOnly ||
     error instanceof DelegationIdpTokenRequired ||
-    error instanceof DelegationDraftUserMessageMissing
+    error instanceof DelegationDraftUserMessageMissing ||
+    error instanceof DelegationEntityDenied ||
+    error instanceof DelegationOAuthStateInvalid
   ) {
     return new NamedHttpError(error.name, 400, error.message);
+  }
+  if (error instanceof DelegationWorkflowError) {
+    return new NamedHttpError(error.name, error.statusCode, error.message);
   }
   if (error instanceof NotTaskRequester) {
     return new NamedHttpError(error.name, 403, error.message);

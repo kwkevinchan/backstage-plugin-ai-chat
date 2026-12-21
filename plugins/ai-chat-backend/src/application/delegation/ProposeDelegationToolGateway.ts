@@ -25,7 +25,7 @@ import type {
 } from '@kwkevinchan/ai-chat-harness';
 import type { Principal } from '../../domain';
 import type { DispatchAuthStore } from '../dispatchContext';
-import type { DelegationPlanService } from './DelegationPlanService';
+import type { DelegationService } from './DelegationService';
 
 /** Built-in tool a model calls in a user-present run to start a delegation. */
 export const PROPOSE_DELEGATION_TOOL_ID = 'propose_delegation';
@@ -46,15 +46,15 @@ const DESCRIPTOR: ToolDescriptor = {
 /**
  * Adds the built-in `propose_delegation` tool to a user-present run. The
  * tool only sends a trigger: the plan is drafted from the user's own latest
- * message by `DelegationPlanService.proposePlan`, never from text the model
- * passes. It is not offered to delegated runs (child or report runs).
+ * message by `DelegationService.proposePlan`, never from text the model
+ * passes. It is not offered to delegated principals.
  */
 export class ProposeDelegationToolGateway implements ToolGateway {
   constructor(
     private readonly deps: {
       inner: ToolGateway;
-      /** Resolved lazily: the plan service is built after the gateway. */
-      plans: () => Pick<DelegationPlanService, 'proposePlan'> | undefined;
+      /** Resolved lazily: the delegation service is built after the gateway. */
+      delegations: () => Pick<DelegationService, 'proposePlan'> | undefined;
       dispatchAuth: DispatchAuthStore;
     },
   ) {}
@@ -91,13 +91,13 @@ export class ProposeDelegationToolGateway implements ToolGateway {
     if (call.toolId !== DESCRIPTOR.id) {
       return this.deps.inner.execute(call, ctx, opts);
     }
-    const plans = this.deps.plans();
+    const delegations = this.deps.delegations();
     const principal = userPrincipalOf(ctx.principal);
-    if (!plans || !principal) {
+    if (!delegations || !principal) {
       return { status: 'error', message: 'This tool is not available here.' };
     }
     try {
-      const result = await plans.proposePlan({
+      const result = await delegations.proposePlan({
         sessionId: ctx.sessionId,
         principal,
         ...(this.deps.dispatchAuth.current()?.idpToken && {
@@ -112,7 +112,10 @@ export class ProposeDelegationToolGateway implements ToolGateway {
             ? {
                 mode: result.mode,
                 goal: result.plan.goal,
-                status: result.status,
+                status: result.delegation?.status ?? 'running',
+                ...(result.delegation?.workflowId
+                  ? { workflowId: result.delegation.workflowId }
+                  : {}),
                 message:
                   'The delegation started in the background. Tell the user it is running and that a report will follow.',
               }
@@ -134,10 +137,10 @@ export class ProposeDelegationToolGateway implements ToolGateway {
     }
   }
 
-  /** Only a user-present call is offered the tool, never a delegated run. */
+  /** Only a user-present call is offered the tool, never a delegated token. */
   private offered(ctx: CallContext): boolean {
     return (
-      this.deps.plans() !== undefined &&
+      this.deps.delegations() !== undefined &&
       userPrincipalOf(ctx.principal) !== undefined
     );
   }

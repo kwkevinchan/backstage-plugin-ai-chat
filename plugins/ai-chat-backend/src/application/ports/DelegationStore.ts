@@ -1,0 +1,242 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type {
+  ChatDelegationApprovalMode,
+  ChatDelegationStatus,
+  DelegationDraftStatus,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { DelegationTargetSpec } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+
+/** Human-identity grant signing configuration for starting external delegation workflows. */
+export type DelegationGrantConfig = {
+  secret: string;
+  audience: string;
+  action: string;
+  ttlSeconds: number;
+};
+
+/** OAuth 2.0 Authorization Code + PKCE offline token settings. */
+export type DelegationOfflineAuthConfig = {
+  enabled: boolean;
+  authorizationUrl: string;
+  tokenUrl: string;
+  clientId: string;
+  clientSecret: string;
+  redirectUri: string;
+  /** 32-byte key used for direct JWE (`A256GCM`) ticket sealing. */
+  encryptionKey: Buffer;
+  readScopes: string[];
+  writeScopes: string[];
+  ticketTtlSeconds: number;
+  timeoutMs: number;
+  frontendReturnBaseUrl?: string;
+};
+
+/** Port for cryptographic primitives, PKCE generation, JWE sealing, and OAuth code exchange. */
+export interface DelegationOfflineAuthPort {
+  sha256Hex(value: string): string;
+  createPkceChallenge(): {
+    state: string;
+    codeVerifier: string;
+    codeChallenge: string;
+  };
+  sealOfflineRefreshTicket(
+    params: {
+      workflowId: string;
+      requestedBy: string;
+      exp: number;
+      trigger: 'user';
+      refreshToken: string;
+    },
+    encryptionKey: Buffer,
+  ): string;
+  exchangeAuthorizationCode(input: {
+    offlineAuth: DelegationOfflineAuthConfig;
+    code: string;
+    codeVerifier: string;
+    signal?: AbortSignal;
+  }): Promise<{
+    accessToken?: string;
+    refreshToken?: string;
+    idToken?: string;
+  }>;
+}
+
+/** Port for resolving a catalog `TemporalWorkflow` entityRef into a frozen workflow target. */
+export interface DelegationWorkflowTargetResolver {
+  resolveTarget(input: {
+    entityRef: string;
+    credentials?: unknown;
+  }): Promise<DelegationTargetSpec>;
+}
+
+export type DelegationDraftRecord = {
+  id: string;
+  rootSessionId: string;
+  ownerRef: string;
+  origin: string;
+  planJson: string;
+  planHash: string;
+  status: DelegationDraftStatus;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DelegationOAuthStateRecord = {
+  state: string;
+  draftId: string;
+  sessionId: string;
+  ownerRef: string;
+  codeVerifier: string;
+  scopes: string[];
+  redirectAfter?: string;
+  expiresAt: string;
+  createdAt: string;
+};
+
+export type DelegationWorkflowRecord = {
+  id: string;
+  sessionId: string;
+  ownerRef: string;
+  workflowId: string;
+  runId?: string;
+  taskQueue?: string;
+  namespace?: string;
+  goal: string;
+  approvalMode: ChatDelegationApprovalMode;
+  planJson: string;
+  status: ChatDelegationStatus;
+  workspaceId?: string;
+  summary?: string;
+  endReason?: string;
+  usedTokens: number;
+  maxTotalTokens: number;
+  toolCalls: number;
+  maxToolCalls: number;
+  executionMs: number;
+  circuitBreakerTripped: boolean;
+  circuitBreakerTrippedAt?: string;
+  reportDeliveredAt?: string;
+  reportItemSeq?: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DeliverReportIdempotentInput = {
+  delegationId: string;
+  sessionId: string;
+  status: ChatDelegationStatus;
+  reportText: string;
+  summary?: string;
+  endReason?: string;
+  workspaceId?: string;
+  usedTokens?: number;
+  toolCalls?: number;
+  executionMs?: number;
+  circuitBreakerTripped?: boolean;
+  circuitBreakerTrippedAt?: string;
+  deliveredAt: string;
+};
+
+export type DeliverReportIdempotentResult = {
+  delivered: boolean;
+  alreadyDelivered: boolean;
+  itemSeq?: number;
+};
+
+/**
+ * Persistence port for pre-confirmation delegation drafts, short-lived PKCE
+ * OAuth redirect states, and lightweight Temporal workflow index records.
+ * Plaintext tokens are never stored here.
+ */
+export interface DelegationStore {
+  createDraft(
+    draft: Omit<DelegationDraftRecord, 'status' | 'updatedAt'>,
+  ): Promise<DelegationDraftRecord>;
+
+  getDraft(draftId: string): Promise<DelegationDraftRecord | undefined>;
+
+  listAwaitingDrafts(input: {
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<DelegationDraftRecord[]>;
+
+  claimDraftForConfirmation(input: {
+    draftId: string;
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<DelegationDraftRecord | undefined>;
+
+  revertDraftToAwaitingConfirm(input: {
+    draftId: string;
+    nowIso: string;
+  }): Promise<void>;
+
+  rejectDraft(input: {
+    draftId: string;
+    rootSessionId: string;
+    ownerRef: string;
+    nowIso: string;
+  }): Promise<boolean>;
+
+  createOAuthState(state: DelegationOAuthStateRecord): Promise<void>;
+
+  consumeOAuthState(input: {
+    state: string;
+    nowIso: string;
+  }): Promise<DelegationOAuthStateRecord | undefined>;
+
+  createRecord(record: DelegationWorkflowRecord): Promise<void>;
+
+  getRecord(
+    delegationId: string,
+  ): Promise<DelegationWorkflowRecord | undefined>;
+
+  listRecordsBySession(input: {
+    sessionId: string;
+    ownerRef: string;
+  }): Promise<DelegationWorkflowRecord[]>;
+
+  listRecentRecordsByOwner(input: {
+    ownerRef: string;
+    sinceIso: string;
+    limit?: number;
+  }): Promise<DelegationWorkflowRecord[]>;
+
+  hasActiveRecordForSession(sessionId: string): Promise<boolean>;
+
+  updateRecordSnapshot(input: {
+    id: string;
+    status: ChatDelegationStatus;
+    workspaceId?: string;
+    summary?: string;
+    endReason?: string;
+    usedTokens: number;
+    toolCalls: number;
+    executionMs: number;
+    circuitBreakerTripped: boolean;
+    circuitBreakerTrippedAt?: string;
+    updatedAt: string;
+  }): Promise<void>;
+
+  deliverReportIdempotent(
+    input: DeliverReportIdempotentInput,
+  ): Promise<DeliverReportIdempotentResult>;
+}

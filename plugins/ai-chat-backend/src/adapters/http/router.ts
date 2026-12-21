@@ -447,6 +447,31 @@ export function createRouter(options: RouterOptions): express.Router {
     }),
   );
   router.post(
+    '/sessions/:id/delegations/drafts/:draftId/authorize',
+    route(async (user, req, res) => {
+      res.json(
+        await delegations.authorizeDraft(
+          user,
+          req.params.id,
+          req.params.draftId,
+          req.body,
+        ),
+      );
+    }),
+  );
+  router.get('/delegations/oauth/callback', async (req, res) => {
+    try {
+      const result = await delegations.completeOAuthCallback({
+        state: req.query.state,
+        code: req.query.code,
+        error: req.query.error,
+      });
+      res.redirect(302, result.redirectUrl);
+    } catch (error) {
+      throw toHttpError(error);
+    }
+  });
+  router.post(
     '/sessions/:id/delegations/drafts/:draftId/confirm',
     route(async (user, req, res) => {
       const idpToken = readIdpToken(req, logger);
@@ -468,60 +493,47 @@ export function createRouter(options: RouterOptions): express.Router {
     }),
   );
   router.get(
-    '/sessions/:id/delegations/pending-actions',
-    route(async (user, req, res) => {
-      res.json(
-        await delegations.listPendingActions(user, req.params.id, req.query),
-      );
-    }),
-  );
-  router.post(
-    '/sessions/:id/delegations/pending-actions/approve-all',
-    withDispatch('user', async (user, req, res) => {
-      res.json(await delegations.approveAllPendingActions(user, req.params.id));
-    }),
-  );
-  router.post(
-    '/sessions/:id/delegations/pending-actions/reject-all',
-    route(async (user, req, res) => {
-      res.json(await delegations.rejectAllPendingActions(user, req.params.id));
-    }),
-  );
-  router.post(
-    '/sessions/:id/delegations/pending-actions/:actionId/approve',
-    withDispatch('user', async (user, req, res) => {
-      res.json(
-        await delegations.approvePendingAction(
-          user,
-          req.params.id,
-          req.params.actionId,
-        ),
-      );
-    }),
-  );
-  router.post(
-    '/sessions/:id/delegations/pending-actions/:actionId/reject',
-    route(async (user, req, res) => {
-      res.json(
-        await delegations.rejectPendingAction(
-          user,
-          req.params.id,
-          req.params.actionId,
-        ),
-      );
-    }),
-  );
-  router.get(
     '/sessions/:id/delegations',
     route(async (user, req, res) => {
-      res.json(await delegations.listChains(user, req.params.id));
+      res.json(await delegations.listDelegations(user, req.params.id));
     }),
   );
   router.post(
-    '/sessions/:id/delegations/:chainId/stop',
+    '/sessions/:id/delegations/:delegationId/approve-step',
     route(async (user, req, res) => {
       res.json(
-        await delegations.stopChain(user, req.params.id, req.params.chainId),
+        await delegations.approveStep(
+          user,
+          req.params.id,
+          req.params.delegationId,
+          req.body,
+        ),
+      );
+    }),
+  );
+  router.post(
+    '/sessions/:id/delegations/:delegationId/messages',
+    route(async (user, req, res) => {
+      res.json(
+        await delegations.appendMessage(
+          user,
+          req.params.id,
+          req.params.delegationId,
+          req.body,
+        ),
+      );
+    }),
+  );
+  router.post(
+    '/sessions/:id/delegations/:delegationId/stop',
+    route(async (user, req, res) => {
+      res.json(
+        await delegations.stopDelegation(
+          user,
+          req.params.id,
+          req.params.delegationId,
+          req.body,
+        ),
       );
     }),
   );

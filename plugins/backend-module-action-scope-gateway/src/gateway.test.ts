@@ -42,10 +42,13 @@ import {
 import { authModuleKeycloakBearerProvider } from '@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider';
 import express from 'express';
 import { exportJWK, generateKeyPair, SignJWT, type KeyLike } from 'jose';
+import { ConfigReader } from '@backstage/config';
 import {
   classifyActionAttributes,
   HttpActionAttributesResolver,
 } from './actionAttributes';
+import { readActionScopeGatewayConfig } from './config';
+import { createActionScopeGatewayMiddleware } from './middleware';
 import { actionScopeGatewayRootHttpRouterServiceFactory } from './serviceFactory';
 
 const DEMO_FORBIDDEN_WRITE_PERMISSION = createPermission({
@@ -790,5 +793,115 @@ describe('actionScopeGatewayRootHttpRouterServiceFactory (end-to-end)', () => {
     expect(requestedUrls).toEqual([
       'https://internal-plugins.example.com/custom/demo/.backstage/actions/v1/actions',
     ]);
+  });
+
+  it('honors per-action actionScopes override so read-only delegation tokens can invoke result delivery without write scope', async () => {
+    const config = readActionScopeGatewayConfig(
+      new ConfigReader({
+        actionScopeGateway: {
+          enabled: true,
+          enforceDelegatedScope: true,
+          actionScopes: {
+            'ai-chat:deliver-delegation-result': [
+              'backstage-actions:deliver',
+              'backstage-actions:write',
+            ],
+          },
+        },
+        backend: { actions: { pluginSources: ['demo', 'ai-chat'] } },
+      }),
+    );
+
+    expect(config.actionScopes).toEqual({
+      'ai-chat:deliver-delegation-result': [
+        'backstage-actions:deliver',
+        'backstage-actions:write',
+      ],
+    });
+
+    const app = express();
+    app.use(
+      createActionScopeGatewayMiddleware({
+        config,
+        logger: mockServices.logger.mock(),
+        actionAttributesResolver: {
+          async resolveInvokeAction({ actionId }) {
+            if (actionId === 'ai-chat:deliver-delegation-result') {
+              return {
+                status: 'found',
+                actionId,
+                attributes: { readOnly: false, destructive: false },
+              };
+            }
+            if (actionId === 'demo:write-thing') {
+              return {
+                status: 'found',
+                actionId,
+                attributes: { readOnly: false, destructive: false },
+              };
+            }
+            return { status: 'not-found' };
+          },
+          async resolveMcpTool() {
+            return { status: 'not-found' };
+          },
+        },
+      }),
+    );
+    app.post('*', (_req, res) => res.status(200).json({ ok: true }));
+
+    const server = await new Promise<import('node:http').Server>(resolve => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const addr = server.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+    const makeJwt = (payload: Record<string, unknown>) =>
+      `${Buffer.from(
+        JSON.stringify({ alg: 'none', typ: 'vnd.backstage.user' }),
+      ).toString('base64url')}.${Buffer.from(JSON.stringify(payload)).toString(
+        'base64url',
+      )}.sig`;
+
+    const readAndDeliverToken = makeJwt({
+      sub: 'user:default/alice',
+      delegated: true,
+      scope:
+        'openid offline_access backstage-actions:read backstage-actions:deliver',
+    });
+
+    try {
+      const deliverRes = await fetch(
+        `http://127.0.0.1:${port}/api/ai-chat/.backstage/actions/v1/actions/${encodeURIComponent(
+          'ai-chat:deliver-delegation-result',
+        )}/invoke`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${readAndDeliverToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({}),
+        },
+      );
+      expect(deliverRes.status).toBe(200);
+
+      // Same token still cannot call a general write action!
+      const writeRes = await fetch(
+        `http://127.0.0.1:${port}/api/demo/.backstage/actions/v1/actions/${encodeURIComponent(
+          'demo:write-thing',
+        )}/invoke`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${readAndDeliverToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({}),
+        },
+      );
+      expect(writeRes.status).toBe(403);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
   });
 });

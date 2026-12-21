@@ -468,36 +468,22 @@ export class DelegationDraftConflict extends ChatDomainError {
   }
 }
 
-/** Confirming or auto-approving a delegation requires a live IdP bearer token on the request. */
+/** Confirming or auto-approving a delegation requires an offline authorization redirect or live IdP bearer token. */
 export class DelegationIdpTokenRequired extends ChatDomainError {
   constructor() {
     super(
       'DELEGATION_IDP_TOKEN_REQUIRED',
-      'Sign in again so a fresh identity token can be exchanged for this delegation',
+      'Complete authorization so a delegation credential can be sealed for this workflow',
     );
   }
 }
 
-/** The session has no pending action with this id. */
-export class PendingActionNotFound extends ChatDomainError {
-  constructor(actionId: string) {
-    super('PENDING_ACTION_NOT_FOUND', `There is no pending action ${actionId}`);
-  }
-}
-
-/** The pending action has already been claimed, decided, cancelled, or expired. */
-export class PendingActionConflict extends ChatDomainError {
-  constructor(message: string) {
-    super('PENDING_ACTION_CONFLICT', message);
-  }
-}
-
-/** A delegated credential attempted to confirm a plan or approve a pending action. */
+/** A delegated credential attempted to confirm a plan or approve a step. */
 export class DelegatedApprovalForbidden extends ChatDomainError {
   constructor() {
     super(
       'DELEGATED_APPROVAL_FORBIDDEN',
-      'Delegated credentials cannot confirm plans or approve pending actions',
+      'Delegated credentials cannot confirm plans or approve delegation steps',
     );
   }
 }
@@ -515,7 +501,7 @@ export class DelegationDraftUserMessageMissing extends ChatDomainError {
   }
 }
 
-/** A session cannot be deleted while it still has an active, queued, or reporting delegation. */
+/** A session cannot be deleted while it still has an active delegation workflow. */
 export class DelegationAlreadyActive extends ChatDomainError {
   constructor(sessionId: string) {
     super(
@@ -525,38 +511,36 @@ export class DelegationAlreadyActive extends ChatDomainError {
   }
 }
 
-/** A delegated sub-session is strictly read-only and rejects mutations. */
-export class ChildSessionReadOnly extends ChatDomainError {
-  readonly sessionId: string;
-
-  constructor(sessionId: string) {
-    super(
-      'CHILD_SESSION_READ_ONLY',
-      `Sub-session ${sessionId} is read-only; return to the main conversation to make changes`,
-    );
-    this.sessionId = sessionId;
+/** The session has no delegation with this id. */
+export class DelegationNotFound extends ChatDomainError {
+  constructor(delegationId: string) {
+    super('DELEGATION_NOT_FOUND', `There is no delegation ${delegationId}`);
   }
 }
 
-/** Inserting messages into an active delegated report run is forbidden. */
-export class DelegatedReportInProgress extends ChatDomainError {
-  readonly runId: string;
-
-  constructor(runId: string) {
+/** A drafted step targeted a catalog entity blocked by `aiChat.delegation.denyEntities`. */
+export class DelegationEntityDenied extends ChatDomainError {
+  constructor(entityRef: string) {
     super(
-      'DELEGATED_REPORT_IN_PROGRESS',
-      `Run ${runId} is a delegated report run and does not accept inserted messages; queue your message instead`,
+      'DELEGATION_ENTITY_DENIED',
+      `Target entity "${entityRef}" is blocked by delegation policy`,
     );
-    this.runId = runId;
   }
 }
 
-/** The session has no delegation chain with this id. */
-export class DelegationChainNotFound extends ChatDomainError {
-  constructor(chainId: string) {
-    super(
-      'DELEGATION_CHAIN_NOT_FOUND',
-      `There is no delegation chain ${chainId}`,
-    );
+/** OAuth authorization callback state is missing, expired, or does not match the initiating owner. */
+export class DelegationOAuthStateInvalid extends ChatDomainError {
+  constructor(message = 'Authorization state is invalid or expired') {
+    super('DELEGATION_OAUTH_STATE_INVALID', message);
+  }
+}
+
+/** A Temporal workflow query or update was rejected by the delegation workflow. */
+export class DelegationWorkflowError extends ChatDomainError {
+  readonly statusCode: number;
+
+  constructor(message: string, statusCode = 409) {
+    super('DELEGATION_WORKFLOW_ERROR', message);
+    this.statusCode = statusCode;
   }
 }

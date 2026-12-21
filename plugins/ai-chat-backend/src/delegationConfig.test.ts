@@ -15,250 +15,202 @@
  */
 
 import { ConfigReader } from '@backstage/config';
-import { readDelegationConfig } from './delegationConfig';
-import { readTokenExchange } from './tokenExchangeConfig';
+import {
+  DEFAULT_DELEGATION_OFFLINE_READ_SCOPES,
+  DEFAULT_DELEGATION_OFFLINE_WRITE_SCOPES,
+  readDelegationConfig,
+} from './delegationConfig';
 
-const ORCHESTRATOR_KEY = Buffer.alloc(32, 0x11).toString('base64');
-const DELEGATION_KEY = Buffer.alloc(32, 0x22).toString('base64');
-
-function orchestratorEnabledConfig() {
-  return {
-    enabled: true,
-    tokenUrl:
-      'https://kc.example.com/realms/demo/protocol/openid-connect/token',
-    clientId: 'orchestrator',
-    clientSecret: 'orch-secret',
-    audience: 'orchestrator',
-    encryptionKey: ORCHESTRATOR_KEY,
-  };
-}
+const ENCRYPTION_KEY = Buffer.alloc(32, 0x22).toString('base64');
+const GRANT_SECRET = 'delegation-grant-signing-secret-32b';
 
 describe('readDelegationConfig', () => {
   it('defaults to disabled and inactive when omitted', () => {
     const root = new ConfigReader({ aiChat: {} });
-    const te = readTokenExchange(root);
-    const cfg = readDelegationConfig(root, te);
+    const cfg = readDelegationConfig(root);
     expect(cfg.enabled).toBe(false);
     expect(cfg.active).toBe(false);
-    expect(cfg.tokenExchange).toBeUndefined();
     expect(cfg.maxChainsPerUser).toBe(2);
-    expect(cfg.maxDepth).toBe(2);
     expect(cfg.maxStepsPerChain).toBe(10);
-    expect(cfg.renewal).toEqual({
-      intervalSeconds: 600,
-      renewBeforeIdleSeconds: 900,
+    expect(cfg.deny).toEqual([]);
+    expect(cfg.denyEntities).toEqual([]);
+    expect(cfg.defaults).toEqual({
+      planTtlSeconds: 7200,
+      approvalTimeoutSeconds: 86_400,
     });
-    expect(cfg.backstageTokenBufferSeconds).toBe(30);
-  });
-
-  it('stays inactive with a safe warning reason when aiChat.tokenExchange is disabled', () => {
-    const root = new ConfigReader({
-      aiChat: {
-        delegation: {
-          enabled: true,
-          tokenExchange: {
-            tokenUrl:
-              'https://kc.example.com/realms/demo/protocol/openid-connect/token',
-            clientId: 'ai-chat-delegation',
-            clientSecret: 'del-secret',
-            audience: 'ai-chat-delegation',
-            encryptionKey: DELEGATION_KEY,
-          },
-        },
-      },
-    });
-    const te = readTokenExchange(root);
-    const cfg = readDelegationConfig(root, te);
-    expect(cfg.enabled).toBe(true);
-    expect(cfg.active).toBe(false);
-    expect(cfg.disabledReason).toContain('aiChat.tokenExchange.enabled');
-    expect(cfg.tokenExchange).toBeUndefined();
-  });
-
-  it('stays inactive when delegation.tokenExchange is omitted', () => {
-    const root = new ConfigReader({
-      aiChat: {
-        tokenExchange: orchestratorEnabledConfig(),
-        delegation: { enabled: true },
-      },
-    });
-    const te = readTokenExchange(root);
-    const cfg = readDelegationConfig(root, te);
-    expect(cfg.enabled).toBe(true);
-    expect(cfg.active).toBe(false);
-    expect(cfg.disabledReason).toContain('aiChat.delegation.tokenExchange');
-  });
-
-  it('stays inactive when clientId matches aiChat.tokenExchange.clientId', () => {
-    const root = new ConfigReader({
-      aiChat: {
-        tokenExchange: orchestratorEnabledConfig(),
-        delegation: {
-          enabled: true,
-          tokenExchange: {
-            tokenUrl:
-              'https://kc.example.com/realms/demo/protocol/openid-connect/token',
-            clientId: 'orchestrator',
-            clientSecret: 'del-secret',
-            audience: 'orchestrator',
-            encryptionKey: DELEGATION_KEY,
-          },
-        },
-      },
-    });
-    const te = readTokenExchange(root);
-    const cfg = readDelegationConfig(root, te);
-    expect(cfg.enabled).toBe(true);
-    expect(cfg.active).toBe(false);
-    expect(cfg.disabledReason).toContain('clientId');
-    expect(cfg.disabledReason).not.toContain('del-secret');
-  });
-
-  it('stays inactive when encryptionKey matches aiChat.tokenExchange.encryptionKey', () => {
-    const root = new ConfigReader({
-      aiChat: {
-        tokenExchange: orchestratorEnabledConfig(),
-        delegation: {
-          enabled: true,
-          tokenExchange: {
-            tokenUrl:
-              'https://kc.example.com/realms/demo/protocol/openid-connect/token',
-            clientId: 'ai-chat-delegation',
-            clientSecret: 'del-secret',
-            audience: 'ai-chat-delegation',
-            encryptionKey: ORCHESTRATOR_KEY,
-          },
-        },
-      },
-    });
-    const te = readTokenExchange(root);
-    const cfg = readDelegationConfig(root, te);
-    expect(cfg.enabled).toBe(true);
-    expect(cfg.active).toBe(false);
-    expect(cfg.disabledReason).toContain('encryptionKey');
-    expect(cfg.disabledReason).not.toContain(ORCHESTRATOR_KEY);
-  });
-
-  it('stays inactive when subDelegation.clientId matches aiChat.tokenExchange.clientId', () => {
-    const root = new ConfigReader({
-      aiChat: {
-        tokenExchange: orchestratorEnabledConfig(),
-        delegation: {
-          enabled: true,
-          tokenExchange: {
-            tokenUrl:
-              'https://kc.example.com/realms/demo/protocol/openid-connect/token',
-            clientId: 'ai-chat-delegation',
-            clientSecret: 'del-secret',
-            audience: 'ai-chat-delegation',
-            encryptionKey: DELEGATION_KEY,
-          },
-          subDelegation: {
-            clientId: 'orchestrator',
-            clientSecret: 'sub-secret',
-            audience: 'orchestrator',
-          },
-        },
-      },
-    });
-    const te = readTokenExchange(root);
-    const cfg = readDelegationConfig(root, te);
-    expect(cfg.active).toBe(false);
-    expect(cfg.disabledReason).toContain('subDelegation.clientId');
-  });
-
-  it('activates with an independent client and derives revocationUrl from baseUrl + realm', () => {
-    const root = new ConfigReader({
-      aiChat: {
-        tokenExchange: orchestratorEnabledConfig(),
-        delegation: {
-          enabled: true,
-          maxDepth: 2,
-          maxStepsPerChain: 8,
-          tokenExchange: {
-            baseUrl: 'https://kc.example.com/',
-            realm: 'demo',
-            clientId: 'ai-chat-delegation',
-            clientSecret: 'del-secret',
-            audience: 'ai-chat-delegation',
-            encryptionKey: DELEGATION_KEY,
-          },
-          subDelegation: {
-            scopes: ['email', 'profile'],
-          },
-          renewal: {
-            intervalSeconds: 300,
-            renewBeforeIdleSeconds: 600,
-          },
-          backstageTokenBufferSeconds: 45,
-        },
-      },
-    });
-    const te = readTokenExchange(root);
-    const cfg = readDelegationConfig(root, te);
-    expect(cfg.enabled).toBe(true);
-    expect(cfg.active).toBe(true);
-    expect(cfg.disabledReason).toBeUndefined();
-    expect(cfg.maxDepth).toBe(2);
-    expect(cfg.maxStepsPerChain).toBe(8);
-    expect(cfg.tokenExchange).toMatchObject({
-      tokenUrl:
-        'https://kc.example.com/realms/demo/protocol/openid-connect/token',
-      revocationUrl:
-        'https://kc.example.com/realms/demo/protocol/openid-connect/revoke',
-      clientId: 'ai-chat-delegation',
-      clientSecret: 'del-secret',
-      audience: 'ai-chat-delegation',
-      timeoutMs: 10_000,
-    });
-    expect(cfg.tokenExchange?.encryptionKey.length).toBe(32);
-    expect(cfg.subDelegation).toEqual({ scopes: ['email', 'profile'] });
-    expect(cfg.renewal).toEqual({
-      intervalSeconds: 300,
-      renewBeforeIdleSeconds: 600,
-    });
-    expect(cfg.backstageTokenBufferSeconds).toBe(45);
-  });
-
-  it('rejects maxDepth > 2 and maxStepsPerChain > 10 hard ceilings', () => {
-    const tooDeep = new ConfigReader({
-      aiChat: {
-        tokenExchange: orchestratorEnabledConfig(),
-        delegation: { enabled: true, maxDepth: 3 },
-      },
-    });
-    expect(() =>
-      readDelegationConfig(tooDeep, readTokenExchange(tooDeep)),
-    ).toThrow(/maxDepth/);
-
-    const tooManySteps = new ConfigReader({
-      aiChat: {
-        tokenExchange: orchestratorEnabledConfig(),
-        delegation: { enabled: true, maxStepsPerChain: 11 },
-      },
-    });
-    expect(() =>
-      readDelegationConfig(tooManySteps, readTokenExchange(tooManySteps)),
-    ).toThrow(/maxStepsPerChain/);
-  });
-
-  it('reads defaults for scheduler, plan TTL, upperBound, autoApprove, circuitBreaker, and pendingActions', () => {
-    const root = new ConfigReader({ aiChat: {} });
-    const cfg = readDelegationConfig(root, readTokenExchange(root));
-    expect(cfg.scheduler).toEqual({ dispatchIntervalSeconds: 15 });
-    expect(cfg.defaults).toEqual({ planTtlSeconds: 7200 });
     expect(cfg.circuitBreaker).toEqual({
       maxBlockedCalls: 3,
       autoApproveCooldownHours: 24,
     });
-    expect(cfg.pendingActions).toEqual({ ttlSeconds: 86_400 });
-    expect(cfg.proactiveReport).toEqual({
-      enabled: false,
-      ssoSessionMaxSeconds: 36_000,
-    });
     expect(cfg.upperBound.budget.maxSteps).toBe(10);
     expect(cfg.autoApprove.allowedTools).toEqual([]);
     expect(cfg.autoApprove.directWriteTools).toEqual([]);
+    expect(cfg.grant).toBeUndefined();
+    expect(cfg.offlineAuth).toBeUndefined();
+  });
+
+  it('activates when enabled with grant, offlineAuth (baseUrl + realm), denyEntities, and workflowUiBaseUrl', () => {
+    const root = new ConfigReader({
+      app: { baseUrl: 'http://localhost:3000/' },
+      backend: { baseUrl: 'http://localhost:7007/' },
+      aiChat: {
+        delegation: {
+          enabled: true,
+          maxChainsPerUser: 4,
+          maxStepsPerChain: 8,
+          deny: ['scaffolder:*'],
+          denyEntities: ['component:default/prod-*', 'system:default/payments'],
+          workflowUiBaseUrl: 'https://temporal.example.com/namespaces/default/',
+          grant: {
+            secret: GRANT_SECRET,
+            audience: 'code-agent-worker',
+            action: 'temporal:start-workflow',
+            ttlSeconds: 180,
+          },
+          offlineAuth: {
+            enabled: true,
+            baseUrl: 'https://kc.example.com/',
+            realm: 'demo',
+            clientId: 'orchestrator',
+            clientSecret: 'orch-secret',
+            encryptionKey: ENCRYPTION_KEY,
+          },
+        },
+      },
+    });
+    const cfg = readDelegationConfig(root);
+    expect(cfg.enabled).toBe(true);
+    expect(cfg.active).toBe(true);
+    expect(cfg.disabledReason).toBeUndefined();
+    expect(cfg.maxChainsPerUser).toBe(4);
+    expect(cfg.maxStepsPerChain).toBe(8);
+    expect(cfg.deny).toEqual(['scaffolder:*']);
+    expect(cfg.denyEntities).toEqual([
+      'component:default/prod-*',
+      'system:default/payments',
+    ]);
+    expect(cfg.workflowUiBaseUrl).toBe(
+      'https://temporal.example.com/namespaces/default',
+    );
+    expect(cfg.grant).toEqual({
+      secret: GRANT_SECRET,
+      audience: 'code-agent-worker',
+      action: 'temporal:start-workflow',
+      ttlSeconds: 180,
+    });
+    expect(cfg.offlineAuth).toMatchObject({
+      enabled: true,
+      authorizationUrl:
+        'https://kc.example.com/realms/demo/protocol/openid-connect/auth',
+      tokenUrl:
+        'https://kc.example.com/realms/demo/protocol/openid-connect/token',
+      clientId: 'orchestrator',
+      clientSecret: 'orch-secret',
+      redirectUri:
+        'http://localhost:7007/api/ai-chat/delegations/oauth/callback',
+      readScopes: [...DEFAULT_DELEGATION_OFFLINE_READ_SCOPES],
+      writeScopes: [...DEFAULT_DELEGATION_OFFLINE_WRITE_SCOPES],
+      ticketTtlSeconds: 300,
+      frontendReturnBaseUrl: 'http://localhost:3000',
+    });
+    expect(cfg.offlineAuth?.encryptionKey.length).toBe(32);
+  });
+
+  it('supports explicit offlineAuth authorizationUrl and tokenUrl and rejects mixing with baseUrl/realm', () => {
+    const valid = new ConfigReader({
+      aiChat: {
+        delegation: {
+          enabled: true,
+          offlineAuth: {
+            enabled: true,
+            authorizationUrl: 'https://idp.example/oauth/authorize',
+            tokenUrl: 'https://idp.example/oauth/token',
+            clientId: 'orch',
+            clientSecret: 'secret',
+            redirectUri:
+              'https://backstage.example/api/ai-chat/delegations/oauth/callback',
+            encryptionKey: ENCRYPTION_KEY,
+            readScopes: ['openid', 'offline_access', 'backstage-actions:read'],
+            writeScopes: ['backstage-actions:write'],
+          },
+        },
+      },
+    });
+    const cfg = readDelegationConfig(valid);
+    expect(cfg.offlineAuth?.authorizationUrl).toBe(
+      'https://idp.example/oauth/authorize',
+    );
+    expect(cfg.offlineAuth?.tokenUrl).toBe('https://idp.example/oauth/token');
+    expect(cfg.offlineAuth?.readScopes).toEqual([
+      'openid',
+      'offline_access',
+      'backstage-actions:read',
+    ]);
+
+    const mixed = new ConfigReader({
+      aiChat: {
+        delegation: {
+          enabled: true,
+          offlineAuth: {
+            enabled: true,
+            baseUrl: 'https://kc.example',
+            realm: 'demo',
+            authorizationUrl: 'https://idp.example/oauth/authorize',
+            tokenUrl: 'https://idp.example/oauth/token',
+            clientId: 'orch',
+            clientSecret: 'secret',
+            redirectUri: 'https://backstage.example/callback',
+            encryptionKey: ENCRYPTION_KEY,
+          },
+        },
+      },
+    });
+    expect(() => readDelegationConfig(mixed)).toThrow(
+      /cannot be combined with/,
+    );
+  });
+
+  it('validates grant secret length and offlineAuth encryptionKey size', () => {
+    const shortSecret = new ConfigReader({
+      aiChat: {
+        delegation: {
+          enabled: true,
+          grant: { secret: 'too-short' },
+        },
+      },
+    });
+    expect(() => readDelegationConfig(shortSecret)).toThrow(
+      /at least 32 bytes/,
+    );
+
+    const shortKey = new ConfigReader({
+      aiChat: {
+        delegation: {
+          enabled: true,
+          offlineAuth: {
+            enabled: true,
+            baseUrl: 'https://kc.example',
+            realm: 'demo',
+            clientId: 'orch',
+            clientSecret: 'secret',
+            redirectUri: 'https://backstage.example/callback',
+            encryptionKey: Buffer.alloc(16, 1).toString('base64'),
+          },
+        },
+      },
+    });
+    expect(() => readDelegationConfig(shortKey)).toThrow(/32 bytes/);
+  });
+
+  it('rejects maxStepsPerChain > 10 hard ceiling', () => {
+    const tooManySteps = new ConfigReader({
+      aiChat: {
+        delegation: { enabled: true, maxStepsPerChain: 11 },
+      },
+    });
+    expect(() => readDelegationConfig(tooManySteps)).toThrow(
+      /maxStepsPerChain/,
+    );
   });
 
   it('rejects wildcards in autoApprove.allowedTools and autoApprove.directWriteTools', () => {
@@ -270,9 +222,7 @@ describe('readDelegationConfig', () => {
         },
       },
     });
-    expect(() =>
-      readDelegationConfig(wildcardAllowed, readTokenExchange(wildcardAllowed)),
-    ).toThrow(/wildcard|\*/i);
+    expect(() => readDelegationConfig(wildcardAllowed)).toThrow(/wildcard|\*/i);
 
     const wildcardDirect = new ConfigReader({
       aiChat: {
@@ -282,9 +232,7 @@ describe('readDelegationConfig', () => {
         },
       },
     });
-    expect(() =>
-      readDelegationConfig(wildcardDirect, readTokenExchange(wildcardDirect)),
-    ).toThrow(/wildcard|\*/i);
+    expect(() => readDelegationConfig(wildcardDirect)).toThrow(/wildcard|\*/i);
   });
 
   it('rejects untagged tools and merge/deploy/permission categories in autoApprove.directWriteTools', () => {
@@ -298,9 +246,9 @@ describe('readDelegationConfig', () => {
         },
       },
     });
-    expect(() =>
-      readDelegationConfig(untagged, readTokenExchange(untagged)),
-    ).toThrow(/toolCategories|category/i);
+    expect(() => readDelegationConfig(untagged)).toThrow(
+      /toolCategories|category/i,
+    );
 
     for (const forbidden of ['merge', 'deploy', 'permission']) {
       const cfg = new ConfigReader({
@@ -314,7 +262,7 @@ describe('readDelegationConfig', () => {
           },
         },
       });
-      expect(() => readDelegationConfig(cfg, readTokenExchange(cfg))).toThrow(
+      expect(() => readDelegationConfig(cfg)).toThrow(
         new RegExp(forbidden, 'i'),
       );
     }
@@ -330,12 +278,7 @@ describe('readDelegationConfig', () => {
         },
       },
     });
-    expect(() =>
-      readDelegationConfig(
-        allowedForbidden,
-        readTokenExchange(allowedForbidden),
-      ),
-    ).toThrow(/merge/i);
+    expect(() => readDelegationConfig(allowedForbidden)).toThrow(/merge/i);
   });
 
   it('accepts properly tagged safe directWriteTools in autoApprove and enforces maxSteps bounds', () => {
@@ -360,7 +303,7 @@ describe('readDelegationConfig', () => {
         },
       },
     });
-    const cfg = readDelegationConfig(valid, readTokenExchange(valid));
+    const cfg = readDelegationConfig(valid);
     expect(cfg.autoApprove.directWriteTools).toEqual(['jira:add-comment']);
     expect(cfg.upperBound.budget.maxSteps).toBe(6);
     expect(cfg.autoApprove.maxBudget.maxSteps).toBe(4);
@@ -374,60 +317,35 @@ describe('readDelegationConfig', () => {
         },
       },
     });
-    expect(() =>
-      readDelegationConfig(exceedsChain, readTokenExchange(exceedsChain)),
-    ).toThrow(/maxSteps/);
+    expect(() => readDelegationConfig(exceedsChain)).toThrow(/maxSteps/);
   });
 
   it('stays inactive when Backstage experimental DCR or CIMD OIDC endpoints are enabled', () => {
-    const baseDelegation = {
-      enabled: true,
-      tokenExchange: {
-        tokenUrl:
-          'https://kc.example.com/realms/demo/protocol/openid-connect/token',
-        clientId: 'ai-chat-delegation',
-        clientSecret: 'del-secret',
-        audience: 'ai-chat-delegation',
-        encryptionKey: DELEGATION_KEY,
-      },
-    };
     const withDcr = new ConfigReader({
       auth: { experimentalDynamicClientRegistration: { enabled: true } },
-      aiChat: {
-        tokenExchange: orchestratorEnabledConfig(),
-        delegation: baseDelegation,
-      },
+      aiChat: { delegation: { enabled: true } },
     });
-    const dcrCfg = readDelegationConfig(withDcr, readTokenExchange(withDcr));
+    const dcrCfg = readDelegationConfig(withDcr);
     expect(dcrCfg.enabled).toBe(true);
     expect(dcrCfg.active).toBe(false);
     expect(dcrCfg.disabledReason).toMatch(/DCR|CIMD/i);
 
     const withCimd = new ConfigReader({
       auth: { clientIdMetadataDocuments: { enabled: true } },
-      aiChat: {
-        tokenExchange: orchestratorEnabledConfig(),
-        delegation: baseDelegation,
-      },
+      aiChat: { delegation: { enabled: true } },
     });
-    const cimdCfg = readDelegationConfig(withCimd, readTokenExchange(withCimd));
+    const cimdCfg = readDelegationConfig(withCimd);
     expect(cimdCfg.enabled).toBe(true);
     expect(cimdCfg.active).toBe(false);
+    expect(cimdCfg.disabledReason).toMatch(/DCR|CIMD/i);
 
     const withExpCimd = new ConfigReader({
       auth: { experimentalClientIdMetadataDocuments: { enabled: true } },
-      aiChat: {
-        tokenExchange: orchestratorEnabledConfig(),
-        delegation: baseDelegation,
-      },
+      aiChat: { delegation: { enabled: true } },
     });
-    const expCimdCfg = readDelegationConfig(
-      withExpCimd,
-      readTokenExchange(withExpCimd),
-    );
+    const expCimdCfg = readDelegationConfig(withExpCimd);
     expect(expCimdCfg.enabled).toBe(true);
     expect(expCimdCfg.active).toBe(false);
     expect(expCimdCfg.disabledReason).toMatch(/DCR|CIMD/i);
-    expect(cimdCfg.disabledReason).toMatch(/DCR|CIMD/i);
   });
 });

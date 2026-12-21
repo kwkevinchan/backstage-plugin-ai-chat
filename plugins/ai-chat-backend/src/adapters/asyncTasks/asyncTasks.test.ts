@@ -30,7 +30,6 @@ import {
   type AsyncTaskSourceConfig,
 } from '../../asyncTasksConfig';
 import type { AuditEvent, AuditLog, Logger } from '../../application/ports';
-import { withPendingActionApproval } from '../../domain';
 import { DISPATCHED_WITHOUT_USER_AUTHORIZATION } from './AsyncTaskToolGateway';
 import { AsyncTaskToolGateway } from './AsyncTaskToolGateway';
 import { dispatchAuth } from '../tokenExchange/context';
@@ -204,10 +203,6 @@ function gateway(
     tokenExchange?: TokenExchangeConfig;
     exchange?: TokenExchanger;
     warnings?: unknown[];
-    watches?: ConstructorParameters<typeof AsyncTaskToolGateway>[0]['watches'];
-    proactiveReport?: ConstructorParameters<
-      typeof AsyncTaskToolGateway
-    >[0]['proactiveReport'];
     principal?: Record<string, unknown>;
   } = {},
 ) {
@@ -237,8 +232,6 @@ function gateway(
     policy: async () => ({}),
     tokenExchange: options.tokenExchange,
     exchange: options.exchange,
-    watches: options.watches,
-    proactiveReport: options.proactiveReport,
   });
   const ctx: CallContext = {
     sessionId: 's1',
@@ -365,47 +358,6 @@ describe('async task dispatch', () => {
     });
   });
 
-  it('dispatches a non-read-only temporal:start-workflow with pending-action approval and no approval item', async () => {
-    const items = {
-      read: async () => [],
-    } as unknown as ItemLog;
-    const { wrapped, inner, ctx } = gateway({
-      sources: [{ id: 'temporal', ...temporalAsyncTaskPreset() }],
-      items,
-    });
-    const approvedAt = '2026-01-01T00:00:05.000Z';
-    const output = await wrapped.execute(
-      call(
-        { workflowId: 'wf-1', args: { query: 'investigate' } },
-        {
-          toolId: 'temporal:start-workflow',
-          readOnly: false,
-          policy: 'ask',
-        },
-      ),
-      withPendingActionApproval(ctx, {
-        actionId: 'pa-1',
-        approvedBy: 'user:default/owner',
-        approvedAt,
-      }),
-      { signal: AbortSignal.timeout(1000) },
-    );
-    expect(output.status).toBe('ok');
-    expect(inner.executed).toHaveLength(1);
-    expect(inner.executed[0].input).toMatchObject({
-      args: {
-        query: 'investigate',
-        aiChat: {
-          requestedBy: 'user:default/jane',
-          approvedBy: 'user:default/owner',
-          approvedAt,
-          policy: 'approval',
-        },
-      },
-    });
-    expect(await items.read('s1')).toEqual([]);
-  });
-
   it('refuses a non-read-only dispatch with no approval', async () => {
     const { wrapped, inner, ctx } = gateway({
       sources: [{ id: 'temporal', ...temporalAsyncTaskPreset() }],
@@ -420,34 +372,6 @@ describe('async task dispatch', () => {
         },
       ),
       ctx,
-      { signal: AbortSignal.timeout(1000) },
-    );
-    expect(output).toEqual({
-      status: 'error',
-      message: 'This call has no approval, so it was not dispatched.',
-    });
-    expect(inner.executed).toHaveLength(0);
-  });
-
-  it('ignores pending-action approval when the principal is delegated', async () => {
-    const { wrapped, inner, ctx } = gateway({
-      sources: [{ id: 'temporal', ...temporalAsyncTaskPreset() }],
-      principal: { delegated: true },
-    });
-    const output = await wrapped.execute(
-      call(
-        { workflowId: 'wf-1', args: {} },
-        {
-          toolId: 'temporal:start-workflow',
-          readOnly: false,
-          policy: 'ask',
-        },
-      ),
-      withPendingActionApproval(ctx, {
-        actionId: 'pa-1',
-        approvedBy: 'user:default/owner',
-        approvedAt: '2026-01-01T00:00:05.000Z',
-      }),
       { signal: AbortSignal.timeout(1000) },
     );
     expect(output).toEqual({
@@ -1259,86 +1183,5 @@ describe('token exchange on dispatch', () => {
     expect(JSON.stringify(warnings)).toContain('exchange-failed');
     expect(JSON.stringify(warnings)).not.toContain('user-token-b');
     expect(JSON.stringify(output)).not.toContain('user-token-b');
-  });
-});
-
-describe('proactive report on dispatch', () => {
-  const watches = { recordDispatch: async () => {} };
-
-  function setup(
-    options: {
-      principal?: Record<string, unknown>;
-      proactiveReport?: jest.Mock;
-      withReport?: boolean;
-    } = {},
-  ) {
-    const proactiveReport = options.proactiveReport ?? jest.fn(async () => {});
-    const warnings: unknown[] = [];
-    const env = gateway({
-      watches,
-      warnings,
-      principal: options.principal,
-      proactiveReport:
-        options.withReport === false ? undefined : proactiveReport,
-    });
-    const run = (idpToken?: string) =>
-      dispatchAuth.run(
-        { ...(idpToken && { idpToken }), trigger: 'model' },
-        () =>
-          env.wrapped.execute(call({ workflowId: 'wf-1' }), env.ctx, {
-            signal: AbortSignal.timeout(1000),
-          }),
-      );
-    return { ...env, proactiveReport, warnings, run };
-  }
-
-  it('prepares a report bound to the dispatched task when the user is present', async () => {
-    const { run, proactiveReport } = setup();
-    const output = await run('user-token-a');
-    expect(output.status).toBe('ok');
-    expect(proactiveReport).toHaveBeenCalledTimes(1);
-    expect(proactiveReport).toHaveBeenCalledWith({
-      sessionId: 's1',
-      ownerRef: 'user:default/jane',
-      subjectToken: 'user-token-a',
-      binding: {
-        taskId: 'wf-1',
-        sourceId: 'demo',
-        toolId: 'demo:status',
-        input: { workflowId: 'wf-1', runId: 'run-1' },
-      },
-    });
-  });
-
-  it('prepares nothing without the user token', async () => {
-    const { run, proactiveReport } = setup();
-    await run();
-    expect(proactiveReport).not.toHaveBeenCalled();
-  });
-
-  it('prepares nothing from inside a delegated run', async () => {
-    const { run, proactiveReport } = setup({ principal: { delegated: true } });
-    await run('user-token-a');
-    expect(proactiveReport).not.toHaveBeenCalled();
-  });
-
-  it('adds no new path while the switch is off', async () => {
-    const { run, proactiveReport } = setup({ withReport: false });
-    const output = await run('user-token-a');
-    expect(output.status).toBe('ok');
-    expect(proactiveReport).not.toHaveBeenCalled();
-  });
-
-  it('still dispatches when preparing the report fails', async () => {
-    const { run, warnings } = setup({
-      proactiveReport: jest.fn(async () => {
-        throw new Error('boom');
-      }),
-    });
-    const output = await run('user-token-a');
-    expect(output.status).toBe('ok');
-    expect(JSON.stringify(warnings)).toContain(
-      'Could not issue proactive report grant',
-    );
   });
 });

@@ -17,14 +17,15 @@
 import type { ExecutionPlan } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   evaluateAutoApproveEligibility,
-  isDynamicStepLinkedToOpenDod,
+  matchesEntityDenyList,
   matchesToolPattern,
-  narrowPlanForChild,
+  planRequiresWriteScope,
   sanitizeAndClampPlan,
   type DraftAvailableTool,
   type PlanAutoApproveTemplate,
   type PlanUpperBoundTemplate,
 } from './delegationPlan';
+import { DelegationEntityDenied } from './errors';
 
 const UPPER_BOUND: PlanUpperBoundTemplate = {
   allowedTools: ['catalog:*', 'jira:add-comment', 'github:create-pr'],
@@ -243,120 +244,129 @@ describe('delegationPlan domain rules', () => {
     });
   });
 
-  it('checks dynamic step linkage against open DoD entries', () => {
-    const plan: ExecutionPlan = {
-      goal: 'Investigate',
+  it('rejects steps whose entityRef matches denyEntities case-insensitively and preserves brief/workspaceId/entityRef/requiresApproval', () => {
+    expect(
+      matchesEntityDenyList('Component:Default/Prod-Payments', [
+        'component:default/prod-*',
+      ]),
+    ).toBe(true);
+    expect(
+      matchesEntityDenyList('component:default/dev-api', [
+        'component:default/prod-*',
+      ]),
+    ).toBe(false);
+
+    expect(() =>
+      sanitizeAndClampPlan(
+        {
+          goal: 'Touch prod',
+          steps: [
+            {
+              title: 'Edit prod',
+              dod: 'Done',
+              entityRef: 'component:default/prod-billing',
+            },
+          ],
+          allowedTools: ['catalog:get-entity'],
+          directWriteTools: [],
+        },
+        {
+          upperBound: UPPER_BOUND,
+          availableTools: AVAILABLE_TOOLS,
+          delegationDeny: [],
+          denyEntities: ['component:default/prod-*'],
+          policyDeniedToolIds: new Set(),
+          maxStepsPerChain: 5,
+          defaultPlanTtlSeconds: 3600,
+        },
+      ),
+    ).toThrow(DelegationEntityDenied);
+
+    const plan = sanitizeAndClampPlan(
+      {
+        goal: 'Inspect service',
+        workspaceId: 'ws-123',
+        steps: [
+          {
+            title: 'Inspect',
+            dod: 'Summary written',
+            kind: 'agent',
+            role: 'researcher',
+            entityRef: 'component:default/dev-api',
+            requiresApproval: true,
+          },
+        ],
+        allowedTools: ['catalog:get-entity'],
+        directWriteTools: [],
+      },
+      {
+        upperBound: UPPER_BOUND,
+        availableTools: AVAILABLE_TOOLS,
+        delegationDeny: [],
+        denyEntities: ['component:default/prod-*'],
+        policyDeniedToolIds: new Set(),
+        maxStepsPerChain: 5,
+        defaultPlanTtlSeconds: 3600,
+        brief: {
+          instructions: 'Inspect dev-api',
+          skills: ['triage'],
+        },
+      },
+    );
+    expect(plan.workspaceId).toBe('ws-123');
+    expect(plan.brief).toEqual({
+      instructions: 'Inspect dev-api',
+      skills: ['triage'],
+    });
+    expect(plan.denyEntities).toEqual(['component:default/prod-*']);
+    expect(plan.steps[0]).toMatchObject({
+      kind: 'agent',
+      role: 'researcher',
+      entityRef: 'component:default/dev-api',
+      requiresApproval: true,
+    });
+  });
+
+  it('determines whether a plan requires write scope', () => {
+    const readOnlyPlan: ExecutionPlan = {
+      goal: 'Read only',
       steps: [
-        { id: 'step-1', title: 'Check logs', dod: 'Logs inspected' },
-        { id: 'step-2', title: 'Summarize', dod: 'Summary ready' },
+        {
+          id: 'step-1',
+          title: 'Research',
+          dod: 'Done',
+          kind: 'agent',
+          role: 'researcher',
+        },
       ],
       allowedTools: ['catalog:get-entity'],
       directWriteTools: [],
       budget: {
         maxTotalTokens: 1000,
         maxToolCalls: 5,
-        maxSteps: 2,
+        maxSteps: 1,
         maxWallClockSeconds: 600,
       },
       ttlSeconds: 600,
     };
-
+    expect(planRequiresWriteScope(readOnlyPlan)).toBe(false);
     expect(
-      isDynamicStepLinkedToOpenDod({
-        parentDodId: 'step-1',
-        plan,
-        completedStepIds: new Set(),
+      planRequiresWriteScope({
+        ...readOnlyPlan,
+        directWriteTools: ['jira:add-comment'],
       }),
     ).toBe(true);
     expect(
-      isDynamicStepLinkedToOpenDod({
-        parentDodId: 'step-1',
-        plan,
-        completedStepIds: new Set(['step-1']),
+      planRequiresWriteScope({
+        ...readOnlyPlan,
+        steps: [{ ...readOnlyPlan.steps[0], role: 'coder' }],
       }),
-    ).toBe(false);
+    ).toBe(true);
     expect(
-      isDynamicStepLinkedToOpenDod({
-        parentDodId: 'unknown',
-        plan,
-        completedStepIds: new Set(),
+      planRequiresWriteScope({
+        ...readOnlyPlan,
+        steps: [{ ...readOnlyPlan.steps[0], kind: 'workflow' }],
       }),
-    ).toBe(false);
-    expect(
-      isDynamicStepLinkedToOpenDod({
-        parentDodId: undefined,
-        plan,
-        completedStepIds: new Set(),
-      }),
-    ).toBe(false);
-  });
-
-  it('strictly validates and narrows child plans and rejects widening beyond parent', () => {
-    const parent: ExecutionPlan = {
-      goal: 'Parent goal',
-      steps: [{ id: 'step-1', title: 'Main', dod: 'Done' }],
-      allowedTools: ['catalog:get-entity', 'jira:add-comment'],
-      directWriteTools: ['jira:add-comment'],
-      budget: {
-        maxTotalTokens: 20_000,
-        maxToolCalls: 10,
-        maxSteps: 4,
-        maxWallClockSeconds: 1800,
-      },
-      ttlSeconds: 1800,
-    };
-
-    expect(() =>
-      narrowPlanForChild({
-        parentPlan: parent,
-        remainingBudget: parent.budget,
-        requested: {
-          goal: 'Child widening',
-          stepIds: ['step-1'],
-          allowedTools: ['catalog:get-entity', 'github:merge-pr'],
-          directWriteTools: [],
-          budget: {
-            maxTotalTokens: 5000,
-            maxToolCalls: 4,
-            maxSteps: 2,
-            maxWallClockSeconds: 600,
-          },
-          ttlSeconds: 600,
-        },
-      }),
-    ).toThrow(/not allowed by parent plan/);
-
-    const narrowed = narrowPlanForChild({
-      parentPlan: parent,
-      remainingBudget: {
-        maxTotalTokens: 12_000,
-        maxToolCalls: 6,
-        maxSteps: 3,
-        maxWallClockSeconds: 1200,
-      },
-      requested: {
-        goal: 'Child read-only slice',
-        stepIds: ['step-1'],
-        allowedTools: ['catalog:get-entity'],
-        directWriteTools: [],
-        budget: {
-          maxTotalTokens: 10_000,
-          maxToolCalls: 4,
-          maxSteps: 2,
-          maxWallClockSeconds: 900,
-        },
-        ttlSeconds: 900,
-      },
-    });
-
-    expect(narrowed.allowedTools).toEqual(['catalog:get-entity']);
-    expect(narrowed.directWriteTools).toEqual([]);
-    expect(narrowed.budget).toEqual({
-      maxTotalTokens: 10_000,
-      maxToolCalls: 4,
-      maxSteps: 2,
-      maxWallClockSeconds: 900,
-    });
-    expect(narrowed.ttlSeconds).toBe(900);
+    ).toBe(true);
   });
 });

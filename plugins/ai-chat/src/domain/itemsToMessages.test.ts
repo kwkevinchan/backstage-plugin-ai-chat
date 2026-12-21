@@ -794,41 +794,36 @@ describe('the references of a user message', () => {
     ]);
   });
 
-  it('does not render a user bubble for delegation_trigger and attaches delegation metadata to the assistant message', () => {
+  it('renders a delivered delegation report agent_message without runId as an assistant message', () => {
+    const t = '2026-06-15T10:05:00.000Z';
     const messages = itemsToMessages(
       detail({
-        items: items(
+        items: [
           {
-            kind: 'delegation_trigger',
-            text: 'Report delegated goal outcome',
-            delegationId: 'del-1',
-            chainId: 'chain-1',
-            triggerKind: 'subagent_report',
-            childSessionId: 'sub-1',
-            runId: 'r-report',
+            sessionId: 's-1',
+            seq: 1,
+            createdAt: t,
+            kind: 'user_message',
+            text: 'Check cluster health',
           },
           {
+            sessionId: 's-1',
+            seq: 2,
+            createdAt: t,
             kind: 'agent_message',
-            text: 'Sub-agent completed all checks.',
-            runId: 'r-report',
+            text: '### Delegation completed: Check cluster health\n\nAll nodes healthy.',
           },
-        ),
+        ],
       }),
     );
 
-    expect(messages).toHaveLength(1);
-    expect(messages[0].role).toBe('assistant');
-    expect(messages[0].metadata?.delegation).toEqual({
-      chainId: 'chain-1',
-      delegationId: 'del-1',
-      triggerKind: 'subagent_report',
-      childSessionId: 'sub-1',
-    });
-    expect(messages[0].parts).toEqual([
+    expect(messages).toHaveLength(2);
+    expect(messages[1].role).toBe('assistant');
+    expect(messages[1].parts).toEqual([
       { type: 'step-start' },
       {
         type: 'text',
-        text: 'Sub-agent completed all checks.',
+        text: '### Delegation completed: Check cluster health\n\nAll nodes healthy.',
         state: 'done',
       },
     ]);

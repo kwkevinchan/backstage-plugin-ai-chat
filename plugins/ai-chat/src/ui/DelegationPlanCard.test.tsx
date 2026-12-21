@@ -28,20 +28,31 @@ const sampleDraft: DelegationDraft = {
   updatedAt: '2026-06-15T10:00:00.000Z',
   plan: {
     goal: 'Check failing service and comment on Jira ticket',
+    brief: {
+      instructions: 'Inspect dev-api health and leave a concise comment',
+      skills: ['triage'],
+    },
     steps: [
       {
         id: 'step-1',
         title: 'Inspect catalog entity',
         dod: 'Owner and annotations retrieved',
+        kind: 'agent',
+        role: 'researcher',
+        entityRef: 'component:default/dev-api',
       },
       {
         id: 'step-2',
         title: 'Post status update',
         dod: 'Comment visible on ticket',
+        kind: 'agent',
+        role: 'coder',
+        requiresApproval: true,
       },
     ],
     allowedTools: ['catalog:get-entity', 'jira:add-comment'],
     directWriteTools: ['jira:add-comment'],
+    denyEntities: ['component:default/prod-*'],
     budget: {
       maxTotalTokens: 15000,
       maxToolCalls: 8,
@@ -54,13 +65,14 @@ const sampleDraft: DelegationDraft = {
 };
 
 describe('DelegationPlanCard', () => {
-  it('displays goal, steps with DoD, read-only tools, red directWriteTools warning, budget, and triggers confirm/cancel', () => {
+  it('displays goal, workspace, brief, step metadata, denyEntities, write warning, budget, and triggers confirm/cancel', () => {
     const onConfirm = jest.fn();
     const onReject = jest.fn();
 
     render(
       <DelegationPlanCard
         draft={sampleDraft}
+        offlineAuthEnabled
         onConfirm={onConfirm}
         onReject={onReject}
       />,
@@ -69,10 +81,14 @@ describe('DelegationPlanCard', () => {
     expect(
       screen.getByText('Check failing service and comment on Jira ticket'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Inspect catalog entity')).toBeInTheDocument();
+    expect(screen.getByText('New workspace')).toBeInTheDocument();
     expect(
-      screen.getByText('DoD: Owner and annotations retrieved'),
+      screen.getByText('Inspect dev-api health and leave a concise comment'),
     ).toBeInTheDocument();
+    expect(screen.getByText('Inspect catalog entity')).toBeInTheDocument();
+    expect(screen.getByText('component:default/dev-api')).toBeInTheDocument();
+    expect(screen.getByText('Requires approval')).toBeInTheDocument();
+    expect(screen.getByText('component:default/prod-*')).toBeInTheDocument();
     expect(screen.getByText('catalog:get-entity')).toBeInTheDocument();
 
     const warning = screen.getByTestId('delegation-direct-writes-warning');
@@ -82,18 +98,28 @@ describe('DelegationPlanCard', () => {
 
     expect(screen.getByText('30m')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm & start' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Authorize & start' }));
     expect(onConfirm).toHaveBeenCalledWith('draft-1');
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onReject).toHaveBeenCalledWith('draft-1');
   });
 
-  it('omits the directWriteTools danger warning when no unattended write tools are requested', () => {
+  it('omits the write warning for read-only researcher plans', () => {
     const readOnlyDraft: DelegationDraft = {
       ...sampleDraft,
       plan: {
         ...sampleDraft.plan,
+        workspaceId: 'ws-42',
+        steps: [
+          {
+            id: 'step-1',
+            title: 'Inspect catalog entity',
+            dod: 'Owner and annotations retrieved',
+            kind: 'agent',
+            role: 'researcher',
+          },
+        ],
         allowedTools: ['catalog:get-entity'],
         directWriteTools: [],
       },
@@ -107,9 +133,12 @@ describe('DelegationPlanCard', () => {
       />,
     );
 
+    expect(screen.getByText('ws-42')).toBeInTheDocument();
     expect(
       screen.queryByTestId('delegation-direct-writes-warning'),
     ).not.toBeInTheDocument();
-    expect(screen.getByText('catalog:get-entity')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Confirm & start' }),
+    ).toBeInTheDocument();
   });
 });

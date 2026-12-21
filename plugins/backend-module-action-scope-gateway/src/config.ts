@@ -45,6 +45,8 @@ export interface ActionScopeGatewayConfig {
   mcpPathPrefix: string;
   actionCacheTtlMs: number;
   scopes: ActionScopeMapping;
+  /** Optional per-action scope overrides keyed by full action id (`<pluginId>:<name>`). */
+  actionScopes?: Record<string, string[]>;
   pluginSources: string[];
 }
 
@@ -82,6 +84,33 @@ function readScopeList(
       .filter(Boolean);
   }
   throw new Error(`Invalid ${key}: expected a string or array of strings`);
+}
+
+function readActionScopes(config: Config): Record<string, string[]> {
+  const section = config.getOptionalConfig('actionScopeGateway.actionScopes');
+  if (!section) {
+    return {};
+  }
+  const result: Record<string, string[]> = {};
+  for (const actionId of section.keys()) {
+    const trimmedId = actionId.trim();
+    if (!trimmedId) continue;
+    const raw = section.get(actionId);
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      result[trimmedId] = trimmed ? [trimmed] : [];
+    } else if (Array.isArray(raw)) {
+      result[trimmedId] = raw
+        .filter((v): v is string => typeof v === 'string')
+        .map(v => v.trim())
+        .filter(Boolean);
+    } else {
+      throw new Error(
+        `Invalid actionScopeGateway.actionScopes.${actionId}: expected a string or array of strings`,
+      );
+    }
+  }
+  return result;
 }
 
 /**
@@ -138,6 +167,7 @@ export function readActionScopeGatewayConfig(
         DEFAULT_ACTION_SCOPES.destructive,
       ),
     },
+    actionScopes: readActionScopes(config),
     pluginSources,
   };
 }

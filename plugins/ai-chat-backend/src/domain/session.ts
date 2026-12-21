@@ -39,10 +39,6 @@ export type Session = {
   forkedFrom?: { sessionId: string; seq: number };
   /** Highest sequence number copied from the source session on fork. */
   forkedCopiedUpToSeq?: number;
-  /** Parent session id when this session is a read-only delegated sub-session. */
-  parentSessionId?: string;
-  /** Delegation grant id associated with this sub-session, when set. */
-  delegationId?: string;
   pinned: boolean;
   /**
    * When true, dispatch tools of sources that allow it are approved as this
@@ -74,8 +70,6 @@ export type NewSession = {
   enabledToolsets?: string[];
   forkedFrom?: { sessionId: string; seq: number };
   forkedCopiedUpToSeq?: number;
-  parentSessionId?: string;
-  delegationId?: string;
 };
 
 /** The fields of a session the owner can change. */

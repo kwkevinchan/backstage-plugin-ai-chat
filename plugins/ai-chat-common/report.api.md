@@ -24,9 +24,37 @@ export const aiChatSessionReadPermission: ResourcePermission<'ai-chat-session'>;
 export const aiChatToolsetUsePermission: ResourcePermission<'ai-chat-toolset'>;
 
 // @public
-export interface ApproveAllPendingActionsResponse {
+export interface AppendDelegationMessageRequest {
   // (undocumented)
-  items: DelegationPendingAction[];
+  message: string;
+}
+
+// @public
+export interface AppendDelegationMessageResponse {
+  // (undocumented)
+  accepted: true;
+  // (undocumented)
+  totalMessages: number;
+}
+
+// @public
+export interface ApproveDelegationStepRequest {
+  // (undocumented)
+  decision: 'approve' | 'reject';
+  // (undocumented)
+  reason?: string;
+  // (undocumented)
+  stepId: string;
+}
+
+// @public
+export interface ApproveDelegationStepResponse {
+  // (undocumented)
+  accepted: true;
+  // (undocumented)
+  decision: 'approve' | 'reject';
+  // (undocumented)
+  stepId: string;
 }
 
 // @public
@@ -166,6 +194,20 @@ export type AsyncTaskTerminalStatus =
   (typeof ASYNC_TASK_TERMINAL_STATUSES)[number];
 
 // @public
+export interface AuthorizeDelegationDraftRequest {
+  // (undocumented)
+  redirectAfter?: string;
+}
+
+// @public
+export interface AuthorizeDelegationDraftResponse {
+  // (undocumented)
+  authorizationUrl: string;
+  // (undocumented)
+  state: string;
+}
+
+// @public
 export interface ChatAgentModels {
   allowedModelIds: string[];
   defaultModelId: string;
@@ -206,10 +248,7 @@ export interface ChatDecisionResponse {
 }
 
 // @public
-export type ChatDelegationApprovalMode =
-  | 'manual'
-  | 'auto_approved'
-  | 'fixed_template';
+export type ChatDelegationApprovalMode = 'manual' | 'auto_approved';
 
 // @public
 export interface ChatDelegationList {
@@ -220,66 +259,76 @@ export interface ChatDelegationList {
 // @public
 export type ChatDelegationStatus =
   | 'queued'
-  | 'active'
-  | 'reporting'
+  | 'running'
+  | 'waiting_approval'
   | 'completed'
   | 'failed'
+  | 'stopped'
   | 'cancelled'
-  | 'expired'
-  | 'tripped';
+  | 'timed_out'
+  | 'expired';
 
 // @public
 export interface ChatDelegationSummary {
   // (undocumented)
   approvalMode: ChatDelegationApprovalMode;
   // (undocumented)
-  blockedCallsCount: number;
+  circuitBreakerTripped: boolean;
   // (undocumented)
-  chainId: string;
-  childSessionId?: string;
+  circuitBreakerTrippedAt?: string;
   // (undocumented)
-  circuitBreakerLimit: number;
+  completedSteps: number;
+  // (undocumented)
+  consecutiveFailures: number;
   // (undocumented)
   createdAt: string;
-  delegationId?: string;
   // (undocumented)
-  endedAt?: string;
+  currentStepIndex: number;
   // (undocumented)
   endReason?: string;
   // (undocumented)
-  expiresAt: string;
+  executionMs: number;
   // (undocumented)
-  goal?: string;
+  failedSteps: number;
   // (undocumented)
-  maxSteps: number;
+  goal: string;
+  // (undocumented)
+  id: string;
   // (undocumented)
   maxToolCalls: number;
   // (undocumented)
   maxTotalTokens: number;
-  queuedAheadCount?: number;
   // (undocumented)
-  rootSessionId: string;
+  namespace?: string;
   // (undocumented)
-  startedAt?: string;
+  queuedForQuota: boolean;
+  // (undocumented)
+  reportDeliveredAt?: string;
+  // (undocumented)
+  runId?: string;
+  // (undocumented)
+  sessionId: string;
   // (undocumented)
   status: ChatDelegationStatus;
   // (undocumented)
-  trippedAt?: string;
-  unexecutedSteps?: ExecutionPlanStep[];
+  summary?: string;
+  // (undocumented)
+  taskQueue?: string;
+  // (undocumented)
+  toolCalls: number;
+  // (undocumented)
+  totalSteps: number;
   // (undocumented)
   updatedAt: string;
   // (undocumented)
-  useCase: ChatDelegationUseCase;
+  usedTokens: number;
   // (undocumented)
-  usedSteps: number;
+  waitingForApproval?: DelegationPendingApproval;
   // (undocumented)
-  usedToolCalls: number;
+  workflowId: string;
   // (undocumented)
-  usedTotalTokens: number;
+  workspaceId?: string;
 }
-
-// @public
-export type ChatDelegationUseCase = 'proactive_report' | 'subagent';
 
 // @public
 export type ChatDelivery = 'direct' | 'inserted' | 'queued';
@@ -336,6 +385,8 @@ export interface ChatInputConfig {
   defaultAgentId?: string;
   delegation?: {
     enabled: boolean;
+    offlineAuthEnabled?: boolean;
+    workflowUiBaseUrl?: string;
   };
   directStarts?: ChatDirectStart[];
   // (undocumented)
@@ -452,18 +503,6 @@ export type ChatItemBody =
       kind: 'reasoning';
       text: string;
       readUpToSeq?: number;
-    }
-  | {
-      kind: 'delegation_trigger';
-      text: string;
-      delegationId: string;
-      chainId: string;
-      triggerKind:
-        | 'subagent_start'
-        | 'subagent_report'
-        | 'circuit_breaker_report'
-        | 'proactive_report';
-      childSessionId?: string;
     }
   | {
       kind: 'note';
@@ -591,16 +630,14 @@ export const chatPaths: {
   expiredSession: (id: string) => string;
   forkExpiredSession: (id: string) => string;
   delegations: (id: string) => string;
-  stopDelegationChain: (id: string, chainId: string) => string;
   delegationDraft: (id: string) => string;
   delegationDrafts: (id: string) => string;
+  authorizeDelegationDraft: (id: string, draftId: string) => string;
   confirmDelegationDraft: (id: string, draftId: string) => string;
   rejectDelegationDraft: (id: string, draftId: string) => string;
-  delegationPendingActions: (id: string) => string;
-  approveDelegationPendingAction: (id: string, actionId: string) => string;
-  rejectDelegationPendingAction: (id: string, actionId: string) => string;
-  approveAllDelegationPendingActions: (id: string) => string;
-  rejectAllDelegationPendingActions: (id: string) => string;
+  approveDelegationStep: (id: string, delegationId: string) => string;
+  appendDelegationMessage: (id: string, delegationId: string) => string;
+  stopDelegation: (id: string, delegationId: string) => string;
 };
 
 // @public
@@ -706,14 +743,12 @@ export type ChatReferenceInput =
 export interface ChatRun {
   // (undocumented)
   cancelRequested: boolean;
-  delegationId?: string;
   // (undocumented)
   endedAt?: string;
   endReason?: string;
   // (undocumented)
   id: string;
   modelId?: string;
-  runKind?: ChatRunKind;
   // (undocumented)
   sessionId: string;
   // (undocumented)
@@ -732,9 +767,6 @@ export interface ChatRunData {
   // (undocumented)
   status: ChatRunStatus;
 }
-
-// @public
-export type ChatRunKind = 'user' | 'delegated_child' | 'delegated_report';
 
 // @public
 export type ChatRunStatus =
@@ -770,7 +802,6 @@ export interface ChatSession {
   autoApproveTasks?: boolean;
   // (undocumented)
   createdAt: string;
-  delegationId?: string;
   enabledToolsets: string[];
   entityRef?: string;
   // (undocumented)
@@ -778,7 +809,6 @@ export interface ChatSession {
   modelId?: string;
   // (undocumented)
   ownerRef: string;
-  parentSessionId?: string;
   // (undocumented)
   pinned: boolean;
   previewTitle?: string;
@@ -931,17 +961,11 @@ export interface ChatToolsetList {
 // @public
 export interface ConfirmDelegationDraftResponse {
   // (undocumented)
-  chainId: string;
-  // (undocumented)
-  delegationId: string;
+  delegation: ChatDelegationSummary;
   // (undocumented)
   draft: DelegationDraft;
   // (undocumented)
   plan: ExecutionPlan;
-  // (undocumented)
-  queuedAheadCount?: number;
-  // (undocumented)
-  status?: 'active' | 'queued';
 }
 
 // @public
@@ -1027,73 +1051,30 @@ export type DelegationDraftStatus =
   | 'expired';
 
 // @public
-export interface DelegationPendingAction {
+export interface DelegationPendingApproval {
   // (undocumented)
-  callId: string;
+  dod?: string;
   // (undocumented)
-  chainId: string;
-  // (undocumented)
-  createdAt: string;
-  // (undocumented)
-  decidedAt?: string;
-  // (undocumented)
-  decidedBy?: string;
-  // (undocumented)
-  delegationId: string;
+  entityRef?: string;
   // (undocumented)
   expiresAt: string;
   // (undocumented)
-  id: string;
+  requestedAt: string;
   // (undocumented)
-  input: JsonObject;
+  stepId: string;
   // (undocumented)
-  reason: DelegationPendingActionReason;
-  // (undocumented)
-  resultStatus?: 'ok' | 'error';
-  // (undocumented)
-  resultSummary?: JsonObject;
-  // (undocumented)
-  rootSessionId: string;
-  // (undocumented)
-  sourceRunId: string;
-  // (undocumented)
-  sourceSessionId: string;
-  // (undocumented)
-  status: DelegationPendingActionStatus;
-  // (undocumented)
-  toolId: string;
-  // (undocumented)
-  updatedAt: string;
+  title: string;
 }
-
-// @public
-export interface DelegationPendingActionList {
-  // (undocumented)
-  items: DelegationPendingAction[];
-}
-
-// @public
-export type DelegationPendingActionReason =
-  | 'out_of_plan'
-  | 'ask_not_direct_write'
-  | 'unrelated_to_dod'
-  | 'circuit_breaker_tripped';
-
-// @public
-export type DelegationPendingActionStatus =
-  | 'pending'
-  | 'executing'
-  | 'executed'
-  | 'rejected'
-  | 'expired'
-  | 'cancelled';
 
 // @public
 export interface ExecutionPlan {
   // (undocumented)
   allowedTools: string[];
   // (undocumented)
+  brief?: ExecutionPlanBrief;
+  // (undocumented)
   budget: DelegationBudget;
+  denyEntities?: string[];
   // (undocumented)
   directWriteTools: string[];
   expiresAt?: string;
@@ -1103,16 +1084,54 @@ export interface ExecutionPlan {
   steps: ExecutionPlanStep[];
   // (undocumented)
   ttlSeconds: number;
+  workspaceId?: string;
+}
+
+// @public
+export interface ExecutionPlanBrief {
+  // (undocumented)
+  attachments?: Array<{
+    name: string;
+    content?: string;
+    url?: string;
+  }>;
+  // (undocumented)
+  instructions: string;
+  // (undocumented)
+  memorySnippets?: string[];
+  // (undocumented)
+  skills?: string[];
+  // (undocumented)
+  userMessage?: string;
 }
 
 // @public
 export interface ExecutionPlanStep {
   // (undocumented)
+  baseBranch?: string;
+  // (undocumented)
   dod: string;
+  entityRef?: string;
   // (undocumented)
   id: string;
   // (undocumented)
+  input?: JsonObject;
+  // (undocumented)
+  instructions?: string;
+  // (undocumented)
+  kind?: 'agent' | 'workflow';
+  // (undocumented)
+  repo?: string;
+  // (undocumented)
+  requiresApproval?: boolean;
+  // (undocumented)
+  role?: 'researcher' | 'coder';
+  // (undocumented)
   title: string;
+  // (undocumented)
+  verifyCommands?: string[];
+  // (undocumented)
+  verifyCwd?: string;
 }
 
 // @public
@@ -1192,21 +1211,16 @@ export function parseAsyncTaskSignal(
 
 // @public
 export interface ProposeDelegationPlanResponse {
+  authorizationUrl?: string;
   autoApproveSkippedReasons?: string[];
   // (undocumented)
-  chainId?: string;
-  // (undocumented)
-  delegationId?: string;
+  delegation?: ChatDelegationSummary;
   // (undocumented)
   draft?: DelegationDraft;
   // (undocumented)
   mode: 'awaiting_confirm' | 'auto_approved';
   // (undocumented)
   plan: ExecutionPlan;
-  // (undocumented)
-  queuedAheadCount?: number;
-  // (undocumented)
-  status?: 'active' | 'queued';
 }
 
 // @public
@@ -1220,12 +1234,6 @@ export interface QueueChatMessageRequest {
   references?: ChatReferenceInput[];
   // (undocumented)
   text: string;
-}
-
-// @public
-export interface RejectAllPendingActionsResponse {
-  // (undocumented)
-  rejectedCount: number;
 }
 
 // @public
@@ -1290,11 +1298,15 @@ export interface StartAsyncTaskResponse {
 }
 
 // @public
-export interface StopDelegationChainResponse {
+export interface StopDelegationRequest {
   // (undocumented)
-  cancelledPendingActions: number;
+  reason?: string;
+}
+
+// @public
+export interface StopDelegationResponse {
   // (undocumented)
-  chain: ChatDelegationSummary;
+  delegation: ChatDelegationSummary;
 }
 
 // @public

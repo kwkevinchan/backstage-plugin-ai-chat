@@ -693,9 +693,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         const current = detail.run;
         if (
           errorNameOf(error) === 'InsertLimitReached' ||
-          errorNameOf(error) === 'DelegatedReportInProgress' ||
-          current?.status === 'waiting_approval' ||
-          current?.runKind === 'delegated_report'
+          current?.status === 'waiting_approval'
         ) {
           return queueText(draft);
         }
@@ -720,18 +718,15 @@ export function useSessionChat(options: UseSessionChatOptions) {
 
   /**
    * The message of the box with Enter: a new run when none goes on, an insert
-   * into the run, or, while the run waits for a decision or is a delegated
-   * report run, the queue. Resolves with `false` when the message was not taken.
+   * into the run, or, while the run waits for a decision, the queue. Resolves
+   * with `false` when the message was not taken.
    */
   const send = useCallback(
     async (input: string | OutgoingMessage): Promise<boolean> => {
       const draft = draftOf(input);
       const run = activeRunRef.current;
       if (!run) return sendDirect(draft);
-      if (
-        run.status === 'waiting_approval' ||
-        run.runKind === 'delegated_report'
-      ) {
+      if (run.status === 'waiting_approval') {
         return queueText(draft);
       }
       return insertText(run.id, draft);

@@ -550,10 +550,17 @@ describe('AiChatClient', () => {
     );
   });
 
-  it('calls delegation draft and pending-action routes and attaches IdP token only on draft/confirm', async () => {
+  it('calls Temporal delegation draft and workflow control routes and attaches IdP token only on draft/confirm', async () => {
     const fetch = jest.fn<Promise<Response>, [RequestInfo | URL, RequestInit?]>(
       async () =>
-        json({ items: [], rejectedCount: 0, mode: 'awaiting_confirm' }),
+        json({
+          items: [],
+          mode: 'awaiting_confirm',
+          authorizationUrl: 'https://kc.test/auth',
+          state: 'st-1',
+          accepted: true,
+          totalMessages: 1,
+        }),
     );
     const client = new AiChatClient({
       discoveryApi: { getBaseUrl: async () => 'http://backend/api/ai-chat' },
@@ -564,17 +571,28 @@ describe('AiChatClient', () => {
 
     await client.proposeDelegationPlan('s1');
     await client.listDelegationDrafts('s1');
+    await client.authorizeDelegationDraft('s1', 'd/1', {
+      redirectAfter: '/ai-chat/s1',
+    });
     await client.confirmDelegationDraft('s1', 'd/1');
     await client.rejectDelegationDraft('s1', 'd/1');
-    await client.listDelegationPendingActions('s1', { status: 'pending' });
-    await client.approveDelegationPendingAction('s1', 'a/1');
-    await client.rejectDelegationPendingAction('s1', 'a/1');
-    await client.approveAllDelegationPendingActions('s1');
-    await client.rejectAllDelegationPendingActions('s1');
+    await client.listDelegations('s1');
+    await client.approveDelegationStep('s1', 'del/1', {
+      stepId: 'step-1',
+      decision: 'approve',
+    });
+    await client.appendDelegationMessage('s1', 'del/1', {
+      message: 'check logs too',
+    });
+    await client.stopDelegation('s1', 'del/1', { reason: 'done' });
 
     expect(urls(fetch)).toEqual([
       ['POST', 'http://backend/api/ai-chat/sessions/s1/delegations/draft'],
       ['GET', 'http://backend/api/ai-chat/sessions/s1/delegations/drafts'],
+      [
+        'POST',
+        'http://backend/api/ai-chat/sessions/s1/delegations/drafts/d%2F1/authorize',
+      ],
       [
         'POST',
         'http://backend/api/ai-chat/sessions/s1/delegations/drafts/d%2F1/confirm',
@@ -583,35 +601,28 @@ describe('AiChatClient', () => {
         'POST',
         'http://backend/api/ai-chat/sessions/s1/delegations/drafts/d%2F1/reject',
       ],
+      ['GET', 'http://backend/api/ai-chat/sessions/s1/delegations'],
       [
-        'GET',
-        'http://backend/api/ai-chat/sessions/s1/delegations/pending-actions?status=pending',
+        'POST',
+        'http://backend/api/ai-chat/sessions/s1/delegations/del%2F1/approve-step',
       ],
       [
         'POST',
-        'http://backend/api/ai-chat/sessions/s1/delegations/pending-actions/a%2F1/approve',
+        'http://backend/api/ai-chat/sessions/s1/delegations/del%2F1/messages',
       ],
       [
         'POST',
-        'http://backend/api/ai-chat/sessions/s1/delegations/pending-actions/a%2F1/reject',
-      ],
-      [
-        'POST',
-        'http://backend/api/ai-chat/sessions/s1/delegations/pending-actions/approve-all',
-      ],
-      [
-        'POST',
-        'http://backend/api/ai-chat/sessions/s1/delegations/pending-actions/reject-all',
+        'http://backend/api/ai-chat/sessions/s1/delegations/del%2F1/stop',
       ],
     ]);
 
     expect(fetch.mock.calls[0][1]?.headers).toMatchObject({
       'AI-Chat-IdP-Token': 'idp-tok-1',
     });
-    expect(fetch.mock.calls[2][1]?.headers).toMatchObject({
+    expect(fetch.mock.calls[3][1]?.headers).toMatchObject({
       'AI-Chat-IdP-Token': 'idp-tok-1',
     });
-    expect(fetch.mock.calls[5][1]?.headers).not.toHaveProperty(
+    expect(fetch.mock.calls[6][1]?.headers).not.toHaveProperty(
       'AI-Chat-IdP-Token',
     );
   });

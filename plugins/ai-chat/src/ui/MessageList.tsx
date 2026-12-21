@@ -485,19 +485,10 @@ function AssistantWorkSteps({
 
 function AssistantMessage() {
   const busy = useContext(BusyContext);
-  const onOpenSession = useContext(OpenSessionContext);
   const { toolResults } = useContext(ToolCallViewContext);
   const parts = useAuiState(s => s.message.parts);
   const seq = useAuiState(
     s => s.message.metadata?.custom?.seq as number | undefined,
-  );
-  const delegationChildSessionId = useAuiState(
-    s =>
-      (
-        s.message.metadata?.custom?.delegation as
-          | { childSessionId?: string }
-          | undefined
-      )?.childSessionId,
   );
   const isRunning = useAuiState(
     s => s.message.status?.type === 'running' || (busy && s.message.isLast),
@@ -534,24 +525,10 @@ function AssistantMessage() {
     partition.stepIndices.length,
   ]);
 
-  const subSessionLink =
-    delegationChildSessionId && onOpenSession ? (
-      <div className={cx('chat-delegation-link-row')}>
-        <Button
-          variant="tertiary"
-          size="small"
-          onPress={() => onOpenSession(delegationChildSessionId)}
-        >
-          View sub-session
-        </Button>
-      </div>
-    ) : null;
-
   if (partition.stepIndices.length === 0) {
     return (
       <MessagePrimitive.Root style={{ display: 'contents' }}>
         <MessagePrimitive.Parts components={assistantPartComponents} />
-        {subSessionLink}
         {!isRunning && (
           <MessageActions text={copyText} seq={seq} align="start" />
         )}
@@ -590,7 +567,6 @@ function AssistantMessage() {
           components={pinnedToolResultPartComponents}
         />
       ))}
-      {subSessionLink}
       {!isRunning && <MessageActions text={copyText} seq={seq} align="start" />}
       <AssistantUsage />
     </MessagePrimitive.Root>

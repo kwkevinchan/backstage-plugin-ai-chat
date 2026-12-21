@@ -37,16 +37,17 @@ export {
   AttachmentNotFound,
   AttachmentTooLarge,
   ChatDomainError,
-  ChildSessionReadOnly,
   DelegatedApprovalForbidden,
-  DelegatedReportInProgress,
   DelegationAlreadyActive,
-  DelegationChainNotFound,
   DelegationDisabled,
   DelegationDraftConflict,
   DelegationDraftNotFound,
   DelegationDraftUserMessageMissing,
+  DelegationEntityDenied,
   DelegationIdpTokenRequired,
+  DelegationNotFound,
+  DelegationOAuthStateInvalid,
+  DelegationWorkflowError,
   EmptyMessage,
   ExpiredSessionNotFound,
   ImagesNotSupported,
@@ -60,8 +61,6 @@ export {
   NoActiveRun,
   NotSessionOwner,
   NotTaskRequester,
-  PendingActionConflict,
-  PendingActionNotFound,
   QueueChanged,
   QueuedMessageNotFound,
   QueueFull,
@@ -104,7 +103,7 @@ export {
 } from './queue';
 export { CREDENTIALS_MARGIN_SECONDS, runLimits } from './runLimits';
 export { truncateText } from './text';
-export type { LeasedRun, Run, RunKind } from './run';
+export type { LeasedRun, Run } from './run';
 export {
   DEFAULT_RETENTION_DAYS,
   isSessionExpired,
@@ -173,10 +172,10 @@ export type { ToolOutputLimits, ToolOutputRule } from './toolOutput';
 export {
   evaluateAutoApproveEligibility,
   FORBIDDEN_AUTO_APPROVE_TOOL_CATEGORIES,
-  isDynamicStepLinkedToOpenDod,
   matchesAnyToolPattern,
+  matchesEntityDenyList,
   matchesToolPattern,
-  narrowPlanForChild,
+  planRequiresWriteScope,
   sanitizeAndClampPlan,
   type AutoApproveEvaluation,
   type AutoApproveSkippedReason,
@@ -187,23 +186,3 @@ export {
   type PlanUpperBoundTemplate,
   type RawExecutionPlanDraft,
 } from './delegationPlan';
-export {
-  PROACTIVE_REPORT_BUDGET,
-  PROACTIVE_REPORT_DOD,
-  PROACTIVE_REPORT_STEP_ID,
-  buildProactiveReportPlan,
-  matchesBoundStatusInput,
-  type BoundStatusInput,
-} from './proactiveReportPlan';
-export {
-  deriveChildExecutionPlan,
-  HARD_MAX_DELEGATION_DEPTH,
-  HARD_MAX_DELEGATION_STEPS,
-  type DeriveChildPlanInput,
-  type DeriveChildPlanResult,
-} from './delegationSubPlan';
-export {
-  readPendingActionApproval,
-  withPendingActionApproval,
-  type PendingActionApproval,
-} from './pendingActionApproval';

@@ -994,48 +994,6 @@ export interface Config {
       };
     };
     /**
-     * Background watchdog that periodically checks unfinished async tasks and
-     * notifies the session owner when they reach a terminal status.
-     */
-    asyncTaskWatchdog?: {
-      /**
-       * Whether the background async-task completion watchdog is enabled.
-       * Defaults to `true`. When `false`, the backend does not record rows in
-       * `async_task_watches`, does not schedule `ai-chat-watch-async-tasks`,
-       * and clears any previously recorded rows on startup.
-       * @visibility backend
-       */
-      enabled?: boolean;
-      /**
-       * How often the global scheduler task runs, in seconds. Defaults to 30.
-       * @visibility backend
-       */
-      intervalSeconds?: number;
-      /**
-       * Maximum number of due tasks checked per tick. Defaults to 20.
-       * @visibility backend
-       */
-      batchSize?: number;
-      /**
-       * Upper bound on per-task backoff between checks, in seconds. Defaults
-       * to 300.
-       * @visibility backend
-       */
-      maxBackoffSeconds?: number;
-      /**
-       * Grace period before deleting a watch row whose task never appeared in
-       * the session item log, in seconds. Defaults to 600 (10 minutes).
-       * @visibility backend
-       */
-      orphanGraceSeconds?: number;
-      /**
-       * Maximum age of an unnotified watch before the watchdog stops tracking
-       * it, in seconds. Defaults to 604800 (7 days).
-       * @visibility backend
-       */
-      maxAgeSeconds?: number;
-    };
-    /**
      * Long-running tasks the chat hands to existing actions and does not
      * wait for. The chat does not talk to Temporal itself. `preset: temporal`
      * fills the paths for the public Temporal plugin actions
@@ -1306,164 +1264,30 @@ export interface Config {
       reauthSignal?: string;
     };
     /**
-     * Delegated-run grants and background renewal. Off by default. Requires
-     * `aiChat.tokenExchange.enabled: true` and an independent exchange client
-     * and encryption key under `aiChat.delegation.tokenExchange`.
+     * Temporal-backed delegation settings. Off by default. Requires an external
+     * delegation workflow client registered via `aiChatDelegationExtensionPoint`
+     * (for example `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation`).
      */
     delegation?: {
       /**
-       * Master switch. Off by default. When enabled without
-       * `aiChat.tokenExchange.enabled: true` or without an independent
-       * `delegation.tokenExchange` client and key, startup logs a warning and
-       * keeps delegation inactive.
+       * Master switch. Off by default. When enabled without a registered
+       * delegation workflow client or while Backstage DCR/CIMD OIDC endpoints
+       * are enabled, startup logs a warning and keeps delegation inactive.
        * @visibility backend
        */
       enabled?: boolean;
       /**
-       * Maximum concurrent active or reporting subagent chains per user.
-       * Integer from 1 to 20. Defaults to 2.
+       * Maximum concurrent running delegations per user enforced by the
+       * external quota workflow. Integer from 1 to 20. Defaults to 2.
        * @visibility backend
        */
       maxChainsPerUser?: number;
       /**
-       * Maximum sub-delegation depth. Hard ceiling is 2 (integer from 1 to 2).
-       * Defaults to 2.
-       * @visibility backend
-       */
-      maxDepth?: number;
-      /**
-       * Maximum steps across an entire delegation chain. Hard ceiling is 10
+       * Maximum steps across an entire delegation workflow. Hard ceiling is 10
        * (integer from 1 to 10). Defaults to 10.
        * @visibility backend
        */
       maxStepsPerChain?: number;
-      /**
-       * Dedicated OAuth 2.0 Token Exchange client for delegated runs. Must use
-       * a different `clientId` and `encryptionKey` from `aiChat.tokenExchange`
-       * so revoking a delegation cannot invalidate orchestrator tickets in the
-       * same SSO session.
-       * @visibility backend
-       */
-      tokenExchange?: {
-        /**
-         * Token endpoint URL. Set this, or `baseUrl` together with `realm`,
-         * not both.
-         * @visibility backend
-         */
-        tokenUrl?: string;
-        /**
-         * Keycloak base URL, without a realm path. Used with `realm` when
-         * `tokenUrl` is not set.
-         * @visibility backend
-         */
-        baseUrl?: string;
-        /**
-         * Keycloak realm. Used with `baseUrl`.
-         * @visibility backend
-         */
-        realm?: string;
-        /**
-         * RFC 7009 token revocation endpoint URL. When omitted, derived by
-         * replacing a trailing `/token` on `tokenUrl` with `/revoke`.
-         * @visibility backend
-         */
-        revocationUrl?: string;
-        /**
-         * Client id of the dedicated delegation exchange client. Must differ
-         * from `aiChat.tokenExchange.clientId`.
-         * @visibility backend
-         */
-        clientId?: string;
-        /**
-         * Client secret of the dedicated delegation exchange client.
-         * @visibility secret
-         */
-        clientSecret?: string;
-        /**
-         * Target audience requested on delegation token exchange.
-         * @visibility backend
-         */
-        audience?: string;
-        /**
-         * 32-byte key (base64 or base64url) used as the direct JWE (`A256GCM`)
-         * content encryption key for stored delegation refresh tokens. Must
-         * differ from `aiChat.tokenExchange.encryptionKey`.
-         * @visibility secret
-         */
-        encryptionKey?: string;
-        /**
-         * Milliseconds before a delegation token request times out. Integer
-         * from 1000 to 60000. Defaults to 10000.
-         * @visibility backend
-         */
-        timeoutMs?: number;
-      };
-      /**
-       * Optional dedicated client or narrow OAuth scopes used when exchanging
-       * a parent delegation token for a sub-delegation grant.
-       * @visibility backend
-       */
-      subDelegation?: {
-        /**
-         * Optional dedicated client id for sub-delegation exchanges. Must be
-         * set together with `clientSecret` and `audience`, and must differ from
-         * `aiChat.tokenExchange.clientId`.
-         * @visibility backend
-         */
-        clientId?: string;
-        /**
-         * Client secret for the dedicated sub-delegation client.
-         * @visibility secret
-         */
-        clientSecret?: string;
-        /**
-         * Target audience for the dedicated sub-delegation client.
-         * @visibility backend
-         */
-        audience?: string;
-        /**
-         * Optional OAuth scopes requested during sub-delegation token exchange.
-         * @visibility backend
-         */
-        scopes?: string[];
-      };
-      /**
-       * Background renewal schedule for active delegation grants.
-       * @visibility backend
-       */
-      renewal?: {
-        /**
-         * How often the global renewal task runs, in seconds. Integer from 30
-         * to 86400. Defaults to 600.
-         * @visibility backend
-         */
-        intervalSeconds?: number;
-        /**
-         * Minimum seconds before idle expiry at which an active delegation is
-         * renewed. Integer from 30 to 86400. Defaults to 900.
-         * @visibility backend
-         */
-        renewBeforeIdleSeconds?: number;
-      };
-      /**
-       * Safety buffer in seconds subtracted from the earlier of the Keycloak
-       * access token and Backstage user token expiry when caching delegated
-       * Backstage user tokens. Integer from 0 to 600. Defaults to 30.
-       * @visibility backend
-       */
-      backstageTokenBufferSeconds?: number;
-      /**
-       * Background delegation dispatcher schedule settings.
-       * @visibility backend
-       */
-      scheduler?: {
-        /**
-         * How often the delegation dispatcher polls queued work, in seconds.
-         * Integer from 5 to 3600. Defaults to 15.
-         * @visibility backend
-         */
-        dispatchIntervalSeconds?: number;
-      };
       /**
        * Default values for drafted execution plans.
        * @visibility backend
@@ -1475,6 +1299,13 @@ export interface Config {
          * @visibility backend
          */
         planTtlSeconds?: number;
+        /**
+         * Default timeout in seconds for pending step approvals inside the
+         * delegation workflow. Integer from 60 to 604800. Defaults to 86400
+         * (24 hours).
+         * @visibility backend
+         */
+        approvalTimeoutSeconds?: number;
       };
       /**
        * Risk category labels per tool id (for example `merge`, `deploy`,
@@ -1484,12 +1315,18 @@ export interface Config {
        */
       toolCategories?: Record<string, string>;
       /**
-       * Tool ids or `prefix:*` patterns unconditionally denied in delegated
-       * runs. Stripped before plan confirmation and counted toward the circuit
-       * breaker if invoked during execution.
+       * Tool ids or `prefix:*` patterns unconditionally denied when drafting
+       * delegated execution plans.
        * @visibility backend
        */
       deny?: string[];
+      /**
+       * Catalog entity references or `prefix:*` patterns unconditionally
+       * blocked at plan draft time and frozen into the delegation workflow's
+       * limits.
+       * @visibility backend
+       */
+      denyEntities?: string[];
       /**
        * Administrator upper-bound template applied to every drafted execution
        * plan before confirmation or auto-approval.
@@ -1514,17 +1351,17 @@ export interface Config {
          */
         maxPlanTtlSeconds?: number;
         /**
-         * Maximum chain-wide budget caps.
+         * Maximum delegation-wide budget caps frozen into the workflow.
          * @visibility backend
          */
         budget?: {
-          /** Maximum total tokens across the chain. Defaults to 100000. @visibility backend */
+          /** Maximum total tokens across the delegation. Defaults to 100000. @visibility backend */
           maxTotalTokens?: number;
-          /** Maximum total tool calls across the chain. Defaults to 40. @visibility backend */
+          /** Maximum total tool calls across the delegation. Defaults to 40. @visibility backend */
           maxToolCalls?: number;
-          /** Maximum total steps across the chain (at most `maxStepsPerChain`, max 10). Defaults to 10. @visibility backend */
+          /** Maximum total steps across the delegation (at most `maxStepsPerChain`, max 10). Defaults to 10. @visibility backend */
           maxSteps?: number;
-          /** Maximum active wall-clock seconds across the chain. Defaults to 7200. @visibility backend */
+          /** Maximum active wall-clock seconds across the delegation. Defaults to 7200. @visibility backend */
           maxWallClockSeconds?: number;
         };
       };
@@ -1558,13 +1395,13 @@ export interface Config {
         };
       };
       /**
-       * Chain-wide circuit breaker settings.
+       * Circuit breaker threshold and auto-approve cooldown window.
        * @visibility backend
        */
       circuitBreaker?: {
         /**
-         * Number of blocked calls at or above which (`>=`) the circuit breaker
-         * trips and halts the chain. Integer from 1 to 100. Defaults to 3.
+         * Consecutive step/call failure threshold passed to the delegation
+         * workflow circuit breaker. Integer from 1 to 100. Defaults to 3.
          * @visibility backend
          */
         maxBlockedCalls?: number;
@@ -1576,38 +1413,132 @@ export interface Config {
         autoApproveCooldownHours?: number;
       };
       /**
-       * Settings for delegated-run pending actions awaiting owner approval.
+       * Optional base URL of the Temporal UI used by the frontend to link
+       * directly to running or finished delegation workflows.
        * @visibility backend
        */
-      pendingActions?: {
+      workflowUiBaseUrl?: string;
+      /**
+       * Signed human-identity grant configuration attached when starting an
+       * external delegation workflow so the orchestrator can verify the owner.
+       * @visibility backend
+       */
+      grant?: {
         /**
-         * Pending action lifetime in seconds before automatic expiration.
-         * Integer from 60 to 604800. Defaults to 86400 (24 hours).
+         * Shared HMAC-SHA256 secret (at least 32 UTF-8 bytes) matching the
+         * orchestrator's `ASYNC_TASK_GRANT_SECRET`.
+         * @visibility secret
+         */
+        secret?: string;
+        /**
+         * Target audience bound into the grant. Defaults to `code-agent-worker`.
+         * @visibility backend
+         */
+        audience?: string;
+        /**
+         * Action claim bound into the grant. Defaults to `temporal:start-workflow`.
+         * @visibility backend
+         */
+        action?: string;
+        /**
+         * Lifetime of the signed grant in seconds. Integer from 30 to 300.
+         * Defaults to 300.
          * @visibility backend
          */
         ttlSeconds?: number;
       };
       /**
-       * Proactive reports. When enabled, a task dispatched from a
-       * user-present request also issues a fixed one-step delegation, and the
-       * assistant reports the task's result in the main conversation once the
-       * watchdog sees it end. Requires `aiChat.asyncTaskWatchdog.enabled`.
+       * OAuth 2.0 Authorization Code + PKCE offline token settings. When
+       * enabled, confirming a delegation redirects once to the identity
+       * provider to obtain an offline refresh token, seals it into a compact
+       * JWE bound to the workflow id and owner, and passes only the ciphertext
+       * to the external delegation workflow.
        * @visibility backend
        */
-      proactiveReport?: {
+      offlineAuth?: {
         /**
-         * Turns proactive reports on. Defaults to false.
+         * Enables the Authorization Code + PKCE offline token flow. Defaults to false.
          * @visibility backend
          */
         enabled?: boolean;
         /**
-         * The longest a proactive grant waits for its task to end, in seconds,
-         * counted from dispatch. Set it to the identity provider's SSO Session
-         * Max or less. Integer from 300 to 2592000. Defaults to 36000 (10
-         * hours, the Keycloak default).
+         * Identity provider base URL (without realm path). Used with `realm`
+         * when `authorizationUrl` and `tokenUrl` are omitted.
          * @visibility backend
          */
-        ssoSessionMaxSeconds?: number;
+        baseUrl?: string;
+        /**
+         * Identity provider realm. Used with `baseUrl`.
+         * @visibility backend
+         */
+        realm?: string;
+        /**
+         * Explicit OAuth 2.0 authorization endpoint URL. Cannot be combined
+         * with `baseUrl` or `realm`.
+         * @visibility backend
+         */
+        authorizationUrl?: string;
+        /**
+         * Explicit OAuth 2.0 token endpoint URL. Cannot be combined with
+         * `baseUrl` or `realm`.
+         * @visibility backend
+         */
+        tokenUrl?: string;
+        /**
+         * OAuth 2.0 client id configured on the identity provider for offline
+         * delegation tokens (for example `orchestrator`).
+         * @visibility backend
+         */
+        clientId?: string;
+        /**
+         * OAuth 2.0 client secret for `clientId`.
+         * @visibility secret
+         */
+        clientSecret?: string;
+        /**
+         * OAuth 2.0 callback URL registered on the identity provider. Defaults
+         * to `<backend.baseUrl>/api/ai-chat/delegations/oauth/callback`.
+         * @visibility backend
+         */
+        redirectUri?: string;
+        /**
+         * 32-byte key (base64 or base64url) shared with the orchestrator
+         * (`TOKEN_EXCHANGE_KEY`) to seal offline refresh tokens as compact
+         * direct JWE (`A256GCM`).
+         * @visibility secret
+         */
+        encryptionKey?: string;
+        /**
+         * OAuth 2.0 scopes requested for read-only delegation plans. Defaults
+         * to `['openid', 'offline_access', 'backstage-actions:read', 'backstage-actions:deliver']`.
+         * @visibility backend
+         */
+        readScopes?: string[];
+        /**
+         * Additional OAuth 2.0 scopes appended ONLY when the confirmed plan
+         * includes write steps. Defaults to `['backstage-actions:write']`.
+         * @visibility backend
+         */
+        writeScopes?: string[];
+        /**
+         * Intake expiry of the sealed JWE ticket in seconds (`exp`). Integer
+         * from 60 to 86400. Defaults to 300.
+         * @visibility backend
+         */
+        ticketTtlSeconds?: number;
+        /**
+         * Timeout in milliseconds for token endpoint requests. Integer from
+         * 1000 to 60000. Defaults to 10000.
+         * @visibility backend
+         */
+        timeoutMs?: number;
+        /**
+         * Optional frontend base URL used to redirect the browser back to the
+         * chat session after completing the OAuth callback. Defaults to
+         * `app.baseUrl`.
+         * @visibility backend
+         */
+        frontendReturnBaseUrl?: string;
       };
     };
     /**

@@ -127,7 +127,8 @@ function checkLookupAgainstScopes(
   }
 
   const category = classifyActionAttributes(lookup.attributes);
-  const required = config.scopes[category];
+  const override = config.actionScopes?.[lookup.actionId];
+  const required = override ?? config.scopes[category];
   if (hasRequiredScope(tokenScopes, required)) {
     return { allow: true };
   }
@@ -194,6 +195,7 @@ export function createActionScopeGatewayMiddleware(
     ...config.scopes.read,
     ...config.scopes.write,
     ...config.scopes.destructive,
+    ...Object.values(config.actionScopes ?? {}).flat(),
   ]);
   const jsonParser = express.json();
 

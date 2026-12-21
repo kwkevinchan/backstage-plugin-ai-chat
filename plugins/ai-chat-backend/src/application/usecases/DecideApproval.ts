@@ -36,7 +36,7 @@ import type { ActivityNotifier } from '../notifyActivity';
 import { resumeIfDecided } from '../resumeIfDecided';
 import type { RunEnded } from '../runEnded';
 import type { RunHandle, RunSupervisor } from '../RunSupervisor';
-import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
+import { assertOwnerCanRead } from '../sessionRead';
 import type {
   AccessControl,
   AgentCatalog,
@@ -100,7 +100,6 @@ export class DecideApproval {
     const { sessions, runs, items } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    assertNotChildSession(session);
 
     const log = await items.read(session.id);
     const call = findToolCall(log, input.callId);

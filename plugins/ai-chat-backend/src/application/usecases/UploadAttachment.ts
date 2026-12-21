@@ -31,7 +31,7 @@ import {
   type ImageSettings,
 } from '../attachments';
 import { DEFAULT_MODEL_ID, type ModelCatalog } from '../models';
-import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
+import { assertOwnerCanRead } from '../sessionRead';
 import type {
   AccessControl,
   AgentCatalog,
@@ -67,7 +67,6 @@ export class UploadAttachment {
     const { sessions, images, models } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    assertNotChildSession(session);
     let imagesEnabled = images.enabled;
     if (
       models &&

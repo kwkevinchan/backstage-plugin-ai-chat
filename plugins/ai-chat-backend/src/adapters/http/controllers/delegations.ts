@@ -15,40 +15,46 @@
  */
 
 import type {
-  ApproveAllPendingActionsResponse,
+  AppendDelegationMessageResponse,
+  ApproveDelegationStepResponse,
+  AuthorizeDelegationDraftResponse,
   ChatDelegationList,
   ConfirmDelegationDraftResponse,
   DelegationDraftList,
-  DelegationPendingAction,
-  DelegationPendingActionList,
   ProposeDelegationPlanResponse,
-  RejectAllPendingActionsResponse,
-  StopDelegationChainResponse,
+  StopDelegationResponse,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type {
-  DelegationChainService,
-  DelegationPlanService,
-  PendingActionService,
-} from '../../../application';
+import type { DelegationService } from '../../../application';
 import { DelegationDisabled, type Principal } from '../../../domain';
-import { parse, pendingActionsQuery } from '../requestSchemas';
+import {
+  appendDelegationMessageBody,
+  approveDelegationStepBody,
+  authorizeDelegationDraftBody,
+  parse,
+  stopDelegationBody,
+} from '../requestSchemas';
 
 export type DelegationUseCases = {
-  delegationPlans?: Pick<
-    DelegationPlanService,
-    'proposePlan' | 'listDrafts' | 'confirmDraft' | 'rejectDraft'
+  delegations?: Pick<
+    DelegationService,
+    | 'proposePlan'
+    | 'listDrafts'
+    | 'beginOfflineAuth'
+    | 'completeOfflineAuthCallback'
+    | 'confirmDraft'
+    | 'rejectDraft'
+    | 'listDelegations'
+    | 'approveStep'
+    | 'appendMessage'
+    | 'stopDelegation'
   >;
-  pendingActions?: Pick<
-    PendingActionService,
-    'list' | 'approveOne' | 'approveAll' | 'rejectOne' | 'rejectAll'
-  >;
-  delegationChains?: Pick<DelegationChainService, 'listChains' | 'stopChain'>;
 };
 
 /**
- * HTTP controller for delegated-run plan drafting, confirmation, chain listing
- * and stopping, and pending action approval routes. When `aiChat.delegation`
- * is disabled or inactive, every route fails with `DelegationDisabled` (404).
+ * HTTP controller for Temporal-backed delegation plan drafting, offline OAuth
+ * authorization, confirmation, workflow listing, step approval, message
+ * appending, and stopping. When `aiChat.delegation` is disabled or inactive,
+ * every route fails with `DelegationDisabled` (404).
  */
 export class DelegationsController {
   constructor(private readonly useCases: DelegationUseCases) {}
@@ -58,39 +64,51 @@ export class DelegationsController {
     sessionId: string,
     subjectToken?: string,
   ): Promise<ProposeDelegationPlanResponse> {
-    const plans = this.requirePlans();
-    const result = await plans.proposePlan({
+    const delegations = this.requireDelegations();
+    return delegations.proposePlan({
       sessionId,
       principal,
       ...(subjectToken !== undefined && { subjectToken }),
     });
-    if (result.mode === 'auto_approved') {
-      return {
-        mode: 'auto_approved',
-        plan: result.plan,
-        chainId: result.chainId,
-        delegationId: result.delegationId,
-        status: result.status,
-        ...(result.queuedAheadCount !== undefined && {
-          queuedAheadCount: result.queuedAheadCount,
-        }),
-      };
-    }
-    return {
-      mode: 'awaiting_confirm',
-      plan: result.plan,
-      draft: result.draft,
-      autoApproveSkippedReasons: result.autoApproveSkippedReasons,
-    };
   }
 
   async listDrafts(
     principal: Principal,
     sessionId: string,
   ): Promise<DelegationDraftList> {
-    const plans = this.requirePlans();
-    const items = await plans.listDrafts({ sessionId, principal });
+    const delegations = this.requireDelegations();
+    const items = await delegations.listDrafts({ sessionId, principal });
     return { items };
+  }
+
+  async authorizeDraft(
+    principal: Principal,
+    sessionId: string,
+    draftId: string,
+    body: unknown,
+  ): Promise<AuthorizeDelegationDraftResponse> {
+    const delegations = this.requireDelegations();
+    const { redirectAfter } = parse(authorizeDelegationDraftBody, body);
+    return delegations.beginOfflineAuth({
+      sessionId,
+      draftId,
+      principal,
+      ...(redirectAfter !== undefined && { redirectAfter }),
+    });
+  }
+
+  async completeOAuthCallback(query: {
+    state?: unknown;
+    code?: unknown;
+    error?: unknown;
+  }): Promise<{ redirectUrl: string }> {
+    const delegations = this.requireDelegations();
+    const result = await delegations.completeOfflineAuthCallback({
+      state: typeof query.state === 'string' ? query.state : undefined,
+      code: typeof query.code === 'string' ? query.code : undefined,
+      error: typeof query.error === 'string' ? query.error : undefined,
+    });
+    return { redirectUrl: result.redirectUrl };
   }
 
   async confirmDraft(
@@ -99,8 +117,8 @@ export class DelegationsController {
     draftId: string,
     subjectToken?: string,
   ): Promise<ConfirmDelegationDraftResponse> {
-    const plans = this.requirePlans();
-    return plans.confirmDraft({
+    const delegations = this.requireDelegations();
+    return delegations.confirmDraft({
       sessionId,
       draftId,
       principal,
@@ -113,97 +131,73 @@ export class DelegationsController {
     sessionId: string,
     draftId: string,
   ): Promise<void> {
-    const plans = this.requirePlans();
-    await plans.rejectDraft({ sessionId, draftId, principal });
+    const delegations = this.requireDelegations();
+    await delegations.rejectDraft({ sessionId, draftId, principal });
   }
 
-  async listPendingActions(
-    principal: Principal,
-    sessionId: string,
-    query: unknown,
-  ): Promise<DelegationPendingActionList> {
-    const pending = this.requirePendingActions();
-    const { status } = parse(pendingActionsQuery, query);
-    const items = await pending.list({
-      sessionId,
-      principal,
-      ...(status !== undefined && { status }),
-    });
-    return { items };
-  }
-
-  async approvePendingAction(
-    principal: Principal,
-    sessionId: string,
-    actionId: string,
-  ): Promise<DelegationPendingAction> {
-    const pending = this.requirePendingActions();
-    return pending.approveOne({ sessionId, actionId, principal });
-  }
-
-  async rejectPendingAction(
-    principal: Principal,
-    sessionId: string,
-    actionId: string,
-  ): Promise<DelegationPendingAction> {
-    const pending = this.requirePendingActions();
-    return pending.rejectOne({ sessionId, actionId, principal });
-  }
-
-  async approveAllPendingActions(
-    principal: Principal,
-    sessionId: string,
-  ): Promise<ApproveAllPendingActionsResponse> {
-    const pending = this.requirePendingActions();
-    const items = await pending.approveAll({ sessionId, principal });
-    return { items };
-  }
-
-  async rejectAllPendingActions(
-    principal: Principal,
-    sessionId: string,
-  ): Promise<RejectAllPendingActionsResponse> {
-    const pending = this.requirePendingActions();
-    const rejectedCount = await pending.rejectAll({ sessionId, principal });
-    return { rejectedCount };
-  }
-
-  async listChains(
+  async listDelegations(
     principal: Principal,
     sessionId: string,
   ): Promise<ChatDelegationList> {
-    const chains = this.requireChains();
-    const items = await chains.listChains({ sessionId, principal });
+    const delegations = this.requireDelegations();
+    const items = await delegations.listDelegations({ sessionId, principal });
     return { items };
   }
 
-  async stopChain(
+  async approveStep(
     principal: Principal,
     sessionId: string,
-    chainId: string,
-  ): Promise<StopDelegationChainResponse> {
-    const chains = this.requireChains();
-    return chains.stopChain({ sessionId, chainId, principal });
+    delegationId: string,
+    body: unknown,
+  ): Promise<ApproveDelegationStepResponse> {
+    const delegations = this.requireDelegations();
+    const parsed = parse(approveDelegationStepBody, body);
+    return delegations.approveStep({
+      sessionId,
+      delegationId,
+      stepId: parsed.stepId,
+      decision: parsed.decision,
+      ...(parsed.reason !== undefined && { reason: parsed.reason }),
+      principal,
+    });
   }
 
-  private requirePlans() {
-    if (!this.useCases.delegationPlans) {
-      throw new DelegationDisabled();
-    }
-    return this.useCases.delegationPlans;
+  async appendMessage(
+    principal: Principal,
+    sessionId: string,
+    delegationId: string,
+    body: unknown,
+  ): Promise<AppendDelegationMessageResponse> {
+    const delegations = this.requireDelegations();
+    const { message } = parse(appendDelegationMessageBody, body);
+    return delegations.appendMessage({
+      sessionId,
+      delegationId,
+      message,
+      principal,
+    });
   }
 
-  private requirePendingActions() {
-    if (!this.useCases.pendingActions) {
-      throw new DelegationDisabled();
-    }
-    return this.useCases.pendingActions;
+  async stopDelegation(
+    principal: Principal,
+    sessionId: string,
+    delegationId: string,
+    body: unknown,
+  ): Promise<StopDelegationResponse> {
+    const delegations = this.requireDelegations();
+    const { reason } = parse(stopDelegationBody, body);
+    return delegations.stopDelegation({
+      sessionId,
+      delegationId,
+      ...(reason !== undefined && { reason }),
+      principal,
+    });
   }
 
-  private requireChains() {
-    if (!this.useCases.delegationChains) {
+  private requireDelegations() {
+    if (!this.useCases.delegations) {
       throw new DelegationDisabled();
     }
-    return this.useCases.delegationChains;
+    return this.useCases.delegations;
   }
 }

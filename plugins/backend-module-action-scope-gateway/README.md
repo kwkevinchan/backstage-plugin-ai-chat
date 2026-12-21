@@ -37,6 +37,8 @@ actionScopeGateway:
     read: backstage-actions:read
     write: backstage-actions:write
     destructive: backstage-actions:destructive
+  actionScopes:
+    'ai-chat:deliver-delegation-result': backstage-actions:deliver
 ```
 
 | Key                                        | Default                         | Description                                                                                                                  |
@@ -48,6 +50,7 @@ actionScopeGateway:
 | `actionScopeGateway.scopes.read`           | `backstage-actions:read`        | Scope (or list of scopes) permitting `readOnly: true` actions.                                                               |
 | `actionScopeGateway.scopes.write`          | `backstage-actions:write`       | Scope (or list of scopes) permitting non-`readOnly` actions with explicit `destructive: false`.                              |
 | `actionScopeGateway.scopes.destructive`    | `backstage-actions:destructive` | Scope (or list of scopes) permitting `destructive: true` actions (including non-`readOnly` actions that omit `destructive`). |
+| `actionScopeGateway.actionScopes`          | `{}`                            | Per-action scope overrides keyed by full Backstage action id, checked instead of the default attribute-based scope mapping.  |
 
 ## Important behaviors and security boundaries
 

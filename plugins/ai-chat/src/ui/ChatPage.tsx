@@ -200,13 +200,9 @@ function OpenSession({
       .then(detail => {
         if (cancelled) return;
         setState({ id: sessionId, detail });
-        // Do not let read-only shared views, child sub-sessions, or archived
-        // sessions overwrite the user's active conversation memory.
-        if (
-          !detail.shared &&
-          !detail.session.parentSessionId &&
-          !detail.session.archivedAt
-        ) {
+        // Do not let read-only shared views or archived sessions overwrite
+        // the user's active conversation memory.
+        if (!detail.shared && !detail.session.archivedAt) {
           onActiveSessionChange(sessionId);
         }
       })

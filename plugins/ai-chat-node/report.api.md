@@ -101,6 +101,15 @@ export type AiChatBackendExtensionPoint = AiChatHarnessExtensionPoint &
   AiChatAgentRuntimes;
 
 // @public
+export interface AiChatDelegationExtensionPoint {
+  // (undocumented)
+  setWorkflowClient(client: DelegationWorkflowClient): void;
+}
+
+// @public
+export const aiChatDelegationExtensionPoint: ExtensionPoint<AiChatDelegationExtensionPoint>;
+
+// @public
 export interface AiChatEmbeddingClient {
   // (undocumented)
   readonly dimensions: number;
@@ -210,6 +219,353 @@ export const DEFAULT_AGENT_RUNTIME = 'harness';
 
 // @public
 export const DEFAULT_MODEL_PROVIDER = 'openai-compatible';
+
+// @public
+export interface DelegationPendingApprovalSnapshot {
+  // (undocumented)
+  dod?: string;
+  // (undocumented)
+  entityRef?: string;
+  // (undocumented)
+  expiresAt: number;
+  // (undocumented)
+  requestedAt: number;
+  // (undocumented)
+  stepId: string;
+  // (undocumented)
+  title: string;
+}
+
+// @public
+export interface DelegationStepOutcomeSnapshot {
+  // (undocumented)
+  durationMs: number;
+  // (undocumented)
+  entityRef?: string;
+  // (undocumented)
+  error?: string;
+  // (undocumented)
+  kind: 'agent' | 'workflow';
+  // (undocumented)
+  output?: unknown;
+  // (undocumented)
+  status: 'completed' | 'failed' | 'rejected' | 'skipped';
+  // (undocumented)
+  stepId: string;
+  // (undocumented)
+  summary?: string;
+  // (undocumented)
+  title: string;
+  // (undocumented)
+  toolCalls: number;
+  // (undocumented)
+  usedTokens: number;
+}
+
+// @public
+export interface DelegationTargetSpec {
+  // (undocumented)
+  contract?: DelegationWorkflowContract;
+  // (undocumented)
+  contractVersion?: string;
+  // (undocumented)
+  entityRef: string;
+  // (undocumented)
+  operation?: string;
+  // (undocumented)
+  passWorkspaceLease?: boolean;
+  // (undocumented)
+  taskQueue: string;
+  // (undocumented)
+  workflowType: string;
+}
+
+// @public
+export interface DelegationWorkflowBrief {
+  // (undocumented)
+  attachments?: Array<{
+    name: string;
+    content?: string;
+    url?: string;
+  }>;
+  // (undocumented)
+  instructions: string;
+  // (undocumented)
+  memorySnippets?: string[];
+  // (undocumented)
+  skills?: string[];
+  // (undocumented)
+  userMessage?: string;
+}
+
+// @public
+export interface DelegationWorkflowClient {
+  // (undocumented)
+  addStep(params: {
+    workflowId: string;
+    step: DelegationWorkflowStepSpec;
+    addedBy?: string;
+  }): Promise<{
+    accepted: true;
+    stepId: string;
+    totalSteps: number;
+  }>;
+  // (undocumented)
+  appendMessage(params: {
+    workflowId: string;
+    message: string;
+    from?: string;
+    sentAt?: string;
+  }): Promise<{
+    accepted: true;
+    totalMessages: number;
+  }>;
+  // (undocumented)
+  approveStep(params: {
+    workflowId: string;
+    stepId: string;
+    decision: 'approve' | 'reject';
+    reason?: string;
+    decidedBy?: string;
+  }): Promise<{
+    accepted: true;
+    stepId: string;
+    decision: 'approve' | 'reject';
+  }>;
+  // (undocumented)
+  getStatus(params: {
+    workflowId: string;
+  }): Promise<DelegationWorkflowStatusSnapshot | undefined>;
+  // (undocumented)
+  startDelegation(params: {
+    workflowId: string;
+    taskQueue?: string;
+    input: DelegationWorkflowStartInput;
+  }): Promise<DelegationWorkflowStartResult>;
+  // (undocumented)
+  stopDelegation(params: {
+    workflowId: string;
+    reason?: string;
+    stoppedBy?: string;
+  }): Promise<{
+    accepted: true;
+  }>;
+}
+
+// @public
+export interface DelegationWorkflowContract {
+  // (undocumented)
+  operations: Array<{
+    name: string;
+    description?: string;
+    inputSchema?: Record<string, unknown>;
+    outputSchema?: Record<string, unknown>;
+  }>;
+  // (undocumented)
+  version: string;
+}
+
+// @public
+export interface DelegationWorkflowFinalResult {
+  // (undocumented)
+  circuitBreakerTripped: boolean;
+  // (undocumented)
+  circuitBreakerTrippedAt?: number;
+  // (undocumented)
+  delegationId: string;
+  // (undocumented)
+  deliveryError?: string;
+  // (undocumented)
+  executionMs: number;
+  // (undocumented)
+  lostWorktreeStepId?: string;
+  // (undocumented)
+  owner: string;
+  // (undocumented)
+  reason?: string;
+  // (undocumented)
+  resultDelivered?: boolean;
+  // (undocumented)
+  sessionId?: string;
+  // (undocumented)
+  status:
+    | 'completed'
+    | 'failed'
+    | 'stopped'
+    | 'cancelled'
+    | 'timed_out'
+    | 'expired';
+  // (undocumented)
+  steps: DelegationStepOutcomeSnapshot[];
+  // (undocumented)
+  summary: string;
+  // (undocumented)
+  toolCalls: number;
+  // (undocumented)
+  usedTokens: number;
+  // (undocumented)
+  workspaceId?: string;
+}
+
+// @public
+export interface DelegationWorkflowLimits {
+  // (undocumented)
+  approvalTimeoutMs: number;
+  // (undocumented)
+  circuitBreakerThreshold: number;
+  // (undocumented)
+  denyEntities: string[];
+  // (undocumented)
+  maxExecutionMs: number;
+  // (undocumented)
+  maxSteps: number;
+  // (undocumented)
+  maxTokens: number;
+  // (undocumented)
+  maxToolCalls: number;
+}
+
+// @public
+export interface DelegationWorkflowStartInput {
+  // (undocumented)
+  brief: DelegationWorkflowBrief;
+  // (undocumented)
+  createdAt: number;
+  // (undocumented)
+  delegation?: {
+    requestedBy?: string;
+    approvedBy?: string;
+    grant?: string;
+    ticket?: string;
+  };
+  // (undocumented)
+  delegationId: string;
+  // (undocumented)
+  limits: DelegationWorkflowLimits;
+  // (undocumented)
+  owner: string;
+  // (undocumented)
+  planExpiresAt: number;
+  // (undocumented)
+  quota?: {
+    workflowId?: string;
+    maxConcurrent?: number;
+    exempt?: boolean;
+  };
+  // (undocumented)
+  resultDelivery?: {
+    pluginId?: string;
+    actionId?: string;
+    conversationId: string;
+  };
+  // (undocumented)
+  steps: DelegationWorkflowStepSpec[];
+  // (undocumented)
+  workspace?: {
+    workspaceId?: string;
+    scratch?: boolean;
+  };
+  // (undocumented)
+  workspaceKey: string;
+}
+
+// @public
+export interface DelegationWorkflowStartResult {
+  // (undocumented)
+  namespace: string;
+  // (undocumented)
+  runId: string;
+  // (undocumented)
+  taskQueue: string;
+  // (undocumented)
+  workflowId: string;
+}
+
+// @public
+export interface DelegationWorkflowStatusSnapshot {
+  // (undocumented)
+  appendedMessages: Array<{
+    message: string;
+    from?: string;
+    sentAt: string;
+  }>;
+  // (undocumented)
+  circuitBreakerTripped: boolean;
+  // (undocumented)
+  circuitBreakerTrippedAt?: number;
+  // (undocumented)
+  completedSteps: number;
+  // (undocumented)
+  consecutiveFailures: number;
+  // (undocumented)
+  currentStepIndex: number;
+  // (undocumented)
+  delegationId: string;
+  // (undocumented)
+  executionMs: number;
+  // (undocumented)
+  failedSteps: number;
+  // (undocumented)
+  finalResult?: DelegationWorkflowFinalResult;
+  // (undocumented)
+  owner: string;
+  // (undocumented)
+  planExpiresAt: number;
+  // (undocumented)
+  queuedForQuota: boolean;
+  // (undocumented)
+  resultFinalized: boolean;
+  // (undocumented)
+  sessionId?: string;
+  // (undocumented)
+  status:
+    | 'queued'
+    | 'running'
+    | 'waiting_approval'
+    | 'completed'
+    | 'failed'
+    | 'stopped'
+    | 'cancelled'
+    | 'timed_out'
+    | 'expired';
+  // (undocumented)
+  toolCalls: number;
+  // (undocumented)
+  totalSteps: number;
+  // (undocumented)
+  usedTokens: number;
+  // (undocumented)
+  waitingForApproval?: DelegationPendingApprovalSnapshot;
+  // (undocumented)
+  workspaceId?: string;
+}
+
+// @public
+export type DelegationWorkflowStepSpec =
+  | {
+      kind: 'agent';
+      id: string;
+      title: string;
+      entityRef?: string;
+      dod?: string;
+      requiresApproval?: boolean;
+      instructions: string;
+      role?: 'researcher' | 'coder';
+      repo?: string;
+      baseBranch?: string;
+      verifyCommands?: string[];
+      verifyCwd?: string;
+    }
+  | {
+      kind: 'workflow';
+      id: string;
+      title: string;
+      entityRef: string;
+      dod?: string;
+      requiresApproval?: boolean;
+      target: DelegationTargetSpec;
+      input: Record<string, unknown>;
+    };
 
 // @public
 export type DnsLookupFn = (hostname: string) => Promise<
