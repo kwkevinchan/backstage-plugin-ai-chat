@@ -25,24 +25,21 @@ import {
   type PromptOverrides,
   type ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
-import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import type {
+  AgentRuntime,
+  DelegationWorkflowClient,
+} from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { MAX_REFERENCES_PER_MESSAGE } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { AgentRuntimeDispatcher } from './application/AgentRuntimeDispatcher';
-import { ProposeDelegationToolGateway } from './application/delegation/ProposeDelegationToolGateway';
 import { ExternalRuntimeRunner } from './application/ExternalRuntimeRunner';
 import type { ExternalThreadRepository } from './application/ports';
-import type { Principal, ToolOutputRule } from './domain';
+import type { ToolOutputRule } from './domain';
 import {
   AuditedToolGateway,
   CancelRun,
   CreateSession,
   DecideApproval,
-  DelegatedCallEvaluator,
-  DelegatedIdentityResolver,
-  DelegatedRunExecutor,
-  DelegationChainService,
-  DelegationGrantService,
-  DelegationPlanService,
-  DelegationScheduler,
+  DelegationService,
   DeleteAttachment,
   DeleteSession,
   ExpireStaleRuns,
@@ -58,16 +55,13 @@ import {
   ListSessionTools,
   ListToolsets,
   NameSession,
-  PendingActionService,
-  PollAsyncTaskWatches,
-  ProactiveReportService,
+  ProposeDelegationToolGateway,
   PurgeExpiredSessions,
   PurgeUnusedAttachments,
   QueueService,
   ReadAsyncTask,
   ReadAttachment,
   ReauthAsyncTask,
-  RenewDelegations,
   ResumeRun,
   RunSupervisor,
   RunTelemetry,
@@ -85,19 +79,16 @@ import {
   HostModelClient,
   ModelCatalog,
   type AfterRun,
-  type AsyncTaskStatusCheckResult,
-  type AsyncTaskWatchdogSettings,
-  type ChainInvalidatedEvent,
   type ImageSettings,
   type ModelMetadata,
-  type ProactiveReportServiceOptions,
   type ReferenceSettings,
   type RunSettings,
 } from './application';
 import {
-  MAX_REFERENCES_PER_MESSAGE,
-  type AsyncTaskStatus,
-} from '@kwkevinchan/backstage-plugin-ai-chat-common';
+  createCatalogWorkflowTargetResolver,
+  type CatalogWorkflowLookup,
+} from './adapters/backstage/resolveWorkflowTarget';
+import { DefaultDelegationOfflineAuthAdapter } from './adapters/delegation/OfflineOAuthAdapter';
 import {
   stripEnvelopeKeys,
   stripGrantKey,
@@ -111,39 +102,30 @@ import { encryptTicket } from './adapters/tokenExchange/jwe';
 import type { WorkflowSignaler } from './adapters/tokenExchange/signal';
 import type { AsyncTaskSourceConfig } from './asyncTasksConfig';
 import {
+  DEFAULT_DELEGATION_APPROVAL_TIMEOUT_SECONDS,
   DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS,
   DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET,
   DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS,
   DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS,
   DEFAULT_DELEGATION_MAX_CHAINS_PER_USER,
   DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN,
-  DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS,
   DEFAULT_DELEGATION_PLAN_TTL_SECONDS,
   DEFAULT_DELEGATION_UPPER_BOUND_BUDGET,
   DEFAULT_DELEGATION_UPPER_BOUND_MAX_PLAN_TTL_SECONDS,
+  type DelegationGrantConfig,
+  type DelegationOfflineAuthConfig,
 } from './delegationConfig';
 import type { TokenExchangeConfig } from './tokenExchangeConfig';
 import {
-  NoopAsyncTaskNotifier,
-  NoopDelegationNotifier,
   NoopMetrics,
   NoopNotifier,
   type AccessControl,
-  type AsyncTaskNotifier,
+  type AgentCatalog,
   type AsyncTaskPollLimiter,
   type AsyncTaskRefresher,
-  type AsyncTaskWatch,
-  type AsyncTaskWatchRepository,
-  type BackstageUserTokenClient,
-  type DelegationCrypto,
-  type DelegationNotifier,
-  type DelegationOAuthClient,
-  type DelegationRepository,
-  type DelegationTokenClient,
-  type RunCancelSignal,
-  type AgentCatalog,
   type AttachmentStore,
   type AuditLog,
+  type DelegationStore,
   type EntityReader,
   type ExpiredRunNotifier,
   type ExpiredSessionRepository,
@@ -154,11 +136,11 @@ import {
   type ModelInputRepository,
   type Notifier,
   type QueuedMessageRepository,
+  type RunCancelSignal,
   type RunRepository,
   type SessionPreviewReader,
   type SessionRepository,
   type ShareRepository,
-  type WriteQuota,
 } from './application/ports';
 import {
   DEFAULT_IMAGE_LIMITS,
@@ -180,44 +162,21 @@ export type HostPorts = {
   runs: RunRepository;
   queue: QueuedMessageRepository;
   agents: AgentCatalog;
-  /**
-   * The catalog, read as the user: a session is bound only to an entity the
-   * user can read (SE-02), and the built-in context provider `entity` reads
-   * it at every step.
-   */
   entities: EntityReader;
   attachments: AttachmentStore;
   shares: ShareRepository;
-  /** The records of the model inputs of the steps (D-34). */
   modelInputs: ModelInputRepository;
-  /** Stored remote thread pointers for external agent runtimes. */
   externalThreads?: ExternalThreadRepository;
-  /** External agent runtimes registered by backend modules. */
   agentRuntimes?: ReadonlyMap<string, AgentRuntime>;
-  /** Redaction and truncation rules applied to external tool progress and artifacts. */
   toolOutput?: {
     rules: readonly ToolOutputRule[];
     maxChars: number;
   };
   access: AccessControl;
   tools: ToolGateway;
-  /** The client of the model `default` (`aiChat.llm`). */
   model: ModelClient;
-  /**
-   * The clients of the other models, by id: `aiChat.models` and the clients
-   * of modules (X-09). An agent names one with `model`.
-   */
   models?: ReadonlyMap<string, ModelClient>;
-  /**
-   * Optional sanitized metadata for models (`title`, `images`, `reasoning`,
-   * `contextWindow`), keyed by model id (including `default`).
-   */
   modelMetadata?: ReadonlyMap<string, ModelMetadata>;
-  /**
-   * The rate limit of the models that have one (`requestsPerMinute`, P-06),
-   * shared by the backends through `limiter`. `sleep` waits for the next
-   * minute; a timer by default.
-   */
   rateLimits?: {
     limiter: ModelCallLimiter;
     requestsPerMinute: ReadonlyMap<string, number>;
@@ -227,110 +186,33 @@ export type HostPorts = {
   clock: Clock;
   ids: IdGenerator;
   logger: Logger;
-  /** Where the measurements of the runs go (O-01); nowhere when not given. */
   metrics?: Metrics;
-  /** Shared telemetry instance when the caller also measures adapters outside the host. */
   telemetry?: RunTelemetry;
   settings: RunSettings;
-  /** Optional overrides for built-in harness prompts and untrusted-data notices (`aiChat.prompts`). */
   prompts?: PromptOverrides;
-  /** `aiChat.input.queue.maxMessages`; 5 by default. */
   queueMaxMessages?: number;
-  /** `aiChat.input.insert.maxPerRun`; 5 by default. */
   insertMaxPerRun?: number;
-  /**
-   * The limits on images and whether the model reads them
-   * (`aiChat.input.images`, `aiChat.llm.images`). Images are off, with the
-   * default limits, when not given.
-   */
   images?: ImageSettings;
-  /** `aiChat.input.references`; 5 references per message when not given. */
   references?: ReferenceSettings;
-  /** `aiChat.input.pageSnapshot`; enabled with 6000 maxChars when not given. */
   pageSnapshot?: PageSnapshotSettings;
-  /** How often the supervisor renews the lease of a run; 10 seconds by default. */
   heartbeatMs?: number;
-  /**
-   * Tells other replicas that a run was asked to stop. Omitted, the supervisor
-   * hears a cancel only at the next heartbeat. PostgreSQL passes a
-   * `LISTEN` / `NOTIFY` signal; SQLite passes one that does nothing.
-   */
   cancelSignal?: RunCancelSignal;
-  /**
-   * `aiChat.concurrentRunsLimit`: the runs this backend runs at the same
-   * time; 0 runs none. No limit when not given.
-   */
   concurrentRunsLimit?: number;
-  /**
-   * Tells the owner when a run starts, waits, completes, or ends without an
-   * answer. Defaults to a notifier that does nothing.
-   */
   notifier?: Notifier;
-  /**
-   * Tells the owner when a run ends as `expired`: its lease expired (H-04) or
-   * the backend shut down (H-11). Omitted when the Notifications module is
-   * not installed.
-   */
   expiredRunNotifier?: ExpiredRunNotifier;
-  /**
-   * Tells the owner when a dispatched async task reaches a terminal status.
-   * Omitted when the Notifications module is not installed.
-   */
-  asyncTaskNotifier?: AsyncTaskNotifier;
-  /**
-   * `aiChat.notifications.linkPath`: the path of the chat page that the link
-   * of a notice opens. `/ai-chat` when not given.
-   */
   notificationLinkPath?: string;
-  /**
-   * Registrations from backend modules. The loop calls the hooks before and
-   * after the steps; the supervisor and `CancelRun` call `onRunEnd`. Omitted
-   * means nothing was registered.
-   */
   extensions?: Extensions;
-  /**
-   * `aiChat.retention.days`. Sessions last changed longer ago than this are
-   * deleted. 0 keeps every session. Defaults to 90.
-   */
   retentionDays?: number;
-  /**
-   * Where a session goes before the retention deletes it, and the list of
-   * those sessions (`aiChat.retention.expired`, SE-07). Without it an
-   * expired session is deleted and nothing is kept.
-   */
   expiredSessions?: {
     sessions: ExpiredSessionRepository;
     store: ExpiredSessionStore;
   };
-  /** `aiChat.sharing.live`; on, 24 hours, at most 72 when not given. */
   liveShares?: LiveShareLimits;
-  /**
-   * Status reads for long-running tasks. Without a refresher the status
-   * route returns the snapshot stored in the session.
-   */
   asyncTasks?: {
     refresher?: AsyncTaskRefresher;
     limiter?: AsyncTaskPollLimiter;
     refreshTimeoutMs?: (sourceId: string) => number | undefined;
-    watchdog?: {
-      watches: AsyncTaskWatchRepository;
-      checkStatus: (
-        watch: AsyncTaskWatch,
-        signal: AbortSignal,
-      ) => Promise<AsyncTaskStatus | AsyncTaskStatusCheckResult | undefined>;
-      beginTick?: () => void;
-      settings?: Partial<AsyncTaskWatchdogSettings>;
-    };
   };
-  /**
-   * Tells the owner when a delegation grant expires or fails background
-   * renewal. Omitted when the Notifications module is not installed.
-   */
-  delegationNotifier?: DelegationNotifier;
-  /**
-   * Sources used for direct start, auto approval and re-login. Token exchange
-   * is optional and off when `tokenExchange` is missing or disabled.
-   */
   dispatch?: {
     sources: readonly AsyncTaskSourceConfig[];
     tokenExchange?: TokenExchangeConfig;
@@ -338,49 +220,30 @@ export type HostPorts = {
     signaler?: WorkflowSignaler;
   };
   /**
-   * Delegated-run grant persistence, encryption, token exchange, and renewal.
-   * Omitted when `aiChat.delegation` is disabled or inactive.
+   * External Temporal-backed delegation wiring. Omitted when
+   * `aiChat.delegation` is disabled or no `DelegationWorkflowClient` module is
+   * installed.
    */
   delegation?: {
-    repository: DelegationRepository;
-    crypto: DelegationCrypto;
-    tokenClient: DelegationTokenClient;
-    backstageTokenClient: BackstageUserTokenClient;
+    store: DelegationStore;
+    workflowClient: DelegationWorkflowClient;
+    catalog?: CatalogWorkflowLookup;
+    grant?: DelegationGrantConfig;
+    offlineAuth?: DelegationOfflineAuthConfig;
     maxChainsPerUser?: number;
-    maxDepth: number;
     maxStepsPerChain?: number;
     defaultPlanTtlSeconds?: number;
-    renewBeforeIdleSeconds: number;
-    backstageTokenBufferSeconds: number;
-    subDelegation?: {
-      client?: DelegationOAuthClient;
-      scopes: readonly string[];
-    };
+    approvalTimeoutSeconds?: number;
     toolCategories?: Readonly<Record<string, string>>;
     deny?: readonly string[];
+    denyEntities?: readonly string[];
     upperBound?: PlanUpperBoundTemplate;
     autoApprove?: PlanAutoApproveTemplate;
     circuitBreaker?: {
       maxBlockedCalls: number;
       autoApproveCooldownHours: number;
     };
-    pendingActionTtlSeconds?: number;
-    /**
-     * Proactive reports of asynchronous tasks. Needs the watchdog; absent or
-     * disabled issues no proactive grant.
-     */
-    proactiveReport?: {
-      enabled: boolean;
-      ssoSessionMaxSeconds: number;
-      watchMaxAgeSeconds: number;
-      rebuildStatusInput?: ProactiveReportServiceOptions['rebuildStatusInput'];
-    };
-    writeQuota?: { quota: WriteQuota; perMinute: number };
-    resolveDelegatedPrincipal?: (
-      delegationId: string,
-      signal?: AbortSignal,
-    ) => Promise<Principal>;
-    onChainInvalidated?: (event: ChainInvalidatedEvent) => Promise<void> | void;
+    fetchImpl?: typeof fetch;
   };
 };
 
@@ -458,14 +321,15 @@ export function createHost(ports: HostPorts) {
         logger,
       })
     : items;
-  const planServiceRef: { current?: DelegationPlanService } = {};
+
+  const delegationServiceRef: { current?: DelegationService } = {};
   const advanceHarness = new AdvanceRun({
     items: loopItems,
     tools: new AuditedToolGateway(
       ports.delegation
         ? new ProposeDelegationToolGateway({
             inner: ports.tools,
-            plans: () => planServiceRef.current,
+            delegations: () => delegationServiceRef.current,
             dispatchAuth,
           })
         : ports.tools,
@@ -504,8 +368,6 @@ export function createHost(ports: HostPorts) {
           }),
         })
       : advanceHarness;
-  // The supervisor calls `afterRun` for the queue, and the queue starts runs
-  // on the supervisor: the function is set once both exist.
   const afterRun: { current?: AfterRun } = {};
   const notifier = ports.notifier ?? new NoopNotifier();
   const notify = (
@@ -529,21 +391,11 @@ export function createHost(ports: HostPorts) {
     clock,
     telemetry,
   });
-  const baseRunEnded = createRunEnded({
+  const runEnded = createRunEnded({
     hooks: ports.extensions?.hooks?.onRunEnd ?? [],
     logger,
     telemetry,
   });
-  const onUserRunEnded: { current?: (sessionId: string) => void } = {};
-  const runEnded = Object.assign(
-    (info: Parameters<typeof baseRunEnded>[0]) => {
-      baseRunEnded(info);
-      if (info.run.runKind === undefined || info.run.runKind === 'user') {
-        onUserRunEnded.current?.(info.run.sessionId);
-      }
-    },
-    { drain: baseRunEnded.drain.bind(baseRunEnded) },
-  );
   const notifyExpired =
     ports.expiredRunNotifier &&
     createNotifyExpired({
@@ -560,10 +412,7 @@ export function createHost(ports: HostPorts) {
     heartbeatMs: ports.heartbeatMs,
     afterRun: info => afterRun.current!(info),
     notify,
-    nameSession: info =>
-      info.run.runKind === undefined || info.run.runKind === 'user'
-        ? nameSession.execute(info)
-        : Promise.resolve(),
+    nameSession: info => nameSession.execute(info),
     notifyExpired,
     sessions,
     concurrentRunsLimit: ports.concurrentRunsLimit,
@@ -626,137 +475,19 @@ export function createHost(ports: HostPorts) {
     startNext,
     logger,
   });
+
   const delegationLinkPath =
     ports.notificationLinkPath ?? DEFAULT_NOTIFICATION_LINK_PATH;
-  const delegationServices = ports.delegation
+  const delegationService = ports.delegation
     ? (() => {
         const cfg = ports.delegation;
-        const delegationNotifier =
-          ports.delegationNotifier ?? new NoopDelegationNotifier();
-        const getSessionTitle = async (sessionId: string) =>
-          (await sessions.get(sessionId))?.title;
-        const executorRef: { current?: DelegatedRunExecutor } = {};
-        const schedulerRef: { current?: DelegationScheduler } = {};
-        const cancelDelegatedRun = async (runId: string) => {
-          await runs.requestCancel(runId);
-          supervisor.cancel(runId);
-          if (ports.cancelSignal) {
-            try {
-              await ports.cancelSignal.notify(runId);
-            } catch (error) {
-              logger.warn('Could not announce delegated run cancellation', {
-                runId,
-                error: error instanceof Error ? error.message : String(error),
-              });
-            }
-          }
-        };
-        const handleChainInvalidated = async (event: ChainInvalidatedEvent) => {
-          try {
-            await cfg.onChainInvalidated?.(event);
-          } catch (error) {
-            logger.warn('onChainInvalidated callback failed', {
-              chainId: event.chainId,
-              error: error instanceof Error ? error.message : String(error),
-            });
-          }
-          try {
-            const delegations = await cfg.repository.listDelegationsByChain(
-              event.chainId,
-            );
-            const delegationIds = new Set(delegations.map(d => d.id));
-            for (const del of delegations) {
-              if (!del.childSessionId) continue;
-              const active = await runs.findActive(del.childSessionId);
-              if (active) {
-                await cancelDelegatedRun(active.id);
-              }
-            }
-            const mainActive = await runs.findActive(event.rootSessionId);
-            if (
-              mainActive &&
-              mainActive.delegationId &&
-              delegationIds.has(mainActive.delegationId)
-            ) {
-              await cancelDelegatedRun(mainActive.id);
-            }
-          } catch (error) {
-            logger.warn('Failed to cancel active runs for invalidated chain', {
-              chainId: event.chainId,
-              error: error instanceof Error ? error.message : String(error),
-            });
-          }
-          void schedulerRef.current
-            ?.promoteForOwner(event.ownerRef)
-            .catch(error => {
-              logger.warn(
-                'Failed to promote queued chains after invalidation',
-                {
-                  ownerRef: event.ownerRef,
-                  error: error instanceof Error ? error.message : String(error),
-                },
-              );
-            });
-        };
-        const identityResolver = new DelegatedIdentityResolver({
-          delegations: cfg.repository,
-          crypto: cfg.crypto,
-          tokenClient: cfg.tokenClient,
-          backstageTokenClient: cfg.backstageTokenClient,
-          audit,
-          notifier: delegationNotifier,
-          clock,
-          logger,
-          renewBeforeIdleSeconds: cfg.renewBeforeIdleSeconds,
-          backstageTokenBufferSeconds: cfg.backstageTokenBufferSeconds,
-          notificationLinkPath: delegationLinkPath,
-          ...(cfg.subDelegation?.client && {
-            subDelegationClient: cfg.subDelegation.client,
-          }),
-          getSessionTitle,
-          onChainInvalidated: handleChainInvalidated,
-        });
-        const grants = new DelegationGrantService({
-          delegations: cfg.repository,
-          crypto: cfg.crypto,
-          tokenClient: cfg.tokenClient,
-          identityResolver,
-          audit,
-          clock,
-          ids: ports.ids,
-          logger,
-          maxDepth: cfg.maxDepth,
-          renewBeforeIdleSeconds: cfg.renewBeforeIdleSeconds,
-          ...(cfg.subDelegation && { subDelegation: cfg.subDelegation }),
-          onChainInvalidated: handleChainInvalidated,
-        });
-        identityResolver.setRevokeHelper(
-          grants.revokeKeycloakIfUnshared.bind(grants),
-        );
-        const renew = new RenewDelegations({
-          delegations: cfg.repository,
-          crypto: cfg.crypto,
-          tokenClient: cfg.tokenClient,
-          identityResolver,
-          grants,
-          audit,
-          notifier: delegationNotifier,
-          clock,
-          logger,
-          renewBeforeIdleSeconds: cfg.renewBeforeIdleSeconds,
-          notificationLinkPath: delegationLinkPath,
-          ...(cfg.subDelegation?.client && {
-            subDelegationClient: cfg.subDelegation.client,
-          }),
-          getSessionTitle,
-          onChainInvalidated: handleChainInvalidated,
-        });
         const maxStepsPerChain =
           cfg.maxStepsPerChain ?? DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN;
         const defaultPlanTtlSeconds =
           cfg.defaultPlanTtlSeconds ?? DEFAULT_DELEGATION_PLAN_TTL_SECONDS;
-        const toolCategories = cfg.toolCategories ?? {};
-        const delegationDeny = cfg.deny ?? [];
+        const approvalTimeoutSeconds =
+          cfg.approvalTimeoutSeconds ??
+          DEFAULT_DELEGATION_APPROVAL_TIMEOUT_SECONDS;
         const upperBound: PlanUpperBoundTemplate = cfg.upperBound ?? {
           allowedTools: ['*'],
           directWriteTools: [],
@@ -771,18 +502,7 @@ export function createHost(ports: HostPorts) {
             DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS,
           maxBudget: { ...DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET },
         };
-        const circuitBreakerMaxBlockedCalls =
-          cfg.circuitBreaker?.maxBlockedCalls ??
-          DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS;
-        const autoApproveCooldownHours =
-          cfg.circuitBreaker?.autoApproveCooldownHours ??
-          DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS;
-        const pendingActionTtlSeconds =
-          cfg.pendingActionTtlSeconds ??
-          DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS;
-        const maxChainsPerUser =
-          cfg.maxChainsPerUser ?? DEFAULT_DELEGATION_MAX_CHAINS_PER_USER;
-        const plans = new DelegationPlanService({
+        const service = new DelegationService({
           sessions,
           items,
           shares,
@@ -790,189 +510,50 @@ export function createHost(ports: HostPorts) {
           agents,
           models,
           tools: ports.tools,
-          delegations: cfg.repository,
-          crypto: cfg.crypto,
-          grants,
+          store: cfg.store,
+          workflowClient: cfg.workflowClient,
+          offlineAuthPort: new DefaultDelegationOfflineAuthAdapter(
+            cfg.fetchImpl,
+          ),
+          ...(cfg.catalog
+            ? {
+                targetResolver: createCatalogWorkflowTargetResolver(
+                  cfg.catalog,
+                ),
+              }
+            : {}),
+          ...(cfg.grant ? { grant: cfg.grant } : {}),
+          ...(cfg.offlineAuth ? { offlineAuth: cfg.offlineAuth } : {}),
           clock,
           ids: ports.ids,
+          logger,
+          maxChainsPerUser:
+            cfg.maxChainsPerUser ?? DEFAULT_DELEGATION_MAX_CHAINS_PER_USER,
           maxStepsPerChain,
-          maxChainsPerUser,
           defaultPlanTtlSeconds,
-          onChainActivated: info => {
-            if (!executorRef.current) return;
-            void executorRef.current
-              .runChildDelegation(info.delegationId)
-              .catch(error => {
-                logger.warn('Failed to dispatch activated delegation', {
-                  chainId: info.chainId,
-                  delegationId: info.delegationId,
-                  error: error instanceof Error ? error.message : String(error),
-                });
-              });
-          },
-          toolCategories,
-          delegationDeny,
+          approvalTimeoutSeconds,
+          toolCategories: cfg.toolCategories ?? {},
+          delegationDeny: cfg.deny ?? [],
+          denyEntities: cfg.denyEntities ?? [],
           upperBound,
           autoApprove,
-          circuitBreakerMaxBlockedCalls,
-          autoApproveCooldownHours,
+          circuitBreakerMaxBlockedCalls:
+            cfg.circuitBreaker?.maxBlockedCalls ??
+            DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS,
+          autoApproveCooldownHours:
+            cfg.circuitBreaker?.autoApproveCooldownHours ??
+            DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS,
+          notificationLinkPath: delegationLinkPath,
         });
-        const callEvaluator = new DelegatedCallEvaluator({
-          delegations: cfg.repository,
-          audit,
-          clock,
-          ids: ports.ids,
-          logger,
-          delegationDeny,
-          pendingActionTtlSeconds,
-          ...(cfg.writeQuota && { writeQuota: cfg.writeQuota }),
-          identityResolver,
-          grants,
-          onChainInvalidated: handleChainInvalidated,
-        });
-        const pendingActions = new PendingActionService({
-          sessions,
-          shares,
-          access,
-          agents,
-          tools: ports.tools,
-          delegations: cfg.repository,
-          audit,
-          clock,
-          logger,
-          delegationDeny,
-          ...(ports.toolOutput && { toolOutputRules: ports.toolOutput.rules }),
-        });
-        const executor = cfg.resolveDelegatedPrincipal
-          ? new DelegatedRunExecutor({
-              sessions,
-              runs,
-              items,
-              supervisor,
-              agents,
-              models,
-              settings,
-              delegations: cfg.repository,
-              evaluator: callEvaluator,
-              grants,
-              resolveDelegatedPrincipal: cfg.resolveDelegatedPrincipal,
-              audit,
-              clock,
-              logger,
-              maxDepth: cfg.maxDepth,
-              maxStepsPerChain,
-              onChainEnded: ownerRef => {
-                void schedulerRef.current
-                  ?.promoteForOwner(ownerRef)
-                  .catch(error => {
-                    logger.warn('Failed to promote queued delegation chains', {
-                      ownerRef,
-                      error:
-                        error instanceof Error ? error.message : String(error),
-                    });
-                  });
-              },
-              onRedispatched: (chainId, delegationId) => {
-                void executorRef.current
-                  ?.runChildDelegation(delegationId)
-                  .catch(error => {
-                    logger.warn('Failed to dispatch redispatched delegation', {
-                      chainId,
-                      delegationId,
-                      error:
-                        error instanceof Error ? error.message : String(error),
-                    });
-                  });
-              },
-            })
-          : undefined;
-        executorRef.current = executor;
-        const scheduler = executor
-          ? new DelegationScheduler({
-              delegations: cfg.repository,
-              executor,
-              grants,
-              notifier: delegationNotifier,
-              clock,
-              logger,
-              maxChainsPerUser,
-              notificationLinkPath: delegationLinkPath,
-            })
-          : undefined;
-        schedulerRef.current = scheduler;
-        if (scheduler) {
-          onUserRunEnded.current = sessionId => {
-            void scheduler
-              .dispatchPendingReportsForSession(sessionId)
-              .catch(error => {
-                logger.warn(
-                  'Failed to dispatch pending delegation reports after run end',
-                  {
-                    sessionId,
-                    error:
-                      error instanceof Error ? error.message : String(error),
-                  },
-                );
-              });
-          };
-        }
-        const proactive =
-          scheduler && cfg.proactiveReport?.enabled
-            ? new ProactiveReportService({
-                delegations: cfg.repository,
-                grants,
-                dispatchReports: sessionId =>
-                  scheduler.dispatchPendingReportsForSession(sessionId),
-                ...(cfg.proactiveReport.rebuildStatusInput && {
-                  rebuildStatusInput: cfg.proactiveReport.rebuildStatusInput,
-                }),
-                clock,
-                logger,
-                circuitBreakerLimit: circuitBreakerMaxBlockedCalls,
-                ssoSessionMaxSeconds: cfg.proactiveReport.ssoSessionMaxSeconds,
-                watchMaxAgeSeconds: cfg.proactiveReport.watchMaxAgeSeconds,
-              })
-            : undefined;
-        const chains = new DelegationChainService({
-          sessions,
-          runs,
-          access,
-          delegations: cfg.repository,
-          grants,
-          supervisor,
-          cancelSignal: ports.cancelSignal,
-          clock,
-          logger,
-          onChainStopped: ownerRef => {
-            void schedulerRef.current
-              ?.promoteForOwner(ownerRef)
-              .catch(error => {
-                logger.warn('Failed to promote queued chains after stop', {
-                  ownerRef,
-                  error: error instanceof Error ? error.message : String(error),
-                });
-              });
-          },
-        });
-        planServiceRef.current = plans;
-        return {
-          identityResolver,
-          grants,
-          renew,
-          plans,
-          callEvaluator,
-          pendingActions,
-          chains,
-          ...(executor && { executor }),
-          ...(scheduler && { scheduler }),
-          ...(proactive && { proactive }),
-        };
+        delegationServiceRef.current = service;
+        return service;
       })()
     : undefined;
+
   return {
     supervisor,
     models,
-    ...(delegationServices && { delegation: delegationServices }),
+    ...(delegationService && { delegation: delegationService }),
     useCases: {
       createSession: new CreateSession({
         sessions,
@@ -1040,6 +621,10 @@ export function createHost(ports: HostPorts) {
         shares,
         access,
         clock,
+        ...(delegationService && {
+          reconcileDelegationReports: input =>
+            delegationService.reconcileFallbackReports(input),
+        }),
       }),
       listSessions: new ListSessions({ sessions, access, runs, items }),
       updateSession: new UpdateSession({
@@ -1051,9 +636,17 @@ export function createHost(ports: HostPorts) {
         notify,
         logger,
         runEnded,
-        delegationEnabled: Boolean(delegationServices),
+        delegationEnabled: Boolean(delegationService),
       }),
-      deleteSession: new DeleteSession({ sessions, access, runs }),
+      deleteSession: new DeleteSession({
+        sessions,
+        access,
+        runs,
+        ...(delegationService && {
+          hasActiveDelegation: sessionId =>
+            delegationService.hasActiveDelegation(sessionId),
+        }),
+      }),
       sendMessage: new SendMessage({
         sessions,
         access,
@@ -1245,51 +838,8 @@ export function createHost(ports: HostPorts) {
         notifyExpired,
         audit,
       }),
-      ...(ports.asyncTasks?.watchdog && {
-        pollAsyncTaskWatches: new PollAsyncTaskWatches({
-          watches: ports.asyncTasks.watchdog.watches,
-          items,
-          sessions,
-          checkStatus: ports.asyncTasks.watchdog.checkStatus,
-          beginTick: ports.asyncTasks.watchdog.beginTick,
-          notifier: ports.notifier ?? new NoopNotifier(),
-          asyncTaskNotifier:
-            ports.asyncTaskNotifier ?? new NoopAsyncTaskNotifier(),
-          audit,
-          clock,
-          logger,
-          linkPath: ports.notificationLinkPath,
-          statusTimeoutMs: ports.asyncTasks.refreshTimeoutMs,
-          settings: ports.asyncTasks.watchdog.settings,
-          ...(delegationServices?.proactive && {
-            onTerminal: async watch => {
-              await delegationServices.proactive?.onTaskTerminal({
-                sessionId: watch.sessionId,
-                taskId: watch.taskId,
-                ids: watch.ids,
-              });
-            },
-            onUnreported: async watch => {
-              await delegationServices.proactive?.discard({
-                sessionId: watch.sessionId,
-                taskId: watch.taskId,
-                reason: 'task_already_reported',
-              });
-            },
-          }),
-        }),
-      }),
-      ...(delegationServices && {
-        renewDelegations: delegationServices.renew,
-        delegationPlans: delegationServices.plans,
-        pendingActions: delegationServices.pendingActions,
-        delegationChains: delegationServices.chains,
-        ...(delegationServices.scheduler && {
-          dispatchDelegations: {
-            execute: (signal?: AbortSignal) =>
-              delegationServices.scheduler!.tick(signal),
-          },
-        }),
+      ...(delegationService && {
+        delegations: delegationService,
       }),
     },
   };

@@ -179,10 +179,7 @@ async function loadOne(
 ): Promise<SessionAccess | undefined> {
   try {
     const session = await deps.sessions.get(sessionId);
-    const shares =
-      session.parentSessionId !== undefined
-        ? []
-        : await deps.shares.listBySession(sessionId);
+    const shares = await deps.shares.listBySession(sessionId);
     return sessionAccessFrom(session, shares);
   } catch (error) {
     if (error instanceof SessionNotFound) return undefined;

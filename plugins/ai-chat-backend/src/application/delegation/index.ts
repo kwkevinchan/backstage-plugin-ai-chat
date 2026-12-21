@@ -15,25 +15,17 @@
  */
 
 export {
-  DelegatedIdentityResolver,
-  type ChainInvalidatedEvent,
-  type DelegatedIdentityResolverOptions,
-  type ResolvedBackstageUserToken,
-} from './DelegatedIdentityResolver';
-export {
-  DelegationGrantService,
-  type DelegationGrantServiceOptions,
-  type IssueGrantInput,
-  type IssueSubGrantInput,
-  type RevokeChainInput,
-  type RevokeDelegationInput,
-} from './DelegationGrantService';
-export {
-  DEFAULT_RENEW_DELEGATIONS_BATCH_SIZE,
-  RenewDelegations,
-  type RenewDelegationsOptions,
-  type RenewDelegationsSummary,
-} from './RenewDelegations';
+  computeOfflineScopes,
+  DEFAULT_DRAFT_EXPIRY_SECONDS,
+  DEFAULT_OAUTH_STATE_TTL_SECONDS,
+  DELIVER_DELEGATION_RESULT_ACTION_ID,
+  DelegationService,
+  formatDelegationReport,
+  type CompleteOfflineAuthResult,
+  type DelegationServiceOptions,
+  type DeliverDelegationResultInput,
+  type DraftItemReader,
+} from './DelegationService';
 export {
   buildDraftModelInput,
   DEFAULT_PLAN_DRAFT_TIMEOUT_MS,
@@ -41,39 +33,6 @@ export {
   parseRawExecutionPlanDraft,
 } from './DraftExecutionPlan';
 export {
-  DEFAULT_DRAFT_EXPIRY_SECONDS,
-  DelegationPlanService,
-  type ConfirmDraftResult,
-  type DelegationPlanServiceOptions,
-  type ProposePlanResult,
-} from './DelegationPlanService';
-export {
-  DelegatedCallEvaluator,
-  type DelegatedCallDecision,
-  type DelegatedCallEvaluatorOptions,
-  type DelegatedToolCall,
-  type EvaluateDelegatedCallInput,
-} from './DelegatedCallEvaluator';
-export {
-  PendingActionService,
-  type PendingActionServiceOptions,
-} from './PendingActionService';
-export {
-  DelegatedRunExecutor,
-  ADD_PLAN_STEP_TOOL_ID,
-  REDISPATCH_DELEGATION_STEP_TOOL_ID,
-  type DelegatedRunExecutorDeps,
-} from './DelegatedRunExecutor';
-export {
-  ProactiveReportService,
-  type IssueProactiveReportInput,
-  type ProactiveReportServiceOptions,
-} from './ProactiveReportService';
-export {
-  DelegationScheduler,
-  type DelegationSchedulerDeps,
-} from './DelegationScheduler';
-export {
-  DelegationChainService,
-  type DelegationChainServiceDeps,
-} from './DelegationChainService';
+  PROPOSE_DELEGATION_TOOL_ID,
+  ProposeDelegationToolGateway,
+} from './ProposeDelegationToolGateway';

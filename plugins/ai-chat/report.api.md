@@ -8,6 +8,12 @@ import type { AiChatReferenceSourcesApi } from '@kwkevinchan/backstage-plugin-ai
 import type { AiChatToolResult } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { ApiRef } from '@backstage/frontend-plugin-api';
+import type { AppendDelegationMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { AppendDelegationMessageResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { ApproveDelegationStepRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { ApproveDelegationStepResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { AuthorizeDelegationDraftRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { AuthorizeDelegationDraftResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { BackstagePlugin } from '@backstage/core-plugin-api';
 import type { ChatAttachment } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatDelegationSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -24,43 +30,44 @@ import type { ChatSessionList } from '@kwkevinchan/backstage-plugin-ai-chat-comm
 import type { ChatShare } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatTool } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatToolset } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { ConfirmDelegationDraftResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { CreateChatSessionRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { CreateChatShareRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { DecideToolCallRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { DelegationDraft } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { DelegationPendingAction } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { DelegationPendingActionStatus } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { InsertChatMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { InsertQueuedMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ProposeDelegationPlanResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { QueueChatMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { RejectAllPendingActionsResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ReorderQueueRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ResumeChatRunRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { RouteRef } from '@backstage/core-plugin-api';
 import type { SendChatMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { StartAsyncTaskRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { StartAsyncTaskResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { StopDelegationChainResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { StopDelegationRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { StopDelegationResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { UpdateChatSessionRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { UpdateChatShareRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { UpdateQueuedMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 
 // @public
 export interface AiChatApi {
-  approveAllDelegationPendingActions?(
+  appendDelegationMessage?(
     id: string,
-  ): Promise<DelegationPendingAction[]>;
-  approveDelegationPendingAction?(
+    delegationId: string,
+    request: AppendDelegationMessageRequest,
+  ): Promise<AppendDelegationMessageResponse>;
+  approveDelegationStep?(
     id: string,
-    actionId: string,
-  ): Promise<DelegationPendingAction>;
-  cancelRun(id: string, runId: string): Promise<void>;
-  confirmDelegationDraft?(
+    delegationId: string,
+    request: ApproveDelegationStepRequest,
+  ): Promise<ApproveDelegationStepResponse>;
+  authorizeDelegationDraft?(
     id: string,
     draftId: string,
-  ): Promise<ConfirmDelegationDraftResponse>;
+    request?: AuthorizeDelegationDraftRequest,
+  ): Promise<AuthorizeDelegationDraftResponse>;
+  cancelRun(id: string, runId: string): Promise<void>;
   createMemory?(request: CreateChatMemoryRequest): Promise<ChatMemory>;
   // (undocumented)
   createSession(request?: CreateChatSessionRequest): Promise<ChatSession>;
@@ -101,12 +108,6 @@ export interface AiChatApi {
     request: InsertQueuedMessageRequest,
   ): Promise<ChatItem>;
   listDelegationDrafts?(id: string): Promise<DelegationDraft[]>;
-  listDelegationPendingActions?(
-    id: string,
-    options?: {
-      status?: DelegationPendingActionStatus;
-    },
-  ): Promise<DelegationPendingAction[]>;
   listDelegations?(id: string): Promise<ChatDelegationSummary[]>;
   listExpiredSessions(options?: {
     limit?: number;
@@ -138,14 +139,7 @@ export interface AiChatApi {
   ): Promise<ChatQueuedMessage>;
   readAttachment(sessionId: string, attachmentId: string): Promise<Blob>;
   reauthAsyncTask(id: string, taskId: string): Promise<void>;
-  rejectAllDelegationPendingActions?(
-    id: string,
-  ): Promise<RejectAllPendingActionsResponse>;
   rejectDelegationDraft?(id: string, draftId: string): Promise<void>;
-  rejectDelegationPendingAction?(
-    id: string,
-    actionId: string,
-  ): Promise<DelegationPendingAction>;
   reorderQueue(id: string, request: ReorderQueueRequest): Promise<ChatQueue>;
   resume(
     id: string,
@@ -163,10 +157,11 @@ export interface AiChatApi {
     id: string,
     request: StartAsyncTaskRequest,
   ): Promise<StartAsyncTaskResponse>;
-  stopDelegationChain?(
+  stopDelegation?(
     id: string,
-    chainId: string,
-  ): Promise<StopDelegationChainResponse>;
+    delegationId: string,
+    request?: StopDelegationRequest,
+  ): Promise<StopDelegationResponse>;
   updateMemory?(
     id: string,
     request: UpdateChatMemoryRequest,

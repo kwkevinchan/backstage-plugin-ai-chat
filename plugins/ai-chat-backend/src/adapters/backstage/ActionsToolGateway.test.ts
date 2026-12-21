@@ -246,6 +246,35 @@ describe('ActionsToolGateway.list', () => {
       'no credentials',
     );
   });
+
+  it('excludes ai-chat:deliver-delegation-result from list, validate, and execute', async () => {
+    const { actions, gateway } = setup({});
+    const deliver = action('ai-chat:deliver-delegation-result', {
+      attributes: { readOnly: false, destructive: false },
+    });
+    actions.actions = [action('catalog:get'), deliver];
+
+    const listed = await gateway.list(ctx);
+    expect(listed.map(tool => tool.id)).toEqual(['catalog:get']);
+
+    await expect(
+      gateway.validate('ai-chat:deliver-delegation-result', {}, ctx),
+    ).resolves.toEqual({
+      valid: false,
+      message: 'The tool ai-chat:deliver-delegation-result is not available.',
+    });
+
+    const output = await gateway.execute(
+      callOf('ai-chat:deliver-delegation-result', 'unused'),
+      ctx,
+      { signal: new AbortController().signal },
+    );
+    expect(output).toEqual({
+      status: 'error',
+      message: 'The tool ai-chat:deliver-delegation-result is not available.',
+    });
+    expect(actions.invoke).not.toHaveBeenCalled();
+  });
 });
 
 describe('policy of the offered tools', () => {

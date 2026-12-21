@@ -16,7 +16,6 @@
 
 import type { Clock, Item, ItemLog } from '@kwkevinchan/ai-chat-harness';
 import {
-  ChildSessionReadOnly,
   NotSessionOwner,
   assertOwner,
   effectiveShare,
@@ -43,22 +42,11 @@ export type SessionReader = {
   shares: Share[];
 };
 
-/** Throws `ChildSessionReadOnly` when `session` is a delegated sub-session. */
-export function assertNotChildSession(
-  session: Pick<Session, 'id' | 'parentSessionId'>,
-): void {
-  if (session.parentSessionId !== undefined) {
-    throw new ChildSessionReadOnly(session.id);
-  }
-}
-
 /**
  * The one check of every read of a session (SH-05): the permission
  * `ai-chat.session.read`, through `AccessControl`, with the shares of the
- * session. Child sub-sessions never inherit or honor shares: only the owner
- * or an admin granted `ai-chat.session.read` may read them. Throws
- * `NotSessionOwner` when the principal may not read, the same as for a
- * session that does not exist.
+ * session. Throws `NotSessionOwner` when the principal may not read, the same
+ * as for a session that does not exist.
  */
 export async function authorizeRead(
   deps: {
@@ -70,10 +58,7 @@ export async function authorizeRead(
   principal: Principal,
 ): Promise<SessionReader> {
   const session = await deps.sessions.get(sessionId);
-  const shares =
-    session.parentSessionId !== undefined
-      ? []
-      : await deps.shares.listBySession(session.id);
+  const shares = await deps.shares.listBySession(session.id);
   const allowed = await deps.access.canReadSession({
     session,
     principal,

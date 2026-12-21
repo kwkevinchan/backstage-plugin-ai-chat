@@ -42,10 +42,10 @@ function formatDuration(seconds: number): string {
 }
 
 /**
- * Confirmation card for a drafted delegated execution plan. Shows the goal,
- * ordered steps with Definition of Done, read-only tools, highlighted
- * unattended write tools, budget caps, and expiry time before any delegation
- * grant is issued.
+ * Confirmation card for a drafted delegated execution plan. Displays the goal,
+ * workspace choice, frozen brief, ordered steps (with entityRef, kind, and
+ * approval gate badges), read-only tools, write-scope warning, frozen
+ * `denyEntities`, budget caps, and expiry before starting the workflow.
  */
 export function DelegationPlanCard(props: DelegationPlanCardProps) {
   const { draft, busy = false, error, onConfirm, onReject } = props;
@@ -54,7 +54,11 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
   const otherAllowedTools = plan.allowedTools.filter(
     t => !directWriteSet.has(t),
   );
+  const hasWriteSteps = plan.steps.some(
+    step => step.role === 'coder' || step.kind === 'workflow',
+  );
   const hasDirectWrites = plan.directWriteTools.length > 0;
+  const requiresWriteWarning = hasDirectWrites || hasWriteSteps;
   const expiresAt = plan.expiresAt ?? draft.expiresAt;
 
   return (
@@ -74,6 +78,27 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
 
       <p className={cx('delegation-card-goal')}>{plan.goal}</p>
 
+      <div className={cx('delegation-budget-row')}>
+        <span>
+          Workspace: <strong>{plan.workspaceId ?? 'New workspace'}</strong>
+        </span>
+        {plan.brief?.skills && plan.brief.skills.length > 0 && (
+          <span>
+            Skills: <strong>{plan.brief.skills.join(', ')}</strong>
+          </span>
+        )}
+      </div>
+
+      {plan.brief?.instructions &&
+        plan.brief.instructions.trim() !== plan.goal.trim() && (
+          <div className={cx('delegation-section')}>
+            <div className={cx('delegation-section-label')}>Brief</div>
+            <p className={cx('delegation-card-brief')}>
+              {plan.brief.instructions}
+            </p>
+          </div>
+        )}
+
       <div className={cx('delegation-section')}>
         <div className={cx('delegation-section-label')}>
           Steps ({plan.steps.length})
@@ -81,7 +106,25 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
         <ol className={cx('delegation-steps-list')}>
           {plan.steps.map(step => (
             <li key={step.id} className={cx('delegation-step-item')}>
-              <strong>{step.title}</strong>
+              <div className={cx('delegation-step-header')}>
+                <strong>{step.title}</strong>
+                {step.kind === 'workflow' && (
+                  <span className={cx('delegation-step-badge')}>Workflow</span>
+                )}
+                {step.role === 'coder' && (
+                  <span className={cx('delegation-step-badge')}>Coder</span>
+                )}
+                {step.requiresApproval && (
+                  <span className={cx('delegation-step-badge-approval')}>
+                    Requires approval
+                  </span>
+                )}
+              </div>
+              {step.entityRef && (
+                <code className={cx('delegation-tool-chip')}>
+                  {step.entityRef}
+                </code>
+              )}
               <span className={cx('delegation-step-dod')}>DoD: {step.dod}</span>
             </li>
           ))}
@@ -103,26 +146,44 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
         </div>
       )}
 
-      {hasDirectWrites && (
+      {requiresWriteWarning && (
         <div
           className={cx('delegation-direct-writes')}
           role="alert"
           data-testid="delegation-direct-writes-warning"
         >
           <div className={cx('delegation-direct-writes-title')}>
-            Unattended write tools ({plan.directWriteTools.length}) — will run
-            without asking again
+            {hasDirectWrites
+              ? `Write access requested — unattended write tools (${plan.directWriteTools.length}) will run without asking again`
+              : 'Write access requested — this plan includes write or workflow steps'}
+          </div>
+          {hasDirectWrites && (
+            <div className={cx('delegation-tool-chips')}>
+              {plan.directWriteTools.map(toolId => (
+                <code
+                  key={toolId}
+                  className={cx(
+                    'delegation-tool-chip',
+                    'delegation-tool-chip-danger',
+                  )}
+                >
+                  {toolId}
+                </code>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {plan.denyEntities && plan.denyEntities.length > 0 && (
+        <div className={cx('delegation-section')}>
+          <div className={cx('delegation-section-label')}>
+            Denied entities ({plan.denyEntities.length})
           </div>
           <div className={cx('delegation-tool-chips')}>
-            {plan.directWriteTools.map(toolId => (
-              <code
-                key={toolId}
-                className={cx(
-                  'delegation-tool-chip',
-                  'delegation-tool-chip-danger',
-                )}
-              >
-                {toolId}
+            {plan.denyEntities.map(pattern => (
+              <code key={pattern} className={cx('delegation-tool-chip')}>
+                {pattern}
               </code>
             ))}
           </div>
@@ -167,7 +228,7 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
           isDisabled={busy}
           onPress={() => onConfirm(draft.id)}
         >
-          {busy ? 'Confirming…' : 'Confirm & start'}
+          {busy ? 'Redirecting…' : 'Authorize & start'}
         </Button>
       </div>
     </section>

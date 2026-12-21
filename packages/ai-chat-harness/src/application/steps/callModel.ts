@@ -34,11 +34,7 @@ import type { Skill, StepContext } from '../ports/extensions';
 import type { ItemDraft } from '../ports/ItemLog';
 import type { ModelCallRecord, ToolDeniedReason } from '../ports/RunObserver';
 import type { ValidationResult } from '../ports/ToolGateway';
-import type {
-  AdvanceRunDeps,
-  AdvanceRunRequest,
-  DelegatedExtraTool,
-} from '../types';
+import type { AdvanceRunDeps, AdvanceRunRequest } from '../types';
 import {
   runBeforeModelCall,
   settle,
@@ -196,17 +192,8 @@ export async function* callModel(
     };
   }
   if (!listed.ok) throw listed.error;
-  const extraTools = req.delegation?.disableTools
-    ? []
-    : req.delegation?.extraTools ?? [];
-  const extraToolById = new Map(
-    extraTools.map(tool => [tool.descriptor.id, tool]),
-  );
   const externalTools = listed.value.filter(
-    tool =>
-      tool.id !== LOAD_SKILL_TOOL_ID &&
-      tool.id !== UPDATE_PLAN_TOOL_ID &&
-      !extraToolById.has(tool.id),
+    tool => tool.id !== LOAD_SKILL_TOOL_ID && tool.id !== UPDATE_PLAN_TOOL_ID,
   );
   const loadSkillTool =
     activeSkills.length > 0 ? loadSkillDescriptor(activeSkills) : undefined;
@@ -219,24 +206,12 @@ export async function* callModel(
   const planFirst = req.agent.planning === 'required' && step === 1;
   const available = planFirst
     ? [planTool]
-    : [
-        ...externalTools,
-        ...(loadSkillTool ? [loadSkillTool] : []),
-        ...extraTools.map(tool => tool.descriptor),
-        planTool,
-      ];
-  const byId = req.delegation?.disableTools
-    ? new Map<string, ToolDescriptor>()
-    : new Map(available.map(tool => [tool.id, tool]));
-  // A tool the policy denies is not offered to the model. Delegated stop reports
-  // may also disable all tools for a tool-less explanation turn.
-  const offered = req.delegation?.disableTools
-    ? []
-    : available.filter(
-        tool =>
-          extraToolById.has(tool.id) ||
-          decidePolicy(tool, req.policy) !== 'deny',
-      );
+    : [...externalTools, ...(loadSkillTool ? [loadSkillTool] : []), planTool];
+  const byId = new Map(available.map(tool => [tool.id, tool]));
+  // A tool the policy denies is not offered to the model.
+  const offered = available.filter(
+    tool => decidePolicy(tool, req.policy) !== 'deny',
+  );
   const planOffered = offered.includes(planTool);
   const firstStepNote = planOffered
     ? `Only ${UPDATE_PLAN_TOOL_ID} is available in this step: write the plan first.`
@@ -367,17 +342,6 @@ export async function* callModel(
       ...(provided.providers.length > 0 && { providers: provided.providers }),
     });
   };
-  const reportTokens = async () => {
-    if (!reported) return;
-    const tokensDelta = reported.inputTokens + reported.outputTokens;
-    if (tokensDelta > 0) {
-      await req.delegation?.onUsage?.({
-        tokensDelta,
-        inputTokens: reported.inputTokens,
-        outputTokens: reported.outputTokens,
-      });
-    }
-  };
   try {
     // A client that does not look at the signal must not keep the run going.
     for await (const chunk of untilAborted(
@@ -456,11 +420,9 @@ export async function* callModel(
   } catch (error) {
     if (req.signal.aborted) {
       observe(abortedOutcome(req.signal));
-      await reportTokens();
       return { toolCallsRequested: 0, outcome: { status: 'cancelled' } };
     }
     observe('failed', errorStatusOf(error));
-    await reportTokens();
     return {
       toolCallsRequested: 0,
       outcome: {
@@ -473,11 +435,9 @@ export async function* callModel(
 
   if (req.signal.aborted) {
     observe(abortedOutcome(req.signal));
-    await reportTokens();
     return { toolCallsRequested: 0, outcome: { status: 'cancelled' } };
   }
   observe(text.trim().length === 0 && requested.length === 0 ? 'empty' : 'ok');
-  await reportTokens();
 
   const drafts: ItemDraft[] = [];
   const draftIds: (string | undefined)[] = [];
@@ -509,12 +469,10 @@ export async function* callModel(
   for (let position = 0; position < requested.length; position++) {
     const call = requested[position];
     const descriptor = byId.get(call.toolId);
-    const extraTool = extraToolById.get(call.toolId);
     const classified = await classify(deps, req, {
       call,
       callId: call.callId,
       descriptor,
-      ...(extraTool && { extraTool }),
       activeSkills,
       firstStepNote: planFirst ? firstStepNote : undefined,
       step,
@@ -604,7 +562,6 @@ async function classify(
     call: RequestedCall;
     callId: string;
     descriptor: ToolDescriptor | undefined;
-    extraTool?: DelegatedExtraTool;
     activeSkills: readonly Skill[];
     /** Set in the first step of an agent that plans first: why a tool is missing. */
     firstStepNote: string | undefined;
@@ -629,7 +586,6 @@ async function classify(
     call,
     callId,
     descriptor,
-    extraTool,
     activeSkills,
     firstStepNote,
     step,
@@ -681,7 +637,7 @@ async function classify(
     step,
     position,
   };
-  const policy = extraTool ? 'allow' : decidePolicy(descriptor, req.policy);
+  const policy = decidePolicy(descriptor, req.policy);
 
   if (overLimit !== undefined) {
     return refuse(
@@ -707,11 +663,7 @@ async function classify(
   }
   let validation: ValidationResult;
   try {
-    if (extraTool) {
-      validation = extraTool.validate
-        ? extraTool.validate(fields.input)
-        : { valid: true };
-    } else if (call.toolId === LOAD_SKILL_TOOL_ID) {
+    if (call.toolId === LOAD_SKILL_TOOL_ID) {
       validation = validateLoadSkillInput(fields.input, activeSkills);
     } else if (call.toolId === UPDATE_PLAN_TOOL_ID) {
       validation = validateUpdatePlanInput(fields.input);

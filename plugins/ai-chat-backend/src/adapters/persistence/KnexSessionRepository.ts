@@ -34,7 +34,6 @@ import {
   writeItems,
 } from './transactions';
 import {
-  ACTIVE_DELEGATION_STATUSES,
   type ExpiredSession,
   type Logger,
   type SessionListCursor,
@@ -51,6 +50,12 @@ import {
   type SessionPatch,
 } from '../../domain';
 
+const ACTIVE_DELEGATION_RECORD_STATUSES = [
+  'queued',
+  'running',
+  'waiting_approval',
+] as const;
+
 type SessionRow = {
   id: string;
   owner_ref: string;
@@ -63,8 +68,6 @@ type SessionRow = {
   forked_from_session: string | null;
   forked_from_seq: number | null;
   forked_copied_up_to_seq: number | null;
-  parent_session_id: string | null;
-  delegation_id: string | null;
   pinned: boolean | number;
   auto_approve_tasks: boolean | number;
   auto_approve_delegation?: boolean | number;
@@ -118,8 +121,6 @@ export class KnexSessionRepository implements SessionRepository {
       forked_from_session: input.forkedFrom?.sessionId ?? null,
       forked_from_seq: input.forkedFrom?.seq ?? null,
       forked_copied_up_to_seq: input.forkedCopiedUpToSeq ?? null,
-      parent_session_id: input.parentSessionId ?? null,
-      delegation_id: input.delegationId ?? null,
       pinned: false,
       auto_approve_tasks: false,
       archived_at: null,
@@ -148,9 +149,9 @@ export class KnexSessionRepository implements SessionRepository {
       entityRef?: string;
     } = {},
   ): Promise<Session[]> {
-    const query = this.knex<SessionRow>('sessions')
-      .where({ owner_ref: ownerRef })
-      .whereNull('parent_session_id');
+    const query = this.knex<SessionRow>('sessions').where({
+      owner_ref: ownerRef,
+    });
     if (!opts.includeArchived) query.whereNull('archived_at');
     if (opts.entityRef !== undefined) {
       query.where({ entity_ref: opts.entityRef });
@@ -190,16 +191,6 @@ export class KnexSessionRepository implements SessionRepository {
     ]);
     if (opts.limit !== undefined) query.limit(opts.limit);
     return (await query).map(toSession);
-  }
-
-  async listChildSessions(parentSessionId: string): Promise<Session[]> {
-    const rows = await this.knex<SessionRow>('sessions')
-      .where({ parent_session_id: parentSessionId })
-      .orderBy([
-        { column: 'created_at', order: 'asc' },
-        { column: 'id', order: 'asc' },
-      ]);
-    return rows.map(toSession);
   }
 
   async update(sessionId: string, patch: SessionPatch): Promise<Session> {
@@ -304,7 +295,6 @@ export class KnexSessionRepository implements SessionRepository {
               )),
             );
           }
-          // Delete bottom-up because `parent_session_id` uses `ON DELETE RESTRICT`.
           for (const id of tree.bottomUpIds) {
             const count = await trx('sessions').where({ id }).delete();
             if (count === 0 && id === sessionId) {
@@ -361,7 +351,6 @@ export class KnexSessionRepository implements SessionRepository {
     let after = '';
     for (;;) {
       const candidates: { id: string }[] = await this.knex('sessions')
-        .whereNull('parent_session_id')
         .where('updated_at', '<', cutoff)
         .where('id', '>', after)
         .orderBy('id', 'asc')
@@ -422,11 +411,8 @@ export class KnexSessionRepository implements SessionRepository {
 }
 
 type SessionTree = {
-  /** Sorted session ids (root + all descendants) for deterministic locking. */
   allIds: string[];
-  /** Post-order traversal (deepest children first, root last) for deletion. */
   bottomUpIds: string[];
-  /** Descendant session ids only (excluding the root). */
   descendantIds: string[];
 };
 
@@ -439,29 +425,10 @@ async function collectSessionTree(
     .first<{ id: string }>('id');
   if (!root) return undefined;
 
-  const bottomUpIds: string[] = [];
-  const descendantIds: string[] = [];
-  const visited = new Set<string>();
-
-  const walk = async (sessionId: string, isRoot: boolean): Promise<void> => {
-    if (visited.has(sessionId)) return;
-    visited.add(sessionId);
-    const children: { id: string }[] = await trx('sessions')
-      .where({ parent_session_id: sessionId })
-      .orderBy('id', 'asc')
-      .select('id');
-    for (const child of children) {
-      await walk(child.id, false);
-    }
-    if (!isRoot) descendantIds.push(sessionId);
-    bottomUpIds.push(sessionId);
-  };
-
-  await walk(rootSessionId, true);
   return {
-    allIds: [...bottomUpIds].sort(),
-    bottomUpIds,
-    descendantIds,
+    allIds: [rootSessionId],
+    bottomUpIds: [rootSessionId],
+    descendantIds: [],
   };
 }
 
@@ -535,9 +502,7 @@ async function deleteExpired(
         for (const id of tree.allIds) {
           const sessionQuery = trx('sessions').where({ id });
           if (id === sessionId) {
-            sessionQuery
-              .whereNull('parent_session_id')
-              .andWhere('updated_at', '<', cutoff);
+            sessionQuery.andWhere('updated_at', '<', cutoff);
           }
           const locked = await (isPostgres(trx)
             ? sessionQuery.forUpdate().skipLocked()
@@ -551,7 +516,7 @@ async function deleteExpired(
         }
         const after = await runIdsForSessions(trx, tree.allIds);
         if (!sameIds(held, after)) throw new DeleteRestart();
-        if (await hasActiveDelegation(trx, tree.allIds)) {
+        if (await hasActiveDelegation(trx, tree.allIds, cutoff)) {
           return undefined;
         }
         const now = opts.clock.now();
@@ -590,29 +555,22 @@ async function deleteExpired(
 async function hasActiveDelegation(
   trx: Knex.Transaction,
   sessionIds: readonly string[],
+  updatedSince?: string,
 ): Promise<boolean> {
   if (sessionIds.length === 0) return false;
-  const activeChain = await trx('delegation_chains')
-    .whereIn('root_session_id', [...sessionIds])
-    .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
-    .first('id');
-  if (activeChain) return true;
-
-  const activeGrant = await trx('delegations')
-    .where(qb => {
-      qb.whereIn('root_session_id', [...sessionIds]).orWhereIn(
-        'child_session_id',
-        [...sessionIds],
-      );
-    })
-    .whereIn('status', [...ACTIVE_DELEGATION_STATUSES])
-    .first('id');
-  return Boolean(activeGrant);
+  const query = trx('delegation_records')
+    .whereIn('session_id', [...sessionIds])
+    .whereIn('status', [...ACTIVE_DELEGATION_RECORD_STATUSES]);
+  if (updatedSince !== undefined) {
+    query.andWhere('updated_at', '>=', updatedSince);
+  }
+  const active = await query.first('id');
+  return Boolean(active);
 }
 
 /**
- * Reads the root session and any descendant sub-sessions in `trx`, gives them
- * to `keep`, and lists the root in `expired_sessions` with the returned key.
+ * Reads the session in `trx`, gives it to `keep`, and lists it in
+ * `expired_sessions` with the returned key.
  */
 async function keepExpired(
   trx: Knex.Transaction,
@@ -714,14 +672,6 @@ function toSession(row: SessionRow): Session {
     ...(row.forked_copied_up_to_seq !== null &&
       row.forked_copied_up_to_seq !== undefined && {
         forkedCopiedUpToSeq: Number(row.forked_copied_up_to_seq),
-      }),
-    ...(row.parent_session_id !== null &&
-      row.parent_session_id !== undefined && {
-        parentSessionId: row.parent_session_id,
-      }),
-    ...(row.delegation_id !== null &&
-      row.delegation_id !== undefined && {
-        delegationId: row.delegation_id,
       }),
     pinned: Boolean(row.pinned),
     autoApproveTasks: Boolean(row.auto_approve_tasks),

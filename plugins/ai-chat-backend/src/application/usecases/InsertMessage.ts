@@ -26,9 +26,7 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   AgentNotFound,
-  DelegatedReportInProgress,
   InsertNotSupported,
-  RunNotFound,
   RunNotRunning,
   sanitizePageContext,
   type PageSnapshotSettings,
@@ -44,7 +42,7 @@ import {
   type ReferenceInput,
   type ReferenceSettings,
 } from '../references';
-import { assertNotChildSession, assertOwnerCanRead } from '../sessionRead';
+import { assertOwnerCanRead } from '../sessionRead';
 import type {
   AccessControl,
   AgentCatalog,
@@ -82,7 +80,7 @@ export class InsertMessage {
 
   /**
    * Returns the item that was written. Throws `NotSessionOwner`,
-   * `ChildSessionReadOnly`, `DelegatedReportInProgress`, `InsertNotSupported`,
+   * `InsertNotSupported`,
    * `RunNotRunning` (the run waits for an approval, has ended, is another run
    * or has no live lease), `InsertLimitReached`, or, for the images,
    * `ImagesNotSupported`, `TooManyAttachments`, `UnknownAttachment` or
@@ -102,21 +100,6 @@ export class InsertMessage {
     const { sessions, items } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    assertNotChildSession(session);
-    if (this.deps.runs) {
-      let targetRun;
-      try {
-        targetRun = await this.deps.runs.get(input.runId);
-      } catch (error) {
-        if (!(error instanceof RunNotFound)) throw error;
-      }
-      if (
-        targetRun?.sessionId === session.id &&
-        targetRun.runKind === 'delegated_report'
-      ) {
-        throw new DelegatedReportInProgress(targetRun.id);
-      }
-    }
     if (this.deps.agents && this.deps.runtimes) {
       let agent;
       try {

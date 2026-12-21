@@ -71,6 +71,8 @@ export type ActionsToolGatewayDeps = {
   writeQuota?: { quota: WriteQuota; perMinute: number; clock: Clock };
 };
 
+const EXCLUDED_CHAT_ACTION_IDS = new Set(['ai-chat:deliver-delegation-result']);
+
 /**
  * The tools of a session as the actions of the actions registry, run as the
  * user of the call.
@@ -115,6 +117,9 @@ export class ActionsToolGateway implements ToolGateway {
     input: JsonObject,
     ctx: CallContext,
   ): Promise<ValidationResult> {
+    if (EXCLUDED_CHAT_ACTION_IDS.has(toolId)) {
+      return { valid: false, message: `The tool ${toolId} is not available.` };
+    }
     const tool = (await this.list(ctx)).find(item => item.id === toolId);
     if (!tool) {
       return { valid: false, message: `The tool ${toolId} is not available.` };
@@ -127,6 +132,12 @@ export class ActionsToolGateway implements ToolGateway {
     ctx: CallContext,
     opts: { signal: AbortSignal },
   ): Promise<ToolOutput> {
+    if (EXCLUDED_CHAT_ACTION_IDS.has(call.toolId)) {
+      return {
+        status: 'error',
+        message: `The tool ${call.toolId} is not available.`,
+      };
+    }
     const credentials = credentialsOf(ctx.principal);
     return runGuardedExecute({
       settings: this.settings,
@@ -159,8 +170,12 @@ export class ActionsToolGateway implements ToolGateway {
     });
     return (
       actions
-        // An action that wants secrets cannot be called from a chat.
-        .filter(action => !action.schema.secrets)
+        // An action that wants secrets or is internal to delegation delivery
+        // cannot be called from a chat.
+        .filter(
+          action =>
+            !action.schema.secrets && !EXCLUDED_CHAT_ACTION_IDS.has(action.id),
+        )
         .map(action => describe(action, isEgress(action.id, toolsets)))
     );
   }

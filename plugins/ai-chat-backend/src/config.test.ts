@@ -80,14 +80,6 @@ describe('readAiChatConfig', () => {
       },
       attachments: { store: 'database' },
       asyncTasks: { sources: [] },
-      asyncTaskWatchdog: {
-        enabled: true,
-        intervalSeconds: 30,
-        batchSize: 20,
-        maxBackoffSeconds: 300,
-        orphanGraceSeconds: 600,
-        maxAgeSeconds: 604800,
-      },
       tokenExchange: {
         enabled: false,
         ticketTtlSeconds: 300,
@@ -99,22 +91,14 @@ describe('readAiChatConfig', () => {
         enabled: false,
         active: false,
         maxChainsPerUser: 2,
-        maxDepth: 2,
         maxStepsPerChain: 10,
-        subDelegation: { scopes: [] },
-        renewal: {
-          intervalSeconds: 600,
-          renewBeforeIdleSeconds: 900,
-        },
-        scheduler: {
-          dispatchIntervalSeconds: 15,
-        },
-        backstageTokenBufferSeconds: 30,
         defaults: {
           planTtlSeconds: 7200,
+          approvalTimeoutSeconds: 86400,
         },
         toolCategories: {},
         deny: [],
+        denyEntities: [],
         upperBound: {
           allowedTools: [],
           directWriteTools: [],
@@ -140,13 +124,6 @@ describe('readAiChatConfig', () => {
         circuitBreaker: {
           maxBlockedCalls: 3,
           autoApproveCooldownHours: 24,
-        },
-        pendingActions: {
-          ttlSeconds: 86400,
-        },
-        proactiveReport: {
-          enabled: false,
-          ssoSessionMaxSeconds: 36000,
         },
       },
       quickPrompts: [],
@@ -1248,34 +1225,5 @@ describe('aiChat.prompts', () => {
       /aiChat\.prompts\.pageNotice must be at most 4000 characters/,
     );
     expect(() => read({ summaryNotice: 'x'.repeat(4000) })).not.toThrow();
-  });
-});
-
-describe('aiChat.asyncTaskWatchdog', () => {
-  const baseLlm = {
-    baseUrl: 'http://127.0.0.1:4000/v1',
-    model: 'demo',
-    apiKey: 'secret',
-  };
-
-  it('defaults enabled to true and honors enabled: false', () => {
-    const enabledByDefault = readAiChatConfig(
-      mockServices.rootConfig({
-        data: { aiChat: { llm: baseLlm } },
-      }),
-    );
-    expect(enabledByDefault.asyncTaskWatchdog.enabled).toBe(true);
-
-    const disabled = readAiChatConfig(
-      mockServices.rootConfig({
-        data: {
-          aiChat: {
-            llm: baseLlm,
-            asyncTaskWatchdog: { enabled: false },
-          },
-        },
-      }),
-    );
-    expect(disabled.asyncTaskWatchdog.enabled).toBe(false);
   });
 });

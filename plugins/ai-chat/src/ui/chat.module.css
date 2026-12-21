@@ -2973,6 +2973,12 @@
   font-size: var(--bui-font-size-2);
   color: var(--bui-fg-primary);
 }
+.delegation-card-brief {
+  margin: 0;
+  font-size: var(--bui-font-size-1);
+  color: var(--bui-fg-secondary);
+  white-space: pre-wrap;
+}
 .delegation-section {
   display: flex;
   flex-direction: column;
@@ -2995,6 +3001,27 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.delegation-step-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--bui-space-1);
+}
+.delegation-step-badge,
+.delegation-step-badge-approval {
+  padding: 1px 6px;
+  border-radius: var(--bui-radius-full);
+  font-size: var(--bui-font-size-1);
+  font-weight: 600;
+}
+.delegation-step-badge {
+  background: var(--bui-bg-neutral-2);
+  color: var(--bui-fg-secondary);
+}
+.delegation-step-badge-approval {
+  background: var(--bui-bg-warning);
+  color: var(--bui-fg-warning-on-bg);
 }
 .delegation-step-dod {
   font-size: var(--bui-font-size-1);
@@ -3041,51 +3068,11 @@
   font-size: var(--bui-font-size-1);
   color: var(--bui-fg-secondary);
 }
-.delegation-card-actions,
-.delegation-bulk-actions {
+.delegation-card-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--bui-space-2);
-}
-.delegation-pending-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--bui-space-2);
-}
-.delegation-pending-item {
-  display: flex;
-  flex-direction: column;
-  gap: var(--bui-space-1);
-  padding: var(--bui-space-2);
-  border: 1px solid var(--bui-border-1);
-  border-radius: var(--bui-radius-2);
-  background: var(--bui-bg-app);
-}
-.delegation-pending-item-header {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--bui-space-2);
-}
-.delegation-reason-badge,
-.delegation-status-badge {
-  font-size: var(--bui-font-size-1);
-  color: var(--bui-fg-secondary);
-}
-.delegation-pending-details {
-  font-size: var(--bui-font-size-1);
-}
-.delegation-pending-json {
-  margin: var(--bui-space-1) 0 0;
-  padding: var(--bui-space-2);
-  border-radius: var(--bui-radius-2);
-  background: var(--bui-bg-neutral-1);
-  overflow-x: auto;
-  font-size: var(--bui-font-size-1);
 }
 .delegation-chains-panel {
   display: flex;
@@ -3107,7 +3094,7 @@
 .delegation-chain-item {
   display: flex;
   flex-direction: column;
-  gap: var(--bui-space-1);
+  gap: var(--bui-space-2);
   padding: var(--bui-space-2);
   border: 1px solid var(--bui-border-1);
   border-radius: var(--bui-radius-2);
@@ -3133,41 +3120,66 @@
   background: var(--bui-bg-neutral-2);
   color: var(--bui-fg-secondary);
 }
-.delegation-chain-status-active,
-.delegation-chain-status-reporting {
+.delegation-chain-status-running {
   background: var(--bui-bg-info);
   color: var(--bui-fg-info-on-bg);
 }
-.delegation-chain-status-queued {
+.delegation-chain-status-queued,
+.delegation-chain-status-waiting_approval {
   background: var(--bui-bg-warning);
   color: var(--bui-fg-warning-on-bg);
 }
-.delegation-chain-status-tripped,
 .delegation-chain-status-failed,
-.delegation-chain-status-expired,
-.delegation-chain-status-queued_expired {
+.delegation-chain-status-timed_out,
+.delegation-chain-status-expired {
   background: var(--bui-bg-danger);
   color: var(--bui-fg-danger-on-bg);
 }
 .delegation-chain-meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--bui-space-3);
   font-size: var(--bui-font-size-1);
   color: var(--bui-fg-secondary);
+}
+.delegation-workflow-link {
+  color: var(--bui-fg-link);
+  text-decoration: underline;
 }
 .delegation-chain-notice {
   margin: 0;
   font-size: var(--bui-font-size-1);
   color: var(--bui-fg-danger);
 }
-.delegation-chain-unexecuted {
-  font-size: var(--bui-font-size-1);
-  color: var(--bui-fg-secondary);
+.delegation-approval-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-space-1);
+  padding: var(--bui-space-2);
+  border: 1px solid var(--bui-border-warning);
+  border-radius: var(--bui-radius-2);
+  background: var(--bui-bg-neutral-1);
 }
-.delegation-chain-unexecuted ul {
-  margin: var(--bui-space-1) 0 0;
-  padding-left: var(--bui-space-4);
+.delegation-approval-title {
+  font-size: var(--bui-font-size-2);
+  font-weight: 600;
+  color: var(--bui-fg-primary);
+}
+.delegation-message-form {
+  display: flex;
+  align-items: center;
+  gap: var(--bui-space-2);
+}
+.delegation-message-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--bui-border-1);
+  border-radius: var(--bui-radius-2);
+  background: var(--bui-bg-app);
+  color: var(--bui-fg-primary);
+  font-size: var(--bui-font-size-1);
 }
 .delegation-chain-actions {
   display: flex;

@@ -40,6 +40,22 @@ export {
   type AiChatModelsExtensionPoint,
   type AiChatModelsHandle,
 } from './modelAccess';
+export {
+  aiChatDelegationExtensionPoint,
+  type AiChatDelegationExtensionPoint,
+  type DelegationPendingApprovalSnapshot,
+  type DelegationStepOutcomeSnapshot,
+  type DelegationTargetSpec,
+  type DelegationWorkflowBrief,
+  type DelegationWorkflowClient,
+  type DelegationWorkflowContract,
+  type DelegationWorkflowFinalResult,
+  type DelegationWorkflowLimits,
+  type DelegationWorkflowStartInput,
+  type DelegationWorkflowStartResult,
+  type DelegationWorkflowStatusSnapshot,
+  type DelegationWorkflowStepSpec,
+} from './delegation';
 export type { Item } from '@kwkevinchan/ai-chat-harness';
 export type { AiChatBackendExtensionPoint } from './extensionPoint';
 export {

@@ -29,13 +29,11 @@ import {
   publicAsyncTask,
   stripStackTrace,
   type AsyncTaskSnapshot,
-  type AsyncTaskTerminalStatus,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { useEffect, useState } from 'react';
 import type { AiChatToolResultProps } from '../toolResults';
 import { useAiChatPanel } from '../application/useAiChatPanel';
 import { useAsyncTaskActions } from './asyncTaskActions';
-import { useAsyncTaskSignals } from './asyncTaskSignals';
 import { AiChatSafeLink } from './AiChatSafeLink';
 
 const REFERENCE_TEXT_MAX = 4000;
@@ -85,14 +83,12 @@ export function AsyncTaskResult(props: AiChatToolResultProps): JSX.Element {
   const parsed = snapshotOf(props.output);
   const identity = identityOf(parsed);
   const [live, setLive] = useState(parsed);
-  const [signalStatus, setSignalStatus] = useState<AsyncTaskTerminalStatus>();
   const [seen, setSeen] = useState(identity);
   if (identity !== seen) {
     setSeen(identity);
     setLive(parsed);
-    setSignalStatus(undefined);
   }
-  useTaskPolling(live, setLive, setSignalStatus, !props.readOnly);
+  useTaskPolling(live, setLive, !props.readOnly);
 
   const task = live ?? parsed;
   if (!task) {
@@ -104,28 +100,21 @@ export function AsyncTaskResult(props: AiChatToolResultProps): JSX.Element {
       </div>
     );
   }
-  return (
-    <AsyncTaskCard
-      task={task}
-      displayStatus={signalStatus ?? task.status}
-      readOnly={props.readOnly === true}
-    />
-  );
+  return <AsyncTaskCard task={task} readOnly={props.readOnly === true} />;
 }
 
 function AsyncTaskCard(props: {
   task: AsyncTaskSnapshot;
-  displayStatus: AsyncTaskSnapshot['status'];
   readOnly: boolean;
 }): JSX.Element {
-  const { task, displayStatus } = props;
+  const { task } = props;
   const panel = useAiChatPanel();
   const error = task.error ? stripStackTrace(task.error) : undefined;
   const detailUrl =
     task.detailUrl && isHttpUrl(task.detailUrl) ? task.detailUrl : undefined;
   return (
-    <div data-testid="async-task" data-status={displayStatus}>
-      <p>{STATUS_LABEL[displayStatus]}</p>
+    <div data-testid="async-task" data-status={task.status}>
+      <p>{STATUS_LABEL[task.status]}</p>
       {task.status === 'input-required' && task.awaited ? (
         <p>Waiting for {task.awaited}</p>
       ) : null}
@@ -226,12 +215,10 @@ function ReauthButton(props: { task: AsyncTaskSnapshot }): JSX.Element | null {
 function useTaskPolling(
   task: AsyncTaskSnapshot | undefined,
   setLive: (task: AsyncTaskSnapshot) => void,
-  setSignalStatus: (status: AsyncTaskTerminalStatus | undefined) => void,
   enabled: boolean,
 ): void {
   const discovery = useApi(discoveryApiRef);
   const fetchApi = useApi(fetchApiRef);
-  const signalSource = useAsyncTaskSignals();
   const sessionId = task?.sessionId;
   const taskId = task?.taskId;
   const terminal = task ? isTerminalAsyncTaskStatus(task.status) : true;
@@ -240,21 +227,15 @@ function useTaskPolling(
     const session = sessionId;
     const id = taskId;
     let stopped = false;
-    let inFlight = false;
-    let pendingSignalStatus: AsyncTaskTerminalStatus | undefined;
     let delay = ASYNC_TASK_POLL_INITIAL_MS;
     // The wait that the last read asked for, used again when the tab shows.
     let pendingWait = delay;
     let timer = 0;
     let schedule: (ms: number) => void = () => undefined;
-    async function readStatus(
-      hintStatus?: AsyncTaskTerminalStatus,
-    ): Promise<void> {
+    async function readStatus(): Promise<void> {
       if (stopped || document.hidden) return;
-      inFlight = true;
       // The wait before the next read; `delay` is the backoff of the reads.
       let next: number;
-      let rateLimited = false;
       try {
         const base = await discovery.getBaseUrl('ai-chat');
         const response = await fetchApi.fetch(
@@ -267,7 +248,6 @@ function useTaskPolling(
           const body: unknown = await response.json();
           if (isAsyncTaskSnapshot(body)) {
             const snapshot = publicAsyncTask(body);
-            setSignalStatus(undefined);
             setLive(snapshot);
             if (isTerminalAsyncTaskStatus(snapshot.status)) {
               stopped = true;
@@ -281,35 +261,15 @@ function useTaskPolling(
           stopped = true;
           return;
         } else if (response.status === 429) {
-          rateLimited = true;
-          const fallbackStatus = hintStatus ?? pendingSignalStatus;
-          if (fallbackStatus) {
-            // Update the displayed status immediately; keep polling for full content.
-            setSignalStatus(fallbackStatus);
-          }
           next = Math.max(delay, retryAfterMs(response) ?? delay);
         }
       } catch {
         delay = Math.min(delay * 2, ASYNC_TASK_POLL_MAX_MS);
         next = delay;
-      } finally {
-        inFlight = false;
       }
       if (stopped) return;
-      if (rateLimited) {
-        // Respect Retry-After (or polling backoff) instead of firing an immediate retry.
-        pendingSignalStatus = undefined;
-      } else if (pendingSignalStatus !== undefined) {
-        const queuedStatus = pendingSignalStatus;
-        pendingSignalStatus = undefined;
-        if (!document.hidden) {
-          void readStatus(queuedStatus);
-          return;
-        }
-        pendingSignalStatus = queuedStatus;
-      }
       pendingWait = next;
-      if (!stopped && !document.hidden) schedule(next);
+      if (!document.hidden) schedule(next);
     }
     schedule = (ms: number) => {
       window.clearTimeout(timer);
@@ -319,56 +279,16 @@ function useTaskPolling(
     };
     const onVisibility = () => {
       if (document.hidden || stopped) return;
-      if (pendingSignalStatus !== undefined && !inFlight) {
-        const queuedStatus = pendingSignalStatus;
-        pendingSignalStatus = undefined;
-        window.clearTimeout(timer);
-        void readStatus(queuedStatus);
-        return;
-      }
       schedule(pendingWait);
     };
-    let unsubscribeSignal: (() => void) | undefined;
-    if (signalSource) {
-      try {
-        unsubscribeSignal = signalSource.subscribe(event => {
-          if (stopped || event.sessionId !== session || event.taskId !== id) {
-            return;
-          }
-          if (inFlight || document.hidden) {
-            pendingSignalStatus = event.status;
-            return;
-          }
-          window.clearTimeout(timer);
-          void readStatus(event.status);
-        });
-      } catch {
-        // Keep polling fallback active when the signal source fails.
-      }
-    }
     document.addEventListener('visibilitychange', onVisibility);
     schedule(delay);
     return () => {
       stopped = true;
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibility);
-      try {
-        unsubscribeSignal?.();
-      } catch {
-        // Ignore teardown errors from an unavailable signal transport.
-      }
     };
-  }, [
-    discovery,
-    enabled,
-    fetchApi,
-    sessionId,
-    setLive,
-    setSignalStatus,
-    signalSource,
-    taskId,
-    terminal,
-  ]);
+  }, [discovery, enabled, fetchApi, sessionId, setLive, taskId, terminal]);
 }
 
 function snapshotOf(output: unknown): AsyncTaskSnapshot | undefined {

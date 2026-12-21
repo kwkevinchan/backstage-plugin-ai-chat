@@ -29,34 +29,29 @@ import type { LanguageModel } from 'ai';
 import type { ModelClient } from '@kwkevinchan/ai-chat-harness';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
+import { aiChatDelegationAutoApprovePermission } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
-  aiChatDelegationAutoApprovePermission,
-  type AsyncTaskSnapshot,
-} from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import {
+  aiChatDelegationExtensionPoint,
   aiChatHarnessExtensionPoint,
   aiChatModelsExtensionPoint,
   aiChatRunItemsExtensionPoint,
   createOAuth2ClientCredentialsFetch,
   type AiChatEmbeddingClient,
+  type DelegationWorkflowClient,
   type ProviderAuthConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { createToolGateway } from './createToolGateway';
 import { AsyncTaskToolGateway } from './adapters/asyncTasks/AsyncTaskToolGateway';
-import { statusInputOf } from './adapters/asyncTasks/mapTask';
 import { KeycloakTokenExchange } from './adapters/tokenExchange/exchange';
 import { TemporalWorkflowSignaler } from './adapters/tokenExchange/signal';
 import { MemoryAsyncTaskPollLimit } from './adapters/asyncTasks/MemoryAsyncTaskPollLimit';
 import { asyncTaskContextProvider } from './adapters/asyncTasks/syncSessionTasks';
-import {
-  createServiceActionsListCache,
-  createWatchdogStatusChecker,
-} from './adapters/asyncTasks/watchdogStatusChecker';
 import { AiChatHarnessRegistry } from './adapters/backstage/AiChatHarnessRegistry';
 import { AuditorAuditLog } from './adapters/backstage/AuditorAuditLog';
 import { BackstageMetrics } from './adapters/backstage/BackstageMetrics';
 import { CatalogEntityReader } from './adapters/backstage/CatalogEntityReader';
 import { ConfigAgentCatalog } from './adapters/backstage/ConfigAgentCatalog';
+import { registerDeliverDelegationResultAction } from './adapters/backstage/deliverDelegationResultAction';
 import { registerExcalidrawAction } from './adapters/backstage/excalidrawAction';
 import { PermissionAccessControl } from './adapters/backstage/PermissionAccessControl';
 import { principalFromRequest } from './adapters/backstage/principalFromRequest';
@@ -83,15 +78,9 @@ import {
   mergeSkills,
 } from './adapters/skills/loadSkillDirectories';
 import {
-  DelegationJweCrypto,
-  KeycloakBearerBackstageClient,
-  KeycloakDelegationTokenClient,
-} from './adapters/delegation';
-import {
   assertSingleSqliteConnection,
-  KnexAsyncTaskWatchRepository,
   KnexAttachmentStore,
-  KnexDelegationRepository,
+  KnexDelegationStore,
   KnexExpiredSessionRepository,
   KnexItemLog,
   KnexModelCallLimiter,
@@ -123,8 +112,6 @@ import {
 } from './application';
 import type { Principal } from './domain';
 import {
-  DelegatingAsyncTaskNotifier,
-  DelegatingDelegationNotifier,
   DelegatingExpiredRunNotifier,
   DelegatingNotifier,
   NoopRunCancelSignal,
@@ -167,34 +154,26 @@ export const aiChatPlugin = createBackendPlugin({
       },
     });
     const expiredRunNotifier = new DelegatingExpiredRunNotifier();
-    const asyncTaskNotifier = new DelegatingAsyncTaskNotifier();
-    const delegationNotifier = new DelegatingDelegationNotifier();
     env.registerExtensionPoint(aiChatNotificationsExtensionPoint, {
       setExpiredRunNotifier(next) {
         expiredRunNotifier.use(next);
       },
-      setAsyncTaskNotifier(next) {
-        asyncTaskNotifier.use(next);
-      },
-      setDelegationNotifier(next) {
-        delegationNotifier.use(next);
-      },
     });
-    // Modules of this plugin run their init before this one, and they add to
-    // the registry through the extension point. It has to exist before that.
     const harnessExtensions = new AiChatHarnessRegistry();
     env.registerExtensionPoint(aiChatHarnessExtensionPoint, harnessExtensions);
-    // Modules read the items of a run through this. The reader waits until
-    // the database is open, below.
     const runItems = new DeferredRunItemsReader();
     env.registerExtensionPoint(aiChatRunItemsExtensionPoint, {
       getRunItemsReader: () => runItems,
     });
-    // Modules access managed LLM and embedding clients through this lazy
-    // handle, connected once providers are initialized below.
     const modelsHandle = new DeferredModelsHandle();
     env.registerExtensionPoint(aiChatModelsExtensionPoint, {
       getModelsHandle: () => modelsHandle,
+    });
+    let delegationWorkflowClient: DelegationWorkflowClient | undefined;
+    env.registerExtensionPoint(aiChatDelegationExtensionPoint, {
+      setWorkflowClient(client) {
+        delegationWorkflowClient = client;
+      },
     });
     env.registerInit({
       deps: {
@@ -237,7 +216,15 @@ export const aiChatPlugin = createBackendPlugin({
         permissions,
         permissionsRegistry,
       }) {
+        const hostRef: { current?: ReturnType<typeof createHost> } = {};
         registerExcalidrawAction(actionsRegistry);
+        registerDeliverDelegationResultAction({
+          actionsRegistry,
+          auth,
+          userInfo,
+          getService: () => hostRef.current?.delegation,
+        });
+
         const aiChat = readAiChatConfig(config);
         const mcp = readMcpConfig(config);
         const directorySkills = await loadSkillsFromDirectories(
@@ -273,7 +260,6 @@ export const aiChatPlugin = createBackendPlugin({
         ]);
         const moduleModels = harnessExtensions.modelClients();
         for (const id of moduleModels.keys()) {
-          // A module adds models; it never replaces one of the configuration.
           if (configuredModels.has(id)) {
             throw new InputError(
               `model client ${id} is already defined in the configuration`,
@@ -286,8 +272,6 @@ export const aiChatPlugin = createBackendPlugin({
         ]);
         const agentRuntimes = harnessExtensions.agentRuntimes();
         const knownRuntimes = new Set(agentRuntimes.keys());
-        // Reads and checks the toolsets, the policy and the agents, and warns
-        // about the deprecated include and exclude lists.
         const catalog = new ConfigAgentCatalog(
           config,
           logger,
@@ -313,8 +297,6 @@ export const aiChatPlugin = createBackendPlugin({
           `AI chat toolsets: ${toolsets.map(t => t.id).join(', ') || 'none'}`,
         );
         const db = await database.getClient();
-        // SQLite has no row locks. More than one connection can fail a
-        // transaction with SQLITE_BUSY instead of waiting in lock order.
         assertSingleSqliteConnection(db);
         if (!database.migrations?.skip) {
           await db.migrate.latest({
@@ -527,9 +509,6 @@ export const aiChatPlugin = createBackendPlugin({
           }
         }
         const audit = new AuditorAuditLog(auditor);
-        const watchdogActionsListCache = aiChat.asyncTaskWatchdog.enabled
-          ? createServiceActionsListCache(actions)
-          : undefined;
         const writeQuota =
           aiChat.writesPerMinute !== undefined
             ? {
@@ -538,7 +517,7 @@ export const aiChatPlugin = createBackendPlugin({
               }
             : undefined;
         const toolGateway = createToolGateway({
-          actions: watchdogActionsListCache?.actions ?? actions,
+          actions,
           catalog,
           logger,
           enabledToolsets: ctx =>
@@ -585,27 +564,6 @@ export const aiChatPlugin = createBackendPlugin({
           signalName: tokenExchange.reauthSignal,
           logger,
         });
-        if (!aiChat.asyncTaskWatchdog.enabled) {
-          try {
-            const removed = await new KnexAsyncTaskWatchRepository(
-              db,
-            ).deleteAll();
-            if (removed > 0) {
-              logger.info(
-                `Cleared ${removed} stale async task watch row(s) because aiChat.asyncTaskWatchdog.enabled is false`,
-              );
-            }
-          } catch (error) {
-            logger.warn('Could not clear stale async task watches on startup', {
-              reason: error instanceof Error ? error.name : 'failed',
-            });
-          }
-        }
-        const asyncTaskWatches =
-          asyncSources.length > 0 && aiChat.asyncTaskWatchdog.enabled
-            ? new KnexAsyncTaskWatchRepository(db)
-            : undefined;
-        const hostRef: { current?: ReturnType<typeof createHost> } = {};
         const asyncTools =
           asyncSources.length > 0
             ? new AsyncTaskToolGateway({
@@ -618,22 +576,21 @@ export const aiChatPlugin = createBackendPlugin({
                 policy: () => catalog.policy(),
                 tokenExchange,
                 exchange: exchanger,
-                watches: asyncTaskWatches,
-                ...(aiChat.delegation.active &&
-                  aiChat.delegation.proactiveReport.enabled &&
-                  asyncTaskWatches && {
-                    proactiveReport: input =>
-                      hostRef.current?.delegation?.proactive?.issue({
-                        ...input,
-                      }) ?? Promise.resolve(false),
-                  }),
               })
             : undefined;
-        // A connection of its own, outside the pool. SQLite has no
-        // LISTEN / NOTIFY; the heartbeat is the only signal there.
         const cancelSignal = isPostgres(db)
           ? new PgRunCancelSignal(db, logger)
           : new NoopRunCancelSignal();
+
+        const delegationActive =
+          aiChat.delegation.active && delegationWorkflowClient !== undefined;
+        if (aiChat.delegation.enabled && !delegationActive) {
+          logger.warn(
+            aiChat.delegation.disabledReason ??
+              'aiChat.delegation.enabled is true, but no DelegationWorkflowClient module is installed; delegation will remain inactive',
+          );
+        }
+
         const host = createHost({
           items,
           sessions,
@@ -734,105 +691,41 @@ export const aiChatPlugin = createBackendPlugin({
           },
           notifier,
           expiredRunNotifier,
-          asyncTaskNotifier,
-          delegationNotifier,
           notificationLinkPath: aiChat.notifications.linkPath,
           cancelSignal,
-          ...(aiChat.delegation.active &&
-            aiChat.delegation.tokenExchange && {
+          ...(delegationActive &&
+            delegationWorkflowClient && {
               delegation: {
-                repository: new KnexDelegationRepository(db),
-                crypto: new DelegationJweCrypto(
-                  aiChat.delegation.tokenExchange.encryptionKey,
-                ),
-                tokenClient: new KeycloakDelegationTokenClient({
-                  tokenUrl: aiChat.delegation.tokenExchange.tokenUrl,
-                  revocationUrl: aiChat.delegation.tokenExchange.revocationUrl,
-                  clientId: aiChat.delegation.tokenExchange.clientId,
-                  clientSecret: aiChat.delegation.tokenExchange.clientSecret,
-                  audience: aiChat.delegation.tokenExchange.audience,
-                  timeoutMs: aiChat.delegation.tokenExchange.timeoutMs,
-                  now: () => clock.now(),
+                store: new KnexDelegationStore(db, clock),
+                workflowClient: delegationWorkflowClient,
+                catalog: {
+                  getEntityByRef: async (entityRef, options) => {
+                    const credentials =
+                      options?.credentials ??
+                      (await auth.getOwnServiceCredentials());
+                    return catalogService.getEntityByRef(entityRef, {
+                      credentials,
+                    });
+                  },
+                },
+                ...(aiChat.delegation.grant && {
+                  grant: aiChat.delegation.grant,
                 }),
-                backstageTokenClient: new KeycloakBearerBackstageClient({
-                  discovery,
-                  timeoutMs: aiChat.delegation.tokenExchange.timeoutMs,
-                  now: () => clock.now(),
+                ...(aiChat.delegation.offlineAuth && {
+                  offlineAuth: aiChat.delegation.offlineAuth,
                 }),
                 maxChainsPerUser: aiChat.delegation.maxChainsPerUser,
-                maxDepth: aiChat.delegation.maxDepth,
                 maxStepsPerChain: aiChat.delegation.maxStepsPerChain,
                 defaultPlanTtlSeconds:
                   aiChat.delegation.defaults.planTtlSeconds,
-                renewBeforeIdleSeconds:
-                  aiChat.delegation.renewal.renewBeforeIdleSeconds,
-                backstageTokenBufferSeconds:
-                  aiChat.delegation.backstageTokenBufferSeconds,
-                subDelegation: {
-                  ...(aiChat.delegation.subDelegation.clientId &&
-                    aiChat.delegation.subDelegation.clientSecret &&
-                    aiChat.delegation.subDelegation.audience && {
-                      client: {
-                        clientId: aiChat.delegation.subDelegation.clientId,
-                        clientSecret:
-                          aiChat.delegation.subDelegation.clientSecret,
-                        audience: aiChat.delegation.subDelegation.audience,
-                      },
-                    }),
-                  scopes: aiChat.delegation.subDelegation.scopes,
-                },
+                approvalTimeoutSeconds:
+                  aiChat.delegation.defaults.approvalTimeoutSeconds,
                 toolCategories: aiChat.delegation.toolCategories,
                 deny: aiChat.delegation.deny,
+                denyEntities: aiChat.delegation.denyEntities,
                 upperBound: aiChat.delegation.upperBound,
                 autoApprove: aiChat.delegation.autoApprove,
                 circuitBreaker: aiChat.delegation.circuitBreaker,
-                pendingActionTtlSeconds:
-                  aiChat.delegation.pendingActions.ttlSeconds,
-                ...(asyncTaskWatches && {
-                  proactiveReport: {
-                    enabled: aiChat.delegation.proactiveReport.enabled,
-                    ssoSessionMaxSeconds:
-                      aiChat.delegation.proactiveReport.ssoSessionMaxSeconds,
-                    watchMaxAgeSeconds: aiChat.asyncTaskWatchdog.maxAgeSeconds,
-                    rebuildStatusInput: (sourceId, taskId, taskIds) => {
-                      const source = asyncSources.find(s => s.id === sourceId);
-                      return source
-                        ? statusInputOf(
-                            {
-                              taskId,
-                              ids: taskIds,
-                            } as unknown as AsyncTaskSnapshot,
-                            source,
-                          )
-                        : undefined;
-                    },
-                  },
-                }),
-                resolveDelegatedPrincipal: async (delegationId, signal) => {
-                  const resolver = host.delegation?.identityResolver;
-                  if (!resolver) {
-                    throw new Error('Delegation identity resolver unavailable');
-                  }
-                  const resolved = await resolver.getBackstageUserToken(
-                    delegationId,
-                    signal,
-                  );
-                  const credentials = await auth.authenticate(resolved.token);
-                  if (!auth.isPrincipal(credentials, 'user')) {
-                    throw new Error(
-                      'Delegated Backstage token did not authenticate as a user principal',
-                    );
-                  }
-                  const info = await userInfo.getUserInfo(credentials);
-                  return {
-                    userRef: info.userEntityRef,
-                    ownershipRefs: info.ownershipEntityRefs,
-                    credentials,
-                    credentialsExpireAt: resolved.expiresAt.toISOString(),
-                    delegated: true,
-                  };
-                },
-                ...(writeQuota && { writeQuota }),
               },
             }),
           ...(asyncTools && {
@@ -867,52 +760,15 @@ export const aiChatPlugin = createBackendPlugin({
                 );
                 return (sourceId: string) => bySource.get(sourceId);
               })(),
-              ...(asyncTaskWatches &&
-                (() => {
-                  const checker = createWatchdogStatusChecker({
-                    getOwnServiceCredentials: () =>
-                      auth.getOwnServiceCredentials(),
-                    refresh: args => asyncTools.refresh(args),
-                    actionsListCache: watchdogActionsListCache,
-                  });
-                  return {
-                    watchdog: {
-                      watches: asyncTaskWatches,
-                      settings: aiChat.asyncTaskWatchdog,
-                      beginTick: checker.beginTick,
-                      checkStatus: checker.checkStatus,
-                    },
-                  };
-                })()),
             },
           }),
         });
         hostRef.current = host;
-        if (
-          aiChat.delegation.active &&
-          aiChat.delegation.proactiveReport.enabled &&
-          !asyncTaskWatches
-        ) {
-          logger.warn(
-            'aiChat.delegation.proactiveReport.enabled is true, but the async task watchdog is off or no async task source is configured; proactive reports will not be issued',
-          );
-        }
-        if (aiChat.delegation.enabled && !aiChat.delegation.active) {
-          logger.warn(
-            aiChat.delegation.disabledReason ??
-              'aiChat.delegation.enabled is true, but delegation prerequisites are not met; delegation will remain inactive',
-          );
-        }
-        // Before shutdown, not at the shutdown of the plugin: by then the
-        // HTTP routers of the plugins answer 503, so a notice sent through
-        // the Notifications backend would be refused. The listener is
-        // released here too, so a test that replaces `shutdown` still drops
-        // the connection.
+
         rootLifecycle.addBeforeShutdownHook(async () => {
           await cancelSignal.close();
           await host.supervisor.shutdown();
         });
-        // After in-flight runs are stopped, close MCP clients and stdio children.
         rootLifecycle.addShutdownHook(() => toolGateway.close());
         await scheduler.scheduleTask({
           id: 'ai-chat-expire-stale-runs',
@@ -922,49 +778,6 @@ export const aiChatPlugin = createBackendPlugin({
             await host.useCases.expireStaleRuns.execute();
           },
         });
-
-        if (host.useCases.pollAsyncTaskWatches) {
-          const pollWatches = host.useCases.pollAsyncTaskWatches;
-          const intervalSeconds = aiChat.asyncTaskWatchdog.intervalSeconds;
-          await scheduler.scheduleTask({
-            id: 'ai-chat-watch-async-tasks',
-            scope: 'global',
-            frequency: { seconds: intervalSeconds },
-            timeout: { seconds: Math.max(30, intervalSeconds) },
-            fn: async () => {
-              await pollWatches.execute();
-            },
-          });
-        }
-
-        if (host.useCases.renewDelegations) {
-          const renewDelegations = host.useCases.renewDelegations;
-          const intervalSeconds = aiChat.delegation.renewal.intervalSeconds;
-          await scheduler.scheduleTask({
-            id: 'ai-chat-renew-delegations',
-            scope: 'global',
-            frequency: { seconds: intervalSeconds },
-            timeout: { seconds: Math.max(30, intervalSeconds) },
-            fn: async abortSignal => {
-              await renewDelegations.execute(abortSignal);
-            },
-          });
-        }
-
-        if (host.useCases.dispatchDelegations) {
-          const dispatchDelegations = host.useCases.dispatchDelegations;
-          const intervalSeconds =
-            aiChat.delegation.scheduler.dispatchIntervalSeconds;
-          await scheduler.scheduleTask({
-            id: 'ai-chat-dispatch-delegations',
-            scope: 'global',
-            frequency: { seconds: intervalSeconds },
-            timeout: { seconds: Math.max(30, intervalSeconds) },
-            fn: async abortSignal => {
-              await dispatchDelegations.execute(abortSignal);
-            },
-          });
-        }
 
         await scheduler.scheduleTask({
           id: 'ai-chat-purge-unused-attachments',
@@ -1003,6 +816,13 @@ export const aiChatPlugin = createBackendPlugin({
         const requireOwnershipClaim =
           config.getOptionalBoolean('auth.omitIdentityTokenOwnershipClaim') ===
           false;
+        // Browser OAuth redirect from the IdP cannot attach a Backstage Bearer
+        // header; security is enforced by the single-use 256-bit PKCE state
+        // bound to the initiating owner and verified on token exchange.
+        httpRouter.addAuthPolicy({
+          path: '/delegations/oauth/callback',
+          allow: 'unauthenticated',
+        });
         httpRouter.use(
           createRouter({
             principal: req =>
@@ -1048,8 +868,16 @@ export const aiChatPlugin = createBackendPlugin({
                 enabled:
                   harnessExtensions.hasContextProvider('personal-memory'),
               },
-              ...(aiChat.delegation.active && {
-                delegation: { enabled: true },
+              ...(delegationActive && {
+                delegation: {
+                  enabled: true,
+                  ...(aiChat.delegation.offlineAuth?.enabled
+                    ? { offlineAuthEnabled: true }
+                    : {}),
+                  ...(aiChat.delegation.workflowUiBaseUrl
+                    ? { workflowUiBaseUrl: aiChat.delegation.workflowUiBaseUrl }
+                    : {}),
+                },
               }),
             }),
             logger,

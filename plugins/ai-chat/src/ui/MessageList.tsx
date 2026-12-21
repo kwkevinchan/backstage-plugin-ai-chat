@@ -58,6 +58,12 @@ import {
 } from '../domain/workSteps';
 import { chatAttachmentsOf } from '../adapters/assistantUi/attachmentAdapter';
 import { ChatImages, messageAttachmentComponents } from './Attachments';
+import {
+  PROPOSE_DELEGATION_TOOL,
+  PinnedProposeDelegationResult,
+  ProposeDelegationToolCall,
+  parseAutoApproveDelegationResult,
+} from './DelegationAutoApproveCard';
 import { MarkdownText } from './MarkdownText';
 import { ModelInputs, ModelInputsLoaderContext } from './ModelInputs';
 import { PlanList, PlanToolCall } from './PlanCard';
@@ -406,7 +412,10 @@ const assistantPartComponents = {
   Reasoning: AssistantReasoning,
   data,
   tools: {
-    by_name: { [UPDATE_PLAN_TOOL]: PlanToolCall },
+    by_name: {
+      [UPDATE_PLAN_TOOL]: PlanToolCall,
+      [PROPOSE_DELEGATION_TOOL]: ProposeDelegationToolCall,
+    },
     Fallback: ToolCall,
   },
 };
@@ -423,6 +432,9 @@ const assistantWorkStepPartComponents = {
 
 const pinnedToolResultPartComponents = {
   tools: {
+    by_name: {
+      [PROPOSE_DELEGATION_TOOL]: PinnedProposeDelegationResult,
+    },
     Fallback: PinnedToolResult,
   },
 };
@@ -485,19 +497,10 @@ function AssistantWorkSteps({
 
 function AssistantMessage() {
   const busy = useContext(BusyContext);
-  const onOpenSession = useContext(OpenSessionContext);
   const { toolResults } = useContext(ToolCallViewContext);
   const parts = useAuiState(s => s.message.parts);
   const seq = useAuiState(
     s => s.message.metadata?.custom?.seq as number | undefined,
-  );
-  const delegationChildSessionId = useAuiState(
-    s =>
-      (
-        s.message.metadata?.custom?.delegation as
-          | { childSessionId?: string }
-          | undefined
-      )?.childSessionId,
   );
   const isRunning = useAuiState(
     s => s.message.status?.type === 'running' || (busy && s.message.isLast),
@@ -513,7 +516,10 @@ function AssistantMessage() {
         return (
           part?.type === 'tool-call' &&
           typeof part.toolName === 'string' &&
-          isPinnedToolResult(part.toolName, toolResults)
+          (isPinnedToolResult(part.toolName, toolResults) ||
+            (part.toolName === PROPOSE_DELEGATION_TOOL &&
+              !part.isError &&
+              parseAutoApproveDelegationResult(part.result) !== undefined))
         );
       }),
     [partition.stepIndices, parts, toolResults],
@@ -534,24 +540,10 @@ function AssistantMessage() {
     partition.stepIndices.length,
   ]);
 
-  const subSessionLink =
-    delegationChildSessionId && onOpenSession ? (
-      <div className={cx('chat-delegation-link-row')}>
-        <Button
-          variant="tertiary"
-          size="small"
-          onPress={() => onOpenSession(delegationChildSessionId)}
-        >
-          View sub-session
-        </Button>
-      </div>
-    ) : null;
-
   if (partition.stepIndices.length === 0) {
     return (
       <MessagePrimitive.Root style={{ display: 'contents' }}>
         <MessagePrimitive.Parts components={assistantPartComponents} />
-        {subSessionLink}
         {!isRunning && (
           <MessageActions text={copyText} seq={seq} align="start" />
         )}
@@ -590,7 +582,6 @@ function AssistantMessage() {
           components={pinnedToolResultPartComponents}
         />
       ))}
-      {subSessionLink}
       {!isRunning && <MessageActions text={copyText} seq={seq} align="start" />}
       <AssistantUsage />
     </MessagePrimitive.Root>

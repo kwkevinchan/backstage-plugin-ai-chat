@@ -36,7 +36,6 @@ export type AdvanceRunRequest = {
   ctx: CallContext;
   signal: AbortSignal;
   usage: RunUsage;
-  delegation?: DelegatedRunHooks;
 };
 
 // @public
@@ -194,68 +193,6 @@ export function decisionOf(
 export function dedupeKeyOf(body: ItemBody): string | undefined;
 
 // @public
-export type DelegatedExtraTool = {
-  descriptor: ToolDescriptor;
-  validate?(input: JsonObject): ValidationResult;
-  execute(
-    call: ToolCallItem,
-    opts: {
-      signal: AbortSignal;
-    },
-  ): Promise<ToolOutput>;
-};
-
-// @public
-export type DelegatedRunHooks = {
-  disableTools?: boolean;
-  extraTools?: readonly DelegatedExtraTool[];
-  onUsage?(delta: {
-    tokensDelta?: number;
-    inputTokens?: number;
-    outputTokens?: number;
-  }): Promise<void> | void;
-  evaluateToolCall?(input: {
-    call: ToolCallItem;
-    tool: ToolDescriptor | undefined;
-    remainingStepCalls: readonly ToolCallItem[];
-    items: readonly Item[];
-  }): Promise<DelegatedToolDecision>;
-};
-
-// @public
-export type DelegatedToolDecision =
-  | {
-      action: 'execute';
-      writeToolStarted?: boolean;
-      afterExecute?: () => Promise<void> | void;
-    }
-  | {
-      action: 'skip';
-      status: 'ok' | 'denied' | 'error';
-      message: string;
-      deniedReason?: ToolDeniedReason;
-      stopRun?: boolean;
-      endReason?: StopReason;
-    };
-
-// @public
-export type DelegationTriggerBody = {
-  kind: 'delegation_trigger';
-  text: string;
-  delegationId: string;
-  chainId: string;
-  triggerKind: DelegationTriggerKind;
-  childSessionId?: string;
-};
-
-// @public
-export type DelegationTriggerKind =
-  | 'subagent_start'
-  | 'subagent_report'
-  | 'circuit_breaker_report'
-  | 'proactive_report';
-
-// @public
 export type Delivery = 'direct' | 'inserted' | 'queued';
 
 // @public
@@ -394,7 +331,6 @@ export type ItemBody =
   | PlanUpdateBody
   | SummaryBody
   | ReasoningBody
-  | DelegationTriggerBody
   | NoteBody;
 
 // @public
@@ -927,11 +863,7 @@ export type StepModelInput = ModelInputRecord & {
 };
 
 // @public (undocumented)
-export type StopReason =
-  | 'max_steps'
-  | 'max_tool_calls'
-  | 'timeout'
-  | 'circuit_breaker_tripped';
+export type StopReason = 'max_steps' | 'max_tool_calls' | 'timeout';
 
 // @public
 export type SummaryBody = {

@@ -16,23 +16,12 @@
 
 export type { AgentCatalog } from './AgentCatalog';
 export type { AsyncTaskPollLimiter, AsyncTaskRefresher } from './AsyncTasks';
-export type { AsyncTaskNotice, AsyncTaskNotifier } from './AsyncTaskNotifier';
-export {
-  DelegatingAsyncTaskNotifier,
-  NoopAsyncTaskNotifier,
-} from './AsyncTaskNotifier';
-export type {
-  AsyncTaskWatch,
-  AsyncTaskWatchRepository,
-} from './AsyncTaskWatchRepository';
 export type { AttachmentStore } from './AttachmentStore';
 export type {
   AsyncTaskAuditEvent,
-  AsyncTaskTerminalAuditEvent,
   AuditEvent,
   AuditLog,
   AuditSpan,
-  DelegationAuditEvent,
   ExpireAuditEvent,
   McpToolChangeAuditEvent,
   QueueAuditEvent,
@@ -40,51 +29,13 @@ export type {
   ToolAuditEvent,
 } from './AuditLog';
 export type {
-  DelegationCipherHeader,
-  DelegationCrypto,
-} from './DelegationCrypto';
-export type {
-  DelegationExpiredNotice,
-  DelegationNotifier,
-} from './DelegationNotifier';
-export {
-  DelegatingDelegationNotifier,
-  NoopDelegationNotifier,
-} from './DelegationNotifier';
-export type {
-  CircuitBreakerIncrementResult,
-  ClearedDelegationCredential,
-  CreateChainInput,
-  DelegationAsyncTaskBinding,
-  DelegationDynamicStep,
-  CreateDelegationDraftInput,
-  CreateDelegationInput,
-  CreatePendingActionInput,
-  DelegationApprovalMode,
-  DelegationChainRecord,
   DelegationDraftRecord,
-  DelegationDraftStatus,
-  DelegationLockHandle,
-  DelegationPendingActionReason,
-  DelegationPendingActionRecord,
-  DelegationPendingActionStatus,
-  DelegationRecord,
-  DelegationRepository,
-  DelegationStatus,
-  DelegationTerminalStatus,
-  DelegationUseCase,
-  ReserveToolCallBudgetResult,
-} from './DelegationRepository';
-export { ACTIVE_DELEGATION_STATUSES } from './DelegationRepository';
-export type {
-  BackstageUserTokenClient,
-  BackstageUserTokenResult,
-  DelegationOAuthClient,
-  DelegationTokenClient,
-  DelegationTokenErrorCode,
-  DelegationTokenResult,
-} from './DelegationTokenClient';
-export { DelegationTokenError } from './DelegationTokenClient';
+  DelegationOAuthStateRecord,
+  DelegationStore,
+  DelegationWorkflowRecord,
+  DeliverReportIdempotentInput,
+  DeliverReportIdempotentResult,
+} from './DelegationStore';
 export type { EntityReader } from './EntityReader';
 export type {
   ExpiredSession,

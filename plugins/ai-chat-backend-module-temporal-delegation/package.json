@@ -1,0 +1,67 @@
+{
+  "name": "@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation",
+  "version": "0.1.0",
+  "description": "Optional Backstage AI chat backend module that connects delegation workflows to Temporal via @temporalio/client.",
+  "license": "Apache-2.0",
+  "keywords": [
+    "backstage",
+    "ai",
+    "chat",
+    "temporal",
+    "delegation"
+  ],
+  "homepage": "https://github.com/kwkevinchan/backstage-plugin-ai-chat/tree/main/plugins/ai-chat-backend-module-temporal-delegation",
+  "bugs": {
+    "url": "https://github.com/kwkevinchan/backstage-plugin-ai-chat/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kwkevinchan/backstage-plugin-ai-chat",
+    "directory": "plugins/ai-chat-backend-module-temporal-delegation"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "typesVersions": {
+    "*": {
+      "package.json": [
+        "package.json"
+      ]
+    }
+  },
+  "configSchema": "config.d.ts",
+  "publishConfig": {
+    "access": "public"
+  },
+  "backstage": {
+    "role": "backend-plugin-module",
+    "pluginId": "ai-chat",
+    "pluginPackage": "@kwkevinchan/backstage-plugin-ai-chat-backend"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "config.d.ts"
+  ],
+  "scripts": {
+    "build": "backstage-cli package build",
+    "lint": "backstage-cli package lint",
+    "test": "backstage-cli package test",
+    "clean": "backstage-cli package clean",
+    "prepack": "backstage-cli package prepack",
+    "postpack": "backstage-cli package postpack"
+  },
+  "dependencies": {
+    "@backstage/backend-plugin-api": "backstage:^",
+    "@backstage/config": "backstage:^",
+    "@kwkevinchan/backstage-plugin-ai-chat-node": "workspace:^",
+    "@temporalio/client": "~1.24.0"
+  },
+  "devDependencies": {
+    "@backstage/backend-test-utils": "backstage:^",
+    "@backstage/cli": "backstage:^"
+  }
+}

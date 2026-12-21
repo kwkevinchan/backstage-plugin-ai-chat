@@ -1440,103 +1440,147 @@ describe('SessionView fork actions', () => {
   });
 });
 
-describe('SessionView delegated sub-sessions and report runs', () => {
-  it('renders child sub-sessions as read-only with return link and Stop button when running', async () => {
+describe('SessionView delegation polling', () => {
+  const delegationConfig = {
+    images: {
+      enabled: false,
+      mediaTypes: [],
+      maxPerMessage: 0,
+      maxBytes: 0,
+      maxBytesPerInput: 0,
+      maxPendingPerSession: 0,
+    },
+    insertMaxPerRun: 5,
+    queueMaxMessages: 5,
+    references: {
+      maxPerMessage: 5,
+      maxTextLength: 4000,
+    },
+    allowAutoApproveTasks: false,
+    delegation: { enabled: true, offlineAuthEnabled: true },
+  };
+
+  function summary(
+    status:
+      | 'queued'
+      | 'running'
+      | 'waiting_approval'
+      | 'completed'
+      | 'failed'
+      | 'stopped',
+    extra: Record<string, unknown> = {},
+  ) {
+    return {
+      id: `d-${status}`,
+      sessionId: 's-1',
+      workflowId: `wf-${status}`,
+      goal: `Delegation ${status}`,
+      status,
+      approvalMode: 'manual' as const,
+      queuedForQuota: false,
+      currentStepIndex: 0,
+      totalSteps: 1,
+      completedSteps: 0,
+      failedSteps: 0,
+      consecutiveFailures: 0,
+      circuitBreakerTripped: false,
+      usedTokens: 0,
+      maxTotalTokens: 1000,
+      toolCalls: 0,
+      maxToolCalls: 10,
+      executionMs: 0,
+      createdAt: '2026-12-21T00:00:00.000Z',
+      updatedAt: '2026-12-21T00:00:00.000Z',
+      ...extra,
+    };
+  }
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('does not poll queued or waiting_approval delegations', async () => {
+    jest.useFakeTimers();
     const api = mockApi({
-      cancelRun: jest.fn(async () => {}),
-    });
-    const onOpenSession = jest.fn();
-    const childDetail = detail({
-      session: {
-        ...session,
-        id: 's-child',
-        parentSessionId: 's-parent',
-        delegationId: 'del-1',
-      },
-      run: {
-        ...run('running', 'r-child'),
-        runKind: 'delegated_child',
-        delegationId: 'del-1',
-      },
-      items: items({
-        kind: 'delegation_trigger',
-        text: 'Run sub-agent check',
-        delegationId: 'del-1',
-        chainId: 'chain-1',
-        triggerKind: 'subagent_start',
-        runId: 'r-child',
-      }),
+      listDelegationDrafts: jest.fn().mockResolvedValue([]),
+      listDelegations: jest
+        .fn()
+        .mockResolvedValue([summary('queued'), summary('waiting_approval')]),
     });
 
     await renderInTestApp(
       <SessionView
         api={api}
-        detail={childDetail}
+        detail={detail({ items: items(user('hi'), answer('ok')) })}
         toolsets={[]}
-        onOpenSession={onOpenSession}
+        inputConfig={delegationConfig}
       />,
-      { routeEntries: ['/ai-chat/s-child'] },
+      { routeEntries: ['/ai-chat/s-1'] },
     );
 
-    expect(
-      await screen.findByText('Delegated sub-session — read-only'),
-    ).toBeInTheDocument();
-    expect(screen.queryByLabelText('Message')).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Fork' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Share' }),
-    ).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
-    expect(api.cancelRun).toHaveBeenCalledWith('s-child', 'r-child');
-
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Return to main conversation' }),
-    );
-    expect(onOpenSession).toHaveBeenCalledWith('s-parent');
+    await waitFor(() => expect(api.listDelegations).toHaveBeenCalledTimes(1));
+    jest.advanceTimersByTime(30_000);
+    await Promise.resolve();
+    expect(api.listDelegations).toHaveBeenCalledTimes(1);
   });
 
-  it('queues messages instead of inserting while a delegated_report run is active', async () => {
-    const api = mockApi();
-    api.queueMessage.mockResolvedValue({
-      id: 'q-1',
-      text: 'follow up',
-      position: 0,
-      createdAt: '2026-06-15T10:00:00.000Z',
-      updatedAt: '2026-06-15T10:00:00.000Z',
+  it('polls running delegations every 5s and pauses while hidden', async () => {
+    jest.useFakeTimers();
+    let visibility: DocumentVisibilityState = 'visible';
+    const original = Object.getOwnPropertyDescriptor(
+      document,
+      'visibilityState',
+    );
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
     });
-    const reportDetail = detail({
-      run: {
-        ...run('running', 'r-report'),
-        runKind: 'delegated_report',
-        delegationId: 'del-1',
-      },
-      items: items(
-        user('initial question'),
-        {
-          kind: 'delegation_trigger',
-          text: 'Report result',
-          delegationId: 'del-1',
-          chainId: 'chain-1',
-          triggerKind: 'subagent_report',
-          childSessionId: 's-child',
-          runId: 'r-report',
-        },
-        {
-          kind: 'agent_message',
-          text: 'Working on report…',
-          runId: 'r-report',
-        },
-      ),
-    });
+    try {
+      const api = mockApi({
+        listDelegationDrafts: jest.fn().mockResolvedValue([]),
+        listDelegations: jest.fn().mockResolvedValue([summary('running')]),
+      });
 
-    const box = await open(api, reportDetail);
-    expect(screen.getByRole('button', { name: 'Queue' })).toBeInTheDocument();
+      await renderInTestApp(
+        <SessionView
+          api={api}
+          detail={detail({ items: items(user('hi'), answer('ok')) })}
+          toolsets={[]}
+          inputConfig={delegationConfig}
+        />,
+        { routeEntries: ['/ai-chat/s-1'] },
+      );
 
-    await userEvent.type(box, 'follow up{Enter}');
-    await waitFor(() => expect(api.queueMessage).toHaveBeenCalledTimes(1));
-    expect(api.insertMessage).not.toHaveBeenCalled();
+      await waitFor(() => expect(api.listDelegations).toHaveBeenCalledTimes(1));
+
+      jest.advanceTimersByTime(4_999);
+      await Promise.resolve();
+      expect(api.listDelegations).toHaveBeenCalledTimes(1);
+
+      jest.advanceTimersByTime(1);
+      await waitFor(() => expect(api.listDelegations).toHaveBeenCalledTimes(2));
+
+      // Hiding the tab clears the interval and stops polling.
+      visibility = 'hidden';
+      document.dispatchEvent(new Event('visibilitychange'));
+      jest.advanceTimersByTime(15_000);
+      await Promise.resolve();
+      expect(api.listDelegations).toHaveBeenCalledTimes(2);
+
+      // Showing the tab refreshes immediately and resumes the 5s interval.
+      visibility = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      await waitFor(() => expect(api.listDelegations).toHaveBeenCalledTimes(3));
+
+      jest.advanceTimersByTime(5_000);
+      await waitFor(() => expect(api.listDelegations).toHaveBeenCalledTimes(4));
+    } finally {
+      if (original) {
+        Object.defineProperty(document, 'visibilityState', original);
+      } else {
+        delete (document as { visibilityState?: DocumentVisibilityState })
+          .visibilityState;
+      }
+    }
   });
 });

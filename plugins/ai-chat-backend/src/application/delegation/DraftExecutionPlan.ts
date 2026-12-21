@@ -14,8 +14,15 @@
  * limitations under the License.
  */
 
-import type { ModelClient, ModelInput } from '@kwkevinchan/ai-chat-harness';
-import type { ExecutionPlan } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type {
+  JsonObject,
+  ModelClient,
+  ModelInput,
+} from '@kwkevinchan/ai-chat-harness';
+import type {
+  ExecutionPlan,
+  ExecutionPlanBrief,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   sanitizeAndClampPlan,
   type ExecutionPlanDraftInput,
@@ -29,16 +36,17 @@ const DRAFT_SYSTEM_PROMPT = [
   'You draft a minimal JSON execution plan for a background delegated run.',
   'Use ONLY the single user request below, the administrator upper-bound template, and the listed available tools.',
   'Never assume tools that are not listed. Put write or approval-gated tools that must run unattended into directWriteTools.',
+  'Each step may optionally specify kind ("agent" or "workflow"), entityRef, requiresApproval (boolean), instructions, role ("researcher" or "coder"), repo, baseBranch, verifyCommands, verifyCwd, or input.',
   'Reply with a single JSON object only (no prose) matching:',
-  '{"goal":"string","steps":[{"id":"step-1","title":"string","dod":"string"}],"allowedTools":["toolId"],"directWriteTools":["toolId"],"budget":{"maxTotalTokens":10000,"maxToolCalls":10,"maxSteps":3,"maxWallClockSeconds":1800},"ttlSeconds":3600}',
+  '{"goal":"string","workspaceId":"optional-id","steps":[{"id":"step-1","title":"string","dod":"string","kind":"agent","entityRef":"optional-ref","requiresApproval":false,"instructions":"optional"}],"allowedTools":["toolId"],"directWriteTools":["toolId"],"budget":{"maxTotalTokens":10000,"maxToolCalls":10,"maxSteps":3,"maxWallClockSeconds":1800},"ttlSeconds":3600}',
 ].join('\n');
 
 /**
  * Builds the isolated `ModelInput` for drafting a delegated execution plan.
  *
  * Accepts ONLY the single-turn user text, administrator upper-bound template,
- * and sanitized available tool metadata (no history items, tool outputs,
- * context providers, attachments, or remote MCP descriptions).
+ * denyEntities, and sanitized available tool metadata (no history items, tool
+ * outputs, context providers, attachments, or remote MCP descriptions).
  */
 export function buildDraftModelInput(
   input: ExecutionPlanDraftInput,
@@ -56,6 +64,12 @@ export function buildDraftModelInput(
   }));
   const payload = {
     userRequest: input.userTurnText,
+    ...(input.sessionEntityRef
+      ? { sessionEntityRef: input.sessionEntityRef }
+      : {}),
+    ...(input.denyEntities && input.denyEntities.length > 0
+      ? { denyEntities: [...input.denyEntities] }
+      : {}),
     upperBound: {
       allowedTools: [...input.upperBound.allowedTools],
       directWriteTools: [...input.upperBound.directWriteTools],
@@ -106,6 +120,32 @@ export function parseRawExecutionPlanDraft(
       ...(typeof s.id === 'string' ? { id: s.id } : {}),
       title: typeof s.title === 'string' ? s.title : '',
       dod: typeof s.dod === 'string' ? s.dod : '',
+      ...(s.kind === 'agent' || s.kind === 'workflow'
+        ? { kind: s.kind as 'agent' | 'workflow' }
+        : {}),
+      ...(typeof s.entityRef === 'string' ? { entityRef: s.entityRef } : {}),
+      ...(typeof s.requiresApproval === 'boolean'
+        ? { requiresApproval: s.requiresApproval }
+        : {}),
+      ...(typeof s.instructions === 'string'
+        ? { instructions: s.instructions }
+        : {}),
+      ...(s.role === 'researcher' || s.role === 'coder'
+        ? { role: s.role as 'researcher' | 'coder' }
+        : {}),
+      ...(typeof s.repo === 'string' ? { repo: s.repo } : {}),
+      ...(typeof s.baseBranch === 'string' ? { baseBranch: s.baseBranch } : {}),
+      ...(Array.isArray(s.verifyCommands)
+        ? {
+            verifyCommands: s.verifyCommands.filter(
+              (c): c is string => typeof c === 'string',
+            ),
+          }
+        : {}),
+      ...(typeof s.verifyCwd === 'string' ? { verifyCwd: s.verifyCwd } : {}),
+      ...(s.input && typeof s.input === 'object' && !Array.isArray(s.input)
+        ? { input: s.input as JsonObject }
+        : {}),
     }));
   const allowedTools = Array.isArray(obj.allowedTools)
     ? obj.allowedTools.filter((t): t is string => typeof t === 'string')
@@ -135,8 +175,13 @@ export function parseRawExecutionPlanDraft(
     : undefined;
   const ttlSeconds =
     typeof obj.ttlSeconds === 'number' ? obj.ttlSeconds : undefined;
+  const workspaceId =
+    typeof obj.workspaceId === 'string' && obj.workspaceId.trim()
+      ? obj.workspaceId.trim()
+      : undefined;
   return {
     goal: obj.goal,
+    ...(workspaceId ? { workspaceId } : {}),
     steps,
     allowedTools,
     directWriteTools,
@@ -148,8 +193,8 @@ export function parseRawExecutionPlanDraft(
 /**
  * Isolated single-turn execution plan drafter. Calls the model with strictly
  * isolated input (no history, tool outputs, or context providers) and always
- * applies administrator `deny`, D-06 `policy: deny`, and `upperBound` clamping
- * before returning the plan.
+ * applies administrator `deny`, `denyEntities`, D-06 `policy: deny`, and
+ * `upperBound` clamping before returning the plan.
  */
 export class DraftExecutionPlan {
   private readonly timeoutMs: number;
@@ -163,7 +208,9 @@ export class DraftExecutionPlan {
     model: ModelClient;
     sessionId: string;
     delegationDeny: readonly string[];
+    denyEntities?: readonly string[];
     policyDeniedToolIds: ReadonlySet<string>;
+    brief?: ExecutionPlanBrief;
     signal?: AbortSignal;
   }): Promise<ExecutionPlan> {
     const modelInput = buildDraftModelInput(args.input);
@@ -195,9 +242,11 @@ export class DraftExecutionPlan {
       upperBound: args.input.upperBound,
       availableTools: args.input.availableTools,
       delegationDeny: args.delegationDeny,
+      denyEntities: args.denyEntities ?? args.input.denyEntities,
       policyDeniedToolIds: args.policyDeniedToolIds,
       maxStepsPerChain: args.input.maxStepsPerChain,
       defaultPlanTtlSeconds: args.input.defaultPlanTtlSeconds,
+      brief: args.brief,
     });
   }
 }

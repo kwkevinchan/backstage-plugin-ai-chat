@@ -16,7 +16,7 @@
 
 import type { JsonObject } from '@backstage/types';
 
-/** Shared budget caps for an entire delegation chain. @public */
+/** Shared budget caps frozen into a confirmed delegation plan. @public */
 export interface DelegationBudget {
   maxTotalTokens: number;
   maxToolCalls: number;
@@ -24,25 +24,54 @@ export interface DelegationBudget {
   maxWallClockSeconds: number;
 }
 
-/** One planned step with an immutable id and verifiable Definition of Done. @public */
+/** Brief carried from the conversation into the external delegation workflow. @public */
+export interface ExecutionPlanBrief {
+  instructions: string;
+  userMessage?: string;
+  memorySnippets?: string[];
+  skills?: string[];
+  attachments?: Array<{
+    name: string;
+    content?: string;
+    url?: string;
+  }>;
+}
+
+/** One planned step with an immutable id, target entityRef, and Definition of Done. @public */
 export interface ExecutionPlanStep {
   id: string;
   title: string;
   dod: string;
+  kind?: 'agent' | 'workflow';
+  /** Target catalog entity reference (shown on confirmation card and checked against denyEntities). */
+  entityRef?: string;
+  requiresApproval?: boolean;
+  instructions?: string;
+  role?: 'researcher' | 'coder';
+  repo?: string;
+  baseBranch?: string;
+  verifyCommands?: string[];
+  verifyCwd?: string;
+  input?: JsonObject;
 }
 
 /**
  * Immutable execution plan drafted for a delegated run. After drafting,
- * server-side clamping strips denied or out-of-bounds tools before confirmation
- * or auto-approval.
+ * server-side clamping enforces administrator limits and deny lists before
+ * confirmation or auto-approval.
  *
  * @public
  */
 export interface ExecutionPlan {
   goal: string;
+  brief?: ExecutionPlanBrief;
+  /** Existing workspace id to continue, or omitted to create a new workspace. */
+  workspaceId?: string;
   steps: ExecutionPlanStep[];
   allowedTools: string[];
   directWriteTools: string[];
+  /** Entity references blocked by administrator policy (frozen at confirmation). */
+  denyEntities?: string[];
   budget: DelegationBudget;
   ttlSeconds: number;
   /** Resolved ISO-8601 expiry timestamp shown on the confirmation card. */
@@ -68,93 +97,60 @@ export interface DelegationDraft {
   updatedAt: string;
 }
 
-/** Why a delegated tool call was queued for owner approval. @public */
-export type DelegationPendingActionReason =
-  | 'out_of_plan'
-  | 'ask_not_direct_write'
-  | 'unrelated_to_dod'
-  | 'circuit_breaker_tripped';
-
-/** Lifecycle status of a pending action queued by a delegated run. @public */
-export type DelegationPendingActionStatus =
-  | 'pending'
-  | 'executing'
-  | 'executed'
-  | 'rejected'
-  | 'expired'
-  | 'cancelled';
-
-/** One tool call queued for owner approval during a delegated run. @public */
-export interface DelegationPendingAction {
-  id: string;
-  chainId: string;
-  delegationId: string;
-  rootSessionId: string;
-  sourceSessionId: string;
-  sourceRunId: string;
-  callId: string;
-  toolId: string;
-  input: JsonObject;
-  reason: DelegationPendingActionReason;
-  status: DelegationPendingActionStatus;
-  decidedBy?: string;
-  decidedAt?: string;
-  resultStatus?: 'ok' | 'error';
-  resultSummary?: JsonObject;
-  expiresAt: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-/** Lifecycle status of a delegation chain. @public */
+/** Lifecycle status of a Temporal-backed delegation workflow. @public */
 export type ChatDelegationStatus =
   | 'queued'
-  | 'active'
-  | 'reporting'
+  | 'running'
+  | 'waiting_approval'
   | 'completed'
   | 'failed'
+  | 'stopped'
   | 'cancelled'
-  | 'expired'
-  | 'tripped';
+  | 'timed_out'
+  | 'expired';
 
-/** Use case that initiated a delegation chain. @public */
-export type ChatDelegationUseCase = 'proactive_report' | 'subagent';
+/** Approval mode used to authorize a delegation. @public */
+export type ChatDelegationApprovalMode = 'manual' | 'auto_approved';
 
-/** Approval mode used to authorize a delegation chain. @public */
-export type ChatDelegationApprovalMode =
-  | 'manual'
-  | 'auto_approved'
-  | 'fixed_template';
-
-/** Summary of a delegation chain for the owning session's delegation list. @public */
-export interface ChatDelegationSummary {
-  chainId: string;
-  rootSessionId: string;
-  /** Active or latest delegation id within the chain, if any. */
-  delegationId?: string;
-  /** Latest read-only sub-session id created by this chain, if any. */
-  childSessionId?: string;
-  goal?: string;
-  status: ChatDelegationStatus;
-  useCase: ChatDelegationUseCase;
-  approvalMode: ChatDelegationApprovalMode;
-  usedTotalTokens: number;
-  maxTotalTokens: number;
-  usedToolCalls: number;
-  maxToolCalls: number;
-  usedSteps: number;
-  maxSteps: number;
-  blockedCallsCount: number;
-  circuitBreakerLimit: number;
-  /** Number of subagent chains ahead of this queued chain. */
-  queuedAheadCount?: number;
-  /** Unexecuted plan steps persisted when the circuit breaker trips. */
-  unexecutedSteps?: ExecutionPlanStep[];
-  trippedAt?: string;
-  startedAt?: string;
-  endedAt?: string;
-  endReason?: string;
+/** Pending step approval reported by a running delegation workflow. @public */
+export interface DelegationPendingApproval {
+  stepId: string;
+  title: string;
+  entityRef?: string;
+  dod?: string;
+  requestedAt: string;
   expiresAt: string;
+}
+
+/** Summary of a Temporal-backed delegation for the owning session's delegation list. @public */
+export interface ChatDelegationSummary {
+  id: string;
+  sessionId: string;
+  workflowId: string;
+  runId?: string;
+  taskQueue?: string;
+  namespace?: string;
+  goal: string;
+  status: ChatDelegationStatus;
+  approvalMode: ChatDelegationApprovalMode;
+  workspaceId?: string;
+  queuedForQuota: boolean;
+  waitingForApproval?: DelegationPendingApproval;
+  currentStepIndex: number;
+  totalSteps: number;
+  completedSteps: number;
+  failedSteps: number;
+  consecutiveFailures: number;
+  circuitBreakerTripped: boolean;
+  circuitBreakerTrippedAt?: string;
+  usedTokens: number;
+  maxTotalTokens: number;
+  toolCalls: number;
+  maxToolCalls: number;
+  executionMs: number;
+  summary?: string;
+  endReason?: string;
+  reportDeliveredAt?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -164,22 +160,64 @@ export interface ProposeDelegationPlanResponse {
   mode: 'awaiting_confirm' | 'auto_approved';
   plan: ExecutionPlan;
   draft?: DelegationDraft;
-  chainId?: string;
-  delegationId?: string;
-  status?: 'active' | 'queued';
-  queuedAheadCount?: number;
+  delegation?: ChatDelegationSummary;
+  /** Authorization URL to redirect the browser when offline token auth is required. */
+  authorizationUrl?: string;
   /** Present when auto-approval did not apply and manual confirmation is required. */
   autoApproveSkippedReasons?: string[];
+}
+
+/** Request body of `POST /sessions/:id/delegations/drafts/:draftId/authorize`. @public */
+export interface AuthorizeDelegationDraftRequest {
+  redirectAfter?: string;
+}
+
+/** Response of `POST /sessions/:id/delegations/drafts/:draftId/authorize`. @public */
+export interface AuthorizeDelegationDraftResponse {
+  authorizationUrl: string;
+  state: string;
 }
 
 /** Response of `POST /sessions/:id/delegations/drafts/:draftId/confirm`. @public */
 export interface ConfirmDelegationDraftResponse {
   draft: DelegationDraft;
-  chainId: string;
-  delegationId: string;
+  delegation: ChatDelegationSummary;
   plan: ExecutionPlan;
-  status?: 'active' | 'queued';
-  queuedAheadCount?: number;
+}
+
+/** Request body of `POST /sessions/:id/delegations/:delegationId/approve-step`. @public */
+export interface ApproveDelegationStepRequest {
+  stepId: string;
+  decision: 'approve' | 'reject';
+  reason?: string;
+}
+
+/** Response of `POST /sessions/:id/delegations/:delegationId/approve-step`. @public */
+export interface ApproveDelegationStepResponse {
+  accepted: true;
+  stepId: string;
+  decision: 'approve' | 'reject';
+}
+
+/** Request body of `POST /sessions/:id/delegations/:delegationId/messages`. @public */
+export interface AppendDelegationMessageRequest {
+  message: string;
+}
+
+/** Response of `POST /sessions/:id/delegations/:delegationId/messages`. @public */
+export interface AppendDelegationMessageResponse {
+  accepted: true;
+  totalMessages: number;
+}
+
+/** Request body of `POST /sessions/:id/delegations/:delegationId/stop`. @public */
+export interface StopDelegationRequest {
+  reason?: string;
+}
+
+/** Response of `POST /sessions/:id/delegations/:delegationId/stop`. @public */
+export interface StopDelegationResponse {
+  delegation: ChatDelegationSummary;
 }
 
 /** Response of `GET /sessions/:id/delegations/drafts`. @public */
@@ -190,25 +228,4 @@ export interface DelegationDraftList {
 /** Response of `GET /sessions/:id/delegations`. @public */
 export interface ChatDelegationList {
   items: ChatDelegationSummary[];
-}
-
-/** Response of `POST /sessions/:id/delegations/:chainId/stop`. @public */
-export interface StopDelegationChainResponse {
-  chain: ChatDelegationSummary;
-  cancelledPendingActions: number;
-}
-
-/** Response of `GET /sessions/:id/delegations/pending-actions`. @public */
-export interface DelegationPendingActionList {
-  items: DelegationPendingAction[];
-}
-
-/** Response of `POST /sessions/:id/delegations/pending-actions/approve-all`. @public */
-export interface ApproveAllPendingActionsResponse {
-  items: DelegationPendingAction[];
-}
-
-/** Response of `POST /sessions/:id/delegations/pending-actions/reject-all`. @public */
-export interface RejectAllPendingActionsResponse {
-  rejectedCount: number;
 }

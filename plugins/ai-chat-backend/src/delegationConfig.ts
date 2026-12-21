@@ -16,28 +16,32 @@
 
 import type { Config } from '@backstage/config';
 import { InputError } from '@backstage/errors';
-import {
-  DEFAULT_TOKEN_EXCHANGE_TIMEOUT_MS,
-  type TokenExchangeConfig,
-} from './tokenExchangeConfig';
+import { ASYNC_TASK_GRANT_MAX_TTL_SECONDS } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { DEFAULT_TOKEN_EXCHANGE_TIMEOUT_MS } from './tokenExchangeConfig';
+
+const DEFAULT_DELEGATION_TICKET_TTL_SECONDS = 300;
 
 export const DEFAULT_DELEGATION_MAX_CHAINS_PER_USER = 2;
-export const DEFAULT_DELEGATION_MAX_DEPTH = 2;
-export const MAX_DELEGATION_DEPTH = 2;
 export const DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN = 10;
 export const MAX_DELEGATION_STEPS_PER_CHAIN = 10;
-export const DEFAULT_DELEGATION_RENEWAL_INTERVAL_SECONDS = 600;
-export const DEFAULT_DELEGATION_RENEW_BEFORE_IDLE_SECONDS = 900;
-export const DEFAULT_BACKSTAGE_TOKEN_BUFFER_SECONDS = 30;
-export const DEFAULT_DELEGATION_DISPATCH_INTERVAL_SECONDS = 15;
 export const DEFAULT_DELEGATION_PLAN_TTL_SECONDS = 7200;
+export const DEFAULT_DELEGATION_APPROVAL_TIMEOUT_SECONDS = 86_400;
 export const DEFAULT_DELEGATION_UPPER_BOUND_MAX_PLAN_TTL_SECONDS = 28_800;
 export const DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS = 3600;
 export const DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS = 3;
 export const DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS = 24;
-export const DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS = 86_400;
-/** Keycloak's default SSO Session Max (10 hours). */
-export const DEFAULT_DELEGATION_PROACTIVE_SSO_SESSION_MAX_SECONDS = 36_000;
+export const DEFAULT_DELEGATION_GRANT_AUDIENCE = 'code-agent-worker';
+export const DEFAULT_DELEGATION_GRANT_ACTION = 'temporal:start-workflow';
+export const DEFAULT_DELEGATION_GRANT_TTL_SECONDS = 300;
+export const DEFAULT_DELEGATION_OFFLINE_READ_SCOPES = [
+  'openid',
+  'offline_access',
+  'backstage-actions:read',
+  'backstage-actions:deliver',
+] as const;
+export const DEFAULT_DELEGATION_OFFLINE_WRITE_SCOPES = [
+  'backstage-actions:write',
+] as const;
 
 export const DEFAULT_DELEGATION_UPPER_BOUND_BUDGET = {
   maxTotalTokens: 100_000,
@@ -62,20 +66,12 @@ export const FORBIDDEN_AUTO_APPROVE_CATEGORIES: ReadonlySet<string> = new Set([
 
 const MIN_CHAINS_PER_USER = 1;
 const MAX_CHAINS_PER_USER = 20;
-const MIN_RENEWAL_SECONDS = 30;
-const MAX_RENEWAL_SECONDS = 86_400;
-const MIN_DISPATCH_INTERVAL_SECONDS = 5;
-const MAX_DISPATCH_INTERVAL_SECONDS = 3600;
-const MIN_BUFFER_SECONDS = 0;
-const MAX_BUFFER_SECONDS = 600;
 const MIN_TIMEOUT_MS = 1000;
 const MAX_TIMEOUT_MS = 60_000;
 const MIN_PLAN_TTL_SECONDS = 60;
 const MAX_PLAN_TTL_SECONDS = 86_400;
-const MIN_PENDING_ACTION_TTL_SECONDS = 60;
-const MAX_PENDING_ACTION_TTL_SECONDS = 604_800;
-const MIN_SSO_SESSION_MAX_SECONDS = 300;
-const MAX_SSO_SESSION_MAX_SECONDS = 2_592_000;
+const MIN_APPROVAL_TIMEOUT_SECONDS = 60;
+const MAX_APPROVAL_TIMEOUT_SECONDS = 604_800;
 const MIN_CIRCUIT_BREAKER_CALLS = 1;
 const MAX_CIRCUIT_BREAKER_CALLS = 100;
 const MIN_COOLDOWN_HOURS = 1;
@@ -84,38 +80,7 @@ const MAX_BUDGET_TOKENS = 10_000_000;
 const MAX_BUDGET_TOOL_CALLS = 1000;
 const MAX_BUDGET_WALL_CLOCK_SECONDS = 86_400;
 
-/**
- * Dedicated OAuth 2.0 Token Exchange client for delegated runs. Must use a
- * different `clientId` and `encryptionKey` from `aiChat.tokenExchange` so
- * revoking a delegation cannot invalidate orchestrator tickets in the same SSO
- * session.
- */
-export type DelegationTokenExchangeConfig = {
-  tokenUrl: string;
-  revocationUrl: string;
-  clientId: string;
-  clientSecret: string;
-  audience: string;
-  /** 32-byte key used for direct JWE (`A256GCM`) refresh-token storage. */
-  encryptionKey: Buffer;
-  timeoutMs: number;
-};
-
-/** Optional dedicated client or narrow scopes for sub-delegation exchanges. */
-export type DelegationSubDelegationConfig = {
-  clientId?: string;
-  clientSecret?: string;
-  audience?: string;
-  scopes: string[];
-};
-
-/** Background refresh-token renewal settings. */
-export type DelegationRenewalConfig = {
-  intervalSeconds: number;
-  renewBeforeIdleSeconds: number;
-};
-
-/** Budget caps shared by a delegation chain. */
+/** Budget caps frozen into a delegation workflow. */
 export type DelegationBudgetConfig = {
   maxTotalTokens: number;
   maxToolCalls: number;
@@ -148,72 +113,48 @@ export type DelegationCircuitBreakerConfig = {
   autoApproveCooldownHours: number;
 };
 
-/** Default settings for drafted plans and pending actions. */
+/** Default settings for drafted plans. */
 export type DelegationDefaultsConfig = {
   planTtlSeconds: number;
+  approvalTimeoutSeconds: number;
 };
 
-/** Pending action expiry settings. */
-export type DelegationPendingActionsConfig = {
-  ttlSeconds: number;
-};
+import type {
+  DelegationGrantConfig,
+  DelegationOfflineAuthConfig,
+} from './application/ports/DelegationStore';
 
-/**
- * Proactive report settings. When enabled, a task dispatched from a
- * user-present request also issues a fixed one-step delegation that lets the
- * assistant report the task's result once it ends.
- */
-export type DelegationProactiveReportConfig = {
-  enabled: boolean;
-  /**
-   * The identity provider's SSO Session Max for the signed-in user. A
-   * proactive grant never outlives it.
-   */
-  ssoSessionMaxSeconds: number;
-};
-
-/** Delegation scheduler dispatch interval settings. */
-export type DelegationSchedulerConfig = {
-  dispatchIntervalSeconds: number;
-};
+export type { DelegationGrantConfig, DelegationOfflineAuthConfig };
 
 /**
  * Delegated-run configuration (`aiChat.delegation`).
  *
- * `active` is true only when `enabled` is true, `aiChat.tokenExchange.enabled`
- * is true, and `aiChat.delegation.tokenExchange` is configured with an
- * independent `clientId` and `encryptionKey`. When `enabled` is true but any
- * prerequisite is missing or shared, `active` is false and `disabledReason`
- * explains why (without secrets) so startup logs a warning and keeps
- * delegation inactive.
+ * `active` is true when `enabled` is true, Backstage DCR/CIMD endpoints are
+ * not enabled, and `offlineAuth.enabled` is true. At plugin init time, a
+ * `DelegationWorkflowClient` must also be registered via
+ * `aiChatDelegationExtensionPoint` (for example by
+ * `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation`).
  */
 export type DelegationConfig = {
   enabled: boolean;
   active: boolean;
   disabledReason?: string;
   maxChainsPerUser: number;
-  maxDepth: number;
   maxStepsPerChain: number;
-  tokenExchange?: DelegationTokenExchangeConfig;
-  subDelegation: DelegationSubDelegationConfig;
-  renewal: DelegationRenewalConfig;
-  scheduler: DelegationSchedulerConfig;
-  backstageTokenBufferSeconds: number;
   defaults: DelegationDefaultsConfig;
   toolCategories: Record<string, string>;
   deny: string[];
+  denyEntities: string[];
   upperBound: DelegationUpperBoundConfig;
   autoApprove: DelegationAutoApproveConfig;
   circuitBreaker: DelegationCircuitBreakerConfig;
-  pendingActions: DelegationPendingActionsConfig;
-  proactiveReport: DelegationProactiveReportConfig;
+  workflowUiBaseUrl?: string;
+  grant?: DelegationGrantConfig;
+  offlineAuth?: DelegationOfflineAuthConfig;
 };
 
 /** Reads and validates `aiChat.delegation`. */
-export function readDelegationConfig(
-  root: Config,
-  orchestratorTokenExchange: TokenExchangeConfig,
-): DelegationConfig {
+export function readDelegationConfig(root: Config): DelegationConfig {
   const block = root
     .getOptionalConfig('aiChat')
     ?.getOptionalConfig('delegation');
@@ -231,14 +172,6 @@ export function readDelegationConfig(
     MIN_CHAINS_PER_USER,
     MAX_CHAINS_PER_USER,
   );
-  const maxDepth = readRange(
-    block,
-    'maxDepth',
-    path,
-    DEFAULT_DELEGATION_MAX_DEPTH,
-    1,
-    MAX_DELEGATION_DEPTH,
-  );
   const maxStepsPerChain = readRange(
     block,
     'maxStepsPerChain',
@@ -247,58 +180,14 @@ export function readDelegationConfig(
     1,
     MAX_DELEGATION_STEPS_PER_CHAIN,
   );
-  const renewalBlock = block.getOptionalConfig('renewal');
-  const renewal: DelegationRenewalConfig = {
-    intervalSeconds: renewalBlock
-      ? readRange(
-          renewalBlock,
-          'intervalSeconds',
-          `${path}.renewal`,
-          DEFAULT_DELEGATION_RENEWAL_INTERVAL_SECONDS,
-          MIN_RENEWAL_SECONDS,
-          MAX_RENEWAL_SECONDS,
-        )
-      : DEFAULT_DELEGATION_RENEWAL_INTERVAL_SECONDS,
-    renewBeforeIdleSeconds: renewalBlock
-      ? readRange(
-          renewalBlock,
-          'renewBeforeIdleSeconds',
-          `${path}.renewal`,
-          DEFAULT_DELEGATION_RENEW_BEFORE_IDLE_SECONDS,
-          MIN_RENEWAL_SECONDS,
-          MAX_RENEWAL_SECONDS,
-        )
-      : DEFAULT_DELEGATION_RENEW_BEFORE_IDLE_SECONDS,
-  };
-  const schedulerBlock = block.getOptionalConfig('scheduler');
-  const scheduler: DelegationSchedulerConfig = {
-    dispatchIntervalSeconds: schedulerBlock
-      ? readRange(
-          schedulerBlock,
-          'dispatchIntervalSeconds',
-          `${path}.scheduler`,
-          DEFAULT_DELEGATION_DISPATCH_INTERVAL_SECONDS,
-          MIN_DISPATCH_INTERVAL_SECONDS,
-          MAX_DISPATCH_INTERVAL_SECONDS,
-        )
-      : DEFAULT_DELEGATION_DISPATCH_INTERVAL_SECONDS,
-  };
-  const backstageTokenBufferSeconds = readRange(
-    block,
-    'backstageTokenBufferSeconds',
-    path,
-    DEFAULT_BACKSTAGE_TOKEN_BUFFER_SECONDS,
-    MIN_BUFFER_SECONDS,
-    MAX_BUFFER_SECONDS,
-  );
-  const subDelegation = readSubDelegation(
-    block.getOptionalConfig('subDelegation'),
-  );
   const toolCategories = readToolCategories(
     block.getOptionalConfig('toolCategories'),
     `${path}.toolCategories`,
   );
   const deny = readToolPatternList(block, 'deny', path, {
+    allowWildcard: true,
+  });
+  const denyEntities = readToolPatternList(block, 'denyEntities', path, {
     allowWildcard: true,
   });
   const upperBound = readUpperBound(
@@ -329,6 +218,16 @@ export function readDelegationConfig(
           upperBound.maxPlanTtlSeconds,
         )
       : defaultPlanTtlFallback,
+    approvalTimeoutSeconds: defaultsBlock
+      ? readRange(
+          defaultsBlock,
+          'approvalTimeoutSeconds',
+          `${path}.defaults`,
+          DEFAULT_DELEGATION_APPROVAL_TIMEOUT_SECONDS,
+          MIN_APPROVAL_TIMEOUT_SECONDS,
+          MAX_APPROVAL_TIMEOUT_SECONDS,
+        )
+      : DEFAULT_DELEGATION_APPROVAL_TIMEOUT_SECONDS,
   };
   const circuitBreakerBlock = block.getOptionalConfig('circuitBreaker');
   const circuitBreaker: DelegationCircuitBreakerConfig = {
@@ -353,65 +252,40 @@ export function readDelegationConfig(
         )
       : DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS,
   };
-  const pendingActionsBlock = block.getOptionalConfig('pendingActions');
-  const pendingActions: DelegationPendingActionsConfig = {
-    ttlSeconds: pendingActionsBlock
-      ? readRange(
-          pendingActionsBlock,
-          'ttlSeconds',
-          `${path}.pendingActions`,
-          DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS,
-          MIN_PENDING_ACTION_TTL_SECONDS,
-          MAX_PENDING_ACTION_TTL_SECONDS,
-        )
-      : DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS,
-  };
 
-  const proactiveBlock = block.getOptionalConfig('proactiveReport');
-  const proactiveReport: DelegationProactiveReportConfig = {
-    enabled: proactiveBlock?.getOptionalBoolean('enabled') === true,
-    ssoSessionMaxSeconds: proactiveBlock
-      ? readRange(
-          proactiveBlock,
-          'ssoSessionMaxSeconds',
-          `${path}.proactiveReport`,
-          DEFAULT_DELEGATION_PROACTIVE_SSO_SESSION_MAX_SECONDS,
-          MIN_SSO_SESSION_MAX_SECONDS,
-          MAX_SSO_SESSION_MAX_SECONDS,
-        )
-      : DEFAULT_DELEGATION_PROACTIVE_SSO_SESSION_MAX_SECONDS,
-  };
+  const rawWorkflowUiBaseUrl = block
+    .getOptionalString('workflowUiBaseUrl')
+    ?.trim();
+  if (rawWorkflowUiBaseUrl) {
+    assertHttpUrl(rawWorkflowUiBaseUrl, `${path}.workflowUiBaseUrl`);
+  }
+  const workflowUiBaseUrl = rawWorkflowUiBaseUrl?.replace(/\/+$/, '');
+
+  const grant = readGrantConfig(
+    block.getOptionalConfig('grant'),
+    `${path}.grant`,
+  );
+  const offlineAuth = readOfflineAuthConfig(
+    block.getOptionalConfig('offlineAuth'),
+    `${path}.offlineAuth`,
+    root,
+  );
 
   const shared = {
     maxChainsPerUser,
-    maxDepth,
     maxStepsPerChain,
-    subDelegation,
-    renewal,
-    scheduler,
-    backstageTokenBufferSeconds,
     defaults,
     toolCategories,
     deny,
+    denyEntities,
     upperBound,
     autoApprove,
     circuitBreaker,
-    pendingActions,
-    proactiveReport,
+    ...(workflowUiBaseUrl ? { workflowUiBaseUrl } : {}),
+    ...(grant ? { grant } : {}),
+    ...(offlineAuth ? { offlineAuth } : {}),
   };
 
-  const inactive = (disabledReason: string): DelegationConfig => ({
-    enabled: true,
-    active: false,
-    disabledReason,
-    ...shared,
-  });
-
-  if (!orchestratorTokenExchange.enabled) {
-    return inactive(
-      'aiChat.delegation.enabled is true, but aiChat.tokenExchange.enabled is false; delegation will remain inactive',
-    );
-  }
   const dcrEnabled =
     root.getOptionalBoolean(
       'auth.experimentalDynamicClientRegistration.enabled',
@@ -423,85 +297,29 @@ export function readDelegationConfig(
       'auth.experimentalClientIdMetadataDocuments.enabled',
     ) === true;
   if (dcrEnabled || cimdEnabled) {
-    return inactive(
-      'aiChat.delegation.enabled is true, but Backstage DCR/CIMD OIDC endpoints are enabled (which allow delegated user tokens to mint tokens without the delegated claim); delegation will remain inactive',
-    );
+    return {
+      enabled: true,
+      active: false,
+      disabledReason:
+        'aiChat.delegation.enabled is true, but Backstage DCR/CIMD OIDC endpoints are enabled (which allow delegated user tokens to mint tokens without the delegated claim); delegation will remain inactive',
+      ...shared,
+    };
   }
 
-  const exchangeBlock = block.getOptionalConfig('tokenExchange');
-  if (!exchangeBlock) {
-    return inactive(
-      'aiChat.delegation.enabled is true, but aiChat.delegation.tokenExchange is not configured; delegation will remain inactive',
-    );
-  }
-
-  const rawClientId = exchangeBlock.getOptionalString('clientId')?.trim();
-  if (
-    rawClientId &&
-    orchestratorTokenExchange.clientId &&
-    rawClientId === orchestratorTokenExchange.clientId
-  ) {
-    return inactive(
-      'aiChat.delegation.tokenExchange.clientId must differ from aiChat.tokenExchange.clientId; delegation will remain inactive',
-    );
-  }
-
-  if (
-    subDelegation.clientId &&
-    orchestratorTokenExchange.clientId &&
-    subDelegation.clientId === orchestratorTokenExchange.clientId
-  ) {
-    return inactive(
-      'aiChat.delegation.subDelegation.clientId must differ from aiChat.tokenExchange.clientId; delegation will remain inactive',
-    );
-  }
-
-  const exchangePath = `${path}.tokenExchange`;
-  const tokenUrl = readTokenUrl(exchangeBlock, exchangePath);
-  const revocationUrl = readRevocationUrl(
-    exchangeBlock,
-    exchangePath,
-    tokenUrl,
-  );
-  const clientId = requiredString(exchangeBlock, 'clientId', exchangePath);
-  const clientSecret = requiredString(
-    exchangeBlock,
-    'clientSecret',
-    exchangePath,
-  );
-  const audience = requiredString(exchangeBlock, 'audience', exchangePath);
-  const encryptionKey = readEncryptionKey(exchangeBlock, exchangePath);
-  const timeoutMs = readRange(
-    exchangeBlock,
-    'timeoutMs',
-    exchangePath,
-    DEFAULT_TOKEN_EXCHANGE_TIMEOUT_MS,
-    MIN_TIMEOUT_MS,
-    MAX_TIMEOUT_MS,
-  );
-
-  if (
-    orchestratorTokenExchange.encryptionKey &&
-    encryptionKey.equals(orchestratorTokenExchange.encryptionKey)
-  ) {
-    return inactive(
-      'aiChat.delegation.tokenExchange.encryptionKey must differ from aiChat.tokenExchange.encryptionKey; delegation will remain inactive',
-    );
+  if (!offlineAuth) {
+    return {
+      enabled: true,
+      active: false,
+      disabledReason:
+        'aiChat.delegation.enabled is true, but aiChat.delegation.offlineAuth.enabled is not true; delegation will remain inactive',
+      ...shared,
+    };
   }
 
   return {
     enabled: true,
     active: true,
     ...shared,
-    tokenExchange: {
-      tokenUrl,
-      revocationUrl,
-      clientId,
-      clientSecret,
-      audience,
-      encryptionKey,
-      timeoutMs,
-    },
   };
 }
 
@@ -510,22 +328,14 @@ function disabled(): DelegationConfig {
     enabled: false,
     active: false,
     maxChainsPerUser: DEFAULT_DELEGATION_MAX_CHAINS_PER_USER,
-    maxDepth: DEFAULT_DELEGATION_MAX_DEPTH,
     maxStepsPerChain: DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN,
-    subDelegation: { scopes: [] },
-    renewal: {
-      intervalSeconds: DEFAULT_DELEGATION_RENEWAL_INTERVAL_SECONDS,
-      renewBeforeIdleSeconds: DEFAULT_DELEGATION_RENEW_BEFORE_IDLE_SECONDS,
-    },
-    scheduler: {
-      dispatchIntervalSeconds: DEFAULT_DELEGATION_DISPATCH_INTERVAL_SECONDS,
-    },
-    backstageTokenBufferSeconds: DEFAULT_BACKSTAGE_TOKEN_BUFFER_SECONDS,
     defaults: {
       planTtlSeconds: DEFAULT_DELEGATION_PLAN_TTL_SECONDS,
+      approvalTimeoutSeconds: DEFAULT_DELEGATION_APPROVAL_TIMEOUT_SECONDS,
     },
     toolCategories: {},
     deny: [],
+    denyEntities: [],
     upperBound: {
       allowedTools: [],
       directWriteTools: [],
@@ -542,91 +352,184 @@ function disabled(): DelegationConfig {
       maxBlockedCalls: DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS,
       autoApproveCooldownHours: DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS,
     },
-    pendingActions: {
-      ttlSeconds: DEFAULT_DELEGATION_PENDING_ACTION_TTL_SECONDS,
-    },
-    proactiveReport: {
-      enabled: false,
-      ssoSessionMaxSeconds:
-        DEFAULT_DELEGATION_PROACTIVE_SSO_SESSION_MAX_SECONDS,
-    },
   };
 }
 
-function readSubDelegation(
+function readGrantConfig(
   block: Config | undefined,
-): DelegationSubDelegationConfig {
-  if (!block) {
-    return { scopes: [] };
+  path: string,
+): DelegationGrantConfig | undefined {
+  if (!block) return undefined;
+  const secret = block.getOptionalString('secret')?.trim();
+  if (!secret) {
+    throw new InputError(`${path}.secret must be a non-empty string`);
   }
-  const path = 'aiChat.delegation.subDelegation';
-  const clientId = block.getOptionalString('clientId')?.trim();
-  const clientSecret = block.getOptionalString('clientSecret')?.trim();
-  const audience = block.getOptionalString('audience')?.trim();
-  const hasAnyClientField = Boolean(clientId || clientSecret || audience);
-  if (hasAnyClientField && (!clientId || !clientSecret || !audience)) {
+  if (Buffer.byteLength(secret, 'utf8') < 32) {
+    throw new InputError(`${path}.secret must be at least 32 bytes`);
+  }
+  const audience =
+    block.getOptionalString('audience')?.trim() ||
+    DEFAULT_DELEGATION_GRANT_AUDIENCE;
+  const action =
+    block.getOptionalString('action')?.trim() ||
+    DEFAULT_DELEGATION_GRANT_ACTION;
+  const ttlSeconds = readRange(
+    block,
+    'ttlSeconds',
+    path,
+    DEFAULT_DELEGATION_GRANT_TTL_SECONDS,
+    30,
+    ASYNC_TASK_GRANT_MAX_TTL_SECONDS,
+  );
+  return { secret, audience, action, ttlSeconds };
+}
+
+function readOfflineAuthConfig(
+  block: Config | undefined,
+  path: string,
+  root: Config,
+): DelegationOfflineAuthConfig | undefined {
+  if (!block || block.getOptionalBoolean('enabled') !== true) {
+    return undefined;
+  }
+  const { authorizationUrl, tokenUrl } = readOAuthEndpoints(block, path);
+  const clientId = requiredString(block, 'clientId', path);
+  const clientSecret = requiredString(block, 'clientSecret', path);
+  const rawRedirectUri = block.getOptionalString('redirectUri')?.trim();
+  const backendBase = root
+    .getOptionalString('backend.baseUrl')
+    ?.trim()
+    ?.replace(/\/+$/, '');
+  const redirectUri =
+    rawRedirectUri ??
+    (backendBase
+      ? `${backendBase}/api/ai-chat/delegations/oauth/callback`
+      : '');
+  if (!redirectUri) {
     throw new InputError(
-      `${path}.clientId, ${path}.clientSecret, and ${path}.audience must all be set together`,
+      `${path}.redirectUri (or backend.baseUrl) is required when ${path}.enabled is true`,
     );
   }
-  const rawScopes = block.getOptionalStringArray('scopes') ?? [];
-  const scopes: string[] = [];
-  for (const raw of rawScopes) {
-    const scope = raw.trim();
-    if (!scope || /\s/.test(scope)) {
-      throw new InputError(
-        `${path}.scopes must contain non-empty scope names without whitespace`,
-      );
-    }
-    scopes.push(scope);
+  assertHttpUrl(redirectUri, `${path}.redirectUri`);
+
+  const encryptionKey = readEncryptionKey(block, path);
+  const readScopes = readScopeList(
+    block,
+    'readScopes',
+    path,
+    DEFAULT_DELEGATION_OFFLINE_READ_SCOPES,
+  );
+  const writeScopes = readScopeList(
+    block,
+    'writeScopes',
+    path,
+    DEFAULT_DELEGATION_OFFLINE_WRITE_SCOPES,
+  );
+  const ticketTtlSeconds = readRange(
+    block,
+    'ticketTtlSeconds',
+    path,
+    DEFAULT_DELEGATION_TICKET_TTL_SECONDS,
+    60,
+    86_400,
+  );
+  const timeoutMs = readRange(
+    block,
+    'timeoutMs',
+    path,
+    DEFAULT_TOKEN_EXCHANGE_TIMEOUT_MS,
+    MIN_TIMEOUT_MS,
+    MAX_TIMEOUT_MS,
+  );
+  const rawReturnBase =
+    block.getOptionalString('frontendReturnBaseUrl')?.trim() ??
+    root.getOptionalString('app.baseUrl')?.trim();
+  if (rawReturnBase) {
+    assertHttpUrl(rawReturnBase, `${path}.frontendReturnBaseUrl`);
   }
+
   return {
-    ...(clientId ? { clientId, clientSecret, audience } : {}),
-    scopes,
+    enabled: true,
+    authorizationUrl,
+    tokenUrl,
+    clientId,
+    clientSecret,
+    redirectUri,
+    encryptionKey,
+    readScopes,
+    writeScopes,
+    ticketTtlSeconds,
+    timeoutMs,
+    ...(rawReturnBase
+      ? { frontendReturnBaseUrl: rawReturnBase.replace(/\/+$/, '') }
+      : {}),
   };
 }
 
-function readTokenUrl(block: Config, path: string): string {
+function readOAuthEndpoints(
+  block: Config,
+  path: string,
+): { authorizationUrl: string; tokenUrl: string } {
+  const authorizationUrl = block.getOptionalString('authorizationUrl')?.trim();
   const tokenUrl = block.getOptionalString('tokenUrl')?.trim();
   const baseUrl = block.getOptionalString('baseUrl')?.trim();
   const realm = block.getOptionalString('realm')?.trim();
-  if (tokenUrl && (baseUrl || realm)) {
+
+  if ((authorizationUrl || tokenUrl) && (baseUrl || realm)) {
     throw new InputError(
-      `${path}.tokenUrl cannot be combined with ${path}.baseUrl or ${path}.realm`,
+      `${path}.authorizationUrl/${path}.tokenUrl cannot be combined with ${path}.baseUrl or ${path}.realm`,
     );
   }
-  if (tokenUrl) {
+  if (authorizationUrl || tokenUrl) {
+    if (!authorizationUrl || !tokenUrl) {
+      throw new InputError(
+        `${path}.authorizationUrl and ${path}.tokenUrl must both be set when ${path}.baseUrl/${path}.realm are omitted`,
+      );
+    }
+    assertHttpUrl(authorizationUrl, `${path}.authorizationUrl`);
     assertHttpUrl(tokenUrl, `${path}.tokenUrl`);
-    return tokenUrl.replace(/\/+$/, '');
+    return {
+      authorizationUrl: authorizationUrl.replace(/\/+$/, ''),
+      tokenUrl: tokenUrl.replace(/\/+$/, ''),
+    };
   }
   if (!baseUrl || !realm) {
     throw new InputError(
-      `${path}.tokenUrl or both ${path}.baseUrl and ${path}.realm are required when aiChat.delegation.enabled is true`,
+      `${path}.baseUrl and ${path}.realm (or ${path}.authorizationUrl and ${path}.tokenUrl) are required when ${path}.enabled is true`,
     );
   }
   assertHttpUrl(baseUrl, `${path}.baseUrl`);
   const base = baseUrl.replace(/\/+$/, '');
-  return `${base}/realms/${encodeURIComponent(
-    realm,
-  )}/protocol/openid-connect/token`;
+  const encodedRealm = encodeURIComponent(realm);
+  return {
+    authorizationUrl: `${base}/realms/${encodedRealm}/protocol/openid-connect/auth`,
+    tokenUrl: `${base}/realms/${encodedRealm}/protocol/openid-connect/token`,
+  };
 }
 
-function readRevocationUrl(
+function readScopeList(
   block: Config,
+  key: string,
   path: string,
-  tokenUrl: string,
-): string {
-  const explicit = block.getOptionalString('revocationUrl')?.trim();
-  if (explicit) {
-    assertHttpUrl(explicit, `${path}.revocationUrl`);
-    return explicit.replace(/\/+$/, '');
+  defaults: readonly string[],
+): string[] {
+  const raw = block.getOptionalStringArray(key);
+  if (!raw) return [...defaults];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    const scope = item.trim();
+    if (!scope || /\s/.test(scope)) {
+      throw new InputError(
+        `${path}.${key} must contain non-empty scope names without whitespace`,
+      );
+    }
+    if (!seen.has(scope)) {
+      seen.add(scope);
+      out.push(scope);
+    }
   }
-  if (tokenUrl.endsWith('/token')) {
-    return `${tokenUrl.slice(0, -'/token'.length)}/revoke`;
-  }
-  throw new InputError(
-    `${path}.revocationUrl is required when ${path}.tokenUrl does not end with /token`,
-  );
+  return out;
 }
 
 function assertHttpUrl(value: string, key: string): void {
@@ -644,7 +547,7 @@ function requiredString(block: Config, key: string, path: string): string {
   const value = block.getOptionalString(key)?.trim();
   if (!value) {
     throw new InputError(
-      `${path}.${key} is required when aiChat.delegation.enabled is true`,
+      `${path}.${key} is required when ${path}.enabled is true`,
     );
   }
   return value;
@@ -654,9 +557,7 @@ function readEncryptionKey(block: Config, path: string): Buffer {
   const setting = `${path}.encryptionKey`;
   const value = block.getOptionalString('encryptionKey')?.trim();
   if (!value) {
-    throw new InputError(
-      `${setting} is required when aiChat.delegation.enabled is true`,
-    );
+    throw new InputError(`${setting} is required when ${path}.enabled is true`);
   }
   if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(value)) {
     throw new InputError(`${setting} must be base64 or base64url`);
@@ -827,12 +728,7 @@ function readUpperBound(
     DEFAULT_DELEGATION_UPPER_BOUND_BUDGET,
     maxStepsPerChain,
   );
-  return {
-    allowedTools,
-    directWriteTools,
-    maxPlanTtlSeconds,
-    budget,
-  };
+  return { allowedTools, directWriteTools, maxPlanTtlSeconds, budget };
 }
 
 function readAutoApprove(
@@ -869,30 +765,27 @@ function readAutoApprove(
     path,
     { allowWildcard: false },
   );
-
   for (const toolId of allowedTools) {
     const category = toolCategories[toolId];
     if (category && FORBIDDEN_AUTO_APPROVE_CATEGORIES.has(category)) {
       throw new InputError(
-        `${path}.allowedTools cannot include tool "${toolId}" with forbidden category "${category}"`,
+        `${path}.allowedTools cannot include tool "${toolId}" in forbidden category "${category}"`,
       );
     }
   }
-
   for (const toolId of directWriteTools) {
     const category = toolCategories[toolId];
     if (!category) {
       throw new InputError(
-        `${path}.directWriteTools cannot include untagged write tool "${toolId}"; assign an allowed category in aiChat.delegation.toolCategories`,
+        `${path}.directWriteTools tool "${toolId}" must declare a category in aiChat.delegation.toolCategories`,
       );
     }
     if (FORBIDDEN_AUTO_APPROVE_CATEGORIES.has(category)) {
       throw new InputError(
-        `${path}.directWriteTools cannot include tool "${toolId}" with forbidden category "${category}"`,
+        `${path}.directWriteTools cannot include tool "${toolId}" in forbidden category "${category}"`,
       );
     }
   }
-
   const maxPlanTtlSeconds = readRange(
     block,
     'maxPlanTtlSeconds',
@@ -907,10 +800,5 @@ function readAutoApprove(
     DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET,
     maxStepsPerChain,
   );
-  return {
-    allowedTools,
-    directWriteTools,
-    maxPlanTtlSeconds,
-    maxBudget,
-  };
+  return { allowedTools, directWriteTools, maxPlanTtlSeconds, maxBudget };
 }

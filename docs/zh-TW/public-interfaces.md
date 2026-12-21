@@ -24,11 +24,11 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 
 | 入口                                                                         | 角色                  | API 報告                                                             | 匯出數 |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 127    |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 135    |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64     |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 27     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 132    |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 78     |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 15     |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1      |
@@ -38,6 +38,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`                  | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`                  | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`             | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md`             | 57     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`                | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`                | 57     |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation`   | backend-plugin-module | `plugins/ai-chat-backend-module-temporal-delegation/report.api.md`   | 7      |
 | `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` | backend-plugin-module | `plugins/auth-backend-module-keycloak-bearer-provider/report.api.md` | 5      |
 | `@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway`          | node-library          | `plugins/backend-module-action-scope-gateway/report.api.md`          | 15     |
 
@@ -342,16 +343,12 @@ const clock = new FakeClock();
 
 ### Signals
 
-| 匯出                           | 類型     | 用途                                                                            |
-| ------------------------------ | -------- | ------------------------------------------------------------------------------- |
-| `AI_CHAT_SIGNAL_CHANNEL`       | const    | 後端通知擁有者對話變更的 Signals 頻道                                           |
-| `SESSION_SIGNAL_ACTIVITIES`    | const    | 頻道上的活動名稱                                                                |
-| `SessionSignalActivity`        | type     | 一個活動名稱                                                                    |
-| `SessionActivitySignal`        | type     | 頻道上一則訊息的內容                                                            |
-| `ASYNC_TASK_TERMINAL_STATUSES` | const    | 觸發完成訊號的非同步任務終態（`completed`、`failed`、`canceled`）               |
-| `AsyncTaskTerminalStatus`      | type     | `ASYNC_TASK_TERMINAL_STATUSES` 的其中一種狀態                                   |
-| `AsyncTaskSignal`              | type     | `AI_CHAT_SIGNAL_CHANNEL` 上的非同步任務完成訊號（不含 `activity` 欄位）         |
-| `parseAsyncTaskSignal`         | function | 驗證收到的 Signals 訊息是否為 `AsyncTaskSignal`（忽略 `SessionActivitySignal`） |
+| 匯出                        | 類型  | 用途                                  |
+| --------------------------- | ----- | ------------------------------------- |
+| `AI_CHAT_SIGNAL_CHANNEL`    | const | 後端通知擁有者對話變更的 Signals 頻道 |
+| `SESSION_SIGNAL_ACTIVITIES` | const | 頻道上的活動名稱                      |
+| `SessionSignalActivity`     | type  | 一個活動名稱                          |
+| `SessionActivitySignal`     | type  | 頻道上一則訊息的內容                  |
 
 ### 長任務
 
@@ -533,10 +530,6 @@ export const teamContextModule = createBackendModule({
 | `AsyncTaskActionsContext`      | const     | 帶這些動作的 context。預設隱藏按鈕                                            |
 | `AsyncTaskActionsProvider`     | function  | 把 `AsyncTaskActions` 提供給結果卡片                                          |
 | `useAsyncTaskActions`          | function  | 讀目前的 `AsyncTaskActions`                                                   |
-| `AsyncTaskSignalSource`        | interface | 把非同步任務終態事件（`AsyncTaskSignal`）送進 `AsyncTaskResult` 的訂閱來源    |
-| `AsyncTaskSignalsContext`      | const     | 攜帶可選 `AsyncTaskSignalSource` 的 context（未提供時維持原本輪詢）           |
-| `AsyncTaskSignalsProvider`     | function  | 把 `AsyncTaskSignalSource` 提供給底下的 `AsyncTaskResult` 卡片                |
-| `useAsyncTaskSignals`          | function  | 讀目前的 `AsyncTaskSignalSource`                                              |
 
 ```tsx
 import { useAiChatPanel } from '@kwkevinchan/backstage-plugin-ai-chat-react';
@@ -722,59 +715,80 @@ backend.add(
 );
 ```
 
+## `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation`
+
+透過 `@temporalio/client` 在 `aiChatDelegationExtensionPoint` 上註冊 Temporal 委派工作流用戶端。
+
+| 匯出                              | 類型           | 用途                                                     |
+| --------------------------------- | -------------- | -------------------------------------------------------- |
+| `default`                         | BackendFeature | 後端模組 `ai-chat` / `temporal-delegation`               |
+| `aiChatTemporalDelegationModule`  | BackendFeature | 同 `default`                                             |
+| `TemporalDelegationClient`        | class          | 以 Temporal 實作的 `DelegationWorkflowClient`            |
+| `TemporalDelegationClientOptions` | interface      | `TemporalDelegationClient` 的建構選項                    |
+| `TemporalDelegationConfig`        | interface      | 解析後的 `aiChat.delegation.temporal` 設定               |
+| `TemporalClientLike`              | interface      | 供測試與注入使用的最小 Temporal 用戶端介面               |
+| `readTemporalDelegationConfig`    | function       | 從 Backstage 設定讀取並驗證 `aiChat.delegation.temporal` |
+
+```ts
+backend.add(
+  import(
+    '@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation'
+  ),
+);
+```
+
 ## HTTP 路由
 
 路徑相對於 `/api/ai-chat`。每條路由的請求、回應和錯誤見 [HTTP API 參考](reference/http-api.md)。`yarn check:docs` 檢查下表和 `plugins/ai-chat-backend/src/schema/openapi.yaml` 一致。
 
-| 方法     | 路徑                                                            | 用途                                             |
-| -------- | --------------------------------------------------------------- | ------------------------------------------------ |
-| `GET`    | `/sessions`                                                     | 列出自己的對話                                   |
-| `POST`   | `/sessions`                                                     | 建立對話                                         |
-| `GET`    | `/sessions/{id}`                                                | 讀對話的紀錄和還沒結束的 Run                     |
-| `PATCH`  | `/sessions/{id}`                                                | 改標題、釘選、封存或工具集                       |
-| `DELETE` | `/sessions/{id}`                                                | 刪除對話                                         |
-| `GET`    | `/sessions/{id}/tools`                                          | 列出對話提供給模型的工具                         |
-| `GET`    | `/sessions/{id}/async-tasks/{taskId}`                           | 讀一個長任務                                     |
-| `POST`   | `/sessions/{id}/async-tasks`                                    | 從直接啟動表單派出一個長任務                     |
-| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`                    | 為等待授權的任務重新登入                         |
-| `GET`    | `/sessions/{id}/shares`                                         | 列出分享                                         |
-| `POST`   | `/sessions/{id}/shares`                                         | 建立分享                                         |
-| `PATCH`  | `/sessions/{id}/shares/{shareId}`                               | 修改分享                                         |
-| `DELETE` | `/sessions/{id}/shares/{shareId}`                               | 取消分享                                         |
-| `POST`   | `/sessions/{id}/fork`                                           | 複製對話                                         |
-| `GET`    | `/expired-sessions`                                             | 列出自己的過期對話                               |
-| `GET`    | `/expired-sessions/{id}`                                        | 讀一個過期對話                                   |
-| `POST`   | `/expired-sessions/{id}/fork`                                   | 複製過期對話                                     |
-| `GET`    | `/toolsets`                                                     | 列出能用的工具集                                 |
-| `GET`    | `/input-config`                                                 | 讀訊息可以帶什麼                                 |
-| `POST`   | `/sessions/{id}/attachments`                                    | 上傳圖片                                         |
-| `GET`    | `/sessions/{id}/attachments/{attachmentId}`                     | 讀圖片                                           |
-| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`                     | 刪除還沒用的圖片                                 |
-| `POST`   | `/sessions/{id}/runs`                                           | 送訊息，開始 Run，回傳串流                       |
-| `POST`   | `/sessions/{id}/runs/{runId}/messages`                          | 在執行中的 Run 插入訊息                          |
-| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`                      | 讀每個 Step 給模型的輸入                         |
-| `POST`   | `/sessions/{id}/runs/{runId}/cancel`                            | 要求 Run 停止                                    |
-| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision`                   | 核准或拒絕工具呼叫                               |
-| `POST`   | `/sessions/{id}/resume`                                         | 繼續每個呼叫都有決定的 Run                       |
-| `GET`    | `/sessions/{id}/queue`                                          | 讀佇列                                           |
-| `POST`   | `/sessions/{id}/queue`                                          | 排入佇列                                         |
-| `PUT`    | `/sessions/{id}/queue/order`                                    | 設定佇列順序                                     |
-| `POST`   | `/sessions/{id}/queue/resume`                                   | 立刻送出暫停佇列的第一則                         |
-| `PATCH`  | `/sessions/{id}/queue/{queuedId}`                               | 修改佇列訊息                                     |
-| `DELETE` | `/sessions/{id}/queue/{queuedId}`                               | 移除佇列訊息                                     |
-| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`                        | 把佇列訊息插入執行中的 Run                       |
-| `GET`    | `/sessions/{id}/stream`                                         | 跟隨進行中的 Run                                 |
-| `POST`   | `/sessions/{id}/delegations/draft`                              | 在隔離上下文中起草委派執行計畫                   |
-| `GET`    | `/sessions/{id}/delegations/drafts`                             | 列出對話等待確認的委派草稿                       |
-| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/confirm`           | 確認委派草稿並以當次使用者票證核發授權           |
-| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/reject`            | 取消等待確認的委派草稿                           |
-| `GET`    | `/sessions/{id}/delegations/pending-actions`                    | 列出對話中等待擁有者核准的待核准動作             |
-| `POST`   | `/sessions/{id}/delegations/pending-actions/{actionId}/approve` | 以核准者當次真實憑證單次核准並執行一筆待核准動作 |
-| `POST`   | `/sessions/{id}/delegations/pending-actions/{actionId}/reject`  | 拒絕一筆待核准動作                               |
-| `POST`   | `/sessions/{id}/delegations/pending-actions/approve-all`        | 全部核准並執行對話中所有待核准動作               |
-| `POST`   | `/sessions/{id}/delegations/pending-actions/reject-all`         | 全部拒絕對話中所有待核准動作                     |
-| `GET`    | `/sessions/{id}/delegations`                                    | 列出主對話的委派鏈清單                           |
-| `POST`   | `/sessions/{id}/delegations/{chainId}/stop`                     | 停止委派鏈並取消其執行中 run 與待核准動作        |
+| 方法     | 路徑                                                     | 用途                                                          |
+| -------- | -------------------------------------------------------- | ------------------------------------------------------------- |
+| `GET`    | `/sessions`                                              | 列出自己的對話                                                |
+| `POST`   | `/sessions`                                              | 建立對話                                                      |
+| `GET`    | `/sessions/{id}`                                         | 讀對話的紀錄和還沒結束的 Run                                  |
+| `PATCH`  | `/sessions/{id}`                                         | 改標題、釘選、封存或工具集                                    |
+| `DELETE` | `/sessions/{id}`                                         | 刪除對話                                                      |
+| `GET`    | `/sessions/{id}/tools`                                   | 列出對話提供給模型的工具                                      |
+| `GET`    | `/sessions/{id}/async-tasks/{taskId}`                    | 讀一個長任務                                                  |
+| `POST`   | `/sessions/{id}/async-tasks`                             | 從直接啟動表單派出一個長任務                                  |
+| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`             | 為等待授權的任務重新登入                                      |
+| `GET`    | `/sessions/{id}/shares`                                  | 列出分享                                                      |
+| `POST`   | `/sessions/{id}/shares`                                  | 建立分享                                                      |
+| `PATCH`  | `/sessions/{id}/shares/{shareId}`                        | 修改分享                                                      |
+| `DELETE` | `/sessions/{id}/shares/{shareId}`                        | 取消分享                                                      |
+| `POST`   | `/sessions/{id}/fork`                                    | 複製對話                                                      |
+| `GET`    | `/expired-sessions`                                      | 列出自己的過期對話                                            |
+| `GET`    | `/expired-sessions/{id}`                                 | 讀一個過期對話                                                |
+| `POST`   | `/expired-sessions/{id}/fork`                            | 複製過期對話                                                  |
+| `GET`    | `/toolsets`                                              | 列出能用的工具集                                              |
+| `GET`    | `/input-config`                                          | 讀訊息可以帶什麼                                              |
+| `POST`   | `/sessions/{id}/attachments`                             | 上傳圖片                                                      |
+| `GET`    | `/sessions/{id}/attachments/{attachmentId}`              | 讀圖片                                                        |
+| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`              | 刪除還沒用的圖片                                              |
+| `POST`   | `/sessions/{id}/runs`                                    | 送訊息，開始 Run，回傳串流                                    |
+| `POST`   | `/sessions/{id}/runs/{runId}/messages`                   | 在執行中的 Run 插入訊息                                       |
+| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`               | 讀每個 Step 給模型的輸入                                      |
+| `POST`   | `/sessions/{id}/runs/{runId}/cancel`                     | 要求 Run 停止                                                 |
+| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision`            | 核准或拒絕工具呼叫                                            |
+| `POST`   | `/sessions/{id}/resume`                                  | 繼續每個呼叫都有決定的 Run                                    |
+| `GET`    | `/sessions/{id}/queue`                                   | 讀佇列                                                        |
+| `POST`   | `/sessions/{id}/queue`                                   | 排入佇列                                                      |
+| `PUT`    | `/sessions/{id}/queue/order`                             | 設定佇列順序                                                  |
+| `POST`   | `/sessions/{id}/queue/resume`                            | 立刻送出暫停佇列的第一則                                      |
+| `PATCH`  | `/sessions/{id}/queue/{queuedId}`                        | 修改佇列訊息                                                  |
+| `DELETE` | `/sessions/{id}/queue/{queuedId}`                        | 移除佇列訊息                                                  |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`                 | 把佇列訊息插入執行中的 Run                                    |
+| `GET`    | `/sessions/{id}/stream`                                  | 跟隨進行中的 Run                                              |
+| `POST`   | `/sessions/{id}/delegations/draft`                       | 在隔離上下文中起草委派執行計畫                                |
+| `GET`    | `/sessions/{id}/delegations/drafts`                      | 列出對話等待確認的委派草稿                                    |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/authorize`  | 為委派草稿啟動 OAuth 2.0 Authorization Code + PKCE 離線授權   |
+| `GET`    | `/delegations/oauth/callback`                            | 完成 OAuth 2.0 PKCE 回呼、密封 refresh token 並啟動委派工作流 |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/confirm`    | 確認委派草稿並啟動外部委派工作流                              |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/reject`     | 取消等待確認的委派草稿                                        |
+| `GET`    | `/sessions/{id}/delegations`                             | 列出對話的外部委派工作流清單                                  |
+| `POST`   | `/sessions/{id}/delegations/{delegationId}/approve-step` | 核准或拒絕外部委派工作流中等待核准的步驟                      |
+| `POST`   | `/sessions/{id}/delegations/{delegationId}/messages`     | 向進行中的外部委派工作流追加擁有者補充指示                    |
+| `POST`   | `/sessions/{id}/delegations/{delegationId}/stop`         | 停止進行中或排隊中的外部委派工作流                            |
 
 ### 選裝模組的路由
 

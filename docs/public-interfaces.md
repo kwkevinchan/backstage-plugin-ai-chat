@@ -24,11 +24,11 @@ The export count is the number of lines starting with `export` in each API repor
 
 | Entrypoint                                                                   | Role                  | API Report                                                           | Exports |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 127     |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 135     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 64      |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 27      |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 132     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 78      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 15      |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1       |
@@ -38,6 +38,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`                  | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`                  | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`             | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md`             | 57      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`                | backend-plugin-module | `plugins/ai-chat-backend-module-memory/report.api.md`                | 57      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation`   | backend-plugin-module | `plugins/ai-chat-backend-module-temporal-delegation/report.api.md`   | 7       |
 | `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` | backend-plugin-module | `plugins/auth-backend-module-keycloak-bearer-provider/report.api.md` | 5       |
 | `@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway`          | node-library          | `plugins/backend-module-action-scope-gateway/report.api.md`          | 15      |
 
@@ -342,16 +343,12 @@ Types, permissions, constants, and functions shared between frontend and backend
 
 ### Signals
 
-| Export                         | Kind     | Purpose                                                                                          |
-| ------------------------------ | -------- | ------------------------------------------------------------------------------------------------ |
-| `AI_CHAT_SIGNAL_CHANNEL`       | const    | Signals channel notifying owners of Session changes                                              |
-| `SESSION_SIGNAL_ACTIVITIES`    | const    | Activity names emitted on the channel                                                            |
-| `SessionSignalActivity`        | type     | One activity name                                                                                |
-| `SessionActivitySignal`        | type     | Payload of one message on the channel                                                            |
-| `ASYNC_TASK_TERMINAL_STATUSES` | const    | Terminal async-task statuses that trigger completion signals (`completed`, `failed`, `canceled`) |
-| `AsyncTaskTerminalStatus`      | type     | One status from `ASYNC_TASK_TERMINAL_STATUSES`                                                   |
-| `AsyncTaskSignal`              | type     | Async-task completion signal payload on `AI_CHAT_SIGNAL_CHANNEL` (no `activity` field)           |
-| `parseAsyncTaskSignal`         | function | Validates an incoming Signals payload as an `AsyncTaskSignal` (ignores `SessionActivitySignal`)  |
+| Export                      | Kind  | Purpose                                             |
+| --------------------------- | ----- | --------------------------------------------------- |
+| `AI_CHAT_SIGNAL_CHANNEL`    | const | Signals channel notifying owners of Session changes |
+| `SESSION_SIGNAL_ACTIVITIES` | const | Activity names emitted on the channel               |
+| `SessionSignalActivity`     | type  | One activity name                                   |
+| `SessionActivitySignal`     | type  | Payload of one message on the channel               |
 
 ### Long Tasks
 
@@ -533,10 +530,6 @@ Components and APIs for other frontend plugins: opening the side panel, adding r
 | `AsyncTaskActionsContext`      | const     | Context that carries those actions. Default hides the button                               |
 | `AsyncTaskActionsProvider`     | function  | Provides `AsyncTaskActions` to the result card                                             |
 | `useAsyncTaskActions`          | function  | Reads the current `AsyncTaskActions`                                                       |
-| `AsyncTaskSignalSource`        | interface | Subscription source delivering terminal `AsyncTaskSignal` events to `AsyncTaskResult`      |
-| `AsyncTaskSignalsContext`      | const     | Context carrying an optional `AsyncTaskSignalSource` (falls back to polling when unset)    |
-| `AsyncTaskSignalsProvider`     | function  | Provides an `AsyncTaskSignalSource` to descendant `AsyncTaskResult` cards                  |
-| `useAsyncTaskSignals`          | function  | Reads the current `AsyncTaskSignalSource`                                                  |
 
 ```tsx
 import { useAiChatPanel } from '@kwkevinchan/backstage-plugin-ai-chat-react';
@@ -722,59 +715,80 @@ backend.add(
 );
 ```
 
+## `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation`
+
+Registers a Temporal-backed `DelegationWorkflowClient` on `aiChatDelegationExtensionPoint` using `@temporalio/client`.
+
+| Export                            | Kind           | Purpose                                                         |
+| --------------------------------- | -------------- | --------------------------------------------------------------- |
+| `default`                         | BackendFeature | Backend module `ai-chat` / `temporal-delegation`                |
+| `aiChatTemporalDelegationModule`  | BackendFeature | Same as `default`                                               |
+| `TemporalDelegationClient`        | class          | `DelegationWorkflowClient` implementation backed by Temporal    |
+| `TemporalDelegationClientOptions` | interface      | Constructor options for `TemporalDelegationClient`              |
+| `TemporalDelegationConfig`        | interface      | Resolved `aiChat.delegation.temporal` configuration             |
+| `TemporalClientLike`              | interface      | Minimal Temporal client interface for testing and injection     |
+| `readTemporalDelegationConfig`    | function       | Reads and validates `aiChat.delegation.temporal` from Backstage |
+
+```ts
+backend.add(
+  import(
+    '@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation'
+  ),
+);
+```
+
 ## HTTP Routes
 
 Paths are relative to `/api/ai-chat`. For request, response, and error details of each route, see the [HTTP API Reference](reference/http-api.md). `yarn check:docs` verifies that this table matches `plugins/ai-chat-backend/src/schema/openapi.yaml`.
 
-| Method   | Path                                                            | Purpose                                                                |
-| -------- | --------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `GET`    | `/sessions`                                                     | List the caller's Sessions                                             |
-| `POST`   | `/sessions`                                                     | Create a Session                                                       |
-| `GET`    | `/sessions/{id}`                                                | Read Session records and any active Run                                |
-| `PATCH`  | `/sessions/{id}`                                                | Update title, pinned, archived, or toolsets                            |
-| `DELETE` | `/sessions/{id}`                                                | Delete a Session                                                       |
-| `GET`    | `/sessions/{id}/tools`                                          | List tools offered to the model in a Session                           |
-| `GET`    | `/sessions/{id}/async-tasks/{taskId}`                           | Read one long task                                                     |
-| `POST`   | `/sessions/{id}/async-tasks`                                    | Start one long task from the direct-start form                         |
-| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`                    | Sign in again for a task waiting on authorization                      |
-| `GET`    | `/sessions/{id}/shares`                                         | List shares                                                            |
-| `POST`   | `/sessions/{id}/shares`                                         | Create a share                                                         |
-| `PATCH`  | `/sessions/{id}/shares/{shareId}`                               | Update a share                                                         |
-| `DELETE` | `/sessions/{id}/shares/{shareId}`                               | Revoke a share                                                         |
-| `POST`   | `/sessions/{id}/fork`                                           | Fork a Session                                                         |
-| `GET`    | `/expired-sessions`                                             | List the caller's expired Sessions                                     |
-| `GET`    | `/expired-sessions/{id}`                                        | Read one expired Session                                               |
-| `POST`   | `/expired-sessions/{id}/fork`                                   | Fork an expired Session                                                |
-| `GET`    | `/toolsets`                                                     | List usable toolsets                                                   |
-| `GET`    | `/input-config`                                                 | Read what a message may include                                        |
-| `POST`   | `/sessions/{id}/attachments`                                    | Upload an image                                                        |
-| `GET`    | `/sessions/{id}/attachments/{attachmentId}`                     | Read an image                                                          |
-| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`                     | Delete an unused image                                                 |
-| `POST`   | `/sessions/{id}/runs`                                           | Send a message, start a Run, and return a stream                       |
-| `POST`   | `/sessions/{id}/runs/{runId}/messages`                          | Insert a message into a running Run                                    |
-| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`                      | Read model inputs for each Step                                        |
-| `POST`   | `/sessions/{id}/runs/{runId}/cancel`                            | Request a Run to stop                                                  |
-| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision`                   | Approve or deny a tool call                                            |
-| `POST`   | `/sessions/{id}/resume`                                         | Resume a Run whose tool calls all have decisions                       |
-| `GET`    | `/sessions/{id}/queue`                                          | Read the queue                                                         |
-| `POST`   | `/sessions/{id}/queue`                                          | Add a message to the queue                                             |
-| `PUT`    | `/sessions/{id}/queue/order`                                    | Reorder the queue                                                      |
-| `POST`   | `/sessions/{id}/queue/resume`                                   | Immediately send the first message of a paused queue                   |
-| `PATCH`  | `/sessions/{id}/queue/{queuedId}`                               | Update a queued message                                                |
-| `DELETE` | `/sessions/{id}/queue/{queuedId}`                               | Remove a queued message                                                |
-| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`                        | Move a queued message into a running Run                               |
-| `GET`    | `/sessions/{id}/stream`                                         | Follow an active Run                                                   |
-| `POST`   | `/sessions/{id}/delegations/draft`                              | Draft an isolated execution plan for a delegated run                   |
-| `GET`    | `/sessions/{id}/delegations/drafts`                             | List awaiting-confirmation delegation drafts of a Session              |
-| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/confirm`           | Confirm a delegation draft and issue the delegation grant              |
-| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/reject`            | Reject an awaiting delegation draft                                    |
-| `GET`    | `/sessions/{id}/delegations/pending-actions`                    | List delegated-run pending actions awaiting owner approval             |
-| `POST`   | `/sessions/{id}/delegations/pending-actions/{actionId}/approve` | Approve and execute one pending action once with live user credentials |
-| `POST`   | `/sessions/{id}/delegations/pending-actions/{actionId}/reject`  | Reject one pending action without executing it                         |
-| `POST`   | `/sessions/{id}/delegations/pending-actions/approve-all`        | Approve and execute all pending actions of a Session                   |
-| `POST`   | `/sessions/{id}/delegations/pending-actions/reject-all`         | Reject all pending actions of a Session                                |
-| `GET`    | `/sessions/{id}/delegations`                                    | List delegation chains belonging to a main Session                     |
-| `POST`   | `/sessions/{id}/delegations/{chainId}/stop`                     | Stop a delegation chain and cancel its active runs and pending actions |
+| Method   | Path                                                     | Purpose                                                                       |
+| -------- | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `GET`    | `/sessions`                                              | List the caller's Sessions                                                    |
+| `POST`   | `/sessions`                                              | Create a Session                                                              |
+| `GET`    | `/sessions/{id}`                                         | Read Session records and any active Run                                       |
+| `PATCH`  | `/sessions/{id}`                                         | Update title, pinned, archived, or toolsets                                   |
+| `DELETE` | `/sessions/{id}`                                         | Delete a Session                                                              |
+| `GET`    | `/sessions/{id}/tools`                                   | List tools offered to the model in a Session                                  |
+| `GET`    | `/sessions/{id}/async-tasks/{taskId}`                    | Read one long task                                                            |
+| `POST`   | `/sessions/{id}/async-tasks`                             | Start one long task from the direct-start form                                |
+| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`             | Sign in again for a task waiting on authorization                             |
+| `GET`    | `/sessions/{id}/shares`                                  | List shares                                                                   |
+| `POST`   | `/sessions/{id}/shares`                                  | Create a share                                                                |
+| `PATCH`  | `/sessions/{id}/shares/{shareId}`                        | Update a share                                                                |
+| `DELETE` | `/sessions/{id}/shares/{shareId}`                        | Revoke a share                                                                |
+| `POST`   | `/sessions/{id}/fork`                                    | Fork a Session                                                                |
+| `GET`    | `/expired-sessions`                                      | List the caller's expired Sessions                                            |
+| `GET`    | `/expired-sessions/{id}`                                 | Read one expired Session                                                      |
+| `POST`   | `/expired-sessions/{id}/fork`                            | Fork an expired Session                                                       |
+| `GET`    | `/toolsets`                                              | List usable toolsets                                                          |
+| `GET`    | `/input-config`                                          | Read what a message may include                                               |
+| `POST`   | `/sessions/{id}/attachments`                             | Upload an image                                                               |
+| `GET`    | `/sessions/{id}/attachments/{attachmentId}`              | Read an image                                                                 |
+| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`              | Delete an unused image                                                        |
+| `POST`   | `/sessions/{id}/runs`                                    | Send a message, start a Run, and return a stream                              |
+| `POST`   | `/sessions/{id}/runs/{runId}/messages`                   | Insert a message into a running Run                                           |
+| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`               | Read model inputs for each Step                                               |
+| `POST`   | `/sessions/{id}/runs/{runId}/cancel`                     | Request a Run to stop                                                         |
+| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision`            | Approve or deny a tool call                                                   |
+| `POST`   | `/sessions/{id}/resume`                                  | Resume a Run whose tool calls all have decisions                              |
+| `GET`    | `/sessions/{id}/queue`                                   | Read the queue                                                                |
+| `POST`   | `/sessions/{id}/queue`                                   | Add a message to the queue                                                    |
+| `PUT`    | `/sessions/{id}/queue/order`                             | Reorder the queue                                                             |
+| `POST`   | `/sessions/{id}/queue/resume`                            | Immediately send the first message of a paused queue                          |
+| `PATCH`  | `/sessions/{id}/queue/{queuedId}`                        | Update a queued message                                                       |
+| `DELETE` | `/sessions/{id}/queue/{queuedId}`                        | Remove a queued message                                                       |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`                 | Move a queued message into a running Run                                      |
+| `GET`    | `/sessions/{id}/stream`                                  | Follow an active Run                                                          |
+| `POST`   | `/sessions/{id}/delegations/draft`                       | Draft an isolated execution plan for a delegated run                          |
+| `GET`    | `/sessions/{id}/delegations/drafts`                      | List awaiting-confirmation delegation drafts of a Session                     |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/authorize`  | Begin OAuth 2.0 Authorization Code + PKCE offline authorization for a draft   |
+| `GET`    | `/delegations/oauth/callback`                            | Complete OAuth 2.0 PKCE callback, seal refresh token, and start the workflow  |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/confirm`    | Confirm a delegation draft and start the external delegation workflow         |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/reject`     | Reject an awaiting delegation draft                                           |
+| `GET`    | `/sessions/{id}/delegations`                             | List external delegation workflows belonging to a Session                     |
+| `POST`   | `/sessions/{id}/delegations/{delegationId}/approve-step` | Approve or reject a step awaiting approval in an external delegation workflow |
+| `POST`   | `/sessions/{id}/delegations/{delegationId}/messages`     | Append an owner follow-up message to a running external delegation workflow   |
+| `POST`   | `/sessions/{id}/delegations/{delegationId}/stop`         | Stop an active or queued external delegation workflow                         |
 
 ### Optional Module Routes
 

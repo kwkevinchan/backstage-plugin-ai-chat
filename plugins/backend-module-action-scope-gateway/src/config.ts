@@ -45,6 +45,10 @@ export interface ActionScopeGatewayConfig {
   mcpPathPrefix: string;
   actionCacheTtlMs: number;
   scopes: ActionScopeMapping;
+  /** Optional per-action scope overrides keyed by full action id (`<pluginId>:<name>`). */
+  actionScopes?: Record<string, string[]>;
+  /** Full action ids denied on MCP `tools/call` requests (regardless of token scope). */
+  mcpDeniedActions: string[];
   pluginSources: string[];
 }
 
@@ -58,6 +62,16 @@ export const DEFAULT_ACTION_SCOPES: ActionScopeMapping = {
   write: ['backstage-actions:write'],
   destructive: ['backstage-actions:destructive'],
 };
+
+/**
+ * Actions blocked on MCP `tools/call` by default (still callable via direct
+ * invoke when the caller holds the required scope).
+ *
+ * @public
+ */
+export const DEFAULT_MCP_DENIED_ACTIONS: readonly string[] = [
+  'ai-chat:deliver-delegation-result',
+];
 
 const DEFAULT_MCP_PATH_PREFIX = '/api/mcp-actions';
 const DEFAULT_ACTION_CACHE_TTL_MS = 30_000;
@@ -82,6 +96,33 @@ function readScopeList(
       .filter(Boolean);
   }
   throw new Error(`Invalid ${key}: expected a string or array of strings`);
+}
+
+function readActionScopes(config: Config): Record<string, string[]> {
+  const section = config.getOptionalConfig('actionScopeGateway.actionScopes');
+  if (!section) {
+    return {};
+  }
+  const result: Record<string, string[]> = {};
+  for (const actionId of section.keys()) {
+    const trimmedId = actionId.trim();
+    if (!trimmedId) continue;
+    const raw = section.get(actionId);
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      result[trimmedId] = trimmed ? [trimmed] : [];
+    } else if (Array.isArray(raw)) {
+      result[trimmedId] = raw
+        .filter((v): v is string => typeof v === 'string')
+        .map(v => v.trim())
+        .filter(Boolean);
+    } else {
+      throw new Error(
+        `Invalid actionScopeGateway.actionScopes.${actionId}: expected a string or array of strings`,
+      );
+    }
+  }
+  return result;
 }
 
 /**
@@ -116,6 +157,10 @@ export function readActionScopeGatewayConfig(
   const pluginSources =
     config.getOptionalStringArray('backend.actions.pluginSources') ?? [];
 
+  const mcpDeniedActions = config.has('actionScopeGateway.mcpDeniedActions')
+    ? readScopeList(config, 'actionScopeGateway.mcpDeniedActions', [])
+    : [...DEFAULT_MCP_DENIED_ACTIONS];
+
   return {
     enabled,
     enforceDelegatedScope,
@@ -138,6 +183,8 @@ export function readActionScopeGatewayConfig(
         DEFAULT_ACTION_SCOPES.destructive,
       ),
     },
+    actionScopes: readActionScopes(config),
+    mcpDeniedActions,
     pluginSources,
   };
 }

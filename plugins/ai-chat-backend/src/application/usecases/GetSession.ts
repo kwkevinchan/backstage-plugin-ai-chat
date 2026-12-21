@@ -92,6 +92,10 @@ export class GetSession {
       shares: ShareRepository;
       access: AccessControl;
       clock: Clock;
+      reconcileDelegationReports?: (input: {
+        sessionId: string;
+        ownerRef: string;
+      }) => Promise<void>;
     },
   ) {}
 
@@ -108,13 +112,19 @@ export class GetSession {
       input.principal,
     );
     const { session } = reader;
-    if (!reader.isOwner && session.parentSessionId === undefined) {
+    if (!reader.isOwner) {
       return this.forSharee(
         session,
         input.principal,
         reader.shares,
         input.afterSeq,
       );
+    }
+    if (this.deps.reconcileDelegationReports) {
+      await this.deps.reconcileDelegationReports({
+        sessionId: session.id,
+        ownerRef: session.ownerRef,
+      });
     }
     const run = await runs.findActive(session.id);
     const list = await items.read(session.id, { afterSeq: input.afterSeq });

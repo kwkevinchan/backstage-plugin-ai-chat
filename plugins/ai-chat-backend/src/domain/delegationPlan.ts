@@ -14,11 +14,14 @@
  * limitations under the License.
  */
 
+import type { JsonObject } from '@kwkevinchan/ai-chat-harness';
 import type {
   DelegationBudget,
   ExecutionPlan,
+  ExecutionPlanBrief,
   ExecutionPlanStep,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { DelegationEntityDenied } from './errors';
 
 /** Risk categories that can never qualify for automatic delegation approval. */
 export const FORBIDDEN_AUTO_APPROVE_TOOL_CATEGORIES: ReadonlySet<string> =
@@ -67,12 +70,29 @@ export type ExecutionPlanDraftInput = {
   availableTools: readonly DraftAvailableTool[];
   maxStepsPerChain: number;
   defaultPlanTtlSeconds: number;
+  denyEntities?: readonly string[];
+  sessionEntityRef?: string;
 };
 
 /** Raw unvalidated plan candidate returned by the drafting model. */
 export type RawExecutionPlanDraft = {
   goal: string;
-  steps: Array<{ id?: string; title: string; dod: string }>;
+  workspaceId?: string;
+  steps: Array<{
+    id?: string;
+    title: string;
+    dod: string;
+    kind?: 'agent' | 'workflow';
+    entityRef?: string;
+    requiresApproval?: boolean;
+    instructions?: string;
+    role?: 'researcher' | 'coder';
+    repo?: string;
+    baseBranch?: string;
+    verifyCommands?: string[];
+    verifyCwd?: string;
+    input?: JsonObject;
+  }>;
   allowedTools: string[];
   directWriteTools: string[];
   budget?: Partial<DelegationBudget>;
@@ -96,7 +116,7 @@ export type AutoApproveEvaluation = {
   skippedReasons: AutoApproveSkippedReason[];
 };
 
-/** Matches a tool id against an exact id or trailing `prefix:*` wildcard pattern. */
+/** Matches a tool id or entity ref against an exact value or trailing `prefix:*` wildcard pattern. */
 export function matchesToolPattern(toolId: string, pattern: string): boolean {
   if (pattern === '*') return true;
   if (pattern.endsWith('*')) {
@@ -113,10 +133,33 @@ export function matchesAnyToolPattern(
   return patterns.some(pattern => matchesToolPattern(toolId, pattern));
 }
 
+/** Case-insensitive entity ref pattern matcher for `denyEntities`. */
+export function matchesEntityDenyList(
+  entityRef: string,
+  denyEntities: readonly string[],
+): boolean {
+  const normalized = entityRef.trim().toLowerCase();
+  if (!normalized) return false;
+  return denyEntities.some(pattern =>
+    matchesToolPattern(normalized, pattern.trim().toLowerCase()),
+  );
+}
+
 /**
- * Enforces administrator `deny`, D-06 `policy: deny`, and `upperBound` limits
- * on a drafted execution plan before it is shown on a confirmation card or
- * evaluated for auto-approval.
+ * Returns true when the confirmed plan includes write steps or direct write
+ * tools that require `backstage-actions:write` scope on the offline token.
+ */
+export function planRequiresWriteScope(plan: ExecutionPlan): boolean {
+  if (plan.directWriteTools.length > 0) return true;
+  return plan.steps.some(
+    step => step.role === 'coder' || step.kind === 'workflow',
+  );
+}
+
+/**
+ * Enforces administrator `deny`, `denyEntities`, D-06 `policy: deny`, and
+ * `upperBound` limits on a drafted execution plan before it is shown on a
+ * confirmation card or evaluated for auto-approval.
  */
 export function sanitizeAndClampPlan(
   raw: RawExecutionPlanDraft,
@@ -124,9 +167,11 @@ export function sanitizeAndClampPlan(
     upperBound: PlanUpperBoundTemplate;
     availableTools: readonly DraftAvailableTool[];
     delegationDeny: readonly string[];
+    denyEntities?: readonly string[];
     policyDeniedToolIds: ReadonlySet<string>;
     maxStepsPerChain: number;
     defaultPlanTtlSeconds: number;
+    brief?: ExecutionPlanBrief;
   },
 ): ExecutionPlan {
   const goal = raw.goal.trim().slice(0, 500);
@@ -138,6 +183,11 @@ export function sanitizeAndClampPlan(
     1,
     Math.min(10, options.maxStepsPerChain, options.upperBound.budget.maxSteps),
   );
+  const denyEntities = [
+    ...new Set(
+      (options.denyEntities ?? []).map(entry => entry.trim()).filter(Boolean),
+    ),
+  ];
 
   const steps: ExecutionPlanStep[] = [];
   for (const rawStep of raw.steps) {
@@ -145,10 +195,48 @@ export function sanitizeAndClampPlan(
     const title = rawStep.title.trim().slice(0, 200);
     const dod = rawStep.dod.trim().slice(0, 400);
     if (!title || !dod) continue;
+    const entityRef = rawStep.entityRef?.trim() || undefined;
+    if (entityRef && matchesEntityDenyList(entityRef, denyEntities)) {
+      throw new DelegationEntityDenied(entityRef);
+    }
+    const kind =
+      rawStep.kind === 'workflow' || rawStep.kind === 'agent'
+        ? rawStep.kind
+        : 'agent';
+    const instructions = rawStep.instructions?.trim().slice(0, 4000);
+    const role =
+      rawStep.role === 'coder' || rawStep.role === 'researcher'
+        ? rawStep.role
+        : undefined;
+    const repo = rawStep.repo?.trim() || undefined;
+    const baseBranch = rawStep.baseBranch?.trim() || undefined;
+    const verifyCommands = Array.isArray(rawStep.verifyCommands)
+      ? rawStep.verifyCommands
+          .filter((c): c is string => typeof c === 'string')
+          .map(c => c.trim())
+          .filter(Boolean)
+      : undefined;
+    const verifyCwd = rawStep.verifyCwd?.trim() || undefined;
     steps.push({
       id: `step-${steps.length + 1}`,
       title,
       dod,
+      kind,
+      ...(entityRef ? { entityRef } : {}),
+      ...(rawStep.requiresApproval === true ? { requiresApproval: true } : {}),
+      ...(instructions ? { instructions } : {}),
+      ...(role ? { role } : {}),
+      ...(repo ? { repo } : {}),
+      ...(baseBranch ? { baseBranch } : {}),
+      ...(verifyCommands && verifyCommands.length > 0
+        ? { verifyCommands }
+        : {}),
+      ...(verifyCwd ? { verifyCwd } : {}),
+      ...(rawStep.input &&
+      typeof rawStep.input === 'object' &&
+      !Array.isArray(rawStep.input)
+        ? { input: rawStep.input }
+        : {}),
     });
   }
   if (steps.length === 0) {
@@ -185,8 +273,6 @@ export function sanitizeAndClampPlan(
       continue;
     }
     if (!allowedSet.has(id)) {
-      // Ensure every direct write tool is also present in allowedTools when
-      // permitted by upperBound.allowedTools.
       if (!matchesAnyToolPattern(id, options.upperBound.allowedTools)) {
         continue;
       }
@@ -237,11 +323,16 @@ export function sanitizeAndClampPlan(
     options.upperBound.maxPlanTtlSeconds,
   );
 
+  const workspaceId = raw.workspaceId?.trim() || undefined;
+
   return {
     goal,
+    ...(options.brief ? { brief: options.brief } : {}),
+    ...(workspaceId ? { workspaceId } : {}),
     steps,
     allowedTools,
     directWriteTools,
+    ...(denyEntities.length > 0 ? { denyEntities } : {}),
     budget,
     ttlSeconds,
   };
@@ -357,101 +448,6 @@ export function evaluateAutoApproveEligibility(input: {
   return {
     eligible: skippedReasons.length === 0,
     skippedReasons,
-  };
-}
-
-/**
- * Deterministic check for whether a dynamically added step is linked to an
- * open (unfinished) DoD step in the execution plan.
- */
-export function isDynamicStepLinkedToOpenDod(input: {
-  parentDodId?: string;
-  plan: Pick<ExecutionPlan, 'steps'>;
-  completedStepIds: ReadonlySet<string>;
-}): boolean {
-  const id = input.parentDodId?.trim();
-  if (!id) return false;
-  if (input.completedStepIds.has(id)) return false;
-  return input.plan.steps.some(step => step.id === id);
-}
-
-/**
- * Validates and narrows a child execution plan against its parent plan on the
- * server side. Throws if the requested child plan exceeds the parent's tools,
- * direct writes, remaining budget, expiry, or steps.
- */
-export function narrowPlanForChild(input: {
-  parentPlan: ExecutionPlan;
-  remainingBudget: DelegationBudget;
-  requested: {
-    goal: string;
-    stepIds: readonly string[];
-    allowedTools: readonly string[];
-    directWriteTools: readonly string[];
-    budget: DelegationBudget;
-    ttlSeconds: number;
-  };
-}): ExecutionPlan {
-  const parentAllowed = new Set(input.parentPlan.allowedTools);
-  const parentDirectWrite = new Set(input.parentPlan.directWriteTools);
-  const parentStepMap = new Map(input.parentPlan.steps.map(s => [s.id, s]));
-
-  for (const id of input.requested.allowedTools) {
-    if (!parentAllowed.has(id)) {
-      throw new Error(
-        `Child execution plan tool "${id}" is not allowed by parent plan`,
-      );
-    }
-  }
-  for (const id of input.requested.directWriteTools) {
-    if (!parentDirectWrite.has(id)) {
-      throw new Error(
-        `Child execution plan direct write tool "${id}" is not allowed by parent plan`,
-      );
-    }
-  }
-
-  const steps: ExecutionPlanStep[] = [];
-  for (const stepId of input.requested.stepIds) {
-    const parentStep = parentStepMap.get(stepId);
-    if (!parentStep) {
-      throw new Error(
-        `Child execution plan step "${stepId}" does not exist in parent plan`,
-      );
-    }
-    steps.push({ ...parentStep });
-  }
-  if (steps.length === 0) {
-    throw new Error(
-      'Child execution plan must inherit at least one parent step',
-    );
-  }
-
-  const rb = input.remainingBudget;
-  const req = input.requested.budget;
-  if (
-    req.maxTotalTokens > rb.maxTotalTokens ||
-    req.maxToolCalls > rb.maxToolCalls ||
-    req.maxSteps > rb.maxSteps ||
-    req.maxWallClockSeconds > rb.maxWallClockSeconds
-  ) {
-    throw new Error(
-      'Child execution plan budget exceeds remaining parent chain budget',
-    );
-  }
-  if (input.requested.ttlSeconds > input.parentPlan.ttlSeconds) {
-    throw new Error(
-      'Child execution plan TTL exceeds parent execution plan TTL',
-    );
-  }
-
-  return {
-    goal: input.requested.goal.trim().slice(0, 500) || input.parentPlan.goal,
-    steps,
-    allowedTools: [...new Set(input.requested.allowedTools)],
-    directWriteTools: [...new Set(input.requested.directWriteTools)],
-    budget: { ...req },
-    ttlSeconds: input.requested.ttlSeconds,
   };
 }
 

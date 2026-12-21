@@ -81,8 +81,6 @@ import {
   useSendContents,
   type SendContentsStore,
 } from '../application/sendContents';
-import { useAsyncTaskToasts } from '../application/useAsyncTaskToasts';
-import { useChatRootPath } from '../application/useChatRootPath';
 import { useChatSidebarCollapsed } from '../application/useChatSidebarCollapsed';
 import {
   useExpiredSessions,
@@ -200,13 +198,9 @@ function OpenSession({
       .then(detail => {
         if (cancelled) return;
         setState({ id: sessionId, detail });
-        // Do not let read-only shared views, child sub-sessions, or archived
-        // sessions overwrite the user's active conversation memory.
-        if (
-          !detail.shared &&
-          !detail.session.parentSessionId &&
-          !detail.session.archivedAt
-        ) {
+        // Do not let read-only shared views or archived sessions overwrite
+        // the user's active conversation memory.
+        if (!detail.shared && !detail.session.archivedAt) {
           onActiveSessionChange(sessionId);
         }
       })
@@ -999,7 +993,6 @@ function ChatPageBody(props: ChatPageBodyProps) {
 export function ChatPageContent() {
   const api = useApi(aiChatApiRef);
   useBindIdpToken(api);
-  useAsyncTaskToasts(useChatRootPath());
   const panelApi = useApiHolder().get(aiChatPanelApiRef);
   const panelStore = getOptionalAiChatPanelStore(panelApi);
   const toolsets = useToolsets(api);

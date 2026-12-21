@@ -23,7 +23,6 @@ import { RiGitBranchLine, RiShareForwardLine } from '@remixicon/react';
 import {
   aiChatToolResultsApiRef,
   AsyncTaskActionsProvider,
-  AsyncTaskSignalsProvider,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import {
   DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
@@ -38,7 +37,6 @@ import {
   type ChatShare,
   type ChatToolset,
   type DelegationDraft,
-  type DelegationPendingAction,
   type SessionSignalActivity,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
@@ -51,15 +49,10 @@ import {
 import { describeError } from '../adapters/describeError';
 import { serializeCurrentPage } from '../adapters/serializeCurrentPage';
 import {
-  createAsyncTaskSignalSource,
-  getOptionalSignalApi,
-} from '../adapters/signals';
-import {
   createSendContentsStore,
   useSendContents,
   type SendContentsStore,
 } from '../application/sendContents';
-import { useDelegationLiveRefresh } from '../application/useDelegationLiveRefresh';
 import { useSessionChat } from '../application/useSessionChat';
 import { useSessionTools } from '../application/useSessionTools';
 import { useInputConfig } from '../application/useInputConfig';
@@ -71,7 +64,6 @@ import {
 import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
 import { Composer } from './Composer';
 import { ComposerQueue, DRAFT_RECOVERED_TEXT } from './ComposerQueue';
-import { DelegationPendingActionsPanel } from './DelegationPendingActionsPanel';
 import { DelegationPlanCard } from './DelegationPlanCard';
 import { DelegationsPanel } from './DelegationsPanel';
 import { latestContextInputTokens } from '../domain/contextGauge';
@@ -448,16 +440,11 @@ export function SessionView(props: SessionViewProps) {
   }, [addReferences, firstNotSent, runtime]);
   // While a run goes on the box takes messages: Enter inserts, Ctrl or Cmd
   // with Enter queues, and a run that waits for a decision only queues.
-  const isDelegatedReport = chat.activeRun?.runKind === 'delegated_report';
   let hint: string | undefined;
   let placeholder: string | undefined;
   if (waiting) {
     hint =
       'An action waits for your decision. New messages can only be queued; they are sent when the run ends.';
-    placeholder = 'Write a message to queue (Enter or Ctrl/Cmd+Enter queues)';
-  } else if (isDelegatedReport) {
-    hint =
-      'A background delegation report is being written. New messages will be queued until it finishes.';
     placeholder = 'Write a message to queue (Enter or Ctrl/Cmd+Enter queues)';
   } else if (running) {
     placeholder =
@@ -467,9 +454,7 @@ export function SessionView(props: SessionViewProps) {
   }
 
   const shared = detail.shared;
-  const parentSessionId = detail.session.parentSessionId;
-  const isChild = Boolean(parentSessionId);
-  const readOnly = Boolean(shared) || isChild;
+  const readOnly = Boolean(shared);
   const [shares, setShares] = useState<ChatShare[]>([]);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareError, setShareError] = useState<string>();
@@ -543,143 +528,184 @@ export function SessionView(props: SessionViewProps) {
     [runtime],
   );
 
-  const signalApiHolder = useApiHolder();
-  const signalApi = getOptionalSignalApi(signalApiHolder);
-  const taskSignals = useMemo(
-    () => createAsyncTaskSignalSource(signalApi),
-    [signalApi],
-  );
-
   const delegationEnabled =
     !readOnly && inputConfig?.delegation?.enabled === true;
   const [delegationDrafts, setDelegationDrafts] = useState<DelegationDraft[]>(
     [],
   );
-  const [pendingActions, setPendingActions] = useState<
-    DelegationPendingAction[]
-  >([]);
-  const [delegationChains, setDelegationChains] = useState<
-    ChatDelegationSummary[]
-  >([]);
-  const [stoppingChainId, setStoppingChainId] = useState<string>();
+  const [delegations, setDelegations] = useState<ChatDelegationSummary[]>([]);
+  const [busyDelegationId, setBusyDelegationId] = useState<string>();
   const [delegationBusyDraftId, setDelegationBusyDraftId] = useState<string>();
-  const [delegationBusyActionId, setDelegationBusyActionId] =
-    useState<string>();
-  const [delegationBulkBusy, setDelegationBulkBusy] = useState(false);
   const [delegationError, setDelegationError] = useState<string>();
   // Updated during render so an in-flight refresh can see a session change
   // before its effect cleanup runs.
   const delegationSessionRef = useRef(sessionId);
   delegationSessionRef.current = sessionId;
+  const chatReloadRef = useRef(chat.reload);
+  chatReloadRef.current = chat.reload;
+  const deliveredDelegationIdsRef = useRef<Set<string>>(new Set());
+  const deliveredSeededSessionRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    deliveredDelegationIdsRef.current = new Set();
+    deliveredSeededSessionRef.current = undefined;
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const authErr = params.get('delegationAuthError');
+    if (authErr) {
+      setDelegationError(`Delegation authorization failed: ${authErr}`);
+    }
+  }, [sessionId]);
+
+  const applyDelegationSnapshot = useCallback(
+    (
+      requestedSessionId: string,
+      drafts: DelegationDraft[],
+      items: ChatDelegationSummary[],
+      allowReload: boolean,
+      freshSinceMs?: number,
+    ) => {
+      if (delegationSessionRef.current !== requestedSessionId) return;
+      const isSeeded = deliveredSeededSessionRef.current === requestedSessionId;
+      let hasNewDelivery = false;
+      for (const item of items) {
+        if (item.reportDeliveredAt) {
+          const unseen = !deliveredDelegationIdsRef.current.has(item.id);
+          const deliveredAtMs = Date.parse(item.reportDeliveredAt);
+          const isFresh =
+            freshSinceMs !== undefined &&
+            Number.isFinite(deliveredAtMs) &&
+            deliveredAtMs >= freshSinceMs;
+          if (unseen && ((allowReload && isSeeded) || isFresh)) {
+            hasNewDelivery = true;
+          }
+          deliveredDelegationIdsRef.current.add(item.id);
+        }
+      }
+      deliveredSeededSessionRef.current = requestedSessionId;
+      setDelegationDrafts(drafts);
+      setDelegations(items);
+      if (hasNewDelivery) {
+        void chatReloadRef.current();
+      }
+    },
+    [],
+  );
 
   const refreshDelegations = useCallback(async () => {
     if (!delegationEnabled) return;
     const requestedSessionId = sessionId;
-    let snapshot: [
-      DelegationDraft[],
-      DelegationPendingAction[],
-      ChatDelegationSummary[],
-    ];
+    let snapshot: [DelegationDraft[], ChatDelegationSummary[]];
     try {
       snapshot = await Promise.all([
         api.listDelegationDrafts
           ? api.listDelegationDrafts(requestedSessionId)
-          : Promise.resolve([]),
-        api.listDelegationPendingActions
-          ? api.listDelegationPendingActions(requestedSessionId, {
-              status: 'pending',
-            })
           : Promise.resolve([]),
         api.listDelegations
           ? api.listDelegations(requestedSessionId)
           : Promise.resolve([]),
       ]);
     } catch {
-      // A failed background read keeps the last snapshot, so one transient
-      // error does not hide a pending action or stop the live refresh.
       return;
     }
-    const [drafts, actions, chains] = snapshot;
-    // A refresh started for a session the user has left must not overwrite
-    // the session that is now on screen.
-    if (delegationSessionRef.current !== requestedSessionId) return;
-    setDelegationDrafts(drafts);
-    setPendingActions(actions);
-    setDelegationChains(chains);
-  }, [api, delegationEnabled, sessionId]);
+    const [drafts, items] = snapshot;
+    applyDelegationSnapshot(requestedSessionId, drafts, items, true);
+  }, [api, applyDelegationSnapshot, delegationEnabled, sessionId]);
 
   useEffect(() => {
     if (!delegationEnabled) return undefined;
     let cancelled = false;
     const requestedSessionId = sessionId;
+    const freshSinceMs = Date.now() - 5_000;
     const loadDrafts = api.listDelegationDrafts
       ? api.listDelegationDrafts(requestedSessionId).catch(() => [])
       : Promise.resolve([]);
-    const loadPending = api.listDelegationPendingActions
-      ? api
-          .listDelegationPendingActions(requestedSessionId, {
-            status: 'pending',
-          })
-          .catch(() => [])
-      : Promise.resolve([]);
-    const loadChains = api.listDelegations
+    const loadDelegations = api.listDelegations
       ? api.listDelegations(requestedSessionId).catch(() => [])
       : Promise.resolve([]);
-    Promise.all([loadDrafts, loadPending, loadChains]).then(
-      ([drafts, actions, chains]) => {
-        if (cancelled || delegationSessionRef.current !== requestedSessionId) {
-          return;
-        }
-        setDelegationDrafts(drafts);
-        setPendingActions(actions);
-        setDelegationChains(chains);
-      },
-    );
+    Promise.all([loadDrafts, loadDelegations]).then(([drafts, items]) => {
+      if (cancelled) return;
+      applyDelegationSnapshot(
+        requestedSessionId,
+        drafts,
+        items,
+        false,
+        freshSinceMs,
+      );
+    });
     return () => {
       cancelled = true;
     };
-  }, [api, delegationEnabled, sessionId, running]);
+  }, [api, applyDelegationSnapshot, delegationEnabled, sessionId, running]);
 
-  useDelegationLiveRefresh({
-    enabled: delegationEnabled,
-    sessionId,
-    chains: delegationChains,
-    refresh: refreshDelegations,
-  });
+  const hasActiveDelegation = delegations.some(
+    d =>
+      d.status === 'running' ||
+      (d.status === 'completed' && !d.reportDeliveredAt),
+  );
+
+  useEffect(() => {
+    if (!delegationEnabled || !hasActiveDelegation) return undefined;
+    const DELEGATION_POLL_MS = 5_000;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const start = () => {
+      if (timer !== undefined) return;
+      timer = setInterval(() => {
+        void refreshDelegations();
+      }, DELEGATION_POLL_MS);
+    };
+    const stop = () => {
+      if (timer === undefined) return;
+      clearInterval(timer);
+      timer = undefined;
+    };
+    const isHidden = () =>
+      typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    if (!isHidden()) {
+      start();
+    }
+    const onVisibilityChange = () => {
+      if (isHidden()) {
+        stop();
+      } else {
+        void refreshDelegations();
+        start();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+    return () => {
+      stop();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+    };
+  }, [delegationEnabled, hasActiveDelegation, refreshDelegations]);
 
   const confirmDelegationDraft = useCallback(
     async (draftId: string) => {
-      if (!api.confirmDelegationDraft) return;
+      if (!api.authorizeDelegationDraft) return;
       setDelegationBusyDraftId(draftId);
       setDelegationError(undefined);
       try {
-        await api.confirmDelegationDraft(sessionId, draftId);
-        setDelegationDrafts(prev => prev.filter(d => d.id !== draftId));
-        await refreshDelegations();
+        const redirectAfter =
+          typeof window !== 'undefined'
+            ? `${window.location.pathname}${window.location.search}`
+            : undefined;
+        const res = await api.authorizeDelegationDraft(sessionId, draftId, {
+          ...(redirectAfter ? { redirectAfter } : {}),
+        });
+        if (typeof window !== 'undefined') {
+          window.location.assign(res.authorizationUrl);
+        }
       } catch (error) {
         setDelegationError(describeError(error));
       } finally {
         setDelegationBusyDraftId(undefined);
       }
     },
-    [api, refreshDelegations, sessionId],
-  );
-
-  const stopDelegationChain = useCallback(
-    async (chainId: string) => {
-      if (!api.stopDelegationChain) return;
-      setStoppingChainId(chainId);
-      setDelegationError(undefined);
-      try {
-        await api.stopDelegationChain(sessionId, chainId);
-        await refreshDelegations();
-      } catch (error) {
-        setDelegationError(describeError(error));
-      } finally {
-        setStoppingChainId(undefined);
-      }
-    },
-    [api, refreshDelegations, sessionId],
+    [api, sessionId],
   );
 
   const rejectDelegationDraft = useCallback(
@@ -699,82 +725,63 @@ export function SessionView(props: SessionViewProps) {
     [api, sessionId],
   );
 
-  const approvePendingAction = useCallback(
-    async (actionId: string) => {
-      if (!api.approveDelegationPendingAction) return;
-      setDelegationBusyActionId(actionId);
+  const approveDelegationStep = useCallback(
+    async (
+      delegationId: string,
+      stepId: string,
+      decision: 'approve' | 'reject',
+    ) => {
+      if (!api.approveDelegationStep) return;
+      setBusyDelegationId(delegationId);
       setDelegationError(undefined);
       try {
-        const updated = await api.approveDelegationPendingAction(
-          sessionId,
-          actionId,
-        );
-        setPendingActions(prev =>
-          prev.map(a => (a.id === actionId ? updated : a)),
-        );
+        await api.approveDelegationStep(sessionId, delegationId, {
+          stepId,
+          decision,
+        });
+        await refreshDelegations();
       } catch (error) {
         setDelegationError(describeError(error));
       } finally {
-        setDelegationBusyActionId(undefined);
+        setBusyDelegationId(undefined);
       }
     },
-    [api, sessionId],
+    [api, refreshDelegations, sessionId],
   );
 
-  const rejectPendingAction = useCallback(
-    async (actionId: string) => {
-      if (!api.rejectDelegationPendingAction) return;
-      setDelegationBusyActionId(actionId);
+  const appendDelegationMessage = useCallback(
+    async (delegationId: string, message: string) => {
+      if (!api.appendDelegationMessage) return;
+      setBusyDelegationId(delegationId);
       setDelegationError(undefined);
       try {
-        const updated = await api.rejectDelegationPendingAction(
-          sessionId,
-          actionId,
-        );
-        setPendingActions(prev =>
-          prev.map(a => (a.id === actionId ? updated : a)),
-        );
+        await api.appendDelegationMessage(sessionId, delegationId, { message });
+        await refreshDelegations();
       } catch (error) {
         setDelegationError(describeError(error));
       } finally {
-        setDelegationBusyActionId(undefined);
+        setBusyDelegationId(undefined);
       }
     },
-    [api, sessionId],
+    [api, refreshDelegations, sessionId],
   );
 
-  const approveAllPendingActions = useCallback(async () => {
-    if (!api.approveAllDelegationPendingActions) return;
-    setDelegationBulkBusy(true);
-    setDelegationError(undefined);
-    try {
-      const updated = await api.approveAllDelegationPendingActions(sessionId);
-      const byId = new Map(updated.map(item => [item.id, item]));
-      setPendingActions(prev => prev.map(a => byId.get(a.id) ?? a));
-    } catch (error) {
-      setDelegationError(describeError(error));
-    } finally {
-      setDelegationBulkBusy(false);
-    }
-  }, [api, sessionId]);
-
-  const rejectAllPendingActions = useCallback(async () => {
-    if (!api.rejectAllDelegationPendingActions) return;
-    setDelegationBulkBusy(true);
-    setDelegationError(undefined);
-    try {
-      await api.rejectAllDelegationPendingActions(sessionId);
-      setPendingActions(prev =>
-        prev.map(a =>
-          a.status === 'pending' ? { ...a, status: 'rejected' } : a,
-        ),
-      );
-    } catch (error) {
-      setDelegationError(describeError(error));
-    } finally {
-      setDelegationBulkBusy(false);
-    }
-  }, [api, sessionId]);
+  const stopDelegation = useCallback(
+    async (delegationId: string) => {
+      if (!api.stopDelegation) return;
+      setBusyDelegationId(delegationId);
+      setDelegationError(undefined);
+      try {
+        await api.stopDelegation(sessionId, delegationId);
+        await refreshDelegations();
+      } catch (error) {
+        setDelegationError(describeError(error));
+      } finally {
+        setBusyDelegationId(undefined);
+      }
+    },
+    [api, refreshDelegations, sessionId],
+  );
 
   const taskActions = {
     tokenExchangeEnabled: inputConfig?.tokenExchange?.enabled === true,
@@ -787,267 +794,233 @@ export function SessionView(props: SessionViewProps) {
 
   return (
     <AsyncTaskActionsProvider value={taskActions}>
-      <AsyncTaskSignalsProvider value={taskSignals}>
-        <AssistantRuntimeProvider runtime={runtime}>
-          <AttachmentLoaderContext.Provider value={loadAttachment}>
-            <ThreadPrimitive.Root className={cx('chat-main')}>
-              {!readOnly && activeLiveShares.length > 0 && (
-                <div
-                  className={cx('share-live-banner')}
-                  role="status"
-                  aria-label="Live sharing"
-                >
-                  <span>Live sharing with:</span>
-                  {activeLiveShares.map(share => (
-                    <span key={share.id} className={cx('share-live-recipient')}>
-                      <span>{share.subjectRef}</span>
-                      <Button
-                        variant="tertiary"
-                        size="small"
-                        onPress={() => stopLiveShare(share.id)}
-                        aria-label={`Stop live sharing with ${share.subjectRef}`}
-                      >
-                        Stop
-                      </Button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              {isChild && parentSessionId && (
-                <div
-                  className={cx('subsession-readonly-banner')}
-                  role="status"
-                  aria-label="Sub-session"
-                >
-                  <span>Delegated sub-session — read-only</span>
-                  <div className={cx('subsession-banner-actions')}>
-                    {running && (
-                      <Button
-                        variant="tertiary"
-                        size="small"
-                        onPress={() => void chat.stop()}
-                      >
-                        Stop
-                      </Button>
-                    )}
+      <AssistantRuntimeProvider runtime={runtime}>
+        <AttachmentLoaderContext.Provider value={loadAttachment}>
+          <ThreadPrimitive.Root className={cx('chat-main')}>
+            {!readOnly && activeLiveShares.length > 0 && (
+              <div
+                className={cx('share-live-banner')}
+                role="status"
+                aria-label="Live sharing"
+              >
+                <span>Live sharing with:</span>
+                {activeLiveShares.map(share => (
+                  <span key={share.id} className={cx('share-live-recipient')}>
+                    <span>{share.subjectRef}</span>
                     <Button
-                      variant="secondary"
+                      variant="tertiary"
                       size="small"
-                      isDisabled={!props.onOpenSession}
-                      onPress={() => props.onOpenSession?.(parentSessionId)}
+                      onPress={() => stopLiveShare(share.id)}
+                      aria-label={`Stop live sharing with ${share.subjectRef}`}
                     >
-                      Return to main conversation
+                      Stop
                     </Button>
-                  </div>
-                </div>
-              )}
-              {shared && (
-                <div
-                  className={cx('share-readonly-banner')}
-                  role="status"
-                  aria-label="Shared conversation"
-                >
-                  <span>
-                    {shared.mode === 'snapshot'
-                      ? `Shared snapshot${
-                          shared.snapshotAt
-                            ? ` (${formatShareTime(shared.snapshotAt)})`
-                            : ''
-                        } — read-only`
-                      : `Shared live conversation${
-                          shared.expiresAt
-                            ? ` (expires ${formatShareTime(shared.expiresAt)})`
-                            : ''
-                        } — read-only`}
                   </span>
+                ))}
+              </div>
+            )}
+            {shared && (
+              <div
+                className={cx('share-readonly-banner')}
+                role="status"
+                aria-label="Shared conversation"
+              >
+                <span>
+                  {shared.mode === 'snapshot'
+                    ? `Shared snapshot${
+                        shared.snapshotAt
+                          ? ` (${formatShareTime(shared.snapshotAt)})`
+                          : ''
+                      } — read-only`
+                    : `Shared live conversation${
+                        shared.expiresAt
+                          ? ` (expires ${formatShareTime(shared.expiresAt)})`
+                          : ''
+                      } — read-only`}
+                </span>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  isDisabled={forking}
+                  onPress={() => void fork()}
+                >
+                  {forking ? 'Copying…' : 'Copy to my sessions'}
+                </Button>
+              </div>
+            )}
+            {!readOnly && (
+              <div className={cx('session-toolbar')}>
+                <ToolsetPanel
+                  toolsets={toolsets}
+                  enabled={enabled}
+                  disabled={running}
+                  onChange={changeToolsets}
+                />
+                <div className={cx('session-toolbar-actions')}>
                   <Button
-                    variant="secondary"
+                    variant="tertiary"
                     size="small"
+                    iconStart={<RiGitBranchLine size="1em" />}
                     isDisabled={forking}
                     onPress={() => void fork()}
                   >
-                    {forking ? 'Copying…' : 'Copy to my sessions'}
+                    {forking ? 'Forking…' : 'Fork'}
+                  </Button>
+                  <Button
+                    className={cx('session-toolbar-share')}
+                    variant="tertiary"
+                    size="small"
+                    iconStart={<RiShareForwardLine size="1em" />}
+                    onPress={() => setShareOpen(open => !open)}
+                  >
+                    Share
                   </Button>
                 </div>
-              )}
-              {!readOnly && (
-                <div className={cx('session-toolbar')}>
-                  <ToolsetPanel
-                    toolsets={toolsets}
-                    enabled={enabled}
-                    disabled={running}
-                    onChange={changeToolsets}
-                  />
-                  <div className={cx('session-toolbar-actions')}>
-                    <Button
-                      variant="tertiary"
-                      size="small"
-                      iconStart={<RiGitBranchLine size="1em" />}
-                      isDisabled={forking}
-                      onPress={() => void fork()}
-                    >
-                      {forking ? 'Forking…' : 'Fork'}
-                    </Button>
-                    <Button
-                      className={cx('session-toolbar-share')}
-                      variant="tertiary"
-                      size="small"
-                      iconStart={<RiShareForwardLine size="1em" />}
-                      onPress={() => setShareOpen(open => !open)}
-                    >
-                      Share
-                    </Button>
-                  </div>
-                </div>
-              )}
-              {!readOnly && shareOpen && (
-                <ShareDialog
-                  api={api}
-                  sessionId={sessionId}
-                  shareUrl={`${
-                    typeof window !== 'undefined' ? window.location.origin : ''
-                  }${chatRootPath}/${encodeURIComponent(sessionId)}`}
-                  shares={shares}
-                  onSharesChange={setShares}
-                  onClose={() => setShareOpen(false)}
-                />
-              )}
-              {(toolsetError || shareError || directStartError) && (
-                <div className={cx('chat-error')} role="alert">
-                  {toolsetError ?? shareError ?? directStartError}
-                </div>
-              )}
-              <MessageList
-                busy={chat.busy}
-                disabled={chat.deciding || readOnly}
-                notice={chat.notice}
-                busyWait={chat.busyWait}
-                tools={tools}
-                decisions={chat.decisions}
-                toolResults={toolResults}
-                toolResultsReadOnly={readOnly}
-                error={chat.error}
-                interrupted={!readOnly && chat.interrupted && chat.canResend}
-                onSendAgain={readOnly ? undefined : chat.sendAgain}
-                onSendTextAgain={
-                  readOnly || running || chat.busy
-                    ? undefined
-                    : chat.sendTextAgain
-                }
-                onForkFromSeq={readOnly ? undefined : forkFromSeq}
-                forking={forking}
-                onOpenSession={props.onOpenSession}
-                runUsage={chat.runUsage}
-                loadModelInputs={shared ? undefined : loadModelInputs}
+              </div>
+            )}
+            {!readOnly && shareOpen && (
+              <ShareDialog
+                api={api}
+                sessionId={sessionId}
+                shareUrl={`${
+                  typeof window !== 'undefined' ? window.location.origin : ''
+                }${chatRootPath}/${encodeURIComponent(sessionId)}`}
+                shares={shares}
+                onSharesChange={setShares}
+                onClose={() => setShareOpen(false)}
               />
-              {delegationEnabled &&
-                (delegationChains.length > 0 ||
-                  delegationDrafts.length > 0 ||
-                  pendingActions.length > 0) && (
-                  <div className={cx('delegation-region')}>
-                    <DelegationsPanel
-                      chains={delegationChains}
-                      stoppingChainId={stoppingChainId}
-                      error={
-                        delegationDrafts.length === 0 &&
-                        pendingActions.length === 0
-                          ? delegationError
-                          : undefined
-                      }
-                      onStop={chainId => void stopDelegationChain(chainId)}
-                      onOpenSubSession={props.onOpenSession}
-                    />
-                    {delegationDrafts.map(draft => (
-                      <DelegationPlanCard
-                        key={draft.id}
-                        draft={draft}
-                        busy={delegationBusyDraftId === draft.id}
-                        error={delegationError}
-                        onConfirm={id => void confirmDelegationDraft(id)}
-                        onReject={id => void rejectDelegationDraft(id)}
-                      />
-                    ))}
-                    <DelegationPendingActionsPanel
-                      actions={pendingActions}
-                      busyActionId={delegationBusyActionId}
-                      bulkBusy={delegationBulkBusy}
-                      error={
-                        delegationDrafts.length === 0
-                          ? delegationError
-                          : undefined
-                      }
-                      onApprove={id => void approvePendingAction(id)}
-                      onReject={id => void rejectPendingAction(id)}
-                      onApproveAll={() => void approveAllPendingActions()}
-                      onRejectAll={() => void rejectAllPendingActions()}
-                    />
-                  </div>
-                )}
-              {!readOnly && (
-                <div className={cx('chat-composer-dock')}>
-                  <ComposerQueue
-                    queue={queue}
-                    paused={chat.queuePaused}
-                    pausedReason={chat.queuePausedReason}
-                    notice={recoveredNotice ?? chat.queueNotice}
-                    onContinue={() => {
-                      setRecoveredNotice(undefined);
-                      chat.continueQueue();
-                    }}
-                    moving={chat.queueMoving}
-                    canSendNow={
-                      chat.activeRun?.status === 'running' &&
-                      !isDelegatedReport &&
-                      !chat.followingNext &&
-                      !chat.sendingNow
+            )}
+            {(toolsetError || shareError || directStartError) && (
+              <div className={cx('chat-error')} role="alert">
+                {toolsetError ?? shareError ?? directStartError}
+              </div>
+            )}
+            <MessageList
+              busy={chat.busy}
+              disabled={chat.deciding || readOnly}
+              notice={chat.notice}
+              busyWait={chat.busyWait}
+              tools={tools}
+              decisions={chat.decisions}
+              toolResults={toolResults}
+              toolResultsReadOnly={readOnly}
+              error={chat.error}
+              interrupted={!readOnly && chat.interrupted && chat.canResend}
+              onSendAgain={readOnly ? undefined : chat.sendAgain}
+              onSendTextAgain={
+                readOnly || running || chat.busy
+                  ? undefined
+                  : chat.sendTextAgain
+              }
+              onForkFromSeq={readOnly ? undefined : forkFromSeq}
+              forking={forking}
+              onOpenSession={props.onOpenSession}
+              runUsage={chat.runUsage}
+              loadModelInputs={shared ? undefined : loadModelInputs}
+            />
+            {delegationEnabled &&
+              (delegations.length > 0 ||
+                delegationDrafts.length > 0 ||
+                delegationError) && (
+                <div className={cx('delegation-region')}>
+                  <DelegationsPanel
+                    delegations={delegations}
+                    workflowUiBaseUrl={
+                      inputConfig?.delegation?.workflowUiBaseUrl
                     }
-                    maxMessages={queueMax}
-                    onRecoverDraft={recoverQueueDraft}
-                  />
-                  <Composer
-                    hint={hint}
-                    placeholder={placeholder}
-                    sendLabel={
-                      waiting || isDelegatedReport ? 'Queue' : undefined
-                    }
-                    canQueue={running && !waiting && !isDelegatedReport}
-                    canStop={running}
-                    rejections={rejections}
-                    onRemoveAttachment={attachments?.remove}
-                    contents={contents}
-                    contextUsage={{
-                      inputTokens: latestContextInputTokens(chat.runs),
-                      tokenBudget: modelSelection.tokenBudget,
-                    }}
-                    modelSelector={{
-                      showModelSelector: modelSelection.showModelSelector,
-                      showReasoningSelector:
-                        modelSelection.showReasoningSelector,
-                      models: modelSelection.models,
-                      modelId: modelSelection.effectiveModelId,
-                      reasoningEffort: modelSelection.effectiveReasoningEffort,
-                      disabled: inRun,
-                      onModelChange: changeModel,
-                      onReasoningChange: changeReasoning,
-                    }}
-                    directStarts={inputConfig?.directStarts}
-                    onDirectStart={startTask}
-                    autoApprove={
-                      inputConfig?.allowAutoApproveTasks
-                        ? {
-                            enabled: autoApprove,
-                            disabled: inRun,
-                            onChange: changeAutoApprove,
-                          }
+                    busyDelegationId={busyDelegationId}
+                    error={
+                      delegationDrafts.length === 0
+                        ? delegationError
                         : undefined
                     }
+                    onApproveStep={(id, stepId, decision) =>
+                      void approveDelegationStep(id, stepId, decision)
+                    }
+                    onAppendMessage={(id, msg) =>
+                      appendDelegationMessage(id, msg)
+                    }
+                    onStop={id => void stopDelegation(id)}
                   />
+                  {delegationDrafts.map(draft => (
+                    <DelegationPlanCard
+                      key={draft.id}
+                      draft={draft}
+                      busy={delegationBusyDraftId === draft.id}
+                      error={delegationError}
+                      onConfirm={id => void confirmDelegationDraft(id)}
+                      onReject={id => void rejectDelegationDraft(id)}
+                    />
+                  ))}
+                  {delegations.length === 0 &&
+                    delegationDrafts.length === 0 &&
+                    delegationError && (
+                      <div className={cx('chat-error')} role="alert">
+                        {delegationError}
+                      </div>
+                    )}
                 </div>
               )}
-            </ThreadPrimitive.Root>
-          </AttachmentLoaderContext.Provider>
-        </AssistantRuntimeProvider>
-      </AsyncTaskSignalsProvider>
+            {!readOnly && (
+              <div className={cx('chat-composer-dock')}>
+                <ComposerQueue
+                  queue={queue}
+                  paused={chat.queuePaused}
+                  pausedReason={chat.queuePausedReason}
+                  notice={recoveredNotice ?? chat.queueNotice}
+                  onContinue={() => {
+                    setRecoveredNotice(undefined);
+                    chat.continueQueue();
+                  }}
+                  moving={chat.queueMoving}
+                  canSendNow={
+                    chat.activeRun?.status === 'running' &&
+                    !chat.followingNext &&
+                    !chat.sendingNow
+                  }
+                  maxMessages={queueMax}
+                  onRecoverDraft={recoverQueueDraft}
+                />
+                <Composer
+                  hint={hint}
+                  placeholder={placeholder}
+                  sendLabel={waiting ? 'Queue' : undefined}
+                  canQueue={running && !waiting}
+                  canStop={running}
+                  rejections={rejections}
+                  onRemoveAttachment={attachments?.remove}
+                  contents={contents}
+                  contextUsage={{
+                    inputTokens: latestContextInputTokens(chat.runs),
+                    tokenBudget: modelSelection.tokenBudget,
+                  }}
+                  modelSelector={{
+                    showModelSelector: modelSelection.showModelSelector,
+                    showReasoningSelector: modelSelection.showReasoningSelector,
+                    models: modelSelection.models,
+                    modelId: modelSelection.effectiveModelId,
+                    reasoningEffort: modelSelection.effectiveReasoningEffort,
+                    disabled: inRun,
+                    onModelChange: changeModel,
+                    onReasoningChange: changeReasoning,
+                  }}
+                  directStarts={inputConfig?.directStarts}
+                  onDirectStart={startTask}
+                  autoApprove={
+                    inputConfig?.allowAutoApproveTasks
+                      ? {
+                          enabled: autoApprove,
+                          disabled: inRun,
+                          onChange: changeAutoApprove,
+                        }
+                      : undefined
+                  }
+                />
+              </div>
+            )}
+          </ThreadPrimitive.Root>
+        </AttachmentLoaderContext.Provider>
+      </AssistantRuntimeProvider>
     </AsyncTaskActionsProvider>
   );
 }

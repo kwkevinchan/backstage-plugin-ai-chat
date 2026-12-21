@@ -4540,7 +4540,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@grpc/grpc-js@npm:^1.10.9, @grpc/grpc-js@npm:^1.11.1":
+"@grpc/grpc-js@npm:^1.10.9, @grpc/grpc-js@npm:^1.11.1, @grpc/grpc-js@npm:^1.12.4":
   version: 1.14.7
   resolution: "@grpc/grpc-js@npm:1.14.7"
   dependencies:
@@ -5664,6 +5664,19 @@ __metadata:
     knex: "npm:^3.1.0"
     pg: "npm:^8.13.0"
     supertest: "npm:^7.0.0"
+  languageName: unknown
+  linkType: soft
+
+"@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation@workspace:plugins/ai-chat-backend-module-temporal-delegation":
+  version: 0.0.0-use.local
+  resolution: "@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation@workspace:plugins/ai-chat-backend-module-temporal-delegation"
+  dependencies:
+    "@backstage/backend-plugin-api": "backstage:^"
+    "@backstage/backend-test-utils": "backstage:^"
+    "@backstage/cli": "backstage:^"
+    "@backstage/config": "backstage:^"
+    "@kwkevinchan/backstage-plugin-ai-chat-node": "workspace:^"
+    "@temporalio/client": "npm:~1.24.0"
   languageName: unknown
   linkType: soft
 
@@ -10587,6 +10600,44 @@ __metadata:
   version: 8.21.3
   resolution: "@tanstack/table-core@npm:8.21.3"
   checksum: 10c0/40e3560e6d55e07cc047024aa7f83bd47a9323d21920d4adabba8071fd2d21230c48460b26cedf392588f8265b9edc133abb1b0d6d0adf4dae0970032900a8c9
+  languageName: node
+  linkType: hard
+
+"@temporalio/client@npm:~1.24.0":
+  version: 1.24.0
+  resolution: "@temporalio/client@npm:1.24.0"
+  dependencies:
+    "@grpc/grpc-js": "npm:^1.12.4"
+    "@temporalio/common": "npm:1.24.0"
+    "@temporalio/proto": "npm:1.24.0"
+    abort-controller: "npm:^3.0.0"
+    long: "npm:^5.3.2"
+    nexus-rpc: "npm:^0.0.3"
+    uuid: "npm:^11.1.0"
+  checksum: 10c0/9a62a9b33bb76d5a2f58be42939a309953036bf813a568858992c0a45f13a4c5b3d2d85791b24ba9ee206e2f4806fcabd17bf277261e00a46635be8ab1562cbe
+  languageName: node
+  linkType: hard
+
+"@temporalio/common@npm:1.24.0":
+  version: 1.24.0
+  resolution: "@temporalio/common@npm:1.24.0"
+  dependencies:
+    "@temporalio/proto": "npm:1.24.0"
+    long: "npm:^5.3.2"
+    ms: "npm:3.0.0-canary.1"
+    nexus-rpc: "npm:^0.0.3"
+    protobufjs: "npm:^8.7.1"
+  checksum: 10c0/48ece722407cb3cb5f6276b8fc03cecf63057457812d4d50d5516163d3418a957dc0d9e9fdfd9a7175d646527ef46985c9db3f33b32738d8fa4da9895e094b0e
+  languageName: node
+  linkType: hard
+
+"@temporalio/proto@npm:1.24.0":
+  version: 1.24.0
+  resolution: "@temporalio/proto@npm:1.24.0"
+  dependencies:
+    long: "npm:^5.3.2"
+    protobufjs: "npm:^8.7.1"
+  checksum: 10c0/c8326ebd2c8ae70ec5803218b04f261801a19dfe52fa089efe608be37e135139e7ce49eb0410f63b9c55d7ad1c635a72e344cf32f85c7bc881cbc63af4175157
   languageName: node
   linkType: hard
 
@@ -24595,6 +24646,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"ms@npm:3.0.0-canary.1":
+  version: 3.0.0-canary.1
+  resolution: "ms@npm:3.0.0-canary.1"
+  checksum: 10c0/81040c55778c01b6cb8fd35aee71465b765a8ab5daa2f8d46a59f9fde0f86c668483232c82c9e8fb7d9379a3671b3bdd5f34b38e54dcedb608d791d149bb2815
+  languageName: node
+  linkType: hard
+
 "multer@npm:^2.0.2":
   version: 2.5.0
   resolution: "multer@npm:2.5.0"
@@ -24823,6 +24881,13 @@ __metadata:
   version: 2.1.2
   resolution: "netmask@npm:2.1.2"
   checksum: 10c0/229c8a0508e44071e22af5abe09855f4c38e03da345c28900d6ceffb4ccf60e6f6d1336f38ff362b09c64197cde6dbcb13dece1d16a3fd19d6b610dca8384023
+  languageName: node
+  linkType: hard
+
+"nexus-rpc@npm:^0.0.3":
+  version: 0.0.3
+  resolution: "nexus-rpc@npm:0.0.3"
+  checksum: 10c0/36ca4aafe11391250f97cfd2ce7172dba0ccf19c0e47d319d683f18ac87b7fefc906e8070cc163d15ca50f0eb199c7202ecec2f7df8245fb42ff2d3901e0f3ad
   languageName: node
   linkType: hard
 
@@ -27124,6 +27189,15 @@ __metadata:
     "@types/node": "npm:>=13.7.0"
     long: "npm:^5.3.2"
   checksum: 10c0/6c0dc6d4a2801825e39417bc116297d5261c0cf28892a5e28adafc13432331c0cb75603bbe50ad6f2715f3b0a9ce2896591ad6b51fdc8eae2d05b9ac2e4a8ec1
+  languageName: node
+  linkType: hard
+
+"protobufjs@npm:^8.7.1":
+  version: 8.8.1
+  resolution: "protobufjs@npm:8.8.1"
+  dependencies:
+    long: "npm:^5.3.2"
+  checksum: 10c0/6d0bbbc7d8f9e2bd559fc7c360184062133f010e9f85257d9cb1f0671b3d73f153956b5678a88e95420023efc6be8646e41f0fb664909add6ec3ee8f38dfe294
   languageName: node
   linkType: hard
 
@@ -31763,6 +31837,15 @@ __metadata:
   bin:
     uuid: dist/bin/uuid
   checksum: 10c0/eab18c27fe4ab9fb9709a5d5f40119b45f2ec8314f8d4cf12ce27e4c6f4ffa4a6321dc7db6c515068fa373c075b49691ba969f0010bf37f44c37ca40cd6bf7fe
+  languageName: node
+  linkType: hard
+
+"uuid@npm:^11.1.0":
+  version: 11.1.1
+  resolution: "uuid@npm:11.1.1"
+  bin:
+    uuid: dist/esm/bin/uuid
+  checksum: 10c0/9e3af58eba872ece5a5e76f4773a94fc78a0ef2c2444c38dbe6b42f41dadf76c01850fd783604f27986f6195e6286aef064d45987d401b2a33127b98ddf7c0c5
   languageName: node
   linkType: hard
 

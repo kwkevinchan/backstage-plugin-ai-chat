@@ -25,6 +25,7 @@ import type { ToolStatus } from './toolView';
 export const BUILT_IN_TOOLS: ReadonlySet<string> = new Set([
   UPDATE_PLAN_TOOL,
   'load_skill',
+  'propose_delegation',
 ]);
 
 export function isBuiltInTool(toolId: string): boolean {
