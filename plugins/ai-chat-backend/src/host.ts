@@ -502,18 +502,6 @@ export function createHost(ports: HostPorts) {
             DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS,
           maxBudget: { ...DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET },
         };
-        const dispatchExchanger = ports.dispatch?.exchange;
-        const dispatchTxCfg = ports.dispatch?.tokenExchange;
-        const tokenExchangeFallback =
-          dispatchExchanger &&
-          dispatchTxCfg?.enabled &&
-          dispatchTxCfg.encryptionKey
-            ? {
-                exchanger: dispatchExchanger,
-                encryptionKey: Buffer.from(dispatchTxCfg.encryptionKey),
-                ticketTtlSeconds: dispatchTxCfg.ticketTtlSeconds,
-              }
-            : undefined;
         const service = new DelegationService({
           sessions,
           items,
@@ -533,9 +521,6 @@ export function createHost(ports: HostPorts) {
                   cfg.catalog,
                 ),
               }
-            : {}),
-          ...(tokenExchangeFallback
-            ? { tokenExchange: tokenExchangeFallback }
             : {}),
           ...(cfg.grant ? { grant: cfg.grant } : {}),
           ...(cfg.offlineAuth ? { offlineAuth: cfg.offlineAuth } : {}),

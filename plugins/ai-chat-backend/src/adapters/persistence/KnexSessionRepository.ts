@@ -295,7 +295,6 @@ export class KnexSessionRepository implements SessionRepository {
               )),
             );
           }
-          // Delete bottom-up because `parent_session_id` uses `ON DELETE RESTRICT`.
           for (const id of tree.bottomUpIds) {
             const count = await trx('sessions').where({ id }).delete();
             if (count === 0 && id === sessionId) {
@@ -517,7 +516,7 @@ async function deleteExpired(
         }
         const after = await runIdsForSessions(trx, tree.allIds);
         if (!sameIds(held, after)) throw new DeleteRestart();
-        if (await hasActiveDelegation(trx, tree.allIds)) {
+        if (await hasActiveDelegation(trx, tree.allIds, cutoff)) {
           return undefined;
         }
         const now = opts.clock.now();
@@ -556,12 +555,16 @@ async function deleteExpired(
 async function hasActiveDelegation(
   trx: Knex.Transaction,
   sessionIds: readonly string[],
+  updatedSince?: string,
 ): Promise<boolean> {
   if (sessionIds.length === 0) return false;
-  const active = await trx('delegation_records')
+  const query = trx('delegation_records')
     .whereIn('session_id', [...sessionIds])
-    .whereIn('status', [...ACTIVE_DELEGATION_RECORD_STATUSES])
-    .first('id');
+    .whereIn('status', [...ACTIVE_DELEGATION_RECORD_STATUSES]);
+  if (updatedSince !== undefined) {
+    query.andWhere('updated_at', '>=', updatedSince);
+  }
+  const active = await query.first('id');
   return Boolean(active);
 }
 

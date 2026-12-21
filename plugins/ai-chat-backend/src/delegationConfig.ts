@@ -129,9 +129,10 @@ export type { DelegationGrantConfig, DelegationOfflineAuthConfig };
 /**
  * Delegated-run configuration (`aiChat.delegation`).
  *
- * `active` is true when `enabled` is true and Backstage DCR/CIMD endpoints are
- * not enabled. At plugin init time, a `DelegationWorkflowClient` must also be
- * registered via `aiChatDelegationExtensionPoint` (for example by
+ * `active` is true when `enabled` is true, Backstage DCR/CIMD endpoints are
+ * not enabled, and `offlineAuth.enabled` is true. At plugin init time, a
+ * `DelegationWorkflowClient` must also be registered via
+ * `aiChatDelegationExtensionPoint` (for example by
  * `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation`).
  */
 export type DelegationConfig = {
@@ -301,6 +302,16 @@ export function readDelegationConfig(root: Config): DelegationConfig {
       active: false,
       disabledReason:
         'aiChat.delegation.enabled is true, but Backstage DCR/CIMD OIDC endpoints are enabled (which allow delegated user tokens to mint tokens without the delegated claim); delegation will remain inactive',
+      ...shared,
+    };
+  }
+
+  if (!offlineAuth) {
+    return {
+      enabled: true,
+      active: false,
+      disabledReason:
+        'aiChat.delegation.enabled is true, but aiChat.delegation.offlineAuth.enabled is not true; delegation will remain inactive',
       ...shared,
     };
   }

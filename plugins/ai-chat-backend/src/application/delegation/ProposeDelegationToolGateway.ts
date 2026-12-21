@@ -100,9 +100,6 @@ export class ProposeDelegationToolGateway implements ToolGateway {
       const result = await delegations.proposePlan({
         sessionId: ctx.sessionId,
         principal,
-        ...(this.deps.dispatchAuth.current()?.idpToken && {
-          subjectToken: this.deps.dispatchAuth.current()?.idpToken,
-        }),
         signal: opts.signal,
       });
       return {
@@ -112,12 +109,11 @@ export class ProposeDelegationToolGateway implements ToolGateway {
             ? {
                 mode: result.mode,
                 goal: result.plan.goal,
-                status: result.delegation?.status ?? 'running',
-                ...(result.delegation?.workflowId
-                  ? { workflowId: result.delegation.workflowId }
+                ...(result.authorizationUrl
+                  ? { authorizationUrl: result.authorizationUrl }
                   : {}),
                 message:
-                  'The delegation started in the background. Tell the user it is running and that a report will follow.',
+                  'This delegation met the automatic approval rules, so no confirmation card is shown. Present the authorizationUrl link to the user so they can authorize an offline token and start the workflow.',
               }
             : {
                 mode: result.mode,

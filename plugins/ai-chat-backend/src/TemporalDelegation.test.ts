@@ -70,6 +70,7 @@ import {
 import {
   DelegatedApprovalForbidden,
   DelegationEntityDenied,
+  DelegationIdpTokenRequired,
   DelegationOAuthStateInvalid,
   type Principal,
 } from './domain';
@@ -165,13 +166,6 @@ function makeFakeWorkflowClient() {
         accepted: true,
         stepId: input.stepId,
         decision: input.decision,
-      };
-    },
-    async addStep(input) {
-      return {
-        accepted: true,
-        stepId: input.step.id,
-        totalSteps: 1,
       };
     },
     async appendMessage(input) {
@@ -306,6 +300,16 @@ describe('Temporal delegation service & action', () => {
       ttlSeconds: 1800,
     };
 
+    const defaultFetchImpl: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          access_token: makeJwtPayload({ preferred_username: 'alice' }),
+          refresh_token: 'offline-refresh-default',
+          id_token: makeJwtPayload({ preferred_username: 'alice' }),
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+
     const service = new DelegationService({
       sessions,
       items,
@@ -340,30 +344,31 @@ describe('Temporal delegation service & action', () => {
         action: 'temporal:start-workflow',
         ttlSeconds: 300,
       },
-      offlineAuth: options.offlineAuthEnabled
-        ? {
-            enabled: true,
-            authorizationUrl:
-              'https://kc.test/realms/demo/protocol/openid-connect/auth',
-            tokenUrl:
-              'https://kc.test/realms/demo/protocol/openid-connect/token',
-            clientId: 'orchestrator',
-            clientSecret: 'orch-secret',
-            redirectUri:
-              'http://localhost:7007/api/ai-chat/delegations/oauth/callback',
-            encryptionKey: ENCRYPTION_KEY,
-            readScopes: [...DEFAULT_DELEGATION_OFFLINE_READ_SCOPES],
-            writeScopes: [...DEFAULT_DELEGATION_OFFLINE_WRITE_SCOPES],
-            ticketTtlSeconds: 300,
-            timeoutMs: 5000,
-            frontendReturnBaseUrl: 'http://localhost:3000',
-          }
-        : undefined,
+      offlineAuth:
+        options.offlineAuthEnabled === false
+          ? undefined
+          : {
+              enabled: true,
+              authorizationUrl:
+                'https://kc.test/realms/demo/protocol/openid-connect/auth',
+              tokenUrl:
+                'https://kc.test/realms/demo/protocol/openid-connect/token',
+              clientId: 'orchestrator',
+              clientSecret: 'orch-secret',
+              redirectUri:
+                'http://localhost:7007/api/ai-chat/delegations/oauth/callback',
+              encryptionKey: ENCRYPTION_KEY,
+              readScopes: [...DEFAULT_DELEGATION_OFFLINE_READ_SCOPES],
+              writeScopes: [...DEFAULT_DELEGATION_OFFLINE_WRITE_SCOPES],
+              ticketTtlSeconds: 300,
+              timeoutMs: 5000,
+              frontendReturnBaseUrl: 'http://localhost:3000',
+            },
       clock,
       ids,
       logger,
       offlineAuthPort: new DefaultDelegationOfflineAuthAdapter(
-        options.fetchImpl,
+        options.fetchImpl ?? defaultFetchImpl,
       ),
       maxChainsPerUser: 2,
       maxStepsPerChain: 6,
@@ -612,20 +617,43 @@ describe('Temporal delegation service & action', () => {
     }
   });
 
-  it('evaluates 5-condition auto-approve and blocks when Temporal reports a recent circuit-breaker trip (condition #5)', async () => {
+  it('returns PKCE authorizationUrl on 5-condition auto-approve without starting immediately, hides draft card, and blocks when circuit breaker tripped', async () => {
     const h = await createHarness({
-      offlineAuthEnabled: false,
+      offlineAuthEnabled: true,
       canAutoApprove: true,
       sessionAutoApprove: true,
     });
     try {
-      // First call: all 5 conditions hold -> auto_approved immediately.
+      // First call: all 5 conditions hold -> returns authorizationUrl without starting or creating a visible confirmation card.
       const first = await h.service.proposePlan({
         sessionId: h.session.id,
         principal: owner,
       });
       expect(first.mode).toBe('auto_approved');
+      expect(first.draft).toBeUndefined();
+      expect(first.delegation).toBeUndefined();
+      expect(first.authorizationUrl).toBeTruthy();
+      expect(h.wf.started).toHaveLength(0);
+      expect(
+        await h.service.listDrafts({
+          sessionId: h.session.id,
+          principal: owner,
+        }),
+      ).toHaveLength(0);
+
+      const firstState = new URL(first.authorizationUrl!).searchParams.get(
+        'state',
+      )!;
+      const started = await h.service.completeOfflineAuthCallback({
+        state: firstState,
+        code: 'kc-auto-code-1',
+      });
+      expect(started.workflowId).toBeTruthy();
       expect(h.wf.started).toHaveLength(1);
+      expect(h.wf.started[0].input.delegation?.ticket).toBeTruthy();
+
+      const saved = await h.store.getRecord(started.delegationId!);
+      expect(saved?.approvalMode).toBe('auto_approved');
 
       // Simulate Temporal reporting circuitBreakerTripped on that workflow.
       const wfId = h.wf.started[0].workflowId;
@@ -646,6 +674,131 @@ describe('Temporal delegation service & action', () => {
           'circuit_breaker_cooldown_active',
         ]),
       });
+    } finally {
+      await h.db.destroy();
+    }
+  });
+
+  it('rejects confirmDraft without offline OAuth and rejects OAuth callback with missing, malformed, claimless, or mismatched owner tokens', async () => {
+    const h = await createHarness({ offlineAuthEnabled: true });
+    try {
+      const proposed = await h.service.proposePlan({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      if (proposed.mode !== 'awaiting_confirm' || !proposed.draft) {
+        throw new Error('expected draft');
+      }
+      await expect(
+        h.service.confirmDraft({
+          sessionId: h.session.id,
+          draftId: proposed.draft.id,
+          principal: owner,
+        }),
+      ).rejects.toThrow(DelegationIdpTokenRequired);
+    } finally {
+      await h.db.destroy();
+    }
+
+    const badPayloads: Array<Record<string, unknown>> = [
+      { refresh_token: 'rt-1' }, // missing id_token and access_token
+      { refresh_token: 'rt-1', id_token: 'not-a-jwt' },
+      { refresh_token: 'rt-1', id_token: makeJwtPayload({}) }, // missing sub and preferred_username
+      {
+        refresh_token: 'rt-1',
+        id_token: makeJwtPayload({ preferred_username: 'bob' }),
+      }, // mismatched owner
+    ];
+    for (const payload of badPayloads) {
+      const badHarness = await createHarness({
+        offlineAuthEnabled: true,
+        fetchImpl: async () =>
+          new Response(JSON.stringify(payload), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          }),
+      });
+      try {
+        const proposed = await badHarness.service.proposePlan({
+          sessionId: badHarness.session.id,
+          principal: owner,
+        });
+        if (proposed.mode !== 'awaiting_confirm' || !proposed.draft) {
+          throw new Error('expected draft');
+        }
+        const auth = await badHarness.service.beginOfflineAuth({
+          sessionId: badHarness.session.id,
+          draftId: proposed.draft.id,
+          principal: owner,
+        });
+        await expect(
+          badHarness.service.completeOfflineAuthCallback({
+            state: auth.state,
+            code: 'code-bad',
+          }),
+        ).rejects.toThrow(DelegationOAuthStateInvalid);
+        expect(badHarness.wf.started).toHaveLength(0);
+      } finally {
+        await badHarness.db.destroy();
+      }
+    }
+  });
+
+  it('marks not-found and closed-without-result workflows terminal so hasActiveDelegation unblocks', async () => {
+    const h = await createHarness({
+      offlineAuthEnabled: true,
+      canAutoApprove: true,
+      sessionAutoApprove: true,
+    });
+    try {
+      const first = await h.service.proposePlan({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      const state = new URL(first.authorizationUrl!).searchParams.get('state')!;
+      const started = await h.service.completeOfflineAuthCallback({
+        state,
+        code: 'code-gone',
+      });
+      const { delegationId, workflowId } = started;
+      expect(await h.service.hasActiveDelegation(h.session.id)).toBe(true);
+
+      // Workflow vanished in Temporal.
+      h.wf.statuses.delete(workflowId!);
+      expect(await h.service.hasActiveDelegation(h.session.id)).toBe(false);
+      const goneRec = await h.store.getRecord(delegationId!);
+      expect(goneRec?.status).toBe('failed');
+      expect(goneRec?.endReason).toMatch(/not found/i);
+
+      // Workflow closed as completed without finalizing result -> failed.
+      await h.db('delegation_records').where({ id: delegationId }).update({
+        status: 'running',
+        end_reason: null,
+      });
+      h.wf.statuses.set(workflowId!, {
+        delegationId: delegationId!,
+        owner: owner.userRef,
+        status: 'completed',
+        queuedForQuota: false,
+        currentStepIndex: 0,
+        totalSteps: 1,
+        completedSteps: 0,
+        failedSteps: 0,
+        consecutiveFailures: 0,
+        circuitBreakerTripped: false,
+        usedTokens: 0,
+        toolCalls: 0,
+        executionMs: 0,
+        planExpiresAt: Date.now() + 600_000,
+        appendedMessages: [],
+        resultFinalized: false,
+      });
+      const listed = await h.service.listDelegations({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      expect(listed[0].status).toBe('failed');
+      expect(listed[0].endReason).toMatch(/without finalizing/i);
     } finally {
       await h.db.destroy();
     }
@@ -718,20 +871,24 @@ describe('Temporal delegation service & action', () => {
 
   it('enforces deliver-delegation-result security checks, handles unwrapped & { input } bodies, and delivers idempotently', async () => {
     const h = await createHarness({
-      offlineAuthEnabled: false,
+      offlineAuthEnabled: true,
       canAutoApprove: true,
       sessionAutoApprove: true,
     });
     try {
-      const started = await h.service.proposePlan({
+      const proposed = await h.service.proposePlan({
         sessionId: h.session.id,
         principal: owner,
       });
-      if (started.mode !== 'auto_approved' || !started.delegation) {
-        throw new Error('expected auto_approved');
+      if (proposed.mode !== 'auto_approved' || !proposed.authorizationUrl) {
+        throw new Error('expected auto_approved with authorizationUrl');
       }
-      const delegationId = started.delegation.id;
-      const wfId = started.delegation.workflowId;
+      const started = await h.service.completeOfflineAuthCallback({
+        state: new URL(proposed.authorizationUrl).searchParams.get('state')!,
+        code: 'code-deliver-1',
+      });
+      const delegationId = started.delegationId!;
+      const wfId = started.workflowId!;
 
       let registeredAction:
         | { name: string; action: (ctx: any) => Promise<any> }
@@ -864,21 +1021,26 @@ describe('Temporal delegation service & action', () => {
     }
   });
 
-  it('reconciles missed finalized reports on fallback read without duplicates and forwards workflow updates', async () => {
+  it('reconciles missed finalized reports only on fallback read (not listDelegations) and forwards workflow updates', async () => {
     const h = await createHarness({
-      offlineAuthEnabled: false,
+      offlineAuthEnabled: true,
       canAutoApprove: true,
       sessionAutoApprove: true,
     });
     try {
-      const started = await h.service.proposePlan({
+      const proposed = await h.service.proposePlan({
         sessionId: h.session.id,
         principal: owner,
       });
-      if (started.mode !== 'auto_approved' || !started.delegation) {
-        throw new Error('expected auto_approved');
+      if (proposed.mode !== 'auto_approved' || !proposed.authorizationUrl) {
+        throw new Error('expected auto_approved with authorizationUrl');
       }
-      const { id: delegationId, workflowId } = started.delegation;
+      const started = await h.service.completeOfflineAuthCallback({
+        state: new URL(proposed.authorizationUrl).searchParams.get('state')!,
+        code: 'code-reconcile-1',
+      });
+      const delegationId = started.delegationId!;
+      const workflowId = started.workflowId!;
 
       // Delegated principals cannot approve steps, append messages, or stop delegations.
       const delegated: Principal = { ...owner, delegated: true };
@@ -948,6 +1110,20 @@ describe('Temporal delegation service & action', () => {
         },
       });
 
+      // listDelegations updates snapshot status without appending the report.
+      const listed = await h.service.listDelegations({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      expect(listed[0].status).toBe('completed');
+      expect(listed[0].reportDeliveredAt).toBeUndefined();
+      expect(
+        (await h.items.read(h.session.id)).filter(
+          i => i.kind === 'agent_message',
+        ),
+      ).toHaveLength(0);
+
+      // reconcileFallbackReports (called on GET /sessions/:id) delivers idempotently.
       await h.service.reconcileFallbackReports({
         sessionId: h.session.id,
         ownerRef: owner.userRef,

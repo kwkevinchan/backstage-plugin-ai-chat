@@ -348,4 +348,14 @@ describe('readDelegationConfig', () => {
     expect(expCimdCfg.active).toBe(false);
     expect(expCimdCfg.disabledReason).toMatch(/DCR|CIMD/i);
   });
+
+  it('stays inactive when offlineAuth is missing or disabled', () => {
+    const withoutOfflineAuth = new ConfigReader({
+      aiChat: { delegation: { enabled: true } },
+    });
+    const cfg = readDelegationConfig(withoutOfflineAuth);
+    expect(cfg.enabled).toBe(true);
+    expect(cfg.active).toBe(false);
+    expect(cfg.disabledReason).toMatch(/offlineAuth/i);
+  });
 });

@@ -84,6 +84,10 @@ export interface DelegationWorkflowTargetResolver {
   }): Promise<DelegationTargetSpec>;
 }
 
+export type DelegationDraftRecordStatus =
+  | DelegationDraftStatus
+  | 'auto_approve_pending';
+
 export type DelegationDraftRecord = {
   id: string;
   rootSessionId: string;
@@ -91,7 +95,7 @@ export type DelegationDraftRecord = {
   origin: string;
   planJson: string;
   planHash: string;
-  status: DelegationDraftStatus;
+  status: DelegationDraftRecordStatus;
   expiresAt: string;
   createdAt: string;
   updatedAt: string;
@@ -166,7 +170,9 @@ export type DeliverReportIdempotentResult = {
  */
 export interface DelegationStore {
   createDraft(
-    draft: Omit<DelegationDraftRecord, 'status' | 'updatedAt'>,
+    draft: Omit<DelegationDraftRecord, 'status' | 'updatedAt'> & {
+      status?: 'awaiting_confirm' | 'auto_approve_pending';
+    },
   ): Promise<DelegationDraftRecord>;
 
   getDraft(draftId: string): Promise<DelegationDraftRecord | undefined>;
@@ -182,11 +188,18 @@ export interface DelegationStore {
     rootSessionId: string;
     ownerRef: string;
     nowIso: string;
-  }): Promise<DelegationDraftRecord | undefined>;
+  }): Promise<
+    | {
+        draft: DelegationDraftRecord;
+        previousStatus: 'awaiting_confirm' | 'auto_approve_pending';
+      }
+    | undefined
+  >;
 
   revertDraftToAwaitingConfirm(input: {
     draftId: string;
     nowIso: string;
+    status?: 'awaiting_confirm' | 'auto_approve_pending';
   }): Promise<void>;
 
   rejectDraft(input: {
@@ -213,6 +226,10 @@ export interface DelegationStore {
     sessionId: string;
     ownerRef: string;
   }): Promise<DelegationWorkflowRecord[]>;
+
+  listActiveRecordsBySession(
+    sessionId: string,
+  ): Promise<DelegationWorkflowRecord[]>;
 
   listRecentRecordsByOwner(input: {
     ownerRef: string;

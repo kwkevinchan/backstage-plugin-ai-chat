@@ -114,7 +114,19 @@ describe('TemporalDelegationClient', () => {
                 err.name = 'WorkflowNotFoundError';
                 throw err;
               }
+              if (workflowId === 'terminated-query-fail') {
+                throw new Error('Workflow execution already completed');
+              }
               return statusSnapshot as unknown as T;
+            },
+            async describe() {
+              if (workflowId === 'terminated-query-fail') {
+                return { status: { name: 'TERMINATED' } };
+              }
+              if (workflowId === 'closed-active-snapshot') {
+                return { status: { name: 'CANCELED' } };
+              }
+              return { status: { name: 'RUNNING' } };
             },
             async executeUpdate<T>(
               updateName: string,
@@ -126,13 +138,6 @@ describe('TemporalDelegationClient', () => {
                   accepted: true,
                   stepId: 's1',
                   decision: 'approve',
-                } as unknown as T;
-              }
-              if (updateName === 'addStep') {
-                return {
-                  accepted: true,
-                  stepId: 's2',
-                  totalSteps: 2,
                 } as unknown as T;
               }
               if (updateName === 'appendMessage') {
@@ -207,6 +212,12 @@ describe('TemporalDelegationClient', () => {
     expect(
       await client.getStatus({ workflowId: 'missing-wf' }),
     ).toBeUndefined();
+    expect(
+      await client.getStatus({ workflowId: 'terminated-query-fail' }),
+    ).toMatchObject({ status: 'failed', resultFinalized: false });
+    expect(
+      await client.getStatus({ workflowId: 'closed-active-snapshot' }),
+    ).toMatchObject({ status: 'cancelled', resultFinalized: false });
 
     expect(
       await client.approveStep({

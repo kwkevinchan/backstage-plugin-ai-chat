@@ -62,13 +62,11 @@ export class DelegationsController {
   async proposePlan(
     principal: Principal,
     sessionId: string,
-    subjectToken?: string,
   ): Promise<ProposeDelegationPlanResponse> {
     const delegations = this.requireDelegations();
     return delegations.proposePlan({
       sessionId,
       principal,
-      ...(subjectToken !== undefined && { subjectToken }),
     });
   }
 
@@ -115,14 +113,12 @@ export class DelegationsController {
     principal: Principal,
     sessionId: string,
     draftId: string,
-    subjectToken?: string,
   ): Promise<ConfirmDelegationDraftResponse> {
     const delegations = this.requireDelegations();
     return delegations.confirmDraft({
       sessionId,
       draftId,
       principal,
-      ...(subjectToken !== undefined && { subjectToken }),
     });
   }
 

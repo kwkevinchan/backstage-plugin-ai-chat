@@ -61,7 +61,6 @@ import {
   type PlanUpperBoundTemplate,
   type Principal,
 } from '../../domain';
-import type { TokenExchanger } from '../dispatchContext';
 import type { ModelCatalog } from '../models';
 import { assertOwnerCanRead } from '../sessionRead';
 import type {
@@ -132,12 +131,6 @@ export type DelegationServiceOptions = {
   workflowClient: DelegationWorkflowClient;
   offlineAuthPort: DelegationOfflineAuthPort;
   targetResolver?: DelegationWorkflowTargetResolver;
-  /** Optional fallback token exchange when offlineAuth is off. */
-  tokenExchange?: {
-    exchanger: TokenExchanger;
-    encryptionKey: Buffer;
-    ticketTtlSeconds: number;
-  };
   grant?: DelegationGrantConfig;
   offlineAuth?: DelegationOfflineAuthConfig;
   clock: Clock;
@@ -150,7 +143,6 @@ export type DelegationServiceOptions = {
   approvalTimeoutSeconds: number;
   draftExpirySeconds?: number;
   toolCategories: Readonly<Record<string, string>>;
-  toolSummaries?: Readonly<Record<string, string>>;
   delegationDeny: readonly string[];
   denyEntities: readonly string[];
   upperBound: PlanUpperBoundTemplate;
@@ -212,12 +204,18 @@ export class DelegationService {
   async proposePlan(input: {
     sessionId: string;
     principal: Principal;
-    subjectToken?: string;
     origin?: DelegationPlanOrigin;
     signal?: AbortSignal;
   }): Promise<ProposeDelegationPlanResponse> {
     if (input.principal.delegated) {
       throw new DelegatedApprovalForbidden();
+    }
+    const offlineAuth = this.options.offlineAuth;
+    if (!offlineAuth?.enabled) {
+      throw new DelegationWorkflowError(
+        'Offline OAuth authorization is not enabled for delegations',
+        400,
+      );
     }
     const session = await this.options.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.options, session, input.principal);
@@ -256,12 +254,10 @@ export class DelegationService {
         continue;
       }
       const category = this.options.toolCategories[tool.id];
-      const adminSummary = this.options.toolSummaries?.[tool.id]?.trim();
       availableTools.push({
         id: tool.id,
         readOnly: tool.readOnly,
         ...(category ? { category } : {}),
-        ...(adminSummary ? { adminSummary: adminSummary.slice(0, 200) } : {}),
       });
     }
 
@@ -319,32 +315,48 @@ export class DelegationService {
 
     const planJson = JSON.stringify(planWithExpiry);
     const planHash = this.options.offlineAuthPort.sha256Hex(planJson);
+    const draftExpiresAt = new Date(
+      now.getTime() + this.draftExpirySeconds * 1000,
+    ).toISOString();
 
-    // Auto-approve starts directly when offline OAuth redirect is not required.
-    const canStartImmediatelyWithoutRedirect =
-      !this.options.offlineAuth?.enabled ||
-      Boolean(input.subjectToken && this.options.tokenExchange);
-
-    if (evaluation.eligible && canStartImmediatelyWithoutRedirect) {
-      const delegation = await this.startWorkflowForPlan({
+    if (evaluation.eligible) {
+      const denyEntities = Array.from(
+        new Set([
+          ...this.options.denyEntities,
+          ...(planWithExpiry.denyEntities ?? []),
+        ]),
+      );
+      await this.buildWorkflowSteps(
+        planWithExpiry,
+        denyEntities,
+        input.principal.credentials,
+      );
+      const record = await this.options.store.createDraft({
+        id: this.options.ids.next(),
+        rootSessionId: session.id,
+        ownerRef: session.ownerRef,
+        origin,
+        planJson,
+        planHash,
+        status: 'auto_approve_pending',
+        expiresAt: draftExpiresAt,
+        createdAt: nowIso,
+      });
+      const authorizationUrl = await this.createPkceAuthorizationUrl({
+        offlineAuth,
+        draftId: record.id,
         sessionId: session.id,
         ownerRef: session.ownerRef,
         plan: planWithExpiry,
-        approvalMode: 'auto_approved',
-        credentials: input.principal.credentials,
-        subjectToken: input.subjectToken,
-        signal: input.signal,
+        now,
       });
       return {
         mode: 'auto_approved',
         plan: planWithExpiry,
-        delegation,
+        authorizationUrl: authorizationUrl.authorizationUrl,
       };
     }
 
-    const draftExpiresAt = new Date(
-      now.getTime() + this.draftExpirySeconds * 1000,
-    ).toISOString();
     const record = await this.options.store.createDraft({
       id: this.options.ids.next(),
       rootSessionId: session.id,
@@ -460,29 +472,53 @@ export class DelegationService {
       input.principal.credentials,
     );
     const scopes = computeOfflineScopes(plan, offlineAuth);
+    return this.createPkceAuthorizationUrl({
+      offlineAuth,
+      draftId: draft.id,
+      sessionId: session.id,
+      ownerRef: session.ownerRef,
+      plan,
+      scopes,
+      redirectAfter: input.redirectAfter,
+      now,
+    });
+  }
+
+  private async createPkceAuthorizationUrl(input: {
+    offlineAuth: DelegationOfflineAuthConfig;
+    draftId: string;
+    sessionId: string;
+    ownerRef: string;
+    plan: ExecutionPlan;
+    scopes?: string[];
+    redirectAfter?: string;
+    now: Date;
+  }): Promise<AuthorizeDelegationDraftResponse> {
+    const scopes =
+      input.scopes ?? computeOfflineScopes(input.plan, input.offlineAuth);
     const { state, codeVerifier, codeChallenge } =
       this.options.offlineAuthPort.createPkceChallenge();
     const expiresAt = new Date(
-      now.getTime() + DEFAULT_OAUTH_STATE_TTL_SECONDS * 1000,
+      input.now.getTime() + DEFAULT_OAUTH_STATE_TTL_SECONDS * 1000,
     ).toISOString();
 
     const safeRedirectAfter = sanitizeRelativePath(input.redirectAfter);
     await this.options.store.createOAuthState({
       state,
-      draftId: draft.id,
-      sessionId: session.id,
-      ownerRef: session.ownerRef,
+      draftId: input.draftId,
+      sessionId: input.sessionId,
+      ownerRef: input.ownerRef,
       codeVerifier,
       scopes,
       ...(safeRedirectAfter ? { redirectAfter: safeRedirectAfter } : {}),
       expiresAt,
-      createdAt: nowIso,
+      createdAt: input.now.toISOString(),
     });
 
-    const authUrl = new URL(offlineAuth.authorizationUrl);
+    const authUrl = new URL(input.offlineAuth.authorizationUrl);
     authUrl.searchParams.set('response_type', 'code');
-    authUrl.searchParams.set('client_id', offlineAuth.clientId);
-    authUrl.searchParams.set('redirect_uri', offlineAuth.redirectUri);
+    authUrl.searchParams.set('client_id', input.offlineAuth.clientId);
+    authUrl.searchParams.set('redirect_uri', input.offlineAuth.redirectUri);
     authUrl.searchParams.set('scope', scopes.join(' '));
     authUrl.searchParams.set('state', state);
     authUrl.searchParams.set('code_challenge', codeChallenge);
@@ -572,17 +608,18 @@ export class DelegationService {
       tokenRes.accessToken,
     );
 
-    const claimed = await this.options.store.claimDraftForConfirmation({
+    const claim = await this.options.store.claimDraftForConfirmation({
       draftId: stored.draftId,
       rootSessionId: stored.sessionId,
       ownerRef: stored.ownerRef,
       nowIso,
     });
-    if (!claimed) {
+    if (!claim) {
       throw new DelegationDraftConflict(
         `Draft ${stored.draftId} is no longer awaiting confirmation`,
       );
     }
+    const { draft: claimed, previousStatus } = claim;
 
     const parsedPlan = parseStoredPlan(claimed.planJson);
     const resolvedExpiry = new Date(
@@ -615,7 +652,10 @@ export class DelegationService {
         sessionId: stored.sessionId,
         ownerRef: stored.ownerRef,
         plan: finalPlan,
-        approvalMode: 'manual',
+        approvalMode:
+          previousStatus === 'auto_approve_pending'
+            ? 'auto_approved'
+            : 'manual',
         sealedTicket,
         signal: input.signal,
       });
@@ -629,6 +669,7 @@ export class DelegationService {
     } catch (error) {
       await this.options.store.revertDraftToAwaitingConfirm({
         draftId: claimed.id,
+        status: previousStatus,
         nowIso: this.options.clock.now().toISOString(),
       });
       throw error;
@@ -636,90 +677,26 @@ export class DelegationService {
   }
 
   /**
-   * Direct manual confirmation of a pending draft. When `offlineAuth.enabled`
-   * is true, callers should use `beginOfflineAuth` unless a live `subjectToken`
-   * with `tokenExchange` fallback is provided.
+   * Direct confirmation is disabled: delegations always require an offline
+   * refresh token obtained via `beginOfflineAuth` and the OAuth2 PKCE callback.
    */
   async confirmDraft(input: {
     sessionId: string;
     draftId: string;
     principal: Principal;
-    subjectToken?: string;
-    signal?: AbortSignal;
   }): Promise<ConfirmDelegationDraftResponse> {
     if (input.principal.delegated) {
       throw new DelegatedApprovalForbidden();
     }
     const session = await this.options.sessions.get(input.sessionId);
     await assertOwnerCanRead(this.options, session, input.principal);
-
-    if (
-      this.options.offlineAuth?.enabled &&
-      !(input.subjectToken && this.options.tokenExchange)
-    ) {
-      throw new DelegationIdpTokenRequired();
-    }
-
-    const now = this.options.clock.now();
-    const nowIso = now.toISOString();
-
-    const claimed = await this.options.store.claimDraftForConfirmation({
-      draftId: input.draftId,
-      rootSessionId: session.id,
-      ownerRef: session.ownerRef,
-      nowIso,
-    });
-    if (!claimed) {
-      const existing = await this.options.store.getDraft(input.draftId);
-      if (
-        !existing ||
-        existing.rootSessionId !== session.id ||
-        existing.ownerRef !== session.ownerRef
-      ) {
-        throw new DelegationDraftNotFound(input.draftId);
-      }
-      throw new DelegationDraftConflict(
-        `Draft ${input.draftId} is no longer awaiting confirmation (${existing.status})`,
-      );
-    }
-
-    const parsedPlan = parseStoredPlan(claimed.planJson);
-    const resolvedExpiry = new Date(
-      now.getTime() + parsedPlan.ttlSeconds * 1000,
-    ).toISOString();
-    const finalPlan: ExecutionPlan = {
-      ...parsedPlan,
-      expiresAt: resolvedExpiry,
-    };
-
-    try {
-      const delegation = await this.startWorkflowForPlan({
-        sessionId: session.id,
-        ownerRef: session.ownerRef,
-        plan: finalPlan,
-        approvalMode: 'manual',
-        credentials: input.principal.credentials,
-        subjectToken: input.subjectToken,
-        signal: input.signal,
-      });
-      return {
-        draft: toPublicDraft(claimed, finalPlan),
-        delegation,
-        plan: finalPlan,
-      };
-    } catch (error) {
-      await this.options.store.revertDraftToAwaitingConfirm({
-        draftId: claimed.id,
-        nowIso: this.options.clock.now().toISOString(),
-      });
-      throw error;
-    }
+    throw new DelegationIdpTokenRequired();
   }
 
   /**
    * Lists delegations for the owning session, querying Temporal once for
-   * active or undelivered workflows and triggering idempotent fallback report
-   * delivery when a finalized result was missed.
+   * active or undelivered workflows to reflect live status without delivering
+   * fallback reports (report reconciliation runs on `GET /sessions/:id`).
    */
   async listDelegations(input: {
     sessionId: string;
@@ -734,7 +711,9 @@ export class DelegationService {
 
     const summaries: ChatDelegationSummary[] = [];
     for (const record of records) {
-      const summary = await this.refreshRecordFromWorkflow(record);
+      const summary = await this.refreshRecordFromWorkflow(record, {
+        deliverFallbackReport: false,
+      });
       summaries.push(summary);
     }
     return summaries;
@@ -757,7 +736,9 @@ export class DelegationService {
     for (const record of records) {
       if (record.reportDeliveredAt) continue;
       try {
-        await this.refreshRecordFromWorkflow(record);
+        await this.refreshRecordFromWorkflow(record, {
+          deliverFallbackReport: true,
+        });
       } catch (error) {
         this.options.logger.warn(
           `Fallback delegation status check failed for ${record.workflowId}: ${
@@ -940,11 +921,24 @@ export class DelegationService {
       throw wrapWorkflowUpdateError(error);
     }
 
-    const updatedSummary = await this.refreshRecordFromWorkflow(record);
+    const updatedSummary = await this.refreshRecordFromWorkflow(record, {
+      deliverFallbackReport: false,
+    });
     return { delegation: updatedSummary };
   }
 
   async hasActiveDelegation(sessionId: string): Promise<boolean> {
+    if (!(await this.options.store.hasActiveRecordForSession(sessionId))) {
+      return false;
+    }
+    const active = await this.options.store.listActiveRecordsBySession(
+      sessionId,
+    );
+    for (const record of active) {
+      await this.refreshRecordFromWorkflow(record, {
+        deliverFallbackReport: false,
+      });
+    }
     return this.options.store.hasActiveRecordForSession(sessionId);
   }
 
@@ -1019,10 +1013,12 @@ export class DelegationService {
     plan: ExecutionPlan;
     approvalMode: ChatDelegationApprovalMode;
     credentials?: unknown;
-    sealedTicket?: string;
-    subjectToken?: string;
-    signal?: AbortSignal;
+    sealedTicket: string;
   }): Promise<ChatDelegationSummary> {
+    const ticket = input.sealedTicket.trim();
+    if (!ticket) {
+      throw new DelegationIdpTokenRequired();
+    }
     const now = this.options.clock.now();
     const nowIso = now.toISOString();
     const delegationId = input.delegationId ?? this.options.ids.next();
@@ -1040,28 +1036,6 @@ export class DelegationService {
       denyEntities,
       input.credentials,
     );
-
-    let ticket = input.sealedTicket;
-    if (!ticket && input.subjectToken && this.options.tokenExchange) {
-      const exchanged = await this.options.tokenExchange.exchanger.exchange(
-        input.subjectToken,
-        input.signal,
-      );
-      if (exchanged.refreshToken) {
-        ticket = this.options.offlineAuthPort.sealOfflineRefreshTicket(
-          {
-            workflowId,
-            requestedBy: input.ownerRef,
-            exp:
-              Math.floor(now.getTime() / 1000) +
-              this.options.tokenExchange.ticketTtlSeconds,
-            trigger: 'user',
-            refreshToken: exchanged.refreshToken,
-          },
-          this.options.tokenExchange.encryptionKey,
-        );
-      }
-    }
 
     let grant: string | undefined;
     if (this.options.grant) {
@@ -1227,10 +1201,12 @@ export class DelegationService {
 
   private async refreshRecordFromWorkflow(
     record: DelegationWorkflowRecord,
+    options: { deliverFallbackReport: boolean },
   ): Promise<ChatDelegationSummary> {
     const plan = safeParseStoredPlan(record.planJson);
     const shouldQuery =
-      !TERMINAL_STATUSES.has(record.status) || !record.reportDeliveredAt;
+      !TERMINAL_STATUSES.has(record.status) ||
+      (options.deliverFallbackReport && !record.reportDeliveredAt);
     if (!shouldQuery) {
       return toPublicSummary(record, undefined, plan);
     }
@@ -1249,23 +1225,67 @@ export class DelegationService {
       return toPublicSummary(record, undefined, plan);
     }
 
+    const nowIso = this.options.clock.now().toISOString();
     if (!live) {
-      return toPublicSummary(record, undefined, plan);
+      if (TERMINAL_STATUSES.has(record.status)) {
+        return toPublicSummary(record, undefined, plan);
+      }
+      const terminalStatus: ChatDelegationStatus =
+        plan?.expiresAt && plan.expiresAt <= nowIso ? 'expired' : 'failed';
+      const endReason = 'Delegation workflow not found in Temporal';
+      await this.options.store.updateRecordSnapshot({
+        id: record.id,
+        status: terminalStatus,
+        ...(record.workspaceId !== undefined
+          ? { workspaceId: record.workspaceId }
+          : {}),
+        ...(record.summary !== undefined ? { summary: record.summary } : {}),
+        endReason,
+        usedTokens: record.usedTokens,
+        toolCalls: record.toolCalls,
+        executionMs: record.executionMs,
+        circuitBreakerTripped: record.circuitBreakerTripped,
+        ...(record.circuitBreakerTrippedAt !== undefined
+          ? { circuitBreakerTrippedAt: record.circuitBreakerTrippedAt }
+          : {}),
+        updatedAt: nowIso,
+      });
+      return toPublicSummary(
+        {
+          ...record,
+          status: terminalStatus,
+          endReason,
+          updatedAt: nowIso,
+        },
+        undefined,
+        plan,
+      );
     }
 
-    const nowIso = this.options.clock.now().toISOString();
+    const closedWithoutResult =
+      live.status === 'completed' && !live.resultFinalized;
+    const effectiveStatus: ChatDelegationStatus = closedWithoutResult
+      ? 'failed'
+      : live.status;
     const trippedAtIso =
       live.circuitBreakerTrippedAt !== undefined
         ? new Date(live.circuitBreakerTrippedAt).toISOString()
         : record.circuitBreakerTrippedAt;
     const summary = live.finalResult?.summary ?? record.summary;
-    const endReason = live.finalResult?.reason ?? record.endReason;
+    const endReason =
+      live.finalResult?.reason ??
+      (closedWithoutResult
+        ? 'Delegation workflow closed without finalizing a result'
+        : TERMINAL_STATUSES.has(effectiveStatus) && !live.resultFinalized
+        ? record.endReason ??
+          'Delegation workflow ended without a finalized result'
+        : record.endReason);
     const workspaceId =
       live.finalResult?.workspaceId ?? live.workspaceId ?? record.workspaceId;
 
     await this.options.store.updateRecordSnapshot({
       id: record.id,
-      status: live.status,
+      status: effectiveStatus,
       ...(workspaceId !== undefined ? { workspaceId } : {}),
       ...(summary !== undefined ? { summary } : {}),
       ...(endReason !== undefined ? { endReason } : {}),
@@ -1280,7 +1300,12 @@ export class DelegationService {
     });
 
     let reportDeliveredAt = record.reportDeliveredAt;
-    if (live.resultFinalized && live.finalResult && !reportDeliveredAt) {
+    if (
+      options.deliverFallbackReport &&
+      live.resultFinalized &&
+      live.finalResult &&
+      !reportDeliveredAt
+    ) {
       const reportText = formatDelegationReport({
         goal: record.goal,
         status: live.finalResult.status,
@@ -1316,7 +1341,7 @@ export class DelegationService {
 
     const updatedRecord: DelegationWorkflowRecord = {
       ...record,
-      status: live.status,
+      status: effectiveStatus,
       ...(workspaceId !== undefined ? { workspaceId } : {}),
       ...(summary !== undefined ? { summary } : {}),
       ...(endReason !== undefined ? { endReason } : {}),
@@ -1331,7 +1356,11 @@ export class DelegationService {
       updatedAt: nowIso,
     };
 
-    return toPublicSummary(updatedRecord, live, plan);
+    return toPublicSummary(
+      updatedRecord,
+      { ...live, status: effectiveStatus },
+      plan,
+    );
   }
 
   private buildSessionReturnUrl(
@@ -1428,40 +1457,46 @@ function verifyOAuthTokenMatchesOwner(
   idToken?: string,
   accessToken?: string,
 ): void {
-  const token = idToken ?? accessToken;
-  if (!token) return;
-  const claims = decodeJwtClaims(token);
-  if (!claims) return;
+  const candidates = [idToken, accessToken]
+    .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+    .map(t => decodeJwtClaims(t))
+    .filter((c): c is Record<string, unknown> => c !== undefined);
 
-  const expectedName = extractEntityName(ownerRef);
-  const sub = typeof claims.sub === 'string' ? claims.sub.trim() : undefined;
-  const preferredUsername =
-    typeof claims.preferred_username === 'string'
-      ? claims.preferred_username.trim()
-      : undefined;
-
-  if (sub && sub.toLowerCase() === ownerRef.toLowerCase()) {
-    return;
-  }
-  if (
-    preferredUsername &&
-    expectedName &&
-    preferredUsername.toLowerCase() === expectedName.toLowerCase()
-  ) {
-    return;
-  }
-  if (
-    preferredUsername &&
-    preferredUsername.toLowerCase() === ownerRef.toLowerCase()
-  ) {
-    return;
-  }
-  // Only fail when a username claim is present and contradicts the owner.
-  if (preferredUsername) {
+  if (candidates.length === 0) {
     throw new DelegationOAuthStateInvalid(
-      'Authenticated OAuth user does not match the delegation owner',
+      'OAuth token is missing or malformed; cannot verify delegation owner',
     );
   }
+
+  const expectedName = extractEntityName(ownerRef);
+  for (const claims of candidates) {
+    const sub = typeof claims.sub === 'string' ? claims.sub.trim() : undefined;
+    const preferredUsername =
+      typeof claims.preferred_username === 'string'
+        ? claims.preferred_username.trim()
+        : undefined;
+
+    if (sub && sub.toLowerCase() === ownerRef.toLowerCase()) {
+      return;
+    }
+    if (
+      preferredUsername &&
+      expectedName &&
+      preferredUsername.toLowerCase() === expectedName.toLowerCase()
+    ) {
+      return;
+    }
+    if (
+      preferredUsername &&
+      preferredUsername.toLowerCase() === ownerRef.toLowerCase()
+    ) {
+      return;
+    }
+  }
+
+  throw new DelegationOAuthStateInvalid(
+    'Authenticated OAuth user does not match the delegation owner',
+  );
 }
 
 function decodeJwtClaims(token: string): Record<string, unknown> | undefined {
@@ -1542,7 +1577,10 @@ function toPublicDraft(
   return {
     id: record.id,
     rootSessionId: record.rootSessionId,
-    status: record.status,
+    status:
+      record.status === 'auto_approve_pending'
+        ? 'awaiting_confirm'
+        : record.status,
     plan: planOverride ?? parseStoredPlan(record.planJson),
     planHash: record.planHash,
     expiresAt: record.expiresAt,

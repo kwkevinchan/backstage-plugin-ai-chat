@@ -293,16 +293,6 @@ export interface DelegationWorkflowClient {
     decision: 'approve' | 'reject';
   }>;
 
-  addStep(params: {
-    workflowId: string;
-    step: DelegationWorkflowStepSpec;
-    addedBy?: string;
-  }): Promise<{
-    accepted: true;
-    stepId: string;
-    totalSteps: number;
-  }>;
-
   appendMessage(params: {
     workflowId: string;
     message: string;

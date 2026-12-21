@@ -21,7 +21,6 @@ import type {
   DelegationWorkflowStartInput,
   DelegationWorkflowStartResult,
   DelegationWorkflowStatusSnapshot,
-  DelegationWorkflowStepSpec,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { Client, Connection } from '@temporalio/client';
 
@@ -88,6 +87,7 @@ export interface TemporalClientLike {
     ): Promise<{ workflowId: string; firstExecutionRunId: string }>;
     getHandle(workflowId: string): {
       query<T>(queryName: string): Promise<T>;
+      describe?(): Promise<{ status?: { name?: string } }>;
       executeUpdate<T>(
         updateName: string,
         options: { args: unknown[] },
@@ -109,6 +109,29 @@ export interface TemporalDelegationClientOptions {
     client: TemporalClientLike;
     close: () => Promise<void>;
   }>;
+}
+
+const ACTIVE_SNAPSHOT_STATUSES = new Set([
+  'queued',
+  'running',
+  'waiting_approval',
+]);
+
+function mapClosedExecutionStatus(
+  statusName: string | undefined,
+): 'cancelled' | 'timed_out' | 'failed' | undefined {
+  switch (statusName) {
+    case 'CANCELED':
+      return 'cancelled';
+    case 'TIMED_OUT':
+      return 'timed_out';
+    case 'TERMINATED':
+    case 'FAILED':
+    case 'COMPLETED':
+      return 'failed';
+    default:
+      return undefined;
+  }
 }
 
 function isNotFoundError(error: unknown): boolean {
@@ -198,13 +221,65 @@ export class TemporalDelegationClient implements DelegationWorkflowClient {
     workflowId: string;
   }): Promise<DelegationWorkflowStatusSnapshot | undefined> {
     const client = await this.#getClient();
+    const handle = client.workflow.getHandle(params.workflowId);
     try {
-      return await client.workflow
-        .getHandle(params.workflowId)
-        .query<DelegationWorkflowStatusSnapshot>('delegationStatus');
+      const snapshot =
+        await handle.query<DelegationWorkflowStatusSnapshot>(
+          'delegationStatus',
+        );
+      if (
+        snapshot &&
+        ACTIVE_SNAPSHOT_STATUSES.has(snapshot.status) &&
+        handle.describe
+      ) {
+        try {
+          const desc = await handle.describe();
+          const closedStatus = mapClosedExecutionStatus(desc?.status?.name);
+          if (closedStatus) {
+            return {
+              ...snapshot,
+              status: closedStatus,
+              resultFinalized: false,
+            };
+          }
+        } catch {
+          // Keep the query snapshot if describe is transiently unavailable.
+        }
+      }
+      return snapshot;
     } catch (error) {
       if (isNotFoundError(error)) {
         return undefined;
+      }
+      if (handle.describe) {
+        try {
+          const desc = await handle.describe();
+          const closedStatus = mapClosedExecutionStatus(desc?.status?.name);
+          if (closedStatus) {
+            return {
+              delegationId: '',
+              owner: '',
+              status: closedStatus,
+              queuedForQuota: false,
+              currentStepIndex: 0,
+              totalSteps: 0,
+              completedSteps: 0,
+              failedSteps: 0,
+              consecutiveFailures: 0,
+              circuitBreakerTripped: false,
+              usedTokens: 0,
+              toolCalls: 0,
+              executionMs: 0,
+              planExpiresAt: 0,
+              appendedMessages: [],
+              resultFinalized: false,
+            };
+          }
+        } catch (describeErr) {
+          if (isNotFoundError(describeErr)) {
+            return undefined;
+          }
+        }
       }
       throw error;
     }
@@ -231,24 +306,6 @@ export class TemporalDelegationClient implements DelegationWorkflowClient {
             decision: params.decision,
             ...(params.reason ? { reason: params.reason } : {}),
             ...(params.decidedBy ? { decidedBy: params.decidedBy } : {}),
-          },
-        ],
-      });
-  }
-
-  async addStep(params: {
-    workflowId: string;
-    step: DelegationWorkflowStepSpec;
-    addedBy?: string;
-  }): Promise<{ accepted: true; stepId: string; totalSteps: number }> {
-    const client = await this.#getClient();
-    return client.workflow
-      .getHandle(params.workflowId)
-      .executeUpdate('addStep', {
-        args: [
-          {
-            step: params.step,
-            ...(params.addedBy ? { addedBy: params.addedBy } : {}),
           },
         ],
       });

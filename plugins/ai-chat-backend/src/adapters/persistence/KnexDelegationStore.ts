@@ -18,11 +18,11 @@ import type { Clock } from '@kwkevinchan/ai-chat-harness';
 import type {
   ChatDelegationApprovalMode,
   ChatDelegationStatus,
-  DelegationDraftStatus,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { Knex } from 'knex';
 import type {
   DelegationDraftRecord,
+  DelegationDraftRecordStatus,
   DelegationOAuthStateRecord,
   DelegationStore,
   DelegationWorkflowRecord,
@@ -39,7 +39,7 @@ type DraftRow = {
   origin: string;
   plan_json: string;
   plan_hash: string;
-  status: DelegationDraftStatus;
+  status: DelegationDraftRecordStatus;
   expires_at: string;
   created_at: string;
   updated_at: string;
@@ -170,7 +170,9 @@ export class KnexDelegationStore implements DelegationStore {
   constructor(private readonly knex: Knex, private readonly clock: Clock) {}
 
   async createDraft(
-    draft: Omit<DelegationDraftRecord, 'status' | 'updatedAt'>,
+    draft: Omit<DelegationDraftRecord, 'status' | 'updatedAt'> & {
+      status?: 'awaiting_confirm' | 'auto_approve_pending';
+    },
   ): Promise<DelegationDraftRecord> {
     const row: DraftRow = {
       id: draft.id,
@@ -179,7 +181,7 @@ export class KnexDelegationStore implements DelegationStore {
       origin: draft.origin,
       plan_json: draft.planJson,
       plan_hash: draft.planHash,
-      status: 'awaiting_confirm',
+      status: draft.status ?? 'awaiting_confirm',
       expires_at: draft.expiresAt,
       created_at: draft.createdAt,
       updated_at: draft.createdAt,
@@ -225,14 +227,33 @@ export class KnexDelegationStore implements DelegationStore {
     rootSessionId: string;
     ownerRef: string;
     nowIso: string;
-  }): Promise<DelegationDraftRecord | undefined> {
+  }): Promise<
+    | {
+        draft: DelegationDraftRecord;
+        previousStatus: 'awaiting_confirm' | 'auto_approve_pending';
+      }
+    | undefined
+  > {
     return this.knex.transaction(async trx => {
+      const existing = await trx<DraftRow>('delegation_drafts')
+        .where({
+          id: input.draftId,
+          root_session_id: input.rootSessionId,
+          owner_ref: input.ownerRef,
+        })
+        .whereIn('status', ['awaiting_confirm', 'auto_approve_pending'])
+        .andWhere('expires_at', '>', input.nowIso)
+        .first();
+      if (!existing) return undefined;
+      const previousStatus = existing.status as
+        | 'awaiting_confirm'
+        | 'auto_approve_pending';
       const updated = await trx<DraftRow>('delegation_drafts')
         .where({
           id: input.draftId,
           root_session_id: input.rootSessionId,
           owner_ref: input.ownerRef,
-          status: 'awaiting_confirm',
+          status: previousStatus,
         })
         .andWhere('expires_at', '>', input.nowIso)
         .update({ status: 'confirmed', updated_at: input.nowIso });
@@ -240,17 +261,21 @@ export class KnexDelegationStore implements DelegationStore {
       const row = await trx<DraftRow>('delegation_drafts')
         .where({ id: input.draftId })
         .first();
-      return row ? toDraft(row) : undefined;
+      return row ? { draft: toDraft(row), previousStatus } : undefined;
     });
   }
 
   async revertDraftToAwaitingConfirm(input: {
     draftId: string;
     nowIso: string;
+    status?: 'awaiting_confirm' | 'auto_approve_pending';
   }): Promise<void> {
     await this.knex<DraftRow>('delegation_drafts')
       .where({ id: input.draftId, status: 'confirmed' })
-      .update({ status: 'awaiting_confirm', updated_at: input.nowIso });
+      .update({
+        status: input.status ?? 'awaiting_confirm',
+        updated_at: input.nowIso,
+      });
   }
 
   async rejectDraft(input: {
@@ -355,6 +380,16 @@ export class KnexDelegationStore implements DelegationStore {
   }): Promise<DelegationWorkflowRecord[]> {
     const rows = await this.knex<RecordRow>('delegation_records')
       .where({ session_id: input.sessionId, owner_ref: input.ownerRef })
+      .orderBy('created_at', 'desc');
+    return rows.map(toRecord);
+  }
+
+  async listActiveRecordsBySession(
+    sessionId: string,
+  ): Promise<DelegationWorkflowRecord[]> {
+    const rows = await this.knex<RecordRow>('delegation_records')
+      .where({ session_id: sessionId })
+      .whereIn('status', ACTIVE_STATUSES)
       .orderBy('created_at', 'desc');
     return rows.map(toRecord);
   }

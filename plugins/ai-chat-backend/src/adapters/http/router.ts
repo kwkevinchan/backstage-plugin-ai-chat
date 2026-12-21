@@ -434,10 +434,7 @@ export function createRouter(options: RouterOptions): express.Router {
   router.post(
     '/sessions/:id/delegations/draft',
     route(async (user, req, res) => {
-      const idpToken = readIdpToken(req, logger);
-      res
-        .status(201)
-        .json(await delegations.proposePlan(user, req.params.id, idpToken));
+      res.status(201).json(await delegations.proposePlan(user, req.params.id));
     }),
   );
   router.get(
@@ -474,14 +471,8 @@ export function createRouter(options: RouterOptions): express.Router {
   router.post(
     '/sessions/:id/delegations/drafts/:draftId/confirm',
     route(async (user, req, res) => {
-      const idpToken = readIdpToken(req, logger);
       res.json(
-        await delegations.confirmDraft(
-          user,
-          req.params.id,
-          req.params.draftId,
-          idpToken,
-        ),
+        await delegations.confirmDraft(user, req.params.id, req.params.draftId),
       );
     }),
   );
