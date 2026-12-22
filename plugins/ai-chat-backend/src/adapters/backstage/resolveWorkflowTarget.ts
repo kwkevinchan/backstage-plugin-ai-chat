@@ -16,14 +16,17 @@
 
 import type { BackstageCredentials } from '@backstage/backend-plugin-api';
 import type { Entity } from '@backstage/catalog-model';
+import type { JsonObject } from '@kwkevinchan/ai-chat-harness';
 import type {
   DelegationTargetSpec,
   DelegationWorkflowContract,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { DelegationWorkflowTargetResolver } from '../../application/ports/DelegationStore';
-import { DelegationWorkflowError } from '../../domain';
+import { DelegationWorkflowError, type DraftWorkflow } from '../../domain';
 
 const DELEGATION_WORKFLOW_TYPE = 'delegationWorkflow';
+/** The operation of a contract that a workflow step runs. */
+const EXECUTE_OPERATION = 'execute';
 
 export interface CatalogWorkflowLookup {
   getEntityByRef(
@@ -134,6 +137,32 @@ export async function resolveTemporalWorkflowTarget(input: {
   };
 }
 
+function describeEntity(entityRef: string, entity: Entity): DraftWorkflow {
+  const { title, description } = entity.metadata;
+  const schema = parseContract(
+    asRecord(entity.spec)?.contract,
+  )?.operations.find(op => op.name === EXECUTE_OPERATION)?.inputSchema;
+  return {
+    entityRef,
+    ...(title ? { title } : {}),
+    ...(description ? { description } : {}),
+    ...(schema ? { inputSchema: withoutDelegation(schema) } : {}),
+  };
+}
+
+/** The orchestrator fills in `delegation`, so a draft must not know it. */
+function withoutDelegation(schema: Record<string, unknown>): JsonObject {
+  const properties = { ...asRecord(schema.properties) };
+  delete properties.delegation;
+  return {
+    ...schema,
+    ...(schema.properties ? { properties } : {}),
+    ...(Array.isArray(schema.required)
+      ? { required: schema.required.filter(name => name !== 'delegation') }
+      : {}),
+  } as JsonObject;
+}
+
 /**
  * Adapts a Backstage catalog client into the pure `DelegationWorkflowTargetResolver`
  * port consumed by `DelegationService`.
@@ -148,5 +177,12 @@ export function createCatalogWorkflowTargetResolver(
         entityRef,
         credentials: credentials as BackstageCredentials | undefined,
       }),
+    describeWorkflow: async ({ entityRef, credentials }) => {
+      const entity = await catalog.getEntityByRef(entityRef, {
+        credentials: credentials as BackstageCredentials,
+      });
+      if (entity?.kind.toLowerCase() !== 'temporalworkflow') return undefined;
+      return describeEntity(entityRef, entity);
+    },
   };
 }

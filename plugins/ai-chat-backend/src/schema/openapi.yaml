@@ -2780,7 +2780,7 @@ paths:
       operationId: proposeDelegationPlan
       tags: [Delegations]
       summary: Draft an isolated execution plan for a delegated run.
-      description: Drafts an execution plan using only the session's latest persisted user message, administrator upper-bound template, denyEntities list, and sanitized tool list (excluding untrusted tool descriptions). Returns 400 (`DelegationDraftUserMessageMissing` or `DelegationEntityDenied`), 403 (`DelegatedApprovalForbidden`) for delegated credentials, and 404 (`DelegationDisabled`) when delegation is disabled or inactive.
+      description: Drafts an execution plan using only the session's latest persisted user message, administrator upper-bound template, denyEntities list, and sanitized tool list (excluding untrusted tool descriptions). Returns 400 (`DelegationDraftUserMessageMissing`, `DelegationDraftInformationMissing`, `DelegationDraftInputInvalid`, or `DelegationEntityDenied`), 403 (`DelegatedApprovalForbidden`) for delegated credentials, and 404 (`DelegationDisabled`) when delegation is disabled or inactive.
       responses:
         '201':
           description: Draft created or plan auto-approved.

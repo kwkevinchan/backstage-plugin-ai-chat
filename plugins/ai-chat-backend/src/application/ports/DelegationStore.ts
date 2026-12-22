@@ -20,6 +20,7 @@ import type {
   DelegationDraftStatus,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { DelegationTargetSpec } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import type { DraftWorkflow } from '../../domain';
 
 /** Human-identity grant signing configuration for starting external delegation workflows. */
 export type DelegationGrantConfig = {
@@ -87,6 +88,14 @@ export interface DelegationWorkflowTargetResolver {
     entityRef: string;
     credentials?: unknown;
   }): Promise<DelegationTargetSpec>;
+  /**
+   * Reads what a draft needs to know about a workflow, as the user. Undefined
+   * when the user cannot read the entity or it is not a workflow.
+   */
+  describeWorkflow(input: {
+    entityRef: string;
+    credentials: unknown;
+  }): Promise<DraftWorkflow | undefined>;
 }
 
 export type DelegationDraftRecordStatus =

@@ -100,6 +100,7 @@ describe('readAiChatConfig', () => {
         toolCategories: {},
         deny: [],
         denyEntities: [],
+        workflows: [],
         upperBound: {
           allowedTools: [],
           directWriteTools: [],

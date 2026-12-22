@@ -23,7 +23,11 @@ import type {
   ToolOutput,
   ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
-import type { Principal } from '../../domain';
+import {
+  DelegationDraftInformationMissing,
+  DelegationDraftInputInvalid,
+  type Principal,
+} from '../../domain';
 import type { DispatchAuthStore } from '../dispatchContext';
 import type { DelegationService } from './DelegationService';
 
@@ -33,21 +37,26 @@ export const PROPOSE_DELEGATION_TOOL_ID = 'propose_delegation';
 const DESCRIPTOR: ToolDescriptor = {
   id: PROPOSE_DELEGATION_TOOL_ID,
   description:
-    "Offer to run the user's current request in the background as a delegation. Call it when the request is long-running, spans several steps, or the user asks you to do it in the background. It takes no input: the plan is drafted separately from the user's latest message and the user confirms it before anything runs (or receives an authorization link directly when automatic approval applies).",
+    'Offer to run the user\'s current request in the background as a delegation. Call it when the request is long-running, spans several steps, or the user asks you to do it in the background. The plan is drafted separately from the user\'s latest message and the user confirms it before anything runs (or receives an authorization link directly when automatic approval applies). Set includeConversation only when the latest message refers to something agreed earlier, for example "yes, run that in the background". Leave it out when the latest message describes the whole task.',
   readOnly: true,
   inputSchema: {
     type: 'object',
-    properties: {},
+    properties: {
+      includeConversation: {
+        type: 'boolean',
+        description:
+          'Draft the plan from the recent messages of this conversation too, not only from the latest user message. Default: false.',
+      },
+    },
     additionalProperties: false,
   },
-  schemaHash: 'propose-delegation-v1',
+  schemaHash: 'propose-delegation-v2',
 };
 
 /**
  * Adds the built-in `propose_delegation` tool to a user-present run. The
- * tool only sends a trigger: the plan is drafted from the user's own latest
- * message by `DelegationService.proposePlan`, never from text the model
- * passes. It is not offered to delegated principals.
+ * tool only sends a trigger: `DelegationService.proposePlan` drafts the plan
+ * from what is stored in the session, never from text the model passes. It is not offered to delegated principals.
  */
 export class ProposeDelegationToolGateway implements ToolGateway {
   constructor(
@@ -80,7 +89,20 @@ export class ProposeDelegationToolGateway implements ToolGateway {
     if (!this.offered(ctx)) {
       return { valid: false, message: 'This tool is not available here.' };
     }
-    return { valid: true, input: {} };
+    const { includeConversation } = input;
+    if (
+      includeConversation !== undefined &&
+      typeof includeConversation !== 'boolean'
+    ) {
+      return {
+        valid: false,
+        message: 'includeConversation must be true or false.',
+      };
+    }
+    return {
+      valid: true,
+      input: includeConversation ? { includeConversation } : {},
+    };
   }
 
   async execute(
@@ -100,6 +122,7 @@ export class ProposeDelegationToolGateway implements ToolGateway {
       const result = await delegations.proposePlan({
         sessionId: ctx.sessionId,
         principal,
+        includeConversation: call.input.includeConversation === true,
         signal: opts.signal,
       });
       return {
@@ -123,6 +146,23 @@ export class ProposeDelegationToolGateway implements ToolGateway {
               },
       };
     } catch (error) {
+      if (error instanceof DelegationDraftInformationMissing) {
+        return {
+          status: 'ok',
+          output: {
+            mode: 'information_missing',
+            missing: [...error.missing],
+            message:
+              'No plan was made and nothing runs. Ask the user for the missing information. Then call this tool again with includeConversation set to true.',
+          },
+        };
+      }
+      if (error instanceof DelegationDraftInputInvalid) {
+        return {
+          status: 'error',
+          message: `Could not propose a delegation. ${error.message}`,
+        };
+      }
       return {
         status: 'error',
         message:

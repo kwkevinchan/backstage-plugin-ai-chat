@@ -108,4 +108,87 @@ describe('DraftExecutionPlan', () => {
       'Execution plan drafting timed out',
     );
   });
+
+  it('uses one time limit for the draft and its correction', async () => {
+    const signals: AbortSignal[] = [];
+    const wait = async (signal: AbortSignal, ms: number) => {
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, ms);
+        signal.addEventListener('abort', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    };
+    const model: ModelClient = {
+      capabilities: { parallelToolCalls: false, images: false },
+      async *stream(_input, { signal }) {
+        signals.push(signal);
+        await wait(signal, 300);
+        yield {
+          type: 'text',
+          text: JSON.stringify({
+            goal: 'Change it',
+            steps: [
+              {
+                title: 'Change',
+                dod: 'Changed',
+                kind: 'workflow',
+                entityRef: 'temporalworkflow:default/x',
+              },
+            ],
+          }),
+        };
+      },
+    };
+    // Each call alone fits in the limit; both together do not.
+    await expect(
+      new DraftExecutionPlan({ timeoutMs: 450 }).execute({
+        input,
+        model,
+        sessionId: 's1',
+        delegationDeny: [],
+        policyDeniedToolIds: new Set(),
+        inputSchemaOf: async () => ({ type: 'object', required: ['repo'] }),
+      }),
+    ).rejects.toThrow('Execution plan drafting timed out');
+    expect(signals).toHaveLength(2);
+  });
+
+  it('does not check an input against a schema that cannot be used', async () => {
+    const warn = jest.fn();
+    const model: ModelClient = {
+      capabilities: { parallelToolCalls: false, images: false },
+      async *stream() {
+        yield {
+          type: 'text',
+          text: JSON.stringify({
+            goal: 'Change it',
+            steps: [
+              {
+                title: 'Change',
+                dod: 'Changed',
+                kind: 'workflow',
+                entityRef: 'temporalworkflow:default/x',
+              },
+            ],
+          }),
+        };
+      },
+    };
+    const result = await new DraftExecutionPlan({
+      logger: { info() {}, warn, error() {} },
+    }).execute({
+      input,
+      model,
+      sessionId: 's1',
+      delegationDeny: [],
+      policyDeniedToolIds: new Set(),
+      inputSchemaOf: async () => ({ type: 'no-such-type' }),
+    });
+    expect(result.steps).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('temporalworkflow:default/x was not checked'),
+    );
+  });
 });

@@ -304,7 +304,7 @@ aiChat:
 - 插入訊息的上限是 20，因為快結束的 Run 會重新讀取插入訊息，`RunSupervisor` 最多重讀 20 次。
 - `aiChat.quickPrompts` 有設定時透過 `GET /input-config` 提供給前端。未設定或為空時，空白對話頁不顯示快捷卡片。
 - 覆寫 `aiChat.prompts` 底下的安全提示詞（`summaryNotice`、`referencesNotice`、`pageNotice`、`toolResultNotice`、`contextProvidersNotice`、`skillToolNotice`）屬進階設定；管理者若自行修改，需自行確保仍保留防 prompt injection 與審批邊界語意。
-- 自訂的 `aiChat.prompts.delegationDraft` 必須讓模型只回覆一個 JSON 物件，欄位和內建提示詞的相同。回覆裡沒有 `goal` 或 `steps` 時，AI Chat 不會提出計畫。不論用哪一份提示詞，拒絕清單和 `upperBound` 都會套用到計畫上。
+- 自訂的 `aiChat.prompts.delegationDraft` 必須讓模型只回覆一個 JSON 物件，欄位和內建提示詞的相同。回覆裡沒有 `goal` 或 `steps` 時，AI Chat 不會提出計畫。內建提示詞另外說明了選填欄位 `taskInstructions` 和 `missing`，以及選填資料 `conversation` 和 `workflows`。不論用哪一份提示詞，拒絕清單和 `upperBound` 都會套用到計畫上。
 
 ## 工具集與工具政策
 
@@ -810,6 +810,7 @@ createApiFactory({
 | `aiChat.delegation.toolCategories.*`                          | string         | —                                                                                  | 指定工具 id 的分類名稱（如 `comment`、`issue`、`merge`、`deploy`、`permission`）。`merge`、`deploy`、`permission` 禁止進入自動核准。 |
 | `aiChat.delegation.deny`                                      | string[]       | `[]`                                                                               | 起草委派計畫時一律拒絕的工具 id 或尾端萬用字元規則（`prefix:*`、`*`）。                                                              |
 | `aiChat.delegation.denyEntities`                              | string[]       | `[]`                                                                               | 起草時即封鎖並凍結進委派工作流上限的 Catalog 實體參照或 `prefix:*` 規則。                                                            |
+| `aiChat.delegation.workflows`                                 | string[]       | `[]`                                                                               | 起草計畫時模型可以知道的 `TemporalWorkflow` 實體參照清單。見表格下方的說明。                                                         |
 | `aiChat.delegation.upperBound`                                | object         | `{}`                                                                               | 確認與自動核准前強制套用的管理員上限範本。                                                                                           |
 | `aiChat.delegation.upperBound.allowedTools`                   | string[]       | `[]`                                                                               | 執行計畫允許納入的工具 id 或萬用字元規則。                                                                                           |
 | `aiChat.delegation.upperBound.directWriteTools`               | string[]       | `[]`                                                                               | 確認後允許在背景免逐次詢問直接執行的寫入工具清單。                                                                                   |
@@ -861,6 +862,12 @@ createApiFactory({
 | `aiChat.delegation.temporal.apiKey`                           | string（密鑰） | —                                                                                  | 選填的 Temporal 驗證 bearer token／API key。                                                                                         |
 
 `aiChat.toolTimeoutSeconds`（預設 `60`）和模型的 `timeoutSeconds` 也會限制起草計畫的那次呼叫。`draftTimeoutSeconds` 要設得更長時，這兩個也要一起調高。`draftReasoningEffort` 只會送給 `reasoning: true` 的模型。沒有設定時，由模型用自己的預設值。
+
+AI Chat 用使用者最新一則訊息起草計畫。那則訊息指的是前面談好的事時，聊天的模型可以在 `propose_delegation` 設定 `includeConversation`。起草時就會多給最近幾則使用者和助理的訊息，最多 8,000 個字元，包含先前委派的報告。不會給工具的輸入和輸出、附件、頁面內容，也不會給分支時複製過來的訊息。這樣起草的計畫一定要經過確認。
+
+`aiChat.delegation.workflows` 裡的每個實體，起草的模型會拿到標題、說明，以及 `spec.contract` 裡 `execute` 操作的輸入 schema。AI Chat 用使用者的身分讀取實體。使用者讀不到的，或被 `denyEntities` 封鎖的，都不會給。這份清單不限制計畫可以啟動哪些工作流。要封鎖工作流，請用 `denyEntities`。
+
+確認卡出現之前，AI Chat 會用 contract 的輸入 schema 檢查每個 `workflow` 步驟的輸入。輸入不符合時，模型可以改正一次。兩次呼叫共用 `draftTimeoutSeconds`。改正後仍不符合，或缺少資訊時，AI Chat 不會產生計畫，並會告訴聊天的模型哪裡有問題。
 
 ## A2A 目標（`aiChat.a2a`）
 

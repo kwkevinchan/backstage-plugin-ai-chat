@@ -19,6 +19,7 @@ import { InputError } from '@backstage/errors';
 import type { ReasoningEffort } from '@kwkevinchan/ai-chat-harness';
 import { ASYNC_TASK_GRANT_MAX_TTL_SECONDS } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { DEFAULT_PLAN_DRAFT_TIMEOUT_MS } from './application';
+import { normalizeEntityRef } from './domain';
 import { readReasoningEffort } from './reasoningEffortConfig';
 import { DEFAULT_TOKEN_EXCHANGE_TIMEOUT_MS } from './tokenExchangeConfig';
 
@@ -154,6 +155,8 @@ export type DelegationConfig = {
   toolCategories: Record<string, string>;
   deny: string[];
   denyEntities: string[];
+  /** Workflows that the drafting model gets a description of. */
+  workflows: string[];
   upperBound: DelegationUpperBoundConfig;
   autoApprove: DelegationAutoApproveConfig;
   circuitBreaker: DelegationCircuitBreakerConfig;
@@ -211,6 +214,17 @@ export function readDelegationConfig(root: Config): DelegationConfig {
   });
   const denyEntities = readToolPatternList(block, 'denyEntities', path, {
     allowWildcard: true,
+  });
+  const workflows = readToolPatternList(block, 'workflows', path, {
+    allowWildcard: false,
+  }).map(entry => {
+    const ref = normalizeEntityRef(entry);
+    if (!ref) {
+      throw new InputError(
+        `${path}.workflows entries must be full entity references: "${entry}"`,
+      );
+    }
+    return ref;
   });
   const upperBound = readUpperBound(
     block.getOptionalConfig('upperBound'),
@@ -302,6 +316,7 @@ export function readDelegationConfig(root: Config): DelegationConfig {
     toolCategories,
     deny,
     denyEntities,
+    workflows,
     upperBound,
     autoApprove,
     circuitBreaker,
@@ -361,6 +376,7 @@ function disabled(): DelegationConfig {
     toolCategories: {},
     deny: [],
     denyEntities: [],
+    workflows: [],
     upperBound: {
       allowedTools: [],
       directWriteTools: [],

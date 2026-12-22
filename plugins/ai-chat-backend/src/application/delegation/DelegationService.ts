@@ -58,6 +58,8 @@ import {
   planRequiresWriteScope,
   type DraftAvailableTool,
   type DelegationPlanOrigin,
+  type DraftConversation,
+  type DraftWorkflow,
   type PlanAutoApproveTemplate,
   type PlanUpperBoundTemplate,
   type Principal,
@@ -84,6 +86,9 @@ import { DraftExecutionPlan } from './DraftExecutionPlan';
 
 /** Default draft expiry before confirmation (30 minutes). */
 export const DEFAULT_DRAFT_EXPIRY_SECONDS = 1800;
+
+/** The most conversation text, in characters, that a draft may use. */
+export const MAX_DRAFT_CONVERSATION_CHARS = 8000;
 
 /** Default PKCE OAuth state lifetime (10 minutes). */
 export const DEFAULT_OAUTH_STATE_TTL_SECONDS = 600;
@@ -146,6 +151,8 @@ export type DelegationServiceOptions = {
   toolCategories: Readonly<Record<string, string>>;
   delegationDeny: readonly string[];
   denyEntities: readonly string[];
+  /** Workflows that the drafting model gets a description of. */
+  workflows?: readonly string[];
   upperBound: PlanUpperBoundTemplate;
   autoApprove: PlanAutoApproveTemplate;
   circuitBreakerMaxBlockedCalls: number;
@@ -206,6 +213,11 @@ export class DelegationService {
     sessionId: string;
     principal: Principal;
     origin?: DelegationPlanOrigin;
+    /**
+     * Lets the draft use the recent messages too, not only the latest one of
+     * the user. Such a plan is never approved automatically.
+     */
+    includeConversation?: boolean;
     signal?: AbortSignal;
   }): Promise<ProposeDelegationPlanResponse> {
     if (input.principal.delegated) {
@@ -230,8 +242,17 @@ export class DelegationService {
       throw new DelegationDraftUserMessageMissing(session.id);
     }
     const userTurnText = latestUserMessage.text;
-    const origin: DelegationPlanOrigin =
-      input.origin ?? 'isolated_user_turn_draft';
+    const conversation = input.includeConversation
+      ? await readConversation(
+          this.options.items,
+          session.id,
+          session.forkedCopiedUpToSeq ?? 0,
+          latestUserMessage.seq,
+        )
+      : undefined;
+    const origin: DelegationPlanOrigin = conversation
+      ? 'other'
+      : input.origin ?? 'isolated_user_turn_draft';
 
     const agent = await this.options.agents.agent(session.agentId);
     const model = this.options.models.forAgent(agent);
@@ -262,6 +283,10 @@ export class DelegationService {
       });
     }
 
+    const { credentials } = input.principal;
+    const { targetResolver } = this.options;
+    const workflows = await this.readableWorkflows(credentials);
+
     const plan = await this.drafter.execute({
       input: {
         userTurnText,
@@ -271,6 +296,8 @@ export class DelegationService {
         defaultPlanTtlSeconds: this.options.defaultPlanTtlSeconds,
         denyEntities: this.options.denyEntities,
         ...(session.entityRef ? { sessionEntityRef: session.entityRef } : {}),
+        ...(conversation ? { conversation } : {}),
+        ...(workflows.length > 0 ? { workflows } : {}),
       },
       model,
       sessionId: session.id,
@@ -284,6 +311,17 @@ export class DelegationService {
           ? { skills: [...agent.skills] }
           : {}),
       },
+      ...(targetResolver
+        ? {
+            inputSchemaOf: async (entityRef: string) =>
+              (
+                await targetResolver.describeWorkflow({
+                  entityRef,
+                  credentials,
+                })
+              )?.inputSchema,
+          }
+        : {}),
       signal: input.signal,
     });
 
@@ -374,6 +412,32 @@ export class DelegationService {
       draft: toPublicDraft(record, planWithExpiry),
       autoApproveSkippedReasons: evaluation.skippedReasons,
     };
+  }
+
+  /** The listed workflows that the user can read and the deny list allows. */
+  private async readableWorkflows(
+    credentials: unknown,
+  ): Promise<DraftWorkflow[]> {
+    const resolver = this.options.targetResolver;
+    if (!resolver) return [];
+    const refs = (this.options.workflows ?? []).filter(
+      ref => !matchesEntityDenyList(ref, this.options.denyEntities),
+    );
+    const found = await Promise.all(
+      refs.map(async entityRef => {
+        try {
+          return await resolver.describeWorkflow({ entityRef, credentials });
+        } catch (error) {
+          this.options.logger.warn(
+            `Could not read workflow ${entityRef} for a plan draft: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+          return undefined;
+        }
+      }),
+    );
+    return found.filter(workflow => workflow !== undefined);
   }
 
   async listDrafts(input: {
@@ -1631,6 +1695,37 @@ async function readLatestUserMessage(
     }
   }
   return undefined;
+}
+
+/**
+ * The text of the recent messages, except the latest one of the user, newest
+ * first until the limit is reached. The report of a delegation is a message
+ * of the assistant, so it is included. Tool calls and results, reasoning,
+ * attachments, references, and pages are other items or other fields.
+ */
+async function readConversation(
+  items: DraftItemReader,
+  sessionId: string,
+  afterSeq: number,
+  latestUserSeq: number,
+): Promise<DraftConversation> {
+  const messages: DraftConversation['messages'] = [];
+  let left = MAX_DRAFT_CONVERSATION_CHARS;
+  for (const item of (await items.read(sessionId)).reverse()) {
+    if (item.seq <= afterSeq) break;
+    if (item.kind !== 'user_message' && item.kind !== 'agent_message') continue;
+    const text = item.text.trim();
+    if (!text || item.seq === latestUserSeq) continue;
+    const from = item.kind === 'user_message' ? 'user' : 'assistant';
+    if (text.length > left) {
+      // One long message can hold the whole agreement: keep its start.
+      if (left > 0) messages.push({ from, text: text.slice(0, left) });
+      return { messages: messages.reverse(), truncated: true };
+    }
+    messages.push({ from, text });
+    left -= text.length;
+  }
+  return { messages: messages.reverse(), truncated: false };
 }
 
 function toPublicDraft(

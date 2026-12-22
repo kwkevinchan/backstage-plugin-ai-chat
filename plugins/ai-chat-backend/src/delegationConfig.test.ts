@@ -69,6 +69,24 @@ describe('readDelegationConfig', () => {
     );
   });
 
+  it('reads the workflows as full entity references', () => {
+    const read = (workflows: string[]) =>
+      readDelegationConfig(
+        new ConfigReader({
+          aiChat: { delegation: { enabled: true, workflows } },
+        }),
+      ).workflows;
+    expect(read(['TemporalWorkflow:code-change'])).toEqual([
+      'temporalworkflow:default/code-change',
+    ]);
+    expect(() => read(['code-change'])).toThrow(
+      /aiChat\.delegation\.workflows entries must be full entity references/,
+    );
+    expect(() => read(['temporalworkflow:default/*'])).toThrow(
+      /cannot contain wildcards/,
+    );
+  });
+
   it('activates when enabled with grant, offlineAuth (baseUrl + realm), denyEntities, and workflowUiBaseUrl', () => {
     const root = new ConfigReader({
       app: { baseUrl: 'http://localhost:3000/' },

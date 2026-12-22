@@ -1342,6 +1342,15 @@ export interface Config {
        */
       denyEntities?: string[];
       /**
+       * Entity references of `TemporalWorkflow` entities that the model may
+       * know when it drafts a plan: title, description, and the input schema
+       * of the contract. Read as the user. This list does not restrict which
+       * workflows a plan may start; use `denyEntities` for that. Defaults to
+       * none.
+       * @visibility backend
+       */
+      workflows?: string[];
+      /**
        * Administrator upper-bound template applied to every drafted execution
        * plan before confirmation or auto-approval.
        * @visibility backend

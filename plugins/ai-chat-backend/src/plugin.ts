@@ -591,6 +591,15 @@ export const aiChatPlugin = createBackendPlugin({
           );
         }
 
+        if (
+          delegationActive &&
+          aiChat.delegation.draftTimeoutSeconds >= aiChat.toolTimeoutSeconds
+        ) {
+          logger.warn(
+            'aiChat.delegation.draftTimeoutSeconds is not less than aiChat.toolTimeoutSeconds, so the tool stops a slow plan draft first',
+          );
+        }
+
         const host = createHost({
           items,
           sessions,
@@ -729,6 +738,7 @@ export const aiChatPlugin = createBackendPlugin({
                 toolCategories: aiChat.delegation.toolCategories,
                 deny: aiChat.delegation.deny,
                 denyEntities: aiChat.delegation.denyEntities,
+                workflows: aiChat.delegation.workflows,
                 upperBound: aiChat.delegation.upperBound,
                 autoApprove: aiChat.delegation.autoApprove,
                 circuitBreaker: aiChat.delegation.circuitBreaker,
