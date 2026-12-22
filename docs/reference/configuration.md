@@ -23,7 +23,7 @@ Contents:
 10. [Token exchange (off by default)](#token-exchange-off-by-default)
 11. [Delegated runs (`aiChat.delegation`, off by default)](#delegated-runs-aichatdelegation-off-by-default)
 12. [Keycloak bearer provider (`auth.providers.keycloak-bearer`)](#keycloak-bearer-provider-authproviderskeycloak-bearer)
-13. [Action scope gateway (`actionScopeGateway`)](#action-scope-gateway-actionscopgateway)
+13. [Action scope gateway (`actionScopeGateway`)](#action-scope-gateway-actionscopegateway)
 14. [A2A Targets (`aiChat.a2a`)](#a2a-targets-aichata2a)
 15. [Knowledge Retrieval (`aiChat.knowledge`)](#knowledge-retrieval-aichatknowledge)
 16. [Personal Memory (`aiChat.memory`)](#personal-memory-aichatmemory)
@@ -887,6 +887,80 @@ For each entity in `aiChat.delegation.workflows`, the drafting model gets the ti
 
 Before the confirmation card appears, AI Chat checks the input of each `workflow` step against the input schema of its contract. If the input is not valid, the model can correct it once. Both calls share `draftTimeoutSeconds`. If the input is still not valid, or if information is missing, AI Chat makes no plan and tells the chat model what is wrong.
 
+## Keycloak bearer provider (`auth.providers.keycloak-bearer`)
+
+`auth` and `auth.providers` are Backstage auth configuration. This repository declares only `auth.providers.keycloak-bearer`, read by the optional `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` module. When that block is set, `auth.providers.keycloak-bearer.issuer`, `auth.providers.keycloak-bearer.audience`, and `auth.providers.keycloak-bearer.authorizedParties` are required. `authorizedParties` is the allowlist of Keycloak `azp` client ids that may present a token, and it must not be empty.
+
+```yaml
+auth:
+  providers:
+    keycloak-bearer:
+      # Keycloak realm issuer URL. Required.
+      issuer: https://keycloak.example.com/realms/my-realm
+      # Dedicated token-exchange target client. Required.
+      audience: orchestrator
+      # Allowed azp client ids. Required, and must not be empty.
+      authorizedParties:
+        - orchestrator
+      # Optional. Defaults to ${issuer}/protocol/openid-connect/certs.
+      # jwksUri: https://keycloak.example.com/realms/my-realm/protocol/openid-connect/certs
+      signIn:
+        resolvers:
+          - resolver: emailMatchingUserEntityProfileEmail
+```
+
+| Setting                                            | Type     | Default                                   | Description                                                                                                                                                               |
+| -------------------------------------------------- | -------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`                                             | object   | —                                         | Backstage auth configuration. This page documents only the Keycloak bearer subtree declared here.                                                                         |
+| `auth.providers`                                   | object   | —                                         | Auth providers.                                                                                                                                                           |
+| `auth.providers.keycloak-bearer`                   | object   | —                                         | Optional Keycloak bearer proxy auth provider.                                                                                                                             |
+| `auth.providers.keycloak-bearer.issuer`            | string   | required                                  | Expected realm issuer URL.                                                                                                                                                |
+| `auth.providers.keycloak-bearer.audience`          | string   | required                                  | Expected JWT `aud`. Set this to the dedicated token-exchange target client.                                                                                               |
+| `auth.providers.keycloak-bearer.authorizedParties` | string[] | required                                  | Allowed `azp` client ids. Must not be empty.                                                                                                                              |
+| `auth.providers.keycloak-bearer.jwksUri`           | string   | `${issuer}/protocol/openid-connect/certs` | Optional JWKS URL. When omitted, it is derived from the issuer.                                                                                                           |
+| `auth.providers.keycloak-bearer.signIn`            | object   | —                                         | Optional Backstage declarative sign-in configuration.                                                                                                                     |
+| `auth.providers.keycloak-bearer.signIn.resolvers`  | array    | —                                         | Sign-in resolvers. Each item's `resolver` is `emailMatchingUserEntityProfileEmail`, `emailLocalPartMatchingUserEntityName`, or `preferredUsernameMatchingUserEntityName`. |
+
+The built-in resolvers add a signed `delegated: true` claim to every issued Backstage user token and copy any `scope` claim from the verified Keycloak JWT. A custom resolver does not add these claims.
+
+## Action scope gateway (`actionScopeGateway`)
+
+`actionScopeGateway` is read by the optional `@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway` module. Once the gateway is installed, it checks OAuth scopes on delegated Backstage user tokens for MCP actions and for the Backstage actions invoke API (v1 and v2).
+
+```yaml
+actionScopeGateway:
+  enabled: true
+  # Default false: a delegated token with none of the configured scopes logs a warning and is allowed.
+  enforceDelegatedScope: false
+  mcpPathPrefix: /api/mcp-actions
+  actionCacheTtlMs: 30000
+  scopes:
+    read: backstage-actions:read
+    write: backstage-actions:write
+    destructive: backstage-actions:destructive
+  actionScopes:
+    'ai-chat:deliver-delegation-result': backstage-actions:deliver
+  mcpDeniedActions:
+    - 'ai-chat:deliver-delegation-result'
+```
+
+| Setting                                    | Type               | Default                                 | Description                                                                                                                                                              |
+| ------------------------------------------ | ------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `actionScopeGateway`                       | object             | —                                       | Action scope gateway.                                                                                                                                                    |
+| `actionScopeGateway.enabled`               | boolean            | `true`                                  | When the factory is installed, scope checks are on by default.                                                                                                           |
+| `actionScopeGateway.enforceDelegatedScope` | boolean            | `false`                                 | When true, a `delegated: true` token with none of the configured scopes receives HTTP 403. When false, the gateway logs a warning and allows the request.                |
+| `actionScopeGateway.mcpPathPrefix`         | string             | `/api/mcp-actions`                      | Mount prefix of `@backstage/plugin-mcp-actions-backend`. Trailing slashes are removed.                                                                                   |
+| `actionScopeGateway.actionCacheTtlMs`      | number             | `30000`                                 | Cache TTL in milliseconds for action attribute metadata. Must be a non-negative number.                                                                                  |
+| `actionScopeGateway.scopes`                | object             | —                                       | OAuth scopes required for each action-attribute category.                                                                                                                |
+| `actionScopeGateway.scopes.read`           | string or string[] | `backstage-actions:read`                | Scopes that allow `readOnly: true` actions.                                                                                                                              |
+| `actionScopeGateway.scopes.write`          | string or string[] | `backstage-actions:write`               | Scopes that allow non-readOnly actions with `destructive: false`.                                                                                                        |
+| `actionScopeGateway.scopes.destructive`    | string or string[] | `backstage-actions:destructive`         | Scopes that allow `destructive: true` actions, including actions that do not declare `destructive`.                                                                      |
+| `actionScopeGateway.actionScopes`          | object             | `{}`                                    | Per-action scope overrides keyed by the full action id. A matching action is not checked against the category mapping above.                                             |
+| `actionScopeGateway.actionScopes.*`        | string or string[] | —                                       | Scopes required for one action id.                                                                                                                                       |
+| `actionScopeGateway.mcpDeniedActions`      | string or string[] | `['ai-chat:deliver-delegation-result']` | Action ids refused on MCP `tools/call`. This default applies only when the key is absent. When the key is present, the configured list is used, including an empty list. |
+
+A user token with none of the configured scopes and no `delegated: true` claim, such as an interactive sign-in, passes through. Other scopes, such as `openid`, do not count. The gateway checks only `vnd.backstage.user` tokens.
+
 ## A2A Targets (`aiChat.a2a`)
 
 This section applies only when `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` is installed. When `aiChat.a2a.targets` is set, the module registers `a2a:send-message` (write) and `a2a:get-task` (read-only), accepting only the target ids listed here.
@@ -1095,80 +1169,6 @@ aiChat:
 ```
 
 The block above carries `check-docs: skip-config` because runtime-specific nested keys (such as `defaultInputs.<key>`) are not enumerated in `config.d.ts`. URLs for all three runtimes go through the same SSRF checks as A2A.
-
-## Keycloak bearer provider (`auth.providers.keycloak-bearer`)
-
-`auth` and `auth.providers` are Backstage auth configuration. This repository declares only `auth.providers.keycloak-bearer`, read by the optional `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` module. When that block is set, `auth.providers.keycloak-bearer.issuer`, `auth.providers.keycloak-bearer.audience`, and `auth.providers.keycloak-bearer.authorizedParties` are required. `authorizedParties` is the allowlist of Keycloak `azp` client ids that may present a token, and it must not be empty.
-
-```yaml
-auth:
-  providers:
-    keycloak-bearer:
-      # Keycloak realm issuer URL. Required.
-      issuer: https://keycloak.example.com/realms/my-realm
-      # Dedicated token-exchange target client. Required.
-      audience: orchestrator
-      # Allowed azp client ids. Required, and must not be empty.
-      authorizedParties:
-        - orchestrator
-      # Optional. Defaults to ${issuer}/protocol/openid-connect/certs.
-      # jwksUri: https://keycloak.example.com/realms/my-realm/protocol/openid-connect/certs
-      signIn:
-        resolvers:
-          - resolver: emailMatchingUserEntityProfileEmail
-```
-
-| Setting                                            | Type     | Default                                   | Description                                                                                                                                                               |
-| -------------------------------------------------- | -------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth`                                             | object   | —                                         | Backstage auth configuration. This page documents only the Keycloak bearer subtree declared here.                                                                         |
-| `auth.providers`                                   | object   | —                                         | Auth providers.                                                                                                                                                           |
-| `auth.providers.keycloak-bearer`                   | object   | —                                         | Optional Keycloak bearer proxy auth provider.                                                                                                                             |
-| `auth.providers.keycloak-bearer.issuer`            | string   | required                                  | Expected realm issuer URL.                                                                                                                                                |
-| `auth.providers.keycloak-bearer.audience`          | string   | required                                  | Expected JWT `aud`. Set this to the dedicated token-exchange target client.                                                                                               |
-| `auth.providers.keycloak-bearer.authorizedParties` | string[] | required                                  | Allowed `azp` client ids. Must not be empty.                                                                                                                              |
-| `auth.providers.keycloak-bearer.jwksUri`           | string   | `${issuer}/protocol/openid-connect/certs` | Optional JWKS URL. When omitted, it is derived from the issuer.                                                                                                           |
-| `auth.providers.keycloak-bearer.signIn`            | object   | —                                         | Optional Backstage declarative sign-in configuration.                                                                                                                     |
-| `auth.providers.keycloak-bearer.signIn.resolvers`  | array    | —                                         | Sign-in resolvers. Each item's `resolver` is `emailMatchingUserEntityProfileEmail`, `emailLocalPartMatchingUserEntityName`, or `preferredUsernameMatchingUserEntityName`. |
-
-The built-in resolvers add a signed `delegated: true` claim to every issued Backstage user token and copy any `scope` claim from the verified Keycloak JWT. A custom resolver does not add these claims.
-
-## Action scope gateway (`actionScopeGateway`)
-
-`actionScopeGateway` is read by the optional `@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway` module. Once the gateway is installed, it checks OAuth scopes on delegated Backstage user tokens for MCP actions and for the Backstage actions invoke API (v1 and v2).
-
-```yaml
-actionScopeGateway:
-  enabled: true
-  # Default false: a delegated token with no scope claim logs a warning and is allowed.
-  enforceDelegatedScope: false
-  mcpPathPrefix: /api/mcp-actions
-  actionCacheTtlMs: 30000
-  scopes:
-    read: backstage-actions:read
-    write: backstage-actions:write
-    destructive: backstage-actions:destructive
-  actionScopes:
-    'ai-chat:deliver-delegation-result': backstage-actions:deliver
-  mcpDeniedActions:
-    - 'ai-chat:deliver-delegation-result'
-```
-
-| Setting                                    | Type               | Default                                 | Description                                                                                                                                                              |
-| ------------------------------------------ | ------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `actionScopeGateway`                       | object             | —                                       | Action scope gateway.                                                                                                                                                    |
-| `actionScopeGateway.enabled`               | boolean            | `true`                                  | When the factory is installed, scope checks are on by default.                                                                                                           |
-| `actionScopeGateway.enforceDelegatedScope` | boolean            | `false`                                 | When true, a `delegated: true` token with no `scope` claim receives HTTP 403. When false, the gateway logs a warning and allows the request.                             |
-| `actionScopeGateway.mcpPathPrefix`         | string             | `/api/mcp-actions`                      | Mount prefix of `@backstage/plugin-mcp-actions-backend`. Trailing slashes are removed.                                                                                   |
-| `actionScopeGateway.actionCacheTtlMs`      | number             | `30000`                                 | Cache TTL in milliseconds for action attribute metadata. Must be a non-negative number.                                                                                  |
-| `actionScopeGateway.scopes`                | object             | —                                       | OAuth scopes required for each action-attribute category.                                                                                                                |
-| `actionScopeGateway.scopes.read`           | string or string[] | `backstage-actions:read`                | Scopes that allow `readOnly: true` actions.                                                                                                                              |
-| `actionScopeGateway.scopes.write`          | string or string[] | `backstage-actions:write`               | Scopes that allow non-readOnly actions with `destructive: false`.                                                                                                        |
-| `actionScopeGateway.scopes.destructive`    | string or string[] | `backstage-actions:destructive`         | Scopes that allow `destructive: true` actions, including actions that do not declare `destructive`.                                                                      |
-| `actionScopeGateway.actionScopes`          | object             | `{}`                                    | Per-action scope overrides keyed by the full action id. A matching action is not checked against the category mapping above.                                             |
-| `actionScopeGateway.actionScopes.*`        | string or string[] | —                                       | Scopes required for one action id.                                                                                                                                       |
-| `actionScopeGateway.mcpDeniedActions`      | string or string[] | `['ai-chat:deliver-delegation-result']` | Action ids refused on MCP `tools/call`. This default applies only when the key is absent. When the key is present, the configured list is used, including an empty list. |
-
-An interactive user token with no `scope` claim and no `delegated: true` claim passes through. The gateway checks only `vnd.backstage.user` tokens.
 
 ## Secret Fields
 

@@ -619,7 +619,7 @@
 
 委派路由起草執行計畫、開始 OAuth 2.0 Authorization Code + PKCE、拒絕草稿，以及對已經啟動的委派工作流送出核准、補充訊息和停止。這些路由都不帶 `Retry-After`。
 
-委派停用時，這些路由回 404 `DelegationDisabled`。`aiChat.delegation.enabled` 為 true 仍會停用的情況有三種：沒有註冊 `DelegationWorkflowClient`、Backstage 開啟了 DCR／CIMD OIDC 端點，或 `aiChat.delegation.offlineAuth.enabled` 不是 true。停用時後端只寫一則警告。被分享的人不在上面 6 條路由裡，這些路由對被分享的人回 404。
+委派停用時，這些路由回 404 `DelegationDisabled`。`aiChat.delegation.enabled` 不是 true 時，委派是停用的。設成 true 仍會停用的情況有三種：沒有註冊 `DelegationWorkflowClient`、Backstage 開啟了 DCR／CIMD OIDC 端點，或 `aiChat.delegation.offlineAuth.enabled` 不是 true。這三種情況後端只寫一則警告。被分享的人不在上面 6 條路由裡，這些路由對被分享的人回 404。
 
 帶有 `delegated: true` 的憑證不能起草、授權、確認、拒絕、核准步驟、補訊息或停止。那些路由回 403 `DelegatedApprovalForbidden`。列出草稿和列出委派不先做這項檢查。
 
@@ -667,6 +667,8 @@
   - 403 `DelegatedApprovalForbidden`。
   - 404 `DelegationDraftNotFound`：沒有這個草稿，或草稿不屬於這個對話的擁有者。
   - 404 `DelegationDisabled`，或對話不存在、呼叫者不是擁有者。
+  - 400 `DelegationEntityDenied`：步驟指向的 Catalog 實體被 `aiChat.delegation.denyEntities` 封鎖。
+  - 400 `DelegationWorkflowError`：找不到或讀不到工作流步驟的目標，或目標不是可用的 `TemporalWorkflow`。
   - 409 `DelegationDraftConflict`：草稿已不是 `awaiting_confirm`，或已過期。
 - 權限：詢問 `ai-chat.session.read`。沒通過時回 404。
 
@@ -678,10 +680,10 @@
 - 查詢參數：`state`、`code`、`error`，都可省略。
 - 回應 302：導回發起這次授權的對話。`state` 有效而且身分提供者帶了 `error` 時，導向網址帶 `delegationAuthError`（最多 64 字元），狀態碼仍是 302。
 - 錯誤：
-  - 400 `DelegationOAuthStateInvalid`：沒有 `state`、`state` 已用過或過期、沒有 `code`，或離線授權未啟用。
+  - 400 `DelegationOAuthStateInvalid`：沒有 `state`、`state` 已用過或過期、沒有 `code`、在身分提供者登入的人不是擁有者，或離線授權未啟用。
   - 404 `DelegationDisabled`。
   - 409 `DelegationDraftConflict`：草稿已不能確認。
-  - 502 `DelegationWorkflowError`：身分提供者沒有發離線 refresh token。
+  - 502 `DelegationWorkflowError`：交換 token 失敗，或身分提供者沒有發離線 refresh token。
 - 這條路由不詢問 `ai-chat.session.read`。`state` 在建立時已綁定擁有者。
 
 ### `POST /sessions/{id}/delegations/drafts/{draftId}/confirm`
@@ -832,7 +834,7 @@
 | 400  | `DelegationDraftInformationMissing` | 計畫還缺使用者沒給的資訊                                                                                                           |
 | 400  | `DelegationDraftInputInvalid`       | 工作流步驟的輸入不符合該工作流的契約                                                                                               |
 | 400  | `DelegationEntityDenied`            | 起草的步驟指向被 `aiChat.delegation.denyEntities` 封鎖的實體                                                                       |
-| 400  | `DelegationOAuthStateInvalid`       | OAuth `state` 缺少、過期、已使用，或離線授權未啟用                                                                                 |
-| 400  | `DelegationWorkflowError`           | 呼叫端回報離線授權未啟用。這個名稱的 HTTP 狀態來自錯誤上的 `statusCode`                                                            |
+| 400  | `DelegationOAuthStateInvalid`       | OAuth `state` 缺少、過期、已使用、登入的人不是擁有者，或離線授權未啟用                                                             |
+| 400  | `DelegationWorkflowError`           | 工作流目標不能用，或離線授權未啟用。這個名稱的 HTTP 狀態來自錯誤上的 `statusCode`                                                  |
 | 409  | `DelegationWorkflowError`           | 委派工作流拒絕查詢或 Update。這是這個錯誤的預設狀態                                                                                |
-| 502  | `DelegationWorkflowError`           | 身分提供者沒有發離線 refresh token                                                                                                 |
+| 502  | `DelegationWorkflowError`           | 交換 token 失敗，或身分提供者沒有發離線 refresh token                                                                              |

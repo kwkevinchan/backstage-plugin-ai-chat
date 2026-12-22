@@ -23,7 +23,7 @@
 10. [權杖交換（預設關閉）](#權杖交換預設關閉)
 11. [委派執行（`aiChat.delegation`，預設關閉）](#委派執行aichatdelegation預設關閉)
 12. [Keycloak Bearer 提供者（`auth.providers.keycloak-bearer`）](#keycloak-bearer-提供者authproviderskeycloak-bearer)
-13. [Action scope 閘道（`actionScopeGateway`）](#action-scope-閘道actionscopgateway)
+13. [Action scope 閘道（`actionScopeGateway`）](#action-scope-閘道actionscopegateway)
 14. [A2A 目標（`aiChat.a2a`）](#a2a-目標aichata2a)
 15. [知識檢索（`aiChat.knowledge`）](#知識檢索aichatknowledge)
 16. [個人記憶（`aiChat.memory`）](#個人記憶aichatmemory)
@@ -873,6 +873,80 @@ AI Chat 用使用者最新一則訊息起草計畫。那則訊息指的是前面
 
 確認卡出現之前，AI Chat 會用 contract 的輸入 schema 檢查每個 `workflow` 步驟的輸入。輸入不符合時，模型可以改正一次。兩次呼叫共用 `draftTimeoutSeconds`。改正後仍不符合，或缺少資訊時，AI Chat 不會產生計畫，並會告訴聊天的模型哪裡有問題。
 
+## Keycloak Bearer 提供者（`auth.providers.keycloak-bearer`）
+
+`auth` 與 `auth.providers` 是 Backstage 的認證設定。這個儲存庫在這裡只宣告選用模組 `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` 的 `auth.providers.keycloak-bearer`。有寫這個區塊時，`auth.providers.keycloak-bearer.issuer`、`auth.providers.keycloak-bearer.audience` 和 `auth.providers.keycloak-bearer.authorizedParties` 必填。`authorizedParties` 是允許出示 token 的 Keycloak `azp` 用戶端 id 清單，不能是空的。
+
+```yaml
+auth:
+  providers:
+    keycloak-bearer:
+      # Keycloak realm 的 issuer URL。必填。
+      issuer: https://keycloak.example.com/realms/my-realm
+      # 權杖交換的專用目標用戶端。必填。
+      audience: orchestrator
+      # 允許的 azp 用戶端 id。必填，而且不能是空的。
+      authorizedParties:
+        - orchestrator
+      # 可省略。預設是 ${issuer}/protocol/openid-connect/certs。
+      # jwksUri: https://keycloak.example.com/realms/my-realm/protocol/openid-connect/certs
+      signIn:
+        resolvers:
+          - resolver: emailMatchingUserEntityProfileEmail
+```
+
+| 設定鍵                                             | 型別     | 預設值                                    | 說明                                                                                                                                                                |
+| -------------------------------------------------- | -------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`                                             | object   | —                                         | Backstage 認證設定。本頁只寫這個儲存庫宣告的 Keycloak bearer 子樹。                                                                                                 |
+| `auth.providers`                                   | object   | —                                         | 認證提供者。                                                                                                                                                        |
+| `auth.providers.keycloak-bearer`                   | object   | —                                         | 選用的 Keycloak Bearer proxy 認證提供者。                                                                                                                           |
+| `auth.providers.keycloak-bearer.issuer`            | string   | 必填                                      | 預期的 realm issuer URL。                                                                                                                                           |
+| `auth.providers.keycloak-bearer.audience`          | string   | 必填                                      | 預期的 JWT `aud`。請設成權杖交換的專用目標用戶端。                                                                                                                  |
+| `auth.providers.keycloak-bearer.authorizedParties` | string[] | 必填                                      | 允許的 `azp` 用戶端 id。不能是空的。                                                                                                                                |
+| `auth.providers.keycloak-bearer.jwksUri`           | string   | `${issuer}/protocol/openid-connect/certs` | 可省略的 JWKS URL。沒有設定時，由 issuer 組出。                                                                                                                     |
+| `auth.providers.keycloak-bearer.signIn`            | object   | —                                         | 可省略的 Backstage 宣告式登入解析設定。                                                                                                                             |
+| `auth.providers.keycloak-bearer.signIn.resolvers`  | array    | —                                         | 登入解析器清單。每一項的 `resolver` 是 `emailMatchingUserEntityProfileEmail`、`emailLocalPartMatchingUserEntityName` 或 `preferredUsernameMatchingUserEntityName`。 |
+
+內建解析器會在發出的 Backstage 使用者 token 加上簽章過的 `delegated: true`，並複製 Keycloak JWT 上的 `scope`。自訂解析器不會自動加這些宣告。
+
+## Action scope 閘道（`actionScopeGateway`）
+
+`actionScopeGateway` 由選用模組 `@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway` 讀取。閘道裝上之後，檢查委派 Backstage 使用者 token 上的 OAuth scope，範圍包含 MCP actions 和 Backstage actions invoke API（v1 與 v2）。
+
+```yaml
+actionScopeGateway:
+  enabled: true
+  # 預設 false：delegated token 沒有已設定的 scope 時寫警告並放行。
+  enforceDelegatedScope: false
+  mcpPathPrefix: /api/mcp-actions
+  actionCacheTtlMs: 30000
+  scopes:
+    read: backstage-actions:read
+    write: backstage-actions:write
+    destructive: backstage-actions:destructive
+  actionScopes:
+    'ai-chat:deliver-delegation-result': backstage-actions:deliver
+  mcpDeniedActions:
+    - 'ai-chat:deliver-delegation-result'
+```
+
+| 設定鍵                                     | 型別               | 預設值                                  | 說明                                                                                          |
+| ------------------------------------------ | ------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `actionScopeGateway`                       | object             | —                                       | Action scope 閘道。                                                                           |
+| `actionScopeGateway.enabled`               | boolean            | `true`                                  | 工廠有安裝時，預設開啟 scope 檢查。                                                           |
+| `actionScopeGateway.enforceDelegatedScope` | boolean            | `false`                                 | 為 true 時，`delegated: true` 且沒有已設定 scope 的 token 回 403。為 false 時寫警告並放行。   |
+| `actionScopeGateway.mcpPathPrefix`         | string             | `/api/mcp-actions`                      | `@backstage/plugin-mcp-actions-backend` 的掛載前綴。結尾的 `/` 會去掉。                       |
+| `actionScopeGateway.actionCacheTtlMs`      | number             | `30000`                                 | 從 action 屬性端點讀到的中繼資料快取毫秒數。必須是大於或等於 0 的數。                         |
+| `actionScopeGateway.scopes`                | object             | —                                       | 依 action 屬性分類對應需要的 OAuth scope。                                                    |
+| `actionScopeGateway.scopes.read`           | string 或 string[] | `backstage-actions:read`                | 允許 `readOnly: true` 的 action。                                                             |
+| `actionScopeGateway.scopes.write`          | string 或 string[] | `backstage-actions:write`               | 允許非 readOnly 且 `destructive: false` 的 action。                                           |
+| `actionScopeGateway.scopes.destructive`    | string 或 string[] | `backstage-actions:destructive`         | 允許 `destructive: true`，或沒有宣告 `destructive` 的 action。                                |
+| `actionScopeGateway.actionScopes`          | object             | `{}`                                    | 依完整 action id 覆寫 scope。有對到的 action 不再用上面的分類對照。                           |
+| `actionScopeGateway.actionScopes.*`        | string 或 string[] | —                                       | 某個 action id 需要的 scope。                                                                 |
+| `actionScopeGateway.mcpDeniedActions`      | string 或 string[] | `['ai-chat:deliver-delegation-result']` | MCP `tools/call` 一律拒絕的 action id。鍵不存在時用這個預設。鍵有寫時，連空清單也照設定使用。 |
+
+沒有任何已設定的 scope、也沒有 `delegated: true` 的使用者 token（例如互動式登入）會直接通過。`openid` 之類的其他 scope 不算。閘道只檢查 `vnd.backstage.user` token。
+
 ## A2A 目標（`aiChat.a2a`）
 
 這一段只在安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` 時有用。設了 `aiChat.a2a.targets` 時，模組註冊 action `a2a:send-message`（會寫入）和 `a2a:get-task`（唯讀）。這兩個 action 只接受這裡列出的目標 id。
@@ -1081,80 +1155,6 @@ aiChat:
 ```
 
 上面這段標了 `check-docs: skip-config`，因為各外部 runtime 專屬欄位（如 `defaultInputs.<鍵>`）未在 `config.d.ts` 逐一展開。三個 runtime 的網址都經過和 A2A 相同的 SSRF 檢查。
-
-## Keycloak Bearer 提供者（`auth.providers.keycloak-bearer`）
-
-`auth` 與 `auth.providers` 是 Backstage 的認證設定。這個儲存庫在這裡只宣告選用模組 `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` 的 `auth.providers.keycloak-bearer`。有寫這個區塊時，`auth.providers.keycloak-bearer.issuer`、`auth.providers.keycloak-bearer.audience` 和 `auth.providers.keycloak-bearer.authorizedParties` 必填。`authorizedParties` 是允許出示 token 的 Keycloak `azp` 用戶端 id 清單，不能是空的。
-
-```yaml
-auth:
-  providers:
-    keycloak-bearer:
-      # Keycloak realm 的 issuer URL。必填。
-      issuer: https://keycloak.example.com/realms/my-realm
-      # 權杖交換的專用目標用戶端。必填。
-      audience: orchestrator
-      # 允許的 azp 用戶端 id。必填，而且不能是空的。
-      authorizedParties:
-        - orchestrator
-      # 可省略。預設是 ${issuer}/protocol/openid-connect/certs。
-      # jwksUri: https://keycloak.example.com/realms/my-realm/protocol/openid-connect/certs
-      signIn:
-        resolvers:
-          - resolver: emailMatchingUserEntityProfileEmail
-```
-
-| 設定鍵                                             | 型別     | 預設值                                    | 說明                                                                                                                                                                |
-| -------------------------------------------------- | -------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth`                                             | object   | —                                         | Backstage 認證設定。本頁只寫這個儲存庫宣告的 Keycloak bearer 子樹。                                                                                                 |
-| `auth.providers`                                   | object   | —                                         | 認證提供者。                                                                                                                                                        |
-| `auth.providers.keycloak-bearer`                   | object   | —                                         | 選用的 Keycloak Bearer proxy 認證提供者。                                                                                                                           |
-| `auth.providers.keycloak-bearer.issuer`            | string   | 必填                                      | 預期的 realm issuer URL。                                                                                                                                           |
-| `auth.providers.keycloak-bearer.audience`          | string   | 必填                                      | 預期的 JWT `aud`。請設成權杖交換的專用目標用戶端。                                                                                                                  |
-| `auth.providers.keycloak-bearer.authorizedParties` | string[] | 必填                                      | 允許的 `azp` 用戶端 id。不能是空的。                                                                                                                                |
-| `auth.providers.keycloak-bearer.jwksUri`           | string   | `${issuer}/protocol/openid-connect/certs` | 可省略的 JWKS URL。沒有設定時，由 issuer 組出。                                                                                                                     |
-| `auth.providers.keycloak-bearer.signIn`            | object   | —                                         | 可省略的 Backstage 宣告式登入解析設定。                                                                                                                             |
-| `auth.providers.keycloak-bearer.signIn.resolvers`  | array    | —                                         | 登入解析器清單。每一項的 `resolver` 是 `emailMatchingUserEntityProfileEmail`、`emailLocalPartMatchingUserEntityName` 或 `preferredUsernameMatchingUserEntityName`。 |
-
-內建解析器會在發出的 Backstage 使用者 token 加上簽章過的 `delegated: true`，並複製 Keycloak JWT 上的 `scope`。自訂解析器不會自動加這些宣告。
-
-## Action scope 閘道（`actionScopeGateway`）
-
-`actionScopeGateway` 由選用模組 `@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway` 讀取。閘道裝上之後，檢查委派 Backstage 使用者 token 上的 OAuth scope，範圍包含 MCP actions 和 Backstage actions invoke API（v1 與 v2）。
-
-```yaml
-actionScopeGateway:
-  enabled: true
-  # 預設 false：delegated token 沒有 scope 時寫警告並放行。
-  enforceDelegatedScope: false
-  mcpPathPrefix: /api/mcp-actions
-  actionCacheTtlMs: 30000
-  scopes:
-    read: backstage-actions:read
-    write: backstage-actions:write
-    destructive: backstage-actions:destructive
-  actionScopes:
-    'ai-chat:deliver-delegation-result': backstage-actions:deliver
-  mcpDeniedActions:
-    - 'ai-chat:deliver-delegation-result'
-```
-
-| 設定鍵                                     | 型別               | 預設值                                  | 說明                                                                                          |
-| ------------------------------------------ | ------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `actionScopeGateway`                       | object             | —                                       | Action scope 閘道。                                                                           |
-| `actionScopeGateway.enabled`               | boolean            | `true`                                  | 工廠有安裝時，預設開啟 scope 檢查。                                                           |
-| `actionScopeGateway.enforceDelegatedScope` | boolean            | `false`                                 | 為 true 時，`delegated: true` 且沒有 `scope` 的 token 回 HTTP 403。為 false 時寫警告並放行。  |
-| `actionScopeGateway.mcpPathPrefix`         | string             | `/api/mcp-actions`                      | `@backstage/plugin-mcp-actions-backend` 的掛載前綴。結尾的 `/` 會去掉。                       |
-| `actionScopeGateway.actionCacheTtlMs`      | number             | `30000`                                 | 從 action 屬性端點讀到的中繼資料快取毫秒數。必須是大於或等於 0 的數。                         |
-| `actionScopeGateway.scopes`                | object             | —                                       | 依 action 屬性分類對應需要的 OAuth scope。                                                    |
-| `actionScopeGateway.scopes.read`           | string 或 string[] | `backstage-actions:read`                | 允許 `readOnly: true` 的 action。                                                             |
-| `actionScopeGateway.scopes.write`          | string 或 string[] | `backstage-actions:write`               | 允許非 readOnly 且 `destructive: false` 的 action。                                           |
-| `actionScopeGateway.scopes.destructive`    | string 或 string[] | `backstage-actions:destructive`         | 允許 `destructive: true`，或沒有宣告 `destructive` 的 action。                                |
-| `actionScopeGateway.actionScopes`          | object             | `{}`                                    | 依完整 action id 覆寫 scope。有對到的 action 不再用上面的分類對照。                           |
-| `actionScopeGateway.actionScopes.*`        | string 或 string[] | —                                       | 某個 action id 需要的 scope。                                                                 |
-| `actionScopeGateway.mcpDeniedActions`      | string 或 string[] | `['ai-chat:deliver-delegation-result']` | MCP `tools/call` 一律拒絕的 action id。鍵不存在時用這個預設。鍵有寫時，連空清單也照設定使用。 |
-
-沒有 `scope`、也沒有 `delegated: true` 的互動式使用者 token 會直接通過。閘道只檢查 `vnd.backstage.user` token。
 
 ## 密鑰欄位
 

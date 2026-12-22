@@ -619,7 +619,7 @@ Joins an active Run.
 
 Delegation routes draft an execution plan, start OAuth 2.0 Authorization Code + PKCE, reject a draft, and send approval, follow-up message, and stop updates to a delegation workflow that has already started. None of these routes sends `Retry-After`.
 
-While delegation is inactive, these routes return 404 `DelegationDisabled`. Delegation stays inactive when `aiChat.delegation.enabled` is true and any of these is also true: no `DelegationWorkflowClient` is registered, Backstage DCR/CIMD OIDC endpoints are enabled, or `aiChat.delegation.offlineAuth.enabled` is not true. The backend only logs a warning. Share recipients are not in the 6 routes above, so these routes return 404 for them.
+While delegation is inactive, these routes return 404 `DelegationDisabled`. Delegation is inactive when `aiChat.delegation.enabled` is not true. It also stays inactive when that key is true and any of these is true: no `DelegationWorkflowClient` is registered, Backstage DCR/CIMD OIDC endpoints are enabled, or `aiChat.delegation.offlineAuth.enabled` is not true. In that case the backend only logs a warning. Share recipients are not in the 6 routes above, so these routes return 404 for them.
 
 Credentials with `delegated: true` cannot draft, authorize, confirm, reject, approve a step, append a message, or stop. Those routes return 403 `DelegatedApprovalForbidden`. Listing drafts and listing delegations do not start with that check.
 
@@ -667,6 +667,8 @@ Creates a single-use PKCE `state` for a draft that is still awaiting confirmatio
   - 403 `DelegatedApprovalForbidden`.
   - 404 `DelegationDraftNotFound`: there is no such draft, or it does not belong to the owner of this Session.
   - 404 `DelegationDisabled`, or the Session does not exist, or the caller is not the owner.
+  - 400 `DelegationEntityDenied`: a step targets a Catalog entity blocked by `aiChat.delegation.denyEntities`.
+  - 400 `DelegationWorkflowError`: the target of a workflow step was not found, cannot be read, or is not a usable `TemporalWorkflow`.
   - 409 `DelegationDraftConflict`: the draft is no longer `awaiting_confirm`, or it has expired.
 - Permissions: queries `ai-chat.session.read`. A denial returns 404.
 
@@ -678,10 +680,10 @@ Completes the Authorization Code + PKCE callback. This route does not check a us
 - Query parameters: `state`, `code`, and `error`. All are optional.
 - Response 302: redirect to the Session that started authorization. When `state` is valid and the identity provider sent `error`, the redirect URL includes `delegationAuthError` (at most 64 characters) and the status is still 302.
 - Errors:
-  - 400 `DelegationOAuthStateInvalid`: `state` is missing, already used, or expired; `code` is missing; or offline authorization is not enabled.
+  - 400 `DelegationOAuthStateInvalid`: `state` is missing, already used, or expired; `code` is missing; the user who signed in at the identity provider is not the owner; or offline authorization is not enabled.
   - 404 `DelegationDisabled`.
   - 409 `DelegationDraftConflict`: the draft can no longer be confirmed.
-  - 502 `DelegationWorkflowError`: the identity provider did not issue an offline refresh token.
+  - 502 `DelegationWorkflowError`: the token exchange failed, or the identity provider did not issue an offline refresh token.
 - This route does not query `ai-chat.session.read`. `state` was bound to the owner when it was created.
 
 ### `POST /sessions/{id}/delegations/drafts/{draftId}/confirm`
@@ -837,7 +839,7 @@ Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-ba
 | 400    | `DelegationDraftInformationMissing` | The plan still needs information the user has not given                                                                                                     |
 | 400    | `DelegationDraftInputInvalid`       | A workflow step's input does not match that workflow's contract                                                                                             |
 | 400    | `DelegationEntityDenied`            | A drafted step targets an entity blocked by `aiChat.delegation.denyEntities`                                                                                |
-| 400    | `DelegationOAuthStateInvalid`       | OAuth `state` is missing, expired, or already used, or offline authorization is not enabled                                                                 |
-| 400    | `DelegationWorkflowError`           | The caller reported that offline authorization is not enabled. The HTTP status is the error's `statusCode`                                                  |
+| 400    | `DelegationOAuthStateInvalid`       | OAuth `state` is missing, expired, or already used, the signed-in user is not the owner, or offline authorization is not enabled                            |
+| 400    | `DelegationWorkflowError`           | A workflow target cannot be used, or offline authorization is not enabled. The HTTP status is the error's `statusCode`                                      |
 | 409    | `DelegationWorkflowError`           | The delegation workflow rejected a query or Update. This is the default status for this error                                                               |
-| 502    | `DelegationWorkflowError`           | The identity provider did not issue an offline refresh token                                                                                                |
+| 502    | `DelegationWorkflowError`           | The token exchange failed, or the identity provider did not issue an offline refresh token                                                                  |
