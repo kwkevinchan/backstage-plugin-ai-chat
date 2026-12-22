@@ -15,7 +15,10 @@
  */
 
 import { Button } from '@backstage/ui';
-import type { DelegationDraft } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type {
+  DelegationDraft,
+  ExecutionPlanStep,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { cx } from './styles';
 
 export interface DelegationPlanCardProps {
@@ -41,10 +44,74 @@ function formatDuration(seconds: number): string {
   return `${seconds}s`;
 }
 
+/** Longer text is folded, so the buttons of the card stay close. */
+const MAX_INLINE_CHARS = 200;
+
+type StepField = { name: string; value: string };
+
+/** What the step runs with: a workflow gets its input, an agent the rest. */
+function fieldsOf(step: ExecutionPlanStep): StepField[] {
+  const values: Record<string, unknown> =
+    step.kind === 'workflow'
+      ? step.input ?? {}
+      : {
+          instructions: step.instructions,
+          role: step.role,
+          repo: step.repo,
+          baseBranch: step.baseBranch,
+          verifyCommands: step.verifyCommands?.join('\n'),
+          verifyCwd: step.verifyCwd,
+        };
+  return Object.entries(values)
+    .filter(([, value]) => value !== undefined)
+    .map(([name, value]) => ({
+      name,
+      value: typeof value === 'string' ? value : JSON.stringify(value, null, 2),
+    }));
+}
+
+function StepFields(props: { step: ExecutionPlanStep }) {
+  const { step } = props;
+  const fields = fieldsOf(step);
+  if (fields.length === 0) {
+    return step.kind === 'workflow' ? (
+      <span className={cx('delegation-step-dod')}>No workflow input</span>
+    ) : null;
+  }
+  return (
+    <dl
+      className={cx('delegation-step-fields')}
+      aria-label={
+        step.kind === 'workflow' ? 'Workflow input' : 'Agent instructions'
+      }
+    >
+      {fields.map(({ name, value }) => (
+        <div key={name} className={cx('delegation-step-field')}>
+          <dt>{name}</dt>
+          <dd>
+            {value.length > MAX_INLINE_CHARS ? (
+              <details>
+                <summary>
+                  Show full text ({value.length.toLocaleString()} characters)
+                </summary>
+                <pre className={cx('delegation-step-text')} aria-label={name}>
+                  {value}
+                </pre>
+              </details>
+            ) : (
+              value
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /**
  * Confirmation card for a drafted delegated execution plan. Displays the goal,
- * workspace choice, frozen brief, ordered steps (with entityRef, kind, and
- * approval gate badges), read-only tools, write-scope warning, frozen
+ * workspace choice, frozen brief, ordered steps (with entityRef, kind,
+ * approval gate badges, and what each step runs with), read-only tools, write-scope warning, frozen
  * `denyEntities`, budget caps, and expiry before starting the workflow.
  */
 export function DelegationPlanCard(props: DelegationPlanCardProps) {
@@ -54,9 +121,9 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
   const otherAllowedTools = plan.allowedTools.filter(
     t => !directWriteSet.has(t),
   );
-  const hasWriteSteps = plan.steps.some(
-    step => step.role === 'coder' || step.kind === 'workflow',
-  );
+  const hasWorkflowSteps = plan.steps.some(step => step.kind === 'workflow');
+  const hasWriteSteps =
+    hasWorkflowSteps || plan.steps.some(step => step.role === 'coder');
   const hasDirectWrites = plan.directWriteTools.length > 0;
   const requiresWriteWarning = hasDirectWrites || hasWriteSteps;
   const expiresAt = plan.expiresAt ?? draft.expiresAt;
@@ -126,6 +193,7 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
                 </code>
               )}
               <span className={cx('delegation-step-dod')}>DoD: {step.dod}</span>
+              <StepFields step={step} />
             </li>
           ))}
         </ol>
@@ -206,6 +274,12 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
           <strong>{formatDuration(plan.budget.maxWallClockSeconds)}</strong>
         </span>
       </div>
+      {hasWorkflowSteps && (
+        <span className={cx('delegation-step-dod')}>
+          The token, tool call, and time limits apply to agent steps only. A
+          workflow step uses its own limits.
+        </span>
+      )}
 
       {error && (
         <div className={cx('chat-error')} role="alert">

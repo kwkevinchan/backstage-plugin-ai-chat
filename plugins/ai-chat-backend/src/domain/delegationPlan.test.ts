@@ -232,6 +232,20 @@ describe('delegationPlan domain rules', () => {
       ).toContain('ttl_exceeds_auto_approve_limit');
     });
 
+    it('fails when a step starts a workflow, for a plan that is approved with agent steps only', () => {
+      const [step] = basePlan.steps;
+      const withKind = (kind: 'agent' | 'workflow') =>
+        evaluateAutoApproveEligibility({
+          ...baseInput,
+          plan: { ...basePlan, steps: [step, { ...step, id: 'step-2', kind }] },
+        });
+      expect(withKind('agent')).toEqual({ eligible: true, skippedReasons: [] });
+      expect(withKind('workflow')).toEqual({
+        eligible: false,
+        skippedReasons: ['workflow_step_needs_confirmation'],
+      });
+    });
+
     it('fails when condition 5 (recent circuit-breaker cooldown) is active', () => {
       const result = evaluateAutoApproveEligibility({
         ...baseInput,

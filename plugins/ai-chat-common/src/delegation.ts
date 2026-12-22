@@ -147,6 +147,12 @@ export interface ChatDelegationSummary {
   maxTotalTokens: number;
   toolCalls: number;
   maxToolCalls: number;
+  /**
+   * True when a step of the confirmed plan starts another workflow. `usedTokens`
+   * and `toolCalls` then include that workflow, but the maximums do not apply
+   * to it, so the two cannot be compared.
+   */
+  hasWorkflowSteps?: boolean;
   executionMs: number;
   summary?: string;
   endReason?: string;

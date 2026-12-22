@@ -1496,6 +1496,9 @@ components:
         maxToolCalls:
           type: integer
           minimum: 0
+        hasWorkflowSteps:
+          type: boolean
+          description: True when a step of the confirmed plan starts another workflow. The used tokens and tool calls then include that workflow, but the maximums do not apply to it.
         executionMs:
           type: integer
           minimum: 0

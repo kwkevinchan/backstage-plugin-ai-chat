@@ -805,6 +805,8 @@ createApiFactory({
 
 `aiChat.delegation` configures isolated execution-plan drafting, 5-condition auto-approval, OAuth 2.0 Authorization Code + PKCE offline refresh-token sealing, and external Temporal delegation workflow integration. It is off by default (`enabled: false`): while off, no delegation routes are active and no external workflow calls are made.
 
+Auto-approval never applies to a plan with a `workflow` step. Such a step can change things outside AI Chat, so the owner always gets a confirmation card that shows the input of each workflow. The token, tool call, and time limits of a plan apply to `agent` steps only. A `workflow` step uses its own limits.
+
 To start external delegation workflows, install `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation` (or register another `DelegationWorkflowClient` via `aiChatDelegationExtensionPoint`) and configure `aiChat.delegation.temporal`. If `aiChat.delegation.enabled` is `true` while no delegation workflow client is registered, or while Backstage DCR/CIMD OIDC endpoints are enabled, startup logs a warning and keeps delegation inactive.
 
 | Setting                                                       | Type            | Default                                                                            | Description                                                                                                                                                                          |

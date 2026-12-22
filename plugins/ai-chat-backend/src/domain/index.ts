@@ -175,6 +175,7 @@ export {
   matchesAnyToolPattern,
   matchesEntityDenyList,
   matchesToolPattern,
+  planHasWorkflowSteps,
   planRequiresWriteScope,
   sanitizeAndClampPlan,
   type AutoApproveEvaluation,

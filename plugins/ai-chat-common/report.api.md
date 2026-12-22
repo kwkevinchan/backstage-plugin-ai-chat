@@ -274,6 +274,7 @@ export interface ChatDelegationSummary {
   failedSteps: number;
   // (undocumented)
   goal: string;
+  hasWorkflowSteps?: boolean;
   // (undocumented)
   id: string;
   // (undocumented)

@@ -162,13 +162,15 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                 {item.workspaceId && <span>Workspace: {item.workspaceId}</span>}
                 {item.maxTotalTokens > 0 && (
                   <span>
-                    Tokens: {item.usedTokens.toLocaleString()}/
-                    {item.maxTotalTokens.toLocaleString()}
+                    Tokens: {item.usedTokens.toLocaleString()}
+                    {!item.hasWorkflowSteps &&
+                      `/${item.maxTotalTokens.toLocaleString()}`}
                   </span>
                 )}
                 {item.maxToolCalls > 0 && (
                   <span>
-                    Tool calls: {item.toolCalls}/{item.maxToolCalls}
+                    Tool calls: {item.toolCalls}
+                    {!item.hasWorkflowSteps && `/${item.maxToolCalls}`}
                   </span>
                 )}
                 {workflowUrl && (
