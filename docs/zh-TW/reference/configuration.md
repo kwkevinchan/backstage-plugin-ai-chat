@@ -782,6 +782,8 @@ createApiFactory({
 
 `aiChat.delegation` 設定隔離執行計畫起草、五條件自動核准、OAuth 2.0 Authorization Code + PKCE 離線 refresh token 密封，以及外部 Temporal 委派工作流整合。預設為關閉（`enabled: false`）：關閉時不啟用委派路由，也不會對外部工作流引擎發出請求。
 
+計畫裡有 `workflow` 步驟時，一律不自動核准。這種步驟可以改到 AI Chat 以外的東西，所以擁有者一定會看到確認卡，上面列出每個工作流的輸入。計畫的 token、工具呼叫次數和時間上限只算 `agent` 步驟。`workflow` 步驟用自己的上限。
+
 啟用外部委派工作流需安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation`（或透過 `aiChatDelegationExtensionPoint` 註冊其他 `DelegationWorkflowClient`）並設定 `aiChat.delegation.temporal`。若 `aiChat.delegation.enabled` 為 `true` 但未註冊工作流用戶端，或 Backstage 啟用了 DCR／CIMD OIDC 端點，啟動時會記錄警告並維持委派停用。
 
 | 設定鍵                                                        | 型別           | 預設值                                                                             | 說明                                                                                                                                 |

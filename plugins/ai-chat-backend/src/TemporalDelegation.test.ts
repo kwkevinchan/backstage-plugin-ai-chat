@@ -679,6 +679,73 @@ describe('Temporal delegation service & action', () => {
     }
   });
 
+  it('asks for confirmation of a plan with a workflow step even when auto-approval is on, and marks the delegation', async () => {
+    const h = await createHarness({
+      offlineAuthEnabled: true,
+      canAutoApprove: true,
+      sessionAutoApprove: true,
+      catalogEntities: {
+        'temporalworkflow:default/code-change': {
+          apiVersion: 'backstage.io/v1alpha1',
+          kind: 'TemporalWorkflow',
+          metadata: { name: 'code-change' },
+          spec: { workflowType: 'codeChange', taskQueue: 'code-tasks' },
+        },
+      },
+      planObj: {
+        goal: 'Change the service',
+        steps: [
+          {
+            title: 'Open a pull request',
+            dod: 'Pull request open',
+            kind: 'workflow',
+            entityRef: 'temporalworkflow:default/code-change',
+            input: { repo: 'example/api', spec: 'Add a retry' },
+          },
+        ],
+        allowedTools: ['catalog:get-entity'],
+        directWriteTools: [],
+        budget: {
+          maxTotalTokens: 1000,
+          maxToolCalls: 2,
+          maxSteps: 1,
+          maxWallClockSeconds: 600,
+        },
+      },
+    });
+    try {
+      const proposed = await h.service.proposePlan({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      expect(proposed.mode).toBe('awaiting_confirm');
+      expect(proposed.autoApproveSkippedReasons).toEqual([
+        'workflow_step_needs_confirmation',
+      ]);
+      expect(proposed.draft?.plan.steps[0].input).toEqual({
+        repo: 'example/api',
+        spec: 'Add a retry',
+      });
+
+      const auth = await h.service.beginOfflineAuth({
+        sessionId: h.session.id,
+        draftId: proposed.draft!.id,
+        principal: owner,
+      });
+      await h.service.completeOfflineAuthCallback({
+        state: auth.state,
+        code: 'kc-code-1',
+      });
+      const [listed] = await h.service.listDelegations({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      expect(listed.hasWorkflowSteps).toBe(true);
+    } finally {
+      await h.db.destroy();
+    }
+  });
+
   it('rejects confirmDraft without offline OAuth and rejects OAuth callback with missing, malformed, claimless, or mismatched owner tokens', async () => {
     const h = await createHarness({ offlineAuthEnabled: true });
     try {

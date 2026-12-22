@@ -140,4 +140,63 @@ describe('DelegationPlanCard', () => {
       screen.getByRole('button', { name: 'Authorize & start' }),
     ).toBeInTheDocument();
   });
+
+  it('shows what each step runs with, with the full text of a long field', () => {
+    const spec = `Add a retry button.\n${'Keep the current layout. '.repeat(
+      40,
+    )}The end.`;
+    render(
+      <DelegationPlanCard
+        draft={{
+          ...sampleDraft,
+          plan: {
+            ...sampleDraft.plan,
+            steps: [
+              {
+                id: 'step-1',
+                title: 'Look at the code',
+                dod: 'Files listed',
+                kind: 'agent',
+                role: 'researcher',
+                repo: 'example/web',
+                baseBranch: 'develop',
+                instructions: 'List the files of the retry flow.',
+              },
+              {
+                id: 'step-2',
+                title: 'Open a pull request',
+                dod: 'Pull request open',
+                kind: 'workflow',
+                entityRef: 'temporalworkflow:default/code-change',
+                // Not sent to a workflow, so not shown.
+                instructions: 'Ignored text',
+                input: {
+                  repo: 'example/api',
+                  baseBranch: 'main',
+                  spec,
+                  workspace: { scratch: false },
+                },
+              },
+            ],
+          },
+        }}
+        onConfirm={jest.fn()}
+        onReject={jest.fn()}
+      />,
+    );
+
+    const agent = screen.getByLabelText('Agent instructions');
+    expect(agent).toHaveTextContent('List the files of the retry flow.');
+    expect(agent).toHaveTextContent('example/web');
+    expect(agent).toHaveTextContent('develop');
+    const workflow = screen.getByLabelText('Workflow input');
+    expect(workflow).toHaveTextContent('example/api');
+    expect(workflow).toHaveTextContent('main');
+    expect(workflow).toHaveTextContent('"scratch": false');
+    expect(screen.getByLabelText('spec').textContent).toBe(spec);
+    expect(screen.queryByText('Ignored text')).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/limits apply to agent steps only/),
+    ).toBeInTheDocument();
+  });
 });

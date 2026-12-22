@@ -106,6 +106,7 @@ export type AutoApproveSkippedReason =
   | 'tool_outside_auto_approve_template'
   | 'direct_write_outside_auto_approve_template'
   | 'forbidden_or_untagged_tool_category'
+  | 'workflow_step_needs_confirmation'
   | 'ttl_exceeds_auto_approve_limit'
   | 'non_isolated_draft_origin'
   | 'budget_not_below_threshold'
@@ -151,9 +152,14 @@ export function matchesEntityDenyList(
  */
 export function planRequiresWriteScope(plan: ExecutionPlan): boolean {
   if (plan.directWriteTools.length > 0) return true;
-  return plan.steps.some(
-    step => step.role === 'coder' || step.kind === 'workflow',
+  return (
+    planHasWorkflowSteps(plan) || plan.steps.some(step => step.role === 'coder')
   );
+}
+
+/** Returns true when a step of the plan starts another workflow. */
+export function planHasWorkflowSteps(plan: ExecutionPlan): boolean {
+  return plan.steps.some(step => step.kind === 'workflow');
 }
 
 /**
@@ -416,6 +422,11 @@ export function evaluateAutoApproveEligibility(input: {
   }
   if (forbiddenOrUntaggedCategory) {
     skippedReasons.push('forbidden_or_untagged_tool_category');
+  }
+  // The template says which tools a plan may use, not what a workflow does with
+  // its input, so the owner has to see that input first.
+  if (planHasWorkflowSteps(input.plan)) {
+    skippedReasons.push('workflow_step_needs_confirmation');
   }
   if (input.plan.ttlSeconds > input.autoApproveTemplate.maxPlanTtlSeconds) {
     skippedReasons.push('ttl_exceeds_auto_approve_limit');

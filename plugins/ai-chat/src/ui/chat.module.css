@@ -3027,6 +3027,43 @@
   font-size: var(--bui-font-size-1);
   color: var(--bui-fg-secondary);
 }
+.delegation-step-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: var(--bui-space-1) 0 0;
+  padding: var(--bui-space-2);
+  border: 1px solid var(--bui-border-1);
+  border-radius: var(--bui-radius-2);
+  background: var(--bui-bg-app);
+  font-size: var(--bui-font-size-1);
+  color: var(--bui-fg-primary);
+}
+.delegation-step-field {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: var(--bui-space-2);
+}
+.delegation-step-field dt {
+  color: var(--bui-fg-secondary);
+  overflow-wrap: anywhere;
+}
+.delegation-step-field dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.delegation-step-field summary {
+  cursor: pointer;
+}
+.delegation-step-text {
+  max-height: 320px;
+  margin: var(--bui-space-1) 0 0;
+  overflow: auto;
+  font-family: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .delegation-tool-chips {
   display: flex;
   flex-wrap: wrap;

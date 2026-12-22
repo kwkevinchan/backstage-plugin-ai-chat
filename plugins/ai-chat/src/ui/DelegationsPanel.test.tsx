@@ -143,4 +143,21 @@ describe('DelegationsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(onStop).toHaveBeenCalledWith('d-waiting');
   });
+
+  it('shows the usage without the maximums when the plan has workflow steps', () => {
+    const { rerender } = render(
+      <DelegationsPanel delegations={[delegation({})]} onStop={jest.fn()} />,
+    );
+    expect(screen.getByText('Tokens: 500/10,000')).toBeInTheDocument();
+    expect(screen.getByText('Tool calls: 2/20')).toBeInTheDocument();
+
+    rerender(
+      <DelegationsPanel
+        delegations={[delegation({ hasWorkflowSteps: true })]}
+        onStop={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('Tokens: 500')).toBeInTheDocument();
+    expect(screen.getByText('Tool calls: 2')).toBeInTheDocument();
+  });
 });
