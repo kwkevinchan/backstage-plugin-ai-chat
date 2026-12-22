@@ -112,6 +112,7 @@ export {
   DELIVER_DELEGATION_RESULT_ACTION_ID,
   DelegationService,
   DraftExecutionPlan,
+  type DraftExecutionPlanOptions,
   formatDelegationReport,
   parseRawExecutionPlanDraft,
   PROPOSE_DELEGATION_TOOL_ID,

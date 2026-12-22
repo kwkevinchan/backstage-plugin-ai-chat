@@ -1289,6 +1289,20 @@ export interface Config {
        */
       maxStepsPerChain?: number;
       /**
+       * How long the model call that drafts a plan may take, in seconds.
+       * Integer from 1 to 600. Defaults to 20. `toolTimeoutSeconds` and the
+       * `timeoutSeconds` of the model also limit it.
+       * @visibility backend
+       */
+      draftTimeoutSeconds?: number;
+      /**
+       * Reasoning effort of the model call that drafts a plan. Sent only to a
+       * model with `reasoning: true`. Defaults to none, so the model uses its
+       * own default.
+       * @visibility backend
+       */
+      draftReasoningEffort?: 'low' | 'medium' | 'high';
+      /**
        * Default values for drafted execution plans.
        * @visibility backend
        */
@@ -1609,6 +1623,26 @@ export interface Config {
        * setting: preserve approval-boundary wording.
        */
       skillToolNotice?: string;
+      /**
+       * System prompt of the model call that drafts a delegation plan. Non-empty
+       * string, at most 4000 characters. Defaults to the built-in prompt.
+       * Advanced setting: the answer must still be one JSON object with the
+       * fields of the built-in prompt. The administrator limits always apply.
+       */
+      delegationDraft?: string;
+    };
+    /** The model call that names a session after its first run. */
+    title?: {
+      /**
+       * How long the call may take, in seconds. Integer from 1 to 120.
+       * Defaults to 8.
+       */
+      timeoutSeconds?: number;
+      /**
+       * Reasoning effort of the call. Sent only to a model with
+       * `reasoning: true`. Defaults to none, so the model uses its own default.
+       */
+      reasoningEffort?: 'low' | 'medium' | 'high';
     };
   };
 }

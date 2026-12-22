@@ -651,6 +651,12 @@ export const aiChatPlugin = createBackendPlugin({
             },
           },
           ...(aiChat.prompts !== undefined && { prompts: aiChat.prompts }),
+          title: {
+            timeoutMs: aiChat.title.timeoutSeconds * 1000,
+            ...(aiChat.title.reasoningEffort && {
+              reasoningEffort: aiChat.title.reasoningEffort,
+            }),
+          },
           retentionDays: aiChat.retentionDays,
           ...(aiChat.expiredSessions.store === 's3' && {
             expiredSessions: {
@@ -726,6 +732,15 @@ export const aiChatPlugin = createBackendPlugin({
                 upperBound: aiChat.delegation.upperBound,
                 autoApprove: aiChat.delegation.autoApprove,
                 circuitBreaker: aiChat.delegation.circuitBreaker,
+                draft: {
+                  timeoutMs: aiChat.delegation.draftTimeoutSeconds * 1000,
+                  ...(aiChat.delegationDraftPrompt !== undefined && {
+                    systemPrompt: aiChat.delegationDraftPrompt,
+                  }),
+                  ...(aiChat.delegation.draftReasoningEffort && {
+                    reasoningEffort: aiChat.delegation.draftReasoningEffort,
+                  }),
+                },
               },
             }),
           ...(asyncTools && {

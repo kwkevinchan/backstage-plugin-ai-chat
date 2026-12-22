@@ -24,6 +24,7 @@ import {
   readTokenExchange,
   type TokenExchangeConfig,
 } from './tokenExchangeConfig';
+import { readReasoningEffort } from './reasoningEffortConfig';
 import { InputError } from '@backstage/errors';
 import {
   DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
@@ -36,6 +37,7 @@ import {
   LOAD_SKILL_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
   type PromptOverrides,
+  type ReasoningEffort,
 } from '@kwkevinchan/ai-chat-harness';
 import {
   DEFAULT_MODEL_PROVIDER,
@@ -46,6 +48,7 @@ import { DEFAULT_EMBEDDING_PROVIDER } from './adapters/model/builtInEmbeddingPro
 import {
   DEFAULT_MODEL_ID,
   DEFAULT_NOTIFICATION_LINK_PATH,
+  TITLE_TIMEOUT_MS,
 } from './application';
 import {
   DEFAULT_IMAGE_LIMITS,
@@ -204,6 +207,18 @@ export interface AiChatConfig {
    * (`aiChat.prompts`). Undefined when omitted or empty.
    */
   prompts?: PromptOverrides;
+  /**
+   * Replaces the built-in system prompt that drafts a delegation plan
+   * (`aiChat.prompts.delegationDraft`). Not part of `prompts`: the harness
+   * does not know delegations.
+   */
+  delegationDraftPrompt?: string;
+  /** The model call that names a session (`aiChat.title`). */
+  title: {
+    timeoutSeconds: number;
+    /** The default of the model when unset. */
+    reasoningEffort?: ReasoningEffort;
+  };
 }
 
 /**
@@ -250,6 +265,7 @@ const DEFAULT_TIMEOUT_SECONDS = 120;
 const DEFAULT_CONTEXT_TOKEN_BUDGET = 100_000;
 const DEFAULT_KEEP_RECENT_STEPS = 6;
 const DEFAULT_MAX_TOOL_CALLS_PER_RUN = 30;
+const MAX_TITLE_TIMEOUT_SECONDS = 120;
 const DEFAULT_RUN_TIMEOUT_SECONDS = 300;
 const DEFAULT_MAX_TOOL_CALLS_PER_STEP = 8;
 const DEFAULT_READ_CONCURRENCY = 4;
@@ -923,26 +939,48 @@ function readPrompts(config: Config): PromptOverrides | undefined {
   const out: PromptOverrides = {};
   let hasAny = false;
   for (const key of PROMPT_OVERRIDE_KEYS) {
-    const raw = section.getOptionalString(key);
-    if (raw === undefined) continue;
-    if (raw.includes('\u0000')) {
-      throw new InputError(
-        `aiChat.prompts.${key} must not contain NUL characters`,
-      );
-    }
-    const trimmed = raw.trim();
-    if (!trimmed) {
-      throw new InputError(`aiChat.prompts.${key} must be a non-empty string`);
-    }
-    if (trimmed.length > MAX_PROMPT_OVERRIDE_LENGTH) {
-      throw new InputError(
-        `aiChat.prompts.${key} must be at most ${MAX_PROMPT_OVERRIDE_LENGTH} characters, got ${trimmed.length}`,
-      );
-    }
-    out[key] = trimmed;
+    const prompt = readPrompt(section, key);
+    if (prompt === undefined) continue;
+    out[key] = prompt;
     hasAny = true;
   }
   return hasAny ? out : undefined;
+}
+
+function readPrompt(section: Config, key: string): string | undefined {
+  const raw = section.getOptionalString(key);
+  if (raw === undefined) return undefined;
+  if (raw.includes('\u0000')) {
+    throw new InputError(
+      `aiChat.prompts.${key} must not contain NUL characters`,
+    );
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new InputError(`aiChat.prompts.${key} must be a non-empty string`);
+  }
+  if (trimmed.length > MAX_PROMPT_OVERRIDE_LENGTH) {
+    throw new InputError(
+      `aiChat.prompts.${key} must be at most ${MAX_PROMPT_OVERRIDE_LENGTH} characters, got ${trimmed.length}`,
+    );
+  }
+  return trimmed;
+}
+
+function readTitle(config: Config): AiChatConfig['title'] {
+  const block = config.getOptionalConfig('title');
+  const reasoningEffort =
+    block && readReasoningEffort(block, 'reasoningEffort', 'aiChat.title');
+  return {
+    timeoutSeconds: positiveInt(
+      config,
+      'title.timeoutSeconds',
+      TITLE_TIMEOUT_MS / 1000,
+      1,
+      MAX_TITLE_TIMEOUT_SECONDS,
+    ),
+    ...(reasoningEffort && { reasoningEffort }),
+  };
 }
 
 /** Reads and checks the `aiChat` section of the configuration. */
@@ -965,6 +1003,9 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     ? readEmbedding(config, 'embedding')
     : undefined;
   const prompts = readPrompts(config);
+  const promptSection = config.getOptionalConfig('prompts');
+  const delegationDraftPrompt =
+    promptSection && readPrompt(promptSection, 'delegationDraft');
   const tokenExchange = readTokenExchange(root);
   return {
     llm: readModel(config, 'llm'),
@@ -1081,5 +1122,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     delegation: readDelegationConfig(root),
     quickPrompts: readQuickPrompts(config),
     ...(prompts !== undefined && { prompts }),
+    ...(delegationDraftPrompt !== undefined && { delegationDraftPrompt }),
+    title: readTitle(config),
   };
 }

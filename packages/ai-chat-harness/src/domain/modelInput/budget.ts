@@ -55,7 +55,8 @@ import type {
  *   messages. `reasoning` of the current turn (after the latest user message
  *   that is not inserted) is sent back on that turn's assistant messages,
  *   with `providerMetadata` when present (D-33). Reasoning of earlier turns
- *   is not sent, and neither is reasoning in the request of a summary.
+ *   is not sent, and neither is reasoning in the request of a summary. The
+ *   `providerMetadata` of a `tool_call` follows the same rule.
  * - The output of a tool appears only in a `tool` message, as data (S-03).
  * - The newest `summary` item replaces the items up to its `coversUpToSeq`:
  *   those are not sent, and the text of the summary is the first message.

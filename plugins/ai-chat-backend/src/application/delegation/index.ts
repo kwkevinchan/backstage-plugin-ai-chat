@@ -30,6 +30,7 @@ export {
   buildDraftModelInput,
   DEFAULT_PLAN_DRAFT_TIMEOUT_MS,
   DraftExecutionPlan,
+  type DraftExecutionPlanOptions,
   parseRawExecutionPlanDraft,
 } from './DraftExecutionPlan';
 export {

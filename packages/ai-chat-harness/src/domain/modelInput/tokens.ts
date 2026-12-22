@@ -46,8 +46,15 @@ export function tokensOfMessage(
   message: ModelMessage,
   perImage: number,
 ): number {
+  // Opaque provider payloads are not counted, for calls as for reasoning.
   const calls =
-    message.role === 'assistant' ? JSON.stringify(message.toolCalls) : '';
+    message.role === 'assistant'
+      ? JSON.stringify(
+          message.toolCalls.map(
+            ({ providerMetadata: _ignored, ...call }) => call,
+          ),
+        )
+      : '';
   const reasoning =
     message.role === 'assistant' && message.reasoning
       ? estimateTokens(message.reasoning.text)

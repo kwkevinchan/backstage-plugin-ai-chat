@@ -50,11 +50,11 @@ import {
  */
 /**
  * The fields of an item that a response carries. Opaque `providerMetadata`
- * of a reasoning item stays in the log and is never sent to the browser
- * (D-33).
+ * of a reasoning or tool call item stays in the log and is never sent to the
+ * browser (D-33).
  */
 function toChatItem(item: Item): ChatItem {
-  if (item.kind !== 'reasoning') return item;
+  if (item.kind !== 'reasoning' && item.kind !== 'tool_call') return item;
   const { providerMetadata: _ignored, ...rest } = item;
   return rest;
 }

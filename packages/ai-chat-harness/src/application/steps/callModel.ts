@@ -92,6 +92,7 @@ type RequestedCall = {
   modelCallId: string;
   toolId: string;
   input: JsonValue;
+  providerMetadata?: JsonObject;
 };
 
 /**
@@ -117,7 +118,8 @@ type RequestedCall = {
  *   `reasoning` item before the text, in the same append, for the reader of
  *   the session (D-33). Opaque `providerMetadata` on those chunks is stored
  *   with the item and sent back only inside the same turn. Blank reasoning is
- *   not an item.
+ *   not an item. The `providerMetadata` of a `tool_call` chunk is stored with
+ *   its item, with the same rule.
  * - A model call with neither text nor calls writes nothing and fails the
  *   run, its reasoning included: asking again would give the same input.
  * - Each item of the model output has `readUpToSeq`: the largest `seq` of the
@@ -408,6 +410,9 @@ export async function* callModel(
           modelCallId: chunk.modelCallId,
           toolId: chunk.toolId,
           input: chunk.input,
+          ...(chunk.providerMetadata && {
+            providerMetadata: chunk.providerMetadata,
+          }),
         });
         yield {
           type: 'item.started',
@@ -593,7 +598,13 @@ async function classify(
     overLimit,
     stepCtx,
   } = args;
-  const base = { kind: 'tool_call' as const, callId, toolId: call.toolId };
+  // Also on a refused call: it is in the next model input like any other.
+  const base = {
+    kind: 'tool_call' as const,
+    callId,
+    toolId: call.toolId,
+    ...(call.providerMetadata && { providerMetadata: call.providerMetadata }),
+  };
   const refuse = (
     status: 'denied' | 'invalid',
     message: string,

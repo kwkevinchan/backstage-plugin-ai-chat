@@ -19,6 +19,7 @@ import type {
   ItemLog,
   ModelClient,
   ModelInput,
+  ReasoningEffort,
   RunOutcome,
 } from '@kwkevinchan/ai-chat-harness';
 import type { Run, Session } from '../../domain';
@@ -74,6 +75,9 @@ function setup(
     earlier?: boolean;
     reply?: string | Error | 'hang' | 'fail-late';
     timeoutMs?: number;
+    reasoningEffort?: ReasoningEffort;
+    /** The model supports reasoning effort. */
+    reasoning?: boolean;
     onStream?: () => void | Promise<void>;
     /** Tokens the model reports after its text. */
     usage?: { inputTokens: number; outputTokens: number };
@@ -104,11 +108,17 @@ function setup(
   } as unknown as Pick<ItemLog, 'read'>;
   const inputs: ModelInput[] = [];
   const signals: AbortSignal[] = [];
+  const efforts: (ReasoningEffort | undefined)[] = [];
   const model: ModelClient = {
-    capabilities: { parallelToolCalls: false, images: false },
+    capabilities: {
+      parallelToolCalls: false,
+      images: false,
+      ...(over.reasoning && { reasoning: true }),
+    },
     async *stream(input, opts) {
       inputs.push(input);
       signals.push(opts.signal);
+      efforts.push(opts.reasoningEffort);
       if (over.onStream) await over.onStream();
       if (over.reply === 'fail-late') {
         // A model that does not look at the signal and fails after the race.
@@ -146,6 +156,7 @@ function setup(
     models: { forAgent: () => model },
     logger,
     ...(over.timeoutMs !== undefined && { timeoutMs: over.timeoutMs }),
+    ...(over.reasoningEffort && { reasoningEffort: over.reasoningEffort }),
     clock,
     telemetry: { titleCall: record => void titleCalls.push(record) },
   });
@@ -156,6 +167,7 @@ function setup(
     inputs,
     logger,
     signals,
+    efforts,
     title: () => stored,
     setTitle: (title: string) => {
       stored = title;
@@ -210,6 +222,21 @@ describe('NameSession', () => {
         content: 'User: Why is the build red?\n\nAssistant: The tests failed.',
       },
     ]);
+  });
+
+  it.each([
+    ['set, for a model that supports it', { reasoning: true }, 'low'],
+    ['set, for a model that does not', {}, undefined],
+  ])('sends the reasoning effort: %s', async (_name, over, sent) => {
+    const t = setup({ reasoningEffort: 'low', ...over });
+    await t.name.execute({ run, outcome: normal });
+    expect(t.efforts).toEqual([sent]);
+  });
+
+  it('sends no reasoning effort when none is set', async () => {
+    const t = setup({ reasoning: true });
+    await t.name.execute({ run, outcome: normal });
+    expect(t.efforts).toEqual([undefined]);
   });
 
   it('does not call the model when the session already has a title', async () => {

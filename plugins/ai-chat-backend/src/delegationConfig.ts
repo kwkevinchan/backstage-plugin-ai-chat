@@ -16,7 +16,10 @@
 
 import type { Config } from '@backstage/config';
 import { InputError } from '@backstage/errors';
+import type { ReasoningEffort } from '@kwkevinchan/ai-chat-harness';
 import { ASYNC_TASK_GRANT_MAX_TTL_SECONDS } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { DEFAULT_PLAN_DRAFT_TIMEOUT_MS } from './application';
+import { readReasoningEffort } from './reasoningEffortConfig';
 import { DEFAULT_TOKEN_EXCHANGE_TIMEOUT_MS } from './tokenExchangeConfig';
 
 const DEFAULT_DELEGATION_TICKET_TTL_SECONDS = 300;
@@ -64,6 +67,8 @@ export const FORBIDDEN_AUTO_APPROVE_CATEGORIES: ReadonlySet<string> = new Set([
   'permission',
 ]);
 
+const DEFAULT_DRAFT_TIMEOUT_SECONDS = DEFAULT_PLAN_DRAFT_TIMEOUT_MS / 1000;
+const MAX_DRAFT_TIMEOUT_SECONDS = 600;
 const MIN_CHAINS_PER_USER = 1;
 const MAX_CHAINS_PER_USER = 20;
 const MIN_TIMEOUT_MS = 1000;
@@ -141,6 +146,10 @@ export type DelegationConfig = {
   disabledReason?: string;
   maxChainsPerUser: number;
   maxStepsPerChain: number;
+  /** How long the model call that drafts a plan may take. */
+  draftTimeoutSeconds: number;
+  /** Reasoning effort of that call; the default of the model when unset. */
+  draftReasoningEffort?: ReasoningEffort;
   defaults: DelegationDefaultsConfig;
   toolCategories: Record<string, string>;
   deny: string[];
@@ -179,6 +188,19 @@ export function readDelegationConfig(root: Config): DelegationConfig {
     DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN,
     1,
     MAX_DELEGATION_STEPS_PER_CHAIN,
+  );
+  const draftTimeoutSeconds = readRange(
+    block,
+    'draftTimeoutSeconds',
+    path,
+    DEFAULT_DRAFT_TIMEOUT_SECONDS,
+    1,
+    MAX_DRAFT_TIMEOUT_SECONDS,
+  );
+  const draftReasoningEffort = readReasoningEffort(
+    block,
+    'draftReasoningEffort',
+    path,
   );
   const toolCategories = readToolCategories(
     block.getOptionalConfig('toolCategories'),
@@ -274,6 +296,8 @@ export function readDelegationConfig(root: Config): DelegationConfig {
   const shared = {
     maxChainsPerUser,
     maxStepsPerChain,
+    draftTimeoutSeconds,
+    ...(draftReasoningEffort ? { draftReasoningEffort } : {}),
     defaults,
     toolCategories,
     deny,
@@ -329,6 +353,7 @@ function disabled(): DelegationConfig {
     active: false,
     maxChainsPerUser: DEFAULT_DELEGATION_MAX_CHAINS_PER_USER,
     maxStepsPerChain: DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN,
+    draftTimeoutSeconds: DEFAULT_DRAFT_TIMEOUT_SECONDS,
     defaults: {
       planTtlSeconds: DEFAULT_DELEGATION_PLAN_TTL_SECONDS,
       approvalTimeoutSeconds: DEFAULT_DELEGATION_APPROVAL_TIMEOUT_SECONDS,

@@ -80,7 +80,8 @@ type AssistantMessage = Extract<ModelMessage, { role: 'assistant' }>;
 
 /**
  * Seq of the latest user message that starts a turn (not inserted). Reasoning
- * after this seq is sent back in the same turn (D-33).
+ * and the `providerMetadata` of tool calls after this seq are sent back in the
+ * same turn (D-33).
  */
 export function latestDirectUserSeq(
   items: readonly Item[],
@@ -97,7 +98,7 @@ export function latestDirectUserSeq(
 export function toSegments(
   items: readonly Item[],
   lookup: Lookup,
-  includeReasoningAfterSeq?: number,
+  currentTurnAfterSeq?: number,
   prompts?: PromptOverrides,
 ): Segment[] {
   const segments: Segment[] = [];
@@ -111,6 +112,8 @@ export function toSegments(
     };
     pendingReasoning?: ModelReasoning;
   } = {};
+  const inCurrentTurn = (item: Item) =>
+    currentTurnAfterSeq !== undefined && item.seq > currentTurnAfterSeq;
   const stepOfCall = new Map<string, Segment>();
   const extend = (callId: string, seq: number) => {
     const segment = stepOfCall.get(callId);
@@ -123,10 +126,12 @@ export function toSegments(
     const open = state.open;
     if (!open) return;
     const calls = [...open.calls].sort((a, b) => a.position - b.position);
-    open.message.toolCalls = calls.map(({ callId, toolId, input }) => ({
-      callId,
-      toolId,
-      input,
+    open.message.toolCalls = calls.map(call => ({
+      callId: call.callId,
+      toolId: call.toolId,
+      input: call.input,
+      ...(call.providerMetadata &&
+        inCurrentTurn(call) && { providerMetadata: call.providerMetadata }),
     }));
     for (const call of calls) {
       open.segment.messages.push({
@@ -222,10 +227,7 @@ export function toSegments(
         break;
       case 'reasoning':
         // Same-turn tool-call loop (D-33): send this turn's reasoning back.
-        if (
-          includeReasoningAfterSeq !== undefined &&
-          item.seq > includeReasoningAfterSeq
-        ) {
+        if (inCurrentTurn(item)) {
           state.pendingReasoning = {
             text: item.text,
             ...(item.providerMetadata && {

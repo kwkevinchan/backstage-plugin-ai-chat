@@ -20,6 +20,7 @@ import type {
   ModelCallOutcome,
   ModelClient,
   ModelInput,
+  ReasoningEffort,
   RunOutcome,
 } from '@kwkevinchan/ai-chat-harness';
 import {
@@ -31,7 +32,11 @@ import {
   type Run,
 } from '../../domain';
 import { modelErrorFields } from '../modelErrors';
-import { DEFAULT_MODEL_ID, type ModelCatalog } from '../models';
+import {
+  DEFAULT_MODEL_ID,
+  supportedReasoningEffort,
+  type ModelCatalog,
+} from '../models';
 import type { RunTelemetry } from '../RunTelemetry';
 import type {
   AgentCatalog,
@@ -69,6 +74,8 @@ export class NameSession {
       models: Pick<ModelCatalog, 'forAgent'>;
       logger: Logger;
       timeoutMs?: number;
+      /** Sent only to a model that supports reasoning effort. */
+      reasoningEffort?: ReasoningEffort;
       /** With `telemetry`: measures the call of the model (O-01). */
       clock?: Clock;
       telemetry?: Pick<RunTelemetry, 'titleCall'>;
@@ -148,6 +155,7 @@ export class NameSession {
       session.id,
       signal,
       answer,
+      this.deps.reasoningEffort,
     );
     // The call may fail after the race is over (a timeout, the shutdown): the
     // failure is of no interest then, and must not reach the process as an
@@ -220,8 +228,13 @@ async function collectText(
   sessionId: string,
   signal: AbortSignal,
   answer: Answer,
+  reasoningEffort: ReasoningEffort | undefined,
 ): Promise<string> {
-  for await (const chunk of model.stream(input, { signal, sessionId })) {
+  for await (const chunk of model.stream(input, {
+    signal,
+    sessionId,
+    ...supportedReasoningEffort(model, reasoningEffort),
+  })) {
     if (signal.aborted) break;
     if (chunk.type === 'text') answer.text += chunk.text;
     else if (

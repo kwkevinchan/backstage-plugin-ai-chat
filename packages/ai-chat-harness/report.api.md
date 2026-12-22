@@ -455,6 +455,7 @@ export type ModelChunk =
       modelCallId: string;
       toolId: string;
       input: JsonValue;
+      providerMetadata?: JsonObject;
     }
   | {
       type: 'usage';
@@ -615,6 +616,7 @@ export type ModelToolCall = {
   callId: string;
   toolId: string;
   input: JsonObject;
+  providerMetadata?: JsonObject;
 };
 
 // @public
@@ -901,6 +903,7 @@ export type ToolCallBody = {
   step: number;
   position: number;
   readUpToSeq?: number;
+  providerMetadata?: JsonObject;
 };
 
 // @public (undocumented)

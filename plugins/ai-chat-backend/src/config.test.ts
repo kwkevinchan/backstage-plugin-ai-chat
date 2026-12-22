@@ -92,6 +92,7 @@ describe('readAiChatConfig', () => {
         active: false,
         maxChainsPerUser: 2,
         maxStepsPerChain: 10,
+        draftTimeoutSeconds: 20,
         defaults: {
           planTtlSeconds: 7200,
           approvalTimeoutSeconds: 86400,
@@ -127,6 +128,7 @@ describe('readAiChatConfig', () => {
         },
       },
       quickPrompts: [],
+      title: { timeoutSeconds: 8 },
     });
   });
 
@@ -1175,7 +1177,7 @@ describe('aiChat.prompts', () => {
     apiKey: 'secret',
   };
 
-  const read = (prompts?: unknown) =>
+  const readAll = (prompts?: unknown) =>
     readAiChatConfig(
       mockServices.rootConfig({
         data: {
@@ -1185,7 +1187,18 @@ describe('aiChat.prompts', () => {
           } as any,
         },
       }),
-    ).prompts;
+    );
+  const read = (prompts?: unknown) => readAll(prompts).prompts;
+
+  it('reads delegationDraft apart from the prompts of the harness', () => {
+    const config = readAll({ delegationDraft: '  Draft it my way.  ' });
+    expect(config.delegationDraftPrompt).toBe('Draft it my way.');
+    expect(config.prompts).toBeUndefined();
+    expect(readAll({})).not.toHaveProperty('delegationDraftPrompt');
+    expect(() => readAll({ delegationDraft: ' ' })).toThrow(
+      /aiChat\.prompts\.delegationDraft must be a non-empty string/,
+    );
+  });
 
   it('returns undefined when omitted or empty', () => {
     expect(read(undefined)).toBeUndefined();
@@ -1225,5 +1238,36 @@ describe('aiChat.prompts', () => {
       /aiChat\.prompts\.pageNotice must be at most 4000 characters/,
     );
     expect(() => read({ summaryNotice: 'x'.repeat(4000) })).not.toThrow();
+  });
+});
+
+describe('aiChat.title', () => {
+  const read = (title: unknown) =>
+    readAiChatConfig(
+      mockServices.rootConfig({
+        data: {
+          aiChat: {
+            llm: { baseUrl: 'http://127.0.0.1:4000/v1', model: 'demo' },
+            title,
+          } as any,
+        },
+      }),
+    ).title;
+
+  it('reads the timeout and the reasoning effort', () => {
+    expect(read({ timeoutSeconds: 30, reasoningEffort: 'low' })).toEqual({
+      timeoutSeconds: 30,
+      reasoningEffort: 'low',
+    });
+  });
+
+  it('rejects values out of range', () => {
+    expect(() => read({ timeoutSeconds: 0 })).toThrow(
+      /aiChat\.title\.timeoutSeconds must be a positive integer/,
+    );
+    expect(() => read({ timeoutSeconds: 121 })).toThrow(/at most 120/);
+    expect(() => read({ reasoningEffort: 'huge' })).toThrow(
+      /aiChat\.title\.reasoningEffort must be one of low, medium, high/,
+    );
   });
 });

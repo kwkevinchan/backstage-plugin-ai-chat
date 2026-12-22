@@ -1,0 +1,111 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import type {
+  ModelClient,
+  ModelInput,
+  ModelStreamOptions,
+} from '@kwkevinchan/ai-chat-harness';
+import type { ExecutionPlanDraftInput } from '../../domain/delegationPlan';
+import {
+  DraftExecutionPlan,
+  type DraftExecutionPlanOptions,
+} from './DraftExecutionPlan';
+
+const budget = {
+  maxTotalTokens: 50_000,
+  maxToolCalls: 20,
+  maxSteps: 5,
+  maxWallClockSeconds: 3600,
+};
+const input: ExecutionPlanDraftInput = {
+  userTurnText: 'Check the service',
+  upperBound: {
+    allowedTools: ['*'],
+    directWriteTools: [],
+    maxPlanTtlSeconds: 7200,
+    budget,
+  },
+  availableTools: [{ id: 'catalog:get-entity', readOnly: true }],
+  maxStepsPerChain: 5,
+  defaultPlanTtlSeconds: 3600,
+};
+const plan = JSON.stringify({
+  goal: 'Check the service',
+  steps: [{ title: 'Look', dod: 'Looked' }],
+  allowedTools: ['catalog:get-entity'],
+});
+
+async function draft(
+  options: DraftExecutionPlanOptions | undefined,
+  over: { reasoning?: boolean; hang?: boolean } = {},
+) {
+  const calls: { input: ModelInput; opts: ModelStreamOptions }[] = [];
+  const model: ModelClient = {
+    capabilities: {
+      parallelToolCalls: false,
+      images: false,
+      ...(over.reasoning && { reasoning: true }),
+    },
+    async *stream(modelInput, opts) {
+      calls.push({ input: modelInput, opts });
+      if (over.hang) {
+        await new Promise<void>(resolve => {
+          opts.signal.addEventListener('abort', () => resolve());
+        });
+      }
+      yield { type: 'text', text: plan };
+    },
+  };
+  const result = new DraftExecutionPlan(options).execute({
+    input,
+    model,
+    sessionId: 's1',
+    delegationDeny: [],
+    policyDeniedToolIds: new Set(),
+  });
+  return { result: await result, calls };
+}
+
+describe('DraftExecutionPlan', () => {
+  it('uses the built-in prompt and sends no effort when nothing is set', async () => {
+    const { result, calls } = await draft(undefined, { reasoning: true });
+    expect(result.goal).toBe('Check the service');
+    expect(calls[0].input.system).toMatch(
+      /^You draft a minimal JSON execution plan/,
+    );
+    expect(Object.keys(calls[0].opts).sort()).toEqual(['sessionId', 'signal']);
+  });
+
+  it('uses the prompt and the effort of the administrator', async () => {
+    const { calls } = await draft(
+      { systemPrompt: 'Draft it my way.', reasoningEffort: 'low' },
+      { reasoning: true },
+    );
+    expect(calls[0].input.system).toBe('Draft it my way.');
+    expect(calls[0].opts.reasoningEffort).toBe('low');
+  });
+
+  it('sends no effort to a model that does not support it', async () => {
+    const { calls } = await draft({ reasoningEffort: 'low' });
+    expect(calls[0].opts).not.toHaveProperty('reasoningEffort');
+  });
+
+  it('gives up after the time that is set', async () => {
+    await expect(draft({ timeoutMs: 20 }, { hang: true })).rejects.toThrow(
+      'Execution plan drafting timed out',
+    );
+  });
+});

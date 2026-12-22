@@ -49,6 +49,26 @@ describe('readDelegationConfig', () => {
     expect(cfg.offlineAuth).toBeUndefined();
   });
 
+  it('reads the timeout and the reasoning effort of the plan draft', () => {
+    const read = (delegation: object) =>
+      readDelegationConfig(
+        new ConfigReader({
+          aiChat: { delegation: { enabled: true, ...delegation } },
+        }),
+      );
+    expect(read({}).draftTimeoutSeconds).toBe(20);
+    expect(read({})).not.toHaveProperty('draftReasoningEffort');
+    expect(
+      read({ draftTimeoutSeconds: 90, draftReasoningEffort: 'low' }),
+    ).toMatchObject({ draftTimeoutSeconds: 90, draftReasoningEffort: 'low' });
+    expect(() => read({ draftTimeoutSeconds: 601 })).toThrow(
+      /aiChat\.delegation\.draftTimeoutSeconds/,
+    );
+    expect(() => read({ draftReasoningEffort: 'huge' })).toThrow(
+      /aiChat\.delegation\.draftReasoningEffort must be one of/,
+    );
+  });
+
   it('activates when enabled with grant, offlineAuth (baseUrl + realm), denyEntities, and workflowUiBaseUrl', () => {
     const root = new ConfigReader({
       app: { baseUrl: 'http://localhost:3000/' },
