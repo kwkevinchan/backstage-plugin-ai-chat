@@ -23,6 +23,7 @@ import {
   type ItemLog,
   type ModelClient,
   type PromptOverrides,
+  type ReasoningEffort,
   type ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
 import type {
@@ -42,6 +43,7 @@ import {
   DelegationService,
   DeleteAttachment,
   DeleteSession,
+  DraftExecutionPlan,
   ExpireStaleRuns,
   FollowSession,
   ForkExpiredSession,
@@ -79,6 +81,7 @@ import {
   HostModelClient,
   ModelCatalog,
   type AfterRun,
+  type DraftExecutionPlanOptions,
   type ImageSettings,
   type ModelMetadata,
   type ReferenceSettings,
@@ -190,6 +193,8 @@ export type HostPorts = {
   telemetry?: RunTelemetry;
   settings: RunSettings;
   prompts?: PromptOverrides;
+  /** The call that names a session; the built-in values when omitted. */
+  title?: { timeoutMs?: number; reasoningEffort?: ReasoningEffort };
   queueMaxMessages?: number;
   insertMaxPerRun?: number;
   images?: ImageSettings;
@@ -243,6 +248,8 @@ export type HostPorts = {
       maxBlockedCalls: number;
       autoApproveCooldownHours: number;
     };
+    /** The call that drafts a plan; the built-in values when omitted. */
+    draft?: DraftExecutionPlanOptions;
     fetchImpl?: typeof fetch;
   };
 };
@@ -390,6 +397,7 @@ export function createHost(ports: HostPorts) {
     logger,
     clock,
     telemetry,
+    ...ports.title,
   });
   const runEnded = createRunEnded({
     hooks: ports.extensions?.hooks?.onRunEnd ?? [],
@@ -527,6 +535,7 @@ export function createHost(ports: HostPorts) {
           clock,
           ids: ports.ids,
           logger,
+          drafter: new DraftExecutionPlan(cfg.draft),
           maxChainsPerUser:
             cfg.maxChainsPerUser ?? DEFAULT_DELEGATION_MAX_CHAINS_PER_USER,
           maxStepsPerChain,

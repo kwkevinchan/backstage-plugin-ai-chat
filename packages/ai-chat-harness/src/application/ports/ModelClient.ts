@@ -51,6 +51,7 @@ export type ModelChunk =
       modelCallId: string;
       toolId: string;
       input: JsonValue;
+      providerMetadata?: JsonObject;
     }
   | { type: 'usage'; inputTokens: number; outputTokens: number };
 

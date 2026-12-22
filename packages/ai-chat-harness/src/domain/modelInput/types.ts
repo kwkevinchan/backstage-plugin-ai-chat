@@ -113,11 +113,17 @@ export type ModelInputExtra = {
   prompts?: PromptOverrides;
 };
 
-/** A tool call of the model, as the model API needs it. @public */
+/**
+ * A tool call of the model, as the model API needs it. `providerMetadata` is
+ * opaque and set only for a call of the current turn, like the reasoning.
+ *
+ * @public
+ */
 export type ModelToolCall = {
   callId: string;
   toolId: string;
   input: JsonObject;
+  providerMetadata?: JsonObject;
 };
 
 /**

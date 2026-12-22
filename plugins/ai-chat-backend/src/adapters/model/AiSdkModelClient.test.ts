@@ -467,6 +467,59 @@ describe('AiSdkModelClient', () => {
     ]);
   });
 
+  it('keeps the metadata of a tool call only from a provider that gives a thought signature', async () => {
+    const callWith = (toolCallId: string, providerMetadata: object) => ({
+      type: 'tool-call',
+      toolCallId,
+      toolName: 't',
+      input: '{}',
+      providerMetadata,
+    });
+    const model = new MockLanguageModelV4({
+      doStream: {
+        stream: convertArrayToReadableStream([
+          { type: 'stream-start', warnings: [] },
+          callWith('m1', {
+            google: { thoughtSignature: 'sig' },
+            openai: { itemId: 'item-1' },
+          }),
+          callWith('m2', { openai: { itemId: 'item-2' } }),
+        ]),
+      } as unknown as MockLanguageModelV4['doStream'],
+    });
+    const chunks = await collect(
+      new AiSdkModelClient(model, {
+        images: false,
+        timeoutMs: 2000,
+        reportUsage: false,
+      }).stream(
+        {
+          system: 's',
+          messages: [{ role: 'user', content: 'x' }],
+          tools: [
+            {
+              id: 't',
+              description: 't',
+              inputSchema: { type: 'object' },
+              schemaHash: 'h',
+              readOnly: true,
+            },
+          ],
+        },
+        opts,
+      ),
+    );
+    const call = { type: 'tool_call', toolId: 't', input: {} };
+    expect(chunks.filter(c => c.type === 'tool_call')).toEqual([
+      {
+        ...call,
+        modelCallId: 'm1',
+        providerMetadata: { google: { thoughtSignature: 'sig' } },
+      },
+      { ...call, modelCallId: 'm2' },
+    ]);
+  });
+
   it('captures providerMetadata from reasoning-start and reasoning-end chunks', async () => {
     const model = new MockLanguageModelV4({
       doStream: {

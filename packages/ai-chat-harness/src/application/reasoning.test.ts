@@ -17,6 +17,7 @@
 import { agentSays, reasons, tool, user } from '../domain/fixtures';
 import { callTool, say, think } from '../testing';
 import type { FakeTool } from '../testing';
+import type { ModelInput } from '../domain';
 import { kit as baseKit } from '../testing/fixture';
 import { UPDATE_PLAN_TOOL_ID } from './steps/plan';
 
@@ -183,6 +184,41 @@ describe('AdvanceRun: the reasoning of the model (D-33)', () => {
         },
       },
     });
+  });
+
+  it('sends the providerMetadata of the calls of the turn back, also of a refused call, and not in the next turn', async () => {
+    const signed = (id: string, toolId: string) => ({
+      ...callTool(id, toolId),
+      providerMetadata: { google: { thoughtSignature: `sig-${id}` } },
+    });
+    const t = await kit({
+      tools: [readTool],
+      script: [
+        [signed('m1', 'catalog:read'), signed('m2', 'no:such-tool')],
+        [say('Found it.')],
+      ],
+    });
+
+    await t.execute();
+
+    const metadataOf = (input: ModelInput) =>
+      input.messages.flatMap(message =>
+        message.role === 'assistant'
+          ? message.toolCalls.map(call => call.providerMetadata)
+          : [],
+      );
+    expect(metadataOf(t.model.inputs[1])).toEqual([
+      { google: { thoughtSignature: 'sig-m1' } },
+      { google: { thoughtSignature: 'sig-m2' } },
+    ]);
+
+    const next = await kit({
+      tools: [readTool],
+      log: [...(await t.read()), user('second')],
+      script: [[say('Second answer.')]],
+    });
+    await next.execute();
+    expect(metadataOf(next.model.inputs[0])).toEqual([undefined, undefined]);
   });
 
   it('does not send the previous turn reasoning after a new user message', async () => {

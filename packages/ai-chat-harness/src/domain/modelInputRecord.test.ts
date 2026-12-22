@@ -15,11 +15,13 @@
  */
 
 import type { AttachmentRef, Item, ItemBody } from './item';
+import { tokensOfMessage } from './modelInput/tokens';
 import {
   baseSystemPromptOf,
   modelInputOf,
   modelInputOfRecord,
   type ContextBudget,
+  type ModelInput,
   type ModelInputExtra,
   type ModelInputLayout,
 } from './modelInput';
@@ -71,7 +73,7 @@ function roundTrip(
     provided?: string;
     later?: ItemBody[];
   } = {},
-): { layout: ModelInputLayout; sent: unknown; again: unknown } {
+): { layout: ModelInputLayout; sent: ModelInput; again: unknown } {
   const items = log(...bodies);
   const instructions = options.instructions ?? [];
   const extra: ModelInputExtra = {
@@ -226,5 +228,22 @@ describe('modelInputOfRecord (D-34)', () => {
       { later: [agentSays('done'), user('next turn')] },
     );
     expect(again).toEqual(sent);
+  });
+
+  it('keeps the providerMetadata of the calls of the turn, outside the size of the input', () => {
+    const signed = step(1, 10).map(body =>
+      body.kind === 'tool_call'
+        ? { ...body, providerMetadata: { google: { sig: 'x'.repeat(4000) } } }
+        : body,
+    );
+    const { sent, again } = roundTrip([user('Q'), ...signed], {
+      later: [agentSays('done'), user('next turn')],
+    });
+    expect(JSON.stringify(sent)).toContain('providerMetadata');
+    expect(again).toEqual(sent);
+    const tokens = (messages: ModelInput['messages']) =>
+      messages.reduce((sum, m) => sum + tokensOfMessage(m, 0), 0);
+    const plain = roundTrip([user('Q'), ...step(1, 10)]).sent;
+    expect(tokens(sent.messages)).toBe(tokens(plain.messages));
   });
 });

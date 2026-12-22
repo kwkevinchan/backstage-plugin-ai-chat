@@ -18,6 +18,7 @@ import type {
   JsonObject,
   ModelClient,
   ModelInput,
+  ReasoningEffort,
 } from '@kwkevinchan/ai-chat-harness';
 import type {
   ExecutionPlan,
@@ -28,6 +29,7 @@ import {
   type ExecutionPlanDraftInput,
   type RawExecutionPlanDraft,
 } from '../../domain/delegationPlan';
+import { supportedReasoningEffort } from '../models';
 
 /** Default timeout for a standalone plan-drafting model call (ms). */
 export const DEFAULT_PLAN_DRAFT_TIMEOUT_MS = 20_000;
@@ -47,9 +49,11 @@ const DRAFT_SYSTEM_PROMPT = [
  * Accepts ONLY the single-turn user text, administrator upper-bound template,
  * denyEntities, and sanitized available tool metadata (no history items, tool
  * outputs, context providers, attachments, or remote MCP descriptions).
+ * `systemPrompt` replaces the built-in system prompt.
  */
 export function buildDraftModelInput(
   input: ExecutionPlanDraftInput,
+  systemPrompt: string = DRAFT_SYSTEM_PROMPT,
 ): ModelInput {
   const maxSteps = Math.min(
     10,
@@ -82,7 +86,7 @@ export function buildDraftModelInput(
     availableTools: toolsSummary,
   };
   return {
-    system: DRAFT_SYSTEM_PROMPT,
+    system: systemPrompt,
     messages: [{ role: 'user', content: JSON.stringify(payload) }],
     tools: [],
   };
@@ -190,6 +194,15 @@ export function parseRawExecutionPlanDraft(
   };
 }
 
+/** What an administrator may change about the drafting call. */
+export type DraftExecutionPlanOptions = {
+  timeoutMs?: number;
+  /** Replaces the built-in system prompt. */
+  systemPrompt?: string;
+  /** Sent only to a model that supports reasoning effort. */
+  reasoningEffort?: ReasoningEffort;
+};
+
 /**
  * Isolated single-turn execution plan drafter. Calls the model with strictly
  * isolated input (no history, tool outputs, or context providers) and always
@@ -199,8 +212,8 @@ export function parseRawExecutionPlanDraft(
 export class DraftExecutionPlan {
   private readonly timeoutMs: number;
 
-  constructor(options?: { timeoutMs?: number }) {
-    this.timeoutMs = options?.timeoutMs ?? DEFAULT_PLAN_DRAFT_TIMEOUT_MS;
+  constructor(private readonly options: DraftExecutionPlanOptions = {}) {
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_PLAN_DRAFT_TIMEOUT_MS;
   }
 
   async execute(args: {
@@ -213,7 +226,10 @@ export class DraftExecutionPlan {
     brief?: ExecutionPlanBrief;
     signal?: AbortSignal;
   }): Promise<ExecutionPlan> {
-    const modelInput = buildDraftModelInput(args.input);
+    const modelInput = buildDraftModelInput(
+      args.input,
+      this.options.systemPrompt,
+    );
     const timeout = AbortSignal.timeout(this.timeoutMs);
     const signal = args.signal
       ? AbortSignal.any([args.signal, timeout])
@@ -223,6 +239,7 @@ export class DraftExecutionPlan {
     for await (const chunk of args.model.stream(modelInput, {
       signal,
       sessionId: args.sessionId,
+      ...supportedReasoningEffort(args.model, this.options.reasoningEffort),
     })) {
       if (signal.aborted) break;
       if (chunk.type === 'text') {

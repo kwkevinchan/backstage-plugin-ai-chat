@@ -176,14 +176,17 @@ export class AiSdkModelClient implements ModelClient {
               };
             }
             break;
-          case 'tool-call':
+          case 'tool-call': {
+            const providerMetadata = signatureOf(part.providerMetadata);
             yield {
               type: 'tool_call',
               modelCallId: safeCallId(part.toolCallId),
               toolId: toolIdOf.get(part.toolName) ?? part.toolName,
               input: parseToolInput(part.input),
+              ...(providerMetadata && { providerMetadata }),
             };
             break;
+          }
           case 'finish-step':
           case 'finish': {
             if (this.deps.reportUsage === false) break;
@@ -203,6 +206,26 @@ export class AiSdkModelClient implements ModelClient {
       throw toModelRequestError(error, timeout, opts.signal);
     }
   }
+}
+
+/**
+ * The part of the metadata of a tool call that the server wants back: the
+ * providers with a thought signature. Other providers put data there too (the
+ * OpenAI adapter gives item ids and groups of parallel calls), which would
+ * change the next request, so it is dropped.
+ */
+function signatureOf(
+  metadata: Record<string, unknown> | undefined,
+): JsonObject | undefined {
+  const signed = Object.entries(metadata ?? {}).filter(
+    ([, value]) =>
+      typeof value === 'object' &&
+      value !== null &&
+      'thoughtSignature' in value,
+  );
+  return signed.length > 0
+    ? (Object.fromEntries(signed) as JsonObject)
+    : undefined;
 }
 
 function toSdkTool(tool: ToolDescriptor) {
@@ -276,6 +299,9 @@ async function toSdkMessage(
           toolCallId: call.callId,
           toolName: names.get(call.toolId) ?? call.toolId,
           input: call.input,
+          ...(call.providerMetadata && {
+            providerOptions: call.providerMetadata as never,
+          }),
         });
       }
       return { role: 'assistant', content };

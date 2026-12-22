@@ -43,6 +43,20 @@ import { abortableSleep } from './sleep';
 /** The id of the model of `aiChat.llm`, which an agent without `model` uses. */
 export const DEFAULT_MODEL_ID = 'default';
 
+/**
+ * The effort option of a call that no user chose an effort for (a title, a
+ * plan draft). Empty when none is set, or when the model does not declare
+ * that it supports one, as the server may refuse the parameter then.
+ */
+export function supportedReasoningEffort(
+  model: Pick<ModelClient, 'capabilities'>,
+  reasoningEffort: ReasoningEffort | undefined,
+): Pick<ModelStreamOptions, 'reasoningEffort'> {
+  return reasoningEffort !== undefined && model.capabilities.reasoning === true
+    ? { reasoningEffort }
+    : {};
+}
+
 /** The most the wait for a minute is moved later, so backends do not all retry at once. */
 const RETRY_JITTER_MS = 250;
 

@@ -35,7 +35,12 @@ function toChatModelMessage(message: ModelMessage): ChatModelMessage {
       return {
         role: 'assistant',
         content: message.content,
-        toolCalls: message.toolCalls.map(call => ({ ...call })),
+        // The opaque `providerMetadata` stays in the backend, as in the items.
+        toolCalls: message.toolCalls.map(({ callId, toolId, input }) => ({
+          callId,
+          toolId,
+          input,
+        })),
       };
     default:
       return { role: 'tool', callId: message.callId, content: message.content };

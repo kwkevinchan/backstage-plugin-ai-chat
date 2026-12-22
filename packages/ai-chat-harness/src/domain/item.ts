@@ -193,6 +193,12 @@ export type ToolCallBody = {
   position: number;
   /** See {@link AgentMessageBody}. */
   readUpToSeq?: number;
+  /**
+   * Opaque provider payload of the call, such as a thought signature. Same
+   * rules as `ReasoningBody.providerMetadata`: never inspected, sent back only
+   * in the same turn, never sent to the browser.
+   */
+  providerMetadata?: JsonObject;
 };
 
 /** The decision of the user about one call that needs approval. @public */
