@@ -242,6 +242,8 @@ export type HostPorts = {
     toolCategories?: Readonly<Record<string, string>>;
     deny?: readonly string[];
     denyEntities?: readonly string[];
+    /** Workflows that the drafting model gets a description of. */
+    workflows?: readonly string[];
     upperBound?: PlanUpperBoundTemplate;
     autoApprove?: PlanAutoApproveTemplate;
     circuitBreaker?: {
@@ -535,7 +537,7 @@ export function createHost(ports: HostPorts) {
           clock,
           ids: ports.ids,
           logger,
-          drafter: new DraftExecutionPlan(cfg.draft),
+          drafter: new DraftExecutionPlan({ logger, ...cfg.draft }),
           maxChainsPerUser:
             cfg.maxChainsPerUser ?? DEFAULT_DELEGATION_MAX_CHAINS_PER_USER,
           maxStepsPerChain,
@@ -544,6 +546,7 @@ export function createHost(ports: HostPorts) {
           toolCategories: cfg.toolCategories ?? {},
           delegationDeny: cfg.deny ?? [],
           denyEntities: cfg.denyEntities ?? [],
+          workflows: cfg.workflows ?? [],
           upperBound,
           autoApprove,
           circuitBreakerMaxBlockedCalls:

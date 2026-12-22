@@ -310,7 +310,7 @@ aiChat:
 - The cap of 20 on inserted messages matches `RunSupervisor`, which re-checks for inserted messages at most 20 times before ending a Run.
 - `aiChat.quickPrompts` is exposed through `GET /input-config` when non-empty. When omitted or empty, the empty chat page shows no starter cards.
 - Overriding untrusted-data notices under `aiChat.prompts` (`summaryNotice`, `referencesNotice`, `pageNotice`, `toolResultNotice`, `contextProvidersNotice`, `skillToolNotice`) is an advanced setting. Operators who customize these texts are responsible for preserving anti-prompt-injection and approval-boundary semantics.
-- A custom `aiChat.prompts.delegationDraft` must make the model answer with one JSON object that has the fields of the built-in prompt. If the answer has no `goal` or no `steps`, AI Chat proposes no plan. The deny lists and `upperBound` always apply to the plan, with any prompt.
+- A custom `aiChat.prompts.delegationDraft` must make the model answer with one JSON object that has the fields of the built-in prompt. If the answer has no `goal` or no `steps`, AI Chat proposes no plan. The built-in prompt also explains the optional fields `taskInstructions` and `missing`, and the optional data `conversation` and `workflows`. The deny lists and `upperBound` always apply to the plan, with any prompt.
 
 ## Toolsets and Tool Policy
 
@@ -824,6 +824,7 @@ To start external delegation workflows, install `@kwkevinchan/backstage-plugin-a
 | `aiChat.delegation.toolCategories.*`                          | string          | —                                                                                  | Category label for a specific tool id (for example `comment`, `issue`, `merge`, `deploy`, `permission`). Tools tagged `merge`, `deploy`, or `permission` cannot enter `autoApprove`. |
 | `aiChat.delegation.deny`                                      | string[]        | `[]`                                                                               | Tool ids or trailing-wildcard patterns (`prefix:*`, `*`) unconditionally denied when drafting delegated execution plans.                                                             |
 | `aiChat.delegation.denyEntities`                              | string[]        | `[]`                                                                               | Catalog entity references or `prefix:*` patterns unconditionally blocked at plan draft time and frozen into the delegation workflow's limits.                                        |
+| `aiChat.delegation.workflows`                                 | string[]        | `[]`                                                                               | Entity references of the `TemporalWorkflow` entities that the model may know when it drafts a plan. See the note below this table.                                                   |
 | `aiChat.delegation.upperBound`                                | object          | `{}`                                                                               | Administrator upper-bound template enforced before confirmation or auto-approval.                                                                                                    |
 | `aiChat.delegation.upperBound.allowedTools`                   | string[]        | `[]`                                                                               | Tool ids or trailing-wildcard patterns allowed in drafted plans.                                                                                                                     |
 | `aiChat.delegation.upperBound.directWriteTools`               | string[]        | `[]`                                                                               | Tool ids or patterns permitted to run unattended without per-call approval once confirmed.                                                                                           |
@@ -875,6 +876,12 @@ To start external delegation workflows, install `@kwkevinchan/backstage-plugin-a
 | `aiChat.delegation.temporal.apiKey`                           | string (secret) | —                                                                                  | Optional bearer token / API key for Temporal authentication.                                                                                                                         |
 
 `aiChat.toolTimeoutSeconds` (default `60`) and the `timeoutSeconds` of the model also limit the call that drafts a plan. For a longer `draftTimeoutSeconds`, increase them too. AI Chat sends `draftReasoningEffort` only to a model with `reasoning: true`. When it is not set, the model uses its own default.
+
+AI Chat drafts a plan from the latest message of the user. When that message refers to something agreed earlier, the chat model can set `includeConversation` on `propose_delegation`. The draft then also gets the recent messages of the user and the assistant, up to 8,000 characters. This includes the reports of earlier delegations. It does not include tool inputs and outputs, attachments, page content, or messages copied by a fork. A plan that is drafted this way always needs a confirmation.
+
+For each entity in `aiChat.delegation.workflows`, the drafting model gets the title, the description, and the input schema of the `execute` operation in `spec.contract`. AI Chat reads the entities as the user. It leaves out entities that the user cannot read or that `denyEntities` blocks. The list does not limit which workflows a plan can start. To block a workflow, use `denyEntities`.
+
+Before the confirmation card appears, AI Chat checks the input of each `workflow` step against the input schema of its contract. If the input is not valid, the model can correct it once. Both calls share `draftTimeoutSeconds`. If the input is still not valid, or if information is missing, AI Chat makes no plan and tells the chat model what is wrong.
 
 ## A2A Targets (`aiChat.a2a`)
 

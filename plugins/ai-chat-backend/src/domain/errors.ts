@@ -501,6 +501,26 @@ export class DelegationDraftUserMessageMissing extends ChatDomainError {
   }
 }
 
+/** The drafting model needs information that the user has not given. */
+export class DelegationDraftInformationMissing extends ChatDomainError {
+  constructor(readonly missing: readonly string[]) {
+    super(
+      'DELEGATION_DRAFT_INFORMATION_MISSING',
+      `The plan needs more information: ${missing.join('; ')}`,
+    );
+  }
+}
+
+/** The input of a workflow step does not match the contract of the workflow. */
+export class DelegationDraftInputInvalid extends ChatDomainError {
+  constructor(details: string) {
+    super(
+      'DELEGATION_DRAFT_INPUT_INVALID',
+      `The input of a workflow step is not valid: ${details}`,
+    );
+  }
+}
+
 /** A session cannot be deleted while it still has an active delegation workflow. */
 export class DelegationAlreadyActive extends ChatDomainError {
   constructor(sessionId: string) {

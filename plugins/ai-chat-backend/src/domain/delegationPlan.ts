@@ -61,8 +61,9 @@ export type PlanAutoApproveTemplate = {
 /**
  * Strictly typed inputs to the isolated plan drafting call.
  *
- * Deliberately excludes conversation history items, tool outputs, context
- * provider text, attachments, and page snapshots at the type level.
+ * Deliberately excludes tool outputs, context provider text, attachments, and
+ * page snapshots at the type level. `conversation` holds the text of messages
+ * only, and is set only when the draft may use more than the latest message.
  */
 export type ExecutionPlanDraftInput = {
   userTurnText: string;
@@ -72,6 +73,25 @@ export type ExecutionPlanDraftInput = {
   defaultPlanTtlSeconds: number;
   denyEntities?: readonly string[];
   sessionEntityRef?: string;
+  conversation?: DraftConversation;
+  /** Workflows that the administrator listed and the user can read. */
+  workflows?: readonly DraftWorkflow[];
+};
+
+/** Recent messages of the user and the assistant, oldest first. */
+export type DraftConversation = {
+  messages: Array<{ from: 'user' | 'assistant'; text: string }>;
+  /** True when older text was left out. */
+  truncated: boolean;
+};
+
+/** A catalog workflow as the drafting model sees it. */
+export type DraftWorkflow = {
+  entityRef: string;
+  title?: string;
+  description?: string;
+  /** Schema of the `input` of a step that starts it. */
+  inputSchema?: JsonObject;
 };
 
 /** Raw unvalidated plan candidate returned by the drafting model. */
@@ -241,7 +261,7 @@ export function sanitizeAndClampPlan(
       ...(rawStep.input &&
       typeof rawStep.input === 'object' &&
       !Array.isArray(rawStep.input)
-        ? { input: rawStep.input }
+        ? { input: withoutDelegation(rawStep.input) }
         : {}),
     });
   }
@@ -460,6 +480,12 @@ export function evaluateAutoApproveEligibility(input: {
     eligible: skippedReasons.length === 0,
     skippedReasons,
   };
+}
+
+/** `delegation` is filled in when the workflow starts, never by the model. */
+function withoutDelegation(input: JsonObject): JsonObject {
+  const { delegation: _delegation, ...rest } = input;
+  return rest;
 }
 
 function clampInt(

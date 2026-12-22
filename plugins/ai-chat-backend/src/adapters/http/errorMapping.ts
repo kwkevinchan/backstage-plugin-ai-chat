@@ -33,6 +33,8 @@ import {
   DelegationDisabled,
   DelegationDraftConflict,
   DelegationDraftNotFound,
+  DelegationDraftInformationMissing,
+  DelegationDraftInputInvalid,
   DelegationDraftUserMessageMissing,
   DelegationEntityDenied,
   DelegationIdpTokenRequired,
@@ -182,6 +184,8 @@ export function toHttpError(error: unknown): unknown {
   if (
     error instanceof DelegationIdpTokenRequired ||
     error instanceof DelegationDraftUserMessageMissing ||
+    error instanceof DelegationDraftInformationMissing ||
+    error instanceof DelegationDraftInputInvalid ||
     error instanceof DelegationEntityDenied ||
     error instanceof DelegationOAuthStateInvalid
   ) {
