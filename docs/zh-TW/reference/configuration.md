@@ -2,9 +2,9 @@
 
 # 設定參考
 
-本頁列出 `app-config.yaml` 裡 `aiChat:` 底下的每一個設定鍵。每個鍵都寫出用途、預設值、範圍和安全限制。名詞的寫法以[名詞表](../glossary.md)為準。
+本頁列出這八個 `config.d.ts` 宣告的每一個設定鍵。`aiChat:` 底下的鍵由 AI Chat 後端讀取。`auth.providers.keycloak-bearer` 由選用的 Keycloak bearer 認證模組讀取。`actionScopeGateway` 由選用的 action scope 閘道讀取。每個鍵都寫出用途、預設值、範圍和安全限制。名詞的寫法以[名詞表](../glossary.md)為準。
 
-- 鍵的定義在 `plugins/ai-chat-backend/config.d.ts`、`plugins/ai-chat-backend-module-a2a/config.d.ts`、`plugins/ai-chat-backend-module-knowledge/config.d.ts` 和 `plugins/ai-chat-backend-module-memory/config.d.ts`。
+- 鍵的定義在 `plugins/ai-chat/config.d.ts`、`plugins/ai-chat-backend/config.d.ts`、`plugins/ai-chat-backend-module-a2a/config.d.ts`、`plugins/ai-chat-backend-module-knowledge/config.d.ts`、`plugins/ai-chat-backend-module-memory/config.d.ts`、`plugins/ai-chat-backend-module-temporal-delegation/config.d.ts`、`plugins/auth-backend-module-keycloak-bearer-provider/config.d.ts` 和 `plugins/backend-module-action-scope-gateway/config.d.ts`。
 - 後端在啟動時讀取並檢查這些鍵。值不合法時，後端拋出錯誤並停止啟動。例外寫在各鍵的註解裡。
 - 唯一必填的鍵是 `aiChat.llm.model`。`aiChat.llm.provider` 是預設的 `openai-compatible` 或 `azure` 時，`aiChat.llm.baseUrl` 也必填。
 - 下面的 YAML 依主題分成九段。每一段都是合法的設定，可以單獨照抄。
@@ -20,11 +20,15 @@
 7. [Agent 與 Skill](#agent-與-skill)
 8. [分享、保存期限、附件與通知](#分享保存期限附件與通知)
 9. [長任務](#長任務)
-10. [A2A 目標（`aiChat.a2a`）](#a2a-目標aichata2a)
-11. [知識檢索（`aiChat.knowledge`）](#知識檢索aichatknowledge)
-12. [個人記憶（`aiChat.memory`）](#個人記憶aichatmemory)
-13. [外部 AgentRuntime 的 `runtimeOptions`](#外部-agentruntime-的-runtimeoptions)
-14. [密鑰欄位](#密鑰欄位)
+10. [權杖交換（預設關閉）](#權杖交換預設關閉)
+11. [委派執行（`aiChat.delegation`，預設關閉）](#委派執行aichatdelegation預設關閉)
+12. [Keycloak Bearer 提供者（`auth.providers.keycloak-bearer`）](#keycloak-bearer-提供者authproviderskeycloak-bearer)
+13. [Action scope 閘道（`actionScopeGateway`）](#action-scope-閘道actionscopgateway)
+14. [A2A 目標（`aiChat.a2a`）](#a2a-目標aichata2a)
+15. [知識檢索（`aiChat.knowledge`）](#知識檢索aichatknowledge)
+16. [個人記憶（`aiChat.memory`）](#個人記憶aichatmemory)
+17. [外部 AgentRuntime 的 `runtimeOptions`](#外部-agentruntime-的-runtimeoptions)
+18. [密鑰欄位](#密鑰欄位)
 
 ## 模型
 
@@ -793,73 +797,73 @@ createApiFactory({
 
 計畫裡有 `workflow` 步驟時，一律不自動核准。這種步驟可以改到 AI Chat 以外的東西，所以擁有者一定會看到確認卡，上面列出每個工作流的輸入。計畫的 token、工具呼叫次數和時間上限只算 `agent` 步驟。`workflow` 步驟用自己的上限。
 
-啟用外部委派工作流需安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation`（或透過 `aiChatDelegationExtensionPoint` 註冊其他 `DelegationWorkflowClient`）並設定 `aiChat.delegation.temporal`。若 `aiChat.delegation.enabled` 為 `true` 但未註冊工作流用戶端，或 Backstage 啟用了 DCR／CIMD OIDC 端點，啟動時會記錄警告並維持委派停用。
+啟用外部委派工作流需安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation`（或透過 `aiChatDelegationExtensionPoint` 註冊其他 `DelegationWorkflowClient`）並設定 `aiChat.delegation.temporal`。`aiChat.delegation.enabled` 為 `true` 時，只要下列任一項成立，委派就維持停用，啟動時只寫一則警告：沒有註冊 `DelegationWorkflowClient`、Backstage 啟用了 DCR／CIMD OIDC 端點，或 `aiChat.delegation.offlineAuth.enabled` 不是 `true`。
 
-| 設定鍵                                                        | 型別           | 預設值                                                                             | 說明                                                                                                                                 |
-| ------------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `aiChat.delegation`                                           | object         | `{}`                                                                               | 外部 Temporal 委派執行設定。                                                                                                         |
-| `aiChat.delegation.enabled`                                   | boolean        | `false`                                                                            | 委派執行計畫與外部委派工作流的總開關。                                                                                               |
-| `aiChat.delegation.maxChainsPerUser`                          | integer        | `2`                                                                                | 每位使用者同時進行中委派上限，交由外部配額工作流執行（`1`–`20`）。                                                                   |
-| `aiChat.delegation.maxStepsPerChain`                          | integer        | `10`                                                                               | 單一委派工作流最大總步數（`1`–`10`，硬上限 `10`）。                                                                                  |
-| `aiChat.delegation.draftTimeoutSeconds`                       | integer        | `20`                                                                               | 起草計畫的模型呼叫的時間上限，單位是秒（`1`–`600`）。見表格下方的說明。                                                              |
-| `aiChat.delegation.draftReasoningEffort`                      | string         | —                                                                                  | 那次呼叫的 reasoning 強度：`low`、`medium` 或 `high`。見表格下方的說明。                                                             |
-| `aiChat.delegation.defaults`                                  | object         | `{}`                                                                               | 起草執行計畫時的預設值。                                                                                                             |
-| `aiChat.delegation.defaults.planTtlSeconds`                   | integer        | `7200`                                                                             | 起草未指定時預設的執行計畫有效秒數（`60`–`upperBound.maxPlanTtlSeconds`）。                                                          |
-| `aiChat.delegation.defaults.approvalTimeoutSeconds`           | integer        | `86400`                                                                            | 委派工作流內待核准步驟的預設逾時秒數（`60`–`604800`）。                                                                              |
-| `aiChat.delegation.toolCategories`                            | object         | `{}`                                                                               | 工具 id 對應風險分類的對照表，用於自動核准設定檢查。                                                                                 |
-| `aiChat.delegation.toolCategories.*`                          | string         | —                                                                                  | 指定工具 id 的分類名稱（如 `comment`、`issue`、`merge`、`deploy`、`permission`）。`merge`、`deploy`、`permission` 禁止進入自動核准。 |
-| `aiChat.delegation.deny`                                      | string[]       | `[]`                                                                               | 起草委派計畫時一律拒絕的工具 id 或尾端萬用字元規則（`prefix:*`、`*`）。                                                              |
-| `aiChat.delegation.denyEntities`                              | string[]       | `[]`                                                                               | 起草時即封鎖並凍結進委派工作流上限的 Catalog 實體參照或 `prefix:*` 規則。                                                            |
-| `aiChat.delegation.workflows`                                 | string[]       | `[]`                                                                               | 起草計畫時模型可以知道的 `TemporalWorkflow` 實體參照清單。見表格下方的說明。                                                         |
-| `aiChat.delegation.upperBound`                                | object         | `{}`                                                                               | 確認與自動核准前強制套用的管理員上限範本。                                                                                           |
-| `aiChat.delegation.upperBound.allowedTools`                   | string[]       | `[]`                                                                               | 執行計畫允許納入的工具 id 或萬用字元規則。                                                                                           |
-| `aiChat.delegation.upperBound.directWriteTools`               | string[]       | `[]`                                                                               | 確認後允許在背景免逐次詢問直接執行的寫入工具清單。                                                                                   |
-| `aiChat.delegation.upperBound.maxPlanTtlSeconds`              | integer        | `28800`                                                                            | 執行計畫有效時間上限秒數（`60`–`86400`）。                                                                                           |
-| `aiChat.delegation.upperBound.budget`                         | object         | `{}`                                                                               | 凍結進工作流的委派預算上限。                                                                                                         |
-| `aiChat.delegation.upperBound.budget.maxTotalTokens`          | integer        | `100000`                                                                           | 單一委派總 token 上限（`1`–`10000000`）。                                                                                            |
-| `aiChat.delegation.upperBound.budget.maxToolCalls`            | integer        | `40`                                                                               | 單一委派工具呼叫次數上限（`1`–`1000`）。                                                                                             |
-| `aiChat.delegation.upperBound.budget.maxSteps`                | integer        | `10`                                                                               | 單一委派步數上限（`1`–`maxStepsPerChain`，硬上限 `10`）。                                                                            |
-| `aiChat.delegation.upperBound.budget.maxWallClockSeconds`     | integer        | `7200`                                                                             | 單一委派最長牆上時間秒數（`60`–`86400`）。                                                                                           |
-| `aiChat.delegation.autoApprove`                               | object         | `{}`                                                                               | 自動核准專用嚴格範本（預設為空）。                                                                                                   |
-| `aiChat.delegation.autoApprove.allowedTools`                  | string[]       | `[]`                                                                               | 允許自動核准的精確工具 id 清單；啟動時拒絕萬用字元（`*`）與 `merge`/`deploy`/`permission` 分類。                                     |
-| `aiChat.delegation.autoApprove.directWriteTools`              | string[]       | `[]`                                                                               | 允許自動核准免詢問直接寫入的精確工具 id 清單；必須已在 `toolCategories` 標記且不可為 `merge`、`deploy`、`permission`。               |
-| `aiChat.delegation.autoApprove.maxPlanTtlSeconds`             | integer        | `3600`                                                                             | 自動核准允許的計畫有效時間上限秒數（`60`–`upperBound.maxPlanTtlSeconds`）。                                                          |
-| `aiChat.delegation.autoApprove.maxBudget`                     | object         | `{}`                                                                               | 自動核准的嚴格小於（`<`）預算門檻。                                                                                                  |
-| `aiChat.delegation.autoApprove.maxBudget.maxTotalTokens`      | integer        | `30000`                                                                            | 自動核准的嚴格 token 上限門檻（需嚴格小於此值）。                                                                                    |
-| `aiChat.delegation.autoApprove.maxBudget.maxToolCalls`        | integer        | `15`                                                                               | 自動核准的嚴格工具呼叫次數門檻（需嚴格小於此值）。                                                                                   |
-| `aiChat.delegation.autoApprove.maxBudget.maxSteps`            | integer        | `5`                                                                                | 自動核准的嚴格步數門檻（需嚴格小於此值）。                                                                                           |
-| `aiChat.delegation.autoApprove.maxBudget.maxWallClockSeconds` | integer        | `1800`                                                                             | 自動核准的嚴格牆上時間門檻（需嚴格小於此值）。                                                                                       |
-| `aiChat.delegation.circuitBreaker`                            | object         | `{}`                                                                               | 保險絲門檻與自動核准冷卻視窗設定。                                                                                                   |
-| `aiChat.delegation.circuitBreaker.maxBlockedCalls`            | integer        | `3`                                                                                | 傳入委派工作流保險絲的連續失敗／被擋次數門檻（`1`–`100`）。                                                                          |
-| `aiChat.delegation.circuitBreaker.autoApproveCooldownHours`   | integer        | `24`                                                                               | 觸發保險絲後暫停該使用者自動核准的冷卻小時數（`1`–`720`）。                                                                          |
-| `aiChat.delegation.workflowUiBaseUrl`                         | string         | —                                                                                  | 選填的 Temporal UI 基底網址，供前端直接連至委派工作流頁面。                                                                          |
-| `aiChat.delegation.grant`                                     | object         | —                                                                                  | 啟動外部委派工作流時附加的簽章人類身分 grant 設定。                                                                                  |
-| `aiChat.delegation.grant.secret`                              | string（密鑰） | —                                                                                  | 與編排器共用的 HMAC-SHA256 密鑰（至少 32 bytes UTF-8）。                                                                             |
-| `aiChat.delegation.grant.audience`                            | string         | `code-agent-worker`                                                                | 綁定進 grant 的目標 audience。                                                                                                       |
-| `aiChat.delegation.grant.action`                              | string         | `temporal:start-workflow`                                                          | 綁定進 grant 的 action 宣告。                                                                                                        |
-| `aiChat.delegation.grant.ttlSeconds`                          | integer        | `300`                                                                              | 簽章 grant 的有效秒數（`30`–`300`）。                                                                                                |
-| `aiChat.delegation.offlineAuth`                               | object         | —                                                                                  | OAuth 2.0 Authorization Code + PKCE 離線 refresh token 設定。                                                                        |
-| `aiChat.delegation.offlineAuth.enabled`                       | boolean        | `false`                                                                            | 啟用一次 IdP 重新導向以取得離線 refresh token，密封為精簡直接 JWE 後僅將密文傳入工作流。                                             |
-| `aiChat.delegation.offlineAuth.baseUrl`                       | string         | —                                                                                  | 身分提供者基底網址（不含 realm 路徑），未設 `authorizationUrl` 與 `tokenUrl` 時搭配 `realm` 使用。                                   |
-| `aiChat.delegation.offlineAuth.realm`                         | string         | —                                                                                  | 身分提供者 realm 名稱，與 `baseUrl` 搭配使用。                                                                                       |
-| `aiChat.delegation.offlineAuth.authorizationUrl`              | string         | —                                                                                  | 明確指定 OAuth 2.0 授權端點網址，不可與 `baseUrl` 或 `realm` 混用。                                                                  |
-| `aiChat.delegation.offlineAuth.tokenUrl`                      | string         | —                                                                                  | 明確指定 OAuth 2.0 token 端點網址，不可與 `baseUrl` 或 `realm` 混用。                                                                |
-| `aiChat.delegation.offlineAuth.clientId`                      | string         | —                                                                                  | 在身分提供者上設定的離線委派 OAuth 2.0 用戶端 id（如 `orchestrator`）。                                                              |
-| `aiChat.delegation.offlineAuth.clientSecret`                  | string（密鑰） | —                                                                                  | `offlineAuth.clientId` 對應的用戶端密鑰。                                                                                            |
-| `aiChat.delegation.offlineAuth.redirectUri`                   | string         | `<backend.baseUrl>/api/ai-chat/delegations/oauth/callback`                         | 在身分提供者註冊的 OAuth 2.0 回呼網址。                                                                                              |
-| `aiChat.delegation.offlineAuth.encryptionKey`                 | string（密鑰） | —                                                                                  | 與編排器共用的 32-byte base64／base64url 金鑰，以直接 JWE（`A256GCM`）密封 `{ refreshToken }`。                                      |
-| `aiChat.delegation.offlineAuth.readScopes`                    | string[]       | `["openid","offline_access","backstage-actions:read","backstage-actions:deliver"]` | 唯讀委派計畫請求的 OAuth 2.0 scopes。                                                                                                |
-| `aiChat.delegation.offlineAuth.writeScopes`                   | string[]       | `["backstage-actions:write"]`                                                      | 僅當確認的計畫含寫入步驟或直接寫入工具時附加的 OAuth 2.0 scopes。                                                                    |
-| `aiChat.delegation.offlineAuth.ticketTtlSeconds`              | integer        | `300`                                                                              | 密封 JWE ticket 的收件期限秒數（`60`–`86400`）。                                                                                     |
-| `aiChat.delegation.offlineAuth.timeoutMs`                     | integer        | `10000`                                                                            | token 端點請求逾時毫秒數（`1000`–`60000`）。                                                                                         |
-| `aiChat.delegation.offlineAuth.frontendReturnBaseUrl`         | string         | `app.baseUrl`                                                                      | 選填的前端基底網址，完成 OAuth 回呼後將瀏覽器導回原對話頁面。                                                                        |
-| `aiChat.delegation.temporal`                                  | object         | `{}`                                                                               | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation` 的 Temporal 連線設定。                                    |
-| `aiChat.delegation.temporal.address`                          | string         | `localhost:7233`                                                                   | Temporal frontend gRPC 位址。                                                                                                        |
-| `aiChat.delegation.temporal.namespace`                        | string         | `default`                                                                          | Temporal namespace。                                                                                                                 |
-| `aiChat.delegation.temporal.taskQueue`                        | string         | `code-agent`                                                                       | 監聽委派工作流的 task queue。                                                                                                        |
-| `aiChat.delegation.temporal.workflowType`                     | string         | `delegationWorkflow`                                                               | 要啟動的工作流型別名稱。                                                                                                             |
-| `aiChat.delegation.temporal.tls`                              | boolean        | `false`                                                                            | 是否對 Temporal gRPC 連線啟用 TLS。                                                                                                  |
-| `aiChat.delegation.temporal.apiKey`                           | string（密鑰） | —                                                                                  | 選填的 Temporal 驗證 bearer token／API key。                                                                                         |
+| 設定鍵                                                        | 型別           | 預設值                                                                             | 說明                                                                                                                                                                                |
+| ------------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `aiChat.delegation`                                           | object         | `{}`                                                                               | 外部 Temporal 委派執行設定。                                                                                                                                                        |
+| `aiChat.delegation.enabled`                                   | boolean        | `false`                                                                            | 委派執行計畫與外部委派工作流的總開關。                                                                                                                                              |
+| `aiChat.delegation.maxChainsPerUser`                          | integer        | `2`                                                                                | 每位使用者同時進行中委派上限，交由外部配額工作流執行（`1`–`20`）。                                                                                                                  |
+| `aiChat.delegation.maxStepsPerChain`                          | integer        | `10`                                                                               | 單一委派工作流最大總步數（`1`–`10`，硬上限 `10`）。                                                                                                                                 |
+| `aiChat.delegation.draftTimeoutSeconds`                       | integer        | `20`                                                                               | 起草計畫的模型呼叫的時間上限，單位是秒（`1`–`600`）。見表格下方的說明。                                                                                                             |
+| `aiChat.delegation.draftReasoningEffort`                      | string         | —                                                                                  | 那次呼叫的 reasoning 強度：`low`、`medium` 或 `high`。見表格下方的說明。                                                                                                            |
+| `aiChat.delegation.defaults`                                  | object         | `{}`                                                                               | 起草執行計畫時的預設值。                                                                                                                                                            |
+| `aiChat.delegation.defaults.planTtlSeconds`                   | integer        | `7200`                                                                             | 起草未指定時預設的執行計畫有效秒數（`60`–`upperBound.maxPlanTtlSeconds`）。                                                                                                         |
+| `aiChat.delegation.defaults.approvalTimeoutSeconds`           | integer        | `86400`                                                                            | 委派工作流內待核准步驟的預設逾時秒數（`60`–`604800`）。                                                                                                                             |
+| `aiChat.delegation.toolCategories`                            | object         | `{}`                                                                               | 工具 id 對應風險分類的對照表，用於自動核准設定檢查。                                                                                                                                |
+| `aiChat.delegation.toolCategories.*`                          | string         | —                                                                                  | 指定工具 id 的分類名稱（如 `comment`、`issue`、`merge`、`deploy`、`permission`）。`merge`、`deploy`、`permission` 禁止進入自動核准。                                                |
+| `aiChat.delegation.deny`                                      | string[]       | `[]`                                                                               | 起草委派計畫時一律拒絕的工具 id 或尾端萬用字元規則（`prefix:*`、`*`）。                                                                                                             |
+| `aiChat.delegation.denyEntities`                              | string[]       | `[]`                                                                               | 起草時即封鎖並凍結進委派工作流上限的 Catalog 實體參照或 `prefix:*` 規則。                                                                                                           |
+| `aiChat.delegation.workflows`                                 | string[]       | `[]`                                                                               | 起草計畫時模型可以知道的 `TemporalWorkflow` 實體參照清單。見表格下方的說明。                                                                                                        |
+| `aiChat.delegation.upperBound`                                | object         | `{}`                                                                               | 確認與自動核准前強制套用的管理員上限範本。                                                                                                                                          |
+| `aiChat.delegation.upperBound.allowedTools`                   | string[]       | `[]`                                                                               | 執行計畫允許納入的工具 id 或萬用字元規則。                                                                                                                                          |
+| `aiChat.delegation.upperBound.directWriteTools`               | string[]       | `[]`                                                                               | 確認後允許在背景免逐次詢問直接執行的寫入工具清單。                                                                                                                                  |
+| `aiChat.delegation.upperBound.maxPlanTtlSeconds`              | integer        | `28800`                                                                            | 執行計畫有效時間上限秒數（`60`–`86400`）。                                                                                                                                          |
+| `aiChat.delegation.upperBound.budget`                         | object         | `{}`                                                                               | 凍結進工作流的委派預算上限。                                                                                                                                                        |
+| `aiChat.delegation.upperBound.budget.maxTotalTokens`          | integer        | `100000`                                                                           | 單一委派總 token 上限（`1`–`10000000`）。                                                                                                                                           |
+| `aiChat.delegation.upperBound.budget.maxToolCalls`            | integer        | `40`                                                                               | 單一委派工具呼叫次數上限（`1`–`1000`）。                                                                                                                                            |
+| `aiChat.delegation.upperBound.budget.maxSteps`                | integer        | `10`                                                                               | 單一委派步數上限（`1`–`maxStepsPerChain`，硬上限 `10`）。                                                                                                                           |
+| `aiChat.delegation.upperBound.budget.maxWallClockSeconds`     | integer        | `7200`                                                                             | 單一委派最長牆上時間秒數（`60`–`86400`）。                                                                                                                                          |
+| `aiChat.delegation.autoApprove`                               | object         | `{}`                                                                               | 自動核准專用嚴格範本（預設為空）。                                                                                                                                                  |
+| `aiChat.delegation.autoApprove.allowedTools`                  | string[]       | `[]`                                                                               | 允許自動核准的精確工具 id 清單；啟動時拒絕萬用字元（`*`）與 `merge`/`deploy`/`permission` 分類。                                                                                    |
+| `aiChat.delegation.autoApprove.directWriteTools`              | string[]       | `[]`                                                                               | 允許自動核准免詢問直接寫入的精確工具 id 清單；必須已在 `toolCategories` 標記且不可為 `merge`、`deploy`、`permission`。                                                              |
+| `aiChat.delegation.autoApprove.maxPlanTtlSeconds`             | integer        | `3600`                                                                             | 自動核准允許的計畫有效時間上限秒數（`60`–`upperBound.maxPlanTtlSeconds`）。                                                                                                         |
+| `aiChat.delegation.autoApprove.maxBudget`                     | object         | `{}`                                                                               | 自動核准的嚴格小於（`<`）預算門檻。                                                                                                                                                 |
+| `aiChat.delegation.autoApprove.maxBudget.maxTotalTokens`      | integer        | `30000`                                                                            | 自動核准的嚴格 token 上限門檻（需嚴格小於此值）。                                                                                                                                   |
+| `aiChat.delegation.autoApprove.maxBudget.maxToolCalls`        | integer        | `15`                                                                               | 自動核准的嚴格工具呼叫次數門檻（需嚴格小於此值）。                                                                                                                                  |
+| `aiChat.delegation.autoApprove.maxBudget.maxSteps`            | integer        | `5`                                                                                | 自動核准的嚴格步數門檻（需嚴格小於此值）。                                                                                                                                          |
+| `aiChat.delegation.autoApprove.maxBudget.maxWallClockSeconds` | integer        | `1800`                                                                             | 自動核准的嚴格牆上時間門檻（需嚴格小於此值）。                                                                                                                                      |
+| `aiChat.delegation.circuitBreaker`                            | object         | `{}`                                                                               | 保險絲門檻與自動核准冷卻視窗設定。                                                                                                                                                  |
+| `aiChat.delegation.circuitBreaker.maxBlockedCalls`            | integer        | `3`                                                                                | 傳入委派工作流保險絲的連續失敗／被擋次數門檻（`1`–`100`）。                                                                                                                         |
+| `aiChat.delegation.circuitBreaker.autoApproveCooldownHours`   | integer        | `24`                                                                               | 觸發保險絲後暫停該使用者自動核准的冷卻小時數（`1`–`720`）。                                                                                                                         |
+| `aiChat.delegation.workflowUiBaseUrl`                         | string         | —                                                                                  | 選填的 Temporal UI 基底網址，供前端直接連至委派工作流頁面。                                                                                                                         |
+| `aiChat.delegation.grant`                                     | object         | —                                                                                  | 啟動外部委派工作流時附加的簽章人類身分 grant 設定。                                                                                                                                 |
+| `aiChat.delegation.grant.secret`                              | string（密鑰） | —                                                                                  | 與編排器共用的 HMAC-SHA256 密鑰（至少 32 bytes UTF-8）。                                                                                                                            |
+| `aiChat.delegation.grant.audience`                            | string         | `code-agent-worker`                                                                | 綁定進 grant 的目標 audience。                                                                                                                                                      |
+| `aiChat.delegation.grant.action`                              | string         | `temporal:start-workflow`                                                          | 綁定進 grant 的 action 宣告。                                                                                                                                                       |
+| `aiChat.delegation.grant.ttlSeconds`                          | integer        | `300`                                                                              | 簽章 grant 的有效秒數（`30`–`300`）。                                                                                                                                               |
+| `aiChat.delegation.offlineAuth`                               | object         | —                                                                                  | OAuth 2.0 Authorization Code + PKCE 離線 refresh token 設定。                                                                                                                       |
+| `aiChat.delegation.offlineAuth.enabled`                       | boolean        | `false`                                                                            | 啟用一次 IdP 重新導向以取得離線 refresh token，密封為精簡直接 JWE 後僅將密文傳入工作流。`aiChat.delegation.enabled` 為 true 時，這個鍵不是 true，委派仍維持停用，後端只寫一則警告。 |
+| `aiChat.delegation.offlineAuth.baseUrl`                       | string         | —                                                                                  | 身分提供者基底網址（不含 realm 路徑），未設 `authorizationUrl` 與 `tokenUrl` 時搭配 `realm` 使用。                                                                                  |
+| `aiChat.delegation.offlineAuth.realm`                         | string         | —                                                                                  | 身分提供者 realm 名稱，與 `baseUrl` 搭配使用。                                                                                                                                      |
+| `aiChat.delegation.offlineAuth.authorizationUrl`              | string         | —                                                                                  | 明確指定 OAuth 2.0 授權端點網址，不可與 `baseUrl` 或 `realm` 混用。                                                                                                                 |
+| `aiChat.delegation.offlineAuth.tokenUrl`                      | string         | —                                                                                  | 明確指定 OAuth 2.0 token 端點網址，不可與 `baseUrl` 或 `realm` 混用。                                                                                                               |
+| `aiChat.delegation.offlineAuth.clientId`                      | string         | —                                                                                  | 在身分提供者上設定的離線委派 OAuth 2.0 用戶端 id（如 `orchestrator`）。                                                                                                             |
+| `aiChat.delegation.offlineAuth.clientSecret`                  | string（密鑰） | —                                                                                  | `offlineAuth.clientId` 對應的用戶端密鑰。                                                                                                                                           |
+| `aiChat.delegation.offlineAuth.redirectUri`                   | string         | `<backend.baseUrl>/api/ai-chat/delegations/oauth/callback`                         | 在身分提供者註冊的 OAuth 2.0 回呼網址。                                                                                                                                             |
+| `aiChat.delegation.offlineAuth.encryptionKey`                 | string（密鑰） | —                                                                                  | 與編排器共用的 32-byte base64／base64url 金鑰，以直接 JWE（`A256GCM`）密封 `{ refreshToken }`。                                                                                     |
+| `aiChat.delegation.offlineAuth.readScopes`                    | string[]       | `["openid","offline_access","backstage-actions:read","backstage-actions:deliver"]` | 唯讀委派計畫請求的 OAuth 2.0 scopes。                                                                                                                                               |
+| `aiChat.delegation.offlineAuth.writeScopes`                   | string[]       | `["backstage-actions:write"]`                                                      | 僅當確認的計畫含寫入步驟或直接寫入工具時附加的 OAuth 2.0 scopes。                                                                                                                   |
+| `aiChat.delegation.offlineAuth.ticketTtlSeconds`              | integer        | `300`                                                                              | 密封 JWE ticket 的收件期限秒數（`60`–`86400`）。                                                                                                                                    |
+| `aiChat.delegation.offlineAuth.timeoutMs`                     | integer        | `10000`                                                                            | token 端點請求逾時毫秒數（`1000`–`60000`）。                                                                                                                                        |
+| `aiChat.delegation.offlineAuth.frontendReturnBaseUrl`         | string         | `app.baseUrl`                                                                      | 選填的前端基底網址，完成 OAuth 回呼後將瀏覽器導回原對話頁面。                                                                                                                       |
+| `aiChat.delegation.temporal`                                  | object         | `{}`                                                                               | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation` 的 Temporal 連線設定。                                                                                   |
+| `aiChat.delegation.temporal.address`                          | string         | `localhost:7233`                                                                   | Temporal frontend gRPC 位址。                                                                                                                                                       |
+| `aiChat.delegation.temporal.namespace`                        | string         | `default`                                                                          | Temporal namespace。                                                                                                                                                                |
+| `aiChat.delegation.temporal.taskQueue`                        | string         | `code-agent`                                                                       | 監聽委派工作流的 task queue。                                                                                                                                                       |
+| `aiChat.delegation.temporal.workflowType`                     | string         | `delegationWorkflow`                                                               | 要啟動的工作流型別名稱。                                                                                                                                                            |
+| `aiChat.delegation.temporal.tls`                              | boolean        | `false`                                                                            | 是否對 Temporal gRPC 連線啟用 TLS。                                                                                                                                                 |
+| `aiChat.delegation.temporal.apiKey`                           | string（密鑰） | —                                                                                  | 選填的 Temporal 驗證 bearer token／API key。                                                                                                                                        |
 
 `aiChat.toolTimeoutSeconds`（預設 `60`）和模型的 `timeoutSeconds` 也會限制起草計畫的那次呼叫。`draftTimeoutSeconds` 要設得更長時，這兩個也要一起調高。`draftReasoningEffort` 只會送給 `reasoning: true` 的模型。沒有設定時，由模型用自己的預設值。
 
@@ -1078,6 +1082,80 @@ aiChat:
 
 上面這段標了 `check-docs: skip-config`，因為各外部 runtime 專屬欄位（如 `defaultInputs.<鍵>`）未在 `config.d.ts` 逐一展開。三個 runtime 的網址都經過和 A2A 相同的 SSRF 檢查。
 
+## Keycloak Bearer 提供者（`auth.providers.keycloak-bearer`）
+
+`auth` 與 `auth.providers` 是 Backstage 的認證設定。這個儲存庫在這裡只宣告選用模組 `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` 的 `auth.providers.keycloak-bearer`。有寫這個區塊時，`auth.providers.keycloak-bearer.issuer`、`auth.providers.keycloak-bearer.audience` 和 `auth.providers.keycloak-bearer.authorizedParties` 必填。`authorizedParties` 是允許出示 token 的 Keycloak `azp` 用戶端 id 清單，不能是空的。
+
+```yaml
+auth:
+  providers:
+    keycloak-bearer:
+      # Keycloak realm 的 issuer URL。必填。
+      issuer: https://keycloak.example.com/realms/my-realm
+      # 權杖交換的專用目標用戶端。必填。
+      audience: orchestrator
+      # 允許的 azp 用戶端 id。必填，而且不能是空的。
+      authorizedParties:
+        - orchestrator
+      # 可省略。預設是 ${issuer}/protocol/openid-connect/certs。
+      # jwksUri: https://keycloak.example.com/realms/my-realm/protocol/openid-connect/certs
+      signIn:
+        resolvers:
+          - resolver: emailMatchingUserEntityProfileEmail
+```
+
+| 設定鍵                                             | 型別     | 預設值                                    | 說明                                                                                                                                                                |
+| -------------------------------------------------- | -------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth`                                             | object   | —                                         | Backstage 認證設定。本頁只寫這個儲存庫宣告的 Keycloak bearer 子樹。                                                                                                 |
+| `auth.providers`                                   | object   | —                                         | 認證提供者。                                                                                                                                                        |
+| `auth.providers.keycloak-bearer`                   | object   | —                                         | 選用的 Keycloak Bearer proxy 認證提供者。                                                                                                                           |
+| `auth.providers.keycloak-bearer.issuer`            | string   | 必填                                      | 預期的 realm issuer URL。                                                                                                                                           |
+| `auth.providers.keycloak-bearer.audience`          | string   | 必填                                      | 預期的 JWT `aud`。請設成權杖交換的專用目標用戶端。                                                                                                                  |
+| `auth.providers.keycloak-bearer.authorizedParties` | string[] | 必填                                      | 允許的 `azp` 用戶端 id。不能是空的。                                                                                                                                |
+| `auth.providers.keycloak-bearer.jwksUri`           | string   | `${issuer}/protocol/openid-connect/certs` | 可省略的 JWKS URL。沒有設定時，由 issuer 組出。                                                                                                                     |
+| `auth.providers.keycloak-bearer.signIn`            | object   | —                                         | 可省略的 Backstage 宣告式登入解析設定。                                                                                                                             |
+| `auth.providers.keycloak-bearer.signIn.resolvers`  | array    | —                                         | 登入解析器清單。每一項的 `resolver` 是 `emailMatchingUserEntityProfileEmail`、`emailLocalPartMatchingUserEntityName` 或 `preferredUsernameMatchingUserEntityName`。 |
+
+內建解析器會在發出的 Backstage 使用者 token 加上簽章過的 `delegated: true`，並複製 Keycloak JWT 上的 `scope`。自訂解析器不會自動加這些宣告。
+
+## Action scope 閘道（`actionScopeGateway`）
+
+`actionScopeGateway` 由選用模組 `@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway` 讀取。閘道裝上之後，檢查委派 Backstage 使用者 token 上的 OAuth scope，範圍包含 MCP actions 和 Backstage actions invoke API（v1 與 v2）。
+
+```yaml
+actionScopeGateway:
+  enabled: true
+  # 預設 false：delegated token 沒有 scope 時寫警告並放行。
+  enforceDelegatedScope: false
+  mcpPathPrefix: /api/mcp-actions
+  actionCacheTtlMs: 30000
+  scopes:
+    read: backstage-actions:read
+    write: backstage-actions:write
+    destructive: backstage-actions:destructive
+  actionScopes:
+    'ai-chat:deliver-delegation-result': backstage-actions:deliver
+  mcpDeniedActions:
+    - 'ai-chat:deliver-delegation-result'
+```
+
+| 設定鍵                                     | 型別               | 預設值                                  | 說明                                                                                          |
+| ------------------------------------------ | ------------------ | --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `actionScopeGateway`                       | object             | —                                       | Action scope 閘道。                                                                           |
+| `actionScopeGateway.enabled`               | boolean            | `true`                                  | 工廠有安裝時，預設開啟 scope 檢查。                                                           |
+| `actionScopeGateway.enforceDelegatedScope` | boolean            | `false`                                 | 為 true 時，`delegated: true` 且沒有 `scope` 的 token 回 HTTP 403。為 false 時寫警告並放行。  |
+| `actionScopeGateway.mcpPathPrefix`         | string             | `/api/mcp-actions`                      | `@backstage/plugin-mcp-actions-backend` 的掛載前綴。結尾的 `/` 會去掉。                       |
+| `actionScopeGateway.actionCacheTtlMs`      | number             | `30000`                                 | 從 action 屬性端點讀到的中繼資料快取毫秒數。必須是大於或等於 0 的數。                         |
+| `actionScopeGateway.scopes`                | object             | —                                       | 依 action 屬性分類對應需要的 OAuth scope。                                                    |
+| `actionScopeGateway.scopes.read`           | string 或 string[] | `backstage-actions:read`                | 允許 `readOnly: true` 的 action。                                                             |
+| `actionScopeGateway.scopes.write`          | string 或 string[] | `backstage-actions:write`               | 允許非 readOnly 且 `destructive: false` 的 action。                                           |
+| `actionScopeGateway.scopes.destructive`    | string 或 string[] | `backstage-actions:destructive`         | 允許 `destructive: true`，或沒有宣告 `destructive` 的 action。                                |
+| `actionScopeGateway.actionScopes`          | object             | `{}`                                    | 依完整 action id 覆寫 scope。有對到的 action 不再用上面的分類對照。                           |
+| `actionScopeGateway.actionScopes.*`        | string 或 string[] | —                                       | 某個 action id 需要的 scope。                                                                 |
+| `actionScopeGateway.mcpDeniedActions`      | string 或 string[] | `['ai-chat:deliver-delegation-result']` | MCP `tools/call` 一律拒絕的 action id。鍵不存在時用這個預設。鍵有寫時，連空清單也照設定使用。 |
+
+沒有 `scope`、也沒有 `delegated: true` 的互動式使用者 token 會直接通過。閘道只檢查 `vnd.backstage.user` token。
+
 ## 密鑰欄位
 
 下列欄位在 `config.d.ts` 標成 `@visibility secret` 或 `@deepVisibility secret`。Backstage 不把它們送到前端。請用環境變數代入，不要寫進版本庫。
@@ -1097,3 +1175,9 @@ aiChat:
 | `aiChat.a2a.targets.<id>.auth.token`、`auth.apiKey`                                       | 送給 A2A Agent 的憑證                     |
 | `aiChat.knowledge.embedding.apiKey`、`aiChat.knowledge.embedding.auth.clientSecret`       | 行內知識檢索 embedding 端點的憑證         |
 | `aiChat.memory.extractionModel.apiKey`、`aiChat.memory.extractionModel.auth.clientSecret` | 行內個人記憶抽取端點的憑證                |
+| `aiChat.tokenExchange.clientSecret`                                                       | 權杖交換的 OAuth 2.0 client secret        |
+| `aiChat.tokenExchange.encryptionKey`                                                      | 密封權杖交換 ticket 的 32-byte 金鑰       |
+| `aiChat.delegation.grant.secret`                                                          | 委派執行的人類身分 grant 所用 HMAC 密鑰   |
+| `aiChat.delegation.offlineAuth.clientSecret`                                              | 委派離線 token 的 OAuth 2.0 client secret |
+| `aiChat.delegation.offlineAuth.encryptionKey`                                             | 密封離線 refresh token 的 32-byte 金鑰    |
+| `aiChat.delegation.temporal.apiKey`                                                       | Temporal 用戶端的 bearer token 或 API key |

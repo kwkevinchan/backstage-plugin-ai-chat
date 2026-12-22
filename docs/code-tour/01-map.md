@@ -17,7 +17,7 @@ Which packages does this repository have? How is each package layered? In which 
 
 ## Summary
 
-This repository publishes 9 packages. The core (`ai-chat-harness`) is the Agent loop, and it depends on no `@backstage/*` package. The backend plugin connects the core to Backstage, the database and HTTP. The frontend plugin talks to the backend only over HTTP, and the types that both sides use are in `ai-chat-common`. The backend and the core use clean architecture layers: `domain/` is the inner circle, `application/` is the middle circle, and `adapters/` is the outer circle. Dependencies point only inward. `yarn constraints` and the lint rules stop imports in the other direction.
+This repository publishes 14 packages. The core (`ai-chat-harness`) is the Agent loop, and it depends on no `@backstage/*` package. The backend plugin connects the core to Backstage, the database and HTTP. The frontend plugin talks to the backend only over HTTP, and the types that both sides use are in `ai-chat-common`. The backend and the core use clean architecture layers: `domain/` is the inner circle, `application/` is the middle circle, and `adapters/` is the outer circle. Dependencies point only inward. `yarn constraints` and the lint rules stop imports in the other direction.
 
 ## Narrative
 
@@ -33,8 +33,8 @@ The frontend also has four layers, but no lint rule guards them. Only the conven
 
 ## Step-by-step
 
-1. **The 9 published packages.**
-   - **What**: the core `@kwkevinchan/ai-chat-harness`; the shared types `-common`; the extension point `-node`; the frontend `ai-chat`; `-react` for other frontend plugins; the backend `-backend`; and the three external AgentRuntime modules `-backend-module-a2a`, `-workflow` and `-dify`.
+1. **The 14 published packages.**
+   - **What**: the core `@kwkevinchan/ai-chat-harness`; the shared types `-common`; the extension point `-node`; the frontend `ai-chat`; `-react` for other frontend plugins; the backend `-backend`; the external AgentRuntime modules `-backend-module-a2a`, `-workflow`, and `-dify`; the knowledge and memory modules `-backend-module-knowledge` and `-backend-module-memory`; the Temporal delegation module `-backend-module-temporal-delegation`; the Keycloak bearer auth module `-auth-backend-module-keycloak-bearer-provider`; and the action scope gateway `-backend-module-action-scope-gateway`.
    - **Why**: Backstage does not let a frontend plugin import a backend plugin. What both sides need (API types, route paths, permissions) must be in a third package.
    - **Where**:
      - `plugins/ai-chat-common/src/paths.ts#chatPaths`

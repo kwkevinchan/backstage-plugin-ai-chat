@@ -2,7 +2,7 @@
 
 # HTTP API 參考
 
-本頁列出 AI Chat 後端的 36 條 HTTP 路由。每條路由寫出方法、路徑、誰可以呼叫、請求、回應、會回的錯誤和 `Retry-After`。名詞的寫法以[名詞表](../glossary.md)為準。
+本頁列出 AI Chat 後端的 46 條 HTTP 路由。每條路由寫出方法、路徑、誰可以呼叫、請求、回應、會回的錯誤和 `Retry-After`。名詞的寫法以[名詞表](../glossary.md)為準。
 
 - 欄位的完整定義在 `plugins/ai-chat-backend/src/schema/openapi.yaml`。本頁寫出每個欄位的限制和行為，不重複每個回應物件的所有欄位。
 - 路由的實作在 `plugins/ai-chat-backend/src/adapters/http/router.ts`。
@@ -13,8 +13,8 @@
 ### 路徑和憑證
 
 - 路徑都相對於後端外掛的基底 URL。預設的後端是 `/api/ai-chat`。
-- 每條路由都需要已登入使用者的 Backstage 憑證（identity API 給的使用者 token）。
-- 沒有憑證時，Backstage 回 401 `AuthenticationError`。
+- 每條路由都需要已登入使用者的 Backstage 憑證（identity API 給的使用者 token）。`GET /delegations/oauth/callback` 是例外：身分提供者把瀏覽器導回來時不會帶 Backstage token。一次性的 OAuth `state` 把這次回呼綁到發起它的擁有者。
+- 沒有憑證時，Backstage 回 401 `AuthenticationError`。`GET /delegations/oauth/callback` 不套用這條規則。
 - 服務 token 回 403 `NotAllowedError`。
 
 ### 擁有者和 404
@@ -102,44 +102,54 @@
 
 ## 路由總覽
 
-| 方法     | 路徑                                          | 成功            | 誰可以呼叫                      |
-| -------- | --------------------------------------------- | --------------- | ------------------------------- |
-| `GET`    | `/sessions`                                   | 200             | 使用者，只列自己的對話          |
-| `POST`   | `/sessions`                                   | 201             | 使用者                          |
-| `GET`    | `/sessions/{id}`                              | 200             | 擁有者、被分享的人              |
-| `PATCH`  | `/sessions/{id}`                              | 200             | 擁有者                          |
-| `DELETE` | `/sessions/{id}`                              | 204             | 擁有者                          |
-| `GET`    | `/sessions/{id}/tools`                        | 200             | 擁有者                          |
-| `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | 200             | 擁有者、被分享的人              |
-| `POST`   | `/sessions/{id}/async-tasks`                  | 201             | 擁有者                          |
-| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`  | 202             | 啟動該任務的擁有者              |
-| `GET`    | `/sessions/{id}/shares`                       | 200             | 擁有者                          |
-| `POST`   | `/sessions/{id}/shares`                       | 201             | 擁有者                          |
-| `PATCH`  | `/sessions/{id}/shares/{shareId}`             | 200             | 擁有者                          |
-| `DELETE` | `/sessions/{id}/shares/{shareId}`             | 204             | 擁有者                          |
-| `POST`   | `/sessions/{id}/fork`                         | 201             | 擁有者、被分享的人              |
-| `GET`    | `/expired-sessions`                           | 200             | 使用者，只列自己的過期對話      |
-| `GET`    | `/expired-sessions/{id}`                      | 200             | 擁有者                          |
-| `POST`   | `/expired-sessions/{id}/fork`                 | 201             | 擁有者                          |
-| `GET`    | `/toolsets`                                   | 200             | 使用者                          |
-| `GET`    | `/input-config`                               | 200             | 使用者                          |
-| `POST`   | `/sessions/{id}/attachments`                  | 201             | 擁有者                          |
-| `GET`    | `/sessions/{id}/attachments/{attachmentId}`   | 200、304        | 擁有者、被分享的人              |
-| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`   | 204             | 擁有者                          |
-| `POST`   | `/sessions/{id}/runs`                         | 200 串流        | 擁有者                          |
-| `POST`   | `/sessions/{id}/runs/{runId}/messages`        | 201             | 擁有者                          |
-| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`    | 200             | 擁有者                          |
-| `POST`   | `/sessions/{id}/runs/{runId}/cancel`          | 202             | 讀得到對話、而且能停止 Run 的人 |
-| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision` | 200 JSON 或串流 | 擁有者                          |
-| `POST`   | `/sessions/{id}/resume`                       | 200 串流、204   | 擁有者                          |
-| `GET`    | `/sessions/{id}/queue`                        | 200             | 擁有者                          |
-| `POST`   | `/sessions/{id}/queue`                        | 201             | 擁有者                          |
-| `PUT`    | `/sessions/{id}/queue/order`                  | 200             | 擁有者                          |
-| `POST`   | `/sessions/{id}/queue/resume`                 | 200 串流、204   | 擁有者                          |
-| `PATCH`  | `/sessions/{id}/queue/{queuedId}`             | 200             | 擁有者                          |
-| `DELETE` | `/sessions/{id}/queue/{queuedId}`             | 204             | 擁有者                          |
-| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`      | 201             | 擁有者                          |
-| `GET`    | `/sessions/{id}/stream`                       | 200 串流、204   | 擁有者、被分享的人              |
+| 方法     | 路徑                                                     | 成功            | 誰可以呼叫                                            |
+| -------- | -------------------------------------------------------- | --------------- | ----------------------------------------------------- |
+| `GET`    | `/sessions`                                              | 200             | 使用者，只列自己的對話                                |
+| `POST`   | `/sessions`                                              | 201             | 使用者                                                |
+| `GET`    | `/sessions/{id}`                                         | 200             | 擁有者、被分享的人                                    |
+| `PATCH`  | `/sessions/{id}`                                         | 200             | 擁有者                                                |
+| `DELETE` | `/sessions/{id}`                                         | 204             | 擁有者                                                |
+| `GET`    | `/sessions/{id}/tools`                                   | 200             | 擁有者                                                |
+| `GET`    | `/sessions/{id}/async-tasks/{taskId}`                    | 200             | 擁有者、被分享的人                                    |
+| `POST`   | `/sessions/{id}/async-tasks`                             | 201             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`             | 202             | 啟動該任務的擁有者                                    |
+| `GET`    | `/sessions/{id}/shares`                                  | 200             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/shares`                                  | 201             | 擁有者                                                |
+| `PATCH`  | `/sessions/{id}/shares/{shareId}`                        | 200             | 擁有者                                                |
+| `DELETE` | `/sessions/{id}/shares/{shareId}`                        | 204             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/fork`                                    | 201             | 擁有者、被分享的人                                    |
+| `GET`    | `/expired-sessions`                                      | 200             | 使用者，只列自己的過期對話                            |
+| `GET`    | `/expired-sessions/{id}`                                 | 200             | 擁有者                                                |
+| `POST`   | `/expired-sessions/{id}/fork`                            | 201             | 擁有者                                                |
+| `GET`    | `/toolsets`                                              | 200             | 使用者                                                |
+| `GET`    | `/input-config`                                          | 200             | 使用者                                                |
+| `POST`   | `/sessions/{id}/attachments`                             | 201             | 擁有者                                                |
+| `GET`    | `/sessions/{id}/attachments/{attachmentId}`              | 200、304        | 擁有者、被分享的人                                    |
+| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`              | 204             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/runs`                                    | 200 串流        | 擁有者                                                |
+| `POST`   | `/sessions/{id}/runs/{runId}/messages`                   | 201             | 擁有者                                                |
+| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`               | 200             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/runs/{runId}/cancel`                     | 202             | 讀得到對話、而且能停止 Run 的人                       |
+| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision`            | 200 JSON 或串流 | 擁有者                                                |
+| `POST`   | `/sessions/{id}/resume`                                  | 200 串流、204   | 擁有者                                                |
+| `GET`    | `/sessions/{id}/queue`                                   | 200             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/queue`                                   | 201             | 擁有者                                                |
+| `PUT`    | `/sessions/{id}/queue/order`                             | 200             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/queue/resume`                            | 200 串流、204   | 擁有者                                                |
+| `PATCH`  | `/sessions/{id}/queue/{queuedId}`                        | 200             | 擁有者                                                |
+| `DELETE` | `/sessions/{id}/queue/{queuedId}`                        | 204             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`                 | 201             | 擁有者                                                |
+| `GET`    | `/sessions/{id}/stream`                                  | 200 串流、204   | 擁有者、被分享的人                                    |
+| `POST`   | `/sessions/{id}/delegations/draft`                       | 201             | 擁有者                                                |
+| `GET`    | `/sessions/{id}/delegations/drafts`                      | 200             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/authorize`  | 200             | 擁有者                                                |
+| `GET`    | `/delegations/oauth/callback`                            | 302             | 身分提供者導回的瀏覽器，不需要 Backstage 使用者 token |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/confirm`    | —               | 擁有者                                                |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/reject`     | 204             | 擁有者                                                |
+| `GET`    | `/sessions/{id}/delegations`                             | 200             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/delegations/{delegationId}/approve-step` | 200             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/delegations/{delegationId}/messages`     | 200             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/delegations/{delegationId}/stop`         | 200             | 擁有者                                                |
 
 ### 被分享的人能用的路由
 
@@ -605,42 +615,224 @@
   - 分享取消或到期時，串流結束。
 - 錯誤：400（`afterSeq` 不符合規則）、404。
 
+## 委派
+
+委派路由起草執行計畫、開始 OAuth 2.0 Authorization Code + PKCE、拒絕草稿，以及對已經啟動的委派工作流送出核准、補充訊息和停止。這些路由都不帶 `Retry-After`。
+
+委派停用時，這些路由回 404 `DelegationDisabled`。`aiChat.delegation.enabled` 為 true 仍會停用的情況有三種：沒有註冊 `DelegationWorkflowClient`、Backstage 開啟了 DCR／CIMD OIDC 端點，或 `aiChat.delegation.offlineAuth.enabled` 不是 true。停用時後端只寫一則警告。被分享的人不在上面 6 條路由裡，這些路由對被分享的人回 404。
+
+帶有 `delegated: true` 的憑證不能起草、授權、確認、拒絕、核准步驟、補訊息或停止。那些路由回 403 `DelegatedApprovalForbidden`。列出草稿和列出委派不先做這項檢查。
+
+### `POST /sessions/{id}/delegations/draft`
+
+用這個對話裡擁有者自己寫下的最新一則使用者訊息起草執行計畫。fork 複製進來的訊息不算。
+
+- 誰可以呼叫：擁有者。
+- 請求本文：沒有。
+- 回應 201：`{ mode, plan, draft?, autoApproveSkippedReasons?, authorizationUrl? }`。
+  - `mode` 是 `awaiting_confirm` 時，回應帶 `draft` 和 `autoApproveSkippedReasons`。擁有者要再呼叫 authorize。
+  - `mode` 是 `auto_approved` 時，草稿已通過五條件自動核准，回應帶 `authorizationUrl`。工作流要等 OAuth 回呼完成才啟動。
+- 錯誤：
+  - 400 `DelegationDraftUserMessageMissing`：對話沒有自己的使用者訊息。
+  - 400 `DelegationDraftInformationMissing`：計畫還缺使用者沒給的資訊。
+  - 400 `DelegationDraftInputInvalid`：某個工作流步驟的輸入不符合該工作流的契約。
+  - 400 `DelegationEntityDenied`：步驟指向的 Catalog 實體被 `aiChat.delegation.denyEntities` 封鎖。
+  - 403 `DelegatedApprovalForbidden`。
+  - 404 `DelegationDisabled`，或對話不存在、呼叫者不是擁有者。
+- 權限：詢問 `ai-chat.session.read`。沒通過時回 404。決定計畫能不能自動核准時，也詢問 `ai-chat.delegation.auto-approve`。
+
+### `GET /sessions/{id}/delegations/drafts`
+
+列出這個對話裡、屬於擁有者、還沒過期、而且還在等待確認的草稿。
+
+- 誰可以呼叫：擁有者。
+- 回應 200：`{ items: DelegationDraft[] }`。
+- 錯誤：404 `DelegationDisabled`，或對話不存在、呼叫者不是擁有者。
+- 權限：詢問 `ai-chat.session.read`。沒通過時回 404。
+
+### `POST /sessions/{id}/delegations/drafts/{draftId}/authorize`
+
+為還在等待確認的草稿建立一次性的 PKCE `state`，並回身分提供者的授權網址。讀取步驟用 read／deliver scope；計畫含寫入步驟時才加上 write scope。
+
+- 誰可以呼叫：擁有者。
+- 請求本文可省略。有本文時：
+
+| 欄位            | 型別   | 限制                                                                                               |
+| --------------- | ------ | -------------------------------------------------------------------------------------------------- |
+| `redirectAfter` | string | 可省略。1 到 512 字元，不能有 NUL。只有以單一 `/` 開頭、而且沒有換行的路徑會被保留，其他值會被忽略 |
+
+- 回應 200：`{ authorizationUrl, state }`。
+- 錯誤：
+  - 400 `InputError`：本文不符合規則。
+  - 403 `DelegatedApprovalForbidden`。
+  - 404 `DelegationDraftNotFound`：沒有這個草稿，或草稿不屬於這個對話的擁有者。
+  - 404 `DelegationDisabled`，或對話不存在、呼叫者不是擁有者。
+  - 409 `DelegationDraftConflict`：草稿已不是 `awaiting_confirm`，或已過期。
+- 權限：詢問 `ai-chat.session.read`。沒通過時回 404。
+
+### `GET /delegations/oauth/callback`
+
+完成 Authorization Code + PKCE 回呼。這條路由不經過使用者憑證檢查。後端用掉一次性的 `state`，用授權碼交換離線 refresh token，把 `{ refreshToken }` 密封成綁定工作流 id 與擁有者的 compact JWE，啟動外部委派工作流，再把瀏覽器導回對話。
+
+- 誰可以呼叫：身分提供者導回的瀏覽器。不需要 Backstage 使用者 token。
+- 查詢參數：`state`、`code`、`error`，都可省略。
+- 回應 302：導回發起這次授權的對話。`state` 有效而且身分提供者帶了 `error` 時，導向網址帶 `delegationAuthError`（最多 64 字元），狀態碼仍是 302。
+- 錯誤：
+  - 400 `DelegationOAuthStateInvalid`：沒有 `state`、`state` 已用過或過期、沒有 `code`，或離線授權未啟用。
+  - 404 `DelegationDisabled`。
+  - 409 `DelegationDraftConflict`：草稿已不能確認。
+  - 502 `DelegationWorkflowError`：身分提供者沒有發離線 refresh token。
+- 這條路由不詢問 `ai-chat.session.read`。`state` 在建立時已綁定擁有者。
+
+### `POST /sessions/{id}/delegations/drafts/{draftId}/confirm`
+
+直接確認已停用。OpenAPI 把這條路由標成 deprecated。擁有者必須改走 authorize 和 OAuth 回呼。
+
+- 誰可以呼叫：擁有者。
+- 請求本文：沒有。
+- 沒有成功狀態。OpenAPI 的 200 不會被回傳。
+- 錯誤：
+  - 400 `DelegationIdpTokenRequired`：對話存在而且呼叫者是擁有者時一律回這個錯誤。
+  - 403 `DelegatedApprovalForbidden`：委派憑證在擁有者檢查之前就被拒絕。
+  - 404 `DelegationDisabled`，或對話不存在、呼叫者不是擁有者。
+- 權限：詢問 `ai-chat.session.read`。沒通過時回 404。
+
+### `POST /sessions/{id}/delegations/drafts/{draftId}/reject`
+
+拒絕還在等待確認的草稿。拒絕後不能再確認，也不會啟動工作流。
+
+- 誰可以呼叫：擁有者。
+- 請求本文：沒有。
+- 回應 204：沒有本文。
+- 錯誤：
+  - 403 `DelegatedApprovalForbidden`。
+  - 404 `DelegationDraftNotFound`。
+  - 404 `DelegationDisabled`，或對話不存在、呼叫者不是擁有者。
+  - 409 `DelegationDraftConflict`：草稿已不是等待確認。
+- 權限：詢問 `ai-chat.session.read`。沒通過時回 404。
+
+### `GET /sessions/{id}/delegations`
+
+列出這個對話的委派。進行中或還沒交付報告的工作流會查一次即時狀態。這條路由不補送報告；補送發生在擁有者讀取對話時。
+
+- 誰可以呼叫：擁有者。
+- 回應 200：`{ items: ChatDelegationSummary[] }`。
+- 錯誤：404 `DelegationDisabled`，或對話不存在、呼叫者不是擁有者。OpenAPI 沒有為這條路由列出 403。
+- 權限：詢問 `ai-chat.session.read`。沒通過時回 404。
+
+### `POST /sessions/{id}/delegations/{delegationId}/approve-step`
+
+對正在等待擁有者決定的步驟送出 `approveStep` Update。
+
+- 誰可以呼叫：擁有者。
+- 請求本文：
+
+| 欄位       | 型別   | 限制                                   |
+| ---------- | ------ | -------------------------------------- |
+| `stepId`   | string | 必填。1 到 255 字元                    |
+| `decision` | string | 必填。`approve` 或 `reject`            |
+| `reason`   | string | 可省略。最長 1000 字元，前後空白會去掉 |
+
+- 回應 200：`{ accepted: true, stepId, decision }`。
+- 錯誤：
+  - 400 `InputError`：本文不符合規則。
+  - 403 `DelegatedApprovalForbidden`。
+  - 404 `DelegationNotFound`：沒有這個委派，或它不屬於這個對話的擁有者。
+  - 404 `DelegationDisabled`，或對話不存在、呼叫者不是擁有者。
+  - 409 `DelegationWorkflowError`：工作流拒絕這次 Update。
+- 權限：詢問 `ai-chat.session.read`。沒通過時回 404。
+
+### `POST /sessions/{id}/delegations/{delegationId}/messages`
+
+對執行中的委派工作流送出 `appendMessage` Update。
+
+- 誰可以呼叫：擁有者。
+- 請求本文：
+
+| 欄位      | 型別   | 限制                                 |
+| --------- | ------ | ------------------------------------ |
+| `message` | string | 必填。1 到 4000 字元，前後空白會去掉 |
+
+- 回應 200：`{ accepted: true, totalMessages }`。`totalMessages` 至少是 1。
+- 錯誤：
+  - 400 `InputError`：本文不符合規則。
+  - 403 `DelegatedApprovalForbidden`。
+  - 404 `DelegationNotFound`。
+  - 404 `DelegationDisabled`，或對話不存在、呼叫者不是擁有者。
+  - 409 `DelegationWorkflowError`：工作流拒絕這次 Update。
+- 權限：詢問 `ai-chat.session.read`。沒通過時回 404。
+
+### `POST /sessions/{id}/delegations/{delegationId}/stop`
+
+對執行中或等待中的委派工作流送出 `stopDelegation` Update，並回更新後的摘要。
+
+- 誰可以呼叫：擁有者。
+- 請求本文可省略。有本文時：
+
+| 欄位     | 型別   | 限制                                   |
+| -------- | ------ | -------------------------------------- |
+| `reason` | string | 可省略。最長 1000 字元，前後空白會去掉 |
+
+- 回應 200：`{ delegation: ChatDelegationSummary }`。
+- 錯誤：
+  - 400 `InputError`：本文不符合規則。
+  - 403 `DelegatedApprovalForbidden`。
+  - 404 `DelegationNotFound`。
+  - 404 `DelegationDisabled`，或對話不存在、呼叫者不是擁有者。
+  - 409 `DelegationWorkflowError`：工作流拒絕這次 Update。
+- 權限：詢問 `ai-chat.session.read`。沒通過時回 404。
+
 ## 錯誤名稱
 
 `error.name` 和狀態碼的對應。實作在 `plugins/ai-chat-backend/src/adapters/http/errorMapping.ts`。
 
-| 狀態 | `error.name`                | 意思                                                                                                                               |
-| ---- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| 400  | `InputError`                | 本文或參數不符合規則；工具集、Agent 或實體不存在或不能用                                                                           |
-| 400  | `InvalidShare`              | 分享的對象或欄位不對                                                                                                               |
-| 400  | `LiveSharingDisabled`       | 即時分享已關閉                                                                                                                     |
-| 400  | `InvalidAttachment`         | 圖片的內容或名稱不對                                                                                                               |
-| 400  | `TooManyAttachments`        | 一則訊息的圖片太多                                                                                                                 |
-| 400  | `TooManyReferences`         | 一則訊息的引用太多                                                                                                                 |
-| 400  | `ImagesNotSupported`        | 模型不讀圖片，或執行環境不支援圖片                                                                                                 |
-| 400  | `TooManyImageBytes`         | 一次模型輸入的圖片位元組太多                                                                                                       |
-| 400  | `EmptyMessage`              | 改過的佇列訊息沒有文字也沒有圖片                                                                                                   |
-| 400  | `AttachmentNotFound`        | 訊息指定的圖片不存在，或不在這個對話                                                                                               |
-| 401  | `AuthenticationError`       | 沒有憑證                                                                                                                           |
-| 403  | `NotAllowedError`           | 不是使用者的憑證                                                                                                                   |
-| 404  | `NotFoundError`             | 對話、Run、工具呼叫或長任務不存在，或呼叫者不能讀                                                                                  |
-| 404  | `ExpiredSessionNotFound`    | 過期對話不存在或讀不到                                                                                                             |
-| 404  | `ShareNotFound`             | 分享已取消或不存在                                                                                                                 |
-| 404  | `QueuedMessageNotFound`     | 佇列訊息已刪除或已送出                                                                                                             |
-| 404  | `AttachmentNotFound`        | 圖片不存在，或呼叫者讀不到                                                                                                         |
-| 409  | `ConflictError`             | 對話有還沒結束的 Run；呼叫或 Run 不在等待；Run 已經結束；Run 在處理中改變了（訊息：`The run changed in the meantime. Try again.`） |
-| 409  | `RunNotRunning`             | Run 不能接收插入訊息                                                                                                               |
-| 409  | `InsertLimitReached`        | Run 的插入訊息已到上限                                                                                                             |
-| 409  | `InsertNotSupported`        | 執行環境不支援插入訊息                                                                                                             |
-| 409  | `NoActiveRun`               | 沒有還沒結束的 Run 可以排佇列                                                                                                      |
-| 409  | `QueueFull`                 | 佇列已滿                                                                                                                           |
-| 409  | `QueueChanged`              | 佇列在這段時間改變了                                                                                                               |
-| 409  | `TooManyPendingAttachments` | 還沒用的圖片太多                                                                                                                   |
-| 409  | `AttachmentInUse`           | 圖片已被訊息使用                                                                                                                   |
-| 413  | `AttachmentTooLarge`        | 圖片太大                                                                                                                           |
-| 413  | —                           | JSON 本文超過 256 KB                                                                                                               |
-| 415  | `UnsupportedAttachmentType` | 不支援的圖片類型                                                                                                                   |
-| 429  | `TooManyActiveRuns`         | 使用者執行中的 Run 太多                                                                                                            |
-| 429  | `AsyncTaskPollLimited`      | 讀長任務狀態的次數太多                                                                                                             |
-| 503  | `BackendBusy`               | 後端執行中的 Run 已到上限                                                                                                          |
-| 503  | `ServiceUnavailableError`   | 後端正在關閉                                                                                                                       |
+| 狀態 | `error.name`                        | 意思                                                                                                                               |
+| ---- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| 400  | `InputError`                        | 本文或參數不符合規則；工具集、Agent 或實體不存在或不能用                                                                           |
+| 400  | `InvalidShare`                      | 分享的對象或欄位不對                                                                                                               |
+| 400  | `LiveSharingDisabled`               | 即時分享已關閉                                                                                                                     |
+| 400  | `InvalidAttachment`                 | 圖片的內容或名稱不對                                                                                                               |
+| 400  | `TooManyAttachments`                | 一則訊息的圖片太多                                                                                                                 |
+| 400  | `TooManyReferences`                 | 一則訊息的引用太多                                                                                                                 |
+| 400  | `ImagesNotSupported`                | 模型不讀圖片，或執行環境不支援圖片                                                                                                 |
+| 400  | `TooManyImageBytes`                 | 一次模型輸入的圖片位元組太多                                                                                                       |
+| 400  | `EmptyMessage`                      | 改過的佇列訊息沒有文字也沒有圖片                                                                                                   |
+| 400  | `AttachmentNotFound`                | 訊息指定的圖片不存在，或不在這個對話                                                                                               |
+| 401  | `AuthenticationError`               | 沒有憑證                                                                                                                           |
+| 403  | `NotAllowedError`                   | 不是使用者的憑證                                                                                                                   |
+| 404  | `NotFoundError`                     | 對話、Run、工具呼叫或長任務不存在，或呼叫者不能讀                                                                                  |
+| 404  | `ExpiredSessionNotFound`            | 過期對話不存在或讀不到                                                                                                             |
+| 404  | `ShareNotFound`                     | 分享已取消或不存在                                                                                                                 |
+| 404  | `QueuedMessageNotFound`             | 佇列訊息已刪除或已送出                                                                                                             |
+| 404  | `AttachmentNotFound`                | 圖片不存在，或呼叫者讀不到                                                                                                         |
+| 409  | `ConflictError`                     | 對話有還沒結束的 Run；呼叫或 Run 不在等待；Run 已經結束；Run 在處理中改變了（訊息：`The run changed in the meantime. Try again.`） |
+| 409  | `RunNotRunning`                     | Run 不能接收插入訊息                                                                                                               |
+| 409  | `InsertLimitReached`                | Run 的插入訊息已到上限                                                                                                             |
+| 409  | `InsertNotSupported`                | 執行環境不支援插入訊息                                                                                                             |
+| 409  | `NoActiveRun`                       | 沒有還沒結束的 Run 可以排佇列                                                                                                      |
+| 409  | `QueueFull`                         | 佇列已滿                                                                                                                           |
+| 409  | `QueueChanged`                      | 佇列在這段時間改變了                                                                                                               |
+| 409  | `TooManyPendingAttachments`         | 還沒用的圖片太多                                                                                                                   |
+| 409  | `AttachmentInUse`                   | 圖片已被訊息使用                                                                                                                   |
+| 413  | `AttachmentTooLarge`                | 圖片太大                                                                                                                           |
+| 413  | —                                   | JSON 本文超過 256 KB                                                                                                               |
+| 415  | `UnsupportedAttachmentType`         | 不支援的圖片類型                                                                                                                   |
+| 429  | `TooManyActiveRuns`                 | 使用者執行中的 Run 太多                                                                                                            |
+| 429  | `AsyncTaskPollLimited`              | 讀長任務狀態的次數太多                                                                                                             |
+| 503  | `BackendBusy`                       | 後端執行中的 Run 已到上限                                                                                                          |
+| 503  | `ServiceUnavailableError`           | 後端正在關閉                                                                                                                       |
+| 404  | `DelegationDisabled`                | 委派執行已關閉或未啟動                                                                                                             |
+| 404  | `DelegationNotFound`                | 這個對話沒有這個委派                                                                                                               |
+| 404  | `DelegationDraftNotFound`           | 這個對話沒有這個草稿                                                                                                               |
+| 409  | `DelegationAlreadyActive`           | 對話還有進行中的委派。刪除對話前要先停止它                                                                                         |
+| 409  | `DelegationDraftConflict`           | 草稿已不是等待確認                                                                                                                 |
+| 403  | `DelegatedApprovalForbidden`        | 委派憑證不能起草、授權、確認、拒絕、核准步驟、補訊息或停止                                                                         |
+| 400  | `DelegationIdpTokenRequired`        | 直接確認已停用。請改走 authorize 與 OAuth 回呼                                                                                     |
+| 400  | `DelegationDraftUserMessageMissing` | 對話沒有自己的使用者訊息可以起草計畫                                                                                               |
+| 400  | `DelegationDraftInformationMissing` | 計畫還缺使用者沒給的資訊                                                                                                           |
+| 400  | `DelegationDraftInputInvalid`       | 工作流步驟的輸入不符合該工作流的契約                                                                                               |
+| 400  | `DelegationEntityDenied`            | 起草的步驟指向被 `aiChat.delegation.denyEntities` 封鎖的實體                                                                       |
+| 400  | `DelegationOAuthStateInvalid`       | OAuth `state` 缺少、過期、已使用，或離線授權未啟用                                                                                 |
+| 400  | `DelegationWorkflowError`           | 呼叫端回報離線授權未啟用。這個名稱的 HTTP 狀態來自錯誤上的 `statusCode`                                                            |
+| 409  | `DelegationWorkflowError`           | 委派工作流拒絕查詢或 Update。這是這個錯誤的預設狀態                                                                                |
+| 502  | `DelegationWorkflowError`           | 身分提供者沒有發離線 refresh token                                                                                                 |

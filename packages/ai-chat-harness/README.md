@@ -31,5 +31,5 @@ Part of the unofficial
 ## Documentation
 
 - [Architecture](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/architecture.md)
-- [Code tour: run loop and harness](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/code-tour/01-run-loop-and-harness.md)
+- [Code tour: run loop and harness](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/code-tour/02-run-loop.md)
 - [Documentation index](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/README.md)

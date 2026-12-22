@@ -33,7 +33,10 @@ export interface Config {
         workflowType?: string;
         /** Enable TLS on the Temporal gRPC connection (default `false`). */
         tls?: boolean;
-        /** Optional bearer token / API key for Temporal authentication. */
+        /**
+         * Optional bearer token / API key for Temporal authentication.
+         * @visibility secret
+         */
         apiKey?: string;
       };
     };

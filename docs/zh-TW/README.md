@@ -66,6 +66,7 @@
 - [參考文件索引](reference/README.md)
 - [設定參考](reference/configuration.md)
 - [權限參考](reference/permissions.md)
+- [HTTP API 參考](reference/http-api.md)
 - [安全參考](reference/security.md)
 - [公開介面契約](public-interfaces.md)
 

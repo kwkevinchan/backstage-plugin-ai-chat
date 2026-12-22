@@ -64,4 +64,4 @@ To keep the built-in harness tools and delegate long work to an A2A agent, decla
 - [Hand long tasks to Temporal or A2A](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/user-guide/10-async-tasks.md)
 - [Configuration reference](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/configuration.md)
 - [Security reference](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/security.md)
-- [Code tour: the A2A module](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/code-tour/06-module-a2a.md)
+- [Code tour: the A2A module](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/code-tour/08-module-a2a.md)

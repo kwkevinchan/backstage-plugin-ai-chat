@@ -2,7 +2,7 @@ English | [繁體中文](../zh-TW/reference/http-api.md)
 
 # HTTP API Reference
 
-This page lists the 36 HTTP routes of the AI Chat backend. Each route states its method, path, callers, request, response, errors, and `Retry-After` header. Terms follow the [Glossary](../glossary.md).
+This page lists the 46 HTTP routes of the AI Chat backend. Each route states its method, path, callers, request, response, errors, and `Retry-After` header. Terms follow the [Glossary](../glossary.md).
 
 - Full field definitions live in `plugins/ai-chat-backend/src/schema/openapi.yaml`. This page describes field constraints and behavior without repeating every response property.
 - Route implementations live in `plugins/ai-chat-backend/src/adapters/http/router.ts`.
@@ -13,8 +13,8 @@ This page lists the 36 HTTP routes of the AI Chat backend. Each route states its
 ### Paths and Credentials
 
 - Every path is relative to the backend plugin base URL. The default base URL is `/api/ai-chat`.
-- Every route requires signed-in user Backstage credentials (a user token from the identity API).
-- Requests without credentials receive 401 `AuthenticationError`.
+- Every route requires signed-in user Backstage credentials (a user token from the identity API). `GET /delegations/oauth/callback` is the exception: the identity provider redirects the browser without a Backstage token. The single-use OAuth `state` binds the callback to the owner who started it.
+- Requests without credentials receive 401 `AuthenticationError`. `GET /delegations/oauth/callback` does not use this rule.
 - Service tokens receive 403 `NotAllowedError`.
 
 ### Ownership and 404
@@ -102,44 +102,54 @@ Sending a message, inserting a message, and queueing a message use the same body
 
 ## Route Overview
 
-| Method   | Path                                          | Success         | Who Can Call                                     |
-| -------- | --------------------------------------------- | --------------- | ------------------------------------------------ |
-| `GET`    | `/sessions`                                   | 200             | User (lists only their own Sessions)             |
-| `POST`   | `/sessions`                                   | 201             | User                                             |
-| `GET`    | `/sessions/{id}`                              | 200             | Owner, share recipients                          |
-| `PATCH`  | `/sessions/{id}`                              | 200             | Owner                                            |
-| `DELETE` | `/sessions/{id}`                              | 204             | Owner                                            |
-| `GET`    | `/sessions/{id}/tools`                        | 200             | Owner                                            |
-| `GET`    | `/sessions/{id}/async-tasks/{taskId}`         | 200             | Owner, share recipients                          |
-| `POST`   | `/sessions/{id}/async-tasks`                  | 201             | Owner                                            |
-| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`  | 202             | Owner who started the task                       |
-| `GET`    | `/sessions/{id}/shares`                       | 200             | Owner                                            |
-| `POST`   | `/sessions/{id}/shares`                       | 201             | Owner                                            |
-| `PATCH`  | `/sessions/{id}/shares/{shareId}`             | 200             | Owner                                            |
-| `DELETE` | `/sessions/{id}/shares/{shareId}`             | 204             | Owner                                            |
-| `POST`   | `/sessions/{id}/fork`                         | 201             | Owner, share recipients                          |
-| `GET`    | `/expired-sessions`                           | 200             | User (lists only their own expired Sessions)     |
-| `GET`    | `/expired-sessions/{id}`                      | 200             | Owner                                            |
-| `POST`   | `/expired-sessions/{id}/fork`                 | 201             | Owner                                            |
-| `GET`    | `/toolsets`                                   | 200             | User                                             |
-| `GET`    | `/input-config`                               | 200             | User                                             |
-| `POST`   | `/sessions/{id}/attachments`                  | 201             | Owner                                            |
-| `GET`    | `/sessions/{id}/attachments/{attachmentId}`   | 200, 304        | Owner, share recipients                          |
-| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`   | 204             | Owner                                            |
-| `POST`   | `/sessions/{id}/runs`                         | 200 stream      | Owner                                            |
-| `POST`   | `/sessions/{id}/runs/{runId}/messages`        | 201             | Owner                                            |
-| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`    | 200             | Owner                                            |
-| `POST`   | `/sessions/{id}/runs/{runId}/cancel`          | 202             | Anyone who can read the Session and stop the Run |
-| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision` | 200 JSON/stream | Owner                                            |
-| `POST`   | `/sessions/{id}/resume`                       | 200 stream, 204 | Owner                                            |
-| `GET`    | `/sessions/{id}/queue`                        | 200             | Owner                                            |
-| `POST`   | `/sessions/{id}/queue`                        | 201             | Owner                                            |
-| `PUT`    | `/sessions/{id}/queue/order`                  | 200             | Owner                                            |
-| `POST`   | `/sessions/{id}/queue/resume`                 | 200 stream, 204 | Owner                                            |
-| `PATCH`  | `/sessions/{id}/queue/{queuedId}`             | 200             | Owner                                            |
-| `DELETE` | `/sessions/{id}/queue/{queuedId}`             | 204             | Owner                                            |
-| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`      | 201             | Owner                                            |
-| `GET`    | `/sessions/{id}/stream`                       | 200 stream, 204 | Owner, share recipients                          |
+| Method   | Path                                                     | Success         | Who Can Call                                                         |
+| -------- | -------------------------------------------------------- | --------------- | -------------------------------------------------------------------- |
+| `GET`    | `/sessions`                                              | 200             | User (lists only their own Sessions)                                 |
+| `POST`   | `/sessions`                                              | 201             | User                                                                 |
+| `GET`    | `/sessions/{id}`                                         | 200             | Owner, share recipients                                              |
+| `PATCH`  | `/sessions/{id}`                                         | 200             | Owner                                                                |
+| `DELETE` | `/sessions/{id}`                                         | 204             | Owner                                                                |
+| `GET`    | `/sessions/{id}/tools`                                   | 200             | Owner                                                                |
+| `GET`    | `/sessions/{id}/async-tasks/{taskId}`                    | 200             | Owner, share recipients                                              |
+| `POST`   | `/sessions/{id}/async-tasks`                             | 201             | Owner                                                                |
+| `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`             | 202             | Owner who started the task                                           |
+| `GET`    | `/sessions/{id}/shares`                                  | 200             | Owner                                                                |
+| `POST`   | `/sessions/{id}/shares`                                  | 201             | Owner                                                                |
+| `PATCH`  | `/sessions/{id}/shares/{shareId}`                        | 200             | Owner                                                                |
+| `DELETE` | `/sessions/{id}/shares/{shareId}`                        | 204             | Owner                                                                |
+| `POST`   | `/sessions/{id}/fork`                                    | 201             | Owner, share recipients                                              |
+| `GET`    | `/expired-sessions`                                      | 200             | User (lists only their own expired Sessions)                         |
+| `GET`    | `/expired-sessions/{id}`                                 | 200             | Owner                                                                |
+| `POST`   | `/expired-sessions/{id}/fork`                            | 201             | Owner                                                                |
+| `GET`    | `/toolsets`                                              | 200             | User                                                                 |
+| `GET`    | `/input-config`                                          | 200             | User                                                                 |
+| `POST`   | `/sessions/{id}/attachments`                             | 201             | Owner                                                                |
+| `GET`    | `/sessions/{id}/attachments/{attachmentId}`              | 200, 304        | Owner, share recipients                                              |
+| `DELETE` | `/sessions/{id}/attachments/{attachmentId}`              | 204             | Owner                                                                |
+| `POST`   | `/sessions/{id}/runs`                                    | 200 stream      | Owner                                                                |
+| `POST`   | `/sessions/{id}/runs/{runId}/messages`                   | 201             | Owner                                                                |
+| `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`               | 200             | Owner                                                                |
+| `POST`   | `/sessions/{id}/runs/{runId}/cancel`                     | 202             | Anyone who can read the Session and stop the Run                     |
+| `POST`   | `/sessions/{id}/tool-calls/{callId}/decision`            | 200 JSON/stream | Owner                                                                |
+| `POST`   | `/sessions/{id}/resume`                                  | 200 stream, 204 | Owner                                                                |
+| `GET`    | `/sessions/{id}/queue`                                   | 200             | Owner                                                                |
+| `POST`   | `/sessions/{id}/queue`                                   | 201             | Owner                                                                |
+| `PUT`    | `/sessions/{id}/queue/order`                             | 200             | Owner                                                                |
+| `POST`   | `/sessions/{id}/queue/resume`                            | 200 stream, 204 | Owner                                                                |
+| `PATCH`  | `/sessions/{id}/queue/{queuedId}`                        | 200             | Owner                                                                |
+| `DELETE` | `/sessions/{id}/queue/{queuedId}`                        | 204             | Owner                                                                |
+| `POST`   | `/sessions/{id}/queue/{queuedId}/insert`                 | 201             | Owner                                                                |
+| `GET`    | `/sessions/{id}/stream`                                  | 200 stream, 204 | Owner, share recipients                                              |
+| `POST`   | `/sessions/{id}/delegations/draft`                       | 201             | Owner                                                                |
+| `GET`    | `/sessions/{id}/delegations/drafts`                      | 200             | Owner                                                                |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/authorize`  | 200             | Owner                                                                |
+| `GET`    | `/delegations/oauth/callback`                            | 302             | Browser redirect from the identity provider; no Backstage user token |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/confirm`    | —               | Owner                                                                |
+| `POST`   | `/sessions/{id}/delegations/drafts/{draftId}/reject`     | 204             | Owner                                                                |
+| `GET`    | `/sessions/{id}/delegations`                             | 200             | Owner                                                                |
+| `POST`   | `/sessions/{id}/delegations/{delegationId}/approve-step` | 200             | Owner                                                                |
+| `POST`   | `/sessions/{id}/delegations/{delegationId}/messages`     | 200             | Owner                                                                |
+| `POST`   | `/sessions/{id}/delegations/{delegationId}/stop`         | 200             | Owner                                                                |
 
 ### Routes Available to Share Recipients
 
@@ -605,47 +615,229 @@ Joins an active Run.
   - The stream ends when the share is revoked or reaches live share expiry.
 - Errors: 400 (invalid `afterSeq`), 404.
 
+## Delegations
+
+Delegation routes draft an execution plan, start OAuth 2.0 Authorization Code + PKCE, reject a draft, and send approval, follow-up message, and stop updates to a delegation workflow that has already started. None of these routes sends `Retry-After`.
+
+While delegation is inactive, these routes return 404 `DelegationDisabled`. Delegation stays inactive when `aiChat.delegation.enabled` is true and any of these is also true: no `DelegationWorkflowClient` is registered, Backstage DCR/CIMD OIDC endpoints are enabled, or `aiChat.delegation.offlineAuth.enabled` is not true. The backend only logs a warning. Share recipients are not in the 6 routes above, so these routes return 404 for them.
+
+Credentials with `delegated: true` cannot draft, authorize, confirm, reject, approve a step, append a message, or stop. Those routes return 403 `DelegatedApprovalForbidden`. Listing drafts and listing delegations do not start with that check.
+
+### `POST /sessions/{id}/delegations/draft`
+
+Drafts an execution plan from the latest user message the owner wrote in this Session. Messages copied in by a fork do not count.
+
+- Who can call: owner.
+- Request body: none.
+- Response 201: `{ mode, plan, draft?, autoApproveSkippedReasons?, authorizationUrl? }`.
+  - When `mode` is `awaiting_confirm`, the response includes `draft` and `autoApproveSkippedReasons`. The owner then calls authorize.
+  - When `mode` is `auto_approved`, the draft passed the five auto-approval conditions and the response includes `authorizationUrl`. The workflow starts only after the OAuth callback completes.
+- Errors:
+  - 400 `DelegationDraftUserMessageMissing`: the Session has no user message of its own.
+  - 400 `DelegationDraftInformationMissing`: the plan still needs information the user has not given.
+  - 400 `DelegationDraftInputInvalid`: a workflow step's input does not match that workflow's contract.
+  - 400 `DelegationEntityDenied`: a step targets a Catalog entity blocked by `aiChat.delegation.denyEntities`.
+  - 403 `DelegatedApprovalForbidden`.
+  - 404 `DelegationDisabled`, or the Session does not exist, or the caller is not the owner.
+- Permissions: queries `ai-chat.session.read`. A denial returns 404. While deciding whether the plan can be approved automatically, it also queries `ai-chat.delegation.auto-approve`.
+
+### `GET /sessions/{id}/delegations/drafts`
+
+Lists unexpired drafts in this Session that still await confirmation and belong to the owner.
+
+- Who can call: owner.
+- Response 200: `{ items: DelegationDraft[] }`.
+- Errors: 404 `DelegationDisabled`, or the Session does not exist, or the caller is not the owner.
+- Permissions: queries `ai-chat.session.read`. A denial returns 404.
+
+### `POST /sessions/{id}/delegations/drafts/{draftId}/authorize`
+
+Creates a single-use PKCE `state` for a draft that is still awaiting confirmation and returns the identity provider authorization URL. Read steps request the read and deliver scopes. The write scope is added only when the plan contains write steps.
+
+- Who can call: owner.
+- The request body is optional. When present:
+
+| Field           | Type   | Constraints                                                                                                                              |
+| --------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `redirectAfter` | string | Optional. 1 to 512 characters, no NUL. Only a path that starts with a single `/` and has no line break is kept. Other values are ignored |
+
+- Response 200: `{ authorizationUrl, state }`.
+- Errors:
+  - 400 `InputError`: the body is invalid.
+  - 403 `DelegatedApprovalForbidden`.
+  - 404 `DelegationDraftNotFound`: there is no such draft, or it does not belong to the owner of this Session.
+  - 404 `DelegationDisabled`, or the Session does not exist, or the caller is not the owner.
+  - 409 `DelegationDraftConflict`: the draft is no longer `awaiting_confirm`, or it has expired.
+- Permissions: queries `ai-chat.session.read`. A denial returns 404.
+
+### `GET /delegations/oauth/callback`
+
+Completes the Authorization Code + PKCE callback. This route does not check a user credential. The backend consumes the single-use `state`, exchanges the authorization code for an offline refresh token, seals `{ refreshToken }` into a compact JWE bound to the workflow id and the owner, starts the external delegation workflow, and redirects the browser back to the Session.
+
+- Who can call: the browser redirected by the identity provider. No Backstage user token is required.
+- Query parameters: `state`, `code`, and `error`. All are optional.
+- Response 302: redirect to the Session that started authorization. When `state` is valid and the identity provider sent `error`, the redirect URL includes `delegationAuthError` (at most 64 characters) and the status is still 302.
+- Errors:
+  - 400 `DelegationOAuthStateInvalid`: `state` is missing, already used, or expired; `code` is missing; or offline authorization is not enabled.
+  - 404 `DelegationDisabled`.
+  - 409 `DelegationDraftConflict`: the draft can no longer be confirmed.
+  - 502 `DelegationWorkflowError`: the identity provider did not issue an offline refresh token.
+- This route does not query `ai-chat.session.read`. `state` was bound to the owner when it was created.
+
+### `POST /sessions/{id}/delegations/drafts/{draftId}/confirm`
+
+Direct confirmation is disabled. OpenAPI marks this route deprecated. The owner uses authorize and the OAuth callback instead.
+
+- Who can call: owner.
+- Request body: none.
+- There is no success status. The OpenAPI 200 response is not returned.
+- Errors:
+  - 400 `DelegationIdpTokenRequired`: returned whenever the Session exists and the caller is the owner.
+  - 403 `DelegatedApprovalForbidden`: delegated credentials are refused before the ownership check.
+  - 404 `DelegationDisabled`, or the Session does not exist, or the caller is not the owner.
+- Permissions: queries `ai-chat.session.read`. A denial returns 404.
+
+### `POST /sessions/{id}/delegations/drafts/{draftId}/reject`
+
+Rejects a draft that is still awaiting confirmation. A rejected draft cannot be confirmed, and no workflow starts.
+
+- Who can call: owner.
+- Request body: none.
+- Response 204: no body.
+- Errors:
+  - 403 `DelegatedApprovalForbidden`.
+  - 404 `DelegationDraftNotFound`.
+  - 404 `DelegationDisabled`, or the Session does not exist, or the caller is not the owner.
+  - 409 `DelegationDraftConflict`: the draft is no longer awaiting confirmation.
+- Permissions: queries `ai-chat.session.read`. A denial returns 404.
+
+### `GET /sessions/{id}/delegations`
+
+Lists delegations for this Session. Active workflows, and workflows whose report has not been delivered, are queried once for live status. This route does not deliver a fallback report. Fallback delivery runs when the owner reads the Session.
+
+- Who can call: owner.
+- Response 200: `{ items: ChatDelegationSummary[] }`.
+- Errors: 404 `DelegationDisabled`, or the Session does not exist, or the caller is not the owner. OpenAPI does not list 403 for this route.
+- Permissions: queries `ai-chat.session.read`. A denial returns 404.
+
+### `POST /sessions/{id}/delegations/{delegationId}/approve-step`
+
+Sends the `approveStep` Update for a step that is waiting for the owner.
+
+- Who can call: owner.
+- Request body:
+
+| Field      | Type   | Constraints                                |
+| ---------- | ------ | ------------------------------------------ |
+| `stepId`   | string | Required. 1 to 255 characters              |
+| `decision` | string | Required. `approve` or `reject`            |
+| `reason`   | string | Optional. At most 1000 characters, trimmed |
+
+- Response 200: `{ accepted: true, stepId, decision }`.
+- Errors:
+  - 400 `InputError`: the body is invalid.
+  - 403 `DelegatedApprovalForbidden`.
+  - 404 `DelegationNotFound`: there is no such delegation, or it does not belong to the owner of this Session.
+  - 404 `DelegationDisabled`, or the Session does not exist, or the caller is not the owner.
+  - 409 `DelegationWorkflowError`: the workflow rejected the Update.
+- Permissions: queries `ai-chat.session.read`. A denial returns 404.
+
+### `POST /sessions/{id}/delegations/{delegationId}/messages`
+
+Sends the `appendMessage` Update to a running delegation workflow.
+
+- Who can call: owner.
+- Request body:
+
+| Field     | Type   | Constraints                             |
+| --------- | ------ | --------------------------------------- |
+| `message` | string | Required. 1 to 4000 characters, trimmed |
+
+- Response 200: `{ accepted: true, totalMessages }`. `totalMessages` is at least 1.
+- Errors:
+  - 400 `InputError`: the body is invalid.
+  - 403 `DelegatedApprovalForbidden`.
+  - 404 `DelegationNotFound`.
+  - 404 `DelegationDisabled`, or the Session does not exist, or the caller is not the owner.
+  - 409 `DelegationWorkflowError`: the workflow rejected the Update.
+- Permissions: queries `ai-chat.session.read`. A denial returns 404.
+
+### `POST /sessions/{id}/delegations/{delegationId}/stop`
+
+Sends the `stopDelegation` Update to a running or waiting delegation workflow and returns the refreshed summary.
+
+- Who can call: owner.
+- The request body is optional. When present:
+
+| Field    | Type   | Constraints                                |
+| -------- | ------ | ------------------------------------------ |
+| `reason` | string | Optional. At most 1000 characters, trimmed |
+
+- Response 200: `{ delegation: ChatDelegationSummary }`.
+- Errors:
+  - 400 `InputError`: the body is invalid.
+  - 403 `DelegatedApprovalForbidden`.
+  - 404 `DelegationNotFound`.
+  - 404 `DelegationDisabled`, or the Session does not exist, or the caller is not the owner.
+  - 409 `DelegationWorkflowError`: the workflow rejected the Update.
+- Permissions: queries `ai-chat.session.read`. A denial returns 404.
+
 ## Error Names
 
 Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-backend/src/adapters/http/errorMapping.ts`.
 
-| Status | `error.name`                | Meaning                                                                                                                                                     |
-| ------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `InputError`                | Invalid body or parameter; toolset, Agent, or entity does not exist or is unusable                                                                          |
-| 400    | `InvalidShare`              | Invalid share recipient or fields                                                                                                                           |
-| 400    | `LiveSharingDisabled`       | Live sharing is disabled                                                                                                                                    |
-| 400    | `InvalidAttachment`         | Invalid image content or filename                                                                                                                           |
-| 400    | `TooManyAttachments`        | Too many images in one message                                                                                                                              |
-| 400    | `TooManyReferences`         | Too many references in one message                                                                                                                          |
-| 400    | `ImagesNotSupported`        | Model does not read images, or runtime does not support images                                                                                              |
-| 400    | `TooManyImageBytes`         | Too many image bytes in one model input                                                                                                                     |
-| 400    | `EmptyMessage`              | Updated queued message has neither text nor images                                                                                                          |
-| 400    | `AttachmentNotFound`        | Image referenced by a message does not exist or belongs to another Session                                                                                  |
-| 401    | `AuthenticationError`       | Missing credentials                                                                                                                                         |
-| 403    | `NotAllowedError`           | Credentials are not a user token                                                                                                                            |
-| 404    | `NotFoundError`             | Session, Run, tool call, or long task does not exist or caller cannot read it                                                                               |
-| 404    | `ExpiredSessionNotFound`    | Expired Session does not exist or cannot be read                                                                                                            |
-| 404    | `ShareNotFound`             | Share is revoked or does not exist                                                                                                                          |
-| 404    | `QueuedMessageNotFound`     | Queued message was deleted or already sent                                                                                                                  |
-| 404    | `AttachmentNotFound`        | Image does not exist or caller cannot read it                                                                                                               |
-| 409    | `ConflictError`             | Session has an active Run; call or Run is not waiting; Run already ended; Run changed concurrently (message: `The run changed in the meantime. Try again.`) |
-| 409    | `RunNotRunning`             | Run cannot accept inserted messages                                                                                                                         |
-| 409    | `InsertLimitReached`        | Run reached the inserted message limit                                                                                                                      |
-| 409    | `InsertNotSupported`        | Runtime does not support inserted messages                                                                                                                  |
-| 409    | `NoActiveRun`               | No active Run to queue behind                                                                                                                               |
-| 409    | `QueueFull`                 | Queue is full                                                                                                                                               |
-| 409    | `QueueChanged`              | Queue changed in the meantime                                                                                                                               |
-| 409    | `TooManyPendingAttachments` | Too many unused images in the Session                                                                                                                       |
-| 409    | `AttachmentInUse`           | Image is already used by a message                                                                                                                          |
-| 400    | `DirectStartRejected`       | Direct start was rejected: unknown source, no direct start, or input that does not match the schema                                                         |
-| 403    | `DirectStartRejected`       | The dispatch action's tool policy is `deny`                                                                                                                 |
-| 403    | `NotTaskRequester`          | Only the user who started the task can sign in again for it                                                                                                 |
-| 400    | `AsyncTaskReauthFailed`     | Sign-in exchange did not run. No signal was sent                                                                                                            |
-| 502    | `AsyncTaskReauthFailed`     | The sign-in signal was refused                                                                                                                              |
-| 413    | `AttachmentTooLarge`        | Image exceeds size limit                                                                                                                                    |
-| 413    | —                           | JSON body exceeds 256 KB                                                                                                                                    |
-| 415    | `UnsupportedAttachmentType` | Unsupported image media type                                                                                                                                |
-| 429    | `TooManyActiveRuns`         | User has too many active Runs                                                                                                                               |
-| 429    | `AsyncTaskPollLimited`      | Too many long task status polls                                                                                                                             |
-| 503    | `BackendBusy`               | Backend reached its active Run limit                                                                                                                        |
-| 503    | `ServiceUnavailableError`   | Backend is shutting down                                                                                                                                    |
+| Status | `error.name`                        | Meaning                                                                                                                                                     |
+| ------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `InputError`                        | Invalid body or parameter; toolset, Agent, or entity does not exist or is unusable                                                                          |
+| 400    | `InvalidShare`                      | Invalid share recipient or fields                                                                                                                           |
+| 400    | `LiveSharingDisabled`               | Live sharing is disabled                                                                                                                                    |
+| 400    | `InvalidAttachment`                 | Invalid image content or filename                                                                                                                           |
+| 400    | `TooManyAttachments`                | Too many images in one message                                                                                                                              |
+| 400    | `TooManyReferences`                 | Too many references in one message                                                                                                                          |
+| 400    | `ImagesNotSupported`                | Model does not read images, or runtime does not support images                                                                                              |
+| 400    | `TooManyImageBytes`                 | Too many image bytes in one model input                                                                                                                     |
+| 400    | `EmptyMessage`                      | Updated queued message has neither text nor images                                                                                                          |
+| 400    | `AttachmentNotFound`                | Image referenced by a message does not exist or belongs to another Session                                                                                  |
+| 401    | `AuthenticationError`               | Missing credentials                                                                                                                                         |
+| 403    | `NotAllowedError`                   | Credentials are not a user token                                                                                                                            |
+| 404    | `NotFoundError`                     | Session, Run, tool call, or long task does not exist or caller cannot read it                                                                               |
+| 404    | `ExpiredSessionNotFound`            | Expired Session does not exist or cannot be read                                                                                                            |
+| 404    | `ShareNotFound`                     | Share is revoked or does not exist                                                                                                                          |
+| 404    | `QueuedMessageNotFound`             | Queued message was deleted or already sent                                                                                                                  |
+| 404    | `AttachmentNotFound`                | Image does not exist or caller cannot read it                                                                                                               |
+| 409    | `ConflictError`                     | Session has an active Run; call or Run is not waiting; Run already ended; Run changed concurrently (message: `The run changed in the meantime. Try again.`) |
+| 409    | `RunNotRunning`                     | Run cannot accept inserted messages                                                                                                                         |
+| 409    | `InsertLimitReached`                | Run reached the inserted message limit                                                                                                                      |
+| 409    | `InsertNotSupported`                | Runtime does not support inserted messages                                                                                                                  |
+| 409    | `NoActiveRun`                       | No active Run to queue behind                                                                                                                               |
+| 409    | `QueueFull`                         | Queue is full                                                                                                                                               |
+| 409    | `QueueChanged`                      | Queue changed in the meantime                                                                                                                               |
+| 409    | `TooManyPendingAttachments`         | Too many unused images in the Session                                                                                                                       |
+| 409    | `AttachmentInUse`                   | Image is already used by a message                                                                                                                          |
+| 400    | `DirectStartRejected`               | Direct start was rejected: unknown source, no direct start, or input that does not match the schema                                                         |
+| 403    | `DirectStartRejected`               | The dispatch action's tool policy is `deny`                                                                                                                 |
+| 403    | `NotTaskRequester`                  | Only the user who started the task can sign in again for it                                                                                                 |
+| 400    | `AsyncTaskReauthFailed`             | Sign-in exchange did not run. No signal was sent                                                                                                            |
+| 502    | `AsyncTaskReauthFailed`             | The sign-in signal was refused                                                                                                                              |
+| 413    | `AttachmentTooLarge`                | Image exceeds size limit                                                                                                                                    |
+| 413    | —                                   | JSON body exceeds 256 KB                                                                                                                                    |
+| 415    | `UnsupportedAttachmentType`         | Unsupported image media type                                                                                                                                |
+| 429    | `TooManyActiveRuns`                 | User has too many active Runs                                                                                                                               |
+| 429    | `AsyncTaskPollLimited`              | Too many long task status polls                                                                                                                             |
+| 503    | `BackendBusy`                       | Backend reached its active Run limit                                                                                                                        |
+| 503    | `ServiceUnavailableError`           | Backend is shutting down                                                                                                                                    |
+| 404    | `DelegationDisabled`                | Delegated runs are disabled or inactive                                                                                                                     |
+| 404    | `DelegationNotFound`                | This Session has no delegation with this id                                                                                                                 |
+| 404    | `DelegationDraftNotFound`           | This Session has no draft with this id                                                                                                                      |
+| 409    | `DelegationAlreadyActive`           | The Session still has an active delegation. Stop it before deleting the Session                                                                             |
+| 409    | `DelegationDraftConflict`           | The draft is no longer awaiting confirmation                                                                                                                |
+| 403    | `DelegatedApprovalForbidden`        | Delegated credentials cannot draft, authorize, confirm, reject, approve a step, append a message, or stop                                                   |
+| 400    | `DelegationIdpTokenRequired`        | Direct confirmation is disabled. Use authorize and the OAuth callback                                                                                       |
+| 400    | `DelegationDraftUserMessageMissing` | The Session has no user message of its own to draft a plan from                                                                                             |
+| 400    | `DelegationDraftInformationMissing` | The plan still needs information the user has not given                                                                                                     |
+| 400    | `DelegationDraftInputInvalid`       | A workflow step's input does not match that workflow's contract                                                                                             |
+| 400    | `DelegationEntityDenied`            | A drafted step targets an entity blocked by `aiChat.delegation.denyEntities`                                                                                |
+| 400    | `DelegationOAuthStateInvalid`       | OAuth `state` is missing, expired, or already used, or offline authorization is not enabled                                                                 |
+| 400    | `DelegationWorkflowError`           | The caller reported that offline authorization is not enabled. The HTTP status is the error's `statusCode`                                                  |
+| 409    | `DelegationWorkflowError`           | The delegation workflow rejected a query or Update. This is the default status for this error                                                               |
+| 502    | `DelegationWorkflowError`           | The identity provider did not issue an offline refresh token                                                                                                |
