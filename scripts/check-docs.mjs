@@ -16,20 +16,28 @@
  */
 
 /*
- * Besides the format checks, this script checks the `aiChat` configuration
- * that the docs describe against the config.d.ts of plugins/ai-chat-backend
- * and of the modules that declare `aiChat` keys:
+ * Besides the format checks, this script checks documentation against the
+ * config.d.ts files and the OpenAPI document:
  *
- *  1. Every ```yaml block that contains an `aiChat:` key in README files and
- *     docs/ is validated against the schema built from
- *     config.d.ts. Unknown keys, wrong types and wrong enum values fail.
- *     Missing required keys do not fail, because examples show a subset.
- *     A block can opt out with `<!-- check-docs: skip-config -->` on the line
- *     before the fence (blank lines in between are allowed).
- *  2. Every key path in config.d.ts is compared with the key paths that
- *     docs/reference/configuration.md and its zh-TW mirror mention. Keys the
- *     docs do not mention and keys the docs mention that do not exist are
- *     listed.
+ *  1. Every ```yaml block in README files and docs/ that contains a top-level
+ *     `aiChat:`, `auth:`, or `actionScopeGateway:` key is validated against
+ *     the schema built from the eight config.d.ts files. Unknown keys, wrong
+ *     types and wrong enum values fail. Missing required keys do not fail,
+ *     because examples show a subset. Sibling keys outside those three roots
+ *     (for example `backend:`) are ignored. A block can opt out with
+ *     `<!-- check-docs: skip-config -->` on the line before the fence (blank
+ *     lines in between are allowed).
+ *  2. Every key path declared by those config.d.ts files is compared with the
+ *     key paths that docs/reference/configuration.md and its zh-TW mirror
+ *     mention. Keys the docs do not mention and keys the docs mention that do
+ *     not exist are listed. `aiChat` and `actionScopeGateway` are fully
+ *     owned. Under `auth`, only `auth`, `auth.providers`, and
+ *     `auth.providers.keycloak-bearer` are owned; other Backstage `auth.*`
+ *     keys mentioned in prose are ignored.
+ *  3. The route tables in docs/reference/http-api.md and its zh-TW mirror are
+ *     compared with plugins/ai-chat-backend/src/schema/openapi.yaml.
+ *  4. Absolute GitHub URLs in README files that point into this repository
+ *     must refer to a file or directory that exists.
  *
  * Check 2 fails the run when ENFORCE_CONFIG_KEY_COVERAGE is true.
  */
@@ -439,14 +447,22 @@ function checkPublicInterfacesAlignment(rootDir, errors) {
 }
 
 const SKIP_CONFIG_MARKER = '<!-- check-docs: skip-config -->';
-// Packages whose config.d.ts declares keys under `aiChat`.
-const CONFIG_SCHEMA_PACKAGE_JSONS = [
-  'plugins/ai-chat-backend/package.json',
-  'plugins/ai-chat-backend-module-a2a/package.json',
-  'plugins/ai-chat-backend-module-knowledge/package.json',
-  'plugins/ai-chat-backend-module-memory/package.json',
-  'plugins/ai-chat-backend-module-temporal-delegation/package.json',
+// Every config.d.ts in this repository. Transitive Backstage schemas that
+// config-loader also loads are filtered out by these paths.
+const CONFIG_SCHEMA_FILES = [
+  'plugins/ai-chat/config.d.ts',
+  'plugins/ai-chat-backend/config.d.ts',
+  'plugins/ai-chat-backend-module-a2a/config.d.ts',
+  'plugins/ai-chat-backend-module-knowledge/config.d.ts',
+  'plugins/ai-chat-backend-module-memory/config.d.ts',
+  'plugins/ai-chat-backend-module-temporal-delegation/config.d.ts',
+  'plugins/auth-backend-module-keycloak-bearer-provider/config.d.ts',
+  'plugins/backend-module-action-scope-gateway/config.d.ts',
 ];
+const CONFIG_SCHEMA_PACKAGE_JSONS = CONFIG_SCHEMA_FILES.map(file =>
+  file.replace(/config\.d\.ts$/, 'package.json'),
+);
+const OWNED_CONFIG_ROOTS = ['aiChat', 'auth', 'actionScopeGateway'];
 const CONFIG_REFERENCE_DOCS = [
   'docs/reference/configuration.md',
   'docs/zh-TW/reference/configuration.md',
@@ -465,9 +481,39 @@ function stripRequired(node) {
   return node;
 }
 
+function schemaFileOf(schemaPath) {
+  const normalized = String(schemaPath).replace(/\\/g, '/');
+  return CONFIG_SCHEMA_FILES.find(
+    rel => normalized.endsWith(`/${rel}`) || normalized.endsWith(rel),
+  );
+}
+
+function mergeObjectProps(target, source) {
+  const out = { ...target };
+  for (const [key, val] of Object.entries(source ?? {})) {
+    if (
+      out[key]?.type === 'object' &&
+      val?.type === 'object' &&
+      out[key]?.properties &&
+      val?.properties
+    ) {
+      out[key] = {
+        ...out[key],
+        ...val,
+        properties: mergeObjectProps(out[key].properties, val.properties),
+      };
+    } else {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
 /**
- * Builds the `aiChat` JSON schema from config.d.ts through config-loader, then
- * drops every `required` list and rejects undeclared keys.
+ * Builds the config schema from the eight config.d.ts files through
+ * config-loader, then drops every `required` list and rejects undeclared keys.
+ * `aiChat` stays the merged AI Chat subtree. `root` also includes
+ * `auth.providers.keycloak-bearer` and `actionScopeGateway`.
  */
 export async function loadAiChatSchema(rootDir) {
   const collected = await loadConfigSchema({
@@ -478,43 +524,60 @@ export async function loadAiChatSchema(rootDir) {
   });
   const entries = collected
     .serialize()
-    .schemas.filter(entry => entry.value?.properties?.aiChat);
-  if (entries.length === 0) {
+    .schemas.filter(entry => schemaFileOf(entry.path));
+  const found = new Set(entries.map(entry => schemaFileOf(entry.path)));
+  const missing = CONFIG_SCHEMA_FILES.filter(file => !found.has(file));
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing config schema for ${missing.join(', ')}. Loaded paths: ${entries
+        .map(entry => entry.path)
+        .join(', ')}`,
+    );
+  }
+  const aiChatEntries = entries.filter(
+    entry => entry.value?.properties?.aiChat,
+  );
+  if (aiChatEntries.length === 0) {
     throw new Error(
       `No aiChat config schema found for ${CONFIG_SCHEMA_PACKAGE_JSONS.join(
         ', ',
       )}`,
     );
   }
-  const own = entries[0];
-  const mergeObjectProps = (target, source) => {
-    const out = { ...target };
-    for (const [key, val] of Object.entries(source ?? {})) {
-      if (
-        out[key]?.type === 'object' &&
-        val?.type === 'object' &&
-        out[key]?.properties &&
-        val?.properties
-      ) {
-        out[key] = {
-          ...out[key],
-          ...val,
-          properties: mergeObjectProps(out[key].properties, val.properties),
-        };
-      } else {
-        out[key] = val;
-      }
-    }
-    return out;
-  };
+  const own = aiChatEntries[0];
   // Each package declares its own keys under `aiChat`: deep-merge nested object key maps.
   const aiChat = stripRequired({
     ...own.value.properties.aiChat,
-    properties: entries.reduce(
+    properties: aiChatEntries.reduce(
       (acc, entry) =>
         mergeObjectProps(acc, entry.value.properties.aiChat.properties),
       {},
     ),
+  });
+  const otherProperties = {};
+  for (const entry of entries) {
+    for (const [key, value] of Object.entries(entry.value?.properties ?? {})) {
+      if (key === 'aiChat') continue;
+      const current = otherProperties[key];
+      if (
+        current?.type === 'object' &&
+        value?.type === 'object' &&
+        current.properties &&
+        value.properties
+      ) {
+        otherProperties[key] = {
+          ...current,
+          ...value,
+          properties: mergeObjectProps(current.properties, value.properties),
+        };
+      } else {
+        otherProperties[key] = value;
+      }
+    }
+  }
+  const root = stripRequired({
+    type: 'object',
+    properties: { aiChat, ...otherProperties },
   });
   const strict = await loadConfigSchema({
     serialized: {
@@ -525,7 +588,7 @@ export async function loadAiChatSchema(rootDir) {
           value: {
             $schema: own.value.$schema,
             type: 'object',
-            properties: { aiChat },
+            properties: root.properties,
           },
         },
       ],
@@ -534,6 +597,7 @@ export async function loadAiChatSchema(rootDir) {
   });
   return {
     aiChat,
+    root,
     validate: data => strict.process([{ data, context: 'docs' }]),
   };
 }
@@ -596,7 +660,10 @@ function findConfigYamlBlocks(text) {
     let prev = i - 1;
     while (prev >= 0 && lines[prev].trim() === '') prev--;
     const skipped = prev >= 0 && lines[prev].trim() === SKIP_CONFIG_MARKER;
-    if (body.some(l => /^aiChat:/.test(l)) && !skipped) {
+    if (
+      body.some(l => /^(?:aiChat|auth|actionScopeGateway):/.test(l)) &&
+      !skipped
+    ) {
       blocks.push({ firstLine: start + 1, body: body.join('\n') });
     }
     i = end;
@@ -639,17 +706,24 @@ export function checkConfigExamples(rootDir, schema) {
         continue;
       }
       const data = doc.toJS();
-      if (!data || typeof data !== 'object' || !('aiChat' in data)) continue;
+      if (!data || typeof data !== 'object') continue;
+      const payload = {};
+      for (const root of OWNED_CONFIG_ROOTS) {
+        if (Object.prototype.hasOwnProperty.call(data, root)) {
+          payload[root] = data[root];
+        }
+      }
+      if (Object.keys(payload).length === 0) continue;
       try {
-        schema.validate({ aiChat: data.aiChat });
+        schema.validate(payload);
       } catch (error) {
         const problems = parseValidationMessage(String(error.message));
         if (problems.length === 0) {
           errors.push(`${relFile}:${block.firstLine}: ${error.message}`);
         }
         for (const { text, segments } of problems) {
-          const node = doc.getIn(['aiChat', ...segments.slice(1)], true);
-          const parent = doc.getIn(['aiChat', ...segments.slice(1, -1)], true);
+          const node = doc.getIn(segments, true);
+          const parent = doc.getIn(segments.slice(0, -1), true);
           let offset = node?.range?.[0];
           if (offset === undefined && parent?.items) {
             const pair = parent.items.find(
@@ -687,6 +761,118 @@ function resolveToSchemaPath(aiChatSchema, segments) {
     }
   }
   return out.join('.');
+}
+
+/**
+ * Lists every key path under the owned roots. `aiChat` itself is omitted, matching
+ * `listConfigKeyPaths`. Other roots include the root name, because those keys live
+ * outside `aiChat`.
+ */
+export function listRootConfigKeyPaths(rootSchema) {
+  const out = [];
+  const walk = (node, prefix) => {
+    for (const [key, child] of Object.entries(node.properties ?? {})) {
+      out.push(`${prefix}.${key}`);
+      walk(child, `${prefix}.${key}`);
+    }
+    if (
+      node.additionalProperties &&
+      typeof node.additionalProperties === 'object'
+    ) {
+      out.push(`${prefix}.*`);
+      walk(node.additionalProperties, `${prefix}.*`);
+    }
+  };
+  for (const [key, child] of Object.entries(rootSchema.properties ?? {})) {
+    if (key === 'aiChat') {
+      out.push(...listConfigKeyPaths(child));
+    } else {
+      out.push(key);
+      walk(child, key);
+    }
+  }
+  return out;
+}
+
+function resolveRootPath(rootSchema, segments) {
+  let node = rootSchema;
+  const out = [];
+  for (const segment of segments) {
+    if (node.properties && segment in node.properties) {
+      node = node.properties[segment];
+      out.push(segment);
+    } else if (
+      node.additionalProperties &&
+      typeof node.additionalProperties === 'object'
+    ) {
+      node = node.additionalProperties;
+      out.push('*');
+    } else {
+      return null;
+    }
+  }
+  return out.join('.');
+}
+
+/**
+ * `auth.backstageTokenExpiration` and other Backstage auth siblings are not
+ * declared by this repository. Only the Keycloak bearer subtree is in scope.
+ */
+function isOwnedConfigPath(segments) {
+  const [root, second, third] = segments;
+  if (root === 'aiChat' || root === 'actionScopeGateway') return true;
+  if (root !== 'auth') return false;
+  if (segments.length === 1) return true;
+  if (second !== 'providers') return false;
+  if (segments.length === 2) return true;
+  return third === 'keycloak-bearer';
+}
+
+function normalizeMentionSegment(segment) {
+  return /^[*<].*[>*]?$/.test(segment) ? '*' : segment;
+}
+
+/** Compares owned root key paths with the key paths a reference page mentions. */
+export function compareRootConfigKeyCoverage(rootSchema, docText) {
+  const schemaPaths = listRootConfigKeyPaths(rootSchema);
+  const mentioned = new Set();
+  const unknown = new Set();
+  const note = segments => {
+    if (!isOwnedConfigPath(segments)) return;
+    const resolved = resolveRootPath(rootSchema, segments);
+    if (resolved) mentioned.add(resolved);
+    else unknown.add(segments.join('.'));
+  };
+
+  for (const match of docText.matchAll(
+    /`(aiChat|auth|actionScopeGateway)((?:\.[A-Za-z0-9_*<>-]+)*)`/g,
+  )) {
+    const rest = match[2] ? match[2].split('.').slice(1) : [];
+    note([match[1], ...rest].map(normalizeMentionSegment));
+  }
+
+  for (const block of findConfigYamlBlocks(docText)) {
+    const data = parseDocument(block.body).toJS();
+    const walk = (value, segments) => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+      for (const [key, child] of Object.entries(value)) {
+        const next = [...segments, key];
+        note(next);
+        if (resolveRootPath(rootSchema, next)) walk(child, next);
+      }
+    };
+    for (const root of OWNED_CONFIG_ROOTS) {
+      if (data && typeof data === 'object' && root in data) {
+        note([root]);
+        walk(data[root], [root]);
+      }
+    }
+  }
+
+  return {
+    missingInDocs: schemaPaths.filter(p => !mentioned.has(p)),
+    unknownInDocs: [...unknown].sort(),
+  };
 }
 
 /** Compares the schema key paths with the key paths a reference page mentions. */
@@ -737,15 +923,116 @@ export function checkConfigKeyCoverage(rootDir, schema) {
       });
       continue;
     }
+    const text = fs.readFileSync(docFull, 'utf8');
     reports.push({
       docRel,
-      ...compareConfigKeyCoverage(
-        schema.aiChat,
-        fs.readFileSync(docFull, 'utf8'),
-      ),
+      ...(schema.root
+        ? compareRootConfigKeyCoverage(schema.root, text)
+        : compareConfigKeyCoverage(schema.aiChat, text)),
     });
   }
   return reports;
+}
+
+export const HTTP_API_DOCS = [
+  'docs/reference/http-api.md',
+  'docs/zh-TW/reference/http-api.md',
+];
+
+const MARKDOWN_ROUTE_RE =
+  /\|\s*`(GET|POST|PUT|PATCH|DELETE)`\s*\|\s*`(\/[^`]+)`\s*\|/g;
+
+/** Routes listed in a markdown table of method and path cells. */
+export function extractMarkdownRoutes(text) {
+  const routes = [];
+  for (const match of text.matchAll(MARKDOWN_ROUTE_RE)) {
+    routes.push(`${match[1]} ${match[2]}`);
+  }
+  return routes;
+}
+
+/** Routes present on one side of an OpenAPI-to-docs comparison. */
+export function diffRoutes(openApiRoutes, docRoutes) {
+  const openApiSet = new Set(openApiRoutes);
+  const docSet = new Set(docRoutes);
+  return {
+    missing: openApiRoutes.filter(route => !docSet.has(route)),
+    extra: docRoutes.filter(route => !openApiSet.has(route)),
+  };
+}
+
+function checkHttpApiAlignment(rootDir, errors) {
+  const openApiPath = path.join(
+    rootDir,
+    'plugins/ai-chat-backend/src/schema/openapi.yaml',
+  );
+  if (!fs.existsSync(openApiPath)) {
+    errors.push('Missing plugins/ai-chat-backend/src/schema/openapi.yaml');
+    return;
+  }
+  const openApiRoutes = extractOpenApiRoutes(
+    fs.readFileSync(openApiPath, 'utf8'),
+  );
+  for (const docRel of HTTP_API_DOCS) {
+    const docFull = path.join(rootDir, docRel);
+    if (!fs.existsSync(docFull)) {
+      errors.push(`Missing ${docRel}`);
+      continue;
+    }
+    const diff = diffRoutes(
+      openApiRoutes,
+      extractMarkdownRoutes(fs.readFileSync(docFull, 'utf8')),
+    );
+    for (const route of diff.missing) {
+      errors.push(`${docRel}: missing OpenAPI route "${route}"`);
+    }
+    for (const route of diff.extra) {
+      errors.push(
+        `${docRel}: documented route "${route}" does not exist in openapi.yaml`,
+      );
+    }
+  }
+}
+
+const README_REPO_URL_RE =
+  /https:\/\/github\.com\/kwkevinchan\/backstage-plugin-ai-chat\/(?:blob|tree)\/[^/]+\/([^)#?\s]+)/g;
+
+function listReadmeFiles(rootDir) {
+  const files = [];
+  for (const name of ['README.md', 'README.zh-TW.md']) {
+    const full = path.join(rootDir, name);
+    if (fs.existsSync(full)) files.push(full);
+  }
+  for (const dirName of ['plugins', 'packages']) {
+    const dir = path.join(rootDir, dirName);
+    if (!fs.existsSync(dir)) continue;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const readme = path.join(dir, entry.name, 'README.md');
+      if (fs.existsSync(readme)) files.push(readme);
+    }
+  }
+  return files;
+}
+
+function checkReadmeRepositoryLinks(rootDir, errors) {
+  for (const file of listReadmeFiles(rootDir)) {
+    const relFile = toPosix(path.relative(rootDir, file));
+    const text = fs.readFileSync(file, 'utf8');
+    for (const match of text.matchAll(README_REPO_URL_RE)) {
+      let target = match[1];
+      try {
+        target = decodeURIComponent(match[1]);
+      } catch {
+        target = match[1];
+      }
+      if (!fs.existsSync(path.join(rootDir, target))) {
+        errors.push(
+          `${relFile}: repository URL points to missing file "${target}"`,
+        );
+      }
+    }
+  }
 }
 
 export function checkDocs(rootDir) {
@@ -755,6 +1042,8 @@ export function checkDocs(rootDir) {
   checkExcalidrawSvgs(rootDir, errors);
   checkPackageReadmes(rootDir, errors);
   checkPublicInterfacesAlignment(rootDir, errors);
+  checkHttpApiAlignment(rootDir, errors);
+  checkReadmeRepositoryLinks(rootDir, errors);
   return errors;
 }
 

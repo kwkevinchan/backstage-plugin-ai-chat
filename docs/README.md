@@ -66,6 +66,7 @@ This index organizes all public documentation for Backstage AI Chat by reader an
 - [Reference Index](reference/README.md)
 - [Configuration Reference](reference/configuration.md)
 - [Permissions Reference](reference/permissions.md)
+- [HTTP API Reference](reference/http-api.md)
 - [Security Reference](reference/security.md)
 - [Public Interfaces](public-interfaces.md)
 

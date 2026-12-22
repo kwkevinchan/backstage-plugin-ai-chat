@@ -48,4 +48,4 @@ aiChat:
 - [Connect external AgentRuntimes](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/user-guide/11-external-runtimes.md)
 - [Configuration reference](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/configuration.md)
 - [Security reference](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/security.md)
-- [Code tour: the Dify module](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/code-tour/08-module-dify.md)
+- [Code tour: the Dify module](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/code-tour/10-module-dify.md)

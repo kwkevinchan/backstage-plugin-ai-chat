@@ -2,7 +2,7 @@ English | [繁體中文](zh-TW/architecture.md)
 
 # Architecture
 
-Backstage AI Chat separates pure domain logic, Backstage backend integration, frontend state, and optional external `AgentRuntime` modules across nine public packages.
+Backstage AI Chat separates pure domain logic, Backstage backend integration, frontend state, and optional external `AgentRuntime` modules across fourteen public packages.
 
 ## Package Layer Map
 
@@ -15,6 +15,7 @@ Backstage AI Chat separates pure domain logic, Backstage backend integration, fr
 - **Core backend (`plugins/ai-chat-backend`)**: Hosts OpenAPI-validated Express routes bound to shared DTOs (`plugins/ai-chat-backend/src/adapters/http/requestSchemas.ts#REQUEST_BODY_CONTRACTS`), Knex/PostgreSQL persistence with fenced run leases (`plugins/ai-chat-backend/src/application/RunSupervisor.ts#RunSupervisor`), converged domain services (`plugins/ai-chat-backend/src/application/usecases/ShareService.ts#ShareService`, `plugins/ai-chat-backend/src/application/usecases/QueueService.ts#QueueService`), SSE resume (`plugins/ai-chat-backend/src/application/usecases/FollowSession.ts#FollowSession`), MCP client adapters, and `AsyncTask` polling.
 - **Frontend (`plugins/ai-chat-react`, `plugins/ai-chat`)**: Decompose session chat state into focused hooks (`plugins/ai-chat/src/application/useStreamReconnect.ts#useStreamReconnect`, `plugins/ai-chat/src/application/useCrossTabSync.ts#useCrossTabSync`, `plugins/ai-chat/src/application/useQueueActions.ts#useQueueActions`), render approval and AsyncTask cards, and mount `AiChatPage`, `AiChatFloatingPanel`, and `EntityAiChatContent`.
 - **Optional external runtime modules (`module-a2a`, `module-workflow`, `module-dify`)**: Depend only on `ai-chat-node` and register external runtimes through `aiChatHarnessExtensionPoint`.
+- **Optional knowledge, memory, delegation, and gateway modules**: `module-knowledge` and `module-memory` add retrieval and personal memory. `module-temporal-delegation` connects delegation plans to Temporal. `auth-backend-module-keycloak-bearer-provider` exchanges a Keycloak access token for a Backstage user token. `backend-module-action-scope-gateway` checks OAuth scopes on Backstage actions and MCP actions.
 
 ## Further Reading
 

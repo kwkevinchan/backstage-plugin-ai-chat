@@ -26,6 +26,7 @@ Backstage AI Chat 為 Backstage 提供具權限控管與稽核紀錄的 AI 對�
 | [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`](plugins/ai-chat-backend-module-dify/README.md)                                   | 後端         | 選用 | 選用 `dify` 外部 `AgentRuntime` 模組。                                          |
 | [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`](plugins/ai-chat-backend-module-knowledge/README.md)                         | 後端         | 選用 | 選用 TechDocs 與 Catalog 全文知識檢索模組（需 PostgreSQL）。                    |
 | [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory`](plugins/ai-chat-backend-module-memory/README.md)                               | 後端         | 選用 | 選用個人記憶儲存、生命週期與背景抽取模組（需 PostgreSQL）。                     |
+| [`@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation`](plugins/ai-chat-backend-module-temporal-delegation/README.md)     | 後端         | 選用 | 選用的 Temporal 用戶端，用來啟動與更新委派工作流。後端本體不直接依賴 Temporal。 |
 | [`@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider`](plugins/auth-backend-module-keycloak-bearer-provider/README.md) | 後端（auth） | 選用 | 選用 Keycloak Bearer JWT proxy auth provider（換 Backstage 使用者權杖）。       |
 | [`@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway`](plugins/backend-module-action-scope-gateway/README.md)                   | 後端（root） | 選用 | Root HTTP router scope 閘道（依 action 屬性把關 Actions Invoke v1/v2 與 MCP）。 |
 

@@ -17,7 +17,7 @@
 
 ## 結論
 
-這個 repo 發佈 9 個套件。核心（`ai-chat-harness`）是 Agent 迴圈，不依賴任何 `@backstage/*` 套件。後端外掛把核心接上 Backstage、資料庫和 HTTP。前端外掛只透過 HTTP 和後端溝通，兩邊共用的型別放在 `ai-chat-common`。後端和核心用 clean architecture 分層：`domain/` 在最內圈，`application/` 在中間，`adapters/` 在最外圈。依賴只能往內走，`yarn constraints` 和 lint 規則會擋住反方向的 import。
+這個 repo 發佈 14 個套件。核心（`ai-chat-harness`）是 Agent 迴圈，不依賴任何 `@backstage/*` 套件。後端外掛把核心接上 Backstage、資料庫和 HTTP。前端外掛只透過 HTTP 和後端溝通，兩邊共用的型別放在 `ai-chat-common`。後端和核心用 clean architecture 分層：`domain/` 在最內圈，`application/` 在中間，`adapters/` 在最外圈。依賴只能往內走，`yarn constraints` 和 lint 規則會擋住反方向的 import。
 
 ## 敘述
 
@@ -33,8 +33,8 @@
 
 ## 逐步解釋
 
-1. **9 個發佈的套件。**
-   - **做什麼**：核心 `@kwkevinchan/ai-chat-harness`；共用型別 `-common`；擴充點 `-node`；前端 `ai-chat`；給其他前端外掛用的 `-react`；後端 `-backend`；三個外部 AgentRuntime 模組 `-backend-module-a2a`、`-workflow`、`-dify`。
+1. **14 個發佈的套件。**
+   - **做什麼**：核心 `@kwkevinchan/ai-chat-harness`；共用型別 `-common`；擴充點 `-node`；前端 `ai-chat`；給其他前端外掛用的 `-react`；後端 `-backend`；外部 AgentRuntime 模組 `-backend-module-a2a`、`-workflow`、`-dify`；知識與記憶模組 `-backend-module-knowledge`、`-backend-module-memory`；Temporal 委派模組 `-backend-module-temporal-delegation`；Keycloak bearer 認證模組 `-auth-backend-module-keycloak-bearer-provider`；以及 action scope 閘道 `-backend-module-action-scope-gateway`。
    - **為什麼**：Backstage 不讓前端外掛 import 後端外掛。兩邊都要的東西（API 型別、路由路徑、權限）只能放在第三個套件。
    - **在哪裡**：
      - `plugins/ai-chat-common/src/paths.ts#chatPaths`

@@ -2,7 +2,7 @@
 
 # 架構說明
 
-Backstage AI Chat 將純領域邏輯、Backstage 後端整合、前端狀態與選用外部 `AgentRuntime` 模組拆分為九個公開套件。
+Backstage AI Chat 將純領域邏輯、Backstage 後端整合、前端狀態與選用外部 `AgentRuntime` 模組拆分為十四個公開套件。
 
 ## 套件分層圖
 
@@ -15,6 +15,7 @@ Backstage AI Chat 將純領域邏輯、Backstage 後端整合、前端狀態與�
 - **核心後端（`plugins/ai-chat-backend`）**：提供與共用 DTO 及 OpenAPI 1:1 繫結的 Express 路由（`plugins/ai-chat-backend/src/adapters/http/requestSchemas.ts#REQUEST_BODY_CONTRACTS`）、帶 fence 租約的 Knex／PostgreSQL 儲存層（`plugins/ai-chat-backend/src/application/RunSupervisor.ts#RunSupervisor`）、收斂後的領域服務（`plugins/ai-chat-backend/src/application/usecases/ShareService.ts#ShareService`、`plugins/ai-chat-backend/src/application/usecases/QueueService.ts#QueueService`）、SSE 續接（`plugins/ai-chat-backend/src/application/usecases/FollowSession.ts#FollowSession`）、MCP 用戶端與 `AsyncTask` 輪詢。
 - **前端層（`plugins/ai-chat-react`、`plugins/ai-chat`）**：將對話狀態拆解為單一職責的內部 Hooks（`plugins/ai-chat/src/application/useStreamReconnect.ts#useStreamReconnect`、`plugins/ai-chat/src/application/useCrossTabSync.ts#useCrossTabSync`、`plugins/ai-chat/src/application/useQueueActions.ts#useQueueActions`），渲染核准與 AsyncTask 卡片，並提供 `AiChatPage`、`AiChatFloatingPanel` 與 `EntityAiChatContent`。
 - **選用外部執行時期模組（`module-a2a`、`module-workflow`、`module-dify`）**：僅依賴 `ai-chat-node`，透過 `aiChatHarnessExtensionPoint` 註冊外部執行時期。
+- **選用的知識、記憶、委派與閘道模組**：`module-knowledge` 與 `module-memory` 提供檢索和個人記憶。`module-temporal-delegation` 把委派計畫接到 Temporal。`auth-backend-module-keycloak-bearer-provider` 把 Keycloak access token 換成 Backstage 使用者 token。`backend-module-action-scope-gateway` 檢查 Backstage actions 與 MCP actions 上的 OAuth scope。
 
 ## 延伸閱讀
 
