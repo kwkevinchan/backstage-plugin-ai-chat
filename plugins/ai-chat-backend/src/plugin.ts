@@ -506,10 +506,13 @@ export const aiChatPlugin = createBackendPlugin({
           ]),
         );
         const requestsPerMinute = new Map<string, number>();
+        const maxRetries = new Map<string, number>();
         for (const [id, settings] of configuredModels) {
           if (settings.requestsPerMinute !== undefined) {
             requestsPerMinute.set(id, settings.requestsPerMinute);
           }
+          // Module clients are not in this map, so the host does not retry them.
+          maxRetries.set(id, settings.maxRetries);
         }
         const audit = new AuditorAuditLog(auditor);
         const writeQuota =
@@ -630,6 +633,7 @@ export const aiChatPlugin = createBackendPlugin({
             limiter: new KnexModelCallLimiter(db),
             requestsPerMinute,
           },
+          maxRetries,
           audit,
           clock,
           ids,

@@ -267,6 +267,8 @@ type DraftArgs = {
   /** Without it, the input of workflow steps is not checked. */
   inputSchemaOf?: WorkflowInputSchemaReader;
   signal?: AbortSignal;
+  /** The chat run, when the draft was started from one. */
+  runId?: string;
 };
 
 /**
@@ -332,6 +334,7 @@ export class DraftExecutionPlan {
       for await (const chunk of args.model.stream(modelInput, {
         signal,
         sessionId: args.sessionId,
+        ...(args.runId ? { runId: args.runId } : {}),
         ...supportedReasoningEffort(args.model, this.options.reasoningEffort),
       })) {
         if (signal.aborted) break;

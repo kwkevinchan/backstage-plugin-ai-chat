@@ -58,7 +58,15 @@ Each limit has a default value. This guide tells what the backend does and what 
    ```
 
    - `toolTimeoutSeconds`: the most seconds for one tool call. An integer from 1 to 600.
-   - `runTimeoutSeconds`: the most seconds that one Run can work, without the time that it waits for approval. An integer from 1 to 600.
+   - `runTimeoutSeconds`: the most seconds that one Run can work, without the time that it waits for approval. The working time includes retries, the waits between them, and the wait for the per-minute limit. An integer from 1 to 600.
+   - `aiChat.llm.maxRetries` and `aiChat.models.<id>.maxRetries`: how many times a failed request that has produced no output yet is retried. An integer from 0 to 5. The default is 2, so a request is sent up to 3 times. When the gateway is fully down, the request volume can be up to 3 times. Set `maxRetries: 0` to keep one attempt. Each retry takes another `requestsPerMinute` turn. A step still counts as one step. Embeddings, and model calls that memory or knowledge modules make through `AiChatModelsHandle`, are not retried. External runtimes are not covered. A failed attempt may still be billed by the model server. Token usage is the last usage the server reported.
+
+   ```yaml
+   aiChat:
+     llm:
+       maxRetries: 2
+   ```
+
    - The maximum of 600 seconds is the shortest token life that the Backstage setting `auth.backstageTokenExpiration` allows. The tools run with the token of the user, so a Run must not live longer than the token.
    - `aiChat.approvalTimeoutSeconds` limits the approval wait separately. See 06.
 
@@ -121,19 +129,20 @@ When a limit is reached, the backend does this:
 
 Keys in this guide:
 
-| Key                                   | Default              | Range                                 |
-| ------------------------------------- | -------------------- | ------------------------------------- |
-| `maxSteps`                            | `10`                 | Positive integer                      |
-| `maxToolCallsPerRun`                  | `30`                 | Positive integer                      |
-| `maxToolCallsPerStep`                 | `8`                  | Positive integer                      |
-| `readConcurrency`                     | `4`                  | Positive integer                      |
-| `toolTimeoutSeconds`                  | `60`                 | 1 to 600                              |
-| `runTimeoutSeconds`                   | `300`                | 1 to 600                              |
-| `runsPerUser`                         | `3`                  | Positive integer                      |
-| `concurrentRunsLimit`                 | `10`                 | 0 or a positive integer               |
-| `maxToolOutputChars`                  | `20000`              | At least 100                          |
-| `toolOutput.<pattern>.maxOutputChars` | `maxToolOutputChars` | 100 to `maxToolOutputChars`           |
-| `toolOutput.<pattern>.redact`         | `[]`                 | Field names, 1 to 200 characters each |
+| Key                                        | Default              | Range                                 |
+| ------------------------------------------ | -------------------- | ------------------------------------- |
+| `maxSteps`                                 | `10`                 | Positive integer                      |
+| `maxToolCallsPerRun`                       | `30`                 | Positive integer                      |
+| `maxToolCallsPerStep`                      | `8`                  | Positive integer                      |
+| `readConcurrency`                          | `4`                  | Positive integer                      |
+| `toolTimeoutSeconds`                       | `60`                 | 1 to 600                              |
+| `runTimeoutSeconds`                        | `300`                | 1 to 600                              |
+| `llm.maxRetries`, `models.<id>.maxRetries` | `2`                  | 0 to 5                                |
+| `runsPerUser`                              | `3`                  | Positive integer                      |
+| `concurrentRunsLimit`                      | `10`                 | 0 or a positive integer               |
+| `maxToolOutputChars`                       | `20000`              | At least 100                          |
+| `toolOutput.<pattern>.maxOutputChars`      | `maxToolOutputChars` | 100 to `maxToolOutputChars`           |
+| `toolOutput.<pattern>.redact`              | `[]`                 | Field names, 1 to 200 characters each |
 
 For all keys, see the [Configuration Reference](../reference/configuration.md). For the format of the error body, see the [HTTP API Reference](../reference/http-api.md).
 

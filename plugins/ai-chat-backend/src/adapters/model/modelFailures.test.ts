@@ -22,7 +22,7 @@ import type {
   ModelInput,
 } from '@kwkevinchan/ai-chat-harness';
 import { AiSdkModelClient } from './AiSdkModelClient';
-import { ModelRequestError } from './errors';
+import { ModelRequestError, retryAfterMsOf } from './errors';
 import { openaiCompatibleFactory } from './openaiCompatible';
 
 const input: ModelInput = {
@@ -193,6 +193,16 @@ describe('openai-compatible model failures', () => {
       expect(JSON.stringify(failure)).not.toContain('secret-key');
     },
   );
+
+  it('reads Retry-After as seconds and as an HTTP date', () => {
+    expect(retryAfterMsOf({ 'retry-after': '3' })).toBe(3000);
+    expect(retryAfterMsOf({ 'retry-after': '30' })).toBe(30000);
+    const parsed = retryAfterMsOf({
+      'retry-after': new Date(Date.now() + 5000).toUTCString(),
+    });
+    expect(parsed).toBeGreaterThanOrEqual(3000);
+    expect(parsed).toBeLessThanOrEqual(5000);
+  });
 
   it('drops a request id that is not a short token', async () => {
     const server = await serve({

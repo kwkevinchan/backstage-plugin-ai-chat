@@ -72,6 +72,11 @@ export interface ModelSettings {
   auth?: ProviderAuthConfig;
   model: string;
   timeoutMs: number;
+  /**
+   * Extra attempts after a failed request that produced no output yet.
+   * `0` sends the request once.
+   */
+  maxRetries: number;
   /** The model reads images (IN-05). */
   images: boolean;
   /** The model may ask for more than one tool in one answer. */
@@ -621,6 +626,7 @@ function readModel(config: Config, key: string): ModelSettings {
     timeoutMs:
       positiveInt(config, `${key}.timeoutSeconds`, DEFAULT_TIMEOUT_SECONDS) *
       1000,
+    maxRetries: positiveInt(config, `${key}.maxRetries`, 2, 0, 5),
     images: config.getOptionalBoolean(`${key}.images`) ?? false,
     parallelToolCalls:
       config.getOptionalBoolean(`${key}.parallelToolCalls`) ?? false,

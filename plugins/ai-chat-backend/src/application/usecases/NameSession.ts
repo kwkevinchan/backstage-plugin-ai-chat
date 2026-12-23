@@ -156,6 +156,7 @@ export class NameSession {
       signal,
       answer,
       this.deps.reasoningEffort,
+      input.run.id,
     );
     // The call may fail after the race is over (a timeout, the shutdown): the
     // failure is of no interest then, and must not reach the process as an
@@ -229,10 +230,12 @@ async function collectText(
   signal: AbortSignal,
   answer: Answer,
   reasoningEffort: ReasoningEffort | undefined,
+  runId: string,
 ): Promise<string> {
   for await (const chunk of model.stream(input, {
     signal,
     sessionId,
+    runId,
     ...supportedReasoningEffort(model, reasoningEffort),
   })) {
     if (signal.aborted) break;

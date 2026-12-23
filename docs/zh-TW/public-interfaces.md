@@ -48,30 +48,30 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 
 ### 迴圈和埠
 
-| 匯出                 | 類型      | 用途                                                                                                                                                  |
-| -------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AdvanceRun`         | class     | Agent 迴圈。推進一個 Run，直到它結束或等待核准                                                                                                        |
-| `AdvanceRunDeps`     | type      | `AdvanceRun` 需要的外部依賴                                                                                                                           |
-| `AdvanceRunRequest`  | type      | 對一個 Run 呼叫一次迴圈的請求                                                                                                                         |
-| `RunOutcome`         | type      | 一次迴圈呼叫的結果                                                                                                                                    |
-| `decideNextAction`   | function  | 只從紀錄算出下一步，所以任何後端都能接著推進 Run                                                                                                      |
-| `NextAction`         | type      | 迴圈的下一步                                                                                                                                          |
-| `StopReason`         | type      | 完成的 Run 為什麼提前停下：`max_steps`、`max_tool_calls`、`timeout`（Run 的工作時間）、`output_limit`、`content_filter`                               |
-| `CallContext`        | interface | 迴圈每次呼叫一起傳的資料                                                                                                                              |
-| `Clock`              | interface | 時間的埠，測試可以固定時間                                                                                                                            |
-| `IdGenerator`        | interface | 產生 id 的埠                                                                                                                                          |
-| `ItemLog`            | interface | 一個對話的紀錄：依序號排列，寫入後不改                                                                                                                |
-| `ModelInputLog`      | interface | 保存每次模型輸入中、紀錄無法重建的部分                                                                                                                |
-| `RunControl`         | interface | 迴圈需要的 Run 紀錄操作                                                                                                                               |
-| `RunFence`           | type      | 證明寫入者持有 Run 的租約                                                                                                                             |
-| `RunObserver`        | interface | 接收迴圈的量測，轉成日誌和指標                                                                                                                        |
-| `ToolGateway`        | interface | 迴圈能用的工具                                                                                                                                        |
-| `ModelClient`        | interface | 呼叫模型                                                                                                                                              |
-| `ModelStreamOptions` | type      | 模型呼叫除了輸入之外拿到的選項，包含從對話附件讀取 `{ mediaType, bytes }`（若已刪除則回傳 `undefined`）的 `readImage(image)` 及選填 `reasoningEffort` |
-| `ReasoningEffort`    | type      | 傳遞給支援可調推理模型配接器的推理強度（`'low' \| 'medium' \| 'high'`）                                                                               |
-| `ModelChunk`         | type      | 模型回答的一個片段，包含 `finish`（`stop`、`length`、`content_filter`、`tool_calls`、`other`）                                                        |
-| `ModelFinishReason`  | type      | 模型為什麼停下。客戶端送出 `finish` 片段時才有                                                                                                        |
-| `ModelFailureReason` | type      | 模型呼叫為什麼失敗。只從錯誤的 `reason` 讀，而且只接受這十個值                                                                                        |
+| 匯出                 | 類型      | 用途                                                                                                                                                                   |
+| -------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdvanceRun`         | class     | Agent 迴圈。推進一個 Run，直到它結束或等待核准                                                                                                                         |
+| `AdvanceRunDeps`     | type      | `AdvanceRun` 需要的外部依賴                                                                                                                                            |
+| `AdvanceRunRequest`  | type      | 對一個 Run 呼叫一次迴圈的請求                                                                                                                                          |
+| `RunOutcome`         | type      | 一次迴圈呼叫的結果                                                                                                                                                     |
+| `decideNextAction`   | function  | 只從紀錄算出下一步，所以任何後端都能接著推進 Run                                                                                                                       |
+| `NextAction`         | type      | 迴圈的下一步                                                                                                                                                           |
+| `StopReason`         | type      | 完成的 Run 為什麼提前停下：`max_steps`、`max_tool_calls`、`timeout`（Run 的工作時間）、`output_limit`、`content_filter`                                                |
+| `CallContext`        | interface | 迴圈每次呼叫一起傳的資料                                                                                                                                               |
+| `Clock`              | interface | 時間的埠，測試可以固定時間                                                                                                                                             |
+| `IdGenerator`        | interface | 產生 id 的埠                                                                                                                                                           |
+| `ItemLog`            | interface | 一個對話的紀錄：依序號排列，寫入後不改                                                                                                                                 |
+| `ModelInputLog`      | interface | 保存每次模型輸入中、紀錄無法重建的部分                                                                                                                                 |
+| `RunControl`         | interface | 迴圈需要的 Run 紀錄操作                                                                                                                                                |
+| `RunFence`           | type      | 證明寫入者持有 Run 的租約                                                                                                                                              |
+| `RunObserver`        | interface | 接收迴圈的量測，轉成日誌和指標                                                                                                                                         |
+| `ToolGateway`        | interface | 迴圈能用的工具                                                                                                                                                         |
+| `ModelClient`        | interface | 呼叫模型                                                                                                                                                               |
+| `ModelStreamOptions` | type      | 模型呼叫除了輸入之外拿到的選項，包含從對話附件讀取 `{ mediaType, bytes }`（若已刪除則回傳 `undefined`）的 `readImage(image)`、選填 `reasoningEffort`，以及選填 `runId` |
+| `ReasoningEffort`    | type      | 傳遞給支援可調推理模型配接器的推理強度（`'low' \| 'medium' \| 'high'`）                                                                                                |
+| `ModelChunk`         | type      | 模型回答的一個片段，包含 `finish`（`stop`、`length`、`content_filter`、`tool_calls`、`other`）                                                                         |
+| `ModelFinishReason`  | type      | 模型為什麼停下。客戶端送出 `finish` 片段時才有                                                                                                                         |
+| `ModelFailureReason` | type      | 模型呼叫為什麼失敗。只從錯誤的 `reason` 讀，而且只接受這十個值                                                                                                         |
 
 ### 紀錄和 Run
 

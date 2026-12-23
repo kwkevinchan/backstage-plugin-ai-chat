@@ -636,6 +636,7 @@ export type ModelReasoning = {
 export type ModelStreamOptions = {
   signal: AbortSignal;
   sessionId: string;
+  runId?: string;
   reasoningEffort?: ReasoningEffort;
   readImage?: (image: ModelImage) => Promise<ModelImageData | undefined>;
 };

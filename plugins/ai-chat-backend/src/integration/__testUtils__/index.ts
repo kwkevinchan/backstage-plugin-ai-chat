@@ -388,6 +388,8 @@ export async function createWorld(
       /** The clients of the models besides `default`. */
       models?: ReadonlyMap<string, ModelClient>;
       rateLimits?: HostPorts['rateLimits'];
+      /** Retries by model id. An id that is missing is not retried. */
+      maxRetries?: HostPorts['maxRetries'];
       notifier?: Notifier;
       expiredRunNotifier?: ExpiredRunNotifier;
       notificationLinkPath?: string;
@@ -538,6 +540,7 @@ export async function createWorld(
       model: extra.model ?? modelForHost,
       ...(extra.models && { models: extra.models }),
       ...(extra.rateLimits && { rateLimits: extra.rateLimits }),
+      ...(extra.maxRetries && { maxRetries: extra.maxRetries }),
       audit,
       clock,
       ids,

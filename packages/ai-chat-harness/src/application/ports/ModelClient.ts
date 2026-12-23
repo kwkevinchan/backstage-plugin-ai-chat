@@ -114,6 +114,11 @@ export type ModelStreamOptions = {
   /** The session of the call. */
   sessionId: string;
   /**
+   * The run of this call, when the caller has one. The host writes it on the
+   * per-request log line. A caller without a run leaves it out.
+   */
+  runId?: string;
+  /**
    * Optional reasoning effort for this step call. Omitted when the user did
    * not select an effort or for non-reasoning calls such as summarization.
    */
