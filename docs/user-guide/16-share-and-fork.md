@@ -84,7 +84,8 @@ You get the tool outputs with your permissions. Before you share, make sure that
 What a copy contains:
 
 - Copied: user messages, model replies, plans, and the images of these messages.
-- Not copied: tool calls, tool results, approvals, summaries, reasoning, the queue and shares.
+- Not copied: tool calls, tool results, approvals, summaries, reasoning, retry copies, answers superseded by a Retry (unless you fork up to a point before the Retry), the queue and shares.
+- In a shared Session, recipients see **Previous answer**, **Retried**, and the new answer, but do not see failure or truncation notices or the **Retry** button.
 - When a recipient copies, only the part that the recipient can see is copied.
 - The new Session keeps the toolsets of the source that you can use. If none is left, it uses the default toolsets.
 - The new Session keeps the entity binding if you can read the entity.

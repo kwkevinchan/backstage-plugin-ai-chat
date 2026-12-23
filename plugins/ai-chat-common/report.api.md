@@ -438,6 +438,7 @@ export type ChatItemBody =
       page?: ChatPageContext;
       references?: ChatMessageReference[];
       delivery?: ChatDelivery;
+      retry?: ChatUserMessageRetry;
       insertState?: ChatInsertState;
     }
   | {
@@ -591,6 +592,7 @@ export const chatPaths: {
   session: (id: string) => string;
   runs: (id: string) => string;
   cancelRun: (id: string, runId: string) => string;
+  retryRun: (id: string, runId: string) => string;
   decision: (id: string, callId: string) => string;
   attachments: (id: string) => string;
   attachment: (id: string, attachmentId: string) => string;
@@ -967,6 +969,12 @@ export interface ChatToolset {
 export interface ChatToolsetList {
   // (undocumented)
   items: ChatToolset[];
+}
+
+// @public
+export interface ChatUserMessageRetry {
+  // (undocumented)
+  replacesSeq?: number;
 }
 
 // @public

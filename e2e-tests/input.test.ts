@@ -286,16 +286,16 @@ test('Stop with a message that was not read: it says so, and one button sends th
   await expect(
     timeline(page).getByText('also never read', { exact: true }),
   ).toBeVisible();
-  // The run gave no answer: one button for the run, none on the message.
-  const again = page.getByRole('button', { name: /again/i });
-  await expect(again).toHaveCount(1);
-  await expect(again).toHaveText('Send the message again');
+  // The run gave no answer: one Retry button for the run, none on the message.
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await expect(retry).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /again/i })).toHaveCount(0);
   await snapshot(page, '24-not-read');
 
-  await again.click();
-  // The model sees the first message twice (the stopped run, and this one)
-  // and never the message that it did not read.
-  await expect(page.getByText('[saw: hold 10 | hold 10]')).toBeVisible({
+  await retry.click();
+  // Retry filters out the retry copy, so the model sees the first message
+  // once and never the message that it did not read.
+  await expect(page.getByText('[saw: hold 10]')).toBeVisible({
     timeout: 60_000,
   });
   await shot('24b-sent-again');

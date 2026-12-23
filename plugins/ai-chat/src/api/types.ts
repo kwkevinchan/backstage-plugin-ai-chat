@@ -168,6 +168,8 @@ export interface AiChatApi {
   ): Promise<Response | undefined>;
   /** Follows the run that goes on; `undefined` when none does. */
   follow(id: string, signal?: AbortSignal): Promise<Response | undefined>;
+  /** Retries the last run of the session: the response is the new run's stream. */
+  retryRun(id: string, runId: string, signal?: AbortSignal): Promise<Response>;
   /** Asks the run to stop. A run that has ended is not an error. */
   cancelRun(id: string, runId: string): Promise<void>;
   /**

@@ -45,6 +45,7 @@ export type ChatRequestBody = {
   approved?: boolean;
   resume?: boolean;
   resumeQueue?: boolean;
+  retryRunId?: string;
 };
 
 export interface AiChatTransportOptions {
@@ -95,6 +96,11 @@ export interface AiChatTransportOptions {
    * run with the message (a refusal), or it may not have it (no answer).
    */
   onSendRefused?(): void;
+  /**
+   * Called when a retry request failed before its stream began: the backend
+   * refused it, or no answer came.
+   */
+  onRetryRefused?(): void;
 }
 
 function isEventStream(response: Response): boolean {
@@ -189,6 +195,18 @@ export class AiChatTransport implements ChatTransport<ChatUiMessage> {
       await response.body?.cancel();
       this.options.onDecisionStored?.();
       return emptyStream();
+    }
+    if (body.retryRunId !== undefined) {
+      const runId = body.retryRunId;
+      try {
+        const response = await retried(() =>
+          api.retryRun(sessionId, runId, request.abortSignal),
+        );
+        return chunksOf(response);
+      } catch (error) {
+        this.options.onRetryRefused?.();
+        throw error;
+      }
     }
     if (body.resumeQueue) {
       const response = await retried(() =>

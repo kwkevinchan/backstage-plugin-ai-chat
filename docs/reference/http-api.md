@@ -130,6 +130,7 @@ Sending a message, inserting a message, and queueing a message use the same body
 | `POST`   | `/sessions/{id}/runs`                                    | 200 stream      | Owner                                                                |
 | `POST`   | `/sessions/{id}/runs/{runId}/messages`                   | 201             | Owner                                                                |
 | `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`               | 200             | Owner                                                                |
+| `POST`   | `/sessions/{id}/runs/{runId}/retry`                      | 200 stream      | Owner                                                                |
 | `POST`   | `/sessions/{id}/runs/{runId}/cancel`                     | 202             | Anyone who can read the Session and stop the Run                     |
 | `POST`   | `/sessions/{id}/tool-calls/{callId}/decision`            | 200 JSON/stream | Owner                                                                |
 | `POST`   | `/sessions/{id}/resume`                                  | 200 stream, 204 | Owner                                                                |
@@ -499,6 +500,21 @@ Reads the model input for each Step of a Run.
 - Each Step is rebuilt from records and pre-call stored data. Runs before this data was recorded have no Steps here.
 - The response omits the Agent's system prompt and includes only its length.
 - Errors: 404 (including Runs from another Session).
+
+### `POST /sessions/{id}/runs/{runId}/retry`
+
+Starts a new Run that asks the model to answer again using the same question and already-collected tool results, without re-running completed tools. Owner only; no request body.
+
+- Response: `200` `text/event-stream` (same format as `POST /sessions/{id}/runs`).
+- Model and reasoning effort come from the previous Run (ignoring the Session menu).
+- Errors:
+  - 400 `RetryNotSupported`: the Session's Agent uses an external runtime (A2A, Dify, workflow).
+  - 400 `ModelNotAllowed`: the previous Run's model is no longer allowed for the Agent.
+  - 404: Session or Run not found, or caller is not the owner (including share recipients).
+  - 409 `RunAlreadyActive`: the Session already has an active Run.
+  - 409 `RunNotLast`: `{runId}` is not the last Run of the Session.
+  - 429 `TooManyActiveRuns`: owner reached `aiChat.runsPerUser`.
+  - 503 `BackendBusy` / `ServiceUnavailableError`: backend at `aiChat.concurrentRunsLimit` or shutting down.
 
 ### `POST /sessions/{id}/runs/{runId}/cancel`
 

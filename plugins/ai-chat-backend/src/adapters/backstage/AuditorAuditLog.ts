@@ -54,6 +54,7 @@ function metaOf(event: AuditEvent) {
         actor: event.actorRef,
         sessionId: event.sessionId,
         runId: event.runId,
+        ...(event.retryOf !== undefined && { retryOf: event.retryOf }),
       };
     case 'session-share':
     case 'session-share-update':

@@ -172,6 +172,23 @@ export class RunNotRunning extends ChatDomainError {
   }
 }
 
+/** The run cannot be retried because it is no longer the last run of the session. */
+export class RunNotLast extends ChatDomainError {
+  constructor(runId: string) {
+    super('RUN_NOT_LAST', `Run ${runId} is not the last run of the session`);
+  }
+}
+
+/** Retry is not supported for agents backed by an external runtime. */
+export class RetryNotSupported extends ChatDomainError {
+  constructor(agentId: string) {
+    super(
+      'RETRY_NOT_SUPPORTED',
+      `Agent ${agentId} uses an external runtime and does not support retry`,
+    );
+  }
+}
+
 /** The run has taken as many inserted messages as it may (IN-10). */
 export class InsertLimitReached extends ChatDomainError {
   constructor(runId: string, max: number) {

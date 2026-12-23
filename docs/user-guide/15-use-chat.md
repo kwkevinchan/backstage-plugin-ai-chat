@@ -95,12 +95,23 @@ Rules:
 ### Stop a Run
 
 1. While a Run is active, select **Stop** at the bottom right of the message box.
-2. The Session shows `The last run stopped before it gave an answer.`. Sometimes the **Send the message again** button appears next to it. Select it to send the last message again.
+2. The Session shows `The last run stopped before it gave an answer.` with a **Retry** button (or **Send the message again** for external runtime agents or copied sessions). Select it to try again.
 3. If you select **Stop** while a call waits for approval, the call that you did not decide shows **Did not run**.
 
 The Esc key does not stop a Run.
 
 ![The Session after a stop: it shows The last run stopped before it gave an answer.](../images/chat-09-stopped.png)
+
+### Retry an answer
+
+Select **Retry** to ask the model to answer the last question again using the tool results already collected in that Run, without re-running completed tools.
+
+- On a normal completed reply, **Retry** appears in the action bar of the last answer next to **Copy** and **Fork from here**.
+- When a Run fails or is cut off, a single notice appears at the bottom of the conversation with a **Retry** button (and no second **Retry** in the action bar).
+- When you select **Retry**, the previous answer collapses into **Previous answer** (closed by default), a **Retried** divider appears below it, and the new answer streams underneath. Existing tool blocks stay as they are.
+- **Retry** uses the same model and reasoning effort as the previous Run. To switch models, send a new message.
+- **Known behavior:** once you select **Retry**, the previous answer is no longer sent to the model — even if the new attempt fails. You can select **Retry** again.
+- **Retry** is not available while a Run is active, on shared or expired Sessions, for external runtime agents, or on freshly copied Sessions (which keep **Send the message again** when interrupted).
 
 ### Send a message while a Run is active: insert and queue
 

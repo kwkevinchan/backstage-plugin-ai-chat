@@ -54,6 +54,8 @@ export type RunAuditEvent = {
   actorRef: string;
   sessionId: string;
   runId: string;
+  /** Set on `run-start` when the run is a Retry of a previous run. */
+  retryOf?: string;
 };
 
 /**

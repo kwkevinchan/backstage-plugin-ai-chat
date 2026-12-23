@@ -583,6 +583,44 @@
   overflow-wrap: anywhere;
   color: var(--bui-fg-primary);
 }
+.chat-previous-answer {
+  align-self: flex-start;
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--bui-border-1);
+  border-radius: var(--bui-radius-3);
+  background: var(--bui-bg-neutral-1);
+  font-size: var(--bui-font-size-2);
+}
+.chat-previous-answer > summary {
+  padding: var(--bui-space-2) var(--bui-space-3);
+  cursor: pointer;
+  color: var(--bui-fg-secondary);
+}
+.chat-previous-answer-body {
+  padding: 0 var(--bui-space-3) var(--bui-space-3);
+}
+.chat-previous-answer-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--bui-fg-primary);
+}
+.chat-retry-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--bui-space-2);
+  width: 100%;
+  margin: var(--bui-space-1) 0;
+  color: var(--bui-fg-secondary);
+  font-size: var(--bui-font-size-1);
+}
+.chat-retry-divider::before,
+.chat-retry-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--bui-border-1);
+}
 .chat-reasoning {
   align-self: flex-start;
   box-sizing: border-box;

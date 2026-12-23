@@ -607,9 +607,9 @@ describe('a message that the run did not read', () => {
     );
   });
 
-  it('has one button for the run, which sends its first message, when the run gave no answer', async () => {
+  it('has one Retry button for the run, and none on unread inserts, when the run gave no answer', async () => {
     const api = mockApi();
-    api.sendMessage.mockImplementation(async () => answerStream());
+    api.retryRun.mockImplementation(async () => answerStream());
     await open(
       api,
       detail({
@@ -623,15 +623,14 @@ describe('a message that the run did not read', () => {
     );
 
     expect(screen.getAllByText(UNREAD_TEXT)).toHaveLength(2);
-    expect(unreadButtons().map(b => b.textContent)).toEqual([
-      'Send the message again',
-    ]);
+    expect(unreadButtons()).toEqual([]);
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
 
-    await userEvent.click(unreadButtons()[0]);
+    await userEvent.click(retryBtn);
     await waitFor(() =>
-      expect(api.sendMessage).toHaveBeenCalledWith(
+      expect(api.retryRun).toHaveBeenCalledWith(
         's-1',
-        expect.objectContaining({ text: 'restart payments' }),
+        'r-1',
         expect.anything(),
       ),
     );

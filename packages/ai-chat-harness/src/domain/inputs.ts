@@ -104,6 +104,60 @@ export function withoutLostInserts(items: readonly Item[]): readonly Item[] {
 }
 
 /**
+ * The log without items superseded by a Retry:
+ * - `user_message` copies that carry `retry`
+ * - the `agent_message` referenced by `retry.replacesSeq`
+ * - the `reasoning` item from that same step (same `runId`, `seq === replacesSeq - 1`)
+ *
+ * Always apply after `withoutLostInserts`, so inserted messages read only
+ * by a replaced answer remain classified as read.
+ *
+ * @public
+ */
+export function withoutRetried(items: readonly Item[]): readonly Item[] {
+  const replacedSeqs = new Set<number>();
+  let hasRetry = false;
+  for (const item of items) {
+    if (item.kind === 'user_message' && item.retry !== undefined) {
+      hasRetry = true;
+      if (item.retry.replacesSeq !== undefined) {
+        replacedSeqs.add(item.retry.replacesSeq);
+      }
+    }
+  }
+  if (!hasRetry) return items;
+
+  const replacedAgentRunIds = new Map<number, string | undefined>();
+  for (const item of items) {
+    if (item.kind === 'agent_message' && replacedSeqs.has(item.seq)) {
+      replacedAgentRunIds.set(item.seq, item.runId);
+    }
+  }
+
+  const replacedReasoningSeqs = new Set<number>();
+  for (const item of items) {
+    if (item.kind === 'reasoning') {
+      const nextSeq = item.seq + 1;
+      if (
+        replacedAgentRunIds.has(nextSeq) &&
+        item.runId === replacedAgentRunIds.get(nextSeq)
+      ) {
+        replacedReasoningSeqs.add(item.seq);
+      }
+    }
+  }
+
+  return items.filter(item => {
+    if (item.kind === 'user_message' && item.retry !== undefined) return false;
+    if (item.kind === 'agent_message' && replacedSeqs.has(item.seq))
+      return false;
+    if (item.kind === 'reasoning' && replacedReasoningSeqs.has(item.seq))
+      return false;
+    return true;
+  });
+}
+
+/**
  * The log in the order the model should read it: each inserted message goes
  * before the first model output that read it (`readUpToSeq` at least its
  * `seq`), so after every output that did not read it and after the tool

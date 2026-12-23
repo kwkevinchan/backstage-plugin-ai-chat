@@ -1105,12 +1105,15 @@ describe('useSessionChat', () => {
 
     await act(() => result.current.send('hi'));
 
-    await waitFor(() =>
-      expect(result.current.error).toBe('The model call failed.'),
-    );
     await waitFor(() => expect(api.getSession).toHaveBeenCalled());
     expect(result.current.activeRun).toBeUndefined();
     await waitFor(() => expect(result.current.interrupted).toBe(true));
+    // Unified single notice for a failed run instead of a duplicate error alert.
+    expect(result.current.runEndNotice).toEqual({
+      text: 'The last run stopped before it gave an answer.',
+      kind: 'failed',
+    });
+    expect(result.current.error).toBeUndefined();
   });
 
   it('shows an expired run and sends the message again', async () => {

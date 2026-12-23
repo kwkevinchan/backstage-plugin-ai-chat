@@ -24,9 +24,9 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 
 | 入口                                                                         | 角色                  | API 報告                                                             | 匯出數 |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 124    |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 126    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 139    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 140    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
@@ -778,6 +778,7 @@ backend.add(
 | `POST`   | `/sessions/{id}/runs/{runId}/messages`                   | 在執行中的 Run 插入訊息                                       |
 | `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`               | 讀每個 Step 給模型的輸入                                      |
 | `POST`   | `/sessions/{id}/runs/{runId}/cancel`                     | 要求 Run 停止                                                 |
+| `POST`   | `/sessions/{id}/runs/{runId}/retry`                      | 重試最後一輪 Run（保留已收集的工具結果）                      |
 | `POST`   | `/sessions/{id}/tool-calls/{callId}/decision`            | 核准或拒絕工具呼叫                                            |
 | `POST`   | `/sessions/{id}/resume`                                  | 繼續每個呼叫都有決定的 Run                                    |
 | `GET`    | `/sessions/{id}/queue`                                   | 讀佇列                                                        |

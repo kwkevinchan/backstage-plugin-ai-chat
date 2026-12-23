@@ -130,6 +130,7 @@
 | `POST`   | `/sessions/{id}/runs`                                    | 200 串流        | 擁有者                                                |
 | `POST`   | `/sessions/{id}/runs/{runId}/messages`                   | 201             | 擁有者                                                |
 | `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`               | 200             | 擁有者                                                |
+| `POST`   | `/sessions/{id}/runs/{runId}/retry`                      | 200 串流        | 擁有者                                                |
 | `POST`   | `/sessions/{id}/runs/{runId}/cancel`                     | 202             | 讀得到對話、而且能停止 Run 的人                       |
 | `POST`   | `/sessions/{id}/tool-calls/{callId}/decision`            | 200 JSON 或串流 | 擁有者                                                |
 | `POST`   | `/sessions/{id}/resume`                                  | 200 串流、204   | 擁有者                                                |
@@ -499,6 +500,21 @@
 - 每個 Step 由紀錄和呼叫模型前存的資料重建。開始保存這些資料之前的 Run，沒有對應的 Step。
 - 回應不包含 Agent 的系統提示，只包含它的長度。
 - 錯誤：404（也包含別的對話的 Run）。
+
+### `POST /sessions/{id}/runs/{runId}/retry`
+
+開一個新的 Run，用同一個問題和已經查到的工具結果請模型重新回答，不重跑已經做完的工具。只有擁有者能用，沒有請求本文。
+
+- 回應：`200` `text/event-stream`（格式和 `POST /sessions/{id}/runs` 相同）。
+- 模型和推理強度沿用上一個 Run 記錄的值（不看對話選單）。
+- 錯誤：
+  - 400 `RetryNotSupported`：對話的 Agent 使用外部執行環境（A2A、Dify、workflow）。
+  - 400 `ModelNotAllowed`：上一個 Run 用的模型已不再允許給這個 Agent。
+  - 404：找不到對話或 Run，或呼叫者不是擁有者（包含被分享的人）。
+  - 409 `RunAlreadyActive`：對話還有 Run 正在進行。
+  - 409 `RunNotLast`：`{runId}` 不是對話的最後一個 Run。
+  - 429 `TooManyActiveRuns`：擁有者達到 `aiChat.runsPerUser` 上限。
+  - 503 `BackendBusy` / `ServiceUnavailableError`：後端達到 `aiChat.concurrentRunsLimit` 或正在關機。
 
 ### `POST /sessions/{id}/runs/{runId}/cancel`
 

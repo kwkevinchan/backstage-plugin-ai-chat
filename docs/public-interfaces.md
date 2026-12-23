@@ -24,9 +24,9 @@ The export count is the number of lines starting with `export` in each API repor
 
 | Entrypoint                                                                   | Role                  | API Report                                                           | Exports |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 124     |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 126     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 139     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 140     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
@@ -778,6 +778,7 @@ Paths are relative to `/api/ai-chat`. For request, response, and error details o
 | `POST`   | `/sessions/{id}/runs/{runId}/messages`                   | Insert a message into a running Run                                           |
 | `GET`    | `/sessions/{id}/runs/{runId}/model-inputs`               | Read model inputs for each Step                                               |
 | `POST`   | `/sessions/{id}/runs/{runId}/cancel`                     | Request a Run to stop                                                         |
+| `POST`   | `/sessions/{id}/runs/{runId}/retry`                      | Retry the last Run using already collected tool results                       |
 | `POST`   | `/sessions/{id}/tool-calls/{callId}/decision`            | Approve or deny a tool call                                                   |
 | `POST`   | `/sessions/{id}/resume`                                  | Resume a Run whose tool calls all have decisions                              |
 | `GET`    | `/sessions/{id}/queue`                                   | Read the queue                                                                |

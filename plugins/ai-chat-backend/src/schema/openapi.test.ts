@@ -195,6 +195,7 @@ describe('the OpenAPI spec', () => {
       chatPaths.attachment('{id}', '{attachmentId}'),
       chatPaths.inputConfig(),
       chatPaths.insertMessage('{id}', '{runId}'),
+      chatPaths.retryRun('{id}', '{runId}'),
       chatPaths.cancelRun('{id}', '{runId}'),
       chatPaths.modelInputs('{id}', '{runId}'),
       chatPaths.queue('{id}'),

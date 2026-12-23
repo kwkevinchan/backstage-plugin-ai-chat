@@ -54,6 +54,12 @@ export async function buildRunRequest(
     run: LeasedRun;
     principal: Principal;
     page?: { path: string; entityRef?: string };
+    /**
+     * When `false`, do not fall back to `session.reasoningEffort` if
+     * `run.reasoningEffort` is unset (used by Retry so it keeps the previous
+     * run's setting exactly).
+     */
+    inheritSessionReasoning?: boolean;
   },
 ): Promise<LaunchRequest> {
   const { session, run, principal, page } = input;
@@ -61,7 +67,8 @@ export async function buildRunRequest(
   const requestedModelId = run.modelId ?? session.modelId;
   const requestedReasoningEffort =
     run.reasoningEffort ??
-    (run.modelId === undefined || run.modelId === session.modelId
+    (input.inheritSessionReasoning !== false &&
+    (run.modelId === undefined || run.modelId === session.modelId)
       ? session.reasoningEffort
       : undefined);
   const resolved = deps.models.resolveForAgent(agent, {

@@ -953,6 +953,21 @@ export function SessionView(props: SessionViewProps) {
               toolResultsReadOnly={readOnly}
               error={chat.error}
               interrupted={!readOnly && chat.interrupted && chat.canResend}
+              runEndNotice={readOnly ? undefined : chat.runEndNotice}
+              onRetry={
+                readOnly ||
+                running ||
+                chat.busy ||
+                !chat.retryRunId ||
+                Boolean(
+                  inputConfig?.agentModels?.[detail.session.agentId]
+                    ?.externalRuntime,
+                )
+                  ? undefined
+                  : () => {
+                      void chat.retry();
+                    }
+              }
               onSendAgain={readOnly ? undefined : chat.sendAgain}
               onSendTextAgain={
                 readOnly || running || chat.busy

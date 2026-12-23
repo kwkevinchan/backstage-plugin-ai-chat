@@ -1075,6 +1075,45 @@ describe('Temporal delegation service & action', () => {
       }
     });
 
+    it('excludes retry copies and replaced answers and does not duplicate the retried latest question', async () => {
+      const h = await createHarness({
+        log: [
+          { kind: 'user_message', text: 'First question' },
+          { kind: 'agent_message', text: 'Superseded first answer' },
+          {
+            kind: 'user_message',
+            text: 'First question',
+            delivery: 'direct',
+            retry: { replacesSeq: 2 },
+          },
+          { kind: 'agent_message', text: 'Kept first answer' },
+          { kind: 'user_message', text: 'Run it in the background' },
+          { kind: 'agent_message', text: 'Superseded latest answer' },
+          {
+            kind: 'user_message',
+            text: 'Run it in the background',
+            delivery: 'direct',
+            retry: { replacesSeq: 6 },
+          },
+        ],
+      });
+      try {
+        await h.service.proposePlan({
+          sessionId: h.session.id,
+          principal: owner,
+          includeConversation: true,
+        });
+        const payload = payloadOf(h.modelInputs[0]);
+        expect(payload.userRequest).toBe('Run it in the background');
+        expect(payload.conversation).toEqual([
+          { from: 'user', text: 'First question' },
+          { from: 'assistant', text: 'Kept first answer' },
+        ]);
+      } finally {
+        await h.db.destroy();
+      }
+    });
+
     it('describes the listed workflows that the user can read and the deny list allows', async () => {
       const denied = 'temporalworkflow:default/prod-deploy';
       const h = await createHarness({

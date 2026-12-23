@@ -1053,7 +1053,7 @@ export const UPDATE_PLAN_TOOL_ID = 'update_plan';
 // @public
 export function updatePlanDescriptor(): ToolDescriptor;
 
-// @public
+// @public (undocumented)
 export type UserMessageBody = {
   kind: 'user_message';
   text: string;
@@ -1061,6 +1061,12 @@ export type UserMessageBody = {
   references?: MessageReference[];
   attachments?: AttachmentRef[];
   delivery?: Delivery;
+  retry?: UserMessageRetry;
+};
+
+// @public
+export type UserMessageRetry = {
+  replacesSeq?: number;
 };
 
 // @public
@@ -1074,4 +1080,7 @@ export type ValidationResult =
       message: string;
       input?: JsonObject;
     };
+
+// @public
+export function withoutRetried(items: readonly Item[]): readonly Item[];
 ```

@@ -30,6 +30,7 @@ import {
   RiCheckLine,
   RiFileCopyLine,
   RiGitBranchLine,
+  RiRefreshLine,
   RiSparkling2Line,
 } from '@remixicon/react';
 import type {
@@ -42,11 +43,12 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { useCopyToClipboard } from '../application/useCopyToClipboard';
-import type { DecisionInfo } from '../domain/itemsToMessages';
+import type { DecisionInfo, RunEndNotice } from '../domain/itemsToMessages';
 import { runIdOfMessage } from '../domain/modelInputs';
 import { referenceInputOf, type ShownReference } from '../domain/references';
 import { UPDATE_PLAN_TOOL } from '../domain/plan';
 import type {
+  ChatPreviousAnswerData,
   ChatSummaryData,
   ChatUnreadData,
   OutgoingMessage,
@@ -115,6 +117,10 @@ export interface MessageListProps {
   error?: string;
   /** The last run stopped before it gave an answer. */
   interrupted?: boolean;
+  /** Unified failure or truncation notice for the last run. */
+  runEndNotice?: RunEndNotice;
+  /** Retries the last run in place (replaces Send the message again when available). */
+  onRetry?(): void;
   /** Sends the first message of the run again (the run gave no answer). */
   onSendAgain?(): void;
   /** Sends a message that the run did not read again, with its images and references. */
@@ -148,6 +154,8 @@ const ForkActionContext = createContext<{
   forking: boolean;
 }>({ forking: false });
 
+const RetryActionContext = createContext<(() => void) | undefined>(undefined);
+
 const OpenSessionContext = createContext<
   ((sessionId: string) => void) | undefined
 >(undefined);
@@ -172,16 +180,19 @@ function MessageActions({
   text,
   seq,
   align,
+  onRetry,
 }: {
   text?: string;
   seq?: number;
   align: 'start' | 'end';
+  onRetry?: () => void;
 }) {
   const { copied, copy } = useCopyToClipboard();
   const { onFork, forking } = useContext(ForkActionContext);
   const canCopy = Boolean(text);
   const canFork = Boolean(onFork && typeof seq === 'number');
-  if (!canCopy && !canFork) return null;
+  const canRetry = Boolean(onRetry);
+  if (!canCopy && !canFork && !canRetry) return null;
   return (
     <div
       className={cx(
@@ -224,6 +235,17 @@ function MessageActions({
         >
           <RiGitBranchLine size="1em" aria-hidden="true" />
           <span>Fork from here</span>
+        </button>
+      )}
+      {canRetry && onRetry && (
+        <button
+          type="button"
+          className={cx('chat-copy-button')}
+          aria-label="Retry"
+          onClick={onRetry}
+        >
+          <RiRefreshLine size="1em" aria-hidden="true" />
+          <span>Retry</span>
         </button>
       )}
     </div>
@@ -329,6 +351,27 @@ function Summary({ data: summary }: DataMessagePartProps<ChatSummaryData>) {
   return <SummaryBlock data={summary} />;
 }
 
+function PreviousAnswer({
+  data: prev,
+}: DataMessagePartProps<ChatPreviousAnswerData>) {
+  return (
+    <details className={cx('chat-previous-answer')}>
+      <summary>Previous answer</summary>
+      <div className={cx('chat-previous-answer-body')}>
+        <div className={cx('chat-previous-answer-text')}>{prev.text}</div>
+      </div>
+    </details>
+  );
+}
+
+function RetryDivider() {
+  return (
+    <div className={cx('chat-retry-divider')} role="separator">
+      <span>Retried</span>
+    </div>
+  );
+}
+
 // The run, the notices and the other data parts are shown outside the
 // messages or not at all.
 const Hidden = () => null;
@@ -339,6 +382,8 @@ const data = {
     unread: Unread,
     plan: PlanData,
     summary: Summary,
+    'previous-answer': PreviousAnswer,
+    retry: RetryDivider,
   },
   Fallback: Hidden,
 };
@@ -359,6 +404,10 @@ function UserMessage() {
     s => s.message.metadata?.custom?.seq as number | undefined,
   );
   const parts = useAuiState(s => s.message.parts);
+  const isRetry = useMemo(
+    () => parts.some(part => part.type === 'data' && part.name === 'retry'),
+    [parts],
+  );
   const hasUnread = useMemo(
     () => parts.some(part => part.type === 'data' && part.name === 'unread'),
     [parts],
@@ -368,6 +417,13 @@ function UserMessage() {
       rawTextOfParts(parts as ReadonlyArray<{ type: string; text?: string }>),
     [parts],
   );
+  if (isRetry) {
+    return (
+      <MessagePrimitive.Root style={{ display: 'contents' }}>
+        <MessagePrimitive.Parts components={{ Text: UserText, data }} />
+      </MessagePrimitive.Root>
+    );
+  }
   return (
     <MessagePrimitive.Root style={{ display: 'contents' }}>
       <UserReferences />
@@ -502,8 +558,17 @@ function AssistantMessage() {
   const seq = useAuiState(
     s => s.message.metadata?.custom?.seq as number | undefined,
   );
+  const isLast = useAuiState(s => s.message.isLast);
+  const onRetry = useContext(RetryActionContext);
   const isRunning = useAuiState(
     s => s.message.status?.type === 'running' || (busy && s.message.isLast),
+  );
+  const hasPreviousAnswer = useMemo(
+    () =>
+      parts.some(
+        part => part.type === 'data' && part.name === 'previous-answer',
+      ),
+    [parts],
   );
   const partition = useMemo(
     () => partitionWorkSteps(parts as readonly WorkStepPart[]),
@@ -540,12 +605,21 @@ function AssistantMessage() {
     partition.stepIndices.length,
   ]);
 
+  const showActions = !isRunning && (!hasPreviousAnswer || Boolean(copyText));
+  const retryHandler =
+    isLast && Boolean(copyText) && !hasPreviousAnswer ? onRetry : undefined;
+
   if (partition.stepIndices.length === 0) {
     return (
       <MessagePrimitive.Root style={{ display: 'contents' }}>
         <MessagePrimitive.Parts components={assistantPartComponents} />
-        {!isRunning && (
-          <MessageActions text={copyText} seq={seq} align="start" />
+        {showActions && (
+          <MessageActions
+            text={copyText}
+            seq={seq}
+            align="start"
+            onRetry={retryHandler}
+          />
         )}
         <AssistantUsage />
       </MessagePrimitive.Root>
@@ -582,7 +656,14 @@ function AssistantMessage() {
           components={pinnedToolResultPartComponents}
         />
       ))}
-      {!isRunning && <MessageActions text={copyText} seq={seq} align="start" />}
+      {showActions && (
+        <MessageActions
+          text={copyText}
+          seq={seq}
+          align="start"
+          onRetry={retryHandler}
+        />
+      )}
       <AssistantUsage />
     </MessagePrimitive.Root>
   );
@@ -601,6 +682,9 @@ export function MessageList(props: MessageListProps) {
     () => ({ onFork: props.onForkFromSeq, forking: Boolean(props.forking) }),
     [props.onForkFromSeq, props.forking],
   );
+  const hasBottomNotice = Boolean(props.runEndNotice || props.interrupted);
+  const actionBarRetry =
+    !props.busy && !hasBottomNotice ? props.onRetry : undefined;
   return (
     <BusyContext.Provider value={props.busy}>
       <ToolCallViewContext.Provider
@@ -614,69 +698,87 @@ export function MessageList(props: MessageListProps) {
       >
         <SendTextAgainContext.Provider value={props.onSendTextAgain}>
           <ForkActionContext.Provider value={forkAction}>
-            <OpenSessionContext.Provider value={props.onOpenSession}>
-              <RunUsageContext.Provider value={props.runUsage ?? NO_USAGE}>
-                <ModelInputsLoaderContext.Provider
-                  value={props.loadModelInputs}
-                >
-                  <ThreadPrimitive.Viewport
-                    className={cx('chat-timeline')}
-                    role="region"
-                    aria-label="Conversation"
-                    aria-busy={props.busy}
+            <RetryActionContext.Provider value={actionBarRetry}>
+              <OpenSessionContext.Provider value={props.onOpenSession}>
+                <RunUsageContext.Provider value={props.runUsage ?? NO_USAGE}>
+                  <ModelInputsLoaderContext.Provider
+                    value={props.loadModelInputs}
                   >
-                    <div className={cx('chat-timeline-inner')}>
-                      {empty && !props.error && (
-                        <div className={cx('chat-empty')}>
-                          <div
-                            className={cx('chat-empty-icon')}
-                            aria-hidden="true"
-                          >
-                            <RiSparkling2Line size={24} />
+                    <ThreadPrimitive.Viewport
+                      className={cx('chat-timeline')}
+                      role="region"
+                      aria-label="Conversation"
+                      aria-busy={props.busy}
+                    >
+                      <div className={cx('chat-timeline-inner')}>
+                        {empty && !props.error && (
+                          <div className={cx('chat-empty')}>
+                            <div
+                              className={cx('chat-empty-icon')}
+                              aria-hidden="true"
+                            >
+                              <RiSparkling2Line size={24} />
+                            </div>
+                            <p className={cx('chat-empty-text')}>
+                              {EMPTY_TEXT}
+                            </p>
                           </div>
-                          <p className={cx('chat-empty-text')}>{EMPTY_TEXT}</p>
-                        </div>
-                      )}
-                      <ThreadPrimitive.Messages
-                        components={messageComponents}
-                      />
-                      {props.notice && (
-                        <div className={cx('chat-notice')} role="status">
-                          {NOTICE_TEXT[props.notice]}
-                        </div>
-                      )}
-                      {props.busyWait && (
-                        <div className={cx('chat-notice')} role="status">
-                          {BUSY_WAIT_TEXT}
-                        </div>
-                      )}
-                      {props.interrupted && !props.busy && (
-                        <div className={cx('chat-notice')} role="status">
-                          The last run stopped before it gave an answer.
-                          {props.onSendAgain && (
-                            <>
-                              {' '}
-                              <Button
-                                size="small"
-                                variant="tertiary"
-                                onPress={props.onSendAgain}
-                              >
-                                Send the message again
-                              </Button>
-                            </>
-                          )}
-                        </div>
-                      )}
-                      {props.error && (
-                        <div className={cx('chat-error')} role="alert">
-                          {props.error}
-                        </div>
-                      )}
-                    </div>
-                  </ThreadPrimitive.Viewport>
-                </ModelInputsLoaderContext.Provider>
-              </RunUsageContext.Provider>
-            </OpenSessionContext.Provider>
+                        )}
+                        <ThreadPrimitive.Messages
+                          components={messageComponents}
+                        />
+                        {props.notice && (
+                          <div className={cx('chat-notice')} role="status">
+                            {NOTICE_TEXT[props.notice]}
+                          </div>
+                        )}
+                        {props.busyWait && (
+                          <div className={cx('chat-notice')} role="status">
+                            {BUSY_WAIT_TEXT}
+                          </div>
+                        )}
+                        {hasBottomNotice && !props.busy && (
+                          <div className={cx('chat-notice')} role="status">
+                            {props.runEndNotice?.text ??
+                              'The last run stopped before it gave an answer.'}
+                            {props.onRetry ? (
+                              <>
+                                {' '}
+                                <Button
+                                  size="small"
+                                  variant="tertiary"
+                                  onPress={props.onRetry}
+                                >
+                                  Retry
+                                </Button>
+                              </>
+                            ) : (
+                              props.onSendAgain && (
+                                <>
+                                  {' '}
+                                  <Button
+                                    size="small"
+                                    variant="tertiary"
+                                    onPress={props.onSendAgain}
+                                  >
+                                    Send the message again
+                                  </Button>
+                                </>
+                              )
+                            )}
+                          </div>
+                        )}
+                        {props.error && (
+                          <div className={cx('chat-error')} role="alert">
+                            {props.error}
+                          </div>
+                        )}
+                      </div>
+                    </ThreadPrimitive.Viewport>
+                  </ModelInputsLoaderContext.Provider>
+                </RunUsageContext.Provider>
+              </OpenSessionContext.Provider>
+            </RetryActionContext.Provider>
           </ForkActionContext.Provider>
         </SendTextAgainContext.Provider>
       </ToolCallViewContext.Provider>
