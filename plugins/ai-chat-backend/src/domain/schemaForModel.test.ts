@@ -145,6 +145,29 @@ describe('schemaForModel', () => {
     });
   });
 
+  it('gives a placeholder type object when the other branch of a cyclic anyOf is an object', () => {
+    expect(
+      schemaForModel({
+        type: 'object',
+        $ref: '#/definitions/N',
+        definitions: {
+          N: {
+            anyOf: [
+              { type: 'object', properties: { x: { type: 'string' } } },
+              { $ref: '#/definitions/N' },
+            ],
+          },
+        },
+      }),
+    ).toEqual({
+      type: 'object',
+      anyOf: [
+        { type: 'object', properties: { x: { type: 'string' } } },
+        { type: 'object', description: SAME_INPUT },
+      ],
+    });
+  });
+
   it('shows a property named a~1b with that name, not a second unescape', () => {
     expect(
       schemaForModel({
@@ -267,7 +290,7 @@ describe('schemaForModel', () => {
     expect(inlined.properties.name).toEqual({
       type: 'string',
       minLength: 1,
-      description: 'The display name. A non-empty string.',
+      description: 'The display name.',
     });
 
     const placeholder = schemaForModel({

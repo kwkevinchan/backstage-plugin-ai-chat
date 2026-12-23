@@ -91,14 +91,14 @@ function hasOwn(object: object, key: string): boolean {
 
 function ownDescription(node: SchemaObject): string | undefined {
   const value = node.description;
-  return typeof value === 'string' && value.length > 0 ? value : undefined;
+  return typeof value === 'string' ? value : undefined;
 }
 
 function withLeadingDescription(
   text: string,
   sibling: string | undefined,
 ): string {
-  return sibling ? `${sibling} ${text}` : text;
+  return sibling === undefined ? text : `${sibling} ${text}`;
 }
 
 /**
@@ -240,49 +240,86 @@ function placeText(place: Place): string {
   return 'Nested value with the same structure as the input.';
 }
 
+type ObjectVerdict = 'yes' | 'no' | 'cycle';
+
 /**
- * Whether every value the schema accepts is an object. A loop is not proof,
- * so a node already on the stack counts as not an object.
+ * Whether every value the schema accepts is an object. A schema already on
+ * the stack adds no new type, so a loop ends with `cycle`.
  */
 function isAlwaysObject(
   schema: unknown,
   root: unknown,
-  stack: Set<SchemaObject>,
-): boolean {
-  if (!isSchemaObject(schema)) return false;
-  if (schema.type === 'object') return true;
-  if (Array.isArray(schema.type)) {
-    return (
-      schema.type.length > 0 && schema.type.every(part => part === 'object')
-    );
-  }
-  if (schema.type !== undefined) return false;
-  if (stack.has(schema)) return false;
-  stack.add(schema);
+  stack: SchemaObject[],
+): ObjectVerdict {
+  if (!isSchemaObject(schema)) return 'no';
+  if (stack.includes(schema)) return 'cycle';
+  stack.push(schema);
   try {
+    if (hasOwn(schema, 'type')) {
+      if (schema.type === 'object') return 'yes';
+      return Array.isArray(schema.type) &&
+        schema.type.length > 0 &&
+        schema.type.every(part => part === 'object')
+        ? 'yes'
+        : 'no';
+    }
+    const parts: ObjectVerdict[] = [];
     if (Array.isArray(schema.anyOf)) {
-      return (
-        schema.anyOf.length > 0 &&
-        schema.anyOf.every(branch => isAlwaysObject(branch, root, stack))
-      );
+      parts.push(everyBranch(schema.anyOf, root, stack));
     }
     if (Array.isArray(schema.oneOf)) {
-      return (
-        schema.oneOf.length > 0 &&
-        schema.oneOf.every(branch => isAlwaysObject(branch, root, stack))
-      );
+      parts.push(everyBranch(schema.oneOf, root, stack));
     }
     if (Array.isArray(schema.allOf)) {
-      return schema.allOf.some(branch => isAlwaysObject(branch, root, stack));
+      parts.push(someBranch(schema.allOf, root, stack));
     }
-    if (typeof schema.$ref === 'string') {
-      const target = resolvePointer(schema.$ref, root);
-      return target !== undefined && isAlwaysObject(target, root, stack);
+    if (hasOwn(schema, '$ref')) {
+      const target =
+        typeof schema.$ref === 'string'
+          ? resolvePointer(schema.$ref, root)
+          : undefined;
+      parts.push(target ? isAlwaysObject(target, root, stack) : 'no');
     }
-    return false;
+    if (parts.length === 0) return 'no';
+    if (parts.some(part => part === 'no')) return 'no';
+    if (parts.some(part => part === 'yes')) return 'yes';
+    return 'cycle';
   } finally {
-    stack.delete(schema);
+    stack.pop();
   }
+}
+
+function everyBranch(
+  branches: readonly unknown[],
+  root: unknown,
+  stack: SchemaObject[],
+): ObjectVerdict {
+  if (branches.length === 0) return 'yes';
+  let sawYes = false;
+  let sawCycle = false;
+  for (const branch of branches) {
+    const verdict = isAlwaysObject(branch, root, stack);
+    if (verdict === 'no') return 'no';
+    if (verdict === 'yes') sawYes = true;
+    else if (verdict === 'cycle') sawCycle = true;
+  }
+  if (sawYes) return 'yes';
+  if (sawCycle) return 'cycle';
+  return 'no';
+}
+
+function someBranch(
+  branches: readonly unknown[],
+  root: unknown,
+  stack: SchemaObject[],
+): ObjectVerdict {
+  let sawCycle = false;
+  for (const branch of branches) {
+    const verdict = isAlwaysObject(branch, root, stack);
+    if (verdict === 'yes') return 'yes';
+    if (verdict === 'cycle') sawCycle = true;
+  }
+  return sawCycle ? 'cycle' : 'no';
 }
 
 function fixedPlaceholder(sibling: string | undefined): SchemaObject {
@@ -296,19 +333,15 @@ function cyclicPlaceholder(
   sibling: string | undefined,
 ): SchemaObject {
   const result: SchemaObject = {};
-  if (isAlwaysObject(target, root, new Set())) result.type = 'object';
+  if (isAlwaysObject(target, root, []) === 'yes') result.type = 'object';
   result.description = withLeadingDescription(placeText(place), sibling);
   return result;
 }
 
 function applySibling(value: unknown, sibling: string | undefined): unknown {
-  if (!sibling) return value;
+  if (sibling === undefined) return value;
   if (!isSchemaObject(value)) return { description: sibling };
-  const description =
-    typeof value.description === 'string' && value.description.length > 0
-      ? `${sibling} ${value.description}`
-      : sibling;
-  return { ...value, description };
+  return { ...value, description: sibling };
 }
 
 class Rewriter {
