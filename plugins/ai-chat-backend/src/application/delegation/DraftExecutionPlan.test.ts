@@ -89,12 +89,11 @@ describe('DraftExecutionPlan', () => {
     expect(Object.keys(calls[0].opts).sort()).toEqual(['sessionId', 'signal']);
   });
 
-  it('asks for a token budget that an agent step can finish with', async () => {
-    const { calls } = await draft(undefined);
-    const { system } = calls[0].input;
-    expect(system).toContain('at least 30000 for each agent step');
-    // A model tends to copy the numbers of the example.
-    expect(system).toContain('"maxTotalTokens":30000');
+  it('gives a plan the whole upper bound when the model leaves the budget out', async () => {
+    const { result, calls } = await draft(undefined);
+    // A model copies the numbers of an example, so the example has none.
+    expect(calls[0].input.system).not.toContain('"maxTotalTokens":');
+    expect(result.budget).toEqual(budget);
   });
 
   it('asks for a role, and shows the read-only one in the example', async () => {

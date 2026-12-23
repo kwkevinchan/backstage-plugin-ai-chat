@@ -1,5 +1,7 @@
 ---
-'@kwkevinchan/backstage-plugin-ai-chat-backend': patch
+'@kwkevinchan/backstage-plugin-ai-chat-backend': minor
 ---
 
-The built-in prompt that drafts a delegation plan asks for at least 30,000 tokens for each agent step, within the upper bound. Before, its example had 10,000 tokens, models copied it, and the run could stop in its first step. With the default `aiChat.delegation.autoApprove.maxBudget.maxTotalTokens` of `30000`, such a plan is not approved automatically. Raise that setting to allow it. The prompt also asks for a `role` on every agent step, because a step without one runs as a coder, and for the known identifiers in the instructions of the step.
+Draft delegation plans that an agent step can finish. The built-in prompt no longer has an example budget, because models copied its 10,000 tokens and the run stopped in its first step. A drafted plan now gets the limits of `aiChat.delegation.upperBound.budget`, unless the user asks for smaller ones. The default of `upperBound.budget.maxTotalTokens` is `500000` instead of `100000`. The code agent caps the value at its own ceiling, so upgrade it too. The prompt also asks for a `role` on every agent step, because a step without one runs as a coder, and for the known identifiers in the instructions of the step.
+
+With the default `aiChat.delegation.autoApprove.maxBudget`, such a plan is not approved automatically. Raise its values above the limits of the plan to allow it.

@@ -48,7 +48,7 @@ export const DEFAULT_DELEGATION_OFFLINE_WRITE_SCOPES = [
 ] as const;
 
 export const DEFAULT_DELEGATION_UPPER_BOUND_BUDGET = {
-  maxTotalTokens: 100_000,
+  maxTotalTokens: 500_000,
   maxToolCalls: 40,
   maxSteps: 10,
   maxWallClockSeconds: 7200,
