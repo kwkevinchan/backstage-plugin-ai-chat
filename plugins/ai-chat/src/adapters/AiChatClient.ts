@@ -29,6 +29,7 @@ import {
   type ChatSessionDetail,
   type ChatSessionList,
   type ChatShare,
+  type ChatShareRecipientList,
   type ChatTool,
   type ChatToolset,
   type AppendDelegationMessageRequest,
@@ -190,6 +191,14 @@ export class AiChatClient implements AiChatApi {
   async listShares(id: string): Promise<ChatShare[]> {
     const response = await this.request(chatPaths.shares(id));
     return (await response.json()).items;
+  }
+
+  async searchShareRecipients(q: string): Promise<ChatShareRecipientList> {
+    const query = q ? `?${new URLSearchParams({ q })}` : '';
+    const response = await this.request(
+      `${chatPaths.shareRecipients()}${query}`,
+    );
+    return (await response.json()) as ChatShareRecipientList;
   }
 
   async createShare(

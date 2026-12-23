@@ -28,6 +28,7 @@ import type { ChatSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatSessionDetail } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatSessionList } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatShare } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { ChatShareRecipientList } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatTool } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatToolset } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { CreateChatSessionRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -148,6 +149,7 @@ export interface AiChatApi {
   ): Promise<Response | undefined>;
   resumeQueue(id: string, signal?: AbortSignal): Promise<Response | undefined>;
   revokeShare(id: string, shareId: string): Promise<void>;
+  searchShareRecipients(q: string): Promise<ChatShareRecipientList>;
   sendMessage(
     id: string,
     request: SendChatMessageRequest,

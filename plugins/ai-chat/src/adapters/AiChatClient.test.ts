@@ -58,6 +58,20 @@ describe('AiChatClient', () => {
     ]);
   });
 
+  it('searches the share recipients', async () => {
+    const list = {
+      items: [{ subjectRef: 'user:default/bob', title: 'Bob', kind: 'User' }],
+      truncated: false,
+    };
+    const { client, fetch } = setup(() => json(list));
+    expect(await client.searchShareRecipients('b o&b')).toEqual(list);
+    expect(await client.searchShareRecipients('')).toEqual(list);
+    expect(urls(fetch)).toEqual([
+      ['GET', 'http://backend/api/ai-chat/share-recipients?q=b+o%26b'],
+      ['GET', 'http://backend/api/ai-chat/share-recipients'],
+    ]);
+  });
+
   it('lists, makes, changes and cancels the shares of a session (P2-04)', async () => {
     const share = {
       id: 'sh/1',

@@ -70,7 +70,11 @@ import { latestContextInputTokens } from '../domain/contextGauge';
 import { resolveModelSelection } from '../domain/modelSelector';
 import type { OutgoingMessage } from '../domain/types';
 import { MessageList } from './MessageList';
-import { ShareDialog } from './ShareDialog';
+import {
+  ShareDialog,
+  ShareRecipientLabel,
+  shareRecipientText,
+} from './ShareDialog';
 import { cx } from './styles';
 import { ToolsetPanel } from './ToolsetPanel';
 
@@ -458,17 +462,31 @@ export function SessionView(props: SessionViewProps) {
   const [shares, setShares] = useState<ChatShare[]>([]);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareError, setShareError] = useState<string>();
+  const [sharesStatus, setSharesStatus] = useState<
+    'loading' | 'loaded' | 'error'
+  >('loading');
+  const [sharesLoadError, setSharesLoadError] = useState<string>();
   const [forking, setForking] = useState(false);
 
   useEffect(() => {
     if (readOnly) return () => undefined;
     let cancelled = false;
+    setSharesStatus('loading');
     api
       .listShares(sessionId)
       .then(list => {
-        if (!cancelled) setShares(list);
+        if (cancelled) return;
+        setShares(list);
+        setSharesStatus('loaded');
+        setSharesLoadError(undefined);
       })
-      .catch(() => {});
+      .catch(cause => {
+        // Shown in the share dialog, so the owner knows why Copy link is
+        // missing and which shares exist.
+        if (cancelled) return;
+        setSharesStatus('error');
+        setSharesLoadError(describeError(cause));
+      });
     return () => {
       cancelled = true;
     };
@@ -806,12 +824,14 @@ export function SessionView(props: SessionViewProps) {
                 <span>Live sharing with:</span>
                 {activeLiveShares.map(share => (
                   <span key={share.id} className={cx('share-live-recipient')}>
-                    <span>{share.subjectRef}</span>
+                    <ShareRecipientLabel share={share} />
                     <Button
                       variant="tertiary"
                       size="small"
                       onPress={() => stopLiveShare(share.id)}
-                      aria-label={`Stop live sharing with ${share.subjectRef}`}
+                      aria-label={`Stop live sharing with ${shareRecipientText(
+                        share,
+                      )}`}
                     >
                       Stop
                     </Button>
@@ -886,13 +906,21 @@ export function SessionView(props: SessionViewProps) {
                   typeof window !== 'undefined' ? window.location.origin : ''
                 }${chatRootPath}/${encodeURIComponent(sessionId)}`}
                 shares={shares}
+                sharesStatus={sharesStatus}
+                sharesLoadError={sharesLoadError}
                 onSharesChange={setShares}
                 onClose={() => setShareOpen(false)}
               />
             )}
-            {(toolsetError || shareError || directStartError) && (
+            {(toolsetError ||
+              shareError ||
+              directStartError ||
+              (sharesLoadError && !shareOpen)) && (
               <div className={cx('chat-error')} role="alert">
-                {toolsetError ?? shareError ?? directStartError}
+                {toolsetError ??
+                  shareError ??
+                  directStartError ??
+                  `Could not load the shares: ${sharesLoadError}`}
               </div>
             )}
             <MessageList
