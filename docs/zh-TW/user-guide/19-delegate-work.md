@@ -189,7 +189,7 @@
 
   程式代理也要用 `DELEGATION_MAX_TOKENS`、`DELEGATION_MAX_TOOL_CALLS`、`DELEGATION_MAX_STEPS`、`DELEGATION_MAX_EXECUTION_SECONDS` 設成一樣。請先升級程式代理：舊版不接受 `unlimited`。它的 MCP 閘道對每次執行另有上限，而且一個 agent 步驟最長 30 分鐘。設成 `unlimited` 時，請在模型供應商那邊設定花費上限。
 
-  起草的計畫會用 `upperBound.budget` 的上限，除非使用者要求更小的數字。這些數字高於自動核准的預設門檻，所以這樣的計畫不會自動核准。要允許，就把 `autoApprove.maxBudget` 的四個值都調到高於計畫的上限，或調低 `upperBound.budget`。`autoApprove.maxBudget` 的值設成 `unlimited`，就不檢查那一項。計畫的上限是 `unlimited` 時，要這樣設才會自動核准。
+  起草的計畫會用 `upperBound.budget` 的上限，除非使用者要求更小的數字。這些數字高於自動核准的預設門檻，所以這樣的計畫不會自動核准。要允許，就把 `autoApprove.maxBudget` 的值調到高於計畫的上限，或調低 `upperBound.budget`。`maxSteps` 的數字不能超過 `maxStepsPerChain`，所以這個值要用 `unlimited`，或把 `upperBound.budget.maxSteps` 設得比 `autoApprove.maxBudget.maxSteps` 小。`autoApprove.maxBudget` 的值設成 `unlimited`，就不檢查那一項。計畫的上限是 `unlimited` 時，要這樣設才會自動核准。
 
 - 每位使用者同時進行的委派預設最多 `maxChainsPerUser`（`2`）條。
 - Temporal 已把委派 workflow 關閉，而狀態查詢仍顯示排隊、執行中或等待核准，且結果沒有定稿時，對話把這次執行記成失敗。原因是 `Delegation workflow ended without a finalized result`，或在查詢本身已是完成卻沒有定稿時，記成 `Delegation workflow closed without finalizing a result`。報告仍逐步驟列出狀態，所以某一個步驟可以是完成，整次執行卻是失敗。步驟若已經在這個儲存庫之外做完工作，聊天室仍可能把整次執行報成失敗。工作區在某步驟不可用時，報告寫 `workspace worktree was unavailable at step ...`。
