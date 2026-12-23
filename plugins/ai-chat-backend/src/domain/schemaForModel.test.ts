@@ -63,6 +63,39 @@ function chain(levels: number, cyclic: boolean): Record<string, unknown> {
   };
 }
 
+/** Every level refers twice to the next one, and the last level refers back to the first. */
+function unionChain(
+  keyword: 'anyOf' | 'oneOf' | 'allOf',
+  levels: number,
+): Record<string, unknown> {
+  const defs: Record<string, unknown> = {};
+  for (let level = 0; level < levels; level += 1) {
+    const next = `#/$defs/L${(level + 1) % levels}`;
+    defs[`L${level}`] = { [keyword]: [{ $ref: next }, { $ref: next }] };
+  }
+  return defs;
+}
+
+/**
+ * Every level offers two branches that meet again in the next level. Each
+ * branch also refers to itself, and the last level refers back to all levels.
+ */
+function meetingBranches(levels: number): Record<string, unknown> {
+  const defs: Record<string, unknown> = {};
+  for (let level = 0; level < levels; level += 1) {
+    const next = { $ref: `#/$defs/L${level + 1}` };
+    const a = { $ref: `#/$defs/A${level}` };
+    const b = { $ref: `#/$defs/B${level}` };
+    defs[`L${level}`] = { anyOf: [a, b] };
+    defs[`A${level}`] = { anyOf: [next, a] };
+    defs[`B${level}`] = { anyOf: [next, b] };
+  }
+  defs[`L${levels}`] = {
+    anyOf: Object.keys(defs).map(name => ({ $ref: `#/$defs/${name}` })),
+  };
+  return defs;
+}
+
 describe('schemaForModel', () => {
   it('rewrites the catalog and search query schemas and leaves no reference', () => {
     for (const [input, output] of [
@@ -355,38 +388,21 @@ describe('schemaForModel', () => {
     });
   });
 
-  it('does not change the input object', () => {
-    const cyclic = structuredClone(catalogInput);
-    const beforeCyclic = structuredClone(cyclic);
-    schemaForModel(cyclic);
-    expect(cyclic).toEqual(beforeCyclic);
-
-    const plain = {
-      type: 'object',
-      properties: { name: { $ref: '#/$defs/Name' } },
-      $defs: { Name: { type: 'string' } },
-    };
-    const beforePlain = structuredClone(plain);
-    expect(schemaForModel(plain)).toBe(plain);
-    expect(plain).toEqual(beforePlain);
-  });
-
-  it('rewrites a 25-level union of references within a second', () => {
-    const defs: Record<string, unknown> = {};
-    for (let level = 0; level < 25; level++) {
-      const next = level === 24 ? '#/$defs/L0' : `#/$defs/L${level + 1}`;
-      defs[`L${level}`] = { anyOf: [{ $ref: next }, { $ref: next }] };
-    }
-    const input = {
+  it.each([
+    ['nested anyOf', unionChain('anyOf', 25)],
+    ['nested oneOf', unionChain('oneOf', 25)],
+    ['nested allOf', unionChain('allOf', 25)],
+    ['branches that meet again', meetingBranches(25)],
+  ])('finishes 25 levels of %s within a second', (_name, defs) => {
+    const started = Date.now();
+    const sent = schemaForModel({
       type: 'object',
       properties: { start: { $ref: '#/$defs/L0' } },
       $defs: defs,
-    };
-    const started = Date.now();
-    const output = schemaForModel(input);
+    });
     expect(Date.now() - started).toBeLessThan(1000);
-    const seen = JSON.stringify(output);
-    expect(seen.includes('"$ref"')).toBe(false);
+    expect(mentions(sent, '$ref')).toBe(false);
+    expect(mentions(sent, '$defs')).toBe(false);
   });
 
   it('rewrites a 25-level diamond of unions within a second', () => {
@@ -413,5 +429,54 @@ describe('schemaForModel', () => {
     const output = schemaForModel(input);
     expect(Date.now() - started).toBeLessThan(1000);
     expect(JSON.stringify(output).includes('"$ref"')).toBe(false);
+  });
+
+  it('gives a placeholder type object only when every value of its target is an object', () => {
+    const self = { $ref: '#/properties/node' };
+    const object = { type: 'object' };
+    const text = { type: 'string' };
+    const cases: [node: Record<string, unknown>, expected: boolean][] = [
+      [{ anyOf: [object, self] }, true],
+      [{ oneOf: [self, object] }, true],
+      [{ anyOf: [object, text, self] }, false],
+      [{ anyOf: [object, true, self] }, false],
+      [{ allOf: [text, object, self] }, true],
+      [{ allOf: [{}, self] }, false],
+      [{ allOf: [{ anyOf: [object, text] }, { anyOf: [self, object] }] }, true],
+      [{ anyOf: [object, self], oneOf: [text] }, false],
+      [{ anyOf: [self, self] }, false],
+      [{ anyOf: [object, { $ref: '#/missing' }, self] }, false],
+    ];
+    const description = 'Nested value with the same structure as "node".';
+    for (const [node, expected] of cases) {
+      // `probe` is a second place that refers back to `node` from inside it.
+      const input = {
+        type: 'object',
+        properties: { node: { ...node, properties: { probe: self } } },
+      };
+      const sent = schemaForModel(input);
+      const { probe } = (sent as { properties: typeof input.properties })
+        .properties.node.properties;
+      expect({ node, probe }).toEqual({
+        node,
+        probe: expected ? { type: 'object', description } : { description },
+      });
+    }
+  });
+
+  it('does not change the input object', () => {
+    const cyclic = structuredClone(catalogInput);
+    const beforeCyclic = structuredClone(cyclic);
+    schemaForModel(cyclic);
+    expect(cyclic).toEqual(beforeCyclic);
+
+    const plain = {
+      type: 'object',
+      properties: { name: { $ref: '#/$defs/Name' } },
+      $defs: { Name: { type: 'string' } },
+    };
+    const beforePlain = structuredClone(plain);
+    expect(schemaForModel(plain)).toBe(plain);
+    expect(plain).toEqual(beforePlain);
   });
 });
