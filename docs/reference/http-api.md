@@ -306,7 +306,8 @@ Shares a Session read-only with a user, a group, or every signed-in user.
 
 - Response 201: `ChatShare`. Always includes `audience`. `subjectRef` is absent when `audience` is `signed-in`.
 - Errors:
-  - 400 `InvalidShare`: `subjectRef` is not `user:` or `group:`, targets the owner, is sent with `audience: signed-in`, or fields do not match `mode`.
+  - 400 `InputError`: `subjectRef` is missing when `audience` is `subject`, or is sent with `audience: signed-in`.
+  - 400 `InvalidShare`: `subjectRef` is not `user:` or `group:`, targets the owner, or fields do not match `mode`.
   - 400 `LiveSharingDisabled`: requested a live share while live sharing is disabled by the administrator.
   - 400 `SignedInSharingDisabled`: requested a signed-in share while `aiChat.sharing.signedInUsers.enabled` is false.
   - 404.

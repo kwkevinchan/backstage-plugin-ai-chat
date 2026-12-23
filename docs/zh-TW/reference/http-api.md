@@ -306,7 +306,8 @@
 
 - 回應 201：`ChatShare`。一定有 `audience`。`audience` 是 `signed-in` 時沒有 `subjectRef`。
 - 錯誤：
-  - 400 `InvalidShare`：`subjectRef` 不是 `user:` 或 `group:`、是擁有者自己、和 `audience: signed-in` 一起帶，或欄位和模式不合。
+  - 400 `InputError`：`audience` 是 `subject` 卻沒帶 `subjectRef`，或 `subjectRef` 和 `audience: signed-in` 一起帶。
+  - 400 `InvalidShare`：`subjectRef` 不是 `user:` 或 `group:`、是擁有者自己，或欄位和模式不合。
   - 400 `LiveSharingDisabled`：要建立即時分享，但管理者關閉了即時分享。
   - 400 `SignedInSharingDisabled`：要建立「所有登入者」的分享，但 `aiChat.sharing.signedInUsers.enabled` 是 false。
   - 404。
