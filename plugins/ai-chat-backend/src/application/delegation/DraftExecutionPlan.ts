@@ -29,6 +29,7 @@ import {
   DelegationDraftInputInvalid,
 } from '../../domain/errors';
 import {
+  lowerLimit,
   sanitizeAndClampPlan,
   type ExecutionPlanDraftInput,
   type RawExecutionPlanDraft,
@@ -75,8 +76,7 @@ export function buildDraftModelInput(
   input: ExecutionPlanDraftInput,
   systemPrompt: string = DRAFT_SYSTEM_PROMPT,
 ): ModelInput {
-  const maxSteps = Math.min(
-    10,
+  const maxSteps = lowerLimit(
     input.maxStepsPerChain,
     input.upperBound.budget.maxSteps,
   );

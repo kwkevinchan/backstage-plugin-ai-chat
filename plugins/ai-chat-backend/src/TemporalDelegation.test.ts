@@ -42,7 +42,10 @@ import type {
   ModelInput,
   ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
-import { verifyAsyncTaskGrant } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import {
+  verifyAsyncTaskGrant,
+  type DelegationBudget,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   aiChatDelegationExtensionPoint,
   type DelegationWorkflowClient,
@@ -294,6 +297,7 @@ describe('Temporal delegation service & action', () => {
       denyEntities?: string[];
       catalogEntities?: Record<string, Entity>;
       fetchImpl?: typeof fetch;
+      upperBoundBudget?: DelegationBudget;
     } = {},
   ) {
     const db = await createMigratedDb();
@@ -456,7 +460,7 @@ describe('Temporal delegation service & action', () => {
         allowedTools: ['catalog:*', 'jira:add-comment'],
         directWriteTools: ['jira:add-comment'],
         maxPlanTtlSeconds: 7200,
-        budget: {
+        budget: options.upperBoundBudget ?? {
           maxTotalTokens: 50_000,
           maxToolCalls: 20,
           maxSteps: 6,
@@ -491,6 +495,59 @@ describe('Temporal delegation service & action', () => {
       readAs,
     };
   }
+
+  it('sends, stores, and returns unlimited budgets', async () => {
+    const h = await createHarness({
+      answers: [
+        {
+          goal: 'Long work',
+          steps: [{ title: 'Work', dod: 'Done', kind: 'agent' }],
+        },
+      ],
+      upperBoundBudget: {
+        maxTotalTokens: 'unlimited',
+        maxToolCalls: 'unlimited',
+        maxSteps: 'unlimited',
+        maxWallClockSeconds: 'unlimited',
+      },
+    });
+    try {
+      const proposed = await h.service.proposePlan({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      if (proposed.mode !== 'awaiting_confirm' || !proposed.draft) {
+        throw new Error('expected draft');
+      }
+      const auth = await h.service.beginOfflineAuth({
+        sessionId: h.session.id,
+        draftId: proposed.draft.id,
+        principal: owner,
+        redirectAfter: `/ai-chat/${h.session.id}`,
+      });
+      await h.service.completeOfflineAuthCallback({
+        state: auth.state,
+        code: 'kc-auth-code-1',
+      });
+      expect(h.wf.started[0].input.limits).toMatchObject({
+        maxTokens: 'unlimited',
+        maxToolCalls: 'unlimited',
+        // `maxStepsPerChain` of the harness is still lower.
+        maxSteps: 6,
+        maxExecutionMs: 'unlimited',
+      });
+      const [stored] = await h.db('delegation_records').select();
+      expect(stored.max_total_tokens).toBe(-1);
+      const [summary] = await h.service.listDelegations({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      expect(summary.maxTotalTokens).toBe('unlimited');
+      expect(summary.maxToolCalls).toBe('unlimited');
+    } finally {
+      await h.db.destroy();
+    }
+  });
 
   it('runs OAuth2 PKCE authorize -> callback, seals only refreshToken into JWE without persisting plaintext, and uses read-only scopes for read-only plans', async () => {
     const tokenCalls: Array<{ url: string; body: string }> = [];

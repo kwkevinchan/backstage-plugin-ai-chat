@@ -17,9 +17,13 @@
 import type { Config } from '@backstage/config';
 import { InputError } from '@backstage/errors';
 import type { ReasoningEffort } from '@kwkevinchan/ai-chat-harness';
-import { ASYNC_TASK_GRANT_MAX_TTL_SECONDS } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import {
+  ASYNC_TASK_GRANT_MAX_TTL_SECONDS,
+  type DelegationBudget,
+  type DelegationBudgetLimit,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { DEFAULT_PLAN_DRAFT_TIMEOUT_MS } from './application';
-import { normalizeEntityRef } from './domain';
+import { lowerLimit, normalizeEntityRef } from './domain';
 import { readReasoningEffort } from './reasoningEffortConfig';
 import { DEFAULT_TOKEN_EXCHANGE_TIMEOUT_MS } from './tokenExchangeConfig';
 
@@ -27,7 +31,6 @@ const DEFAULT_DELEGATION_TICKET_TTL_SECONDS = 300;
 
 export const DEFAULT_DELEGATION_MAX_CHAINS_PER_USER = 2;
 export const DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN = 10;
-export const MAX_DELEGATION_STEPS_PER_CHAIN = 10;
 export const DEFAULT_DELEGATION_PLAN_TTL_SECONDS = 7200;
 export const DEFAULT_DELEGATION_APPROVAL_TIMEOUT_SECONDS = 86_400;
 export const DEFAULT_DELEGATION_UPPER_BOUND_MAX_PLAN_TTL_SECONDS = 28_800;
@@ -84,15 +87,11 @@ const MIN_COOLDOWN_HOURS = 1;
 const MAX_COOLDOWN_HOURS = 720;
 const MAX_BUDGET_TOKENS = 10_000_000;
 const MAX_BUDGET_TOOL_CALLS = 1000;
+const MAX_BUDGET_STEPS = 1000;
 const MAX_BUDGET_WALL_CLOCK_SECONDS = 86_400;
 
 /** Budget caps frozen into a delegation workflow. */
-export type DelegationBudgetConfig = {
-  maxTotalTokens: number;
-  maxToolCalls: number;
-  maxSteps: number;
-  maxWallClockSeconds: number;
-};
+export type DelegationBudgetConfig = DelegationBudget;
 
 /** Administrator upper-bound template applied before confirmation or execution. */
 export type DelegationUpperBoundConfig = {
@@ -146,7 +145,7 @@ export type DelegationConfig = {
   active: boolean;
   disabledReason?: string;
   maxChainsPerUser: number;
-  maxStepsPerChain: number;
+  maxStepsPerChain: DelegationBudgetLimit;
   /** How long the model call that drafts a plan may take. */
   draftTimeoutSeconds: number;
   /** Reasoning effort of that call; the default of the model when unset. */
@@ -184,13 +183,13 @@ export function readDelegationConfig(root: Config): DelegationConfig {
     MIN_CHAINS_PER_USER,
     MAX_CHAINS_PER_USER,
   );
-  const maxStepsPerChain = readRange(
+  const maxStepsPerChain = readLimit(
     block,
     'maxStepsPerChain',
     path,
     DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN,
     1,
-    MAX_DELEGATION_STEPS_PER_CHAIN,
+    MAX_BUDGET_STEPS,
   );
   const draftTimeoutSeconds = readRange(
     block,
@@ -681,18 +680,38 @@ function readToolPatternList(
   return out;
 }
 
+/** Like `readRange`, and also accepts `unlimited`. */
+function readLimit(
+  block: Config,
+  key: string,
+  path: string,
+  fallback: DelegationBudgetLimit,
+  min: number,
+  max: number,
+): DelegationBudgetLimit {
+  if (block.getOptional(key) === 'unlimited') return 'unlimited';
+  const value = block.getOptionalNumber(key);
+  if (value === undefined) return fallback;
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new InputError(
+      `${path}.${key} must be an integer from ${min} to ${max}, or "unlimited"`,
+    );
+  }
+  return value;
+}
+
 function readBudget(
   block: Config | undefined,
   path: string,
   defaults: DelegationBudgetConfig,
-  maxStepsCap: number,
+  maxStepsCap: DelegationBudgetLimit,
 ): DelegationBudgetConfig {
-  const defaultMaxSteps = Math.min(defaults.maxSteps, maxStepsCap);
+  const defaultMaxSteps = lowerLimit(defaults.maxSteps, maxStepsCap);
   if (!block) {
     return { ...defaults, maxSteps: defaultMaxSteps };
   }
   return {
-    maxTotalTokens: readRange(
+    maxTotalTokens: readLimit(
       block,
       'maxTotalTokens',
       path,
@@ -700,7 +719,7 @@ function readBudget(
       1,
       MAX_BUDGET_TOKENS,
     ),
-    maxToolCalls: readRange(
+    maxToolCalls: readLimit(
       block,
       'maxToolCalls',
       path,
@@ -708,15 +727,15 @@ function readBudget(
       1,
       MAX_BUDGET_TOOL_CALLS,
     ),
-    maxSteps: readRange(
+    maxSteps: readLimit(
       block,
       'maxSteps',
       path,
       defaultMaxSteps,
       1,
-      maxStepsCap,
+      maxStepsCap === 'unlimited' ? MAX_BUDGET_STEPS : maxStepsCap,
     ),
-    maxWallClockSeconds: readRange(
+    maxWallClockSeconds: readLimit(
       block,
       'maxWallClockSeconds',
       path,
@@ -730,7 +749,7 @@ function readBudget(
 function readUpperBound(
   block: Config | undefined,
   path: string,
-  maxStepsPerChain: number,
+  maxStepsPerChain: DelegationBudgetLimit,
 ): DelegationUpperBoundConfig {
   if (!block) {
     return {
@@ -739,7 +758,7 @@ function readUpperBound(
       maxPlanTtlSeconds: DEFAULT_DELEGATION_UPPER_BOUND_MAX_PLAN_TTL_SECONDS,
       budget: {
         ...DEFAULT_DELEGATION_UPPER_BOUND_BUDGET,
-        maxSteps: Math.min(
+        maxSteps: lowerLimit(
           DEFAULT_DELEGATION_UPPER_BOUND_BUDGET.maxSteps,
           maxStepsPerChain,
         ),
@@ -775,7 +794,7 @@ function readUpperBound(
 function readAutoApprove(
   block: Config | undefined,
   path: string,
-  maxStepsPerChain: number,
+  maxStepsPerChain: DelegationBudgetLimit,
   upperBoundMaxPlanTtlSeconds: number,
   toolCategories: Record<string, string>,
 ): DelegationAutoApproveConfig {
@@ -790,7 +809,7 @@ function readAutoApprove(
       maxPlanTtlSeconds: defaultTtl,
       maxBudget: {
         ...DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET,
-        maxSteps: Math.min(
+        maxSteps: lowerLimit(
           DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET.maxSteps,
           maxStepsPerChain,
         ),

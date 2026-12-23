@@ -18,6 +18,7 @@ import type {
   ChatDelegationApprovalMode,
   ChatDelegationStatus,
   DelegationDraftStatus,
+  DelegationBudgetLimit,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { DelegationTargetSpec } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { DraftWorkflow } from '../../domain';
@@ -143,9 +144,9 @@ export type DelegationWorkflowRecord = {
   summary?: string;
   endReason?: string;
   usedTokens: number;
-  maxTotalTokens: number;
+  maxTotalTokens: DelegationBudgetLimit;
   toolCalls: number;
-  maxToolCalls: number;
+  maxToolCalls: DelegationBudgetLimit;
   executionMs: number;
   circuitBreakerTripped: boolean;
   circuitBreakerTrippedAt?: string;

@@ -18,6 +18,7 @@ import type { Clock } from '@kwkevinchan/ai-chat-harness';
 import type {
   ChatDelegationApprovalMode,
   ChatDelegationStatus,
+  DelegationBudgetLimit,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { Knex } from 'knex';
 import type {
@@ -31,6 +32,18 @@ import type {
 } from '../../application/ports/DelegationStore';
 import { reserveSeq, writeItems } from './transactions';
 import { isUniqueViolation } from './uniqueViolation';
+
+/** The integer columns store `unlimited` as -1. */
+const UNLIMITED_COLUMN = -1;
+
+function limitToColumn(limit: DelegationBudgetLimit): number {
+  return limit === 'unlimited' ? UNLIMITED_COLUMN : limit;
+}
+
+function limitFromColumn(value: unknown): DelegationBudgetLimit {
+  const limit = Number(value) || 0;
+  return limit === UNLIMITED_COLUMN ? 'unlimited' : limit;
+}
 
 type DraftRow = {
   id: string;
@@ -146,9 +159,9 @@ function toRecord(row: RecordRow): DelegationWorkflowRecord {
     ...(row.summary !== null ? { summary: row.summary } : {}),
     ...(row.end_reason !== null ? { endReason: row.end_reason } : {}),
     usedTokens: Number(row.used_tokens) || 0,
-    maxTotalTokens: Number(row.max_total_tokens) || 0,
+    maxTotalTokens: limitFromColumn(row.max_total_tokens),
     toolCalls: Number(row.tool_calls) || 0,
-    maxToolCalls: Number(row.max_tool_calls) || 0,
+    maxToolCalls: limitFromColumn(row.max_tool_calls),
     executionMs: Number(row.execution_ms) || 0,
     circuitBreakerTripped: Boolean(row.circuit_breaker_tripped),
     ...(row.circuit_breaker_tripped_at
@@ -351,9 +364,9 @@ export class KnexDelegationStore implements DelegationStore {
       summary: record.summary ?? null,
       end_reason: record.endReason ?? null,
       used_tokens: record.usedTokens,
-      max_total_tokens: record.maxTotalTokens,
+      max_total_tokens: limitToColumn(record.maxTotalTokens),
       tool_calls: record.toolCalls,
-      max_tool_calls: record.maxToolCalls,
+      max_tool_calls: limitToColumn(record.maxToolCalls),
       execution_ms: record.executionMs,
       circuit_breaker_tripped: record.circuitBreakerTripped,
       circuit_breaker_tripped_at: record.circuitBreakerTrippedAt ?? null,

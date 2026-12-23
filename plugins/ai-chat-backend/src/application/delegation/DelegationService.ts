@@ -34,6 +34,7 @@ import {
   type ExecutionPlan,
   type ProposeDelegationPlanResponse,
   type StopDelegationResponse,
+  type DelegationBudgetLimit,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type {
   DelegationWorkflowClient,
@@ -144,7 +145,7 @@ export type DelegationServiceOptions = {
   logger: Logger;
   drafter?: DraftExecutionPlan;
   maxChainsPerUser: number;
-  maxStepsPerChain: number;
+  maxStepsPerChain: DelegationBudgetLimit;
   defaultPlanTtlSeconds: number;
   approvalTimeoutSeconds: number;
   draftExpirySeconds?: number;
@@ -1173,7 +1174,10 @@ export class DelegationService {
         maxSteps: input.plan.budget.maxSteps,
         maxToolCalls: input.plan.budget.maxToolCalls,
         maxTokens: input.plan.budget.maxTotalTokens,
-        maxExecutionMs: input.plan.budget.maxWallClockSeconds * 1000,
+        maxExecutionMs:
+          input.plan.budget.maxWallClockSeconds === 'unlimited'
+            ? 'unlimited'
+            : input.plan.budget.maxWallClockSeconds * 1000,
         approvalTimeoutMs: this.options.approvalTimeoutSeconds * 1000,
         circuitBreakerThreshold: this.options.circuitBreakerMaxBlockedCalls,
         denyEntities,

@@ -240,10 +240,40 @@ describe('readDelegationConfig', () => {
     expect(() => readDelegationConfig(shortKey)).toThrow(/32 bytes/);
   });
 
-  it('rejects maxStepsPerChain > 10 hard ceiling', () => {
+  it('accepts unlimited budgets, and keeps the defaults of the other values', () => {
+    const cfg = readDelegationConfig(
+      new ConfigReader({
+        aiChat: {
+          delegation: {
+            enabled: true,
+            maxStepsPerChain: 'unlimited',
+            upperBound: {
+              budget: { maxTotalTokens: 'unlimited', maxSteps: 20 },
+            },
+            autoApprove: { maxBudget: { maxToolCalls: 'unlimited' } },
+          },
+        },
+      }),
+    );
+    expect(cfg.maxStepsPerChain).toBe('unlimited');
+    expect(cfg.upperBound.budget).toEqual({
+      maxTotalTokens: 'unlimited',
+      maxToolCalls: 40,
+      maxSteps: 20,
+      maxWallClockSeconds: 7200,
+    });
+    expect(cfg.autoApprove.maxBudget).toEqual({
+      maxTotalTokens: 30_000,
+      maxToolCalls: 'unlimited',
+      maxSteps: 5,
+      maxWallClockSeconds: 1800,
+    });
+  });
+
+  it.each([0, 1001, 'none'])('rejects maxStepsPerChain %p', value => {
     const tooManySteps = new ConfigReader({
       aiChat: {
-        delegation: { enabled: true, maxStepsPerChain: 11 },
+        delegation: { enabled: true, maxStepsPerChain: value },
       },
     });
     expect(() => readDelegationConfig(tooManySteps)).toThrow(

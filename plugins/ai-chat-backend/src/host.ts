@@ -30,7 +30,10 @@ import type {
   AgentRuntime,
   DelegationWorkflowClient,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import { MAX_REFERENCES_PER_MESSAGE } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import {
+  MAX_REFERENCES_PER_MESSAGE,
+  type DelegationBudgetLimit,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { AgentRuntimeDispatcher } from './application/AgentRuntimeDispatcher';
 import { ExternalRuntimeRunner } from './application/ExternalRuntimeRunner';
 import type { ExternalThreadRepository } from './application/ports';
@@ -238,7 +241,7 @@ export type HostPorts = {
     grant?: DelegationGrantConfig;
     offlineAuth?: DelegationOfflineAuthConfig;
     maxChainsPerUser?: number;
-    maxStepsPerChain?: number;
+    maxStepsPerChain?: DelegationBudgetLimit;
     defaultPlanTtlSeconds?: number;
     approvalTimeoutSeconds?: number;
     toolCategories?: Readonly<Record<string, string>>;

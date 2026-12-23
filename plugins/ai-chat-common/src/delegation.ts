@@ -16,12 +16,15 @@
 
 import type { JsonObject } from '@backstage/types';
 
+/** One budget cap: a positive integer, or `unlimited` for no cap. @public */
+export type DelegationBudgetLimit = number | 'unlimited';
+
 /** Shared budget caps frozen into a confirmed delegation plan. @public */
 export interface DelegationBudget {
-  maxTotalTokens: number;
-  maxToolCalls: number;
-  maxSteps: number;
-  maxWallClockSeconds: number;
+  maxTotalTokens: DelegationBudgetLimit;
+  maxToolCalls: DelegationBudgetLimit;
+  maxSteps: DelegationBudgetLimit;
+  maxWallClockSeconds: DelegationBudgetLimit;
 }
 
 /** Brief carried from the conversation into the external delegation workflow. @public */
@@ -144,9 +147,9 @@ export interface ChatDelegationSummary {
   circuitBreakerTripped: boolean;
   circuitBreakerTrippedAt?: string;
   usedTokens: number;
-  maxTotalTokens: number;
+  maxTotalTokens: DelegationBudgetLimit;
   toolCalls: number;
-  maxToolCalls: number;
+  maxToolCalls: DelegationBudgetLimit;
   /**
    * True when a step of the confirmed plan starts another workflow. `usedTokens`
    * and `toolCalls` then include that workflow, but the maximums do not apply

@@ -1269,22 +1269,24 @@ components:
           items:
             $ref: '#/components/schemas/ChatShare'
       required: [items]
+    DelegationBudgetLimit:
+      description: One budget cap. `unlimited` means no cap.
+      oneOf:
+        - type: integer
+          minimum: 0
+        - type: string
+          enum: [unlimited]
     DelegationBudget:
       type: object
       properties:
         maxTotalTokens:
-          type: integer
-          minimum: 1
+          $ref: '#/components/schemas/DelegationBudgetLimit'
         maxToolCalls:
-          type: integer
-          minimum: 1
+          $ref: '#/components/schemas/DelegationBudgetLimit'
         maxSteps:
-          type: integer
-          minimum: 1
-          maximum: 10
+          $ref: '#/components/schemas/DelegationBudgetLimit'
         maxWallClockSeconds:
-          type: integer
-          minimum: 1
+          $ref: '#/components/schemas/DelegationBudgetLimit'
       required: [maxTotalTokens, maxToolCalls, maxSteps, maxWallClockSeconds]
     ExecutionPlanStep:
       type: object
@@ -1500,14 +1502,12 @@ components:
           type: integer
           minimum: 0
         maxTotalTokens:
-          type: integer
-          minimum: 0
+          $ref: '#/components/schemas/DelegationBudgetLimit'
         toolCalls:
           type: integer
           minimum: 0
         maxToolCalls:
-          type: integer
-          minimum: 0
+          $ref: '#/components/schemas/DelegationBudgetLimit'
         hasWorkflowSteps:
           type: boolean
           description: True when a step of the confirmed plan starts another workflow. The used tokens and tool calls then include that workflow, but the maximums do not apply to it.

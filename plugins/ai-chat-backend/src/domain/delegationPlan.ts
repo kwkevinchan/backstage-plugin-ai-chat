@@ -17,6 +17,7 @@
 import type { JsonObject } from '@kwkevinchan/ai-chat-harness';
 import type {
   DelegationBudget,
+  DelegationBudgetLimit,
   ExecutionPlan,
   ExecutionPlanBrief,
   ExecutionPlanStep,
@@ -69,7 +70,7 @@ export type ExecutionPlanDraftInput = {
   userTurnText: string;
   upperBound: PlanUpperBoundTemplate;
   availableTools: readonly DraftAvailableTool[];
-  maxStepsPerChain: number;
+  maxStepsPerChain: DelegationBudgetLimit;
   defaultPlanTtlSeconds: number;
   denyEntities?: readonly string[];
   sessionEntityRef?: string;
@@ -195,7 +196,7 @@ export function sanitizeAndClampPlan(
     delegationDeny: readonly string[];
     denyEntities?: readonly string[];
     policyDeniedToolIds: ReadonlySet<string>;
-    maxStepsPerChain: number;
+    maxStepsPerChain: DelegationBudgetLimit;
     defaultPlanTtlSeconds: number;
     brief?: ExecutionPlanBrief;
   },
@@ -205,9 +206,9 @@ export function sanitizeAndClampPlan(
     throw new Error('Execution plan draft is missing a non-empty goal');
   }
 
-  const maxStepsCap = Math.max(
-    1,
-    Math.min(10, options.maxStepsPerChain, options.upperBound.budget.maxSteps),
+  const maxStepsCap = lowerLimit(
+    options.maxStepsPerChain,
+    options.upperBound.budget.maxSteps,
   );
   const denyEntities = [
     ...new Set(
@@ -217,7 +218,7 @@ export function sanitizeAndClampPlan(
 
   const steps: ExecutionPlanStep[] = [];
   for (const rawStep of raw.steps) {
-    if (steps.length >= maxStepsCap) break;
+    if (!isBelowLimit(steps.length, maxStepsCap)) break;
     const title = rawStep.title.trim().slice(0, 200);
     const dod = rawStep.dod.trim().slice(0, 400);
     if (!title || !dod) continue;
@@ -312,27 +313,11 @@ export function sanitizeAndClampPlan(
   const rawBudget = raw.budget ?? {};
   const ub = options.upperBound.budget;
   const budget: DelegationBudget = {
-    maxTotalTokens: clampInt(
-      rawBudget.maxTotalTokens,
-      ub.maxTotalTokens,
-      1,
-      ub.maxTotalTokens,
-    ),
-    maxToolCalls: clampInt(
-      rawBudget.maxToolCalls,
-      ub.maxToolCalls,
-      1,
-      ub.maxToolCalls,
-    ),
-    maxSteps: clampInt(
-      rawBudget.maxSteps,
-      Math.max(steps.length, Math.min(ub.maxSteps, maxStepsCap)),
-      steps.length,
-      maxStepsCap,
-    ),
-    maxWallClockSeconds: clampInt(
+    maxTotalTokens: clampLimit(rawBudget.maxTotalTokens, 1, ub.maxTotalTokens),
+    maxToolCalls: clampLimit(rawBudget.maxToolCalls, 1, ub.maxToolCalls),
+    maxSteps: clampLimit(rawBudget.maxSteps, steps.length, maxStepsCap),
+    maxWallClockSeconds: clampLimit(
       rawBudget.maxWallClockSeconds,
-      ub.maxWallClockSeconds,
       60,
       ub.maxWallClockSeconds,
     ),
@@ -462,10 +447,10 @@ export function evaluateAutoApproveEligibility(input: {
   const max = input.autoApproveTemplate.maxBudget;
   if (
     !(
-      b.maxTotalTokens < max.maxTotalTokens &&
-      b.maxToolCalls < max.maxToolCalls &&
-      b.maxSteps < max.maxSteps &&
-      b.maxWallClockSeconds < max.maxWallClockSeconds
+      isBelowLimit(b.maxTotalTokens, max.maxTotalTokens) &&
+      isBelowLimit(b.maxToolCalls, max.maxToolCalls) &&
+      isBelowLimit(b.maxSteps, max.maxSteps) &&
+      isBelowLimit(b.maxWallClockSeconds, max.maxWallClockSeconds)
     )
   ) {
     skippedReasons.push('budget_not_below_threshold');
@@ -486,6 +471,35 @@ export function evaluateAutoApproveEligibility(input: {
 function withoutDelegation(input: JsonObject): JsonObject {
   const { delegation: _delegation, ...rest } = input;
   return rest;
+}
+
+/** The lower of two limits. */
+export function lowerLimit(
+  a: DelegationBudgetLimit,
+  b: DelegationBudgetLimit,
+): DelegationBudgetLimit {
+  if (a === 'unlimited') return b;
+  return b === 'unlimited' ? a : Math.min(a, b);
+}
+
+/** Every value is below an unlimited limit, also `unlimited` itself. */
+function isBelowLimit(
+  value: DelegationBudgetLimit,
+  limit: DelegationBudgetLimit,
+): boolean {
+  if (limit === 'unlimited') return true;
+  return value !== 'unlimited' && value < limit;
+}
+
+/** The requested number within the limits, or `max` when no number is requested. */
+function clampLimit(
+  value: unknown,
+  min: number,
+  max: DelegationBudgetLimit,
+): DelegationBudgetLimit {
+  if (max !== 'unlimited') return clampInt(value, max, min, max);
+  const isNumber = typeof value === 'number' && Number.isFinite(value);
+  return isNumber ? Math.max(min, Math.trunc(value)) : max;
 }
 
 function clampInt(

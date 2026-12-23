@@ -19,6 +19,7 @@ import type {
   DelegationDraft,
   ExecutionPlanStep,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { formatBudgetLimit } from './formatBudgetLimit';
 import { cx } from './styles';
 
 export interface DelegationPlanCardProps {
@@ -261,17 +262,20 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
       <div className={cx('delegation-budget-row')}>
         <span>
           Max tokens:{' '}
-          <strong>{plan.budget.maxTotalTokens.toLocaleString()}</strong>
+          <strong>{formatBudgetLimit(plan.budget.maxTotalTokens)}</strong>
         </span>
         <span>
-          Max tool calls: <strong>{plan.budget.maxToolCalls}</strong>
+          Max tool calls:{' '}
+          <strong>{formatBudgetLimit(plan.budget.maxToolCalls)}</strong>
         </span>
         <span>
-          Max steps: <strong>{plan.budget.maxSteps}</strong>
+          Max steps: <strong>{formatBudgetLimit(plan.budget.maxSteps)}</strong>
         </span>
         <span>
           Max wall clock:{' '}
-          <strong>{formatDuration(plan.budget.maxWallClockSeconds)}</strong>
+          <strong>
+            {formatBudgetLimit(plan.budget.maxWallClockSeconds, formatDuration)}
+          </strong>
         </span>
       </div>
       {hasWorkflowSteps && (

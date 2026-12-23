@@ -144,6 +144,22 @@ describe('DelegationsPanel', () => {
     expect(onStop).toHaveBeenCalledWith('d-waiting');
   });
 
+  it('shows an unlimited budget', () => {
+    render(
+      <DelegationsPanel
+        delegations={[
+          delegation({
+            maxTotalTokens: 'unlimited',
+            maxToolCalls: 'unlimited',
+          }),
+        ]}
+        onStop={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('Tokens: 500/unlimited')).toBeInTheDocument();
+    expect(screen.getByText('Tool calls: 2/unlimited')).toBeInTheDocument();
+  });
+
   it('shows the usage without the maximums when the plan has workflow steps', () => {
     const { rerender } = render(
       <DelegationsPanel delegations={[delegation({})]} onStop={jest.fn()} />,

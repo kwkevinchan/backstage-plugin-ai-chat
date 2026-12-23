@@ -15,6 +15,7 @@
  */
 
 import { createExtensionPoint } from '@backstage/backend-plugin-api';
+import type { DelegationBudgetLimit } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 
 /**
  * Versioned JSON Schema contract frozen from a target workflow catalog entity.
@@ -100,10 +101,10 @@ export type DelegationWorkflowStepSpec =
  * @public
  */
 export interface DelegationWorkflowLimits {
-  maxSteps: number;
-  maxToolCalls: number;
-  maxTokens: number;
-  maxExecutionMs: number;
+  maxSteps: DelegationBudgetLimit;
+  maxToolCalls: DelegationBudgetLimit;
+  maxTokens: DelegationBudgetLimit;
+  maxExecutionMs: DelegationBudgetLimit;
   approvalTimeoutMs: number;
   circuitBreakerThreshold: number;
   denyEntities: string[];
