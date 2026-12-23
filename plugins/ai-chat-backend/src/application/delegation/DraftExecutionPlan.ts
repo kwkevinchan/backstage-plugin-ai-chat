@@ -84,7 +84,7 @@ export function buildDraftModelInput(
     id: tool.id,
     readOnly: tool.readOnly,
     ...(tool.category ? { category: tool.category } : {}),
-    ...(tool.adminSummary ? { summary: tool.adminSummary } : {}),
+    ...(tool.summary ? { summary: tool.summary } : {}),
   }));
   const payload = {
     userRequest: input.userTurnText,

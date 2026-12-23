@@ -354,8 +354,14 @@ describe('McpToolGateway', () => {
       [actions, mcp],
       mockServices.logger.mock(),
     );
-    const ids = (await composite.list(ctx)).map(tool => tool.id);
+    const tools = await composite.list(ctx);
+    const ids = tools.map(tool => tool.id);
     expect(ids).toEqual(expect.arrayContaining(['catalog:get', 'demo:echo']));
+    // The text of an MCP server can come from outside the organization.
+    const summaryOf = (id: string) =>
+      tools.find(tool => tool.id === id)?.summary;
+    expect(summaryOf('catalog:get')).toEqual(expect.any(String));
+    expect(summaryOf('demo:echo')).toBeUndefined();
     await mcp.close();
   });
 

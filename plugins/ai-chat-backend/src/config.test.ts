@@ -101,6 +101,7 @@ describe('readAiChatConfig', () => {
           approvalTimeoutSeconds: 86400,
         },
         toolCategories: {},
+        toolSummaries: {},
         deny: [],
         denyEntities: [],
         workflows: [],

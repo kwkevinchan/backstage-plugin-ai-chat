@@ -740,6 +740,7 @@ export const aiChatPlugin = createBackendPlugin({
                 approvalTimeoutSeconds:
                   aiChat.delegation.defaults.approvalTimeoutSeconds,
                 toolCategories: aiChat.delegation.toolCategories,
+                toolSummaries: aiChat.delegation.toolSummaries,
                 deny: aiChat.delegation.deny,
                 denyEntities: aiChat.delegation.denyEntities,
                 workflows: aiChat.delegation.workflows,

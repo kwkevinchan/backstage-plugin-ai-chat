@@ -939,6 +939,7 @@ export type ToolDescriptor = {
   id: string;
   title?: string;
   description: string;
+  summary?: string;
   inputSchema: JsonObject;
   schemaHash: string;
   readOnly: boolean;
