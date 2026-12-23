@@ -68,7 +68,7 @@
 
 5. 使用者也可以呼叫 `/api/ai-chat/memories`（GET、POST、PATCH、DELETE）。每一條都只屬於目前的使用者。
 
-6. 儲存庫記憶放在該實體 `backstage.io/source-location` 所指儲存庫的根目錄，路徑是 `.ai-chat/memory/*.md`。檔名是小寫英數與 `-`，以 `.md` 結尾，最長 64 個字元（含副檔名）。前置資料要有 `paths` 與 `last_verified`：
+6. 儲存庫記憶放在該實體 `backstage.io/source-location` 所指儲存庫的根目錄，路徑是 `.ai-chat/memory/*.md`。檔名是小寫英數與 `-`，以英數開頭、以 `.md` 結尾，`.md` 之前最長 64 個字元。前置資料要有 `paths` 與 `last_verified`：
 
    ```yaml
    paths:

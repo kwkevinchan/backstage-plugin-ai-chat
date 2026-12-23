@@ -68,7 +68,7 @@ Let the model remember preferences the signed-in user stated, and read `.ai-chat
 
 5. The user can also call `/api/ai-chat/memories` (GET, POST, PATCH, DELETE). Every row belongs to the signed-in user.
 
-6. Repository memory lives at `.ai-chat/memory/*.md` in the repository named by the entity's `backstage.io/source-location`. The file name is lowercase letters, digits, and `-`, ends in `.md`, and is at most 64 characters including the suffix. The frontmatter needs `paths` and `last_verified`:
+6. Repository memory lives at `.ai-chat/memory/*.md` in the repository named by the entity's `backstage.io/source-location`. The file name is lowercase letters, digits, and `-`, starts with a letter or a digit, and ends in `.md`. The part before `.md` is at most 64 characters. The frontmatter needs `paths` and `last_verified`:
 
    ```yaml
    paths:

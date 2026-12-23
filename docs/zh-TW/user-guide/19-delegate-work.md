@@ -23,7 +23,9 @@
 
 - 你完成了 [01 — 安裝前後端與連接模型](01-install-and-connect.md)。
 - Temporal 上已有 `temporal-code-agent`，它註冊了 `delegationWorkflow`，並監聽與 AI Chat 相同的 task queue。
-- Keycloak 有一個機密用戶端，允許授權碼與 PKCE、`offline_access`，以及下面的 Backstage action scope。重新導向 URI 必須登記為 AI Chat 的 callback。
+- Keycloak 有一個機密用戶端，允許授權碼與 PKCE、`offline_access`，以及下面的 Backstage action scope。重新導向 URI 必須登記為 AI Chat 的 callback。AI Chat 和程式代理用同一個用戶端，因為 Keycloak 只讓發出 refresh token 的用戶端換新它。
+- 這個用戶端有一個 **Audience** protocol mapper，**Included Client Audience** 填它自己的用戶端 ID。沒有這個 mapper 時，access token 的 `aud` 對不上，Keycloak bearer 提供者會拒絕它。
+- realm 的 **Revoke Refresh Token** 是關閉的。父 workflow 與子 workflow 共用同一個離線 refresh token。
 - 下列開關保持關閉：`auth.experimentalDynamicClientRegistration.enabled`、`auth.clientIdMetadataDocuments.enabled`、`auth.experimentalClientIdMetadataDocuments.enabled`。其中任一個為 true 時，後端會記錄委派將保持未啟用。
 
 ## 步驟
@@ -96,6 +98,8 @@
    | AI Chat                                       | 必須與這一側相同                                |
    | --------------------------------------------- | ----------------------------------------------- |
    | `aiChat.delegation.offlineAuth.encryptionKey` | 程式代理的 `TOKEN_EXCHANGE_KEY`                 |
+   | `aiChat.delegation.offlineAuth.clientId`      | 程式代理的 `TOKEN_EXCHANGE_CLIENT_ID`           |
+   | `aiChat.delegation.offlineAuth.clientSecret`  | 程式代理的 `TOKEN_EXCHANGE_CLIENT_SECRET`       |
    | `aiChat.delegation.grant.secret`              | 程式代理的 `ASYNC_TASK_GRANT_SECRET`            |
    | `aiChat.delegation.temporal.address`          | 程式代理使用的 Temporal frontend                |
    | `aiChat.delegation.temporal.namespace`        | 程式代理使用的 namespace                        |
@@ -106,18 +110,18 @@
    | `aiChat.delegation.grant.audience`            | grant 裡的 audience。程式代理要接受這一個宣告   |
    | `aiChat.delegation.grant.action`              | grant 裡的 action。程式代理要接受這一個宣告     |
 
-   `offlineAuth.clientId` 與 `clientSecret` 是 Keycloak 上的用戶端，不是程式代理的環境變數。`readScopes` 與 `writeScopes` 必須是 Keycloak 願意發行、而且 action scope 閘道願意接受的 scope。
+   `readScopes` 與 `writeScopes` 必須是 Keycloak 願意發行、而且 action scope 閘道願意接受的 scope。
 
-5. 註冊 Keycloak bearer 提供者。使用內建的 sign-in resolver。內建 resolver 會在 Backstage 使用者權杖上寫入 `delegated: true`，並複製 Keycloak JWT 的 `scope`。自訂 resolver 不會自動加上這兩個宣告。
+5. 註冊 Keycloak bearer 提供者。使用內建的 sign-in resolver。內建 resolver 會在 Backstage 使用者權杖上寫入 `delegated: true`，並複製 Keycloak JWT 的 `scope`。自訂 resolver 不會自動加上這兩個宣告。`audience` 和 `authorizedParties` 唯一的一項，都填 `offlineAuth.clientId` 那個用戶端 ID。這裡的 `audience` 是 Keycloak 的用戶端 ID，不是 `grant.audience`。
 
    ```yaml
    auth:
      providers:
        keycloak-bearer:
          issuer: https://keycloak.example.com/realms/backstage
-         audience: code-agent-worker
+         audience: ${DELEGATION_CLIENT_ID}
          authorizedParties:
-           - ai-chat-delegation
+           - ${DELEGATION_CLIENT_ID}
          signIn:
            resolvers:
              - resolver: preferredUsernameMatchingUserEntityName
@@ -155,17 +159,17 @@
 - 知識模組起草的文件不能透過委派開成 pull request。`knowledge.draft_org_doc` 的結果不會進入計畫起草，也沒有步驟會把那段文字變成委派的 pull request。見 [17 — 檢索目錄裡的知識](17-search-knowledge.md)。
 - 委派面板顯示的是父 workflow 的 `delegationStatus`。父快照帶有 `waitingForApproval` 時，面板顯示步驟標題、實體、完成定義、到期時間，以及 **Approve step** / **Reject step**。核准與拒絕都是對父 workflow 的 Update。這個儲存庫不會另外查詢子 workflow。父 workflow 沒有報告子 workflow 正在等待時，面板不會顯示那次等待。
 - 委派沒有再次登入。簽入一次只發生在確認時的離線授權碼重新導向。再次登入是長任務的 reauth，見 [10 — 把長任務交給 Temporal 或 A2A](10-async-tasks.md)。
-- 鏈的上限，以及能不能調高：
+- 鏈的上限。`temporal-code-agent` 會把每個值壓在下表的預設值以內。AI Chat 收得下更大的數字，但執行時仍會停在這個上限，所以只能調低：
 
-  | 上限                                               | 預設     | 能不能調高                                                        |
-  | -------------------------------------------------- | -------- | ----------------------------------------------------------------- |
-  | `upperBound.budget.maxTotalTokens`                 | `100000` | 可以。上限見設定參考                                              |
-  | `upperBound.budget.maxToolCalls`                   | `40`     | 可以。上限見設定參考                                              |
-  | `upperBound.budget.maxWallClockSeconds`            | `7200`   | 可以。這是累計的執行時間，送出時為 `limits.maxExecutionMs`        |
-  | `defaults.approvalTimeoutSeconds`                  | `86400`  | 可以。這是步驟等待核准的時間，送出時為 `limits.approvalTimeoutMs` |
-  | `upperBound.budget.maxSteps` 與 `maxStepsPerChain` | `10`     | 不能超過 10                                                       |
+  | 上限                                               | 預設     | 說明                                                       |
+  | -------------------------------------------------- | -------- | ---------------------------------------------------------- |
+  | `upperBound.budget.maxTotalTokens`                 | `100000` | agent 步驟合計的 token                                     |
+  | `upperBound.budget.maxToolCalls`                   | `40`     | agent 步驟合計的工具呼叫次數                               |
+  | `upperBound.budget.maxWallClockSeconds`            | `7200`   | agent 步驟累計的執行時間，送出時為 `limits.maxExecutionMs` |
+  | `defaults.approvalTimeoutSeconds`                  | `86400`  | 步驟等待核准的時間，送出時為 `limits.approvalTimeoutMs`    |
+  | `upperBound.budget.maxSteps` 與 `maxStepsPerChain` | `10`     | AI Chat 不接受大於 10 的值                                 |
 
-  token、工具呼叫與時間上限只套在 agent 步驟。workflow 步驟用它自己的上限。自動核准更嚴：四個預算都必須嚴格小於自動核准門檻（預設 token `30000`、工具呼叫 `15`、步驟 `5`、執行時間 `1800` 秒），計畫存活時間不能超過自動核准的存活時間（預設 `3600` 秒）。含有 workflow 步驟的計畫，以及帶進較早對話的計畫，都必須人工確認。`merge`、`deploy`、`permission` 與未標類別的寫入工具不能放進自動核准範本。
+  token、工具呼叫與時間上限只套在 agent 步驟。workflow 步驟用它自己的上限，每一步最長 23 小時。自動核准更嚴：四個預算都必須嚴格小於自動核准門檻（預設 token `30000`、工具呼叫 `15`、步驟 `5`、執行時間 `1800` 秒），計畫存活時間不能超過自動核准的存活時間（預設 `3600` 秒）。含有 workflow 步驟的計畫，以及帶進較早對話的計畫，都必須人工確認。`merge`、`deploy`、`permission` 與未標類別的寫入工具不能放進自動核准範本。
 
 - 每位使用者同時進行的委派預設最多 `maxChainsPerUser`（`2`）條。
 - Temporal 已把委派 workflow 關閉，而狀態查詢仍顯示排隊、執行中或等待核准，且結果沒有定稿時，對話把這次執行記成失敗。原因是 `Delegation workflow ended without a finalized result`，或在查詢本身已是完成卻沒有定稿時，記成 `Delegation workflow closed without finalizing a result`。報告仍逐步驟列出狀態，所以某一個步驟可以是完成，整次執行卻是失敗。步驟若已經在這個儲存庫之外做完工作，聊天室仍可能把整次執行報成失敗。工作區在某步驟不可用時，報告寫 `workspace worktree was unavailable at step ...`。
@@ -190,9 +194,9 @@
 | `aiChat.delegation.maxStepsPerChain`                      | `10`                                      | 一條鏈的步驟數，不能超過 10                                   |
 | `aiChat.delegation.draftTimeoutSeconds`                   | `20`                                      | 起草一次模型呼叫的秒數                                        |
 | `aiChat.delegation.defaults.approvalTimeoutSeconds`       | `86400`                                   | 步驟等待核准的秒數                                            |
-| `aiChat.delegation.upperBound.budget.maxTotalTokens`      | `100000`                                  | 一條鏈的 token 上限，可以調高                                 |
-| `aiChat.delegation.upperBound.budget.maxToolCalls`        | `40`                                      | 一條鏈的工具呼叫上限，可以調高                                |
-| `aiChat.delegation.upperBound.budget.maxWallClockSeconds` | `7200`                                    | 一條鏈的累計執行秒數，可以調高                                |
+| `aiChat.delegation.upperBound.budget.maxTotalTokens`      | `100000`                                  | 一條鏈的 token 上限，程式代理會壓在預設值以內                 |
+| `aiChat.delegation.upperBound.budget.maxToolCalls`        | `40`                                      | 一條鏈的工具呼叫上限，程式代理會壓在預設值以內                |
+| `aiChat.delegation.upperBound.budget.maxWallClockSeconds` | `7200`                                    | 一條鏈的累計執行秒數，程式代理會壓在預設值以內                |
 | `actionScopeGateway.enabled`                              | 安裝後為 `true`                           | 是否檢查委派權杖的 scope                                      |
 | `actionScopeGateway.enforceDelegatedScope`                | `false`                                   | true 時，沒有 scope 的委派權杖回 403                          |
 | `auth.providers.keycloak-bearer.jwksUri`                  | `${issuer}/protocol/openid-connect/certs` | JWKS 位址                                                     |

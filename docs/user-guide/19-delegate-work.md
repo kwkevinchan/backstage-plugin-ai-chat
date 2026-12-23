@@ -23,7 +23,9 @@ A deployment without an OIDC provider that can issue offline tokens cannot use `
 
 - You completed [01 — Install and Connect a Model](01-install-and-connect.md).
 - `temporal-code-agent` is running on Temporal. It registers `delegationWorkflow` and listens on the same task queue as AI Chat.
-- Keycloak has a confidential client that allows Authorization Code with PKCE, `offline_access`, and the Backstage action scopes below. The redirect URI registered on that client is the AI Chat callback.
+- Keycloak has a confidential client that allows Authorization Code with PKCE, `offline_access`, and the Backstage action scopes below. The redirect URI registered on that client is the AI Chat callback. AI Chat and the code agent use this same client, because Keycloak lets only the client that issued a refresh token refresh it.
+- That client has an **Audience** protocol mapper whose **Included Client Audience** is its own client id. Without it, the access token has no matching `aud`, and the Keycloak bearer provider rejects it.
+- The realm setting **Revoke Refresh Token** is off. The parent workflow and a child workflow share one offline refresh token.
 - Leave these switches off: `auth.experimentalDynamicClientRegistration.enabled`, `auth.clientIdMetadataDocuments.enabled`, and `auth.experimentalClientIdMetadataDocuments.enabled`. If any of them is true, the backend logs that delegation will remain inactive.
 
 ## Steps
@@ -96,6 +98,8 @@ A delegated run goes from the confirmed plan to the child workflow:
    | AI Chat                                       | Must equal                                                                 |
    | --------------------------------------------- | -------------------------------------------------------------------------- |
    | `aiChat.delegation.offlineAuth.encryptionKey` | The code agent's `TOKEN_EXCHANGE_KEY`                                      |
+   | `aiChat.delegation.offlineAuth.clientId`      | The code agent's `TOKEN_EXCHANGE_CLIENT_ID`                                |
+   | `aiChat.delegation.offlineAuth.clientSecret`  | The code agent's `TOKEN_EXCHANGE_CLIENT_SECRET`                            |
    | `aiChat.delegation.grant.secret`              | The code agent's `ASYNC_TASK_GRANT_SECRET`                                 |
    | `aiChat.delegation.temporal.address`          | The Temporal frontend the code agent uses                                  |
    | `aiChat.delegation.temporal.namespace`        | The namespace the code agent uses                                          |
@@ -106,18 +110,18 @@ A delegated run goes from the confirmed plan to the child workflow:
    | `aiChat.delegation.grant.audience`            | The audience written into the grant. The code agent must accept this claim |
    | `aiChat.delegation.grant.action`              | The action written into the grant. The code agent must accept this claim   |
 
-   `offlineAuth.clientId` and `clientSecret` are the Keycloak client, not environment variables of the code agent. `readScopes` and `writeScopes` must be scopes Keycloak will issue and the action scope gateway will accept.
+   `readScopes` and `writeScopes` must be scopes Keycloak will issue and the action scope gateway will accept.
 
-5. Register the Keycloak bearer provider. Use a built-in sign-in resolver. A built-in resolver writes `delegated: true` on the Backstage user token and copies the Keycloak JWT `scope`. A custom resolver does not add those claims.
+5. Register the Keycloak bearer provider. Use a built-in sign-in resolver. A built-in resolver writes `delegated: true` on the Backstage user token and copies the Keycloak JWT `scope`. A custom resolver does not add those claims. Set `audience`, and the only entry of `authorizedParties`, to the client id from `offlineAuth.clientId`. This `audience` is a Keycloak client id. It is not `grant.audience`.
 
    ```yaml
    auth:
      providers:
        keycloak-bearer:
          issuer: https://keycloak.example.com/realms/backstage
-         audience: code-agent-worker
+         audience: ${DELEGATION_CLIENT_ID}
          authorizedParties:
-           - ai-chat-delegation
+           - ${DELEGATION_CLIENT_ID}
          signIn:
            resolvers:
              - resolver: preferredUsernameMatchingUserEntityName
@@ -155,17 +159,17 @@ A delegated run goes from the confirmed plan to the child workflow:
 - An AI-drafted document cannot be opened as a pull request through delegation. The result of `knowledge.draft_org_doc` is not passed into the plan draft, and no step turns that text into a delegated pull request. See [17 — Search Catalog Knowledge](17-search-knowledge.md).
 - The delegation panel shows the parent workflow's `delegationStatus`. When the parent snapshot includes `waitingForApproval`, the panel shows the step title, entity, definition of done, expiry, and **Approve step** / **Reject step**. Approve and reject send an Update on the parent workflow. This repository does not query the child workflow. If the parent does not report the child's wait, the panel does not show it.
 - A delegated run has no later sign-in. Sign-in happens once, in the offline Authorization Code redirect at confirm time. Sign-in again is the long-task reauth path. See [10 — Hand Long Tasks to Temporal or A2A](10-async-tasks.md).
-- Chain limits, and whether they can be raised:
+- Chain limits. `temporal-code-agent` caps each value at the default below. AI Chat accepts a larger number, but the run still stops at the cap. You can only lower a limit:
 
-  | Limit                                               | Default  | Can it be raised                                                                    |
-  | --------------------------------------------------- | -------- | ----------------------------------------------------------------------------------- |
-  | `upperBound.budget.maxTotalTokens`                  | `100000` | Yes. The maximum is in the configuration reference                                  |
-  | `upperBound.budget.maxToolCalls`                    | `40`     | Yes. The maximum is in the configuration reference                                  |
-  | `upperBound.budget.maxWallClockSeconds`             | `7200`   | Yes. This is active wall-clock time, sent as `limits.maxExecutionMs`                |
-  | `defaults.approvalTimeoutSeconds`                   | `86400`  | Yes. This is how long a step waits for approval, sent as `limits.approvalTimeoutMs` |
-  | `upperBound.budget.maxSteps` and `maxStepsPerChain` | `10`     | No. The ceiling is 10                                                               |
+  | Limit                                               | Default  | Notes                                                                      |
+  | --------------------------------------------------- | -------- | -------------------------------------------------------------------------- |
+  | `upperBound.budget.maxTotalTokens`                  | `100000` | Total tokens of the agent steps                                            |
+  | `upperBound.budget.maxToolCalls`                    | `40`     | Total tool calls of the agent steps                                        |
+  | `upperBound.budget.maxWallClockSeconds`             | `7200`   | Active wall-clock time of the agent steps, sent as `limits.maxExecutionMs` |
+  | `defaults.approvalTimeoutSeconds`                   | `86400`  | How long a step waits for approval, sent as `limits.approvalTimeoutMs`     |
+  | `upperBound.budget.maxSteps` and `maxStepsPerChain` | `10`     | AI Chat rejects a value above 10                                           |
 
-  The token, tool-call, and time limits apply to agent steps only. A workflow step uses its own limits. Automatic approval is stricter: all four budget numbers must be strictly below the automatic-approval ceilings (defaults: tokens `30000`, tool calls `15`, steps `5`, wall clock `1800` seconds), and the plan lifetime cannot exceed the automatic-approval lifetime (default `3600` seconds). A plan with a workflow step, and a plan that included earlier conversation, always needs a person to confirm it. Tools in `merge`, `deploy`, or `permission`, and untagged write tools, cannot be listed in the automatic-approval template.
+  The token, tool-call, and time limits apply to agent steps only. A workflow step uses its own limits and can run for at most 23 hours. Automatic approval is stricter: all four budget numbers must be strictly below the automatic-approval ceilings (defaults: tokens `30000`, tool calls `15`, steps `5`, wall clock `1800` seconds), and the plan lifetime cannot exceed the automatic-approval lifetime (default `3600` seconds). A plan with a workflow step, and a plan that included earlier conversation, always needs a person to confirm it. Tools in `merge`, `deploy`, or `permission`, and untagged write tools, cannot be listed in the automatic-approval template.
 
 - A user can have at most `maxChainsPerUser` delegations in progress (default `2`).
 - When Temporal has closed the delegation workflow while the status query still said queued, running, or waiting for approval, and the workflow did not finalize a result, the chat reports the run as failed. The reason is `Delegation workflow ended without a finalized result`, or `Delegation workflow closed without finalizing a result` when the query itself said completed and the result was not finalized. The report still lists each step, so one step can be completed while the run is failed. A step may already have finished work outside this repository, and the chat can still report the run as failed. When the workspace was unavailable at a step, the report says `workspace worktree was unavailable at step ...`.
@@ -190,9 +194,9 @@ The keys on this page:
 | `aiChat.delegation.maxStepsPerChain`                      | `10`                                      | Steps in one chain. Cannot exceed 10                                                        |
 | `aiChat.delegation.draftTimeoutSeconds`                   | `20`                                      | Seconds for one plan-draft model call                                                       |
 | `aiChat.delegation.defaults.approvalTimeoutSeconds`       | `86400`                                   | Seconds a step waits for approval                                                           |
-| `aiChat.delegation.upperBound.budget.maxTotalTokens`      | `100000`                                  | Token cap for one chain. Can be raised                                                      |
-| `aiChat.delegation.upperBound.budget.maxToolCalls`        | `40`                                      | Tool-call cap for one chain. Can be raised                                                  |
-| `aiChat.delegation.upperBound.budget.maxWallClockSeconds` | `7200`                                    | Active wall-clock seconds for one chain. Can be raised                                      |
+| `aiChat.delegation.upperBound.budget.maxTotalTokens`      | `100000`                                  | Token cap for one chain. The code agent caps it at the default                              |
+| `aiChat.delegation.upperBound.budget.maxToolCalls`        | `40`                                      | Tool-call cap for one chain. The code agent caps it at the default                          |
+| `aiChat.delegation.upperBound.budget.maxWallClockSeconds` | `7200`                                    | Active wall-clock seconds for one chain. The code agent caps it at the default              |
 | `actionScopeGateway.enabled`                              | `true` when the gateway is installed      | Whether delegated-token scopes are checked                                                  |
 | `actionScopeGateway.enforceDelegatedScope`                | `false`                                   | When true, a delegated token with no scope gets HTTP 403                                    |
 | `auth.providers.keycloak-bearer.jwksUri`                  | `${issuer}/protocol/openid-connect/certs` | JWKS URL                                                                                    |
