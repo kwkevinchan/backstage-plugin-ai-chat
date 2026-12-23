@@ -163,6 +163,7 @@ describe('sharing a session', () => {
       }).expect(201);
       expect(created.body).toEqual({
         id: expect.any(String),
+        audience: 'subject',
         subjectRef: 'user:default/bob',
         mode: 'snapshot',
         upToSeq: atSeq,
@@ -257,6 +258,7 @@ describe('sharing a session', () => {
         actorRef: 'user:default/jane',
         sessionId: id,
         shareId,
+        audience: 'subject',
         subjectRef: 'user:default/bob',
         mode: 'live',
         expiresAt: '2026-01-01T02:00:00.000Z',

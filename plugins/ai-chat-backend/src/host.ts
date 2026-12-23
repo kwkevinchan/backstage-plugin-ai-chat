@@ -213,6 +213,8 @@ export type HostPorts = {
     store: ExpiredSessionStore;
   };
   liveShares?: LiveShareLimits;
+  /** `aiChat.sharing.signedInUsers`; on when left out. */
+  signedInUsers?: { enabled: boolean };
   asyncTasks?: {
     refresher?: AsyncTaskRefresher;
     limiter?: AsyncTaskPollLimiter;
@@ -465,6 +467,7 @@ export function createHost(ports: HostPorts) {
     clock,
     ids: ports.ids,
     live,
+    signedInUsers: ports.signedInUsers ?? { enabled: true },
   });
   const queueService = new QueueService({
     sessions,

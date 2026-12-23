@@ -291,22 +291,25 @@
 
 ### `POST /sessions/{id}/shares`
 
-把對話唯讀地分享給一位使用者或一個群組。
+把對話唯讀地分享給一位使用者、一個群組，或所有登入者。
 
 - 請求本文：
 
-| 欄位                      | 說明                                                                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `subjectRef`              | `user:<namespace>/<name>` 或 `group:<namespace>/<name>`。不能是擁有者自己                                           |
-| `mode`                    | `snapshot`（預設）或 `live`                                                                                         |
-| `includeToolOutputs`      | 快照是否包含工具輸出。預設包含                                                                                      |
-| `includeLaterToolOutputs` | 即時分享是否包含分享之後的工具輸出。預設不包含                                                                      |
-| `hours`                   | 即時分享的有效時數，1 到 100000，而且不超過 `aiChat.sharing.live.maxHours`。預設 `aiChat.sharing.live.defaultHours` |
+| 欄位                      | 說明                                                                                                                                                                                      |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audience`                | `subject`（預設）或 `signed-in`。`subject` 指名一位使用者或一個群組。`signed-in` 是所有登入者                                                                                             |
+| `subjectRef`              | `audience` 是 `subject` 時必填：`user:<namespace>/<name>` 或 `group:<namespace>/<name>`。不能是擁有者自己。`audience` 是 `signed-in` 時不得帶。兩者都沒帶是 400，不會變成分享給所有登入者 |
+| `mode`                    | `snapshot`（預設）或 `live`                                                                                                                                                               |
+| `includeToolOutputs`      | 快照是否包含工具輸出。預設包含                                                                                                                                                            |
+| `includeLaterToolOutputs` | 即時分享是否包含分享之後的工具輸出。預設不包含                                                                                                                                            |
+| `hours`                   | 即時分享的有效時數，1 到 100000，而且不超過 `aiChat.sharing.live.maxHours`。預設 `aiChat.sharing.live.defaultHours`                                                                       |
 
-- 回應 201：`ChatShare`。
+- 回應 201：`ChatShare`。一定有 `audience`。`audience` 是 `signed-in` 時沒有 `subjectRef`。
 - 錯誤：
+  - 400 `InputError`：`audience` 是 `subject` 卻沒帶 `subjectRef`，或 `subjectRef` 和 `audience: signed-in` 一起帶。
   - 400 `InvalidShare`：`subjectRef` 不是 `user:` 或 `group:`、是擁有者自己，或欄位和模式不合。
   - 400 `LiveSharingDisabled`：要建立即時分享，但管理者關閉了即時分享。
+  - 400 `SignedInSharingDisabled`：要建立「所有登入者」的分享，但 `aiChat.sharing.signedInUsers.enabled` 是 false。
   - 404。
 
 ### `PATCH /sessions/{id}/shares/{shareId}`
@@ -387,7 +390,7 @@
 
 讀一則訊息可以帶什麼。用戶端上傳圖片前，用它檢查圖片。
 
-- 回應 200：`ChatInputConfig`。內容包含圖片的上限、模型是否讀圖片、插入訊息和佇列的上限、引用的上限、選填的快捷提問 `quickPrompts`、上下文預算 `context.tokenBudget`（`aiChat.context.tokenBudget`）、目前頁面快照設定 `pageSnapshot`（`aiChat.input.pageSnapshot`），以及去敏的模型可用清單（`models`、`agentModels`、`defaultAgentId`，絕不含 `apiKey`、`baseUrl` 或供應商私有設定）。
+- 回應 200：`ChatInputConfig`。內容包含圖片的上限、模型是否讀圖片、插入訊息和佇列的上限、引用的上限、選填的快捷提問 `quickPrompts`、上下文預算 `context.tokenBudget`（`aiChat.context.tokenBudget`）、目前頁面快照設定 `pageSnapshot`（`aiChat.input.pageSnapshot`）、去敏的模型可用清單（`models`、`agentModels`、`defaultAgentId`，絕不含 `apiKey`、`baseUrl` 或供應商私有設定），以及 `sharing.signedInUsers`（`aiChat.sharing.signedInUsers.enabled`）。沒有 `sharing` 時，把每個分享選項都當成關閉。
 - 錯誤：只有共通的 401、403。
 
 ## 圖片
@@ -793,6 +796,7 @@
 | 400  | `InputError`                        | 本文或參數不符合規則；工具集、Agent 或實體不存在或不能用                                                                           |
 | 400  | `InvalidShare`                      | 分享的對象或欄位不對                                                                                                               |
 | 400  | `LiveSharingDisabled`               | 即時分享已關閉                                                                                                                     |
+| 400  | `SignedInSharingDisabled`           | 「所有登入者」的分享已關閉                                                                                                         |
 | 400  | `InvalidAttachment`                 | 圖片的內容或名稱不對                                                                                                               |
 | 400  | `TooManyAttachments`                | 一則訊息的圖片太多                                                                                                                 |
 | 400  | `TooManyReferences`                 | 一則訊息的引用太多                                                                                                                 |

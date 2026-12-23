@@ -164,6 +164,10 @@ export interface AiChatConfig {
       /** Longest life of a live share, in hours. */
       maxHours: number;
     };
+    signedInUsers: {
+      /** Whether a share may target every signed-in user. */
+      enabled: boolean;
+    };
   };
   /**
    * Days a session is kept after its last change (SE-05). 0 deletes nothing.
@@ -365,9 +369,10 @@ function readImageLimits(config: Config): ImageLimits {
 }
 
 /**
- * `sharing` and `live` may be left out. `enabled: false` refuses a new live
- * share and a new expiry. The hours are positive integers and the default is
- * not longer than the maximum.
+ * `sharing`, `live` and `signedInUsers` may be left out. `live.enabled: false`
+ * refuses a new live share and a new expiry. `signedInUsers.enabled: false`
+ * refuses a new signed-in share. The hours are positive integers and the
+ * default is not longer than the maximum.
  */
 function readSharing(config: Config): AiChatConfig['sharing'] {
   const enabled =
@@ -388,7 +393,13 @@ function readSharing(config: Config): AiChatConfig['sharing'] {
       `aiChat.sharing.live.defaultHours (${defaultHours}) must not be greater than aiChat.sharing.live.maxHours (${maxHours})`,
     );
   }
-  return { live: { enabled, defaultHours, maxHours } };
+  return {
+    live: { enabled, defaultHours, maxHours },
+    signedInUsers: {
+      enabled:
+        config.getOptionalBoolean('sharing.signedInUsers.enabled') ?? true,
+    },
+  };
 }
 
 /**

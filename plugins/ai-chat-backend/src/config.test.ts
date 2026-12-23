@@ -70,7 +70,10 @@ describe('readAiChatConfig', () => {
       maxToolOutputChars: 20000,
       toolOutput: [],
       writesPerMinute: undefined,
-      sharing: { live: { enabled: true, defaultHours: 24, maxHours: 72 } },
+      sharing: {
+        live: { enabled: true, defaultHours: 24, maxHours: 72 },
+        signedInUsers: { enabled: true },
+      },
       retentionDays: 90,
       expiredSessions: { store: 'none' },
       notifications: { linkPath: '/ai-chat' },
@@ -363,15 +366,23 @@ describe('readAiChatConfig', () => {
       ).sharing;
     expect(read()).toEqual({
       live: { enabled: true, defaultHours: 24, maxHours: 72 },
+      signedInUsers: { enabled: true },
     });
     expect(read({})).toEqual({
       live: { enabled: true, defaultHours: 24, maxHours: 72 },
+      signedInUsers: { enabled: true },
     });
     expect(read({ live: { enabled: false } })).toEqual({
       live: { enabled: false, defaultHours: 24, maxHours: 72 },
+      signedInUsers: { enabled: true },
     });
     expect(read({ live: { defaultHours: 12, maxHours: 48 } })).toEqual({
       live: { enabled: true, defaultHours: 12, maxHours: 48 },
+      signedInUsers: { enabled: true },
+    });
+    expect(read({ signedInUsers: { enabled: false } })).toEqual({
+      live: { enabled: true, defaultHours: 24, maxHours: 72 },
+      signedInUsers: { enabled: false },
     });
     expect(() => read({ live: { defaultHours: 0 } })).toThrow(
       /aiChat\.sharing\.live\.defaultHours must be a positive integer/,
@@ -1030,7 +1041,10 @@ describe('the configuration in the reference docs', () => {
         },
       },
       maxToolOutputChars: 20000,
-      sharing: { live: { enabled: true, defaultHours: 24, maxHours: 72 } },
+      sharing: {
+        live: { enabled: true, defaultHours: 24, maxHours: 72 },
+        signedInUsers: { enabled: true },
+      },
       retentionDays: 90,
       quickPrompts: [
         {

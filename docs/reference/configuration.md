@@ -554,6 +554,10 @@ aiChat:
       defaultHours: 24
       # Maximum lifetime of a live share in hours. Positive integer. Default: 72.
       maxHours: 72
+    signedInUsers:
+      # Whether a share may target every signed-in user. When false, creating one is refused with 400 SignedInSharingDisabled.
+      # Existing shares still grant read, refresh, cancel and a new life. Default: true.
+      enabled: true
   retention:
     # Days to keep a Session after its last change. One day is 24 hours. A Session changed exactly this long ago is kept.
     # 0 keeps all Sessions. Non-negative integer. Default: 90.

@@ -365,6 +365,16 @@ export class LiveSharingDisabled extends ChatDomainError {
   }
 }
 
+/** A signed-in share cannot be created; `aiChat.sharing.signedInUsers.enabled` is false. */
+export class SignedInSharingDisabled extends ChatDomainError {
+  constructor() {
+    super(
+      'SIGNED_IN_SHARING_DISABLED',
+      'The administrator does not allow shares with every signed-in user',
+    );
+  }
+}
+
 /** A direct start was refused before a run was created. */
 export class DirectStartRejected extends ChatDomainError {
   readonly statusCode: number;

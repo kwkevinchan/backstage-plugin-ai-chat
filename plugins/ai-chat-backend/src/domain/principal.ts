@@ -39,4 +39,9 @@ export type Principal = {
    * confirm plans or approve pending actions.
    */
   delegated?: boolean;
+  /**
+   * True when the user is the Backstage guest user (`auth.providers.guest`).
+   * A guest cannot read a share whose audience is every signed-in user.
+   */
+  guest?: boolean;
 };

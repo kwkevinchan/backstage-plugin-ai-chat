@@ -112,10 +112,13 @@ The system does not delete the objects in S3. To remove them on a schedule, set 
 
 You can share a Session, cancel the share, and see what the recipient sees. You can copy a shared Session and an expired Session into a new Session of your own.
 
+A live share queries the database about once a second for each person who is watching while a Run is in progress. A signed-in share that many people open at once increases that load with the number of viewers.
+
 ## Troubleshooting
 
 - If there is no **Share** button, you opened a Session that someone shared with you. Only the owner can share.
 - If a live share cannot be created, the administrator may have set `aiChat.sharing.live.enabled: false`.
+- If a share with every signed-in user cannot be created, the administrator may have set `aiChat.sharing.signedInUsers.enabled: false`.
 - If **Expires in (hours)** gives an error, enter an integer from 1 to `aiChat.sharing.live.maxHours`. The default maximum is 72.
 - If **Copy link** shows `Could not copy the conversation link.`, the browser did not allow access to the clipboard. Copy the address from the address bar of the browser instead.
 - If the recipient cannot read the Session, check that **Recipient** is correct and that the share is still in **Active shares**.

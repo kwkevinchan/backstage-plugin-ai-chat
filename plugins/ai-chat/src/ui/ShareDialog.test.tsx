@@ -29,6 +29,7 @@ function renderView(ui: ReactElement) {
 function shareFixture(overrides: Partial<ChatShare> = {}): ChatShare {
   return {
     id: 'sh-1',
+    audience: 'subject',
     subjectRef: 'user:default/bob',
     mode: 'snapshot',
     upToSeq: 2,

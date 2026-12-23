@@ -311,6 +311,8 @@ export async function createWorld(
     writesPerMinute?: number;
     /** `aiChat.sharing.live`; the defaults of the plugin when not given. */
     liveShares?: LiveShareLimits;
+    /** `aiChat.sharing.signedInUsers`; on when not given. */
+    signedInUsers?: { enabled: boolean };
     /** Where the retention keeps the expired sessions; nowhere by default. */
     expiredStore?: ExpiredSessionStore;
     /** External AgentRuntimes registered on the host; none by default. */
@@ -596,6 +598,7 @@ export async function createWorld(
       concurrentRunsLimit: extra.concurrentRunsLimit,
       cancelSignal,
       ...(options.liveShares && { liveShares: options.liveShares }),
+      ...(options.signedInUsers && { signedInUsers: options.signedInUsers }),
       ...(options.expiredStore && {
         expiredSessions: {
           sessions: new KnexExpiredSessionRepository(knex),

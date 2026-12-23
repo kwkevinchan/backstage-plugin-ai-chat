@@ -676,8 +676,9 @@ export interface Config {
       };
     };
     /**
-     * Limits for a share that keeps updating. Read at startup. When
-     * `sharing` or `live` is left out, the defaults are used.
+     * Limits for a share that keeps updating, and whether a share may
+     * target every signed-in user. Read at startup. When `sharing`, `live`
+     * or `signedInUsers` is left out, the defaults are used.
      */
     sharing?: {
       live?: {
@@ -696,6 +697,14 @@ export interface Config {
          * least `defaultHours`. Defaults to 72.
          */
         maxHours?: number;
+      };
+      signedInUsers?: {
+        /**
+         * Whether a share may target every signed-in user. Defaults to
+         * true. `false` refuses a new signed-in share. Existing shares
+         * still grant read, refresh, cancel and a new life.
+         */
+        enabled?: boolean;
       };
     };
     /**

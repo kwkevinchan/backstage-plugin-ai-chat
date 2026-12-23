@@ -28,6 +28,7 @@ import {
   InsertLimitReached,
   InvalidShare,
   LiveSharingDisabled,
+  SignedInSharingDisabled,
   NoActiveRun,
   NotSessionOwner,
   QueueChanged,
@@ -78,6 +79,7 @@ describe('toHttpError', () => {
     [new ShareNotFound('sh1'), 'ShareNotFound', 404],
     [new InvalidShare('hours must be an integer'), 'InvalidShare', 400],
     [new LiveSharingDisabled(), 'LiveSharingDisabled', 400],
+    [new SignedInSharingDisabled(), 'SignedInSharingDisabled', 400],
   ])(
     'keeps the name of %p in the answer, with the status %p',
     (error, name, status) => {

@@ -19,13 +19,14 @@ import { SessionNotFound, type Share } from '../../domain';
 import {
   isSessionOwnerRule,
   isSharedWithRule,
+  isSharedWithSignedInUsersRule,
   loadSessionAccess,
   registerSessionAccess,
   sessionAccessResourceRef,
 } from './sessionAccess';
 
 describe('registerSessionAccess', () => {
-  it('registers the read and cancel permissions and the two rules', () => {
+  it('registers the read and cancel permissions and the three rules', () => {
     const added: Array<{
       permissions?: { name: string }[];
       rules: { name: string }[];
@@ -46,9 +47,11 @@ describe('registerSessionAccess', () => {
       getPermissionRuleset() {
         return {
           getRuleByName(name: string) {
-            const rule = [isSessionOwnerRule, isSharedWithRule].find(
-              one => one.name === name,
-            );
+            const rule = [
+              isSessionOwnerRule,
+              isSharedWithRule,
+              isSharedWithSignedInUsersRule,
+            ].find(one => one.name === name);
             if (!rule) throw new Error(name);
             return rule;
           },
@@ -80,12 +83,17 @@ describe('registerSessionAccess', () => {
             resourceType: 'ai-chat-session',
           },
         ],
-        rules: [isSessionOwnerRule, isSharedWithRule],
+        rules: [
+          isSessionOwnerRule,
+          isSharedWithRule,
+          isSharedWithSignedInUsersRule,
+        ],
       },
     ]);
     expect(added[0].rules.map(rule => rule.name).sort()).toEqual([
       'IS_SESSION_OWNER',
       'IS_SHARED_WITH',
+      'IS_SHARED_WITH_SIGNED_IN_USERS',
     ]);
   });
 
@@ -115,6 +123,7 @@ describe('registerSessionAccess', () => {
         ownerRef: 'user:default/jane',
         shares: [
           {
+            audience: 'subject',
             subjectRef: 'group:default/team',
             revokedAt: '2026-03-01T00:00:00.000Z',
           },

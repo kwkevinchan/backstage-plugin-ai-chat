@@ -198,4 +198,22 @@ describe('KnexShareRepository', () => {
     expect(await p.shares.get(session.id, share.id)).toEqual(revoked);
     expect(await p.shares.revoke(session.id, 'missing')).toBeUndefined();
   });
+
+  it('stores a signed-in share as subject_ref * and maps it back without a subject', async () => {
+    const session = await p.sessions.create(NEW_SESSION);
+    const share = await p.shares.add({
+      sessionId: session.id,
+      audience: 'signed-in',
+      createdBy: session.ownerRef,
+    });
+    expect(share).toMatchObject({
+      audience: 'signed-in',
+      createdBy: session.ownerRef,
+    });
+    expect(share.subjectRef).toBeUndefined();
+    const raw = await p.knex('shares').where({ id: share.id }).first();
+    expect(raw.subject_ref).toBe('*');
+    expect(await p.shares.get(session.id, share.id)).toEqual(share);
+    expect(await p.shares.listBySession(session.id)).toEqual([share]);
+  });
 });

@@ -119,6 +119,7 @@ describe('shareAuditEvent', () => {
       actorRef: 'user:default/jane',
       sessionId: 's1',
       shareId: 'sh1',
+      audience: 'subject',
       subjectRef: 'user:default/bob',
       mode: 'snapshot',
       upToSeq: 3,

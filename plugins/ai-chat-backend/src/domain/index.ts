@@ -58,6 +58,7 @@ export {
   InvalidAttachment,
   InvalidShare,
   LiveSharingDisabled,
+  SignedInSharingDisabled,
   ModelNotAllowed,
   ModelSelectionNotSupported,
   NoActiveRun,
@@ -121,6 +122,7 @@ export {
   normalizeSubjectRef,
   shareGrantsRead,
   shareModeOf,
+  shareNamesPrincipal,
   shareScope,
   updatedShareScope,
 } from './share';
@@ -128,6 +130,7 @@ export type {
   LiveShareLimits,
   NewShare,
   Share,
+  ShareAudience,
   ShareChange,
   ShareMode,
   ShareRequest,

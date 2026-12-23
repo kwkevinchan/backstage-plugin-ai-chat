@@ -226,9 +226,11 @@ export function toChatToolset(toolset: Toolset): ChatToolset {
 }
 
 export function toChatShare({ share, expired }: ShareView): ChatShare {
+  const audience = share.audience ?? 'subject';
   return {
     id: share.id,
-    subjectRef: share.subjectRef,
+    audience,
+    ...(share.subjectRef !== undefined && { subjectRef: share.subjectRef }),
     mode: shareModeOf(share),
     ...(share.upToSeq !== undefined && { upToSeq: share.upToSeq }),
     ...(share.outputsUpToSeq !== undefined && {

@@ -61,7 +61,10 @@ export class SharesController {
       await this.useCases.shareSession.execute({
         principal,
         sessionId,
-        subjectRef: request.subjectRef,
+        ...(request.audience !== undefined && { audience: request.audience }),
+        ...(request.subjectRef !== undefined && {
+          subjectRef: request.subjectRef,
+        }),
         ...(request.mode !== undefined && { mode: request.mode }),
         ...(request.includeToolOutputs !== undefined && {
           includeToolOutputs: request.includeToolOutputs,

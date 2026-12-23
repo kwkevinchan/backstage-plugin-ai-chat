@@ -26,7 +26,7 @@ The export count is the number of lines starting with `export` in each API repor
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 132     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 133     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 78      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
@@ -319,7 +319,8 @@ Types, permissions, constants, and functions shared between frontend and backend
 | `ChatQueue`                 | interface | Session queue                                                           |
 | `ChatQueuedMessage`         | interface | Message waiting for the Run to end                                      |
 | `ChatQueuePausedReason`     | type      | Why the queue did not automatically send its next message               |
-| `ChatShare`                 | interface | One share as seen by the owner                                          |
+| `ChatShare`                 | interface | One share as seen by the owner. Always has `audience`.                  |
+| `ChatShareAudience`         | type      | `subject` or `signed-in`                                                |
 | `ChatShareMode`             | type      | `snapshot` or `live`                                                    |
 | `ChatStepModelInput`        | interface | Model input for one Step                                                |
 | `ChatModelMessage`          | type      | One message in model input                                              |
@@ -620,19 +621,19 @@ export const features = [aiChatPlugin];
 
 Backend plugin, two built-in modules, and permission policy conditions.
 
-| Export                                   | Kind           | Purpose                                                                          |
-| ---------------------------------------- | -------------- | -------------------------------------------------------------------------------- |
-| `default`                                | BackendFeature | Backend plugin `ai-chat`                                                         |
-| `aiChatNotificationsModule`              | BackendFeature | Sends a Backstage notification to the owner when a Run is marked `expired`       |
-| `aiChatSignalsModule`                    | BackendFeature | Publishes Session changes on channel `ai-chat` when Signals backend is installed |
-| `aiChatSessionConditions`                | const          | Two conditions for `ai-chat.session.read`: `isSessionOwner`, `isSharedWith`      |
-| `createAiChatConditionalDecision`        | const          | Wraps `ai-chat.session.read` conditions into a CONDITIONAL decision              |
-| `aiChatToolsetConditions`                | const          | Condition `isToolset` for `ai-chat.toolset.use`                                  |
-| `createAiChatToolsetConditionalDecision` | const          | Wraps `ai-chat.toolset.use` conditions into a CONDITIONAL decision               |
-| `SessionAccess`                          | type           | Session view seen by conditions: owner and shares                                |
-| `SessionAccessQuery`                     | type           | Query fragment produced by session conditions                                    |
-| `ToolsetAccess`                          | type           | Toolset view seen by conditions                                                  |
-| `ToolsetAccessQuery`                     | type           | Query fragment produced by toolset conditions                                    |
+| Export                                   | Kind           | Purpose                                                                                              |
+| ---------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------- |
+| `default`                                | BackendFeature | Backend plugin `ai-chat`                                                                             |
+| `aiChatNotificationsModule`              | BackendFeature | Sends a Backstage notification to the owner when a Run is marked `expired`                           |
+| `aiChatSignalsModule`                    | BackendFeature | Publishes Session changes on channel `ai-chat` when Signals backend is installed                     |
+| `aiChatSessionConditions`                | const          | Conditions for `ai-chat.session.read`: `isSessionOwner`, `isSharedWith`, `isSharedWithSignedInUsers` |
+| `createAiChatConditionalDecision`        | const          | Wraps `ai-chat.session.read` conditions into a CONDITIONAL decision                                  |
+| `aiChatToolsetConditions`                | const          | Condition `isToolset` for `ai-chat.toolset.use`                                                      |
+| `createAiChatToolsetConditionalDecision` | const          | Wraps `ai-chat.toolset.use` conditions into a CONDITIONAL decision                                   |
+| `SessionAccess`                          | type           | Session view seen by conditions: owner and shares                                                    |
+| `SessionAccessQuery`                     | type           | Query fragment produced by session conditions                                                        |
+| `ToolsetAccess`                          | type           | Toolset view seen by conditions                                                                      |
+| `ToolsetAccessQuery`                     | type           | Query fragment produced by toolset conditions                                                        |
 
 For condition usage and complete permission policy examples, see [Permission Policy Examples](reference/permissions.md#permission-policy-examples).
 

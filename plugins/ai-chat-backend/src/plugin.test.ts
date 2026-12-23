@@ -260,7 +260,11 @@ describe('aiChatPlugin', () => {
         )
         .map((rule: { name: string }) => rule.name)
         .sort(),
-    ).toEqual(['IS_SESSION_OWNER', 'IS_SHARED_WITH']);
+    ).toEqual([
+      'IS_SESSION_OWNER',
+      'IS_SHARED_WITH',
+      'IS_SHARED_WITH_SIGNED_IN_USERS',
+    ]);
   });
 
   it('registers the run cancel permission on the session resource (D-38)', async () => {
@@ -363,6 +367,35 @@ describe('aiChatPlugin', () => {
       .get('/api/ai-chat/sessions')
       .set('Authorization', mockCredentials.service.header());
     expect([none.status, service.status]).toEqual([401, 403]);
+  });
+
+  it('refuses a signed-in share without credentials (401) and with a service token (403)', async () => {
+    const server = await startBackend();
+    const created = await request(server)
+      .post('/api/ai-chat/sessions')
+      .set('Authorization', alice)
+      .expect(201);
+    await request(server)
+      .post(`/api/ai-chat/sessions/${created.body.id}/shares`)
+      .set('Authorization', alice)
+      .send({ audience: 'signed-in' })
+      .expect(201);
+    const path = `/api/ai-chat/sessions/${created.body.id}`;
+    const none = await request(server).get(path);
+    const service = await request(server)
+      .get(path)
+      .set('Authorization', mockCredentials.service.header());
+    expect([none.status, service.status]).toEqual([401, 403]);
+    await request(server).get(path).set('Authorization', bob).expect(200);
+  });
+
+  it('tells GET /input-config whether signed-in shares are enabled', async () => {
+    const server = await startBackend();
+    const res = await request(server)
+      .get('/api/ai-chat/input-config')
+      .set('Authorization', alice)
+      .expect(200);
+    expect(res.body.sharing).toEqual({ signedInUsers: true });
   });
 
   it('creates, lists, reads and deletes sessions of the user only', async () => {

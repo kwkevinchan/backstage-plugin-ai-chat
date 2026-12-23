@@ -59,7 +59,11 @@ describe('AiChatClient', () => {
   });
 
   it('lists, makes, changes and cancels the shares of a session (P2-04)', async () => {
-    const share = { id: 'sh/1', subjectRef: 'user:default/bob' };
+    const share = {
+      id: 'sh/1',
+      audience: 'subject',
+      subjectRef: 'user:default/bob',
+    };
     const { client, fetch } = setup(() => json({ items: [share], ...share }));
     expect(await client.listShares('a/b')).toEqual([share]);
     expect(

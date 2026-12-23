@@ -60,11 +60,11 @@
 
 三個權限的條件規則：
 
-| 權限                   | 資源類型          | 條件規則                             | 匯出的條件工廠                                                      |
-| ---------------------- | ----------------- | ------------------------------------ | ------------------------------------------------------------------- |
-| `ai-chat.session.read` | `ai-chat-session` | `IS_SESSION_OWNER`、`IS_SHARED_WITH` | `aiChatSessionConditions`、`createAiChatConditionalDecision`        |
-| `ai-chat.run.cancel`   | `ai-chat-session` | `IS_SESSION_OWNER`、`IS_SHARED_WITH` | `aiChatSessionConditions`、`createAiChatConditionalDecision`        |
-| `ai-chat.toolset.use`  | `ai-chat-toolset` | `IS_TOOLSET`                         | `aiChatToolsetConditions`、`createAiChatToolsetConditionalDecision` |
+| 權限                   | 資源類型          | 條件規則                                                               | 匯出的條件工廠                                                      |
+| ---------------------- | ----------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `ai-chat.session.read` | `ai-chat-session` | `IS_SESSION_OWNER`、`IS_SHARED_WITH`、`IS_SHARED_WITH_SIGNED_IN_USERS` | `aiChatSessionConditions`、`createAiChatConditionalDecision`        |
+| `ai-chat.run.cancel`   | `ai-chat-session` | `IS_SESSION_OWNER`、`IS_SHARED_WITH`、`IS_SHARED_WITH_SIGNED_IN_USERS` | `aiChatSessionConditions`、`createAiChatConditionalDecision`        |
+| `ai-chat.toolset.use`  | `ai-chat-toolset` | `IS_TOOLSET`                                                           | `aiChatToolsetConditions`、`createAiChatToolsetConditionalDecision` |
 
 - 權限定義在 `plugins/ai-chat-common/src/permissions.ts#aiChatSessionReadPermission`、`plugins/ai-chat-common/src/permissions.ts#aiChatRunCancelPermission`、`plugins/ai-chat-common/src/permissions.ts#aiChatToolsetUsePermission`。
 - 條件規則和工廠在 `plugins/ai-chat-backend/src/adapters/backstage/sessionAccess.ts#isSessionOwnerRule` 和 `plugins/ai-chat-backend/src/adapters/backstage/toolsetAccess.ts#isToolsetRule`。
@@ -111,13 +111,13 @@
 
 ## 分享、複製、保存期限
 
-| 概念                          | 設定鍵                   | 路由                                                                                    | 檢查             |
-| ----------------------------- | ------------------------ | --------------------------------------------------------------------------------------- | ---------------- |
-| 分享                          | `sharing.live`           | `GET`、`POST /sessions/:id/shares`；`PATCH`、`DELETE /sessions/:id/shares/:shareId`     | 擁有者           |
-| 複製                          | —                        | `POST /sessions/:id/fork`                                                               | 讀取             |
-| 保存期限                      | `retention.days`         | —                                                                                       | —                |
-| 過期對話                      | `retention.expired`      | `GET /expired-sessions`、`GET /expired-sessions/:id`、`POST /expired-sessions/:id/fork` | 過期對話的擁有者 |
-| Run 被標成 `expired` 時的通知 | `notifications.linkPath` | —                                                                                       | —                |
+| 概念                          | 設定鍵                                  | 路由                                                                                    | 檢查             |
+| ----------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------- | ---------------- |
+| 分享                          | `sharing.live`、`sharing.signedInUsers` | `GET`、`POST /sessions/:id/shares`；`PATCH`、`DELETE /sessions/:id/shares/:shareId`     | 擁有者           |
+| 複製                          | —                                       | `POST /sessions/:id/fork`                                                               | 讀取             |
+| 保存期限                      | `retention.days`                        | —                                                                                       | —                |
+| 過期對話                      | `retention.expired`                     | `GET /expired-sessions`、`GET /expired-sessions/:id`、`POST /expired-sessions/:id/fork` | 過期對話的擁有者 |
+| Run 被標成 `expired` 時的通知 | `notifications.linkPath`                | —                                                                                       | —                |
 
 - 通知要另外安裝後端模組 `aiChatNotificationsModule`，它透過 Backstage Notifications 送出。
 - 對話的狀態改變時，後端模組 `aiChatSignalsModule` 透過 Backstage Signals 的 `ai-chat` 頻道告訴擁有者。狀態有四種：`running`、`waiting_approval`、`replied`、`idle`（Run 失敗、被停止或 `expired`）。沒有裝這個模組時，頁面定時重新讀對話列表。

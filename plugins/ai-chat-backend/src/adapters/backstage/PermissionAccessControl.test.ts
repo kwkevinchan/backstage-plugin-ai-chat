@@ -32,6 +32,7 @@ import {
   createAiChatConditionalDecision,
   isSessionOwnerRule,
   isSharedWithRule,
+  isSharedWithSignedInUsersRule,
 } from './sessionAccess';
 import {
   aiChatToolsetConditions,
@@ -89,6 +90,7 @@ function permissionsReturning(decision: PolicyDecision): PermissionsService {
 const authorizer = createConditionAuthorizer([
   isSessionOwnerRule,
   isSharedWithRule,
+  isSharedWithSignedInUsersRule,
 ]);
 const toolsetAuthorizer = createConditionAuthorizer([isToolsetRule]);
 
@@ -215,6 +217,76 @@ describe('PermissionAccessControl', () => {
         shares: [share({ subjectRef: 'group:default/team' })],
       }),
     ).toBe(false);
+
+    const onlySignedIn = control(
+      createAiChatConditionalDecision(
+        aiChatSessionReadPermission,
+        aiChatSessionConditions.isSharedWithSignedInUsers({}),
+      ),
+    );
+    expect(
+      await onlySignedIn.canReadSession({
+        session,
+        principal: cara,
+        shares: [share({ audience: 'signed-in' })],
+      }),
+    ).toBe(true);
+    expect(
+      await onlySignedIn.canReadSession({
+        session,
+        principal: bob,
+        shares: [share({ subjectRef: 'group:default/team' })],
+      }),
+    ).toBe(false);
+    const guest = { ...cara, guest: true as const };
+    expect(
+      await onlySignedIn.canReadSession({
+        session,
+        principal: guest,
+        shares: [share({ audience: 'signed-in' })],
+      }),
+    ).toBe(false);
+
+    const namedOnly = control(
+      createAiChatConditionalDecision(
+        aiChatSessionReadPermission,
+        aiChatSessionConditions.isSharedWith({
+          subjectRefs: ['user:default/cara'],
+        }),
+      ),
+    );
+    expect(
+      await namedOnly.canReadSession({
+        session,
+        principal: cara,
+        shares: [share({ audience: 'signed-in' })],
+      }),
+    ).toBe(false);
+  });
+
+  it('ALLOW grants a signed-in share to a signed-in user and not to a guest', async () => {
+    const access = control({ result: AuthorizeResult.ALLOW });
+    expect(
+      await access.canReadSession({
+        session,
+        principal: cara,
+        shares: [share({ audience: 'signed-in' })],
+      }),
+    ).toBe(true);
+    expect(
+      await access.canReadSession({
+        session,
+        principal: { ...cara, guest: true },
+        shares: [share({ audience: 'signed-in' })],
+      }),
+    ).toBe(false);
+    expect(
+      await access.canReadSession({
+        session,
+        principal: { ...cara, guest: true },
+        shares: [share({ subjectRef: 'user:default/cara' })],
+      }),
+    ).toBe(true);
   });
 
   describe('canCancelRun (D-38)', () => {
@@ -256,13 +328,30 @@ describe('PermissionAccessControl', () => {
       }
     });
 
-    it('ALLOW of a policy lets someone who is not the owner stop a run', async () => {
+    it('ALLOW of a policy lets a named sharee stop a run and not a signed-in-only reader', async () => {
       const access = control({ result: AuthorizeResult.ALLOW }, true);
       expect(
         await access.canCancelRun({ session, principal: bob, shares }),
       ).toBe(true);
       expect(
         await access.canCancelRun({ session, principal: cara, shares: [] }),
+      ).toBe(false);
+      expect(
+        await access.canCancelRun({
+          session,
+          principal: cara,
+          shares: [share({ audience: 'signed-in' })],
+        }),
+      ).toBe(false);
+      expect(
+        await access.canCancelRun({
+          session,
+          principal: cara,
+          shares: [
+            share({ audience: 'signed-in' }),
+            share({ id: 'sh2', subjectRef: 'user:default/cara' }),
+          ],
+        }),
       ).toBe(true);
     });
 

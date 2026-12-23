@@ -22,24 +22,28 @@ All three permissions are exported from `@kwkevinchan/backstage-plugin-ai-chat-c
 
 The backend calls `authorizeConditional` without a resource. The effect of each decision depends on the permission:
 
-| Permission             | ALLOW                                                                                     | DENY                             | CONDITIONAL                          |
-| ---------------------- | ----------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------ |
-| `ai-chat.session.read` | Uses the default rule: owner and recipients can read. Admins do not read others' Sessions | Even the owner cannot read       | Applies only the returned conditions |
-| `ai-chat.run.cancel`   | Anyone who can read the Session can stop a Run, including recipients                      | Even the owner cannot stop a Run | Applies only the returned conditions |
-| `ai-chat.toolset.use`  | Every toolset is usable                                                                   | No toolset is usable             | Only matching toolsets are usable    |
+| Permission             | ALLOW                                                                                                                     | DENY                             | CONDITIONAL                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------ |
+| `ai-chat.session.read` | Uses the default rule: owner and recipients can read. Admins do not read others' Sessions                                 | Even the owner cannot read       | Applies only the returned conditions |
+| `ai-chat.run.cancel`   | The owner, or a user or group a share names, can stop a Run. A reader who can read only through a signed-in share cannot. | Even the owner cannot stop a Run | Applies only the returned conditions |
+| `ai-chat.toolset.use`  | Every toolset is usable                                                                                                   | No toolset is usable             | Only matching toolsets are usable    |
 
-> **Warning:** When the permission framework is on and the policy returns ALLOW for `ai-chat.run.cancel`, recipients of a share can stop the owner's Run. To allow only the owner to stop a Run, return the `isSessionOwner` condition.
+> **Warning:** When the permission framework is on and the policy returns ALLOW for `ai-chat.run.cancel`, people a share names (a user or a group) can stop the owner's Run. A person who can read only through a signed-in share cannot. To allow only the owner to stop a Run, return the `isSessionOwner` condition.
 
 ### CONDITIONAL Rules for `ai-chat.session.read`
 
-These two conditions apply only to `ai-chat.session.read` and `ai-chat.run.cancel`. Import them from `aiChatSessionConditions` in `@kwkevinchan/backstage-plugin-ai-chat-backend` and wrap them with `createAiChatConditionalDecision`.
+These conditions apply only to `ai-chat.session.read` and `ai-chat.run.cancel`. Import them from `aiChatSessionConditions` in `@kwkevinchan/backstage-plugin-ai-chat-backend` and wrap them with `createAiChatConditionalDecision`.
 
-| Condition        | Rule Name          | Parameters                  | Matches When                                                           |
-| ---------------- | ------------------ | --------------------------- | ---------------------------------------------------------------------- |
-| `isSessionOwner` | `IS_SESSION_OWNER` | `{ userRefs: string[] }`    | The Session owner is one of the users. Group refs never count as owner |
-| `isSharedWith`   | `IS_SHARED_WITH`   | `{ subjectRefs: string[] }` | An active (non-revoked) share targets one of the users or groups       |
+| Condition                   | Rule Name                        | Parameters                  | Matches When                                                           |
+| --------------------------- | -------------------------------- | --------------------------- | ---------------------------------------------------------------------- |
+| `isSessionOwner`            | `IS_SESSION_OWNER`               | `{ userRefs: string[] }`    | The Session owner is one of the users. Group refs never count as owner |
+| `isSharedWith`              | `IS_SHARED_WITH`                 | `{ subjectRefs: string[] }` | An active (non-revoked) share names one of the users or groups         |
+| `isSharedWithSignedInUsers` | `IS_SHARED_WITH_SIGNED_IN_USERS` | none (`{}`)                 | An active (non-revoked) share targets every signed-in user             |
 
-- Conditions see the Session owner and all shares. Revoked shares are present, but `IS_SHARED_WITH` ignores them.
+- `isSharedWith` does not match a signed-in share. An organization that already wrote a condition policy must add `isSharedWithSignedInUsers` to `anyOf` before signed-in shares can be opened. This is intentional.
+- When the policy returns ALLOW, or the permission framework is off, signed-in shares can be read without that extra condition.
+- The policy only decides whether the caller may enter. Once they are in, the visible range is the union of every share that applies, including signed-in shares. So a person named on a snapshot share also sees later content when the same Session has a live signed-in share, even if the policy did not add the new condition.
+- Conditions see the Session owner and all shares. Revoked shares are present, but `IS_SHARED_WITH` and `IS_SHARED_WITH_SIGNED_IN_USERS` ignore them. For a guest user, the backend drops signed-in shares before it applies the conditions.
 - Conditions ignore share expiry time. After a live share expires, recipients can still read content frozen at expiry.
 - Conditions can only narrow access. A non-owner still needs an active share to read a Session. When a condition allows access without a share, the backend returns 404.
 
@@ -118,10 +122,11 @@ A toolset that is enabled on a Session but no longer usable stays on the Session
 
 ## Permissions and Sharing
 
-- A share grants another user or a group read-only access to a Session. Recipients cannot send messages, approve calls, or view the queue and model inputs.
-- When the permission framework is off, or when the policy returns ALLOW for `ai-chat.session.read`, recipients can read records within the share scope.
+- A share grants another user or a group, or every signed-in user, read-only access to a Session. Recipients cannot send messages, approve calls, or view the queue and model inputs. A signed-in share does not appear in anyone's list and does not notify anyone.
+- The Backstage guest user cannot read a signed-in share. A share that names the guest still works, and the guest can still read their own Sessions.
+- When the permission framework is off, or when the policy returns ALLOW for `ai-chat.session.read`, recipients can read records within the share scope, signed-in shares included.
 - When the policy returns `isSessionOwner`, recipients cannot read the Session even though the share still exists.
-- When the policy returns `isSharedWith`, only recipients can read the Session and the owner cannot. Combine it with `isSessionOwner` using `anyOf`.
+- When the policy returns `isSharedWith`, only named recipients can read the Session and the owner cannot. Signed-in shares do not match. Combine it with `isSessionOwner` using `anyOf`, and add `isSharedWithSignedInUsers` to open signed-in shares.
 - Owners can fork their own Sessions. Recipients can also fork them; the new Session belongs to the user who forked it.
 
 ## Permission Policy Examples

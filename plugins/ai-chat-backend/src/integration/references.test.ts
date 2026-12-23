@@ -462,6 +462,18 @@ describe('the references of a message', () => {
       maxTextLength: 4000,
     });
     expect(config.quickPrompts).toBeUndefined();
+    expect(config.sharing).toBeUndefined();
+  });
+
+  it('includes sharing.signedInUsers in GET /input-config when provided', () => {
+    const config = inputConfigOf({
+      images: testInputConfig.images,
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5 },
+      sharing: { signedInUsers: true },
+    });
+    expect(config.sharing).toEqual({ signedInUsers: true });
   });
 
   it('includes quickPrompts in GET /input-config only when configured', () => {

@@ -50,18 +50,21 @@ export function shareAuditEvent(
     Share,
     | 'id'
     | 'sessionId'
+    | 'audience'
     | 'subjectRef'
     | 'upToSeq'
     | 'outputsUpToSeq'
     | 'expiresAt'
   >,
 ): ShareAuditEvent {
+  const audience = share.audience ?? 'subject';
   return {
     eventId,
     actorRef,
     sessionId: share.sessionId,
     shareId: share.id,
-    subjectRef: share.subjectRef,
+    audience,
+    subjectRef: audience === 'signed-in' ? null : share.subjectRef ?? null,
     mode: shareModeOf(share),
     ...(share.upToSeq !== undefined && { upToSeq: share.upToSeq }),
     ...(share.outputsUpToSeq !== undefined && {

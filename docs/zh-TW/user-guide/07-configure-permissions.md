@@ -183,20 +183,20 @@
 
 - `ai-chat.session.read` 沒有通過時，後端回 404，和對話不存在一樣。
 - 這個規則也擋擁有者。政策對擁有者回答 DENY，或條件不符合時，擁有者在所有「只有擁有者能用」的路由都收到 404。這包含送訊息、插入訊息、核准、佇列、上傳圖片、改對話、刪對話和分享。
-- 只用 `isSharedWith` 條件的政策，會讓擁有者讀不到也改不了自己的對話。要用 `isSharedWith`，請和 `isSessionOwner` 一起放在 `anyOf` 裡。
+- 只用 `isSharedWith` 條件的政策，會讓擁有者讀不到也改不了自己的對話。要用 `isSharedWith`，請和 `isSessionOwner` 一起放在 `anyOf` 裡。`isSharedWith` 不會比對到「所有登入者」的分享。要把那些分享打開，請把 `isSharedWithSignedInUsers` 加進 `anyOf`。這是故意的：已經自己寫條件政策的組織，升級後要自己加這個新條件。
 - 條件只能縮小範圍。不是擁有者的人，一定要有一個沒取消的分享才讀得到。條件允許、但沒有分享時，後端回 404。
 - `ai-chat.run.cancel` 只用在停止 Run 的路由。後端先問 `ai-chat.session.read`，通過後再問 `ai-chat.run.cancel`。任何一個沒通過，回 404。
-- 權限框架開啟、而且政策對 `ai-chat.run.cancel` 回答 ALLOW 時，被分享的人也能停止擁有者的 Run。這個範例只對 `group:default/sre` 回答 ALLOW。
+- 權限框架開啟、而且政策對 `ai-chat.run.cancel` 回答 ALLOW 時，分享指名的使用者或群組也能停止擁有者的 Run。只靠「所有登入者」分享才讀得到的人不能停。這個範例只對 `group:default/sre` 回答 ALLOW。
 - `ai-chat.toolset.use` 不允許的工具集，不在 `GET /toolsets` 的清單裡，它的工具也不會給模型。工具已經被模型要求、但執行前不再允許時，那次呼叫不執行，模型收到錯誤結果。
 - 已經開著、但使用者不再能用的工具集，留在對話裡，不提供工具。使用者重新取得權限後，工具會再出現。
 
 這一篇用到的權限：
 
-| 權限                   | 匯出名稱                      | 資源類型          | 條件                             |
-| ---------------------- | ----------------------------- | ----------------- | -------------------------------- |
-| `ai-chat.session.read` | `aiChatSessionReadPermission` | `ai-chat-session` | `isSessionOwner`、`isSharedWith` |
-| `ai-chat.run.cancel`   | `aiChatRunCancelPermission`   | `ai-chat-session` | `isSessionOwner`、`isSharedWith` |
-| `ai-chat.toolset.use`  | `aiChatToolsetUsePermission`  | `ai-chat-toolset` | `isToolset`                      |
+| 權限                   | 匯出名稱                      | 資源類型          | 條件                                                          |
+| ---------------------- | ----------------------------- | ----------------- | ------------------------------------------------------------- |
+| `ai-chat.session.read` | `aiChatSessionReadPermission` | `ai-chat-session` | `isSessionOwner`、`isSharedWith`、`isSharedWithSignedInUsers` |
+| `ai-chat.run.cancel`   | `aiChatRunCancelPermission`   | `ai-chat-session` | `isSessionOwner`、`isSharedWith`、`isSharedWithSignedInUsers` |
+| `ai-chat.toolset.use`  | `aiChatToolsetUsePermission`  | `ai-chat-toolset` | `isToolset`                                                   |
 
 三個權限從 `@kwkevinchan/backstage-plugin-ai-chat-common` 匯出。條件和 `create...ConditionalDecision` 從 `@kwkevinchan/backstage-plugin-ai-chat-backend` 匯出。每條路由的規則和更多範例見[權限參考](../reference/permissions.md)。
 

@@ -183,20 +183,20 @@ Use a Backstage permission policy to decide three things: who can read a Session
 
 - If `ai-chat.session.read` does not pass, the backend answers 404, the same as for a Session that does not exist.
 - This rule also applies to the owner. If the policy answers DENY for the owner, or the condition does not match, the owner gets 404 on all routes that only the owner can use. This includes sending a message, inserting a message, approvals, the queue, image uploads, changing a Session, deleting a Session, and shares.
-- A policy with only the `isSharedWith` condition stops the owner from reading or changing their own Session. To use `isSharedWith`, put it in `anyOf` together with `isSessionOwner`.
+- A policy with only the `isSharedWith` condition stops the owner from reading or changing their own Session. To use `isSharedWith`, put it in `anyOf` together with `isSessionOwner`. `isSharedWith` does not match a signed-in share. Add `isSharedWithSignedInUsers` to `anyOf` to open those shares. This is intentional: an organization that already wrote a condition policy must add the new condition after upgrade.
 - Conditions can only make the scope smaller. A user who is not the owner can read only with a share that is not revoked. If the condition allows but there is no share, the backend answers 404.
 - Only the route that stops a Run uses `ai-chat.run.cancel`. The backend asks `ai-chat.session.read` first, and then `ai-chat.run.cancel`. If one of them does not pass, the answer is 404.
-- If the permission framework is on and the policy answers ALLOW for `ai-chat.run.cancel`, the people a share names can also stop the Run of the owner. This example answers ALLOW only for `group:default/sre`.
+- If the permission framework is on and the policy answers ALLOW for `ai-chat.run.cancel`, the people a share names (a user or a group) can also stop the Run of the owner. A person who can read only through a signed-in share cannot. This example answers ALLOW only for `group:default/sre`.
 - A toolset that `ai-chat.toolset.use` does not allow is not in the list of `GET /toolsets`, and the model does not get its tools. If the model asked for a tool, but the tool is no longer allowed before it runs, the call does not run and the model gets an error result.
 - A toolset that is on, but that the user can no longer use, stays in the Session and gives no tools. When the user gets the permission again, the tools come back.
 
 Permissions in this guide:
 
-| Permission             | Export name                   | Resource type     | Conditions                       |
-| ---------------------- | ----------------------------- | ----------------- | -------------------------------- |
-| `ai-chat.session.read` | `aiChatSessionReadPermission` | `ai-chat-session` | `isSessionOwner`, `isSharedWith` |
-| `ai-chat.run.cancel`   | `aiChatRunCancelPermission`   | `ai-chat-session` | `isSessionOwner`, `isSharedWith` |
-| `ai-chat.toolset.use`  | `aiChatToolsetUsePermission`  | `ai-chat-toolset` | `isToolset`                      |
+| Permission             | Export name                   | Resource type     | Conditions                                                    |
+| ---------------------- | ----------------------------- | ----------------- | ------------------------------------------------------------- |
+| `ai-chat.session.read` | `aiChatSessionReadPermission` | `ai-chat-session` | `isSessionOwner`, `isSharedWith`, `isSharedWithSignedInUsers` |
+| `ai-chat.run.cancel`   | `aiChatRunCancelPermission`   | `ai-chat-session` | `isSessionOwner`, `isSharedWith`, `isSharedWithSignedInUsers` |
+| `ai-chat.toolset.use`  | `aiChatToolsetUsePermission`  | `ai-chat-toolset` | `isToolset`                                                   |
 
 `@kwkevinchan/backstage-plugin-ai-chat-common` exports the three permissions. `@kwkevinchan/backstage-plugin-ai-chat-backend` exports the conditions and the `create...ConditionalDecision` functions. For the rules of each route and more examples, see the [Permissions Reference](../reference/permissions.md).
 

@@ -359,13 +359,35 @@ export const listQuery = z.object({
 const shareHours = z.number().int().min(1).max(100000);
 
 export const createShareBody = requestContract<CreateChatShareRequest>()(
-  z.object({
-    subjectRef: noNulString(255, { min: 1, trim: true }),
-    mode: z.enum(['snapshot', 'live']).optional(),
-    includeToolOutputs: z.boolean().optional(),
-    includeLaterToolOutputs: z.boolean().optional(),
-    hours: shareHours.optional(),
-  }),
+  z
+    .object({
+      audience: z.enum(['subject', 'signed-in']).optional(),
+      subjectRef: noNulString(255, { min: 1, trim: true }).optional(),
+      mode: z.enum(['snapshot', 'live']).optional(),
+      includeToolOutputs: z.boolean().optional(),
+      includeLaterToolOutputs: z.boolean().optional(),
+      hours: shareHours.optional(),
+    })
+    .superRefine((body, ctx) => {
+      const audience = body.audience ?? 'subject';
+      if (audience === 'signed-in') {
+        if (body.subjectRef !== undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'subjectRef is not allowed when audience is signed-in',
+            path: ['subjectRef'],
+          });
+        }
+        return;
+      }
+      if (body.subjectRef === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'subjectRef is required when audience is subject',
+          path: ['subjectRef'],
+        });
+      }
+    }),
 );
 
 export const updateShareBody = requestContract<UpdateChatShareRequest>()(

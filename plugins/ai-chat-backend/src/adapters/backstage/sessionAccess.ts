@@ -32,7 +32,7 @@ import type { SessionRepository } from '../../application/ports';
 import {
   SessionNotFound,
   isSessionOwner,
-  shareGrantsRead,
+  shareNamesPrincipal,
   type Share,
   type Session,
 } from '../../domain';
@@ -46,7 +46,11 @@ import {
  */
 export type SessionAccess = {
   ownerRef: string;
-  shares: ReadonlyArray<{ subjectRef: string; revokedAt?: string }>;
+  shares: ReadonlyArray<{
+    audience: 'subject' | 'signed-in';
+    subjectRef?: string;
+    revokedAt?: string;
+  }>;
 };
 
 /**
@@ -56,7 +60,8 @@ export type SessionAccess = {
  */
 export type SessionAccessQuery =
   | { ownerRef: string }
-  | { subjectRef: string; revoked: false };
+  | { subjectRef: string; revoked: false }
+  | { audience: 'signed-in'; revoked: false };
 
 /**
  * The resource type of {@link aiChatSessionReadPermission} and
@@ -101,7 +106,7 @@ export const isSessionOwnerRule = createPermissionRule({
 
 /**
  * A share that is not cancelled names the user or one of their groups. The
- * rule name is `IS_SHARED_WITH`.
+ * rule name is `IS_SHARED_WITH`. A signed-in share does not match.
  */
 export const isSharedWithRule = createPermissionRule({
   name: 'IS_SHARED_WITH',
@@ -111,8 +116,12 @@ export const isSharedWithRule = createPermissionRule({
   paramsSchema: subjectRefs,
   apply(resource, params) {
     return resource.shares.some(share =>
-      shareGrantsRead(
-        { subjectRef: share.subjectRef, revokedAt: share.revokedAt },
+      shareNamesPrincipal(
+        {
+          audience: share.audience,
+          subjectRef: share.subjectRef,
+          revokedAt: share.revokedAt,
+        },
         { userRef: '', ownershipRefs: params.subjectRefs },
       ),
     );
@@ -122,19 +131,41 @@ export const isSharedWithRule = createPermissionRule({
   },
 });
 
+/**
+ * A share that is not cancelled is for every signed-in user. The rule name
+ * is `IS_SHARED_WITH_SIGNED_IN_USERS`. It has no parameters.
+ */
+export const isSharedWithSignedInUsersRule = createPermissionRule({
+  name: 'IS_SHARED_WITH_SIGNED_IN_USERS',
+  description:
+    'Allow when a share that is not revoked is for every signed-in user',
+  resourceRef: sessionAccessResourceRef,
+  paramsSchema: z.object({}),
+  apply(resource) {
+    return resource.shares.some(
+      share => share.audience === 'signed-in' && share.revokedAt === undefined,
+    );
+  },
+  toQuery() {
+    return { audience: 'signed-in' as const, revoked: false as const };
+  },
+});
+
 const conditionExports = createConditionExports({
   resourceRef: sessionAccessResourceRef,
   rules: {
     isSessionOwner: isSessionOwnerRule,
     isSharedWith: isSharedWithRule,
+    isSharedWithSignedInUsers: isSharedWithSignedInUsersRule,
   },
 });
 
 /**
- * Factories for the two conditions of `ai-chat.session.read`.
- * `isSessionOwner` takes `{ userRefs }` and `isSharedWith` takes
- * `{ subjectRefs }`. The rule names on the conditions are `IS_SESSION_OWNER`
- * and `IS_SHARED_WITH`.
+ * Factories for the conditions of `ai-chat.session.read`.
+ * `isSessionOwner` takes `{ userRefs }`, `isSharedWith` takes
+ * `{ subjectRefs }`, and `isSharedWithSignedInUsers` takes no parameters.
+ * The rule names on the conditions are `IS_SESSION_OWNER`,
+ * `IS_SHARED_WITH` and `IS_SHARED_WITH_SIGNED_IN_USERS`.
  *
  * @public
  */
@@ -156,7 +187,10 @@ export function sessionAccessFrom(
   return {
     ownerRef: session.ownerRef,
     shares: shares.map(share => ({
-      subjectRef: share.subjectRef,
+      audience: share.audience ?? 'subject',
+      ...(share.subjectRef !== undefined
+        ? { subjectRef: share.subjectRef }
+        : {}),
       ...(share.revokedAt !== undefined ? { revokedAt: share.revokedAt } : {}),
     })),
   };
@@ -189,7 +223,7 @@ async function loadOne(
 
 /**
  * Registers the session resource, the read and cancel permissions and the
- * two rules.
+ * three rules.
  * Returns the authorizer over the registered rules.
  */
 export function registerSessionAccess(
@@ -199,7 +233,11 @@ export function registerSessionAccess(
   registry.addResourceType({
     resourceRef: sessionAccessResourceRef,
     permissions: [aiChatSessionReadPermission, aiChatRunCancelPermission],
-    rules: [isSessionOwnerRule, isSharedWithRule],
+    rules: [
+      isSessionOwnerRule,
+      isSharedWithRule,
+      isSharedWithSignedInUsersRule,
+    ],
     getResources: resourceRefs => loadSessionAccess(deps, resourceRefs),
   });
   return createConditionAuthorizer(
