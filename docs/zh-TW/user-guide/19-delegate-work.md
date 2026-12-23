@@ -173,6 +173,8 @@
 
   token、工具呼叫與時間上限只套在 agent 步驟。workflow 步驟用它自己的上限，每一步最長 23 小時。自動核准更嚴：四個預算都必須嚴格小於自動核准門檻（預設 token `30000`、工具呼叫 `15`、步驟 `5`、執行時間 `1800` 秒），計畫存活時間不能超過自動核准的存活時間（預設 `3600` 秒）。含有 workflow 步驟的計畫，以及帶進較早對話的計畫，都必須人工確認。`merge`、`deploy`、`permission` 與未標類別的寫入工具不能放進自動核准範本。
 
+  內建的起草 prompt 要求模型為每個 agent 步驟至少給 30,000 token，但不超過上限。自動核准的預設門檻是 `30000`，這樣的計畫不會自動核准。要允許，就調高 `autoApprove.maxBudget.maxTotalTokens`。
+
 - 每位使用者同時進行的委派預設最多 `maxChainsPerUser`（`2`）條。
 - Temporal 已把委派 workflow 關閉，而狀態查詢仍顯示排隊、執行中或等待核准，且結果沒有定稿時，對話把這次執行記成失敗。原因是 `Delegation workflow ended without a finalized result`，或在查詢本身已是完成卻沒有定稿時，記成 `Delegation workflow closed without finalizing a result`。報告仍逐步驟列出狀態，所以某一個步驟可以是完成，整次執行卻是失敗。步驟若已經在這個儲存庫之外做完工作，聊天室仍可能把整次執行報成失敗。工作區在某步驟不可用時，報告寫 `workspace worktree was unavailable at step ...`。
 

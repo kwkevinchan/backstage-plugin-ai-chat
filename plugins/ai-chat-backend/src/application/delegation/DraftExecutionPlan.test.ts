@@ -89,6 +89,14 @@ describe('DraftExecutionPlan', () => {
     expect(Object.keys(calls[0].opts).sort()).toEqual(['sessionId', 'signal']);
   });
 
+  it('asks for a token budget that an agent step can finish with', async () => {
+    const { calls } = await draft(undefined);
+    const { system } = calls[0].input;
+    expect(system).toContain('at least 30000 for each agent step');
+    // A model tends to copy the numbers of the example.
+    expect(system).toContain('"maxTotalTokens":30000');
+  });
+
   it('uses the prompt and the effort of the administrator', async () => {
     const { calls } = await draft(
       { systemPrompt: 'Draft it my way.', reasoningEffort: 'low' },
