@@ -15,11 +15,7 @@
  */
 
 import type { AgentDefinition } from '../agent';
-import {
-  inCausalOrder,
-  withoutLostInserts,
-  withoutRetried,
-} from '../inputs';
+import { inCausalOrder, withoutLostInserts, withoutRetried } from '../inputs';
 import type { Item } from '../item';
 import { lookupOf, toSegments, type Segment } from './messages';
 import { layoutOf } from './layout';

@@ -149,6 +149,7 @@ export type UserMessageRetry = {
   replacesSeq?: number;
 };
 
+/** @public */
 export type UserMessageBody = {
   kind: 'user_message';
   text: string;

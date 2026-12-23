@@ -109,7 +109,7 @@ export function withoutLostInserts(items: readonly Item[]): readonly Item[] {
  * - the `agent_message` referenced by `retry.replacesSeq`
  * - the `reasoning` item from that same step (same `runId`, `seq === replacesSeq - 1`)
  *
- * Always apply after {@link withoutLostInserts}, so inserted messages read only
+ * Always apply after `withoutLostInserts`, so inserted messages read only
  * by a replaced answer remain classified as read.
  *
  * @public

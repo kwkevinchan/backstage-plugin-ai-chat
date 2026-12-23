@@ -189,10 +189,7 @@ export function itemsToMessages(
   const interrupted = lastRunInterrupted(detail);
   const replacedSeqs = new Set<number>();
   for (const item of items) {
-    if (
-      item.kind === 'user_message' &&
-      item.retry?.replacesSeq !== undefined
-    ) {
+    if (item.kind === 'user_message' && item.retry?.replacesSeq !== undefined) {
       replacedSeqs.add(item.retry.replacesSeq);
     }
   }

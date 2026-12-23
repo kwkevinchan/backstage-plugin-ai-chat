@@ -45,15 +45,21 @@ const item = <T extends Record<string, unknown>>(
     createdAt: '2026-01-01T00:00:00.000Z',
     ...(runId !== undefined ? { runId } : {}),
     ...body,
-  }) as unknown as Item;
+  } as unknown as Item);
 
 describe('withoutRetried and model input filtering', () => {
   beforeEach(resetSeq);
 
   it('filters retry copies, replaced agent_message, and same-step reasoning', () => {
     const items: Item[] = [
-      item({ kind: 'user_message', text: 'What is CPU?', delivery: 'direct' }, 'r1'),
-      item({ kind: 'reasoning', text: 'step 1 reasoning', readUpToSeq: 1 }, 'r1'),
+      item(
+        { kind: 'user_message', text: 'What is CPU?', delivery: 'direct' },
+        'r1',
+      ),
+      item(
+        { kind: 'reasoning', text: 'step 1 reasoning', readUpToSeq: 1 },
+        'r1',
+      ),
       item(
         {
           kind: 'tool_call',
@@ -69,8 +75,14 @@ describe('withoutRetried and model input filtering', () => {
         },
         'r1',
       ),
-      item({ kind: 'tool_result', callId: 'c1', status: 'ok', output: { cpu: 4 } }, 'r1'),
-      item({ kind: 'reasoning', text: 'final answer reasoning', readUpToSeq: 4 }, 'r1'), // seq 5
+      item(
+        { kind: 'tool_result', callId: 'c1', status: 'ok', output: { cpu: 4 } },
+        'r1',
+      ),
+      item(
+        { kind: 'reasoning', text: 'final answer reasoning', readUpToSeq: 4 },
+        'r1',
+      ), // seq 5
       item({ kind: 'agent_message', text: 'old answer', readUpToSeq: 4 }, 'r1'), // seq 6
       item(
         {
@@ -91,18 +103,42 @@ describe('withoutRetried and model input filtering', () => {
     const items: Item[] = [
       item({ kind: 'user_message', text: 'Q', delivery: 'direct' }, 'r1'), // 1
       item({ kind: 'agent_message', text: 'A1', readUpToSeq: 1 }, 'r1'), // 2
-      item({ kind: 'user_message', text: 'Q', delivery: 'direct', retry: { replacesSeq: 2 } }, 'r2'), // 3
+      item(
+        {
+          kind: 'user_message',
+          text: 'Q',
+          delivery: 'direct',
+          retry: { replacesSeq: 2 },
+        },
+        'r2',
+      ), // 3
       item({ kind: 'agent_message', text: 'A2', readUpToSeq: 3 }, 'r2'), // 4
-      item({ kind: 'user_message', text: 'Q', delivery: 'direct', retry: { replacesSeq: 4 } }, 'r3'), // 5
+      item(
+        {
+          kind: 'user_message',
+          text: 'Q',
+          delivery: 'direct',
+          retry: { replacesSeq: 4 },
+        },
+        'r3',
+      ), // 5
     ];
 
-    const { input } = modelInputOf(items, agent, { context: [], tools: [] }, wideBudget);
+    const { input } = modelInputOf(
+      items,
+      agent,
+      { context: [], tools: [] },
+      wideBudget,
+    );
     expect(input.messages).toEqual([{ role: 'user', content: 'Q' }]);
   });
 
   it('keeps reasoning signature from previous run tool step on Retry (Pitfall 2)', () => {
     const items: Item[] = [
-      item({ kind: 'user_message', text: 'Check service', delivery: 'direct' }, 'r1'), // 1
+      item(
+        { kind: 'user_message', text: 'Check service', delivery: 'direct' },
+        'r1',
+      ), // 1
       item(
         {
           kind: 'reasoning',
@@ -128,12 +164,33 @@ describe('withoutRetried and model input filtering', () => {
         },
         'r1',
       ), // 3
-      item({ kind: 'tool_result', callId: 'c1', status: 'ok', output: { ok: true } }, 'r1'), // 4
+      item(
+        {
+          kind: 'tool_result',
+          callId: 'c1',
+          status: 'ok',
+          output: { ok: true },
+        },
+        'r1',
+      ), // 4
       // r1 failed on step 2 without producing an agent_message
-      item({ kind: 'user_message', text: 'Check service', delivery: 'direct', retry: {} }, 'r2'), // 5
+      item(
+        {
+          kind: 'user_message',
+          text: 'Check service',
+          delivery: 'direct',
+          retry: {},
+        },
+        'r2',
+      ), // 5
     ];
 
-    const { input } = modelInputOf(items, agent, { context: [], tools: [] }, wideBudget);
+    const { input } = modelInputOf(
+      items,
+      agent,
+      { context: [], tools: [] },
+      wideBudget,
+    );
     const assistantMsg = input.messages.find(m => m.role === 'assistant');
     expect(assistantMsg).toBeDefined();
     if (assistantMsg && assistantMsg.role === 'assistant') {
@@ -151,9 +208,20 @@ describe('withoutRetried and model input filtering', () => {
     // Case 1: insert read only by replaced answer -> KEPT
     const readByOld: Item[] = [
       item({ kind: 'user_message', text: 'Q', delivery: 'direct' }, 'r1'), // 1
-      item({ kind: 'user_message', text: 'extra context', delivery: 'inserted' }, 'r1'), // 2
+      item(
+        { kind: 'user_message', text: 'extra context', delivery: 'inserted' },
+        'r1',
+      ), // 2
       item({ kind: 'agent_message', text: 'old answer', readUpToSeq: 2 }, 'r1'), // 3
-      item({ kind: 'user_message', text: 'Q', delivery: 'direct', retry: { replacesSeq: 3 } }, 'r2'), // 4
+      item(
+        {
+          kind: 'user_message',
+          text: 'Q',
+          delivery: 'direct',
+          retry: { replacesSeq: 3 },
+        },
+        'r2',
+      ), // 4
     ];
     const filteredRead = withoutRetried(withoutLostInserts(readByOld));
     expect(filteredRead.map(i => i.seq)).toEqual([1, 2]);
@@ -163,8 +231,19 @@ describe('withoutRetried and model input filtering', () => {
     const unreadPrev: Item[] = [
       item({ kind: 'user_message', text: 'Q', delivery: 'direct' }, 'r1'), // 1
       item({ kind: 'agent_message', text: 'old answer', readUpToSeq: 1 }, 'r1'), // 2
-      item({ kind: 'user_message', text: 'never read', delivery: 'inserted' }, 'r1'), // 3
-      item({ kind: 'user_message', text: 'Q', delivery: 'direct', retry: { replacesSeq: 2 } }, 'r2'), // 4
+      item(
+        { kind: 'user_message', text: 'never read', delivery: 'inserted' },
+        'r1',
+      ), // 3
+      item(
+        {
+          kind: 'user_message',
+          text: 'Q',
+          delivery: 'direct',
+          retry: { replacesSeq: 2 },
+        },
+        'r2',
+      ), // 4
     ];
     const filteredUnread = withoutRetried(withoutLostInserts(unreadPrev));
     expect(filteredUnread.map(i => i.seq)).toEqual([1]);
@@ -173,10 +252,31 @@ describe('withoutRetried and model input filtering', () => {
   it('excludes replaced answers from summary planning and What the model saw (modelInputOfRecord)', () => {
     const big = 'word '.repeat(400);
     const items: Item[] = [
-      item({ kind: 'user_message', text: 'Turn 1: ' + big, delivery: 'direct' }, 'r1'), // 1
-      item({ kind: 'agent_message', text: 'SUPERSEDED_ANSWER_1 ' + big, readUpToSeq: 1 }, 'r1'), // 2
-      item({ kind: 'user_message', text: 'Turn 1: ' + big, delivery: 'direct', retry: { replacesSeq: 2 } }, 'r2'), // 3
-      item({ kind: 'agent_message', text: 'NEW_ANSWER_1 ' + big, readUpToSeq: 3 }, 'r2'), // 4
+      item(
+        { kind: 'user_message', text: 'Turn 1: ' + big, delivery: 'direct' },
+        'r1',
+      ), // 1
+      item(
+        {
+          kind: 'agent_message',
+          text: 'SUPERSEDED_ANSWER_1 ' + big,
+          readUpToSeq: 1,
+        },
+        'r1',
+      ), // 2
+      item(
+        {
+          kind: 'user_message',
+          text: 'Turn 1: ' + big,
+          delivery: 'direct',
+          retry: { replacesSeq: 2 },
+        },
+        'r2',
+      ), // 3
+      item(
+        { kind: 'agent_message', text: 'NEW_ANSWER_1 ' + big, readUpToSeq: 3 },
+        'r2',
+      ), // 4
       item({ kind: 'user_message', text: 'Turn 2', delivery: 'direct' }, 'r3'), // 5
       item({ kind: 'agent_message', text: 'Answer 2', readUpToSeq: 5 }, 'r3'), // 6
       item({ kind: 'user_message', text: 'Turn 3', delivery: 'direct' }, 'r4'), // 7
@@ -188,7 +288,12 @@ describe('withoutRetried and model input filtering', () => {
       keepRecentSteps: 1,
     };
 
-    const plan = planSummary(items, agent, { context: [], tools: [] }, tightBudget);
+    const plan = planSummary(
+      items,
+      agent,
+      { context: [], tools: [] },
+      tightBudget,
+    );
     expect(plan).toBeDefined();
     if (plan) {
       const summaryInput = buildSummaryInput(plan, tightBudget);
@@ -197,7 +302,12 @@ describe('withoutRetried and model input filtering', () => {
       expect(allText).not.toContain('SUPERSEDED_ANSWER_1');
     }
 
-    const { layout } = modelInputOf(items, agent, { context: [], tools: [] }, wideBudget);
+    const { layout } = modelInputOf(
+      items,
+      agent,
+      { context: [], tools: [] },
+      wideBudget,
+    );
     const reconstructed = modelInputOfRecord(items, {
       system: baseSystemPromptOf(agent),
       instructions: [],

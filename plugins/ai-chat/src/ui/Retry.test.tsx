@@ -54,10 +54,34 @@ describe('Retry UI', () => {
     const d = detail({
       runs: [r1, r2],
       items: [
-        { ...user('First Q'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
-        { ...answer('First A', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
-        { ...user('Second Q'), seq: 3, runId: 'run-2', createdAt: '2026-01-01T00:00:02Z' },
-        { ...answer('Second A', 3), seq: 4, runId: 'run-2', createdAt: '2026-01-01T00:00:03Z' },
+        {
+          ...user('First Q'),
+          seq: 1,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          ...answer('First A', 1),
+          seq: 2,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:01Z',
+        },
+        {
+          ...user('Second Q'),
+          seq: 3,
+          runId: 'run-2',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:02Z',
+        },
+        {
+          ...answer('Second A', 3),
+          seq: 4,
+          runId: 'run-2',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:03Z',
+        },
       ],
     });
     await open(api, d);
@@ -77,7 +101,13 @@ describe('Retry UI', () => {
     const d = detail({
       runs: [failedRun],
       items: [
-        { ...user('Ask'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
+        {
+          ...user('Ask'),
+          seq: 1,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
       ],
     });
     await open(api, d);
@@ -102,8 +132,20 @@ describe('Retry UI', () => {
     const d = detail({
       runs: [truncatedRun],
       items: [
-        { ...user('Explain'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
-        { ...answer('Partial text here', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
+        {
+          ...user('Explain'),
+          seq: 1,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          ...answer('Partial text here', 1),
+          seq: 2,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:01Z',
+        },
       ],
     });
     await open(api, d);
@@ -125,8 +167,20 @@ describe('Retry UI', () => {
     const d = detail({
       runs: [r1],
       items: [
-        { ...user('Question'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
-        { ...answer('OLD_ANSWER_TEXT', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
+        {
+          ...user('Question'),
+          seq: 1,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          ...answer('OLD_ANSWER_TEXT', 1),
+          seq: 2,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:01Z',
+        },
       ],
     });
     api.retryRun.mockResolvedValue(
@@ -144,17 +198,37 @@ describe('Retry UI', () => {
       detail({
         runs: [r1, r2],
         items: [
-          { ...user('Question'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
-          { ...answer('OLD_ANSWER_TEXT', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
           {
             ...user('Question'),
+            seq: 1,
+            runId: 'run-1',
+            sessionId: 's-1',
+            createdAt: '2026-01-01T00:00:00Z',
+          },
+          {
+            ...answer('OLD_ANSWER_TEXT', 1),
+            seq: 2,
+            runId: 'run-1',
+            sessionId: 's-1',
+            createdAt: '2026-01-01T00:00:01Z',
+          },
+          {
+            kind: 'user_message',
+            text: 'Question',
             delivery: 'direct',
             retry: { replacesSeq: 2 },
             seq: 3,
             runId: 'run-2',
+            sessionId: 's-1',
             createdAt: '2026-01-01T00:00:02Z',
           },
-          { ...answer('NEW_ANSWER_TEXT', 3), seq: 4, runId: 'run-2', createdAt: '2026-01-01T00:00:03Z' },
+          {
+            ...answer('NEW_ANSWER_TEXT', 3),
+            seq: 4,
+            runId: 'run-2',
+            sessionId: 's-1',
+            createdAt: '2026-01-01T00:00:03Z',
+          },
         ],
       }),
     );
@@ -184,11 +258,23 @@ describe('Retry UI', () => {
     const d = detail({
       runs: [r1],
       items: [
-        { ...user('Question'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
-        { ...answer('ORIGINAL_ANSWER', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
+        {
+          ...user('Question'),
+          seq: 1,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          ...answer('ORIGINAL_ANSWER', 1),
+          seq: 2,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:01Z',
+        },
       ],
     });
-    api.retryRun.mockRejectedValue(refusal(409, 'RunNotLast', 'Run is not last'));
+    api.retryRun.mockRejectedValue(refusal(409, 'RunNotLast'));
 
     await open(api, d);
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -210,20 +296,35 @@ describe('Retry UI', () => {
         { ...run('completed'), id: 'run-2' },
       ],
       items: [
-        { ...user('Q1'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
-        { ...answer('Old A1', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
+        {
+          ...user('Q1'),
+          seq: 1,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          ...answer('Old A1', 1),
+          seq: 2,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:01Z',
+        },
         {
           ...inserted('Unread follow-up', 'unread'),
           seq: 3,
           runId: 'run-1',
+          sessionId: 's-1',
           createdAt: '2026-01-01T00:00:02Z',
         },
         {
-          ...user('Q1'),
+          kind: 'user_message',
+          text: 'Q1',
           delivery: 'direct',
           retry: { replacesSeq: 2 },
           seq: 4,
           runId: 'run-2',
+          sessionId: 's-1',
           createdAt: '2026-01-01T00:00:03Z',
         },
         {
@@ -232,9 +333,16 @@ describe('Retry UI', () => {
           text: 'Summary text',
           seq: 5,
           runId: 'run-2',
+          sessionId: 's-1',
           createdAt: '2026-01-01T00:00:04Z',
         },
-        { ...answer('New A1', 4), seq: 6, runId: 'run-2', createdAt: '2026-01-01T00:00:05Z' },
+        {
+          ...answer('New A1', 4),
+          seq: 6,
+          runId: 'run-2',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:05Z',
+        },
       ],
     });
 
@@ -261,7 +369,9 @@ describe('Retry UI', () => {
     const api = mockApi();
     // Freshly forked session: items have no runId
     const forked = detail({
-      items: items(user('Forked question')).map(({ runId: _r, ...rest }) => rest),
+      items: items(user('Forked question')).map(
+        ({ runId: _r, ...rest }) => rest,
+      ),
     });
     await open(api, forked);
     expect(
@@ -273,19 +383,39 @@ describe('Retry UI', () => {
   it('shared session shows Previous answer and Retried, without Retry button or failure notice', async () => {
     const api = mockApi();
     const d = detail({
-      shared: { mode: 'snapshot', sharedAt: '2026-01-01T00:00:10Z' },
+      shared: { mode: 'snapshot' },
       items: [
-        { ...user('Q'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
-        { ...answer('Old shared A', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
         {
           ...user('Q'),
+          seq: 1,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          ...answer('Old shared A', 1),
+          seq: 2,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:01Z',
+        },
+        {
+          kind: 'user_message',
+          text: 'Q',
           delivery: 'direct',
           retry: { replacesSeq: 2 },
           seq: 3,
           runId: 'run-2',
+          sessionId: 's-1',
           createdAt: '2026-01-01T00:00:02Z',
         },
-        { ...answer('New shared A', 3), seq: 4, runId: 'run-2', createdAt: '2026-01-01T00:00:03Z' },
+        {
+          ...answer('New shared A', 3),
+          seq: 4,
+          runId: 'run-2',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:03Z',
+        },
       ],
     });
     await open(api, d);

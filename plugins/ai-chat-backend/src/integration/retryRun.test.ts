@@ -18,7 +18,6 @@ import {
   callTool,
   say,
   waitForAbort,
-  type ScriptedStep,
 } from '@kwkevinchan/ai-chat-harness/testing';
 import type { ModelChunk, ModelInput } from '@kwkevinchan/ai-chat-harness';
 import {
@@ -58,15 +57,11 @@ function reasonAndCall(
 }
 
 function userContents(input: ModelInput): string[] {
-  return input.messages
-    .filter(m => m.role === 'user')
-    .map(m => m.content);
+  return input.messages.filter(m => m.role === 'user').map(m => m.content);
 }
 
 function assistantContents(input: ModelInput): string[] {
-  return input.messages
-    .filter(m => m.role === 'assistant')
-    .map(m => m.content);
+  return input.messages.filter(m => m.role === 'assistant').map(m => m.content);
 }
 
 describe('RetryRun on a real database', () => {
@@ -281,7 +276,11 @@ describe('RetryRun on a real database', () => {
     });
     expect(world.actions.count('demo:write')).toBe(0);
     // No approval requested on the retried run.
-    expect(events.some(e => e.type === 'tool.approval.requested')).toBe(false);
+    expect(
+      events.some(
+        e => e.type === 'run.ended' && e.outcome.status === 'waiting_approval',
+      ),
+    ).toBe(false);
   });
 
   it('enforces 409 RunNotLast, 409 RunAlreadyActive, 400 RetryNotSupported, 404 for other user/sharee, and concurrency', async () => {
@@ -364,7 +363,9 @@ describe('RetryRun on a real database', () => {
 
     // Active run -> RunAlreadyActive (409)
     const activeHandle = (fulfilled[0] as PromiseFulfilledResult<any>).value;
-    await until(async () => (await a.runs.findActive(session.id)) !== undefined);
+    await until(
+      async () => (await a.runs.findActive(session.id)) !== undefined,
+    );
     await expect(
       a.useCases.retryRun.execute({
         principal: jane,
@@ -437,7 +438,8 @@ describe('RetryRun on a real database', () => {
       }),
       created_at: '2026-01-01T00:00:01.000Z',
     });
-    await world.knex('sessions')
+    await world
+      .knex('sessions')
       .where({ id: s1.id })
       .update({ next_seq: agentMsg.seq + 2 });
 
@@ -466,7 +468,8 @@ describe('RetryRun on a real database', () => {
     const logAfterR3 = await world.items.read(s2.id);
     const agentMsg2 = logAfterR3.find(i => i.kind === 'agent_message')!;
     // Shift agentMsg2 to seq+1 with readUpToSeq = agentMsg2.seq, and place inserted at agentMsg2.seq
-    await world.knex('items')
+    await world
+      .knex('items')
       .where({ session_id: s2.id, seq: agentMsg2.seq })
       .update({
         seq: agentMsg2.seq + 1,
@@ -486,7 +489,8 @@ describe('RetryRun on a real database', () => {
       }),
       created_at: '2026-01-01T00:00:01.000Z',
     });
-    await world.knex('sessions')
+    await world
+      .knex('sessions')
       .where({ id: s2.id })
       .update({ next_seq: agentMsg2.seq + 2 });
 
@@ -512,7 +516,8 @@ describe('RetryRun on a real database', () => {
     });
     await drain(r1);
 
-    await world.knex('sessions')
+    await world
+      .knex('sessions')
       .where({ id: session.id })
       .update({ reasoning_effort: 'high' });
 

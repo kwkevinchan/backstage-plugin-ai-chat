@@ -148,6 +148,7 @@ export interface AiChatApi {
     signal?: AbortSignal,
   ): Promise<Response | undefined>;
   resumeQueue(id: string, signal?: AbortSignal): Promise<Response | undefined>;
+  retryRun(id: string, runId: string, signal?: AbortSignal): Promise<Response>;
   revokeShare(id: string, shareId: string): Promise<void>;
   searchShareRecipients(q: string): Promise<ChatShareRecipientList>;
   sendMessage(
