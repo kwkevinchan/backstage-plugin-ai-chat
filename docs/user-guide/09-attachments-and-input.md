@@ -104,15 +104,20 @@ Let users attach images to their messages, and decide whether the bytes of the i
          maxPerRun: 5
        queue:
          maxMessages: 5
+       pageSnapshot:
+         enabled: true
+         maxChars: 6000
    ```
 
    - `references.maxPerMessage`: the most references in one message, an integer from 1 to 5. Images are not references. A reference is a catalog entity or a text snippet.
    - `insert.maxPerRun`: the most inserted messages in one Run, an integer from 1 to 20.
    - `queue.maxMessages`: the most messages in the queue of one Session. A positive integer.
+   - `pageSnapshot.enabled`: whether a message that is sent, inserted, or queued outside AI Chat's own routes carries a visible outline of the current page. The default is `true`. `false` sends only the path and `entityRef`.
+   - `pageSnapshot.maxChars`: the most characters of that outline. The default is `6000`. The allowed range is in the configuration reference.
 
 5. Restart the backend. The backend reads the attachment settings only at startup.
 
-6. Make sure that the settings work. Call `GET /api/ai-chat/input-config`. The response tells whether images are on, the image limits, the limits of inserted messages and of the queue, and the reference limit. The page also uses this response to decide whether to show **Attach**.
+6. Make sure that the settings work. Call `GET /api/ai-chat/input-config`. The response tells whether images are on, the image limits, the limits of inserted messages and of the queue, the reference limit, and `pageSnapshot`. The page also uses this response to decide whether to show **Attach** and whether to capture a page outline.
 
 ## Result
 
@@ -122,6 +127,7 @@ Let users attach images to their messages, and decide whether the bytes of the i
 - When a user copies a Session, the backend also copies its images. In S3, the backend copies the objects with `CopyObject`.
 - The backend reads a referenced catalog entity as the user. If the user cannot read the entity, the backend does not return an error, and the record has `readable: false`. The content of the references goes to the model server with the message. Text references longer than 4,000 characters are cut in the input box and marked as truncated.
 - While a Run waits for approval, the user cannot insert a message, but can queue it. The queued messages go out automatically after the Run ends. If the Run does not end normally, the queue pauses.
+- When `pageSnapshot.enabled` is `true`, a current-page reference sent outside AI Chat's own routes includes the captured visible outline, cut at `maxChars`. On the chat page the outline is not captured. When the page has no title or content to capture, the message still carries only the path and the entity reference.
 
 When a limit is reached, the backend answers this way:
 
@@ -157,8 +163,10 @@ Keys in this guide:
 | `input.references.maxPerMessage`    | `5`                               | The most references in one message, 1 to 5                                        |
 | `input.insert.maxPerRun`            | `5`                               | The most inserted messages in one Run, 1 to 20                                    |
 | `input.queue.maxMessages`           | `5`                               | The most messages in the queue of one Session                                     |
+| `input.pageSnapshot.enabled`        | `true`                            | Capture a visible outline of the current page outside AI Chat's own routes        |
+| `input.pageSnapshot.maxChars`       | `6000`                            | The most characters of that outline                                               |
 
-For all keys, see the [Configuration Reference](../reference/configuration.md). For the details of the upload route, see the [HTTP API Reference](../reference/http-api.md). For the steps on the page, see [15 — Use the Chat](15-use-chat.md).
+For all keys, see the [Configuration Reference](../reference/configuration.md#model-input-and-user-input). For the details of the upload route, see the [HTTP API Reference](../reference/http-api.md). For the steps on the page, see [15 — Use the Chat](15-use-chat.md).
 
 ## Troubleshooting
 

@@ -21,3 +21,6 @@ Each guide covers one task. Follow the guides in order to install, configure, an
 15. [14 — Troubleshoot Common Problems](14-troubleshoot.md)
 16. [15 — Use the Chat](15-use-chat.md)
 17. [16 — Share and Copy a Conversation](16-share-and-fork.md)
+18. [17 — Search Catalog Knowledge](17-search-knowledge.md)
+19. [18 — Remember Users and Repositories](18-remember-users.md)
+20. [19 — Delegate Work to a Code Agent](19-delegate-work.md)

@@ -104,15 +104,20 @@
          maxPerRun: 5
        queue:
          maxMessages: 5
+       pageSnapshot:
+         enabled: true
+         maxChars: 6000
    ```
 
    - `references.maxPerMessage`：一則訊息最多幾個引用，1 到 5 的整數。圖片不算引用。引用可以是 catalog 實體或一段文字。
    - `insert.maxPerRun`：一個 Run 最多收幾則插入訊息，1 到 20 的整數。
    - `queue.maxMessages`：一個對話的佇列最多幾則訊息。正整數。
+   - `pageSnapshot.enabled`：在 AI Chat 自己的路由以外，送出、插入或排入佇列的訊息是否帶上目前頁面的可見大綱。預設 `true`。設成 `false` 時只送路徑和 `entityRef`。
+   - `pageSnapshot.maxChars`：這份大綱最多幾個字元。預設 `6000`。允許的範圍見設定參考。
 
 5. 重新啟動後端。附件的設定只在啟動時讀。
 
-6. 確認設定生效。呼叫 `GET /api/ai-chat/input-config`。回應有圖片是否開啟、圖片的上限、插入訊息和佇列的上限、引用的上限。畫面也用這個回應決定要不要顯示 **Attach**。
+6. 確認設定生效。呼叫 `GET /api/ai-chat/input-config`。回應有圖片是否開啟、圖片的上限、插入訊息和佇列的上限、引用的上限，以及 `pageSnapshot`。畫面也用這個回應決定要不要顯示 **Attach**，以及要不要擷取頁面大綱。
 
 ## 結果
 
@@ -122,6 +127,7 @@
 - 複製對話時，後端也複製圖片。存在 S3 時，後端用 `CopyObject` 複製物件。
 - 引用的 catalog 實體，後端用使用者的身分讀。讀不到的實體不回錯誤，紀錄寫 `readable: false`。引用的內容隨訊息送到模型伺服器。超過 4,000 字元的文字引用會在輸入框被截斷並標記為已截斷。
 - Run 在等待核准時不能插入訊息，只能排入佇列。佇列裡的訊息在 Run 結束後自動送出。Run 沒有正常結束時，佇列暫停。
+- `pageSnapshot.enabled` 為 `true` 時，在 AI Chat 自己的路由以外，目前頁面的引用帶著擷取到的可見大綱，並在 `maxChars` 截斷。在對話主頁不擷取這份大綱。頁面沒有可擷取的標題或內容時，訊息仍只帶路徑和實體引用。
 
 超過上限時，後端這樣回答：
 
@@ -139,24 +145,26 @@
 
 這一篇用到的鍵：
 
-| 鍵                                  | 預設值              | 說明                                    |
-| ----------------------------------- | ------------------- | --------------------------------------- |
-| `llm.images`                        | `false`             | 圖片的總開關，也決定預設模型收不收圖片  |
-| `models.<id>.images`                | `false`             | 這個模型收不收圖片                      |
-| `input.images.maxPerMessage`        | `4`                 | 一則訊息最多幾張圖片                    |
-| `input.images.maxBytes`             | `5242880`（5 MB）   | 一張圖片最多幾個位元組                  |
-| `input.images.maxBytesPerInput`     | `20971520`（20 MB） | 一次模型呼叫和一個 Run 的圖片位元組總數 |
-| `input.images.maxPendingPerSession` | `12`                | 一個對話裡還沒用的圖片最多幾張          |
-| `input.images.tokensPerImage`       | `1600`              | 一張圖片在 token 預算裡算幾個 token     |
-| `attachments.store`                 | `database`          | `database` 或 `s3`                      |
-| `attachments.s3.bucket`             | 無                  | `store` 是 `s3` 時必填                  |
-| `attachments.s3.prefix`             | 無                  | 物件鍵的前綴                            |
-| `attachments.s3.endpoint`           | 無                  | S3 相容儲存的網址。AWS S3 不設          |
-| `attachments.s3.region`             | AWS SDK 找到的區域  | bucket 的區域                           |
-| `attachments.s3.forcePathStyle`     | `false`             | 用路徑定址 bucket。MinIO 需要           |
-| `input.references.maxPerMessage`    | `5`                 | 一則訊息最多幾個引用，1 到 5            |
-| `input.insert.maxPerRun`            | `5`                 | 一個 Run 最多幾則插入訊息，1 到 20      |
-| `input.queue.maxMessages`           | `5`                 | 一個對話的佇列最多幾則訊息              |
+| 鍵                                  | 預設值              | 說明                                            |
+| ----------------------------------- | ------------------- | ----------------------------------------------- |
+| `llm.images`                        | `false`             | 圖片的總開關，也決定預設模型收不收圖片          |
+| `models.<id>.images`                | `false`             | 這個模型收不收圖片                              |
+| `input.images.maxPerMessage`        | `4`                 | 一則訊息最多幾張圖片                            |
+| `input.images.maxBytes`             | `5242880`（5 MB）   | 一張圖片最多幾個位元組                          |
+| `input.images.maxBytesPerInput`     | `20971520`（20 MB） | 一次模型呼叫和一個 Run 的圖片位元組總數         |
+| `input.images.maxPendingPerSession` | `12`                | 一個對話裡還沒用的圖片最多幾張                  |
+| `input.images.tokensPerImage`       | `1600`              | 一張圖片在 token 預算裡算幾個 token             |
+| `attachments.store`                 | `database`          | `database` 或 `s3`                              |
+| `attachments.s3.bucket`             | 無                  | `store` 是 `s3` 時必填                          |
+| `attachments.s3.prefix`             | 無                  | 物件鍵的前綴                                    |
+| `attachments.s3.endpoint`           | 無                  | S3 相容儲存的網址。AWS S3 不設                  |
+| `attachments.s3.region`             | AWS SDK 找到的區域  | bucket 的區域                                   |
+| `attachments.s3.forcePathStyle`     | `false`             | 用路徑定址 bucket。MinIO 需要                   |
+| `input.references.maxPerMessage`    | `5`                 | 一則訊息最多幾個引用，1 到 5                    |
+| `input.insert.maxPerRun`            | `5`                 | 一個 Run 最多幾則插入訊息，1 到 20              |
+| `input.queue.maxMessages`           | `5`                 | 一個對話的佇列最多幾則訊息                      |
+| `input.pageSnapshot.enabled`        | `true`              | 在 AI Chat 自己的路由以外擷取目前頁面的可見大綱 |
+| `input.pageSnapshot.maxChars`       | `6000`              | 這份大綱最多幾個字元                            |
 
 完整的鍵見[設定參考](../reference/configuration.md#模型輸入與使用者輸入)。上傳路由的細節見 [HTTP API 參考](../reference/http-api.md#圖片)。畫面上的操作見 [15 — 使用對話畫面](15-use-chat.md)。
 

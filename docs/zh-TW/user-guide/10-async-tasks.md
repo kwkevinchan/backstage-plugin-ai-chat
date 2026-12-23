@@ -18,6 +18,8 @@
 - 要把整個對話交給外部平台回答：用外部 AgentRuntime，見 [11 — 連接外部 AgentRuntime](11-external-runtimes.md)。
 - 沒有一個能讀狀態的唯讀 action：卡片會一直停在派出時的狀態。
 
+把工作送給 `temporal-code-agent` 要走委派。見 [19 — 把工作委派給程式代理](19-delegate-work.md)。直接派給其他 Temporal workflow，以及派給 A2A，仍用這一篇。
+
 ## 前提
 
 - 已完成 [01 — 安裝前後端與連接模型](01-install-and-connect.md) 和 [03 — 把 Backstage action 做成工具集](03-add-backstage-actions.md)。

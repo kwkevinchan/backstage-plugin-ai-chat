@@ -4,11 +4,11 @@
 
 ## 你要做的事
 
-在對話主頁、側邊浮動面板與實體頁分頁使用 AI Chat：送出訊息、看工具結果、核准或拒絕、停止、排隊、插入訊息、開關工具集，以及附上圖片和引用。
+在對話主頁、側邊浮動面板與實體頁分頁使用 AI Chat：送出訊息、用起始卡片、選擇模型與推理強度、看 context 用量、看工具結果、核准或拒絕、停止、排隊、插入訊息、開關工具集，以及附上圖片和引用。
 
 ## 前提
 
-- 管理者已完成 [01 — 安裝前後端與設定 LLM](01-install-and-connect.md)，而且你已登入 Backstage。
+- 管理者已完成 [01 — 安裝前後端與連接模型](01-install-and-connect.md)，而且你已登入 Backstage。
 - 若要附圖，管理者必須設定 `aiChat.llm.images: true`。預設值是 `false`。
 
 ## 步驟
@@ -22,6 +22,25 @@
 2. 在輸入框輸入訊息。按 Enter 或 **Send** 送出。按 Shift+Enter 換行。
 3. 一則訊息最多 8000 個字元。輸入後，輸入框顯示字數，例如 `12 / 8,000`。超過上限時，**Send** 停用，輸入框下方出現提示。
 4. 等待回覆。回覆逐字出現。
+
+### 用空白頁的起始卡片
+
+管理者設了 `quickPrompts` 時，空白的對話頁在說明文字下方顯示卡片。每張卡片有標題和說明。同一 `category` 的卡片放在一起，分類標題是那個值。選一張卡片就送出它的 `prompt`，並開始這個對話。
+
+不設 `quickPrompts` 或設成空清單時，空白頁只有說明文字，沒有卡片。卡片由管理者在 [02 — 設定 Agent](02-configure-agents.md) 設定。
+
+### 選擇模型與推理強度
+
+輸入框的工具列在符合條件時多兩個選單。Run 進行中，兩個選單都停用。使用外部 runtime 的 Agent 不顯示這兩個選單。
+
+1. **Model**：這個 Agent 允許的模型多於一個時才出現。選項是模型的顯示名稱，沒有名稱時是模型 id。管理者用 `allowedModels` 設定，見 [02 — 設定 Agent](02-configure-agents.md)。
+2. **Reasoning effort**：選中的模型設了 `reasoning: true` 時才出現。選項是 **Reasoning: Default**、**Reasoning: Low**、**Reasoning: Medium**、**Reasoning: High**。Default 不送推理強度，模型用自己的預設。管理者在 [01 — 安裝前後端與連接模型](01-install-and-connect.md) 為模型開啟 `reasoning`。
+
+### 看 context 用量
+
+模型回報過 token 用量之後，輸入框工具列出現一個圓環和百分比。輔助名稱以 `Context usage:` 開頭，提示文字是最近一次模型呼叫的輸入 token、預算，以及百分比。還沒有任何呼叫回報用量時，這個指示不顯示。
+
+預算是選中模型的 `contextWindow`。該模型沒設 `contextWindow` 時，用 `aiChat.context.tokenBudget`。見 [01 — 安裝前後端與連接模型](01-install-and-connect.md) 和 [02 — 設定 Agent](02-configure-agents.md)。
 
 ### 看工具結果
 
@@ -147,6 +166,7 @@ Run 進行中，輸入框仍可輸入。有兩種送法。
 - 一則訊息最多 5 個引用。設定鍵是 `aiChat.input.references.maxPerMessage`。達到上限時，畫面寫 `A message carries at most 5 references.`。
 - 後端用你的身分讀取實體。若你不能讀它，標籤顯示 `Not readable`。
 - 分享對象看得到訊息上的引用。
+- `aiChat.input.pageSnapshot.enabled` 預設是 `true`。在對話主頁以外送出、插入或排入佇列時，目前頁面的引用帶著頁面的可見大綱，長度不超過 `maxChars`（預設 6000）。在對話主頁不擷取這份大綱。設成 `false` 時只帶路徑和實體引用。管理者在 [09 — 設定圖片附件與訊息輸入的上限](09-attachments-and-input.md) 設定。
 
 ### 管理對話清單
 
@@ -188,7 +208,7 @@ Run 進行中，輸入框仍可輸入。有兩種送法。
 
 ## 結果
 
-你可以在主頁、浮動面板和實體頁分頁與 AI Chat 對話。你看得到每個工具呼叫的輸入與結果。會改變系統的工具，在你核准後才執行。
+你可以在主頁、浮動面板和實體頁分頁與 AI Chat 對話。空白頁可以有起始卡片。允許多於一個模型時可以切換模型。模型開啟推理時可以選推理強度。模型回報用量後可以看到 context 用量。你看得到每個工具呼叫的輸入與結果。會改變系統的工具，在你核准後才執行。在對話主頁以外，目前頁面的引用可以帶著頁面大綱。
 
 ## 出問題時
 
@@ -199,6 +219,11 @@ Run 進行中，輸入框仍可輸入。有兩種送法。
 - 若佇列顯示 `Queue paused.`，先看原因，再按 **Continue**。
 - 若 **Stop** 沒有效果，請管理者確認你有權限 `ai-chat.run.cancel`。
 - 若實體頁分頁沒有帶入實體，確認元件在 Backstage 的 `EntityProvider` 之內。
+- 若空白頁沒有起始卡片，管理者沒有設定 `quickPrompts`，或清單是空的。見 [02 — 設定 Agent](02-configure-agents.md)。
+- 若沒有 **Model** 選單，這個 Agent 只允許一個模型，或它使用外部 runtime。見 [02 — 設定 Agent](02-configure-agents.md)。
+- 若沒有 **Reasoning effort** 選單，選中的模型沒有 `reasoning: true`。見 [01 — 安裝前後端與連接模型](01-install-and-connect.md)。
+- 若還沒看到 context 用量，還沒有模型呼叫回報 token 用量。
+- 若目前頁面的引用沒有頁面大綱，你在對話主頁、`pageSnapshot.enabled` 是 `false`，或這個頁面沒有可擷取的標題或內容。見 [09 — 設定圖片附件與訊息輸入的上限](09-attachments-and-input.md)。
 
 ---
 

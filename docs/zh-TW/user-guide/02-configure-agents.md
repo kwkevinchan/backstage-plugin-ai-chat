@@ -69,18 +69,36 @@
 
 3. 對照下表，決定每個 Agent 用哪些欄位：
 
-   | 欄位           | 預設值                           | 作用                                                                         |
-   | -------------- | -------------------------------- | ---------------------------------------------------------------------------- |
-   | `title`        | 無                               | Agent 的名稱。目前沒有畫面或 HTTP 路由顯示它                                 |
-   | `systemPrompt` | 全域的 `aiChat.systemPrompt`     | 加在內建規則後面的指示                                                       |
-   | `toolsets`     | 不設：允許所有工具集             | 這個 Agent 的對話只會把這些工具集裡的工具給模型。`[]` 表示沒有任何工具       |
-   | `skills`       | 不設：所有已註冊的 Skill         | 模型可以用 `load_skill` 載入的 Skill。`[]` 表示不提供 Skill                  |
-   | `model`        | `default`（也就是 `aiChat.llm`） | 模型 id：`default`、`aiChat.models` 的鍵，或後端模組加入的模型               |
-   | `planning`     | 不設                             | 設成 `required`，每個 Run 的第一個 Step 只提供 `update_plan`，模型要先寫計畫 |
+   | 欄位            | 預設值                           | 作用                                                                                         |
+   | --------------- | -------------------------------- | -------------------------------------------------------------------------------------------- |
+   | `title`         | 無                               | Agent 的名稱。目前沒有畫面或 HTTP 路由顯示它                                                 |
+   | `systemPrompt`  | 全域的 `aiChat.systemPrompt`     | 加在內建規則後面的指示                                                                       |
+   | `toolsets`      | 不設：允許所有工具集             | 這個 Agent 的對話只會把這些工具集裡的工具給模型。`[]` 表示沒有任何工具                       |
+   | `skills`        | 不設：所有已註冊的 Skill         | 模型可以用 `load_skill` 載入的 Skill。`[]` 表示不提供 Skill                                  |
+   | `model`         | `default`（也就是 `aiChat.llm`） | 模型 id：`default`、`aiChat.models` 的鍵，或後端模組加入的模型                               |
+   | `allowedModels` | 不設                             | 使用者可以切換的模型 id。不設時只能用 `model`，模型選單不顯示。不能與外部 `runtime` 一起設定 |
+   | `planning`      | 不設                             | 設成 `required`，每個 Run 的第一個 Step 只提供 `update_plan`，模型要先寫計畫                 |
 
    Agent id 的規則：以英文字母開頭，可以含英文字母、數字、`-` 和 `_`，最長 64 個字元。
 
-4. 若模型的輸入常常太長，調整 `aiChat.context`：
+   `allowedModels` 裡的每個 id 必須是 `default`、`aiChat.models` 的鍵，或模組註冊的模型用戶端。允許的模型多於一個時，對話頁顯示 **Model** 選單。見 [15 — 使用對話畫面](15-use-chat.md)。
+
+4. 在空白的對話頁放起始卡片，並可替換內建提示。不設 `quickPrompts` 或設成空清單時，空白頁不顯示卡片。每張卡片要有 `title`、`description` 與 `prompt`。`category` 選填。每個欄位的長度見設定參考。
+
+   ```yaml
+   aiChat:
+     quickPrompts:
+       - title: 找負責人
+         description: 問某個元件是誰負責
+         prompt: 我點名的元件是誰負責，它屬於哪個系統？
+         category: Catalog
+   ```
+
+   設了 `aiChat.prompts` 的某個鍵，就取代對應的內建提示。沒設的鍵維持內建文字。`summary` 是把較舊的 Step 做成摘要時用的提示。`delegationDraft` 是起草委派計畫的提示；回答仍必須是一個 JSON 物件，管理者的上限仍然生效。`summaryNotice`、`referencesNotice`、`pageNotice`、`toolResultNotice`、`contextProvidersNotice`、`skillToolNotice` 取代「不可信文字只是資料」的內建警告。自己寫的文字仍要保留這個警告。每段文字的長度見設定參考。
+
+   `aiChat.title.timeoutSeconds` 預設 8，是為對話取名的那次呼叫。`aiChat.title.reasoningEffort` 是 `low`、`medium` 或 `high`，只在模型設了 `reasoning: true` 時送出。
+
+5. 若模型的輸入常常太長，調整 `aiChat.context`：
 
    ```yaml
    aiChat:
@@ -94,9 +112,9 @@
    - 輸入超過 `tokenBudget` 時，後端先把舊的工具輸出縮成一行。還是太長時，把舊的 Step 換成一段摘要。摘要也是一次模型呼叫，但不算 Step。
    - 這兩個設定對所有 Agent 一體適用。
 
-5. 重新啟動後端。設定有錯時，後端不會啟動，並說明哪一個欄位有錯。
+6. 重新啟動後端。設定有錯時，後端不會啟動，並說明哪一個欄位有錯。
 
-6. 用 HTTP 建立指定 Agent 的對話，確認設定生效：
+7. 用 HTTP 建立指定 Agent 的對話，確認設定生效：
 
    ```http
    POST /api/ai-chat/sessions
@@ -114,20 +132,41 @@
 - 對話的 Agent 在建立時決定，之後不能改。建立對話時不傳 `agentId`，就用 `default`。
 - Agent 的 `toolsets` 限制模型拿到的工具。使用者在畫面上開啟了 Agent 沒有列出的工具集，模型也拿不到那些工具。畫面的工具集清單不會因 Agent 而縮短。
 - 後端模組也可以註冊 Agent 和 Skill。同一個 id 同時出現在設定和模組時，後端不會啟動。
+- 空白的對話頁為每一筆 `quickPrompts` 顯示一張卡片。選了卡片就送出它的 `prompt`。
+- `allowedModels` 列出的模型多於 Agent 自己的模型時，輸入框顯示模型選單。選中的模型設了 `reasoning: true` 時，也顯示推理強度選單。
+
+這一篇用到的鍵：
+
+| 鍵                               | 預設值                 | 說明                                                      |
+| -------------------------------- | ---------------------- | --------------------------------------------------------- |
+| `agents.<id>.allowedModels`      | 不設（只能用 `model`） | 這個 Agent 的對話可以切換的模型 id                        |
+| `quickPrompts`                   | 無                     | 空白對話頁的起始卡片。空的或不設就不顯示                  |
+| `prompts.summary`                | 內建摘要提示           | 把較舊的 Step 做成摘要時用的提示                          |
+| `prompts.delegationDraft`        | 內建委派起草提示       | 起草委派計畫的那次模型呼叫                                |
+| `prompts.summaryNotice`          | 內建提示               | 放在注入摘要前面的說明                                    |
+| `prompts.referencesNotice`       | 內建提示               | 放在引用前面的說明                                        |
+| `prompts.pageNotice`             | 內建提示               | 放在頁面快照前面的說明                                    |
+| `prompts.toolResultNotice`       | 內建提示               | 說明工具輸出是不可信的資料                                |
+| `prompts.contextProvidersNotice` | 內建提示               | 放在 context provider 區塊前面的說明                      |
+| `prompts.skillToolNotice`        | 內建提示               | 說明 `load_skill` 不會核准動作                            |
+| `title.timeoutSeconds`           | `8`                    | 為對話取名的那次呼叫的秒數                                |
+| `title.reasoningEffort`          | 無                     | 那次呼叫的推理強度，只在模型設了 `reasoning: true` 時送出 |
+
+完整的鍵見[設定參考](../reference/configuration.md#agent-與-skill)與[模型輸入與使用者輸入](../reference/configuration.md#模型輸入與使用者輸入)。
 
 ## 出問題時
 
-| 情況                                                                            | 原因與處理方式                                                                                                                 |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| 後端啟動失敗，訊息是 `aiChat.agents.<id>.toolsets: unknown toolset <工具集 id>` | Agent 列的工具集不在 `aiChat.toolsets`。沒有設 `aiChat.toolsets` 時，唯一的工具集 id 是 `default`                              |
-| 後端啟動失敗，訊息是 `aiChat.agents.<id>.skills: unknown skill <Skill id>`      | 沒有這個 id 的 Skill。檢查 `aiChat.skills.directories` 的子目錄名稱                                                            |
-| 後端啟動失敗，訊息是 `aiChat.agents.<id>.model: unknown model <模型 id>`        | 模型 id 不是 `default`，也不在 `aiChat.models`                                                                                 |
-| 後端啟動失敗，訊息是 `aiChat.agents.<id>.<欄位> is not a field of an agent`     | 欄位名稱拼錯。Agent 的欄位只有 `title`、`systemPrompt`、`toolsets`、`skills`、`model`、`planning`、`runtime`、`runtimeOptions` |
-| 後端啟動失敗，訊息是 `external runtime <名稱> cannot be combined with ...`      | 用外部 runtime 的 Agent 不能設 `toolsets`、`skills`、`model`、`planning`。刪掉這些欄位                                         |
-| `POST /api/ai-chat/sessions` 回 HTTP 400，訊息是 `There is no agent <id>`       | `agentId` 不是設定裡或模組註冊的 Agent                                                                                         |
-| 設了 `aiChat.systemPrompt`，Agent 卻沒有照做                                    | 這個 Agent 有自己的 `systemPrompt`，全域的不會加進去。把指示寫進 Agent 自己的 `systemPrompt`                                   |
-| 在聊天頁看不到 Agent 的選項                                                     | 內建畫面不選 Agent，也不傳 `agentId`。對話一律用 `default`。要用其他 Agent，需要自己的程式呼叫 HTTP 路由                       |
-| 長對話中，模型忘了前面的內容                                                    | 輸入超過 `context.tokenBudget`，舊的 Step 已換成摘要或被拿掉。調高 `tokenBudget`，但仍要小於模型的 context window              |
+| 情況                                                                            | 原因與處理方式                                                                                                                                  |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| 後端啟動失敗，訊息是 `aiChat.agents.<id>.toolsets: unknown toolset <工具集 id>` | Agent 列的工具集不在 `aiChat.toolsets`。沒有設 `aiChat.toolsets` 時，唯一的工具集 id 是 `default`                                               |
+| 後端啟動失敗，訊息是 `aiChat.agents.<id>.skills: unknown skill <Skill id>`      | 沒有這個 id 的 Skill。檢查 `aiChat.skills.directories` 的子目錄名稱                                                                             |
+| 後端啟動失敗，訊息是 `aiChat.agents.<id>.model: unknown model <模型 id>`        | 模型 id 不是 `default`，也不在 `aiChat.models`                                                                                                  |
+| 後端啟動失敗，訊息是 `aiChat.agents.<id>.<欄位> is not a field of an agent`     | 欄位名稱拼錯。Agent 的欄位只有 `title`、`systemPrompt`、`toolsets`、`skills`、`model`、`allowedModels`、`planning`、`runtime`、`runtimeOptions` |
+| 後端啟動失敗，訊息是 `external runtime <名稱> cannot be combined with ...`      | 用外部 runtime 的 Agent 不能設 `toolsets`、`skills`、`model`、`allowedModels`、`planning`。刪掉這些欄位                                         |
+| `POST /api/ai-chat/sessions` 回 HTTP 400，訊息是 `There is no agent <id>`       | `agentId` 不是設定裡或模組註冊的 Agent                                                                                                          |
+| 設了 `aiChat.systemPrompt`，Agent 卻沒有照做                                    | 這個 Agent 有自己的 `systemPrompt`，全域的不會加進去。把指示寫進 Agent 自己的 `systemPrompt`                                                    |
+| 在聊天頁看不到 Agent 的選項                                                     | 內建畫面不選 Agent，也不傳 `agentId`。對話一律用 `default`。要用其他 Agent，需要自己的程式呼叫 HTTP 路由                                        |
+| 長對話中，模型忘了前面的內容                                                    | 輸入超過 `context.tokenBudget`，舊的 Step 已換成摘要或被拿掉。調高 `tokenBudget`，但仍要小於模型的 context window                               |
 
 ---
 

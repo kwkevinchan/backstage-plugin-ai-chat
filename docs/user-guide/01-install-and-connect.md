@@ -54,6 +54,32 @@ Install the AI Chat backend and frontend plugins in your Backstage app, connect 
    - If you omit `provider`, it defaults to `openai-compatible` (requires `baseUrl` without `/chat/completions`).
    - Native built-in providers work out of the box with no extra backend module: set `provider` to `openai`, `anthropic`, `google`, or `azure` (`azure` requires `baseUrl` set to the Azure OpenAI `/openai` endpoint and uses `model` as the deployment name).
    - Do not hardcode the API key in the config file. Use an environment variable substitution, or omit `apiKey` to use the provider SDK's default environment variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `AZURE_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`).
+   - To use OAuth 2.0 client credentials instead of a static key, omit `apiKey` and set `auth`. The two cannot both be set. `auth.refreshSkewSeconds` defaults to 60. The same `auth` block is available on `aiChat.models.<id>` and on a managed embedding.
+
+   ```yaml
+   aiChat:
+     llm:
+       baseUrl: https://api.openai.com/v1
+       model: gpt-4o-mini
+       auth:
+         type: oauth2-client-credentials
+         tokenUrl: https://idp.example.com/oauth/token
+         clientId: ai-chat
+         clientSecret: ${AI_CHAT_CLIENT_SECRET}
+   ```
+
+   - Set `reasoning: true` on a model that accepts a reasoning effort of `low`, `medium`, or `high`. The default is false. The chat page then shows **Reasoning effort**, and the backend accepts `reasoningEffort` for that model.
+   - Set `contextWindow` to the model's context size in tokens. The chat page uses it for the context gauge of that model. When it is omitted, the gauge uses `aiChat.context.tokenBudget`.
+
+   ```yaml
+   aiChat:
+     llm:
+       baseUrl: https://api.openai.com/v1
+       model: gpt-4o-mini
+       apiKey: ${AI_CHAT_API_KEY}
+       reasoning: true
+       contextWindow: 128000
+   ```
 
 4. Expose actions to AI Chat. List the backend plugins that provide actions in `app-config.yaml`:
 
@@ -151,14 +177,18 @@ Install the AI Chat backend and frontend plugins in your Backstage app, connect 
 
 `aiChat.llm` keys used in this guide:
 
-| Key                     | Default             | Description                                                                                    |
-| ----------------------- | ------------------- | ---------------------------------------------------------------------------------------------- |
-| `llm.baseUrl`           | None                | Required for `openai-compatible` and `azure`; optional for `openai`, `anthropic`, and `google` |
-| `llm.model`             | None (required)     | Model name (or Azure deployment name for `azure`) sent with each request                       |
-| `llm.apiKey`            | None                | API key (falls back to SDK env var for built-in native providers). Secret field                |
-| `llm.provider`          | `openai-compatible` | Built-in: `openai-compatible`, `openai`, `anthropic`, `azure`, `google`; others via module     |
-| `llm.timeoutSeconds`    | 120                 | Seconds to wait for one model answer                                                           |
-| `llm.requestsPerMinute` | Unlimited           | Maximum calls per minute to this model across all backends sharing the DB                      |
+| Key                           | Default             | Description                                                                                    |
+| ----------------------------- | ------------------- | ---------------------------------------------------------------------------------------------- |
+| `llm.baseUrl`                 | None                | Required for `openai-compatible` and `azure`; optional for `openai`, `anthropic`, and `google` |
+| `llm.model`                   | None (required)     | Model name (or Azure deployment name for `azure`) sent with each request                       |
+| `llm.apiKey`                  | None                | API key (falls back to SDK env var for built-in native providers). Secret field                |
+| `llm.provider`                | `openai-compatible` | Built-in: `openai-compatible`, `openai`, `anthropic`, `azure`, `google`; others via module     |
+| `llm.timeoutSeconds`          | 120                 | Seconds to wait for one model answer                                                           |
+| `llm.requestsPerMinute`       | Unlimited           | Maximum calls per minute to this model across all backends sharing the DB                      |
+| `llm.auth.type`               | None                | `oauth2-client-credentials`. Cannot be combined with `apiKey`                                  |
+| `llm.auth.refreshSkewSeconds` | 60                  | Seconds before expiry when the cached access token is refreshed                                |
+| `llm.reasoning`               | `false`             | Shows the reasoning-effort selector and accepts `reasoningEffort` for this model               |
+| `llm.contextWindow`           | None                | Context size in tokens used by the context gauge when set                                      |
 
 For other keys (`images`, `parallelToolCalls`, `reportUsage`), see the [Configuration Reference](../reference/configuration.md).
 

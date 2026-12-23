@@ -78,15 +78,33 @@ Write team procedures as `SKILL.md` files in a directory readable by the backend
          skills: [restart-runbook]
    ```
 
-5. Restart the backend. At startup, the backend reads `name` and `description` from every `SKILL.md`. The logs print a summary line whose skill count includes Skills registered by backend modules:
+5. (Optional) Load Skills from the catalog. `skills.catalog.enabled` defaults to `false`. Set it to `true`. On each Run the backend queries the catalog as the signed-in user for entities with `kind: AiResource` and `spec.type: skill`. The Skill id is `metadata.name`. The description is `metadata.description`, then `metadata.title`, then the name. The body defaults to `SKILL.md` at the entity's source location. The annotation `ai-chat.backstage.io/skill-path` can name another relative path, or an `http` or `https` URL. The backend reads that URL with the UrlReader.
+
+   ```yaml
+   aiChat:
+     skills:
+       catalog:
+         enabled: true
+         agents: [sre]
+         lifecycle: [production]
+         cacheTtlSeconds: 300
+   ```
+
+   - `agents`: keep an entity only when `spec.agents` contains one of these values. Omit it and entities are not filtered by agent.
+   - `lifecycle`: keep an entity only when `spec.lifecycle` is one of these values. Omit it and entities are not filtered by lifecycle.
+   - `cacheTtlSeconds`: how many seconds a fetched body stays in memory. The default is `300`. `0` turns the cache off. The allowed range is in the configuration reference.
+
+   A directory Skill or a Skill registered by a backend module with the same id is the one the model can load, and the catalog copy is skipped. A catalog Skill with an invalid id, a duplicate id, or no readable URL is skipped and logged. A failed catalog query logs `Failed to query catalog for AiResource skills`, and that Run has no catalog Skills. While the catalog is enabled, an Agent's `skills` list is not checked against known ids at startup, because catalog Skills are resolved on each Run. An id that no source provides is simply absent from the Session.
+
+6. Restart the backend. At startup, the backend reads `name` and `description` from every `SKILL.md`. The logs print a summary line whose skill count includes Skills registered by backend modules:
 
    ```text
    AI chat extensions: 1 agent(s), 0 runtime(s), 0 hook(s), 2 skill(s), 1 model client(s), 1 context provider(s)
    ```
 
-6. Start a Session and check that the model can load Skills. `GET /api/ai-chat/sessions/<session id>/tools` includes `load_skill`. If the Agent has no Skills (`skills: []`), `load_skill` is absent.
+7. Start a Session and check that the model can load Skills. `GET /api/ai-chat/sessions/<session id>/tools` includes `load_skill`. If the Agent has no Skills (`skills: []`), `load_skill` is absent.
 
-7. Ask the model to perform a task covered by the Skill. The model calls `load_skill` with input `{ "id": "restart-runbook" }`. The tool result is `{ id, description, content }`, where `content` is the body of `SKILL.md`.
+8. Ask the model to perform a task covered by the Skill. The model calls `load_skill` with input `{ "id": "restart-runbook" }`. The tool result is `{ id, description, content }`, where `content` is the body of `SKILL.md`. A catalog Skill uses the same tool.
 
 ## Result
 
@@ -96,32 +114,37 @@ Write team procedures as `SKILL.md` files in a directory readable by the backend
 - The backend reads the file again on each load. Editing the body takes effect on the next load without restarting the backend. Changing `name` or `description` requires a restart.
 - If the output exceeds `aiChat.maxToolOutputChars` (default 20000 characters), the backend truncates it and appends `[Skill cut: N of M characters left out.]`. The cap covers the whole output, including `id` and `description`. Rules in `aiChat.toolOutput` do not apply to `load_skill`.
 - The model follows Skill content as administrator-written procedures. A Skill cannot approve actions or change which tools need approval.
-- Duplicate Skill ids stop the backend at startup, whether both come from directories or one comes from a backend module.
+- Duplicate ids among directory Skills and Skills registered by backend modules stop the backend at startup. A catalog Skill with the same id as one of those is skipped, and the directory or module Skill is the one the model can load.
 
 Keys used in this guide:
 
-| Key                  | Default                       | Description                                                   |
-| -------------------- | ----------------------------- | ------------------------------------------------------------- |
-| `skills.directories` | Empty                         | Skill directories; each direct subdirectory defines one Skill |
-| `agents.<id>.skills` | Unset (all registered Skills) | Skill ids the Agent can load; `[]` disables Skills            |
-| `maxToolOutputChars` | 20000                         | Character limit on `load_skill` output                        |
+| Key                              | Default                       | Description                                                    |
+| -------------------------------- | ----------------------------- | -------------------------------------------------------------- |
+| `skills.directories`             | Empty                         | Skill directories; each direct subdirectory defines one Skill  |
+| `agents.<id>.skills`             | Unset (all registered Skills) | Skill ids the Agent can load; `[]` disables Skills             |
+| `maxToolOutputChars`             | 20000                         | Character limit on `load_skill` output                         |
+| `skills.catalog.enabled`         | `false`                       | Query the catalog for `AiResource` Skills on each Run          |
+| `skills.catalog.agents`          | Unset                         | Keep entities whose `spec.agents` contains one of these values |
+| `skills.catalog.lifecycle`       | Unset                         | Keep entities whose `spec.lifecycle` is one of these values    |
+| `skills.catalog.cacheTtlSeconds` | `300`                         | Seconds to keep a fetched `SKILL.md`. `0` turns the cache off  |
 
-For all keys, see the [Configuration Reference](../reference/configuration.md).
+For all keys, see the [Configuration Reference](../reference/configuration.md#agents-and-skills).
 
 ## Troubleshooting
 
-| Symptom                                                                                                             | Cause and action                                                                                            |
-| ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Backend fails to start with `aiChat.skills.directories entry './skills' cannot be read`                             | The directory does not exist or the relative path resolved elsewhere. Use an absolute path                  |
-| Backend fails to start with `<dir>/SKILL.md: frontmatter name '<name>' must match directory name '<dir>'`           | `name` differs from the subdirectory name. Make them match                                                  |
-| Backend fails to start with `SKILL.md must start with YAML frontmatter (---)`                                       | Line 1 is not `---`. Remove any leading blank lines or text                                                 |
-| Backend fails to start with `SKILL.md frontmatter requires name`, `must not be empty`, or `at most 1024 characters` | Frontmatter misses `name`, `description` is empty, or `description` is too long. Fix or shorten it          |
-| Backend fails to start with `SKILL.md body must not be empty`                                                       | There is no body after the frontmatter                                                                      |
-| Backend fails to start with `skill <id> is already defined`                                                         | Two Skills share an id. Rename one Skill's `name` and directory                                             |
-| Backend fails to start with `aiChat.agents.<id>.skills: unknown skill <id>`                                         | The Agent lists a Skill that does not exist. Check spelling and directory                                   |
-| Added a Skill directory, but the model does not have `load_skill`                                                   | The backend scans directories only at startup; restart it. Also check that `agents.<id>.skills` is not `[]` |
-| The model never loads the Skill                                                                                     | The model decides from `description`. Rewrite `description` to state clearly when to use it                 |
-| Logs show `Failed to load skill <id>`, and the model gets `Could not load skill <id>.`                              | The file was unreadable, exceeded the size limit, or pointed outside the directory at load time. Check it   |
+| Symptom                                                                                                             | Cause and action                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend fails to start with `aiChat.skills.directories entry './skills' cannot be read`                             | The directory does not exist or the relative path resolved elsewhere. Use an absolute path                                                                                                                                          |
+| Backend fails to start with `<dir>/SKILL.md: frontmatter name '<name>' must match directory name '<dir>'`           | `name` differs from the subdirectory name. Make them match                                                                                                                                                                          |
+| Backend fails to start with `SKILL.md must start with YAML frontmatter (---)`                                       | Line 1 is not `---`. Remove any leading blank lines or text                                                                                                                                                                         |
+| Backend fails to start with `SKILL.md frontmatter requires name`, `must not be empty`, or `at most 1024 characters` | Frontmatter misses `name`, `description` is empty, or `description` is too long. Fix or shorten it                                                                                                                                  |
+| Backend fails to start with `SKILL.md body must not be empty`                                                       | There is no body after the frontmatter                                                                                                                                                                                              |
+| Backend fails to start with `skill <id> is already defined`                                                         | Two Skills share an id. Rename one Skill's `name` and directory                                                                                                                                                                     |
+| Backend fails to start with `aiChat.agents.<id>.skills: unknown skill <id>`                                         | The Agent lists a Skill that does not exist. Check spelling and the directory. When `skills.catalog.enabled` is `true`, this startup check is skipped, and an id that no source provides is simply absent from the Session          |
+| Added a Skill directory, but the model does not have `load_skill`                                                   | The backend scans directories only at startup; restart it. Also check that `agents.<id>.skills` is not `[]`                                                                                                                         |
+| A catalog Skill does not appear                                                                                     | `skills.catalog.enabled` is not `true`, the user cannot read the entity, `agents` or `lifecycle` filtered it out, the id is invalid, or it has no readable URL. A failed query logs `Failed to query catalog for AiResource skills` |
+| The model never loads the Skill                                                                                     | The model decides from `description`. Rewrite `description` to state clearly when to use it                                                                                                                                         |
+| Logs show `Failed to load skill <id>`, and the model gets `Could not load skill <id>.`                              | The file was unreadable, exceeded the size limit, or pointed outside the directory at load time. Check it                                                                                                                           |
 
 ---
 

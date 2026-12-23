@@ -32,6 +32,8 @@
 
 ## 模型
 
+如何接上模型：[01 — 安裝前後端與連接模型](../user-guide/01-install-and-connect.md)。託管 embedding：[17 — 檢索目錄裡的知識](../user-guide/17-search-knowledge.md)。
+
 `aiChat.llm` 是 id 為 `default` 的模型。沒有設 `model` 的 Agent 用這個模型。`aiChat.models` 加其他模型，每個模型的欄位和 `aiChat.llm` 相同。`aiChat.embedding`（id 為 `default`）與 `aiChat.embeddings` 定義選填的託管 embedding 供應商，可供後端模組（例如 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`）透過 `aiChatModelsExtensionPoint` 複用。
 
 每個模型或 embedding 設定可選擇靜態 `apiKey` 或動態 `auth` 區塊（`type: oauth2-client-credentials`），兩者不可同時設定。
@@ -171,6 +173,8 @@ aiChat:
 
 ## Run 的上限
 
+如何設定這些上限：[08 — 設定 Run 的上限](../user-guide/08-set-limits.md)。
+
 這些鍵限制一個 Run 能做多少事、跑多久，以及同時能有幾個 Run。
 
 ```yaml
@@ -209,6 +213,8 @@ aiChat:
 - `concurrentRunsLimit` 是每個後端各自計算。`runsPerUser` 和 `requestsPerMinute` 是所有共用資料庫的後端一起計算。
 
 ## 模型輸入與使用者輸入
+
+如何設定訊息輸入：[09 — 設定圖片附件與訊息輸入的上限](../user-guide/09-attachments-and-input.md)。起始卡片與內建提示：[02 — 設定 Agent](../user-guide/02-configure-agents.md)。對話畫面顯示什麼：[15 — 使用對話畫面](../user-guide/15-use-chat.md)。
 
 `aiChat.context` 決定長對話裡模型能看到多少內容。`aiChat.input` 決定一則訊息能帶什麼，以及 Run 進行中使用者能加什麼。
 
@@ -312,6 +318,8 @@ aiChat:
 
 ## 工具集與工具政策
 
+如何加入工具集：[03 — 把 Backstage action 做成工具集](../user-guide/03-add-backstage-actions.md)。工具政策與核准：[06 — 設定工具政策、核准與寫入次數上限](../user-guide/06-tool-policy-and-approvals.md)。
+
 `aiChat.toolsets` 決定哪些工具可以給模型。`aiChat.policy` 決定模型呼叫工具時，直接執行、先問使用者，還是不准。
 
 ```yaml
@@ -363,6 +371,8 @@ aiChat:
 
 ## 工具輸出
 
+如何設定工具輸出的長度：[08 — 設定 Run 的上限](../user-guide/08-set-limits.md)。
+
 這些鍵限制工具輸出存進資料庫和送給模型的長度，並遮蔽指定的欄位。
 
 ```yaml
@@ -388,6 +398,8 @@ aiChat:
 `toolOutput` 的樣式比對 action 和 MCP 工具的 id。
 
 ## MCP server
+
+如何連接 MCP server：[04 — 連接 MCP server](../user-guide/04-connect-mcp-servers.md)。
 
 `aiChat.mcpServers` 加外部 MCP server 的工具。`aiChat.mcp` 是所有 MCP server 共用的設定。
 
@@ -452,6 +464,8 @@ aiChat:
 
 ## Agent 與 Skill
 
+如何設定 Agent：[02 — 設定 Agent](../user-guide/02-configure-agents.md)。如何加入 Skill：[05 — 加入 Skill](../user-guide/05-add-skills.md)。
+
 `aiChat.agents` 定義使用者建立對話時可以選的 Agent。`aiChat.skills` 指定 `SKILL.md` 所在的目錄。
 
 ```yaml
@@ -515,6 +529,8 @@ aiChat:
 - Skill 的名稱和說明放進每個 Step 的背景資料。全文在模型呼叫 `load_skill` 時才讀，長度受 `aiChat.maxToolOutputChars` 限制。同 `id` 衝突時，靜態 Skill（`aiChat.skills.directories` 與 `addSkill`）優先於動態 Skill。
 
 ## 分享、保存期限、附件與通知
+
+資料庫與保存期限：[12 — 資料庫、保存期限與多個 replica](../user-guide/12-storage-retention-and-replicas.md)。通知：[13 — 通知被中斷的回覆](../user-guide/13-notifications.md)。分享：[16 — 分享與複製對話](../user-guide/16-share-and-fork.md)。附件：[09 — 設定圖片附件與訊息輸入的上限](../user-guide/09-attachments-and-input.md)。
 
 這一段的鍵都只在啟動時讀一次。
 
@@ -584,6 +600,8 @@ aiChat:
 - `aiChatNotificationsModule` 是 `@kwkevinchan/backstage-plugin-ai-chat-backend` 匯出的另一個後端模組，要另外安裝，也需要 Backstage Notifications。
 
 ## 長任務
+
+如何把長任務交給 Temporal 或 A2A：[10 — 把長任務交給 Temporal 或 A2A](../user-guide/10-async-tasks.md)。交給 `temporal-code-agent` 的工作走 [19 — 把工作委派給程式代理](../user-guide/19-delegate-work.md)。
 
 `aiChat.asyncTasks` 把長時間的工作交給既有的 action，Run 不等它結束。聊天外掛本身不連 Temporal。
 
@@ -719,6 +737,8 @@ aiChat:
 
 ## 權杖交換（預設關閉）
 
+長任務如何使用權杖交換：[10 — 把長任務交給 Temporal 或 A2A](../user-guide/10-async-tasks.md)。
+
 `aiChat.tokenExchange` 是全域設定，不屬於 `aiChat.asyncTasks.<source id>.humanIdentity`。`enabled` 為 false（預設）時，聊天不讀取身份提供者的 token、不呼叫 token 端點、不附 ticket，也不顯示重新登入。關閉時啟動不需要下面的設定。
 
 `enabled` 為 true、來源的 `humanIdentity` 有開啟、而且派出輸入在 `taskIdPath` 有任務 id 時，後端在真正派出的那一刻，把使用者的 access token 換成編排器的 token，加密後寫在 envelope 旁邊，欄位名稱是 `aiChatTicket`（Temporal 預設是 `/args/aiChatTicket`）。模型放在這個欄位的值一律移除，開關關閉時也一樣，包含字串化的參數。ticket 只加在同時帶有 human-identity grant 的派出。
@@ -792,6 +812,8 @@ createApiFactory({
 ```
 
 ## 委派執行（`aiChat.delegation`，預設關閉）
+
+如何把工作委派給程式代理：[19 — 把工作委派給程式代理](../user-guide/19-delegate-work.md)。
 
 `aiChat.delegation` 設定隔離執行計畫起草、五條件自動核准、OAuth 2.0 Authorization Code + PKCE 離線 refresh token 密封，以及外部 Temporal 委派工作流整合。預設為關閉（`enabled: false`）：關閉時不啟用委派路由，也不會對外部工作流引擎發出請求。
 
@@ -875,6 +897,8 @@ AI Chat 用使用者最新一則訊息起草計畫。那則訊息指的是前面
 
 ## Keycloak Bearer 提供者（`auth.providers.keycloak-bearer`）
 
+委派執行如何使用這個提供者：[19 — 把工作委派給程式代理](../user-guide/19-delegate-work.md)。
+
 `auth` 與 `auth.providers` 是 Backstage 的認證設定。這個儲存庫在這裡只宣告選用模組 `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` 的 `auth.providers.keycloak-bearer`。有寫這個區塊時，`auth.providers.keycloak-bearer.issuer`、`auth.providers.keycloak-bearer.audience` 和 `auth.providers.keycloak-bearer.authorizedParties` 必填。`authorizedParties` 是允許出示 token 的 Keycloak `azp` 用戶端 id 清單，不能是空的。
 
 ```yaml
@@ -910,6 +934,8 @@ auth:
 內建解析器會在發出的 Backstage 使用者 token 加上簽章過的 `delegated: true`，並複製 Keycloak JWT 上的 `scope`。自訂解析器不會自動加這些宣告。
 
 ## Action scope 閘道（`actionScopeGateway`）
+
+委派執行如何使用這個閘道：[19 — 把工作委派給程式代理](../user-guide/19-delegate-work.md)。
 
 `actionScopeGateway` 由選用模組 `@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway` 讀取。閘道裝上之後，檢查委派 Backstage 使用者 token 上的 OAuth scope，範圍包含 MCP actions 和 Backstage actions invoke API（v1 與 v2）。
 
@@ -948,6 +974,8 @@ actionScopeGateway:
 沒有任何已設定的 scope、也沒有 `delegated: true` 的使用者 token（例如互動式登入）會直接通過。`openid` 之類的其他 scope 不算。閘道只檢查 `vnd.backstage.user` token。
 
 ## A2A 目標（`aiChat.a2a`）
+
+如何連接 A2A runtime：[11 — 連接外部 AgentRuntime](../user-guide/11-external-runtimes.md)。
 
 這一段只在安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` 時有用。設了 `aiChat.a2a.targets` 時，模組註冊 action `a2a:send-message`（會寫入）和 `a2a:get-task`（唯讀）。這兩個 action 只接受這裡列出的目標 id。
 
@@ -991,6 +1019,8 @@ aiChat:
 - 憑證只加在第一個來源（origin）的請求上。重新導向到別的來源時，不帶憑證。
 
 ## 知識檢索（`aiChat.knowledge`）
+
+如何檢索目錄裡的知識：[17 — 檢索目錄裡的知識](../user-guide/17-search-knowledge.md)。
 
 需要選裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` 後端模組與 PostgreSQL 資料庫（在 SQLite 上啟動時直接失敗並報錯）。會註冊 `knowledge.search`、`knowledge.get_doc_outline`、`knowledge.read_section`、`knowledge.draft_org_doc` 四個 action。
 
@@ -1044,6 +1074,8 @@ aiChat:
 
 ## 個人記憶（`aiChat.memory`）
 
+如何記住使用者與儲存庫：[18 — 記住使用者與儲存庫](../user-guide/18-remember-users.md)。
+
 需要選裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` 後端模組與 PostgreSQL 資料庫（在 SQLite 上啟動時直接失敗並報錯）。會註冊 `memory.list`、`memory.save`、`memory.update`、`memory.delete` 四個 Backstage Actions（嚴格限定登入使用者；寫入與刪除需經使用者核准），並提供使用者隔離的 `/api/ai-chat/memories` CRUD 端點（`GET`、`POST`、`PATCH /:id`、`DELETE /:id`）。
 
 若要複用 `ai-chat-backend` 統一納管的模型（`aiChat.llm`、`aiChat.models.<id>` 或後端模組以 `addModelClient` 註冊的模型），請設定 `aiChat.memory.extractionModel.modelId`（或設為空物件 `extractionModel: {}` 以複用 `aiChat.llm`）。若維持行內 OpenAI 相容端點設定，請省略 `modelId` 並設定 `baseUrl` 與 `model`（認證擇一使用 `apiKey` 或 `auth`，兩者互斥）。
@@ -1091,6 +1123,8 @@ aiChat:
 ```
 
 ## 外部 AgentRuntime 的 `runtimeOptions`
+
+如何把選項傳給外部 runtime：[11 — 連接外部 AgentRuntime](../user-guide/11-external-runtimes.md)。
 
 `aiChat.agents.<id>.runtimeOptions` 的內容由 `runtime` 決定。已知的認證欄位已在 `config.d.ts` 宣告：`aiChat.agents.<id>.runtimeOptions.apiKey` 與 `aiChat.agents.<id>.runtimeOptions.auth`（包含 `aiChat.agents.<id>.runtimeOptions.auth.type`、`aiChat.agents.<id>.runtimeOptions.auth.token`、`aiChat.agents.<id>.runtimeOptions.auth.apiKey`、`aiChat.agents.<id>.runtimeOptions.auth.headerName`），其中 `apiKey`、`auth.token`、`auth.apiKey` 標成 `@visibility secret`，其餘 runtime 專屬欄位保持開放。各 runtime 在每個 Run 開始時檢查自己的欄位，欄位不合法時，那個 Run 失敗。
 
@@ -1157,6 +1191,8 @@ aiChat:
 上面這段標了 `check-docs: skip-config`，因為各外部 runtime 專屬欄位（如 `defaultInputs.<鍵>`）未在 `config.d.ts` 逐一展開。三個 runtime 的網址都經過和 A2A 相同的 SSRF 檢查。
 
 ## 密鑰欄位
+
+API key 與其他密鑰在哪裡設定：[01 — 安裝前後端與連接模型](../user-guide/01-install-and-connect.md)。
 
 下列欄位在 `config.d.ts` 標成 `@visibility secret` 或 `@deepVisibility secret`。Backstage 不把它們送到前端。請用環境變數代入，不要寫進版本庫。
 

@@ -78,15 +78,33 @@
          skills: [restart-runbook]
    ```
 
-5. 重新啟動後端。後端在啟動時讀取所有 `SKILL.md` 的 `name` 和 `description`。記錄會出現這一行，其中的 skill 數量包含後端模組註冊的 Skill：
+5. （選用）從 catalog 載入 Skill。`skills.catalog.enabled` 預設是 `false`。設成 `true` 後，每個 Run 以後端使用者的身分查詢 `kind: AiResource`、`spec.type: skill` 的實體。Skill id 是 `metadata.name`。說明依序用 `metadata.description`、`metadata.title`、名稱。內文預設是來源位置上的 `SKILL.md`。註解 `ai-chat.backstage.io/skill-path` 可以改成另一個相對路徑，或一個 `http`、`https` 網址。後端用 UrlReader 讀這個網址。
+
+   ```yaml
+   aiChat:
+     skills:
+       catalog:
+         enabled: true
+         agents: [sre]
+         lifecycle: [production]
+         cacheTtlSeconds: 300
+   ```
+
+   - `agents`：只留下 `spec.agents` 含有其中一個值的實體。不設就不依 Agent 過濾。
+   - `lifecycle`：只留下 `spec.lifecycle` 是其中一個值的實體。不設就不依 lifecycle 過濾。
+   - `cacheTtlSeconds`：讀到的內文在記憶體裡保留幾秒。預設 `300`。`0` 關閉快取。允許的範圍見設定參考。
+
+   目錄或後端模組已有相同 id 的 Skill 時，用那一份，catalog 的略過。catalog 的 Skill id 不合法、id 重複，或沒有可讀的網址時，後端略過並寫記錄。查詢 catalog 失敗時，記錄寫 `Failed to query catalog for AiResource skills`，這個 Run 沒有 catalog Skill。catalog 開啟時，Agent 的 `skills` 清單不在啟動時對照已知 id，因為 catalog Skill 是每個 Run 才查的。清單裡沒有任何來源提供的 id，對話裡就沒有它。
+
+6. 重新啟動後端。後端在啟動時讀取所有 `SKILL.md` 的 `name` 和 `description`。記錄會出現這一行，其中的 skill 數量包含後端模組註冊的 Skill：
 
    ```text
    AI chat extensions: 1 agent(s), 0 runtime(s), 0 hook(s), 2 skill(s), 1 model client(s), 1 context provider(s)
    ```
 
-6. 開始一個對話，確認模型拿得到 Skill。`GET /api/ai-chat/sessions/<對話 id>/tools` 的清單會有 `load_skill`。Agent 沒有任何 Skill 時（`skills: []`），清單沒有它。
+7. 開始一個對話，確認模型拿得到 Skill。`GET /api/ai-chat/sessions/<對話 id>/tools` 的清單會有 `load_skill`。Agent 沒有任何 Skill 時（`skills: []`），清單沒有它。
 
-7. 請模型做 Skill 涵蓋的事。模型呼叫 `load_skill`，工具輸入是 `{ "id": "restart-runbook" }`。工具結果是 `{ id, description, content }`，`content` 是 `SKILL.md` 的內文。
+8. 請模型做 Skill 涵蓋的事。模型呼叫 `load_skill`，工具輸入是 `{ "id": "restart-runbook" }`。工具結果是 `{ id, description, content }`，`content` 是 `SKILL.md` 的內文。catalog 的 Skill 也是同一個工具。
 
 ## 結果
 
@@ -96,32 +114,37 @@
 - 載入時，後端重新讀檔。改內文不用重啟後端，下一次載入就會讀到新內文。改 `name` 或 `description` 要重啟後端。
 - 內文超過 `aiChat.maxToolOutputChars`（預設 20000 個字元）時，後端把它截短，並在結尾加上 `[Skill cut: N of M characters left out.]`。這個上限算的是整個輸出，包含 `id` 和 `description`。`aiChat.toolOutput` 的規則不適用於 `load_skill`。
 - 模型把 Skill 的內容當成管理者寫的程序來遵守。這份程序不能核准任何動作，也不能改變哪些工具要核准。
-- 兩個 Skill 的 id 相同時，後端不啟動。不論兩個都在目錄，或一個在目錄、一個由後端模組註冊。
+- 兩個目錄或後端模組的 Skill id 相同時，後端不啟動。catalog 的 Skill 與目錄或模組的 id 相同時，用目錄或模組的那一份，catalog 的那一份略過。
 
 這一篇用到的鍵：
 
-| 鍵                   | 預設值                   | 說明                                               |
-| -------------------- | ------------------------ | -------------------------------------------------- |
-| `skills.directories` | 空                       | Skill 目錄清單，每個目錄的第一層子目錄是一個 Skill |
-| `agents.<id>.skills` | 不設：所有已註冊的 Skill | Agent 可以載入的 Skill id。`[]` 表示沒有           |
-| `maxToolOutputChars` | 20000                    | `load_skill` 輸出的字元數上限                      |
+| 鍵                               | 預設值                   | 說明                                               |
+| -------------------------------- | ------------------------ | -------------------------------------------------- |
+| `skills.directories`             | 空                       | Skill 目錄清單，每個目錄的第一層子目錄是一個 Skill |
+| `agents.<id>.skills`             | 不設：所有已註冊的 Skill | Agent 可以載入的 Skill id。`[]` 表示沒有           |
+| `maxToolOutputChars`             | 20000                    | `load_skill` 輸出的字元數上限                      |
+| `skills.catalog.enabled`         | `false`                  | 每個 Run 是否查詢 catalog 的 `AiResource` Skill    |
+| `skills.catalog.agents`          | 不設                     | 只留 `spec.agents` 含其中一個值的實體              |
+| `skills.catalog.lifecycle`       | 不設                     | 只留 `spec.lifecycle` 是其中一個值的實體           |
+| `skills.catalog.cacheTtlSeconds` | `300`                    | 讀到的 `SKILL.md` 保留幾秒。`0` 關閉快取           |
 
-完整的鍵見[設定參考](../reference/configuration.md)。
+完整的鍵見[設定參考](../reference/configuration.md#agent-與-skill)。
 
 ## 出問題時
 
-| 情況                                                                                                        | 原因與處理方式                                                           |
-| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 後端啟動失敗，訊息是 `aiChat.skills.directories entry './skills' cannot be read`                            | 目錄不存在，或相對路徑的起點不是你想的位置。改用絕對路徑                 |
-| 後端啟動失敗，訊息是 `<目錄>/SKILL.md: frontmatter name '<name>' must match directory name '<目錄>'`        | `name` 和子目錄名稱不同。改成相同                                        |
-| 後端啟動失敗，訊息是 `SKILL.md must start with YAML frontmatter (---)`                                      | 第一行不是 `---`。檔案開頭不能有空行或其他文字                           |
-| 後端啟動失敗，訊息含 `SKILL.md frontmatter requires name`、`must not be empty` 或 `at most 1024 characters` | 前言缺少 `name`，`description` 是空的，或 `description` 太長。補上或縮短 |
-| 後端啟動失敗，訊息是 `SKILL.md body must not be empty`                                                      | 前言之後沒有內文                                                         |
-| 後端啟動失敗，訊息是 `skill <id> is already defined`                                                        | 兩個 Skill 的 id 相同。改其中一個的 `name` 和目錄名稱                    |
-| 後端啟動失敗，訊息是 `aiChat.agents.<id>.skills: unknown skill <Skill id>`                                  | Agent 列了不存在的 Skill。檢查拼字和目錄                                 |
-| 新增了 Skill 目錄，模型卻沒有 `load_skill`                                                                  | 後端只在啟動時掃描目錄，重新啟動後端。也確認 Agent 的 `skills` 不是 `[]` |
-| 模型從不載入 Skill                                                                                          | 模型是看 `description` 決定的。把 `description` 改成明確說出使用時機     |
-| 記錄有 `Failed to load skill <id>`，模型收到 `Could not load skill <id>.`                                   | 載入當下檔案讀不到，或超過大小上限，或連結指到目錄之外。檢查檔案         |
+| 情況                                                                                                        | 原因與處理方式                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 後端啟動失敗，訊息是 `aiChat.skills.directories entry './skills' cannot be read`                            | 目錄不存在，或相對路徑的起點不是你想的位置。改用絕對路徑                                                                                                                                  |
+| 後端啟動失敗，訊息是 `<目錄>/SKILL.md: frontmatter name '<name>' must match directory name '<目錄>'`        | `name` 和子目錄名稱不同。改成相同                                                                                                                                                         |
+| 後端啟動失敗，訊息是 `SKILL.md must start with YAML frontmatter (---)`                                      | 第一行不是 `---`。檔案開頭不能有空行或其他文字                                                                                                                                            |
+| 後端啟動失敗，訊息含 `SKILL.md frontmatter requires name`、`must not be empty` 或 `at most 1024 characters` | 前言缺少 `name`，`description` 是空的，或 `description` 太長。補上或縮短                                                                                                                  |
+| 後端啟動失敗，訊息是 `SKILL.md body must not be empty`                                                      | 前言之後沒有內文                                                                                                                                                                          |
+| 後端啟動失敗，訊息是 `skill <id> is already defined`                                                        | 兩個 Skill 的 id 相同。改其中一個的 `name` 和目錄名稱                                                                                                                                     |
+| 後端啟動失敗，訊息是 `aiChat.agents.<id>.skills: unknown skill <Skill id>`                                  | Agent 列了不存在的 Skill。檢查拼字和目錄。`skills.catalog.enabled` 為 `true` 時不做這項啟動檢查，不存在的 id 只是不會出現在對話裡                                                         |
+| 新增了 Skill 目錄，模型卻沒有 `load_skill`                                                                  | 後端只在啟動時掃描目錄，重新啟動後端。也確認 Agent 的 `skills` 不是 `[]`                                                                                                                  |
+| catalog 裡的 Skill 沒有出現                                                                                 | `skills.catalog.enabled` 不是 `true`，使用者讀不到該實體，`agents` 或 `lifecycle` 濾掉了它，id 不合法，或沒有可讀的網址。查詢失敗時記錄是 `Failed to query catalog for AiResource skills` |
+| 模型從不載入 Skill                                                                                          | 模型是看 `description` 決定的。把 `description` 改成明確說出使用時機                                                                                                                      |
+| 記錄有 `Failed to load skill <id>`，模型收到 `Could not load skill <id>.`                                   | 載入當下檔案讀不到，或超過大小上限，或連結指到目錄之外。檢查檔案                                                                                                                          |
 
 ---
 

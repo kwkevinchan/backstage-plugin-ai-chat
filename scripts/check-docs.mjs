@@ -38,6 +38,10 @@
  *     compared with plugins/ai-chat-backend/src/schema/openapi.yaml.
  *  4. Absolute GitHub URLs in README files that point into this repository
  *     must refer to a file or directory that exists.
+ *  5. Every `##` section of docs/reference/configuration.md and its zh-TW
+ *     mirror links to a user-guide page (`user-guide/*.md`). The link is
+ *     checked per section, not per key. A table-of-contents anchor does not
+ *     count. The text before the first `##` is not a section.
  *
  * Check 2 fails the run when ENFORCE_CONFIG_KEY_COVERAGE is true.
  */
@@ -1035,6 +1039,60 @@ function checkReadmeRepositoryLinks(rootDir, errors) {
   }
 }
 
+// A handbook link is a markdown link (not an image) whose path contains
+// `user-guide/` and ends in `.md`. An in-page `#anchor` does not count.
+const HANDBOOK_LINK_RE = /(?<!!)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+
+export function sectionHasHandbookLink(sectionBody) {
+  const withoutCode = sectionBody.replace(/```[\s\S]*?```/g, '');
+  for (const match of withoutCode.matchAll(HANDBOOK_LINK_RE)) {
+    const target = match[2].split('#')[0].split('?')[0];
+    if (/(?:^|\/)user-guide\/[^/]+\.md$/.test(target)) return true;
+  }
+  return false;
+}
+
+export function listH2Sections(markdown) {
+  const lines = markdown.split('\n');
+  const sections = [];
+  let current = null;
+  for (const line of lines) {
+    const heading = /^## (.+)$/.exec(line);
+    if (heading) {
+      if (current) sections.push(current);
+      current = { title: heading[1].trim(), body: '' };
+      continue;
+    }
+    if (current) current.body += `${line}\n`;
+  }
+  if (current) sections.push(current);
+  return sections;
+}
+
+export function checkConfigReferenceHandbookLinks(rootDir) {
+  const errors = [];
+  for (const docRel of CONFIG_REFERENCE_DOCS) {
+    const full = path.join(rootDir, docRel);
+    if (!fs.existsSync(full)) {
+      errors.push(`${docRel}: missing configuration reference`);
+      continue;
+    }
+    const sections = listH2Sections(fs.readFileSync(full, 'utf8'));
+    if (sections.length === 0) {
+      errors.push(`${docRel}: no ## sections to link to a user guide`);
+      continue;
+    }
+    for (const section of sections) {
+      if (!sectionHasHandbookLink(section.body)) {
+        errors.push(
+          `${docRel}: section "${section.title}" has no user-guide handbook link`,
+        );
+      }
+    }
+  }
+  return errors;
+}
+
 export function checkDocs(rootDir) {
   const errors = [];
   checkBilingualMirrors(rootDir, errors);
@@ -1044,6 +1102,7 @@ export function checkDocs(rootDir) {
   checkPublicInterfacesAlignment(rootDir, errors);
   checkHttpApiAlignment(rootDir, errors);
   checkReadmeRepositoryLinks(rootDir, errors);
+  errors.push(...checkConfigReferenceHandbookLinks(rootDir));
   return errors;
 }
 

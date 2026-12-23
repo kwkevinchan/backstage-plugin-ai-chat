@@ -32,6 +32,8 @@ Contents:
 
 ## Models
 
+How to connect a model: [01 — Install and Connect a Model](../user-guide/01-install-and-connect.md). Managed embeddings: [17 — Search Catalog Knowledge](../user-guide/17-search-knowledge.md).
+
 `aiChat.llm` is the model with id `default`. Agents that omit `model` use it. `aiChat.models` adds more models with the same fields as `aiChat.llm`. `aiChat.embedding` (id `default`) and `aiChat.embeddings` define optional managed embedding providers that backend modules (such as `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`) can reuse through `aiChatModelsExtensionPoint`.
 
 Each model or embedding entry accepts either a static `apiKey` or a dynamic `auth` block (`type: oauth2-client-credentials`), never both.
@@ -176,6 +178,8 @@ aiChat:
 
 ## Run Limits
 
+How to set these limits: [08 — Set Run Limits](../user-guide/08-set-limits.md).
+
 These keys limit how much work one Run can do, how long it can run, and how many Runs can be active at once.
 
 ```yaml
@@ -214,6 +218,8 @@ aiChat:
 - `concurrentRunsLimit` is counted per backend. `runsPerUser` and `requestsPerMinute` are counted across all backends sharing the database.
 
 ## Model Input and User Input
+
+How to set message input: [09 — Set Image Attachments and Message Input Limits](../user-guide/09-attachments-and-input.md). Starter cards and built-in prompts: [02 — Configure Agents](../user-guide/02-configure-agents.md). What the chat page shows: [15 — Use the Chat](../user-guide/15-use-chat.md).
 
 `aiChat.context` controls how much of a long Session the model sees. `aiChat.input` controls what a message can carry and what users can send during an active Run.
 
@@ -318,6 +324,8 @@ aiChat:
 
 ## Toolsets and Tool Policy
 
+How to add toolsets: [03 — Add Backstage Actions as Toolsets](../user-guide/03-add-backstage-actions.md). Tool policy and approvals: [06 — Set the Tool Policy, Approvals, and the Write Limit](../user-guide/06-tool-policy-and-approvals.md).
+
 `aiChat.toolsets` controls which tools the model can receive. `aiChat.policy` controls whether a tool call runs immediately, asks the user first, or is denied.
 
 ```yaml
@@ -371,6 +379,8 @@ aiChat:
 
 ## Tool Output
 
+How to set the length of tool output: [08 — Set Run Limits](../user-guide/08-set-limits.md).
+
 These keys limit the size of tool outputs stored and sent to the model, and redact named fields.
 
 ```yaml
@@ -396,6 +406,8 @@ aiChat:
 `toolOutput` patterns match both action ids and MCP tool ids.
 
 ## MCP Servers
+
+How to connect MCP servers: [04 — Connect MCP Servers](../user-guide/04-connect-mcp-servers.md).
 
 `aiChat.mcpServers` adds tools from external MCP servers. `aiChat.mcp` holds settings shared by all MCP servers.
 
@@ -459,6 +471,8 @@ aiChat:
 - Built-in action outputs are not wrapped in boundary markers.
 
 ## Agents and Skills
+
+How to configure Agents: [02 — Configure Agents](../user-guide/02-configure-agents.md). How to add Skills: [05 — Add Skills](../user-guide/05-add-skills.md).
 
 `aiChat.agents` defines Agents that can be chosen when creating a Session. `aiChat.skills` specifies directories containing `SKILL.md` files.
 
@@ -525,6 +539,8 @@ aiChat:
 - Skill names and descriptions are placed in Step context. The full text is read only when the model calls `load_skill` and is capped by `aiChat.maxToolOutputChars`. Static Skills (`aiChat.skills.directories` and `addSkill`) take precedence over dynamic Skills with the same `id`.
 
 ## Sharing, Retention, Attachments, and Notifications
+
+Database and retention: [12 — Database, Retention and Multiple Replicas](../user-guide/12-storage-retention-and-replicas.md). Notifications: [13 — Notify About Interrupted Replies](../user-guide/13-notifications.md). Sharing: [16 — Share and Copy a Conversation](../user-guide/16-share-and-fork.md). Attachments: [09 — Set Image Attachments and Message Input Limits](../user-guide/09-attachments-and-input.md).
 
 All keys in this section are read once at startup.
 
@@ -594,6 +610,8 @@ aiChat:
 - `aiChatNotificationsModule` is a separate backend module exported by `@kwkevinchan/backstage-plugin-ai-chat-backend` and requires Backstage Notifications.
 
 ## Long Tasks
+
+How to hand long tasks to Temporal or A2A: [10 — Hand Long Tasks to Temporal or A2A](../user-guide/10-async-tasks.md). Work for `temporal-code-agent` goes through [19 — Delegate Work to a Code Agent](../user-guide/19-delegate-work.md).
 
 `aiChat.asyncTasks` hands long-running work to existing actions so the Run does not wait for completion. AI Chat does not connect to Temporal directly.
 
@@ -733,6 +751,8 @@ aiChat:
 
 ## Token exchange (off by default)
 
+How token exchange is used with a long task: [10 — Hand Long Tasks to Temporal or A2A](../user-guide/10-async-tasks.md).
+
 `aiChat.tokenExchange` is global. It is not part of `aiChat.asyncTasks.<source id>.humanIdentity`. While `enabled` is false (the default), the chat does not fetch an identity-provider token, does not call a token endpoint, does not attach a ticket, and shows no sign-in-again control. Startup does not require the settings below.
 
 When `enabled` is true, a source has `humanIdentity` enabled, and the dispatch input has a task id at `taskIdPath`, the backend exchanges the user's access token for an orchestrator token at the moment the dispatch runs. It encrypts that result and writes the ciphertext next to the envelope, under the name `aiChatTicket` (for the Temporal preset, `/args/aiChatTicket`). A value supplied at that field is always removed, including while the switch is off and inside a stringified argument. The ticket is attached only on a dispatch that also carries a human-identity grant.
@@ -806,6 +826,8 @@ createApiFactory({
 ```
 
 ## Delegated runs (`aiChat.delegation`, off by default)
+
+How to delegate work to a code agent: [19 — Delegate Work to a Code Agent](../user-guide/19-delegate-work.md).
 
 `aiChat.delegation` configures isolated execution-plan drafting, 5-condition auto-approval, OAuth 2.0 Authorization Code + PKCE offline refresh-token sealing, and external Temporal delegation workflow integration. It is off by default (`enabled: false`): while off, no delegation routes are active and no external workflow calls are made.
 
@@ -889,6 +911,8 @@ Before the confirmation card appears, AI Chat checks the input of each `workflow
 
 ## Keycloak bearer provider (`auth.providers.keycloak-bearer`)
 
+How this provider is used by a delegated run: [19 — Delegate Work to a Code Agent](../user-guide/19-delegate-work.md).
+
 `auth` and `auth.providers` are Backstage auth configuration. This repository declares only `auth.providers.keycloak-bearer`, read by the optional `@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider` module. When that block is set, `auth.providers.keycloak-bearer.issuer`, `auth.providers.keycloak-bearer.audience`, and `auth.providers.keycloak-bearer.authorizedParties` are required. `authorizedParties` is the allowlist of Keycloak `azp` client ids that may present a token, and it must not be empty.
 
 ```yaml
@@ -924,6 +948,8 @@ auth:
 The built-in resolvers add a signed `delegated: true` claim to every issued Backstage user token and copy any `scope` claim from the verified Keycloak JWT. A custom resolver does not add these claims.
 
 ## Action scope gateway (`actionScopeGateway`)
+
+How the gateway is used by a delegated run: [19 — Delegate Work to a Code Agent](../user-guide/19-delegate-work.md).
 
 `actionScopeGateway` is read by the optional `@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway` module. Once the gateway is installed, it checks OAuth scopes on delegated Backstage user tokens for MCP actions and for the Backstage actions invoke API (v1 and v2).
 
@@ -962,6 +988,8 @@ actionScopeGateway:
 A user token with none of the configured scopes and no `delegated: true` claim, such as an interactive sign-in, passes through. Other scopes, such as `openid`, do not count. The gateway checks only `vnd.backstage.user` tokens.
 
 ## A2A Targets (`aiChat.a2a`)
+
+How to connect an A2A runtime: [11 — Connect External AgentRuntimes](../user-guide/11-external-runtimes.md).
 
 This section applies only when `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` is installed. When `aiChat.a2a.targets` is set, the module registers `a2a:send-message` (write) and `a2a:get-task` (read-only), accepting only the target ids listed here.
 
@@ -1005,6 +1033,8 @@ aiChat:
 - Credentials are attached only to requests to the initial origin. Redirects to another origin omit credentials.
 
 ## Knowledge Retrieval (`aiChat.knowledge`)
+
+How to search catalog knowledge: [17 — Search Catalog Knowledge](../user-guide/17-search-knowledge.md).
 
 Requires the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge` backend module and a PostgreSQL database (startup fails fast on SQLite). Registers `knowledge.search`, `knowledge.get_doc_outline`, `knowledge.read_section`, and `knowledge.draft_org_doc` actions.
 
@@ -1058,6 +1088,8 @@ aiChat:
 
 ## Personal Memory (`aiChat.memory`)
 
+How to remember users and repositories: [18 — Remember Users and Repositories](../user-guide/18-remember-users.md).
+
 Requires the optional `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` backend module and a PostgreSQL database (startup fails fast on SQLite). Registers the `memory.list`, `memory.save`, `memory.update`, and `memory.delete` Backstage Actions (all strictly user-scoped; write actions require approval) and exposes user-scoped CRUD endpoints at `/api/ai-chat/memories` (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`).
 
 To reuse a model managed by `ai-chat-backend` (`aiChat.llm`, `aiChat.models.<id>`, or a module `addModelClient`), set `aiChat.memory.extractionModel.modelId` (or an empty `extractionModel: {}` block to use `aiChat.llm`). To use an inline OpenAI-compatible endpoint instead, omit `modelId` and set `baseUrl` and `model` (with either `apiKey` or `auth`, never both).
@@ -1105,6 +1137,8 @@ aiChat:
 ```
 
 ## External AgentRuntime `runtimeOptions`
+
+How to pass options to an external runtime: [11 — Connect External AgentRuntimes](../user-guide/11-external-runtimes.md).
 
 The shape of `aiChat.agents.<id>.runtimeOptions` depends on `runtime`. Known credential fields are declared in `config.d.ts`: `aiChat.agents.<id>.runtimeOptions.apiKey` and `aiChat.agents.<id>.runtimeOptions.auth` (containing `aiChat.agents.<id>.runtimeOptions.auth.type`, `aiChat.agents.<id>.runtimeOptions.auth.token`, `aiChat.agents.<id>.runtimeOptions.auth.apiKey`, and `aiChat.agents.<id>.runtimeOptions.auth.headerName`), with `apiKey`, `auth.token`, and `auth.apiKey` marked `@visibility secret`; other runtime-specific keys remain open. Each runtime validates its fields when a Run starts, and invalid fields fail that Run.
 
@@ -1171,6 +1205,8 @@ aiChat:
 The block above carries `check-docs: skip-config` because runtime-specific nested keys (such as `defaultInputs.<key>`) are not enumerated in `config.d.ts`. URLs for all three runtimes go through the same SSRF checks as A2A.
 
 ## Secret Fields
+
+Where API keys and other secrets are set: [01 — Install and Connect a Model](../user-guide/01-install-and-connect.md).
 
 The fields below are marked `@visibility secret` or `@deepVisibility secret` in `config.d.ts`. Backstage never sends them to the frontend. Inject them through environment variables and never commit them to source control.
 
