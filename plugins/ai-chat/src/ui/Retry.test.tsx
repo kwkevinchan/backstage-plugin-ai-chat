@@ -252,6 +252,64 @@ describe('Retry UI', () => {
     expect(detailsEl).not.toHaveAttribute('open');
   });
 
+  it('shows the error when a message sent after a live failed run is rejected', async () => {
+    const api = mockApi();
+    api.sendMessage.mockResolvedValueOnce(
+      streamResponse([
+        { type: 'start', messageId: 'run_run-1' },
+        {
+          type: 'data-run',
+          data: { runId: 'run-1', status: 'running' },
+          transient: true,
+        },
+        {
+          type: 'data-run',
+          data: {
+            runId: 'run-1',
+            status: 'failed',
+            endReason: 'model_server_error',
+          },
+          transient: true,
+        },
+        { type: 'error', errorText: 'The model call failed.' },
+      ]),
+    );
+    api.getSession.mockResolvedValue(
+      detail({
+        runs: [
+          {
+            ...run('failed'),
+            id: 'run-1',
+            endReason: 'model_server_error',
+          },
+        ],
+        items: items(user('first question')),
+      }),
+    );
+    await open(api, detail());
+
+    await userEvent.type(
+      screen.getByLabelText('Message'),
+      'first question{Enter}',
+    );
+    expect(
+      await screen.findByText('The model server had an error.'),
+    ).toBeInTheDocument();
+
+    api.sendMessage.mockRejectedValueOnce(
+      await refusal(409, 'RunAlreadyActive'),
+    );
+    await userEvent.type(
+      screen.getByLabelText('Message'),
+      'second question{Enter}',
+    );
+
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'RunAlreadyActive happened',
+    );
+  });
+
   it('restores UI state and displays error when backend rejects Retry', async () => {
     const api = mockApi();
     const r1 = { ...run('completed'), id: 'run-1' };
@@ -287,6 +345,84 @@ describe('Retry UI', () => {
     expect(screen.queryByText('Retried')).toBeNull();
     expect(screen.getByText('ORIGINAL_ANSWER')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  it('collapses the old answer on Retry when unread inserted messages follow it', async () => {
+    const api = mockApi();
+    const failed = {
+      ...run('failed'),
+      id: 'run-1',
+      endReason: 'model_server_error',
+    };
+    const d = detail({
+      runs: [failed],
+      items: [
+        {
+          ...user('Q1'),
+          seq: 1,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          ...answer('PREVIOUS_QUESTION_ANSWER', 1),
+          seq: 2,
+          runId: 'run-0',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:01Z',
+        },
+        {
+          ...user('Q2'),
+          seq: 3,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:02Z',
+        },
+        {
+          ...answer('PARTIAL_ANSWER', 3),
+          seq: 4,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:03Z',
+        },
+        {
+          ...inserted('Unread follow-up', 'unread'),
+          seq: 5,
+          runId: 'run-1',
+          sessionId: 's-1',
+          createdAt: '2026-01-01T00:00:04Z',
+        },
+      ],
+    });
+    api.retryRun.mockResolvedValue(
+      streamResponse([
+        { type: 'start', messageId: 'run_run-2' },
+        { type: 'data-run', data: { runId: 'run-2', status: 'running' } },
+        { type: 'text-start', id: 't1' },
+        { type: 'text-delta', id: 't1', delta: 'NEW_ANSWER' },
+        { type: 'text-end', id: 't1' },
+        { type: 'data-run', data: { runId: 'run-2', status: 'completed' } },
+        { type: 'finish', finishReason: 'stop' },
+      ]),
+    );
+    api.getSession.mockResolvedValue(d);
+
+    await open(api, d);
+    const retryButtons = screen.getAllByRole('button', { name: 'Retry' });
+    await userEvent.click(retryButtons[retryButtons.length - 1]);
+
+    await waitFor(() => expect(api.retryRun).toHaveBeenCalled());
+    await waitFor(() => {
+      expect(screen.getByText('NEW_ANSWER')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Previous answer')).toBeInTheDocument();
+    const detailsEl = screen.getByText('Previous answer').closest('details');
+    expect(detailsEl).toHaveTextContent('PARTIAL_ANSWER');
+    // The answer of the previous question is not collapsed.
+    expect(screen.getByText('PREVIOUS_QUESTION_ANSWER')).toBeInTheDocument();
+    expect(screen.getAllByText('Previous answer')).toHaveLength(1);
+    // The unread inserted message stays after the collapsed answer.
+    expect(screen.getByText('Unread follow-up')).toBeInTheDocument();
   });
 
   it('keeps Send this message again on unread inserts from previous run, and excludes retry copies from summary count', () => {

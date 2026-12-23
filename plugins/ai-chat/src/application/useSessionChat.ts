@@ -137,7 +137,17 @@ export interface UseSessionChatOptions {
  */
 /** Collapses the trailing answer text of the last assistant message into a `Previous answer` part. */
 function collapseLastAnswer(messages: ChatUiMessage[]): ChatUiMessage[] {
-  const last = messages[messages.length - 1];
+  // Unread inserted messages can follow the answer; they are skipped. A normal
+  // user message or a `Retried` divider stops the search, so the answer of the
+  // previous question is never collapsed.
+  let index = messages.length - 1;
+  while (
+    index >= 0 &&
+    messages[index].parts.some(part => part.type === 'data-unread')
+  ) {
+    index -= 1;
+  }
+  const last = messages[index];
   if (!last || last.role !== 'assistant') return messages;
   let lastToolIdx = -1;
   for (let i = last.parts.length - 1; i >= 0; i -= 1) {
@@ -161,7 +171,11 @@ function collapseLastAnswer(messages: ChatUiMessage[]): ChatUiMessage[] {
     id: `previous-answer-${last.id}-${textIdx}`,
     data: { text: textPart.text },
   };
-  return [...messages.slice(0, -1), { ...last, parts: nextParts }];
+  return [
+    ...messages.slice(0, index),
+    { ...last, parts: nextParts },
+    ...messages.slice(index + 1),
+  ];
 }
 
 export function useSessionChat(options: UseSessionChatOptions) {
@@ -305,6 +319,9 @@ export function useSessionChat(options: UseSessionChatOptions) {
   }, []);
 
   const sendResumeQueue = useCallback(async (body: ChatRequestBody) => {
+    // A new request: an error of this request must show, even after a run
+    // that ended with a notice.
+    runEndedWithNotice.current = false;
     await chatRef.current?.sendMessage(undefined, { body });
   }, []);
 
@@ -544,6 +561,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         setDecisions(decisionsOf(detail.items));
         if (opts?.carryOn && detail.resumable && !carryOnTried.current) {
           carryOnTried.current = true;
+          runEndedWithNotice.current = false;
           const body: ChatRequestBody = { resume: true };
           chatRef.current?.sendMessage(undefined, { body });
         } else if (opts?.reconnect && detail.run?.status === 'running') {
@@ -654,6 +672,9 @@ export function useSessionChat(options: UseSessionChatOptions) {
     async (draft: OutgoingMessage) => {
       stopReconnecting();
       sendRefused.current = false;
+      // A new request: an error of this request must show, even after a run
+      // that ended with a notice.
+      runEndedWithNotice.current = false;
       await chatRef.current?.sendMessage({
         text: draft.text,
         ...draftMetadata(draft),
@@ -678,6 +699,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
     if (started.current) return;
     started.current = true;
     if (initial.detail.resumable) {
+      runEndedWithNotice.current = false;
       const body: ChatRequestBody = { resume: true };
       chatRef.current?.sendMessage(undefined, { body });
     } else if (
