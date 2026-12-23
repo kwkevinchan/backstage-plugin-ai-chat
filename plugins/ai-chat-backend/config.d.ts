@@ -1339,6 +1339,14 @@ export interface Config {
        */
       toolCategories?: Record<string, string>;
       /**
+       * One-line summaries per tool id (1 to 200 characters) for the model that
+       * drafts a plan. By default the model gets the title and the first
+       * sentence of the description of a Backstage action, and no text for a
+       * tool of a remote MCP server.
+       * @visibility backend
+       */
+      toolSummaries?: Record<string, string>;
+      /**
        * Tool ids or `prefix:*` patterns unconditionally denied when drafting
        * delegated execution plans.
        * @visibility backend

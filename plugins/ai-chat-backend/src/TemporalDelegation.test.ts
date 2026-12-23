@@ -244,6 +244,7 @@ function makeFakeTools(): ToolGateway {
         {
           id: 'catalog:get-entity',
           description: 'Read entity',
+          summary: 'Get Entity: Reads one entity.',
           inputSchema: { type: 'object' },
           schemaHash: 'h1',
           readOnly: true,
@@ -298,6 +299,7 @@ describe('Temporal delegation service & action', () => {
       catalogEntities?: Record<string, Entity>;
       fetchImpl?: typeof fetch;
       upperBoundBudget?: DelegationBudget;
+      toolSummaries?: Record<string, string>;
     } = {},
   ) {
     const db = await createMigratedDb();
@@ -454,6 +456,7 @@ describe('Temporal delegation service & action', () => {
       defaultPlanTtlSeconds: 3600,
       approvalTimeoutSeconds: 86_400,
       toolCategories: { 'jira:add-comment': 'comment' },
+      toolSummaries: options.toolSummaries,
       delegationDeny: [],
       denyEntities: options.denyEntities ?? ['component:default/prod-*'],
       upperBound: {
@@ -547,6 +550,39 @@ describe('Temporal delegation service & action', () => {
     } finally {
       await h.db.destroy();
     }
+  });
+
+  it('gives the drafting model the summary of a tool, and the text of the administrator instead', async () => {
+    const summariesFor = async (toolSummaries?: Record<string, string>) => {
+      const h = await createHarness({ toolSummaries });
+      try {
+        await h.service.proposePlan({
+          sessionId: h.session.id,
+          principal: owner,
+        });
+        const [message] = h.modelInputs[0].messages;
+        const { availableTools } = JSON.parse(String(message.content)) as {
+          availableTools: Array<{ id: string; summary?: string }>;
+        };
+        return availableTools.map(({ id, summary }) => [id, summary]);
+      } finally {
+        await h.db.destroy();
+      }
+    };
+    // `jira:add-comment` has a description but no summary, like a tool of a remote MCP server.
+    expect(await summariesFor()).toEqual([
+      ['catalog:get-entity', 'Get Entity: Reads one entity.'],
+      ['jira:add-comment', undefined],
+    ]);
+    expect(
+      await summariesFor({
+        'catalog:get-entity': 'Find an owner',
+        'jira:add-comment': 'Comment on a ticket',
+      }),
+    ).toEqual([
+      ['catalog:get-entity', 'Find an owner'],
+      ['jira:add-comment', 'Comment on a ticket'],
+    ]);
   });
 
   it('runs OAuth2 PKCE authorize -> callback, seals only refreshToken into JWE without persisting plaintext, and uses read-only scopes for read-only plans', async () => {
@@ -929,7 +965,11 @@ describe('Temporal delegation service & action', () => {
                 },
               },
               availableTools: [
-                { id: 'catalog:get-entity', readOnly: true },
+                {
+                  id: 'catalog:get-entity',
+                  readOnly: true,
+                  summary: 'Get Entity: Reads one entity.',
+                },
                 {
                   id: 'jira:add-comment',
                   readOnly: false,

@@ -189,6 +189,15 @@ A delegated run goes from the confirmed plan to the child workflow:
 
   Set the same in the code agent with `DELEGATION_MAX_TOKENS`, `DELEGATION_MAX_TOOL_CALLS`, `DELEGATION_MAX_STEPS`, and `DELEGATION_MAX_EXECUTION_SECONDS`. Upgrade the code agent first: an older version does not accept `unlimited`. Its MCP gateway has separate limits for each run, and one agent step can run for at most 30 minutes. With `unlimited`, set a spending limit at your model provider.
 
+  The model that drafts the plan sees one line for each tool. For a Backstage action, this is the title and the first sentence of its description, at most 200 characters. When that sentence does not say what the tool is for, write your own. The text of a remote MCP server is not used, because someone outside your organization can change it. Such a tool has a summary only when you write one:
+
+  ```yaml
+  aiChat:
+    delegation:
+      toolSummaries:
+        'catalog:query-catalog-entities': 'Find the entityRef and the owner of a service or a workflow'
+  ```
+
   A drafted plan gets the limits of `upperBound.budget`, unless the user asks for smaller ones. These are above the default automatic-approval ceilings, so such a plan is not approved automatically. To allow it, raise the values of `autoApprove.maxBudget` above the limits of the plan, or lower `upperBound.budget`. The number for `maxSteps` cannot be more than `maxStepsPerChain`, so for this value use `unlimited`, or set `upperBound.budget.maxSteps` below `autoApprove.maxBudget.maxSteps`. A value of `unlimited` in `autoApprove.maxBudget` skips the check of that value. A plan with an `unlimited` limit needs it to be approved automatically.
 
 - A user can have at most `maxChainsPerUser` delegations in progress (default `2`).

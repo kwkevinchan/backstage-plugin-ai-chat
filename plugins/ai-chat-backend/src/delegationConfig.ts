@@ -23,7 +23,12 @@ import {
   type DelegationBudgetLimit,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { DEFAULT_PLAN_DRAFT_TIMEOUT_MS } from './application';
-import { lowerLimit, normalizeEntityRef } from './domain';
+import {
+  lowerLimit,
+  MAX_TOOL_SUMMARY_LENGTH,
+  normalizeEntityRef,
+  toOneLine,
+} from './domain';
 import { readReasoningEffort } from './reasoningEffortConfig';
 import { DEFAULT_TOKEN_EXCHANGE_TIMEOUT_MS } from './tokenExchangeConfig';
 
@@ -152,6 +157,7 @@ export type DelegationConfig = {
   draftReasoningEffort?: ReasoningEffort;
   defaults: DelegationDefaultsConfig;
   toolCategories: Record<string, string>;
+  toolSummaries: Record<string, string>;
   deny: string[];
   denyEntities: string[];
   /** Workflows that the drafting model gets a description of. */
@@ -207,6 +213,10 @@ export function readDelegationConfig(root: Config): DelegationConfig {
   const toolCategories = readToolCategories(
     block.getOptionalConfig('toolCategories'),
     `${path}.toolCategories`,
+  );
+  const toolSummaries = readToolSummaries(
+    block.getOptionalConfig('toolSummaries'),
+    `${path}.toolSummaries`,
   );
   const deny = readToolPatternList(block, 'deny', path, {
     allowWildcard: true,
@@ -313,6 +323,7 @@ export function readDelegationConfig(root: Config): DelegationConfig {
     ...(draftReasoningEffort ? { draftReasoningEffort } : {}),
     defaults,
     toolCategories,
+    toolSummaries,
     deny,
     denyEntities,
     workflows,
@@ -373,6 +384,7 @@ function disabled(): DelegationConfig {
       approvalTimeoutSeconds: DEFAULT_DELEGATION_APPROVAL_TIMEOUT_SECONDS,
     },
     toolCategories: {},
+    toolSummaries: {},
     deny: [],
     denyEntities: [],
     workflows: [],
@@ -649,6 +661,24 @@ function readToolCategories(
     result[toolId] = raw;
   }
   return result;
+}
+
+function readToolSummaries(
+  block: Config | undefined,
+  path: string,
+): Record<string, string> {
+  if (!block) return {};
+  return Object.fromEntries(
+    block.keys().map(key => {
+      const summary = toOneLine(block.getOptionalString(key) ?? '');
+      if (!summary || [...summary].length > MAX_TOOL_SUMMARY_LENGTH) {
+        throw new InputError(
+          `${path}.${key} must be a text of 1 to ${MAX_TOOL_SUMMARY_LENGTH} characters`,
+        );
+      }
+      return [key.trim(), summary];
+    }),
+  );
 }
 
 function readToolPatternList(

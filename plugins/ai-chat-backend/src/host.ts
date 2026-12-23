@@ -245,6 +245,7 @@ export type HostPorts = {
     defaultPlanTtlSeconds?: number;
     approvalTimeoutSeconds?: number;
     toolCategories?: Readonly<Record<string, string>>;
+    toolSummaries?: Readonly<Record<string, string>>;
     deny?: readonly string[];
     denyEntities?: readonly string[];
     /** Workflows that the drafting model gets a description of. */
@@ -550,6 +551,7 @@ export function createHost(ports: HostPorts) {
           defaultPlanTtlSeconds,
           approvalTimeoutSeconds,
           toolCategories: cfg.toolCategories ?? {},
+          toolSummaries: cfg.toolSummaries,
           delegationDeny: cfg.deny ?? [],
           denyEntities: cfg.denyEntities ?? [],
           workflows: cfg.workflows ?? [],

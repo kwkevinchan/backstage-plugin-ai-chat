@@ -189,6 +189,15 @@
 
   程式代理也要用 `DELEGATION_MAX_TOKENS`、`DELEGATION_MAX_TOOL_CALLS`、`DELEGATION_MAX_STEPS`、`DELEGATION_MAX_EXECUTION_SECONDS` 設成一樣。請先升級程式代理：舊版不接受 `unlimited`。它的 MCP 閘道對每次執行另有上限，而且一個 agent 步驟最長 30 分鐘。設成 `unlimited` 時，請在模型供應商那邊設定花費上限。
 
+  起草計畫的模型看得到每個工具的一句說明。Backstage action 用標題加說明的第一句，最多 200 個字元。第一句看不出用途時，可以自己寫。遠端 MCP 伺服器的文字不會使用，因為組織外的人可以改。這類工具只有你寫了才有說明：
+
+  ```yaml
+  aiChat:
+    delegation:
+      toolSummaries:
+        'catalog:query-catalog-entities': '查服務或流程的 entityRef 和負責人'
+  ```
+
   起草的計畫會用 `upperBound.budget` 的上限，除非使用者要求更小的數字。這些數字高於自動核准的預設門檻，所以這樣的計畫不會自動核准。要允許，就把 `autoApprove.maxBudget` 的值調到高於計畫的上限，或調低 `upperBound.budget`。`maxSteps` 的數字不能超過 `maxStepsPerChain`，所以這個值要用 `unlimited`，或把 `upperBound.budget.maxSteps` 設得比 `autoApprove.maxBudget.maxSteps` 小。`autoApprove.maxBudget` 的值設成 `unlimited`，就不檢查那一項。計畫的上限是 `unlimited` 時，要這樣設才會自動核准。
 
 - 每位使用者同時進行的委派預設最多 `maxChainsPerUser`（`2`）條。

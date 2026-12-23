@@ -240,6 +240,23 @@ describe('readDelegationConfig', () => {
     expect(() => readDelegationConfig(shortKey)).toThrow(/32 bytes/);
   });
 
+  it('reads one-line tool summaries, and rejects empty or long ones', () => {
+    const read = (toolSummaries: Record<string, string>) =>
+      readDelegationConfig(
+        new ConfigReader({
+          aiChat: { delegation: { enabled: true, toolSummaries } },
+        }),
+      ).toolSummaries;
+    expect(read({ 'jira:search': ' Finds\n issues ' })).toEqual({
+      'jira:search': 'Finds issues',
+    });
+    expect(read({})).toEqual({});
+    expect(() => read({ 'jira:search': ' ' })).toThrow(/toolSummaries/);
+    expect(() => read({ 'jira:search': 'x'.repeat(201) })).toThrow(
+      /1 to 200 characters/,
+    );
+  });
+
   it('accepts unlimited budgets, and keeps the defaults of the other values', () => {
     const cfg = readDelegationConfig(
       new ConfigReader({
