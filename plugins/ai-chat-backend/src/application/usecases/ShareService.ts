@@ -37,6 +37,8 @@ import type {
   AccessControl,
   AuditLog,
   SessionRepository,
+  ShareRecipientPage,
+  ShareRecipients,
   ShareRepository,
 } from '../ports';
 import { assertOwnerCanRead } from '../sessionRead';
@@ -59,6 +61,11 @@ export interface ShareServiceDeps {
   live: LiveShareLimits;
   /** `aiChat.sharing.signedInUsers`. On when left out. */
   signedInUsers?: { enabled: boolean };
+  /**
+   * Catalog check for a new named share, and the recipient search.
+   * Required: a named share is not created when this cannot be reached.
+   */
+  recipients: ShareRecipients;
 }
 
 /**
@@ -88,10 +95,12 @@ export class ShareService {
 
   /**
    * The owner shares a session, read-only, with a user or a group, or with
-   * every signed-in user (SH-01). Throws `NotSessionOwner`, `InvalidShare`,
-   * `LiveSharingDisabled` for a live share when the administrator turned
-   * them off, or `SignedInSharingDisabled` for a signed-in share when those
-   * are off.
+   * every signed-in user (SH-01). A named share is checked against the
+   * catalog with the caller's credentials before it is stored. Throws
+   * `NotSessionOwner`, `InvalidShare`, `LiveSharingDisabled` for a live
+   * share when the administrator turned them off, or
+   * `SignedInSharingDisabled` for a signed-in share when those are off.
+   * Throws when the catalog cannot be reached for a named share.
    */
   async share(input: {
     principal: Principal;
@@ -99,6 +108,11 @@ export class ShareService {
     /** `subject` by default. */
     audience?: ShareAudience;
     subjectRef?: string;
+    /**
+     * Entity the caller found `subjectRef` through. Checked, not stored.
+     * Not allowed when `audience` is `signed-in`.
+     */
+    viaRef?: string;
     /** `snapshot` by default (D-21). */
     mode?: ShareMode;
     includeToolOutputs?: boolean;
@@ -111,6 +125,11 @@ export class ShareService {
     await assertOwnerCanRead(this.deps, session, input.principal);
     const audience = input.audience ?? 'subject';
     const subjectRef = subjectRefForShare(audience, input.subjectRef, session);
+    if (audience === 'signed-in' && input.viaRef !== undefined) {
+      throw new InvalidShare(
+        'viaRef is not allowed when audience is signed-in',
+      );
+    }
     if (
       audience === 'signed-in' &&
       this.deps.signedInUsers?.enabled === false
@@ -138,6 +157,18 @@ export class ShareService {
       },
       await latestSeq(items, session.id),
     );
+    if (audience === 'subject' && subjectRef !== undefined) {
+      const allowed = await this.deps.recipients.allows({
+        principal: input.principal,
+        subjectRef,
+        ...(input.viaRef !== undefined && { viaRef: input.viaRef }),
+      });
+      if (!allowed) {
+        throw new InvalidShare(
+          'The recipient is not in the catalog or not allowed by the administrator',
+        );
+      }
+    }
     const draft: NewShare & { id: string } = {
       id: ids.next(),
       sessionId: session.id,
@@ -154,6 +185,17 @@ export class ShareService {
       () => new InvalidShare('The share was not stored'),
     );
     return shareViewOf(share, clock);
+  }
+
+  /**
+   * Recipients the caller may share with. The catalog is read with the
+   * caller's credentials. Throws when the catalog cannot be reached.
+   */
+  searchRecipients(input: {
+    principal: Principal;
+    query: string;
+  }): Promise<ShareRecipientPage> {
+    return this.deps.recipients.search(input);
   }
 
   /**

@@ -604,6 +604,7 @@ export const chatPaths: {
   queueResume: (id: string) => string;
   resume: (id: string) => string;
   stream: (id: string) => string;
+  shareRecipients: () => string;
   shares: (id: string) => string;
   share: (id: string, shareId: string) => string;
   forkSession: (id: string) => string;
@@ -864,6 +865,25 @@ export interface ChatShareList {
 export type ChatShareMode = 'snapshot' | 'live';
 
 // @public
+export interface ChatShareRecipient {
+  kind: string;
+  subjectRef: string;
+  title: string;
+  via?: {
+    entityRef: string;
+    title: string;
+    kind: string;
+  };
+}
+
+// @public
+export interface ChatShareRecipientList {
+  // (undocumented)
+  items: ChatShareRecipient[];
+  truncated: boolean;
+}
+
+// @public
 export interface ChatStepModelInput {
   // (undocumented)
   context?: string;
@@ -982,6 +1002,7 @@ export interface CreateChatShareRequest {
   includeToolOutputs?: boolean;
   mode?: ChatShareMode;
   subjectRef?: string;
+  viaRef?: string;
 }
 
 // @public

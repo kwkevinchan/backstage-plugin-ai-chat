@@ -73,6 +73,7 @@ describe('readAiChatConfig', () => {
       sharing: {
         live: { enabled: true, defaultHours: 24, maxHours: 72 },
         signedInUsers: { enabled: true },
+        recipients: [{ kind: 'User' }, { kind: 'Group' }],
       },
       retentionDays: 90,
       expiredSessions: { store: 'none' },
@@ -365,26 +366,62 @@ describe('readAiChatConfig', () => {
           },
         }),
       ).sharing;
+    const recipients = [{ kind: 'User' }, { kind: 'Group' }];
     expect(read()).toEqual({
       live: { enabled: true, defaultHours: 24, maxHours: 72 },
       signedInUsers: { enabled: true },
+      recipients,
     });
     expect(read({})).toEqual({
       live: { enabled: true, defaultHours: 24, maxHours: 72 },
       signedInUsers: { enabled: true },
+      recipients,
     });
     expect(read({ live: { enabled: false } })).toEqual({
       live: { enabled: false, defaultHours: 24, maxHours: 72 },
       signedInUsers: { enabled: true },
+      recipients,
     });
     expect(read({ live: { defaultHours: 12, maxHours: 48 } })).toEqual({
       live: { enabled: true, defaultHours: 12, maxHours: 48 },
       signedInUsers: { enabled: true },
+      recipients,
     });
     expect(read({ signedInUsers: { enabled: false } })).toEqual({
       live: { enabled: true, defaultHours: 24, maxHours: 72 },
       signedInUsers: { enabled: false },
+      recipients,
     });
+    expect(
+      read({
+        recipients: [
+          { kind: 'User' },
+          {
+            kind: 'Group',
+            filter: { 'spec.type': { $in: ['team', 'department'] } },
+          },
+          { kind: 'System' },
+        ],
+      }).recipients,
+    ).toEqual([
+      { kind: 'User' },
+      {
+        kind: 'Group',
+        filter: { 'spec.type': { $in: ['team', 'department'] } },
+      },
+      { kind: 'System' },
+    ]);
+    expect(() => read({ recipients: [] })).toThrow(
+      'aiChat.sharing.recipients must not be empty',
+    );
+    expect(() =>
+      read({ recipients: [{ kind: 'User' }, { kind: 'user' }] }),
+    ).toThrow('aiChat.sharing.recipients lists the kind user more than once');
+    expect(() =>
+      read({ recipients: [{ kind: 'User', filter: { $all: 'nope' } }] }),
+    ).toThrow(
+      /aiChat\.sharing\.recipients\[0\]\.filter is not a valid filter predicate/,
+    );
     expect(() => read({ live: { defaultHours: 0 } })).toThrow(
       /aiChat\.sharing\.live\.defaultHours must be a positive integer/,
     );
@@ -1045,6 +1082,14 @@ describe('the configuration in the reference docs', () => {
       sharing: {
         live: { enabled: true, defaultHours: 24, maxHours: 72 },
         signedInUsers: { enabled: true },
+        recipients: [
+          { kind: 'User' },
+          {
+            kind: 'Group',
+            filter: { 'spec.type': { $in: ['team', 'department'] } },
+          },
+          { kind: 'System' },
+        ],
       },
       retentionDays: 90,
       quickPrompts: [

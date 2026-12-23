@@ -558,6 +558,20 @@ aiChat:
       # Whether a share may target every signed-in user. When false, creating one is refused with 400 SignedInSharingDisabled.
       # Existing shares still grant read, refresh, cancel and a new life. Default: true.
       enabled: true
+    # Catalog kinds a new named share may use. The installer sets this; users cannot.
+    # Left out, the default is User and Group. An empty list, the same kind twice, or a
+    # filter that is not a Backstage filter predicate stops the backend at startup.
+    # User and Group are the subjects a share stores. Any other kind is only a way to find
+    # people: the share is stored for the user or group in that entity's ownedBy relation,
+    # decided when the share is created. A later change of owner does not move an existing
+    # share. To allow more than one shape of one kind, put $any inside that kind's filter.
+    recipients:
+      - kind: User
+      - kind: Group
+        filter:
+          spec.type:
+            $in: [team, department]
+      - kind: System
   retention:
     # Days to keep a Session after its last change. One day is 24 hours. A Session changed exactly this long ago is kept.
     # 0 keeps all Sessions. Non-negative integer. Default: 90.
@@ -610,6 +624,10 @@ aiChat:
     linkPath: /ai-chat
 ```
 
+- `aiChat.sharing.recipients` lists the catalog kinds a new named share may use. The installer sets it; users cannot. When it is left out, the default is User and Group. `filter` is a Backstage filter predicate and is passed unchanged to the catalog. It limits both `GET /share-recipients` and creation of a named share.
+- A kind other than User or Group is only a way to find people. The backend follows that entity's `ownedBy` relation and stores the share as the user or group that owns it. The relation type is not configurable. A target that is not a user or group, that does not exist, or that the caller cannot see is not offered. Several owners produce one candidate each. The subject is decided when the share is created. If the entity later changes owner, existing shares do not follow. A stored subject is always `user:` or `group:`, because a signed-in identity carries the user and the `group:` refs of `memberOf` only.
+- Sharing with a parent group lets only direct members of that group read, unless the sign-in configuration expands parent groups. This is Backstage behaviour.
+- A named share whose subject is not in the catalog, that the caller cannot see, or that `filter` excludes is refused with 400 `InvalidShare`. The message says the recipient is not in the catalog or not allowed by the administrator, and does not say which. A ref that is not in the catalog used to be accepted and is now refused. An organization that has not imported its people can share with every signed-in user instead. A share with `audience: signed-in` does not query the catalog. If the catalog cannot be reached, creating a named share fails. Only a newly created share is checked. An existing share keeps working for read, refresh and stop. Reading a share compares the stored ref with the caller's identity and does not query the catalog.
 - Neither `s3` block stores credentials. The AWS SDK resolves credentials from environment variables, shared files, or instance/pod roles.
 - `aiChatNotificationsModule` is a separate backend module exported by `@kwkevinchan/backstage-plugin-ai-chat-backend` and requires Backstage Notifications.
 

@@ -19,7 +19,7 @@
 
    ![Share conversation 對話框：說明文字、Recipient、Mode，以及已建立的分享。](../../images/chat-16-share-dialog.png)
 
-2. 在 **Recipient** 輸入對象。格式是 `user:default/alice` 或 `group:default/team`。若省略命名空間，系統使用 `default`。你不能分享給自己。
+2. 在 **Recipient** 輸入對象。格式是 `user:default/alice` 或 `group:default/team`。若省略命名空間，系統使用 `default`。你不能分享給自己。對象必須是你在 Catalog 看得到、而且 `aiChat.sharing.recipients` 允許的 User 或 Group。沒寫這個鍵時，任何 User 或 Group 都可以。不在 Catalog 的 ref 以前會被接受，現在會被拒絕。組織還沒把人員匯入 Catalog 時，改分享給所有登入者。管理者也可以允許其他 Catalog kind，用來找擁有者。分享存的是該實體 `ownedBy` 關係指向的使用者或群組，在你建立分享時決定。之後那個實體換了擁有者，分享不跟著改。
 3. 在 **Mode** 選一種：
    - **Snapshot**：只分享建立分享當下為止的內容。這是預設值。
    - **Live updating**：分享隨對話更新，直到分享到期。
@@ -28,7 +28,7 @@
    - **Include later tool outputs**：預設不勾選。不勾選時，分享之後新增的工具輸出不會分享。
    - **Expires in (hours)**：分享的存活時間。留空時使用預設值 24 小時。上限預設是 72 小時。
 6. 按 **Create share**。**Active shares** 清單出現新的一列，例如 `user:default/alice (snapshot, created <時間>)`。即時分享的那一列寫 `(live, expires <時間>)`。
-7. 若對象是群組，對話框寫出警告：之後加入群組的人，也看得到這個對話。
+7. 若對象是群組，對話框寫出警告：之後加入群組的人，也看得到這個對話。只有該群組的直接成員讀得到，除非登入設定會展開上層群組。子群組的成員不會只因為屬於子群組就讀得到。
 8. 若有有效的即時分享，對話頂端出現 **Live sharing with:** 與對象清單。按對象旁的 **Stop** 停止分享。
 9. 若要把對話的網址傳給分享對象，按對話框右上方的 **Copy link**。按鈕會變成 **Link copied**，持續 2 秒。連結是對話主頁的位址加上對話 id，例如 `https://<你的 Backstage 主機>/ai-chat/<對話 id>`。複製連結不會分享對話。你建立分享之後，對象才能開啟它。
 
@@ -122,6 +122,7 @@
 - 若 **Expires in (hours)** 出現錯誤，輸入 1 到 `aiChat.sharing.live.maxHours` 的整數。預設上限是 72。
 - 若 **Copy link** 顯示 `Could not copy the conversation link.`，表示瀏覽器不允許存取剪貼簿。請改從瀏覽器的網址列複製網址。
 - 若分享對象讀不到對話，檢查 **Recipient** 是否正確，以及分享是否仍在 **Active shares** 清單中。
+- 若建立分享時說對象不在 Catalog，或不被管理者允許，表示這個 ref 不在 Catalog、你看不到那個實體，或被 `aiChat.sharing.recipients` 排除。訊息不說是哪一種。請詢問管理者；人員不在 Catalog 時，改分享給所有登入者。
 - 若分享對象看不到工具輸出，檢查 **Include tool outputs** 是否勾選。即時分享也要檢查 **Include later tool outputs**。
 - 若沒有 **Expired** 分頁，管理者尚未設定 `aiChat.retention.expired.store: s3`。
 - 若 **Expired** 清單是空的，對話尚未超過保存期限，或過期時沒有存進 S3。

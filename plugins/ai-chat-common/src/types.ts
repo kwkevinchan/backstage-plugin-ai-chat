@@ -647,6 +647,50 @@ export interface ChatShareList {
 }
 
 /**
+ * One user or group the caller may share a session with.
+ *
+ * @public
+ */
+export interface ChatShareRecipient {
+  /** `user:<namespace>/<name>` or `group:<namespace>/<name>`, lower case. */
+  subjectRef: string;
+  /**
+   * `spec.profile.displayName`, then `metadata.title`, then `metadata.name`.
+   * Never an email address.
+   */
+  title: string;
+  /** Kind of the subject, as the catalog stores it. */
+  kind: string;
+  /**
+   * Present when the subject was found as an owner of another entity.
+   * The share stores `subjectRef` only; a later change of owner does not
+   * move an existing share.
+   */
+  via?: {
+    /** Lower case `kind:namespace/name` of the entity that was searched. */
+    entityRef: string;
+    /** Display name, then title, then name of that entity. */
+    title: string;
+    /** Kind of that entity, as the catalog stores it. */
+    kind: string;
+  };
+}
+
+/**
+ * The answer of `GET /share-recipients`.
+ *
+ * @public
+ */
+export interface ChatShareRecipientList {
+  items: ChatShareRecipient[];
+  /**
+   * True when the catalog has more matches than this response. The page
+   * itself holds at most 20 catalog entities.
+   */
+  truncated: boolean;
+}
+
+/**
  * The body of `POST /sessions/:id/shares`.
  *
  * @public
@@ -659,6 +703,13 @@ export interface CreateChatShareRequest {
    * `signed-in`.
    */
   subjectRef?: string;
+  /**
+   * Optional entity ref (`kind:namespace/name`) used only to check that this
+   * entity is a configured recipient kind and that its `ownedBy` relation
+   * points at `subjectRef`. Not stored. Must be omitted when `audience` is
+   * `signed-in`.
+   */
+  viaRef?: string;
   /** `snapshot` by default. */
   mode?: ChatShareMode;
   /** True by default. False: the sharee sees no tool output. */

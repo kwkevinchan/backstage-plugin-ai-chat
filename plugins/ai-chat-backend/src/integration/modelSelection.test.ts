@@ -43,6 +43,7 @@ import { readAiChatConfig } from '../config';
 import type { Principal } from '../domain';
 import { createHost } from '../host';
 import { createMigratedDb } from '../__testUtils__';
+import { shareRecipientsForTest } from '../__testUtils__/shareCatalog';
 import { FakeEntityReader } from './__testUtils__';
 import {
   FakeClock,
@@ -239,6 +240,7 @@ describe('in-conversation model switcher & reasoning effort routes', () => {
       clock,
       ids,
       logger,
+      recipients: shareRecipientsForTest(),
       images: {
         enabled: aiChat.llm.images,
         ...aiChat.input.images,

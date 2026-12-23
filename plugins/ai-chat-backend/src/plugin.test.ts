@@ -53,6 +53,7 @@ import {
   sseBody,
   startLlmServer,
 } from './__testUtils__';
+import { SHARE_TEST_ENTITIES } from './__testUtils__/shareCatalog';
 import { aiChatPlugin } from './plugin';
 
 const chunk = (delta: unknown) => ({ choices: [{ index: 0, delta }] });
@@ -69,6 +70,15 @@ const call = (name: string, args: unknown) =>
       ],
     }),
   ]);
+
+/** True when a feature already supplies the catalog client. */
+function providesCatalog(features: readonly unknown[]): boolean {
+  return features.some(feature => {
+    if (typeof feature !== 'object' || feature === null) return false;
+    const service = (feature as { service?: { id?: string } }).service;
+    return service?.id === 'catalog-client';
+  });
+}
 
 describe('aiChatPlugin', () => {
   let llm: LlmServer;
@@ -125,6 +135,9 @@ describe('aiChatPlugin', () => {
       features: [
         aiChatPlugin,
         ...features,
+        ...(providesCatalog(features)
+          ? []
+          : [catalogServiceMock.factory({ entities: SHARE_TEST_ENTITIES })]),
         mockServices.rootConfig.factory({
           data: {
             aiChat: { llm: { baseUrl: llm.url, model: 'test-model' } },

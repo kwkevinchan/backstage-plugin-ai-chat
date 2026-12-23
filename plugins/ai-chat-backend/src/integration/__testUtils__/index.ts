@@ -90,6 +90,7 @@ import {
 } from '../../domain';
 import { createHost, type HostPorts } from '../../host';
 import { createMigratedDb } from '../../__testUtils__';
+import { shareRecipientsForTest } from '../../__testUtils__/shareCatalog';
 
 // A host on a real database: sessions, runs and items in SQLite (PostgreSQL in
 // CI), the real tool gateway on a fake actions registry, and a scripted model.
@@ -599,6 +600,7 @@ export async function createWorld(
       cancelSignal,
       ...(options.liveShares && { liveShares: options.liveShares }),
       ...(options.signedInUsers && { signedInUsers: options.signedInUsers }),
+      recipients: shareRecipientsForTest(),
       ...(options.expiredStore && {
         expiredSessions: {
           sessions: new KnexExpiredSessionRepository(knex),

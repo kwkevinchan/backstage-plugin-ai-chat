@@ -227,6 +227,12 @@ export function createRouter(options: RouterOptions): express.Router {
     }),
   );
   router.get(
+    '/share-recipients',
+    route(async (user, req, res) => {
+      res.json(await shares.search(user, req.query));
+    }),
+  );
+  router.get(
     '/sessions/:id/shares',
     route(async (user, req, res) => {
       res.json(await shares.list(user, req.params.id));

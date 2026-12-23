@@ -40,6 +40,7 @@ function makeController() {
   const forkExecute = jest.fn(async () => forkedSession);
   const controller = new SharesController({
     listShares: { execute: jest.fn() },
+    searchShareRecipients: { execute: jest.fn() },
     shareSession: { execute: jest.fn() },
     updateShare: { execute: jest.fn() },
     revokeShare: { execute: jest.fn() },

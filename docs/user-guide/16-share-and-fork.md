@@ -19,7 +19,7 @@ Share your Session read-only with a user or a group, stop a share, copy a Sessio
 
    ![The Share conversation dialog: the notes, Recipient, Mode, and the shares that exist.](../images/chat-16-share-dialog.png)
 
-2. Type the recipient in **Recipient**. The format is `user:default/alice` or `group:default/team`. If you leave out the namespace, the system uses `default`. You cannot share with yourself.
+2. Type the recipient in **Recipient**. The format is `user:default/alice` or `group:default/team`. If you leave out the namespace, the system uses `default`. You cannot share with yourself. The recipient must be a User or a Group in the catalog that you can see, and that `aiChat.sharing.recipients` allows. When that key is left out, any User or Group is allowed. A ref that is not in the catalog used to be accepted and is now refused. If your organization has not imported its people into the catalog, share with every signed-in user instead. The administrator can also allow other catalog kinds as a way to find an owner. The share is then stored for the user or group in that entity's `ownedBy` relation, decided when you create the share. If that entity later changes owner, the share does not follow.
 3. Choose one value in **Mode**:
    - **Snapshot**: shares the Session up to the moment of the share. This is the default.
    - **Live updating**: the share follows the Session until the share expires.
@@ -28,7 +28,7 @@ Share your Session read-only with a user or a group, stop a share, copy a Sessio
    - **Include later tool outputs**: not checked by default. If it is not checked, tool outputs that appear after the share are not shared.
    - **Expires in (hours)**: the life of the share. If you leave it empty, the default is 24 hours. The default maximum is 72 hours.
 6. Select **Create share**. A new row appears in **Active shares**, for example `user:default/alice (snapshot, created <time>)`. The row of a live share shows `(live, expires <time>)`.
-7. If the recipient is a group, the dialog shows a warning: a user who joins the group later can also see the Session.
+7. If the recipient is a group, the dialog shows a warning: a user who joins the group later can also see the Session. Only direct members of that group can read, unless the sign-in configuration expands parent groups. Members of a child group do not read the share only because they belong to the child.
 8. If a live share is active, the Session shows **Live sharing with:** and the recipients at the top. Select **Stop** next to a recipient to stop that share.
 9. To send the address of the Session to the recipient, select **Copy link** at the top right of the dialog. The button changes to **Link copied** for 2 seconds. The link is the address of the chat page and the Session id, for example `https://<your Backstage host>/ai-chat/<Session id>`. Copying the link does not share the Session. The recipient can open it only after you create a share.
 
@@ -122,6 +122,7 @@ A live share queries the database about once a second for each person who is wat
 - If **Expires in (hours)** gives an error, enter an integer from 1 to `aiChat.sharing.live.maxHours`. The default maximum is 72.
 - If **Copy link** shows `Could not copy the conversation link.`, the browser did not allow access to the clipboard. Copy the address from the address bar of the browser instead.
 - If the recipient cannot read the Session, check that **Recipient** is correct and that the share is still in **Active shares**.
+- If creating a share says the recipient is not in the catalog or not allowed by the administrator, the ref is missing from the catalog, you cannot see that entity, or `aiChat.sharing.recipients` excludes it. The message does not say which. Ask the administrator, or share with every signed-in user when people are not in the catalog.
 - If the recipient sees no tool output, check that **Include tool outputs** is checked. For a live share, also check **Include later tool outputs**.
 - If there is no **Expired** tab, the administrator did not set `aiChat.retention.expired.store: s3`.
 - If the **Expired** list is empty, no Session passed the retention period yet, or the Session was not written to S3 when it expired.

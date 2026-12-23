@@ -50,6 +50,7 @@ import { AiChatHarnessRegistry } from './adapters/backstage/AiChatHarnessRegistr
 import { AuditorAuditLog } from './adapters/backstage/AuditorAuditLog';
 import { BackstageMetrics } from './adapters/backstage/BackstageMetrics';
 import { CatalogEntityReader } from './adapters/backstage/CatalogEntityReader';
+import { CatalogShareRecipients } from './adapters/backstage/CatalogShareRecipients';
 import { ConfigAgentCatalog } from './adapters/backstage/ConfigAgentCatalog';
 import { registerDeliverDelegationResultAction } from './adapters/backstage/deliverDelegationResultAction';
 import { registerExcalidrawAction } from './adapters/backstage/excalidrawAction';
@@ -681,6 +682,10 @@ export const aiChatPlugin = createBackendPlugin({
           }),
           liveShares: aiChat.sharing.live,
           signedInUsers: aiChat.sharing.signedInUsers,
+          recipients: new CatalogShareRecipients(
+            catalogService,
+            aiChat.sharing.recipients,
+          ),
           extensions: {
             ...harnessExtensions.extensions({
               logger,

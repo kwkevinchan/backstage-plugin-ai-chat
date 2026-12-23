@@ -548,6 +548,19 @@ aiChat:
       # 是否可以分享給所有登入者。false 時建立回 400 SignedInSharingDisabled。
       # 已經建立的分享照樣能讀、Refresh、停止、延長。預設：true。
       enabled: true
+    # 新的指名分享可以用哪些 Catalog kind。由安裝外掛的人設定，使用者不能改。
+    # 沒寫時預設是 User 和 Group。空清單、同一個 kind 出現兩次，或 filter 不是
+    # Backstage filter predicate，後端會在啟動時停止。
+    # User 和 Group 是分享存下來的對象。其他 kind 只是找人的入口：分享存的是該實體
+    # ownedBy 關係指向的使用者或群組，在建立當下決定。之後擁有者換人，已建立的分享不跟著改。
+    # 同一個 kind 要表示「或」，把 $any 寫在那個 kind 的 filter 裡。
+    recipients:
+      - kind: User
+      - kind: Group
+        filter:
+          spec.type:
+            $in: [team, department]
+      - kind: System
   retention:
     # 對話最後一次變動後保存幾天。一天是 24 小時。剛好滿這個時間的對話保留。
     # 0 保留所有對話。0 或正整數。預設：90。
@@ -600,6 +613,10 @@ aiChat:
     linkPath: /ai-chat
 ```
 
+- `aiChat.sharing.recipients` 列出新的指名分享可以用哪些 Catalog kind。由安裝外掛的人設定，使用者不能改。沒寫時預設是 User 和 Group。`filter` 是 Backstage filter predicate，原樣交給 Catalog。它同時限制 `GET /share-recipients` 和建立指名分享。
+- User 和 Group 以外的 kind 只是找人的入口。後端跟著該實體的 `ownedBy` 關係，把分享存成擁有它的使用者或群組。關係類型不能設定。指向的不是使用者或群組、實體不存在，或呼叫者看不到時，那個擁有者不會出現。有多個擁有者時，每個擁有者一列。對象在建立分享時決定。之後實體換了擁有者，已建立的分享不跟著改。存下來的對象一定是 `user:` 或 `group:`，因為登入身分只有使用者和 `memberOf` 的 `group:` ref。
+- 分享給上層群組時，只有該群組的直接成員讀得到，除非登入設定會展開上層群組。這是 Backstage 的行為。
+- 指名分享的對象不在 Catalog、呼叫者看不到，或被 `filter` 排除時，建立回 400 `InvalidShare`。訊息說對象不在 Catalog，或不被管理者允許，但不說是哪一種。不在 Catalog 的 ref 以前會被接受，現在會被拒絕。還沒把人員匯入 Catalog 的組織，可以改分享給所有登入者。`audience: signed-in` 的分享不查 Catalog。Catalog 連不上時，指名分享建立失敗，不會放行。只有新建立的分享會檢查。已經建立的分享，讀取、Refresh 和停止都照舊，不管它是否符合新的設定。讀取分享只比對存下來的 ref 和呼叫者的身分，不查 Catalog。
 - 兩個 `s3` 區塊都不放憑證。AWS SDK 自己找憑證：環境變數、共用設定檔、執行個體或 pod 的角色。
 - `aiChatNotificationsModule` 是 `@kwkevinchan/backstage-plugin-ai-chat-backend` 匯出的另一個後端模組，要另外安裝，也需要 Backstage Notifications。
 

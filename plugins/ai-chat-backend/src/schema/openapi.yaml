@@ -5,7 +5,7 @@ info:
   description: |-
     The HTTP API of the AI chat backend plugin for Backstage (`@kwkevinchan/backstage-plugin-ai-chat-backend`).
 
-    The paths are relative to the base URL of the plugin, `/api/ai-chat` in a default backend. Every route needs the Backstage credentials of a signed-in user (a user token from the identity API); missing or invalid credentials return 401, and a service token is refused with 403. A session belongs to the user who created it: another user gets 404 for it, as for a session that does not exist. The owner can share a session, read-only, with a user or a group: the sharee can read it within the range of the share (`GET /sessions/{id}`, its images, `GET /sessions/{id}/stream`, and `GET /sessions/{id}/async-tasks/{taskId}`), copy the visible messages into their own session (`POST /sessions/{id}/fork`), and cancel an active run (`POST /sessions/{id}/runs/{runId}/cancel`) when the Backstage permission policy allows `ai-chat.run.cancel`; every other session route answers the sharee 404.
+    The paths are relative to the base URL of the plugin, `/api/ai-chat` in a default backend. Every route needs the Backstage credentials of a signed-in user (a user token from the identity API); missing or invalid credentials return 401, and a service token is refused with 403. A session belongs to the user who created it: another user gets 404 for it, as for a session that does not exist. The owner can share a session, read-only, with a user or a group that the catalog shows them and that the administrator allows, or with every signed-in user: the sharee can read it within the range of the share (`GET /sessions/{id}`, its images, `GET /sessions/{id}/stream`, and `GET /sessions/{id}/async-tasks/{taskId}`), copy the visible messages into their own session (`POST /sessions/{id}/fork`), and cancel an active run (`POST /sessions/{id}/runs/{runId}/cancel`) when the Backstage permission policy allows `ai-chat.run.cancel`; every other session route answers the sharee 404. Reading a share compares the stored ref with the caller's refs and does not query the catalog.
 
     The routes that answer with `text/event-stream` send the AI SDK UI message stream (`ai@7`, header `x-vercel-ai-ui-message-stream: v1`): each event is a line `data: <JSON>` followed by an empty line, and the stream ends with `data: [DONE]`. A request that is refused before anything is sent (400, 404, 409, 503) gets a normal JSON error. A run that fails sends the transient `data-run` part (`status: failed`) and then an `error` part with a fixed text, and no `finish`; a run that is cancelled sends `data-run` and `abort`; a run that waits for an approval sends a `tool-approval-request` for every call that waits, `data-run` and `finish` with `finishReason: tool-calls`. The text of an error of the model server is never sent.
 
@@ -32,7 +32,7 @@ tags:
   - name: Toolsets
     description: The groups of tools the user can switch on in a session.
   - name: Shares
-    description: Read-only shares of a session. Only the owner of the session lists, makes, changes and cancels them; each change is written to the auditor.
+    description: Read-only shares of a session, and the catalog search for a recipient. Only the owner of the session lists, makes, changes and cancels shares; each change is written to the auditor. Any signed-in user may search recipients, and sees only entities they can already read in the catalog.
   - name: Expired sessions
     description: Sessions that the retention removed and the backend kept in an object store (`aiChat.retention.expired`). Only the owner reads them, read-only; a share does not carry over. Another user's expired session answers 404, like one that does not exist.
   - name: Delegations
@@ -1280,6 +1280,45 @@ components:
           items:
             $ref: '#/components/schemas/ChatShare'
       required: [items]
+    ChatShareRecipient:
+      type: object
+      description: One user or group the caller may share a session with. Email addresses are never returned.
+      properties:
+        subjectRef:
+          type: string
+          description: '`user:<namespace>/<name>` or `group:<namespace>/<name>`, lower case, the ref a share stores.'
+        title:
+          type: string
+          description: '`spec.profile.displayName`, then `metadata.title`, then `metadata.name`.'
+        kind:
+          type: string
+          description: Kind of the subject, as the catalog stores it.
+        via:
+          type: object
+          description: Present when the subject was found as an owner of another entity. Not stored on the share. A later change of owner does not move an existing share.
+          properties:
+            entityRef:
+              type: string
+              description: Lower case `kind:namespace/name` of the entity that was searched.
+            title:
+              type: string
+              description: Display name, then title, then name of that entity.
+            kind:
+              type: string
+              description: Kind of that entity, as the catalog stores it.
+          required: [entityRef, title, kind]
+      required: [subjectRef, title, kind]
+    ChatShareRecipientList:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatShareRecipient'
+        truncated:
+          type: boolean
+          description: True when the catalog has more matches than this response. One call reads at most 20 catalog entities.
+      required: [items, truncated]
     DelegationBudgetLimit:
       description: One budget cap. `unlimited` means no cap.
       oneOf:
@@ -2525,6 +2564,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /share-recipients:
+    get:
+      operationId: listShareRecipients
+      tags: [Shares]
+      summary: Search the users and groups a session may be shared with.
+      description: "Reads the catalog with the caller's credentials, so an entity the caller cannot see is absent. The kinds and filters are `aiChat.sharing.recipients` (User and Group when that is left out). A kind other than User or Group contributes the user or group in its `ownedBy` relation, one row per owner; a target that does not exist, is not a user or group, or that the caller cannot see is left out. `q` matches name, title, display name and email; a blank `q` lists the first entities and is not sent to the catalog as a full-text filter. At most 20 catalog entities are read. The caller themself is left out. `truncated` is true when more catalog matches exist. Email addresses are not returned. Any signed-in user may call it. `q` longer than 200 characters is 400."
+      parameters:
+        - name: q
+          in: query
+          description: Text to match against name, title, display name and email. At most 200 characters. Omit, or send it blank, to list the first entities.
+          allowReserved: true
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        '200':
+          description: The matching recipients.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatShareRecipientList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
   /sessions/{id}/shares:
     parameters:
       - $ref: '#/components/parameters/sessionId'
@@ -2550,7 +2616,7 @@ paths:
       operationId: shareSession
       tags: [Shares]
       summary: Share a session, read-only, with a user, a group, or every signed-in user.
-      description: 'A snapshot (the default) shows the session up to now, with the tool output unless `includeToolOutputs` is false. A live share shows what comes next too, until it expires: `hours` from now, the default and the maximum set by the administrator; the tool output written after the share is hidden unless `includeLaterToolOutputs` is true. `audience` is `subject` (the default) or `signed-in`. A subject share needs `subjectRef`; omitting it is 400 and does not share with every signed-in user. A signed-in share must not have `subjectRef`. 400 `InvalidShare` for a subject that is not `user:` or `group:`, the owner as the subject, or a field that does not fit the mode; 400 `LiveSharingDisabled` for a live share when the administrator turned them off; 400 `SignedInSharingDisabled` for a signed-in share when the administrator turned those off.'
+      description: "A snapshot (the default) shows the session up to now, with the tool output unless `includeToolOutputs` is false. A live share shows what comes next too, until it expires: `hours` from now, the default and the maximum set by the administrator; the tool output written after the share is hidden unless `includeLaterToolOutputs` is true. `audience` is `subject` (the default) or `signed-in`. A subject share needs `subjectRef`; omitting it is 400 and does not share with every signed-in user. A signed-in share must not have `subjectRef` or `viaRef`. A subject share is checked again in the catalog with the caller's credentials: without `viaRef`, the subject must be a User or Group allowed by `aiChat.sharing.recipients` that the caller can see; with `viaRef`, that entity must match the entry for its kind and its `ownedBy` relation must point at `subjectRef`, which must exist. `viaRef` is not stored. The subject is fixed at creation: a later change of owner does not move the share. 400 `InvalidShare` for a subject that is not `user:` or `group:`, the owner as the subject, a field that does not fit the mode, or a recipient that is not in the catalog or not allowed by the administrator (the message does not say which). If the catalog cannot be reached, the share is not created. A signed-in share does not query the catalog. 400 `LiveSharingDisabled` for a live share when the administrator turned them off; 400 `SignedInSharingDisabled` for a signed-in share when the administrator turned those off. Only a newly created share is checked; an existing share keeps working."
       requestBody:
         required: true
         content:
@@ -2567,6 +2633,11 @@ paths:
                   minLength: 1
                   maxLength: 255
                   description: '`user:<namespace>/<name>` or `group:<namespace>/<name>`; the namespace is `default` when left out. Required when `audience` is `subject`; must be omitted when `audience` is `signed-in`.'
+                viaRef:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                  description: 'Optional `kind:namespace/name` of an entity the caller found the subject through. Checked against the configured kind and its `ownedBy` relation, then discarded. Must be omitted when `audience` is `signed-in`.'
                 mode:
                   type: string
                   enum: [snapshot, live]

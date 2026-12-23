@@ -122,7 +122,7 @@ A toolset that is enabled on a Session but no longer usable stays on the Session
 
 ## Permissions and Sharing
 
-- A share grants another user or a group, or every signed-in user, read-only access to a Session. Recipients cannot send messages, approve calls, or view the queue and model inputs. A signed-in share does not appear in anyone's list and does not notify anyone.
+- A share grants another user or a group, or every signed-in user, read-only access to a Session. Recipients cannot send messages, approve calls, or view the queue and model inputs. A signed-in share does not appear in anyone's list and does not notify anyone. A new named share must name a catalog user or group that `aiChat.sharing.recipients` allows and that the caller can see. A ref that is not in the catalog used to be accepted and is now refused. Reading a share does not query the catalog. Sharing with a parent group lets only direct members read, unless sign-in expands parent groups.
 - The Backstage guest user cannot read a signed-in share. A share that names the guest still works, and the guest can still read their own Sessions.
 - When the permission framework is off, or when the policy returns ALLOW for `ai-chat.session.read`, recipients can read records within the share scope, signed-in shares included.
 - When the policy returns `isSessionOwner`, recipients cannot read the Session even though the share still exists.

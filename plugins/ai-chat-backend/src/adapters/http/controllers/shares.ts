@@ -18,6 +18,7 @@ import type {
   ChatSession,
   ChatShare,
   ChatShareList,
+  ChatShareRecipientList,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ForkSession, ShareService } from '../../../application';
 import type { Principal } from '../../../domain';
@@ -26,11 +27,13 @@ import {
   createShareBody,
   forkSessionBody,
   parse,
+  shareRecipientsQuery,
   updateShareBody,
 } from '../requestSchemas';
 
 export type ShareUseCases = {
   listShares: { execute: ShareService['list'] };
+  searchShareRecipients: { execute: ShareService['searchRecipients'] };
   shareSession: { execute: ShareService['share'] };
   updateShare: { execute: ShareService['update'] };
   revokeShare: { execute: ShareService['revoke'] };
@@ -50,6 +53,33 @@ export class SharesController {
     return { items: shares.map(toChatShare) };
   }
 
+  /** `GET /share-recipients` */
+  async search(
+    principal: Principal,
+    query: unknown,
+  ): Promise<ChatShareRecipientList> {
+    const { q } = parse(shareRecipientsQuery, query);
+    const page = await this.useCases.searchShareRecipients.execute({
+      principal,
+      query: q?.trim() ?? '',
+    });
+    return {
+      truncated: page.truncated,
+      items: page.items.map(item => ({
+        subjectRef: item.subjectRef,
+        title: item.title,
+        kind: item.kind,
+        ...(item.via !== undefined && {
+          via: {
+            entityRef: item.via.entityRef,
+            title: item.via.title,
+            kind: item.via.kind,
+          },
+        }),
+      })),
+    };
+  }
+
   /** `POST /sessions/:id/shares` */
   async create(
     principal: Principal,
@@ -65,6 +95,7 @@ export class SharesController {
         ...(request.subjectRef !== undefined && {
           subjectRef: request.subjectRef,
         }),
+        ...(request.viaRef !== undefined && { viaRef: request.viaRef }),
         ...(request.mode !== undefined && { mode: request.mode }),
         ...(request.includeToolOutputs !== undefined && {
           includeToolOutputs: request.includeToolOutputs,

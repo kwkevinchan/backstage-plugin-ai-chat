@@ -26,7 +26,7 @@ The export count is the number of lines starting with `export` in each API repor
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 124     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 137     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 139     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
@@ -263,39 +263,41 @@ Types, permissions, constants, and functions shared between frontend and backend
 
 ### HTTP Paths, Requests, and Responses
 
-| Export                       | Kind      | Purpose                                                                      |
-| ---------------------------- | --------- | ---------------------------------------------------------------------------- |
-| `chatPaths`                  | const     | Route paths relative to `/api/ai-chat`                                       |
-| `CreateChatSessionRequest`   | interface | Body of `POST /sessions`                                                     |
-| `StartAsyncTaskRequest`      | interface | Body of `POST /sessions/{id}/async-tasks`                                    |
-| `StartAsyncTaskResponse`     | interface | Response of a direct start                                                   |
-| `ChatDirectStart`            | interface | One direct-start button on `GET /input-config`                               |
-| `UpdateChatSessionRequest`   | interface | Body of `PATCH /sessions/{id}`                                               |
-| `SendChatMessageRequest`     | interface | Body of `POST /sessions/{id}/runs`                                           |
-| `InsertChatMessageRequest`   | interface | Body of `POST /sessions/{id}/runs/{runId}/messages`                          |
-| `QueueChatMessageRequest`    | interface | Body of `POST /sessions/{id}/queue`                                          |
-| `UpdateQueuedMessageRequest` | interface | Body of `PATCH /sessions/{id}/queue/{queuedId}`                              |
-| `ReorderQueueRequest`        | interface | Body of `PUT /sessions/{id}/queue/order`                                     |
-| `InsertQueuedMessageRequest` | interface | Body of `POST /sessions/{id}/queue/{queuedId}/insert`                        |
-| `DecideToolCallRequest`      | interface | Body of `POST /sessions/{id}/tool-calls/{callId}/decision`                   |
-| `ResumeChatRunRequest`       | interface | Body of `POST /sessions/{id}/resume`                                         |
-| `CreateChatShareRequest`     | interface | Body of `POST /sessions/{id}/shares`                                         |
-| `UpdateChatShareRequest`     | interface | Body of `PATCH /sessions/{id}/shares/{shareId}`                              |
-| `ChatSessionList`            | interface | Response of `GET /sessions`                                                  |
-| `ChatSessionDetail`          | interface | Response of `GET /sessions/{id}`                                             |
-| `ChatSharedView`             | interface | Extra fields on `GET /sessions/{id}` when read by a share recipient          |
-| `ChatToolList`               | interface | Response of `GET /sessions/{id}/tools`                                       |
-| `ChatToolsetList`            | interface | Response of `GET /toolsets`                                                  |
-| `ChatShareList`              | interface | Response of `GET /sessions/{id}/shares`                                      |
-| `ChatModelInputList`         | interface | Response of `GET /sessions/{id}/runs/{runId}/model-inputs`                   |
-| `ChatExpiredSessionList`     | interface | Response of `GET /expired-sessions`                                          |
-| `ChatExpiredSession`         | interface | Response of `GET /expired-sessions/{id}`                                     |
-| `ChatInputConfig`            | interface | Response of `GET /input-config`                                              |
-| `ChatQuickPrompt`            | interface | Starter prompt card returned inside `ChatInputConfig.quickPrompts`           |
-| `ChatModelInfo`              | interface | Sanitized model metadata returned inside `ChatInputConfig.models`            |
-| `ChatAgentModels`            | interface | Per-agent default and allowed model ids inside `ChatInputConfig.agentModels` |
-| `ChatReasoningEffort`        | type      | Reasoning effort level (`'low' \| 'medium' \| 'high'`) for reasoning models  |
-| `ChatDecisionResponse`       | interface | JSON response when the decision route does not return a stream               |
+| Export                       | Kind      | Purpose                                                                           |
+| ---------------------------- | --------- | --------------------------------------------------------------------------------- |
+| `chatPaths`                  | const     | Route paths relative to `/api/ai-chat`                                            |
+| `CreateChatSessionRequest`   | interface | Body of `POST /sessions`                                                          |
+| `StartAsyncTaskRequest`      | interface | Body of `POST /sessions/{id}/async-tasks`                                         |
+| `StartAsyncTaskResponse`     | interface | Response of a direct start                                                        |
+| `ChatDirectStart`            | interface | One direct-start button on `GET /input-config`                                    |
+| `UpdateChatSessionRequest`   | interface | Body of `PATCH /sessions/{id}`                                                    |
+| `SendChatMessageRequest`     | interface | Body of `POST /sessions/{id}/runs`                                                |
+| `InsertChatMessageRequest`   | interface | Body of `POST /sessions/{id}/runs/{runId}/messages`                               |
+| `QueueChatMessageRequest`    | interface | Body of `POST /sessions/{id}/queue`                                               |
+| `UpdateQueuedMessageRequest` | interface | Body of `PATCH /sessions/{id}/queue/{queuedId}`                                   |
+| `ReorderQueueRequest`        | interface | Body of `PUT /sessions/{id}/queue/order`                                          |
+| `InsertQueuedMessageRequest` | interface | Body of `POST /sessions/{id}/queue/{queuedId}/insert`                             |
+| `DecideToolCallRequest`      | interface | Body of `POST /sessions/{id}/tool-calls/{callId}/decision`                        |
+| `ResumeChatRunRequest`       | interface | Body of `POST /sessions/{id}/resume`                                              |
+| `CreateChatShareRequest`     | interface | Body of `POST /sessions/{id}/shares`. Optional `viaRef` is checked and not stored |
+| `UpdateChatShareRequest`     | interface | Body of `PATCH /sessions/{id}/shares/{shareId}`                                   |
+| `ChatSessionList`            | interface | Response of `GET /sessions`                                                       |
+| `ChatSessionDetail`          | interface | Response of `GET /sessions/{id}`                                                  |
+| `ChatSharedView`             | interface | Extra fields on `GET /sessions/{id}` when read by a share recipient               |
+| `ChatToolList`               | interface | Response of `GET /sessions/{id}/tools`                                            |
+| `ChatToolsetList`            | interface | Response of `GET /toolsets`                                                       |
+| `ChatShareList`              | interface | Response of `GET /sessions/{id}/shares`                                           |
+| `ChatShareRecipient`         | interface | One user or group from `GET /share-recipients`                                    |
+| `ChatShareRecipientList`     | interface | Response of `GET /share-recipients`                                               |
+| `ChatModelInputList`         | interface | Response of `GET /sessions/{id}/runs/{runId}/model-inputs`                        |
+| `ChatExpiredSessionList`     | interface | Response of `GET /expired-sessions`                                               |
+| `ChatExpiredSession`         | interface | Response of `GET /expired-sessions/{id}`                                          |
+| `ChatInputConfig`            | interface | Response of `GET /input-config`                                                   |
+| `ChatQuickPrompt`            | interface | Starter prompt card returned inside `ChatInputConfig.quickPrompts`                |
+| `ChatModelInfo`              | interface | Sanitized model metadata returned inside `ChatInputConfig.models`                 |
+| `ChatAgentModels`            | interface | Per-agent default and allowed model ids inside `ChatInputConfig.agentModels`      |
+| `ChatReasoningEffort`        | type      | Reasoning effort level (`'low' \| 'medium' \| 'high'`) for reasoning models       |
+| `ChatDecisionResponse`       | interface | JSON response when the decision route does not return a stream                    |
 
 ### Sessions, Runs, and Records
 
@@ -758,6 +760,7 @@ Paths are relative to `/api/ai-chat`. For request, response, and error details o
 | `GET`    | `/sessions/{id}/async-tasks/{taskId}`                    | Read one long task                                                            |
 | `POST`   | `/sessions/{id}/async-tasks`                             | Start one long task from the direct-start form                                |
 | `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`             | Sign in again for a task waiting on authorization                             |
+| `GET`    | `/share-recipients`                                      | Search users and groups a Session may be shared with                          |
 | `GET`    | `/sessions/{id}/shares`                                  | List shares                                                                   |
 | `POST`   | `/sessions/{id}/shares`                                  | Create a share                                                                |
 | `PATCH`  | `/sessions/{id}/shares/{shareId}`                        | Update a share                                                                |

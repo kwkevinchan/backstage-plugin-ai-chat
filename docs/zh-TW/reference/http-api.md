@@ -113,6 +113,7 @@
 | `GET`    | `/sessions/{id}/async-tasks/{taskId}`                    | 200             | 擁有者、被分享的人                                    |
 | `POST`   | `/sessions/{id}/async-tasks`                             | 201             | 擁有者                                                |
 | `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`             | 202             | 啟動該任務的擁有者                                    |
+| `GET`    | `/share-recipients`                                      | 200             | 任何登入者                                            |
 | `GET`    | `/sessions/{id}/shares`                                  | 200             | 擁有者                                                |
 | `POST`   | `/sessions/{id}/shares`                                  | 201             | 擁有者                                                |
 | `PATCH`  | `/sessions/{id}/shares/{shareId}`                        | 200             | 擁有者                                                |
@@ -282,6 +283,16 @@
 
 ## 分享與複製
 
+### `GET /share-recipients`
+
+搜尋可以把對話分享給哪些使用者和群組。前端不直接查 Catalog，搜尋和建立時的檢查用同一份 `aiChat.sharing.recipients`。
+
+- 誰可以呼叫：任何登入者。回應只包含呼叫者在 Catalog 裡已經看得到的實體。
+- 查詢參數 `q`：可省略的文字，最長 200 字元。更長是 400。空白的 `q` 列出最前面的實體，不會當成全文過濾送給 Catalog。`q` 比對 `metadata.name`、`metadata.title`、`spec.profile.displayName` 和 `spec.profile.email`。
+- 用呼叫者自己的憑證查 Catalog。一次查詢涵蓋每一個設定的 kind，依 `metadata.name` 排序，最多讀 20 個 Catalog 實體。User 和 Group 以外的 kind，列出它的 `ownedBy` 關係指向的使用者或群組，每個擁有者一列。目標不存在、不是使用者或群組，或呼叫者看不到時，不列出。呼叫者自己不會出現。不回傳電子郵件。
+- 回應 200：`ChatShareRecipientList`。每一項有 `subjectRef`（`user:` 或 `group:`，小寫）、`title` 和 `kind`。`title` 依序取 `spec.profile.displayName`、`metadata.title`、`metadata.name`。對象是從別的實體的擁有者找到時帶 `via`；分享不會存 `via`。Catalog 還有更多符合的結果時，`truncated` 是 true。
+- 錯誤：`q` 超過 200 字元時 400。
+
 ### `GET /sessions/{id}/shares`
 
 列出對話沒取消的分享，舊的在前。
@@ -299,15 +310,17 @@
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `audience`                | `subject`（預設）或 `signed-in`。`subject` 指名一位使用者或一個群組。`signed-in` 是所有登入者                                                                                             |
 | `subjectRef`              | `audience` 是 `subject` 時必填：`user:<namespace>/<name>` 或 `group:<namespace>/<name>`。不能是擁有者自己。`audience` 是 `signed-in` 時不得帶。兩者都沒帶是 400，不會變成分享給所有登入者 |
+| `viaRef`                  | 可省略。呼叫者是從哪個實體找到對象，格式 `kind:namespace/name`。只用於檢查，然後丟棄，不儲存。`audience` 是 `signed-in` 時不得帶                                                          |
 | `mode`                    | `snapshot`（預設）或 `live`                                                                                                                                                               |
 | `includeToolOutputs`      | 快照是否包含工具輸出。預設包含                                                                                                                                                            |
 | `includeLaterToolOutputs` | 即時分享是否包含分享之後的工具輸出。預設不包含                                                                                                                                            |
 | `hours`                   | 即時分享的有效時數，1 到 100000，而且不超過 `aiChat.sharing.live.maxHours`。預設 `aiChat.sharing.live.defaultHours`                                                                       |
 
-- 回應 201：`ChatShare`。一定有 `audience`。`audience` 是 `signed-in` 時沒有 `subjectRef`。
+- 回應 201：`ChatShare`。一定有 `audience`。`audience` 是 `signed-in` 時沒有 `subjectRef`。回應不含 `viaRef`。
+- 指名分享的對象在存下來之前，用呼叫者的憑證到 Catalog 再檢查一次。沒有 `viaRef` 時，`subjectRef` 必須存在，而且符合 `aiChat.sharing.recipients` 裡的 User 或 Group 那一項。有 `viaRef` 時，那個實體必須符合它的 kind 那一項，而且它的 `ownedBy` 指向 `subjectRef`；`subjectRef` 也必須存在。這時不再套用 Group 那一項自己的 `filter`。比對交給 Catalog。對象在建立時決定：之後實體換了擁有者，分享不跟著改。`audience: signed-in` 的分享不查 Catalog。Catalog 連不上時，指名分享不會建立。只有新建立的分享會檢查。讀取、Refresh 和停止已建立的分享都不查 Catalog。
 - 錯誤：
-  - 400 `InputError`：`audience` 是 `subject` 卻沒帶 `subjectRef`，或 `subjectRef` 和 `audience: signed-in` 一起帶。
-  - 400 `InvalidShare`：`subjectRef` 不是 `user:` 或 `group:`、是擁有者自己，或欄位和模式不合。
+  - 400 `InputError`：`audience` 是 `subject` 卻沒帶 `subjectRef`，或 `subjectRef`、`viaRef` 和 `audience: signed-in` 一起帶。
+  - 400 `InvalidShare`：`subjectRef` 不是 `user:` 或 `group:`、是擁有者自己、欄位和模式不合，或對象不在 Catalog、或不被管理者允許。訊息不說後兩種是哪一種。
   - 400 `LiveSharingDisabled`：要建立即時分享，但管理者關閉了即時分享。
   - 400 `SignedInSharingDisabled`：要建立「所有登入者」的分享，但 `aiChat.sharing.signedInUsers.enabled` 是 false。
   - 404。
@@ -794,7 +807,7 @@
 | 狀態 | `error.name`                        | 意思                                                                                                                               |
 | ---- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | 400  | `InputError`                        | 本文或參數不符合規則；工具集、Agent 或實體不存在或不能用                                                                           |
-| 400  | `InvalidShare`                      | 分享的對象或欄位不對                                                                                                               |
+| 400  | `InvalidShare`                      | 分享的對象或欄位不對，或對象不在 Catalog、或不被管理者允許                                                                         |
 | 400  | `LiveSharingDisabled`               | 即時分享已關閉                                                                                                                     |
 | 400  | `SignedInSharingDisabled`           | 「所有登入者」的分享已關閉                                                                                                         |
 | 400  | `InvalidAttachment`                 | 圖片的內容或名稱不對                                                                                                               |
