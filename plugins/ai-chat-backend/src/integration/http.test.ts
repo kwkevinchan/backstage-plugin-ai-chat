@@ -250,6 +250,7 @@ describe('the HTTP routes', () => {
         id: 'demo:write',
         title: 'demo:write',
         description: 'The action demo:write',
+        summary: 'demo:write: The action demo:write',
         readOnly: false,
       });
       expect(res.body.items).toContainEqual(

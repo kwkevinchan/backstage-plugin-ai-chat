@@ -986,6 +986,9 @@ components:
           type: string
         description:
           type: string
+        summary:
+          type: string
+          description: One-line summary of what the tool does, when available from a trusted source.
         readOnly:
           type: boolean
           description: Whether the tool only reads. Any other tool asks for approval.
