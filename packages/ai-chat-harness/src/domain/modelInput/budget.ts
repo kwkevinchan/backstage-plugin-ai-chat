@@ -15,7 +15,7 @@
  */
 
 import type { AgentDefinition } from '../agent';
-import { withoutLostInserts } from '../inputs';
+import { withoutLostInserts, withoutRetried } from '../inputs';
 import type { Item } from '../item';
 import { layoutOf } from './layout';
 import type { Segment } from './messages';
@@ -230,7 +230,12 @@ function assemble(
   summaryMessages: ModelMessage[];
   layout: ModelInputLayout;
 } {
-  const layout = layoutOf(withoutLostInserts(items), agent, extra, budget);
+  const layout = layoutOf(
+    withoutRetried(withoutLostInserts(items)),
+    agent,
+    extra,
+    budget,
+  );
   const perImage = tokensPerImageOf(budget);
   const copy = (segments: Segment[]) =>
     segments.map(segment => ({ ...segment, messages: [...segment.messages] }));

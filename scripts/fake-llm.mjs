@@ -69,6 +69,8 @@ const STORY = Array.from({ length: 60 }, (_, i) => `word${i + 1}`).join(' ');
 
 /** Odd "flaky" requests fail; the next one answers. */
 let flakySeen = 0;
+/** Odd "fail-once" requests fail with HTTP 400 (not auto-retried); the next one answers. */
+let failOnceSeen = 0;
 
 /** Tool output as a fenced JSON block, laid out when it parses. */
 function jsonBlock(content) {
@@ -329,6 +331,17 @@ export function scriptedReply(body) {
     if (flakySeen % 2 === 1) return { status: 503 };
     return { text: 'Recovered after a gateway error.' };
   }
+  if (/^fail-once\b/i.test(text)) {
+    failOnceSeen += 1;
+    if (failOnceSeen % 2 === 1) return { status: 400 };
+    return { text: 'Recovered on retry.' };
+  }
+  if (/^cutoff\b/i.test(text)) {
+    return {
+      text: 'The configuration is split into three parts. The first part controls limits, the second part',
+      finishReason: 'length',
+    };
+  }
   if (/^fail/i.test(text)) return { failAfterMs: 3000 };
   const also = /^also\s+(.*)$/is.exec(text);
   if (also) return { text: `Got your addition: ${also[1]}` };
@@ -451,7 +464,7 @@ async function handle(req, res) {
       send(chunk({ content: word }));
       await wait(reply.wordDelayMs ?? (reply.text === STORY ? 40 : 25));
     }
-    send(chunk({}, 'stop'));
+    send(chunk({}, reply.finishReason ?? 'stop'));
   }
   res.write('data: [DONE]\n\n');
   res.end();

@@ -313,6 +313,19 @@ export class AiChatClient implements AiChatApi {
     return response.status === 204 ? undefined : response;
   }
 
+  async retryRun(
+    id: string,
+    runId: string,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    const idp = await this.idpHeader();
+    return this.request(chatPaths.retryRun(id, runId), {
+      method: 'POST',
+      signal,
+      headers: idp,
+    });
+  }
+
   async cancelRun(id: string, runId: string): Promise<void> {
     try {
       await this.post(chatPaths.cancelRun(id, runId), {});

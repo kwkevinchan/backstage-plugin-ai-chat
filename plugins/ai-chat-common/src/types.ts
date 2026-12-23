@@ -314,6 +314,15 @@ export interface ChatInputConfig {
   };
 }
 
+/**
+ * Marks a `user_message` written when retrying the previous run.
+ *
+ * @public
+ */
+export interface ChatUserMessageRetry {
+  replacesSeq?: number;
+}
+
 /** @public */
 export type ChatItemBody =
   | {
@@ -325,6 +334,8 @@ export type ChatItemBody =
       /** The entities and text snippets the user added to the message. */
       references?: ChatMessageReference[];
       delivery?: ChatDelivery;
+      /** Set on the copy written by retrying a run. */
+      retry?: ChatUserMessageRetry;
       /**
        * Only in the answer of `GET /sessions/:id`, and only on an inserted
        * message.

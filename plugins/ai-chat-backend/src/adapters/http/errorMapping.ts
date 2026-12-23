@@ -57,8 +57,10 @@ import {
   QueuedMessageNotFound,
   QueueFull,
   ReasoningNotSupported,
+  RetryNotSupported,
   RunAlreadyActive,
   RunNotFound,
+  RunNotLast,
   RunNotRunning,
   RunNotWaiting,
   SessionNotFound,
@@ -147,8 +149,15 @@ export function toHttpError(error: unknown): unknown {
   ) {
     return new ConflictError(error.message);
   }
-  if (error instanceof RunNotRunning || error instanceof InsertLimitReached) {
+  if (
+    error instanceof RunNotRunning ||
+    error instanceof RunNotLast ||
+    error instanceof InsertLimitReached
+  ) {
     return new NamedHttpError(error.name, 409, error.message);
+  }
+  if (error instanceof RetryNotSupported) {
+    return new NamedHttpError(error.name, 400, error.message);
   }
   if (
     error instanceof NoActiveRun ||

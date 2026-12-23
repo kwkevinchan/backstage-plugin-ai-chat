@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 
-import type {
-  AttachmentRef,
-  IdGenerator,
-  Item,
-  ItemBody,
+import {
+  withoutRetried,
+  type AttachmentRef,
+  type IdGenerator,
+  type Item,
+  type ItemBody,
 } from '@kwkevinchan/ai-chat-harness';
 import {
   AgentNotFound,
@@ -51,7 +52,7 @@ export type ForkedItem =
 export function forkedItems(
   items: readonly (Item | VisibleItem)[],
 ): ForkedItem[] {
-  return items.filter(
+  return withoutRetried(items as readonly Item[]).filter(
     (item): item is ForkedItem =>
       item.kind === 'user_message' ||
       item.kind === 'agent_message' ||

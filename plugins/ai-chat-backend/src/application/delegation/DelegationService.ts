@@ -16,6 +16,7 @@
 
 import {
   decidePolicy,
+  withoutRetried,
   type Clock,
   type IdGenerator,
   type ItemLog,
@@ -1720,13 +1721,29 @@ async function readConversation(
   afterSeq: number,
   latestUserSeq: number,
 ): Promise<DraftConversation> {
+  const all = await items.read(sessionId);
+  const latestItem = all.find(item => item.seq === latestUserSeq);
+  const visible = withoutRetried(all);
+  let excludeSeq = latestUserSeq;
+  if (latestItem?.kind === 'user_message' && latestItem.retry !== undefined) {
+    for (let i = visible.length - 1; i >= 0; i -= 1) {
+      const candidate = visible[i];
+      if (
+        candidate.kind === 'user_message' &&
+        candidate.delivery !== 'inserted'
+      ) {
+        excludeSeq = candidate.seq;
+        break;
+      }
+    }
+  }
   const messages: DraftConversation['messages'] = [];
   let left = MAX_DRAFT_CONVERSATION_CHARS;
-  for (const item of (await items.read(sessionId)).reverse()) {
+  for (const item of [...visible].reverse()) {
     if (item.seq <= afterSeq) break;
     if (item.kind !== 'user_message' && item.kind !== 'agent_message') continue;
     const text = item.text.trim();
-    if (!text || item.seq === latestUserSeq) continue;
+    if (!text || item.seq === excludeSeq) continue;
     const from = item.kind === 'user_message' ? 'user' : 'assistant';
     if (text.length > left) {
       // One long message can hold the whole agreement: keep its start.

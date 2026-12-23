@@ -27,6 +27,10 @@ export const chatPaths = {
     `/sessions/${encodeURIComponent(id)}/runs/${encodeURIComponent(
       runId,
     )}/cancel`,
+  retryRun: (id: string, runId: string) =>
+    `/sessions/${encodeURIComponent(id)}/runs/${encodeURIComponent(
+      runId,
+    )}/retry`,
   decision: (id: string, callId: string) =>
     `/sessions/${encodeURIComponent(id)}/tool-calls/${encodeURIComponent(
       callId,

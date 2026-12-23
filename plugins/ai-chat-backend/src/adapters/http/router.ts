@@ -346,6 +346,12 @@ export function createRouter(options: RouterOptions): express.Router {
     }),
   );
   router.post(
+    '/sessions/:id/runs/:runId/retry',
+    withDispatch('model', async (user, req, res) => {
+      await runs.retry(user, req.params.id, req.params.runId, res);
+    }),
+  );
+  router.post(
     '/sessions/:id/runs/:runId/cancel',
     route(async (user, req, res) => {
       await runs.cancel(user, req.params.id, req.params.runId);

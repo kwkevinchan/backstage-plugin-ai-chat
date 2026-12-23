@@ -380,26 +380,22 @@ describe('ChatPageContent', () => {
     await waitFor(() => expect(where()).toBe('/ai-chat'));
   });
 
-  it('shows the notice that a run stopped, and sends the message again', async () => {
+  it('shows the notice that a run stopped, and retries the run', async () => {
     const api = mockApi({
       getSession: jest
         .fn()
         .mockResolvedValue(detail({ items: items(user('restart payments')) })),
     });
-    api.sendMessage.mockResolvedValue(jsonResponse({}, 200));
+    api.retryRun.mockResolvedValue(jsonResponse({}, 200));
     await renderPage(api, '/ai-chat/s-1');
 
     expect(
       await screen.findByText(/stopped before it gave an answer/),
     ).toBeInTheDocument();
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Send the message again' }),
-    );
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
-    await waitFor(() => expect(api.sendMessage).toHaveBeenCalled());
-    expect(api.sendMessage.mock.calls[0][1]).toMatchObject({
-      text: 'restart payments',
-    });
+    await waitFor(() => expect(api.retryRun).toHaveBeenCalled());
+    expect(api.retryRun.mock.calls[0][1]).toBe('r-1');
   });
 
   it('shows the result component that the app registered on aiChatToolResultsApiRef', async () => {

@@ -24,6 +24,7 @@ import type {
   ListModelInputs,
   QueueService,
   ResumeRun,
+  RetryRun,
   RunHandle,
   SendMessage,
 } from '../../../application';
@@ -48,6 +49,7 @@ import { sendUiMessageStream } from '../sse';
 
 export type RunUseCases = {
   sendMessage: Pick<SendMessage, 'execute'>;
+  retryRun: Pick<RetryRun, 'execute'>;
   decideApproval: Pick<DecideApproval, 'execute'>;
   resumeRun: Pick<ResumeRun, 'execute'>;
   insertMessage: Pick<InsertMessage, 'execute'>;
@@ -191,6 +193,21 @@ export class RunsController {
     if (!handle) return false;
     await this.stream(res, handle);
     return true;
+  }
+
+  /** `POST /sessions/:id/runs/:runId/retry` */
+  async retry(
+    principal: Principal,
+    sessionId: string,
+    runId: string,
+    res: Response,
+  ): Promise<void> {
+    const handle = await this.useCases.retryRun.execute({
+      principal,
+      sessionId,
+      runId,
+    });
+    await this.stream(res, handle);
   }
 
   /** `POST /sessions/:id/runs/:runId/cancel` */

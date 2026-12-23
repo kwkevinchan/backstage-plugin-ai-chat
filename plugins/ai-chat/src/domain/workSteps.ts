@@ -16,6 +16,7 @@
 
 export interface WorkStepPart {
   readonly type: string;
+  readonly name?: string;
   readonly text?: string;
   readonly result?: unknown;
   readonly isError?: boolean;
@@ -45,6 +46,13 @@ function isNonEmptyText(part: WorkStepPart): boolean {
     part.type === 'text' &&
     typeof part.text === 'string' &&
     part.text.trim().length > 0
+  );
+}
+
+function isFinalAnswerPart(part: WorkStepPart): boolean {
+  return (
+    isNonEmptyText(part) ||
+    (part.type === 'data' && part.name === 'previous-answer')
   );
 }
 
@@ -126,7 +134,7 @@ export function partitionWorkSteps(
       hasPendingApproval: toolCallIndices.some(i =>
         isPendingApproval(parts[i]),
       ),
-      hasFinalText: parts.slice(lastToolIndex + 1).some(isNonEmptyText),
+      hasFinalText: parts.slice(lastToolIndex + 1).some(isFinalAnswerPart),
     };
   }
 
@@ -140,7 +148,7 @@ export function partitionWorkSteps(
     afterIndices,
     toolCallCount: toolCallIndices.length,
     hasPendingApproval: stepIndices.some(i => isPendingApproval(parts[i])),
-    hasFinalText: afterIndices.some(i => isNonEmptyText(parts[i])),
+    hasFinalText: afterIndices.some(i => isFinalAnswerPart(parts[i])),
   };
 }
 

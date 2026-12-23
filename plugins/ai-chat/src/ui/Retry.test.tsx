@@ -1,0 +1,297 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { renderInTestApp } from '@backstage/test-utils';
+import {
+  answer,
+  detail,
+  inserted,
+  items,
+  mockApi,
+  refusal,
+  run,
+  streamResponse,
+  user,
+} from '../testData';
+import { itemsToMessages } from '../domain/itemsToMessages';
+import { SessionView } from './SessionView';
+
+async function open(
+  api: ReturnType<typeof mockApi>,
+  d: ReturnType<typeof detail>,
+  inputConfig?: Parameters<typeof SessionView>[0]['inputConfig'],
+) {
+  await renderInTestApp(
+    <SessionView
+      api={api}
+      detail={d}
+      toolsets={[]}
+      inputConfig={inputConfig}
+    />,
+  );
+}
+
+describe('Retry UI', () => {
+  it('State A: normal completed answer shows Retry in the last answer action bar only', async () => {
+    const api = mockApi();
+    const r1 = { ...run('completed'), id: 'run-1' };
+    const r2 = { ...run('completed'), id: 'run-2' };
+    const d = detail({
+      runs: [r1, r2],
+      items: [
+        { ...user('First Q'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
+        { ...answer('First A', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
+        { ...user('Second Q'), seq: 3, runId: 'run-2', createdAt: '2026-01-01T00:00:02Z' },
+        { ...answer('Second A', 3), seq: 4, runId: 'run-2', createdAt: '2026-01-01T00:00:03Z' },
+      ],
+    });
+    await open(api, d);
+
+    const retryButtons = screen.getAllByRole('button', { name: 'Retry' });
+    expect(retryButtons).toHaveLength(1);
+    expect(screen.queryByText(/stopped before it gave an answer/i)).toBeNull();
+  });
+
+  it('State B: failed run shows a single notice with Retry, no duplicate alert, persists after reload', async () => {
+    const api = mockApi();
+    const failedRun = {
+      ...run('failed'),
+      id: 'run-1',
+      endReason: 'model_server_error',
+    };
+    const d = detail({
+      runs: [failedRun],
+      items: [
+        { ...user('Ask'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
+      ],
+    });
+    await open(api, d);
+
+    expect(
+      screen.getByText('The model server had an error.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('The last run stopped before it gave an answer.'),
+    ).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+  });
+
+  it('State C: truncated run keeps text, shows one bottom notice with Retry, no second Retry in action bar', async () => {
+    const api = mockApi();
+    const truncatedRun = {
+      ...run('completed'),
+      id: 'run-1',
+      endReason: 'output_limit',
+    };
+    const d = detail({
+      runs: [truncatedRun],
+      items: [
+        { ...user('Explain'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
+        { ...answer('Partial text here', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
+      ],
+    });
+    await open(api, d);
+
+    expect(screen.getByText('Partial text here')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'The answer is cut off: the model reached its output limit.',
+      ),
+    ).toBeInTheDocument();
+    // Only one Retry button (in the bottom notice, not in the action bar)
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+  });
+
+  it('clicking Retry collapses old answer into Previous answer, shows Retried divider, streams without duplicating old content (Pitfall 3)', async () => {
+    const api = mockApi();
+    const r1 = { ...run('completed'), id: 'run-1' };
+    const r2 = { ...run('completed'), id: 'run-2' };
+    const d = detail({
+      runs: [r1],
+      items: [
+        { ...user('Question'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
+        { ...answer('OLD_ANSWER_TEXT', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
+      ],
+    });
+    api.retryRun.mockResolvedValue(
+      streamResponse([
+        { type: 'start', messageId: 'run_run-2' },
+        { type: 'data-run', data: { runId: 'run-2', status: 'running' } },
+        { type: 'text-start', id: 't1' },
+        { type: 'text-delta', id: 't1', delta: 'NEW_ANSWER_TEXT' },
+        { type: 'text-end', id: 't1' },
+        { type: 'data-run', data: { runId: 'run-2', status: 'completed' } },
+        { type: 'finish', finishReason: 'stop' },
+      ]),
+    );
+    api.getSession.mockResolvedValue(
+      detail({
+        runs: [r1, r2],
+        items: [
+          { ...user('Question'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
+          { ...answer('OLD_ANSWER_TEXT', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
+          {
+            ...user('Question'),
+            delivery: 'direct',
+            retry: { replacesSeq: 2 },
+            seq: 3,
+            runId: 'run-2',
+            createdAt: '2026-01-01T00:00:02Z',
+          },
+          { ...answer('NEW_ANSWER_TEXT', 3), seq: 4, runId: 'run-2', createdAt: '2026-01-01T00:00:03Z' },
+        ],
+      }),
+    );
+
+    await open(api, d);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(api.retryRun).toHaveBeenCalledWith(
+      d.session.id,
+      'run-1',
+      expect.any(AbortSignal),
+    );
+    await waitFor(() => {
+      expect(screen.getByText('NEW_ANSWER_TEXT')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Retried')).toBeInTheDocument();
+    expect(screen.getByText('Previous answer')).toBeInTheDocument();
+    // Old answer text appears only once (inside collapsed Previous answer), never duplicated into new answer
+    expect(screen.getAllByText('OLD_ANSWER_TEXT')).toHaveLength(1);
+    const detailsEl = screen.getByText('Previous answer').closest('details');
+    expect(detailsEl).not.toHaveAttribute('open');
+  });
+
+  it('restores UI state and displays error when backend rejects Retry', async () => {
+    const api = mockApi();
+    const r1 = { ...run('completed'), id: 'run-1' };
+    const d = detail({
+      runs: [r1],
+      items: [
+        { ...user('Question'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
+        { ...answer('ORIGINAL_ANSWER', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
+      ],
+    });
+    api.retryRun.mockRejectedValue(refusal(409, 'RunNotLast', 'Run is not last'));
+
+    await open(api, d);
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+    // UI restored to pre-click state: no Previous answer, no Retried divider, original answer visible, Retry button back
+    expect(screen.queryByText('Previous answer')).toBeNull();
+    expect(screen.queryByText('Retried')).toBeNull();
+    expect(screen.getByText('ORIGINAL_ANSWER')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  it('keeps Send this message again on unread inserts from previous run, and excludes retry copies from summary count', () => {
+    const d = detail({
+      runs: [
+        { ...run('completed'), id: 'run-1' },
+        { ...run('completed'), id: 'run-2' },
+      ],
+      items: [
+        { ...user('Q1'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
+        { ...answer('Old A1', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
+        {
+          ...inserted('Unread follow-up', 'unread'),
+          seq: 3,
+          runId: 'run-1',
+          createdAt: '2026-01-01T00:00:02Z',
+        },
+        {
+          ...user('Q1'),
+          delivery: 'direct',
+          retry: { replacesSeq: 2 },
+          seq: 4,
+          runId: 'run-2',
+          createdAt: '2026-01-01T00:00:03Z',
+        },
+        {
+          kind: 'summary',
+          coversUpToSeq: 4,
+          text: 'Summary text',
+          seq: 5,
+          runId: 'run-2',
+          createdAt: '2026-01-01T00:00:04Z',
+        },
+        { ...answer('New A1', 4), seq: 6, runId: 'run-2', createdAt: '2026-01-01T00:00:05Z' },
+      ],
+    });
+
+    const msgs = itemsToMessages(d);
+    const unreadPart = msgs
+      .flatMap(m => m.parts)
+      .find(p => p.type === 'data-unread');
+    expect(unreadPart).toMatchObject({
+      type: 'data-unread',
+      data: { seq: 3, sendAgain: true },
+    });
+
+    const summaryPart = msgs
+      .flatMap(m => m.parts)
+      .find(p => p.type === 'data-summary');
+    // Only Q1 and Unread follow-up (or Q1 + inserted = 2, NOT counting retry copy at seq 4)
+    expect(summaryPart).toMatchObject({
+      type: 'data-summary',
+      data: { coversUpToSeq: 4, userMessages: 2 },
+    });
+  });
+
+  it('keeps Send the message again for external runtime agents and freshly forked sessions without runId', async () => {
+    const api = mockApi();
+    // Freshly forked session: items have no runId
+    const forked = detail({
+      items: items(user('Forked question')).map(({ runId: _r, ...rest }) => rest),
+    });
+    await open(api, forked);
+    expect(
+      screen.getByRole('button', { name: 'Send the message again' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('shared session shows Previous answer and Retried, without Retry button or failure notice', async () => {
+    const api = mockApi();
+    const d = detail({
+      shared: { mode: 'snapshot', sharedAt: '2026-01-01T00:00:10Z' },
+      items: [
+        { ...user('Q'), seq: 1, runId: 'run-1', createdAt: '2026-01-01T00:00:00Z' },
+        { ...answer('Old shared A', 1), seq: 2, runId: 'run-1', createdAt: '2026-01-01T00:00:01Z' },
+        {
+          ...user('Q'),
+          delivery: 'direct',
+          retry: { replacesSeq: 2 },
+          seq: 3,
+          runId: 'run-2',
+          createdAt: '2026-01-01T00:00:02Z',
+        },
+        { ...answer('New shared A', 3), seq: 4, runId: 'run-2', createdAt: '2026-01-01T00:00:03Z' },
+      ],
+    });
+    await open(api, d);
+    expect(screen.getByText('Previous answer')).toBeInTheDocument();
+    expect(screen.getByText('Retried')).toBeInTheDocument();
+    expect(screen.getByText('New shared A')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+});

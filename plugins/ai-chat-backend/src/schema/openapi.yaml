@@ -667,6 +667,13 @@ components:
               type: string
               enum: [direct, inserted, queued]
               description: How the message reached its run. A message with no value is `direct`.
+            retry:
+              type: object
+              description: Set on the copy written by retrying a run.
+              properties:
+                replacesSeq:
+                  type: integer
+              additionalProperties: false
             insertState:
               $ref: '#/components/schemas/ChatInsertState'
           required: [kind, text]
@@ -1958,6 +1965,38 @@ paths:
                 reasoningEffort:
                   $ref: '#/components/schemas/ChatReasoningEffort'
               required: [text]
+      responses:
+        '200':
+          $ref: '#/components/responses/Stream'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /sessions/{id}/runs/{runId}/retry:
+    parameters:
+      - $ref: '#/components/parameters/sessionId'
+      - $ref: '#/components/parameters/runId'
+    post:
+      operationId: retryRun
+      tags: [Runs]
+      summary: Retry the last run of the session.
+      description: |-
+        Starts a new run that asks the model to answer again using the same
+        question and already-collected tool results, without re-running
+        completed tools. Owner only (404 for other users and share recipients).
+        Returns 409 `RunAlreadyActive` when a run is active, 409
+        `RunNotLast` when `{runId}` is not the last run of the session, and
+        400 `RetryNotSupported` for external runtime agents.
       responses:
         '200':
           $ref: '#/components/responses/Stream'

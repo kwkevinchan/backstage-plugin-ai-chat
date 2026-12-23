@@ -97,6 +97,7 @@ export { ReadAsyncTask } from './usecases/ReadAsyncTask';
 export { ReauthAsyncTask } from './usecases/ReauthAsyncTask';
 export { ReadAttachment, etagOf } from './usecases/ReadAttachment';
 export { ResumeRun } from './usecases/ResumeRun';
+export { RetryRun } from './usecases/RetryRun';
 export { SendMessage } from './usecases/SendMessage';
 export { StartAsyncTask } from './usecases/StartAsyncTask';
 export type { StartAsyncTaskResult } from './usecases/StartAsyncTask';

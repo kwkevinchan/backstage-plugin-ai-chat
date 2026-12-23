@@ -17,15 +17,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useChat } from '@ai-sdk/react';
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai';
-import type {
-  ChatAttachment,
-  ChatNoticeData,
-  ChatPageContext,
-  ChatReasoningEffort,
-  ChatReferenceInput,
-  ChatRun,
-  ChatRunStatus,
-  ChatSessionDetail,
+import {
+  modelEndReasonMessage,
+  type ChatAttachment,
+  type ChatNoticeData,
+  type ChatPageContext,
+  type ChatReasoningEffort,
+  type ChatReferenceInput,
+  type ChatRun,
+  type ChatRunStatus,
+  type ChatSessionDetail,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import {
@@ -46,9 +47,12 @@ import {
 import {
   decisionsOf,
   itemsToMessages,
+  lastRetryableRunId,
   lastRunInterrupted,
   lastUserDraft,
   pendingInserts,
+  runEndNoticeOf,
+  type RunEndNotice,
 } from '../domain/itemsToMessages';
 import { runUsageByMessage } from '../domain/runUsage';
 import type { ChatUiMessage, OutgoingMessage } from '../domain/types';
@@ -131,6 +135,35 @@ export interface UseSessionChatOptions {
  *   decisions are all stored. After a decision made here nothing carries on by
  *   itself: the response of that decision does it.
  */
+/** Collapses the trailing answer text of the last assistant message into a `Previous answer` part. */
+function collapseLastAnswer(messages: ChatUiMessage[]): ChatUiMessage[] {
+  const last = messages[messages.length - 1];
+  if (!last || last.role !== 'assistant') return messages;
+  let lastToolIdx = -1;
+  for (let i = last.parts.length - 1; i >= 0; i -= 1) {
+    if ('toolCallId' in last.parts[i]) {
+      lastToolIdx = i;
+      break;
+    }
+  }
+  let textIdx = -1;
+  for (let i = last.parts.length - 1; i > lastToolIdx; i -= 1) {
+    if (last.parts[i].type === 'text') {
+      textIdx = i;
+      break;
+    }
+  }
+  if (textIdx < 0) return messages;
+  const textPart = last.parts[textIdx] as { type: 'text'; text: string };
+  const nextParts = [...last.parts];
+  nextParts[textIdx] = {
+    type: 'data-previous-answer',
+    id: `previous-answer-${last.id}-${textIdx}`,
+    data: { text: textPart.text },
+  };
+  return [...messages.slice(0, -1), { ...last, parts: nextParts }];
+}
+
 export function useSessionChat(options: UseSessionChatOptions) {
   const { api, onChanged } = options;
   const onChangedRef = useRef(onChanged);
@@ -182,6 +215,12 @@ export function useSessionChat(options: UseSessionChatOptions) {
   const [interrupted, setInterrupted] = useState(() =>
     lastRunInterrupted(initial.detail),
   );
+  const [runEndNotice, setRunEndNotice] = useState<RunEndNotice | undefined>(
+    () => runEndNoticeOf(initial.detail),
+  );
+  const [retryRunId, setRetryRunId] = useState<string | undefined>(() =>
+    lastRetryableRunId(initial.detail),
+  );
   const [resendDraft, setResendDraft] = useState(() =>
     lastUserDraft(initial.detail.items),
   );
@@ -226,6 +265,12 @@ export function useSessionChat(options: UseSessionChatOptions) {
   }, []);
   /** The request of the last new message failed before its stream began. */
   const sendRefused = useRef(false);
+  /** A retry request failed before its stream began. */
+  const retryRefused = useRef(false);
+  /** Skip the post-error reload when a retry was refused before streaming. */
+  const skipReloadAfterRefusedRetry = useRef(false);
+  /** The last run ended with a known failure/truncation notice from data-run. */
+  const runEndedWithNotice = useRef(false);
   /** The first message, when the backend did not take it. */
   const [firstNotSent, setFirstNotSent] = useState<OutgoingMessage>();
 
@@ -333,6 +378,10 @@ export function useSessionChat(options: UseSessionChatOptions) {
         onSendRefused: () => {
           sendRefused.current = true;
         },
+        onRetryRefused: () => {
+          retryRefused.current = true;
+          skipReloadAfterRefusedRetry.current = true;
+        },
       }),
     [api, getMessagePage, onBusyWait, sessionId],
   );
@@ -348,9 +397,36 @@ export function useSessionChat(options: UseSessionChatOptions) {
       lastAssistantMessageIsCompleteWithApprovalResponses({ messages }),
     onData: part => {
       if (part.type === 'data-run') {
-        const { runId, status } = part.data;
+        const { runId, status, endReason } = part.data;
         lastRunStatus.current = status;
         completedRun.current = status === 'completed';
+        if (status === 'running') {
+          runEndedWithNotice.current = false;
+          setRunEndNotice(undefined);
+          setRetryRunId(undefined);
+        } else if (status !== 'waiting_approval') {
+          if (!initial.detail.shared) {
+            setRetryRunId(runId);
+            const reasonMessage = endReason
+              ? modelEndReasonMessage(endReason)
+              : undefined;
+            if (reasonMessage !== undefined) {
+              runEndedWithNotice.current = true;
+              setRunEndNotice({
+                text: reasonMessage,
+                kind: status === 'completed' ? 'truncated' : 'failed',
+              });
+            } else if (status !== 'completed') {
+              runEndedWithNotice.current = true;
+              setRunEndNotice({
+                text: 'The last run stopped before it gave an answer.',
+                kind: 'failed',
+              });
+            } else {
+              setRunEndNotice(undefined);
+            }
+          }
+        }
         // The run is over: the next drop of a connection starts a new count.
         if (status !== 'running') resetReconnectCount();
         if (runId === followingNextRef.current) {
@@ -418,6 +494,9 @@ export function useSessionChat(options: UseSessionChatOptions) {
           detail => {
             if (!mounted.current) return;
             setRuns(detail.runs);
+            setRunEndNotice(runEndNoticeOf(detail));
+            setRetryRunId(lastRetryableRunId(detail));
+            setInterrupted(lastRunInterrupted(detail));
             if (detail.items.length > 0) {
               const persisted = itemsToMessages(detail);
               chatRef.current?.setMessages(current =>
@@ -434,7 +513,9 @@ export function useSessionChat(options: UseSessionChatOptions) {
     onError: error => {
       openedRunning.current = false;
       pendingDecision.current = undefined;
-      setFailure(describeError(error));
+      if (!runEndedWithNotice.current) {
+        setFailure(describeError(error));
+      }
     },
   });
   chatRef.current = chat;
@@ -457,6 +538,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
         applyQueue(detail.queue, true);
         setPending(pendingInserts(detail));
         setInterrupted(lastRunInterrupted(detail));
+        setRunEndNotice(runEndNoticeOf(detail));
+        setRetryRunId(lastRetryableRunId(detail));
         setResendDraft(lastUserDraft(detail.items));
         setDecisions(decisionsOf(detail.items));
         if (opts?.carryOn && detail.resumable && !carryOnTried.current) {
@@ -531,6 +614,10 @@ export function useSessionChat(options: UseSessionChatOptions) {
         () => reload(),
         () => reload(),
       );
+    } else if (skipReloadAfterRefusedRetry.current) {
+      skipReloadAfterRefusedRetry.current = false;
+      lastRunStatus.current = undefined;
+      reloadAfterEnd.current = false;
     } else if (
       status === 'error' ||
       reloadAfterEnd.current ||
@@ -747,6 +834,39 @@ export function useSessionChat(options: UseSessionChatOptions) {
     if (hasContent(resendDraft) && resendDraft) await sendDirect(resendDraft);
   }, [resendDraft, sendDirect]);
 
+  const retry = useCallback(async (): Promise<boolean> => {
+    const targetRunId = retryRunId;
+    if (!targetRunId || activeRunRef.current) return false;
+    stopReconnecting();
+    carryOnTried.current = false;
+    retryRefused.current = false;
+    skipReloadAfterRefusedRetry.current = false;
+    runEndedWithNotice.current = false;
+    setFailure(undefined);
+    const prevMessages = chatRef.current?.messages ?? [];
+    const prevNotice = runEndNotice;
+    const prevInterrupted = interrupted;
+    const prevRetryRunId = retryRunId;
+    setRunEndNotice(undefined);
+    setInterrupted(false);
+    setRetryRunId(undefined);
+    chatRef.current?.setMessages(collapseLastAnswer(prevMessages));
+    await chatRef.current?.sendMessage(
+      {
+        role: 'user',
+        parts: [{ type: 'data-retry', id: `retry-${Date.now()}`, data: {} }],
+      },
+      { body: { retryRunId: targetRunId } },
+    );
+    if (!retryRefused.current) return true;
+    retryRefused.current = false;
+    chatRef.current?.setMessages(prevMessages);
+    setRunEndNotice(prevNotice);
+    setInterrupted(prevInterrupted);
+    setRetryRunId(prevRetryRunId);
+    return false;
+  }, [interrupted, retryRunId, runEndNotice, stopReconnecting]);
+
   const decide = useCallback(
     async (callId: string, approved: boolean) => {
       if (decidingRef.current) return;
@@ -841,8 +961,16 @@ export function useSessionChat(options: UseSessionChatOptions) {
     /** The first message of the session, which the backend did not take. */
     firstNotSent,
     interrupted,
+    runEndNotice,
+    retryRunId,
     canResend: hasContent(resendDraft),
-    error: failure ?? (chat.error ? describeError(chat.error) : undefined),
+    error:
+      failure ??
+      (runEndNotice
+        ? undefined
+        : chat.error
+        ? describeError(chat.error)
+        : undefined),
     pending,
     queue: queue.items,
     /** The queue waits for the user: no run goes on, and none is about to start. */
@@ -857,6 +985,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
     reload,
     queueMessage,
     sendAgain,
+    retry,
     sendTextAgain,
     queueMoving: moving,
     editQueued,

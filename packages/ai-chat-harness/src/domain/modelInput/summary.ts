@@ -15,7 +15,11 @@
  */
 
 import type { AgentDefinition } from '../agent';
-import { inCausalOrder, withoutLostInserts } from '../inputs';
+import {
+  inCausalOrder,
+  withoutLostInserts,
+  withoutRetried,
+} from '../inputs';
 import type { Item } from '../item';
 import { lookupOf, toSegments, type Segment } from './messages';
 import { layoutOf } from './layout';
@@ -52,7 +56,7 @@ export function planSummary(
   extra: ModelInputExtra,
   budget: ContextBudget,
 ): SummaryPlan | undefined {
-  const visible = withoutLostInserts(items);
+  const visible = withoutRetried(withoutLostInserts(items));
   const layout = layoutOf(visible, agent, extra, budget);
   if (layout.old.length === 0) return undefined;
   // A summary cannot make room when the parts that always stay, with the

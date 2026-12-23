@@ -16,6 +16,7 @@
 
 import {
   messageIdOfRun,
+  modelEndReasonMessage,
   type ChatAttachment,
   type ChatInsertState,
   type ChatItem,
@@ -186,7 +187,16 @@ export function itemsToMessages(
   ) as InsertedItem[];
   let nextRead = 0;
   const interrupted = lastRunInterrupted(detail);
-  const lastRunId = [...items].reverse().find(item => item.runId)?.runId;
+  const replacedSeqs = new Set<number>();
+  for (const item of items) {
+    if (
+      item.kind === 'user_message' &&
+      item.retry?.replacesSeq !== undefined
+    ) {
+      replacedSeqs.add(item.retry.replacesSeq);
+    }
+  }
+  const lastTurnRunIds = lastTurnRunIdsOf(items);
 
   const messages: ChatUiMessage[] = [];
   const assistant = new Map<string, ChatUiMessage>();
@@ -214,12 +224,21 @@ export function itemsToMessages(
                   sendAgain:
                     !interrupted &&
                     item.runId !== undefined &&
-                    item.runId === lastRunId,
+                    lastTurnRunIds.has(item.runId),
                 },
               },
             ],
           });
         }
+        continue;
+      }
+      if (item.retry !== undefined) {
+        messages.push({
+          id: userMessageId(item.seq),
+          role: 'user',
+          ...messageMetadata(item),
+          parts: [{ type: 'data-retry', id: `retry-${item.seq}`, data: {} }],
+        });
         continue;
       }
       turn = item.seq;
@@ -292,7 +311,15 @@ export function itemsToMessages(
     switch (item.kind) {
       case 'agent_message':
         beginStep();
-        message.parts.push({ type: 'text', text: item.text, state: 'done' });
+        if (replacedSeqs.has(item.seq)) {
+          message.parts.push({
+            type: 'data-previous-answer',
+            id: `previous-answer-${item.seq}`,
+            data: { text: item.text },
+          });
+        } else {
+          message.parts.push({ type: 'text', text: item.text, state: 'done' });
+        }
         break;
       case 'reasoning':
         beginStep();
@@ -324,6 +351,7 @@ export function itemsToMessages(
             userMessages: items.filter(
               other =>
                 other.kind === 'user_message' &&
+                other.retry === undefined &&
                 other.seq <= item.coversUpToSeq,
             ).length,
           },
@@ -408,6 +436,98 @@ export function pendingInserts(
  * unread inserted message after it is not interrupted, and sending its first
  * message again would ask the answered question once more.
  */
+/**
+ * All `runId`s belonging to the last user question (the original non-inserted
+ * `user_message` and any consecutive Retry runs of that same question).
+ */
+function lastTurnRunIdsOf(items: readonly ChatItem[]): Set<string> {
+  const ids = new Set<string>();
+  for (let i = items.length - 1; i >= 0; i -= 1) {
+    const item = items[i];
+    if (item.runId) ids.add(item.runId);
+    if (
+      item.kind === 'user_message' &&
+      !isInserted(item) &&
+      item.retry === undefined
+    ) {
+      break;
+    }
+  }
+  return ids;
+}
+
+/**
+ * The run id that can be retried, if any: no active run, not a shared view,
+ * and both the last conversational item and the last non-inserted
+ * `user_message` belong to that same `runId`.
+ */
+export function lastRetryableRunId(
+  detail: Pick<ChatSessionDetail, 'items' | 'run' | 'shared'>,
+): string | undefined {
+  if (detail.run || detail.shared) return undefined;
+  let lastConvRunId: string | undefined;
+  let lastConvFound = false;
+  let lastDirectRunId: string | undefined;
+  let lastDirectFound = false;
+  for (let i = detail.items.length - 1; i >= 0; i -= 1) {
+    const item = detail.items[i];
+    if (
+      !lastConvFound &&
+      (item.kind === 'user_message' ||
+        item.kind === 'agent_message' ||
+        item.kind === 'tool_call' ||
+        item.kind === 'tool_result')
+    ) {
+      lastConvFound = true;
+      lastConvRunId = item.runId;
+    }
+    if (!lastDirectFound && item.kind === 'user_message' && !isInserted(item)) {
+      lastDirectFound = true;
+      lastDirectRunId = item.runId;
+    }
+    if (lastConvFound && lastDirectFound) break;
+  }
+  if (!lastConvRunId || lastConvRunId !== lastDirectRunId) return undefined;
+  return lastConvRunId;
+}
+
+/** Notice shown at the bottom of the conversation when the last run failed or was truncated. */
+export interface RunEndNotice {
+  text: string;
+  kind: 'failed' | 'truncated';
+}
+
+/**
+ * The single notice to show at the bottom of the conversation for the last
+ * run's outcome (failure or truncation), or `undefined` when the last run
+ * ended normally, a run is active, or the viewer is a share recipient.
+ */
+export function runEndNoticeOf(
+  detail: Pick<ChatSessionDetail, 'items' | 'run' | 'runs' | 'shared'>,
+): RunEndNotice | undefined {
+  if (detail.run || detail.shared) return undefined;
+  const lastRunId = [...detail.items].reverse().find(item => item.runId)?.runId;
+  const lastRun = lastRunId
+    ? detail.runs?.find(r => r.id === lastRunId)
+    : undefined;
+  if (lastRun?.endReason) {
+    const message = modelEndReasonMessage(lastRun.endReason);
+    if (message !== undefined) {
+      return {
+        text: message,
+        kind: lastRun.status === 'completed' ? 'truncated' : 'failed',
+      };
+    }
+  }
+  if (lastRunInterrupted(detail)) {
+    return {
+      text: 'The last run stopped before it gave an answer.',
+      kind: 'failed',
+    };
+  }
+  return undefined;
+}
+
 export function lastRunInterrupted(
   detail: Pick<ChatSessionDetail, 'items' | 'run'>,
 ): boolean {

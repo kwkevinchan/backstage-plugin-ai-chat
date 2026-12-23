@@ -138,6 +138,17 @@ export type AttachmentRef = {
  *
  * @public
  */
+/**
+ * Marks a `user_message` written when retrying the previous run.
+ * `replacesSeq` is the `seq` of the previous run's final `agent_message`,
+ * when that run produced one.
+ *
+ * @public
+ */
+export type UserMessageRetry = {
+  replacesSeq?: number;
+};
+
 export type UserMessageBody = {
   kind: 'user_message';
   text: string;
@@ -145,6 +156,7 @@ export type UserMessageBody = {
   references?: MessageReference[];
   attachments?: AttachmentRef[];
   delivery?: Delivery;
+  retry?: UserMessageRetry;
 };
 
 /**

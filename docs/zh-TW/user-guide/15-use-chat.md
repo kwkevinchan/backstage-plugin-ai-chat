@@ -95,12 +95,23 @@
 ### 停止
 
 1. Run 進行中，按輸入框右下的 **Stop**。
-2. 對話顯示 `The last run stopped before it gave an answer.`。有時旁邊有 **Send the message again** 按鈕，按它可重送上一則訊息。
+2. 對話顯示 `The last run stopped before it gave an answer.`，旁邊有 **Retry** 按鈕（外部執行環境的 Agent 或剛複製的對話則顯示 **Send the message again**）。按它即可重試。
 3. 若你在等待核准時按 **Stop**，還沒決定的呼叫標示 **Did not run**。
 
 按 Esc 不會停止 Run。
 
 ![停止後的對話：顯示 The last run stopped before it gave an answer。](../../images/chat-09-stopped.png)
+
+### 重新回答（Retry）
+
+按 **Retry** 可用同一個問題和已經查到的工具結果，請模型重新回答，不會重跑已經做完的工具。
+
+- 正常答完時，最後一則回答的動作列在 **Copy**、**Fork from here** 旁邊會有 **Retry**。
+- Run 失敗或被截斷時，對話最下方只會出現一則說明和 **Retry** 按鈕（動作列不再放第二個）。
+- 按下 **Retry** 後，舊的回答會收進預設收合的 **Previous answer**，下面出現 **Retried** 分隔線，新的回答接在下方。工具區塊不變。
+- **Retry** 沿用上一個 Run 的模型和推理強度；要換模型請送一則新訊息。
+- **已知行為：** 按 **Retry** 之後，舊的回答就不再送給模型，即使新的回答失敗也一樣；你可以再按一次 **Retry**。
+- Run 進行中、被分享或過期的對話、外部執行環境的 Agent，以及剛複製出來的新對話不提供 **Retry**（後兩者在 Run 中斷時保留 **Send the message again**）。
 
 ### 在 Run 進行中送訊息：插入與佇列
 

@@ -169,6 +169,7 @@ export function mockApi(
     decide: jest.fn(),
     resume: jest.fn(),
     follow: jest.fn().mockResolvedValue(undefined),
+    retryRun: jest.fn(),
     cancelRun: jest.fn().mockResolvedValue(undefined),
     insertMessage: jest.fn(),
     getQueue: jest.fn().mockResolvedValue({ items: [], paused: false }),

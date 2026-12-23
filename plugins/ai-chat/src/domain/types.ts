@@ -42,13 +42,26 @@ export interface ChatSummaryData {
   userMessages: number;
 }
 
+/** An assistant answer superseded by a Retry, shown collapsed. */
+export interface ChatPreviousAnswerData {
+  text: string;
+}
+
+/** Divider rendered between a superseded answer and its Retry. */
+export type ChatRetryData = Record<string, never>;
+
 /**
  * The data parts of the stream, in the shape that `UIMessage` takes, and
- * `unread` and `summary`, which only the screen makes (from the stored items).
+ * screen-only parts (`unread`, `summary`, `retry`, `previous-answer`).
  */
 export type ChatUiDataParts = {
   [K in keyof ChatDataParts]: ChatDataParts[K];
-} & { unread: ChatUnreadData; summary: ChatSummaryData };
+} & {
+  unread: ChatUnreadData;
+  summary: ChatSummaryData;
+  retry: ChatRetryData;
+  'previous-answer': ChatPreviousAnswerData;
+};
 
 /** Images, references, and persisted sequence number kept on a message. */
 export interface ChatMessageMetadata {
