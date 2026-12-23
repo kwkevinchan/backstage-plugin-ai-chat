@@ -101,6 +101,7 @@ describe('readAiChatConfig', () => {
           approvalTimeoutSeconds: 86400,
         },
         toolCategories: {},
+        toolSummaries: {},
         deny: [],
         denyEntities: [],
         workflows: [],
@@ -109,7 +110,7 @@ describe('readAiChatConfig', () => {
           directWriteTools: [],
           maxPlanTtlSeconds: 28800,
           budget: {
-            maxTotalTokens: 100000,
+            maxTotalTokens: 500000,
             maxToolCalls: 40,
             maxSteps: 10,
             maxWallClockSeconds: 7200,

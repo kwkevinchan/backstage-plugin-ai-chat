@@ -27,6 +27,12 @@ export type ToolDescriptor = {
   /** A short name for the screen. */
   title?: string;
   description: string;
+  /**
+   * One line about the tool for a prompt that lists many tools. Only set when
+   * the organization controls the text of the tool, so never for a remote MCP
+   * server.
+   */
+  summary?: string;
   /** JSON Schema of the input. */
   inputSchema: JsonObject;
   /** A hash of the schema, stored with each call (T-06). */

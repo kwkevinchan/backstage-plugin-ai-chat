@@ -69,6 +69,45 @@ describe('delegationPlan domain rules', () => {
     );
   });
 
+  it('keeps unlimited limits, more than 10 steps, and smaller requested numbers', () => {
+    const plan = sanitizeAndClampPlan(
+      {
+        goal: 'Long work',
+        steps: Array.from({ length: 12 }, (_, idx) => ({
+          id: `s${idx + 1}`,
+          title: `Step ${idx + 1}`,
+          dod: `DoD ${idx + 1}`,
+        })),
+        allowedTools: [],
+        directWriteTools: [],
+        budget: { maxToolCalls: 5000 },
+      },
+      {
+        upperBound: {
+          ...UPPER_BOUND,
+          budget: {
+            maxTotalTokens: 'unlimited',
+            maxToolCalls: 'unlimited',
+            maxSteps: 'unlimited',
+            maxWallClockSeconds: 3600,
+          },
+        },
+        availableTools: AVAILABLE_TOOLS,
+        delegationDeny: [],
+        policyDeniedToolIds: new Set(),
+        maxStepsPerChain: 'unlimited',
+        defaultPlanTtlSeconds: 3600,
+      },
+    );
+    expect(plan.steps).toHaveLength(12);
+    expect(plan.budget).toEqual({
+      maxTotalTokens: 'unlimited',
+      maxToolCalls: 5000,
+      maxSteps: 'unlimited',
+      maxWallClockSeconds: 3600,
+    });
+  });
+
   it('clamps drafted plans against deny lists, policy denials, upperBound, and hard step caps', () => {
     const plan = sanitizeAndClampPlan(
       {
@@ -191,6 +230,31 @@ describe('delegationPlan domain rules', () => {
       });
       expect(atBoundary.eligible).toBe(false);
       expect(atBoundary.skippedReasons).toContain('budget_not_below_threshold');
+    });
+
+    it('approves an unlimited budget only when that threshold is unlimited too', () => {
+      const input = {
+        ...baseInput,
+        plan: {
+          ...basePlan,
+          budget: { ...basePlan.budget, maxTotalTokens: 'unlimited' as const },
+        },
+      };
+      expect(evaluateAutoApproveEligibility(input).skippedReasons).toContain(
+        'budget_not_below_threshold',
+      );
+      expect(
+        evaluateAutoApproveEligibility({
+          ...input,
+          autoApproveTemplate: {
+            ...AUTO_APPROVE,
+            maxBudget: {
+              ...AUTO_APPROVE.maxBudget,
+              maxTotalTokens: 'unlimited',
+            },
+          },
+        }).skippedReasons,
+      ).not.toContain('budget_not_below_threshold');
     });
 
     it('fails when condition 4 sees tool outside template, untagged direct write, forbidden category, or TTL over cap', () => {

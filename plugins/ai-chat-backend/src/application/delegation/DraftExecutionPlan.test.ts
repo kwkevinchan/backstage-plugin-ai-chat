@@ -89,6 +89,20 @@ describe('DraftExecutionPlan', () => {
     expect(Object.keys(calls[0].opts).sort()).toEqual(['sessionId', 'signal']);
   });
 
+  it('gives a plan the whole upper bound when the model leaves the budget out', async () => {
+    const { result, calls } = await draft(undefined);
+    // A model copies the numbers of an example, so the example has none.
+    expect(calls[0].input.system).not.toContain('"maxTotalTokens":');
+    expect(result.budget).toEqual(budget);
+  });
+
+  it('asks for a role, and shows the read-only one in the example', async () => {
+    const { calls } = await draft(undefined);
+    const { system } = calls[0].input;
+    expect(system).toContain('Give every agent step a role');
+    expect(system).toContain('"kind":"agent","role":"researcher"');
+  });
+
   it('uses the prompt and the effort of the administrator', async () => {
     const { calls } = await draft(
       { systemPrompt: 'Draft it my way.', reasoningEffort: 'low' },

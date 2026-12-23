@@ -177,6 +177,7 @@ export type { ToolOutputLimits, ToolOutputRule } from './toolOutput';
 export {
   evaluateAutoApproveEligibility,
   FORBIDDEN_AUTO_APPROVE_TOOL_CATEGORIES,
+  lowerLimit,
   matchesAnyToolPattern,
   matchesEntityDenyList,
   matchesToolPattern,
@@ -194,3 +195,8 @@ export {
   type PlanUpperBoundTemplate,
   type RawExecutionPlanDraft,
 } from './delegationPlan';
+export {
+  MAX_TOOL_SUMMARY_LENGTH,
+  summarizeTool,
+  toOneLine,
+} from './toolSummary';

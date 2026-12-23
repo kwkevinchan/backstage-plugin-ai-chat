@@ -37,6 +37,7 @@ import type { AgentCatalog } from '../../application/ports/AgentCatalog';
 import type { WriteQuota } from '../../application/ports/WriteQuota';
 import type { ToolOutputRule } from '../../domain/toolOutput';
 import { isEgress } from '../../domain/toolset';
+import { summarizeTool } from '../../domain/toolSummary';
 import {
   GuardSettings,
   SchemaChecker,
@@ -190,6 +191,7 @@ function describe(
     id: action.id,
     title: action.title,
     description: `${action.title}: ${action.description}`,
+    summary: summarizeTool(action.title, action.description),
     inputSchema,
     schemaHash: schemaHashOf(inputSchema),
     // Anything but `true` counts as not read-only.

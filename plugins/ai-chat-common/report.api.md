@@ -278,9 +278,9 @@ export interface ChatDelegationSummary {
   // (undocumented)
   id: string;
   // (undocumented)
-  maxToolCalls: number;
+  maxToolCalls: DelegationBudgetLimit;
   // (undocumented)
-  maxTotalTokens: number;
+  maxTotalTokens: DelegationBudgetLimit;
   // (undocumented)
   namespace?: string;
   // (undocumented)
@@ -998,14 +998,17 @@ export const DEFAULT_PAGE_SNAPSHOT_MAX_CHARS = 6000;
 // @public
 export interface DelegationBudget {
   // (undocumented)
-  maxSteps: number;
+  maxSteps: DelegationBudgetLimit;
   // (undocumented)
-  maxToolCalls: number;
+  maxToolCalls: DelegationBudgetLimit;
   // (undocumented)
-  maxTotalTokens: number;
+  maxTotalTokens: DelegationBudgetLimit;
   // (undocumented)
-  maxWallClockSeconds: number;
+  maxWallClockSeconds: DelegationBudgetLimit;
 }
+
+// @public
+export type DelegationBudgetLimit = number | 'unlimited';
 
 // @public
 export interface DelegationDraft {

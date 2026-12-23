@@ -42,7 +42,10 @@ import type {
   ModelInput,
   ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
-import { verifyAsyncTaskGrant } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import {
+  verifyAsyncTaskGrant,
+  type DelegationBudget,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   aiChatDelegationExtensionPoint,
   type DelegationWorkflowClient,
@@ -241,6 +244,7 @@ function makeFakeTools(): ToolGateway {
         {
           id: 'catalog:get-entity',
           description: 'Read entity',
+          summary: 'Get Entity: Reads one entity.',
           inputSchema: { type: 'object' },
           schemaHash: 'h1',
           readOnly: true,
@@ -294,6 +298,8 @@ describe('Temporal delegation service & action', () => {
       denyEntities?: string[];
       catalogEntities?: Record<string, Entity>;
       fetchImpl?: typeof fetch;
+      upperBoundBudget?: DelegationBudget;
+      toolSummaries?: Record<string, string>;
     } = {},
   ) {
     const db = await createMigratedDb();
@@ -450,13 +456,14 @@ describe('Temporal delegation service & action', () => {
       defaultPlanTtlSeconds: 3600,
       approvalTimeoutSeconds: 86_400,
       toolCategories: { 'jira:add-comment': 'comment' },
+      toolSummaries: options.toolSummaries,
       delegationDeny: [],
       denyEntities: options.denyEntities ?? ['component:default/prod-*'],
       upperBound: {
         allowedTools: ['catalog:*', 'jira:add-comment'],
         directWriteTools: ['jira:add-comment'],
         maxPlanTtlSeconds: 7200,
-        budget: {
+        budget: options.upperBoundBudget ?? {
           maxTotalTokens: 50_000,
           maxToolCalls: 20,
           maxSteps: 6,
@@ -491,6 +498,92 @@ describe('Temporal delegation service & action', () => {
       readAs,
     };
   }
+
+  it('sends, stores, and returns unlimited budgets', async () => {
+    const h = await createHarness({
+      answers: [
+        {
+          goal: 'Long work',
+          steps: [{ title: 'Work', dod: 'Done', kind: 'agent' }],
+        },
+      ],
+      upperBoundBudget: {
+        maxTotalTokens: 'unlimited',
+        maxToolCalls: 'unlimited',
+        maxSteps: 'unlimited',
+        maxWallClockSeconds: 'unlimited',
+      },
+    });
+    try {
+      const proposed = await h.service.proposePlan({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      if (proposed.mode !== 'awaiting_confirm' || !proposed.draft) {
+        throw new Error('expected draft');
+      }
+      const auth = await h.service.beginOfflineAuth({
+        sessionId: h.session.id,
+        draftId: proposed.draft.id,
+        principal: owner,
+        redirectAfter: `/ai-chat/${h.session.id}`,
+      });
+      await h.service.completeOfflineAuthCallback({
+        state: auth.state,
+        code: 'kc-auth-code-1',
+      });
+      expect(h.wf.started[0].input.limits).toMatchObject({
+        maxTokens: 'unlimited',
+        maxToolCalls: 'unlimited',
+        // `maxStepsPerChain` of the harness is still lower.
+        maxSteps: 6,
+        maxExecutionMs: 'unlimited',
+      });
+      const [stored] = await h.db('delegation_records').select();
+      expect(stored.max_total_tokens).toBe(-1);
+      const [summary] = await h.service.listDelegations({
+        sessionId: h.session.id,
+        principal: owner,
+      });
+      expect(summary.maxTotalTokens).toBe('unlimited');
+      expect(summary.maxToolCalls).toBe('unlimited');
+    } finally {
+      await h.db.destroy();
+    }
+  });
+
+  it('gives the drafting model the summary of a tool, and the text of the administrator instead', async () => {
+    const summariesFor = async (toolSummaries?: Record<string, string>) => {
+      const h = await createHarness({ toolSummaries });
+      try {
+        await h.service.proposePlan({
+          sessionId: h.session.id,
+          principal: owner,
+        });
+        const [message] = h.modelInputs[0].messages;
+        const { availableTools } = JSON.parse(String(message.content)) as {
+          availableTools: Array<{ id: string; summary?: string }>;
+        };
+        return availableTools.map(({ id, summary }) => [id, summary]);
+      } finally {
+        await h.db.destroy();
+      }
+    };
+    // `jira:add-comment` has a description but no summary, like a tool of a remote MCP server.
+    expect(await summariesFor()).toEqual([
+      ['catalog:get-entity', 'Get Entity: Reads one entity.'],
+      ['jira:add-comment', undefined],
+    ]);
+    expect(
+      await summariesFor({
+        'catalog:get-entity': 'Find an owner',
+        'jira:add-comment': 'Comment on a ticket',
+      }),
+    ).toEqual([
+      ['catalog:get-entity', 'Find an owner'],
+      ['jira:add-comment', 'Comment on a ticket'],
+    ]);
+  });
 
   it('runs OAuth2 PKCE authorize -> callback, seals only refreshToken into JWE without persisting plaintext, and uses read-only scopes for read-only plans', async () => {
     const tokenCalls: Array<{ url: string; body: string }> = [];
@@ -558,6 +651,7 @@ describe('Temporal delegation service & action', () => {
         actionId: DELIVER_DELEGATION_RESULT_ACTION_ID,
         conversationId: h.session.id,
       });
+      expect(startedCall.input.limits.maxTokens).toBe(10_000);
       expect(startedCall.input.limits.denyEntities).toEqual([
         'component:default/prod-*',
       ]);
@@ -871,7 +965,11 @@ describe('Temporal delegation service & action', () => {
                 },
               },
               availableTools: [
-                { id: 'catalog:get-entity', readOnly: true },
+                {
+                  id: 'catalog:get-entity',
+                  readOnly: true,
+                  summary: 'Get Entity: Reads one entity.',
+                },
                 {
                   id: 'jira:add-comment',
                   readOnly: false,

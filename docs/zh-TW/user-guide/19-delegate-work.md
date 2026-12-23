@@ -161,17 +161,44 @@
 - agent 在執行中自己加的 workflow 步驟會等待核准。面板的核准區塊不顯示這個步驟的 `input`。核准前先看標題、實體與完成定義。
 - 兩個 agent 步驟相隔超過 24 小時時，程式代理可能已經清掉工作目錄。後面的步驟找不到前面步驟的檔案。
 - 委派沒有再次登入。簽入一次只發生在確認時的離線授權碼重新導向。再次登入是長任務的 reauth，見 [10 — 把長任務交給 Temporal 或 A2A](10-async-tasks.md)。
-- 鏈的上限。`temporal-code-agent` 會把每個值壓在下表的預設值以內。AI Chat 收得下更大的數字，但執行時仍會停在這個上限，所以只能調低：
+- 鏈的上限。`temporal-code-agent` 對每個值都有自己的上限，預設值和下表相同，兩邊以較小的為準。要調高，AI Chat 和程式代理都要改：
 
   | 上限                                               | 預設     | 說明                                                       |
   | -------------------------------------------------- | -------- | ---------------------------------------------------------- |
-  | `upperBound.budget.maxTotalTokens`                 | `100000` | agent 步驟合計的 token                                     |
+  | `upperBound.budget.maxTotalTokens`                 | `500000` | agent 步驟合計的 token                                     |
   | `upperBound.budget.maxToolCalls`                   | `40`     | agent 步驟合計的工具呼叫次數                               |
   | `upperBound.budget.maxWallClockSeconds`            | `7200`   | agent 步驟累計的執行時間，送出時為 `limits.maxExecutionMs` |
   | `defaults.approvalTimeoutSeconds`                  | `86400`  | 步驟等待核准的時間，送出時為 `limits.approvalTimeoutMs`    |
-  | `upperBound.budget.maxSteps` 與 `maxStepsPerChain` | `10`     | AI Chat 不接受大於 10 的值                                 |
+  | `upperBound.budget.maxSteps` 與 `maxStepsPerChain` | `10`     | 兩個都要調。步驟數超過程式代理的上限時，計畫會被拒絕       |
 
   token、工具呼叫與時間上限只套在 agent 步驟。workflow 步驟用它自己的上限，每一步最長 23 小時。自動核准更嚴：四個預算都必須嚴格小於自動核准門檻（預設 token `30000`、工具呼叫 `15`、步驟 `5`、執行時間 `1800` 秒），計畫存活時間不能超過自動核准的存活時間（預設 `3600` 秒）。含有 workflow 步驟的計畫，以及帶進較早對話的計畫，都必須人工確認。`merge`、`deploy`、`permission` 與未標類別的寫入工具不能放進自動核准範本。
+
+  前三項和兩個步驟上限也可以設成 `unlimited`（沒有上限）：
+
+  ```yaml
+  aiChat:
+    delegation:
+      maxStepsPerChain: unlimited
+      upperBound:
+        budget:
+          maxTotalTokens: unlimited
+          maxToolCalls: unlimited
+          maxSteps: unlimited
+          maxWallClockSeconds: unlimited
+  ```
+
+  程式代理也要用 `DELEGATION_MAX_TOKENS`、`DELEGATION_MAX_TOOL_CALLS`、`DELEGATION_MAX_STEPS`、`DELEGATION_MAX_EXECUTION_SECONDS` 設成一樣。請先升級程式代理：舊版不接受 `unlimited`。它的 MCP 閘道對每次執行另有上限，而且一個 agent 步驟最長 30 分鐘。設成 `unlimited` 時，請在模型供應商那邊設定花費上限。
+
+  起草計畫的模型看得到每個工具的一句說明。Backstage action 用標題加說明的第一句，最多 200 個字元。第一句看不出用途時，可以自己寫。遠端 MCP 伺服器的文字不會使用，因為組織外的人可以改。這類工具只有你寫了才有說明：
+
+  ```yaml
+  aiChat:
+    delegation:
+      toolSummaries:
+        'catalog:query-catalog-entities': '查服務或流程的 entityRef 和負責人'
+  ```
+
+  起草的計畫會用 `upperBound.budget` 的上限，除非使用者要求更小的數字。這些數字高於自動核准的預設門檻，所以這樣的計畫不會自動核准。要允許，就把 `autoApprove.maxBudget` 的值調到高於計畫的上限，或調低 `upperBound.budget`。`maxSteps` 的數字不能超過 `maxStepsPerChain`，所以這個值要用 `unlimited`，或把 `upperBound.budget.maxSteps` 設得比 `autoApprove.maxBudget.maxSteps` 小。`autoApprove.maxBudget` 的值設成 `unlimited`，就不檢查那一項。計畫的上限是 `unlimited` 時，要這樣設才會自動核准。
 
 - 每位使用者同時進行的委派預設最多 `maxChainsPerUser`（`2`）條。
 - Temporal 已把委派 workflow 關閉，而狀態查詢仍顯示排隊、執行中或等待核准，且結果沒有定稿時，對話把這次執行記成失敗。原因是 `Delegation workflow ended without a finalized result`，或在查詢本身已是完成卻沒有定稿時，記成 `Delegation workflow closed without finalizing a result`。報告仍逐步驟列出狀態，所以某一個步驟可以是完成，整次執行卻是失敗。步驟若已經在這個儲存庫之外做完工作，聊天室仍可能把整次執行報成失敗。工作區在某步驟不可用時，報告寫 `workspace worktree was unavailable at step ...`。
@@ -193,12 +220,12 @@
 | `aiChat.delegation.temporal.workflowType`                 | `delegationWorkflow`                      | 程式代理的 workflow 類型                                      |
 | `aiChat.delegation.temporal.tls`                          | `false`                                   | Temporal gRPC 是否使用 TLS                                    |
 | `aiChat.delegation.maxChainsPerUser`                      | `2`                                       | 每位使用者同時進行的委派數                                    |
-| `aiChat.delegation.maxStepsPerChain`                      | `10`                                      | 一條鏈的步驟數，不能超過 10                                   |
+| `aiChat.delegation.maxStepsPerChain`                      | `10`                                      | 一條鏈的步驟數，或 `unlimited`                                |
 | `aiChat.delegation.draftTimeoutSeconds`                   | `20`                                      | 起草一次模型呼叫的秒數                                        |
 | `aiChat.delegation.defaults.approvalTimeoutSeconds`       | `86400`                                   | 步驟等待核准的秒數                                            |
-| `aiChat.delegation.upperBound.budget.maxTotalTokens`      | `100000`                                  | 一條鏈的 token 上限，程式代理會壓在預設值以內                 |
-| `aiChat.delegation.upperBound.budget.maxToolCalls`        | `40`                                      | 一條鏈的工具呼叫上限，程式代理會壓在預設值以內                |
-| `aiChat.delegation.upperBound.budget.maxWallClockSeconds` | `7200`                                    | 一條鏈的累計執行秒數，程式代理會壓在預設值以內                |
+| `aiChat.delegation.upperBound.budget.maxTotalTokens`      | `500000`                                  | 一條鏈的 token 上限，程式代理另有上限                         |
+| `aiChat.delegation.upperBound.budget.maxToolCalls`        | `40`                                      | 一條鏈的工具呼叫上限，程式代理另有上限                        |
+| `aiChat.delegation.upperBound.budget.maxWallClockSeconds` | `7200`                                    | 一條鏈的累計執行秒數，程式代理另有上限                        |
 | `actionScopeGateway.enabled`                              | 安裝後為 `true`                           | 是否檢查委派權杖的 scope                                      |
 | `actionScopeGateway.enforceDelegatedScope`                | `false`                                   | true 時，沒有 scope 的委派權杖回 403                          |
 | `auth.providers.keycloak-bearer.jwksUri`                  | `${issuer}/protocol/openid-connect/certs` | JWKS 位址                                                     |

@@ -34,6 +34,7 @@ import {
   type ExecutionPlan,
   type ProposeDelegationPlanResponse,
   type StopDelegationResponse,
+  type DelegationBudgetLimit,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type {
   DelegationWorkflowClient,
@@ -144,11 +145,13 @@ export type DelegationServiceOptions = {
   logger: Logger;
   drafter?: DraftExecutionPlan;
   maxChainsPerUser: number;
-  maxStepsPerChain: number;
+  maxStepsPerChain: DelegationBudgetLimit;
   defaultPlanTtlSeconds: number;
   approvalTimeoutSeconds: number;
   draftExpirySeconds?: number;
   toolCategories: Readonly<Record<string, string>>;
+  /** Summaries of the administrator. Each one replaces the summary of its tool. */
+  toolSummaries?: Readonly<Record<string, string>>;
   delegationDeny: readonly string[];
   denyEntities: readonly string[];
   /** Workflows that the drafting model gets a description of. */
@@ -276,10 +279,12 @@ export class DelegationService {
         continue;
       }
       const category = this.options.toolCategories[tool.id];
+      const summary = this.options.toolSummaries?.[tool.id] ?? tool.summary;
       availableTools.push({
         id: tool.id,
         readOnly: tool.readOnly,
         ...(category ? { category } : {}),
+        ...(summary ? { summary } : {}),
       });
     }
 
@@ -1173,7 +1178,10 @@ export class DelegationService {
         maxSteps: input.plan.budget.maxSteps,
         maxToolCalls: input.plan.budget.maxToolCalls,
         maxTokens: input.plan.budget.maxTotalTokens,
-        maxExecutionMs: input.plan.budget.maxWallClockSeconds * 1000,
+        maxExecutionMs:
+          input.plan.budget.maxWallClockSeconds === 'unlimited'
+            ? 'unlimited'
+            : input.plan.budget.maxWallClockSeconds * 1000,
         approvalTimeoutMs: this.options.approvalTimeoutSeconds * 1000,
         circuitBreakerThreshold: this.options.circuitBreakerMaxBlockedCalls,
         denyEntities,

@@ -20,6 +20,7 @@ import type {
   ChatDelegationStatus,
   ChatDelegationSummary,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { formatBudgetLimit } from './formatBudgetLimit';
 import { cx } from './styles';
 
 export interface DelegationsPanelProps {
@@ -160,17 +161,18 @@ export function DelegationsPanel(props: DelegationsPanelProps) {
                   Steps {item.completedSteps}/{item.totalSteps}
                 </span>
                 {item.workspaceId && <span>Workspace: {item.workspaceId}</span>}
-                {item.maxTotalTokens > 0 && (
+                {item.maxTotalTokens !== 0 && (
                   <span>
                     Tokens: {item.usedTokens.toLocaleString()}
                     {!item.hasWorkflowSteps &&
-                      `/${item.maxTotalTokens.toLocaleString()}`}
+                      `/${formatBudgetLimit(item.maxTotalTokens)}`}
                   </span>
                 )}
-                {item.maxToolCalls > 0 && (
+                {item.maxToolCalls !== 0 && (
                   <span>
                     Tool calls: {item.toolCalls}
-                    {!item.hasWorkflowSteps && `/${item.maxToolCalls}`}
+                    {!item.hasWorkflowSteps &&
+                      `/${formatBudgetLimit(item.maxToolCalls)}`}
                   </span>
                 )}
                 {workflowUrl && (
