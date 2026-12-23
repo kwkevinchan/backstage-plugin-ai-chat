@@ -14,8 +14,14 @@
  * limitations under the License.
  */
 
-import { expect, test } from '@playwright/test';
-import { say, signIn, watch } from './helpers';
+import { expect, Page, test } from '@playwright/test';
+import { signIn, watch } from './support';
+
+async function enter(page: Page, text: string) {
+  const input = page.getByLabel('Message', { exact: true });
+  await input.fill(text);
+  await input.press('Enter');
+}
 
 /**
  * End-to-end Retry flow with the scripted model server:
@@ -27,7 +33,7 @@ test('model failure shows notice and Retry recovers with the answer', async ({
   const shot = watch(page);
   await signIn(page);
 
-  await say(page, 'fail-once');
+  await enter(page, 'fail-once');
   await expect(
     page.getByText(
       'The model server refused the request. If it happens again, contact your administrator.',
