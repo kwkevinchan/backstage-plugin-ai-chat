@@ -370,4 +370,48 @@ describe('schemaForModel', () => {
     expect(schemaForModel(plain)).toBe(plain);
     expect(plain).toEqual(beforePlain);
   });
+
+  it('rewrites a 25-level union of references within a second', () => {
+    const defs: Record<string, unknown> = {};
+    for (let level = 0; level < 25; level++) {
+      const next = level === 24 ? '#/$defs/L0' : `#/$defs/L${level + 1}`;
+      defs[`L${level}`] = { anyOf: [{ $ref: next }, { $ref: next }] };
+    }
+    const input = {
+      type: 'object',
+      properties: { start: { $ref: '#/$defs/L0' } },
+      $defs: defs,
+    };
+    const started = Date.now();
+    const output = schemaForModel(input);
+    expect(Date.now() - started).toBeLessThan(1000);
+    const seen = JSON.stringify(output);
+    expect(seen.includes('"$ref"')).toBe(false);
+  });
+
+  it('rewrites a 25-level diamond of unions within a second', () => {
+    const defs: Record<string, unknown> = {};
+    for (let level = 0; level < 25; level++) {
+      defs[`L${level}`] = {
+        anyOf: [{ $ref: `#/$defs/A${level}` }, { $ref: `#/$defs/B${level}` }],
+      };
+      defs[`A${level}`] = { $ref: `#/$defs/L${level + 1}` };
+      defs[`B${level}`] = { $ref: `#/$defs/L${level + 1}` };
+    }
+    const bottom: unknown[] = [{ $ref: '#/$defs/L0' }];
+    for (let level = 0; level < 25; level++) {
+      bottom.push({ $ref: `#/$defs/A${level}` });
+    }
+    defs.L25 = { anyOf: bottom };
+    defs.A2 = { allOf: [{ $ref: '#/$defs/L3' }, { type: 'object' }] };
+    const input = {
+      type: 'object',
+      properties: { start: { $ref: '#/$defs/L0' } },
+      $defs: defs,
+    };
+    const started = Date.now();
+    const output = schemaForModel(input);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(JSON.stringify(output).includes('"$ref"')).toBe(false);
+  });
 });

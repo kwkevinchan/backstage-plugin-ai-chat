@@ -242,84 +242,507 @@ function placeText(place: Place): string {
 
 type ObjectVerdict = 'yes' | 'no' | 'cycle';
 
-/**
- * Whether every value the schema accepts is an object. A schema already on
- * the stack adds no new type, so a loop ends with `cycle`.
- */
-function isAlwaysObject(
-  schema: unknown,
-  root: unknown,
-  stack: SchemaObject[],
-): ObjectVerdict {
-  if (!isSchemaObject(schema)) return 'no';
-  if (stack.includes(schema)) return 'cycle';
-  stack.push(schema);
-  try {
-    if (hasOwn(schema, 'type')) {
-      if (schema.type === 'object') return 'yes';
-      return Array.isArray(schema.type) &&
-        schema.type.length > 0 &&
-        schema.type.every(part => part === 'object')
-        ? 'yes'
-        : 'no';
+type GuardExpr = { k: 'guard'; c: SchemaObject; f: Expr; id: number };
+type ForceExpr = { k: 'force'; m: SchemaObject; f: Expr; id: number };
+type CombExpr = {
+  k: 'comb';
+  op: 'every' | 'some' | 'parts';
+  args: Expr[];
+  id: number;
+};
+type Expr = ObjectVerdict | GuardExpr | ForceExpr | CombExpr;
+
+const verdictCache = new WeakMap<object, Map<SchemaObject, ObjectVerdict>>();
+
+function collectNodes(root: unknown): SchemaObject[] {
+  const nodes: SchemaObject[] = [];
+  const seen = new Set<object>();
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) walk(item);
+      return;
     }
-    const parts: ObjectVerdict[] = [];
-    if (Array.isArray(schema.anyOf)) {
-      parts.push(everyBranch(schema.anyOf, root, stack));
-    }
-    if (Array.isArray(schema.oneOf)) {
-      parts.push(everyBranch(schema.oneOf, root, stack));
-    }
-    if (Array.isArray(schema.allOf)) {
-      parts.push(someBranch(schema.allOf, root, stack));
-    }
-    if (hasOwn(schema, '$ref')) {
-      const target =
-        typeof schema.$ref === 'string'
-          ? resolvePointer(schema.$ref, root)
-          : undefined;
-      parts.push(target ? isAlwaysObject(target, root, stack) : 'no');
-    }
-    if (parts.length === 0) return 'no';
-    if (parts.some(part => part === 'no')) return 'no';
-    if (parts.some(part => part === 'yes')) return 'yes';
-    return 'cycle';
-  } finally {
-    stack.pop();
+    if (!isSchemaObject(value) || seen.has(value)) return;
+    seen.add(value);
+    nodes.push(value);
+    for (const key of Object.keys(value)) walk(value[key]);
+  };
+  walk(root);
+  return nodes;
+}
+
+function exprKey(expr: Expr): string {
+  return typeof expr === 'string' ? expr : `e${expr.id}`;
+}
+
+class ExprGraph {
+  private readonly hc = new Map<string, Expr>();
+  private nextId = 1;
+
+  private mk(key: string, node: GuardExpr | ForceExpr | CombExpr): Expr {
+    const hit = this.hc.get(key);
+    if (hit) return hit;
+    node.id = this.nextId++;
+    this.hc.set(key, node);
+    return node;
+  }
+
+  guard(c: SchemaObject, ids: Map<SchemaObject, number>, f: Expr): Expr {
+    if (f === 'cycle') return f;
+    return this.mk(`g${ids.get(c)}|${exprKey(f)}`, {
+      k: 'guard',
+      c,
+      f,
+      id: 0,
+    });
+  }
+
+  force(m: SchemaObject, ids: Map<SchemaObject, number>, f: Expr): Expr {
+    if (typeof f === 'string') return f;
+    return this.mk(`f${ids.get(m)}|${exprKey(f)}`, {
+      k: 'force',
+      m,
+      f,
+      id: 0,
+    });
+  }
+
+  comb(op: 'every' | 'some' | 'parts', args: Expr[]): Expr {
+    return this.mk(`${op}:${args.map(exprKey).join(',')}`, {
+      k: 'comb',
+      op,
+      args,
+      id: 0,
+    });
   }
 }
 
-function everyBranch(
-  branches: readonly unknown[],
-  root: unknown,
-  stack: SchemaObject[],
-): ObjectVerdict {
-  if (branches.length === 0) return 'yes';
+type VerdictFrame = {
+  e: Expr;
+  stage: number;
+  i: number;
+  args: Expr[];
+  waiting: boolean;
+  child?: Expr;
+};
+
+class Substituter {
+  private readonly hc = new Map<string, Map<string, Expr>>();
+  private nextId = 1;
+  private readonly memo = new Map<number, Map<number, Expr>>();
+  private readonly ememo = new Map<Expr, Expr>();
+  constructor(private readonly ids: Map<SchemaObject, number>) {}
+
+  private mk(
+    key: string,
+    sub: string,
+    node: GuardExpr | ForceExpr | CombExpr,
+  ): Expr {
+    let bucket = this.hc.get(key);
+    if (!bucket) {
+      bucket = new Map();
+      this.hc.set(key, bucket);
+    }
+    const hit = bucket.get(sub);
+    if (hit) return hit;
+    node.id = this.nextId++;
+    bucket.set(sub, node);
+    return node;
+  }
+
+  private idOf(expr: Expr): string {
+    return typeof expr === 'string' ? expr : String(expr.id);
+  }
+
+  guard(c: SchemaObject, f: Expr): Expr {
+    if (f === 'cycle') return f;
+    return this.mk(`g${this.ids.get(c)}`, this.idOf(f), {
+      k: 'guard',
+      c,
+      f,
+      id: 0,
+    });
+  }
+
+  force(m: SchemaObject, f: Expr): Expr {
+    if (typeof f === 'string') return f;
+    return this.mk(`f${this.ids.get(m)}`, this.idOf(f), {
+      k: 'force',
+      m,
+      f,
+      id: 0,
+    });
+  }
+
+  comb(op: 'every' | 'some' | 'parts', args: Expr[]): Expr {
+    return this.mk(op, args.map(a => this.idOf(a)).join(','), {
+      k: 'comb',
+      op,
+      args,
+      id: 0,
+    });
+  }
+
+  private memoOf(expr: GuardExpr | ForceExpr | CombExpr): Map<number, Expr> {
+    let bucket = this.memo.get(expr.id);
+    if (!bucket) {
+      bucket = new Map();
+      this.memo.set(expr.id, bucket);
+    }
+    return bucket;
+  }
+
+  subst(root: Expr, m: SchemaObject): Expr {
+    if (typeof root === 'string') return root;
+    const mid = this.ids.get(m) ?? 0;
+    const cached = this.memoOf(root).get(mid);
+    if (cached !== undefined) return cached;
+    const stack: VerdictFrame[] = [
+      { e: root, stage: 0, i: 0, args: [], waiting: false },
+    ];
+    let last: Expr = root;
+    const deliver = (value: Expr) => {
+      if (stack.length === 0) last = value;
+      else stack[stack.length - 1].child = value;
+    };
+    while (stack.length > 0) {
+      const fr = stack[stack.length - 1];
+      const e = fr.e;
+      if (typeof e === 'string') {
+        stack.pop();
+        deliver(e);
+        continue;
+      }
+      const bucket = this.memoOf(e);
+      const hit = bucket.get(mid);
+      if (hit !== undefined) {
+        stack.pop();
+        deliver(hit);
+        continue;
+      }
+      const kids = e.k === 'comb' ? e.args : [e.f];
+      if (fr.stage === 0) {
+        fr.stage = 1;
+        fr.i = 0;
+        fr.args = [];
+      }
+      if (fr.waiting) {
+        fr.args.push(fr.child as Expr);
+        fr.waiting = false;
+        fr.i++;
+      }
+      if (fr.i < kids.length) {
+        fr.waiting = true;
+        stack.push({
+          e: kids[fr.i],
+          stage: 0,
+          i: 0,
+          args: [],
+          waiting: false,
+        });
+        continue;
+      }
+      let result: Expr;
+      if (e.k === 'guard') {
+        result = e.c === m ? 'cycle' : this.guard(e.c, fr.args[0]);
+      } else if (e.k === 'force') {
+        result = e.m === m ? fr.args[0] : this.force(e.m, fr.args[0]);
+      } else {
+        result = this.comb(e.op, fr.args);
+      }
+      bucket.set(mid, result);
+      stack.pop();
+      deliver(result);
+    }
+    return last;
+  }
+
+  elim(root: Expr): Expr {
+    if (typeof root === 'string') return root;
+    const cached = this.ememo.get(root);
+    if (cached !== undefined) return cached;
+    const stack: VerdictFrame[] = [
+      { e: root, stage: 0, i: 0, args: [], waiting: false },
+    ];
+    let last: Expr = root;
+    const deliver = (value: Expr) => {
+      if (stack.length === 0) last = value;
+      else stack[stack.length - 1].child = value;
+    };
+    while (stack.length > 0) {
+      const fr = stack[stack.length - 1];
+      const e = fr.e;
+      if (typeof e === 'string') {
+        stack.pop();
+        deliver(e);
+        continue;
+      }
+      const hit = this.ememo.get(e);
+      if (hit !== undefined) {
+        stack.pop();
+        deliver(hit);
+        continue;
+      }
+      const kids = e.k === 'comb' ? e.args : [e.f];
+      if (fr.stage === 0) {
+        fr.stage = 1;
+        fr.i = 0;
+        fr.args = [];
+      }
+      if (fr.waiting) {
+        fr.args.push(fr.child as Expr);
+        fr.waiting = false;
+        fr.i++;
+      }
+      if (fr.i < kids.length) {
+        fr.waiting = true;
+        stack.push({
+          e: kids[fr.i],
+          stage: 0,
+          i: 0,
+          args: [],
+          waiting: false,
+        });
+        continue;
+      }
+      let result: Expr;
+      if (e.k === 'guard') result = this.guard(e.c, fr.args[0]);
+      else if (e.k === 'force') result = this.subst(fr.args[0], e.m);
+      else result = this.comb(e.op, fr.args);
+      this.ememo.set(e, result);
+      stack.pop();
+      deliver(result);
+    }
+    return last;
+  }
+}
+
+function combineEvery(vs: ObjectVerdict[]): ObjectVerdict {
+  if (vs.length === 0) return 'yes';
   let sawYes = false;
   let sawCycle = false;
-  for (const branch of branches) {
-    const verdict = isAlwaysObject(branch, root, stack);
+  for (const verdict of vs) {
     if (verdict === 'no') return 'no';
     if (verdict === 'yes') sawYes = true;
-    else if (verdict === 'cycle') sawCycle = true;
+    else sawCycle = true;
   }
   if (sawYes) return 'yes';
   if (sawCycle) return 'cycle';
   return 'no';
 }
 
-function someBranch(
-  branches: readonly unknown[],
-  root: unknown,
-  stack: SchemaObject[],
-): ObjectVerdict {
+function combineSome(vs: ObjectVerdict[]): ObjectVerdict {
   let sawCycle = false;
-  for (const branch of branches) {
-    const verdict = isAlwaysObject(branch, root, stack);
+  for (const verdict of vs) {
     if (verdict === 'yes') return 'yes';
     if (verdict === 'cycle') sawCycle = true;
   }
   return sawCycle ? 'cycle' : 'no';
+}
+
+function combineParts(vs: ObjectVerdict[]): ObjectVerdict {
+  if (vs.length === 0) return 'no';
+  if (vs.some(v => v === 'no')) return 'no';
+  if (vs.some(v => v === 'yes')) return 'yes';
+  return 'cycle';
+}
+
+function evalEmpty(root: Expr): ObjectVerdict {
+  if (typeof root === 'string') return root;
+  const memo = new Map<Expr, ObjectVerdict>();
+  const stack: VerdictFrame[] = [
+    { e: root, stage: 0, i: 0, args: [], waiting: false },
+  ];
+  let last: ObjectVerdict = 'cycle';
+  const deliver = (value: ObjectVerdict) => {
+    if (stack.length === 0) last = value;
+    else stack[stack.length - 1].child = value;
+  };
+  while (stack.length > 0) {
+    const fr = stack[stack.length - 1];
+    const e = fr.e;
+    if (typeof e === 'string') {
+      stack.pop();
+      deliver(e);
+      continue;
+    }
+    const hit = memo.get(e);
+    if (hit !== undefined) {
+      stack.pop();
+      deliver(hit);
+      continue;
+    }
+    if (e.k === 'guard') {
+      if (fr.stage === 0) {
+        fr.stage = 1;
+        stack.push({ e: e.f, stage: 0, i: 0, args: [], waiting: false });
+        continue;
+      }
+      const value = fr.child as ObjectVerdict;
+      memo.set(e, value);
+      stack.pop();
+      deliver(value);
+      continue;
+    }
+    if (e.k === 'force') {
+      stack.pop();
+      deliver('cycle');
+      continue;
+    }
+    if (fr.stage === 0) {
+      fr.stage = 1;
+      fr.i = 0;
+      fr.args = [];
+    }
+    if (fr.waiting) {
+      fr.args.push(fr.child as Expr);
+      fr.waiting = false;
+      fr.i++;
+    }
+    if (fr.i < e.args.length) {
+      fr.waiting = true;
+      stack.push({
+        e: e.args[fr.i],
+        stage: 0,
+        i: 0,
+        args: [],
+        waiting: false,
+      });
+      continue;
+    }
+    const vs = fr.args as unknown as ObjectVerdict[];
+    let result: ObjectVerdict;
+    if (e.op === 'every') result = combineEvery(vs);
+    else if (e.op === 'some') result = combineSome(vs);
+    else result = combineParts(vs);
+    memo.set(e, result);
+    stack.pop();
+    deliver(result);
+  }
+  return last;
+}
+
+function mapChildren(
+  branches: unknown[],
+  node: SchemaObject,
+  current: Map<SchemaObject, Expr>,
+  graph: ExprGraph,
+  ids: Map<SchemaObject, number>,
+): Expr[] {
+  const out: Expr[] = [];
+  for (const value of branches) {
+    out.push(childOf(value, node, current, graph, ids));
+  }
+  return out;
+}
+
+function childOf(
+  value: unknown,
+  node: SchemaObject,
+  current: Map<SchemaObject, Expr>,
+  graph: ExprGraph,
+  ids: Map<SchemaObject, number>,
+): Expr {
+  if (!isSchemaObject(value)) return 'no';
+  const prev = current.get(value) ?? 'cycle';
+  return graph.guard(value, ids, graph.force(node, ids, prev));
+}
+
+function buildVerdicts(root: unknown): Map<SchemaObject, ObjectVerdict> {
+  const nodes = collectNodes(root);
+  const ids = new Map<SchemaObject, number>();
+  nodes.forEach((node, index) => ids.set(node, index + 1));
+  const graph = new ExprGraph();
+  let current = new Map<SchemaObject, Expr>();
+  for (const node of nodes) current.set(node, 'cycle');
+  const limit = nodes.length + 2;
+  for (let it = 0; it < limit; it++) {
+    const next = new Map<SchemaObject, Expr>();
+    let changed = false;
+    for (const node of nodes) {
+      let body: Expr;
+      if (hasOwn(node, 'type')) {
+        body =
+          node.type === 'object' ||
+          (Array.isArray(node.type) &&
+            node.type.length > 0 &&
+            node.type.every(part => part === 'object'))
+            ? 'yes'
+            : 'no';
+      } else {
+        const parts: Expr[] = [];
+        for (const key of ['anyOf', 'oneOf'] as const) {
+          if (Array.isArray(node[key])) {
+            const branches = node[key] as unknown[];
+            parts.push(
+              branches.length === 0
+                ? 'yes'
+                : graph.comb(
+                    'every',
+                    mapChildren(branches, node, current, graph, ids),
+                  ),
+            );
+          }
+        }
+        if (Array.isArray(node.allOf)) {
+          const branches = node.allOf as unknown[];
+          parts.push(
+            branches.length === 0
+              ? 'no'
+              : graph.comb(
+                  'some',
+                  mapChildren(branches, node, current, graph, ids),
+                ),
+          );
+        }
+        if (hasOwn(node, '$ref')) {
+          const target =
+            typeof node.$ref === 'string'
+              ? resolvePointer(node.$ref, root)
+              : undefined;
+          parts.push(
+            target ? childOf(target, node, current, graph, ids) : 'no',
+          );
+        }
+        if (parts.length === 0) body = 'no';
+        else if (parts.length === 1) body = parts[0];
+        else body = graph.comb('parts', parts);
+      }
+      next.set(node, body);
+      if (exprKey(body) !== exprKey(current.get(node) ?? 'cycle'))
+        changed = true;
+    }
+    current = next;
+    if (!changed) break;
+  }
+
+  const sub = new Substituter(ids);
+  const out = new Map<SchemaObject, ObjectVerdict>();
+  for (const node of nodes) {
+    out.set(node, evalEmpty(sub.elim(current.get(node) ?? 'cycle')));
+  }
+  return out;
+}
+
+/**
+ * Whether every value the schema accepts is an object. A schema already on
+ * the stack adds no new type, so a loop ends with `cycle`. The empty-stack
+ * verdict of every node is computed once per root, without enumerating the
+ * sets of blocked ancestors.
+ */
+function isAlwaysObject(
+  schema: unknown,
+  root: unknown,
+  _stack: SchemaObject[],
+): ObjectVerdict {
+  if (!isSchemaObject(schema)) return 'no';
+  if (!isSchemaObject(root)) return 'no';
+  let table = verdictCache.get(root);
+  if (!table) {
+    table = buildVerdicts(root);
+    verdictCache.set(root, table);
+  }
+  return table.get(schema) ?? 'no';
 }
 
 function fixedPlaceholder(sibling: string | undefined): SchemaObject {
