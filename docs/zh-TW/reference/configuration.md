@@ -544,6 +544,10 @@ aiChat:
       defaultHours: 24
       # 即時分享最長的時數。正整數。預設：72。
       maxHours: 72
+    signedInUsers:
+      # 是否可以分享給所有登入者。false 時建立回 400 SignedInSharingDisabled。
+      # 已經建立的分享照樣能讀、Refresh、停止、延長。預設：true。
+      enabled: true
   retention:
     # 對話最後一次變動後保存幾天。一天是 24 小時。剛好滿這個時間的對話保留。
     # 0 保留所有對話。0 或正整數。預設：90。

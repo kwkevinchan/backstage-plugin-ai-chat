@@ -19,8 +19,11 @@ import type {
   HttpAuthService,
   UserInfoService,
 } from '@backstage/backend-plugin-api';
+import type { Config } from '@backstage/config';
 import type { Request } from 'express';
-import type { Principal } from '../../domain';
+import { normalizeEntityRef, type Principal } from '../../domain';
+
+const DEFAULT_GUEST_USER_REF = 'user:development/guest';
 
 const USER_TOKEN_TYP = 'vnd.backstage.user';
 const LIMITED_USER_TOKEN_TYP = 'vnd.backstage.limited-user';
@@ -33,6 +36,11 @@ export type PrincipalFromRequestOptions = {
    * token lacking an array `ent` claim is treated as delegated.
    */
   requireOwnershipClaim?: boolean;
+  /**
+   * The normalized guest user entity ref, when `auth.providers.guest` is
+   * configured. A user whose ref equals this is marked `guest`.
+   */
+  guestUserRef?: string;
 };
 
 /**
@@ -76,13 +84,33 @@ export async function principalFromRequest(
   const delegated =
     hasActor ||
     isDelegatedRequestToken(req, options?.requireOwnershipClaim === true);
+  const guest =
+    options?.guestUserRef !== undefined &&
+    info.userEntityRef === options.guestUserRef;
   return {
     userRef: info.userEntityRef,
     ownershipRefs: info.ownershipEntityRefs,
     credentials,
     ...(credentialsExpireAt !== undefined && { credentialsExpireAt }),
     ...(delegated && { delegated: true }),
+    ...(guest && { guest: true }),
   };
+}
+
+/**
+ * The guest user entity ref from `auth.providers.guest`, or `undefined` when
+ * that provider is not configured so nobody is treated as a guest. Completes
+ * a short ref (`guest`, `user:guest`) the same way login does, then
+ * normalizes it.
+ */
+export function guestUserRefFromConfig(config: Config): string | undefined {
+  if (!config.has('auth.providers.guest')) return undefined;
+  const raw =
+    config.getOptionalString('auth.providers.guest.userEntityRef') ??
+    DEFAULT_GUEST_USER_REF;
+  const trimmed = raw.trim();
+  const withKind = trimmed.includes(':') ? trimmed : `user:${trimmed}`;
+  return normalizeEntityRef(withKind);
 }
 
 function isDelegatedRequestToken(

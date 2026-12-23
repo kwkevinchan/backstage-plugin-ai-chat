@@ -20,6 +20,9 @@ import type { Knex } from 'knex';
 import type { ShareRepository } from '../../application/ports';
 import type { NewShare, Share, ShareScope } from '../../domain';
 
+/** How a signed-in share is stored. Only this repository uses this value. */
+const SIGNED_IN_SUBJECT_REF = '*';
+
 type ShareRow = {
   id: string;
   session_id: string;
@@ -44,7 +47,10 @@ export class KnexShareRepository implements ShareRepository {
     const row: ShareRow = {
       id: input.id ?? this.ids.next(),
       session_id: input.sessionId,
-      subject_ref: input.subjectRef,
+      subject_ref:
+        input.audience === 'signed-in'
+          ? SIGNED_IN_SUBJECT_REF
+          : (input.subjectRef as string),
       up_to_seq: input.upToSeq ?? null,
       outputs_up_to_seq: input.outputsUpToSeq ?? null,
       expires_at: toIso8601(input.expiresAt),
@@ -129,10 +135,12 @@ function toIso8601(value: string | undefined): string | null {
 }
 
 function toShare(row: ShareRow): Share {
+  const signedIn = row.subject_ref === SIGNED_IN_SUBJECT_REF;
   return {
     id: row.id,
     sessionId: row.session_id,
-    subjectRef: row.subject_ref,
+    audience: signedIn ? 'signed-in' : 'subject',
+    ...(!signedIn ? { subjectRef: row.subject_ref } : {}),
     ...(row.up_to_seq !== null ? { upToSeq: row.up_to_seq } : {}),
     ...(row.outputs_up_to_seq !== null
       ? { outputsUpToSeq: row.outputs_up_to_seq }

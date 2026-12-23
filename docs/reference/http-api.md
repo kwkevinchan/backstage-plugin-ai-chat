@@ -291,22 +291,24 @@ Lists active (non-revoked) shares of a Session, oldest first.
 
 ### `POST /sessions/{id}/shares`
 
-Shares a Session read-only with a user or group.
+Shares a Session read-only with a user, a group, or every signed-in user.
 
 - Request body:
 
-| Field                     | Description                                                                                                                          |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `subjectRef`              | `user:<namespace>/<name>` or `group:<namespace>/<name>`. Cannot be the owner                                                         |
-| `mode`                    | `snapshot` (default) or `live`                                                                                                       |
-| `includeToolOutputs`      | Whether snapshot share includes tool outputs. Default `true`                                                                         |
-| `includeLaterToolOutputs` | Whether live share includes tool outputs produced after sharing. Default `false`                                                     |
-| `hours`                   | Live share lifetime in hours, 1 to 100000 and at most `aiChat.sharing.live.maxHours`. Defaults to `aiChat.sharing.live.defaultHours` |
+| Field                     | Description                                                                                                                                                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `audience`                | `subject` (default) or `signed-in`. `subject` names a user or a group. `signed-in` is every signed-in user                                                                                                                                                         |
+| `subjectRef`              | Required when `audience` is `subject`: `user:<namespace>/<name>` or `group:<namespace>/<name>`. Cannot be the owner. Must be omitted when `audience` is `signed-in`. Omitting both `audience` and `subjectRef` is 400; it does not share with every signed-in user |
+| `mode`                    | `snapshot` (default) or `live`                                                                                                                                                                                                                                     |
+| `includeToolOutputs`      | Whether snapshot share includes tool outputs. Default `true`                                                                                                                                                                                                       |
+| `includeLaterToolOutputs` | Whether live share includes tool outputs produced after sharing. Default `false`                                                                                                                                                                                   |
+| `hours`                   | Live share lifetime in hours, 1 to 100000 and at most `aiChat.sharing.live.maxHours`. Defaults to `aiChat.sharing.live.defaultHours`                                                                                                                               |
 
-- Response 201: `ChatShare`.
+- Response 201: `ChatShare`. Always includes `audience`. `subjectRef` is absent when `audience` is `signed-in`.
 - Errors:
-  - 400 `InvalidShare`: `subjectRef` is not `user:` or `group:`, targets the owner, or fields do not match `mode`.
+  - 400 `InvalidShare`: `subjectRef` is not `user:` or `group:`, targets the owner, is sent with `audience: signed-in`, or fields do not match `mode`.
   - 400 `LiveSharingDisabled`: requested a live share while live sharing is disabled by the administrator.
+  - 400 `SignedInSharingDisabled`: requested a signed-in share while `aiChat.sharing.signedInUsers.enabled` is false.
   - 404.
 
 ### `PATCH /sessions/{id}/shares/{shareId}`
@@ -387,7 +389,7 @@ Lists administrator-defined toolsets usable by the caller.
 
 Reads what a message may include. Clients use it to validate images before uploading.
 
-- Response 200: `ChatInputConfig`. Contains image limits, whether the model reads images, inserted message and queue limits, reference limits, optional starter `quickPrompts`, `context.tokenBudget` (`aiChat.context.tokenBudget`), `pageSnapshot` capture settings (`aiChat.input.pageSnapshot`), and sanitized model availability (`models`, `agentModels`, `defaultAgentId`; never includes `apiKey`, `baseUrl`, or provider internals).
+- Response 200: `ChatInputConfig`. Contains image limits, whether the model reads images, inserted message and queue limits, reference limits, optional starter `quickPrompts`, `context.tokenBudget` (`aiChat.context.tokenBudget`), `pageSnapshot` capture settings (`aiChat.input.pageSnapshot`), sanitized model availability (`models`, `agentModels`, `defaultAgentId`; never includes `apiKey`, `baseUrl`, or provider internals), and `sharing.signedInUsers` (`aiChat.sharing.signedInUsers.enabled`). When `sharing` is absent, treat every sharing option as off.
 - Errors: only the common 401 and 403.
 
 ## Images
@@ -793,6 +795,7 @@ Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-ba
 | 400    | `InputError`                        | Invalid body or parameter; toolset, Agent, or entity does not exist or is unusable                                                                          |
 | 400    | `InvalidShare`                      | Invalid share recipient or fields                                                                                                                           |
 | 400    | `LiveSharingDisabled`               | Live sharing is disabled                                                                                                                                    |
+| 400    | `SignedInSharingDisabled`           | Sharing with every signed-in user is disabled                                                                                                               |
 | 400    | `InvalidAttachment`                 | Invalid image content or filename                                                                                                                           |
 | 400    | `TooManyAttachments`                | Too many images in one message                                                                                                                              |
 | 400    | `TooManyReferences`                 | Too many references in one message                                                                                                                          |

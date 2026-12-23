@@ -18,9 +18,14 @@ import { InvalidShare } from './errors';
 import type { Principal } from './principal';
 import { isSessionOwner, type Session } from './session';
 
+/** Who a share is for: a named user or group, or every signed-in user. */
+export type ShareAudience = 'subject' | 'signed-in';
+
 /**
- * A read-only share of a session (SH-01). `subjectRef` is `user:…` or
- * `group:…`. There is no role: a share never grants a write.
+ * A read-only share of a session (SH-01). `audience` is `subject` (a named
+ * `user:…` or `group:…` in `subjectRef`) or `signed-in` (every signed-in
+ * user; no `subjectRef`). There is no role: a share never grants a write.
+ * A missing `audience` is `subject`.
  *
  * `upToSeq` absent means the share keeps updating. `outputsUpToSeq` absent
  * means every tool output in the visible range is included; `0` means none.
@@ -30,7 +35,10 @@ import { isSessionOwner, type Session } from './session';
 export type Share = {
   id: string;
   sessionId: string;
-  subjectRef: string;
+  /** `subject` when left out. */
+  audience?: ShareAudience;
+  /** Present when `audience` is `subject`. */
+  subjectRef?: string;
   upToSeq?: number;
   outputsUpToSeq?: number;
   /** ISO 8601. */
@@ -51,7 +59,10 @@ export type NewShare = {
   /** Given when the caller needs the id before the row is written. */
   id?: string;
   sessionId: string;
-  subjectRef: string;
+  /** `subject` when left out. */
+  audience?: ShareAudience;
+  /** Required when `audience` is `subject`. */
+  subjectRef?: string;
   upToSeq?: number;
   outputsUpToSeq?: number;
   /** ISO 8601 instant. Stored as UTC `toISOString()`. */
@@ -99,16 +110,32 @@ export function shareScope(input: ShareScopeInput): ShareScope {
 }
 
 /**
- * A share lets this person read when it is not cancelled and its subject is
- * the user or one of the groups in `ownershipRefs`. Expiry does not cancel
- * the read: the content freezes, the read stays. A direct user share still
- * matches after a group is removed from `ownershipRefs`.
+ * A share lets this person read when it is not cancelled and either names
+ * them or one of their groups, or is for every signed-in user and they are
+ * not the guest. Expiry does not cancel the read: the content freezes, the
+ * read stays. A direct user share still matches after a group is removed
+ * from `ownershipRefs`.
  */
 export function shareGrantsRead(
-  share: Pick<Share, 'subjectRef' | 'revokedAt'>,
+  share: Pick<Share, 'audience' | 'subjectRef' | 'revokedAt'>,
+  principal: Pick<Principal, 'userRef' | 'ownershipRefs' | 'guest'>,
+): boolean {
+  if (share.revokedAt !== undefined) return false;
+  if (share.audience === 'signed-in') return principal.guest !== true;
+  return shareNamesPrincipal(share, principal);
+}
+
+/**
+ * A share that is not cancelled names this user or one of their groups.
+ * A signed-in share does not: only a named subject counts.
+ */
+export function shareNamesPrincipal(
+  share: Pick<Share, 'audience' | 'subjectRef' | 'revokedAt'>,
   principal: Pick<Principal, 'userRef' | 'ownershipRefs'>,
 ): boolean {
   if (share.revokedAt !== undefined) return false;
+  if (share.audience === 'signed-in') return false;
+  if (share.subjectRef === undefined) return false;
   if (share.subjectRef === principal.userRef) return true;
   return principal.ownershipRefs.includes(share.subjectRef);
 }
@@ -120,8 +147,8 @@ export function shareGrantsRead(
  */
 export function allowsSessionRead(
   session: Pick<Session, 'ownerRef'>,
-  principal: Pick<Principal, 'userRef' | 'ownershipRefs'>,
-  shares: readonly Pick<Share, 'subjectRef' | 'revokedAt'>[],
+  principal: Pick<Principal, 'userRef' | 'ownershipRefs' | 'guest'>,
+  shares: readonly Pick<Share, 'audience' | 'subjectRef' | 'revokedAt'>[],
 ): boolean {
   if (isSessionOwner(session, principal.userRef)) return true;
   return shares.some(share => shareGrantsRead(share, principal));

@@ -26,7 +26,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 132    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 133    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 78     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
@@ -319,7 +319,8 @@ const clock = new FakeClock();
 | `ChatQueue`                 | interface | 對話的佇列                                             |
 | `ChatQueuedMessage`         | interface | 等 Run 結束才送的訊息                                  |
 | `ChatQueuePausedReason`     | type      | 佇列沒有自動送出下一則的原因                           |
-| `ChatShare`                 | interface | 擁有者看到的一個分享                                   |
+| `ChatShare`                 | interface | 擁有者看到的一個分享。一定有 `audience`。              |
+| `ChatShareAudience`         | type      | `subject` 或 `signed-in`                               |
 | `ChatShareMode`             | type      | `snapshot` 或 `live`                                   |
 | `ChatStepModelInput`        | interface | 一個 Step 給模型的輸入                                 |
 | `ChatModelMessage`          | type      | 模型輸入的一則訊息                                     |
@@ -620,19 +621,19 @@ export const features = [aiChatPlugin];
 
 後端外掛、兩個內建模組和權限政策用的條件。
 
-| 匯出                                     | 類型           | 用途                                                                |
-| ---------------------------------------- | -------------- | ------------------------------------------------------------------- |
-| `default`                                | BackendFeature | 後端外掛 `ai-chat`                                                  |
-| `aiChatNotificationsModule`              | BackendFeature | Run 以 `expired` 結束時，送 Backstage 通知給擁有者                  |
-| `aiChatSignalsModule`                    | BackendFeature | 安裝了 Signals 後端時，在頻道 `ai-chat` 發布對話的變更              |
-| `aiChatSessionConditions`                | const          | `ai-chat.session.read` 的兩個條件：`isSessionOwner`、`isSharedWith` |
-| `createAiChatConditionalDecision`        | const          | 把 `ai-chat.session.read` 的條件包成 CONDITIONAL 回答               |
-| `aiChatToolsetConditions`                | const          | `ai-chat.toolset.use` 的條件 `isToolset`                            |
-| `createAiChatToolsetConditionalDecision` | const          | 把 `ai-chat.toolset.use` 的條件包成 CONDITIONAL 回答                |
-| `SessionAccess`                          | type           | 條件看到的對話：擁有者和分享                                        |
-| `SessionAccessQuery`                     | type           | 條件轉成的查詢片段                                                  |
-| `ToolsetAccess`                          | type           | 條件看到的工具集                                                    |
-| `ToolsetAccessQuery`                     | type           | 工具集條件轉成的查詢片段                                            |
+| 匯出                                     | 類型           | 用途                                                                                         |
+| ---------------------------------------- | -------------- | -------------------------------------------------------------------------------------------- |
+| `default`                                | BackendFeature | 後端外掛 `ai-chat`                                                                           |
+| `aiChatNotificationsModule`              | BackendFeature | Run 以 `expired` 結束時，送 Backstage 通知給擁有者                                           |
+| `aiChatSignalsModule`                    | BackendFeature | 安裝了 Signals 後端時，在頻道 `ai-chat` 發布對話的變更                                       |
+| `aiChatSessionConditions`                | const          | `ai-chat.session.read` 的條件：`isSessionOwner`、`isSharedWith`、`isSharedWithSignedInUsers` |
+| `createAiChatConditionalDecision`        | const          | 把 `ai-chat.session.read` 的條件包成 CONDITIONAL 回答                                        |
+| `aiChatToolsetConditions`                | const          | `ai-chat.toolset.use` 的條件 `isToolset`                                                     |
+| `createAiChatToolsetConditionalDecision` | const          | 把 `ai-chat.toolset.use` 的條件包成 CONDITIONAL 回答                                         |
+| `SessionAccess`                          | type           | 條件看到的對話：擁有者和分享                                                                 |
+| `SessionAccessQuery`                     | type           | 條件轉成的查詢片段                                                                           |
+| `ToolsetAccess`                          | type           | 條件看到的工具集                                                                             |
+| `ToolsetAccessQuery`                     | type           | 工具集條件轉成的查詢片段                                                                     |
 
 條件的用法和完整的權限政策範例見[權限參考](reference/permissions.md#權限政策範例)。
 

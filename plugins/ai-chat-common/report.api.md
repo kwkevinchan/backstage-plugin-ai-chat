@@ -396,6 +396,9 @@ export interface ChatInputConfig {
     maxPerMessage: number;
     maxTextLength: number;
   };
+  sharing?: {
+    signedInUsers: boolean;
+  };
   tokenExchange?: {
     enabled: boolean;
   };
@@ -826,6 +829,8 @@ export interface ChatSessionList {
 // @public
 export interface ChatShare {
   // (undocumented)
+  audience: ChatShareAudience;
+  // (undocumented)
   createdAt: string;
   // (undocumented)
   createdBy: string;
@@ -836,9 +841,12 @@ export interface ChatShare {
   // (undocumented)
   mode: ChatShareMode;
   outputsUpToSeq?: number;
-  subjectRef: string;
+  subjectRef?: string;
   upToSeq?: number;
 }
+
+// @public
+export type ChatShareAudience = 'subject' | 'signed-in';
 
 // @public
 export interface ChatSharedView {
@@ -969,12 +977,12 @@ export interface CreateChatSessionRequest {
 
 // @public
 export interface CreateChatShareRequest {
+  audience?: ChatShareAudience;
   hours?: number;
   includeLaterToolOutputs?: boolean;
   includeToolOutputs?: boolean;
   mode?: ChatShareMode;
-  // (undocumented)
-  subjectRef: string;
+  subjectRef?: string;
 }
 
 // @public

@@ -149,6 +149,7 @@ export function inputConfigOf(settings: {
   directStarts?: ChatInputConfig['directStarts'];
   memories?: ChatInputConfig['memories'];
   delegation?: ChatInputConfig['delegation'];
+  sharing?: ChatInputConfig['sharing'];
 }): ChatInputConfig {
   return {
     images: { ...settings.images, mediaTypes: [...IMAGE_MEDIA_TYPES] },
@@ -181,5 +182,6 @@ export function inputConfigOf(settings: {
       : {}),
     ...(settings.memories ? { memories: settings.memories } : {}),
     ...(settings.delegation ? { delegation: settings.delegation } : {}),
+    ...(settings.sharing ? { sharing: settings.sharing } : {}),
   };
 }

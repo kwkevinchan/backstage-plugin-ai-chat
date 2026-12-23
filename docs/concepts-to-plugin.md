@@ -60,11 +60,11 @@ This page answers one question: for each concept in the [AI Chat primer](primer.
 
 The conditional rules of the three permissions:
 
-| Permission             | Resource type     | Conditional rules                    | Exported condition factories                                        |
-| ---------------------- | ----------------- | ------------------------------------ | ------------------------------------------------------------------- |
-| `ai-chat.session.read` | `ai-chat-session` | `IS_SESSION_OWNER`, `IS_SHARED_WITH` | `aiChatSessionConditions`, `createAiChatConditionalDecision`        |
-| `ai-chat.run.cancel`   | `ai-chat-session` | `IS_SESSION_OWNER`, `IS_SHARED_WITH` | `aiChatSessionConditions`, `createAiChatConditionalDecision`        |
-| `ai-chat.toolset.use`  | `ai-chat-toolset` | `IS_TOOLSET`                         | `aiChatToolsetConditions`, `createAiChatToolsetConditionalDecision` |
+| Permission             | Resource type     | Conditional rules                                                      | Exported condition factories                                        |
+| ---------------------- | ----------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `ai-chat.session.read` | `ai-chat-session` | `IS_SESSION_OWNER`, `IS_SHARED_WITH`, `IS_SHARED_WITH_SIGNED_IN_USERS` | `aiChatSessionConditions`, `createAiChatConditionalDecision`        |
+| `ai-chat.run.cancel`   | `ai-chat-session` | `IS_SESSION_OWNER`, `IS_SHARED_WITH`, `IS_SHARED_WITH_SIGNED_IN_USERS` | `aiChatSessionConditions`, `createAiChatConditionalDecision`        |
+| `ai-chat.toolset.use`  | `ai-chat-toolset` | `IS_TOOLSET`                                                           | `aiChatToolsetConditions`, `createAiChatToolsetConditionalDecision` |
 
 - The permissions are defined in `plugins/ai-chat-common/src/permissions.ts#aiChatSessionReadPermission`, `plugins/ai-chat-common/src/permissions.ts#aiChatRunCancelPermission` and `plugins/ai-chat-common/src/permissions.ts#aiChatToolsetUsePermission`.
 - The conditional rules and the factories are in `plugins/ai-chat-backend/src/adapters/backstage/sessionAccess.ts#isSessionOwnerRule` and `plugins/ai-chat-backend/src/adapters/backstage/toolsetAccess.ts#isToolsetRule`.
@@ -111,13 +111,13 @@ The responses when a limit is reached:
 
 ## Share, fork, retention
 
-| Concept                                     | Config key               | Route                                                                                   | Check                        |
-| ------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------- | ---------------------------- |
-| Share                                       | `sharing.live`           | `GET`, `POST /sessions/:id/shares`; `PATCH`, `DELETE /sessions/:id/shares/:shareId`     | Owner                        |
-| Fork                                        | —                        | `POST /sessions/:id/fork`                                                               | Read                         |
-| Retention                                   | `retention.days`         | —                                                                                       | —                            |
-| Expired Sessions                            | `retention.expired`      | `GET /expired-sessions`, `GET /expired-sessions/:id`, `POST /expired-sessions/:id/fork` | Owner of the expired Session |
-| Notification when a Run is marked `expired` | `notifications.linkPath` | —                                                                                       | —                            |
+| Concept                                     | Config key                              | Route                                                                                   | Check                        |
+| ------------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------- |
+| Share                                       | `sharing.live`, `sharing.signedInUsers` | `GET`, `POST /sessions/:id/shares`; `PATCH`, `DELETE /sessions/:id/shares/:shareId`     | Owner                        |
+| Fork                                        | —                                       | `POST /sessions/:id/fork`                                                               | Read                         |
+| Retention                                   | `retention.days`                        | —                                                                                       | —                            |
+| Expired Sessions                            | `retention.expired`                     | `GET /expired-sessions`, `GET /expired-sessions/:id`, `POST /expired-sessions/:id/fork` | Owner of the expired Session |
+| Notification when a Run is marked `expired` | `notifications.linkPath`                | —                                                                                       | —                            |
 
 - Notifications need the separate backend module `aiChatNotificationsModule`. It sends them through Backstage Notifications.
 - When the status of a Session changes, the backend module `aiChatSignalsModule` tells the owner on the `ai-chat` channel of Backstage Signals. There are four statuses: `running`, `waiting_approval`, `replied` and `idle` (the Run failed, was stopped, or is `expired`). Without this module, the page reads the Session list again at intervals.

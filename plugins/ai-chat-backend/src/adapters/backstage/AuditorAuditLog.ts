@@ -62,6 +62,7 @@ function metaOf(event: AuditEvent) {
         actor: event.actorRef,
         sessionId: event.sessionId,
         shareId: event.shareId,
+        audience: event.audience,
         subjectRef: event.subjectRef,
         mode: event.mode,
         upToSeq: event.upToSeq ?? null,

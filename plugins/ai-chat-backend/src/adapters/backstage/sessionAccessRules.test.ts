@@ -15,7 +15,11 @@
  */
 
 import type { SessionAccess } from './sessionAccess';
-import { isSessionOwnerRule, isSharedWithRule } from './sessionAccess';
+import {
+  isSessionOwnerRule,
+  isSharedWithRule,
+  isSharedWithSignedInUsersRule,
+} from './sessionAccess';
 
 const ownedByJane: SessionAccess = {
   ownerRef: 'user:default/jane',
@@ -69,9 +73,13 @@ describe('IS_SHARED_WITH', () => {
   const resource: SessionAccess = {
     ownerRef: 'user:default/jane',
     shares: [
-      { subjectRef: 'group:default/team' },
-      { subjectRef: 'user:default/bob', revokedAt: '2026-03-01T00:00:00.000Z' },
-      { subjectRef: 'user:default/cara' },
+      { audience: 'subject', subjectRef: 'group:default/team' },
+      {
+        audience: 'subject',
+        subjectRef: 'user:default/bob',
+        revokedAt: '2026-03-01T00:00:00.000Z',
+      },
+      { audience: 'subject', subjectRef: 'user:default/cara' },
     ],
   };
 
@@ -96,16 +104,16 @@ describe('IS_SHARED_WITH', () => {
   });
 
   it('does not match someone who left the group, and a direct share still matches', () => {
-    const left = {
+    const left: SessionAccess = {
       ...resource,
-      shares: [{ subjectRef: 'group:default/team' }],
+      shares: [{ audience: 'subject', subjectRef: 'group:default/team' }],
     };
     expect(
       isSharedWithRule.apply(left, { subjectRefs: ['user:default/bob'] }),
     ).toBe(false);
-    const direct = {
+    const direct: SessionAccess = {
       ...resource,
-      shares: [{ subjectRef: 'user:default/bob' }],
+      shares: [{ audience: 'subject', subjectRef: 'user:default/bob' }],
     };
     expect(
       isSharedWithRule.apply(direct, { subjectRefs: ['user:default/bob'] }),
@@ -119,7 +127,7 @@ describe('IS_SHARED_WITH', () => {
       isSharedWithRule.apply(
         {
           ownerRef: 'user:default/jane',
-          shares: [{ subjectRef: 'group:default/team' }],
+          shares: [{ audience: 'subject', subjectRef: 'group:default/team' }],
         },
         { subjectRefs: ['group:default/team'] },
       ),
@@ -134,5 +142,58 @@ describe('IS_SHARED_WITH', () => {
     expect(
       isSharedWithRule.toQuery({ subjectRefs: ['group:default/team'] }),
     ).toEqual({ subjectRef: 'group:default/team', revoked: false });
+  });
+
+  it('does not match a signed-in share', () => {
+    expect(
+      isSharedWithRule.apply(
+        {
+          ownerRef: 'user:default/jane',
+          shares: [{ audience: 'signed-in' }],
+        },
+        { subjectRefs: ['user:default/bob', 'group:default/team'] },
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('IS_SHARED_WITH_SIGNED_IN_USERS', () => {
+  it('matches an active signed-in share and not a revoked one', () => {
+    expect(
+      isSharedWithSignedInUsersRule.apply(
+        {
+          ownerRef: 'user:default/jane',
+          shares: [{ audience: 'signed-in' }],
+        },
+        {},
+      ),
+    ).toBe(true);
+    expect(
+      isSharedWithSignedInUsersRule.apply(
+        {
+          ownerRef: 'user:default/jane',
+          shares: [
+            { audience: 'signed-in', revokedAt: '2026-03-01T00:00:00.000Z' },
+          ],
+        },
+        {},
+      ),
+    ).toBe(false);
+    expect(
+      isSharedWithSignedInUsersRule.apply(
+        {
+          ownerRef: 'user:default/jane',
+          shares: [{ audience: 'subject', subjectRef: 'user:default/bob' }],
+        },
+        {},
+      ),
+    ).toBe(false);
+  });
+
+  it('toQuery matches a signed-in share that is not revoked', () => {
+    expect(isSharedWithSignedInUsersRule.toQuery({})).toEqual({
+      audience: 'signed-in',
+      revoked: false,
+    });
   });
 });

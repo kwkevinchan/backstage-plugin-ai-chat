@@ -112,10 +112,13 @@
 
 你可以分享對話、取消分享，並看到分享對象能看什麼。你可以把被分享的對話和過期對話複製成自己的新對話。
 
+持續更新的分享，每個正在看的人在 Run 執行中大約每秒查一次資料庫。分享給所有登入者、又很多人同時看時，負載會跟著人數增加。
+
 ## 出問題時
 
 - 若沒有 **Share** 按鈕，你開啟的是別人分享給你的對話。只有擁有者能分享。
 - 若建立即時分享失敗，管理者可能設定了 `aiChat.sharing.live.enabled: false`。
+- 若建立「所有登入者」的分享失敗，管理者可能設定了 `aiChat.sharing.signedInUsers.enabled: false`。
 - 若 **Expires in (hours)** 出現錯誤，輸入 1 到 `aiChat.sharing.live.maxHours` 的整數。預設上限是 72。
 - 若 **Copy link** 顯示 `Could not copy the conversation link.`，表示瀏覽器不允許存取剪貼簿。請改從瀏覽器的網址列複製網址。
 - 若分享對象讀不到對話，檢查 **Recipient** 是否正確，以及分享是否仍在 **Active shares** 清單中。

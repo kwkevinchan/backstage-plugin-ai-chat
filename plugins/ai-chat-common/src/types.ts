@@ -299,6 +299,14 @@ export interface ChatInputConfig {
   directStarts?: ChatDirectStart[];
   /** Whether the optional personal memories module (`/memories`) is installed. */
   memories?: { enabled: boolean };
+  /**
+   * Sharing options the screen may offer. Absent while loading or when talking
+   * to a backend that does not send this field: treat as every option off.
+   */
+  sharing?: {
+    /** Whether a share may target every signed-in user. */
+    signedInUsers: boolean;
+  };
 }
 
 /** @public */
@@ -592,14 +600,25 @@ export type ChatMessageReference =
 export type ChatShareMode = 'snapshot' | 'live';
 
 /**
+ * Who a share is for: a named user or group, or every signed-in user.
+ *
+ * @public
+ */
+export type ChatShareAudience = 'subject' | 'signed-in';
+
+/**
  * A read-only share of a session, as its owner sees it.
  *
  * @public
  */
 export interface ChatShare {
   id: string;
-  /** `user:<namespace>/<name>` or `group:<namespace>/<name>`. */
-  subjectRef: string;
+  audience: ChatShareAudience;
+  /**
+   * `user:<namespace>/<name>` or `group:<namespace>/<name>`. Present when
+   * `audience` is `subject`.
+   */
+  subjectRef?: string;
   mode: ChatShareMode;
   /** Snapshot: the last `seq` the sharee sees. */
   upToSeq?: number;
@@ -628,7 +647,13 @@ export interface ChatShareList {
  * @public
  */
 export interface CreateChatShareRequest {
-  subjectRef: string;
+  /** `subject` by default. */
+  audience?: ChatShareAudience;
+  /**
+   * Required when `audience` is `subject`. Must be omitted when `audience` is
+   * `signed-in`.
+   */
+  subjectRef?: string;
   /** `snapshot` by default. */
   mode?: ChatShareMode;
   /** True by default. False: the sharee sees no tool output. */

@@ -198,9 +198,9 @@ Before you restart a service, list the services and tell the user its status.
 
 - **為什麼要有。** 管理者可以讓某些群組才能用會改正式環境的工具集。
 - **權限框架關著時。** 讀對話：擁有者和被分享的人可以。停止 Run：只有擁有者。工具集：每個人都能用全部。
-- **權限政策回 ALLOW 時。** 讀對話還是只限擁有者和被分享的人，管理者不會因此讀到別人的對話。停止 Run：讀得到這個對話的人都可以。
+- **權限政策回 ALLOW 時。** 讀對話還是只限擁有者和被分享的人，包含「所有登入者」的分享，管理者不會因此讀到別人的對話。停止 Run：擁有者，或分享指名的使用者或群組。只靠「所有登入者」分享才讀得到的人不能停。
 - **權限政策回 DENY 時。** 讀對話和停止 Run：擁有者也被拒絕。
-- **CONDITIONAL。** 讀對話和停止 Run 用 `IS_SESSION_OWNER`、`IS_SHARED_WITH` 兩個規則，工具集用 `IS_TOOLSET`。
+- **CONDITIONAL。** 讀對話和停止 Run 用 `IS_SESSION_OWNER`、`IS_SHARED_WITH`、`IS_SHARED_WITH_SIGNED_IN_USERS` 三個規則。`IS_SHARED_WITH` 不會比對到「所有登入者」的分享。工具集用 `IS_TOOLSET`。
 - 限擁有者的請求（送訊息、做核准決定、繼續 Run、插入或排隊訊息、修改或刪除對話、管理分享、上傳或刪除圖片、列對話工具）在確認擁有者後，也會問 `ai-chat.session.read`。政策拒絕讀取時，這些請求一樣回 404。
 - 權限不決定一個工具呼叫要不要核准。那是工具政策的事。
 

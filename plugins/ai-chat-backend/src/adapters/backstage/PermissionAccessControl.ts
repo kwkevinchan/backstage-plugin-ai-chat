@@ -30,12 +30,22 @@ import type { AccessControl } from '../../application/ports';
 import {
   allowsSessionRead,
   isSessionOwner,
+  shareNamesPrincipal,
   type Principal,
   type Share,
   type Session,
 } from '../../domain';
 import { sessionAccessFrom, type SessionAccess } from './sessionAccess';
 import type { ToolsetAccess } from './toolsetAccess';
+
+/** Guest users must not see signed-in shares when a policy returns conditions. */
+function sharesForPolicy(
+  principal: Principal,
+  shares: readonly Share[],
+): readonly Share[] {
+  if (principal.guest !== true) return shares;
+  return shares.filter(share => share.audience !== 'signed-in');
+}
 
 /**
  * `AccessControl` on the Backstage permission framework (SH-05, T-08).
@@ -80,7 +90,10 @@ export class PermissionAccessControl implements AccessControl {
     if (decision.result === AuthorizeResult.CONDITIONAL) {
       return this.deps.authorizer(
         decision,
-        sessionAccessFrom(input.session, input.shares),
+        sessionAccessFrom(
+          input.session,
+          sharesForPolicy(input.principal, input.shares),
+        ),
       );
     }
     return allowsSessionRead(input.session, input.principal, input.shares);
@@ -89,9 +102,8 @@ export class PermissionAccessControl implements AccessControl {
   /**
    * `ai-chat.run.cancel`, asked after the read. DENY refuses even the owner.
    * CONDITIONAL applies the conditions of the policy. ALLOW of a policy lets
-   * every caller who can read the session stop its run, a sharee included.
-   * That is on purpose, so an administrator can stop a run that hangs; a
-   * policy that wants the owner only returns the `isSessionOwner` condition.
+   * the owner, or a caller a share names (a user or a group), stop the run.
+   * A caller who can read only through a signed-in share cannot stop it.
    * With the framework off, only the owner may.
    */
   async canCancelRun(input: {
@@ -109,11 +121,17 @@ export class PermissionAccessControl implements AccessControl {
     if (decision.result === AuthorizeResult.CONDITIONAL) {
       return this.deps.authorizer(
         decision,
-        sessionAccessFrom(input.session, input.shares),
+        sessionAccessFrom(
+          input.session,
+          sharesForPolicy(input.principal, input.shares),
+        ),
       );
     }
-    if (this.deps.permissionsEnabled) return true;
-    return isSessionOwner(input.session, input.principal.userRef);
+    if (isSessionOwner(input.session, input.principal.userRef)) return true;
+    if (!this.deps.permissionsEnabled) return false;
+    return input.shares.some(share =>
+      shareNamesPrincipal(share, input.principal),
+    );
   }
 
   /**

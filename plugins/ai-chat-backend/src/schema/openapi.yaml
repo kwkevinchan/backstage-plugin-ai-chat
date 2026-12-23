@@ -352,6 +352,14 @@ components:
             workflowUiBaseUrl:
               type: string
           required: [enabled]
+        sharing:
+          type: object
+          description: Sharing options the screen may offer. Absent while loading or when talking to a backend that does not send this field.
+          properties:
+            signedInUsers:
+              type: boolean
+              description: Whether a share may target every signed-in user (`aiChat.sharing.signedInUsers.enabled`).
+          required: [signedInUsers]
       required: [images, insertMaxPerRun, queueMaxMessages, references]
     ChatQuickPrompt:
       type: object
@@ -1223,9 +1231,13 @@ components:
       properties:
         id:
           type: string
+        audience:
+          type: string
+          enum: [subject, signed-in]
+          description: '`subject`: a named user or group in `subjectRef`. `signed-in`: every signed-in user; `subjectRef` is absent.'
         subjectRef:
           type: string
-          description: '`user:<namespace>/<name>` or `group:<namespace>/<name>`.'
+          description: '`user:<namespace>/<name>` or `group:<namespace>/<name>`. Present when `audience` is `subject`.'
         mode:
           type: string
           enum: [snapshot, live]
@@ -1248,7 +1260,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required: [id, subjectRef, mode, expired, createdBy, createdAt]
+      required: [id, audience, mode, expired, createdBy, createdAt]
     ChatShareList:
       type: object
       properties:
@@ -2526,8 +2538,8 @@ paths:
     post:
       operationId: shareSession
       tags: [Shares]
-      summary: Share a session, read-only, with a user or a group.
-      description: 'A snapshot (the default) shows the session up to now, with the tool output unless `includeToolOutputs` is false. A live share shows what comes next too, until it expires: `hours` from now, the default and the maximum set by the administrator; the tool output written after the share is hidden unless `includeLaterToolOutputs` is true. 400 `InvalidShare` for a subject that is not `user:` or `group:`, the owner as the subject, or a field that does not fit the mode; 400 `LiveSharingDisabled` for a live share when the administrator turned them off.'
+      summary: Share a session, read-only, with a user, a group, or every signed-in user.
+      description: 'A snapshot (the default) shows the session up to now, with the tool output unless `includeToolOutputs` is false. A live share shows what comes next too, until it expires: `hours` from now, the default and the maximum set by the administrator; the tool output written after the share is hidden unless `includeLaterToolOutputs` is true. `audience` is `subject` (the default) or `signed-in`. A subject share needs `subjectRef`; omitting it is 400 and does not share with every signed-in user. A signed-in share must not have `subjectRef`. 400 `InvalidShare` for a subject that is not `user:` or `group:`, the owner as the subject, or a field that does not fit the mode; 400 `LiveSharingDisabled` for a live share when the administrator turned them off; 400 `SignedInSharingDisabled` for a signed-in share when the administrator turned those off.'
       requestBody:
         required: true
         content:
@@ -2535,11 +2547,15 @@ paths:
             schema:
               type: object
               properties:
+                audience:
+                  type: string
+                  enum: [subject, signed-in]
+                  description: '`subject` (the default) names a user or a group. `signed-in` is every signed-in user.'
                 subjectRef:
                   type: string
                   minLength: 1
                   maxLength: 255
-                  description: '`user:<namespace>/<name>` or `group:<namespace>/<name>`; the namespace is `default` when left out.'
+                  description: '`user:<namespace>/<name>` or `group:<namespace>/<name>`; the namespace is `default` when left out. Required when `audience` is `subject`; must be omitted when `audience` is `signed-in`.'
                 mode:
                   type: string
                   enum: [snapshot, live]
@@ -2553,7 +2569,6 @@ paths:
                   type: integer
                   minimum: 1
                   description: Live only.
-              required: [subjectRef]
       responses:
         '201':
           description: The share.

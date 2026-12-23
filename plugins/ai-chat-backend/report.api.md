@@ -36,6 +36,12 @@ export const aiChatSessionConditions: Conditions<{
       subjectRefs: string[];
     }
   >;
+  isSharedWithSignedInUsers: PermissionRule<
+    SessionAccess,
+    SessionAccessQuery,
+    'ai-chat-session',
+    Record<string, never>
+  >;
 }>;
 
 // @public
@@ -69,7 +75,8 @@ export const createAiChatToolsetConditionalDecision: (
 export type SessionAccess = {
   ownerRef: string;
   shares: ReadonlyArray<{
-    subjectRef: string;
+    audience: 'subject' | 'signed-in';
+    subjectRef?: string;
     revokedAt?: string;
   }>;
 };
@@ -81,6 +88,10 @@ export type SessionAccessQuery =
     }
   | {
       subjectRef: string;
+      revoked: false;
+    }
+  | {
+      audience: 'signed-in';
       revoked: false;
     };
 

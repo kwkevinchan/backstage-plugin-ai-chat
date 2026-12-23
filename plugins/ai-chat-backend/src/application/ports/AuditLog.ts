@@ -66,7 +66,9 @@ export type ShareAuditEvent = {
   actorRef: string;
   sessionId: string;
   shareId: string;
-  subjectRef: string;
+  audience: 'subject' | 'signed-in';
+  /** Null when `audience` is `signed-in`. */
+  subjectRef: string | null;
   mode: 'snapshot' | 'live';
   upToSeq?: number;
   outputsUpToSeq?: number;

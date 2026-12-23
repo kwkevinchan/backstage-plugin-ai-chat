@@ -94,7 +94,8 @@ export function effectiveShare(
   return {
     id: first.id,
     sessionId: first.sessionId,
-    subjectRef: first.subjectRef,
+    ...(first.audience !== undefined ? { audience: first.audience } : {}),
+    ...(first.subjectRef !== undefined ? { subjectRef: first.subjectRef } : {}),
     createdBy: first.createdBy,
     createdAt: first.createdAt,
     ...(upToSeq !== undefined ? { upToSeq } : {}),

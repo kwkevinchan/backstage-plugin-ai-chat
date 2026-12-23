@@ -44,7 +44,7 @@ const cara = {
   ownershipRefs: ['user:default/cara', 'group:default/other'],
 };
 
-function share(partial: Partial<Share> & Pick<Share, 'subjectRef'>): Share {
+function share(partial: Partial<Share> = {}): Share {
   return {
     id: 'sh1',
     sessionId: 's1',
@@ -150,6 +150,36 @@ describe('shareGrantsRead', () => {
       ),
     ).toBe(true);
   });
+
+  it('grants a signed-in share to a signed-in user and not to a guest', () => {
+    expect(shareGrantsRead(share({ audience: 'signed-in' }), bobAlone)).toBe(
+      true,
+    );
+    expect(
+      shareGrantsRead(share({ audience: 'signed-in' }), {
+        ...bobAlone,
+        guest: true,
+      }),
+    ).toBe(false);
+    expect(
+      shareGrantsRead(
+        share({
+          audience: 'signed-in',
+          revokedAt: '2026-02-01T00:00:00.000Z',
+        }),
+        bobAlone,
+      ),
+    ).toBe(false);
+  });
+
+  it('still grants a named share to a guest', () => {
+    expect(
+      shareGrantsRead(share({ subjectRef: 'user:default/bob' }), {
+        ...bobAlone,
+        guest: true,
+      }),
+    ).toBe(true);
+  });
 });
 
 describe('allowsSessionRead', () => {
@@ -171,6 +201,14 @@ describe('allowsSessionRead', () => {
         share({ subjectRef: 'group:default/team' }),
       ]),
     ).toBe(true);
+    expect(
+      allowsSessionRead(session, cara, [share({ audience: 'signed-in' })]),
+    ).toBe(true);
+    expect(
+      allowsSessionRead(session, { ...cara, guest: true }, [
+        share({ audience: 'signed-in' }),
+      ]),
+    ).toBe(false);
   });
 });
 

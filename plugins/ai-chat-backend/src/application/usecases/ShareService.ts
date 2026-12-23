@@ -20,6 +20,7 @@ import {
   LiveSharingDisabled,
   MAX_SUBJECT_REF_LENGTH,
   ShareNotFound,
+  SignedInSharingDisabled,
   createShareScope,
   liveShareExpiry,
   normalizeSubjectRef,
@@ -28,6 +29,7 @@ import {
   type LiveShareLimits,
   type NewShare,
   type Principal,
+  type ShareAudience,
   type ShareChange,
   type ShareMode,
 } from '../../domain';
@@ -55,6 +57,8 @@ export interface ShareServiceDeps {
   clock: Clock;
   ids: IdGenerator;
   live: LiveShareLimits;
+  /** `aiChat.sharing.signedInUsers`. On when left out. */
+  signedInUsers?: { enabled: boolean };
 }
 
 /**
@@ -83,14 +87,18 @@ export class ShareService {
   }
 
   /**
-   * The owner shares a session, read-only, with a user or a group (SH-01).
-   * Throws `NotSessionOwner`, `InvalidShare`, or `LiveSharingDisabled` for a
-   * live share when the administrator turned them off.
+   * The owner shares a session, read-only, with a user or a group, or with
+   * every signed-in user (SH-01). Throws `NotSessionOwner`, `InvalidShare`,
+   * `LiveSharingDisabled` for a live share when the administrator turned
+   * them off, or `SignedInSharingDisabled` for a signed-in share when those
+   * are off.
    */
   async share(input: {
     principal: Principal;
     sessionId: string;
-    subjectRef: string;
+    /** `subject` by default. */
+    audience?: ShareAudience;
+    subjectRef?: string;
     /** `snapshot` by default (D-21). */
     mode?: ShareMode;
     includeToolOutputs?: boolean;
@@ -101,19 +109,13 @@ export class ShareService {
     const { sessions, shares, items, audit, clock, ids, live } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    const subjectRef = normalizeSubjectRef(input.subjectRef);
-    if (subjectRef === undefined) {
-      throw new InvalidShare(
-        'subjectRef must be a user or a group, like user:default/name',
-      );
-    }
-    if (subjectRef.length > MAX_SUBJECT_REF_LENGTH) {
-      throw new InvalidShare(
-        `subjectRef must be at most ${MAX_SUBJECT_REF_LENGTH} characters`,
-      );
-    }
-    if (subjectRef === session.ownerRef) {
-      throw new InvalidShare('A session is not shared with its owner');
+    const audience = input.audience ?? 'subject';
+    const subjectRef = subjectRefForShare(audience, input.subjectRef, session);
+    if (
+      audience === 'signed-in' &&
+      this.deps.signedInUsers?.enabled === false
+    ) {
+      throw new SignedInSharingDisabled();
     }
     const mode = input.mode ?? 'snapshot';
     if (mode === 'snapshot' && input.hours !== undefined) {
@@ -139,7 +141,8 @@ export class ShareService {
     const draft: NewShare & { id: string } = {
       id: ids.next(),
       sessionId: session.id,
-      subjectRef,
+      audience,
+      ...(subjectRef !== undefined && { subjectRef }),
       ...scope,
       ...(expiresAt !== undefined && { expiresAt }),
       createdBy: input.principal.userRef,
@@ -203,6 +206,7 @@ export class ShareService {
       shareAuditEvent('session-share-update', input.principal.userRef, {
         id: share.id,
         sessionId: share.sessionId,
+        audience: share.audience,
         subjectRef: share.subjectRef,
         ...scope,
         ...(expiresAt !== undefined && { expiresAt }),
@@ -241,6 +245,41 @@ export class ShareService {
       () => new ShareNotFound(share.id),
     );
   }
+}
+
+function subjectRefForShare(
+  audience: ShareAudience,
+  raw: string | undefined,
+  session: { ownerRef: string },
+): string | undefined {
+  if (audience === 'signed-in') {
+    if (raw !== undefined) {
+      throw new InvalidShare(
+        'subjectRef is not allowed when audience is signed-in',
+      );
+    }
+    return undefined;
+  }
+  if (raw === undefined) {
+    throw new InvalidShare(
+      'subjectRef must be a user or a group, like user:default/name',
+    );
+  }
+  const subjectRef = normalizeSubjectRef(raw);
+  if (subjectRef === undefined) {
+    throw new InvalidShare(
+      'subjectRef must be a user or a group, like user:default/name',
+    );
+  }
+  if (subjectRef.length > MAX_SUBJECT_REF_LENGTH) {
+    throw new InvalidShare(
+      `subjectRef must be at most ${MAX_SUBJECT_REF_LENGTH} characters`,
+    );
+  }
+  if (subjectRef === session.ownerRef) {
+    throw new InvalidShare('A session is not shared with its owner');
+  }
+  return subjectRef;
 }
 
 /** Compatibility adapter for callers constructing `RevokeShare` with minimal deps. */

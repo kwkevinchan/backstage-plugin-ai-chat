@@ -64,6 +64,7 @@ import {
   SessionNotFound,
   ShareNotFound,
   ShuttingDown,
+  SignedInSharingDisabled,
   TooManyAttachments,
   TooManyImageBytes,
   TooManyReferences,
@@ -209,7 +210,11 @@ export function toHttpError(error: unknown): unknown {
   if (error instanceof ShareNotFound) {
     return new NamedHttpError(error.name, 404, error.message);
   }
-  if (error instanceof InvalidShare || error instanceof LiveSharingDisabled) {
+  if (
+    error instanceof InvalidShare ||
+    error instanceof LiveSharingDisabled ||
+    error instanceof SignedInSharingDisabled
+  ) {
     return new NamedHttpError(error.name, 400, error.message);
   }
   if (error instanceof QueuedMessageNotFound) {

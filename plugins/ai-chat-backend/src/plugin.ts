@@ -54,7 +54,10 @@ import { ConfigAgentCatalog } from './adapters/backstage/ConfigAgentCatalog';
 import { registerDeliverDelegationResultAction } from './adapters/backstage/deliverDelegationResultAction';
 import { registerExcalidrawAction } from './adapters/backstage/excalidrawAction';
 import { PermissionAccessControl } from './adapters/backstage/PermissionAccessControl';
-import { principalFromRequest } from './adapters/backstage/principalFromRequest';
+import {
+  guestUserRefFromConfig,
+  principalFromRequest,
+} from './adapters/backstage/principalFromRequest';
 import { registerSessionAccess } from './adapters/backstage/sessionAccess';
 import { registerToolsetAccess } from './adapters/backstage/toolsetAccess';
 import { createRouter } from './adapters/http';
@@ -677,6 +680,7 @@ export const aiChatPlugin = createBackendPlugin({
             },
           }),
           liveShares: aiChat.sharing.live,
+          signedInUsers: aiChat.sharing.signedInUsers,
           extensions: {
             ...harnessExtensions.extensions({
               logger,
@@ -841,6 +845,7 @@ export const aiChatPlugin = createBackendPlugin({
         const requireOwnershipClaim =
           config.getOptionalBoolean('auth.omitIdentityTokenOwnershipClaim') ===
           false;
+        const guestUserRef = guestUserRefFromConfig(config);
         // Browser OAuth redirect from the IdP cannot attach a Backstage Bearer
         // header; security is enforced by the single-use 256-bit PKCE state
         // bound to the initiating owner and verified on token exchange.
@@ -854,7 +859,7 @@ export const aiChatPlugin = createBackendPlugin({
               principalFromRequest(
                 req,
                 { httpAuth, userInfo, auth },
-                { requireOwnershipClaim },
+                { requireOwnershipClaim, guestUserRef },
               ),
             useCases: host.useCases,
             inputConfig: inputConfigOf({
@@ -892,6 +897,9 @@ export const aiChatPlugin = createBackendPlugin({
               memories: {
                 enabled:
                   harnessExtensions.hasContextProvider('personal-memory'),
+              },
+              sharing: {
+                signedInUsers: aiChat.sharing.signedInUsers.enabled,
               },
               ...(delegationActive && {
                 delegation: {

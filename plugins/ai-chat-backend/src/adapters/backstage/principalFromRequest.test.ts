@@ -16,7 +16,10 @@
 
 import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import type { Request } from 'express';
-import { principalFromRequest } from './principalFromRequest';
+import {
+  guestUserRefFromConfig,
+  principalFromRequest,
+} from './principalFromRequest';
 
 const request = (authorization?: string) =>
   ({ headers: authorization ? { authorization } : {} } as unknown as Request);
@@ -273,5 +276,60 @@ describe('principalFromRequest', () => {
         })
       ).delegated,
     ).toBeUndefined();
+  });
+
+  it('marks the guest user when guestUserRef matches, and nobody when it is omitted', async () => {
+    const guestHeader = mockCredentials.user.header('user:default/guest');
+    const guest = await principalFromRequest(request(guestHeader), services, {
+      guestUserRef: 'user:default/guest',
+    });
+    expect(guest.guest).toBe(true);
+    const jane = await principalFromRequest(
+      request(mockCredentials.user.header('user:default/jane')),
+      services,
+      { guestUserRef: 'user:default/guest' },
+    );
+    expect(jane.guest).toBeUndefined();
+    const nobody = await principalFromRequest(request(guestHeader), services);
+    expect(nobody.guest).toBeUndefined();
+  });
+});
+
+describe('guestUserRefFromConfig', () => {
+  it('is undefined when auth.providers.guest is not configured', () => {
+    expect(
+      guestUserRefFromConfig(mockServices.rootConfig({ data: {} })),
+    ).toBeUndefined();
+    expect(
+      guestUserRefFromConfig(
+        mockServices.rootConfig({ data: { auth: { providers: {} } } }),
+      ),
+    ).toBeUndefined();
+  });
+
+  it('uses user:development/guest when the provider is set without a ref', () => {
+    expect(
+      guestUserRefFromConfig(
+        mockServices.rootConfig({
+          data: { auth: { providers: { guest: {} } } },
+        }),
+      ),
+    ).toBe('user:development/guest');
+  });
+
+  it('completes a short ref the same way login does', () => {
+    const configOf = (userEntityRef: string) =>
+      mockServices.rootConfig({
+        data: { auth: { providers: { guest: { userEntityRef } } } },
+      });
+    expect(guestUserRefFromConfig(configOf('user:guest'))).toBe(
+      'user:default/guest',
+    );
+    expect(guestUserRefFromConfig(configOf('guest'))).toBe(
+      'user:default/guest',
+    );
+    expect(guestUserRefFromConfig(configOf('user:development/guest'))).toBe(
+      'user:development/guest',
+    );
   });
 });
