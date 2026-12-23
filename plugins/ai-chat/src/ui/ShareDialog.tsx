@@ -145,6 +145,13 @@ function RecipientSearch(props: {
     };
   }, [api, term, selected]);
 
+  // Keep the highlighted row visible: the list shows about five rows.
+  useEffect(() => {
+    if (!open || active < 0) return;
+    const option = document.getElementById(`${id}-option-${active}`);
+    option?.scrollIntoView?.({ block: 'nearest' });
+  }, [active, open, id, search]);
+
   if (selected) {
     return (
       <div className={cx('share-form-field')}>
@@ -185,9 +192,17 @@ function RecipientSearch(props: {
   const choose = (item: ChatShareRecipient) => {
     onSelect(item);
     setOpen(false);
+    // The search starts empty again after the share is created.
+    setTerm('');
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // While an input method is composing text, Enter confirms the text and
+    // the arrow keys move inside it; they are not menu keys.
+    // keyCode 229: some browsers end a composition with this key.
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+      return;
+    }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       if (!open) {
@@ -236,6 +251,7 @@ function RecipientSearch(props: {
         value={term}
         placeholder="Search people or groups by name"
         disabled={disabled}
+        onClick={() => setOpen(true)}
         onChange={event => {
           setTerm(event.target.value);
           setOpen(true);

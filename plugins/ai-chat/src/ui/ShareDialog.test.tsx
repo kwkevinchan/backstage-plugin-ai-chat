@@ -16,7 +16,13 @@
 
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
   ChatShare,
@@ -674,4 +680,134 @@ describe('ShareDialog: new recipient menu and Copy link', () => {
       expect(screen.queryByText('Share with')).not.toBeInTheDocument();
     },
   );
+});
+
+describe('ShareDialog: review fixes of the recipient menu', () => {
+  const view = (api: ReturnType<typeof mockApi>) =>
+    renderView(
+      <SessionView
+        api={api}
+        detail={detail({ items: items(user('hi'), answer('hello')) })}
+        toolsets={[]}
+      />,
+    );
+
+  const manyRecipients = Array.from({ length: 12 }, (_, i) => ({
+    subjectRef: `user:default/person-${i}`,
+    title: `Person ${i}`,
+    kind: 'User',
+  }));
+
+  it('scrolls the highlighted row into view when the arrow keys move it', async () => {
+    const scrollIntoView = jest.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      const api = mockApi({
+        searchShareRecipients: jest
+          .fn()
+          .mockResolvedValue({ items: manyRecipients, truncated: false }),
+      });
+      view(api);
+      await openShareDialog();
+      const input = screen.getByRole('combobox', { name: 'Recipient' });
+      const list = await screen.findByRole('listbox', { name: 'Recipients' });
+      await within(list).findByText('Person 11');
+      input.focus();
+      scrollIntoView.mockClear();
+      for (let i = 0; i < 7; i++) {
+        await userEvent.keyboard('{ArrowDown}');
+      }
+      const options = within(list).getAllByRole('option');
+      expect(options[7]).toHaveAttribute('aria-selected', 'true');
+      expect(scrollIntoView.mock.instances).toContain(options[7]);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  it('ignores Enter and the arrow keys while an input method is composing', async () => {
+    const api = mockApi();
+    view(api);
+    await openShareDialog();
+    const input = screen.getByRole('combobox', { name: 'Recipient' });
+    const list = await screen.findByRole('listbox', { name: 'Recipients' });
+    await within(list).findByText('SRE');
+    input.focus();
+
+    fireEvent.keyDown(input, { key: 'ArrowDown', isComposing: true });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyDown(input, { key: 'ArrowDown', keyCode: 229 });
+    expect(
+      screen.queryByRole('button', { name: 'Change recipient' }),
+    ).not.toBeInTheDocument();
+    expect(within(list).getAllByRole('option')[0]).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    // Without a composition, the same keys move and select.
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(
+      await screen.findByRole('button', { name: 'Change recipient' }),
+    ).toBeInTheDocument();
+  });
+
+  it('clears the search box after a share is created', async () => {
+    const api = mockApi({
+      createShare: jest
+        .fn()
+        .mockResolvedValue(shareFixture({ subjectRef: 'user:default/bob' })),
+    });
+    view(api);
+    await openShareDialog();
+    await pickRecipient('user:default/bob', 'bob');
+    await userEvent.click(screen.getByRole('button', { name: 'Create share' }));
+    await waitFor(() => expect(api.createShare).toHaveBeenCalled());
+    const input = await screen.findByRole('combobox', { name: 'Recipient' });
+    expect(input).toHaveValue('');
+    await userEvent.click(input);
+    const list = await screen.findByRole('listbox', { name: 'Recipients' });
+    expect(await within(list).findByText('Bob')).toBeInTheDocument();
+  });
+
+  it('opens the list again when the search box is clicked after Escape', async () => {
+    const api = mockApi();
+    view(api);
+    await openShareDialog();
+    const input = screen.getByRole('combobox', { name: 'Recipient' });
+    await screen.findByRole('listbox', { name: 'Recipients' });
+    input.focus();
+    await userEvent.keyboard('{Escape}');
+    expect(
+      screen.queryByRole('listbox', { name: 'Recipients' }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(input);
+    expect(
+      await screen.findByRole('listbox', { name: 'Recipients' }),
+    ).toBeInTheDocument();
+  });
+
+  it('loads the list of shares again when the dialog is opened after a failed load', async () => {
+    const api = mockApi({
+      listShares: jest
+        .fn()
+        .mockRejectedValueOnce(new Error('shares unavailable'))
+        .mockResolvedValueOnce([shareFixture()]),
+    });
+    view(api);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not load the shares: shares unavailable',
+    );
+    expect(api.listShares).toHaveBeenCalledTimes(1);
+
+    const dialog = await openShareDialog();
+    await waitFor(() => expect(api.listShares).toHaveBeenCalledTimes(2));
+    expect(
+      await within(dialog).findByRole('button', { name: 'Copy link' }),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+  });
 });

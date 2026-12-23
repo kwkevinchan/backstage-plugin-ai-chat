@@ -492,6 +492,25 @@ export function SessionView(props: SessionViewProps) {
     };
   }, [api, sessionId, readOnly]);
 
+  const openShareDialog = () => {
+    const opening = !shareOpen;
+    setShareOpen(opening);
+    // When the list failed to load, opening the dialog tries again.
+    if (!opening || sharesStatus !== 'error' || readOnly) return;
+    setSharesStatus('loading');
+    api.listShares(sessionId).then(
+      list => {
+        setShares(list);
+        setSharesStatus('loaded');
+        setSharesLoadError(undefined);
+      },
+      cause => {
+        setSharesStatus('error');
+        setSharesLoadError(describeError(cause));
+      },
+    );
+  };
+
   const activeLiveShares = shares.filter(s => s.mode === 'live' && !s.expired);
 
   const stopLiveShare = async (shareId: string) => {
@@ -891,7 +910,7 @@ export function SessionView(props: SessionViewProps) {
                     variant="tertiary"
                     size="small"
                     iconStart={<RiShareForwardLine size="1em" />}
-                    onPress={() => setShareOpen(open => !open)}
+                    onPress={openShareDialog}
                   >
                     Share
                   </Button>
