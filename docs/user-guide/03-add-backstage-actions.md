@@ -131,6 +131,8 @@ Control which Backstage actions the model can call. Group actions into toolsets 
 - Users need the `ai-chat.toolset.use` permission to use a toolset. When the Backstage permission framework is off, all users can use all toolsets.
 - To let the model search TechDocs, add `search` to `backend.actions.pluginSources` (with the Backstage search backend installed) and include the read-only `search:query` action in a toolset.
 
+Tool input schemas with reference cycles, such as the query actions of the catalog and search plugins, are rewritten before they are sent to the model: no `$ref` is left, and nested positions are described with a short "Nested value ..." text. Schemas without cycles are sent unchanged. Arguments are still checked against the original schema of the action.
+
 Keys used in this guide:
 
 | Key                     | Default         | Description                                                        |

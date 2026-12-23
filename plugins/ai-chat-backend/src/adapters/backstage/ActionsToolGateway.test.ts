@@ -23,9 +23,13 @@ import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import {
   decidePolicy,
   type CallContext,
+  type JsonObject,
   type PolicySettings,
   type ToolCallItem,
 } from '@kwkevinchan/ai-chat-harness';
+import catalogInput from '../../domain/schemaForModelFixtures/catalog-input.json';
+import { schemaForModel } from '../../domain/schemaForModel';
+import { schemaHashOf } from '../tools/toolGuard';
 import type { AgentCatalog } from '../../application/ports/AgentCatalog';
 import type { WriteQuota } from '../../application/ports/WriteQuota';
 import type { ToolOutputRule } from '../../domain/toolOutput';
@@ -388,6 +392,59 @@ describe('ActionsToolGateway.validate', () => {
         ctx,
       ),
     ).toEqual({ valid: true });
+  });
+
+  it('checks a cyclic catalog query against the original schema', async () => {
+    const { actions, gateway } = setup({});
+    const original = catalogInput as unknown as JsonObject;
+    const good = {
+      query: { $all: [{ $any: [{ kind: 'Component' }] }] },
+    };
+    const bad = { query: { $all: [{ $any: 'x' }] } };
+    actions.actions = [
+      action('catalog:query-catalog-entities', { input: original }),
+      action('catalog:rewritten', { input: schemaForModel(original) }),
+    ];
+
+    expect(
+      await gateway.validate('catalog:query-catalog-entities', good, ctx),
+    ).toEqual({ valid: true });
+    expect(
+      (await gateway.validate('catalog:query-catalog-entities', bad, ctx))
+        .valid,
+    ).toBe(false);
+    // The rewritten schema only says the nested query is an object, so the
+    // bad value would pass if validation used that copy.
+    expect(await gateway.validate('catalog:rewritten', bad, ctx)).toEqual({
+      valid: true,
+    });
+
+    const [listed] = await gateway.list(ctx);
+    expect(listed.inputSchema).toEqual(original);
+    expect(listed.schemaHash).toBe(schemaHashOf(original));
+
+    const result = await gateway.execute(
+      callOf('catalog:query-catalog-entities', 'stored-hash', {}, good),
+      ctx,
+      { signal: new AbortController().signal },
+    );
+    expect(result.status).toBe('ok');
+    expect(actions.invoke).toHaveBeenCalledWith({
+      id: 'catalog:query-catalog-entities',
+      input: good,
+      credentials,
+    });
+    const invoked = actions.invoke.mock.calls[0][0] as { input: unknown };
+    expect(invoked.input).toBe(good);
+
+    actions.invoke.mockClear();
+    const rejected = await gateway.execute(
+      callOf('catalog:query-catalog-entities', 'stored-hash', {}, bad),
+      ctx,
+      { signal: new AbortController().signal },
+    );
+    expect(rejected.status).toBe('error');
+    expect(actions.invoke).not.toHaveBeenCalled();
   });
 });
 

@@ -18,8 +18,9 @@ import type {
   ChatModelInputList,
   ChatModelMessage,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import type { ModelMessage } from '@kwkevinchan/ai-chat-harness';
+import type { JsonObject, ModelMessage } from '@kwkevinchan/ai-chat-harness';
 import type { StepModelInputView } from '../../../application';
+import { schemaForModel } from '../../../domain/schemaForModel';
 
 function toChatModelMessage(message: ModelMessage): ChatModelMessage {
   switch (message.role) {
@@ -68,7 +69,7 @@ export function toChatModelInputList(
         tools: input.tools.map(tool => ({
           id: tool.id,
           description: tool.description,
-          inputSchema: tool.inputSchema,
+          inputSchema: schemaForModel(tool.inputSchema) as JsonObject,
         })),
         messages: input.messages.map(toChatModelMessage),
         summarized: layout.summarySeq !== undefined,

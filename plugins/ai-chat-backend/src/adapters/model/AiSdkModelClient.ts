@@ -32,6 +32,7 @@ import type {
   ToolDescriptor,
 } from '@kwkevinchan/ai-chat-harness';
 import { DEFAULT_MODEL_PROVIDER } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { schemaForModel } from '../../domain/schemaForModel';
 import { jsonSchema, streamText } from './aiSdk';
 import {
   ModelRequestError,
@@ -327,7 +328,7 @@ function toSdkTool(tool: ToolDescriptor) {
   const { $schema: _ignored, ...parameters } = tool.inputSchema as JSONSchema7;
   return {
     description: tool.description,
-    inputSchema: jsonSchema(parameters),
+    inputSchema: jsonSchema(schemaForModel(parameters) as JSONSchema7),
   };
 }
 

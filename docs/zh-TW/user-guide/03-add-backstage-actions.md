@@ -131,6 +131,8 @@
 - 使用者要有 `ai-chat.toolset.use` 權限才能用某個工具集。沒有開啟 Backstage 權限框架時，所有使用者可以用所有工具集。
 - 要讓模型搜尋 TechDocs，在已安裝 Backstage search 後端的前提下，把 `search` 加進 `backend.actions.pluginSources`，並把唯讀的 `search:query` action 放進工具集。
 
+工具的輸入 schema 若含有參照循環（例如 catalog 與 search 外掛的查詢 action），在送給模型之前會先改寫：不再留下 `$ref`，巢狀位置則用一句簡短的「Nested value ...」文字說明。沒有循環的 schema 會原樣送出。引數仍會依照 action 原本的 schema 檢查。
+
 這一篇用到的鍵：
 
 | 鍵                      | 預設值   | 說明                                                            |
