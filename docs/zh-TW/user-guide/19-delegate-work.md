@@ -157,7 +157,9 @@
 - workflow 的輸入不合法時，可以再修正一次。兩次呼叫共用 `draftTimeoutSeconds`。仍然不合法，或模型回 `{missing:[...]}` 時，不會產生計畫。
 - **agent 步驟不推分支，也不開 pull request。** 要改儲存庫並交付 pull request，計畫必須使用 `kind: workflow` 的步驟，由該 Catalog workflow 自己去開。agent 步驟的欄位只有指示、角色（`researcher` 或 `coder`）、儲存庫、基底分支與驗證指令。
 - 知識模組起草的文件不能透過委派開成 pull request。`knowledge.draft_org_doc` 的結果不會進入計畫起草，也沒有步驟會把那段文字變成委派的 pull request。見 [17 — 檢索目錄裡的知識](17-search-knowledge.md)。
-- 委派面板顯示的是父 workflow 的 `delegationStatus`。父快照帶有 `waitingForApproval` 時，面板顯示步驟標題、實體、完成定義、到期時間，以及 **Approve step** / **Reject step**。核准與拒絕都是對父 workflow 的 Update。這個儲存庫不會另外查詢子 workflow。父 workflow 沒有報告子 workflow 正在等待時，面板不會顯示那次等待。
+- 委派面板顯示的是父 workflow 的 `delegationStatus`。父快照帶有 `waitingForApproval` 時，面板顯示步驟標題、實體、完成定義、到期時間，以及 **Approve step** / **Reject step**。核准與拒絕都是對父 workflow 的 Update。這個儲存庫不會另外查詢子 workflow。父 workflow 沒有報告子 workflow 正在等待時，面板不會顯示那次等待。請到 Backstage 的 Temporal 頁面開啟子 workflow，在那裡查看和回覆。
+- agent 在執行中自己加的 workflow 步驟會等待核准。面板的核准區塊不顯示這個步驟的 `input`。核准前先看標題、實體與完成定義。
+- 兩個 agent 步驟相隔超過 24 小時時，程式代理可能已經清掉工作目錄。後面的步驟找不到前面步驟的檔案。
 - 委派沒有再次登入。簽入一次只發生在確認時的離線授權碼重新導向。再次登入是長任務的 reauth，見 [10 — 把長任務交給 Temporal 或 A2A](10-async-tasks.md)。
 - 鏈的上限。`temporal-code-agent` 會把每個值壓在下表的預設值以內。AI Chat 收得下更大的數字，但執行時仍會停在這個上限，所以只能調低：
 
