@@ -164,6 +164,7 @@ describe('ActionsToolGateway.list', () => {
     expect(tool).toMatchObject({
       id: 'catalog:get',
       description: 'Title of catalog:get: The action catalog:get',
+      summary: 'Title of catalog:get: The action catalog:get',
       readOnly: true,
     });
     expect(tool.inputSchema).toMatchObject({ type: 'object' });

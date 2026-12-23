@@ -149,6 +149,8 @@ export type DelegationServiceOptions = {
   approvalTimeoutSeconds: number;
   draftExpirySeconds?: number;
   toolCategories: Readonly<Record<string, string>>;
+  /** Summaries of the administrator. Each one replaces the summary of its tool. */
+  toolSummaries?: Readonly<Record<string, string>>;
   delegationDeny: readonly string[];
   denyEntities: readonly string[];
   /** Workflows that the drafting model gets a description of. */
@@ -276,10 +278,12 @@ export class DelegationService {
         continue;
       }
       const category = this.options.toolCategories[tool.id];
+      const summary = this.options.toolSummaries?.[tool.id] ?? tool.summary;
       availableTools.push({
         id: tool.id,
         readOnly: tool.readOnly,
         ...(category ? { category } : {}),
+        ...(summary ? { summary } : {}),
       });
     }
 

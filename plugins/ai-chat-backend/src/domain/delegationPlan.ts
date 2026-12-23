@@ -31,15 +31,18 @@ export const FORBIDDEN_AUTO_APPROVE_TOOL_CATEGORIES: ReadonlySet<string> =
 export type DelegationPlanOrigin = 'isolated_user_turn_draft' | 'other';
 
 /**
- * Sanitized tool descriptor passed into plan drafting. Remote MCP descriptions
- * are deliberately omitted so untrusted remote text cannot influence drafting.
+ * Sanitized tool descriptor passed into plan drafting. The text of remote MCP
+ * servers is deliberately omitted so untrusted text cannot influence drafting.
  */
 export type DraftAvailableTool = {
   id: string;
   readOnly: boolean;
   category?: string;
-  /** Administrator-authored summary only (never raw remote MCP description). */
-  adminSummary?: string;
+  /**
+   * The summary of a Backstage action, or the text that the administrator set
+   * for the tool. Never the description of a remote MCP server.
+   */
+  summary?: string;
 };
 
 /** Administrator upper-bound template for plan clamping. */

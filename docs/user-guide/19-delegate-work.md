@@ -173,6 +173,15 @@ A delegated run goes from the confirmed plan to the child workflow:
 
   The token, tool-call, and time limits apply to agent steps only. A workflow step uses its own limits and can run for at most 23 hours. Automatic approval is stricter: all four budget numbers must be strictly below the automatic-approval ceilings (defaults: tokens `30000`, tool calls `15`, steps `5`, wall clock `1800` seconds), and the plan lifetime cannot exceed the automatic-approval lifetime (default `3600` seconds). A plan with a workflow step, and a plan that included earlier conversation, always needs a person to confirm it. Tools in `merge`, `deploy`, or `permission`, and untagged write tools, cannot be listed in the automatic-approval template.
 
+  The model that drafts the plan sees one line for each tool. For a Backstage action, this is the title and the first sentence of its description, at most 200 characters. When that sentence does not say what the tool is for, write your own. The text of a remote MCP server is not used, because someone outside your organization can change it. Such a tool has a summary only when you write one:
+
+  ```yaml
+  aiChat:
+    delegation:
+      toolSummaries:
+        'catalog:query-catalog-entities': 'Find the entityRef and the owner of a service or a workflow'
+  ```
+
   A drafted plan gets the limits of `upperBound.budget`, unless the user asks for smaller ones. These are above the default automatic-approval ceilings, so such a plan is not approved automatically. To allow it, raise `maxTotalTokens`, `maxToolCalls` and `maxWallClockSeconds` of `autoApprove.maxBudget` above the limits of the plan, or lower `upperBound.budget`. `maxSteps` cannot be more than `maxStepsPerChain`, so for this value set `upperBound.budget.maxSteps` below `autoApprove.maxBudget.maxSteps`.
 
 - A user can have at most `maxChainsPerUser` delegations in progress (default `2`).
