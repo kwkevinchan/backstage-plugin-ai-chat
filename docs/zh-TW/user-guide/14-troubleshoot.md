@@ -72,8 +72,10 @@
    | `running`，很久沒有新的內容        | 模型或工具很慢                               | 一次模型呼叫最多等 `aiChat.llm.timeoutSeconds`（預設 120 秒）。一次工具呼叫最多等 `aiChat.toolTimeoutSeconds`（預設 60 秒）。整個 Run 最多工作 `aiChat.runTimeoutSeconds`（預設 300 秒） |
    | 按了停止，還是 `running`           | 停止請求還沒傳到跑它的後端                   | 停止回 202。迴圈被要求停止後，10 秒內還沒停的 Step 不再等，Run 直接寫成 `cancelled`                                                                                                      |
 
-   - Run 到了 `runTimeoutSeconds` 時，結束為 `completed`，結束原因 `timeout`。等待核准的時間不算在內。
+   - Run 到了 `runTimeoutSeconds` 時，結束為 `completed`，結束原因 `timeout`。等待核准的時間不算在內。`timeout` 是 Run。一次模型呼叫在 `aiChat.llm.timeoutSeconds` 內沒有回答時，Run 失敗，結束原因是 `model_timeout`。
    - Run 到了 `maxSteps` 或 `maxToolCallsPerRun` 時，結束為 `completed`，結束原因 `max_steps` 或 `max_tool_calls`。
+   - 模型達到輸出上限、而且有留下文字時，Run 結束為 `completed`，結束原因 `output_limit`。文字保留。那一次回答裡的工具呼叫不會執行，佇列暫停，對話也不會取標題。內容過濾留下部分文字時，結束為 `completed`，結束原因 `content_filter`，佇列和標題的規則相同。什麼都沒留下時，Run 失敗，結束原因是 `model_output_limit` 或 `model_content_filter`。
+   - 失敗的模型呼叫存 `model_<reason>`（`model_unreachable`、`model_rate_limited`、`model_server_error`、`model_rejected`、`model_invalid_response`、`model_interrupted`、`model_empty`，以及上面兩個），不再是 `error`。畫面顯示那個原因的固定句子。模型伺服器的回應本文不會進畫面，日誌裡只留狀態碼。
    - 後端記錄有 `Marked <n> run(s) expired: lease or approval wait timed out` 時，表示排程剛把 Run 標成 `expired`。
 
 4. **情況 D：模型看不到某個工具**

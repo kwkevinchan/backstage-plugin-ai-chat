@@ -15,6 +15,8 @@ import { Hooks } from '@kwkevinchan/ai-chat-harness';
 import { Item } from '@kwkevinchan/ai-chat-harness';
 import { ModelChunk } from '@kwkevinchan/ai-chat-harness';
 import { ModelClient } from '@kwkevinchan/ai-chat-harness';
+import { ModelFailureReason } from '@kwkevinchan/ai-chat-harness';
+import { ModelFinishReason } from '@kwkevinchan/ai-chat-harness';
 import { ModelImage } from '@kwkevinchan/ai-chat-harness';
 import { ModelImageData } from '@kwkevinchan/ai-chat-harness';
 import { ModelInput } from '@kwkevinchan/ai-chat-harness';
@@ -650,6 +652,10 @@ export { Item };
 export { ModelChunk };
 
 export { ModelClient };
+
+export { ModelFailureReason };
+
+export { ModelFinishReason };
 
 export { ModelImage };
 

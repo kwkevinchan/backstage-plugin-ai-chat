@@ -23,6 +23,8 @@ import type {
   JsonValue,
   ModelChunk,
   ModelClient,
+  ModelFailureReason,
+  ModelFinishReason,
   ModelInput,
   ModelMessage,
   ModelStreamOptions,
@@ -31,7 +33,12 @@ import type {
 } from '@kwkevinchan/ai-chat-harness';
 import { DEFAULT_MODEL_PROVIDER } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { jsonSchema, streamText } from './aiSdk';
-import { toModelRequestError } from './errors';
+import {
+  ModelRequestError,
+  requestIdOf,
+  retryAfterMsOf,
+  toModelRequestError,
+} from './errors';
 
 /** The longest function name that OpenAI-compatible servers accept. */
 const MAX_TOOL_NAME_LENGTH = 64;
@@ -126,6 +133,22 @@ export class AiSdkModelClient implements ModelClient {
       opts.reasoningEffort,
     );
 
+    let emitted = false;
+    let sawToolCall = false;
+    let finishReason: string | undefined;
+    let rawReason: string | undefined;
+    let requestId: string | undefined;
+    let retryAfterMs: number | undefined;
+    const noteHeaders = (
+      headers: Record<string, string | undefined> | undefined,
+    ) => {
+      if (!headers) return;
+      requestId = requestId ?? requestIdOf(headers);
+      if (retryAfterMs === undefined) retryAfterMs = retryAfterMsOf(headers);
+    };
+    const fail = (error: unknown): ModelRequestError =>
+      toModelRequestError(error, timeout, opts.signal, { emitted });
+
     try {
       const result = streamText({
         model: this.model,
@@ -148,12 +171,14 @@ export class AiSdkModelClient implements ModelClient {
       });
 
       for await (const part of result.fullStream) {
-        if (signal.aborted) {
-          throw toModelRequestError(new Error('aborted'), timeout, opts.signal);
-        }
+        if (opts.signal.aborted || timeout.aborted)
+          throw fail(new Error('aborted'));
         switch (part.type) {
           case 'text-delta':
-            if (part.text) yield { type: 'text', text: part.text };
+            if (part.text) {
+              if (part.text.trim().length > 0) emitted = true;
+              yield { type: 'text', text: part.text };
+            }
             break;
           case 'reasoning-start':
           case 'reasoning-end':
@@ -167,6 +192,7 @@ export class AiSdkModelClient implements ModelClient {
             break;
           case 'reasoning-delta':
             if (part.text || part.providerMetadata) {
+              if ((part.text ?? '').trim().length > 0) emitted = true;
               yield {
                 type: 'reasoning',
                 text: part.text ?? '',
@@ -177,6 +203,8 @@ export class AiSdkModelClient implements ModelClient {
             }
             break;
           case 'tool-call': {
+            emitted = true;
+            sawToolCall = true;
             const providerMetadata = signatureOf(part.providerMetadata);
             yield {
               type: 'tool_call',
@@ -189,6 +217,18 @@ export class AiSdkModelClient implements ModelClient {
           }
           case 'finish-step':
           case 'finish': {
+            if (part.type === 'finish-step') {
+              noteHeaders(part.response?.headers);
+            }
+            // The final `finish` part wins over `finish-step`.
+            if (part.type === 'finish' || finishReason === undefined) {
+              finishReason = part.finishReason;
+              rawReason =
+                typeof part.rawFinishReason === 'string' &&
+                part.rawFinishReason.length > 0
+                  ? part.rawFinishReason
+                  : undefined;
+            }
             if (this.deps.reportUsage === false) break;
             const usage =
               part.type === 'finish-step' ? part.usage : part.totalUsage;
@@ -197,15 +237,70 @@ export class AiSdkModelClient implements ModelClient {
             break;
           }
           case 'error':
-            throw toModelRequestError(part.error, timeout, opts.signal);
+            // Thrown here, before a later `finish` reason of `error`, so a
+            // stream that closed without a finish stays `interrupted`.
+            throw fail(part.error);
           default:
             break;
         }
       }
+      if (opts.signal.aborted || timeout.aborted)
+        throw fail(new Error('aborted'));
+      const failure = finishFailure(finishReason, sawToolCall);
+      if (failure) {
+        throw new ModelRequestError(finishFailureMessage(failure), {
+          reason: failure,
+          ...(requestId !== undefined && { requestId }),
+          ...(retryAfterMs !== undefined && { retryAfterMs }),
+        });
+      }
+      yield {
+        type: 'finish',
+        reason: mapFinishReason(finishReason),
+        ...(rawReason !== undefined && { rawReason }),
+        ...(requestId !== undefined && { requestId }),
+      };
     } catch (error) {
-      throw toModelRequestError(error, timeout, opts.signal);
+      throw fail(error);
     }
   }
+}
+
+/**
+ * A finish the loop must not treat as a normal stop. `interrupted` and a
+ * missing reason mean the stream ended early. `error`, and `tool-calls`
+ * with no call, mean the answer could not be read.
+ */
+function finishFailure(
+  reason: string | undefined,
+  sawToolCall: boolean,
+): ModelFailureReason | undefined {
+  if (reason === undefined || reason === 'interrupted') return 'interrupted';
+  if (reason === 'error') return 'invalid_response';
+  if (reason === 'tool-calls' && !sawToolCall) return 'invalid_response';
+  return undefined;
+}
+
+function mapFinishReason(reason: string | undefined): ModelFinishReason {
+  switch (reason) {
+    case 'stop':
+      return 'stop';
+    case 'length':
+      return 'length';
+    case 'content-filter':
+      return 'content_filter';
+    case 'tool-calls':
+      return 'tool_calls';
+    default:
+      return 'other';
+  }
+}
+
+function finishFailureMessage(reason: ModelFailureReason): string {
+  if (reason === 'interrupted') {
+    return 'The connection to the model server ended before the answer was complete.';
+  }
+  return 'The model server sent an answer that could not be read.';
 }
 
 /**

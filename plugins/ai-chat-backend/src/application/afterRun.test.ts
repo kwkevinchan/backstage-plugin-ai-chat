@@ -140,6 +140,14 @@ describe('afterRun', () => {
       'completed with the timeout',
       { status: 'completed' as const, endReason: 'timeout' as const },
     ],
+    [
+      'completed at the output limit',
+      { status: 'completed' as const, endReason: 'output_limit' as const },
+    ],
+    [
+      'completed by a content filter',
+      { status: 'completed' as const, endReason: 'content_filter' as const },
+    ],
   ])('pauses the queue when the run is %s', async (_name, outcome) => {
     const t = setup();
     const state = await t.afterRun({

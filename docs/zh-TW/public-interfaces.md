@@ -24,10 +24,10 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 
 | 入口                                                                         | 角色                  | API 報告                                                             | 匯出數 |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122    |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 124    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 134    |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 78     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 137    |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 15     |
@@ -56,7 +56,7 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 | `RunOutcome`         | type      | 一次迴圈呼叫的結果                                                                                                                                    |
 | `decideNextAction`   | function  | 只從紀錄算出下一步，所以任何後端都能接著推進 Run                                                                                                      |
 | `NextAction`         | type      | 迴圈的下一步                                                                                                                                          |
-| `StopReason`         | type      | 迴圈停下的上限：`max_steps`、`max_tool_calls`、`timeout`                                                                                              |
+| `StopReason`         | type      | 完成的 Run 為什麼提前停下：`max_steps`、`max_tool_calls`、`timeout`（Run 的工作時間）、`output_limit`、`content_filter`                               |
 | `CallContext`        | interface | 迴圈每次呼叫一起傳的資料                                                                                                                              |
 | `Clock`              | interface | 時間的埠，測試可以固定時間                                                                                                                            |
 | `IdGenerator`        | interface | 產生 id 的埠                                                                                                                                          |
@@ -69,7 +69,9 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 | `ModelClient`        | interface | 呼叫模型                                                                                                                                              |
 | `ModelStreamOptions` | type      | 模型呼叫除了輸入之外拿到的選項，包含從對話附件讀取 `{ mediaType, bytes }`（若已刪除則回傳 `undefined`）的 `readImage(image)` 及選填 `reasoningEffort` |
 | `ReasoningEffort`    | type      | 傳遞給支援可調推理模型配接器的推理強度（`'low' \| 'medium' \| 'high'`）                                                                               |
-| `ModelChunk`         | type      | 模型回答的一個片段                                                                                                                                    |
+| `ModelChunk`         | type      | 模型回答的一個片段，包含 `finish`（`stop`、`length`、`content_filter`、`tool_calls`、`other`）                                                        |
+| `ModelFinishReason`  | type      | 模型為什麼停下。客戶端送出 `finish` 片段時才有                                                                                                        |
+| `ModelFailureReason` | type      | 模型呼叫為什麼失敗。只從錯誤的 `reason` 讀，而且只接受這十個值                                                                                        |
 
 ### 紀錄和 Run
 
@@ -185,7 +187,7 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 | `ToolResult`                  | type      | `afterToolCall` hook 拿到和回傳的工具結果                                                                |
 | `Extensions`                  | type      | 迴圈從後端模組讀到的註冊                                                                                 |
 | `emptyExtensions`             | function  | 沒有任何註冊的 `Extensions`                                                                              |
-| `ModelCallOutcome`            | type      | 模型呼叫怎麼結束                                                                                         |
+| `ModelCallOutcome`            | type      | 模型呼叫怎麼結束：`ok`、`empty`、`failed`、`cancelled`、`timeout`、`truncated`                           |
 | `ModelCallRecord`             | type      | 迴圈量測的一次模型呼叫                                                                                   |
 | `ToolCallRecord`              | type      | 寫進紀錄的一筆工具結果的量測                                                                             |
 
@@ -297,39 +299,42 @@ const clock = new FakeClock();
 
 ### 對話、Run 和紀錄
 
-| 匯出                        | 類型      | 用途                                                   |
-| --------------------------- | --------- | ------------------------------------------------------ |
-| `ChatSession`               | interface | 一個對話                                               |
-| `ChatExpiredSessionSummary` | interface | 清單裡的一個過期對話                                   |
-| `ChatRun`                   | interface | 一個 Run                                               |
-| `ChatRunStatus`             | type      | Run 的狀態                                             |
-| `ChatRunUsage`              | interface | Run 到目前用掉的量                                     |
-| `ChatItem`                  | type      | 紀錄的一筆                                             |
-| `ChatItemKind`              | type      | 紀錄的種類                                             |
-| `ChatItemBody`              | type      | 紀錄的內容                                             |
-| `ChatDelivery`              | type      | 使用者訊息怎麼進入 Run：`direct`、`inserted`、`queued` |
-| `ChatInsertState`           | type      | 模型是否讀過插入訊息：`read`、`pending`、`unread`      |
-| `ChatAttachment`            | interface | 訊息的一張圖片                                         |
-| `ChatPageContext`           | interface | 使用者所在的頁面                                       |
-| `ChatReferenceInput`        | type      | 使用者附在訊息上的引用                                 |
-| `ChatMessageReference`      | type      | 訊息保存的引用                                         |
-| `ChatReferencedEntity`      | interface | 後端讀到的被引用實體                                   |
-| `ChatPlan`                  | interface | Agent 的計畫                                           |
-| `ChatPlanItemStatus`        | type      | 計畫一項的狀態                                         |
-| `ChatQueue`                 | interface | 對話的佇列                                             |
-| `ChatQueuedMessage`         | interface | 等 Run 結束才送的訊息                                  |
-| `ChatQueuePausedReason`     | type      | 佇列沒有自動送出下一則的原因                           |
-| `ChatShare`                 | interface | 擁有者看到的一個分享。一定有 `audience`。              |
-| `ChatShareAudience`         | type      | `subject` 或 `signed-in`                               |
-| `ChatShareMode`             | type      | `snapshot` 或 `live`                                   |
-| `ChatStepModelInput`        | interface | 一個 Step 給模型的輸入                                 |
-| `ChatModelMessage`          | type      | 模型輸入的一則訊息                                     |
-| `ChatTool`                  | interface | 對話提供給模型的工具                                   |
-| `ChatToolset`               | interface | 使用者可以在對話開關的工具集                           |
-| `ChatToolResultStatus`      | type      | 工具結果的狀態                                         |
-| `ChatToolDeniedReason`      | type      | 工具呼叫被拒的原因                                     |
-| `TOOL_RESULT_NOT_KNOWN`     | const     | 結果未知的呼叫，`tool-output-error` 的 `errorText`     |
-| `messageIdOfRun`            | function  | 一個 Run 在串流裡建立的 assistant 訊息 id              |
+| 匯出                        | 類型      | 用途                                                                            |
+| --------------------------- | --------- | ------------------------------------------------------------------------------- |
+| `ChatSession`               | interface | 一個對話                                                                        |
+| `ChatExpiredSessionSummary` | interface | 清單裡的一個過期對話                                                            |
+| `ChatRun`                   | interface | 一個 Run                                                                        |
+| `ChatRunStatus`             | type      | Run 的狀態                                                                      |
+| `ChatRunUsage`              | interface | Run 到目前用掉的量                                                              |
+| `MODEL_END_REASON_MESSAGES` | const     | `model_<reason>` 以及留下文字的 `output_limit`、`content_filter` 的固定英文句子 |
+| `ModelEndReasonMessageKey`  | type      | `MODEL_END_REASON_MESSAGES` 的一個鍵                                            |
+| `modelEndReasonMessage`     | function  | 已儲存 `endReason` 的固定句子；不認識時是 `undefined`                           |
+| `ChatItem`                  | type      | 紀錄的一筆                                                                      |
+| `ChatItemKind`              | type      | 紀錄的種類                                                                      |
+| `ChatItemBody`              | type      | 紀錄的內容                                                                      |
+| `ChatDelivery`              | type      | 使用者訊息怎麼進入 Run：`direct`、`inserted`、`queued`                          |
+| `ChatInsertState`           | type      | 模型是否讀過插入訊息：`read`、`pending`、`unread`                               |
+| `ChatAttachment`            | interface | 訊息的一張圖片                                                                  |
+| `ChatPageContext`           | interface | 使用者所在的頁面                                                                |
+| `ChatReferenceInput`        | type      | 使用者附在訊息上的引用                                                          |
+| `ChatMessageReference`      | type      | 訊息保存的引用                                                                  |
+| `ChatReferencedEntity`      | interface | 後端讀到的被引用實體                                                            |
+| `ChatPlan`                  | interface | Agent 的計畫                                                                    |
+| `ChatPlanItemStatus`        | type      | 計畫一項的狀態                                                                  |
+| `ChatQueue`                 | interface | 對話的佇列                                                                      |
+| `ChatQueuedMessage`         | interface | 等 Run 結束才送的訊息                                                           |
+| `ChatQueuePausedReason`     | type      | 佇列沒有自動送出下一則的原因                                                    |
+| `ChatShare`                 | interface | 擁有者看到的一個分享。一定有 `audience`。                                       |
+| `ChatShareAudience`         | type      | `subject` 或 `signed-in`                                                        |
+| `ChatShareMode`             | type      | `snapshot` 或 `live`                                                            |
+| `ChatStepModelInput`        | interface | 一個 Step 給模型的輸入                                                          |
+| `ChatModelMessage`          | type      | 模型輸入的一則訊息                                                              |
+| `ChatTool`                  | interface | 對話提供給模型的工具                                                            |
+| `ChatToolset`               | interface | 使用者可以在對話開關的工具集                                                    |
+| `ChatToolResultStatus`      | type      | 工具結果的狀態                                                                  |
+| `ChatToolDeniedReason`      | type      | 工具呼叫被拒的原因                                                              |
+| `TOOL_RESULT_NOT_KNOWN`     | const     | 結果未知的呼叫，`tool-output-error` 的 `errorText`                              |
+| `messageIdOfRun`            | function  | 一個 Run 在串流裡建立的 assistant 訊息 id                                       |
 
 ### 串流的資料 chunk
 
@@ -455,7 +460,7 @@ const path = chatPaths.session('s1');
 | `urlForLog`                          | function  | 寫日誌前去掉 URL 的帳號密碼、查詢參數和片段                                                 |
 | `sanitizeErrorForLog`                | function  | 寫日誌前遮蔽錯誤裡的密鑰和 Bearer 權杖                                                      |
 
-下列 23 個匯出從 `@kwkevinchan/ai-chat-harness` 轉出，用途見 harness 的表：`AgentDefinition`、`AiChatHarnessExtensionPoint`、`BeforeToolCallDecision`、`ContextProvider`、`HookName`、`Hooks`、`Item`、`ModelChunk`、`ModelClient`、`ModelImage`、`ModelImageData`、`ModelInput`、`ModelMessage`、`ModelStreamOptions`、`ModelToolCall`、`PlanningMode`、`RunSummary`、`Skill`、`SkillProvider`、`StepContext`、`ToolCall`、`ToolDescriptor`、`ToolResult`。
+下列 25 個匯出從 `@kwkevinchan/ai-chat-harness` 轉出，用途見 harness 的表：`AgentDefinition`、`AiChatHarnessExtensionPoint`、`BeforeToolCallDecision`、`ContextProvider`、`HookName`、`Hooks`、`Item`、`ModelChunk`、`ModelClient`、`ModelFailureReason`、`ModelFinishReason`、`ModelImage`、`ModelImageData`、`ModelInput`、`ModelMessage`、`ModelStreamOptions`、`ModelToolCall`、`PlanningMode`、`RunSummary`、`Skill`、`SkillProvider`、`StepContext`、`ToolCall`、`ToolDescriptor`、`ToolResult`。
 
 若需使用靜態 `apiKey` 與內建 OAuth 2.0 `client_credentials` 以外的驗證方式（例如 mTLS、AWS SigV4、雲端 Managed Identity 或企業客製換票），請透過 `setModelFetch` 注入自訂 `fetch`（或在自訂 `addModelProvider`／`addEmbeddingProvider` 工廠內包裝 `fetch`）：
 

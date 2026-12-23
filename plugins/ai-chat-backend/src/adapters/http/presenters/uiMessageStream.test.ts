@@ -540,7 +540,7 @@ describe('UiMessageStreamPresenter', () => {
     expect(chunks.slice(-2)).toEqual([
       {
         type: 'data-run',
-        data: { runId: RUN, status: 'failed' },
+        data: { runId: RUN, status: 'failed', endReason: 'error' },
         transient: true,
       },
       { type: 'error', errorText: 'The model call failed.' },
@@ -548,6 +548,38 @@ describe('UiMessageStreamPresenter', () => {
     expect(JSON.stringify(chunks)).not.toContain('sk-secret');
     expect(JSON.stringify(chunks)).not.toContain('provider said');
     await throughSdk(chunks);
+  });
+
+  it('names a classified model failure on data-run and uses the shared sentence', () => {
+    const chunks = present([
+      { type: 'run.started', runId: RUN },
+      {
+        type: 'run.ended',
+        outcome: {
+          status: 'failed',
+          message: 'ignored',
+          reason: 'rate_limited',
+          cause: new Error('slow down SECRET-BODY'),
+        },
+      },
+    ]);
+    expect(chunks.slice(-2)).toEqual([
+      {
+        type: 'data-run',
+        data: {
+          runId: RUN,
+          status: 'failed',
+          endReason: 'model_rate_limited',
+        },
+        transient: true,
+      },
+      {
+        type: 'error',
+        errorText:
+          'The model server is receiving too many requests. Wait a moment, then retry.',
+      },
+    ]);
+    expect(JSON.stringify(chunks)).not.toContain('SECRET-BODY');
   });
 
   it('ends a cancelled run with the state and then abort', async () => {
@@ -884,7 +916,7 @@ describe('UiMessageStreamPresenter', () => {
     expect(chunks.slice(-2)).toEqual([
       {
         type: 'data-run',
-        data: { runId: RUN, status: 'failed' },
+        data: { runId: RUN, status: 'failed', endReason: 'error' },
         transient: true,
       },
       { type: 'error', errorText: 'The run stopped.' },

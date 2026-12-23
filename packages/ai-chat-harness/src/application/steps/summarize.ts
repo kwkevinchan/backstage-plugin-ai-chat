@@ -22,6 +22,7 @@ import {
   type SummaryPlan,
 } from '../../domain';
 import type { HarnessEvent } from '../events';
+import type { ModelFinishReason } from '../ports/ModelClient';
 import type { ModelCallOutcome } from '../ports/RunObserver';
 import type { AdvanceRunDeps, AdvanceRunRequest } from '../types';
 import { untilAborted } from './abortable';
@@ -75,6 +76,7 @@ export async function* summarize(
   const input = buildSummaryInput(plan, req.budget, deps.prompts);
   const startedAt = deps.clock.now().getTime();
   let reported: { inputTokens: number; outputTokens: number } | undefined;
+  let finishReason: ModelFinishReason | undefined;
   const observe = (outcome: ModelCallOutcome, errorStatus?: number) => {
     countTokens(usage, reported);
     observeModelCall(deps, req, {
@@ -82,6 +84,7 @@ export async function* summarize(
       step,
       durationMs: msSince(deps, startedAt),
       outcome,
+      ...(finishReason !== undefined && { finishReason }),
       ...(errorStatus !== undefined && { errorStatus }),
       ...reported,
       toolCallsRequested: 0,
@@ -98,8 +101,11 @@ export async function* summarize(
       req.signal,
     )) {
       // The request offers no tools, so a call in the answer is ignored.
+      // A `length` finish is not a failure: the text is kept, cut to
+      // SUMMARY_MAX_CHARS. An `interrupted` failure throws and is caught below.
       if (chunk.type === 'text') text += chunk.text;
       else if (chunk.type === 'usage') reported = usageOf(chunk) ?? reported;
+      else if (chunk.type === 'finish') finishReason = chunk.reason;
     }
   } catch (error) {
     if (req.signal.aborted) {

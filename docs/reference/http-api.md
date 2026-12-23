@@ -69,7 +69,7 @@ Routes that send a message, decide an approval, resume, or follow a Run return a
 - Each chunk is one line `data: <JSON>`. The final line is `data: [DONE]`.
 - After 15 seconds with no chunks, the backend sends a comment line `: keep-alive`. Comments are not events.
 - Disconnecting the client does not stop the Run.
-- After streaming begins, the backend cannot change the status code. If a stream fails mid-flight, the backend sends `{ "type": "error", "errorText": "The run stopped." }` and `[DONE]`, and writes error details only to logs.
+- After streaming begins, the backend cannot change the status code. A failed model call sends `data-run` with `status` `failed` and `endReason` (`model_<reason>`, or `error` when the failure has no classified reason), then `{ "type": "error", "errorText": "<fixed sentence>" }` and `[DONE]`. The sentence is the shared text for that reason, for example `The model server had an error.` A stream that ends without `run.ended` uses `endReason` `error` and `errorText` `The run stopped.` The body of the model server is not sent. Details stay in the logs.
 
 Stream chunk types: `start`, `start-step`, `text-start`, `text-delta`, `text-end`, `reasoning-start`, `reasoning-delta`, `reasoning-end`, `tool-input-available`, `tool-approval-request`, `tool-approval-response`, `tool-output-available`, `tool-output-error`, `tool-output-denied`, `finish-step`, `finish`, `error`, `abort`. Data chunks: `data-run`, `data-item`, `data-notice`, `data-queue` (these four are not stored in messages), `data-plan`, `data-inserted`.
 

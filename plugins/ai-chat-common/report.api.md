@@ -746,7 +746,6 @@ export interface ChatRun {
 
 // @public
 export interface ChatRunData {
-  // (undocumented)
   endReason?: string;
   // (undocumented)
   runId: string;
@@ -1197,6 +1196,28 @@ export function mintAsyncTaskGrant(args: {
   secret: string;
   claims: AsyncTaskGrantClaims;
 }): Promise<string>;
+
+// @public
+export const MODEL_END_REASON_MESSAGES: {
+  readonly model_unreachable: 'Could not reach the model server.';
+  readonly model_timeout: 'The model server did not answer in time.';
+  readonly model_rate_limited: 'The model server is receiving too many requests. Wait a moment, then retry.';
+  readonly model_server_error: 'The model server had an error.';
+  readonly model_rejected: 'The model server refused the request. If it happens again, contact your administrator.';
+  readonly model_invalid_response: 'The model server sent an answer that could not be read.';
+  readonly model_interrupted: 'The connection to the model server ended before the answer was complete.';
+  readonly model_output_limit: 'The model reached its output limit before it gave an answer.';
+  readonly model_content_filter: 'The model refused, or the model server filtered the answer.';
+  readonly model_empty: 'The model gave no answer.';
+  readonly output_limit: 'The answer is cut off: the model reached its output limit.';
+  readonly content_filter: 'The model refused, or the model server filtered part of this answer.';
+};
+
+// @public
+export function modelEndReasonMessage(endReason: string): string | undefined;
+
+// @public
+export type ModelEndReasonMessageKey = keyof typeof MODEL_END_REASON_MESSAGES;
 
 // @public
 export interface ProposeDelegationPlanResponse {

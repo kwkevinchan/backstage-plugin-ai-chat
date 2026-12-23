@@ -435,6 +435,51 @@ describe('AdvanceRun: the context budget (H-09)', () => {
       expect(await t.read()).toEqual(before);
     });
 
+    it('keeps a summary the model cut off at its output limit', async () => {
+      const t = await kit({
+        script: [
+          [
+            say('The summary.'),
+            { type: 'finish', reason: 'length', rawReason: 'length' },
+          ],
+          [say('The answer.')],
+        ],
+        tools: [readTool],
+        budget,
+        log: longSession(8),
+      });
+      const { outcome } = await t.execute();
+      expect(outcome).toEqual({ status: 'completed' });
+      const summary = (await t.read()).find(item => item.kind === 'summary');
+      expect(summary).toMatchObject({ text: 'The summary.' });
+      expect(t.observed.modelCalls[0]).toMatchObject({
+        purpose: 'summary',
+        outcome: 'ok',
+        finishReason: 'length',
+      });
+    });
+
+    it('counts an interrupted summary as a failed summary and still answers', async () => {
+      const error = new Error('closed early');
+      (error as { reason?: string }).reason = 'interrupted';
+      const t = await kit({
+        script: [error, [say('The answer.')]],
+        tools: [readTool],
+        budget,
+        log: longSession(8),
+      });
+      const { events, outcome } = await t.execute();
+      expect(outcome).toEqual({ status: 'completed' });
+      expect(events).toContainEqual(
+        expect.objectContaining({ type: 'summary.failed' }),
+      );
+      expect(t.observed.modelCalls[0]).toMatchObject({
+        purpose: 'summary',
+        outcome: 'failed',
+      });
+      expect(await t.kinds()).toContain('agent_message');
+    });
+
     it('throws LeaseLost out of the loop when the summary cannot be written', async () => {
       const t = await kit({
         script: [[say('The summary.')]],

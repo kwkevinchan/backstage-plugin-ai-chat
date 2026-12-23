@@ -20,8 +20,25 @@ import { unreadInserted } from './inputs';
 import { needsApproval } from './policy';
 import type { RunUsage } from './run';
 
-/** @public */
-export type StopReason = 'max_steps' | 'max_tool_calls' | 'timeout';
+/**
+ * Why a completed run stopped short of a normal answer.
+ *
+ * - `max_steps`, `max_tool_calls`: a limit of the run.
+ * - `timeout`: the working time of the run ran out. This is not a model
+ *   call that timed out (`model_timeout` on a failed run).
+ * - `output_limit`: the model hit its output limit. The text is kept, and
+ *   tool calls from that answer are not run.
+ * - `content_filter`: the model or the server filtered the answer. The text
+ *   is kept, and tool calls from that answer are not run.
+ *
+ * @public
+ */
+export type StopReason =
+  | 'max_steps'
+  | 'max_tool_calls'
+  | 'timeout'
+  | 'output_limit'
+  | 'content_filter';
 
 /**
  * What the loop does next.

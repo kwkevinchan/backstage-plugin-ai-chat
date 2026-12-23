@@ -969,9 +969,14 @@ export class RunSupervisor {
 function forSubscribers(event: HarnessEvent): HarnessEvent {
   if (event.type === 'summary.failed') return { type: 'summary.failed' };
   if (event.type === 'run.ended' && event.outcome.status === 'failed') {
+    const { message, reason } = event.outcome;
     return {
       type: 'run.ended',
-      outcome: { status: 'failed', message: event.outcome.message },
+      outcome: {
+        status: 'failed',
+        message,
+        ...(reason !== undefined && { reason }),
+      },
     };
   }
   return event;
@@ -1000,7 +1005,10 @@ function statusOf(outcome: RunOutcome): [RunTransitionTarget, string?] {
     case 'cancelled':
       return ['cancelled', 'user'];
     case 'failed':
-      return ['failed', 'error'];
+      return [
+        'failed',
+        outcome.reason !== undefined ? `model_${outcome.reason}` : 'error',
+      ];
     default:
       return outcome satisfies never;
   }

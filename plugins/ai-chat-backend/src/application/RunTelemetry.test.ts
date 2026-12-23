@@ -137,6 +137,28 @@ describe('RunTelemetry (O-01)', () => {
     expect(duration?.options.buckets?.slice(-1)).toEqual([600]);
   });
 
+  it('logs a truncated call with its finish reason and records that outcome', () => {
+    const metrics = new RecordingMetrics();
+    const log = logger();
+    new RunTelemetry(metrics, log).modelCall({
+      ...step,
+      outcome: 'truncated',
+      finishReason: 'length',
+    });
+    expect(log.info).toHaveBeenCalledWith(
+      'Model call',
+      expect.objectContaining({
+        outcome: 'truncated',
+        finishReason: 'length',
+      }),
+    );
+    expect(metrics.of('ai_chat.model.duration')).toEqual([
+      expect.objectContaining({
+        attributes: expect.objectContaining({ outcome: 'truncated' }),
+      }),
+    ]);
+  });
+
   it('logs a step and records its duration in seconds, its tokens, its context and its providers', () => {
     const metrics = new RecordingMetrics();
     const log = logger();

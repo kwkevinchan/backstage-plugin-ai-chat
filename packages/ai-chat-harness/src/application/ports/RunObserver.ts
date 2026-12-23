@@ -19,6 +19,7 @@ import type {
   ToolDeniedReason,
   ToolResultStatus,
 } from '../../domain';
+import type { ModelFinishReason } from './ModelClient';
 
 /**
  * How a model call ended.
@@ -30,6 +31,8 @@ import type {
  *   deadline: the user stopped the run, the backend shut down, or the host
  *   lost the lease of the run.
  * - `timeout`: the working time of the run ran out.
+ * - `truncated`: the answer was cut off (`length` or `content_filter`) and
+ *   the text or the tool calls were kept.
  *
  * @public
  */
@@ -38,7 +41,8 @@ export type ModelCallOutcome =
   | 'empty'
   | 'failed'
   | 'cancelled'
-  | 'timeout';
+  | 'timeout'
+  | 'truncated';
 
 /**
  * What became of the text of one context provider in a step: in the context
@@ -91,6 +95,11 @@ export type ModelCallRecord = {
    */
   durationMs: number;
   outcome: ModelCallOutcome;
+  /**
+   * Why the model stopped, when the client reported a `finish` chunk. Absent
+   * when the client did not.
+   */
+  finishReason?: ModelFinishReason;
   /**
    * The `status` of the error of a failed call, when it is an integer from 100
    * to 599 (an HTTP status). The error itself is never passed on.
