@@ -1387,7 +1387,7 @@ export interface Config {
          * @visibility backend
          */
         budget?: {
-          /** Maximum total tokens across the delegation. Defaults to 100000. @visibility backend */
+          /** Maximum total tokens across the delegation. Defaults to 500000. @visibility backend */
           maxTotalTokens?: number;
           /** Maximum total tool calls across the delegation. Defaults to 40. @visibility backend */
           maxToolCalls?: number;

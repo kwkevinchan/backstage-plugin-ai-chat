@@ -558,6 +558,7 @@ describe('Temporal delegation service & action', () => {
         actionId: DELIVER_DELEGATION_RESULT_ACTION_ID,
         conversationId: h.session.id,
       });
+      expect(startedCall.input.limits.maxTokens).toBe(10_000);
       expect(startedCall.input.limits.denyEntities).toEqual([
         'component:default/prod-*',
       ]);

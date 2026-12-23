@@ -54,9 +54,12 @@ const DRAFT_SYSTEM_PROMPT = [
   'Never assume tools that are not listed. Put write or approval-gated tools that must run unattended into directWriteTools.',
   'Each step may optionally specify kind ("agent" or "workflow"), entityRef, requiresApproval (boolean), instructions, role ("researcher" or "coder"), repo, baseBranch, verifyCommands, verifyCwd, or input.',
   'To change a repository and deliver a pull request, use a step of kind "workflow" with the entityRef of a listed workflow whose description fits. Its "input" may only have fields of the inputSchema of that workflow.',
+  'Give every agent step a role: "researcher" when it only reads, "coder" only when it changes files in a repository. Without a role the step runs as a coder.',
+  'The run sees only the task and the instructions of the steps. Write every known identifier that a step needs, such as an entityRef or a workflow ID, into its instructions.',
+  'Leave "budget" out: the plan then gets the limits of the upper bound. Only when the user request asks for a limit, add "budget" with that field: maxTotalTokens, maxToolCalls, maxSteps or maxWallClockSeconds.',
   'When required information such as the repository or the branch is not given, do not guess it. Reply with only {"missing":["what is missing"]} instead of a plan.',
   'Reply with a single JSON object only (no prose) matching:',
-  '{"goal":"string","taskInstructions":"only with conversation","workspaceId":"optional-id","steps":[{"id":"step-1","title":"string","dod":"string","kind":"agent","entityRef":"optional-ref","requiresApproval":false,"instructions":"optional","input":{}}],"allowedTools":["toolId"],"directWriteTools":["toolId"],"budget":{"maxTotalTokens":10000,"maxToolCalls":10,"maxSteps":3,"maxWallClockSeconds":1800},"ttlSeconds":3600}',
+  '{"goal":"string","taskInstructions":"only with conversation","workspaceId":"optional-id","steps":[{"id":"step-1","title":"string","dod":"string","kind":"agent","role":"researcher","entityRef":"optional-ref","requiresApproval":false,"instructions":"optional","input":{}}],"allowedTools":["toolId"],"directWriteTools":["toolId"],"ttlSeconds":3600}',
 ].join('\n');
 
 /**
