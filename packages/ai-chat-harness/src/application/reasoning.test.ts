@@ -133,6 +133,7 @@ describe('AdvanceRun: the reasoning of the model (D-33)', () => {
     expect(outcome).toEqual({
       status: 'failed',
       message: 'The model gave no answer.',
+      reason: 'empty',
     });
     expect(await t.kinds()).toEqual(['user_message']);
   });

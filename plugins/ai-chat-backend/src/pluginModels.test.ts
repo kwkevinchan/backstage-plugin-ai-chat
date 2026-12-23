@@ -347,7 +347,7 @@ describe('aiChatPlugin: models and limits (P3-07)', () => {
                       { type: 'text-end', id: 't' },
                       {
                         type: 'finish',
-                        finishReason: 'stop' as const,
+                        finishReason: { unified: 'stop', raw: 'stop' },
                         usage: {
                           inputTokens: {
                             total: 1,

@@ -296,6 +296,38 @@ describe('RunSupervisor', () => {
     expect(JSON.stringify(seen)).not.toContain('provider said');
   });
 
+  it('keeps a model failure reason for subscribers and stores model_<reason>', async () => {
+    const outcome: RunOutcome = {
+      status: 'failed',
+      message:
+        'The model server is receiving too many requests. Wait a moment, then retry.',
+      reason: 'rate_limited',
+      cause: Object.assign(new Error('slow down SECRET-BODY'), { status: 429 }),
+    };
+    const { supervisor, runs } = setup(async function* () {
+      yield { type: 'run.ended', outcome };
+      return outcome;
+    });
+    const handle = supervisor.launch(leased('r1', 'lease-1'), request);
+    const seen: HostEvent[] = [];
+    for await (const event of handle.events) seen.push(event);
+    expect(seen[seen.length - 1]).toEqual({
+      type: 'run.ended',
+      outcome: {
+        status: 'failed',
+        message:
+          'The model server is receiving too many requests. Wait a moment, then retry.',
+        reason: 'rate_limited',
+      },
+    });
+    expect(JSON.stringify(seen)).not.toContain('SECRET-BODY');
+    expect(runs.transition).toHaveBeenCalledWith(
+      'r1',
+      'failed',
+      expect.objectContaining({ endReason: 'model_rate_limited' }),
+    );
+  });
+
   it('keeps the cause of a port error from the subscribers too', async () => {
     const { supervisor } = setup(async function* () {
       yield { type: 'run.started', runId: 'r1' };

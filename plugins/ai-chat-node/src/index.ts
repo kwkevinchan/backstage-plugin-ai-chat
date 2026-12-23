@@ -108,6 +108,8 @@ export type {
   Hooks,
   ModelChunk,
   ModelClient,
+  ModelFailureReason,
+  ModelFinishReason,
   ModelImage,
   ModelImageData,
   ModelInput,

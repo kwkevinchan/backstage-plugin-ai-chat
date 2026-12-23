@@ -16,6 +16,7 @@
 
 import {
   messageIdOfRun,
+  modelEndReasonMessage,
   TOOL_RESULT_NOT_KNOWN,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type {
@@ -481,14 +482,17 @@ export class UiMessageStreamPresenter {
           finishReason: 'stop',
         });
         break;
-      case 'failed':
+      case 'failed': {
         // `useChat` stops reading at `error`: the state comes first, and no
-        // `finish` follows.
-        chunks.push(this.run('failed'), {
+        // `finish` follows. `endReason` is `model_<reason>` or `error`.
+        const endReason =
+          outcome.reason !== undefined ? `model_${outcome.reason}` : 'error';
+        chunks.push(this.run('failed', endReason), {
           type: 'error',
-          errorText: outcome.message,
+          errorText: modelEndReasonMessage(endReason) ?? outcome.message,
         });
         break;
+      }
       case 'cancelled':
         chunks.push(this.run('cancelled'), { type: 'abort' });
         break;

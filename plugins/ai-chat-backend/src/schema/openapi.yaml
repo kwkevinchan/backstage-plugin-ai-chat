@@ -471,6 +471,17 @@ components:
           type: boolean
         endReason:
           type: string
+          description: >
+            Why the run ended, when it has ended. A limit is `max_steps`,
+            `max_tool_calls`, or `timeout` (the run's own working time).
+            A cut-off answer that was kept is `output_limit` or `content_filter`.
+            A failed model call is `model_unreachable`, `model_timeout`,
+            `model_rate_limited`, `model_server_error`, `model_rejected`,
+            `model_invalid_response`, `model_interrupted`, `model_output_limit`,
+            `model_content_filter`, or `model_empty`. Any other failure is
+            `error`. `model_timeout` is the model server; `timeout` is the run.
+            Other values (`user`, `shutdown`, `lease_expired`, `approval_timeout`,
+            `not_started`) are written by the backend, not by the model.
         startedAt:
           type: string
         endedAt:

@@ -40,6 +40,10 @@ import type {
  *   only measured: it is not stored and does not change the answer. When it
  *   comes more than once, the last one counts. A model that reports nothing
  *   leaves it out.
+ * - `finish`: why the model stopped, at most one, at the end of the call.
+ *   `requestId` is the `x-request-id` response header, when the server sent
+ *   one. A client that never emits `finish` is unchanged: a missing finish is
+ *   not a failure and not a cut-off answer.
  *
  * @public
  */
@@ -53,7 +57,31 @@ export type ModelChunk =
       input: JsonValue;
       providerMetadata?: JsonObject;
     }
-  | { type: 'usage'; inputTokens: number; outputTokens: number };
+  | { type: 'usage'; inputTokens: number; outputTokens: number }
+  | {
+      type: 'finish';
+      reason: ModelFinishReason;
+      rawReason?: string;
+      requestId?: string;
+    };
+
+/**
+ * Why the model stopped, as the loop understands it.
+ *
+ * - `stop`: the model finished the answer.
+ * - `length`: the output limit cut the answer off.
+ * - `content_filter`: the model or the server filtered the answer.
+ * - `tool_calls`: the model asked for tools.
+ * - `other`: any other reported reason, including an unknown one.
+ *
+ * @public
+ */
+export type ModelFinishReason =
+  | 'stop'
+  | 'length'
+  | 'content_filter'
+  | 'tool_calls'
+  | 'other';
 
 /**
  * The bytes of an image of a message, as `ModelStreamOptions.readImage`

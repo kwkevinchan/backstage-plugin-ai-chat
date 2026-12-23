@@ -24,10 +24,10 @@ The export count is the number of lines starting with `export` in each API repor
 
 | Entrypoint                                                                   | Role                  | API Report                                                           | Exports |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 122     |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 124     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 133     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 78      |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 136     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 15      |
@@ -56,7 +56,7 @@ The Agent loop itself. It does not depend on Backstage. The backend plugin uses 
 | `RunOutcome`         | type      | Outcome of one loop invocation                                                                                                                                                                  |
 | `decideNextAction`   | function  | Computes the next action from records alone so any backend can resume a Run                                                                                                                     |
 | `NextAction`         | type      | Next action of the loop                                                                                                                                                                         |
-| `StopReason`         | type      | Limits that stop the loop: `max_steps`, `max_tool_calls`, `timeout`                                                                                                                             |
+| `StopReason`         | type      | Why a completed run stopped short: `max_steps`, `max_tool_calls`, `timeout` (the run's working time), `output_limit`, `content_filter`                                                          |
 | `CallContext`        | interface | Data passed with every call of the loop                                                                                                                                                         |
 | `Clock`              | interface | Time port so tests can control time                                                                                                                                                             |
 | `IdGenerator`        | interface | Port that generates ids                                                                                                                                                                         |
@@ -69,7 +69,9 @@ The Agent loop itself. It does not depend on Backstage. The backend plugin uses 
 | `ModelClient`        | interface | Calls the model                                                                                                                                                                                 |
 | `ModelStreamOptions` | type      | Options passed to a model call besides input, including `readImage(image)` returning `{ mediaType, bytes }` from Session attachments (or `undefined` if deleted) and optional `reasoningEffort` |
 | `ReasoningEffort`    | type      | Reasoning effort level (`'low' \| 'medium' \| 'high'`) forwarded to model adapters supporting configurable reasoning                                                                            |
-| `ModelChunk`         | type      | One chunk of a model reply                                                                                                                                                                      |
+| `ModelChunk`         | type      | One chunk of a model reply, including `finish` (`stop`, `length`, `content_filter`, `tool_calls`, `other`)                                                                                      |
+| `ModelFinishReason`  | type      | Why the model stopped, when the client emits a `finish` chunk                                                                                                                                   |
+| `ModelFailureReason` | type      | Why a model call failed. Read only from an error's `reason`, and only these ten values                                                                                                          |
 
 ### Records and Runs
 
@@ -185,7 +187,7 @@ The Agent loop itself. It does not depend on Backstage. The backend plugin uses 
 | `ToolResult`                  | interface | Tool result received and returned by `afterToolCall` hooks                                                                   |
 | `Extensions`                  | type      | Registrations read by the loop from backend modules                                                                          |
 | `emptyExtensions`             | function  | `Extensions` with no registrations                                                                                           |
-| `ModelCallOutcome`            | type      | How a model call ended                                                                                                       |
+| `ModelCallOutcome`            | type      | How a model call ended: `ok`, `empty`, `failed`, `cancelled`, `timeout`, `truncated`                                         |
 | `ModelCallRecord`             | type      | Measurement of one model call recorded by the loop                                                                           |
 | `ToolCallRecord`              | type      | Measurement of one tool result written to the item log                                                                       |
 
@@ -297,39 +299,42 @@ Types, permissions, constants, and functions shared between frontend and backend
 
 ### Sessions, Runs, and Records
 
-| Export                      | Kind      | Purpose                                                                 |
-| --------------------------- | --------- | ----------------------------------------------------------------------- |
-| `ChatSession`               | interface | One Session                                                             |
-| `ChatExpiredSessionSummary` | interface | One expired Session in a list                                           |
-| `ChatRun`                   | interface | One Run                                                                 |
-| `ChatRunStatus`             | type      | Run status                                                              |
-| `ChatRunUsage`              | interface | Usage consumed by a Run so far                                          |
-| `ChatItem`                  | type      | One record                                                              |
-| `ChatItemKind`              | type      | Record kind                                                             |
-| `ChatItemBody`              | type      | Record body                                                             |
-| `ChatDelivery`              | type      | How a user message entered a Run: `direct`, `inserted`, `queued`        |
-| `ChatInsertState`           | type      | Whether the model read an inserted message: `read`, `pending`, `unread` |
-| `ChatAttachment`            | interface | One image on a message                                                  |
-| `ChatPageContext`           | interface | Page the user was on                                                    |
-| `ChatReferenceInput`        | type      | Reference attached to a message                                         |
-| `ChatMessageReference`      | type      | Reference stored on a message                                           |
-| `ChatReferencedEntity`      | interface | Referenced entity read by the backend                                   |
-| `ChatPlan`                  | interface | Agent plan                                                              |
-| `ChatPlanItemStatus`        | type      | Status of one plan item                                                 |
-| `ChatQueue`                 | interface | Session queue                                                           |
-| `ChatQueuedMessage`         | interface | Message waiting for the Run to end                                      |
-| `ChatQueuePausedReason`     | type      | Why the queue did not automatically send its next message               |
-| `ChatShare`                 | interface | One share as seen by the owner. Always has `audience`.                  |
-| `ChatShareAudience`         | type      | `subject` or `signed-in`                                                |
-| `ChatShareMode`             | type      | `snapshot` or `live`                                                    |
-| `ChatStepModelInput`        | interface | Model input for one Step                                                |
-| `ChatModelMessage`          | type      | One message in model input                                              |
-| `ChatTool`                  | interface | Tool offered to the model in a Session                                  |
-| `ChatToolset`               | interface | Toolset the user can toggle on a Session                                |
-| `ChatToolResultStatus`      | type      | Tool result status                                                      |
-| `ChatToolDeniedReason`      | type      | Reason a tool call was denied                                           |
-| `TOOL_RESULT_NOT_KNOWN`     | const     | `errorText` on `tool-output-error` when a tool call outcome is unknown  |
-| `messageIdOfRun`            | function  | Assistant message id created by a Run in the stream                     |
+| Export                      | Kind      | Purpose                                                                                        |
+| --------------------------- | --------- | ---------------------------------------------------------------------------------------------- |
+| `ChatSession`               | interface | One Session                                                                                    |
+| `ChatExpiredSessionSummary` | interface | One expired Session in a list                                                                  |
+| `ChatRun`                   | interface | One Run                                                                                        |
+| `ChatRunStatus`             | type      | Run status                                                                                     |
+| `ChatRunUsage`              | interface | Usage consumed by a Run so far                                                                 |
+| `MODEL_END_REASON_MESSAGES` | const     | Fixed English sentences for `model_<reason>` and for a kept `output_limit` or `content_filter` |
+| `ModelEndReasonMessageKey`  | type      | One key of `MODEL_END_REASON_MESSAGES`                                                         |
+| `modelEndReasonMessage`     | function  | The fixed sentence for a stored `endReason`, or `undefined` when unknown                       |
+| `ChatItem`                  | type      | One record                                                                                     |
+| `ChatItemKind`              | type      | Record kind                                                                                    |
+| `ChatItemBody`              | type      | Record body                                                                                    |
+| `ChatDelivery`              | type      | How a user message entered a Run: `direct`, `inserted`, `queued`                               |
+| `ChatInsertState`           | type      | Whether the model read an inserted message: `read`, `pending`, `unread`                        |
+| `ChatAttachment`            | interface | One image on a message                                                                         |
+| `ChatPageContext`           | interface | Page the user was on                                                                           |
+| `ChatReferenceInput`        | type      | Reference attached to a message                                                                |
+| `ChatMessageReference`      | type      | Reference stored on a message                                                                  |
+| `ChatReferencedEntity`      | interface | Referenced entity read by the backend                                                          |
+| `ChatPlan`                  | interface | Agent plan                                                                                     |
+| `ChatPlanItemStatus`        | type      | Status of one plan item                                                                        |
+| `ChatQueue`                 | interface | Session queue                                                                                  |
+| `ChatQueuedMessage`         | interface | Message waiting for the Run to end                                                             |
+| `ChatQueuePausedReason`     | type      | Why the queue did not automatically send its next message                                      |
+| `ChatShare`                 | interface | One share as seen by the owner. Always has `audience`.                                         |
+| `ChatShareAudience`         | type      | `subject` or `signed-in`                                                                       |
+| `ChatShareMode`             | type      | `snapshot` or `live`                                                                           |
+| `ChatStepModelInput`        | interface | Model input for one Step                                                                       |
+| `ChatModelMessage`          | type      | One message in model input                                                                     |
+| `ChatTool`                  | interface | Tool offered to the model in a Session                                                         |
+| `ChatToolset`               | interface | Toolset the user can toggle on a Session                                                       |
+| `ChatToolResultStatus`      | type      | Tool result status                                                                             |
+| `ChatToolDeniedReason`      | type      | Reason a tool call was denied                                                                  |
+| `TOOL_RESULT_NOT_KNOWN`     | const     | `errorText` on `tool-output-error` when a tool call outcome is unknown                         |
+| `messageIdOfRun`            | function  | Assistant message id created by a Run in the stream                                            |
 
 ### Stream Data Chunks
 
@@ -455,7 +460,7 @@ Extension point and helper functions for writing AI Chat backend modules.
 | `urlForLog`                          | function  | Strips credentials, query, and fragment from a URL before logging                                           |
 | `sanitizeErrorForLog`                | function  | Masks secrets and Bearer tokens in errors before logging                                                    |
 
-The following 23 exports are re-exported from `@kwkevinchan/ai-chat-harness` (see the harness tables above): `AgentDefinition`, `AiChatHarnessExtensionPoint`, `BeforeToolCallDecision`, `ContextProvider`, `HookName`, `Hooks`, `Item`, `ModelChunk`, `ModelClient`, `ModelImage`, `ModelImageData`, `ModelInput`, `ModelMessage`, `ModelStreamOptions`, `ModelToolCall`, `PlanningMode`, `RunSummary`, `Skill`, `SkillProvider`, `StepContext`, `ToolCall`, `ToolDescriptor`, `ToolResult`.
+The following 25 exports are re-exported from `@kwkevinchan/ai-chat-harness` (see the harness tables above): `AgentDefinition`, `AiChatHarnessExtensionPoint`, `BeforeToolCallDecision`, `ContextProvider`, `HookName`, `Hooks`, `Item`, `ModelChunk`, `ModelClient`, `ModelFailureReason`, `ModelFinishReason`, `ModelImage`, `ModelImageData`, `ModelInput`, `ModelMessage`, `ModelStreamOptions`, `ModelToolCall`, `PlanningMode`, `RunSummary`, `Skill`, `SkillProvider`, `StepContext`, `ToolCall`, `ToolDescriptor`, `ToolResult`.
 
 For authentication schemes beyond static `apiKey` and built-in OAuth 2.0 `client_credentials` (such as mTLS, AWS SigV4, cloud Managed Identity, or custom token exchange), inject a custom `fetch` through `setModelFetch` (or wrap `fetch` inside a custom `addModelProvider` / `addEmbeddingProvider` factory):
 

@@ -227,6 +227,9 @@ export class RunTelemetry implements RunObserver {
         step: record.step,
         durationMs: record.durationMs,
         outcome: record.outcome,
+        ...(record.finishReason !== undefined && {
+          finishReason: record.finishReason,
+        }),
         ...(record.errorStatus !== undefined && {
           errorStatus: record.errorStatus,
         }),

@@ -110,7 +110,12 @@ export interface ChatRun {
   modelId?: string;
   status: ChatRunStatus;
   cancelRequested: boolean;
-  /** Why the run ended, for a run that ended. */
+  /**
+   * Why the run ended, for a run that ended. A cut-off answer that was kept
+   * is `output_limit` or `content_filter`. A failed model call is
+   * `model_<reason>` (`model_timeout`, `model_rate_limited`, and the other
+   * fixed reasons). `timeout` is the run's working time, not the model.
+   */
   endReason?: string;
   startedAt: string;
   endedAt?: string;
@@ -910,6 +915,11 @@ export interface ChatToolsetList {
 export interface ChatRunData {
   runId: string;
   status: ChatRunStatus;
+  /**
+   * Set when the run ended with a reason, including a failure
+   * (`model_<reason>` or `error`) and a cut-off answer (`output_limit`,
+   * `content_filter`).
+   */
   endReason?: string;
 }
 

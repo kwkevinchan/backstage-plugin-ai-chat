@@ -69,7 +69,7 @@
 - 每一個 chunk 是一行 `data: <JSON>`。最後一行是 `data: [DONE]`。
 - 15 秒沒有 chunk 時，後端送一行註解 `: keep-alive`。註解不是事件。
 - 用戶端斷線時，Run 不停止。
-- 串流開始後，後端不能再改狀態碼。串流在中途失敗時，後端送 `{ "type": "error", "errorText": "The run stopped." }` 和 `[DONE]`，錯誤的內容只寫進日誌。
+- 串流開始後，後端不能再改狀態碼。模型呼叫失敗時，先送 `data-run`，`status` 是 `failed`，`endReason` 是 `model_<reason>`（沒有分類時是 `error`），再送 `{ "type": "error", "errorText": "<固定句子>" }`。句子是那個原因的共用文字，例如 `The model server had an error.`。串流沒有 `run.ended` 就結束時，`endReason` 是 `error`，`errorText` 是 `The run stopped.`。模型伺服器的回應本文不會送出。細節只留在日誌。
 
 串流的 chunk 類型：`start`、`start-step`、`text-start`、`text-delta`、`text-end`、`reasoning-start`、`reasoning-delta`、`reasoning-end`、`tool-input-available`、`tool-approval-request`、`tool-approval-response`、`tool-output-available`、`tool-output-error`、`tool-output-denied`、`finish-step`、`finish`、`error`、`abort`。資料 chunk：`data-run`、`data-item`、`data-notice`、`data-queue`（這四個不存進訊息）、`data-plan`、`data-inserted`。
 

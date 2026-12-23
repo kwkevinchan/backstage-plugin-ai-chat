@@ -15,6 +15,7 @@
  */
 
 import type { Item, StopReason, ToolCallItem } from '../domain';
+import type { ModelFailureReason } from './modelFailure';
 
 /**
  * How a call of the loop ended.
@@ -27,7 +28,8 @@ import type { Item, StopReason, ToolCallItem } from '../domain';
  * - `cancelled`: the user asked to stop, or the signal aborted.
  * - `failed`: the model call failed or gave nothing. `message` is fixed text
  *   for the user. `cause` is the original error: the host logs it and never
- *   shows it.
+ *   shows it. `reason` is set only when the error's `reason` is one of the
+ *   fixed model failure reasons. The host stores it as `model_<reason>`.
  *
  * @public
  */
@@ -35,7 +37,12 @@ export type RunOutcome =
   | { status: 'completed'; endReason?: StopReason }
   | { status: 'waiting_approval'; pending: ToolCallItem[] }
   | { status: 'cancelled' }
-  | { status: 'failed'; message: string; cause?: unknown };
+  | {
+      status: 'failed';
+      message: string;
+      reason?: ModelFailureReason;
+      cause?: unknown;
+    };
 
 /**
  * What the loop reports while it runs, in three layers (A-03): the run, the

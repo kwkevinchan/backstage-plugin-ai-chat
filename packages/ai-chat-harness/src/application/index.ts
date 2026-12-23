@@ -17,6 +17,7 @@
 export { AdvanceRun } from './AdvanceRun';
 export type { AdvanceRunDeps, AdvanceRunRequest } from './types';
 export type { HarnessEvent, RunOutcome } from './events';
+export type { ModelFailureReason } from './modelFailure';
 export type { Clock } from './ports/Clock';
 export {
   emptyExtensions,
@@ -49,6 +50,7 @@ export type { ItemDraft, ItemLog, RunFence } from './ports/ItemLog';
 export type {
   ModelChunk,
   ModelClient,
+  ModelFinishReason,
   ModelImageData,
   ModelStreamOptions,
   ReasoningEffort,

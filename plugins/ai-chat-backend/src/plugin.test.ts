@@ -751,9 +751,13 @@ describe('aiChatPlugin', () => {
       .expect(200);
     const chunks = await parseSse(res.text);
     expect(chunks.map(c => c.type).slice(-2)).toEqual(['data-run', 'error']);
+    expect(chunks[chunks.length - 2]).toMatchObject({
+      type: 'data-run',
+      data: { status: 'failed', endReason: 'model_server_error' },
+    });
     expect(chunks[chunks.length - 1]).toEqual({
       type: 'error',
-      errorText: 'The model call failed.',
+      errorText: 'The model server had an error.',
     });
     expect(res.text).not.toContain('sk-live');
     expect(res.text).not.toContain('down');

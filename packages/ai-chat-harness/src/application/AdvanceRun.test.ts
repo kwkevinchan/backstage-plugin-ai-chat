@@ -231,6 +231,7 @@ describe('AdvanceRun: the items of a step (agreement 3)', () => {
     expect(outcome).toEqual({
       status: 'failed',
       message: 'The model gave no answer.',
+      reason: 'empty',
     });
     expect(events[events.length - 1]).toEqual({ type: 'run.ended', outcome });
     expect(await t.kinds()).toEqual(['user_message']);

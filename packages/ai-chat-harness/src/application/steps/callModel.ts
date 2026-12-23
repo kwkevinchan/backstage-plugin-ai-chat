@@ -30,8 +30,14 @@ import {
   type ToolResultBody,
 } from '../../domain';
 import type { HarnessEvent, RunOutcome } from '../events';
+import {
+  failureReasonOf,
+  modelFailureMessage,
+  type ModelFailureReason,
+} from '../modelFailure';
 import type { Skill, StepContext } from '../ports/extensions';
 import type { ItemDraft } from '../ports/ItemLog';
+import type { ModelFinishReason } from '../ports/ModelClient';
 import type { ModelCallRecord, ToolDeniedReason } from '../ports/RunObserver';
 import type { ValidationResult } from '../ports/ToolGateway';
 import type { AdvanceRunDeps, AdvanceRunRequest } from '../types';
@@ -68,6 +74,18 @@ import {
 import { untilAborted } from './abortable';
 import { stepContextOf } from './stepContext';
 import { summarize } from './summarize';
+
+/** Written on a tool call the model made in an answer that was cut off. */
+const CUT_OFF_TOOL_MESSAGE =
+  'The answer was cut off, so this call did not run.';
+
+const FINISH_REASONS: ReadonlySet<string> = new Set([
+  'stop',
+  'length',
+  'content_filter',
+  'tool_calls',
+  'other',
+]);
 
 /** What one model call left: how many calls the model asked for, or an end. */
 export type CallModelResult = {
@@ -326,6 +344,7 @@ export async function* callModel(
   let reasoningMeta: JsonObject | undefined;
   const requested: RequestedCall[] = [];
   let reported: { inputTokens: number; outputTokens: number } | undefined;
+  let finishReason: ModelFinishReason | undefined;
   const startedAt = deps.clock.now().getTime();
   const observe = (
     outcome: ModelCallRecord['outcome'],
@@ -337,6 +356,7 @@ export async function* callModel(
       step,
       durationMs: msSince(deps, startedAt),
       outcome,
+      ...(finishReason !== undefined && { finishReason }),
       ...(errorStatus !== undefined && { errorStatus }),
       ...reported,
       toolCallsRequested: requested.length,
@@ -420,6 +440,8 @@ export async function* callModel(
           kind: 'tool_call',
           modelCallId: chunk.modelCallId,
         };
+      } else if (chunk.type === 'finish' && FINISH_REASONS.has(chunk.reason)) {
+        finishReason = chunk.reason;
       }
     }
   } catch (error) {
@@ -427,14 +449,11 @@ export async function* callModel(
       observe(abortedOutcome(req.signal));
       return { toolCallsRequested: 0, outcome: { status: 'cancelled' } };
     }
+    const reason = failureReasonOf(error);
     observe('failed', errorStatusOf(error));
     return {
       toolCallsRequested: 0,
-      outcome: {
-        status: 'failed',
-        message: 'The model call failed.',
-        cause: error,
-      },
+      outcome: failedOutcome(reason, error),
     };
   }
 
@@ -442,16 +461,30 @@ export async function* callModel(
     observe(abortedOutcome(req.signal));
     return { toolCallsRequested: 0, outcome: { status: 'cancelled' } };
   }
-  observe(text.trim().length === 0 && requested.length === 0 ? 'empty' : 'ok');
+
+  const hasText = text.trim().length > 0;
+  const hasCalls = requested.length > 0;
+  const cutOff = cutOffReason(finishReason);
+  // Nothing to keep: a cut-off answer fails, and so does an empty one.
+  if (!hasText && !hasCalls) {
+    const reason: ModelFailureReason = cutOff ?? 'empty';
+    observe(cutOff ? 'failed' : 'empty');
+    yield { type: 'step.ended', step };
+    return {
+      toolCallsRequested: 0,
+      outcome: {
+        status: 'failed',
+        message: modelFailureMessage(reason),
+        reason,
+      },
+    };
+  }
+  observe(cutOff ? 'truncated' : 'ok');
 
   const drafts: ItemDraft[] = [];
   const draftIds: (string | undefined)[] = [];
-  const answered = text.trim().length > 0 || requested.length > 0;
   // Reasoning that is sealed (metadata without text) is kept as well.
-  if (
-    answered &&
-    (reasoning.trim().length > 0 || reasoningMeta !== undefined)
-  ) {
+  if (reasoning.trim().length > 0 || reasoningMeta !== undefined) {
     drafts.push({
       kind: 'reasoning',
       text: reasoning,
@@ -471,31 +504,49 @@ export async function* callModel(
   );
   const results: ItemBody[] = [];
   const measures = new Map<string, ResultMeasure>();
-  for (let position = 0; position < requested.length; position++) {
-    const call = requested[position];
-    const descriptor = byId.get(call.toolId);
-    const classified = await classify(deps, req, {
-      call,
-      callId: call.callId,
-      descriptor,
-      activeSkills,
-      firstStepNote: planFirst ? firstStepNote : undefined,
-      step,
-      position,
-      overLimit: limitOf(position, remaining, req.limits.maxToolCallsPerStep),
-      stepCtx,
-    });
-    if (classified.aborted) {
-      return { toolCallsRequested: 0, outcome: { status: 'cancelled' } };
+  // A cut-off answer does not run tools and does not ask for approval. The
+  // calls are still written, each with an invalid result, in this append.
+  if (cutOff) {
+    for (let position = 0; position < requested.length; position++) {
+      const call = requested[position];
+      const closed = cutOffCall(
+        req,
+        call,
+        byId.get(call.toolId),
+        step,
+        position,
+      );
+      drafts.push({ ...closed.body, readUpToSeq });
+      draftIds.push(call.callId);
+      results.push(closed.result);
     }
-    drafts.push({ ...classified.body, readUpToSeq });
-    draftIds.push(call.callId);
-    if (classified.result) results.push(classified.result);
-    if (classified.reason || classified.unknownTool) {
-      measures.set(call.callId, {
-        ...(classified.reason && { reason: classified.reason }),
-        ...(classified.unknownTool && { unknownTool: true }),
+  } else {
+    for (let position = 0; position < requested.length; position++) {
+      const call = requested[position];
+      const descriptor = byId.get(call.toolId);
+      const classified = await classify(deps, req, {
+        call,
+        callId: call.callId,
+        descriptor,
+        activeSkills,
+        firstStepNote: planFirst ? firstStepNote : undefined,
+        step,
+        position,
+        overLimit: limitOf(position, remaining, req.limits.maxToolCallsPerStep),
+        stepCtx,
       });
+      if (classified.aborted) {
+        return { toolCallsRequested: 0, outcome: { status: 'cancelled' } };
+      }
+      drafts.push({ ...classified.body, readUpToSeq });
+      draftIds.push(call.callId);
+      if (classified.result) results.push(classified.result);
+      if (classified.reason || classified.unknownTool) {
+        measures.set(call.callId, {
+          ...(classified.reason && { reason: classified.reason }),
+          ...(classified.unknownTool && { unknownTool: true }),
+        });
+      }
     }
   }
   for (const result of results) {
@@ -507,7 +558,11 @@ export async function* callModel(
     yield { type: 'step.ended', step };
     return {
       toolCallsRequested: 0,
-      outcome: { status: 'failed', message: 'The model gave no answer.' },
+      outcome: {
+        status: 'failed',
+        message: modelFailureMessage('empty'),
+        reason: 'empty',
+      },
     };
   }
 
@@ -537,10 +592,79 @@ export async function* callModel(
     };
   }
   yield { type: 'step.ended', step };
+  if (cutOff) {
+    return {
+      toolCallsRequested: requested.length,
+      outcome: { status: 'completed', endReason: cutOff },
+      ...(summaryFailed ? { summaryFailed: true as const } : {}),
+    };
+  }
   return {
     toolCallsRequested: requested.length,
     trimmed: trimmedKey,
     ...(summaryFailed ? { summaryFailed: true as const } : {}),
+  };
+}
+
+/** `length` and `content_filter` cut the answer off. Anything else does not. */
+function cutOffReason(
+  reason: ModelFinishReason | undefined,
+): 'output_limit' | 'content_filter' | undefined {
+  if (reason === 'length') return 'output_limit';
+  if (reason === 'content_filter') return 'content_filter';
+  return undefined;
+}
+
+function failedOutcome(
+  reason: ModelFailureReason | undefined,
+  cause: unknown,
+): RunOutcome {
+  if (!reason) {
+    return { status: 'failed', message: 'The model call failed.', cause };
+  }
+  return {
+    status: 'failed',
+    message: modelFailureMessage(reason),
+    reason,
+    cause,
+  };
+}
+
+/**
+ * A tool call from an answer that was cut off. No validation, no hook, and
+ * no approval: the invalid result in the same append closes the call.
+ */
+function cutOffCall(
+  req: AdvanceRunRequest,
+  call: RequestedCall,
+  descriptor: ToolDescriptor | undefined,
+  step: number,
+  position: number,
+): { body: ToolCallBody; result: ToolResultBody } {
+  const isObject =
+    typeof call.input === 'object' &&
+    call.input !== null &&
+    !Array.isArray(call.input);
+  const policy = descriptor ? decidePolicy(descriptor, req.policy) : 'ask';
+  return {
+    body: {
+      kind: 'tool_call',
+      callId: call.callId,
+      toolId: call.toolId,
+      input: isObject ? (call.input as JsonObject) : {},
+      schemaHash: descriptor?.schemaHash ?? '',
+      policy: policy === 'allow' ? 'allow' : 'ask',
+      readOnly: descriptor?.readOnly === true,
+      step,
+      position,
+      ...(call.providerMetadata && { providerMetadata: call.providerMetadata }),
+    },
+    result: {
+      kind: 'tool_result',
+      callId: call.callId,
+      status: 'invalid',
+      message: CUT_OFF_TOOL_MESSAGE,
+    },
   };
 }
 

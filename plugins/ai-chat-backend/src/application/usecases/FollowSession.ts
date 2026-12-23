@@ -19,9 +19,11 @@ import type {
   Clock,
   Item,
   ItemLog,
+  ModelFailureReason,
   RunOutcome,
   StopReason,
 } from '@kwkevinchan/ai-chat-harness';
+import { modelEndReasonMessage } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   NotSessionOwner,
   callsAwaitingDecision,
@@ -50,6 +52,21 @@ const STOP_REASONS: readonly StopReason[] = [
   'max_steps',
   'max_tool_calls',
   'timeout',
+  'output_limit',
+  'content_filter',
+];
+
+const MODEL_FAILURE_REASONS: readonly ModelFailureReason[] = [
+  'unreachable',
+  'timeout',
+  'rate_limited',
+  'server_error',
+  'rejected',
+  'invalid_response',
+  'interrupted',
+  'output_limit',
+  'content_filter',
+  'empty',
 ];
 
 /**
@@ -402,6 +419,15 @@ function prefixOf(
     : { draftId: draft.draftId, text: draft.text };
 }
 
+/** `model_<reason>` stored for a failed model call, when the reason is known. */
+function modelFailureOf(
+  endReason: string | undefined,
+): ModelFailureReason | undefined {
+  if (!endReason?.startsWith('model_')) return undefined;
+  const reason = endReason.slice('model_'.length);
+  return MODEL_FAILURE_REASONS.find(item => item === reason);
+}
+
 function bufferedOf(events: AsyncIterable<HostEvent>): HostEvent[] {
   const buffered = (events as { buffered?: () => HostEvent[] }).buffered;
   return typeof buffered === 'function' ? buffered.call(events) : [];
@@ -423,7 +449,18 @@ function outcomeOfStoredRun(run: Run, log: readonly Item[]): RunOutcome {
       };
     case 'cancelled':
       return { status: 'cancelled' };
-    case 'failed':
+    case 'failed': {
+      const reason = modelFailureOf(run.endReason);
+      if (reason) {
+        return {
+          status: 'failed',
+          message:
+            modelEndReasonMessage(`model_${reason}`) ?? 'The run stopped.',
+          reason,
+        };
+      }
+      return { status: 'failed', message: 'The run stopped.' };
+    }
     case 'expired':
       return { status: 'failed', message: 'The run stopped.' };
     default:

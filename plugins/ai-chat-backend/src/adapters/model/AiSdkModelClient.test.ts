@@ -351,7 +351,7 @@ describe('AiSdkModelClient', () => {
             { type: 'text-end', id: 't' },
             {
               type: 'finish',
-              finishReason: 'stop',
+              finishReason: { unified: 'stop', raw: 'stop' },
               usage: {
                 inputTokens: {
                   total: 1,
@@ -430,7 +430,7 @@ describe('AiSdkModelClient', () => {
           { type: 'text-end', id: 't' },
           {
             type: 'finish',
-            finishReason: 'stop' as const,
+            finishReason: { unified: 'stop', raw: 'stop' },
             usage: {
               inputTokens: {
                 total: 1,
@@ -484,6 +484,23 @@ describe('AiSdkModelClient', () => {
             openai: { itemId: 'item-1' },
           }),
           callWith('m2', { openai: { itemId: 'item-2' } }),
+          {
+            type: 'finish',
+            finishReason: { unified: 'stop', raw: 'stop' },
+            usage: {
+              inputTokens: {
+                total: 1,
+                noCache: undefined,
+                cacheRead: undefined,
+                cacheWrite: undefined,
+              },
+              outputTokens: {
+                total: 1,
+                text: undefined,
+                reasoning: undefined,
+              },
+            },
+          },
         ]),
       } as unknown as MockLanguageModelV4['doStream'],
     });
@@ -541,7 +558,7 @@ describe('AiSdkModelClient', () => {
           { type: 'text-end', id: 't' },
           {
             type: 'finish',
-            finishReason: 'stop' as const,
+            finishReason: { unified: 'stop', raw: 'stop' },
             usage: {
               inputTokens: {
                 total: 1,

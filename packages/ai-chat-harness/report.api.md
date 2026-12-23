@@ -419,7 +419,8 @@ export type ModelCallOutcome =
   | 'empty'
   | 'failed'
   | 'cancelled'
-  | 'timeout';
+  | 'timeout'
+  | 'truncated';
 
 // @public
 export type ModelCallRecord = {
@@ -431,6 +432,7 @@ export type ModelCallRecord = {
   step: number;
   durationMs: number;
   outcome: ModelCallOutcome;
+  finishReason?: ModelFinishReason;
   errorStatus?: number;
   inputTokens?: number;
   outputTokens?: number;
@@ -461,6 +463,12 @@ export type ModelChunk =
       type: 'usage';
       inputTokens: number;
       outputTokens: number;
+    }
+  | {
+      type: 'finish';
+      reason: ModelFinishReason;
+      rawReason?: string;
+      requestId?: string;
     };
 
 // @public
@@ -475,6 +483,27 @@ export interface ModelClient {
     opts: ModelStreamOptions,
   ): AsyncIterable<ModelChunk>;
 }
+
+// @public
+export type ModelFailureReason =
+  | 'unreachable'
+  | 'timeout'
+  | 'rate_limited'
+  | 'server_error'
+  | 'rejected'
+  | 'invalid_response'
+  | 'interrupted'
+  | 'output_limit'
+  | 'content_filter'
+  | 'empty';
+
+// @public
+export type ModelFinishReason =
+  | 'stop'
+  | 'length'
+  | 'content_filter'
+  | 'tool_calls'
+  | 'other';
 
 // @public
 export type ModelImage = {
@@ -792,6 +821,7 @@ export type RunOutcome =
   | {
       status: 'failed';
       message: string;
+      reason?: ModelFailureReason;
       cause?: unknown;
     };
 
@@ -864,8 +894,13 @@ export type StepModelInput = ModelInputRecord & {
   step: number;
 };
 
-// @public (undocumented)
-export type StopReason = 'max_steps' | 'max_tool_calls' | 'timeout';
+// @public
+export type StopReason =
+  | 'max_steps'
+  | 'max_tool_calls'
+  | 'timeout'
+  | 'output_limit'
+  | 'content_filter';
 
 // @public
 export type SummaryBody = {

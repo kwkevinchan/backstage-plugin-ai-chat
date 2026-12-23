@@ -177,6 +177,14 @@ For both examples, add the module after the AI Chat backend in `packages/backend
 - `apiKey` is a secret field and does not go to the browser. Read it from an environment variable.
 - In Example B, the header value comes from the configuration. Do not write credentials in the code.
 
+### Finish of a stream
+
+The built-in clients (`openai-compatible`, `openai`, `azure`, `google`, and `anthropic`) read the provider's finish reason and emit one `finish` chunk: `stop`, `length`, `content_filter`, `tool_calls`, or `other`. `requestId` on that chunk is the `x-request-id` response header, when the server sent one.
+
+A stream that closes before the provider reports a finish fails the Run. The stored end reason is `model_interrupted`. This includes the built-in OpenAI, Azure, Google, and Anthropic clients, and `openai-compatible`. A custom `ModelClient` that never emits a `finish` chunk is unchanged: a missing finish is not a failure and not a cut-off answer.
+
+An answer the provider cuts off with `length` or `content-filter` is kept when it has text. The Run completes with `output_limit` or `content_filter`. Tool calls in that answer are written and then closed as invalid. They are not run.
+
 ## How to Test
 
 Use `startTestBackend` from `@backstage/backend-test-utils`. Put the AI Chat backend and your module in `features`. Set `aiChat.llm.provider` to the name of your provider, and set `baseUrl` to a test HTTP server. Then:

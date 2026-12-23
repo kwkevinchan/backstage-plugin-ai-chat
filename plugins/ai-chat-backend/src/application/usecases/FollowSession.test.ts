@@ -305,6 +305,29 @@ describe('FollowSession reconnect', () => {
         outcome: { status: 'failed', message: 'The run stopped.' },
       },
       {
+        status: 'failed',
+        endReason: 'model_rate_limited',
+        log: [user(1)],
+        outcome: {
+          status: 'failed',
+          message:
+            'The model server is receiving too many requests. Wait a moment, then retry.',
+          reason: 'rate_limited',
+        },
+      },
+      {
+        status: 'completed',
+        endReason: 'output_limit',
+        log: [user(1), output(2, 1)],
+        outcome: { status: 'completed', endReason: 'output_limit' },
+      },
+      {
+        status: 'completed',
+        endReason: 'content_filter',
+        log: [user(1), output(2, 1)],
+        outcome: { status: 'completed', endReason: 'content_filter' },
+      },
+      {
         status: 'cancelled',
         log: [user(1)],
         outcome: { status: 'cancelled' },

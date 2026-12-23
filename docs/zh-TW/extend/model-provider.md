@@ -177,6 +177,14 @@ aiChat:
 - `apiKey` 是密鑰欄位，不送到瀏覽器。用環境變數帶入。
 - 範例 B 的標頭值從設定讀取。不要把憑證寫在程式碼裡。
 
+### 串流的結束
+
+內建客戶端（`openai-compatible`、`openai`、`azure`、`google`、`anthropic`）讀取供應者的結束原因，並送出一個 `finish` 片段：`stop`、`length`、`content_filter`、`tool_calls` 或 `other`。伺服器有送 `x-request-id` 時，片段上的 `requestId` 就是那個標頭。
+
+串流在供應者回報結束之前就關上時，Run 失敗。存下來的結束原因是 `model_interrupted`。這包含內建的 OpenAI、Azure、Google、Anthropic 客戶端，以及 `openai-compatible`。自訂的 `ModelClient` 若從不送 `finish` 片段，行為和以前一樣：少了 finish 不是失敗，也不是被截斷的回答。
+
+供應者用 `length` 或 `content-filter` 截斷、而且有文字時，文字會留下。Run 以 `output_limit` 或 `content_filter` 完成。那一次回答裡的工具呼叫會寫進紀錄，並以無效結果結束。它們不會執行。
+
 ## 怎麼測
 
 用 `@backstage/backend-test-utils` 的 `startTestBackend`，把 AI Chat 後端和你的模組一起放進 `features`。設定 `aiChat.llm.provider` 為你的供應者名稱，`baseUrl` 指向測試用的 HTTP 伺服器。然後：
