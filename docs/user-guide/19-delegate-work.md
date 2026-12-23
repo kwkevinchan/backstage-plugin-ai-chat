@@ -1,0 +1,225 @@
+English | [繁體中文](../zh-TW/user-guide/19-delegate-work.md)
+
+# 19 — Delegate Work to a Code Agent
+
+## Goal
+
+After the user confirms an execution plan, AI Chat performs one token handoff with an OIDC provider that can issue an offline refresh token, then passes a sealed ticket and an HMAC grant to `delegationWorkflow` on Temporal. This page uses Keycloak as that provider and connects the child workflow to `temporal-code-agent`.
+
+A deployment without an OIDC provider that can issue offline tokens cannot use `temporal-code-agent` from AI Chat. This page covers Keycloak.
+
+**When to use**
+
+- The work continues after the chat Run ends, and `temporal-code-agent` runs it.
+- The code agent calls Backstage actions with the user's offline token, and the action scope gateway checks the scopes.
+
+**When not to use**
+
+- You dispatch some other Temporal workflow, or an A2A task. That stays on [10 — Hand Long Tasks to Temporal or A2A](10-async-tasks.md). Token exchange on that page (`aiChat.tokenExchange`) is a different path from this offline Authorization Code flow.
+- The identity provider cannot issue an `offline_access` refresh token.
+- Backstage DCR or CIMD OIDC endpoints are enabled. Delegation stays inactive.
+
+## Prerequisites
+
+- You completed [01 — Install and Connect a Model](01-install-and-connect.md).
+- `temporal-code-agent` is running on Temporal. It registers `delegationWorkflow` and listens on the same task queue as AI Chat.
+- Keycloak has a confidential client that allows Authorization Code with PKCE, `offline_access`, and the Backstage action scopes below. The redirect URI registered on that client is the AI Chat callback. AI Chat and the code agent use this same client, because Keycloak lets only the client that issued a refresh token refresh it.
+- That client has an **Audience** protocol mapper whose **Included Client Audience** is its own client id. Without it, the access token has no matching `aud`, and the Keycloak bearer provider rejects it.
+- The realm setting **Revoke Refresh Token** is off. The parent workflow and a child workflow share one offline refresh token.
+- Leave these switches off: `auth.experimentalDynamicClientRegistration.enabled`, `auth.clientIdMetadataDocuments.enabled`, and `auth.experimentalClientIdMetadataDocuments.enabled`. If any of them is true, the backend logs that delegation will remain inactive.
+
+## Steps
+
+A delegated run goes from the confirmed plan to the child workflow:
+
+![A delegated run moves from confirmation in AI Chat, through a Keycloak offline grant, a sealed ticket and an HMAC grant, into Temporal delegationWorkflow, then to a child workflow or an agent step.](../images/user-guide-19-delegation.excalidraw.svg)
+
+1. Install the Temporal delegation module, the Keycloak bearer provider, and the action scope gateway:
+
+   ```ts
+   backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
+   backend.add(
+     import(
+       '@kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation'
+     ),
+   );
+   backend.add(import('@backstage/plugin-auth-backend'));
+   backend.add(
+     import(
+       '@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider'
+     ),
+   );
+   backend.add(
+     import(
+       '@kwkevinchan/backstage-plugin-backend-module-action-scope-gateway'
+     ),
+   );
+   ```
+
+   Without a `DelegationWorkflowClient` module, `aiChat.delegation.enabled: true` still only logs that delegation will remain inactive.
+
+2. Turn on delegation and offline authorization. `offlineAuth.enabled` must be true. Set `baseUrl` plus `realm`, or set `authorizationUrl` plus `tokenUrl`. Do not mix the two pairs. `clientId`, `clientSecret`, and `encryptionKey` are required. When `redirectUri` is omitted, the callback is `<backend.baseUrl>/api/ai-chat/delegations/oauth/callback`, so `backend.baseUrl` must be set.
+
+   `encryptionKey` is base64 or base64url, decodes to 32 bytes, and must equal the code agent's `TOKEN_EXCHANGE_KEY`. AI Chat uses it to seal `{ refreshToken }` as a compact direct JWE (`A256GCM`).
+
+3. Set `aiChat.delegation.grant.secret`. This step is required for a run the orchestrator can verify. When the `grant` block is omitted, the backend can still start, and it does not attach a grant when it starts the workflow. The secret matches the orchestrator's `ASYNC_TASK_GRANT_SECRET`. That shared HMAC is how the orchestrator verifies the owner. Set the same value.
+
+   If the `grant` block is present and `secret` is missing, empty, or shorter than 32 UTF-8 bytes, startup throws and the backend stops.
+
+   ```yaml
+   backend:
+     baseUrl: https://backstage.example.com
+   app:
+     baseUrl: https://backstage.example.com
+   aiChat:
+     delegation:
+       enabled: true
+       offlineAuth:
+         enabled: true
+         baseUrl: https://keycloak.example.com
+         realm: backstage
+         clientId: ${DELEGATION_CLIENT_ID}
+         clientSecret: ${DELEGATION_CLIENT_SECRET}
+         encryptionKey: ${DELEGATION_ENCRYPTION_KEY}
+       grant:
+         secret: ${DELEGATION_GRANT_SECRET}
+         audience: code-agent-worker
+         action: temporal:start-workflow
+       temporal:
+         address: temporal.example.com:7233
+         namespace: default
+         taskQueue: code-agent
+         workflowType: delegationWorkflow
+         tls: false
+   ```
+
+4. Values that must be the same on both sides:
+
+   | AI Chat                                       | Must equal                                                                 |
+   | --------------------------------------------- | -------------------------------------------------------------------------- |
+   | `aiChat.delegation.offlineAuth.encryptionKey` | The code agent's `TOKEN_EXCHANGE_KEY`                                      |
+   | `aiChat.delegation.offlineAuth.clientId`      | The code agent's `TOKEN_EXCHANGE_CLIENT_ID`                                |
+   | `aiChat.delegation.offlineAuth.clientSecret`  | The code agent's `TOKEN_EXCHANGE_CLIENT_SECRET`                            |
+   | `aiChat.delegation.grant.secret`              | The code agent's `ASYNC_TASK_GRANT_SECRET`                                 |
+   | `aiChat.delegation.temporal.address`          | The Temporal frontend the code agent uses                                  |
+   | `aiChat.delegation.temporal.namespace`        | The namespace the code agent uses                                          |
+   | `aiChat.delegation.temporal.taskQueue`        | The queue the code agent listens on                                        |
+   | `aiChat.delegation.temporal.workflowType`     | The workflow type the code agent registers                                 |
+   | `aiChat.delegation.temporal.tls`              | Whether that Temporal frontend uses TLS                                    |
+   | `aiChat.delegation.temporal.apiKey`           | The same API key the code agent uses, when the cluster requires one        |
+   | `aiChat.delegation.grant.audience`            | The audience written into the grant. The code agent must accept this claim |
+   | `aiChat.delegation.grant.action`              | The action written into the grant. The code agent must accept this claim   |
+
+   `readScopes` and `writeScopes` must be scopes Keycloak will issue and the action scope gateway will accept.
+
+5. Register the Keycloak bearer provider. Use a built-in sign-in resolver. A built-in resolver writes `delegated: true` on the Backstage user token and copies the Keycloak JWT `scope`. A custom resolver does not add those claims. Set `audience`, and the only entry of `authorizedParties`, to the client id from `offlineAuth.clientId`. This `audience` is a Keycloak client id. It is not `grant.audience`.
+
+   ```yaml
+   auth:
+     providers:
+       keycloak-bearer:
+         issuer: https://keycloak.example.com/realms/backstage
+         audience: ${DELEGATION_CLIENT_ID}
+         authorizedParties:
+           - ${DELEGATION_CLIENT_ID}
+         signIn:
+           resolvers:
+             - resolver: preferredUsernameMatchingUserEntityName
+   ```
+
+   `issuer`, `audience`, and `authorizedParties` are required. When `jwksUri` is omitted it is `${issuer}/protocol/openid-connect/certs`.
+
+6. Install the action scope gateway. The default scopes match the scopes offline authorization requests. An interactive sign-in whose token has no `delegated: true` passes through. With `enforceDelegatedScope: true`, a token that has `delegated: true` and no `scope` gets HTTP 403. The default is false: the gateway logs a warning and allows the request.
+
+   ```yaml
+   actionScopeGateway:
+     enabled: true
+     enforceDelegatedScope: true
+     scopes:
+       read: backstage-actions:read
+       write: backstage-actions:write
+       destructive: backstage-actions:destructive
+   ```
+
+   The default `readScopes` are `openid`, `offline_access`, `backstage-actions:read`, and `backstage-actions:deliver`. The default `writeScopes` (`backstage-actions:write`) are added only when the confirmed plan has a write step. MCP `tools/call` denies `ai-chat:deliver-delegation-result` by default.
+
+7. To let the draft see a `TemporalWorkflow` title, description, and `execute` input schema, put that entity reference in `aiChat.delegation.workflows`. The backend reads it as the user and removes the `delegation` property before the model sees the schema. An entity the user cannot read, or that `denyEntities` blocks, is omitted. The list does not restrict which workflows a plan can start. Block an entity with `denyEntities`.
+
+8. Restart the backend. When `aiChat.delegation.enabled` and `offlineAuth.enabled` are both true, DCR/CIMD are off, and the Temporal module is registered, startup does not log that delegation will remain inactive. Keep `draftTimeoutSeconds` (default 20) below `toolTimeoutSeconds`. Otherwise the backend warns that a slow plan draft is stopped by the tool timeout first. That warning is not the inactive message.
+
+9. In a Session, ask the model to run the work in the background. The model calls `propose_delegation`. The user selects **Authorize & start** on the confirmation card. The browser redirects to Keycloak once, at that moment, and then returns to the Session. The owner check requires the token `sub` or `preferred_username` to match the delegation owner.
+
+## Result
+
+- Delegation is off by default. It runs only when `enabled` is true, `offlineAuth.enabled` is true, DCR/CIMD are off, and the Temporal delegation module is registered. If one of those is missing, the backend still starts, logs that delegation will remain inactive, and does not start a delegation workflow.
+- The confirmation card shows the goal, workspace, steps, `entityRef`, definition of done, allowed tools, write warning, `denyEntities`, budget, and expiry. An agent step shows `instructions`, `role`, `repo`, `baseBranch`, `verifyCommands`, and `verifyCwd`. A workflow step shows its `input` fields, including `repo`, `baseBranch`, and `spec`. A field longer than 200 characters is folded under **Show full text**.
+- By default the draft sees only the latest user message. Tool output, reasoning, attachments, page snapshots, references, and messages copied by a fork are excluded. When the model sets `includeConversation` to true, the draft also receives earlier user and assistant text, newest first, up to 8000 characters, and the payload lists them oldest first. Truncation sets `conversationTruncated`. That plan is not a single-turn draft, so it always needs confirmation. The delegated run does not see the conversation. It receives the brief and `taskInstructions`.
+- Invalid workflow input can be corrected once. Both calls share `draftTimeoutSeconds`. If it is still invalid, or the model returns `{missing:[...]}`, no plan is made.
+- **An agent step does not push a branch and does not open a pull request.** To change a repository and deliver a pull request, the plan uses a step of kind `workflow`, and that Catalog workflow opens the pull request. An agent step has instructions, a role (`researcher` or `coder`), a repository, a base branch, and verify commands.
+- An AI-drafted document cannot be opened as a pull request through delegation. The result of `knowledge.draft_org_doc` is not passed into the plan draft, and no step turns that text into a delegated pull request. See [17 — Search Catalog Knowledge](17-search-knowledge.md).
+- The delegation panel shows the parent workflow's `delegationStatus`. When the parent snapshot includes `waitingForApproval`, the panel shows the step title, entity, definition of done, expiry, and **Approve step** / **Reject step**. Approve and reject send an Update on the parent workflow. This repository does not query the child workflow. If the parent does not report the child's wait, the panel does not show it.
+- A delegated run has no later sign-in. Sign-in happens once, in the offline Authorization Code redirect at confirm time. Sign-in again is the long-task reauth path. See [10 — Hand Long Tasks to Temporal or A2A](10-async-tasks.md).
+- Chain limits. `temporal-code-agent` caps each value at the default below. AI Chat accepts a larger number, but the run still stops at the cap. You can only lower a limit:
+
+  | Limit                                               | Default  | Notes                                                                      |
+  | --------------------------------------------------- | -------- | -------------------------------------------------------------------------- |
+  | `upperBound.budget.maxTotalTokens`                  | `100000` | Total tokens of the agent steps                                            |
+  | `upperBound.budget.maxToolCalls`                    | `40`     | Total tool calls of the agent steps                                        |
+  | `upperBound.budget.maxWallClockSeconds`             | `7200`   | Active wall-clock time of the agent steps, sent as `limits.maxExecutionMs` |
+  | `defaults.approvalTimeoutSeconds`                   | `86400`  | How long a step waits for approval, sent as `limits.approvalTimeoutMs`     |
+  | `upperBound.budget.maxSteps` and `maxStepsPerChain` | `10`     | AI Chat rejects a value above 10                                           |
+
+  The token, tool-call, and time limits apply to agent steps only. A workflow step uses its own limits and can run for at most 23 hours. Automatic approval is stricter: all four budget numbers must be strictly below the automatic-approval ceilings (defaults: tokens `30000`, tool calls `15`, steps `5`, wall clock `1800` seconds), and the plan lifetime cannot exceed the automatic-approval lifetime (default `3600` seconds). A plan with a workflow step, and a plan that included earlier conversation, always needs a person to confirm it. Tools in `merge`, `deploy`, or `permission`, and untagged write tools, cannot be listed in the automatic-approval template.
+
+- A user can have at most `maxChainsPerUser` delegations in progress (default `2`).
+- When Temporal has closed the delegation workflow while the status query still said queued, running, or waiting for approval, and the workflow did not finalize a result, the chat reports the run as failed. The reason is `Delegation workflow ended without a finalized result`, or `Delegation workflow closed without finalizing a result` when the query itself said completed and the result was not finalized. The report still lists each step, so one step can be completed while the run is failed. A step may already have finished work outside this repository, and the chat can still report the run as failed. When the workspace was unavailable at a step, the report says `workspace worktree was unavailable at step ...`.
+
+The keys on this page:
+
+| Key                                                       | Default                                   | Description                                                                                 |
+| --------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `aiChat.delegation.enabled`                               | `false`                                   | Master switch. Offline authorization and the Temporal module are also required              |
+| `aiChat.delegation.offlineAuth.enabled`                   | `false`                                   | Must be true, or delegation stays inactive                                                  |
+| `aiChat.delegation.offlineAuth.encryptionKey`             | None                                      | 32-byte key, equal to the code agent's `TOKEN_EXCHANGE_KEY`                                 |
+| `aiChat.delegation.grant.secret`                          | No grant is sent                          | Equal to the code agent's `ASYNC_TASK_GRANT_SECRET`. Required when the `grant` block is set |
+| `aiChat.delegation.grant.audience`                        | `code-agent-worker`                       | Audience written into the grant                                                             |
+| `aiChat.delegation.grant.action`                          | `temporal:start-workflow`                 | Action written into the grant                                                               |
+| `aiChat.delegation.grant.ttlSeconds`                      | `300`                                     | Grant lifetime in seconds                                                                   |
+| `aiChat.delegation.temporal.address`                      | `localhost:7233`                          | Temporal frontend                                                                           |
+| `aiChat.delegation.temporal.namespace`                    | `default`                                 | Temporal namespace                                                                          |
+| `aiChat.delegation.temporal.taskQueue`                    | `code-agent`                              | Queue of the code agent                                                                     |
+| `aiChat.delegation.temporal.workflowType`                 | `delegationWorkflow`                      | Workflow type of the code agent                                                             |
+| `aiChat.delegation.temporal.tls`                          | `false`                                   | Whether the Temporal gRPC connection uses TLS                                               |
+| `aiChat.delegation.maxChainsPerUser`                      | `2`                                       | Delegations in progress for one user                                                        |
+| `aiChat.delegation.maxStepsPerChain`                      | `10`                                      | Steps in one chain. Cannot exceed 10                                                        |
+| `aiChat.delegation.draftTimeoutSeconds`                   | `20`                                      | Seconds for one plan-draft model call                                                       |
+| `aiChat.delegation.defaults.approvalTimeoutSeconds`       | `86400`                                   | Seconds a step waits for approval                                                           |
+| `aiChat.delegation.upperBound.budget.maxTotalTokens`      | `100000`                                  | Token cap for one chain. The code agent caps it at the default                              |
+| `aiChat.delegation.upperBound.budget.maxToolCalls`        | `40`                                      | Tool-call cap for one chain. The code agent caps it at the default                          |
+| `aiChat.delegation.upperBound.budget.maxWallClockSeconds` | `7200`                                    | Active wall-clock seconds for one chain. The code agent caps it at the default              |
+| `actionScopeGateway.enabled`                              | `true` when the gateway is installed      | Whether delegated-token scopes are checked                                                  |
+| `actionScopeGateway.enforceDelegatedScope`                | `false`                                   | When true, a delegated token with no scope gets HTTP 403                                    |
+| `auth.providers.keycloak-bearer.jwksUri`                  | `${issuer}/protocol/openid-connect/certs` | JWKS URL                                                                                    |
+
+For the full rules, see [Delegated runs](../reference/configuration.md#delegated-runs-aichatdelegation-off-by-default), [Keycloak bearer provider](../reference/configuration.md#keycloak-bearer-provider-authproviderskeycloak-bearer), and [Action scope gateway](../reference/configuration.md#action-scope-gateway-actionscopegateway).
+
+## Troubleshooting
+
+| Problem                                                                                 | Cause and fix                                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The log says `delegation will remain inactive` and mentions offlineAuth                 | `offlineAuth.enabled` is not true. Set it to true, and set the endpoints, the client, and `encryptionKey`                                                                                                                                                       |
+| The log says `delegation will remain inactive` and mentions DCR/CIMD                    | Turn off `auth.experimentalDynamicClientRegistration.enabled`, `auth.clientIdMetadataDocuments.enabled`, and `auth.experimentalClientIdMetadataDocuments.enabled`                                                                                               |
+| The log says `delegation will remain inactive` and mentions no DelegationWorkflowClient | Register the temporal-delegation module                                                                                                                                                                                                                         |
+| Startup fails with `grant.secret must be a non-empty string` or `at least 32 bytes`     | The `grant` block is present, but the secret is empty or too short. Set the same value as `ASYNC_TASK_GRANT_SECRET`, at least 32 bytes. Omitting the whole `grant` block lets the backend start and sends no grant, so the orchestrator cannot verify the owner |
+| Startup fails because `encryptionKey` must be 32 bytes                                  | The key is not 32-byte base64. Use the same value as `TOKEN_EXCHANGE_KEY`                                                                                                                                                                                       |
+| The code agent rejects the start                                                        | Compare the table above. A missing grant, a different queue, a different workflow type, or a different audience or action will not match                                                                                                                        |
+| The confirmation card does not show the repository or the specification                 | That step has no such field. When `repo`, `baseBranch`, or workflow `input.spec` is set, the card shows it. Over 200 characters, it is under **Show full text**                                                                                                 |
+| A child workflow is waiting for approval and the panel does not show it                 | The parent status snapshot has no `waitingForApproval`. The panel does not query the child workflow                                                                                                                                                             |
+| You want to sign in again during a delegated run                                        | A delegated run has no such path. The token is obtained once, at confirmation                                                                                                                                                                                   |
+| A drafted organizational document did not become a pull request                         | Delegation does not consume `codeAgentSpec`. A pull request comes from a workflow step whose workflow opens one                                                                                                                                                 |
+| A step completed and the run is reported failed                                         | The parent workflow closed without a finalized result. The report still lists each step. See the result above                                                                                                                                                   |
+| The log says draftTimeoutSeconds is not less than toolTimeoutSeconds                    | The draft timeout is not below the tool timeout. Lower `draftTimeoutSeconds` or raise `toolTimeoutSeconds`. Delegation can still be active                                                                                                                      |
+
+---
+
+Previous: [18 — Remember Users and Repositories](18-remember-users.md) | Back to [User Guide](README.md)

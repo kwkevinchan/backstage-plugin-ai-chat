@@ -18,6 +18,8 @@ Let the model start long work with an existing action, for example a Temporal wo
 - You want an external platform to answer the whole Session: use an external AgentRuntime. See [11 — Connect External AgentRuntimes](11-external-runtimes.md).
 - No read-only action can read the status: the card then stays at the status of the dispatch.
 
+Sending work to `temporal-code-agent` goes through delegation. See [19 — Delegate Work to a Code Agent](19-delegate-work.md). Direct dispatch to other Temporal workflows, and to A2A, stays on this page.
+
 ## Prerequisites
 
 - You completed [01 — Install and Connect a Model](01-install-and-connect.md) and [03 — Add Backstage Actions as Toolsets](03-add-backstage-actions.md).

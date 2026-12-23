@@ -22,6 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   checkConfigExamples,
+  checkConfigReferenceHandbookLinks,
   checkDocs,
   compareConfigKeyCoverage,
   compareRootConfigKeyCoverage,
@@ -558,6 +559,49 @@ test('checkDocs requires repository URLs in README files to exist', () => {
         !errors.some(error => error.includes('docs/exists.md"')),
         errors.join('\n'),
       );
+    },
+  );
+});
+
+test('configuration reference sections need a user-guide handbook link', () => {
+  const heading = '## Knowledge Retrieval (`aiChat.knowledge`)\n';
+  const tocOnly = '# Title\n\n1. [Knowledge](#knowledge-retrieval)\n\n';
+  const linked =
+    'See [Search the catalog knowledge](../user-guide/17-search-knowledge.md).\n';
+  const anchorOnly =
+    'See [this section](#knowledge-retrieval-aichatknowledge).\n';
+
+  withTempDocs(
+    {
+      'docs/reference/configuration.md': `${tocOnly}${heading}${anchorOnly}`,
+      'docs/zh-TW/reference/configuration.md': `${tocOnly}${heading}${linked}`,
+    },
+    tmp => {
+      const errors = checkConfigReferenceHandbookLinks(tmp);
+      assert.ok(
+        errors.some(error =>
+          error.includes(
+            'docs/reference/configuration.md: section "Knowledge Retrieval (`aiChat.knowledge`)" has no user-guide handbook link',
+          ),
+        ),
+        errors.join('\n'),
+      );
+      assert.ok(
+        !errors.some(error =>
+          error.includes('docs/zh-TW/reference/configuration.md:'),
+        ),
+        errors.join('\n'),
+      );
+    },
+  );
+
+  withTempDocs(
+    {
+      'docs/reference/configuration.md': `${heading}Handbook: [page](../user-guide/17-search-knowledge.md#goal).\n`,
+      'docs/zh-TW/reference/configuration.md': `${heading}手冊：[檢索知識](../user-guide/17-search-knowledge.md)。\n`,
+    },
+    tmp => {
+      assert.deepEqual(checkConfigReferenceHandbookLinks(tmp), []);
     },
   );
 });

@@ -4,11 +4,11 @@ English | [繁體中文](../zh-TW/user-guide/15-use-chat.md)
 
 ## Goal
 
-Use AI Chat on the chat page, in the floating panel and in the entity tab. Send messages, read tool results, approve or deny, stop a Run, queue and insert messages, switch toolsets, and add images and references.
+Use AI Chat on the chat page, in the floating panel and in the entity tab. Send messages, use starter cards, choose a model and a reasoning effort, read context usage, read tool results, approve or deny, stop a Run, queue and insert messages, switch toolsets, and add images and references.
 
 ## Prerequisites
 
-- The administrator completed [01 — Install and Connect](01-install-and-connect.md), and you are signed in to Backstage.
+- The administrator completed [01 — Install and Connect a Model](01-install-and-connect.md), and you are signed in to Backstage.
 - To attach images, the administrator must set `aiChat.llm.images: true`. The default is `false`.
 
 ## Steps
@@ -22,6 +22,25 @@ Use AI Chat on the chat page, in the floating panel and in the entity tab. Send 
 2. Type a message in the message box. Press Enter or select **Send**. Press Shift+Enter to start a new line.
 3. A message has at most 8000 characters. The box shows the count, for example `12 / 8,000`. Over the limit, **Send** is disabled and a note appears under the box.
 4. Wait for the reply. The reply appears word by word.
+
+### Use starter cards on the empty page
+
+When the administrator configured `quickPrompts`, the empty chat page shows cards under the help text. Each card shows its title and its description. Cards with the same `category` are grouped, and the group heading is that value. Select a card to send its `prompt` and start the Session.
+
+When `quickPrompts` is omitted or empty, the empty page shows the help text and no cards. The administrator sets the cards in [02 — Configure Agents](02-configure-agents.md).
+
+### Choose a model and a reasoning effort
+
+The toolbar of the message box gains two menus when they apply. While a Run is active, both menus are disabled. An Agent that uses an external runtime shows neither menu.
+
+1. **Model** appears only when this Agent allows more than one model. Each option is the model's display name, or its id when it has no name. The administrator sets `allowedModels`. See [02 — Configure Agents](02-configure-agents.md).
+2. **Reasoning effort** appears only when the selected model has `reasoning: true`. The options are **Reasoning: Default**, **Reasoning: Low**, **Reasoning: Medium**, and **Reasoning: High**. Default sends no effort, so the model uses its own default. The administrator turns on `reasoning` for the model in [01 — Install and Connect a Model](01-install-and-connect.md).
+
+### Read context usage
+
+After a model call has reported token usage, the toolbar shows a ring and a percentage. The accessible name starts with `Context usage:`. The tooltip is the input tokens of the latest model call, the budget, and the percentage. Until a call reports usage, the indicator stays hidden.
+
+The budget is the selected model's `contextWindow`. When that model does not set `contextWindow`, the budget is `aiChat.context.tokenBudget`. See [01 — Install and Connect a Model](01-install-and-connect.md) and [02 — Configure Agents](02-configure-agents.md).
 
 ### Read tool results
 
@@ -147,6 +166,7 @@ Rules:
 - A message has at most 5 references. The config key is `aiChat.input.references.maxPerMessage`. At the limit, the page shows `A message carries at most 5 references.`.
 - The backend reads the entity as you. If you cannot read it, the tag shows `Not readable`.
 - Users that the Session is shared with can see the references of a message.
+- `aiChat.input.pageSnapshot.enabled` defaults to `true`. When you send, insert, or queue a message outside the chat page, the current-page reference carries a visible outline of the page, at most `maxChars` characters (default 6000). On the chat page that outline is not captured. Set `enabled` to `false` and the reference carries only the path and the entity reference. The administrator sets this in [09 — Set Image Attachments and Message Input Limits](09-attachments-and-input.md).
 
 ### Manage the Session list
 
@@ -188,7 +208,7 @@ Pinning and archiving do not extend the retention period of a Session. See [16 �
 
 ## Result
 
-You can talk to AI Chat on the chat page, in the floating panel and in the entity tab. You can see the input and the result of every tool call. A tool that changes the system runs only after you approve it.
+You can talk to AI Chat on the chat page, in the floating panel and in the entity tab. The empty page can show starter cards. When more than one model is allowed, you can switch models. When the model has reasoning turned on, you can choose a reasoning effort. After the model reports usage, you can see context usage. You can see the input and the result of every tool call. A tool that changes the system runs only after you approve it. Outside the chat page, the current-page reference can carry a page outline.
 
 ## Troubleshooting
 
@@ -199,6 +219,11 @@ You can talk to AI Chat on the chat page, in the floating panel and in the entit
 - If the queue shows `Queue paused.`, read the reason, then select **Continue**.
 - If **Stop** has no effect, ask the administrator to check that you have the permission `ai-chat.run.cancel`.
 - If the entity tab does not carry the entity, check that the component is inside the Backstage `EntityProvider`.
+- If the empty page has no starter cards, the administrator did not set `quickPrompts`, or the list is empty. See [02 — Configure Agents](02-configure-agents.md).
+- If there is no **Model** menu, this Agent allows only one model, or it uses an external runtime. See [02 — Configure Agents](02-configure-agents.md).
+- If there is no **Reasoning effort** menu, the selected model does not have `reasoning: true`. See [01 — Install and Connect a Model](01-install-and-connect.md).
+- If context usage is not visible yet, no model call has reported token usage.
+- If the current-page reference has no page outline, you are on the chat page, `pageSnapshot.enabled` is `false`, or the page had no title or content to capture. See [09 — Set Image Attachments and Message Input Limits](09-attachments-and-input.md).
 
 ---
 

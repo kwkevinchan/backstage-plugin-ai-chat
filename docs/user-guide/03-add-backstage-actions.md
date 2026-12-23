@@ -100,20 +100,30 @@ Control which Backstage actions the model can call. Group actions into toolsets 
 
    Actions in an `egress: true` toolset always require approval, even when read-only. If any toolset containing the action sets `egress: true`, that action requires approval even when that toolset is turned off.
 
-6. Restart the backend. The backend logs the configured toolsets:
+6. (Optional) Build one toolset per plugin instead of listing each plugin. `autoToolsetsByPlugin` defaults to `false`. Set it to `true`. Each plugin id in `backend.actions.pluginSources` that is a valid toolset id and is not listed in `autoToolsetsExclude` becomes a toolset: the id and the title are the plugin id, `actions` is `['<plugin id>:*']`, `default` is `true`, and `egress` is `false`.
+
+   ```yaml
+   aiChat:
+     autoToolsetsByPlugin: true
+     autoToolsetsExclude: ['auth', 'scaffolder']
+   ```
+
+   `autoToolsetsExclude` defaults to an empty list. A plugin id that is not a valid toolset id is skipped, and the log says `aiChat.autoToolsetsByPlugin: skipping ...`. An entry in `aiChat.toolsets` with the same id overrides only the fields you set, and it may omit `actions`. Other ids, such as MCP toolsets, are appended.
+
+7. Restart the backend. The backend logs the configured toolsets:
 
    ```text
    AI chat toolsets: catalog-read, catalog-write, example-services
    ```
 
-7. Verify on the chat page. Above the message box, select **Toolsets (n of m on)** to open the check boxes. Users can switch toolsets on or off in their own Sessions, within the toolsets you defined.
+8. Verify on the chat page. Above the message box, select **Toolsets (n of m on)** to open the check boxes. Users can switch toolsets on or off in their own Sessions, within the toolsets you defined.
 
    You can also verify over HTTP. `GET /api/ai-chat/toolsets` lists the toolsets the user can use, with `id`, `title`, `default`, and `egress`.
 
 ## Result
 
 - The model receives only tools from enabled toolsets. Actions outside enabled toolsets are invisible and cannot be called.
-- Once `aiChat.toolsets` is set, the implicit `default` toolset disappears. To keep all actions available, define your own toolset with `actions: ['*']`.
+- When neither `aiChat.toolsets` nor `aiChat.autoToolsetsByPlugin` is set, one toolset named `default` with `actions: ['*']` is on in every Session. Set either one and that toolset is not created. To keep every action available, define a toolset with `actions: ['*']`.
 - Read-only actions outside `egress` toolsets run immediately. All other actions pause the Run in `waiting_approval` until the user selects **Allow** or **Deny**.
 - Tool policy (`aiChat.policy`) can make a read-only action ask every time (`ask`) or forbid it (`deny`). Denied tools are not offered to the model. Keys in `policy` must be complete action ids without `*`.
 - Actions whose `schema.secrets` is non-empty (requiring secret input) are never offered in AI Chat.
@@ -123,15 +133,17 @@ Control which Backstage actions the model can call. Group actions into toolsets 
 
 Keys used in this guide:
 
-| Key                     | Default         | Description                                                  |
-| ----------------------- | --------------- | ------------------------------------------------------------ |
-| `toolsets.<id>.actions` | None (required) | Action id patterns; `*` matches any characters               |
-| `toolsets.<id>.exclude` | Empty           | Patterns excluded from this toolset                          |
-| `toolsets.<id>.title`   | None            | Display name in the UI; defaults to the id when unset        |
-| `toolsets.<id>.default` | `false`         | Whether new Sessions enable this toolset by default          |
-| `toolsets.<id>.egress`  | `false`         | Set `true` when tools send data outside the org; always asks |
+| Key                     | Default         | Description                                                        |
+| ----------------------- | --------------- | ------------------------------------------------------------------ |
+| `toolsets.<id>.actions` | None (required) | Action id patterns; `*` matches any characters                     |
+| `toolsets.<id>.exclude` | Empty           | Patterns excluded from this toolset                                |
+| `toolsets.<id>.title`   | None            | Display name in the UI; defaults to the id when unset              |
+| `toolsets.<id>.default` | `false`         | Whether new Sessions enable this toolset by default                |
+| `toolsets.<id>.egress`  | `false`         | Set `true` when tools send data outside the org; always asks       |
+| `autoToolsetsByPlugin`  | `false`         | Build one toolset per plugin id in `backend.actions.pluginSources` |
+| `autoToolsetsExclude`   | `[]`            | Plugin ids to skip when `autoToolsetsByPlugin` is `true`           |
 
-For all keys, see the [Configuration Reference](../reference/configuration.md).
+For all keys, see the [Configuration Reference](../reference/configuration.md#toolsets-and-tool-policy).
 
 ## Troubleshooting
 
@@ -140,10 +152,11 @@ For all keys, see the [Configuration Reference](../reference/configuration.md).
 | The model cannot see an action                                                          | Check in order: the plugin is in `backend.actions.pluginSources`; the action matches a toolset's `actions` and not `exclude`; the Session enabled that toolset; the Agent's `toolsets` allows it; the user has `ai-chat.toolset.use` |
 | Backend fails to start with `aiChat.toolsets.<id>.actions must not be empty`            | `actions` is empty. List at least one pattern                                                                                                                                                                                        |
 | Backend fails to start with `aiChat.toolsets.<id>: the id must start with a letter ...` | Invalid toolset id format. Start with a letter and use only letters, digits, `-`, and `_`                                                                                                                                            |
-| New Sessions start with no tools                                                        | No toolset has `default: true`. Set `default: true` on your common toolsets                                                                                                                                                          |
+| New Sessions start with no tools                                                        | No toolset has `default: true`, or `autoToolsetsByPlugin` is `true` and every plugin id was excluded or skipped. Set `default: true`, or remove ids from `autoToolsetsExclude`                                                       |
+| A plugin never becomes a toolset                                                        | `autoToolsetsByPlugin` is not `true`, the plugin id is in `autoToolsetsExclude`, or the id is not a valid toolset id. An invalid id is logged as `aiChat.autoToolsetsByPlugin: skipping ...`                                         |
 | A read-only action still asks for approval                                              | The action is in an `egress` toolset or is not marked `readOnly: true`. Check `egress` and the action registration code                                                                                                              |
 | `GET /api/ai-chat/toolsets` omits a toolset                                             | The user lacks `ai-chat.toolset.use` for that toolset. See [Permissions Reference](../reference/permissions.md)                                                                                                                      |
-| Actions disappeared after adding `aiChat.toolsets`                                      | The implicit `default` toolset no longer exists. Add those actions to your defined toolsets                                                                                                                                          |
+| Actions disappeared after adding `aiChat.toolsets` or `autoToolsetsByPlugin`            | The implicit `default` toolset no longer exists. Add those actions to a toolset you define                                                                                                                                           |
 
 ---
 

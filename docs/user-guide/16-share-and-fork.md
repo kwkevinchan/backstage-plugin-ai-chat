@@ -125,4 +125,4 @@ You can share a Session, cancel the share, and see what the recipient sees. You 
 
 ---
 
-Previous: [15 — Use the Chat](15-use-chat.md) | Back to [User Guide](README.md)
+Previous: [15 — Use the Chat](15-use-chat.md) | Next: [17 — Search Catalog Knowledge](17-search-knowledge.md) | Back to [User Guide](README.md)

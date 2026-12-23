@@ -62,7 +62,7 @@ aiChat:
 ### Behavior & Security Notes
 
 - **Caller permissions**: All four actions enforce the caller's Catalog entity read permissions. `knowledge.search` filters by readable entities before ranking; `knowledge.get_doc_outline`, `knowledge.read_section`, and `knowledge.draft_org_doc` return `NotFoundError` (404) for unreadable or missing documents/entities without leaking existence.
-- **Organizational ADR / postmortem drafting**: `knowledge.draft_org_doc` is read-only and never holds git write credentials. It returns the drafted Markdown and a fenced `codeAgentSpec` that can be dispatched to a coding agent via the existing async-task dispatch tool or direct-start button to open a PR/MR for human review.
+- **Organizational ADR / postmortem drafting**: `knowledge.draft_org_doc` is read-only and never holds git write credentials. It returns the drafted Markdown and a fenced `codeAgentSpec`. That text cannot be used to send work to `temporal-code-agent`. A worker other than `temporal-code-agent` can still receive it through the existing async-task dispatch tool or direct-start button to open a PR/MR for human review.
 - **Bounded output**: `knowledge.search` returns heading paths, document/section references, and compact snippets; `knowledge.read_section` returns paginated full section text bounded by `maxSectionChars`.
 - **Incremental sync**: Runs on `SchedulerService`, skips unchanged documents by SHA-256 content hash, preserves indexed TechDocs on transient non-404 errors, and deletes documents removed from Catalog or returning 404.
 

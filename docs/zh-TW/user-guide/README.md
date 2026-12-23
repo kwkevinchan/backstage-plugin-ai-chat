@@ -21,3 +21,6 @@
 15. [14 — 排查常見問題](14-troubleshoot.md)
 16. [15 — 使用對話畫面](15-use-chat.md)
 17. [16 — 分享與複製對話](16-share-and-fork.md)
+18. [17 — 檢索目錄裡的知識](17-search-knowledge.md)
+19. [18 — 記住使用者與儲存庫](18-remember-users.md)
+20. [19 — 把工作委派給程式代理](19-delegate-work.md)

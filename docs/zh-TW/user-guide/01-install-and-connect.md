@@ -54,6 +54,32 @@
    - `provider` 不寫時預設為 `openai-compatible`（需填 `baseUrl`，結尾不含 `/chat/completions`）。
    - 原生內建 provider 不需另寫後端模組即可開箱使用：將 `provider` 設為 `openai`、`anthropic`、`google` 或 `azure`（`azure` 需填 `/openai` 資源端點作為 `baseUrl`，`model` 填 Azure deployment name）。
    - 不要把 API key 直接寫進設定檔。用環境變數取代，或省略 `apiKey` 以改用各 SDK 預設環境變數（`OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`AZURE_API_KEY`、`GOOGLE_GENERATIVE_AI_API_KEY`）。
+   - 要用 OAuth 2.0 client credentials 取代固定的 key 時，不要設 `apiKey`，改設 `auth`。兩者不能同時設定。`auth.refreshSkewSeconds` 預設 60。`aiChat.models.<id>` 與託管 embedding 也有同樣的 `auth` 區塊。
+
+   ```yaml
+   aiChat:
+     llm:
+       baseUrl: https://api.openai.com/v1
+       model: gpt-4o-mini
+       auth:
+         type: oauth2-client-credentials
+         tokenUrl: https://idp.example.com/oauth/token
+         clientId: ai-chat
+         clientSecret: ${AI_CHAT_CLIENT_SECRET}
+   ```
+
+   - 模型接受 `low`、`medium`、`high` 的推理強度時，設 `reasoning: true`。預設是 false。對話頁會顯示 **Reasoning effort**，後端也接受這個模型的 `reasoningEffort`。
+   - `contextWindow` 是模型的 context 大小，單位是 token。對話頁用它計算這個模型的 context 用量。不設時，用量計用 `aiChat.context.tokenBudget`。
+
+   ```yaml
+   aiChat:
+     llm:
+       baseUrl: https://api.openai.com/v1
+       model: gpt-4o-mini
+       apiKey: ${AI_CHAT_API_KEY}
+       reasoning: true
+       contextWindow: 128000
+   ```
 
 4. 讓聊天看得到 action。在 `app-config.yaml` 列出提供 action 的後端外掛：
 
@@ -151,14 +177,18 @@
 
 這一篇用到的 `aiChat.llm` 鍵：
 
-| 鍵                      | 預設值              | 說明                                                                                |
-| ----------------------- | ------------------- | ----------------------------------------------------------------------------------- |
-| `llm.baseUrl`           | 無                  | `openai-compatible` 與 `azure` 必填；`openai`、`anthropic`、`google` 選填           |
-| `llm.model`             | 無，必填            | 每次請求送出的模型名稱（`azure` 為 deployment name）                                |
-| `llm.apiKey`            | 無                  | API key（原生內建供應商未填時改讀 SDK 環境變數）。屬於機密值                        |
-| `llm.provider`          | `openai-compatible` | 內建：`openai-compatible`、`openai`、`anthropic`、`azure`、`google`；其餘由模組註冊 |
-| `llm.timeoutSeconds`    | 120                 | 等模型完成一次回答的秒數                                                            |
-| `llm.requestsPerMinute` | 無上限              | 所有共用資料庫的後端，每分鐘對這個模型最多呼叫幾次                                  |
+| 鍵                            | 預設值              | 說明                                                                                |
+| ----------------------------- | ------------------- | ----------------------------------------------------------------------------------- |
+| `llm.baseUrl`                 | 無                  | `openai-compatible` 與 `azure` 必填；`openai`、`anthropic`、`google` 選填           |
+| `llm.model`                   | 無，必填            | 每次請求送出的模型名稱（`azure` 為 deployment name）                                |
+| `llm.apiKey`                  | 無                  | API key（原生內建供應商未填時改讀 SDK 環境變數）。屬於機密值                        |
+| `llm.provider`                | `openai-compatible` | 內建：`openai-compatible`、`openai`、`anthropic`、`azure`、`google`；其餘由模組註冊 |
+| `llm.timeoutSeconds`          | 120                 | 等模型完成一次回答的秒數                                                            |
+| `llm.requestsPerMinute`       | 無上限              | 所有共用資料庫的後端，每分鐘對這個模型最多呼叫幾次                                  |
+| `llm.auth.type`               | 無                  | `oauth2-client-credentials`。不能與 `apiKey` 同時設定                               |
+| `llm.auth.refreshSkewSeconds` | 60                  | 存取權杖到期前幾秒先更新                                                            |
+| `llm.reasoning`               | `false`             | 顯示推理強度選項，並接受這個模型的 `reasoningEffort`                                |
+| `llm.contextWindow`           | 無                  | 有設時，context 用量計用這個 token 數                                               |
 
 其他鍵（`images`、`parallelToolCalls`、`reportUsage`）見[設定參考](../reference/configuration.md)。
 

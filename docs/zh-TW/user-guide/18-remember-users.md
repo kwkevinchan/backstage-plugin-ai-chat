@@ -1,0 +1,122 @@
+[English](../../user-guide/18-remember-users.md) | 繁體中文
+
+# 18 — 記住使用者與儲存庫
+
+## 你要做的事
+
+讓模型記住目前登入使用者說過的偏好，並在對話提到某個 Catalog 實體時，讀該儲存庫根目錄的 `.ai-chat/memory/*.md`。個人記憶屬於使用者，不屬於某一個對話。
+
+**什麼時候用**
+
+- 使用者明白說過希望模型以後怎麼做，而你要在後來的 Run 裡帶進這些偏好。
+- 儲存庫裡已經有給模型看的筆記，而且 Catalog 實體有 `backstage.io/source-location`。
+
+**什麼時候不要用**
+
+- 資料庫是 SQLite。這個模組在啟動時會停止。
+- 你要讓不同使用者共用同一批記憶。儲存與 HTTP 都只看目前的使用者。
+- 你要刪除對話時一併忘掉這個人。刪除對話不會刪除個人記憶。
+
+## 前提
+
+- 你完成了 [01 — 安裝前後端與連接模型](01-install-and-connect.md)。
+- AI Chat 的資料庫是 PostgreSQL。
+- 儲存庫記憶需要 Catalog 與 UrlReader，後端才能依 `backstage.io/source-location` 讀取檔案。
+
+## 步驟
+
+1. 安裝模組，並在 `packages/backend/src/index.ts` 註冊：
+
+   ```bash
+   yarn --cwd packages/backend add @kwkevinchan/backstage-plugin-ai-chat-backend-module-memory
+   ```
+
+   ```ts
+   backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
+   backend.add(
+     import('@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory'),
+   );
+   ```
+
+2. 不寫 `aiChat.memory` 時，使用下面的預設值。要改上限或保存天數時再設：
+
+   ```yaml
+   aiChat:
+     memory:
+       maxMemoriesPerUser: 200
+       shortTermTtlDays: 30
+       promotionThreshold: 3
+       coreMaxChars: 4000
+       shortTermSearchLimit: 5
+       extractionIntervalSeconds: 60
+   ```
+
+3. 背景抽取預設是本地的決定性抽取器，只處理使用者明白寫下的偏好。要改用模型時，設 `extractionModel`。`modelId` 指向 `default`（`aiChat.llm`）、`aiChat.models` 的鍵，或模組註冊的模型。空的 `{}` 複用 `aiChat.llm`。內嵌 endpoint 要有 `baseUrl` 與 `model`，`apiKey` 與 `auth` 只能有一個：
+
+   ```yaml
+   aiChat:
+     memory:
+       extractionInstructions: 只保留使用者明白說出的工具與格式偏好。
+       extractionModel:
+         modelId: default
+         timeoutSeconds: 30
+   ```
+
+   `extractionInstructions` 加在內建抽取提示後面。內建的 JSON 格式、原文語言、`<untrusted_content>` 邊界，以及 `stated` 與 `quote` 的規則仍然生效。
+
+4. 把記憶 action 放進工具集。`memory.list` 是唯讀。`memory.save` 與 `memory.update` 會要求核准。`memory.delete` 是破壞性動作，也會要求核准。見 [03 — 把 Backstage action 做成工具集](03-add-backstage-actions.md)。
+
+5. 使用者也可以呼叫 `/api/ai-chat/memories`（GET、POST、PATCH、DELETE）。每一條都只屬於目前的使用者。
+
+6. 儲存庫記憶放在該實體 `backstage.io/source-location` 所指儲存庫的根目錄，路徑是 `.ai-chat/memory/*.md`。檔名是小寫英數與 `-`，以英數開頭、以 `.md` 結尾，`.md` 之前最長 64 個字元。前置資料要有 `paths` 與 `last_verified`：
+
+   ```yaml
+   paths:
+     - src/**
+   last_verified: 2026-01-15
+   ```
+
+   檔案正文寫給模型看的筆記。`paths` 是 glob，用來對上對話裡出現的路徑。
+
+7. 重新啟動後端。遷移表是 `knex_migrations_memory`。
+
+## 結果
+
+- 只有使用者自己打的文字，而且附上逐字引用，才能成為 `stated` 的長期記憶。引用必須是使用者原文的一段，記憶內容的每個可搜尋詞也必須出現在引用裡。工具輸出、參考資料、頁面快照、模型回覆，以及對不上引用的內容，都會改成 `inferred` 的短期記憶。
+- 短期記憶在 `promotionThreshold` 個不同的 Run 裡被用過之後，升為長期。每次被用到，短期保存期限會延長。到期天數是 `shortTermTtlDays`。
+- 每位使用者最多 `maxMemoriesPerUser` 條（短期加長期）。長期記憶把名額占滿時，模型會被告知要等使用者刪掉不用的記憶。
+- 每次呼叫注入的長期記憶不超過 `coreMaxChars`。每個 Step 最多再取 `shortTermSearchLimit` 條相關短期記憶。
+- 背景抽取依 `extractionIntervalSeconds` 執行。不設 `extractionModel` 時，用本地抽取器處理明白的偏好。
+- 內容相近的記憶會合併。相似度門檻是 0.7，沒有對應的設定鍵。
+- 儲存庫記憶由 UrlReader 以使用者的身分讀取。`last_verified` 比今天（UTC）早超過 180 天時標成過期；剛好 180 天不算過期。一次注入最多 4000 個字元，讀取快取 300 秒。這三個數字都不是設定鍵。
+- 刪除對話、分享對話或對話到期，都不會刪除個人記憶。
+
+這一篇用到的鍵：
+
+| 鍵                                             | 預設值 | 說明                                               |
+| ---------------------------------------------- | ------ | -------------------------------------------------- |
+| `aiChat.memory.maxMemoriesPerUser`             | `200`  | 每位使用者的記憶總數上限                           |
+| `aiChat.memory.shortTermTtlDays`               | `30`   | 短期記憶的保存天數；被用到時會延長                 |
+| `aiChat.memory.promotionThreshold`             | `3`    | 短期記憶要在幾個不同的 Run 裡被用過才升為長期      |
+| `aiChat.memory.coreMaxChars`                   | `4000` | 每次呼叫注入的長期記憶字元上限                     |
+| `aiChat.memory.shortTermSearchLimit`           | `5`    | 每個 Step 取回的短期記憶條數                       |
+| `aiChat.memory.extractionIntervalSeconds`      | `60`   | 背景抽取的間隔秒數                                 |
+| `aiChat.memory.extractionModel`                | 不設   | 不設時用本地抽取器。`modelId` 或 `{}` 複用託管模型 |
+| `aiChat.memory.extractionModel.timeoutSeconds` | `30`   | 抽取模型請求的逾時秒數                             |
+
+完整的鍵見[設定參考](../reference/configuration.md#個人記憶aichatmemory)。
+
+## 出問題時
+
+| 情況                                               | 原因與處理方式                                                                                                        |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 啟動失敗，訊息寫 memory module requires PostgreSQL | 資料庫用戶端是 SQLite。改用 PostgreSQL                                                                                |
+| 模型說記憶已滿，存不進去                           | 長期記憶已達 `maxMemoriesPerUser`。請使用者刪掉不用的記憶                                                             |
+| 使用者說的話沒有變成長期記憶                       | 抽取器沒有拿到使用者原文的逐字引用，或內容的詞沒有全部出現在引用裡。這時只會留下短期的 `inferred` 記憶                |
+| 對話刪了，偏好還在                                 | 個人記憶不跟著對話刪除。用 `memory.delete` 或 `DELETE /api/ai-chat/memories` 刪除                                     |
+| 儲存庫筆記沒有出現                                 | 實體沒有 `backstage.io/source-location`，檔名不符合規則，`last_verified` 不是 `YYYY-MM-DD`，或 UrlReader 讀不到該路徑 |
+| 筆記被標成過期                                     | `last_verified` 早於今天超過 180 天。更新檔案裡的日期                                                                 |
+
+---
+
+上一篇：[17 — 檢索目錄裡的知識](17-search-knowledge.md) ｜ 下一篇：[19 — 把工作委派給程式代理](19-delegate-work.md) ｜ 回到[使用手冊索引](README.md)
