@@ -27,6 +27,7 @@ import type {
   ChatSessionDetail,
   ChatSessionList,
   ChatShare,
+  ChatShareRecipientList,
   ChatTool,
   ChatToolset,
   AppendDelegationMessageRequest,
@@ -98,6 +99,11 @@ export interface AiChatApi {
   deleteSession(id: string): Promise<void>;
   /** The shares of a session that are not cancelled; only its owner lists them. */
   listShares(id: string): Promise<ChatShare[]>;
+  /**
+   * The users and groups the caller may share a session with, from the
+   * catalog, matching `q`. An empty `q` lists the first candidates.
+   */
+  searchShareRecipients(q: string): Promise<ChatShareRecipientList>;
   /** Shares a session, read-only, with a user or a group. */
   createShare(id: string, request: CreateChatShareRequest): Promise<ChatShare>;
   /** Changes a share; 404 when it is cancelled. */

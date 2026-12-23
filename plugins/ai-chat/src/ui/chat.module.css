@@ -397,6 +397,7 @@
   min-height: 0;
   flex: 1;
   background: var(--bui-bg-app);
+  container-type: inline-size;
 }
 .chat-timeline {
   flex: 1;
@@ -2336,6 +2337,107 @@
   display: inline-flex;
   align-items: center;
   gap: var(--bui-space-1);
+}
+.share-list-subject {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.share-audience {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bui-space-2) var(--bui-space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.share-audience legend {
+  float: left;
+  margin-right: var(--bui-space-3);
+  padding: 0;
+  font-weight: 600;
+}
+.share-recipient-search {
+  position: relative;
+}
+.share-recipient-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-space-1);
+}
+.share-recipient-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--bui-border-2);
+  border-radius: var(--bui-radius-2);
+  background: var(--bui-bg-app);
+}
+.share-recipient-list[hidden] {
+  display: none;
+}
+.share-recipient-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--bui-space-2);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.share-recipient-option + .share-recipient-option {
+  border-top: 1px solid var(--bui-border-1);
+}
+.share-recipient-option-active {
+  background: var(--bui-bg-neutral-2);
+}
+.share-recipient-name {
+  font-weight: 600;
+}
+.share-recipient-meta {
+  color: var(--bui-fg-secondary);
+  font-size: var(--bui-font-size-1);
+}
+.share-recipient-note {
+  color: var(--bui-fg-secondary);
+}
+.share-recipient-selected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bui-space-1) var(--bui-space-2);
+  padding: var(--bui-space-2);
+  border: 1px solid var(--bui-border-2);
+  border-radius: var(--bui-radius-2);
+  background: var(--bui-bg-app);
+  overflow-wrap: anywhere;
+}
+.share-recipient-selected > :last-child {
+  margin-left: auto;
+}
+.share-recipient {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--bui-space-1);
+}
+.share-recipient-ref {
+  color: var(--bui-fg-secondary);
+  font-size: var(--bui-font-size-1);
+}
+
+/* The side panel is narrow: the dialog uses the width it has. */
+@container (max-width: 560px) {
+  .share-dialog {
+    width: calc(100% - 2 * var(--bui-space-2));
+    padding: var(--bui-space-3);
+  }
+  .share-dialog-header {
+    flex-wrap: wrap;
+  }
 }
 
 /* Segmented tabs of the sidebar and the list of expired sessions (SE-07) */

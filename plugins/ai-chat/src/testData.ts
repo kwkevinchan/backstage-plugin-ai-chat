@@ -139,6 +139,21 @@ export function mockApi(
     deleteSession: jest.fn().mockResolvedValue(undefined),
     listShares: jest.fn().mockResolvedValue([]),
     createShare: jest.fn(),
+    searchShareRecipients: jest.fn().mockResolvedValue({
+      items: [
+        {
+          subjectRef: 'user:default/bob',
+          title: 'Bob',
+          kind: 'User',
+        },
+        {
+          subjectRef: 'group:default/sre',
+          title: 'SRE',
+          kind: 'Group',
+        },
+      ],
+      truncated: false,
+    }),
     updateShare: jest.fn(),
     revokeShare: jest.fn().mockResolvedValue(undefined),
     forkSession: jest.fn().mockResolvedValue(session),

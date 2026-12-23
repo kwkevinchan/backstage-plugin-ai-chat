@@ -39,6 +39,24 @@ import { expect, Page, test } from '@playwright/test';
  * Every other screen comes from the real backend.
  */
 
+/** Searches the recipient menu of the share dialog and picks one candidate. */
+async function pickRecipient(
+  dialog: ReturnType<Page['getByRole']>,
+  text: string,
+  subjectRef: string,
+) {
+  await dialog.getByRole('combobox', { name: 'Recipient' }).fill(text);
+  await dialog
+    .getByRole('listbox', { name: 'Recipients' })
+    .getByRole('option')
+    .filter({ hasText: subjectRef })
+    .first()
+    .click();
+  await expect(
+    dialog.getByRole('button', { name: 'Change recipient' }),
+  ).toBeVisible();
+}
+
 const shotDir = process.env.DOCS_SHOT_DIR ?? join('docs', 'images');
 
 const box = (page: Page) => page.getByLabel('Message', { exact: true });
@@ -316,12 +334,12 @@ test('screenshots of the user guide', async ({ page, context }) => {
   // 16: the share dialog.
   await page.getByRole('button', { name: 'Share', exact: true }).click();
   const dialog = page.getByRole('region', { name: 'Share conversation' });
-  await dialog.getByLabel('Recipient').fill('user:default/alice');
+  await pickRecipient(dialog, 'alice', 'user:default/alice');
   await dialog.getByRole('button', { name: 'Create share' }).click();
   await expect(
     dialog.getByRole('list', { name: 'Active shares' }),
   ).toContainText('user:default/alice (snapshot');
-  await dialog.getByLabel('Recipient').fill('group:default/platform-team');
+  await pickRecipient(dialog, 'platform', 'group:default/platform-team');
   await dialog.getByLabel('Mode').selectOption('live');
   await expect(dialog.getByRole('note')).toBeVisible();
   await shot(page, 'chat-16-share-dialog');
