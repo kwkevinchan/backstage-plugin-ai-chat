@@ -161,7 +161,7 @@ A delegated run goes from the confirmed plan to the child workflow:
 - When an agent adds a workflow step during the run, that step waits for approval. The approval in the panel does not show the step's `input`. Check the title, the entity, and the definition of done before you approve.
 - When more than 24 hours pass between two agent steps, the code agent may have removed the working directory. The later step does not find the files of the earlier one.
 - A delegated run has no later sign-in. Sign-in happens once, in the offline Authorization Code redirect at confirm time. Sign-in again is the long-task reauth path. See [10 — Hand Long Tasks to Temporal or A2A](10-async-tasks.md).
-- Chain limits. `temporal-code-agent` caps each value at the default below. AI Chat accepts a larger number, but the run still stops at the cap. You can only lower a limit:
+- Chain limits. `temporal-code-agent` has its own ceiling for each value, with the same defaults as below. The lower value wins. To raise a limit, change it in AI Chat and in the code agent:
 
   | Limit                                               | Default  | Notes                                                                      |
   | --------------------------------------------------- | -------- | -------------------------------------------------------------------------- |
@@ -169,9 +169,25 @@ A delegated run goes from the confirmed plan to the child workflow:
   | `upperBound.budget.maxToolCalls`                    | `40`     | Total tool calls of the agent steps                                        |
   | `upperBound.budget.maxWallClockSeconds`             | `7200`   | Active wall-clock time of the agent steps, sent as `limits.maxExecutionMs` |
   | `defaults.approvalTimeoutSeconds`                   | `86400`  | How long a step waits for approval, sent as `limits.approvalTimeoutMs`     |
-  | `upperBound.budget.maxSteps` and `maxStepsPerChain` | `10`     | AI Chat rejects a value above 10                                           |
+  | `upperBound.budget.maxSteps` and `maxStepsPerChain` | `10`     | Raise both. The code agent rejects a plan above its own ceiling            |
 
   The token, tool-call, and time limits apply to agent steps only. A workflow step uses its own limits and can run for at most 23 hours. Automatic approval is stricter: all four budget numbers must be strictly below the automatic-approval ceilings (defaults: tokens `30000`, tool calls `15`, steps `5`, wall clock `1800` seconds), and the plan lifetime cannot exceed the automatic-approval lifetime (default `3600` seconds). A plan with a workflow step, and a plan that included earlier conversation, always needs a person to confirm it. Tools in `merge`, `deploy`, or `permission`, and untagged write tools, cannot be listed in the automatic-approval template.
+
+  The first three limits and the two step limits also accept `unlimited`:
+
+  ```yaml
+  aiChat:
+    delegation:
+      maxStepsPerChain: unlimited
+      upperBound:
+        budget:
+          maxTotalTokens: unlimited
+          maxToolCalls: unlimited
+          maxSteps: unlimited
+          maxWallClockSeconds: unlimited
+  ```
+
+  Set the same in the code agent with `DELEGATION_MAX_TOKENS`, `DELEGATION_MAX_TOOL_CALLS`, `DELEGATION_MAX_STEPS`, and `DELEGATION_MAX_EXECUTION_SECONDS`. Upgrade the code agent first: an older version does not accept `unlimited`. Its MCP gateway has separate limits for each run, and one agent step can run for at most 30 minutes. With `unlimited`, set a spending limit at your model provider.
 
   The model that drafts the plan sees one line for each tool. For a Backstage action, this is the title and the first sentence of its description, at most 200 characters. When that sentence does not say what the tool is for, write your own. The text of a remote MCP server is not used, because someone outside your organization can change it. Such a tool has a summary only when you write one:
 
@@ -182,7 +198,7 @@ A delegated run goes from the confirmed plan to the child workflow:
         'catalog:query-catalog-entities': 'Find the entityRef and the owner of a service or a workflow'
   ```
 
-  A drafted plan gets the limits of `upperBound.budget`, unless the user asks for smaller ones. These are above the default automatic-approval ceilings, so such a plan is not approved automatically. To allow it, raise `maxTotalTokens`, `maxToolCalls` and `maxWallClockSeconds` of `autoApprove.maxBudget` above the limits of the plan, or lower `upperBound.budget`. `maxSteps` cannot be more than `maxStepsPerChain`, so for this value set `upperBound.budget.maxSteps` below `autoApprove.maxBudget.maxSteps`.
+  A drafted plan gets the limits of `upperBound.budget`, unless the user asks for smaller ones. These are above the default automatic-approval ceilings, so such a plan is not approved automatically. To allow it, raise the values of `autoApprove.maxBudget` above the limits of the plan, or lower `upperBound.budget`. The number for `maxSteps` cannot be more than `maxStepsPerChain`, so for this value use `unlimited`, or set `upperBound.budget.maxSteps` below `autoApprove.maxBudget.maxSteps`. A value of `unlimited` in `autoApprove.maxBudget` skips the check of that value. A plan with an `unlimited` limit needs it to be approved automatically.
 
 - A user can have at most `maxChainsPerUser` delegations in progress (default `2`).
 - When Temporal has closed the delegation workflow while the status query still said queued, running, or waiting for approval, and the workflow did not finalize a result, the chat reports the run as failed. The reason is `Delegation workflow ended without a finalized result`, or `Delegation workflow closed without finalizing a result` when the query itself said completed and the result was not finalized. The report still lists each step, so one step can be completed while the run is failed. A step may already have finished work outside this repository, and the chat can still report the run as failed. When the workspace was unavailable at a step, the report says `workspace worktree was unavailable at step ...`.
@@ -204,12 +220,12 @@ The keys on this page:
 | `aiChat.delegation.temporal.workflowType`                 | `delegationWorkflow`                      | Workflow type of the code agent                                                             |
 | `aiChat.delegation.temporal.tls`                          | `false`                                   | Whether the Temporal gRPC connection uses TLS                                               |
 | `aiChat.delegation.maxChainsPerUser`                      | `2`                                       | Delegations in progress for one user                                                        |
-| `aiChat.delegation.maxStepsPerChain`                      | `10`                                      | Steps in one chain. Cannot exceed 10                                                        |
+| `aiChat.delegation.maxStepsPerChain`                      | `10`                                      | Steps in one chain, or `unlimited`                                                          |
 | `aiChat.delegation.draftTimeoutSeconds`                   | `20`                                      | Seconds for one plan-draft model call                                                       |
 | `aiChat.delegation.defaults.approvalTimeoutSeconds`       | `86400`                                   | Seconds a step waits for approval                                                           |
-| `aiChat.delegation.upperBound.budget.maxTotalTokens`      | `500000`                                  | Token cap for one chain. The code agent caps it at the default                              |
-| `aiChat.delegation.upperBound.budget.maxToolCalls`        | `40`                                      | Tool-call cap for one chain. The code agent caps it at the default                          |
-| `aiChat.delegation.upperBound.budget.maxWallClockSeconds` | `7200`                                    | Active wall-clock seconds for one chain. The code agent caps it at the default              |
+| `aiChat.delegation.upperBound.budget.maxTotalTokens`      | `500000`                                  | Token cap for one chain. The code agent has its own cap                                     |
+| `aiChat.delegation.upperBound.budget.maxToolCalls`        | `40`                                      | Tool-call cap for one chain. The code agent has its own cap                                 |
+| `aiChat.delegation.upperBound.budget.maxWallClockSeconds` | `7200`                                    | Active wall-clock seconds for one chain. The code agent has its own cap                     |
 | `actionScopeGateway.enabled`                              | `true` when the gateway is installed      | Whether delegated-token scopes are checked                                                  |
 | `actionScopeGateway.enforceDelegatedScope`                | `false`                                   | When true, a delegated token with no scope gets HTTP 403                                    |
 | `auth.providers.keycloak-bearer.jwksUri`                  | `${issuer}/protocol/openid-connect/certs` | JWKS URL                                                                                    |

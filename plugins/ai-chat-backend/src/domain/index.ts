@@ -177,6 +177,7 @@ export type { ToolOutputLimits, ToolOutputRule } from './toolOutput';
 export {
   evaluateAutoApproveEligibility,
   FORBIDDEN_AUTO_APPROVE_TOOL_CATEGORIES,
+  lowerLimit,
   matchesAnyToolPattern,
   matchesEntityDenyList,
   matchesToolPattern,

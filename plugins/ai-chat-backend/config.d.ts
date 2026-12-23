@@ -1292,11 +1292,12 @@ export interface Config {
        */
       maxChainsPerUser?: number;
       /**
-       * Maximum steps across an entire delegation workflow. Hard ceiling is 10
-       * (integer from 1 to 10). Defaults to 10.
+       * Maximum steps across an entire delegation workflow: an integer from 1
+       * to 1000, or `unlimited`. Defaults to 10. The delegation workflow has
+       * its own ceiling and rejects a plan with more steps.
        * @visibility backend
        */
-      maxStepsPerChain?: number;
+      maxStepsPerChain?: number | 'unlimited';
       /**
        * How long the model call that drafts a plan may take, in seconds.
        * Integer from 1 to 600. Defaults to 20. `toolTimeoutSeconds` and the
@@ -1391,18 +1392,20 @@ export interface Config {
          */
         maxPlanTtlSeconds?: number;
         /**
-         * Maximum delegation-wide budget caps frozen into the workflow.
+         * Maximum delegation-wide budget caps frozen into the workflow. Each
+         * value is an integer or `unlimited`. The delegation workflow applies
+         * its own ceilings too.
          * @visibility backend
          */
         budget?: {
           /** Maximum total tokens across the delegation. Defaults to 500000. @visibility backend */
-          maxTotalTokens?: number;
+          maxTotalTokens?: number | 'unlimited';
           /** Maximum total tool calls across the delegation. Defaults to 40. @visibility backend */
-          maxToolCalls?: number;
-          /** Maximum total steps across the delegation (at most `maxStepsPerChain`, max 10). Defaults to 10. @visibility backend */
-          maxSteps?: number;
+          maxToolCalls?: number | 'unlimited';
+          /** Maximum total steps across the delegation (at most `maxStepsPerChain`). Defaults to 10. @visibility backend */
+          maxSteps?: number | 'unlimited';
           /** Maximum active wall-clock seconds across the delegation. Defaults to 7200. @visibility backend */
-          maxWallClockSeconds?: number;
+          maxWallClockSeconds?: number | 'unlimited';
         };
       };
       /**
@@ -1421,17 +1424,18 @@ export interface Config {
         /**
          * Strict upper thresholds: all four plan budget values must be strictly
          * less than (`<`) these thresholds to qualify for automatic approval.
+         * Each value is an integer, or `unlimited` to skip that check.
          * @visibility backend
          */
         maxBudget?: {
           /** Strict token ceiling. Defaults to 30000. @visibility backend */
-          maxTotalTokens?: number;
+          maxTotalTokens?: number | 'unlimited';
           /** Strict tool-call ceiling. Defaults to 15. @visibility backend */
-          maxToolCalls?: number;
+          maxToolCalls?: number | 'unlimited';
           /** Strict step ceiling. Defaults to 5. @visibility backend */
-          maxSteps?: number;
+          maxSteps?: number | 'unlimited';
           /** Strict wall-clock ceiling in seconds. Defaults to 1800. @visibility backend */
-          maxWallClockSeconds?: number;
+          maxWallClockSeconds?: number | 'unlimited';
         };
       };
       /**

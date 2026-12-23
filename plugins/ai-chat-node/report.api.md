@@ -8,6 +8,7 @@ import { AiChatHarnessExtensionPoint } from '@kwkevinchan/ai-chat-harness';
 import { BeforeToolCallDecision } from '@kwkevinchan/ai-chat-harness';
 import type { Config } from '@backstage/config';
 import { ContextProvider } from '@kwkevinchan/ai-chat-harness';
+import type { DelegationBudgetLimit } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { ExtensionPoint } from '@backstage/backend-plugin-api';
 import { HookName } from '@kwkevinchan/ai-chat-harness';
 import { Hooks } from '@kwkevinchan/ai-chat-harness';
@@ -406,13 +407,13 @@ export interface DelegationWorkflowLimits {
   // (undocumented)
   denyEntities: string[];
   // (undocumented)
-  maxExecutionMs: number;
+  maxExecutionMs: DelegationBudgetLimit;
   // (undocumented)
-  maxSteps: number;
+  maxSteps: DelegationBudgetLimit;
   // (undocumented)
-  maxTokens: number;
+  maxTokens: DelegationBudgetLimit;
   // (undocumented)
-  maxToolCalls: number;
+  maxToolCalls: DelegationBudgetLimit;
 }
 
 // @public
