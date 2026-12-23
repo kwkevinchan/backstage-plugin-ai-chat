@@ -224,13 +224,13 @@ describe('RetryRun on a real database', () => {
 
     const retryInput = a.model.inputs[2];
     const assistantMsg = retryInput.messages.find(m => m.role === 'assistant');
-    expect(assistantMsg).toBeDefined();
-    if (assistantMsg && assistantMsg.role === 'assistant') {
-      expect(assistantMsg.reasoning).toEqual({
+    expect(assistantMsg).toMatchObject({
+      role: 'assistant',
+      reasoning: {
         text: 'thinking step 1',
         providerMetadata: { anthropic: { signature: 'sig-xyz' } },
-      });
-    }
+      },
+    });
   });
 
   it('does not execute an approved-but-not-yet-run tool from an expired previous run', async () => {

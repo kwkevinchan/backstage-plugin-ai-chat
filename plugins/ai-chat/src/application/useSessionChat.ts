@@ -966,11 +966,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
     canResend: hasContent(resendDraft),
     error:
       failure ??
-      (runEndNotice
-        ? undefined
-        : chat.error
-        ? describeError(chat.error)
-        : undefined),
+      (!runEndNotice && chat.error ? describeError(chat.error) : undefined),
     pending,
     queue: queue.items,
     /** The queue waits for the user: no run goes on, and none is about to start. */

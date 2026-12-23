@@ -192,16 +192,18 @@ describe('withoutRetried and model input filtering', () => {
       wideBudget,
     );
     const assistantMsg = input.messages.find(m => m.role === 'assistant');
-    expect(assistantMsg).toBeDefined();
-    if (assistantMsg && assistantMsg.role === 'assistant') {
-      expect(assistantMsg.reasoning).toEqual({
+    expect(assistantMsg).toMatchObject({
+      role: 'assistant',
+      reasoning: {
         text: 'thinking...',
         providerMetadata: { anthropic: { signature: 'sig-abc' } },
-      });
-      expect(assistantMsg.toolCalls[0].providerMetadata).toEqual({
-        gemini: { thoughtSignature: 'ts-1' },
-      });
-    }
+      },
+      toolCalls: [
+        expect.objectContaining({
+          providerMetadata: { gemini: { thoughtSignature: 'ts-1' } },
+        }),
+      ],
+    });
   });
 
   it('applies withoutLostInserts before withoutRetried: unread insert dropped, insert read by replaced answer kept', () => {
@@ -253,13 +255,13 @@ describe('withoutRetried and model input filtering', () => {
     const big = 'word '.repeat(400);
     const items: Item[] = [
       item(
-        { kind: 'user_message', text: 'Turn 1: ' + big, delivery: 'direct' },
+        { kind: 'user_message', text: `Turn 1: ${big}`, delivery: 'direct' },
         'r1',
       ), // 1
       item(
         {
           kind: 'agent_message',
-          text: 'SUPERSEDED_ANSWER_1 ' + big,
+          text: `SUPERSEDED_ANSWER_1 ${big}`,
           readUpToSeq: 1,
         },
         'r1',
@@ -267,14 +269,14 @@ describe('withoutRetried and model input filtering', () => {
       item(
         {
           kind: 'user_message',
-          text: 'Turn 1: ' + big,
+          text: `Turn 1: ${big}`,
           delivery: 'direct',
           retry: { replacesSeq: 2 },
         },
         'r2',
       ), // 3
       item(
-        { kind: 'agent_message', text: 'NEW_ANSWER_1 ' + big, readUpToSeq: 3 },
+        { kind: 'agent_message', text: `NEW_ANSWER_1 ${big}`, readUpToSeq: 3 },
         'r2',
       ), // 4
       item({ kind: 'user_message', text: 'Turn 2', delivery: 'direct' }, 'r3'), // 5
@@ -295,12 +297,10 @@ describe('withoutRetried and model input filtering', () => {
       tightBudget,
     );
     expect(plan).toBeDefined();
-    if (plan) {
-      const summaryInput = buildSummaryInput(plan, tightBudget);
-      const allText = summaryInput.messages.map(m => m.content).join(' ');
-      expect(allText).toContain('NEW_ANSWER_1');
-      expect(allText).not.toContain('SUPERSEDED_ANSWER_1');
-    }
+    const summaryInput = buildSummaryInput(plan!, tightBudget);
+    const allText = summaryInput.messages.map(m => m.content).join(' ');
+    expect(allText).toContain('NEW_ANSWER_1');
+    expect(allText).not.toContain('SUPERSEDED_ANSWER_1');
 
     const { layout } = modelInputOf(
       items,
