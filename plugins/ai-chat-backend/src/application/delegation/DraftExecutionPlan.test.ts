@@ -97,6 +97,13 @@ describe('DraftExecutionPlan', () => {
     expect(system).toContain('"maxTotalTokens":30000');
   });
 
+  it('asks for a role, and shows the read-only one in the example', async () => {
+    const { calls } = await draft(undefined);
+    const { system } = calls[0].input;
+    expect(system).toContain('Give every agent step a role');
+    expect(system).toContain('"kind":"agent","role":"researcher"');
+  });
+
   it('uses the prompt and the effort of the administrator', async () => {
     const { calls } = await draft(
       { systemPrompt: 'Draft it my way.', reasoningEffort: 'low' },
