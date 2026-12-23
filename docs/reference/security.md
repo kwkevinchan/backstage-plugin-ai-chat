@@ -177,6 +177,9 @@ Code: `plugins/ai-chat-node/src/safeExternalUrl.ts#assertSafeExternalUrl`, `plug
 **Prevents:** Users reading another user's Session, or recipients reading records outside their share scope.
 
 - A Session belongs to the user who created it. Other users receive 404, identical to a missing Session.
+- A new named share is checked in the catalog with the caller's credentials. The subject must be a User or Group allowed by `aiChat.sharing.recipients` that the caller can see. A share with every signed-in user does not query the catalog. Reading a share compares the stored ref with the caller's identity and does not query the catalog. An existing share keeps working whether or not it matches the current configuration.
+- A kind other than User or Group is followed through `ownedBy` when the share is created. The stored subject is that user or group. A later change of owner does not move the share.
+- Sharing with a parent group lets only direct members of that group read, unless the sign-in configuration expands parent groups.
 - Snapshot shares show records only up to `upToSeq`. Live shares show records up to their expiry time.
 - Tool results past `outputsUpToSeq` keep only their status, with output replaced by `not shared`. Summaries and notes past the bound are omitted completely.
 - `reasoning` records are never shown to recipients.

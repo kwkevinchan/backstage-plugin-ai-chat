@@ -23,7 +23,10 @@ import {
   MAX_TITLE_LENGTH,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { createRouter } from '../adapters/http';
-import { REQUEST_BODY_CONTRACTS } from '../adapters/http/requestSchemas';
+import {
+  MAX_SHARE_RECIPIENT_QUERY_LENGTH,
+  REQUEST_BODY_CONTRACTS,
+} from '../adapters/http/requestSchemas';
 
 const spec = parse(readFileSync(resolve(__dirname, 'openapi.yaml'), 'utf8'));
 
@@ -147,6 +150,13 @@ describe('the OpenAPI spec', () => {
     ).toBe(MAX_MESSAGE_LENGTH);
   });
 
+  it('has the recipient query limit of the code', () => {
+    const parameter = spec.paths['/share-recipients'].get.parameters.find(
+      (item: { name?: string }) => item.name === 'q',
+    );
+    expect(parameter.schema.maxLength).toBe(MAX_SHARE_RECIPIENT_QUERY_LENGTH);
+  });
+
   it('has the title limit of the code', () => {
     expect(
       spec.paths['/sessions/{id}'].patch.requestBody.content['application/json']
@@ -195,6 +205,7 @@ describe('the OpenAPI spec', () => {
       chatPaths.decision('{id}', '{callId}'),
       chatPaths.resume('{id}'),
       chatPaths.stream('{id}'),
+      chatPaths.shareRecipients(),
       chatPaths.shares('{id}'),
       chatPaths.share('{id}', '{shareId}'),
       chatPaths.forkSession('{id}'),

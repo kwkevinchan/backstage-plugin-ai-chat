@@ -258,7 +258,7 @@ A message can also have images and references:
 
 ## Share and fork
 
-- **Share.** The owner shares a Session, read-only, with one user or one group. The users that it is shared with can read it. They cannot send messages, and they cannot decide approvals.
+- **Share.** The owner shares a Session, read-only, with one user or one group. The users that it is shared with can read it. They cannot send messages, and they cannot decide approvals. A named recipient must be a catalog User or Group that `aiChat.sharing.recipients` allows and that the caller can see. When that key is left out, the default is every User and Group. A ref that is not in the catalog used to be accepted and is now refused. An organization that has not imported its people can share with every signed-in user instead. That share does not query the catalog. Another catalog kind is only a way to find an owner: the stored subject is that user or group, fixed when the share is created, and a later change of owner does not move it. Sharing with a parent group lets only direct members read, unless sign-in expands parent groups. Reading a share compares the stored ref with the caller's identity and does not query the catalog.
   - **Snapshot share**: Shows only the records up to the time of the share.
   - **Live share**: Follows the Session until it expires. `aiChat.sharing.live` sets three things: whether live shares are allowed (default yes), the default length (default 24 hours) and the maximum length (default 72 hours). After it expires, the content stops at that time. The users that it is shared with can still read it.
   - A share can set up to which record the tool output shows.

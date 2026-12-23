@@ -26,7 +26,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 124    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 137    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 139    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
@@ -263,39 +263,41 @@ const clock = new FakeClock();
 
 ### HTTP 的路徑、請求和回應
 
-| 匯出                         | 類型      | 用途                                                          |
-| ---------------------------- | --------- | ------------------------------------------------------------- |
-| `chatPaths`                  | const     | 路由的路徑，相對於 `/api/ai-chat`                             |
-| `CreateChatSessionRequest`   | interface | `POST /sessions` 的本文                                       |
-| `StartAsyncTaskRequest`      | interface | `POST /sessions/{id}/async-tasks` 的本文                      |
-| `StartAsyncTaskResponse`     | interface | 直接開始的回應                                                |
-| `ChatDirectStart`            | interface | `GET /input-config` 上的一個直接開始按鈕                      |
-| `UpdateChatSessionRequest`   | interface | `PATCH /sessions/{id}` 的本文                                 |
-| `SendChatMessageRequest`     | interface | `POST /sessions/{id}/runs` 的本文                             |
-| `InsertChatMessageRequest`   | interface | `POST /sessions/{id}/runs/{runId}/messages` 的本文            |
-| `QueueChatMessageRequest`    | interface | `POST /sessions/{id}/queue` 的本文                            |
-| `UpdateQueuedMessageRequest` | interface | `PATCH /sessions/{id}/queue/{queuedId}` 的本文                |
-| `ReorderQueueRequest`        | interface | `PUT /sessions/{id}/queue/order` 的本文                       |
-| `InsertQueuedMessageRequest` | interface | `POST /sessions/{id}/queue/{queuedId}/insert` 的本文          |
-| `DecideToolCallRequest`      | interface | `POST /sessions/{id}/tool-calls/{callId}/decision` 的本文     |
-| `ResumeChatRunRequest`       | interface | `POST /sessions/{id}/resume` 的本文                           |
-| `CreateChatShareRequest`     | interface | `POST /sessions/{id}/shares` 的本文                           |
-| `UpdateChatShareRequest`     | interface | `PATCH /sessions/{id}/shares/{shareId}` 的本文                |
-| `ChatSessionList`            | interface | `GET /sessions` 的回應                                        |
-| `ChatSessionDetail`          | interface | `GET /sessions/{id}` 的回應                                   |
-| `ChatSharedView`             | interface | 被分享的人讀對話時，`GET /sessions/{id}` 多出的欄位           |
-| `ChatToolList`               | interface | `GET /sessions/{id}/tools` 的回應                             |
-| `ChatToolsetList`            | interface | `GET /toolsets` 的回應                                        |
-| `ChatShareList`              | interface | `GET /sessions/{id}/shares` 的回應                            |
-| `ChatModelInputList`         | interface | `GET /sessions/{id}/runs/{runId}/model-inputs` 的回應         |
-| `ChatExpiredSessionList`     | interface | `GET /expired-sessions` 的回應                                |
-| `ChatExpiredSession`         | interface | `GET /expired-sessions/{id}` 的回應                           |
-| `ChatInputConfig`            | interface | `GET /input-config` 的回應                                    |
-| `ChatQuickPrompt`            | interface | `ChatInputConfig.quickPrompts` 中的快捷提問卡片               |
-| `ChatModelInfo`              | interface | `ChatInputConfig.models` 中去敏的模型資訊                     |
-| `ChatAgentModels`            | interface | `ChatInputConfig.agentModels` 中每個 Agent 的預設與白名單模型 |
-| `ChatReasoningEffort`        | type      | 推理模型的可調強度（`'low' \| 'medium' \| 'high'`）           |
-| `ChatDecisionResponse`       | interface | 核准路由不回串流時的 JSON 回應                                |
+| 匯出                         | 類型      | 用途                                                                      |
+| ---------------------------- | --------- | ------------------------------------------------------------------------- |
+| `chatPaths`                  | const     | 路由的路徑，相對於 `/api/ai-chat`                                         |
+| `CreateChatSessionRequest`   | interface | `POST /sessions` 的本文                                                   |
+| `StartAsyncTaskRequest`      | interface | `POST /sessions/{id}/async-tasks` 的本文                                  |
+| `StartAsyncTaskResponse`     | interface | 直接開始的回應                                                            |
+| `ChatDirectStart`            | interface | `GET /input-config` 上的一個直接開始按鈕                                  |
+| `UpdateChatSessionRequest`   | interface | `PATCH /sessions/{id}` 的本文                                             |
+| `SendChatMessageRequest`     | interface | `POST /sessions/{id}/runs` 的本文                                         |
+| `InsertChatMessageRequest`   | interface | `POST /sessions/{id}/runs/{runId}/messages` 的本文                        |
+| `QueueChatMessageRequest`    | interface | `POST /sessions/{id}/queue` 的本文                                        |
+| `UpdateQueuedMessageRequest` | interface | `PATCH /sessions/{id}/queue/{queuedId}` 的本文                            |
+| `ReorderQueueRequest`        | interface | `PUT /sessions/{id}/queue/order` 的本文                                   |
+| `InsertQueuedMessageRequest` | interface | `POST /sessions/{id}/queue/{queuedId}/insert` 的本文                      |
+| `DecideToolCallRequest`      | interface | `POST /sessions/{id}/tool-calls/{callId}/decision` 的本文                 |
+| `ResumeChatRunRequest`       | interface | `POST /sessions/{id}/resume` 的本文                                       |
+| `CreateChatShareRequest`     | interface | `POST /sessions/{id}/shares` 的本文。可省略的 `viaRef` 只用於檢查，不儲存 |
+| `UpdateChatShareRequest`     | interface | `PATCH /sessions/{id}/shares/{shareId}` 的本文                            |
+| `ChatSessionList`            | interface | `GET /sessions` 的回應                                                    |
+| `ChatSessionDetail`          | interface | `GET /sessions/{id}` 的回應                                               |
+| `ChatSharedView`             | interface | 被分享的人讀對話時，`GET /sessions/{id}` 多出的欄位                       |
+| `ChatToolList`               | interface | `GET /sessions/{id}/tools` 的回應                                         |
+| `ChatToolsetList`            | interface | `GET /toolsets` 的回應                                                    |
+| `ChatShareList`              | interface | `GET /sessions/{id}/shares` 的回應                                        |
+| `ChatShareRecipient`         | interface | `GET /share-recipients` 的一位使用者或一個群組                            |
+| `ChatShareRecipientList`     | interface | `GET /share-recipients` 的回應                                            |
+| `ChatModelInputList`         | interface | `GET /sessions/{id}/runs/{runId}/model-inputs` 的回應                     |
+| `ChatExpiredSessionList`     | interface | `GET /expired-sessions` 的回應                                            |
+| `ChatExpiredSession`         | interface | `GET /expired-sessions/{id}` 的回應                                       |
+| `ChatInputConfig`            | interface | `GET /input-config` 的回應                                                |
+| `ChatQuickPrompt`            | interface | `ChatInputConfig.quickPrompts` 中的快捷提問卡片                           |
+| `ChatModelInfo`              | interface | `ChatInputConfig.models` 中去敏的模型資訊                                 |
+| `ChatAgentModels`            | interface | `ChatInputConfig.agentModels` 中每個 Agent 的預設與白名單模型             |
+| `ChatReasoningEffort`        | type      | 推理模型的可調強度（`'low' \| 'medium' \| 'high'`）                       |
+| `ChatDecisionResponse`       | interface | 核准路由不回串流時的 JSON 回應                                            |
 
 ### 對話、Run 和紀錄
 
@@ -758,6 +760,7 @@ backend.add(
 | `GET`    | `/sessions/{id}/async-tasks/{taskId}`                    | 讀一個長任務                                                  |
 | `POST`   | `/sessions/{id}/async-tasks`                             | 從直接啟動表單派出一個長任務                                  |
 | `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`             | 為等待授權的任務重新登入                                      |
+| `GET`    | `/share-recipients`                                      | 搜尋可以把對話分享給哪些使用者和群組                          |
 | `GET`    | `/sessions/{id}/shares`                                  | 列出分享                                                      |
 | `POST`   | `/sessions/{id}/shares`                                  | 建立分享                                                      |
 | `PATCH`  | `/sessions/{id}/shares/{shareId}`                        | 修改分享                                                      |

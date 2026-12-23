@@ -113,6 +113,7 @@ Sending a message, inserting a message, and queueing a message use the same body
 | `GET`    | `/sessions/{id}/async-tasks/{taskId}`                    | 200             | Owner, share recipients                                              |
 | `POST`   | `/sessions/{id}/async-tasks`                             | 201             | Owner                                                                |
 | `POST`   | `/sessions/{id}/async-tasks/{taskId}/reauth`             | 202             | Owner who started the task                                           |
+| `GET`    | `/share-recipients`                                      | 200             | Any signed-in user                                                   |
 | `GET`    | `/sessions/{id}/shares`                                  | 200             | Owner                                                                |
 | `POST`   | `/sessions/{id}/shares`                                  | 201             | Owner                                                                |
 | `PATCH`  | `/sessions/{id}/shares/{shareId}`                        | 200             | Owner                                                                |
@@ -282,6 +283,16 @@ Exchanges a new ticket and signals the workflow. Sends nothing when the exchange
 
 ## Sharing and Forking
 
+### `GET /share-recipients`
+
+Searches the users and groups a Session may be shared with. The frontend does not query the catalog itself, so search and the check at creation use the same `aiChat.sharing.recipients`.
+
+- Who can call: any signed-in user. The response contains only entities that caller can already see.
+- Query `q`: optional text, at most 200 characters. Longer is 400. A blank `q` lists the first entities and is not sent to the catalog as a full-text filter. `q` matches `metadata.name`, `metadata.title`, `spec.profile.displayName` and `spec.profile.email`.
+- The catalog is queried with the caller's credentials. One query covers every configured kind. Order is `metadata.name`. At most 20 catalog entities are read. A kind other than User or Group contributes the user or group in its `ownedBy` relation, one row per owner. A target that does not exist, is not a user or group, or that the caller cannot see is left out. The caller themself is left out. Email addresses are not returned.
+- Response 200: `ChatShareRecipientList`. Each item has `subjectRef` (`user:` or `group:`, lower case), `title` and `kind`. `title` is `spec.profile.displayName`, then `metadata.title`, then `metadata.name`. `via` is present when the subject was found as an owner of another entity; it is not stored on a share. `truncated` is true when the catalog has more matches than this response.
+- Errors: 400 when `q` is longer than 200 characters.
+
 ### `GET /sessions/{id}/shares`
 
 Lists active (non-revoked) shares of a Session, oldest first.
@@ -299,15 +310,17 @@ Shares a Session read-only with a user, a group, or every signed-in user.
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `audience`                | `subject` (default) or `signed-in`. `subject` names a user or a group. `signed-in` is every signed-in user                                                                                                                                                         |
 | `subjectRef`              | Required when `audience` is `subject`: `user:<namespace>/<name>` or `group:<namespace>/<name>`. Cannot be the owner. Must be omitted when `audience` is `signed-in`. Omitting both `audience` and `subjectRef` is 400; it does not share with every signed-in user |
+| `viaRef`                  | Optional `kind:namespace/name` of the entity the caller found the subject through. Checked, then discarded. Not stored. Must be omitted when `audience` is `signed-in`                                                                                             |
 | `mode`                    | `snapshot` (default) or `live`                                                                                                                                                                                                                                     |
 | `includeToolOutputs`      | Whether snapshot share includes tool outputs. Default `true`                                                                                                                                                                                                       |
 | `includeLaterToolOutputs` | Whether live share includes tool outputs produced after sharing. Default `false`                                                                                                                                                                                   |
 | `hours`                   | Live share lifetime in hours, 1 to 100000 and at most `aiChat.sharing.live.maxHours`. Defaults to `aiChat.sharing.live.defaultHours`                                                                                                                               |
 
-- Response 201: `ChatShare`. Always includes `audience`. `subjectRef` is absent when `audience` is `signed-in`.
+- Response 201: `ChatShare`. Always includes `audience`. `subjectRef` is absent when `audience` is `signed-in`. `viaRef` is never returned.
+- The subject of a named share is checked in the catalog with the caller's credentials before it is stored. Without `viaRef`, `subjectRef` must exist and match the User or Group entry of `aiChat.sharing.recipients`. With `viaRef`, that entity must match the entry of its kind and its `ownedBy` relation must point at `subjectRef`, which must also exist. In that case the Group entry's own `filter` is not applied again. The catalog does the matching. The subject is fixed at creation: if the entity later changes owner, the share does not follow. A share with `audience: signed-in` does not query the catalog. If the catalog cannot be reached, the named share is not created. Only a newly created share is checked. Reading, refreshing and stopping an existing share do not query the catalog.
 - Errors:
-  - 400 `InputError`: `subjectRef` is missing when `audience` is `subject`, or is sent with `audience: signed-in`.
-  - 400 `InvalidShare`: `subjectRef` is not `user:` or `group:`, targets the owner, or fields do not match `mode`.
+  - 400 `InputError`: `subjectRef` is missing when `audience` is `subject`, or `subjectRef` or `viaRef` is sent with `audience: signed-in`.
+  - 400 `InvalidShare`: `subjectRef` is not `user:` or `group:`, targets the owner, fields do not match `mode`, or the recipient is not in the catalog or not allowed by the administrator. The message does not say which of the last two.
   - 400 `LiveSharingDisabled`: requested a live share while live sharing is disabled by the administrator.
   - 400 `SignedInSharingDisabled`: requested a signed-in share while `aiChat.sharing.signedInUsers.enabled` is false.
   - 404.
@@ -794,7 +807,7 @@ Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-ba
 | Status | `error.name`                        | Meaning                                                                                                                                                     |
 | ------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 400    | `InputError`                        | Invalid body or parameter; toolset, Agent, or entity does not exist or is unusable                                                                          |
-| 400    | `InvalidShare`                      | Invalid share recipient or fields                                                                                                                           |
+| 400    | `InvalidShare`                      | Invalid share recipient or fields, or the recipient is not in the catalog or not allowed by the administrator                                               |
 | 400    | `LiveSharingDisabled`               | Live sharing is disabled                                                                                                                                    |
 | 400    | `SignedInSharingDisabled`           | Sharing with every signed-in user is disabled                                                                                                               |
 | 400    | `InvalidAttachment`                 | Invalid image content or filename                                                                                                                           |

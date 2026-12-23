@@ -691,9 +691,10 @@ export interface Config {
       };
     };
     /**
-     * Limits for a share that keeps updating, and whether a share may
-     * target every signed-in user. Read at startup. When `sharing`, `live`
-     * or `signedInUsers` is left out, the defaults are used.
+     * Limits for a share that keeps updating, whether a share may target
+     * every signed-in user, and which catalog entities may be recipients.
+     * Read at startup. When `sharing`, `live`, `signedInUsers` or
+     * `recipients` is left out, the defaults are used.
      */
     sharing?: {
       live?: {
@@ -721,6 +722,30 @@ export interface Config {
          */
         enabled?: boolean;
       };
+      /**
+       * Catalog kinds a new named share may use. Defaults to User and Group
+       * when left out. An empty list, the same kind twice, or a `filter`
+       * that is not a filter predicate stops the backend at startup.
+       * `User` and `Group` are the subjects a share stores. Any other kind
+       * is only a way to find people: the share is stored for each user or
+       * group in that entity's `ownedBy` relation, decided when the share
+       * is created. To allow more than one shape of one kind, put `$any`
+       * inside that kind's `filter`.
+       */
+      recipients?: Array<{
+        /** Catalog kind, for example `User`, `Group` or `System`. */
+        kind: string;
+        /**
+         * Extra Backstage filter predicate for this kind, passed to the
+         * catalog unchanged. Omit to include every entity of the kind.
+         * Field names are paths such as `spec.type`. Operators include
+         * `$all`, `$any`, `$not`, `$in`, `$exists`, `$contains` and
+         * `$hasPrefix`.
+         */
+        filter?: {
+          [key: string]: unknown;
+        };
+      }>;
     };
     /**
      * Agents. Without this, the only agent is `default`: the built-in system

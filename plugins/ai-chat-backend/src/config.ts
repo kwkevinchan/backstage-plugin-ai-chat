@@ -15,6 +15,10 @@
  */
 
 import { Config } from '@backstage/config';
+import {
+  readOptionalFilterPredicateFromConfig,
+  type FilterPredicate,
+} from '@backstage/filter-predicates';
 import { readAsyncTasks, type AsyncTasksConfig } from './asyncTasksConfig';
 import {
   readDelegationConfig,
@@ -173,6 +177,12 @@ export interface AiChatConfig {
       /** Whether a share may target every signed-in user. */
       enabled: boolean;
     };
+    /**
+     * Catalog kinds a new named share may target. Other kinds are entries
+     * for finding an owner. Always filled in: a missing block is User and
+     * Group.
+     */
+    recipients: ShareRecipientEntry[];
   };
   /**
    * Days a session is kept after its last change (SE-05). 0 deletes nothing.
@@ -374,10 +384,28 @@ function readImageLimits(config: Config): ImageLimits {
 }
 
 /**
+ * One kind `aiChat.sharing.recipients` searches. `filter` is a Backstage
+ * filter predicate, passed to the catalog unchanged. A kind other than User
+ * or Group is only a way to find the user or group in `ownedBy`.
+ */
+export type ShareRecipientEntry = {
+  kind: string;
+  filter?: FilterPredicate;
+};
+
+/** Used when `aiChat.sharing.recipients` is left out. */
+export const DEFAULT_SHARE_RECIPIENTS: readonly ShareRecipientEntry[] = [
+  { kind: 'User' },
+  { kind: 'Group' },
+];
+
+/**
  * `sharing`, `live` and `signedInUsers` may be left out. `live.enabled: false`
  * refuses a new live share and a new expiry. `signedInUsers.enabled: false`
  * refuses a new signed-in share. The hours are positive integers and the
- * default is not longer than the maximum.
+ * default is not longer than the maximum. `recipients` defaults to User and
+ * Group; an empty list, a repeated kind, or a filter that is not a predicate
+ * stops startup.
  */
 function readSharing(config: Config): AiChatConfig['sharing'] {
   const enabled =
@@ -404,7 +432,47 @@ function readSharing(config: Config): AiChatConfig['sharing'] {
       enabled:
         config.getOptionalBoolean('sharing.signedInUsers.enabled') ?? true,
     },
+    recipients: readRecipients(config),
   };
+}
+
+/**
+ * `sharing.recipients` may be left out. The same kind twice (ignoring case),
+ * an empty list, a missing kind, or a `filter` that is not a filter predicate
+ * is an `InputError`.
+ */
+function readRecipients(config: Config): ShareRecipientEntry[] {
+  const entries = config.getOptionalConfigArray('sharing.recipients');
+  if (entries === undefined) return [...DEFAULT_SHARE_RECIPIENTS];
+  if (entries.length === 0) {
+    throw new InputError('aiChat.sharing.recipients must not be empty');
+  }
+  const seen = new Set<string>();
+  return entries.map((entry, index) => {
+    const kind = entry.getOptionalString('kind')?.trim() ?? '';
+    if (kind.length === 0) {
+      throw new InputError(
+        `aiChat.sharing.recipients[${index}].kind must be a non-empty string`,
+      );
+    }
+    const key = kind.toLowerCase();
+    if (seen.has(key)) {
+      throw new InputError(
+        `aiChat.sharing.recipients lists the kind ${kind} more than once`,
+      );
+    }
+    seen.add(key);
+    let filter: FilterPredicate | undefined;
+    try {
+      filter = readOptionalFilterPredicateFromConfig(entry, { key: 'filter' });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new InputError(
+        `aiChat.sharing.recipients[${index}].filter is not a valid filter predicate: ${detail}`,
+      );
+    }
+    return filter === undefined ? { kind } : { kind, filter };
+  });
 }
 
 /**

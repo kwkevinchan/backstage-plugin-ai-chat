@@ -358,11 +358,24 @@ export const listQuery = z.object({
 /** The life of a live share; the use case checks the maximum of the administrator. */
 const shareHours = z.number().int().min(1).max(100000);
 
+/** The longest `q` of `GET /share-recipients`, before trimming. */
+export const MAX_SHARE_RECIPIENT_QUERY_LENGTH = 200;
+
+/** The query of `GET /share-recipients`. Length is checked before trimming. */
+export const shareRecipientsQuery = z.object({
+  q: z
+    .string()
+    .max(MAX_SHARE_RECIPIENT_QUERY_LENGTH)
+    .refine(noNul, NUL_MESSAGE)
+    .optional(),
+});
+
 export const createShareBody = requestContract<CreateChatShareRequest>()(
   z
     .object({
       audience: z.enum(['subject', 'signed-in']).optional(),
       subjectRef: noNulString(255, { min: 1, trim: true }).optional(),
+      viaRef: noNulString(255, { min: 1, trim: true }).optional(),
       mode: z.enum(['snapshot', 'live']).optional(),
       includeToolOutputs: z.boolean().optional(),
       includeLaterToolOutputs: z.boolean().optional(),
@@ -376,6 +389,13 @@ export const createShareBody = requestContract<CreateChatShareRequest>()(
             code: z.ZodIssueCode.custom,
             message: 'subjectRef is not allowed when audience is signed-in',
             path: ['subjectRef'],
+          });
+        }
+        if (body.viaRef !== undefined) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'viaRef is not allowed when audience is signed-in',
+            path: ['viaRef'],
           });
         }
         return;

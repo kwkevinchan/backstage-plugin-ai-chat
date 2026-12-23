@@ -80,5 +80,11 @@ export type { RunCancelNotice, RunCancelSignal } from './RunCancelSignal';
 export { NoopRunCancelSignal } from './RunCancelSignal';
 export type { AccessControl } from './AccessControl';
 export type { SessionPreviewReader } from './SessionPreviewReader';
+export type {
+  ShareRecipientCandidate,
+  ShareRecipientPage,
+  ShareRecipientVia,
+  ShareRecipients,
+} from './ShareRecipients';
 export type { SessionListCursor, SessionRepository } from './SessionRepository';
 export type { ShareRepository } from './ShareRepository';

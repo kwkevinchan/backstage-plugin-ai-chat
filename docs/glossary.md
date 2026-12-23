@@ -83,6 +83,7 @@ The same word means different things in different places. Use the terms in the *
 
 - A fork does not copy tool calls, tool results, approvals, summaries, reasoning, the queue or shares.
 - A user that a Session is shared with can also fork it. The fork belongs to that user.
+- A named share stores `user:` or `group:` only. The recipient must be in the catalog and allowed by `aiChat.sharing.recipients` (default: every User and Group). A ref that is not in the catalog used to be accepted and is now refused. Another catalog kind is followed through `ownedBy` at creation, and the stored subject does not move if that owner later changes. Reading a share does not query the catalog. Sharing with a parent group lets only direct members read, unless sign-in expands parent groups.
 
 ### expired
 

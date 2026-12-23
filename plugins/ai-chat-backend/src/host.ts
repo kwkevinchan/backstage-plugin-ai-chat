@@ -36,7 +36,10 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { AgentRuntimeDispatcher } from './application/AgentRuntimeDispatcher';
 import { ExternalRuntimeRunner } from './application/ExternalRuntimeRunner';
-import type { ExternalThreadRepository } from './application/ports';
+import type {
+  ExternalThreadRepository,
+  ShareRecipients,
+} from './application/ports';
 import type { ToolOutputRule } from './domain';
 import {
   AuditedToolGateway,
@@ -224,6 +227,11 @@ export type HostPorts = {
   liveShares?: LiveShareLimits;
   /** `aiChat.sharing.signedInUsers`; on when left out. */
   signedInUsers?: { enabled: boolean };
+  /**
+   * Catalog search and the check on a new named share. Required: a named
+   * share is refused when the catalog cannot be reached.
+   */
+  recipients: ShareRecipients;
   asyncTasks?: {
     refresher?: AsyncTaskRefresher;
     limiter?: AsyncTaskPollLimiter;
@@ -479,6 +487,7 @@ export function createHost(ports: HostPorts) {
     ids: ports.ids,
     live,
     signedInUsers: ports.signedInUsers ?? { enabled: true },
+    recipients: ports.recipients,
   });
   const queueService = new QueueService({
     sessions,
@@ -782,6 +791,9 @@ export function createHost(ports: HostPorts) {
         logger,
       }),
       listShares: { execute: shareService.list.bind(shareService) },
+      searchShareRecipients: {
+        execute: shareService.searchRecipients.bind(shareService),
+      },
       shareSession: { execute: shareService.share.bind(shareService) },
       updateShare: { execute: shareService.update.bind(shareService) },
       revokeShare: { execute: shareService.revoke.bind(shareService) },
