@@ -37,6 +37,7 @@ export type SessionTool = {
   id: string;
   title?: string;
   description: string;
+  summary?: string;
   readOnly: boolean;
 };
 
@@ -102,6 +103,7 @@ export class ListSessionTools {
       id: tool.id,
       ...(tool.title !== undefined && { title: tool.title }),
       description: withoutTitle(tool.description, tool.title),
+      ...(tool.summary !== undefined && { summary: tool.summary }),
       readOnly: tool.readOnly === true,
     }));
 
@@ -111,6 +113,9 @@ export class ListSessionTools {
         id: descriptor.id,
         ...(descriptor.title !== undefined && { title: descriptor.title }),
         description: withoutTitle(descriptor.description, descriptor.title),
+        ...(descriptor.summary !== undefined && {
+          summary: descriptor.summary,
+        }),
         readOnly: descriptor.readOnly === true,
       });
     };

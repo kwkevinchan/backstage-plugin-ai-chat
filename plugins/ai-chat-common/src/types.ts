@@ -875,6 +875,8 @@ export interface ChatTool {
   title?: string;
   /** What the tool does. */
   description: string;
+  /** One-line summary of what the tool does, when available from a trusted source. */
+  summary?: string;
   /** Whether the tool only reads. Any other tool asks for approval. */
   readOnly: boolean;
 }

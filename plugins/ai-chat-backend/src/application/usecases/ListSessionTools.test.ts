@@ -170,4 +170,52 @@ describe('ListSessionTools', () => {
       ),
     ).toEqual(['demo:list-things', 'update_plan']);
   });
+
+  it('forwards tool summary when present and omits it when absent', async () => {
+    const withSummary = {
+      list: async () => [
+        {
+          id: 'demo:list-things',
+          title: 'List things',
+          description: 'List things: Lists the things. Extra details.',
+          summary: 'List things: Lists the things.',
+          inputSchema: { type: 'object' },
+          schemaHash: 'h1',
+          readOnly: true,
+        },
+        {
+          id: 'mcp:remote-tool',
+          title: 'Remote tool',
+          description: 'Untrusted remote description.',
+          inputSchema: { type: 'object' },
+          schemaHash: 'h2',
+          readOnly: true,
+        },
+      ],
+    } as unknown as ToolGateway;
+
+    const list = new ListSessionTools({
+      sessions,
+      access: allowRead,
+      tools: withSummary,
+    });
+
+    const items = await list.execute({ principal: jane, sessionId: 's1' });
+    expect(items.slice(0, 2)).toEqual([
+      {
+        id: 'demo:list-things',
+        title: 'List things',
+        description: 'Lists the things. Extra details.',
+        summary: 'List things: Lists the things.',
+        readOnly: true,
+      },
+      {
+        id: 'mcp:remote-tool',
+        title: 'Remote tool',
+        description: 'Untrusted remote description.',
+        readOnly: true,
+      },
+    ]);
+    expect(items[1]).not.toHaveProperty('summary');
+  });
 });

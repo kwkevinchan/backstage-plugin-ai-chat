@@ -923,6 +923,7 @@ export interface ChatTool {
   description: string;
   id: string;
   readOnly: boolean;
+  summary?: string;
   // (undocumented)
   title?: string;
 }
