@@ -370,6 +370,7 @@ export async function* callModel(
       req.model.stream(input, {
         signal: req.signal,
         sessionId: req.ctx.sessionId,
+        runId: req.ctx.runId,
         ...(req.reasoningEffort !== undefined && {
           reasoningEffort: req.reasoningEffort,
         }),

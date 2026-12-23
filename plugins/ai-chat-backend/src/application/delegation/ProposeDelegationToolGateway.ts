@@ -124,6 +124,7 @@ export class ProposeDelegationToolGateway implements ToolGateway {
         principal,
         includeConversation: call.input.includeConversation === true,
         signal: opts.signal,
+        runId: ctx.runId,
       });
       return {
         status: 'ok',

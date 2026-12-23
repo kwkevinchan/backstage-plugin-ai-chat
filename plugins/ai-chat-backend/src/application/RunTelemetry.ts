@@ -17,6 +17,8 @@
 import type {
   ModelCallOutcome,
   ModelCallRecord,
+  ModelFailureReason,
+  ModelFinishReason,
   RunObserver,
   RunUsage,
   ToolCallRecord,
@@ -41,6 +43,43 @@ export type TitleCallRecord = {
   errorStatus?: number;
   inputTokens?: number;
   outputTokens?: number;
+};
+
+/**
+ * One request inside a model call. A retry is its own record. The duration
+ * leaves out the wait for the per-minute limit and the wait before a retry.
+ */
+export type ModelRequestOutcome =
+  | 'ok'
+  | 'truncated'
+  | 'empty'
+  | 'failed'
+  | 'cancelled';
+
+export type ModelRequestRecord = {
+  sessionId: string;
+  /** The run, when the caller had one. */
+  runId?: string;
+  modelId: string;
+  /** 1 for the first attempt. */
+  attempt: number;
+  durationMs: number;
+  /** Time to the first non-whitespace text or reasoning. Absent without one. */
+  firstTokenMs?: number;
+  outcome: ModelRequestOutcome;
+  /** HTTP status as text, such as `429`. Absent when no response arrived. */
+  statusCode?: string;
+  /** Set only when `outcome` is `failed` and the error carries a fixed reason. */
+  errorType?: ModelFailureReason;
+  finishReason?: ModelFinishReason;
+  /** The server's own finish string. Logged only when it is a short token. */
+  rawFinishReason?: string;
+  /** The server's request id. Logged only when it is a short token. */
+  requestId?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  /** The wait before the next attempt, only when this request will be retried. */
+  retryInMs?: number;
 };
 
 /** One turn taken from the rate limit of a model (P-06). */
@@ -71,6 +110,16 @@ const TOKENS = [1, 4, 16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576];
 /** Bucket boundaries for the steps and the tool calls of a run. */
 const COUNTS = [0, 1, 2, 4, 8, 16, 32, 64, 128];
 
+/**
+ * A finish string or a request id copied from the server. Anything else,
+ * including a body or a URL, stays out of the log.
+ */
+const SERVER_TOKEN = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+function serverToken(value: string | undefined): string | undefined {
+  return value !== undefined && SERVER_TOKEN.test(value) ? value : undefined;
+}
+
 const CONTEXT_PARTS = [
   'system',
   'context',
@@ -98,6 +147,8 @@ export class RunTelemetry implements RunObserver {
   private readonly toolCalls: MetricCounter;
   private readonly toolDuration: MetricHistogram;
   private readonly rateLimitWait: MetricHistogram;
+  private readonly requestDuration: MetricHistogram;
+  private readonly requestFirstToken: MetricHistogram;
   private readonly runDuration: MetricHistogram;
   private readonly runSteps: MetricHistogram;
   private readonly runToolCalls: MetricHistogram;
@@ -110,7 +161,8 @@ export class RunTelemetry implements RunObserver {
 
   constructor(metrics: Metrics, private readonly logger: Logger) {
     this.modelDuration = metrics.histogram('ai_chat.model.duration', {
-      description: 'Duration of the model calls of the AI chat',
+      description:
+        'Duration of the model calls of the AI chat, including rate-limit waits, retries, and the waits between retries',
       unit: 's',
       buckets: SECONDS,
     });
@@ -142,6 +194,21 @@ export class RunTelemetry implements RunObserver {
       unit: 's',
       buckets: SECONDS,
     });
+    this.requestDuration = metrics.histogram('ai_chat.model.request.duration', {
+      description:
+        'Duration of one model request, excluding the rate-limit wait and the wait between retries',
+      unit: 's',
+      buckets: SECONDS,
+    });
+    this.requestFirstToken = metrics.histogram(
+      'ai_chat.model.request.first_token',
+      {
+        description:
+          'Time from sending one model request to the first non-whitespace text or reasoning',
+        unit: 's',
+        buckets: SECONDS,
+      },
+    );
     this.runDuration = metrics.histogram('ai_chat.run.duration', {
       description: 'Working time of a run, without the wait for approvals',
       unit: 's',
@@ -346,6 +413,66 @@ export class RunTelemetry implements RunObserver {
         outcome: record.outcome,
       });
       this.recordTokens(record, model);
+    });
+  }
+
+  /**
+   * One request. Info when it succeeded or was cancelled, warn when it failed.
+   * A cancelled request is not a failure of the model.
+   */
+  modelRequest(record: ModelRequestRecord): void {
+    this.safely(() => {
+      const rawFinishReason = serverToken(record.rawFinishReason);
+      const requestId = serverToken(record.requestId);
+      const fields = {
+        sessionId: record.sessionId,
+        ...(record.runId ? { runId: record.runId } : {}),
+        modelId: record.modelId,
+        attempt: record.attempt,
+        durationMs: record.durationMs,
+        ...(record.firstTokenMs !== undefined && {
+          firstTokenMs: record.firstTokenMs,
+        }),
+        outcome: record.outcome,
+        ...(record.statusCode !== undefined && {
+          statusCode: record.statusCode,
+        }),
+        ...(record.outcome === 'failed' &&
+          record.errorType !== undefined && { errorType: record.errorType }),
+        ...(record.finishReason !== undefined && {
+          finishReason: record.finishReason,
+        }),
+        ...(rawFinishReason !== undefined && { rawFinishReason }),
+        ...(requestId !== undefined && { requestId }),
+        ...(record.inputTokens !== undefined && {
+          inputTokens: record.inputTokens,
+        }),
+        ...(record.outputTokens !== undefined && {
+          outputTokens: record.outputTokens,
+        }),
+        ...(record.retryInMs !== undefined && { retryInMs: record.retryInMs }),
+      };
+      if (record.outcome === 'failed')
+        this.logger.warn('Model request', fields);
+      else this.logger.info('Model request', fields);
+      this.requestDuration.record(record.durationMs / 1000, {
+        model: record.modelId,
+        outcome: record.outcome,
+        ...(record.statusCode !== undefined && {
+          status_code: record.statusCode,
+        }),
+        ...(record.outcome === 'failed' &&
+          record.errorType !== undefined && { error_type: record.errorType }),
+        ...(record.finishReason !== undefined && {
+          finish_reason: record.finishReason,
+        }),
+        retry: record.attempt > 1 ? 'true' : 'false',
+      });
+      if (record.firstTokenMs !== undefined) {
+        this.requestFirstToken.record(record.firstTokenMs / 1000, {
+          model: record.modelId,
+        });
+      }
     });
   }
 

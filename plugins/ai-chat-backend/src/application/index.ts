@@ -48,6 +48,8 @@ export { RunSupervisor } from './RunSupervisor';
 export type { ShareView } from './shareChanges';
 export { RunTelemetry } from './RunTelemetry';
 export type {
+  ModelRequestOutcome,
+  ModelRequestRecord,
   RateLimitWaitRecord,
   RunEndRecord,
   TitleCallRecord,

@@ -58,7 +58,15 @@
    ```
 
    - `toolTimeoutSeconds`：一次工具呼叫最多幾秒。1 到 600 的整數。
-   - `runTimeoutSeconds`：一個 Run 最多工作幾秒，不算等待核准的時間。1 到 600 的整數。
+   - `runTimeoutSeconds`：一個 Run 最多工作幾秒，不算等待核准的時間。工作時間包含重試、兩次嘗試之間的等待，以及等待每分鐘上限的時間。1 到 600 的整數。
+   - `aiChat.llm.maxRetries` 和 `aiChat.models.<id>.maxRetries`：還沒產生任何輸出的失敗請求最多重試幾次。0 到 5 的整數。預設是 2，所以一個請求最多送 3 次。閘道完全不通時，請求量最多可以到 3 倍。設 `maxRetries: 0` 就只送一次。每一次重試都再佔一次 `requestsPerMinute`。一個 Step 不管嘗試幾次都只算一個 Step。Embedding，以及記憶或知識模組透過 `AiChatModelsHandle` 發出的模型呼叫，不會重試。外部執行環境不在範圍內。失敗的嘗試仍可能被模型伺服器計費。記錄的 token 用量是伺服器最後回報的那一次。
+
+   ```yaml
+   aiChat:
+     llm:
+       maxRetries: 2
+   ```
+
    - 上限 600 秒是 Backstage `auth.backstageTokenExpiration` 允許的最短 token 壽命。工具用使用者的 token 執行，所以 Run 不能比 token 活得久。
    - 等待核准的時間由 `aiChat.approvalTimeoutSeconds` 另外限制，見 06。
 
@@ -121,19 +129,20 @@
 
 這一篇用到的鍵：
 
-| 鍵                                 | 預設值               | 範圍                         |
-| ---------------------------------- | -------------------- | ---------------------------- |
-| `maxSteps`                         | `10`                 | 正整數                       |
-| `maxToolCallsPerRun`               | `30`                 | 正整數                       |
-| `maxToolCallsPerStep`              | `8`                  | 正整數                       |
-| `readConcurrency`                  | `4`                  | 正整數                       |
-| `toolTimeoutSeconds`               | `60`                 | 1 到 600                     |
-| `runTimeoutSeconds`                | `300`                | 1 到 600                     |
-| `runsPerUser`                      | `3`                  | 正整數                       |
-| `concurrentRunsLimit`              | `10`                 | 0 或正整數                   |
-| `maxToolOutputChars`               | `20000`              | 至少 100                     |
-| `toolOutput.<樣式>.maxOutputChars` | `maxToolOutputChars` | 100 到 `maxToolOutputChars`  |
-| `toolOutput.<樣式>.redact`         | `[]`                 | 欄位名稱，每個 1 到 200 字元 |
+| 鍵                                         | 預設值               | 範圍                         |
+| ------------------------------------------ | -------------------- | ---------------------------- |
+| `maxSteps`                                 | `10`                 | 正整數                       |
+| `maxToolCallsPerRun`                       | `30`                 | 正整數                       |
+| `maxToolCallsPerStep`                      | `8`                  | 正整數                       |
+| `readConcurrency`                          | `4`                  | 正整數                       |
+| `toolTimeoutSeconds`                       | `60`                 | 1 到 600                     |
+| `runTimeoutSeconds`                        | `300`                | 1 到 600                     |
+| `llm.maxRetries`、`models.<id>.maxRetries` | `2`                  | 0 到 5                       |
+| `runsPerUser`                              | `3`                  | 正整數                       |
+| `concurrentRunsLimit`                      | `10`                 | 0 或正整數                   |
+| `maxToolOutputChars`                       | `20000`              | 至少 100                     |
+| `toolOutput.<樣式>.maxOutputChars`         | `maxToolOutputChars` | 100 到 `maxToolOutputChars`  |
+| `toolOutput.<樣式>.redact`                 | `[]`                 | 欄位名稱，每個 1 到 200 字元 |
 
 完整的鍵見[設定參考](../reference/configuration.md#run-的上限)。錯誤本文的格式見 [HTTP API 參考](../reference/http-api.md#錯誤本文)。
 

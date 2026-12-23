@@ -59,6 +59,12 @@ aiChat:
     model: gpt-4o-mini
     # 等待模型完成一次回答的秒數。正整數。預設：120。
     timeoutSeconds: 120
+    # 請求失敗且還沒產生任何輸出時，最多再送幾次（沒有非空白文字、非空白 reasoning 或工具呼叫）。
+    # 只重試連不上、速率限制、伺服器錯誤、讀不懂的回答，或連線中斷。0 到 5 的整數。預設：2。
+    # 0 表示只送一次。每一次嘗試，包含每一次重試，都佔一次 requestsPerMinute。
+    # Run 的工作時間包含等待和重試。記錄的 token 用量是伺服器最後回報的那一次。
+    # 失敗的嘗試仍可能被模型伺服器計費，此外掛看不到。
+    maxRetries: 2
     # 圖片附件的總開關（JPEG、PNG、WebP、GIF），也決定預設模型讀不讀圖片。
     # false 時，GET /input-config 回報不能附加圖片，上傳圖片和帶圖片的訊息回 400。
     # true 時，圖片會隨訊息送到模型伺服器。伺服器在組織外時，圖片會離開組織。
@@ -94,6 +100,8 @@ aiChat:
       model: small-model
       # 預設：120。
       timeoutSeconds: 60
+      # 和 aiChat.llm.maxRetries 相同。0 到 5 的整數。預設：2。
+      maxRetries: 2
       # 這個模型讀不讀圖片。控制是否將圖片送給這個模型，以及切換到此模型時是否開放上傳圖片。預設：false。
       images: false
       # 預設：false。
@@ -171,6 +179,8 @@ aiChat:
 
 `aiChat.llm.images` 控制預設模型（及未切換模型時）的圖片支援；當使用者切換至 `aiChat.models.<id>` 中的模型時，圖片附件的可用狀態會同步依該模型的 `images` 設定調整。
 
+`aiChat.llm.maxRetries` 和 `aiChat.models.*.maxRetries` 會重試還沒產生任何輸出的失敗請求。預設是 2，所以請求先送一次，之後最多再送兩次。閘道完全不通時，請求量最多可以到呼叫次數的 3 倍。設 `maxRetries: 0` 就只送一次。一個 Step 不管嘗試幾次都只算一個 Step。Run 記錄的 token 用量是最後一次回報的用量。失敗的嘗試仍可能被模型伺服器計費，此外掛看不到。Embedding，以及記憶或知識模組透過 `AiChatModelsHandle` 發出的模型呼叫，不會重試，也不在每次請求的指標裡。後端模組註冊的模型客戶端不會重試。外部執行環境不在範圍內。
+
 ## Run 的上限
 
 如何設定這些上限：[08 — 設定 Run 的上限](../user-guide/08-set-limits.md)。
@@ -199,8 +209,9 @@ aiChat:
   # （BackendBusy）和 Retry-After。0 表示這個後端不執行 Run，只回答其他路由。
   # 0 或正整數。預設：10。
   concurrentRunsLimit: 10
-  # 一個 Run 最多工作幾秒，不算等待核准的時間。工具用使用者的 token 執行，
-  # Run 也會在 token 到期前停止。1 到 600 的整數。預設：300。
+  # 一個 Run 最多工作幾秒，不算等待核准的時間。工作時間包含重試、兩次嘗試之間的等待，
+  # 以及等待每分鐘上限的時間。工具用使用者的 token 執行，Run 也會在 token 到期前停止。
+  # 1 到 600 的整數。預設：300。
   runTimeoutSeconds: 300
   # 一個 Run 停在 waiting_approval 最多幾秒。到期時，Run 結束，狀態是 expired，
   # 結束原因是 approval_timeout。等待中的工具呼叫不執行，Run 不再算進 runsPerUser。

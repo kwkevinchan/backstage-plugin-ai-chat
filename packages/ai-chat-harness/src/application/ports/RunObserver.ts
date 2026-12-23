@@ -91,7 +91,8 @@ export type ModelCallRecord = {
   step: number;
   /**
    * From the call of the model to the end of its stream, by the `Clock`. A
-   * wait of the host before the call (a rate limit) is part of it.
+   * wait for the rate limit, a retry, and the wait between retries are part
+   * of it.
    */
   durationMs: number;
   outcome: ModelCallOutcome;

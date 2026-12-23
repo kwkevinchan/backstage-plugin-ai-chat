@@ -40,6 +40,7 @@
  *                                then lists the user messages it was given, so a test has
  *                                time to add a message while the model is still answering
  *   user: "fail"              -> after 3 seconds, an HTTP 500 (the model call fails)
+ *   user: "flaky"             -> the first request fails with HTTP 503; the next one succeeds
  *   user: "also <text>"       -> says that it got the addition
  *   user with images          -> says how many images it got and their types and sizes
  *   tool result               -> a sentence that repeats part of the result
@@ -65,6 +66,9 @@ const REASONING = [
 ].join('\n');
 
 const STORY = Array.from({ length: 60 }, (_, i) => `word${i + 1}`).join(' ');
+
+/** Odd "flaky" requests fail; the next one answers. */
+let flakySeen = 0;
 
 /** Tool output as a fenced JSON block, laid out when it parses. */
 function jsonBlock(content) {
@@ -203,8 +207,9 @@ function userTexts(messages) {
 
 /**
  * The scripted reply for a request body: `{ text }` or `{ calls }`. A reply
- * may also have `wordDelayMs` (the pause between words) and `failAfterMs` (an
- * HTTP 500 after that time, instead of a reply).
+ * may also have `wordDelayMs` (the pause between words), `failAfterMs` (an
+ * HTTP 500 after that time, instead of a reply), and `status` (an immediate
+ * HTTP error, instead of a reply).
  */
 export function scriptedReply(body) {
   const messages = body.messages ?? [];
@@ -319,6 +324,11 @@ export function scriptedReply(body) {
       wordDelayMs: 100,
     };
   }
+  if (/^flaky\b/i.test(text)) {
+    flakySeen += 1;
+    if (flakySeen % 2 === 1) return { status: 503 };
+    return { text: 'Recovered after a gateway error.' };
+  }
   if (/^fail/i.test(text)) return { failAfterMs: 3000 };
   const also = /^also\s+(.*)$/is.exec(text);
   if (also) return { text: `Got your addition: ${also[1]}` };
@@ -362,6 +372,14 @@ async function handle(req, res) {
   for await (const part of req) raw += part;
   const body = JSON.parse(raw || '{}');
   const reply = scriptedReply(body);
+
+  if (reply.status) {
+    res.writeHead(reply.status, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({ error: { message: 'The scripted model failed.' } }),
+    );
+    return;
+  }
 
   if (reply.failAfterMs) {
     await wait(reply.failAfterMs);

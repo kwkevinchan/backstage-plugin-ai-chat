@@ -188,6 +188,12 @@ export type HostPorts = {
     requestsPerMinute: ReadonlyMap<string, number>;
     sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   };
+  /**
+   * Retries of a failed request that produced no output yet, by model id.
+   * An id that is not here is not retried. That is how a model client from
+   * a backend module stays at one attempt.
+   */
+  maxRetries?: ReadonlyMap<string, number>;
   audit: AuditLog;
   clock: Clock;
   ids: IdGenerator;
@@ -314,6 +320,7 @@ export function createHost(ports: HostPorts) {
             modelId,
             attachments,
             clock,
+            maxRetries: ports.maxRetries?.get(modelId) ?? 0,
             ...(rateLimits &&
               perMinute !== undefined && {
                 rate: { limiter: rateLimits.limiter, perMinute },

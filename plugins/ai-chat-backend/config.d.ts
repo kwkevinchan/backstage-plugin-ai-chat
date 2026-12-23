@@ -88,6 +88,19 @@ export interface Config {
       /** Seconds to wait for the model to finish one answer. Defaults to 120. */
       timeoutSeconds?: number;
       /**
+       * How many times to retry a failed request that has produced no output
+       * yet (no non-whitespace text, non-whitespace reasoning, or tool call).
+       * Only an unreachable server, a rate limit, a server error, an unreadable
+       * answer, or a dropped connection is retried. An integer from 0 to 5.
+       * Default: 2, so a gateway that is down can send the request 3 times.
+       * 0 sends it once. Each attempt takes a `requestsPerMinute` turn. The
+       * run's working time includes the waits and the retries. Token usage is
+       * the last usage the server reported; a failed attempt may still be
+       * billed by the server. Embeddings are not retried. Model clients from
+       * backend modules are not retried.
+       */
+      maxRetries?: number;
+      /**
        * Global switch for image attachments (JPEG, PNG, WebP, GIF) and whether
        * the default model reads them. Controls `GET /input-config` (whether
        * the UI shows the attach button) and whether the backend accepts image
@@ -194,6 +207,8 @@ export interface Config {
         model: string;
         /** Seconds to wait for one answer. Defaults to 120. */
         timeoutSeconds?: number;
+        /** As `llm.maxRetries`. An integer from 0 to 5. Defaults to 2. */
+        maxRetries?: number;
         /**
          * Whether this model reads images. Controls whether attached images are
          * sent to this model and whether image attachment uploads are offered

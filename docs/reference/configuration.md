@@ -62,6 +62,14 @@ aiChat:
     model: gpt-4o-mini
     # Seconds to wait for the model to finish one answer. Positive integer. Default: 120.
     timeoutSeconds: 120
+    # How many times a failed request is retried when it has produced no output yet
+    # (no non-whitespace text, non-whitespace reasoning, or tool call). Only an unreachable
+    # server, a rate limit, a server error, an unreadable answer, or a dropped connection
+    # is retried. Integer from 0 to 5. Default: 2. 0 sends the request once.
+    # Each attempt, including each retry, takes a requestsPerMinute turn. The run's working
+    # time includes the waits and the retries. Token usage is the last usage the server
+    # reported; a failed attempt may still be billed by the server, which is not visible here.
+    maxRetries: 2
     # Global switch for image attachments (JPEG, PNG, WebP, GIF), and whether the default model reads them.
     # When false, GET /input-config reports images disabled, and uploads or image messages return 400.
     # When true, images are sent to the model server with the message and leave your org if the server is external.
@@ -97,6 +105,8 @@ aiChat:
       model: small-model
       # Default: 120.
       timeoutSeconds: 60
+      # Same as aiChat.llm.maxRetries. Integer from 0 to 5. Default: 2.
+      maxRetries: 2
       # Whether this model reads images. Controls whether images are sent to this model and whether image uploads
       # are offered when this model is selected. Default: false.
       images: false
@@ -176,6 +186,8 @@ aiChat:
 
 `aiChat.llm.images` controls image support for the default model (and globally when no other model is selected). When a user switches to a model in `aiChat.models.<id>`, image attachment availability follows that model's `images` setting.
 
+`aiChat.llm.maxRetries` and `aiChat.models.*.maxRetries` retry a failed request that has not produced any output yet. The default is 2, so the request is sent once and then up to twice more. When the gateway is fully down, the request volume can be up to 3 times the number of calls. Set `maxRetries: 0` to keep one attempt. A step still counts as one step however many attempts it takes. The last reported token usage is what the run records. A failed attempt may still be billed by the model server, which this plugin cannot see. Embeddings, and model calls that memory or knowledge modules make through `AiChatModelsHandle`, are not retried and are not in the per-request metrics. Model clients registered by backend modules are not retried. External runtimes are not covered.
+
 ## Run Limits
 
 How to set these limits: [08 — Set Run Limits](../user-guide/08-set-limits.md).
@@ -204,8 +216,10 @@ aiChat:
   # (BackendBusy) with Retry-After before creating a Run. 0 runs no Runs here and only serves other routes.
   # Non-negative integer. Default: 10.
   concurrentRunsLimit: 10
-  # Maximum working seconds for one Run, excluding approval wait time. Tools use the user's token,
-  # and the Run also stops before that token expires. Integer from 1 to 600. Default: 300.
+  # Maximum working seconds for one Run, excluding approval wait time. The working time
+  # includes retries and the waits between them, and the wait for the per-minute limit.
+  # Tools use the user's token, and the Run also stops before that token expires.
+  # Integer from 1 to 600. Default: 300.
   runTimeoutSeconds: 300
   # Maximum seconds a Run may stay in waiting_approval. On expiry, the Run ends with status expired and
   # end reason approval_timeout. Pending tool calls do not run, and the Run no longer counts toward runsPerUser.

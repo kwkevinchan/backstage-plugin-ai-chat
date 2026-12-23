@@ -36,6 +36,7 @@ describe('readAiChatConfig', () => {
         apiKey: undefined,
         model: 'm',
         timeoutMs: 120000,
+        maxRetries: 2,
         images: false,
         parallelToolCalls: false,
         reportUsage: true,
@@ -169,6 +170,7 @@ describe('readAiChatConfig', () => {
           apiKey: 'k',
           model: 's',
           timeoutMs: 10000,
+          maxRetries: 2,
           images: true,
           parallelToolCalls: false,
           reportUsage: true,
@@ -298,6 +300,42 @@ describe('readAiChatConfig', () => {
     expect(read({ llm: { ...llm, requestsPerMinute: 1.5 } })).toThrow(
       'aiChat.llm.requestsPerMinute must be a positive integer',
     );
+  });
+
+  it('reads maxRetries and refuses a value outside 0 to 5', () => {
+    const read = (aiChat: Record<string, unknown>) =>
+      readAiChatConfig(
+        mockServices.rootConfig({ data: { aiChat: { llm, ...aiChat } } }),
+      );
+    expect(read({}).llm.maxRetries).toBe(2);
+    expect(read({ llm: { ...llm, maxRetries: 0 } }).llm.maxRetries).toBe(0);
+    expect(read({ llm: { ...llm, maxRetries: 5 } }).llm.maxRetries).toBe(5);
+    expect(
+      read({ models: { small: { ...llm, maxRetries: 0 } } }).models.get('small')
+        ?.maxRetries,
+    ).toBe(0);
+    expect(() => read({ llm: { ...llm, maxRetries: -1 } })).toThrow(
+      'aiChat.llm.maxRetries must be an integer of at least 0, got -1',
+    );
+    expect(() => read({ llm: { ...llm, maxRetries: 1.5 } })).toThrow(
+      'aiChat.llm.maxRetries must be an integer of at least 0, got 1.5',
+    );
+    expect(() => read({ llm: { ...llm, maxRetries: 6 } })).toThrow(
+      'aiChat.llm.maxRetries must be at most 5, got 6',
+    );
+    expect(() =>
+      read({ models: { small: { ...llm, maxRetries: -1 } } }),
+    ).toThrow(
+      'aiChat.models.small.maxRetries must be an integer of at least 0, got -1',
+    );
+    expect(() =>
+      read({ models: { small: { ...llm, maxRetries: 1.5 } } }),
+    ).toThrow(
+      'aiChat.models.small.maxRetries must be an integer of at least 0, got 1.5',
+    );
+    expect(() =>
+      read({ models: { small: { ...llm, maxRetries: 6 } } }),
+    ).toThrow('aiChat.models.small.maxRetries must be at most 5, got 6');
   });
 
   it('reads the limits of a step, of the tool calls and of the runs of a user (P-02, P-05)', () => {

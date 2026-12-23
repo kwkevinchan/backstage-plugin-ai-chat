@@ -97,6 +97,7 @@ export async function* summarize(
       req.model.stream(input, {
         signal: req.signal,
         sessionId: req.ctx.sessionId,
+        runId: req.ctx.runId,
       }),
       req.signal,
     )) {

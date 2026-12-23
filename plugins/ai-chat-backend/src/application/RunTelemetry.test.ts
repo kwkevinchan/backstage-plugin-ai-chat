@@ -121,6 +121,8 @@ describe('RunTelemetry (O-01)', () => {
       ['counter', 'ai_chat.tool.calls', '{call}'],
       ['histogram', 'ai_chat.tool.duration', 's'],
       ['histogram', 'ai_chat.model.rate_limit.wait', 's'],
+      ['histogram', 'ai_chat.model.request.duration', 's'],
+      ['histogram', 'ai_chat.model.request.first_token', 's'],
       ['histogram', 'ai_chat.run.duration', 's'],
       ['histogram', 'ai_chat.run.steps', '{step}'],
       ['histogram', 'ai_chat.run.tool_calls', '{call}'],

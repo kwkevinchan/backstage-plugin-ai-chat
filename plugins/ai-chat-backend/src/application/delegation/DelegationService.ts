@@ -222,6 +222,8 @@ export class DelegationService {
      */
     includeConversation?: boolean;
     signal?: AbortSignal;
+    /** The chat run, when the draft was started from one. */
+    runId?: string;
   }): Promise<ProposeDelegationPlanResponse> {
     if (input.principal.delegated) {
       throw new DelegatedApprovalForbidden();
@@ -328,6 +330,7 @@ export class DelegationService {
           }
         : {}),
       signal: input.signal,
+      ...(input.runId ? { runId: input.runId } : {}),
     });
 
     const now = this.options.clock.now();
