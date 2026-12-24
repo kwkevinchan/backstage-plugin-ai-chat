@@ -1129,9 +1129,18 @@ aiChat:
     shortTermSearchLimit: 5
     # 背景記憶抽取排程的間隔秒數。正整數。預設：60。
     extractionIntervalSeconds: 60
+    # 注入個人記憶時附帶的提醒。省略或 true = 內建標題，字串（1–500 字元）= 自訂提醒行，false = 只留中性標題。
+    personalNotice: true
+    # 注入儲存庫記憶時附帶的提醒。省略或 true = 內建標題，字串（1–500 字元）= 自訂提醒行，false = 只留中性標題。
+    repositoryNotice: true
     # 選填的額外記憶抽取指引，會附加在內建規則之後（非空字串，上限 4000 字）。
     # 內建 JSON 格式、保留原語言、<untrusted_content> 信任邊界與 stated/quote 規則仍會強制生效。
+    # 不可與 extractionPrompt 並用；未設 extractionModel 時忽略並記錄警告。
     extractionInstructions: '優先記住使用者負責的服務、角色與長期偏好；忽略一次性的除錯指令。'
+    # 選填的背景記憶抽取 system prompt 整段取代（非空字串，上限 4000 字）。
+    # 設定後 system 訊息為你的文字，user 訊息只剩 <user_messages> 與 <untrusted_content>。
+    # 不可與 extractionInstructions 並用；未設 extractionModel 時忽略並記錄警告。
+    extractionPrompt: '以 JSON 格式 {"memories":[{"content":"...","source":"stated"|"inferred","quote":"..."}]} 抽取使用者的長期偏好。'
     # 選填的背景記憶抽取模型設定。
     extractionModel:
       # ai-chat-backend 納管的模型 id（default 對應 aiChat.llm、aiChat.models 的鍵或模組 addModelClient id）。

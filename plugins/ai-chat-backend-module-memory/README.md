@@ -44,8 +44,14 @@ aiChat:
     shortTermSearchLimit: 5
     # Background extraction scheduler interval in seconds. Positive integer. Default: 60.
     extractionIntervalSeconds: 60
-    # Optional extra instructions appended to the extraction prompt (non-empty string, up to 4000 chars).
+    # Optional personal memory injection notice: omit or true = built-in, string (1–500 chars) = custom line, false = neutral header only.
+    personalNotice: true
+    # Optional repository memory injection notice: omit or true = built-in, string (1–500 chars) = custom line, false = neutral header only.
+    repositoryNotice: true
+    # Optional extra instructions appended to the extraction prompt (non-empty string, up to 4000 chars). Mutually exclusive with extractionPrompt.
     extractionInstructions: 'Focus on durable role, owned services, and workflow preferences. Ignore one-off debugging commands.'
+    # Optional full replacement for the extraction system prompt (non-empty string, up to 4000 chars). Mutually exclusive with extractionInstructions.
+    # extractionPrompt: 'Extract durable user preferences as {"memories":[{"content":"...","source":"stated"|"inferred","quote":"..."}]}.'
     # Optional model configuration for background memory extraction (managed modelId or inline endpoint).
     extractionModel:
       modelId: default
@@ -73,11 +79,12 @@ Registered via `actionsRegistryServiceRef` so AI Chat and MCP clients can manage
 ### Behavior & Security Notes
 
 - **Strict per-user isolation**: Every `MemoryStore` operation requires `userRef`. All `/api/ai-chat/memories` routes and `memory.*` Actions accept user credentials only (rejecting service principals) and return 404 for memories owned by other users. Administrators cannot read or mutate other users' memories.
-- **Trust boundary on extraction**: Only text typed directly by the user (`user_message.text`) with a verbatim quote can produce `source: 'stated'` (long-term) memories. Tool outputs, pasted references, page snapshots, and agent replies are treated as untrusted content and forced to `source: 'inferred'` (short-term). When `aiChat.memory.extractionModel` is configured, conversation text and tool outputs are sent to that endpoint for extraction.
+- **Trust boundary on extraction**: Only text typed directly by the user (`user_message.text`) with a verbatim quote can produce `source: 'stated'` (long-term) memories. Tool outputs, pasted references, page snapshots, and agent replies are treated as untrusted content and forced to `source: 'inferred'` (short-term). These code-level checks (including the 10-item and 500-character limits) still apply when `aiChat.memory.extractionPrompt` replaces the built-in extraction prompt. When `aiChat.memory.extractionModel` is configured, conversation text and tool outputs are sent to that endpoint for extraction.
 - **Repository memory (`repo-memory` ContextProvider)**: When a chat session (`ctx.sessionEntityRef`) or page (`page.entityRef`) is bound to a Backstage Catalog entity readable by the caller, reads `.ai-chat/memory/*.md` from the repository root of the entity's `backstage.io/source-location` via `UrlReaderService.search`. Each file uses YAML frontmatter (`paths` globs and `last_verified: YYYY-MM-DD`, optional `title`). Globs are matched against paths mentioned in the latest user message (falling back to all valid files when none are mentioned or no slash tokens match), and files whose `last_verified` is strictly older than 180 days are marked `[stale: last_verified YYYY-MM-DD]`. Skips loading when no entity is bound.
 - **Session & deletion semantics**: Deleting a chat session does not delete personal memories that were extracted from it. Deleting a memory removes it from storage, search, and `ContextProvider` immediately (including any merged record that absorbed the deleted ID), but does not retroactively modify historical model input logs already sent to a model (which follow session deletion).
 
 ## Documentation
 
 - [Configuration reference](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/configuration.md)
+- [Built-in prompts reference](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/reference/built-in-prompts.md)
 - [Public interfaces](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/public-interfaces.md)

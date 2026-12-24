@@ -1,0 +1,189 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { mockServices } from '@backstage/backend-test-utils';
+import { readMemoryModuleConfig } from './config';
+
+type ConfigData = NonNullable<
+  NonNullable<Parameters<typeof mockServices.rootConfig>[0]>['data']
+>;
+
+function makeConfig(data: ConfigData = {}) {
+  return mockServices.rootConfig({ data });
+}
+
+describe('readMemoryModuleConfig', () => {
+  it('parses personalNotice and repositoryNotice defaults, true, custom string, and false', () => {
+    const empty = readMemoryModuleConfig(makeConfig({}));
+    expect(empty.personalNotice).toBeUndefined();
+    expect(empty.repositoryNotice).toBeUndefined();
+
+    const trueCfg = readMemoryModuleConfig(
+      makeConfig({
+        aiChat: {
+          memory: {
+            personalNotice: true,
+            repositoryNotice: true,
+          },
+        },
+      }),
+    );
+    expect(trueCfg.personalNotice).toBeUndefined();
+    expect(trueCfg.repositoryNotice).toBeUndefined();
+
+    const customCfg = readMemoryModuleConfig(
+      makeConfig({
+        aiChat: {
+          memory: {
+            personalNotice: '  Custom personal notice  ',
+            repositoryNotice: '  Custom repo notice  ',
+          },
+        },
+      }),
+    );
+    expect(customCfg.personalNotice).toBe('Custom personal notice');
+    expect(customCfg.repositoryNotice).toBe('Custom repo notice');
+
+    const infoSpy = jest.fn();
+    const warnSpy = jest.fn();
+    const disabledCfg = readMemoryModuleConfig(
+      makeConfig({
+        aiChat: {
+          memory: {
+            personalNotice: false,
+            repositoryNotice: false,
+          },
+        },
+      }),
+      { info: infoSpy, warn: warnSpy },
+    );
+    expect(disabledCfg.personalNotice).toBe(false);
+    expect(disabledCfg.repositoryNotice).toBe(false);
+    expect(infoSpy).toHaveBeenCalledTimes(1);
+    expect(String(infoSpy.mock.calls[0][0])).toContain(
+      'aiChat.memory.personalNotice',
+    );
+    expect(String(infoSpy.mock.calls[0][0])).toContain(
+      'aiChat.memory.repositoryNotice',
+    );
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects stringified booleans, wrong types, blank values, and notices over 500 chars', () => {
+    for (const key of ['personalNotice', 'repositoryNotice'] as const) {
+      for (const badString of ['false', 'FALSE', 'true', 'True']) {
+        expect(() =>
+          readMemoryModuleConfig(
+            makeConfig({
+              aiChat: { memory: { [key]: badString } },
+            }),
+          ),
+        ).toThrow(/must be a boolean/);
+      }
+
+      expect(() =>
+        readMemoryModuleConfig(
+          makeConfig({
+            aiChat: { memory: { [key]: 123 } },
+          }),
+        ),
+      ).toThrow(/must be a string or boolean/);
+
+      expect(() =>
+        readMemoryModuleConfig(
+          makeConfig({
+            aiChat: { memory: { [key]: '   ' } },
+          }),
+        ),
+      ).toThrow(/non-empty string/);
+
+      expect(() =>
+        readMemoryModuleConfig(
+          makeConfig({
+            aiChat: { memory: { [key]: 'x'.repeat(501) } },
+          }),
+        ),
+      ).toThrow(/at most 500 characters/);
+
+      expect(() =>
+        readMemoryModuleConfig(
+          makeConfig({
+            aiChat: { memory: { [key]: 'x'.repeat(500) } },
+          }),
+        ),
+      ).not.toThrow();
+    }
+  });
+
+  it('rejects setting both extractionPrompt and extractionInstructions', () => {
+    expect(() =>
+      readMemoryModuleConfig(
+        makeConfig({
+          aiChat: {
+            memory: {
+              extractionPrompt: 'Full custom extraction prompt',
+              extractionInstructions: 'Additional instructions',
+              extractionModel: {},
+            },
+          },
+        }),
+      ),
+    ).toThrow(/cannot set both extractionPrompt and extractionInstructions/);
+  });
+
+  it('logs one warn when extractionPrompt or extractionInstructions is set without extractionModel', () => {
+    for (const key of ['extractionPrompt', 'extractionInstructions'] as const) {
+      const infoSpy = jest.fn();
+      const warnSpy = jest.fn();
+      readMemoryModuleConfig(
+        makeConfig({
+          aiChat: {
+            memory: {
+              [key]: 'Custom memory extraction text',
+            },
+          },
+        }),
+        { info: infoSpy, warn: warnSpy },
+      );
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(String(warnSpy.mock.calls[0][0])).toContain(
+        `aiChat.memory.${key}`,
+      );
+      expect(String(warnSpy.mock.calls[0][0])).toContain('extractionModel');
+    }
+
+    // No warning when extractionModel IS configured.
+    const warnWithModel = jest.fn();
+    const parsed = readMemoryModuleConfig(
+      makeConfig({
+        aiChat: {
+          memory: {
+            extractionPrompt: 'Custom full extraction prompt',
+            extractionModel: { modelId: 'fast' },
+          },
+        },
+      }),
+      { info: jest.fn(), warn: warnWithModel },
+    );
+    expect(warnWithModel).not.toHaveBeenCalled();
+    expect(parsed.extractionPrompt).toBe('Custom full extraction prompt');
+    expect(parsed.extractionModel).toEqual({
+      kind: 'managed',
+      modelId: 'fast',
+      timeoutSeconds: 30,
+    });
+  });
+});

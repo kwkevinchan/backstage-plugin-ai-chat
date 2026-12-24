@@ -1147,9 +1147,18 @@ aiChat:
     shortTermSearchLimit: 5
     # Interval in seconds between background memory extraction runs. Positive integer. Default: 60.
     extractionIntervalSeconds: 60
+    # Notice shown with injected personal memories. Omit or true = built-in header, string (1–500 chars) = custom notice line, false = neutral header only.
+    personalNotice: true
+    # Notice shown with injected repository memories. Omit or true = built-in header, string (1–500 chars) = custom notice line, false = neutral header only.
+    repositoryNotice: true
     # Optional extra instructions appended to the background memory extraction prompt (non-empty string, up to 4000 chars).
     # Built-in JSON format, original-language preservation, <untrusted_content> boundaries, and stated/quote rules always apply.
+    # Cannot be combined with extractionPrompt. Ignored when extractionModel is omitted.
     extractionInstructions: 'Focus on durable role, owned services, and workflow preferences. Ignore one-off debugging commands.'
+    # Optional full replacement for the background memory extraction system prompt (non-empty string, up to 4000 chars).
+    # Sends your text as the system message and only <user_messages> and <untrusted_content> as the user message.
+    # Cannot be combined with extractionInstructions. Ignored when extractionModel is omitted.
+    extractionPrompt: 'Extract durable user preferences as JSON {"memories":[{"content":"...","source":"stated"|"inferred","quote":"..."}]}.'
     # Optional model configuration for background memory extraction.
     extractionModel:
       # Id of a model managed by ai-chat-backend (default for aiChat.llm, a key in aiChat.models, or a module addModelClient id).

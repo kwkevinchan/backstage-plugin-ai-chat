@@ -32,6 +32,7 @@ export class AiChatModelMemoryExtractor implements MemoryExtractor {
 // @public
 export interface AiChatModelMemoryExtractorOptions {
   extractionInstructions?: string;
+  extractionPrompt?: string;
   modelId?: string;
   models: AiChatModelsHandle;
   timeoutSeconds?: number;
@@ -168,6 +169,7 @@ export interface MemoryContextProviderDeps {
   coreMaxChars?: number;
   // (undocumented)
   maxMemoriesPerUser?: number;
+  personalNotice?: string | false;
   // (undocumented)
   runItemsReader: AiChatRunItemsReader;
   // (undocumented)
@@ -388,6 +390,7 @@ export interface OpenAiCompatibleMemoryExtractorOptions {
   // (undocumented)
   baseUrl: string;
   extractionInstructions?: string;
+  extractionPrompt?: string;
   // (undocumented)
   fetchImpl?: typeof fetch;
   // (undocumented)
@@ -524,6 +527,7 @@ export interface RepoMemoryContextProviderDeps {
   maxChars?: number;
   // (undocumented)
   now?: () => Date;
+  repositoryNotice?: string | false;
   // (undocumented)
   runItemsReader: AiChatRunItemsReader;
   // (undocumented)
