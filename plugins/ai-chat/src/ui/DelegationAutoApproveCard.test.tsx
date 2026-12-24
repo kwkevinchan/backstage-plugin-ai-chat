@@ -198,4 +198,134 @@ describe('DelegationAutoApproveCard', () => {
       screen.getByRole('button', { name: 'Authorize & start' }),
     ).toBeDisabled();
   });
+
+  it('pins a failure notice outside collapsed work steps when propose_delegation fails', () => {
+    const message: ChatUiMessage = {
+      id: 'run_fail_1',
+      role: 'assistant',
+      parts: [
+        { type: 'reasoning', text: 'Proposing a background delegation.' },
+        proposeDelegationPart('call-fail', {
+          state: 'output-error',
+          errorText:
+            'Could not propose a delegation: drafting the plan timed out. No confirmation card was created and nothing runs. Do not tell the user to review a confirmation card.',
+        }),
+        { type: 'text', text: 'Plan drafting timed out.' },
+      ],
+    };
+
+    renderThread([message]);
+
+    const toggle = screen.getByRole('button', {
+      name: 'Worked for 1 tool call',
+    });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    const notice = screen.getByTestId('delegation-draft-notice');
+    expect(notice).toHaveAttribute('data-kind', 'error');
+    expect(notice).toHaveTextContent('No delegation plan was created');
+    expect(notice).toHaveTextContent('drafting the plan timed out');
+    expect(notice).not.toHaveTextContent('Do not tell the user');
+  });
+
+  it('pins an information_missing notice outside collapsed work steps and shows More info needed instead of Done', () => {
+    const message: ChatUiMessage = {
+      id: 'run_missing_1',
+      role: 'assistant',
+      parts: [
+        { type: 'reasoning', text: 'Checking whether all fields are present.' },
+        proposeDelegationPart('call-missing', {
+          state: 'output-available',
+          output: {
+            mode: 'information_missing',
+            missing: ['Target repository', 'Base branch'],
+            message: 'No plan or confirmation card was created.',
+          },
+        }),
+        { type: 'text', text: 'Which repo and branch should I use?' },
+      ],
+    };
+
+    renderThread([message]);
+
+    const toggle = screen.getByRole('button', {
+      name: 'Worked for 1 tool call',
+    });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    const notice = screen.getByTestId('delegation-draft-notice');
+    expect(notice).toHaveAttribute('data-kind', 'information_missing');
+    expect(notice).toHaveTextContent('more information needed');
+    expect(notice).toHaveTextContent('Target repository');
+    expect(notice).toHaveTextContent('Base branch');
+
+    // Expanding the tool row shows warning "More info needed" instead of green "Done".
+    fireEvent.click(toggle);
+    expect(screen.getByText('More info needed')).toBeInTheDocument();
+    expect(screen.queryByText('Done')).not.toBeInTheDocument();
+  });
+
+  it('stops pinning an earlier failed propose_delegation notice once a later call succeeds', () => {
+    const sameMessageRetry: ChatUiMessage = {
+      id: 'run_retry_same',
+      role: 'assistant',
+      parts: [
+        proposeDelegationPart('call-f1', {
+          state: 'output-error',
+          errorText: 'Could not propose a delegation: drafting timed out.',
+        }),
+        proposeDelegationPart('call-ok1', {
+          state: 'output-available',
+          output: {
+            mode: 'auto_approved',
+            goal: 'Succeeded on retry',
+            authorizationUrl: 'https://idp.example/auth?state=ok',
+          },
+        }),
+        { type: 'text', text: 'Ready to authorize.' },
+      ],
+    };
+
+    const { unmount } = renderThread([sameMessageRetry]);
+    expect(
+      screen.queryByTestId('delegation-draft-notice'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId('delegation-auto-approve-card'),
+    ).toBeInTheDocument();
+    unmount();
+
+    // Also hides stale failure from an earlier turn once a later turn succeeds with awaiting_confirm.
+    const earlierFailure: ChatUiMessage = {
+      id: 'run_turn_1',
+      role: 'assistant',
+      parts: [
+        proposeDelegationPart('call-turn-1', {
+          state: 'output-error',
+          errorText: 'Could not propose a delegation: drafting timed out.',
+        }),
+        { type: 'text', text: 'Timed out, trying again.' },
+      ],
+    };
+    const laterSuccess: ChatUiMessage = {
+      id: 'run_turn_2',
+      role: 'assistant',
+      parts: [
+        proposeDelegationPart('call-turn-2', {
+          state: 'output-available',
+          output: {
+            mode: 'awaiting_confirm',
+            goal: 'Draft ready',
+            message: 'Review confirmation card.',
+          },
+        }),
+        { type: 'text', text: 'Please review the confirmation card.' },
+      ],
+    };
+
+    renderThread([earlierFailure, laterSuccess]);
+    expect(
+      screen.queryByTestId('delegation-draft-notice'),
+    ).not.toBeInTheDocument();
+  });
 });

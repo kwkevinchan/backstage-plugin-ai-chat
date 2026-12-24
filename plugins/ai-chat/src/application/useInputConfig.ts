@@ -18,9 +18,12 @@ import { useEffect, useState } from 'react';
 import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 
+/** Delay before retrying a failed `GET /input-config` call (ms). */
+export const INPUT_CONFIG_RETRY_DELAY_MS = 1_500;
+
 /**
  * What a message may carry. `undefined` until the answer arrives, and when the
- * request fails: the box then shows no attach button.
+ * request fails: retries once before staying without config.
  */
 export function useInputConfig(
   api: AiChatApi,
@@ -30,16 +33,30 @@ export function useInputConfig(
   useEffect(() => {
     if (!enabled) return undefined;
     let cancelled = false;
-    api.getInputConfig().then(
-      value => {
-        if (!cancelled) setConfig(value);
-      },
-      () => {
-        // No config: the box stays without an attach button.
-      },
-    );
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = (attemptsLeft: number) => {
+      api.getInputConfig().then(
+        value => {
+          if (!cancelled) setConfig(value);
+        },
+        () => {
+          if (cancelled || attemptsLeft <= 0) return;
+          retryTimer = setTimeout(() => {
+            retryTimer = undefined;
+            if (!cancelled) load(attemptsLeft - 1);
+          }, INPUT_CONFIG_RETRY_DELAY_MS);
+        },
+      );
+    };
+
+    load(1);
+
     return () => {
       cancelled = true;
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer);
+      }
     };
   }, [api, enabled]);
   return enabled ? config : undefined;

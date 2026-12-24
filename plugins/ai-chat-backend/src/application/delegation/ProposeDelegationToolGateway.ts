@@ -24,15 +24,22 @@ import type {
   ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
 import {
+  DelegationDraftEmptySteps,
+  DelegationDraftFormatInvalid,
   DelegationDraftInformationMissing,
   DelegationDraftInputInvalid,
+  DelegationDraftTimeout,
   type Principal,
 } from '../../domain';
 import type { DispatchAuthStore } from '../dispatchContext';
+import type { Logger } from '../ports';
 import type { DelegationService } from './DelegationService';
 
 /** Built-in tool a model calls in a user-present run to start a delegation. */
 export const PROPOSE_DELEGATION_TOOL_ID = 'propose_delegation';
+
+const NO_CONFIRMATION_CARD =
+  'No confirmation card was created and nothing runs. Do not tell the user to review a confirmation card.';
 
 const DESCRIPTOR: ToolDescriptor = {
   id: PROPOSE_DELEGATION_TOOL_ID,
@@ -65,6 +72,7 @@ export class ProposeDelegationToolGateway implements ToolGateway {
       /** Resolved lazily: the delegation service is built after the gateway. */
       delegations: () => Pick<DelegationService, 'proposePlan'> | undefined;
       dispatchAuth: DispatchAuthStore;
+      logger?: Logger;
     },
   ) {}
 
@@ -153,23 +161,49 @@ export class ProposeDelegationToolGateway implements ToolGateway {
           output: {
             mode: 'information_missing',
             missing: [...error.missing],
-            message:
-              'No plan was made and nothing runs. Ask the user for the missing information. Then call this tool again with includeConversation set to true.',
+            message: `No plan or confirmation card was created and nothing runs. Do not tell the user to review a confirmation card. Ask the user for the missing information. Then call this tool again with includeConversation set to true.`,
           },
+        };
+      }
+      const errorName = error instanceof Error ? error.name : 'UnknownError';
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
+      this.deps.logger?.warn('Delegation plan drafting failed', {
+        sessionId: ctx.sessionId,
+        runId: ctx.runId,
+        errorName,
+        errorMessage,
+      });
+      if (error instanceof DelegationDraftTimeout) {
+        return {
+          status: 'error',
+          message: `Could not propose a delegation: drafting the plan timed out. ${NO_CONFIRMATION_CARD}`,
+        };
+      }
+      if (error instanceof DelegationDraftFormatInvalid) {
+        return {
+          status: 'error',
+          message: `Could not propose a delegation: the drafting model returned an invalid plan format. ${NO_CONFIRMATION_CARD}`,
+        };
+      }
+      if (error instanceof DelegationDraftEmptySteps) {
+        return {
+          status: 'error',
+          message: `Could not propose a delegation: the drafted plan contained no valid steps. ${NO_CONFIRMATION_CARD}`,
         };
       }
       if (error instanceof DelegationDraftInputInvalid) {
         return {
           status: 'error',
-          message: `Could not propose a delegation. ${error.message}`,
+          message: `Could not propose a delegation. ${error.message} ${NO_CONFIRMATION_CARD}`,
         };
       }
       return {
         status: 'error',
         message:
           error instanceof Error
-            ? `Could not propose a delegation: ${error.name}`
-            : 'Could not propose a delegation.',
+            ? `Could not propose a delegation: ${error.name}. ${NO_CONFIRMATION_CARD}`
+            : `Could not propose a delegation. ${NO_CONFIRMATION_CARD}`,
       };
     }
   }

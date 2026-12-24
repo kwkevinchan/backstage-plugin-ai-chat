@@ -362,6 +362,7 @@ export function createHost(ports: HostPorts) {
             inner: ports.tools,
             delegations: () => delegationServiceRef.current,
             dispatchAuth,
+            logger,
           })
         : ports.tools,
       audit,
