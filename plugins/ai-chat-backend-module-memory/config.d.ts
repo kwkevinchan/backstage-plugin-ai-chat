@@ -51,6 +51,12 @@ export interface Config {
        */
       extractionIntervalSeconds?: number;
       /**
+       * Timeout in seconds for user-triggered memory organization preview
+       * model calls (`POST /api/ai-chat/memories/organize/preview`). Positive
+       * integer. Default: 60.
+       */
+      organizeTimeoutSeconds?: number;
+      /**
        * Optional additional instructions appended to the background memory
        * extraction prompt (for example, team-specific criteria or examples of
        * what to remember and what to ignore). Built-in JSON output format,

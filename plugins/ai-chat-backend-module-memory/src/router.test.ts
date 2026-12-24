@@ -23,16 +23,32 @@ import {
 } from '@backstage/errors';
 import express from 'express';
 import request from 'supertest';
+import {
+  LlmMemoryOrganizer,
+  MemoryOrganizeUnavailableError,
+  type MemoryOrganizer,
+} from './organize/MemoryOrganizer';
 import { createMemoryRouter } from './router';
 import { MemoryMemoryStore } from './store/MemoryMemoryStore';
+import { computeMemoryRevision, type MemoryStore } from './store/MemoryStore';
 
 describe('createMemoryRouter', () => {
-  function buildApp(store: MemoryMemoryStore) {
+  function buildApp(
+    store: MemoryStore,
+    options?: {
+      organizer?: MemoryOrganizer;
+      maxMemoriesPerUser?: number;
+      coreMaxChars?: number;
+    },
+  ) {
     const app = express();
     app.use(
       '/memories',
       createMemoryRouter({
         store,
+        organizer: options?.organizer,
+        maxMemoriesPerUser: options?.maxMemoriesPerUser,
+        coreMaxChars: options?.coreMaxChars,
         httpAuth: {
           credentials: async req => {
             const header = req.header('x-test-user');
@@ -49,7 +65,7 @@ describe('createMemoryRouter', () => {
     );
     app.use(
       (
-        err: Error,
+        err: Error & { status?: number; statusCode?: number },
         _req: express.Request,
         res: express.Response,
         _next: express.NextFunction,
@@ -68,6 +84,10 @@ describe('createMemoryRouter', () => {
         }
         if (err instanceof NotAllowedError) {
           res.status(403).json({ error: err.message });
+          return;
+        }
+        if (err.status === 413 || err.statusCode === 413) {
+          res.status(413).json({ error: err.message });
           return;
         }
         res.status(500).json({ error: err.message });
@@ -216,5 +236,270 @@ describe('createMemoryRouter', () => {
       .set('x-test-user', 'user:default/alice')
       .send({ content: 'Third overflows cap' })
       .expect(409);
+  });
+
+  it('returns usage metadata and organizeEnabled flag on GET /memories and supports preview + apply flow', async () => {
+    const store = new MemoryMemoryStore({ maxMemoriesPerUser: 10 });
+    const m1 = await store.upsert('user:default/alice', {
+      id: 'mem-1',
+      content: 'Owns payments service',
+      source: 'stated',
+      kind: 'long_term',
+    });
+    const m2 = await store.upsert('user:default/alice', {
+      id: 'mem-2',
+      content: 'Also owns billing service',
+      source: 'inferred',
+      kind: 'short_term',
+    });
+    const m3 = await store.upsert('user:default/alice', {
+      id: 'mem-3',
+      content: 'A'.repeat(80),
+      source: 'stated',
+      kind: 'long_term',
+    });
+    if (
+      m1.status !== 'stored' ||
+      m2.status !== 'stored' ||
+      m3.status !== 'stored'
+    ) {
+      throw new Error('expected stored');
+    }
+
+    // 1. Without organizer -> organizeEnabled is false, preview/apply return 503.
+    const appNoOrganize = buildApp(store, {
+      maxMemoriesPerUser: 10,
+      coreMaxChars: 50, // Only m1 fits (`- Owns payments service\n` = 24 chars), m3 (83 chars) does not!
+    });
+    const noOrgList = await request(appNoOrganize)
+      .get('/memories')
+      .set('x-test-user', 'user:default/alice')
+      .expect(200);
+    expect(noOrgList.body).toMatchObject({
+      limit: 10,
+      longTermCount: 2,
+      longTermInjectedCount: 1,
+      organizeEnabled: false,
+    });
+    await request(appNoOrganize)
+      .post('/memories/organize/preview')
+      .set('x-test-user', 'user:default/alice')
+      .expect(503);
+    await request(appNoOrganize)
+      .post('/memories/organize/apply')
+      .set('x-test-user', 'user:default/alice')
+      .send({ changes: [] })
+      .expect(503);
+
+    // 2. With organizer, preview returns proposed changes without mutating DB,
+    //    and apply succeeds even after useCount/lastUsedAt change!
+    const organizer = new LlmMemoryOrganizer({
+      textGenerator: {
+        generateText: jest.fn(async () =>
+          JSON.stringify({
+            changes: [
+              {
+                type: 'merge',
+                sources: [1, 2],
+                content: 'Owns payments and billing services',
+                reason: 'Combined ownership notes',
+              },
+            ],
+          }),
+        ),
+      },
+    });
+    const app = buildApp(store, {
+      organizer,
+      maxMemoriesPerUser: 10,
+      coreMaxChars: 4000,
+    });
+
+    const listRes = await request(app)
+      .get('/memories')
+      .set('x-test-user', 'user:default/alice')
+      .expect(200);
+    expect(listRes.body.organizeEnabled).toBe(true);
+    expect(listRes.body.longTermCount).toBe(2);
+    expect(listRes.body.longTermInjectedCount).toBe(2);
+
+    const previewRes = await request(app)
+      .post('/memories/organize/preview')
+      .set('x-test-user', 'user:default/alice')
+      .expect(200);
+    expect(previewRes.body.considered).toBe(3);
+    expect(previewRes.body.total).toBe(3);
+    expect(previewRes.body.changes).toHaveLength(1);
+    const proposed = previewRes.body.changes[0];
+
+    // Usage count and lastUsedAt change while user reviews preview -> NOT a conflict!
+    await store.recordUsage('user:default/alice', [m1.memory.id, m2.memory.id]);
+
+    // Apply returns 200 with full list + usage metadata (same shape as GET /memories).
+    const applyRes = await request(app)
+      .post('/memories/organize/apply')
+      .set('x-test-user', 'user:default/alice')
+      .send({
+        changes: [
+          {
+            type: 'merge',
+            content: 'Owns payments and billing services (edited)',
+            sources: proposed.sources.map(
+              (s: { id: string; revision: string }) => ({
+                id: s.id,
+                revision: s.revision,
+              }),
+            ),
+            // Client-supplied source/kind must be ignored by backend.
+            source: 'stated',
+            kind: 'short_term',
+          },
+        ],
+      })
+      .expect(200);
+    expect(applyRes.body.limit).toBe(10);
+    expect(applyRes.body.organizeEnabled).toBe(true);
+    expect(applyRes.body.memories).toHaveLength(2);
+    const merged = applyRes.body.memories.find(
+      (x: { content: string }) =>
+        x.content === 'Owns payments and billing services (edited)',
+    );
+    expect(merged).toBeDefined();
+    expect(merged.source).toBe('inferred');
+    expect(merged.kind).toBe('long_term');
+  });
+
+  it('returns 400 on invalid apply payloads, 409 with conflictIndices on stale revisions, 503 on truncated model JSON, and accepts >64KB apply payloads', async () => {
+    const store = new MemoryMemoryStore({ maxMemoriesPerUser: 300 });
+    const alice = 'user:default/alice';
+
+    const failingOrganizer: MemoryOrganizer = {
+      preview: async () => {
+        throw new MemoryOrganizeUnavailableError();
+      },
+    };
+    const app = buildApp(store, {
+      organizer: failingOrganizer,
+      maxMemoriesPerUser: 300,
+    });
+
+    // 503 when organizer throws MemoryOrganizeUnavailableError.
+    const err503 = await request(app)
+      .post('/memories/organize/preview')
+      .set('x-test-user', alice)
+      .expect(503);
+    expect(err503.body.error).toBe(
+      'The model could not organize your memories. Nothing was changed.',
+    );
+
+    // 400 on malformed body, duplicate id, empty content, >500-char content.
+    const a = await store.upsert(alice, { content: 'Alpha', source: 'stated' });
+    const b = await store.upsert(alice, { content: 'Beta', source: 'stated' });
+    if (a.status !== 'stored' || b.status !== 'stored') {
+      throw new Error('expected stored');
+    }
+    const revA = computeMemoryRevision(a.memory.content);
+    const revB = computeMemoryRevision(b.memory.content);
+
+    await request(app)
+      .post('/memories/organize/apply')
+      .set('x-test-user', alice)
+      .send({ changes: 'not-array' })
+      .expect(400);
+
+    await request(app)
+      .post('/memories/organize/apply')
+      .set('x-test-user', alice)
+      .send({
+        changes: [
+          { type: 'delete', sources: [{ id: a.memory.id, revision: revA }] },
+          {
+            type: 'rewrite',
+            content: 'Duplicate id',
+            sources: [{ id: a.memory.id, revision: revA }],
+          },
+        ],
+      })
+      .expect(400);
+
+    await request(app)
+      .post('/memories/organize/apply')
+      .set('x-test-user', alice)
+      .send({
+        changes: [
+          {
+            type: 'rewrite',
+            content: '   ',
+            sources: [{ id: a.memory.id, revision: revA }],
+          },
+        ],
+      })
+      .expect(400);
+
+    await request(app)
+      .post('/memories/organize/apply')
+      .set('x-test-user', alice)
+      .send({
+        changes: [
+          {
+            type: 'rewrite',
+            content: 'x'.repeat(501),
+            sources: [{ id: a.memory.id, revision: revA }],
+          },
+        ],
+      })
+      .expect(400);
+
+    // 409 returns conflictIndices without mutating other items.
+    await store.update(alice, b.memory.id, { content: 'Beta edited' });
+    const conflictRes = await request(app)
+      .post('/memories/organize/apply')
+      .set('x-test-user', alice)
+      .send({
+        changes: [
+          { type: 'delete', sources: [{ id: a.memory.id, revision: revA }] },
+          { type: 'delete', sources: [{ id: b.memory.id, revision: revB }] },
+        ],
+      })
+      .expect(409);
+    expect(conflictRes.body.conflictIndices).toEqual([1]);
+
+    // > 64 KB payload on /organize/apply succeeds (100 rewrites × ~450 CJK chars ≈ 140 KB UTF-8).
+    const bulkChanges = [];
+    for (let i = 0; i < 100; i++) {
+      const created = await store.upsert(alice, {
+        content: `原始記憶編號 ${i}`,
+        source: 'stated',
+      });
+      if (created.status !== 'stored') throw new Error('expected stored');
+      bulkChanges.push({
+        type: 'rewrite',
+        content: `整理後記憶 ${i}：${'繁'.repeat(450)}`,
+        sources: [
+          {
+            id: created.memory.id,
+            revision: computeMemoryRevision(created.memory.content),
+          },
+        ],
+      });
+    }
+    const payloadBytes = Buffer.byteLength(
+      JSON.stringify({ changes: bulkChanges }),
+      'utf8',
+    );
+    expect(payloadBytes).toBeGreaterThan(64 * 1024);
+
+    await request(app)
+      .post('/memories/organize/apply')
+      .set('x-test-user', alice)
+      .send({ changes: bulkChanges })
+      .expect(200);
+
+    // Non-apply routes still enforce the 64 KB cap.
+    await request(app)
+      .post('/memories')
+      .set('x-test-user', alice)
+      .send({ content: 'ok', padding: 'p'.repeat(70 * 1024) })
+      .expect(413);
   });
 });

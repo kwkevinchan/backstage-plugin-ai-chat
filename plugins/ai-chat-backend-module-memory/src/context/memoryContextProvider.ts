@@ -60,7 +60,13 @@ function extractUserRef(principal: unknown): string | undefined {
     : undefined;
 }
 
-function selectCoreMemories(
+/**
+ * Selects core long-term memories that fit within `maxChars`, matching the
+ * exact line format (`- <content>\n`) injected into model context.
+ *
+ * @public
+ */
+export function selectCoreMemories(
   longTerm: readonly MemoryRecord[],
   maxChars: number,
 ): MemoryRecord[] {

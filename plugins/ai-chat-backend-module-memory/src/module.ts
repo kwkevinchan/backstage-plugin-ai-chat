@@ -46,6 +46,15 @@ import {
   normalizeExtractionInstructions,
   type MemoryExtractor,
 } from './extraction/MemoryExtractor';
+import {
+  AiChatModelTextGenerator,
+  OpenAiCompatibleTextGenerator,
+  type MemoryTextGenerator,
+} from './extraction/textGenerator';
+import {
+  DEFAULT_ORGANIZE_TIMEOUT_SECONDS,
+  LlmMemoryOrganizer,
+} from './organize/MemoryOrganizer';
 import { createMemoryRouter } from './router';
 import {
   DEFAULT_MAX_MEMORIES_PER_USER,
@@ -159,12 +168,26 @@ export const aiChatMemoryModule = createBackendModule({
           DEFAULT_EXTRACTION_INTERVAL_SECONDS,
           'aiChat.memory.extractionIntervalSeconds',
         );
+        const organizeTimeoutSeconds = readPositiveInt(
+          memConfig?.getOptionalNumber('organizeTimeoutSeconds'),
+          DEFAULT_ORGANIZE_TIMEOUT_SECONDS,
+          'aiChat.memory.organizeTimeoutSeconds',
+        );
         const extractionInstructions = normalizeExtractionInstructions(
           memConfig?.getOptionalString('extractionInstructions'),
           'config aiChat.memory.extractionInstructions',
         );
 
         let extractor: MemoryExtractor = new HeuristicMemoryExtractor();
+        // Organize uses `extractionModel` when configured, otherwise falls back
+        // to the default `aiChat.llm` managed model without changing background
+        // extraction's local heuristic default.
+        let organizeTextGenerator: MemoryTextGenerator =
+          new AiChatModelTextGenerator({
+            models: models.getModelsHandle(),
+            timeoutSeconds: organizeTimeoutSeconds,
+          });
+
         const modelConfig = memConfig?.getOptionalConfig('extractionModel');
         if (modelConfig) {
           const rawModelId = modelConfig.getOptionalString('modelId');
@@ -202,13 +225,19 @@ export const aiChatMemoryModule = createBackendModule({
 
           if (modelId !== undefined || !hasInline) {
             // Delegate through ai-chat-backend's lazy models handle (default aiChat.llm or named modelId).
+            const modelsHandle = models.getModelsHandle();
             extractor = new AiChatModelMemoryExtractor({
-              models: models.getModelsHandle(),
+              models: modelsHandle,
               ...(modelId !== undefined && { modelId }),
               ...(extractionInstructions !== undefined && {
                 extractionInstructions,
               }),
               timeoutSeconds,
+            });
+            organizeTextGenerator = new AiChatModelTextGenerator({
+              models: modelsHandle,
+              ...(modelId !== undefined && { modelId }),
+              timeoutSeconds: organizeTimeoutSeconds,
             });
           } else {
             const baseUrl = (rawBaseUrl ?? '').trim();
@@ -233,8 +262,20 @@ export const aiChatMemoryModule = createBackendModule({
               }),
               timeoutSeconds,
             });
+            organizeTextGenerator = new OpenAiCompatibleTextGenerator({
+              baseUrl,
+              model,
+              apiKey,
+              ...(auth !== undefined && { auth }),
+              timeoutSeconds: organizeTimeoutSeconds,
+            });
           }
         }
+
+        const organizer = new LlmMemoryOrganizer({
+          textGenerator: organizeTextGenerator,
+          timeoutSeconds: organizeTimeoutSeconds,
+        });
 
         const store = new PgMemoryStore({
           db,
@@ -293,7 +334,16 @@ export const aiChatMemoryModule = createBackendModule({
         );
 
         const mount = express.Router();
-        mount.use('/memories', createMemoryRouter({ store, httpAuth }));
+        mount.use(
+          '/memories',
+          createMemoryRouter({
+            store,
+            httpAuth,
+            organizer,
+            maxMemoriesPerUser,
+            coreMaxChars,
+          }),
+        );
         httpRouter.use(mount);
 
         registerMemoryActions({ actionsRegistry, store });

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { createHash } from 'node:crypto';
 import { InputError } from '@backstage/errors';
 
 /**
@@ -145,6 +146,48 @@ export const DEFAULT_PROMOTION_THRESHOLD = 3;
 export const DEFAULT_MERGE_SIMILARITY_THRESHOLD = 0.7;
 
 /**
+ * Reference to a source memory record with its optimistic-concurrency content
+ * fingerprint (`revision`).
+ *
+ * @public
+ */
+export interface MemorySourceRef {
+  id: string;
+  revision: string;
+}
+
+/**
+ * Single user-approved organization change submitted to
+ * {@link MemoryStore.applyOrganization}.
+ *
+ * @public
+ */
+export type OrganizeChangeInput =
+  | {
+      type: 'merge';
+      content: string;
+      sources: readonly MemorySourceRef[];
+    }
+  | {
+      type: 'rewrite';
+      content: string;
+      sources: readonly MemorySourceRef[];
+    }
+  | {
+      type: 'delete';
+      sources: readonly MemorySourceRef[];
+    };
+
+/**
+ * Result of {@link MemoryStore.applyOrganization}.
+ *
+ * @public
+ */
+export type ApplyOrganizationResult =
+  | { status: 'applied' }
+  | { status: 'conflict'; conflictIndices: number[] };
+
+/**
  * Pluggable per-user personal memory storage contract.
  *
  * Every method requires a non-empty `userRef` and is strictly scoped to that
@@ -174,6 +217,193 @@ export interface MemoryStore {
   expire(userRef: string): Promise<number>;
   expireAll?(): Promise<number>;
   compact(userRef: string): Promise<{ evicted: number; merged: number }>;
+  applyOrganization?(
+    userRef: string,
+    changes: readonly OrganizeChangeInput[],
+  ): Promise<ApplyOrganizationResult>;
+}
+
+/**
+ * Computes a deterministic content-only fingerprint used as the optimistic
+ * concurrency `revision` during memory organization. Ignores `lastUsedAt`,
+ * `useCount`, and `kind` so concurrent chats do not cause false conflicts.
+ *
+ * @public
+ */
+export function computeMemoryRevision(content: string): string {
+  return createHash('sha256')
+    .update(content, 'utf8')
+    .digest('hex')
+    .slice(0, 16);
+}
+
+/**
+ * Validates and normalizes organization changes before applying them.
+ * Rejects malformed items, invalid content lengths, and duplicate source IDs
+ * across the entire batch with `InputError`.
+ *
+ * @internal
+ */
+export function validateOrganizationChanges(
+  changes: readonly unknown[],
+): OrganizeChangeInput[] {
+  if (!Array.isArray(changes)) {
+    throw new InputError('Organization changes must be an array');
+  }
+  const seenIds = new Set<string>();
+  const normalized: OrganizeChangeInput[] = [];
+
+  for (let i = 0; i < changes.length; i++) {
+    const raw = changes[i];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new InputError(`Change at index ${i} must be an object`);
+    }
+    const obj = raw as Record<string, unknown>;
+    const type = obj.type;
+    if (type !== 'merge' && type !== 'rewrite' && type !== 'delete') {
+      throw new InputError(
+        `Change at index ${i} has invalid type; expected "merge", "rewrite", or "delete"`,
+      );
+    }
+
+    if (!Array.isArray(obj.sources)) {
+      throw new InputError(`Change at index ${i} must provide a sources array`);
+    }
+    const sources: MemorySourceRef[] = [];
+    for (const rawSrc of obj.sources) {
+      if (!rawSrc || typeof rawSrc !== 'object' || Array.isArray(rawSrc)) {
+        throw new InputError(
+          `Change at index ${i} contains an invalid source entry`,
+        );
+      }
+      const srcObj = rawSrc as Record<string, unknown>;
+      const id = typeof srcObj.id === 'string' ? srcObj.id.trim() : '';
+      const revision =
+        typeof srcObj.revision === 'string' ? srcObj.revision.trim() : '';
+      if (!id || !revision) {
+        throw new InputError(
+          `Change at index ${i} requires non-empty id and revision on every source`,
+        );
+      }
+      if (seenIds.has(id)) {
+        throw new InputError(
+          `Memory id "${id}" appears more than once in organization changes`,
+        );
+      }
+      seenIds.add(id);
+      sources.push({ id, revision });
+    }
+
+    if (type === 'merge') {
+      if (sources.length < 2) {
+        throw new InputError(
+          `Merge change at index ${i} requires at least 2 sources`,
+        );
+      }
+      const content = normalizeMemoryContent(obj.content);
+      normalized.push({ type: 'merge', content, sources });
+    } else if (type === 'rewrite') {
+      if (sources.length !== 1) {
+        throw new InputError(
+          `Rewrite change at index ${i} requires exactly 1 source`,
+        );
+      }
+      const content = normalizeMemoryContent(obj.content);
+      normalized.push({ type: 'rewrite', content, sources });
+    } else {
+      if (sources.length !== 1) {
+        throw new InputError(
+          `Delete change at index ${i} requires exactly 1 source`,
+        );
+      }
+      normalized.push({ type: 'delete', sources });
+    }
+  }
+
+  return normalized;
+}
+
+/**
+ * Computes the resulting keeper record and absorbed IDs when merging two or
+ * more source memories.
+ *
+ * @internal
+ */
+export function computeMergedMemoryFields(
+  sources: readonly MemoryRecord[],
+  content: string,
+): {
+  keeperId: string;
+  absorbedIds: string[];
+  merged: MemoryRecord;
+} {
+  const ordered = [...sources].sort(
+    (a, b) =>
+      a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id),
+  );
+  const earliest = ordered[0];
+  const others = ordered.slice(1);
+
+  const source: MemorySource = sources.every(s => s.source === 'stated')
+    ? 'stated'
+    : 'inferred';
+  const kind: MemoryKind = sources.some(s => s.kind === 'long_term')
+    ? 'long_term'
+    : 'short_term';
+
+  let expiresAt: Date | undefined;
+  if (kind === 'short_term') {
+    let maxExpiresMs = -Infinity;
+    for (const s of sources) {
+      if (s.expiresAt && s.expiresAt.getTime() > maxExpiresMs) {
+        maxExpiresMs = s.expiresAt.getTime();
+      }
+    }
+    if (Number.isFinite(maxExpiresMs)) {
+      expiresAt = new Date(maxExpiresMs);
+    }
+  }
+
+  const mergedFromSet = new Set<string>(earliest.mergedFromIds);
+  for (const other of others) {
+    mergedFromSet.add(other.id);
+    for (const absorbed of other.mergedFromIds) {
+      mergedFromSet.add(absorbed);
+    }
+  }
+  mergedFromSet.delete(earliest.id);
+
+  let useCount = 0;
+  let maxLastUsedMs = earliest.lastUsedAt.getTime();
+  for (const s of sources) {
+    if (s.useCount > useCount) useCount = s.useCount;
+    if (s.lastUsedAt.getTime() > maxLastUsedMs) {
+      maxLastUsedMs = s.lastUsedAt.getTime();
+    }
+  }
+
+  const merged: MemoryRecord = {
+    id: earliest.id,
+    userRef: earliest.userRef,
+    content,
+    source,
+    kind,
+    createdAt: new Date(earliest.createdAt.getTime()),
+    lastUsedAt: new Date(maxLastUsedMs),
+    ...(expiresAt ? { expiresAt } : {}),
+    useCount,
+    ...(earliest.sourceSessionId
+      ? { sourceSessionId: earliest.sourceSessionId }
+      : {}),
+    ...(earliest.sourceRunId ? { sourceRunId: earliest.sourceRunId } : {}),
+    mergedFromIds: Array.from(mergedFromSet),
+  };
+
+  return {
+    keeperId: earliest.id,
+    absorbedIds: others.map(o => o.id),
+    merged,
+  };
 }
 
 /**

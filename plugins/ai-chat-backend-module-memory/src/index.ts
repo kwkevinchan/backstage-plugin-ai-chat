@@ -23,6 +23,7 @@ export {
   DEFAULT_CORE_MAX_CHARS,
   DEFAULT_SHORT_TERM_SEARCH_LIMIT,
   createMemoryContextProvider,
+  selectCoreMemories,
   type MemoryContextProviderDeps,
 } from './context/memoryContextProvider';
 export {
@@ -45,6 +46,25 @@ export {
   type MemoryExtractor,
   type OpenAiCompatibleMemoryExtractorOptions,
 } from './extraction/MemoryExtractor';
+export {
+  AiChatModelTextGenerator,
+  OpenAiCompatibleTextGenerator,
+  type AiChatModelTextGeneratorOptions,
+  type MemoryTextGenerationInput,
+  type MemoryTextGenerator,
+  type OpenAiCompatibleTextGeneratorOptions,
+} from './extraction/textGenerator';
+export {
+  DEFAULT_ORGANIZE_TIMEOUT_SECONDS,
+  LlmMemoryOrganizer,
+  MAX_ORGANIZE_PROMPT_CHARS,
+  MemoryOrganizeUnavailableError,
+  type LlmMemoryOrganizerOptions,
+  type MemoryOrganizePreview,
+  type MemoryOrganizePreviewChange,
+  type MemoryOrganizeSource,
+  type MemoryOrganizer,
+} from './organize/MemoryOrganizer';
 export {
   REPO_MEMORY_STALE_DAYS,
   isRepoMemoryStale,
@@ -70,13 +90,17 @@ export {
   DEFAULT_SHORT_TERM_TTL_DAYS,
   MAX_MEMORY_CONTENT_CHARS,
   assertUserRef,
+  computeMemoryRevision,
+  type ApplyOrganizationResult,
   type MemoryClock,
   type MemoryKind,
   type MemoryRecord,
   type MemorySearchOptions,
   type MemorySource,
+  type MemorySourceRef,
   type MemoryStore,
   type MemoryStoreCapabilities,
+  type OrganizeChangeInput,
   type UpdateMemoryPatch,
   type UpsertMemoryInput,
   type UpsertMemoryResult,

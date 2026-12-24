@@ -24,15 +24,20 @@ import {
   addDays,
   assertOptionalMemoryKind,
   assertUserRef,
+  computeMemoryRevision,
+  computeMergedMemoryFields,
   jaccardSimilarity,
   normalizeMemoryContent,
   tokenizeForMemory,
+  validateOrganizationChanges,
+  type ApplyOrganizationResult,
   type MemoryClock,
   type MemoryKind,
   type MemoryRecord,
   type MemorySearchOptions,
   type MemoryStore,
   type MemoryStoreCapabilities,
+  type OrganizeChangeInput,
   type UpdateMemoryPatch,
   type UpsertMemoryInput,
   type UpsertMemoryResult,
@@ -417,6 +422,68 @@ export class MemoryMemoryStore implements MemoryStore {
     }
 
     return { evicted, merged };
+  }
+
+  async applyOrganization(
+    userRef: string,
+    rawChanges: readonly OrganizeChangeInput[],
+  ): Promise<ApplyOrganizationResult> {
+    const user = assertUserRef(userRef);
+    const changes = validateOrganizationChanges(rawChanges);
+    if (changes.length === 0) {
+      return { status: 'applied' };
+    }
+
+    const now = this.clock.now();
+    const map = this.byUser.get(user);
+    const conflictIndices: number[] = [];
+
+    for (let i = 0; i < changes.length; i++) {
+      const change = changes[i];
+      let hasConflict = false;
+      for (const src of change.sources) {
+        const record = map?.get(src.id);
+        if (
+          !record ||
+          this.isExpired(record, now) ||
+          computeMemoryRevision(record.content) !== src.revision
+        ) {
+          hasConflict = true;
+          break;
+        }
+      }
+      if (hasConflict) {
+        conflictIndices.push(i);
+      }
+    }
+
+    if (conflictIndices.length > 0 || !map) {
+      return { status: 'conflict', conflictIndices };
+    }
+
+    for (const change of changes) {
+      if (change.type === 'merge') {
+        const sourceRecords = change.sources.map(src => map.get(src.id)!);
+        const { keeperId, absorbedIds, merged } = computeMergedMemoryFields(
+          sourceRecords,
+          change.content,
+        );
+        for (const absorbedId of absorbedIds) {
+          map.delete(absorbedId);
+        }
+        map.set(keeperId, merged);
+      } else if (change.type === 'rewrite') {
+        const target = map.get(change.sources[0].id)!;
+        map.set(target.id, {
+          ...target,
+          content: change.content,
+        });
+      } else {
+        map.delete(change.sources[0].id);
+      }
+    }
+
+    return { status: 'applied' };
   }
 
   private async compactForSlot(userRef: string): Promise<void> {

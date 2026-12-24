@@ -44,6 +44,8 @@ aiChat:
     shortTermSearchLimit: 5
     # Background extraction scheduler interval in seconds. Positive integer. Default: 60.
     extractionIntervalSeconds: 60
+    # Timeout in seconds for user-triggered memory organization preview model calls. Positive integer. Default: 60.
+    organizeTimeoutSeconds: 60
     # Optional extra instructions appended to the extraction prompt (non-empty string, up to 4000 chars).
     extractionInstructions: 'Focus on durable role, owned services, and workflow preferences. Ignore one-off debugging commands.'
     # Optional model configuration for background memory extraction (managed modelId or inline endpoint).
@@ -56,10 +58,12 @@ aiChat:
 
 All routes require authenticated `user` credentials (service tokens and unauthenticated callers are rejected) and strictly scope reads and writes to the signed-in user:
 
-- `GET /api/ai-chat/memories`: lists the caller's personal memories (`{ memories }`).
+- `GET /api/ai-chat/memories`: lists the caller's personal memories along with usage metadata (`{ memories, limit, longTermCount, longTermInjectedCount, organizeEnabled }`).
 - `POST /api/ai-chat/memories`: creates a `stated` personal memory (`{ content, kind? }`, `content` 1–500 chars) and returns `201` with `{ memory }` (`409` if `maxMemoriesPerUser` is full of long-term memories).
 - `PATCH /api/ai-chat/memories/:id`: updates `content` and/or `kind` (`long_term` clears `expiresAt`) and returns `200` with `{ memory }` (`404` when not found or owned by another user).
 - `DELETE /api/ai-chat/memories/:id`: deletes a memory and returns `204` (`404` when not found or owned by another user).
+- `POST /api/ai-chat/memories/organize/preview`: asks the configured model (`aiChat.memory.extractionModel`, or `aiChat.llm` when omitted) to propose merges, rewrites, and deletions without modifying storage (`200` with `{ considered, total, changes }`, `503` if unavailable or the model fails).
+- `POST /api/ai-chat/memories/organize/apply`: validates optimistic-concurrency content revisions and atomically applies user-approved changes in one transaction (`200` with the same shape as `GET /api/ai-chat/memories`, `400` on invalid input, `409` with `{ error, conflictIndices }` if any source memory changed or disappeared, `503` if unavailable).
 
 ## Backstage Actions (`memory.*`)
 

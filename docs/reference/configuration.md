@@ -1147,6 +1147,8 @@ aiChat:
     shortTermSearchLimit: 5
     # Interval in seconds between background memory extraction runs. Positive integer. Default: 60.
     extractionIntervalSeconds: 60
+    # Timeout in seconds for user-triggered memory organization preview model calls. Positive integer. Default: 60.
+    organizeTimeoutSeconds: 60
     # Optional extra instructions appended to the background memory extraction prompt (non-empty string, up to 4000 chars).
     # Built-in JSON format, original-language preservation, <untrusted_content> boundaries, and stated/quote rules always apply.
     extractionInstructions: 'Focus on durable role, owned services, and workflow preferences. Ignore one-off debugging commands.'

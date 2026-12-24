@@ -1129,6 +1129,8 @@ aiChat:
     shortTermSearchLimit: 5
     # 背景記憶抽取排程的間隔秒數。正整數。預設：60。
     extractionIntervalSeconds: 60
+    # 使用者觸發記憶整理預覽（POST /api/ai-chat/memories/organize/preview）的模型逾時秒數。正整數。預設：60。
+    organizeTimeoutSeconds: 60
     # 選填的額外記憶抽取指引，會附加在內建規則之後（非空字串，上限 4000 字）。
     # 內建 JSON 格式、保留原語言、<untrusted_content> 信任邊界與 stated/quote 規則仍會強制生效。
     extractionInstructions: '優先記住使用者負責的服務、角色與長期偏好；忽略一次性的除錯指令。'

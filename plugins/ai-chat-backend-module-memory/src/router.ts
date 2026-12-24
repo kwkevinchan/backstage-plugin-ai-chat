@@ -23,8 +23,18 @@ import {
 } from '@backstage/errors';
 import express from 'express';
 import {
+  DEFAULT_CORE_MAX_CHARS,
+  selectCoreMemories,
+} from './context/memoryContextProvider';
+import {
+  MemoryOrganizeUnavailableError,
+  type MemoryOrganizer,
+} from './organize/MemoryOrganizer';
+import {
+  DEFAULT_MAX_MEMORIES_PER_USER,
   assertOptionalMemoryKind,
   normalizeMemoryContent,
+  validateOrganizationChanges,
   type MemoryRecord,
   type MemoryStore,
 } from './store/MemoryStore';
@@ -37,6 +47,9 @@ import {
 export interface CreateMemoryRouterDeps {
   store: MemoryStore;
   httpAuth: Pick<HttpAuthService, 'credentials'>;
+  organizer?: MemoryOrganizer;
+  maxMemoriesPerUser?: number;
+  coreMaxChars?: number;
 }
 
 function serializeMemory(m: MemoryRecord) {
@@ -63,7 +76,9 @@ function assertObjectBody(body: unknown): Record<string, unknown> {
 
 /**
  * Creates the Express router mounted at `/memories` on the `ai-chat` backend:
- * - `GET /`: lists the authenticated user's own personal memories.
+ * - `GET /`: lists the authenticated user's own personal memories along with
+ *   usage metadata (`limit`, `longTermCount`, `longTermInjectedCount`,
+ *   `organizeEnabled`).
  * - `POST /`: creates a `stated` personal memory (`{ content, kind? }`) for the
  *   authenticated user and returns `201` with `{ memory }`.
  * - `PATCH /:id`: updates `content` and/or `kind` on one of the authenticated
@@ -71,6 +86,12 @@ function assertObjectBody(body: unknown): Record<string, unknown> {
  *   found or owned by another user).
  * - `DELETE /:id`: deletes one of the authenticated user's own memories
  *   (returns 404 when not found or owned by another user).
+ * - `POST /organize/preview`: asks the configured model to propose merges,
+ *   rewrites, and deletions without modifying storage (`200` preview, `503` if
+ *   unavailable or model output is invalid).
+ * - `POST /organize/apply`: atomically validates optimistic-concurrency
+ *   revisions and applies user-approved changes (`200` updated list + usage,
+ *   `400` invalid input, `409` with `conflictIndices`, `503` if unavailable).
  *
  * Non-user principals (service tokens, unauthenticated callers) are rejected.
  * Deletion removes the memory from storage and search immediately, but does
@@ -82,7 +103,15 @@ export function createMemoryRouter(
   deps: CreateMemoryRouterDeps,
 ): express.Router {
   const router = express.Router();
-  router.use(express.json({ limit: '64kb' }));
+  const defaultJsonParser = express.json({ limit: '64kb' });
+  const applyJsonParser = express.json({ limit: '1mb' });
+
+  const maxMemoriesPerUser =
+    deps.maxMemoriesPerUser ?? DEFAULT_MAX_MEMORIES_PER_USER;
+  const coreMaxChars = deps.coreMaxChars ?? DEFAULT_CORE_MAX_CHARS;
+  const organizeEnabled = Boolean(
+    deps.organizer && typeof deps.store.applyOrganization === 'function',
+  );
 
   async function requireUserRef(req: express.Request): Promise<string> {
     const credentials = await deps.httpAuth.credentials(req, {
@@ -95,19 +124,107 @@ export function createMemoryRouter(
     return userRef;
   }
 
+  function buildListPayload(memories: readonly MemoryRecord[]) {
+    const longTerm = memories.filter(m => m.kind === 'long_term');
+    const longTermInjectedCount = selectCoreMemories(
+      longTerm,
+      coreMaxChars,
+    ).length;
+    return {
+      memories: memories.map(serializeMemory),
+      limit: maxMemoriesPerUser,
+      longTermCount: longTerm.length,
+      longTermInjectedCount,
+      organizeEnabled,
+    };
+  }
+
   router.get('/', async (req, res, next) => {
     try {
       const userRef = await requireUserRef(req);
       const memories = await deps.store.list(userRef);
-      res.json({
-        memories: memories.map(serializeMemory),
-      });
+      res.json(buildListPayload(memories));
     } catch (err) {
       next(err);
     }
   });
 
-  router.post('/', async (req, res, next) => {
+  router.post(
+    '/organize/preview',
+    defaultJsonParser,
+    async (req, res, next) => {
+      const controller = new AbortController();
+      const onClose = () => {
+        if (!res.writableEnded) {
+          controller.abort();
+        }
+      };
+      req.on('close', onClose);
+
+      try {
+        const userRef = await requireUserRef(req);
+        if (!organizeEnabled || !deps.organizer) {
+          res.status(503).json({
+            error: 'Memory organization is not available.',
+          });
+          return;
+        }
+
+        const memories = await deps.store.list(userRef);
+        const preview = await deps.organizer.preview(memories, {
+          signal: controller.signal,
+        });
+        res.status(200).json(preview);
+      } catch (err) {
+        if (err instanceof MemoryOrganizeUnavailableError) {
+          res.status(503).json({ error: err.message });
+          return;
+        }
+        next(err);
+      } finally {
+        req.off('close', onClose);
+      }
+    },
+  );
+
+  router.post('/organize/apply', applyJsonParser, async (req, res, next) => {
+    try {
+      const userRef = await requireUserRef(req);
+      if (
+        !organizeEnabled ||
+        typeof deps.store.applyOrganization !== 'function'
+      ) {
+        res.status(503).json({
+          error: 'Memory organization is not available.',
+        });
+        return;
+      }
+
+      const body = assertObjectBody(req.body);
+      const validatedChanges = validateOrganizationChanges(
+        body.changes as readonly unknown[],
+      );
+      const result = await deps.store.applyOrganization(
+        userRef,
+        validatedChanges,
+      );
+      if (result.status === 'conflict') {
+        res.status(409).json({
+          error:
+            'Some memories changed since preview. Review the affected items and try again.',
+          conflictIndices: result.conflictIndices,
+        });
+        return;
+      }
+
+      const memories = await deps.store.list(userRef);
+      res.status(200).json(buildListPayload(memories));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/', defaultJsonParser, async (req, res, next) => {
     try {
       const userRef = await requireUserRef(req);
       const body = assertObjectBody(req.body);
@@ -128,7 +245,7 @@ export function createMemoryRouter(
     }
   });
 
-  router.patch('/:id', async (req, res, next) => {
+  router.patch('/:id', defaultJsonParser, async (req, res, next) => {
     try {
       const userRef = await requireUserRef(req);
       const body = assertObjectBody(req.body);
