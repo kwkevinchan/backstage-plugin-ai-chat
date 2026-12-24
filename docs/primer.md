@@ -94,7 +94,7 @@ aiChat:
 - **What it is.** A set of settings: the system prompt, the model, the toolsets that it can use, and the Skills that it can load. The user selects an Agent when the user creates a Session. The Session then always uses this Agent.
 - **Why it exists.** An "ops assistant" and a "docs assistant" need different instructions and different tools.
 - **Where to configure it.** `aiChat.agents.<id>`. If `aiChat.agents` is not set, there is only one Agent, with the id `default`. If you set `aiChat.agents.default`, it replaces the built-in one.
-- **System prompt.** The plugin has built-in rules that you cannot remove. The `systemPrompt` of the Agent comes after the built-in rules. If the Agent has no `systemPrompt`, `aiChat.systemPrompt` comes after them instead. The two texts are not joined.
+- **System prompt.** When `systemPrompt` is omitted (or whitespace-only), the Agent uses the built-in rules (see [Built-in Prompts Reference](reference/built-in-prompts.md)). Setting the Agent's `systemPrompt` — or `aiChat.systemPrompt` when the Agent omits it — replaces the built-in rules in full. The two texts are not joined. Security notices (`aiChat.prompts.*`) are controlled separately and stay enabled by default.
 - **Other fields.** `model` names the model id and defaults to `default`. `toolsets` limits the toolsets that this Agent can use. If you leave it out, the Agent can use all of them. `[]` means no tools. `planning: required` makes the first Step of each Run write only a plan.
 - An incorrect value stops the backend at startup. Examples are a toolset, a Skill or a model that does not exist.
 

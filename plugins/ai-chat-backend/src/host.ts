@@ -207,7 +207,11 @@ export type HostPorts = {
   settings: RunSettings;
   prompts?: PromptOverrides;
   /** The call that names a session; the built-in values when omitted. */
-  title?: { timeoutMs?: number; reasoningEffort?: ReasoningEffort };
+  title?: {
+    timeoutMs?: number;
+    reasoningEffort?: ReasoningEffort;
+    systemPrompt?: string;
+  };
   queueMaxMessages?: number;
   insertMaxPerRun?: number;
   images?: ImageSettings;

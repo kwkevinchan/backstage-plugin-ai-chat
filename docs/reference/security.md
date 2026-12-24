@@ -103,7 +103,7 @@ Code: `plugins/ai-chat-backend/src/domain/toolOutput.ts#redactFields`, `plugins/
 
 Code: `plugins/ai-chat-backend/src/adapters/tools/untrustedBoundary.ts#wrapUntrustedOutput`, `plugins/ai-chat-backend/src/adapters/tools/untrustedBoundary.ts#neutralizeUntrustedMarkers`, `plugins/ai-chat-backend/src/adapters/mcp/McpToolGateway.ts#McpToolGateway`.
 
-**Does not prevent:** A model ignoring the markers. Markers only label untrusted data and cannot guarantee model compliance. Non-read-only tools therefore still require approval.
+**Does not prevent:** A model ignoring the markers. Markers only label untrusted data and cannot guarantee model compliance. Non-read-only tools therefore still require approval. For how `aiChat.systemPrompt` and `aiChat.prompts.toolResultNotice` interact with these boundaries, see [02 — Configure Agents](../user-guide/02-configure-agents.md#interaction-between-systemprompt-and-toolresultnotice).
 
 > **Note:** When `aiChat.mcp.boundarySecret` is unset, `key` is a public constant and anyone can compute the nonce. Set this secret so an MCP server cannot guess the marker.
 

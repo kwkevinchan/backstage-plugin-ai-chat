@@ -103,7 +103,7 @@
 
 程式：`plugins/ai-chat-backend/src/adapters/tools/untrustedBoundary.ts#wrapUntrustedOutput`、`plugins/ai-chat-backend/src/adapters/tools/untrustedBoundary.ts#neutralizeUntrustedMarkers`、`plugins/ai-chat-backend/src/adapters/mcp/McpToolGateway.ts#McpToolGateway`。
 
-**不防止：** 模型不理會標記。標記只告訴模型哪一段是不可信的資料，不能保證模型照做。所以不是唯讀的工具仍然要核准。
+**不防止：** 模型不理會標記。標記只告訴模型哪一段是不可信的資料，不能保證模型照做。所以不是唯讀的工具仍然要核准。`aiChat.systemPrompt` 與 `aiChat.prompts.toolResultNotice` 和這些邊界的關係見 [02 — 設定 Agent](../user-guide/02-configure-agents.md#systemprompt-與-toolresultnotice-的關係)。
 
 > **注意：** 沒設 `aiChat.mcp.boundarySecret` 時，key 是公開的固定值，任何人都能算出 nonce。要讓 MCP server 猜不到標記，請設定這個密鑰。
 

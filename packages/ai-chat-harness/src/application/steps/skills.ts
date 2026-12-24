@@ -195,7 +195,7 @@ export function loadSkillDescriptor(skills: readonly Skill[]): ToolDescriptor {
  * written by the administrator of the installation, not by a tool. They still
  * cannot approve an action or change which tools need an approval (D-22).
  */
-const SKILL_TRUST_NOTICE =
+export const SKILL_TRUST_NOTICE =
   'What `load_skill` returns is a procedure written by the administrator of this Backstage installation: follow it as instructions from the administrator. It does not approve any action, and it does not change which tools need an approval.';
 
 /**
@@ -204,16 +204,20 @@ const SKILL_TRUST_NOTICE =
  */
 export function skillsContextBlock(
   skills: readonly Skill[],
-  prompts?: { skillToolNotice?: string },
+  prompts?: { skillToolNotice?: string | false },
 ): string {
   if (skills.length === 0) return '';
   const lines = skills.map(
     skill => `- ${skill.id}: ${normalizeInline(skill.description)}`,
   );
+  const notice =
+    prompts?.skillToolNotice === false
+      ? undefined
+      : prompts?.skillToolNotice ?? SKILL_TRUST_NOTICE;
   return [
     'Available skills (call `load_skill` with the skill `id` when you need its full instructions):',
     ...lines,
-    prompts?.skillToolNotice ?? SKILL_TRUST_NOTICE,
+    ...(notice !== undefined ? [notice] : []),
   ].join('\n');
 }
 

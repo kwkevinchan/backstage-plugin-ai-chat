@@ -47,7 +47,9 @@ backend.
 
 ## What the extension point offers
 
-- `addAgent`, `addSkill`: agents and skills that the model loads on demand.
+- `addAgent`, `addSkill`: agents and skills that the model loads on demand. A
+  non-empty `systemPrompt` on a registered agent replaces the built-in system
+  prompt in full (the built-in rules are not prepended).
 - `addHook`: `beforeModelCall`, `beforeToolCall`, `afterToolCall`, `onRunEnd`.
   A hook that throws fails closed.
 - `addModelProvider`, `addModelClient`: another model provider or a model
