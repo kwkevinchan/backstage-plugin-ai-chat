@@ -498,6 +498,28 @@ test('what the model saw in each step is closed under the usage line, and opens 
   await shot('28b-model-input-open');
 });
 
+async function expectSingleScrollLayout(page: Page) {
+  const timeline = page.getByRole('region', { name: 'Conversation' });
+  const outerMain = page.locator('main').filter({ has: timeline }).last();
+  expect(
+    await outerMain.evaluate(
+      element => element.scrollHeight <= element.clientHeight,
+    ),
+  ).toBe(true);
+
+  const viewport = page.viewportSize()!;
+  for (const locator of [
+    page.getByLabel('Message', { exact: true }),
+    page.getByRole('button', { name: 'Share', exact: true }),
+    page.getByRole('button', { name: 'New chat' }),
+  ]) {
+    const box = await locator.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+  }
+}
+
 test('the conversation follows the answer to its end, and shows a table', async ({
   page,
 }) => {
@@ -522,6 +544,7 @@ test('the conversation follows the answer to its end, and shows a table', async 
     ),
   ).toBe(true);
   await expect.poll(atEnd).toBe(true);
+  await expectSingleScrollLayout(page);
 
   await say(page, 'table');
   const table = page.getByRole('table');
@@ -530,6 +553,7 @@ test('the conversation follows the answer to its end, and shows a table', async 
     table.getByRole('columnheader', { name: 'Restarts' }),
   ).toBeVisible();
   await expect.poll(atEnd).toBe(true);
+  await expectSingleScrollLayout(page);
 
   // A table wider than the answer scrolls inside it; the page does not.
   await say(page, 'wide table');
@@ -545,7 +569,150 @@ test('the conversation follows the answer to its end, and shows a table', async 
         document.documentElement.clientWidth,
     ),
   ).toBe(true);
+  await expectSingleScrollLayout(page);
   await shot('14-long-conversation-and-table');
+});
+
+test('a tall delegation confirmation card scrolls inside its region with reachable actions', async ({
+  page,
+}) => {
+  const shot = watch(page);
+  await page.setViewportSize({ width: 1024, height: 700 });
+
+  await page.route('**/api/ai-chat/input-config', async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...body,
+        delegation: { enabled: true },
+      },
+    });
+  });
+
+  const longBrief = Array.from(
+    { length: 12 },
+    (_, i) =>
+      `Paragraph ${
+        i + 1
+      }: Inspect repository files, verify every contract constraint, and prepare a clean pull request with full unit and integration test coverage.`,
+  ).join('\n');
+  const tallSteps = Array.from({ length: 10 }, (_, i) => ({
+    id: `step-${i + 1}`,
+    title: `Execute verification phase ${i + 1}`,
+    kind: i === 9 ? 'workflow' : 'agent',
+    role: i === 9 ? undefined : 'researcher',
+    entityRef:
+      i === 9 ? 'temporalworkflow:default/code-agent' : 'component:default/api',
+    dod: `Phase ${
+      i + 1
+    } findings and checks are documented without regressions.`,
+    requiresApproval: i === 9,
+    instructions:
+      i === 9
+        ? undefined
+        : `Review module ${
+            i + 1
+          } implementation details and summarize findings.`,
+    input:
+      i === 9
+        ? {
+            role: 'coder',
+            workspaceKey: 'tall-plan-test',
+            repo: 'org/service-api',
+            baseBranch: 'main',
+            spec: 'Apply the verified changes and open a pull request.',
+          }
+        : undefined,
+  }));
+
+  await page.route('**/api/ai-chat/sessions/*/delegations/drafts', route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        items: [
+          {
+            id: 'draft-tall-1',
+            sessionId: 'tall-session',
+            status: 'draft',
+            createdAt: new Date().toISOString(),
+            expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+            plan: {
+              goal: 'Audit all ten service modules and open a follow-up PR',
+              brief: {
+                instructions: longBrief,
+                skills: ['code-agent'],
+              },
+              steps: tallSteps,
+              allowedTools: ['catalog:read', 'docs:search'],
+              directWriteTools: [],
+              budget: {
+                maxTotalTokens: 500_000,
+                maxToolCalls: 40,
+                maxSteps: 10,
+                maxWallClockSeconds: 7200,
+              },
+            },
+          },
+        ],
+      }),
+    }),
+  );
+
+  await page.route(/\/api\/ai-chat\/sessions\/[^/]+\/delegations$/, route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    }),
+  );
+
+  let authorizeCalled = false;
+  await page.route(
+    '**/api/ai-chat/sessions/*/delegations/drafts/*/authorize',
+    route => {
+      authorizeCalled = true;
+      return route.fulfill({
+        status: 409,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { message: 'Draft handled in test' } }),
+      });
+    },
+  );
+
+  await signIn(page);
+  await say(page, 'story');
+  await expect(page.getByText('word60').last()).toBeVisible();
+
+  const card = page.getByTestId('delegation-plan-card');
+  await expect(card).toBeVisible();
+
+  await expectSingleScrollLayout(page);
+
+  // The conversation timeline keeps room for at least a few lines of messages.
+  const timeline = page.getByRole('region', { name: 'Conversation' });
+  const timelineBox = await timeline.boundingBox();
+  expect(timelineBox).not.toBeNull();
+  expect(timelineBox!.height).toBeGreaterThanOrEqual(60);
+
+  // Authorize & start and Cancel are immediately visible and clickable without scrolling.
+  const viewport = page.viewportSize()!;
+  const authorizeButton = card.getByRole('button', {
+    name: 'Authorize & start',
+  });
+  const cancelButton = card.getByRole('button', { name: 'Cancel' });
+  for (const button of [cancelButton, authorizeButton]) {
+    const box = await button.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height);
+  }
+
+  await authorizeButton.click();
+  await expect.poll(() => authorizeCalled).toBe(true);
+  await shot('14b-tall-delegation-card');
 });
 
 test('a plugin shows the result of an action with its own component', async ({

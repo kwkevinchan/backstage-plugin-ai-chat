@@ -46,4 +46,19 @@ describe('chat.module.css layout invariants', () => {
       /\.session-toolbar-actions\s*\{[^}]*margin-left:\s*auto\s*;[^}]*flex-shrink:\s*0\s*;/s,
     );
   });
+
+  it('scopes absolute sr-only elements inside .chat-timeline so long conversations do not create an outer scrollbar', () => {
+    expect(css).toMatch(
+      /\.chat-timeline\s*\{[^}]*position:\s*relative\s*;[^}]*overflow-y:\s*auto\s*;/s,
+    );
+  });
+
+  it('caps .delegation-region height with independent scrolling and pins card action buttons to the bottom', () => {
+    expect(css).toMatch(
+      /\.delegation-region\s*\{[^}]*max-height:\s*min\(40vh,\s*420px\)\s*;[^}]*overflow-y:\s*auto\s*;/s,
+    );
+    expect(css).toMatch(
+      /\.delegation-card\s*>\s*\.delegation-card-actions\s*\{[^}]*position:\s*sticky\s*;[^}]*bottom:\s*0\s*;/s,
+    );
+  });
 });
