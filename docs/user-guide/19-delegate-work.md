@@ -22,7 +22,8 @@ A deployment without an OIDC provider that can issue offline tokens cannot use `
 ## Prerequisites
 
 - You completed [01 — Install and Connect a Model](01-install-and-connect.md).
-- `temporal-code-agent` is running on Temporal. It registers `delegationWorkflow` and listens on the same task queue as AI Chat.
+- `temporal-code-agent` `v0.2.0` or later is running on Temporal. It registers `delegationWorkflow` and listens on the same task queue as AI Chat. Older versions do not have this workflow.
+- If the catalog entity of a workflow has a `spec.contract`, `@kwkevinchan/backstage-plugin-temporal-backend` is `0.5.0` or later. Older versions reject the entity.
 - Keycloak has a confidential client that allows Authorization Code with PKCE, `offline_access`, and the Backstage action scopes below. The redirect URI registered on that client is the AI Chat callback. AI Chat and the code agent use this same client, because Keycloak lets only the client that issued a refresh token refresh it.
 - That client has an **Audience** protocol mapper whose **Included Client Audience** is its own client id. Without it, the access token has no matching `aud`, and the Keycloak bearer provider rejects it.
 - The realm setting **Revoke Refresh Token** is off. The parent workflow and a child workflow share one offline refresh token.

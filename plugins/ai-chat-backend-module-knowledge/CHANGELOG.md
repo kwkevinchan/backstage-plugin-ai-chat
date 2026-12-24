@@ -1,5 +1,15 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [4c6dbe7]
+- Updated dependencies [c3224fd]
+- Updated dependencies [59dcc4a]
+- Updated dependencies [def1208]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.5.0
+
 ## 0.1.1
 
 ### Patch Changes

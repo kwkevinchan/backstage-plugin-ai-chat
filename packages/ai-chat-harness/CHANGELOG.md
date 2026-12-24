@@ -1,5 +1,21 @@
 # @kwkevinchan/ai-chat-harness
 
+## 0.4.0
+
+### Minor Changes
+
+- 0fb4e94: Tell the model that drafts a delegation plan what each tool does. Until now it got only the tool id, whether the tool is read-only, and the category. Each Backstage action now has a one-line summary: its title and the first sentence of its description, at most 200 characters. `aiChat.delegation.toolSummaries` replaces the summary of a tool. The description of a remote MCP server is still not used.
+- c3224fd: A model stream that closes before the provider reports a finish now fails the run (endReason `model_interrupted`) for the built-in OpenAI, Azure, Google, and Anthropic clients. An answer cut off by the output limit or a content filter keeps the text, ends the run as completed with endReason `output_limit` or `content_filter`, pauses the queue, skips the session title, and does not run tool calls. A failed model call stores endReason `model_<reason>` (for example `model_rate_limited`) instead of `error`.
+- f70f191: A failed model request that has not produced any output yet is retried automatically, up to `maxRetries` times. The default is 2, so a request can be sent 3 times when the gateway is down. Set `maxRetries: 0` on `aiChat.llm` or `aiChat.models.<id>` to keep a single attempt. Retries wait for `Retry-After` when the server sends one of at most 10 seconds, and otherwise use exponential backoff. Each attempt takes a rate-limit turn. The run's working time includes the waits and the retries. A step still counts as one step. Token usage is still the last usage the server reported; a failed attempt may still be billed by the server, which this plugin cannot see.
+
+  Each attempt is logged as `Model request` and measured by `ai_chat.model.request.duration` and, when text or reasoning arrives, `ai_chat.model.request.first_token`. Embeddings, model calls that memory or knowledge modules make through `AiChatModelsHandle`, and external runtimes are not retried and are not in these metrics. Model clients registered by backend modules are not retried.
+
+  `ModelStreamOptions` accepts an optional `runId`, which the host writes on the `Model request` log line.
+
+- 4a0996a: Allow customizing built-in prompts and untrusted-data notices via `app-config.yaml` (`aiChat.prompts.*` and `aiChat.memory.extractionInstructions`), preserve the user's original language in the default `SUMMARY_PROMPT`, and harden memory extraction JSON parsing against `<think>...</think>` blocks and surrounding prose.
+- 7b21542: Add the Retry button and `POST /sessions/{id}/runs/{runId}/retry` endpoint to re-ask the model using the same question and already-collected tool results without re-running completed tools, plus unified failure/truncation notices.
+- 1b74aa3: Keep the opaque `providerMetadata` of a tool call, such as a Gemini thought signature, and send it back on the next model calls of the same turn. It is never sent to the browser. Add settings for the model calls that draft a delegation plan (`aiChat.prompts.delegationDraft`, `aiChat.delegation.draftTimeoutSeconds`, `aiChat.delegation.draftReasoningEffort`) and name a session (`aiChat.title.timeoutSeconds`, `aiChat.title.reasoningEffort`).
+
 ## 0.3.0
 
 ### Minor Changes
