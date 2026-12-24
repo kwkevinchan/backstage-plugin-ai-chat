@@ -3079,7 +3079,7 @@
   gap: var(--bui-space-2);
   width: 100%;
   max-width: var(--chat-column-max-width, 820px);
-  max-height: min(40vh, 420px);
+  max-height: min(32vh, 360px);
   min-height: 0;
   flex: 0 1 auto;
   margin: 0 auto;

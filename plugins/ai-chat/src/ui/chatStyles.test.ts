@@ -55,7 +55,7 @@ describe('chat.module.css layout invariants', () => {
 
   it('caps .delegation-region height with independent scrolling and pins card action buttons to the bottom', () => {
     expect(css).toMatch(
-      /\.delegation-region\s*\{[^}]*max-height:\s*min\(40vh,\s*420px\)\s*;[^}]*overflow-y:\s*auto\s*;/s,
+      /\.delegation-region\s*\{[^}]*max-height:\s*min\(32vh,\s*360px\)\s*;[^}]*overflow-y:\s*auto\s*;/s,
     );
     expect(css).toMatch(
       /\.delegation-card\s*>\s*\.delegation-card-actions\s*\{[^}]*position:\s*sticky\s*;[^}]*bottom:\s*0\s*;/s,
