@@ -1,5 +1,21 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend-module-memory
 
+## 0.2.0
+
+### Minor Changes
+
+- f5e814b: Add personal memory CRUD API endpoints (`POST /api/ai-chat/memories` and `PATCH /api/ai-chat/memories/:id`), `MemoryStore.update(userRef, id, patch)` with search token re-indexing and optional `kind` on `upsert`, and four user-scoped Backstage Actions (`memory.list`, `memory.save`, `memory.update`, `memory.delete`) registered via `actionsRegistryServiceRef` for approval-gated memory management.
+- 4a0996a: Allow customizing built-in prompts and untrusted-data notices via `app-config.yaml` (`aiChat.prompts.*` and `aiChat.memory.extractionInstructions`), preserve the user's original language in the default `SUMMARY_PROMPT`, and harden memory extraction JSON parsing against `<think>...</think>` blocks and surrounding prose.
+
+### Patch Changes
+
+- 2a61141: Instruct memory extraction models to preserve the user's original language and wording without translating into English, preventing non-English `stated` memories from being downgraded to `inferred` by the source trust boundary and improving keyword recall.
+- Updated dependencies [4c6dbe7]
+- Updated dependencies [c3224fd]
+- Updated dependencies [59dcc4a]
+- Updated dependencies [def1208]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.5.0
+
 ## 0.1.1
 
 ### Patch Changes

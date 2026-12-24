@@ -1,5 +1,20 @@
 # @kwkevinchan/backstage-plugin-ai-chat-react
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [cce1807]
+- Updated dependencies [4c6dbe7]
+- Updated dependencies [d8bd70e]
+- Updated dependencies [c3224fd]
+- Updated dependencies [7b21542]
+- Updated dependencies [e40c772]
+- Updated dependencies [3011658]
+- Updated dependencies [c7bf8fa]
+- Updated dependencies [59dcc4a]
+  - @kwkevinchan/backstage-plugin-ai-chat-common@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes

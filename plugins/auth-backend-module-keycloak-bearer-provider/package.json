@@ -1,6 +1,6 @@
 {
   "name": "@kwkevinchan/backstage-plugin-auth-backend-module-keycloak-bearer-provider",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Optional Backstage auth backend module that exchanges a Keycloak Bearer JWT (verified via JWKS, issuer, and audience) for a Backstage user identity token.",
   "license": "Apache-2.0",
   "keywords": [
