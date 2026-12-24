@@ -1226,4 +1226,46 @@ describe('AiChatPanel session management', () => {
       window.sessionStorage.getItem(ACTIVE_SESSION_STORAGE_KEY),
     ).toBeNull();
   });
+
+  it('closes only the share recipient list on first Escape and closes the panel on the second Escape', async () => {
+    const existing = { ...session, id: 's-share-esc', title: 'Share test' };
+    window.sessionStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, existing.id);
+    const api = mockApi({
+      listSessions: jest.fn().mockResolvedValue([existing]),
+      getSession: jest.fn().mockResolvedValue(
+        detail({
+          session: existing,
+          items: items(user('hi'), agentAnswer('hello')),
+        }),
+      ),
+    });
+
+    await renderPanel(api, { entry: '/catalog' });
+    await userEvent.click(screen.getByRole('button', { name: 'Open AI chat' }));
+    const aside = screen.getByRole('complementary', { name: 'AI chat' });
+
+    await userEvent.click(
+      await within(aside).findByRole('button', { name: 'Share' }),
+    );
+    const dialog = await within(aside).findByRole('region', {
+      name: 'Share conversation',
+    });
+    const input = within(dialog).getByRole('combobox', { name: 'Recipient' });
+    await within(dialog).findByRole('listbox', { name: 'Recipients' });
+
+    await userEvent.click(input);
+    expect(input).toHaveFocus();
+
+    // First Escape closes the open recipient listbox while keeping the side panel open.
+    await userEvent.keyboard('{Escape}');
+    expect(
+      within(dialog).queryByRole('listbox', { name: 'Recipients' }),
+    ).not.toBeInTheDocument();
+    expect(aside).not.toHaveAttribute('hidden');
+    expect(input).toHaveFocus();
+
+    // Second Escape closes the side panel now that the listbox is already closed.
+    await userEvent.keyboard('{Escape}');
+    expect(aside).toHaveAttribute('hidden');
+  });
 });
