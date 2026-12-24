@@ -21,6 +21,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -229,22 +230,25 @@ function AiChatPanelInner() {
     }
   }, [state.open]);
 
-  useEffect(() => {
-    const aside = asideRef.current;
-    if (!state.open || !aside) return undefined;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key === 'Escape' &&
-        !event.defaultPrevented &&
-        !event.isComposing &&
-        event.keyCode !== 229
-      ) {
-        panelApi.close();
-      }
-    };
-    aside.addEventListener('keydown', onKeyDown);
-    return () => aside.removeEventListener('keydown', onKeyDown);
-  }, [panelApi, showConversation, state.open]);
+  const handleAsideKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (
+      !state.open ||
+      event.key !== 'Escape' ||
+      event.defaultPrevented ||
+      event.nativeEvent.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.nativeEvent.keyCode === 229
+    ) {
+      return;
+    }
+    if (
+      !(event.target instanceof Node) ||
+      !asideRef.current?.contains(event.target)
+    ) {
+      return;
+    }
+    panelApi.close();
+  };
 
   // When unpinned, clicking outside the panel (excluding its portaled menus
   // and dialogs) or pressing Escape outside inputs/popups auto-collapses the
@@ -319,6 +323,7 @@ function AiChatPanelInner() {
         </button>
       )}
       {showConversation && (
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
         <aside
           ref={asideRef}
           data-ai-chat-root="true"
@@ -329,6 +334,7 @@ function AiChatPanelInner() {
           style={{ width: `${panelWidth.width}px`, maxWidth: '100vw' }}
           hidden={!state.open}
           aria-label="AI chat"
+          onKeyDown={handleAsideKeyDown}
         >
           <div
             className={cx('panel-resize-handle')}

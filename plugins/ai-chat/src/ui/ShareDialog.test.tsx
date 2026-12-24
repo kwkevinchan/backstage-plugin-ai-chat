@@ -810,4 +810,18 @@ describe('ShareDialog: review fixes of the recipient menu', () => {
     ).toBeInTheDocument();
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('returns focus to the recipient search box after clicking Change', async () => {
+    const api = mockApi();
+    view(api);
+    await openShareDialog();
+    await pickRecipient('user:default/bob', 'bob');
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Change recipient' }),
+    );
+
+    const input = await screen.findByRole('combobox', { name: 'Recipient' });
+    expect(input).toHaveFocus();
+  });
 });

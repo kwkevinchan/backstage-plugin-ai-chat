@@ -108,10 +108,19 @@ function RecipientSearch(props: {
   const { api, disabled, selected, onSelect } = props;
   const id = useId();
   const listId = `${id}-list`;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const focusInputRef = useRef(false);
   const [term, setTerm] = useState('');
   const [search, setSearch] = useState<Search>({ state: 'loading' });
   const [open, setOpen] = useState(true);
   const [active, setActive] = useState(-1);
+
+  useEffect(() => {
+    if (!selected && focusInputRef.current) {
+      focusInputRef.current = false;
+      inputRef.current?.focus();
+    }
+  }, [selected]);
 
   useEffect(() => {
     if (selected) return () => undefined;
@@ -172,6 +181,7 @@ function RecipientSearch(props: {
             size="small"
             isDisabled={disabled}
             onPress={() => {
+              focusInputRef.current = true;
               onSelect(undefined);
               setTerm('');
               setOpen(true);
@@ -235,6 +245,7 @@ function RecipientSearch(props: {
     <div className={cx('share-form-field', 'share-recipient-search')}>
       <label htmlFor={`${id}-input`}>Recipient</label>
       <input
+        ref={inputRef}
         id={`${id}-input`}
         type="text"
         role="combobox"
