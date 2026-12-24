@@ -2,6 +2,8 @@
 
 Optional Backstage AI Chat backend module that connects AI Chat delegation plans to Temporal via `@temporalio/client`, keeping `@kwkevinchan/backstage-plugin-ai-chat-backend` free of direct Temporal dependencies.
 
+The module starts `delegationWorkflow`. [`temporal-code-agent`](https://github.com/kwkevinchan/temporal-code-agent) provides this workflow from `v0.2.0`.
+
 ## Installation
 
 ```ts

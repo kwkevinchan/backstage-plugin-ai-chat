@@ -22,7 +22,8 @@
 ## 前提
 
 - 你完成了 [01 — 安裝前後端與連接模型](01-install-and-connect.md)。
-- Temporal 上已有 `temporal-code-agent`，它註冊了 `delegationWorkflow`，並監聽與 AI Chat 相同的 task queue。
+- Temporal 上已有 `temporal-code-agent` `v0.2.0` 以上版本，它註冊了 `delegationWorkflow`，並監聽與 AI Chat 相同的 task queue。更舊的版本沒有這個 workflow。
+- 工作流程的 catalog 實體有寫 `spec.contract` 時，`@kwkevinchan/backstage-plugin-temporal-backend` 要是 `0.5.0` 以上版本。更舊的版本會拒絕這個實體。
 - Keycloak 有一個機密用戶端，允許授權碼與 PKCE、`offline_access`，以及下面的 Backstage action scope。重新導向 URI 必須登記為 AI Chat 的 callback。AI Chat 和程式代理用同一個用戶端，因為 Keycloak 只讓發出 refresh token 的用戶端換新它。
 - 這個用戶端有一個 **Audience** protocol mapper，**Included Client Audience** 填它自己的用戶端 ID。沒有這個 mapper 時，access token 的 `aud` 對不上，Keycloak bearer 提供者會拒絕它。
 - realm 的 **Revoke Refresh Token** 是關閉的。父 workflow 與子 workflow 共用同一個離線 refresh token。
