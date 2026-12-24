@@ -675,9 +675,12 @@ test('a tall delegation confirmation card scrolls inside its region with reachab
     route => {
       authorizeCalled = true;
       return route.fulfill({
-        status: 409,
+        status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ error: { message: 'Draft handled in test' } }),
+        body: JSON.stringify({
+          authorizationUrl: `${page.url().split('#')[0]}#authorized`,
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        }),
       });
     },
   );
