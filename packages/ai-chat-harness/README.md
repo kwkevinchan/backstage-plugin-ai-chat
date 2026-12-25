@@ -7,6 +7,8 @@ Core of the AI chat harness: the agent loop, the tool policy and the model
 input. It has no dependency on Backstage, HTTP or a database, and it is tested
 with a scripted model and an in-memory log.
 
+> **Acknowledgement:** The design of this pure harness draws inspiration from several open-source agent projects, including [`openai/codex`](https://github.com/openai/codex), [`anomalyco/opencode`](https://github.com/anomalyco/opencode), [`aaif-goose/goose`](https://github.com/aaif-goose/goose), [`earendil-works/pi`](https://github.com/earendil-works/pi), [`OpenHands/software-agent-sdk`](https://github.com/OpenHands/software-agent-sdk), [`langchain-ai/langgraph`](https://github.com/langchain-ai/langgraph), [`danny-avila/LibreChat`](https://github.com/danny-avila/LibreChat), and [`Claude Agent SDK`](https://code.claude.com/docs/en/agent-sdk/overview). See [Acknowledgements and Design References](https://github.com/kwkevinchan/backstage-plugin-ai-chat/blob/main/docs/architecture.md#acknowledgements-and-design-references) for details.
+
 The code has two circles, and the dependencies point inward:
 
 | Folder            | Holds                                                 |
