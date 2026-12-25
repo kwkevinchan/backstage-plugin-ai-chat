@@ -275,11 +275,7 @@ test('"Ask AI about this service" opens the chat with the entity and the prompt,
   const panel = panelOf(page);
   await expect(panel).toBeVisible();
   await expect(
-    boxOf(panel)
-      .getByRole('listitem')
-      .filter({
-        has: panel.getByRole('button', { name: 'Remove example-payments' }),
-      }),
+    boxOf(panel).getByRole('button', { name: 'Remove example-payments' }),
   ).toBeVisible();
   const input = panel.getByLabel('Message', { exact: true });
   await expect(input).toHaveValue('Is this service ready for a restart?');
