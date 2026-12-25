@@ -486,12 +486,13 @@ export class PgMemoryStore implements MemoryStore {
   private async compactInTrx(
     trx: Knex.Transaction,
     user: string,
+    targetMax: number = this.maxMemoriesPerUser,
   ): Promise<{ evicted: number; merged: number }> {
     let evicted = 0;
     let merged = 0;
 
-    // Lock candidate short-term rows in deterministic `id` order to prevent
-    // deadlocks, then sort in memory into the existing processing order.
+    // Lock candidate short-term rows once in deterministic `id` order to
+    // prevent deadlocks, then sort in memory into the existing processing order.
     const lockedShortTermRows = await trx<MemoryRow>(TABLE)
       .where({ user_ref: user, kind: 'short_term' })
       .orderBy('id', 'asc')
@@ -549,7 +550,7 @@ export class PgMemoryStore implements MemoryStore {
       .first();
     let total = Number(countRes?.count ?? 0);
 
-    if (total > this.maxMemoriesPerUser) {
+    if (total > targetMax) {
       const lruRows = shortTermRows
         .filter(row => !removed.has(row.id))
         .sort(
@@ -558,7 +559,7 @@ export class PgMemoryStore implements MemoryStore {
               new Date(b.last_used_at).getTime() || a.id.localeCompare(b.id),
         );
       for (const candidate of lruRows) {
-        if (total <= this.maxMemoriesPerUser) break;
+        if (total <= targetMax) break;
         await trx(TABLE).where({ user_ref: user, id: candidate.id }).delete();
         removed.add(candidate.id);
         total -= 1;
@@ -573,7 +574,9 @@ export class PgMemoryStore implements MemoryStore {
     const user = assertUserRef(userRef);
     await this.expire(user);
 
-    return this.db.transaction(trx => this.compactInTrx(trx, user));
+    return this.db.transaction(trx =>
+      this.compactInTrx(trx, user, this.maxMemoriesPerUser),
+    );
   }
 
   async applyOrganization(
@@ -685,26 +688,7 @@ export class PgMemoryStore implements MemoryStore {
 
   private async compactForSlot(userRef: string): Promise<void> {
     await this.db.transaction(async trx => {
-      await this.compactInTrx(trx, userRef);
-      const countRes = await trx(TABLE)
-        .where({ user_ref: userRef })
-        .count<{ count: string }[]>('* as count')
-        .first();
-      if (Number(countRes?.count ?? 0) >= this.maxMemoriesPerUser) {
-        const shortTermRows = await trx<MemoryRow>(TABLE)
-          .where({ user_ref: userRef, kind: 'short_term' })
-          .orderBy('id', 'asc')
-          .forUpdate();
-        shortTermRows.sort(
-          (a, b) =>
-            new Date(a.last_used_at).getTime() -
-              new Date(b.last_used_at).getTime() || a.id.localeCompare(b.id),
-        );
-        const oldest = shortTermRows[0];
-        if (oldest) {
-          await trx(TABLE).where({ user_ref: userRef, id: oldest.id }).delete();
-        }
-      }
+      await this.compactInTrx(trx, userRef, this.maxMemoriesPerUser - 1);
     });
   }
 }

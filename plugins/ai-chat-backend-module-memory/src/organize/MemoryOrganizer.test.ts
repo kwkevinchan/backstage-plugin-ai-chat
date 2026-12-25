@@ -142,6 +142,19 @@ describe('LlmMemoryOrganizer', () => {
                 content: 'Merged single',
                 reason: 'too few',
               },
+              // Invalid: empty or whitespace-only content
+              {
+                type: 'merge',
+                sources: [1, 2],
+                content: '',
+                reason: 'empty merge',
+              },
+              {
+                type: 'rewrite',
+                sources: [3],
+                content: '   \n\t  ',
+                reason: 'blank rewrite',
+              },
               // Invalid: content > 500 chars
               {
                 type: 'rewrite',

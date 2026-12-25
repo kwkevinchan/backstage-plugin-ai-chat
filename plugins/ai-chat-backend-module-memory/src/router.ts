@@ -159,14 +159,16 @@ export function createMemoryRouter(
           controller.abort();
         }
       };
-      req.on('close', onClose);
+      res.on('close', onClose);
 
       try {
         const userRef = await requireUserRef(req);
         if (!organizeEnabled || !deps.organizer) {
-          res.status(503).json({
-            error: 'Memory organization is not available.',
-          });
+          if (!res.writableEnded) {
+            res.status(503).json({
+              error: 'Memory organization is not available.',
+            });
+          }
           return;
         }
 
@@ -174,15 +176,21 @@ export function createMemoryRouter(
         const preview = await deps.organizer.preview(memories, {
           signal: controller.signal,
         });
-        res.status(200).json(preview);
+        if (!res.writableEnded) {
+          res.status(200).json(preview);
+        }
       } catch (err) {
         if (err instanceof MemoryOrganizeUnavailableError) {
-          res.status(503).json({ error: err.message });
+          if (!res.writableEnded) {
+            res.status(503).json({ error: err.message });
+          }
           return;
         }
-        next(err);
+        if (!res.writableEnded) {
+          next(err);
+        }
       } finally {
-        req.off('close', onClose);
+        res.off('close', onClose);
       }
     },
   );

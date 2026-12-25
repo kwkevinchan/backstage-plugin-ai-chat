@@ -314,7 +314,7 @@ function runMemoryStoreContractSuite(
       }
     });
 
-    it('applyOrganization enforces 4.5 merge/rewrite/delete rules, chained merges, survival after apply, and conflict semantics', async () => {
+    it('applyOrganization enforces merge/rewrite/delete rules, chained merges, survival after apply, and conflict semantics', async () => {
       const clock = new FakeClock('2026-01-01T00:00:00.000Z');
       const { store, cleanup } = await createStore({ clock });
       try {
@@ -531,7 +531,7 @@ function runMemoryStoreContractSuite(
         // Delete removed del-1.
         expect(byId.has('del-1')).toBe(false);
 
-        // 2. Chained merge ("合併過的再合併一次") accumulates mergedFromIds; deleting original cascades!
+        // 2. Chained merges accumulate mergedFromIds; deleting an absorbed original cascades.
         const third = await store.upsert(alice, {
           id: 'org-3',
           content: 'Prefers TypeScript 5',
@@ -590,6 +590,16 @@ function runMemoryStoreContractSuite(
         )!;
         expect(afterUsageApply.kind).toBe('long_term');
         expect(afterUsageApply.useCount).toBe(3);
+
+        // Re-submitting the already-applied change returns conflict (never double-applies).
+        const replayRes = await store.applyOrganization(alice, [
+          {
+            type: 'rewrite',
+            content: 'Uses Kubernetes every day',
+            sources: [{ id: 'usage-ok', revision: usageRev }],
+          },
+        ]);
+        expect(replayRes).toEqual({ status: 'conflict', conflictIndices: [0] });
 
         // 4. One conflict in a batch rolls back ALL changes (nothing mutated).
         const c1 = await store.upsert(alice, {
@@ -837,6 +847,75 @@ if (POSTGRES_URL) {
         expect(remaining[0].id).toBe('pg-lock-slot-1');
         expect(remaining[0].kind).toBe('long_term');
         expect(remaining[0].expiresAt).toBeUndefined();
+      } finally {
+        await db.destroy();
+      }
+    });
+
+    it('applyOrganization rolls back the entire transaction if a database error occurs mid-batch', async () => {
+      const clock = new FakeClock('2026-01-01T00:00:00.000Z');
+      const { db, store } = await initPgStore({ clock });
+      try {
+        const m1 = await store.upsert(alice, {
+          id: 'pg-rb-1',
+          content: 'First item to delete',
+          source: 'stated',
+        });
+        const m2 = await store.upsert(alice, {
+          id: 'pg-rb-2',
+          content: 'Second item that will trigger error',
+          source: 'stated',
+        });
+        if (m1.status !== 'stored' || m2.status !== 'stored') {
+          throw new Error('expected stored');
+        }
+
+        await db.raw(`
+          CREATE OR REPLACE FUNCTION fail_on_pg_rb_2_update() RETURNS trigger AS $$
+          BEGIN
+            IF NEW.id = 'pg-rb-2' THEN
+              RAISE EXCEPTION 'simulated database failure';
+            END IF;
+            RETURN NEW;
+          END;
+          $$ LANGUAGE plpgsql;
+        `);
+        await db.raw(`
+          CREATE TRIGGER trg_fail_pg_rb_2
+          BEFORE UPDATE ON ai_chat_user_memories
+          FOR EACH ROW EXECUTE FUNCTION fail_on_pg_rb_2_update();
+        `);
+
+        await expect(
+          store.applyOrganization(alice, [
+            {
+              type: 'delete',
+              sources: [
+                {
+                  id: 'pg-rb-1',
+                  revision: computeMemoryRevision(m1.memory.content),
+                },
+              ],
+            },
+            {
+              type: 'rewrite',
+              content: 'Updated second item',
+              sources: [
+                {
+                  id: 'pg-rb-2',
+                  revision: computeMemoryRevision(m2.memory.content),
+                },
+              ],
+            },
+          ]),
+        ).rejects.toThrow(/simulated database failure/);
+
+        // Neither row was mutated because the transaction rolled back.
+        const remaining = await store.list(alice);
+        expect(remaining.map(m => m.id).sort()).toEqual(['pg-rb-1', 'pg-rb-2']);
+        expect(remaining.find(m => m.id === 'pg-rb-2')?.content).toBe(
+          'Second item that will trigger error',
+        );
       } finally {
         await db.destroy();
       }

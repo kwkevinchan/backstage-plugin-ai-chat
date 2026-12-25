@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { mockCredentials } from '@backstage/backend-test-utils';
 import {
   ConflictError,
@@ -501,5 +503,103 @@ describe('createMemoryRouter', () => {
       .set('x-test-user', alice)
       .send({ content: 'ok', padding: 'p'.repeat(70 * 1024) })
       .expect(413);
+  });
+
+  it('keeps AbortSignal unaborted on JSON POST /organize/preview and aborts when the client disconnects', async () => {
+    const store = new MemoryMemoryStore();
+    const alice = 'user:default/alice';
+    await store.upsert(alice, {
+      id: 'sig-1',
+      content: 'Prefers Rust',
+      source: 'stated',
+    });
+
+    // 1. Normal POST with Content-Type: application/json and `{}` must NOT abort signal.
+    let observedAbortedOnNormal: boolean | undefined;
+    const normalOrganizer: MemoryOrganizer = {
+      preview: async (_memories, opts) => {
+        await new Promise(resolve => setTimeout(resolve, 25));
+        observedAbortedOnNormal = opts?.signal?.aborted;
+        if (opts?.signal?.aborted) {
+          throw new MemoryOrganizeUnavailableError();
+        }
+        return { considered: 1, total: 1, changes: [] };
+      },
+    };
+    const normalApp = buildApp(store, { organizer: normalOrganizer });
+    const okRes = await request(normalApp)
+      .post('/memories/organize/preview')
+      .set('x-test-user', alice)
+      .set('Content-Type', 'application/json')
+      .send('{}')
+      .expect(200);
+    expect(observedAbortedOnNormal).toBe(false);
+    expect(okRes.body).toEqual({ considered: 1, total: 1, changes: [] });
+
+    // 2. Client actively disconnecting mid-preview must abort the signal.
+    let previewStartedResolve!: () => void;
+    const previewStarted = new Promise<void>(resolve => {
+      previewStartedResolve = resolve;
+    });
+    let abortedResolve!: () => void;
+    const abortedPromise = new Promise<void>(resolve => {
+      abortedResolve = resolve;
+    });
+    let observedSignal: AbortSignal | undefined;
+
+    const hangingOrganizer: MemoryOrganizer = {
+      preview: async (_memories, opts) => {
+        observedSignal = opts?.signal;
+        previewStartedResolve();
+        await new Promise<void>(resolve => {
+          if (opts?.signal?.aborted) {
+            abortedResolve();
+            resolve();
+            return;
+          }
+          opts?.signal?.addEventListener(
+            'abort',
+            () => {
+              abortedResolve();
+              resolve();
+            },
+            { once: true },
+          );
+        });
+        throw new MemoryOrganizeUnavailableError();
+      },
+    };
+
+    const server = http.createServer(
+      buildApp(store, { organizer: hangingOrganizer }),
+    );
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const clientReq = http.request({
+        host: '127.0.0.1',
+        port,
+        path: '/memories/organize/preview',
+        method: 'POST',
+        headers: {
+          'x-test-user': alice,
+          'Content-Type': 'application/json',
+          'Content-Length': '2',
+        },
+      });
+      clientReq.on('error', () => {
+        // Expected ECONNRESET when destroying the socket.
+      });
+      clientReq.end('{}');
+
+      await previewStarted;
+      expect(observedSignal?.aborted).toBe(false);
+
+      clientReq.destroy();
+      await abortedPromise;
+      expect(observedSignal?.aborted).toBe(true);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
   });
 });
