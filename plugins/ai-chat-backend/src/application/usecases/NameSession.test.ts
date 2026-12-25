@@ -75,6 +75,7 @@ function setup(
     earlier?: boolean;
     reply?: string | Error | 'hang' | 'fail-late';
     timeoutMs?: number;
+    systemPrompt?: string;
     reasoningEffort?: ReasoningEffort;
     /** The model supports reasoning effort. */
     reasoning?: boolean;
@@ -156,6 +157,7 @@ function setup(
     models: { forAgent: () => model },
     logger,
     ...(over.timeoutMs !== undefined && { timeoutMs: over.timeoutMs }),
+    ...(over.systemPrompt !== undefined && { systemPrompt: over.systemPrompt }),
     ...(over.reasoningEffort && { reasoningEffort: over.reasoningEffort }),
     clock,
     telemetry: { titleCall: record => void titleCalls.push(record) },
@@ -352,5 +354,16 @@ describe('NameSession', () => {
     const slow = setup({ reply: 'hang', timeoutMs: 10 });
     await slow.name.execute({ run, outcome: normal });
     expect(slow.titleCalls[0].outcome).toBe('timeout');
+  });
+
+  it('replaces the built-in title prompt when systemPrompt is provided and still trims/unquotes the first line', async () => {
+    const custom = setup({
+      systemPrompt: 'Custom title instructions only.',
+      reply: '"Custom title"\nSecond line ignored',
+    });
+    await custom.name.execute({ run, outcome: normal });
+    expect(custom.inputs).toHaveLength(1);
+    expect(custom.inputs[0].system).toBe('Custom title instructions only.');
+    expect(custom.title()).toBe('Custom title');
   });
 });

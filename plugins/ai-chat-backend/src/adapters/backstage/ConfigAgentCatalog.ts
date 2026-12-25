@@ -17,11 +17,14 @@
 import type { Config } from '@backstage/config';
 import { InputError } from '@backstage/errors';
 import type { LoggerService } from '@backstage/backend-plugin-api';
-import type {
-  AgentDefinition,
-  PolicyName,
-  PolicySettings,
+import {
+  baseSystemPromptOf,
+  type AgentDefinition,
+  type PolicyName,
+  type PolicySettings,
+  type PromptOverrides,
 } from '@kwkevinchan/ai-chat-harness';
+import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { AgentCatalog } from '../../application/ports/AgentCatalog';
 import { AgentNotFound } from '../../domain/errors';
 import { buildSystemPrompt } from '../../domain/systemPrompt';
@@ -42,20 +45,37 @@ const TOOLSET_ID = /^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$/i;
 const DEFAULT_AGENT_ID = 'default';
 const POLICY_NAMES: readonly string[] = ['allow', 'ask', 'deny'];
 
+type SystemPromptSource =
+  | 'built-in'
+  | 'aiChat.systemPrompt'
+  | `aiChat.agents.${string}.systemPrompt`
+  | 'module';
+
+type ResolvedAgent = {
+  definition: AgentDefinition;
+  source: SystemPromptSource;
+};
+
+function isExternalRuntime(agent: AgentDefinition): boolean {
+  return agent.runtime !== undefined && agent.runtime !== DEFAULT_AGENT_RUNTIME;
+}
+
 /**
  * The toolsets, the policy and the agents from the `aiChat` section of the
  * configuration, plus the agents a backend module registered. It reads and
  * checks them when it is created, so a mistake stops the backend at startup.
  *
  * Without `aiChat.agents`, and with no module defining `default`, the only
- * agent is `default`: the built-in system prompt plus `aiChat.systemPrompt`.
- * `aiChat.agents.default` replaces that agent. A module that also registers
- * `default` is a duplicate and stops the backend.
+ * agent is `default`: `aiChat.systemPrompt` in full when non-empty, or the
+ * built-in system prompt otherwise. `aiChat.agents.default` replaces that
+ * agent. A module that also registers `default` is a duplicate and stops the
+ * backend.
  *
- * The system prompt of a configured agent is the built-in rules plus that
- * agent's `systemPrompt`, or plus `aiChat.systemPrompt` when the agent omits
- * it. The two extra texts are not combined. An agent from a module keeps the
- * system prompt the module passed.
+ * The system prompt of a configured agent is that agent's `systemPrompt` in
+ * full when set (or the built-in rules when whitespace-only), or
+ * `aiChat.systemPrompt` in full when the agent omits it (or the built-in rules
+ * when omitted or whitespace-only). A module-registered agent uses its own
+ * `systemPrompt` in full when non-empty, or the built-in rules otherwise.
  *
  * `skills` chooses which registered skills the agent offers through
  * `load_skill`: all of them when it is omitted, none when it is empty. An id
@@ -80,6 +100,7 @@ export class ConfigAgentCatalog implements AgentCatalog {
     knownSkills?: ReadonlySet<string>,
     knownModels?: ReadonlySet<string>,
     knownRuntimes?: ReadonlySet<string>,
+    prompts?: PromptOverrides,
   ) {
     const config = root.getOptionalConfig('aiChat');
     const autoByPlugin =
@@ -99,7 +120,9 @@ export class ConfigAgentCatalog implements AgentCatalog {
 
     const knownToolsets = new Set(this.toolsetList.map(toolset => toolset.id));
     const globalPrompt = config?.getOptionalString('systemPrompt');
-    for (const agent of readConfiguredAgents(
+    const resolvedSources = new Map<string, SystemPromptSource>();
+
+    for (const { definition, source } of readConfiguredAgents(
       config,
       knownToolsets,
       knownSkills,
@@ -107,7 +130,8 @@ export class ConfigAgentCatalog implements AgentCatalog {
       knownRuntimes,
       globalPrompt,
     )) {
-      this.agents.set(agent.id, agent);
+      this.agents.set(definition.id, definition);
+      resolvedSources.set(definition.id, source);
     }
     for (const registered of registeredAgents) {
       const agent = readExtensionAgent(registered);
@@ -128,15 +152,40 @@ export class ConfigAgentCatalog implements AgentCatalog {
       if (this.agents.has(agent.id)) {
         throw new InputError(`agent ${agent.id} is already defined`);
       }
+      const hasCustom = Boolean(agent.systemPrompt.trim());
       this.agents.set(agent.id, {
         ...agent,
         systemPrompt: buildSystemPrompt(agent.systemPrompt),
       });
+      resolvedSources.set(agent.id, hasCustom ? 'module' : 'built-in');
     }
     if (!this.agents.has(DEFAULT_AGENT_ID)) {
+      const hasGlobal = Boolean(globalPrompt?.trim());
       this.agents.set(DEFAULT_AGENT_ID, {
         id: DEFAULT_AGENT_ID,
         systemPrompt: buildSystemPrompt(globalPrompt),
+      });
+      resolvedSources.set(
+        DEFAULT_AGENT_ID,
+        hasGlobal ? 'aiChat.systemPrompt' : 'built-in',
+      );
+    }
+
+    for (const agent of this.agents.values()) {
+      if (isExternalRuntime(agent)) continue;
+      const source = resolvedSources.get(agent.id) ?? 'built-in';
+      logger.info(
+        `AI chat agent "${agent.id}" system prompt: source=${source}, chars=${agent.systemPrompt.length}`,
+        {
+          agentId: agent.id,
+          source,
+          chars: agent.systemPrompt.length,
+        },
+      );
+      logger.debug(`AI chat agent "${agent.id}" system prompt content`, {
+        agentId: agent.id,
+        source,
+        prompt: baseSystemPromptOf(agent, prompts),
       });
     }
   }
@@ -176,7 +225,7 @@ function readConfiguredAgents(
   knownModels: ReadonlySet<string> | undefined,
   knownRuntimes: ReadonlySet<string> | undefined,
   globalPrompt: string | undefined,
-): AgentDefinition[] {
+): ResolvedAgent[] {
   if (!config) return [];
   const raw = config.getOptional('agents');
   if (raw === undefined) return [];
@@ -204,11 +253,22 @@ function readConfiguredAgents(
       knownModels,
       `aiChat.agents.${id}`,
     );
-    return definitionFrom(
-      id,
-      body,
-      buildSystemPrompt(body.systemPrompt ?? globalPrompt),
-    );
+    let source: SystemPromptSource = 'built-in';
+    if (body.systemPrompt !== undefined) {
+      if (body.systemPrompt.trim().length > 0) {
+        source = `aiChat.agents.${id}.systemPrompt`;
+      }
+    } else if (globalPrompt?.trim()) {
+      source = 'aiChat.systemPrompt';
+    }
+    return {
+      definition: definitionFrom(
+        id,
+        body,
+        buildSystemPrompt(body.systemPrompt ?? globalPrompt),
+      ),
+      source,
+    };
   });
 }
 

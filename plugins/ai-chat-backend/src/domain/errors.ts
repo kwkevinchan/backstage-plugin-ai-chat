@@ -548,6 +548,31 @@ export class DelegationDraftInputInvalid extends ChatDomainError {
   }
 }
 
+/** The drafting model call exceeded the configured draft timeout. */
+export class DelegationDraftTimeout extends ChatDomainError {
+  constructor(message = 'Execution plan drafting timed out') {
+    super('DELEGATION_DRAFT_TIMEOUT', message);
+  }
+}
+
+/** The drafting model returned output that could not be parsed as a plan JSON object. */
+export class DelegationDraftFormatInvalid extends ChatDomainError {
+  constructor(
+    message = 'Draft model output is not a valid execution plan JSON object',
+  ) {
+    super('DELEGATION_DRAFT_FORMAT_INVALID', message);
+  }
+}
+
+/** The drafted execution plan contained no valid steps after sanitization. */
+export class DelegationDraftEmptySteps extends ChatDomainError {
+  constructor(
+    message = 'Execution plan draft must contain at least one valid step',
+  ) {
+    super('DELEGATION_DRAFT_EMPTY_STEPS', message);
+  }
+}
+
 /** A session cannot be deleted while it still has an active delegation workflow. */
 export class DelegationAlreadyActive extends ChatDomainError {
   constructor(sessionId: string) {

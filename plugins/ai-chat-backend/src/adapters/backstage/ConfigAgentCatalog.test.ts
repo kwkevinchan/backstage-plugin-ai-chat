@@ -20,6 +20,7 @@ import {
   decidePolicy,
   type AgentDefinition,
 } from '@kwkevinchan/ai-chat-harness';
+import { BUILT_IN_PROMPT } from '../../domain/systemPrompt';
 import { ConfigAgentCatalog } from './ConfigAgentCatalog';
 
 function catalogFor(
@@ -318,13 +319,51 @@ describe('ConfigAgentCatalog', () => {
   });
 
   describe('the agent', () => {
-    it('is the default agent, with the built-in rules and the instructions of the operator', async () => {
-      const { catalog } = catalogFor({ systemPrompt: 'Be brief.' });
+    it('uses the built-in prompt verbatim when no systemPrompt is configured', async () => {
+      const { catalog, logger } = catalogFor({});
       expect(catalog.defaultAgentId()).toBe('default');
       const agent = await catalog.agent('default');
       expect(agent.id).toBe('default');
-      expect(agent.systemPrompt).toContain('Be brief.');
-      expect(agent.systemPrompt).toContain('Rules that always apply');
+      expect(agent.systemPrompt).toBe(BUILT_IN_PROMPT);
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.stringContaining('source=built-in'),
+        {
+          agentId: 'default',
+          source: 'built-in',
+          chars: BUILT_IN_PROMPT.length,
+        },
+      );
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('replaces the built-in rules in full when aiChat.systemPrompt is set', async () => {
+      const { catalog, logger } = catalogFor({ systemPrompt: '  Be brief.  ' });
+      expect(catalog.defaultAgentId()).toBe('default');
+      const agent = await catalog.agent('default');
+      expect(agent.id).toBe('default');
+      expect(agent.systemPrompt).toBe('Be brief.');
+      expect(agent.systemPrompt).not.toContain('Rules that always apply');
+      expect(agent.systemPrompt).not.toContain('Instructions of the operator');
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.stringContaining('source=aiChat.systemPrompt'),
+        {
+          agentId: 'default',
+          source: 'aiChat.systemPrompt',
+          chars: 'Be brief.'.length,
+        },
+      );
+      // Full prompt text must not appear in info logs, only in debug logs.
+      expect(
+        JSON.stringify((logger.info as jest.Mock).mock.calls),
+      ).not.toContain('Be brief.');
+      expect(logger.debug).toHaveBeenCalledWith(
+        expect.stringContaining('default'),
+        expect.objectContaining({
+          agentId: 'default',
+          source: 'aiChat.systemPrompt',
+          prompt: expect.stringContaining('Be brief.'),
+        }),
+      );
     });
 
     it('throws AgentNotFound for another id', async () => {
@@ -334,8 +373,8 @@ describe('ConfigAgentCatalog', () => {
       });
     });
 
-    it('reads an agent from aiChat.agents, and keeps the built-in default', async () => {
-      const { catalog } = catalogFor({
+    it('reads an agent from aiChat.agents, replacing the built-in rules in full for each', async () => {
+      const { catalog, logger } = catalogFor({
         systemPrompt: 'Be brief.',
         toolsets: catalogToolsets,
         agents: {
@@ -353,40 +392,82 @@ describe('ConfigAgentCatalog', () => {
       expect(sre).toEqual({
         id: 'sre',
         title: 'SRE Agent',
-        systemPrompt: expect.stringContaining(
-          'Cite the source for example.com.',
-        ),
+        systemPrompt: 'Cite the source for example.com.',
         toolsets: ['catalog'],
         skills: ['deploy-failure', 'rollback'],
         model: 'default',
         planning: 'required',
       });
-      expect(sre.systemPrompt).toContain('Rules that always apply');
+      expect(sre.systemPrompt).not.toContain('Rules that always apply');
       expect(sre.systemPrompt).not.toContain('Be brief.');
       const fallback = await catalog.agent('default');
-      expect(fallback.systemPrompt).toContain('Rules that always apply');
-      expect(fallback.systemPrompt).toContain('Be brief.');
+      expect(fallback.systemPrompt).toBe('Be brief.');
+      expect(fallback.systemPrompt).not.toContain('Rules that always apply');
       expect(fallback.title).toBeUndefined();
       expect(fallback.toolsets).toBeUndefined();
       expect(catalog.defaultAgentId()).toBe('default');
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.stringContaining('source=aiChat.agents.sre.systemPrompt'),
+        {
+          agentId: 'sre',
+          source: 'aiChat.agents.sre.systemPrompt',
+          chars: 'Cite the source for example.com.'.length,
+        },
+      );
     });
 
-    it('uses the global system prompt when the configured agent omits its own', async () => {
-      const { catalog } = catalogFor({
+    it('uses the global system prompt in full when the configured agent omits its own', async () => {
+      const { catalog, logger } = catalogFor({
         systemPrompt: 'Be brief.',
         agents: { sre: { title: 'SRE Agent' } },
       });
       const sre = await catalog.agent('sre');
       expect(sre.title).toBe('SRE Agent');
-      expect(sre.systemPrompt).toContain('Be brief.');
-      expect(sre.systemPrompt).toContain('Rules that always apply');
+      expect(sre.systemPrompt).toBe('Be brief.');
+      expect(sre.systemPrompt).not.toContain('Rules that always apply');
       expect(sre.toolsets).toBeUndefined();
       expect(sre.skills).toBeUndefined();
       expect(sre.model).toBeUndefined();
       expect(sre.planning).toBeUndefined();
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.stringContaining('source=aiChat.systemPrompt'),
+        {
+          agentId: 'sre',
+          source: 'aiChat.systemPrompt',
+          chars: 'Be brief.'.length,
+        },
+      );
     });
 
-    it('uses the configured default agent, and not the installation system prompt when the agent has its own', async () => {
+    it('falls back to built-in rules on whitespace-only global or agent systemPrompt without inheriting global', async () => {
+      const { catalog: globalBlank } = catalogFor({
+        systemPrompt: '   \n\t  ',
+      });
+      expect((await globalBlank.agent('default')).systemPrompt).toBe(
+        BUILT_IN_PROMPT,
+      );
+
+      const { catalog: agentBlank, logger } = catalogFor({
+        systemPrompt: 'Global only.',
+        agents: { sre: { systemPrompt: '   \t  ' } },
+      });
+      expect((await agentBlank.agent('sre')).systemPrompt).toBe(
+        BUILT_IN_PROMPT,
+      );
+      expect((await agentBlank.agent('default')).systemPrompt).toBe(
+        'Global only.',
+      );
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.stringContaining('source=built-in'),
+        {
+          agentId: 'sre',
+          source: 'built-in',
+          chars: BUILT_IN_PROMPT.length,
+        },
+      );
+    });
+
+    it('uses the configured default agent prompt in full, not the installation prompt or built-in rules', async () => {
       const { catalog } = catalogFor({
         systemPrompt: 'Global only.',
         toolsets: catalogToolsets,
@@ -404,8 +485,8 @@ describe('ConfigAgentCatalog', () => {
         title: 'Custom',
         toolsets: ['catalog'],
       });
-      expect(agent.systemPrompt).toContain('Agent only.');
-      expect(agent.systemPrompt).toContain('Rules that always apply');
+      expect(agent.systemPrompt).toBe('Agent only.');
+      expect(agent.systemPrompt).not.toContain('Rules that always apply');
       expect(agent.systemPrompt).not.toContain('Global only.');
       expect(agent.skills).toBeUndefined();
       expect(agent.model).toBeUndefined();
@@ -442,8 +523,8 @@ describe('ConfigAgentCatalog', () => {
       expect(() => catalogFor(aiChat)).toThrow(/aiChat\.agents/);
     });
 
-    it('keeps an extension agent next to the configured agents, with the built-in rules and the prompt the module gave', async () => {
-      const { catalog } = catalogFor(
+    it('keeps an extension agent next to configured agents, using its own prompt in full', async () => {
+      const { catalog, logger } = catalogFor(
         {
           toolsets: catalogToolsets,
           agents: { sre: { title: 'SRE Agent' } },
@@ -459,13 +540,21 @@ describe('ConfigAgentCatalog', () => {
         ],
       );
       const guide = await catalog.agent('guide');
-      expect(guide.systemPrompt).toContain('Rules that always apply');
-      expect(guide.systemPrompt).toContain('You help people on example.com.');
+      expect(guide.systemPrompt).toBe('You help people on example.com.');
+      expect(guide.systemPrompt).not.toContain('Rules that always apply');
       expect(guide).toMatchObject({
         title: 'Guide',
         skills: ['getting-started'],
         planning: 'required',
       });
+      expect(logger.info).toHaveBeenCalledWith(
+        expect.stringContaining('source=module'),
+        {
+          agentId: 'guide',
+          source: 'module',
+          chars: 'You help people on example.com.'.length,
+        },
+      );
       expect((await catalog.agent('sre')).title).toBe('SRE Agent');
       expect((await catalog.agent('default')).id).toBe('default');
     });
@@ -495,7 +584,7 @@ describe('ConfigAgentCatalog', () => {
       ).toThrow(/agent .*at most 64 characters/);
     });
 
-    it('lets an extension replace the built-in default agent when aiChat.agents.default is not configured', async () => {
+    it('lets an extension replace the built-in default agent in full when aiChat.agents.default is not configured', async () => {
       const { catalog } = catalogFor({}, [
         {
           id: 'default',
@@ -505,8 +594,38 @@ describe('ConfigAgentCatalog', () => {
       ]);
       const agent = await catalog.agent('default');
       expect(agent.title).toBe('Module Default');
-      expect(agent.systemPrompt).toContain('Rules that always apply');
-      expect(agent.systemPrompt).toContain('From the module.');
+      expect(agent.systemPrompt).toBe('From the module.');
+      expect(agent.systemPrompt).not.toContain('Rules that always apply');
+    });
+
+    it('does not log a system prompt line for an external runtime agent', async () => {
+      const logger = mockServices.logger.mock();
+      const root = mockServices.rootConfig({
+        data: {
+          aiChat: {
+            agents: {
+              remote: {
+                title: 'Remote',
+                runtime: 'a2a',
+              },
+            },
+          },
+        },
+      });
+      const catalog = new ConfigAgentCatalog(
+        root,
+        logger,
+        [],
+        undefined,
+        undefined,
+        new Set(['a2a']),
+      );
+      expect(catalog.defaultAgentId()).toBe('default');
+      const infoIds = (logger.info as jest.Mock).mock.calls
+        .map(call => call[1]?.agentId)
+        .filter(Boolean);
+      expect(infoIds).toEqual(['default']);
+      expect(infoIds).not.toContain('remote');
     });
 
     it('rejects an extension registering default when aiChat.agents.default is also configured', () => {

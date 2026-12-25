@@ -20,6 +20,11 @@ import type {
 } from '@kwkevinchan/ai-chat-harness';
 import type { ExecutionPlanDraftInput } from '../../domain/delegationPlan';
 import {
+  DelegationDraftEmptySteps,
+  DelegationDraftFormatInvalid,
+  DelegationDraftTimeout,
+} from '../../domain/errors';
+import {
   DraftExecutionPlan,
   type DraftExecutionPlanOptions,
 } from './DraftExecutionPlan';
@@ -204,5 +209,68 @@ describe('DraftExecutionPlan', () => {
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('temporalworkflow:default/x was not checked'),
     );
+  });
+
+  it('throws dedicated error classes for timeout, invalid format, and empty steps', async () => {
+    const badJsonModel: ModelClient = {
+      capabilities: { parallelToolCalls: false, images: false },
+      async *stream() {
+        yield { type: 'text', text: 'not json at all' };
+      },
+    };
+    await expect(
+      new DraftExecutionPlan().execute({
+        input,
+        model: badJsonModel,
+        sessionId: 's1',
+        delegationDeny: [],
+        policyDeniedToolIds: new Set(),
+      }),
+    ).rejects.toBeInstanceOf(DelegationDraftFormatInvalid);
+
+    const emptyStepsModel: ModelClient = {
+      capabilities: { parallelToolCalls: false, images: false },
+      async *stream() {
+        yield {
+          type: 'text',
+          text: JSON.stringify({
+            goal: 'Do something',
+            steps: [{ title: '', dod: '' }],
+          }),
+        };
+      },
+    };
+    await expect(
+      new DraftExecutionPlan().execute({
+        input,
+        model: emptyStepsModel,
+        sessionId: 's1',
+        delegationDeny: [],
+        policyDeniedToolIds: new Set(),
+      }),
+    ).rejects.toBeInstanceOf(DelegationDraftEmptySteps);
+
+    const slowModel: ModelClient = {
+      capabilities: { parallelToolCalls: false, images: false },
+      async *stream(_modelInput, { signal }) {
+        await new Promise<void>(resolve => {
+          const timer = setTimeout(resolve, 500);
+          signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            resolve();
+          });
+        });
+        yield { type: 'text', text: '{}' };
+      },
+    };
+    await expect(
+      new DraftExecutionPlan({ timeoutMs: 25 }).execute({
+        input,
+        model: slowModel,
+        sessionId: 's1',
+        delegationDeny: [],
+        policyDeniedToolIds: new Set(),
+      }),
+    ).rejects.toBeInstanceOf(DelegationDraftTimeout);
   });
 });

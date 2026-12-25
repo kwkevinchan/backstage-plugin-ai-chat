@@ -222,6 +222,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
   const [activeRun, setActiveRun] = useState<ChatRun | undefined>(
     initial.detail.run,
   );
+  /** Counts streams that finished or errored, even when status updates batch. */
+  const [settledCount, setSettledCount] = useState(0);
   /** Every run with its usage; only the owner gets them. */
   const [runs, setRuns] = useState(initial.detail.runs);
   /** The stream said its run completed: its usage is in the stored session. */
@@ -499,6 +501,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
     },
     onFinish: () => {
       openedRunning.current = false;
+      setSettledCount(count => count + 1);
       // A run that ended otherwise, or with messages it did not read, is read
       // again whole after the request.
       if (
@@ -530,6 +533,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
     onError: error => {
       openedRunning.current = false;
       pendingDecision.current = undefined;
+      setSettledCount(count => count + 1);
       if (!runEndedWithNotice.current) {
         setFailure(describeError(error));
       }
@@ -969,6 +973,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
   return {
     messages,
     busy: chat.status === 'submitted' || chat.status === 'streaming',
+    settledCount,
     activeRun,
     awaiting,
     decisions,

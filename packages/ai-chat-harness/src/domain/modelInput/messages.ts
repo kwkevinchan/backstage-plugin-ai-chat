@@ -278,8 +278,12 @@ function pageLine(page: PageContext, prompts?: PromptOverrides): string {
     lines.push(`Page title: ${JSON.stringify(page.title)}`);
   }
   if (page.snapshot) {
+    const pageNotice =
+      prompts?.pageNotice === false
+        ? undefined
+        : prompts?.pageNotice ?? PAGE_SNAPSHOT_NOTICE;
     lines.push(
-      prompts?.pageNotice ?? PAGE_SNAPSHOT_NOTICE,
+      ...(pageNotice !== undefined ? [pageNotice] : []),
       '<current_page_snapshot>',
       neutralizeSnapshotTags(page.snapshot),
       '</current_page_snapshot>',
@@ -329,7 +333,11 @@ function referencesBlock(
       ? `${label} the entity ${ref}:\n${entityJson(reference.entity)}`
       : `${label} the entity ${ref}, whose details are not available to this user.`;
   });
-  return [prompts?.referencesNotice ?? REFERENCES_NOTICE, ...parts].join('\n');
+  const notice =
+    prompts?.referencesNotice === false
+      ? undefined
+      : prompts?.referencesNotice ?? REFERENCES_NOTICE;
+  return [...(notice !== undefined ? [notice] : []), ...parts].join('\n');
 }
 
 export function oneLine(content: string): string {

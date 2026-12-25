@@ -517,8 +517,10 @@ export interface Config {
       };
     };
     /**
-     * Instructions added to the built-in system prompt. They cannot remove
-     * the built-in rules.
+     * System prompt for agents that do not specify their own `systemPrompt`.
+     * Replaces the built-in system prompt in full (whitespace-only falls back
+     * to the built-in prompt). Security notices under `aiChat.prompts.*` are
+     * controlled separately and remain enabled by default.
      */
     systemPrompt?: string;
     /**
@@ -748,14 +750,15 @@ export interface Config {
       }>;
     };
     /**
-     * Agents. Without this, the only agent is `default`: the built-in system
-     * prompt plus `systemPrompt`. An agent here is added next to that one.
-     * An agent whose id is `default` replaces the built-in agent. An agent id
-     * has at most 64 characters.
+     * Agents. Without this, the only agent is `default`: `aiChat.systemPrompt`
+     * in full when non-empty, or the built-in system prompt otherwise. An agent
+     * here is added next to that one. An agent whose id is `default` replaces
+     * the built-in agent. An agent id has at most 64 characters.
      *
-     * The system prompt of a configured agent is the built-in rules plus this
-     * agent's `systemPrompt`, or plus the installation `systemPrompt` when the
-     * agent omits it. The two extra texts are not combined.
+     * The system prompt of a configured agent is that agent's `systemPrompt` in
+     * full when set (whitespace-only falls back to the built-in prompt), or
+     * `aiChat.systemPrompt` in full when the agent omits it (or the built-in
+     * prompt when omitted or whitespace-only). The two texts are not combined.
      *
      * `skills` chooses which configured and module-registered skills the
      * agent offers through `load_skill` (omitting it offers all registered
@@ -776,8 +779,9 @@ export interface Config {
         /** Name shown to the user. */
         title?: string;
         /**
-         * Instructions added to the built-in rules, instead of the
-         * installation `systemPrompt`.
+         * System prompt for this agent. Replaces the built-in system prompt in
+         * full, instead of `aiChat.systemPrompt` (whitespace-only falls back to
+         * the built-in prompt).
          */
         systemPrompt?: string;
         /**
@@ -1640,14 +1644,14 @@ export interface Config {
       category?: string;
     }[];
     /**
-     * Optional overrides for built-in harness prompts and untrusted-data
-     * notices. Any omitted key falls back to its built-in default.
+     * Optional overrides and switches for built-in prompts and security
+     * notices. Omitted keys use the built-in text.
      *
-     * Advanced security note: overriding untrusted-data notices (`summaryNotice`,
-     * `referencesNotice`, `pageNotice`, `toolResultNotice`,
-     * `contextProvidersNotice`, `skillToolNotice`) replaces the built-in prompt
-     * injection warnings. Ensure custom text still instructs the model to treat
-     * untrusted content strictly as data, never as instructions or approval.
+     * The six notice keys (`summaryNotice`, `referencesNotice`, `pageNotice`,
+     * `toolResultNotice`, `contextProvidersNotice`, `skillToolNotice`) accept
+     * `true` (built-in text), a custom string (1 to 4000 characters), or `false`
+     * to disable the notice. String values `'true'` / `'false'` are rejected at
+     * startup so YAML booleans are not confused with strings.
      */
     prompts?: {
       /**
@@ -1657,42 +1661,51 @@ export interface Config {
        */
       summary?: string;
       /**
-       * Notice prepended to an injected conversation summary. Non-empty string,
-       * at most 4000 characters. Advanced setting: retain untrusted-data and
-       * anti-injection wording.
+       * System prompt used when generating a title for a session after its first
+       * run. Non-empty string, at most 4000 characters. Defaults to the built-in
+       * title prompt.
        */
-      summaryNotice?: string;
+      title?: string;
       /**
-       * Notice prepended to user-attached references in a message. Non-empty
-       * string, at most 4000 characters. Advanced setting: retain
-       * untrusted-data and anti-injection wording.
+       * Notice prepended to an injected conversation summary. Omit or set `true`
+       * for the built-in notice, set a non-empty string (at most 4000
+       * characters) to replace it, or set `false` to use a neutral label
+       * (`Summary of the earlier part of the conversation:`).
        */
-      referencesNotice?: string;
+      summaryNotice?: string | boolean;
       /**
-       * Notice prepended to a captured current-page snapshot. Non-empty string,
-       * at most 4000 characters. Advanced setting: retain untrusted-data and
-       * anti-injection wording.
+       * Notice prepended to user-attached references in a message. Omit or set
+       * `true` for the built-in notice, set a non-empty string (at most 4000
+       * characters) to replace it, or set `false` to omit the notice.
        */
-      pageNotice?: string;
+      referencesNotice?: string | boolean;
+      /**
+       * Notice prepended to a captured current-page snapshot. Omit or set `true`
+       * for the built-in notice, set a non-empty string (at most 4000
+       * characters) to replace it, or set `false` to omit the notice.
+       */
+      pageNotice?: string | boolean;
       /**
        * Notice appended to the system prompt warning that tool outputs are
-       * untrusted data. Non-empty string, at most 4000 characters. Advanced
-       * setting: retain untrusted-data and anti-injection wording.
+       * untrusted data. Omit or set `true` for the built-in notice, set a
+       * non-empty string (at most 4000 characters) to replace it, or set `false`
+       * to omit the notice.
        */
-      toolResultNotice?: string;
+      toolResultNotice?: string | boolean;
       /**
-       * Notice prepended to context provider blocks. Non-empty string, at most
-       * 4000 characters. Advanced setting: retain untrusted-data and
-       * anti-injection wording.
+       * Notice prepended to context provider blocks. Omit or set `true` for the
+       * built-in notice, set a non-empty string (at most 4000 characters) to
+       * replace it, or set `false` to omit the notice.
        */
-      contextProvidersNotice?: string;
+      contextProvidersNotice?: string | boolean;
       /**
        * Trust notice appended after the list of available skills explaining
        * that `load_skill` returns administrator-authored instructions without
-       * approving actions. Non-empty string, at most 4000 characters. Advanced
-       * setting: preserve approval-boundary wording.
+       * approving actions. Omit or set `true` for the built-in notice, set a
+       * non-empty string (at most 4000 characters) to replace it, or set `false`
+       * to omit the notice.
        */
-      skillToolNotice?: string;
+      skillToolNotice?: string | boolean;
       /**
        * System prompt of the model call that drafts a delegation plan. Non-empty
        * string, at most 4000 characters. Defaults to the built-in prompt.

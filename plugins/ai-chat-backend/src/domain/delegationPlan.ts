@@ -22,7 +22,7 @@ import type {
   ExecutionPlanBrief,
   ExecutionPlanStep,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { DelegationEntityDenied } from './errors';
+import { DelegationDraftEmptySteps, DelegationEntityDenied } from './errors';
 
 /** Risk categories that can never qualify for automatic delegation approval. */
 export const FORBIDDEN_AUTO_APPROVE_TOOL_CATEGORIES: ReadonlySet<string> =
@@ -270,9 +270,7 @@ export function sanitizeAndClampPlan(
     });
   }
   if (steps.length === 0) {
-    throw new Error(
-      'Execution plan draft must contain at least one valid step',
-    );
+    throw new DelegationDraftEmptySteps();
   }
 
   const availableSet = new Set(options.availableTools.map(t => t.id));

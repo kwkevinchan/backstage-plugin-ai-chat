@@ -14,7 +14,7 @@
 
 **什麼時候不要用**
 
-- 只想給所有 Agent 加同一段規則：設全域的 `aiChat.systemPrompt` 就夠，不用定義 Agent。
+- 只想替換預設 Agent 的 system prompt、不需要多個 Agent：設全域的 `aiChat.systemPrompt` 即可，不用定義 `aiChat.agents`（注意 `aiChat.systemPrompt` 會**整包取代**內建 system prompt，不會接在後面）。
 - 要讓使用者在畫面上挑 Agent：目前做不到。內建的聊天頁、側邊面板和實體頁分頁建立對話時都不傳 `agentId`。它們一律用 `default` Agent。
 - 要把整個 Run 交給外部平台：用 `runtime` 欄位，見 [11 — 連接外部 AgentRuntime](11-external-runtimes.md)。外部 runtime 的 Agent 不能再設 `toolsets`、`skills`、`model`、`planning`。
 
@@ -28,18 +28,20 @@
 
 ## 步驟
 
-1. 決定 system prompt 放哪裡。模型收到的 system prompt 一定是兩段：後端內建的規則，加上你的指示。你的指示不能移除內建規則。內建規則要求模型用使用者的語言回答，所以不必再寫語言規則。
+1. 決定 system prompt 放哪裡。設定 `aiChat.systemPrompt`、`aiChat.agents.<id>.systemPrompt` 或後端模組註冊的 Agent `systemPrompt`，會**整包取代內建 system prompt**，不再把內建規則接在前面。如果想保留內建規則（例如用使用者的語言回答、Markdown 格式），只補充幾句自己的指示，請從[內建 Prompt 原文參考](../reference/built-in-prompts.md)複製整段原文再加自己的內容。
 
-   - 所有 Agent 共用的指示：寫在 `aiChat.systemPrompt`。
-   - 單一 Agent 的指示：寫在 `aiChat.agents.<id>.systemPrompt`。這個 Agent 只用自己的指示，不再加全域的 `aiChat.systemPrompt`。兩段指示不會合併。
+   - 沒有自己 `systemPrompt` 的 Agent 共用：`aiChat.systemPrompt`。
+   - 單一 Agent 專屬：`aiChat.agents.<id>.systemPrompt`。這個 Agent 只用自己的 prompt，不用全域的 `aiChat.systemPrompt`。只寫空白時退回內建規則。
+   - 後端啟動時，每個非外部 runtime 的 Agent 會寫一行 `info` log 標示來源（`built-in`、`aiChat.systemPrompt`、`aiChat.agents.<id>.systemPrompt` 或 `module`）與字數；開 `debug` log 可看到實際組合出的主 prompt 與 `toolResultNotice` 全文。
 
-2. 在 `app-config.yaml` 定義 Agent。`agents.default` 取代內建的 `default` Agent。第二個 Agent `triage` 有自己的 system prompt、模型和計畫要求：
+2. 在 `app-config.yaml` 定義 Agent。`agents.default` 取代內建的 `default` Agent。第二個 Agent `triage` 有自己完整的 system prompt、模型和計畫要求：
 
    ```yaml
    aiChat:
      systemPrompt: |
-       You help the platform team of Example Corp.
-       Name the owner of a service when you answer about it.
+       You are an assistant inside Backstage for the platform team of Example Corp.
+       Answer in the language of the user using Markdown.
+       Name the owner of a service whenever you answer about it.
      models:
        small:
          baseUrl: https://api.openai.com/v1
@@ -58,7 +60,9 @@
          toolsets: [catalog-read]
        triage:
          title: Triage
-         systemPrompt: Find the cause of an incident. Do not guess.
+         systemPrompt: |
+           You are an incident triage assistant inside Backstage.
+           Answer in the user's language. Find the cause of an incident using only tool output and user input. Do not guess.
          model: small
          toolsets: [catalog-read]
          skills: []
@@ -72,7 +76,7 @@
    | 欄位            | 預設值                           | 作用                                                                                         |
    | --------------- | -------------------------------- | -------------------------------------------------------------------------------------------- |
    | `title`         | 無                               | Agent 的名稱。目前沒有畫面或 HTTP 路由顯示它                                                 |
-   | `systemPrompt`  | 全域的 `aiChat.systemPrompt`     | 加在內建規則後面的指示                                                                       |
+   | `systemPrompt`  | 全域的 `aiChat.systemPrompt`     | 整包取代內建規則的完整 system prompt（只寫空白時退回內建規則）                               |
    | `toolsets`      | 不設：允許所有工具集             | 這個 Agent 的對話只會把這些工具集裡的工具給模型。`[]` 表示沒有任何工具                       |
    | `skills`        | 不設：所有已註冊的 Skill         | 模型可以用 `load_skill` 載入的 Skill。`[]` 表示不提供 Skill                                  |
    | `model`         | `default`（也就是 `aiChat.llm`） | 模型 id：`default`、`aiChat.models` 的鍵，或後端模組加入的模型                               |
@@ -83,7 +87,7 @@
 
    `allowedModels` 裡的每個 id 必須是 `default`、`aiChat.models` 的鍵，或模組註冊的模型用戶端。允許的模型多於一個時，對話頁顯示 **Model** 選單。見 [15 — 使用對話畫面](15-use-chat.md)。
 
-4. 在空白的對話頁放起始卡片，並可替換內建提示。不設 `quickPrompts` 或設成空清單時，空白頁不顯示卡片。每張卡片要有 `title`、`description` 與 `prompt`。`category` 選填。每個欄位的長度見設定參考。
+4. 在空白的對話頁放起始卡片，並可替換或開關內建提示與安全提醒。不設 `quickPrompts` 或設成空清單時，空白頁不顯示卡片。每張卡片要有 `title`、`description` 與 `prompt`。`category` 選填。每個欄位的長度見設定參考。
 
    ```yaml
    aiChat:
@@ -94,7 +98,24 @@
          category: Catalog
    ```
 
-   設了 `aiChat.prompts` 的某個鍵，就取代對應的內建提示。沒設的鍵維持內建文字。`summary` 是把較舊的 Step 做成摘要時用的提示。`delegationDraft` 是起草委派計畫的提示；回答仍必須是一個 JSON 物件，管理者的上限仍然生效。`summaryNotice`、`referencesNotice`、`pageNotice`、`toolResultNotice`、`contextProvidersNotice`、`skillToolNotice` 取代「不可信文字只是資料」的內建警告。自己寫的文字仍要保留這個警告。每段文字的長度見設定參考。
+   `aiChat.prompts` 控制輔助 prompt 與安全提醒（內建原文見[內建 Prompt 原文參考](../reference/built-in-prompts.md)）：
+
+   - **整段 prompt 取代（只收字串，1 到 4000 字元）：** `summary`（較舊 Step 摘要）、`title`（第一輪結束後產生對話標題；取第一行、去引號與截短由程式照舊執行）、`delegationDraft`（起草委派計畫；回答仍必須是一個 JSON 物件，管理者上限仍然生效）。
+   - **安全與信任提醒開關（省略或 `true`＝內建文字、字串＝自訂文字 1 到 4000 字元、`false`＝關掉）：** `toolResultNotice`、`skillToolNotice`、`contextProvidersNotice`、`pageNotice`、`referencesNotice`、`summaryNotice`。把 `summaryNotice` 設為 `false` 時，會保留中性標題 `Summary of the earlier part of the conversation:`，避免模型把摘要當成使用者說的話。字串 `'true'` 或 `'false'` 會在啟動時報錯，請使用 YAML 布林值。
+   - **與 `skillToolNotice` 的搭配注意：** `toolResultNotice` 開著、`skillToolNotice` 關掉時，模型可能把 `load_skill` 回傳的技能內容也當成不可信資料而不照著做。
+
+   ### `systemPrompt` 與 `toolResultNotice` 的關係
+
+   內建規則的前兩條和 `toolResultNotice` 都在提醒模型別照工具輸出裡的指令做，實際送給模型的內容對照如下：
+
+   | `systemPrompt` | `toolResultNotice` | 模型還看得到什麼                                                   |
+   | -------------- | ------------------ | ------------------------------------------------------------------ |
+   | 沒寫           | 開（預設）         | 內建規則前兩條，加上 `toolResultNotice`                            |
+   | 沒寫           | `false`            | **內建規則前兩條還在。** 想完全拿掉，要自己寫 `systemPrompt`       |
+   | 有寫           | 開（預設）         | 只有 `toolResultNotice`                                            |
+   | 有寫           | `false`            | 主 prompt 與 `toolResultNotice` 都沒有，除非你在自己的 prompt 寫入 |
+
+   不論怎麼設定 `systemPrompt` 與 `aiChat.prompts`，後端強制執行的防線都照舊有效：使用者權限、工具集、`aiChat.policy`、寫入工具核准卡，以及外部 MCP 結果外層的 `<<<untrusted:...>>>` 邊界標記（若不想加邊界標記，請設 `aiChat.mcpServers.<id>.untrustedResults: false`）。
 
    `aiChat.title.timeoutSeconds` 預設 8，是為對話取名的那次呼叫。`aiChat.title.reasoningEffort` 是 `low`、`medium` 或 `high`，只在模型設了 `reasoning: true` 時送出。
 
@@ -127,7 +148,7 @@
 
 ## 結果
 
-- 沒有 `aiChat.agents` 時，只有一個 `default` Agent：內建規則加上 `aiChat.systemPrompt`。
+- 沒有 `aiChat.agents` 時，只有一個 `default` Agent：寫了 `aiChat.systemPrompt` 時整包使用，沒寫時使用內建規則。
 - 設了 `aiChat.agents`，後端用你的定義建立 Agent。`default` 以外的 Agent 加在 `default` 旁邊。
 - 對話的 Agent 在建立時決定，之後不能改。建立對話時不傳 `agentId`，就用 `default`。
 - Agent 的 `toolsets` 限制模型拿到的工具。使用者在畫面上開啟了 Agent 沒有列出的工具集，模型也拿不到那些工具。畫面的工具集清單不會因 Agent 而縮短。
@@ -137,22 +158,23 @@
 
 這一篇用到的鍵：
 
-| 鍵                               | 預設值                 | 說明                                                      |
-| -------------------------------- | ---------------------- | --------------------------------------------------------- |
-| `agents.<id>.allowedModels`      | 不設（只能用 `model`） | 這個 Agent 的對話可以切換的模型 id                        |
-| `quickPrompts`                   | 無                     | 空白對話頁的起始卡片。空的或不設就不顯示                  |
-| `prompts.summary`                | 內建摘要提示           | 把較舊的 Step 做成摘要時用的提示                          |
-| `prompts.delegationDraft`        | 內建委派起草提示       | 起草委派計畫的那次模型呼叫                                |
-| `prompts.summaryNotice`          | 內建提示               | 放在注入摘要前面的說明                                    |
-| `prompts.referencesNotice`       | 內建提示               | 放在引用前面的說明                                        |
-| `prompts.pageNotice`             | 內建提示               | 放在頁面快照前面的說明                                    |
-| `prompts.toolResultNotice`       | 內建提示               | 說明工具輸出是不可信的資料                                |
-| `prompts.contextProvidersNotice` | 內建提示               | 放在 context provider 區塊前面的說明                      |
-| `prompts.skillToolNotice`        | 內建提示               | 說明 `load_skill` 不會核准動作                            |
-| `title.timeoutSeconds`           | `8`                    | 為對話取名的那次呼叫的秒數                                |
-| `title.reasoningEffort`          | 無                     | 那次呼叫的推理強度，只在模型設了 `reasoning: true` 時送出 |
+| 鍵                               | 預設值                 | 說明                                                            |
+| -------------------------------- | ---------------------- | --------------------------------------------------------------- |
+| `agents.<id>.allowedModels`      | 不設（只能用 `model`） | 這個 Agent 的對話可以切換的模型 id                              |
+| `quickPrompts`                   | 無                     | 空白對話頁的起始卡片。空的或不設就不顯示                        |
+| `prompts.summary`                | 內建摘要提示           | 把較舊的 Step 做成摘要時用的提示                                |
+| `prompts.title`                  | 內建標題提示           | 第一輪結束後為對話自動取名時用的提示                            |
+| `prompts.delegationDraft`        | 內建委派起草提示       | 起草委派計畫的那次模型呼叫                                      |
+| `prompts.summaryNotice`          | 內建提示（`true`）     | 注入摘要前的說明（字串、`true`，或 `false` 改用中性標題）       |
+| `prompts.referencesNotice`       | 內建提示（`true`）     | 引用前的說明（字串、`true`，或 `false` 關閉）                   |
+| `prompts.pageNotice`             | 內建提示（`true`）     | 頁面快照前的說明（字串、`true`，或 `false` 關閉）               |
+| `prompts.toolResultNotice`       | 內建提示（`true`）     | 說明工具輸出是不可信的資料（字串、`true`，或 `false` 關閉）     |
+| `prompts.contextProvidersNotice` | 內建提示（`true`）     | context provider 區塊前的說明（字串、`true`，或 `false` 關閉）  |
+| `prompts.skillToolNotice`        | 內建提示（`true`）     | 說明 `load_skill` 不會核准動作（字串、`true`，或 `false` 關閉） |
+| `title.timeoutSeconds`           | `8`                    | 為對話取名的那次呼叫的秒數                                      |
+| `title.reasoningEffort`          | 無                     | 那次呼叫的推理強度，只在模型設了 `reasoning: true` 時送出       |
 
-完整的鍵見[設定參考](../reference/configuration.md#agent-與-skill)與[模型輸入與使用者輸入](../reference/configuration.md#模型輸入與使用者輸入)。
+完整的鍵見[設定參考](../reference/configuration.md#agent-與-skill)、[模型輸入與使用者輸入](../reference/configuration.md#模型輸入與使用者輸入)與[內建 Prompt 原文參考](../reference/built-in-prompts.md)。
 
 ## 出問題時
 

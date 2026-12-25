@@ -155,7 +155,7 @@ export function readAgentBody(value: unknown, path: string): AgentBody {
   return body;
 }
 
-/** An agent a module registered. The catalog then wraps the prompt with the built-in rules. */
+/** An agent a module registered. Non-empty `systemPrompt` replaces the built-in rules in full; whitespace falls back to the built-in rules. */
 export function readExtensionAgent(value: unknown): AgentDefinition {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new InputError('agent must be an object');
