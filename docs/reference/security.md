@@ -60,6 +60,18 @@ Code: `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`, `plugins/ai-
 
 **Does not prevent:** A tool claiming to be read-only while mutating state. Actions declare `readOnly` themselves; MCP tools are read-only only when matched by `aiChat.mcpServers.<id>.readOnlyTools`.
 
+## Portal Description
+
+The built-in read-only tool `describe_portal` answers with the plugins, pages and entity tabs of the portal. The browser sends the list in `portal` with a message.
+
+**Prevents:** A list from the client becoming part of the system prompt or of stored data. The list is untrusted: the backend drops entries that are not valid (a path must start with a single `/`), limits the number and the length of the entries and the size of the answer (8 KB), does not store it, and gives it to the model only as the result of a tool call, under `aiChat.prompts.toolResultNotice`. Set `aiChat.policy.describe_portal` to `deny` to turn the tool off, or `ask` to ask first.
+
+**Does not prevent:** A user sending a false list for their own run. It changes only the answer the model gives that user.
+
+Without a list in the request (a queued message, a retry, or a run that goes on after an approval), the tool answers with `app.title` and the pages `/catalog`, `/docs` and `/ai-chat`.
+
+Code: `plugins/ai-chat-backend/src/domain/portal.ts#portalSummaryOf`.
+
 ## Pre-Execution Re-Checks
 
 **Prevents:** An older approval executing after the tool, permissions, or policy changed.

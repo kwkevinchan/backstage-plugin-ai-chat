@@ -55,7 +55,7 @@
    - 鍵不能有 `*`。後端遇到 `*` 會停止啟動，訊息是 `aiChat.policy.<鍵>: policy takes only a complete action id, not a pattern`。
    - 值不是 `allow`、`ask`、`deny` 時，後端停止啟動，訊息是 `aiChat.policy.<鍵> must be allow, ask or deny`。
    - 沒有列出的工具，照步驟 1 的「不設工具政策」那一欄。
-   - 內建工具 `load_skill` 和 `update_plan` 也照工具政策處理。
+   - 內建工具 `load_skill`、`update_plan` 和 `describe_portal` 也照工具政策處理。`describe_portal` 是唯讀工具，沒有設 `ask` 或 `deny` 時不需核准。設成 `ask` 時，核准後的回答只有預設頁面：見[入口網站說明](../reference/security.md#入口網站說明)。
 
 3. 若要限制寫入次數，設 `aiChat.writesPerMinute`：
 

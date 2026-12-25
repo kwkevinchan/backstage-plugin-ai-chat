@@ -17,6 +17,7 @@
 import type {
   AgentDefinition,
   ContextBudget,
+  JsonObject,
   Limits,
   PolicySettings,
   PromptOverrides,
@@ -105,4 +106,10 @@ export type AdvanceRunRequest = {
    * offered tools are sent natively in every step.
    */
   toolLoading?: ToolLoadingOptions;
+  /**
+   * What this portal has, for the built-in `describe_portal` tool. The tool is
+   * offered only when this is set, and it is called only when the model calls
+   * the tool: nothing of it goes into the system prompt or a message.
+   */
+  describePortal?: () => JsonObject;
 };

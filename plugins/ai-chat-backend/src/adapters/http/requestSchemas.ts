@@ -33,6 +33,7 @@ import {
   type DecideToolCallRequest,
   type InsertChatMessageRequest,
   type InsertQueuedMessageRequest,
+  type PortalSummary,
   type QueueChatMessageRequest,
   type ReorderQueueRequest,
   type ResumeChatRunRequest,
@@ -249,10 +250,17 @@ const messageBody = z.object(messageBodyShape).refine(hasTextOrImage, {
   path: ['text'],
 });
 
+/**
+ * What the client says the portal has. Any value is taken: what is not valid
+ * is left out later (`sanitizePortalSummary`), and the message goes on.
+ */
+const portal = z.custom<PortalSummary>().optional();
+
 export const sendMessageBody = requestContract<SendChatMessageRequest>()(
   z
     .object({
       ...messageBodyShape,
+      portal,
       modelId: id.optional(),
       reasoningEffort: reasoningEffort.optional(),
     })
@@ -262,8 +270,16 @@ export const sendMessageBody = requestContract<SendChatMessageRequest>()(
     }),
 );
 
-export const insertMessageBody =
-  requestContract<InsertChatMessageRequest>()(messageBody);
+export const insertMessageBody = requestContract<InsertChatMessageRequest>()(
+  z
+    // `portal` is taken and not used: an inserted message starts no run, and
+    // the run that is running keeps what it started with.
+    .object({ ...messageBodyShape, portal })
+    .refine(hasTextOrImage, {
+      message: 'must have text or at least one image',
+      path: ['text'],
+    }),
+);
 
 export const queueMessageBody =
   requestContract<QueueChatMessageRequest>()(messageBody);

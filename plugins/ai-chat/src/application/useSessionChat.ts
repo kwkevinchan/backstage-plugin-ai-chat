@@ -27,10 +27,12 @@ import {
   type ChatRun,
   type ChatRunStatus,
   type ChatSessionDetail,
+  type PortalSummary,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import {
   AiChatTransport,
+  withPortal,
   type ChatRequestBody,
 } from '../adapters/AiChatTransport';
 import { retryWhenBusy } from '../adapters/busyRetry';
@@ -100,6 +102,8 @@ export interface UseSessionChatOptions {
    * attaching a live DOM snapshot of the current page). Never called while typing.
    */
   prepareMessagePage?(page: ChatPageContext): ChatPageContext;
+  /** What the portal has; sent with a new or an inserted message. */
+  getPortal?(): PortalSummary | undefined;
   /** A message to send when the screen opens (the first message of a new session). */
   firstMessage?: string;
   /** Images of that first message. An image with no text is still sent. */
@@ -209,6 +213,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
       ? prepareMessagePageRef.current(current)
       : current;
   }, []);
+  const getPortalRef = useRef(options.getPortal);
+  getPortalRef.current = options.getPortal;
   const pendingDecision = useRef<{ callId: string; approved: boolean }>();
   /** The run goes on without this request: follow it when the request ends. */
   const followAfter = useRef(false);
@@ -381,6 +387,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         getPage: () => pageRef.current,
         getModelOptions: () => modelOptionsRef.current,
         getMessagePage,
+        getPortal: () => getPortalRef.current?.(),
         onDecisionTaken: () => {
           pendingDecision.current = undefined;
         },
@@ -761,11 +768,10 @@ export function useSessionChat(options: UseSessionChatOptions) {
       setFailure(undefined);
       setQueueNotice(undefined);
       try {
-        const item = await api.insertMessage(
-          sessionId,
-          runId,
-          messageBody(draft, getMessagePage()),
-        );
+        const item = await api.insertMessage(sessionId, runId, {
+          ...messageBody(draft, getMessagePage()),
+          ...withPortal(getPortalRef.current?.()),
+        });
         // The stream may have said the model read it before this answer came.
         if (!readSeqs.current.has(item.seq)) {
           const stored =

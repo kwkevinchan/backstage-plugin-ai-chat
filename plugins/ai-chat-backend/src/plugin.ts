@@ -662,6 +662,7 @@ export const aiChatPlugin = createBackendPlugin({
             signaler,
           },
           settings: {
+            appTitle: config.getOptionalString('app.title'),
             limits: {
               maxSteps: aiChat.maxSteps,
               maxToolCallsPerRun: aiChat.maxToolCallsPerRun,

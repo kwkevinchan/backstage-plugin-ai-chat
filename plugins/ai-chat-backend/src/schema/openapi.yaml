@@ -407,6 +407,53 @@ components:
           maxLength: 8000
           description: Structured visible content outline of the current page, sanitized and treated as untrusted data.
       required: [path]
+    PortalPage:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 100
+        path:
+          type: string
+          maxLength: 200
+          description: A path inside the portal that starts with a single `/`.
+        plugin:
+          type: string
+          maxLength: 100
+      required: [title, path]
+    PortalSummary:
+      type: object
+      description: 'What the portal has, as the client says it. It is untrusted, it is not stored, and only the `describe_portal` tool gives it to the model. What is not valid is left out, and the request goes on. The answer of the tool is at most 8 KB.'
+      properties:
+        title:
+          type: string
+          maxLength: 100
+        plugins:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                maxLength: 100
+              title:
+                type: string
+                maxLength: 100
+            required: [id]
+        pages:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PortalPage'
+        entityTabs:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/PortalPage'
+        truncated:
+          type: boolean
+      required: [pages]
     ChatSession:
       type: object
       properties:
@@ -1967,6 +2014,8 @@ paths:
                   description: Optional model id override; must be allowed for the session's agent (400 `ModelNotAllowed` otherwise).
                 reasoningEffort:
                   $ref: '#/components/schemas/ChatReasoningEffort'
+                portal:
+                  $ref: '#/components/schemas/PortalSummary'
               required: [text]
       responses:
         '200':
@@ -2093,6 +2142,10 @@ paths:
                   $ref: '#/components/schemas/ChatPageContext'
                 references:
                   $ref: '#/components/schemas/ChatReferenceInputs'
+                portal:
+                  allOf:
+                    - $ref: '#/components/schemas/PortalSummary'
+                  description: Accepted and not used. No run starts, and the run that is running keeps what it started with.
               required: [text]
       responses:
         '201':

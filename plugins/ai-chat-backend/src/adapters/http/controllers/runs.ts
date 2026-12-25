@@ -94,8 +94,15 @@ export class RunsController {
     body: unknown,
     res: Response,
   ): Promise<void> {
-    const { text, attachmentIds, page, references, modelId, reasoningEffort } =
-      parse(sendMessageBody, body);
+    const {
+      text,
+      attachmentIds,
+      page,
+      references,
+      modelId,
+      reasoningEffort,
+      portal,
+    } = parse(sendMessageBody, body);
     const handle = await this.useCases.sendMessage.execute({
       principal,
       sessionId,
@@ -105,6 +112,7 @@ export class RunsController {
       ...(references && { references }),
       ...(modelId !== undefined && { modelId }),
       ...(reasoningEffort !== undefined && { reasoningEffort }),
+      ...(portal !== undefined && { portal }),
     });
     await this.stream(res, handle);
   }

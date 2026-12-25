@@ -85,12 +85,13 @@
 
 送訊息、插入訊息、排入佇列的本文相同：
 
-| 欄位            | 型別     | 限制                                                                             |
-| --------------- | -------- | -------------------------------------------------------------------------------- |
-| `text`          | string   | 最長 8000 字元，前後空白會去掉。只有圖片時可以是空字串                           |
-| `attachmentIds` | string[] | 最多 100 個，不能重複。每個 id 是這個對話裡、還沒用過的圖片                      |
-| `page`          | object   | `{ path, entityRef? }`。`path` 以 `/` 開頭，最長 2000 字元，不能有空白或控制字元 |
-| `references`    | object[] | 最多 5 個，而且不超過 `aiChat.input.references.maxPerMessage`。見下表            |
+| 欄位            | 型別     | 限制                                                                                                                                |
+| --------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `text`          | string   | 最長 8000 字元，前後空白會去掉。只有圖片時可以是空字串                                                                              |
+| `attachmentIds` | string[] | 最多 100 個，不能重複。每個 id 是這個對話裡、還沒用過的圖片                                                                         |
+| `page`          | object   | `{ path, entityRef? }`。`path` 以 `/` 開頭，最長 2000 字元，不能有空白或控制字元                                                    |
+| `references`    | object[] | 最多 5 個，而且不超過 `aiChat.input.references.maxPerMessage`。見下表                                                               |
+| `portal`        | object   | 選填的 `PortalSummary`，只用於送出和插入。不合法的項目會略過；不寫入資料庫。只有 `describe_portal` 會交給模型。插入訊息收下但不使用 |
 
 - `text` 是空的、而且沒有圖片時，回 400 `Invalid request: text: must have text or at least one image`。
 - `references` 的每一項是下列兩種之一：
