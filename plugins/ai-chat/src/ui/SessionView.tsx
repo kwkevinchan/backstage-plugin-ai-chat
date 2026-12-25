@@ -574,6 +574,7 @@ export function SessionView(props: SessionViewProps) {
   const [busyDelegationId, setBusyDelegationId] = useState<string>();
   const [delegationBusyDraftId, setDelegationBusyDraftId] = useState<string>();
   const [delegationError, setDelegationError] = useState<string>();
+  const [delegationDraftsError, setDelegationDraftsError] = useState<string>();
   // Updated during render so an in-flight refresh can see a session change
   // before its effect cleanup runs.
   const delegationSessionRef = useRef(sessionId);
@@ -586,6 +587,7 @@ export function SessionView(props: SessionViewProps) {
   useEffect(() => {
     deliveredDelegationIdsRef.current = new Set();
     deliveredSeededSessionRef.current = undefined;
+    setDelegationDraftsError(undefined);
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const authErr = params.get('delegationAuthError');
@@ -594,10 +596,9 @@ export function SessionView(props: SessionViewProps) {
     }
   }, [sessionId]);
 
-  const applyDelegationSnapshot = useCallback(
+  const applyDelegationsList = useCallback(
     (
       requestedSessionId: string,
-      drafts: DelegationDraft[],
       items: ChatDelegationSummary[],
       allowReload: boolean,
       freshSinceMs?: number,
@@ -620,7 +621,6 @@ export function SessionView(props: SessionViewProps) {
         }
       }
       deliveredSeededSessionRef.current = requestedSessionId;
-      setDelegationDrafts(drafts);
       setDelegations(items);
       if (hasNewDelivery) {
         void chatReloadRef.current();
@@ -629,12 +629,15 @@ export function SessionView(props: SessionViewProps) {
     [],
   );
 
-  const refreshDelegations = useCallback(async () => {
-    if (!delegationEnabled) return;
-    const requestedSessionId = sessionId;
-    let snapshot: [DelegationDraft[], ChatDelegationSummary[]];
-    try {
-      snapshot = await Promise.all([
+  const loadDelegationState = useCallback(
+    async (
+      requestedSessionId: string,
+      allowReload: boolean,
+      freshSinceMs?: number,
+      isCancelled?: () => boolean,
+    ) => {
+      if (!delegationEnabled) return;
+      const [draftsResult, delegationsResult] = await Promise.allSettled([
         api.listDelegationDrafts
           ? api.listDelegationDrafts(requestedSessionId)
           : Promise.resolve([]),
@@ -642,38 +645,55 @@ export function SessionView(props: SessionViewProps) {
           ? api.listDelegations(requestedSessionId)
           : Promise.resolve([]),
       ]);
-    } catch {
-      return;
-    }
-    const [drafts, items] = snapshot;
-    applyDelegationSnapshot(requestedSessionId, drafts, items, true);
-  }, [api, applyDelegationSnapshot, delegationEnabled, sessionId]);
+      if (
+        isCancelled?.() ||
+        delegationSessionRef.current !== requestedSessionId
+      ) {
+        return;
+      }
+      if (draftsResult.status === 'fulfilled') {
+        setDelegationDrafts(draftsResult.value);
+        setDelegationDraftsError(undefined);
+      } else {
+        setDelegationDraftsError(describeError(draftsResult.reason));
+      }
+      if (delegationsResult.status === 'fulfilled') {
+        applyDelegationsList(
+          requestedSessionId,
+          delegationsResult.value,
+          allowReload,
+          freshSinceMs,
+        );
+      }
+    },
+    [api, applyDelegationsList, delegationEnabled],
+  );
+
+  const refreshDelegations = useCallback(async () => {
+    await loadDelegationState(sessionId, true);
+  }, [loadDelegationState, sessionId]);
 
   useEffect(() => {
     if (!delegationEnabled) return undefined;
     let cancelled = false;
     const requestedSessionId = sessionId;
     const freshSinceMs = Date.now() - 5_000;
-    const loadDrafts = api.listDelegationDrafts
-      ? api.listDelegationDrafts(requestedSessionId).catch(() => [])
-      : Promise.resolve([]);
-    const loadDelegations = api.listDelegations
-      ? api.listDelegations(requestedSessionId).catch(() => [])
-      : Promise.resolve([]);
-    Promise.all([loadDrafts, loadDelegations]).then(([drafts, items]) => {
-      if (cancelled) return;
-      applyDelegationSnapshot(
-        requestedSessionId,
-        drafts,
-        items,
-        false,
-        freshSinceMs,
-      );
-    });
+    void loadDelegationState(
+      requestedSessionId,
+      false,
+      freshSinceMs,
+      () => cancelled,
+    );
     return () => {
       cancelled = true;
     };
-  }, [api, applyDelegationSnapshot, delegationEnabled, sessionId, running]);
+  }, [
+    delegationEnabled,
+    loadDelegationState,
+    sessionId,
+    inRun,
+    chat.settledCount,
+  ]);
 
   const hasActiveDelegation = delegations.some(
     d =>
@@ -983,7 +1003,8 @@ export function SessionView(props: SessionViewProps) {
             {delegationEnabled &&
               (delegations.length > 0 ||
                 delegationDrafts.length > 0 ||
-                delegationError) && (
+                delegationError ||
+                delegationDraftsError) && (
                 <div className={cx('delegation-region')}>
                   <DelegationsPanel
                     delegations={delegations}
@@ -1004,6 +1025,25 @@ export function SessionView(props: SessionViewProps) {
                     }
                     onStop={id => void stopDelegation(id)}
                   />
+                  {delegationDraftsError && (
+                    <div
+                      className={cx('delegation-load-error')}
+                      role="alert"
+                      data-testid="delegation-drafts-error"
+                    >
+                      <span>
+                        Could not load delegation drafts:{' '}
+                        {delegationDraftsError}
+                      </span>
+                      <Button
+                        variant="secondary"
+                        size="small"
+                        onPress={() => void refreshDelegations()}
+                      >
+                        Retry
+                      </Button>
+                    </div>
+                  )}
                   {delegationDrafts.map(draft => (
                     <DelegationPlanCard
                       key={draft.id}

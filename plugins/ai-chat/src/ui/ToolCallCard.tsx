@@ -30,6 +30,7 @@ import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat
 import type { DecisionInfo } from '../domain/itemsToMessages';
 import {
   deniedReasonText,
+  isDelegationInformationMissing,
   isSystemDeniedReason,
   NOT_RUN,
   RESULT_NOT_KNOWN,
@@ -65,7 +66,9 @@ export function statusOfCall(
     if (call.result === NOT_RUN) return 'not_run';
     return 'failed';
   }
-  if (call.result !== undefined) return 'done';
+  if (call.result !== undefined) {
+    return isDelegationInformationMissing(call.result) ? 'needs_info' : 'done';
+  }
   if (call.approval) {
     if (call.approval.approved === undefined) return 'waiting';
     if (isSystemDeniedReason(call.approval.reason)) return 'blocked';
@@ -82,6 +85,7 @@ const STATUS: Record<
   allowed: { label: 'Allowed', tone: 'info' },
   running: { label: 'Running', tone: 'info' },
   done: { label: 'Done', tone: 'success' },
+  needs_info: { label: 'More info needed', tone: 'warning' },
   failed: { label: 'Failed', tone: 'danger' },
   rejected: { label: 'Denied', tone: 'danger' },
   blocked: { label: 'Blocked', tone: 'danger' },

@@ -63,8 +63,11 @@ import { ChatImages, messageAttachmentComponents } from './Attachments';
 import {
   PROPOSE_DELEGATION_TOOL,
   PinnedProposeDelegationResult,
+  ProposeDelegationSupersededContext,
   ProposeDelegationToolCall,
+  isSuccessfulProposeDelegationPart,
   parseAutoApproveDelegationResult,
+  parseInformationMissingDelegationResult,
 } from './DelegationAutoApproveCard';
 import { MarkdownText } from './MarkdownText';
 import { ModelInputs, ModelInputsLoaderContext } from './ModelInputs';
@@ -574,21 +577,69 @@ function AssistantMessage() {
     () => partitionWorkSteps(parts as readonly WorkStepPart[]),
     [parts],
   );
-  const pinnedToolIndices = useMemo(
-    () =>
-      partition.stepIndices.filter(index => {
-        const part = parts[index];
-        return (
-          part?.type === 'tool-call' &&
-          typeof part.toolName === 'string' &&
-          (isPinnedToolResult(part.toolName, toolResults) ||
-            (part.toolName === PROPOSE_DELEGATION_TOOL &&
-              !part.isError &&
-              parseAutoApproveDelegationResult(part.result) !== undefined))
-        );
-      }),
-    [partition.stepIndices, parts, toolResults],
-  );
+  const messageId = useAuiState(s => s.message.id);
+  const threadMessages = useAuiState(s => s.thread.messages);
+  const hasLaterProposeSuccess = useMemo(() => {
+    const currentIdx = threadMessages.findIndex(m => m.id === messageId);
+    if (currentIdx < 0) return false;
+    for (let i = currentIdx + 1; i < threadMessages.length; i += 1) {
+      const msg = threadMessages[i];
+      if (msg.role !== 'assistant') continue;
+      for (const part of msg.content) {
+        if (
+          part.type === 'tool-call' &&
+          part.toolName === PROPOSE_DELEGATION_TOOL &&
+          isSuccessfulProposeDelegationPart(part)
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }, [messageId, threadMessages]);
+  const pinnedToolIndices = useMemo(() => {
+    let lastLocalSuccessIndex = -1;
+    let lastUnresolvedProposeIndex = -1;
+    for (const index of partition.stepIndices) {
+      const part = parts[index];
+      if (
+        part?.type === 'tool-call' &&
+        part.toolName === PROPOSE_DELEGATION_TOOL
+      ) {
+        if (isSuccessfulProposeDelegationPart(part)) {
+          lastLocalSuccessIndex = index;
+        } else if (
+          part.isError ||
+          parseInformationMissingDelegationResult(part.result) !== undefined
+        ) {
+          lastUnresolvedProposeIndex = index;
+        }
+      }
+    }
+    const shouldPinNotice =
+      !hasLaterProposeSuccess &&
+      lastUnresolvedProposeIndex > lastLocalSuccessIndex;
+
+    return partition.stepIndices.filter(index => {
+      const part = parts[index];
+      if (part?.type !== 'tool-call' || typeof part.toolName !== 'string') {
+        return false;
+      }
+      if (isPinnedToolResult(part.toolName, toolResults)) {
+        return true;
+      }
+      if (part.toolName === PROPOSE_DELEGATION_TOOL) {
+        if (
+          !part.isError &&
+          parseAutoApproveDelegationResult(part.result) !== undefined
+        ) {
+          return true;
+        }
+        return shouldPinNotice && index === lastUnresolvedProposeIndex;
+      }
+      return false;
+    });
+  }, [hasLaterProposeSuccess, partition.stepIndices, parts, toolResults]);
   const copyText = useMemo(() => {
     const typed = parts as ReadonlyArray<{ type: string; text?: string }>;
     if (partition.stepIndices.length === 0) {
@@ -612,7 +663,11 @@ function AssistantMessage() {
   if (partition.stepIndices.length === 0) {
     return (
       <MessagePrimitive.Root style={{ display: 'contents' }}>
-        <MessagePrimitive.Parts components={assistantPartComponents} />
+        <ProposeDelegationSupersededContext.Provider
+          value={hasLaterProposeSuccess}
+        >
+          <MessagePrimitive.Parts components={assistantPartComponents} />
+        </ProposeDelegationSupersededContext.Provider>
         {showActions && (
           <MessageActions
             text={copyText}
