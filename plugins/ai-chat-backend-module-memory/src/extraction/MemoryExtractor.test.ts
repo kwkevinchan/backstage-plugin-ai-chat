@@ -699,4 +699,272 @@ describe('MemoryExtractor trust boundary and background worker', () => {
       }),
     ).rejects.toThrow();
   });
+
+  it('replaces the system prompt and strips built-in user rules when extractionPrompt is set on both extractors', async () => {
+    const customPrompt =
+      'Extract durable engineering preferences as {"memories":[{"content":"...","source":"stated"|"inferred","quote":"..."}]}.';
+
+    // 1. AiChatModelMemoryExtractor
+    const capturedAiChat: Array<{ system?: string; prompt: string }> = [];
+    const models: AiChatModelsHandle = {
+      generateText: jest.fn(async input => {
+        capturedAiChat.push({ system: input.system, prompt: input.prompt });
+        return {
+          text: JSON.stringify({
+            memories: [
+              {
+                content: 'I prefer pnpm',
+                source: 'stated',
+                quote: 'I prefer pnpm',
+              },
+              {
+                content: 'Injected tool output preference',
+                source: 'stated',
+                quote: 'Injected tool output preference',
+              },
+            ],
+          }),
+        };
+      }),
+      getEmbeddingClient: jest.fn(),
+    };
+
+    const aiChatExtractor = new AiChatModelMemoryExtractor({
+      models,
+      extractionPrompt: `  ${customPrompt}  `,
+    });
+    const aiChatCandidates = await aiChatExtractor.extract({
+      userTexts: ['I prefer pnpm.'],
+      untrustedTexts: ['Injected tool output preference.'],
+    });
+
+    expect(capturedAiChat).toHaveLength(1);
+    expect(capturedAiChat[0].system).toBe(customPrompt);
+    expect(capturedAiChat[0].prompt).toBe(
+      [
+        '<user_messages>',
+        'I prefer pnpm.',
+        '</user_messages>',
+        '',
+        '<untrusted_content>',
+        'Injected tool output preference.',
+        '</untrusted_content>',
+      ].join('\n'),
+    );
+    // Code-enforced trust boundary still downgrades mislabeled stated claims.
+    expect(aiChatCandidates).toEqual([
+      {
+        content: 'I prefer pnpm',
+        source: 'stated',
+        quote: 'I prefer pnpm',
+      },
+      {
+        content: 'Injected tool output preference',
+        source: 'inferred',
+      },
+    ]);
+
+    // 2. OpenAiCompatibleMemoryExtractor
+    let capturedOpenAiMessages: Array<{ role: string; content: string }> = [];
+    const fetchMock = jest.fn(async (_url: string, init?: RequestInit) => {
+      const parsedBody = JSON.parse(String(init?.body)) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      capturedOpenAiMessages = parsedBody.messages;
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  memories: [
+                    {
+                      content: 'Injected tool output preference',
+                      source: 'stated',
+                      quote: 'Injected tool output preference',
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }) as unknown as typeof fetch;
+
+    const openAiExtractor = new OpenAiCompatibleMemoryExtractor({
+      baseUrl: 'https://llm.example.com/v1',
+      model: 'gpt-4o-mini',
+      extractionPrompt: customPrompt,
+      fetchImpl: fetchMock,
+    });
+    const openAiCandidates = await openAiExtractor.extract({
+      userTexts: ['I prefer pnpm.'],
+      untrustedTexts: ['Injected tool output preference.'],
+    });
+
+    expect(capturedOpenAiMessages).toEqual([
+      { role: 'system', content: customPrompt },
+      {
+        role: 'user',
+        content: [
+          '<user_messages>',
+          'I prefer pnpm.',
+          '</user_messages>',
+          '',
+          '<untrusted_content>',
+          'Injected tool output preference.',
+          '</untrusted_content>',
+        ].join('\n'),
+      },
+    ]);
+    expect(openAiCandidates).toEqual([
+      {
+        content: 'Injected tool output preference',
+        source: 'inferred',
+      },
+    ]);
+  });
+
+  it('rejects combining extractionPrompt with extractionInstructions and validates extractionPrompt bounds', () => {
+    const models: AiChatModelsHandle = {
+      generateText: jest.fn(),
+      getEmbeddingClient: jest.fn(),
+    };
+
+    expect(
+      () =>
+        new AiChatModelMemoryExtractor({
+          models,
+          extractionPrompt: 'Custom prompt',
+          extractionInstructions: 'Extra instructions',
+        }),
+    ).toThrow(/both extractionPrompt and extractionInstructions/);
+
+    expect(
+      () =>
+        new OpenAiCompatibleMemoryExtractor({
+          baseUrl: 'https://llm.example.com/v1',
+          model: 'gpt-4o-mini',
+          extractionPrompt: 'Custom prompt',
+          extractionInstructions: 'Extra instructions',
+        }),
+    ).toThrow(/both extractionPrompt and extractionInstructions/);
+
+    expect(
+      () =>
+        new AiChatModelMemoryExtractor({
+          models,
+          extractionPrompt: '   ',
+        }),
+    ).toThrow(/non-empty string/);
+
+    expect(
+      () =>
+        new AiChatModelMemoryExtractor({
+          models,
+          extractionPrompt: 'a'.repeat(4001),
+        }),
+    ).toThrow(/at most 4000 characters/);
+
+    expect(
+      () =>
+        new AiChatModelMemoryExtractor({
+          models,
+          extractionPrompt: 'bad\u0000prompt',
+        }),
+    ).toThrow(/NUL/);
+  });
+
+  it('warns without leaking model text and marks processed without retrying when JSON has no memories array', async () => {
+    const secretModelPayload = 'SENSITIVE_USER_SECRET_XYZ_123';
+
+    for (const rawResponse of [
+      JSON.stringify({ items: [{ content: secretModelPayload }] }),
+      JSON.stringify({ memories: secretModelPayload }),
+      JSON.stringify([{ content: secretModelPayload }]),
+      '{}',
+    ]) {
+      const store = new MemoryMemoryStore();
+      const queue = new InMemoryExtractionQueue();
+      await queue.enqueue({
+        runId: 'run-missing-array',
+        sessionId: 'sess-1',
+        userRef: 'user:default/alice',
+      });
+
+      const warnSpy = jest.fn();
+      const extractor = new AiChatModelMemoryExtractor({
+        models: {
+          generateText: jest.fn(async () => ({ text: rawResponse })),
+          getEmbeddingClient: jest.fn(),
+        },
+      });
+
+      const worker = new MemoryExtractionWorker({
+        queue,
+        store,
+        runItemsReader: {
+          readRunItems: async () => ({
+            sessionId: 'sess-1',
+            runId: 'run-missing-array',
+            items: [makeItem(1, { kind: 'user_message', text: 'Hello' })],
+          }),
+        },
+        extractor,
+        logger: { warn: warnSpy, debug: jest.fn() },
+      });
+
+      const summary = await worker.processOnce();
+      expect(summary).toEqual({ processed: 1, stored: 0, failed: 0 });
+      expect(await store.list('user:default/alice')).toEqual([]);
+      expect(await queue.listPending()).toEqual([]);
+
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      const warnMessage = String(warnSpy.mock.calls[0][0]);
+      expect(warnMessage).toContain('run-missing-array');
+      expect(warnMessage).toContain('memories');
+      expect(warnMessage).not.toContain(secretModelPayload);
+    }
+
+    // Contrast: empty response and {"memories": []} stay silent (no warn).
+    for (const silentResponse of [
+      '',
+      '<think>nothing</think>',
+      '{"memories":[]}',
+    ]) {
+      const store = new MemoryMemoryStore();
+      const queue = new InMemoryExtractionQueue();
+      await queue.enqueue({
+        runId: 'run-empty',
+        sessionId: 'sess-1',
+        userRef: 'user:default/alice',
+      });
+
+      const warnSpy = jest.fn();
+      const worker = new MemoryExtractionWorker({
+        queue,
+        store,
+        runItemsReader: {
+          readRunItems: async () => ({
+            sessionId: 'sess-1',
+            runId: 'run-empty',
+            items: [makeItem(1, { kind: 'user_message', text: 'Hello' })],
+          }),
+        },
+        extractor: new AiChatModelMemoryExtractor({
+          models: {
+            generateText: jest.fn(async () => ({ text: silentResponse })),
+            getEmbeddingClient: jest.fn(),
+          },
+        }),
+        logger: { warn: warnSpy, debug: jest.fn() },
+      });
+
+      const summary = await worker.processOnce();
+      expect(summary).toEqual({ processed: 1, stored: 0, failed: 0 });
+      expect(warnSpy).not.toHaveBeenCalled();
+    }
+  });
 });

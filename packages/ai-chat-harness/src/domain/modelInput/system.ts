@@ -27,17 +27,17 @@ export function joinParts(parts: readonly (string | undefined)[]): string {
     .join('\n\n');
 }
 
-/** The static prefix: the prompt of the agent, the notice, then `instructions`. */
+/** The static prefix: the prompt of the agent, the optional notice, then `instructions`. */
 export function systemPromptOf(
   agent: AgentDefinition,
   instructions: readonly string[],
   prompts?: PromptOverrides,
 ): string {
-  return joinParts([
-    agent.systemPrompt,
-    prompts?.toolResultNotice ?? UNTRUSTED_OUTPUT_NOTICE,
-    ...instructions,
-  ]);
+  const toolResultNotice =
+    prompts?.toolResultNotice === false
+      ? undefined
+      : prompts?.toolResultNotice ?? UNTRUSTED_OUTPUT_NOTICE;
+  return joinParts([agent.systemPrompt, toolResultNotice, ...instructions]);
 }
 
 /**

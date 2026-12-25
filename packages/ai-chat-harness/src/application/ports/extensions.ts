@@ -185,6 +185,11 @@ export interface Skill {
   id: string;
   /** One-line summary placed in the step context. */
   description: string;
+  /**
+   * Optional tool patterns bound to this skill. When progressive tool loading
+   * is active, loading the skill reveals matching offered tools natively.
+   */
+  tools?: readonly string[];
   /** Returns the full Markdown instructions when the model calls `load_skill`. */
   load(ctx: StepContext): string | Promise<string>;
 }

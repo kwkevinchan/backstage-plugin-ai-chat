@@ -302,7 +302,9 @@ function assemble(
     input: {
       system: layout.system,
       messages,
-      tools: sortToolsById(extra.tools),
+      tools: extra.preserveToolOrder
+        ? [...extra.tools]
+        : sortToolsById(extra.tools),
     },
     earlier,
     steps,

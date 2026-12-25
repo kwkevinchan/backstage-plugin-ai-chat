@@ -164,7 +164,7 @@ export function createMemoryRouter(
       try {
         const userRef = await requireUserRef(req);
         if (!organizeEnabled || !deps.organizer) {
-          if (!res.writableEnded) {
+          if (!res.writableEnded && !res.destroyed) {
             res.status(503).json({
               error: 'Memory organization is not available.',
             });
@@ -176,17 +176,17 @@ export function createMemoryRouter(
         const preview = await deps.organizer.preview(memories, {
           signal: controller.signal,
         });
-        if (!res.writableEnded) {
+        if (!res.writableEnded && !res.destroyed) {
           res.status(200).json(preview);
         }
       } catch (err) {
         if (err instanceof MemoryOrganizeUnavailableError) {
-          if (!res.writableEnded) {
+          if (!res.writableEnded && !res.destroyed) {
             res.status(503).json({ error: err.message });
           }
           return;
         }
-        if (!res.writableEnded) {
+        if (!res.writableEnded && !res.destroyed) {
           next(err);
         }
       } finally {

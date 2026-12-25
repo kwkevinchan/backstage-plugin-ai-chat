@@ -15,10 +15,12 @@
  */
 
 import {
+  decidePolicy,
   decisionOf,
   needsApproval,
   type Item,
   type ToolCallItem,
+  type ToolDescriptor,
   type ToolResultBody,
 } from '../../domain';
 import type { HarnessEvent } from '../events';
@@ -33,6 +35,12 @@ import {
   executeLoadSkill,
   resolveStepSkills,
 } from './skills';
+import {
+  FIXED_BUILT_IN_TOOL_IDS,
+  LOAD_TOOLS_TOOL_ID,
+  executeLoadTools,
+  resolveSkillToolActivation,
+} from './toolLoading';
 import { stepContextOf } from './stepContext';
 
 /**
@@ -450,6 +458,23 @@ function batchesOf(calls: readonly ToolCallItem[]): Batch[] {
   return batches;
 }
 
+async function listOfferedExternalTools(
+  deps: AdvanceRunDeps,
+  req: AdvanceRunRequest,
+): Promise<ToolDescriptor[] | undefined> {
+  const listed = await settle(
+    () => deps.tools.list(req.ctx, { signal: req.signal }),
+    req.signal,
+  );
+  if (listed.aborted) return undefined;
+  if (!listed.ok) throw listed.error;
+  return listed.value.filter(
+    tool =>
+      !FIXED_BUILT_IN_TOOL_IDS.has(tool.id) &&
+      decidePolicy(tool, req.policy) !== 'deny',
+  );
+}
+
 /** Runs one call. `undefined` means the signal aborted. */
 async function run(
   deps: AdvanceRunDeps,
@@ -463,7 +488,53 @@ async function run(
       stepContextOf(req, call.step),
     );
     if (activeSkills === undefined) return undefined;
-    return executeLoadSkill(call, req, activeSkills);
+    return executeLoadSkill(
+      call,
+      req,
+      activeSkills,
+      req.toolLoading
+        ? async skill => {
+            try {
+              const offered = await listOfferedExternalTools(deps, req);
+              if (offered === undefined) return undefined;
+              return resolveSkillToolActivation({
+                skill,
+                offered,
+                policy: req.policy,
+                budget: req.budget,
+                toolLoading: req.toolLoading,
+              });
+            } catch {
+              return { kind: 'none' };
+            }
+          }
+        : undefined,
+    );
+  }
+  if (call.toolId === LOAD_TOOLS_TOOL_ID) {
+    const activeSkills = await resolveStepSkills(
+      req.agent,
+      deps.extensions,
+      stepContextOf(req, call.step),
+    );
+    if (activeSkills === undefined) return undefined;
+    try {
+      const offered = await listOfferedExternalTools(deps, req);
+      if (offered === undefined) return undefined;
+      return executeLoadTools(call, {
+        offered,
+        activeSkills,
+        policy: req.policy,
+        budget: req.budget,
+        toolLoading: req.toolLoading,
+      });
+    } catch (error) {
+      if (req.signal.aborted) return undefined;
+      return {
+        status: 'error',
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
   }
   try {
     const output = await deps.tools.execute(call, req.ctx, {

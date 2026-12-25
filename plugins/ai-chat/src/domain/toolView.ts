@@ -58,11 +58,22 @@ export type ToolStatus =
   | 'allowed' // decided to run, no result yet
   | 'running' // runs without a decision, no result yet
   | 'done'
+  | 'needs_info' // completed without creating a plan because more input is required
   | 'failed'
   | 'rejected' // denied by the user (or legacy denied without a reason)
   | 'blocked' // denied by the system (policy, limit, hook, or prior write timeout)
   | 'unknown' // may have run; the result was not stored
   | 'not_run'; // did not run, because the run ended first
+
+/** Whether a tool output indicates delegation drafting stopped for missing information. */
+export function isDelegationInformationMissing(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    (value as Record<string, unknown>).mode === 'information_missing'
+  );
+}
 
 /** The id of the action of a tool part: the name that follows `tool-`. */
 export function toolIdOf(part: ToolPart): string {
@@ -85,7 +96,9 @@ export function statusOfTool(part: ToolPart): ToolStatus {
     case 'approval-responded':
       return part.approval.approved ? 'allowed' : 'rejected';
     case 'output-available':
-      return 'done';
+      return isDelegationInformationMissing(part.output)
+        ? 'needs_info'
+        : 'done';
     case 'output-denied':
       return isSystemDeniedReason(part.approval?.reason)
         ? 'blocked'

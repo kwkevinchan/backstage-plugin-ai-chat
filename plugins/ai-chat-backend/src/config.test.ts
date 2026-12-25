@@ -20,7 +20,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { parse } from 'yaml';
 import { ConfigAgentCatalog } from './adapters/backstage/ConfigAgentCatalog';
-import { readAiChatConfig } from './config';
+import { disabledPromptNotices, readAiChatConfig } from './config';
 
 const llm = { baseUrl: 'https://llm.test/v1/', model: 'm' };
 
@@ -1156,7 +1156,7 @@ describe('the configuration in the reference docs', () => {
     });
     const reviewer = await catalog.agent('reviewer');
     expect(reviewer.title).toBe('Code reviewer');
-    expect(reviewer.systemPrompt).toContain('Rules that always apply');
+    expect(reviewer.systemPrompt).not.toContain('Rules that always apply');
     expect(reviewer.toolsets).toEqual(['catalog']);
     expect(reviewer.skills).toEqual(['code-review']);
     expect(reviewer.model).toBe('fast');
@@ -1289,22 +1289,40 @@ describe('aiChat.prompts', () => {
     );
   const read = (prompts?: unknown) => readAll(prompts).prompts;
 
-  it('reads delegationDraft apart from the prompts of the harness', () => {
-    const config = readAll({ delegationDraft: '  Draft it my way.  ' });
+  it('reads delegationDraft and title apart from the prompts of the harness', () => {
+    const config = readAll({
+      delegationDraft: '  Draft it my way.  ',
+      title: '  Name it briefly.  ',
+    });
     expect(config.delegationDraftPrompt).toBe('Draft it my way.');
+    expect(config.titlePrompt).toBe('Name it briefly.');
     expect(config.prompts).toBeUndefined();
     expect(readAll({})).not.toHaveProperty('delegationDraftPrompt');
+    expect(readAll({})).not.toHaveProperty('titlePrompt');
     expect(() => readAll({ delegationDraft: ' ' })).toThrow(
       /aiChat\.prompts\.delegationDraft must be a non-empty string/,
     );
+    expect(() => readAll({ title: ' ' })).toThrow(
+      /aiChat\.prompts\.title must be a non-empty string/,
+    );
   });
 
-  it('returns undefined when omitted or empty', () => {
+  it('returns undefined when omitted, empty, or all notices are set to true', () => {
     expect(read(undefined)).toBeUndefined();
     expect(read({})).toBeUndefined();
+    expect(
+      read({
+        summaryNotice: true,
+        referencesNotice: true,
+        pageNotice: true,
+        toolResultNotice: true,
+        contextProvidersNotice: true,
+        skillToolNotice: true,
+      }),
+    ).toBeUndefined();
   });
 
-  it('reads and trims all supported prompt overrides', () => {
+  it('reads and trims all supported prompt overrides and accepts false for each notice', () => {
     expect(
       read({
         summary: '  Custom summary prompt.  ',
@@ -1324,6 +1342,46 @@ describe('aiChat.prompts', () => {
       contextProvidersNotice: 'Custom context notice.',
       skillToolNotice: 'Custom skill notice.',
     });
+
+    const disabled = read({
+      summaryNotice: false,
+      referencesNotice: false,
+      pageNotice: false,
+      toolResultNotice: false,
+      contextProvidersNotice: false,
+      skillToolNotice: false,
+    });
+    expect(disabled).toEqual({
+      summaryNotice: false,
+      referencesNotice: false,
+      pageNotice: false,
+      toolResultNotice: false,
+      contextProvidersNotice: false,
+      skillToolNotice: false,
+    });
+    expect(disabledPromptNotices(disabled)).toEqual([
+      'prompts.summaryNotice',
+      'prompts.referencesNotice',
+      'prompts.pageNotice',
+      'prompts.toolResultNotice',
+      'prompts.contextProvidersNotice',
+      'prompts.skillToolNotice',
+    ]);
+  });
+
+  it('rejects string "true"/"false" for notice switches and booleans for full prompts', () => {
+    expect(() => read({ toolResultNotice: 'false' })).toThrow(
+      /aiChat\.prompts\.toolResultNotice must be a boolean \(false\)/,
+    );
+    expect(() => read({ pageNotice: 'TRUE' })).toThrow(
+      /aiChat\.prompts\.pageNotice must be a boolean \(true\)/,
+    );
+    expect(() => read({ skillToolNotice: 123 })).toThrow(
+      /aiChat\.prompts\.skillToolNotice must be a string or boolean/,
+    );
+    expect(() => read({ summary: false })).toThrow();
+    expect(() => readAll({ title: false })).toThrow();
+    expect(() => readAll({ delegationDraft: false })).toThrow();
   });
 
   it('rejects blank, NUL, and oversized prompt overrides with key path', () => {

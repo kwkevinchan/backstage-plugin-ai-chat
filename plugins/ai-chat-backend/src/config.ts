@@ -232,6 +232,11 @@ export interface AiChatConfig {
    * does not know delegations.
    */
   delegationDraftPrompt?: string;
+  /**
+   * Replaces the built-in system prompt that generates a session title
+   * (`aiChat.prompts.title`).
+   */
+  titlePrompt?: string;
   /** The model call that names a session (`aiChat.title`). */
   title: {
     timeoutSeconds: number;
@@ -1008,25 +1013,43 @@ function readQuickPrompts(config: Config): ChatQuickPrompt[] {
 }
 
 const MAX_PROMPT_OVERRIDE_LENGTH = 4000;
-const PROMPT_OVERRIDE_KEYS: readonly (keyof PromptOverrides)[] = [
-  'summary',
+const PROMPT_NOTICE_KEYS = [
   'summaryNotice',
   'referencesNotice',
   'pageNotice',
   'toolResultNotice',
   'contextProvidersNotice',
   'skillToolNotice',
-];
+] as const satisfies readonly (keyof PromptOverrides)[];
+
+/** Lists the `prompts.<key>` names explicitly disabled with `false`. */
+export function disabledPromptNotices(
+  prompts: PromptOverrides | undefined,
+): string[] {
+  if (!prompts) return [];
+  const disabled: string[] = [];
+  for (const key of PROMPT_NOTICE_KEYS) {
+    if (prompts[key] === false) {
+      disabled.push(`prompts.${key}`);
+    }
+  }
+  return disabled;
+}
 
 function readPrompts(config: Config): PromptOverrides | undefined {
   const section = config.getOptionalConfig('prompts');
   if (!section) return undefined;
   const out: PromptOverrides = {};
   let hasAny = false;
-  for (const key of PROMPT_OVERRIDE_KEYS) {
-    const prompt = readPrompt(section, key);
-    if (prompt === undefined) continue;
-    out[key] = prompt;
+  const summary = readPrompt(section, 'summary');
+  if (summary !== undefined) {
+    out.summary = summary;
+    hasAny = true;
+  }
+  for (const key of PROMPT_NOTICE_KEYS) {
+    const notice = readPromptNotice(section, key);
+    if (notice === undefined) continue;
+    out[key] = notice;
     hasAny = true;
   }
   return hasAny ? out : undefined;
@@ -1035,18 +1058,39 @@ function readPrompts(config: Config): PromptOverrides | undefined {
 function readPrompt(section: Config, key: string): string | undefined {
   const raw = section.getOptionalString(key);
   if (raw === undefined) return undefined;
-  if (raw.includes('\u0000')) {
+  return validatePromptText(raw, `aiChat.prompts.${key}`);
+}
+
+function readPromptNotice(
+  section: Config,
+  key: string,
+): string | false | undefined {
+  const raw = section.getOptional(key);
+  if (raw === undefined || raw === true) return undefined;
+  if (raw === false) return false;
+  if (typeof raw !== 'string') {
+    throw new InputError(`aiChat.prompts.${key} must be a string or boolean`);
+  }
+  const trimmed = raw.trim();
+  if (/^(?:true|false)$/i.test(trimmed)) {
     throw new InputError(
-      `aiChat.prompts.${key} must not contain NUL characters`,
+      `aiChat.prompts.${key} must be a boolean (${trimmed.toLowerCase()}), not the string "${trimmed}"`,
     );
+  }
+  return validatePromptText(raw, `aiChat.prompts.${key}`);
+}
+
+function validatePromptText(raw: string, path: string): string {
+  if (raw.includes('\u0000')) {
+    throw new InputError(`${path} must not contain NUL characters`);
   }
   const trimmed = raw.trim();
   if (!trimmed) {
-    throw new InputError(`aiChat.prompts.${key} must be a non-empty string`);
+    throw new InputError(`${path} must be a non-empty string`);
   }
   if (trimmed.length > MAX_PROMPT_OVERRIDE_LENGTH) {
     throw new InputError(
-      `aiChat.prompts.${key} must be at most ${MAX_PROMPT_OVERRIDE_LENGTH} characters, got ${trimmed.length}`,
+      `${path} must be at most ${MAX_PROMPT_OVERRIDE_LENGTH} characters, got ${trimmed.length}`,
     );
   }
   return trimmed;
@@ -1091,6 +1135,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
   const promptSection = config.getOptionalConfig('prompts');
   const delegationDraftPrompt =
     promptSection && readPrompt(promptSection, 'delegationDraft');
+  const titlePrompt = promptSection && readPrompt(promptSection, 'title');
   const tokenExchange = readTokenExchange(root);
   return {
     llm: readModel(config, 'llm'),
@@ -1208,6 +1253,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     quickPrompts: readQuickPrompts(config),
     ...(prompts !== undefined && { prompts }),
     ...(delegationDraftPrompt !== undefined && { delegationDraftPrompt }),
+    ...(titlePrompt !== undefined && { titlePrompt }),
     title: readTitle(config),
   };
 }

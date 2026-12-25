@@ -202,10 +202,12 @@ export async function runContextProviders(
     );
   }
   if (blocks.length === 0) return { providers: records };
+  const notice =
+    prompts?.contextProvidersNotice === false
+      ? undefined
+      : prompts?.contextProvidersNotice ?? CONTEXT_NOTICE;
   return {
-    text: [prompts?.contextProvidersNotice ?? CONTEXT_NOTICE, ...blocks].join(
-      '\n\n',
-    ),
+    text: [...(notice !== undefined ? [notice] : []), ...blocks].join('\n\n'),
     providers: records,
   };
 }

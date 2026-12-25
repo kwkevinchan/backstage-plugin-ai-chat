@@ -24,7 +24,7 @@ import {
   toSegments,
   type Segment,
 } from './messages';
-import { SUMMARY_NOTICE } from './notices';
+import { SUMMARY_LABEL, SUMMARY_NOTICE } from './notices';
 import { systemPromptOf, trailingContent } from './system';
 import { estimateTokens, tokensOfMessage } from './tokens';
 import { sortToolsById } from './tools';
@@ -106,7 +106,10 @@ export function layoutOf(
   }
 
   const system = systemPromptOf(agent, extra.instructions ?? [], extra.prompts);
-  const summaryNotice = extra.prompts?.summaryNotice ?? SUMMARY_NOTICE;
+  const summaryNotice =
+    extra.prompts?.summaryNotice === false
+      ? SUMMARY_LABEL
+      : extra.prompts?.summaryNotice ?? SUMMARY_NOTICE;
   const summaryMessages: ModelMessage[] = newest
     ? [
         {
@@ -115,10 +118,13 @@ export function layoutOf(
         },
       ]
     : [];
+  const orderedTools = extra.preserveToolOrder
+    ? [...extra.tools]
+    : sortToolsById(extra.tools);
   const fixedTokens =
     estimateTokens(system) +
     estimateTokens(trailingContent(extra.context)) +
-    estimateTokens(JSON.stringify(sortToolsById(extra.tools))) +
+    estimateTokens(JSON.stringify(orderedTools)) +
     summaryMessages.reduce((sum, m) => sum + tokensOfMessage(m, 0), 0);
 
   const imagesLeftOut = limitImageBytes(segments, budget);

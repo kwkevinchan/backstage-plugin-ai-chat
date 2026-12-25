@@ -26,14 +26,10 @@ import {
   aiChatHarnessExtensionPoint,
   aiChatModelsExtensionPoint,
   aiChatRunItemsExtensionPoint,
-  readProviderAuthConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { registerMemoryActions } from './actions';
-import {
-  DEFAULT_CORE_MAX_CHARS,
-  DEFAULT_SHORT_TERM_SEARCH_LIMIT,
-  createMemoryContextProvider,
-} from './context/memoryContextProvider';
+import { readMemoryModuleConfig } from './config';
+import { createMemoryContextProvider } from './context/memoryContextProvider';
 import { createRepoMemoryContextProvider } from './repo/repoMemoryProvider';
 import {
   MemoryExtractionWorker,
@@ -43,7 +39,6 @@ import {
   AiChatModelMemoryExtractor,
   HeuristicMemoryExtractor,
   OpenAiCompatibleMemoryExtractor,
-  normalizeExtractionInstructions,
   type MemoryExtractor,
 } from './extraction/MemoryExtractor';
 import {
@@ -51,38 +46,13 @@ import {
   OpenAiCompatibleTextGenerator,
   type MemoryTextGenerator,
 } from './extraction/textGenerator';
-import {
-  DEFAULT_ORGANIZE_TIMEOUT_SECONDS,
-  LlmMemoryOrganizer,
-} from './organize/MemoryOrganizer';
+import { LlmMemoryOrganizer } from './organize/MemoryOrganizer';
 import { createMemoryRouter } from './router';
-import {
-  DEFAULT_MAX_MEMORIES_PER_USER,
-  DEFAULT_PROMOTION_THRESHOLD,
-  DEFAULT_SHORT_TERM_TTL_DAYS,
-} from './store/MemoryStore';
 import {
   MEMORY_MIGRATIONS_TABLE,
   PgMemoryStore,
   assertPostgresMemoryDatabase,
 } from './store/PgMemoryStore';
-
-const DEFAULT_EXTRACTION_INTERVAL_SECONDS = 60;
-const DEFAULT_EXTRACTION_TIMEOUT_SECONDS = 30;
-
-function readPositiveInt(
-  value: number | undefined,
-  defaultValue: number,
-  key: string,
-): number {
-  if (value === undefined) return defaultValue;
-  if (!Number.isInteger(value) || value <= 0) {
-    throw new Error(
-      `Invalid config ${key}: expected a positive integer, got ${value}`,
-    );
-  }
-  return value;
-}
 
 /**
  * Optional Backstage backend module for `ai-chat` that provides per-user
@@ -137,46 +107,21 @@ export const aiChatMemoryModule = createBackendModule({
           tableName: MEMORY_MIGRATIONS_TABLE,
         });
 
-        const memConfig = config.getOptionalConfig('aiChat.memory');
-        const maxMemoriesPerUser = readPositiveInt(
-          memConfig?.getOptionalNumber('maxMemoriesPerUser'),
-          DEFAULT_MAX_MEMORIES_PER_USER,
-          'aiChat.memory.maxMemoriesPerUser',
-        );
-        const shortTermTtlDays = readPositiveInt(
-          memConfig?.getOptionalNumber('shortTermTtlDays'),
-          DEFAULT_SHORT_TERM_TTL_DAYS,
-          'aiChat.memory.shortTermTtlDays',
-        );
-        const promotionThreshold = readPositiveInt(
-          memConfig?.getOptionalNumber('promotionThreshold'),
-          DEFAULT_PROMOTION_THRESHOLD,
-          'aiChat.memory.promotionThreshold',
-        );
-        const coreMaxChars = readPositiveInt(
-          memConfig?.getOptionalNumber('coreMaxChars'),
-          DEFAULT_CORE_MAX_CHARS,
-          'aiChat.memory.coreMaxChars',
-        );
-        const shortTermSearchLimit = readPositiveInt(
-          memConfig?.getOptionalNumber('shortTermSearchLimit'),
-          DEFAULT_SHORT_TERM_SEARCH_LIMIT,
-          'aiChat.memory.shortTermSearchLimit',
-        );
-        const extractionIntervalSeconds = readPositiveInt(
-          memConfig?.getOptionalNumber('extractionIntervalSeconds'),
-          DEFAULT_EXTRACTION_INTERVAL_SECONDS,
-          'aiChat.memory.extractionIntervalSeconds',
-        );
-        const organizeTimeoutSeconds = readPositiveInt(
-          memConfig?.getOptionalNumber('organizeTimeoutSeconds'),
-          DEFAULT_ORGANIZE_TIMEOUT_SECONDS,
-          'aiChat.memory.organizeTimeoutSeconds',
-        );
-        const extractionInstructions = normalizeExtractionInstructions(
-          memConfig?.getOptionalString('extractionInstructions'),
-          'config aiChat.memory.extractionInstructions',
-        );
+        const parsedConfig = readMemoryModuleConfig(config, logger);
+        const {
+          maxMemoriesPerUser,
+          shortTermTtlDays,
+          promotionThreshold,
+          coreMaxChars,
+          shortTermSearchLimit,
+          extractionIntervalSeconds,
+          organizeTimeoutSeconds,
+          personalNotice,
+          repositoryNotice,
+          extractionInstructions,
+          extractionPrompt,
+          extractionModel,
+        } = parsedConfig;
 
         let extractor: MemoryExtractor = new HeuristicMemoryExtractor();
         // Organize uses `extractionModel` when configured, otherwise falls back
@@ -188,85 +133,53 @@ export const aiChatMemoryModule = createBackendModule({
             timeoutSeconds: organizeTimeoutSeconds,
           });
 
-        const modelConfig = memConfig?.getOptionalConfig('extractionModel');
-        if (modelConfig) {
-          const rawModelId = modelConfig.getOptionalString('modelId');
-          const modelId = rawModelId?.trim();
-          if (rawModelId !== undefined && !modelId) {
-            throw new Error(
-              'Invalid config aiChat.memory.extractionModel.modelId: must be a non-empty string',
-            );
-          }
-          const rawBaseUrl = modelConfig.getOptionalString('baseUrl')?.trim();
-          const rawModel = modelConfig.getOptionalString('model')?.trim();
-          const apiKey = modelConfig.getOptionalString('apiKey');
-          const auth = readProviderAuthConfig(
-            modelConfig,
-            'aiChat.memory.extractionModel',
-            apiKey,
-          );
-          const hasInline = Boolean(
-            rawBaseUrl !== undefined ||
-              rawModel !== undefined ||
-              apiKey !== undefined ||
-              auth !== undefined,
-          );
-          const timeoutSeconds = readPositiveInt(
-            modelConfig.getOptionalNumber('timeoutSeconds'),
-            DEFAULT_EXTRACTION_TIMEOUT_SECONDS,
-            'aiChat.memory.extractionModel.timeoutSeconds',
-          );
-
-          if (modelId !== undefined && hasInline) {
-            throw new Error(
-              'Invalid config aiChat.memory.extractionModel: cannot set both modelId and inline baseUrl/model/apiKey/auth',
-            );
-          }
-
-          if (modelId !== undefined || !hasInline) {
+        if (extractionModel) {
+          if (extractionModel.kind === 'managed') {
             // Delegate through ai-chat-backend's lazy models handle (default aiChat.llm or named modelId).
             const modelsHandle = models.getModelsHandle();
             extractor = new AiChatModelMemoryExtractor({
               models: modelsHandle,
-              ...(modelId !== undefined && { modelId }),
+              ...(extractionModel.modelId !== undefined && {
+                modelId: extractionModel.modelId,
+              }),
               ...(extractionInstructions !== undefined && {
                 extractionInstructions,
               }),
-              timeoutSeconds,
+              ...(extractionPrompt !== undefined && {
+                extractionPrompt,
+              }),
+              timeoutSeconds: extractionModel.timeoutSeconds,
             });
             organizeTextGenerator = new AiChatModelTextGenerator({
               models: modelsHandle,
-              ...(modelId !== undefined && { modelId }),
+              ...(extractionModel.modelId !== undefined && {
+                modelId: extractionModel.modelId,
+              }),
               timeoutSeconds: organizeTimeoutSeconds,
             });
           } else {
-            const baseUrl = (rawBaseUrl ?? '').trim();
-            if (!/^https?:\/\//i.test(baseUrl)) {
-              throw new Error(
-                'Invalid config aiChat.memory.extractionModel.baseUrl: must start with http:// or https://',
-              );
-            }
-            const model = (rawModel ?? '').trim();
-            if (!model) {
-              throw new Error(
-                'Invalid config aiChat.memory.extractionModel.model: must be a non-empty string',
-              );
-            }
             extractor = new OpenAiCompatibleMemoryExtractor({
-              baseUrl,
-              model,
-              apiKey,
-              ...(auth !== undefined && { auth }),
+              baseUrl: extractionModel.baseUrl,
+              model: extractionModel.model,
+              apiKey: extractionModel.apiKey,
+              ...(extractionModel.auth !== undefined && {
+                auth: extractionModel.auth,
+              }),
               ...(extractionInstructions !== undefined && {
                 extractionInstructions,
               }),
-              timeoutSeconds,
+              ...(extractionPrompt !== undefined && {
+                extractionPrompt,
+              }),
+              timeoutSeconds: extractionModel.timeoutSeconds,
             });
             organizeTextGenerator = new OpenAiCompatibleTextGenerator({
-              baseUrl,
-              model,
-              apiKey,
-              ...(auth !== undefined && { auth }),
+              baseUrl: extractionModel.baseUrl,
+              model: extractionModel.model,
+              apiKey: extractionModel.apiKey,
+              ...(extractionModel.auth !== undefined && {
+                auth: extractionModel.auth,
+              }),
               timeoutSeconds: organizeTimeoutSeconds,
             });
           }
@@ -321,6 +234,7 @@ export const aiChatMemoryModule = createBackendModule({
             coreMaxChars,
             shortTermSearchLimit,
             maxMemoriesPerUser,
+            ...(personalNotice !== undefined && { personalNotice }),
           }),
         );
 
@@ -330,6 +244,7 @@ export const aiChatMemoryModule = createBackendModule({
             urlReader,
             runItemsReader,
             logger,
+            ...(repositoryNotice !== undefined && { repositoryNotice }),
           }),
         );
 

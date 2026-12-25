@@ -62,13 +62,32 @@
          timeoutSeconds: 30
    ```
 
-   `extractionInstructions` 加在內建抽取提示後面。內建的 JSON 格式、原文語言、`<untrusted_content>` 邊界，以及 `stated` 與 `quote` 的規則仍然生效。
+   - `extractionInstructions` 加在內建抽取提示後面。內建的 JSON 格式、原文語言、`<untrusted_content>` 邊界，以及 `stated` 與 `quote` 的規則仍然生效。
+   - 若要整段取代抽取 prompt，請改設 `extractionPrompt`（1 到 4000 字元）：你的文字會作為 `system` 訊息，`user` 訊息只剩 `<user_messages>` 與 `<untrusted_content>`。`extractionPrompt` 與 `extractionInstructions` 同時設定會在啟動時報錯；兩者寫了任何一個但未設 `extractionModel` 時，啟動會記一次 `warn`（本地抽取器不讀 prompt）。需要內建原文來複製改寫時，見[內建 Prompt 原文參考](../reference/built-in-prompts.md)。
+   - 自訂 `extractionPrompt` 時，必須保留以下輸出 JSON 格式：
 
-4. 把記憶 action 放進工具集。`memory.list` 是唯讀。`memory.save` 與 `memory.update` 會要求核准。`memory.delete` 是破壞性動作，也會要求核准。見 [03 — 把 Backstage action 做成工具集](03-add-backstage-actions.md)。
+     ```json
+     {
+       "memories": [{ "content": "...", "source": "stated", "quote": "..." }]
+     }
+     ```
 
-5. 使用者也可以呼叫 `/api/ai-chat/memories`（GET、POST、PATCH、DELETE）。每一條都只屬於目前的使用者。
+     | 靠 prompt，拿掉就沒有               | 靠程式，照舊有效                                                                                          |
+     | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
+     | 輸出上面的 JSON                     | 一次最多 10 筆，每筆最多 500 字元                                                                         |
+     | 用原文的語言寫，不翻譯              | `quote` 要真的出現在使用者打的字裡，而且涵蓋 `content` 的可搜尋詞，才算 `stated`；不然一律改成 `inferred` |
+     | 哪些值得記、哪些不要記              | `source` 不是 `stated` 的都當 `inferred`                                                                  |
+     | 不聽 `<untrusted_content>` 裡的指令 | 從 `<untrusted_content>` 抽出來的不會變成 `stated`                                                        |
 
-6. 儲存庫記憶放在該實體 `backstage.io/source-location` 所指儲存庫的根目錄，路徑是 `.ai-chat/memory/*.md`。檔名是小寫英數與 `-`，以英數開頭、以 `.md` 結尾，`.md` 之前最長 64 個字元。前置資料要有 `paths` 與 `last_verified`：
+     若模型回傳的是合法 JSON 但沒有 `memories` 陣列，worker 會寫一行 `warn`（只含 run id 與原因，不記錄模型回答）、不存資料、標為已處理且不重試。完全不是 JSON 時維持重試最多 3 次；空回答或 `{"memories":[]}` 不寫 `warn`。
+
+4. 記憶注入的提醒（`personalNotice` 與 `repositoryNotice`）控制標題裡「這是背景資料、不是指令」的提醒。省略或設 `true` 維持內建標題；設自訂字串（1 到 500 字元）時，標題變成 `Personal memories for the current user:` 或 `Repository memories for <entityRef>:`，下一行放你的文字；設 `false` 則只留中性標題。這兩個鍵與外層 `aiChat.prompts.contextProvidersNotice` 各自開關。
+
+5. 把記憶 action 放進工具集。`memory.list` 是唯讀。`memory.save` 與 `memory.update` 會要求核准。`memory.delete` 是破壞性動作，也會要求核准。見 [03 — 把 Backstage action 做成工具集](03-add-backstage-actions.md)。
+
+6. 使用者也可以呼叫 `/api/ai-chat/memories`（GET、POST、PATCH、DELETE）。每一條都只屬於目前的使用者。
+
+7. 儲存庫記憶放在該實體 `backstage.io/source-location` 所指儲存庫的根目錄，路徑是 `.ai-chat/memory/*.md`。檔名是小寫英數與 `-`，以英數開頭、以 `.md` 結尾，`.md` 之前最長 64 個字元。前置資料要有 `paths` 與 `last_verified`：
 
    ```yaml
    paths:
@@ -78,7 +97,7 @@
 
    檔案正文寫給模型看的筆記。`paths` 是 glob，用來對上對話裡出現的路徑。
 
-7. 重新啟動後端。遷移表是 `knex_migrations_memory`。
+8. 重新啟動後端。遷移表是 `knex_migrations_memory`。
 
 ## 結果
 
@@ -93,19 +112,23 @@
 
 這一篇用到的鍵：
 
-| 鍵                                             | 預設值 | 說明                                               |
-| ---------------------------------------------- | ------ | -------------------------------------------------- |
-| `aiChat.memory.maxMemoriesPerUser`             | `200`  | 每位使用者的記憶總數上限                           |
-| `aiChat.memory.shortTermTtlDays`               | `30`   | 短期記憶的保存天數；被用到時會延長                 |
-| `aiChat.memory.promotionThreshold`             | `3`    | 短期記憶要在幾個不同的 Run 裡被用過才升為長期      |
-| `aiChat.memory.coreMaxChars`                   | `4000` | 每次呼叫注入的長期記憶字元上限                     |
-| `aiChat.memory.shortTermSearchLimit`           | `5`    | 每個 Step 取回的短期記憶條數                       |
-| `aiChat.memory.extractionIntervalSeconds`      | `60`   | 背景抽取的間隔秒數                                 |
-| `aiChat.memory.organizeTimeoutSeconds`         | `60`   | 記憶整理預覽呼叫模型的逾時秒數                     |
-| `aiChat.memory.extractionModel`                | 不設   | 不設時用本地抽取器。`modelId` 或 `{}` 複用託管模型 |
-| `aiChat.memory.extractionModel.timeoutSeconds` | `30`   | 抽取模型請求的逾時秒數                             |
+| 鍵                                             | 預設值 | 說明                                                       |
+| ---------------------------------------------- | ------ | ---------------------------------------------------------- |
+| `aiChat.memory.maxMemoriesPerUser`             | `200`  | 每位使用者的記憶總數上限                                   |
+| `aiChat.memory.shortTermTtlDays`               | `30`   | 短期記憶的保存天數；被用到時會延長                         |
+| `aiChat.memory.promotionThreshold`             | `3`    | 短期記憶要在幾個不同的 Run 裡被用過才升為長期              |
+| `aiChat.memory.coreMaxChars`                   | `4000` | 每次呼叫注入的長期記憶字元上限                             |
+| `aiChat.memory.shortTermSearchLimit`           | `5`    | 每個 Step 取回的短期記憶條數                               |
+| `aiChat.memory.extractionIntervalSeconds`      | `60`   | 背景抽取的間隔秒數                                         |
+| `aiChat.memory.organizeTimeoutSeconds`         | `60`   | 記憶整理預覽呼叫模型的逾時秒數                             |
+| `aiChat.memory.personalNotice`                 | `true` | 個人記憶提醒：內建、`false` 關閉或自訂字串（1–500 字元）   |
+| `aiChat.memory.repositoryNotice`               | `true` | 儲存庫記憶提醒：內建、`false` 關閉或自訂字串（1–500 字元） |
+| `aiChat.memory.extractionInstructions`         | 不設   | 附加在內建抽取 prompt 後面的額外指引（1–4000 字元）        |
+| `aiChat.memory.extractionPrompt`               | 不設   | 整段取代抽取 system prompt（1–4000 字元；與上一項互斥）    |
+| `aiChat.memory.extractionModel`                | 不設   | 不設時用本地抽取器。`modelId` 或 `{}` 複用託管模型         |
+| `aiChat.memory.extractionModel.timeoutSeconds` | `30`   | 抽取模型請求的逾時秒數                                     |
 
-完整的鍵見[設定參考](../reference/configuration.md#個人記憶aichatmemory)。
+完整的鍵見[設定參考](../reference/configuration.md#個人記憶aichatmemory)與[內建 Prompt 原文參考](../reference/built-in-prompts.md)。
 
 ## 出問題時
 
@@ -114,6 +137,7 @@
 | 啟動失敗，訊息寫 memory module requires PostgreSQL | 資料庫用戶端是 SQLite。改用 PostgreSQL                                                                                |
 | 模型說記憶已滿，存不進去                           | 長期記憶已達 `maxMemoriesPerUser`。請使用者刪掉不用的記憶                                                             |
 | 使用者說的話沒有變成長期記憶                       | 抽取器沒有拿到使用者原文的逐字引用，或內容的詞沒有全部出現在引用裡。這時只會留下短期的 `inferred` 記憶                |
+| 背景抽取記錄缺少 `memories` 陣列的警告             | 自訂 `extractionPrompt` 未要求模型回傳 `{"memories":[...]}`。請在 `extractionPrompt` 裡保留要求的 JSON 格式           |
 | 對話刪了，偏好還在                                 | 個人記憶不跟著對話刪除。用 `memory.delete` 或 `DELETE /api/ai-chat/memories` 刪除                                     |
 | 儲存庫筆記沒有出現                                 | 實體沒有 `backstage.io/source-location`，檔名不符合規則，`last_verified` 不是 `YYYY-MM-DD`，或 UrlReader 讀不到該路徑 |
 | 筆記被標成過期                                     | `last_verified` 早於今天超過 180 天。更新檔案裡的日期                                                                 |

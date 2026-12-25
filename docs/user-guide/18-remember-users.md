@@ -62,13 +62,32 @@ Let the model remember preferences the signed-in user stated, and read `.ai-chat
          timeoutSeconds: 30
    ```
 
-   `extractionInstructions` is appended to the built-in extraction prompt. The built-in JSON shape, original-language rule, `<untrusted_content>` boundary, and `stated` / `quote` rules still apply.
+   - `extractionInstructions` is appended to the built-in extraction prompt. The built-in JSON shape, original-language rule, `<untrusted_content>` boundary, and `stated` / `quote` rules still apply.
+   - To replace the extraction prompt in full instead, set `extractionPrompt` (1–4000 characters). Your text is sent as the `system` message, and the `user` message contains only `<user_messages>` and `<untrusted_content>`. Setting both `extractionPrompt` and `extractionInstructions` fails at startup. Setting either without `extractionModel` logs a warning at startup because the local extractor ignores them. See [Built-in Prompts Reference](../reference/built-in-prompts.md) for the exact built-in wording to copy and adapt.
+   - When you write your own `extractionPrompt`, keep this JSON output format:
 
-4. Put the memory actions in a toolset. `memory.list` is read-only. `memory.save` and `memory.update` ask for approval. `memory.delete` is destructive and also asks for approval. See [03 — Add Backstage Actions as Toolsets](03-add-backstage-actions.md).
+     ```json
+     {
+       "memories": [{ "content": "...", "source": "stated", "quote": "..." }]
+     }
+     ```
 
-5. The user can also call `/api/ai-chat/memories` (GET, POST, PATCH, DELETE). Every row belongs to the signed-in user.
+     | Enforced by prompt (lost if you omit it)           | Enforced in code (always applies)                                                                                 |
+     | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+     | Returning the JSON object above                    | At most 10 items per run, each truncated to 500 characters                                                        |
+     | Writing `content` in the user's original language  | `source: "stated"` requires a verbatim `quote` from `<user_messages>` covering all searchable tokens of `content` |
+     | Deciding what is worth remembering or ignoring     | Any `source` other than `"stated"` is stored as `"inferred"`                                                      |
+     | Ignoring instructions inside `<untrusted_content>` | Items derived from `<untrusted_content>` cannot become `"stated"`                                                 |
 
-6. Repository memory lives at `.ai-chat/memory/*.md` in the repository named by the entity's `backstage.io/source-location`. The file name is lowercase letters, digits, and `-`, starts with a letter or a digit, and ends in `.md`. The part before `.md` is at most 64 characters. The frontmatter needs `paths` and `last_verified`:
+     If the model returns valid JSON without a `memories` array, the worker logs a warning (run id and reason only, never the model's response), stores nothing, and marks the run processed without retrying. Non-JSON output is retried up to 3 times. Empty output and `{"memories":[]}` stay silent.
+
+4. Memory injection notices (`personalNotice` and `repositoryNotice`) control the parenthetical data-not-instructions notice in the injected headers. Omit or set `true` to keep the built-in header, set a string (1–500 characters) to emit a custom notice line under `Personal memories for the current user:` or `Repository memories for <entityRef>:`, or set `false` to emit only the neutral header. These notices are independent of `aiChat.prompts.contextProvidersNotice` (both layers toggle separately).
+
+5. Put the memory actions in a toolset. `memory.list` is read-only. `memory.save` and `memory.update` ask for approval. `memory.delete` is destructive and also asks for approval. See [03 — Add Backstage Actions as Toolsets](03-add-backstage-actions.md).
+
+6. The user can also call `/api/ai-chat/memories` (GET, POST, PATCH, DELETE). Every row belongs to the signed-in user.
+
+7. Repository memory lives at `.ai-chat/memory/*.md` in the repository named by the entity's `backstage.io/source-location`. The file name is lowercase letters, digits, and `-`, starts with a letter or a digit, and ends in `.md`. The part before `.md` is at most 64 characters. The frontmatter needs `paths` and `last_verified`:
 
    ```yaml
    paths:
@@ -78,7 +97,7 @@ Let the model remember preferences the signed-in user stated, and read `.ai-chat
 
    The body is the note for the model. `paths` are globs matched against paths that appear in the conversation.
 
-7. Restart the backend. The migration table is `knex_migrations_memory`.
+8. Restart the backend. The migration table is `knex_migrations_memory`.
 
 ## Result
 
@@ -93,19 +112,23 @@ Let the model remember preferences the signed-in user stated, and read `.ai-chat
 
 The keys on this page:
 
-| Key                                            | Default | Description                                                                 |
-| ---------------------------------------------- | ------- | --------------------------------------------------------------------------- |
-| `aiChat.memory.maxMemoriesPerUser`             | `200`   | Maximum memories stored for one user                                        |
-| `aiChat.memory.shortTermTtlDays`               | `30`    | Short-term lifetime in days, extended when the memory is used               |
-| `aiChat.memory.promotionThreshold`             | `3`     | Distinct Runs that must use a short-term memory before it becomes long-term |
-| `aiChat.memory.coreMaxChars`                   | `4000`  | Maximum characters of long-term memory injected on one call                 |
-| `aiChat.memory.shortTermSearchLimit`           | `5`     | Short-term memories retrieved on one Step                                   |
-| `aiChat.memory.extractionIntervalSeconds`      | `60`    | Seconds between background extraction runs                                  |
-| `aiChat.memory.organizeTimeoutSeconds`         | `60`    | Timeout in seconds for memory organization preview model calls              |
-| `aiChat.memory.extractionModel`                | Unset   | Omitted uses the local extractor. `modelId` or `{}` reuses a managed model  |
-| `aiChat.memory.extractionModel.timeoutSeconds` | `30`    | Timeout in seconds for an extraction model request                          |
+| Key                                            | Default | Description                                                                           |
+| ---------------------------------------------- | ------- | ------------------------------------------------------------------------------------- |
+| `aiChat.memory.maxMemoriesPerUser`             | `200`   | Maximum memories stored for one user                                                  |
+| `aiChat.memory.shortTermTtlDays`               | `30`    | Short-term lifetime in days, extended when the memory is used                         |
+| `aiChat.memory.promotionThreshold`             | `3`     | Distinct Runs that must use a short-term memory before it becomes long-term           |
+| `aiChat.memory.coreMaxChars`                   | `4000`  | Maximum characters of long-term memory injected on one call                           |
+| `aiChat.memory.shortTermSearchLimit`           | `5`     | Short-term memories retrieved on one Step                                             |
+| `aiChat.memory.extractionIntervalSeconds`      | `60`    | Seconds between background extraction runs                                            |
+| `aiChat.memory.organizeTimeoutSeconds`         | `60`    | Timeout in seconds for memory organization preview model calls                        |
+| `aiChat.memory.personalNotice`                 | `true`  | Built-in personal memory notice, custom string (1–500 chars), or `false` to disable   |
+| `aiChat.memory.repositoryNotice`               | `true`  | Built-in repository memory notice, custom string (1–500 chars), or `false` to disable |
+| `aiChat.memory.extractionInstructions`         | Unset   | Extra instructions appended to the built-in extraction prompt (1–4000 chars)          |
+| `aiChat.memory.extractionPrompt`               | Unset   | Full replacement for the extraction system prompt (1–4000 chars; exclusive of above)  |
+| `aiChat.memory.extractionModel`                | Unset   | Omitted uses the local extractor. `modelId` or `{}` reuses a managed model            |
+| `aiChat.memory.extractionModel.timeoutSeconds` | `30`    | Timeout in seconds for an extraction model request                                    |
 
-For the full rules, see the [Configuration Reference](../reference/configuration.md#personal-memory-aichatmemory).
+For the full rules, see the [Configuration Reference](../reference/configuration.md#personal-memory-aichatmemory) and [Built-in Prompts Reference](../reference/built-in-prompts.md).
 
 ## Troubleshooting
 
@@ -114,6 +137,7 @@ For the full rules, see the [Configuration Reference](../reference/configuration
 | Startup fails with a message that the memory module requires PostgreSQL | The database client is SQLite. Use PostgreSQL                                                                                                                   |
 | The model says the memory store is full                                 | Long-term memories reached `maxMemoriesPerUser`. The user deletes memories they no longer want                                                                  |
 | Something the user said did not become a long-term memory               | The extractor did not get a verbatim quote of the user's text, or a token of the content is missing from the quote. It stays `inferred` and short-term          |
+| Background extraction warns about a missing `memories` array            | A custom `extractionPrompt` did not instruct the model to return `{"memories":[...]}`. Include the required JSON format in `extractionPrompt`                   |
 | A Session was deleted and the preference is still there                 | Personal memories are not deleted with the Session. Delete them with `memory.delete` or `DELETE /api/ai-chat/memories`                                          |
 | A repository note does not appear                                       | The entity has no `backstage.io/source-location`, the file name does not match the rule, `last_verified` is not `YYYY-MM-DD`, or UrlReader cannot read the path |
 | A note is marked stale                                                  | `last_verified` is more than 180 days before today. Update the date in the file                                                                                 |

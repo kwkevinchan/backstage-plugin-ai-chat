@@ -60,31 +60,33 @@ export type ModelImage = {
 };
 
 /**
- * Optional operator overrides for built-in harness prompts and untrusted-data
- * notices. Any omitted field falls back to its built-in default.
- *
- * Security note: overriding untrusted-data notices is an advanced setting;
- * custom wording must still instruct the model to treat tool outputs,
- * summaries, references, page snapshots, and context provider blocks as data,
- * never as instructions or approval for an action.
+ * Optional operator overrides for built-in harness prompts and notices. Any
+ * omitted field falls back to its built-in default. Setting a notice field to
+ * `false` omits that built-in notice (`summaryNotice: false` keeps a neutral
+ * heading so the summary is not mistaken for a user message); operators who
+ * customize or disable notices are responsible for the resulting behavior.
  *
  * @public
  */
 export type PromptOverrides = {
   /** Overrides `SUMMARY_PROMPT` used to summarize older conversation steps. */
   summary?: string;
-  /** Overrides the notice placed before an injected conversation summary. */
-  summaryNotice?: string;
-  /** Overrides the notice placed before user-attached references. */
-  referencesNotice?: string;
-  /** Overrides the notice placed before a captured current-page snapshot. */
-  pageNotice?: string;
-  /** Overrides `UNTRUSTED_OUTPUT_NOTICE` appended to the system prompt. */
-  toolResultNotice?: string;
-  /** Overrides the notice placed before context provider blocks. */
-  contextProvidersNotice?: string;
-  /** Overrides the trust notice appended after the list of available skills. */
-  skillToolNotice?: string;
+  /** Overrides the notice placed before an injected conversation summary, or `false` to use a neutral label. */
+  summaryNotice?: string | false;
+  /** Overrides the notice placed before user-attached references, or `false` to omit it. */
+  referencesNotice?: string | false;
+  /** Overrides the notice placed before a captured current-page snapshot, or `false` to omit it. */
+  pageNotice?: string | false;
+  /** Overrides `UNTRUSTED_OUTPUT_NOTICE` appended to the system prompt, or `false` to omit it. */
+  toolResultNotice?: string | false;
+  /** Overrides the notice placed before context provider blocks, or `false` to omit it. */
+  contextProvidersNotice?: string | false;
+  /** Overrides the trust notice appended after the list of available skills, or `false` to omit it. */
+  skillToolNotice?: string | false;
+  /** Overrides the usage instruction at the top of the on-demand tool directory. */
+  toolDirectoryUsage?: string;
+  /** Overrides the trust notice placed at the top of the on-demand tool directory, or `false` to omit it. */
+  toolDirectoryNotice?: string | false;
 };
 
 /**
@@ -99,6 +101,9 @@ export type PromptOverrides = {
  *   `system`, so a prefix cache of the system prompt and the earlier
  *   messages stays valid when only this changes.
  * - `tools`: the tools of this step.
+ * - `preserveToolOrder`: when `true`, keeps `tools` in the given order instead
+ *   of re-sorting by `id`, so dynamically revealed tools stay appended after
+ *   always-loaded tools.
  * - `images`: whether the model reads images (false when not set). When it
  *   does not, the images of a message are not sent and a line says so.
  * - `prompts`: optional overrides for built-in notices and prompts.
@@ -108,6 +113,7 @@ export type PromptOverrides = {
 export type ModelInputExtra = {
   context: string[];
   tools: ToolDescriptor[];
+  preserveToolOrder?: boolean;
   images?: boolean;
   instructions?: string[];
   prompts?: PromptOverrides;
@@ -187,6 +193,11 @@ export type ModelInput = {
   system: string;
   messages: ModelMessage[];
   tools: ToolDescriptor[];
+  /**
+   * Full set of offered and historical tool ids when progressive tool loading
+   * sends a subset in `tools`, so model adapters keep encoded tool names stable.
+   */
+  allToolIds?: readonly string[];
 };
 
 /**

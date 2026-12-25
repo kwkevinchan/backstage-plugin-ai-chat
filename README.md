@@ -9,6 +9,8 @@ English | [繁體中文](README.zh-TW.md)
 
 Backstage AI Chat adds an audited, permission-aware AI chat workspace to Backstage. It supports full-page chat, a floating side panel, an entity-page tab, MCP and Backstage toolsets, write-tool approvals, AsyncTask polling, and optional external `AgentRuntime` modules.
 
+> **Acknowledgements:** This project draws design inspiration from [`drewswiredin/backstage-assistants`](https://github.com/drewswiredin/backstage-assistants) (Backstage integration patterns, floating side panel, page context, and pairing the Vercel AI SDK with `assistant-ui`), [`assistant-ui`](https://github.com/assistant-ui/assistant-ui) (unstyled chat UI primitives and external store adapter), and [`Vercel AI SDK`](https://github.com/vercel/ai) (UI message streaming protocol). Thanks to their authors and maintainers — see [Acknowledgements and Design References](docs/architecture.md#acknowledgements-and-design-references) for the full list of architectural references.
+
 ## Packages
 
 Install the two packages marked **Required**. Install an optional module only when you use that external runtime. Shared packages come in as dependencies.

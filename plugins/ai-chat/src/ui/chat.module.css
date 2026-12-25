@@ -400,6 +400,7 @@
   container-type: inline-size;
 }
 .chat-timeline {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -3078,13 +3079,19 @@
   gap: var(--bui-space-2);
   width: 100%;
   max-width: var(--chat-column-max-width, 820px);
+  max-height: min(32vh, 360px);
+  min-height: 0;
+  flex: 0 1 auto;
   margin: 0 auto;
-  padding: 0 var(--bui-space-3);
+  padding: var(--bui-space-2) var(--bui-space-3);
+  box-sizing: border-box;
+  overflow-y: auto;
 }
 .delegation-card,
 .delegation-pending-panel {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: var(--bui-space-2);
   padding: var(--bui-space-3);
   border: 1px solid var(--bui-border-1);
@@ -3251,9 +3258,17 @@
   justify-content: flex-end;
   gap: var(--bui-space-2);
 }
+.delegation-card > .delegation-card-actions {
+  position: sticky;
+  bottom: 0;
+  padding: var(--bui-space-2) 0;
+  border-top: 1px solid var(--bui-border-1);
+  background: var(--bui-bg-neutral-1);
+}
 .delegation-chains-panel {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: var(--bui-space-2);
   padding: var(--bui-space-3);
   border: 1px solid var(--bui-border-1);
@@ -3386,4 +3401,48 @@
   display: inline-flex;
   align-items: center;
   gap: var(--bui-space-2);
+}
+.delegation-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-space-1);
+  padding: var(--bui-space-2) var(--bui-space-3);
+  border: 1px solid var(--bui-border-1);
+  border-radius: var(--bui-radius-3);
+  font-size: var(--bui-font-size-2);
+}
+.delegation-notice-error {
+  border-color: var(--bui-border-danger);
+  background: var(--bui-bg-danger);
+  color: var(--bui-fg-danger-on-bg);
+}
+.delegation-notice-warning {
+  border-color: var(--bui-border-warning, var(--bui-border-2));
+  background: var(--bui-bg-warning);
+  color: var(--bui-fg-warning-on-bg);
+}
+.delegation-notice-title {
+  font-weight: 600;
+}
+.delegation-notice-body {
+  margin: 0;
+  font-size: var(--bui-font-size-1);
+}
+.delegation-notice-list {
+  margin: 0;
+  padding-left: var(--bui-space-4);
+  font-size: var(--bui-font-size-1);
+}
+.delegation-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--bui-space-2);
+  padding: var(--bui-space-2) var(--bui-space-3);
+  border: 1px solid var(--bui-border-danger);
+  border-radius: var(--bui-radius-3);
+  background: var(--bui-bg-danger);
+  color: var(--bui-fg-danger-on-bg);
+  font-size: var(--bui-font-size-2);
 }
