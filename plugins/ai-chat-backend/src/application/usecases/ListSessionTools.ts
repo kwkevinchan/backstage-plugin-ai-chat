@@ -15,9 +15,11 @@
  */
 
 import {
+  DESCRIBE_PORTAL_TOOL_ID,
   LOAD_SKILL_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
   decidePolicy,
+  describePortalDescriptor,
   loadSkillDescriptor,
   resolveStepSkills,
   updatePlanDescriptor,
@@ -95,6 +97,7 @@ export class ListSessionTools {
       // The tools the model is not offered are not listed: not the ones the
       // policy denies either, as in `callModel`.
       tool =>
+        tool.id !== DESCRIBE_PORTAL_TOOL_ID &&
         tool.id !== LOAD_SKILL_TOOL_ID &&
         tool.id !== UPDATE_PLAN_TOOL_ID &&
         decidePolicy(tool, policy) !== 'deny',
@@ -143,6 +146,7 @@ export class ListSessionTools {
         builtIn(loadSkillDescriptor(activeSkills));
       }
     }
+    builtIn(describePortalDescriptor());
     // Every agent may write a plan (D-07), in the order the model gets it.
     builtIn(updatePlanDescriptor());
 

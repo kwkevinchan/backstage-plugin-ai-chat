@@ -85,12 +85,13 @@ Stream chunk types: `start`, `start-step`, `text-start`, `text-delta`, `text-end
 
 Sending a message, inserting a message, and queueing a message use the same body:
 
-| Field           | Type     | Constraints                                                                                        |
-| --------------- | -------- | -------------------------------------------------------------------------------------------------- |
-| `text`          | string   | At most 8000 characters; leading and trailing whitespace is trimmed. May be empty if images exist  |
-| `attachmentIds` | string[] | At most 100 unique ids. Each id must be an unused image in this Session                            |
-| `page`          | object   | `{ path, entityRef? }`. `path` starts with `/`, at most 2000 characters, no whitespace or controls |
-| `references`    | object[] | At most 5 items, and not above `aiChat.input.references.maxPerMessage`. See table below            |
+| Field           | Type     | Constraints                                                                                                                                                                                        |
+| --------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `text`          | string   | At most 8000 characters; leading and trailing whitespace is trimmed. May be empty if images exist                                                                                                  |
+| `attachmentIds` | string[] | At most 100 unique ids. Each id must be an unused image in this Session                                                                                                                            |
+| `page`          | object   | `{ path, entityRef? }`. `path` starts with `/`, at most 2000 characters, no whitespace or controls                                                                                                 |
+| `references`    | object[] | At most 5 items, and not above `aiChat.input.references.maxPerMessage`. See table below                                                                                                            |
+| `portal`        | object   | Optional `PortalSummary`, for send and insert only. Entries that are not valid are left out; it is not stored. Only `describe_portal` gives it to the model. Insert accepts it and does not use it |
 
 - If `text` is empty and there are no images, the route returns 400 `Invalid request: text: must have text or at least one image`.
 - Each item in `references` has one of these two shapes:

@@ -24,9 +24,9 @@ The export count is the number of lines starting with `export` in each API repor
 
 | Entrypoint                                                                   | Role                  | API Report                                                           | Exports |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 134     |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 136     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 140     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 149     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
@@ -157,6 +157,8 @@ The Agent loop itself. It does not depend on Backstage. The backend plugin uses 
 | `PolicyName`               | type     | `allow`, `ask`, `deny`                                                                             |
 | `PolicySettings`           | type     | Administrator tool policy                                                                          |
 | `LOAD_SKILL_TOOL_ID`       | const    | Id of the built-in read-only tool `load_skill`                                                     |
+| `DESCRIBE_PORTAL_TOOL_ID`  | const    | Id of the built-in read-only tool `describe_portal`                                                |
+| `describePortalDescriptor` | function | `ToolDescriptor` of `describe_portal`                                                              |
 | `loadSkillDescriptor`      | function | `ToolDescriptor` of `load_skill`                                                                   |
 | `LOAD_TOOLS_TOOL_ID`       | const    | Id of the built-in read-only tool `load_tools`                                                     |
 | `loadToolsDescriptor`      | function | `ToolDescriptor` of `load_tools`                                                                   |
@@ -285,6 +287,9 @@ Types, permissions, constants, and functions shared between frontend and backend
 | `UpdateQueuedMessageRequest` | interface | Body of `PATCH /sessions/{id}/queue/{queuedId}`                                   |
 | `ReorderQueueRequest`        | interface | Body of `PUT /sessions/{id}/queue/order`                                          |
 | `InsertQueuedMessageRequest` | interface | Body of `POST /sessions/{id}/queue/{queuedId}/insert`                             |
+| `PortalSummary`              | type      | What the portal has; optional `portal` of the send and insert bodies              |
+| `PortalPlugin`               | type      | A plugin of a `PortalSummary`                                                     |
+| `PortalPage`                 | type      | A page or an entity tab of a `PortalSummary`                                      |
 | `DecideToolCallRequest`      | interface | Body of `POST /sessions/{id}/tool-calls/{callId}/decision`                        |
 | `ResumeChatRunRequest`       | interface | Body of `POST /sessions/{id}/resume`                                              |
 | `CreateChatShareRequest`     | interface | Body of `POST /sessions/{id}/shares`. Optional `viaRef` is checked and not stored |
@@ -409,6 +414,12 @@ Types, permissions, constants, and functions shared between frontend and backend
 | `MAX_REFERENCE_URL_LENGTH`        | const    | Maximum 2000 characters for a text snippet link              |
 | `MAX_PAGE_TITLE_LENGTH`           | const    | Maximum 300 characters for a captured page title             |
 | `MAX_PAGE_SNAPSHOT_LENGTH`        | const    | Hard maximum 8000 characters for a captured page snapshot    |
+| `MAX_PORTAL_PLUGINS`              | const    | At most 100 plugins                                          |
+| `MAX_PORTAL_PAGES`                | const    | At most 100 pages                                            |
+| `MAX_PORTAL_ENTITY_TABS`          | const    | At most 50 entity tabs                                       |
+| `MAX_PORTAL_NAME_LENGTH`          | const    | At most 100 characters for an id or a title                  |
+| `MAX_PORTAL_PATH_LENGTH`          | const    | At most 200 characters for a path                            |
+| `MAX_PORTAL_BYTES`                | const    | At most 8 KB for the answer of `describe_portal`             |
 | `DEFAULT_PAGE_SNAPSHOT_MAX_CHARS` | const    | Default maximum 6000 characters for a captured page snapshot |
 
 ```ts

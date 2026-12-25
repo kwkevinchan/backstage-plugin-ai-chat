@@ -1162,6 +1162,7 @@ export interface InsertChatMessageRequest {
   attachmentIds?: string[];
   // (undocumented)
   page?: ChatPageContext;
+  portal?: PortalSummary;
   references?: ChatReferenceInput[];
   // (undocumented)
   text: string;
@@ -1202,6 +1203,24 @@ export const MAX_PAGE_SNAPSHOT_LENGTH = 8000;
 
 // @public
 export const MAX_PAGE_TITLE_LENGTH = 300;
+
+// @public
+export const MAX_PORTAL_BYTES: number;
+
+// @public
+export const MAX_PORTAL_ENTITY_TABS = 50;
+
+// @public
+export const MAX_PORTAL_NAME_LENGTH = 100;
+
+// @public
+export const MAX_PORTAL_PAGES = 100;
+
+// @public
+export const MAX_PORTAL_PATH_LENGTH = 200;
+
+// @public
+export const MAX_PORTAL_PLUGINS = 100;
 
 // @public
 export const MAX_REFERENCE_TEXT_LENGTH = 4000;
@@ -1250,6 +1269,28 @@ export function modelEndReasonMessage(endReason: string): string | undefined;
 export type ModelEndReasonMessageKey = keyof typeof MODEL_END_REASON_MESSAGES;
 
 // @public
+export type PortalPage = {
+  title: string;
+  path: string;
+  plugin?: string;
+};
+
+// @public
+export type PortalPlugin = {
+  id: string;
+  title?: string;
+};
+
+// @public
+export type PortalSummary = {
+  title?: string;
+  plugins?: PortalPlugin[];
+  pages: PortalPage[];
+  entityTabs?: PortalPage[];
+  truncated?: boolean;
+};
+
+// @public
 export interface ProposeDelegationPlanResponse {
   authorizationUrl?: string;
   autoApproveSkippedReasons?: string[];
@@ -1294,6 +1335,7 @@ export interface SendChatMessageRequest {
   modelId?: string;
   // (undocumented)
   page?: ChatPageContext;
+  portal?: PortalSummary;
   reasoningEffort?: ChatReasoningEffort;
   references?: ChatReferenceInput[];
   // (undocumented)

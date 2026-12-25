@@ -60,6 +60,18 @@
 
 **不防止：** 工具自稱唯讀、但實際會改東西。action 是否唯讀由 action 自己標示；MCP 工具是否唯讀由 `aiChat.mcpServers.<id>.readOnlyTools` 決定。
 
+## 入口網站說明
+
+內建唯讀工具 `describe_portal` 回傳這個入口網站的外掛、頁面和實體分頁。清單由瀏覽器隨訊息放在 `portal` 送來。
+
+**防止：** 用戶端送來的清單進到系統提示詞或儲存的資料。清單視為不可信：後端丟掉不合法的項目（路徑必須以單一個 `/` 開頭）、限制項目數量、長度和回答大小（8 KB）、不寫入資料庫，而且只以工具呼叫結果的形式交給模型，受 `aiChat.prompts.toolResultNotice` 保護。把 `aiChat.policy.describe_portal` 設成 `deny` 可以關掉這個工具，設成 `ask` 則先詢問。
+
+**不防止：** 使用者在自己的 Run 送假清單。這只會改變模型回給這位使用者的答案。
+
+請求裡沒有清單時（排隊的訊息、重試、或核准後繼續的 Run），工具回傳 `app.title` 和 `/catalog`、`/docs`、`/ai-chat` 三個頁面。
+
+程式：`plugins/ai-chat-backend/src/domain/portal.ts#portalSummaryOf`。
+
 ## 執行前的再檢查
 
 **防止：** 使用者核准之後，工具、權限或政策改變，舊的核准仍然執行。

@@ -16,7 +16,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AssistantRuntimeProvider, ThreadPrimitive } from '@assistant-ui/react';
-import { identityApiRef, useApiHolder } from '@backstage/core-plugin-api';
+import {
+  configApiRef,
+  identityApiRef,
+  useApiHolder,
+} from '@backstage/core-plugin-api';
+import { appTreeApiRef } from '@backstage/frontend-plugin-api';
 import type { JsonObject } from '@backstage/types';
 import { Button } from '@backstage/ui';
 import { RiGitBranchLine, RiShareForwardLine } from '@remixicon/react';
@@ -37,6 +42,7 @@ import {
   type ChatShare,
   type ChatToolset,
   type DelegationDraft,
+  type PortalSummary,
   type SessionSignalActivity,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
@@ -47,6 +53,10 @@ import {
   useSessionRuntime,
 } from '../adapters/assistantUi/sessionRuntime';
 import { describeError } from '../adapters/describeError';
+import {
+  describePortalFromAppTree,
+  describePortalFromSidebarDom,
+} from '../adapters/describePortal';
 import { serializeCurrentPage } from '../adapters/serializeCurrentPage';
 import {
   createSendContentsStore,
@@ -187,10 +197,33 @@ export function SessionView(props: SessionViewProps) {
       inputConfig?.pageSnapshot?.maxChars,
     ],
   );
+  const apis = useApiHolder();
+  const appTree = apis.get(appTreeApiRef);
+  const config = apis.get(configApiRef);
+  // Read at the first send and kept: at the first render the sidebar of a
+  // legacy app may not be in the document yet.
+  const getPortal = useMemo(() => {
+    let portal: PortalSummary | undefined;
+    return () => {
+      if (portal) return portal;
+      try {
+        const title = config?.getOptionalString('app.title');
+        const read = appTree
+          ? describePortalFromAppTree(appTree.getTree().tree, { title })
+          : describePortalFromSidebarDom(document, { title });
+        // A list with no page says nothing: the backend has its own default.
+        if (read.pages.length > 0) portal = read;
+      } catch {
+        // The message goes without the list.
+      }
+      return portal;
+    };
+  }, [appTree, config]);
   const chat = useSessionChat({
     api,
     detail,
     page: contents.sentPage,
+    getPortal,
     prepareMessagePage,
     modelId: modelSelection.showModelSelector
       ? modelSelection.effectiveModelId
