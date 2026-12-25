@@ -102,6 +102,7 @@ import {
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
 import {
+  disabledPromptNotices,
   readAiChatConfig,
   type EmbeddingSettings,
   type ModelSettings,
@@ -283,7 +284,15 @@ export const aiChatPlugin = createBackendPlugin({
           knownSkills,
           knownModels,
           knownRuntimes,
+          aiChat.prompts,
         );
+        const disabledNotices = disabledPromptNotices(aiChat.prompts);
+        if (disabledNotices.length > 0) {
+          logger.info(
+            `AI chat disabled prompt notices: ${disabledNotices.join(', ')}`,
+            { disabledNotices },
+          );
+        }
         logger.info(
           `AI chat extensions: ${harnessExtensions.agents().length} agent(s), ${
             agentRuntimes.size
@@ -672,6 +681,9 @@ export const aiChatPlugin = createBackendPlugin({
             timeoutMs: aiChat.title.timeoutSeconds * 1000,
             ...(aiChat.title.reasoningEffort && {
               reasoningEffort: aiChat.title.reasoningEffort,
+            }),
+            ...(aiChat.titlePrompt !== undefined && {
+              systemPrompt: aiChat.titlePrompt,
             }),
           },
           retentionDays: aiChat.retentionDays,

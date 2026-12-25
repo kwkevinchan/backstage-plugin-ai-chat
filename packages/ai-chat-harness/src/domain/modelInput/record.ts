@@ -23,7 +23,12 @@ import {
   replaceImages,
   toSegments,
 } from './messages';
-import { EARLIER_OMITTED, STEPS_OMITTED, SUMMARY_NOTICE } from './notices';
+import {
+  EARLIER_OMITTED,
+  STEPS_OMITTED,
+  SUMMARY_LABEL,
+  SUMMARY_NOTICE,
+} from './notices';
 import { inRanges } from './ranges';
 import { joinParts, trailingContent } from './system';
 import type {
@@ -65,7 +70,10 @@ export function modelInputOfRecord(
     item => item.kind === 'summary' && item.seq === layout.summarySeq,
   );
   if (summary?.kind === 'summary') {
-    const summaryNotice = prompts?.summaryNotice ?? SUMMARY_NOTICE;
+    const summaryNotice =
+      prompts?.summaryNotice === false
+        ? SUMMARY_LABEL
+        : prompts?.summaryNotice ?? SUMMARY_NOTICE;
     messages.push({
       role: 'user',
       content: `${summaryNotice}\n${summary.text}`,

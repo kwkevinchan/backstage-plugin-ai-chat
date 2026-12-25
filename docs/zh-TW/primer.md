@@ -94,7 +94,7 @@ aiChat:
 - **是什麼。** 一組設定：system prompt、用哪個模型、能用哪些工具集、能載入哪些 Skill。使用者建立對話時選一個 Agent，之後這個對話一直用它。
 - **為什麼要有。** 一個「維運助理」和一個「文件助理」需要不同的指示和工具。
 - **在哪裡設定。** `aiChat.agents.<id>`。沒有設 `aiChat.agents` 時，只有一個 id 為 `default` 的 Agent。設了 `aiChat.agents.default` 會取代內建的那一個。
-- **system prompt。** 外掛有內建的規則，不能拿掉。Agent 的 `systemPrompt` 加在內建規則後面。Agent 沒有寫 `systemPrompt` 時，改加 `aiChat.systemPrompt`。兩段文字不會合在一起。
+- **system prompt。** 沒寫 `systemPrompt`（或只寫空白）時，Agent 使用內建規則（見[內建 Prompt 原文參考](reference/built-in-prompts.md)）。寫了 Agent 的 `systemPrompt`（或 Agent 沒寫時改用 `aiChat.systemPrompt`）會**整包取代**內建規則，兩段文字不會合在一起。安全提醒（`aiChat.prompts.*`）獨立控制，預設維持開啟。
 - **其他欄位。** `model` 指定模型 id，預設 `default`。`toolsets` 限制這個 Agent 能用的工具集；不寫表示全部，`[]` 表示沒有工具。`planning: required` 讓每個 Run 的第一個 Step 只能寫計畫。
 - 寫錯的值（不存在的工具集、Skill 或模型）會讓後端啟動失敗。
 

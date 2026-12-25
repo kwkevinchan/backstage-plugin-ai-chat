@@ -100,23 +100,23 @@
 
 ## 外掛的名詞
 
-| 名詞                 | 寫法         | 意思                                                                                                        |
-| -------------------- | ------------ | ----------------------------------------------------------------------------------------------------------- |
-| model                | 模型         | 回答訊息的 LLM 伺服器。`aiChat.llm` 是 id 為 `default` 的模型，`aiChat.models` 加別的模型                   |
-| system prompt        | 保留英文     | 送給模型的固定指示。內建規則加上 Agent 的 `systemPrompt`，或加上 `aiChat.systemPrompt`                      |
-| Skill                | 保留英文     | 一份 `SKILL.md` 指示。模型先只看到名稱和說明，需要時用 `load_skill` 讀全文                                  |
-| MCP server           | 保留英文     | 外部的 Model Context Protocol 伺服器，設在 `aiChat.mcpServers`                                              |
-| 唯讀                 | 唯讀         | action 自己標 `readOnly: true`，或 MCP 工具符合 `readOnlyTools`。其他工具都不是唯讀                         |
-| egress               | 保留英文     | 工具集標 `egress: true`，表示工具會把資料送出組織。這種工具一律要核准                                       |
-| 等待核准             | 等待核准     | Run 的狀態 `waiting_approval`：Step 裡有工具呼叫在等使用者決定。這時沒有後端在跑它                          |
-| 佇列                 | 佇列         | Run 進行中，使用者先排好、等 Run 結束才送出的訊息。上限 `aiChat.input.queue.maxMessages`                    |
-| 插入訊息             | 插入訊息     | Run 進行中，使用者送進同一個 Run 的訊息，模型下一次呼叫時讀到。上限 `aiChat.input.insert.maxPerRun`         |
-| 引用                 | 引用         | 訊息裡附上的 catalog 實體或一段文字。後端用使用者的身分讀實體。上限 `aiChat.input.references.maxPerMessage` |
-| 附件                 | 附件         | 對話裡上傳的圖片。存在資料庫，或設 `aiChat.attachments.store: s3` 時存在 S3                                 |
-| 長任務（async task） | 長任務       | 交給既有 action 去跑、Run 不等它結束的工作，例如 Temporal 流程。設在 `aiChat.asyncTasks`                    |
-| 計畫                 | 計畫         | 模型用內建的 `update_plan` 寫下的步驟清單，存成 `plan_update` 紀錄                                          |
-| 摘要                 | 摘要         | 模型輸入超過 `aiChat.context.tokenBudget` 時，舊的 Step 被換成的一段文字，存成 `summary` 紀錄               |
-| 寫入次數上限         | 寫入次數上限 | `aiChat.writesPerMinute`：每位使用者每分鐘最多執行幾次不是唯讀的工具（action 和 MCP 工具）                  |
+| 名詞                 | 寫法         | 意思                                                                                                               |
+| -------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
+| model                | 模型         | 回答訊息的 LLM 伺服器。`aiChat.llm` 是 id 為 `default` 的模型，`aiChat.models` 加別的模型                          |
+| system prompt        | 保留英文     | 送給模型的固定指示。寫了 Agent 的 `systemPrompt`（或 `aiChat.systemPrompt`）時整包取代內建規則；沒寫時使用內建規則 |
+| Skill                | 保留英文     | 一份 `SKILL.md` 指示。模型先只看到名稱和說明，需要時用 `load_skill` 讀全文                                         |
+| MCP server           | 保留英文     | 外部的 Model Context Protocol 伺服器，設在 `aiChat.mcpServers`                                                     |
+| 唯讀                 | 唯讀         | action 自己標 `readOnly: true`，或 MCP 工具符合 `readOnlyTools`。其他工具都不是唯讀                                |
+| egress               | 保留英文     | 工具集標 `egress: true`，表示工具會把資料送出組織。這種工具一律要核准                                              |
+| 等待核准             | 等待核准     | Run 的狀態 `waiting_approval`：Step 裡有工具呼叫在等使用者決定。這時沒有後端在跑它                                 |
+| 佇列                 | 佇列         | Run 進行中，使用者先排好、等 Run 結束才送出的訊息。上限 `aiChat.input.queue.maxMessages`                           |
+| 插入訊息             | 插入訊息     | Run 進行中，使用者送進同一個 Run 的訊息，模型下一次呼叫時讀到。上限 `aiChat.input.insert.maxPerRun`                |
+| 引用                 | 引用         | 訊息裡附上的 catalog 實體或一段文字。後端用使用者的身分讀實體。上限 `aiChat.input.references.maxPerMessage`        |
+| 附件                 | 附件         | 對話裡上傳的圖片。存在資料庫，或設 `aiChat.attachments.store: s3` 時存在 S3                                        |
+| 長任務（async task） | 長任務       | 交給既有 action 去跑、Run 不等它結束的工作，例如 Temporal 流程。設在 `aiChat.asyncTasks`                           |
+| 計畫                 | 計畫         | 模型用內建的 `update_plan` 寫下的步驟清單，存成 `plan_update` 紀錄                                                 |
+| 摘要                 | 摘要         | 模型輸入超過 `aiChat.context.tokenBudget` 時，舊的 Step 被換成的一段文字，存成 `summary` 紀錄                      |
+| 寫入次數上限         | 寫入次數上限 | `aiChat.writesPerMinute`：每位使用者每分鐘最多執行幾次不是唯讀的工具（action 和 MCP 工具）                         |
 
 ## 程式裡的名詞
 

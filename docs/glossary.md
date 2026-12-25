@@ -103,7 +103,7 @@ The same word means different things in different places. Use the terms in the *
 | Term             | Use              | Meaning                                                                                                                                                  |
 | ---------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | model            | model            | The LLM server that answers messages. `aiChat.llm` is the model with the id `default`. `aiChat.models` adds more models                                  |
-| system prompt    | system prompt    | The fixed instructions sent to the model: the built-in rules and the `systemPrompt` of the Agent, or `aiChat.systemPrompt`                               |
+| system prompt    | system prompt    | The fixed instructions sent to the model: the Agent's `systemPrompt` (or `aiChat.systemPrompt`) in full when set, or the built-in rules when omitted     |
 | Skill            | Skill            | One `SKILL.md` instruction. The model first sees only the name and the description. When it needs the full text, it calls `load_skill`                   |
 | MCP server       | MCP server       | An external Model Context Protocol server, set in `aiChat.mcpServers`                                                                                    |
 | read-only        | read-only        | An action that sets `readOnly: true` itself, or an MCP tool that matches `readOnlyTools`. All other tools are not read-only                              |

@@ -740,12 +740,12 @@ export type PolicySettings = {
 // @public
 export type PromptOverrides = {
   summary?: string;
-  summaryNotice?: string;
-  referencesNotice?: string;
-  pageNotice?: string;
-  toolResultNotice?: string;
-  contextProvidersNotice?: string;
-  skillToolNotice?: string;
+  summaryNotice?: string | false;
+  referencesNotice?: string | false;
+  pageNotice?: string | false;
+  toolResultNotice?: string | false;
+  contextProvidersNotice?: string | false;
+  skillToolNotice?: string | false;
 };
 
 // @public

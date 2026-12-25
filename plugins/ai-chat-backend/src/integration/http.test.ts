@@ -602,6 +602,57 @@ describe('the HTTP routes', () => {
       }
     });
 
+    it('does not put a custom systemPrompt into any HTTP response including model-inputs (H-10)', async () => {
+      const secretPrompt = 'CONFIDENTIAL OPERATOR SYSTEM PROMPT 98421';
+      const customWorld = await createWorld({
+        agents: { default: { systemPrompt: secretPrompt } },
+      });
+      try {
+        const host = customWorld.backend([[say('Fine.')]]);
+        open.push(host.supervisor);
+        const customApp = app(host);
+        const session = await as(
+          JANE,
+          request(customApp).post('/sessions'),
+        ).send({});
+        expect(session.status).toBe(201);
+        const id = session.body.id as string;
+        const streamRes = await as(
+          JANE,
+          request(customApp).post(`/sessions/${id}/runs`),
+        )
+          .send({ text: 'hello' })
+          .expect(200);
+        const detail = await as(
+          JANE,
+          request(customApp).get(`/sessions/${id}`),
+        ).expect(200);
+        const runId = detail.body.runs[0].id as string;
+        const modelInputs = await as(
+          JANE,
+          request(customApp).get(`/sessions/${id}/runs/${runId}/model-inputs`),
+        ).expect(200);
+        const inputConfigRes = await as(
+          JANE,
+          request(customApp).get('/input-config'),
+        ).expect(200);
+
+        expect(host.model.inputs[0].system).toContain(secretPrompt);
+        expect(host.model.inputs[0].system).not.toContain(SYSTEM_PROMPT_MARK);
+        for (const body of [
+          JSON.stringify(session.body),
+          streamRes.text,
+          JSON.stringify(detail.body),
+          JSON.stringify(modelInputs.body),
+          JSON.stringify(inputConfigRes.body),
+        ]) {
+          expect(body).not.toContain(secretPrompt);
+        }
+      } finally {
+        await customWorld.cleanup();
+      }
+    });
+
     it('refuses a bad body with 400, and stores nothing', async () => {
       const b = backend([[say('x')]]);
       const id = await newSession(b);

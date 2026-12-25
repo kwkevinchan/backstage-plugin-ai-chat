@@ -27,7 +27,7 @@ import {
   SUMMARY_NOTICE,
 } from '../domain/modelInput/notices';
 import { kit, RecordingModelInputs } from '../testing/fixture';
-import { say } from '../testing/ScriptedModel';
+import { callTool, say } from '../testing/ScriptedModel';
 import { CONTEXT_NOTICE } from './steps/contextProviders';
 import { UPDATE_PLAN_TOOL_ID } from './steps/plan';
 
@@ -202,5 +202,178 @@ describe('PromptOverrides and SUMMARY_PROMPT defaults', () => {
       role: 'user',
       content: 'CUSTOM SUMMARY NOTICE\nCustom summarized text.',
     });
+  });
+
+  it('omits each notice cleanly when set to false, keeps neutral summary label, and rebuilds identically via modelInputOfRecord', async () => {
+    const disabled: PromptOverrides = {
+      summaryNotice: false,
+      referencesNotice: false,
+      pageNotice: false,
+      toolResultNotice: false,
+      contextProvidersNotice: false,
+      skillToolNotice: false,
+    };
+
+    const log = [
+      { kind: 'user_message' as const, text: 'Old question.' },
+      { kind: 'agent_message' as const, text: 'Old answer.' },
+      {
+        kind: 'summary' as const,
+        coversUpToSeq: 2,
+        text: 'Earlier summary text.',
+      },
+      {
+        kind: 'user_message' as const,
+        text: 'Check this service.',
+        page: {
+          path: '/catalog/default/component/orders',
+          title: 'Orders',
+          snapshot: 'Visible page snapshot',
+        },
+        references: [
+          {
+            kind: 'text' as const,
+            text: 'Attached snippet',
+          },
+        ],
+      },
+    ];
+
+    const extensions = {
+      contextProviders: [{ id: 'custom-ctx', provide: () => 'Extra data' }],
+      skills: [
+        {
+          id: 'runbook',
+          description: 'Service runbook.',
+          load: () => 'Steps here.',
+        },
+      ],
+    };
+
+    const recordedInputs = new RecordingModelInputs();
+    const run = await kit({
+      agent: { id: 'default', systemPrompt: 'Only my custom prompt.' },
+      script: [[say('Done')]],
+      log,
+      extensions,
+      prompts: disabled,
+      modelInputs: recordedInputs,
+    });
+    expect((await run.execute()).outcome).toMatchObject({
+      status: 'completed',
+    });
+
+    const input = run.model.inputs[0];
+    // System prefix has custom prompt + skills list without toolResultNotice or skillToolNotice, no blank lines or "false".
+    expect(input.system).toBe(
+      [
+        'Only my custom prompt.',
+        'Available skills (call `load_skill` with the skill `id` when you need its full instructions):\n- runbook: Service runbook.',
+      ].join('\n\n'),
+    );
+    expect(input.system).not.toContain(UNTRUSTED_OUTPUT_NOTICE);
+    expect(input.system).not.toContain('false');
+
+    // Summary keeps neutral heading.
+    expect(input.messages[0]).toEqual({
+      role: 'user',
+      content:
+        'Summary of the earlier part of the conversation:\nEarlier summary text.',
+    });
+
+    // Page snapshot and references have no notice lines and no stray blank lines.
+    expect(input.messages[1].content).toBe(
+      [
+        'The user is on the page "/catalog/default/component/orders".',
+        'Page title: "Orders"',
+        '<current_page_snapshot>',
+        'Visible page snapshot',
+        '</current_page_snapshot>',
+        'Reference 1: a text:\n"Attached snippet"',
+        '',
+        'Check this service.',
+      ].join('\n'),
+    );
+    expect(input.messages[1].content).not.toContain(PAGE_SNAPSHOT_NOTICE);
+    expect(input.messages[1].content).not.toContain(REFERENCES_NOTICE);
+    expect(input.messages[1].content).not.toContain('false');
+
+    // Context providers start directly with Context from "..." after the trailing header.
+    const trailing = input.messages.at(-1)!.content;
+    expect(trailing).toContain('\n\nContext from "custom-ctx":\n> Extra data');
+    expect(trailing).not.toContain(CONTEXT_NOTICE);
+    expect(trailing).not.toContain('\n\n\n');
+    expect(trailing).not.toContain('false');
+
+    // modelInputOfRecord reconstructs the exact sent input when all notices are false.
+    const storedLog = await run.items.read('session-1');
+    expect(
+      modelInputOfRecord(storedLog, recordedInputs.records[0].input, disabled),
+    ).toEqual(input);
+  });
+
+  it('keeps toolResultNotice when systemPrompt is customized and notices are not touched', async () => {
+    const run = await kit({
+      agent: { id: 'default', systemPrompt: 'Custom prompt only.' },
+      script: [[say('Ok')]],
+    });
+    expect((await run.execute()).outcome).toMatchObject({
+      status: 'completed',
+    });
+    expect(run.model.inputs[0].system).toBe(
+      `Custom prompt only.\n\n${UNTRUSTED_OUTPUT_NOTICE}`,
+    );
+  });
+
+  it('still enforces write-tool approval and deny policy when all prompt notices are disabled', async () => {
+    const disabled: PromptOverrides = {
+      summaryNotice: false,
+      referencesNotice: false,
+      pageNotice: false,
+      toolResultNotice: false,
+      contextProvidersNotice: false,
+      skillToolNotice: false,
+    };
+
+    const writeTool = {
+      id: 'deploy:restart',
+      title: 'Restart',
+      description: 'Restart service',
+      inputSchema: { type: 'object', properties: {} },
+      schemaHash: 'h-write',
+      readOnly: false,
+    };
+    const deniedTool = {
+      id: 'deploy:delete',
+      title: 'Delete',
+      description: 'Delete service',
+      inputSchema: { type: 'object', properties: {} },
+      schemaHash: 'h-deny',
+      readOnly: false,
+    };
+
+    const run = await kit({
+      agent: { id: 'default', systemPrompt: 'Minimal.' },
+      tools: [{ descriptor: writeTool }, { descriptor: deniedTool }],
+      policy: { byTool: { 'deploy:delete': 'deny' } },
+      prompts: disabled,
+      script: [
+        [
+          callTool('c1', 'deploy:restart', {}),
+          callTool('c2', 'deploy:delete', {}),
+        ],
+      ],
+    });
+    const res = await run.execute();
+    expect(res.outcome).toMatchObject({ status: 'waiting_approval' });
+    // Denied tool is not even offered to the model.
+    expect(run.model.inputs[0].tools.map(t => t.id)).toContain(
+      'deploy:restart',
+    );
+    expect(run.model.inputs[0].tools.map(t => t.id)).not.toContain(
+      'deploy:delete',
+    );
+    // Write tool did not run without approval.
+    expect(run.tools.executed).toHaveLength(0);
   });
 });
