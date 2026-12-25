@@ -19,6 +19,7 @@ import type { AiChatRunItemsReader } from '@kwkevinchan/backstage-plugin-ai-chat
 import type { Knex } from 'knex';
 import type { MemoryStore } from '../store/MemoryStore';
 import {
+  ExtractionFormatError,
   partitionRunItemsForExtraction,
   type MemoryExtractor,
 } from './MemoryExtractor';
@@ -245,6 +246,14 @@ export class MemoryExtractionWorker {
         await this.deps.queue.markProcessed(entry.runId);
         processed += 1;
       } catch (err) {
+        if (err instanceof ExtractionFormatError) {
+          this.deps.logger.warn(
+            `Background memory extraction skipped for run ${entry.runId}: ${err.reason}`,
+          );
+          await this.deps.queue.markProcessed(entry.runId);
+          processed += 1;
+          continue;
+        }
         failed += 1;
         this.deps.logger.warn(
           `Background memory extraction failed for run ${entry.runId}: ${String(
