@@ -9,6 +9,8 @@
 
 Backstage AI Chat 為 Backstage 提供具權限控管與稽核紀錄的 AI 對話工作區。套件支援完整對話頁、側邊浮動面板、實體頁分頁、MCP 與 Backstage 工具集、寫入工具核准、AsyncTask 輪詢，以及選用的外部 `AgentRuntime` 模組。
 
+> **致謝：** 本專案在設計上借鑒自 [`drewswiredin/backstage-assistants`](https://github.com/drewswiredin/backstage-assistants)（Backstage 整合模式、浮動側邊面板、頁面上下文，以及 Vercel AI SDK 搭配 `assistant-ui` 的方向）、[`assistant-ui`](https://github.com/assistant-ui/assistant-ui)（無樣式對話 UI primitives 與外部 store adapter），以及 [`Vercel AI SDK`](https://github.com/vercel/ai)（UI 訊息串流協定）。感謝以上專案的作者與維護者，完整架構設計參考請見[致謝與設計參考](docs/zh-TW/architecture.md#致謝與設計參考)。
+
 ## 套件清單
 
 標示為「必裝」的兩個套件一定要安裝。選用模組只在你使用對應的外部 runtime 時才安裝。共用套件會隨相依一起裝進來。

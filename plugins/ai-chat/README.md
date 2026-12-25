@@ -10,6 +10,8 @@ and Deny) for every action that is not read-only. It also provides a floating
 side panel and an entity-page tab. It needs
 [`@kwkevinchan/backstage-plugin-ai-chat-backend`](https://www.npmjs.com/package/@kwkevinchan/backstage-plugin-ai-chat-backend).
 
+> **Acknowledgement:** Draws design inspiration from [`drewswiredin/backstage-assistants`](https://github.com/drewswiredin/backstage-assistants) (Backstage integration and floating side panel design) and [`assistant-ui`](https://github.com/assistant-ui/assistant-ui) (unstyled chat primitives and adapter interfaces).
+
 ## Install
 
 ```sh

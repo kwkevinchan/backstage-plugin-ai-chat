@@ -11,6 +11,8 @@ that is not read-only waits for the approval of the user. Sessions, runs, and
 items are stored in the plugin's own database tables. The HTTP routes are under
 `/api/ai-chat`.
 
+> **Acknowledgement:** Draws design inspiration from [`drewswiredin/backstage-assistants`](https://github.com/drewswiredin/backstage-assistants) (Backstage integration approach and connection-independent execution model) and [`Vercel AI SDK`](https://github.com/vercel/ai) (streaming protocol).
+
 ## Install
 
 ```sh
