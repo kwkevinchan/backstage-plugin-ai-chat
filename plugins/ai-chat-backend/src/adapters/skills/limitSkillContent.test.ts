@@ -93,4 +93,17 @@ describe('limitSkillContent', () => {
     );
     await expect(skill.load(ctx)).resolves.toBe(42);
   });
+
+  it('preserves optional tools patterns on the wrapped skill', () => {
+    const skill = limitSkillContent(
+      {
+        id: 'k8s-ops',
+        description: 'K8s ops',
+        tools: ['k8s:*', 'catalog:get-catalog-entity'],
+        load: () => 'body',
+      },
+      200,
+    );
+    expect(skill.tools).toEqual(['k8s:*', 'catalog:get-catalog-entity']);
+  });
 });

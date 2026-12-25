@@ -184,6 +184,43 @@ function findTool(tools, suffix) {
     ?.name;
 }
 
+/**
+ * Finds a tool id in the system prompt's on-demand tool directory whose id
+ * ends with `suffix`. Handles level-1 (`- source:name: ...`) and level-2
+ * (`source: name1, name2 (hint)`) directory lines.
+ */
+function findDirectoryToolId(systemText, suffix) {
+  if (!systemText) return undefined;
+  const lines = systemText.split('\n');
+  for (const raw of lines) {
+    const line = raw.trim();
+    const bullet = /^- ([^\s:]+(?::[^\s:]+)*?)(?::\s|$)/.exec(line);
+    if (bullet && bullet[1].endsWith(suffix)) {
+      return bullet[1];
+    }
+    const grouped = /^([A-Za-z0-9_.:/-]+)(?:\s+\([^)]*\))?:\s+(.+)$/.exec(line);
+    if (grouped && !line.startsWith('- ')) {
+      const source = grouped[1];
+      const names = grouped[2]
+        .split(',')
+        .map(part =>
+          part
+            .trim()
+            .replace(/\s+\([^)]*\)$/, '')
+            .trim(),
+        )
+        .filter(Boolean);
+      for (const shortName of names) {
+        const candidate = shortName.includes(':')
+          ? shortName
+          : `${source}:${shortName}`;
+        if (candidate.endsWith(suffix)) return candidate;
+      }
+    }
+  }
+  return undefined;
+}
+
 /** First line of the trailing context message the harness appends. */
 const TRAILING_CONTEXT_NOTICE =
   'Context for this step, placed after the conversation so the earlier messages stay unchanged:';
@@ -216,28 +253,154 @@ function userTexts(messages) {
 export function scriptedReply(body) {
   const messages = body.messages ?? [];
   const system = messages.find(message => message.role === 'system');
-  if (
-    contentText(system?.content).startsWith(
-      'Write a title for the conversation',
-    )
-  ) {
+  const systemText = contentText(system?.content);
+  if (systemText.startsWith('Write a title for the conversation')) {
     const user = messages.find(message => message.role === 'user');
     const source = /^User:\s*(.*)$/m.exec(contentText(user?.content));
     const title = (source?.[1] ?? '').trim().slice(0, 80);
     return { text: title.length > 0 ? title : 'Conversation' };
   }
-  const last = withoutTrailingContext(messages).at(-1);
+  const cleanMessages = withoutTrailingContext(messages);
+  const last = cleanMessages.at(-1);
   const tools = body.tools ?? [];
-  const call = (suffix, ...argsList) => {
+
+  const callWith = (allowLoadTools, suffix, ...argsList) => {
     const name = findTool(tools, suffix);
-    return name
-      ? {
-          calls: argsList.map(args => ({
-            name,
-            arguments: JSON.stringify(args),
-          })),
-        }
-      : { text: `The tool ${suffix} is not available.` };
+    if (name) {
+      return {
+        calls: argsList.map(args => ({
+          name,
+          arguments: JSON.stringify(args),
+        })),
+      };
+    }
+    if (allowLoadTools) {
+      const loadToolsName = findTool(tools, 'load_tools');
+      const dirToolId = findDirectoryToolId(systemText, suffix);
+      if (loadToolsName && dirToolId) {
+        return {
+          calls: [
+            {
+              name: loadToolsName,
+              arguments: JSON.stringify({ ids: [dirToolId] }),
+            },
+          ],
+        };
+      }
+    }
+    return { text: `The tool ${suffix} is not available.` };
+  };
+
+  const dispatchUserText = (
+    text,
+    { context, references, images, allowLoadTools, afterSkill },
+  ) => {
+    const call = (suffix, ...argsList) =>
+      callWith(allowLoadTools, suffix, ...argsList);
+    if (images.length > 0) {
+      const list = images
+        .map(i => `${i.mediaType} ${i.bytes} bytes`)
+        .join(', ');
+      return { text: `I can see ${images.length} image(s): ${list}.` };
+    }
+    if (/^where/i.test(text)) {
+      return {
+        text: context
+          ? `You asked where you are. ${context}`
+          : 'I do not know where you are.',
+      };
+    }
+    if (/^refs/i.test(text)) {
+      return {
+        text: references
+          ? `You added references.\n\n${'```'}\n${references}\n${'```'}\n`
+          : 'You added no references.',
+      };
+    }
+    const skillMatch = /^skill\s+([\w-]+)(?:\s+(.+))?$/is.exec(text);
+    if (skillMatch) {
+      if (!afterSkill) {
+        return callWith(false, 'load_skill', { id: skillMatch[1] });
+      }
+      const followUp = skillMatch[2]?.trim();
+      if (followUp) {
+        return dispatchUserText(followUp, {
+          context,
+          references,
+          images: [],
+          allowLoadTools,
+          afterSkill: true,
+        });
+      }
+      return { text: `Loaded skill ${skillMatch[1]}.` };
+    }
+    if (/^list/i.test(text)) return call('list-services', {});
+    if (/^restart both/i.test(text)) {
+      return call('restart-service', { name: 'search' }, { name: 'billing' });
+    }
+    const slow = /^slow restart\s+([\w-]+)/i.exec(text);
+    if (slow) return call('restart-service-slowly', { name: slow[1] });
+    const restart = /^restart\s+([\w-]+)/i.exec(text);
+    if (restart) return call('restart-service', { name: restart[1] });
+    if (/^story/i.test(text)) return { text: STORY };
+    const think = /^think\b\s*(.*)$/is.exec(text);
+    if (think) {
+      if (/^list/i.test(think[1])) {
+        return { reasoning: REASONING, ...call('list-services', {}) };
+      }
+      return {
+        reasoning: REASONING,
+        text: 'I thought about it first. Open "Reasoning" above to read how.',
+      };
+    }
+    if (/^wide table/i.test(text)) return { text: WIDE_TABLE };
+    if (/^table/i.test(text)) return { text: TABLE };
+    const hold = /^hold(?:\s+(\d+))?/i.exec(text);
+    if (hold) {
+      const seconds = Number(hold[1] ?? 5);
+      const words = Array.from(
+        { length: seconds * 10 },
+        (_, i) => `held${i + 1}`,
+      );
+      return {
+        text: `${words.join(' ')} [saw: ${userTexts(messages).join(' | ')}]`,
+        wordDelayMs: 100,
+      };
+    }
+    if (/^flaky\b/i.test(text)) {
+      flakySeen += 1;
+      if (flakySeen % 2 === 1) return { status: 503 };
+      return { text: 'Recovered after a gateway error.' };
+    }
+    if (/^fail-once\b/i.test(text)) {
+      failOnceSeen += 1;
+      if (failOnceSeen % 2 === 1) return { status: 400 };
+      return { text: 'Recovered on retry.' };
+    }
+    if (/^cutoff\b/i.test(text)) {
+      return {
+        text: 'The configuration is split into three parts. The first part controls limits, the second part',
+        finishReason: 'length',
+      };
+    }
+    if (/^fail/i.test(text)) return { failAfterMs: 3000 };
+    const also = /^also\s+(.*)$/is.exec(text);
+    if (also) return { text: `Got your addition: ${also[1]}` };
+    if (/^catalog/i.test(text))
+      return call('query-catalog-entities', { limit: 3 });
+    if (/^loop/i.test(text)) return call('list-services', {});
+    if (/^plan/i.test(text)) {
+      return callWith(false, 'update_plan', {
+        items: [
+          { text: 'Find the service in the catalog', status: 'completed' },
+          { text: 'Read its recent restarts', status: 'in_progress' },
+          { text: 'Restart it if it is stuck', status: 'pending' },
+        ],
+      });
+    }
+    return {
+      text: 'I can **list** the services, **restart** a service by name, or read the **catalog**. Try: `list services` or `restart payments`.',
+    };
   };
 
   if (last?.role === 'tool') {
@@ -260,11 +423,27 @@ export function scriptedReply(body) {
     if (asked?.some(name => name?.endsWith('update_plan'))) {
       return { text: 'The plan is written. I start with the first open step.' };
     }
-    const lastUser = [...withoutTrailingContext(messages)]
-      .reverse()
-      .find(m => m.role === 'user');
-    if (/^loop/i.test(splitContext(contentText(lastUser?.content)).text)) {
-      return call('list-services', {});
+    const lastUser = [...cleanMessages].reverse().find(m => m.role === 'user');
+    const lastUserParsed = splitContext(contentText(lastUser?.content));
+    const isOkResult = content.includes('"status":"ok"');
+    if (isOkResult && asked?.some(name => name?.endsWith('load_tools'))) {
+      return dispatchUserText(lastUserParsed.text, {
+        ...lastUserParsed,
+        images: [],
+        allowLoadTools: false,
+        afterSkill: false,
+      });
+    }
+    if (isOkResult && asked?.some(name => name?.endsWith('load_skill'))) {
+      return dispatchUserText(lastUserParsed.text, {
+        ...lastUserParsed,
+        images: [],
+        allowLoadTools: true,
+        afterSkill: true,
+      });
+    }
+    if (/^loop/i.test(lastUserParsed.text)) {
+      return callWith(true, 'list-services', {});
     }
     return {
       text: `Here is the result of the action:\n\n${jsonBlock(content)}`,
@@ -275,91 +454,13 @@ export function scriptedReply(body) {
     contentText(last?.content),
   );
   const images = imagesOf(last?.content);
-  if (images.length > 0) {
-    const list = images.map(i => `${i.mediaType} ${i.bytes} bytes`).join(', ');
-    return { text: `I can see ${images.length} image(s): ${list}.` };
-  }
-  if (/^where/i.test(text)) {
-    return {
-      text: context
-        ? `You asked where you are. ${context}`
-        : 'I do not know where you are.',
-    };
-  }
-  if (/^refs/i.test(text)) {
-    return {
-      text: references
-        ? `You added references.\n\n${'```'}\n${references}\n${'```'}\n`
-        : 'You added no references.',
-    };
-  }
-  if (/^list/i.test(text)) return call('list-services', {});
-  if (/^restart both/i.test(text)) {
-    return call('restart-service', { name: 'search' }, { name: 'billing' });
-  }
-  const slow = /^slow restart\s+([\w-]+)/i.exec(text);
-  if (slow) return call('restart-service-slowly', { name: slow[1] });
-  const restart = /^restart\s+([\w-]+)/i.exec(text);
-  if (restart) return call('restart-service', { name: restart[1] });
-  if (/^story/i.test(text)) return { text: STORY };
-  const think = /^think\b\s*(.*)$/is.exec(text);
-  if (think) {
-    if (/^list/i.test(think[1])) {
-      return { reasoning: REASONING, ...call('list-services', {}) };
-    }
-    return {
-      reasoning: REASONING,
-      text: 'I thought about it first. Open "Reasoning" above to read how.',
-    };
-  }
-  if (/^wide table/i.test(text)) return { text: WIDE_TABLE };
-  if (/^table/i.test(text)) return { text: TABLE };
-  const hold = /^hold(?:\s+(\d+))?/i.exec(text);
-  if (hold) {
-    const seconds = Number(hold[1] ?? 5);
-    const words = Array.from(
-      { length: seconds * 10 },
-      (_, i) => `held${i + 1}`,
-    );
-    return {
-      text: `${words.join(' ')} [saw: ${userTexts(messages).join(' | ')}]`,
-      wordDelayMs: 100,
-    };
-  }
-  if (/^flaky\b/i.test(text)) {
-    flakySeen += 1;
-    if (flakySeen % 2 === 1) return { status: 503 };
-    return { text: 'Recovered after a gateway error.' };
-  }
-  if (/^fail-once\b/i.test(text)) {
-    failOnceSeen += 1;
-    if (failOnceSeen % 2 === 1) return { status: 400 };
-    return { text: 'Recovered on retry.' };
-  }
-  if (/^cutoff\b/i.test(text)) {
-    return {
-      text: 'The configuration is split into three parts. The first part controls limits, the second part',
-      finishReason: 'length',
-    };
-  }
-  if (/^fail/i.test(text)) return { failAfterMs: 3000 };
-  const also = /^also\s+(.*)$/is.exec(text);
-  if (also) return { text: `Got your addition: ${also[1]}` };
-  if (/^catalog/i.test(text))
-    return call('query-catalog-entities', { limit: 3 });
-  if (/^loop/i.test(text)) return call('list-services', {});
-  if (/^plan/i.test(text)) {
-    return call('update_plan', {
-      items: [
-        { text: 'Find the service in the catalog', status: 'completed' },
-        { text: 'Read its recent restarts', status: 'in_progress' },
-        { text: 'Restart it if it is stuck', status: 'pending' },
-      ],
-    });
-  }
-  return {
-    text: 'I can **list** the services, **restart** a service by name, or read the **catalog**. Try: `list services` or `restart payments`.',
-  };
+  return dispatchUserText(text, {
+    context,
+    references,
+    images,
+    allowLoadTools: true,
+    afterSkill: false,
+  });
 }
 
 function chunk(delta, finish = null) {

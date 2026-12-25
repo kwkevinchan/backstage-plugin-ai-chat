@@ -31,6 +31,7 @@ export function limitSkillContent(skill: Skill, maxChars: number): Skill {
   return {
     id: skill.id,
     description: skill.description,
+    ...(skill.tools ? { tools: skill.tools } : {}),
     async load(ctx) {
       const content = await skill.load(ctx);
       if (typeof content !== 'string') return content;

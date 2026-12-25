@@ -998,6 +998,7 @@ describe('aiChat.toolOutput (T-09)', () => {
       [{ ' ': {} }, /must not be empty/],
       [{ update_plan: { redact: ['x'] } }, /built-in tool update_plan/],
       [{ load_skill: { redact: ['x'] } }, /built-in tool load_skill/],
+      [{ load_tools: { redact: ['x'] } }, /built-in tool load_tools/],
       [{ 'a:*': 'x' }, /aiChat\.toolOutput\.a:\* must be an object/],
       [{ 'a:*': { maxOutputChars: 99 } }, /maxOutputChars must be an integer/],
       [

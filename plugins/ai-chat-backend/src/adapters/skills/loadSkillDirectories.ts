@@ -93,6 +93,7 @@ export async function loadSkillsFromDirectories(
         lazyDirectorySkill(
           parsed.id,
           parsed.description,
+          parsed.tools,
           skillFile,
           root,
           logger,
@@ -124,6 +125,7 @@ export function mergeSkills(
 function lazyDirectorySkill(
   id: string,
   description: string,
+  tools: readonly string[] | undefined,
   skillFile: string,
   root: string,
   logger: LoggerService,
@@ -131,6 +133,7 @@ function lazyDirectorySkill(
   return {
     id,
     description,
+    ...(tools ? { tools } : {}),
     async load(ctx: StepContext): Promise<string> {
       try {
         // A link may have changed since startup.

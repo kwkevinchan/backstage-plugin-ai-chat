@@ -15,11 +15,15 @@
  */
 
 import { mockServices } from '@backstage/backend-test-utils';
-import type { ToolDescriptor } from '@kwkevinchan/ai-chat-harness';
+import {
+  LOAD_TOOLS_TOOL_ID,
+  type ToolDescriptor,
+} from '@kwkevinchan/ai-chat-harness';
 import {
   SchemaChecker,
   limitToolResult,
   schemaHashOf,
+  toolOutputLimitsOf,
   warnUnsafeAllows,
 } from './toolGuard';
 
@@ -100,6 +104,16 @@ describe('limitToolResult', () => {
     );
     expect(cut.truncated).toBe(true);
     expect(JSON.stringify(cut.output).length).toBeLessThanOrEqual(100);
+  });
+
+  it('keeps the installation limit and no redaction for built-in load_tools', () => {
+    expect(
+      toolOutputLimitsOf(
+        LOAD_TOOLS_TOOL_ID,
+        [{ pattern: '*', maxOutputChars: 500, redact: ['secret'] }],
+        20000,
+      ),
+    ).toEqual({ maxChars: 20000, redact: [] });
   });
 });
 

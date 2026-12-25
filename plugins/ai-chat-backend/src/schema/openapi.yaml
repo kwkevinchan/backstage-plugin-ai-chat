@@ -999,6 +999,9 @@ components:
         readOnly:
           type: boolean
           description: Whether the tool only reads. Any other tool asks for approval.
+        onDemand:
+          type: boolean
+          description: Whether the tool is loaded on demand from the tool directory rather than sent upfront.
       required: [id, description, readOnly]
     ChatAsyncTask:
       description: 'A long-running task the session dispatched, in the shape of an A2A task. Every string is untrusted data.'

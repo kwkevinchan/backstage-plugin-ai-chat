@@ -21,6 +21,12 @@ import { assertExtensionId } from './agentShape';
 /** Maximum characters kept for a one-line skill description (D-22). */
 export const MAX_SKILL_DESCRIPTION_CHARS = 1024;
 
+/** Maximum number of tool patterns a skill may bind. */
+export const MAX_SKILL_TOOL_PATTERNS = 50;
+
+/** Maximum length in characters for each skill tool pattern. */
+export const MAX_SKILL_TOOL_PATTERN_CHARS = 200;
+
 /** Reserved built-in skill provider ids. */
 export const BUILT_IN_SKILL_PROVIDER_IDS: readonly string[] = ['catalog'];
 
@@ -47,6 +53,44 @@ export function normalizeSkillDescription(
   return normalized;
 }
 
+/**
+ * Validates optional skill `tools` patterns: array of up to
+ * {@link MAX_SKILL_TOOL_PATTERNS} non-empty strings, each at most
+ * {@link MAX_SKILL_TOOL_PATTERN_CHARS} characters after trimming.
+ */
+export function normalizeSkillTools(
+  value: unknown,
+  path: string,
+): readonly string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) {
+    throw new InputError(`${path} must be an array of strings`);
+  }
+  if (value.length > MAX_SKILL_TOOL_PATTERNS) {
+    throw new InputError(
+      `${path} must contain at most ${MAX_SKILL_TOOL_PATTERNS} entries`,
+    );
+  }
+  const out: string[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const entry = value[i];
+    if (typeof entry !== 'string') {
+      throw new InputError(`${path}[${i}] must be a string`);
+    }
+    const trimmed = entry.trim();
+    if (trimmed.length === 0) {
+      throw new InputError(`${path}[${i}] must not be empty`);
+    }
+    if (trimmed.length > MAX_SKILL_TOOL_PATTERN_CHARS) {
+      throw new InputError(
+        `${path}[${i}] must be at most ${MAX_SKILL_TOOL_PATTERN_CHARS} characters`,
+      );
+    }
+    out.push(trimmed);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 /** Validates a skill registered through `aiChatHarnessExtensionPoint.addSkill`. */
 export function readExtensionSkill(value: unknown): Skill {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -61,6 +105,7 @@ export function readExtensionSkill(value: unknown): Skill {
     record.description,
     `skill ${record.id}.description`,
   );
+  const tools = normalizeSkillTools(record.tools, `skill ${record.id}.tools`);
   if (typeof record.load !== 'function') {
     throw new InputError(`skill ${record.id}: load must be a function`);
   }
@@ -68,6 +113,7 @@ export function readExtensionSkill(value: unknown): Skill {
   return {
     id: record.id,
     description,
+    ...(tools ? { tools } : {}),
     load: ctx => load.call(value, ctx),
   };
 }

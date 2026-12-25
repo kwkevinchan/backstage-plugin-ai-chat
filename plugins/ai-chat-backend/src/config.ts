@@ -39,6 +39,7 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   LOAD_SKILL_TOOL_ID,
+  LOAD_TOOLS_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
   type PromptOverrides,
   type ReasoningEffort,
@@ -322,7 +323,11 @@ const MAX_WRITES_PER_MINUTE = 10000;
  */
 const MAX_OBJECT_PREFIX_LENGTH = 512;
 /** The tools of the core: `toolOutput` does not apply to them. */
-const BUILT_IN_TOOL_IDS = [UPDATE_PLAN_TOOL_ID, LOAD_SKILL_TOOL_ID];
+const BUILT_IN_TOOL_IDS = [
+  UPDATE_PLAN_TOOL_ID,
+  LOAD_SKILL_TOOL_ID,
+  LOAD_TOOLS_TOOL_ID,
+];
 
 function positiveInt(
   config: Config,

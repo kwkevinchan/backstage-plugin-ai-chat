@@ -1173,5 +1173,72 @@ describe('progressive tool loading', () => {
       expect(result.outcome.status).toBe('waiting_approval');
       expect(writeExec).not.toHaveBeenCalled();
     });
+
+    it('omits skill recommendations from load_tools(["*"]) when load_skill is denied by policy', async () => {
+      const run = await kit({
+        script: [
+          [callTool('mc-1', LOAD_TOOLS_TOOL_ID, { ids: ['*'] })],
+          [say('done')],
+        ],
+        tools: [fakeTool('k8s:list_pods'), fakeTool('k8s:get_pod')],
+        extensions: {
+          skills: [makeSkill('k8s-ops', { tools: ['k8s:*'] })],
+        },
+        policy: { byTool: { [LOAD_SKILL_TOOL_ID]: 'deny' } },
+        toolLoading: makeLoading(),
+      });
+      await run.execute();
+
+      const results = (await run.read()).filter(i => i.kind === 'tool_result');
+      expect(results).toHaveLength(1);
+      const output =
+        results[0].kind === 'tool_result'
+          ? (results[0].output as {
+              sources?: Array<{ source: string; skills?: string[] }>;
+            })
+          : undefined;
+      expect(output?.sources).toEqual([{ source: 'k8s', count: 2 }]);
+    });
+
+    it('rejects dynamic SkillProvider skills whose tools exceed 50 patterns or 200 chars per pattern', async () => {
+      const validSkill = makeSkill('valid-skill', {
+        tools: Array.from({ length: 50 }, (_, i) => `src:t${i}`),
+      });
+      const tooManyTools = makeSkill('too-many', {
+        tools: Array.from({ length: 51 }, (_, i) => `src:t${i}`),
+      });
+      const tooLongPattern = makeSkill('too-long', {
+        tools: [`src:${'a'.repeat(197)}`],
+      });
+      const exact200Pattern = makeSkill('exact-200', {
+        tools: [`src:${'a'.repeat(196)}`],
+      });
+
+      const run = await kit({
+        script: [[say('done')]],
+        tools: [fakeTool('src:t0')],
+        extensions: {
+          skillProviders: [
+            {
+              id: 'dyn',
+              provide: async () => [
+                validSkill,
+                tooManyTools,
+                tooLongPattern,
+                exact200Pattern,
+              ],
+            },
+          ],
+        },
+        toolLoading: makeLoading(),
+      });
+      await run.execute();
+
+      const system = run.model.inputs[0].system;
+      expect(system).toContain('- valid-skill:');
+      expect(system).toContain('- exact-200:');
+      expect(system).not.toContain('- too-many:');
+      expect(system).not.toContain('- too-long:');
+    });
   });
 });

@@ -17,7 +17,10 @@
 import { InputError } from '@backstage/errors';
 import { parse } from 'yaml';
 import { assertExtensionId } from '../backstage/agentShape';
-import { normalizeSkillDescription } from '../backstage/skillShape';
+import {
+  normalizeSkillDescription,
+  normalizeSkillTools,
+} from '../backstage/skillShape';
 
 /** Maximum size in bytes allowed for a single `SKILL.md` file. */
 export const MAX_SKILL_FILE_BYTES = 256 * 1024;
@@ -26,12 +29,13 @@ export type ParsedSkillMarkdown = {
   id: string;
   description: string;
   body: string;
+  tools?: readonly string[];
 };
 
 /**
  * Parses and validates a `SKILL.md` file (D-22): YAML frontmatter starting
- * with `---` containing `name` and `description`, followed by a non-empty
- * Markdown body.
+ * with `---` containing `name`, `description`, and optional `tools`, followed
+ * by a non-empty Markdown body.
  */
 export function parseSkillMarkdown(
   raw: string,
@@ -81,6 +85,10 @@ export function parseSkillMarkdown(
     meta.description,
     `${sourceLabel} frontmatter.description`,
   );
+  const tools = normalizeSkillTools(
+    meta.tools,
+    `${sourceLabel} frontmatter.tools`,
+  );
 
   const body = lines
     .slice(closingIndex + 1)
@@ -90,5 +98,5 @@ export function parseSkillMarkdown(
     throw new InputError(`${sourceLabel}: SKILL.md body must not be empty`);
   }
 
-  return { id: meta.name, description, body };
+  return { id: meta.name, description, body, ...(tools ? { tools } : {}) };
 }

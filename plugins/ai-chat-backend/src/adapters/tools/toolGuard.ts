@@ -18,6 +18,7 @@ import { createHash } from 'node:crypto';
 import type { LoggerService } from '@backstage/backend-plugin-api';
 import {
   LOAD_SKILL_TOOL_ID,
+  LOAD_TOOLS_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
   decidePolicy,
   needsApproval,
@@ -339,7 +340,11 @@ export function toolOutputLimitsOf(
   rules: readonly ToolOutputRule[],
   maxChars: number,
 ): ToolOutputLimits {
-  if (toolId === UPDATE_PLAN_TOOL_ID || toolId === LOAD_SKILL_TOOL_ID) {
+  if (
+    toolId === UPDATE_PLAN_TOOL_ID ||
+    toolId === LOAD_SKILL_TOOL_ID ||
+    toolId === LOAD_TOOLS_TOOL_ID
+  ) {
     return { maxChars, redact: [] };
   }
   return toolOutputLimits(toolId, rules, maxChars);

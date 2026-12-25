@@ -27,7 +27,11 @@ import type {
 } from '@kwkevinchan/ai-chat-harness';
 import type { Principal } from '../../domain';
 import { assertExtensionId } from '../backstage/agentShape';
-import { MAX_SKILL_DESCRIPTION_CHARS } from '../backstage/skillShape';
+import {
+  MAX_SKILL_DESCRIPTION_CHARS,
+  MAX_SKILL_TOOL_PATTERN_CHARS,
+  MAX_SKILL_TOOL_PATTERNS,
+} from '../backstage/skillShape';
 import { MAX_SKILL_FILE_BYTES, parseSkillMarkdown } from './skillMarkdown';
 
 /** Provider id for the built-in Backstage Catalog `AiResource` skill loader. */
@@ -176,10 +180,12 @@ export function createCatalogSkillProvider(
           continue;
         }
         const description = descriptionOf(entity);
+        const tools = toolsOf(entity, entityRef, logger);
         seenIds.add(id);
         skills.push({
           id,
           description,
+          ...(tools ? { tools } : {}),
           async load(loadCtx: StepContext): Promise<string> {
             const cached = readCached(skillUrl);
             if (cached !== undefined) return cached;
@@ -249,6 +255,52 @@ function descriptionOf(entity: CatalogEntity): string {
   const normalized = raw.replace(/\s+/g, ' ').trim();
   if (normalized.length <= MAX_SKILL_DESCRIPTION_CHARS) return normalized;
   return normalized.slice(0, MAX_SKILL_DESCRIPTION_CHARS).trimEnd();
+}
+
+function toolsOf(
+  entity: CatalogEntity,
+  entityRef: string,
+  logger: LoggerService,
+): readonly string[] | undefined {
+  const spec = (entity.spec ?? {}) as Record<string, unknown>;
+  const rawTools = spec.tools;
+  if (rawTools === undefined) return undefined;
+  if (!Array.isArray(rawTools)) {
+    logger.warn('Ignoring invalid spec.tools on catalog AiResource skill', {
+      entityRef,
+    });
+    return undefined;
+  }
+  const out: string[] = [];
+  let skippedInvalid = 0;
+  let truncated = false;
+  for (const entry of rawTools) {
+    if (typeof entry !== 'string') {
+      skippedInvalid += 1;
+      continue;
+    }
+    const trimmed = entry.trim();
+    if (trimmed.length === 0 || trimmed.length > MAX_SKILL_TOOL_PATTERN_CHARS) {
+      skippedInvalid += 1;
+      continue;
+    }
+    if (out.length >= MAX_SKILL_TOOL_PATTERNS) {
+      truncated = true;
+      break;
+    }
+    out.push(trimmed);
+  }
+  if (skippedInvalid > 0 || truncated) {
+    logger.warn(
+      'Skipped invalid or excess spec.tools entries on catalog AiResource skill',
+      {
+        entityRef,
+        skippedInvalid,
+        truncated,
+      },
+    );
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 function nonEmptyString(value: unknown): string | undefined {
