@@ -169,6 +169,125 @@ describe('buildModelInput', () => {
       expect(msgContent).toContain('< /current_page_snapshot>');
       expect(msgContent.endsWith('\n\nwhat failed?')).toBe(true);
     });
+
+    it('deduplicates consecutive messages on the same page path and re-attaches when the path changes', () => {
+      const pageA = {
+        path: '/temporal/workflows/build-42',
+        title: 'Workflow build-42',
+        snapshot: '## Alerts & Errors\n- Activity timeout',
+      };
+      const pageB = {
+        path: '/catalog/default/component/orders',
+        entityRef: 'component:default/orders',
+      };
+      const input = build([
+        { ...user('q1'), page: pageA } as ItemBody,
+        agentSays('a1'),
+        { ...user('q2'), page: pageA } as ItemBody,
+        agentSays('a2'),
+        { ...user('q3'), page: pageB } as ItemBody,
+        agentSays('a3'),
+        { ...user('q4'), page: pageA } as ItemBody,
+      ]);
+
+      const contents = input.messages.map(m => m.content);
+      // q1 attaches pageA
+      expect(contents[0]).toContain(
+        'The user is on the page "/temporal/workflows/build-42".',
+      );
+      expect(contents[0]).toContain('Activity timeout');
+      // q2 has the same path as q1 -> omitted
+      expect(contents[2]).toBe('q2');
+      // q3 navigated to pageB -> attached
+      expect(contents[4]).toBe(
+        'The user is on the page of "component:default/orders" ("/catalog/default/component/orders").\n\nq3',
+      );
+      // q4 navigated back to pageA -> re-attached
+      expect(contents[6]).toContain(
+        'The user is on the page "/temporal/workflows/build-42".',
+      );
+      expect(contents[6]).toContain('q4');
+    });
+
+    it('re-attaches page context on the first live message after a summary covers the earlier page', () => {
+      const pageA = {
+        path: '/temporal/workflows/build-42',
+        snapshot: '## Alerts & Errors\n- Activity timeout',
+      };
+      const input = build([
+        { ...user('q1'), page: pageA } as ItemBody,
+        agentSays('a1'),
+        {
+          kind: 'summary',
+          text: 'Earlier conversation summary.',
+          coversUpToSeq: 2,
+        } as ItemBody,
+        { ...user('q2'), page: pageA } as ItemBody,
+        agentSays('a2'),
+        { ...user('q3'), page: pageA } as ItemBody,
+      ]);
+
+      // messages[0] is the summary, messages[1] is q2 (first live user message -> keeps pageA!), messages[3] is q3 (deduped)
+      expect(input.messages[1].content).toContain(
+        'The user is on the page "/temporal/workflows/build-42".',
+      );
+      expect(input.messages[1].content).toContain('Activity timeout');
+      expect(input.messages[3].content).toBe('q3');
+    });
+
+    it('preserves page dedup semantics across Retry, Fork, and inserted messages', () => {
+      const pageA = { path: '/catalog/default/component/orders' };
+      const pageB = { path: '/docs/default/component/orders' };
+
+      // Retry: retried copy is excluded by withoutRetried, original keeps pageA, follow-up on pageA dedups
+      const afterRetry = build([
+        { ...user('q1'), page: pageA } as ItemBody,
+        agentSays('old answer'),
+        {
+          ...user('q1'),
+          page: pageA,
+          retry: { replacesSeq: 2 },
+        } as ItemBody,
+        agentSays('better answer'),
+        { ...user('q2'), page: pageA } as ItemBody,
+      ]);
+      expect(afterRetry.messages[0].content).toContain(
+        'The user is on the page "/catalog/default/component/orders".',
+      );
+      expect(afterRetry.messages[2].content).toBe('q2');
+
+      // Fork: a forked session has its own independent live window
+      const forked = build([{ ...user('forked q1'), page: pageA } as ItemBody]);
+      expect(forked.messages[0].content).toBe(
+        'The user is on the page "/catalog/default/component/orders".\n\nforked q1',
+      );
+
+      // Inserted message: same path is deduped, changed path is attached
+      const withInsertedSame = build([
+        { ...user('q1'), page: pageA } as ItemBody,
+        {
+          ...user('follow up'),
+          delivery: 'inserted',
+          page: pageA,
+        } as ItemBody,
+      ]);
+      expect(withInsertedSame.messages[0].content).toContain(
+        'The user is on the page "/catalog/default/component/orders".',
+      );
+      expect(withInsertedSame.messages[1].content).toBe('follow up');
+
+      const withInsertedChanged = build([
+        { ...user('q1'), page: pageA } as ItemBody,
+        {
+          ...user('now on docs'),
+          delivery: 'inserted',
+          page: pageB,
+        } as ItemBody,
+      ]);
+      expect(withInsertedChanged.messages[1].content).toBe(
+        'The user is on the page "/docs/default/component/orders".\n\nnow on docs',
+      );
+    });
   });
 
   describe('references of the message (B-04)', () => {

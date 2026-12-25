@@ -168,12 +168,22 @@ export function toSegments(
     return created;
   };
 
+  let lastPageKey: string | undefined;
+
   for (const item of items) {
     switch (item.kind) {
-      case 'user_message':
+      case 'user_message': {
         close();
         if (item.delivery !== 'inserted') {
           state.pendingReasoning = undefined;
+        }
+        let includePage = false;
+        if (item.page) {
+          const key = pageDedupKey(item.page);
+          if (key !== lastPageKey) {
+            includePage = true;
+            lastPageKey = key;
+          }
         }
         segments.push({
           role: 'user',
@@ -186,7 +196,7 @@ export function toSegments(
           messages: [
             {
               role: 'user',
-              content: userContent(item, prompts),
+              content: userContent(item, prompts, includePage),
               ...(item.attachments && item.attachments.length > 0
                 ? {
                     images: item.attachments.map(ref => ({
@@ -200,6 +210,7 @@ export function toSegments(
           ],
         });
         break;
+      }
       case 'agent_message':
         openMessage(item.text, item.seq);
         break;
@@ -244,17 +255,27 @@ export function toSegments(
   return segments;
 }
 
+/** Deduplication key for a page context within the live model-input window. */
+export function pageDedupKey(page: PageContext): string {
+  return page.path;
+}
+
 /**
  * What the model reads for a message of the user: the text, and, when the
- * message has a page (B-01), one line before it that says where the user is,
- * then the references of the message (B-04). They are in the message, not in
- * the system prompt. The client gives the page and the references, so each
- * value is written as JSON: a line break or a quote in it cannot end the
- * line and start text that looks like the user's.
+ * message has a page (B-01) that changed since the previous sent page in the
+ * live window, one line before it that says where the user is, then the
+ * references of the message (B-04). They are in the message, not in the system
+ * prompt. The client gives the page and the references, so each value is
+ * written as JSON: a line break or a quote in it cannot end the line and start
+ * text that looks like the user's.
  */
-function userContent(item: UserMessageBody, prompts?: PromptOverrides): string {
+function userContent(
+  item: UserMessageBody,
+  prompts?: PromptOverrides,
+  includePage = true,
+): string {
   const before = [
-    ...(item.page ? [pageLine(item.page, prompts)] : []),
+    ...(includePage && item.page ? [pageLine(item.page, prompts)] : []),
     ...(item.references && item.references.length > 0
       ? [referencesBlock(item.references, prompts)]
       : []),

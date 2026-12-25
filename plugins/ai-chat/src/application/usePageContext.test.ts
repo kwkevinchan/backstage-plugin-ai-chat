@@ -14,7 +14,56 @@
  * limitations under the License.
  */
 
-import { pageContextForRoute, pageContextOf } from './usePageContext';
+import {
+  entityRefFromPath,
+  pageContextForRoute,
+  pageContextOf,
+} from './usePageContext';
+
+describe('entityRefFromPath', () => {
+  it('parses standard Catalog and TechDocs routes into kind:namespace/name', () => {
+    expect(entityRefFromPath('/catalog/default/component/orders')).toBe(
+      'component:default/orders',
+    );
+    expect(entityRefFromPath('/catalog/team-a/system/payments/ci-cd')).toBe(
+      'system:team-a/payments',
+    );
+    expect(entityRefFromPath('/docs/default/component/orders')).toBe(
+      'component:default/orders',
+    );
+    expect(
+      entityRefFromPath('/docs/default/component/orders/getting-started/intro'),
+    ).toBe('component:default/orders');
+  });
+
+  it('decodes URI segments and normalizes kind and namespace case', () => {
+    expect(entityRefFromPath('/catalog/Default/Component/my%2Dservice')).toBe(
+      'component:default/my-service',
+    );
+    expect(entityRefFromPath('/docs/Team-A/API/Payments_v1/')).toBe(
+      'api:team-a/Payments_v1',
+    );
+  });
+
+  it('returns undefined for non-entity routes, malformed URI encoding, or invalid segments', () => {
+    expect(entityRefFromPath('/catalog')).toBeUndefined();
+    expect(entityRefFromPath('/catalog/default/component')).toBeUndefined();
+    expect(entityRefFromPath('/catalog-import/a/b/c')).toBeUndefined();
+    expect(entityRefFromPath('/temporal/default/wf/run-1')).toBeUndefined();
+    expect(
+      entityRefFromPath('/catalog/default/component/%E0%A4%A'),
+    ).toBeUndefined();
+    expect(
+      entityRefFromPath('/catalog/default/component/bad%20name'),
+    ).toBeUndefined();
+    expect(
+      entityRefFromPath('/catalog/a%3Ab/component/orders'),
+    ).toBeUndefined();
+    expect(
+      entityRefFromPath('/catalog/default/component/a%2Fb'),
+    ).toBeUndefined();
+  });
+});
 
 describe('pageContextOf', () => {
   it('keeps a path and an entity reference', () => {
@@ -23,6 +72,28 @@ describe('pageContextOf', () => {
       entityRef: 'component:default/shop',
     });
     expect(pageContextOf('/ai-chat')).toEqual({ path: '/ai-chat' });
+  });
+
+  it('prefers explicit valid ?entityRef= over path-derived entityRef and falls back to path when absent', () => {
+    expect(
+      pageContextOf(
+        '/catalog/default/component/orders',
+        'system:default/explicit',
+      ),
+    ).toEqual({
+      path: '/catalog/default/component/orders',
+      entityRef: 'system:default/explicit',
+    });
+    expect(pageContextOf('/catalog/default/component/orders')).toEqual({
+      path: '/catalog/default/component/orders',
+      entityRef: 'component:default/orders',
+    });
+    expect(
+      pageContextOf('/docs/default/component/orders/guides/setup'),
+    ).toEqual({
+      path: '/docs/default/component/orders/guides/setup',
+      entityRef: 'component:default/orders',
+    });
   });
 
   it('leaves out an entity that is not an entity reference, and keeps the chat going', () => {
@@ -61,6 +132,9 @@ describe('pageContextForRoute', () => {
         '/catalog/default/component/example/ai-chat',
         '/ai-chat',
       ),
-    ).toEqual({ path: '/catalog/default/component/example/ai-chat' });
+    ).toEqual({
+      path: '/catalog/default/component/example/ai-chat',
+      entityRef: 'component:default/example',
+    });
   });
 });
