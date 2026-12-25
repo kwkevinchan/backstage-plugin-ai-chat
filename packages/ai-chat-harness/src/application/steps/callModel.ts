@@ -24,11 +24,13 @@ import {
   type ItemBody,
   type JsonObject,
   type JsonValue,
+  type ModelInput,
   type RunUsage,
   type ToolCallBody,
   type ToolDescriptor,
   type ToolResultBody,
 } from '../../domain';
+import { sortToolsById } from '../../domain/modelInput/tools';
 import type { HarnessEvent, RunOutcome } from '../events';
 import {
   failureReasonOf,
@@ -61,6 +63,16 @@ import {
   updatePlanDescriptor,
   validateUpdatePlanInput,
 } from './plan';
+import {
+  LOAD_TOOLS_TOOL_ID,
+  buildToolDirectory,
+  collectAllToolIds,
+  computeToolLoadingRecord,
+  loadToolsDescriptor,
+  partitionToolsForLoading,
+  resolveRevealedTools,
+  validateLoadToolsInput,
+} from './toolLoading';
 import {
   abortedOutcome,
   countTokens,
@@ -213,7 +225,10 @@ export async function* callModel(
   }
   if (!listed.ok) throw listed.error;
   const externalTools = listed.value.filter(
-    tool => tool.id !== LOAD_SKILL_TOOL_ID && tool.id !== UPDATE_PLAN_TOOL_ID,
+    tool =>
+      tool.id !== LOAD_SKILL_TOOL_ID &&
+      tool.id !== UPDATE_PLAN_TOOL_ID &&
+      tool.id !== LOAD_TOOLS_TOOL_ID,
   );
   const loadSkillTool =
     activeSkills.length > 0 ? loadSkillDescriptor(activeSkills) : undefined;
@@ -224,14 +239,29 @@ export async function* callModel(
   // An agent that plans first gets only `update_plan` in the first step of a
   // run (X-07); a call of another tool in that step is refused.
   const planFirst = req.agent.planning === 'required' && step === 1;
-  const available = planFirst
+  const baseAvailable = planFirst
     ? [planTool]
     : [...externalTools, ...(loadSkillTool ? [loadSkillTool] : []), planTool];
-  const byId = new Map(available.map(tool => [tool.id, tool]));
   // A tool the policy denies is not offered to the model.
-  const offered = available.filter(
+  const baseOffered = baseAvailable.filter(
     tool => decidePolicy(tool, req.policy) !== 'deny',
   );
+  const loadToolsTool = loadToolsDescriptor();
+  const loadToolsAllowed =
+    !planFirst &&
+    req.toolLoading !== undefined &&
+    decidePolicy(loadToolsTool, req.policy) !== 'deny';
+  const partition = loadToolsAllowed
+    ? partitionToolsForLoading(baseOffered, req.toolLoading)
+    : { active: false, alwaysNative: baseOffered, onDemand: [] };
+  const progressiveActive = loadToolsAllowed && partition.active;
+  const available = progressiveActive
+    ? [...baseAvailable, loadToolsTool]
+    : baseAvailable;
+  const byId = new Map(available.map(tool => [tool.id, tool]));
+  const offered = progressiveActive
+    ? [...baseOffered, loadToolsTool]
+    : baseOffered;
   const planOffered = offered.includes(planTool);
   const firstStepNote = planOffered
     ? `Only ${UPDATE_PLAN_TOOL_ID} is available in this step: write the plan first.`
@@ -248,12 +278,49 @@ export async function* callModel(
       noStep: true,
     };
   }
-  // Skills stay in the system prefix. The plan-first note is step-dependent,
-  // so it joins the provider text in the trailing message instead.
-  const staticInstructions =
-    loadSkillOffered && !planFirst
-      ? [skillsContextBlock(activeSkills, deps.prompts)]
-      : [];
+  const onDemandById = progressiveActive
+    ? new Map(partition.onDemand.map(tool => [tool.id, tool]))
+    : undefined;
+  const revealedResult =
+    progressiveActive && onDemandById
+      ? resolveRevealedTools(items, onDemandById, req.budget, req.toolLoading)
+      : undefined;
+  const nativeTools = progressiveActive
+    ? [
+        ...sortToolsById([...partition.alwaysNative, loadToolsTool]),
+        ...(revealedResult?.revealed ?? []),
+      ]
+    : offered;
+  const nativeToolIds = new Set(nativeTools.map(tool => tool.id));
+  const directoryBlock = progressiveActive
+    ? buildToolDirectory({
+        onDemand: partition.onDemand,
+        skills: loadSkillOffered ? activeSkills : [],
+        matchToolPattern: req.toolLoading!.matchToolPattern,
+        hints: req.toolLoading!.hints,
+        prompts: deps.prompts,
+      })
+    : '';
+  // Skills and the static tool directory stay in the system prefix. The
+  // plan-first note is step-dependent, so it joins the provider text in the
+  // trailing message instead.
+  const staticInstructions = [
+    ...(loadSkillOffered && !planFirst
+      ? [
+          skillsContextBlock(
+            activeSkills,
+            deps.prompts,
+            progressiveActive
+              ? {
+                  offered: baseOffered,
+                  matchToolPattern: req.toolLoading!.matchToolPattern,
+                }
+              : undefined,
+          ),
+        ]
+      : []),
+    ...(directoryBlock.length > 0 ? [directoryBlock] : []),
+  ];
   const planNotice = planFirst && planOffered ? [PLAN_FIRST_NOTICE] : [];
   const instructions = [...staticInstructions, ...planNotice];
   const extra = {
@@ -262,7 +329,8 @@ export async function* callModel(
       ...planNotice,
       ...(provided.text !== undefined ? [provided.text] : []),
     ],
-    tools: offered,
+    tools: nativeTools,
+    ...(progressiveActive && { preserveToolOrder: true }),
     images: req.model.capabilities.images,
     ...(deps.prompts !== undefined && { prompts: deps.prompts }),
   };
@@ -302,6 +370,19 @@ export async function* callModel(
     size: context,
     layout,
   } = modelInputOf(current, req.agent, extra, req.budget);
+  const streamInput: ModelInput = progressiveActive
+    ? { ...input, allToolIds: collectAllToolIds(offered, current) }
+    : input;
+  const toolLoadingRecord = progressiveActive
+    ? computeToolLoadingRecord({
+        baseOffered,
+        onDemandCount: partition.onDemand.length,
+        nativeTools: input.tools,
+        revealedCount: revealedResult?.revealed.length ?? 0,
+        evictedCount: revealedResult?.evictedCount ?? 0,
+        directoryText: directoryBlock,
+      })
+    : undefined;
   const parts = [
     ...(trimmed.earlier ? (['earlier'] as const) : []),
     ...(trimmed.steps ? (['steps'] as const) : []),
@@ -362,12 +443,15 @@ export async function* callModel(
       toolCallsRequested: requested.length,
       context,
       ...(provided.providers.length > 0 && { providers: provided.providers }),
+      ...(toolLoadingRecord !== undefined && {
+        toolLoading: toolLoadingRecord,
+      }),
     });
   };
   try {
     // A client that does not look at the signal must not keep the run going.
     for await (const chunk of untilAborted(
-      req.model.stream(input, {
+      req.model.stream(streamInput, {
         signal: req.signal,
         sessionId: req.ctx.sessionId,
         runId: req.ctx.runId,
@@ -531,6 +615,10 @@ export async function* callModel(
         descriptor,
         activeSkills,
         firstStepNote: planFirst ? firstStepNote : undefined,
+        unrevealedOnDemand:
+          progressiveActive &&
+          descriptor !== undefined &&
+          !nativeToolIds.has(call.toolId),
         step,
         position,
         overLimit: limitOf(position, remaining, req.limits.maxToolCallsPerStep),
@@ -695,6 +783,8 @@ async function classify(
     activeSkills: readonly Skill[];
     /** Set in the first step of an agent that plans first: why a tool is missing. */
     firstStepNote: string | undefined;
+    /** True when the tool is offered on demand but not yet in native `tools`. */
+    unrevealedOnDemand: boolean;
     step: number;
     position: number;
     /** The message of the limit the call is beyond, if any. */
@@ -718,6 +808,7 @@ async function classify(
     descriptor,
     activeSkills,
     firstStepNote,
+    unrevealedOnDemand,
     step,
     position,
     overLimit,
@@ -791,11 +882,22 @@ async function classify(
       'policy',
     );
   }
+  const invalidMessage = (message: string) =>
+    unrevealedOnDemand
+      ? `${message} Call \`${LOAD_TOOLS_TOOL_ID}\` with [${JSON.stringify(
+          call.toolId,
+        )}] to load its input schema before retrying.`
+      : message;
+
   if (!isObject) {
-    return refuse('invalid', 'The input must be a JSON object.', {
-      ...fields,
-      policy,
-    });
+    return refuse(
+      'invalid',
+      invalidMessage('The input must be a JSON object.'),
+      {
+        ...fields,
+        policy,
+      },
+    );
   }
   let validation: ValidationResult;
   try {
@@ -803,6 +905,8 @@ async function classify(
       validation = validateLoadSkillInput(fields.input, activeSkills);
     } else if (call.toolId === UPDATE_PLAN_TOOL_ID) {
       validation = validateUpdatePlanInput(fields.input);
+    } else if (call.toolId === LOAD_TOOLS_TOOL_ID) {
+      validation = validateLoadToolsInput(fields.input);
     } else {
       const checked = await settle(
         () =>
@@ -816,14 +920,18 @@ async function classify(
       validation = checked.value;
     }
   } catch {
-    return refuse('invalid', 'The input could not be checked.', {
-      ...fields,
-      policy,
-    });
+    return refuse(
+      'invalid',
+      invalidMessage('The input could not be checked.'),
+      {
+        ...fields,
+        policy,
+      },
+    );
   }
   const storedInput = replacementInput(validation, fields.input);
   if (!validation.valid) {
-    return refuse('invalid', validation.message, {
+    return refuse('invalid', invalidMessage(validation.message), {
       ...fields,
       input: storedInput,
       policy,

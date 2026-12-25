@@ -36,6 +36,7 @@ export type AdvanceRunRequest = {
   ctx: CallContext;
   signal: AbortSignal;
   usage: RunUsage;
+  toolLoading?: ToolLoadingOptions;
 };
 
 // @public
@@ -391,7 +392,13 @@ export type Limits = {
 export const LOAD_SKILL_TOOL_ID = 'load_skill';
 
 // @public
+export const LOAD_TOOLS_TOOL_ID = 'load_tools';
+
+// @public
 export function loadSkillDescriptor(skills: readonly Skill[]): ToolDescriptor;
+
+// @public
+export function loadToolsDescriptor(): ToolDescriptor;
 
 // @public
 export type MessageReference =
@@ -439,6 +446,7 @@ export type ModelCallRecord = {
   toolCallsRequested: number;
   context: ModelInputSize;
   providers?: ContextProviderRecord[];
+  toolLoading?: ToolLoadingRecord;
 };
 
 // @public
@@ -523,12 +531,14 @@ export type ModelInput = {
   system: string;
   messages: ModelMessage[];
   tools: ToolDescriptor[];
+  allToolIds?: readonly string[];
 };
 
 // @public
 export type ModelInputExtra = {
   context: string[];
   tools: ToolDescriptor[];
+  preserveToolOrder?: boolean;
   images?: boolean;
   instructions?: string[];
   prompts?: PromptOverrides;
@@ -691,6 +701,12 @@ export type PageContext = {
 };
 
 // @public
+export function partitionToolsForLoading(
+  offered: readonly ToolDescriptor[],
+  toolLoading?: Pick<ToolLoadingOptions, 'isAlwaysLoaded'>,
+): ToolLoadingPartition;
+
+// @public
 export type Plan = {
   items: PlanItem[];
 };
@@ -746,6 +762,8 @@ export type PromptOverrides = {
   toolResultNotice?: string | false;
   contextProvidersNotice?: string | false;
   skillToolNotice?: string | false;
+  toolDirectoryUsage?: string;
+  toolDirectoryNotice?: string | false;
 };
 
 // @public
@@ -780,11 +798,25 @@ export function resolveAgentSkills(
 ): Skill[];
 
 // @public
+export function resolveRevealedTools(
+  items: readonly Item[],
+  onDemandById: ReadonlyMap<string, ToolDescriptor>,
+  budget: ContextBudget,
+  options?: Pick<ToolLoadingOptions, 'maxLoadedTools'>,
+): RevealedToolsResult;
+
+// @public
 export function resolveStepSkills(
   agent: AgentDefinition,
   extensions: Pick<Extensions, 'skills' | 'skillProviders'>,
   ctx: StepContext,
 ): Promise<Skill[] | undefined>;
+
+// @public
+export type RevealedToolsResult = {
+  revealed: ToolDescriptor[];
+  evictedCount: number;
+};
 
 // @public
 export interface RunControl {
@@ -871,6 +903,7 @@ export interface Skill {
   // (undocumented)
   id: string;
   load(ctx: StepContext): string | Promise<string>;
+  tools?: readonly string[];
 }
 
 // @public
@@ -1006,6 +1039,31 @@ export interface ToolGateway {
     },
   ): Promise<ValidationResult>;
 }
+
+// @public
+export type ToolLoadingOptions = {
+  isAlwaysLoaded(toolId: string): boolean;
+  matchToolPattern(pattern: string, toolId: string): boolean;
+  hints?: Readonly<Record<string, string>>;
+  maxLoadedTools?: number;
+  maxLoadToolsOutputChars?: number;
+};
+
+// @public
+export type ToolLoadingPartition = {
+  active: boolean;
+  alwaysNative: ToolDescriptor[];
+  onDemand: ToolDescriptor[];
+};
+
+// @public
+export type ToolLoadingRecord = {
+  directoryCount: number;
+  nativeCount: number;
+  revealedCount: number;
+  evictedCount: number;
+  estimatedSavedTokens: number;
+};
 
 // @public
 export type ToolOutput = {

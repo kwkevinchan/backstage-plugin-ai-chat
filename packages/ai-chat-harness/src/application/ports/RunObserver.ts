@@ -74,6 +74,27 @@ export type ContextProviderRecord = {
 };
 
 /**
+ * Progressive tool loading measurements for one model call (O-01).
+ *
+ * @public
+ */
+export type ToolLoadingRecord = {
+  /** Number of offered tools listed in the on-demand directory. */
+  directoryCount: number;
+  /** Total number of tools sent natively in `ModelInput.tools`. */
+  nativeCount: number;
+  /** Number of dynamically revealed tools currently in `ModelInput.tools`. */
+  revealedCount: number;
+  /** Number of previously revealed tools evicted by count or token limits. */
+  evictedCount: number;
+  /**
+   * Estimated tokens saved compared to sending all offered tools natively
+   * (full native tools minus actual native tools and directory text, at least 0).
+   */
+  estimatedSavedTokens: number;
+};
+
+/**
  * One model call of a run, as the loop measures it (O-01). It has numbers,
  * ids and fixed words only: no text of the conversation, of the prompt, of a
  * tool, or of an error.
@@ -115,6 +136,8 @@ export type ModelCallRecord = {
   context: ModelInputSize;
   /** The context providers of the step, in their order. Not for a summary. */
   providers?: ContextProviderRecord[];
+  /** Progressive tool loading metrics for this step, when active. */
+  toolLoading?: ToolLoadingRecord;
 };
 
 export type { ToolDeniedReason } from '../../domain';

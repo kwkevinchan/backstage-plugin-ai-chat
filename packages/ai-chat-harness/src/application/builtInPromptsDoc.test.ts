@@ -23,6 +23,8 @@ import {
   REFERENCES_NOTICE,
   SUMMARY_LABEL,
   SUMMARY_NOTICE,
+  TOOL_DIRECTORY_NOTICE,
+  TOOL_DIRECTORY_USAGE,
 } from '../domain/modelInput/notices';
 import {
   SUMMARY_PROMPT,
@@ -46,6 +48,8 @@ const EXPECTED_HARNESS_PROMPTS: Record<string, string> = {
   referencesNotice: REFERENCES_NOTICE,
   summaryNotice: SUMMARY_NOTICE,
   summaryLabel: SUMMARY_LABEL,
+  toolDirectoryNotice: TOOL_DIRECTORY_NOTICE,
+  toolDirectoryUsage: TOOL_DIRECTORY_USAGE,
   summary: SUMMARY_PROMPT,
 };
 

@@ -118,10 +118,13 @@ export function layoutOf(
         },
       ]
     : [];
+  const orderedTools = extra.preserveToolOrder
+    ? [...extra.tools]
+    : sortToolsById(extra.tools);
   const fixedTokens =
     estimateTokens(system) +
     estimateTokens(trailingContent(extra.context)) +
-    estimateTokens(JSON.stringify(sortToolsById(extra.tools))) +
+    estimateTokens(JSON.stringify(orderedTools)) +
     summaryMessages.reduce((sum, m) => sum + tokensOfMessage(m, 0), 0);
 
   const imagesLeftOut = limitImageBytes(segments, budget);

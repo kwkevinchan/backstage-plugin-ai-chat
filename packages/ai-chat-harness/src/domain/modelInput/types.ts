@@ -83,6 +83,10 @@ export type PromptOverrides = {
   contextProvidersNotice?: string | false;
   /** Overrides the trust notice appended after the list of available skills, or `false` to omit it. */
   skillToolNotice?: string | false;
+  /** Overrides the usage instruction at the top of the on-demand tool directory. */
+  toolDirectoryUsage?: string;
+  /** Overrides the trust notice placed at the top of the on-demand tool directory, or `false` to omit it. */
+  toolDirectoryNotice?: string | false;
 };
 
 /**
@@ -97,6 +101,9 @@ export type PromptOverrides = {
  *   `system`, so a prefix cache of the system prompt and the earlier
  *   messages stays valid when only this changes.
  * - `tools`: the tools of this step.
+ * - `preserveToolOrder`: when `true`, keeps `tools` in the given order instead
+ *   of re-sorting by `id`, so dynamically revealed tools stay appended after
+ *   always-loaded tools.
  * - `images`: whether the model reads images (false when not set). When it
  *   does not, the images of a message are not sent and a line says so.
  * - `prompts`: optional overrides for built-in notices and prompts.
@@ -106,6 +113,7 @@ export type PromptOverrides = {
 export type ModelInputExtra = {
   context: string[];
   tools: ToolDescriptor[];
+  preserveToolOrder?: boolean;
   images?: boolean;
   instructions?: string[];
   prompts?: PromptOverrides;
@@ -185,6 +193,11 @@ export type ModelInput = {
   system: string;
   messages: ModelMessage[];
   tools: ToolDescriptor[];
+  /**
+   * Full set of offered and historical tool ids when progressive tool loading
+   * sends a subset in `tools`, so model adapters keep encoded tool names stable.
+   */
+  allToolIds?: readonly string[];
 };
 
 /**
