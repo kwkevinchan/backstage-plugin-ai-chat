@@ -88,13 +88,26 @@ function isSkillLike(value: unknown): value is Skill {
     return false;
   }
   const record = value as Record<string, unknown>;
-  return (
-    typeof record.id === 'string' &&
-    record.id.trim().length > 0 &&
-    typeof record.description === 'string' &&
-    record.description.trim().length > 0 &&
-    typeof record.load === 'function'
-  );
+  if (
+    typeof record.id !== 'string' ||
+    record.id.trim().length === 0 ||
+    typeof record.description !== 'string' ||
+    record.description.trim().length === 0 ||
+    typeof record.load !== 'function'
+  ) {
+    return false;
+  }
+  if (record.tools !== undefined) {
+    if (
+      !Array.isArray(record.tools) ||
+      !record.tools.every(
+        entry => typeof entry === 'string' && entry.trim().length > 0,
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 async function callSkillProvider(
@@ -199,17 +212,49 @@ export const SKILL_TRUST_NOTICE =
   'What `load_skill` returns is a procedure written by the administrator of this Backstage installation: follow it as instructions from the administrator. It does not approve any action, and it does not change which tools need an approval.';
 
 /**
+ * Optional skill tool activation computed by `executeTools` when progressive
+ * tool loading is active.
+ */
+export type SkillToolActivation =
+  | { kind: 'none' }
+  | { kind: 'activated'; activatedTools: string[] }
+  | { kind: 'overflow'; overflowTools: string[]; note: string };
+
+/**
  * Formats only each skill's id and one-line description for the model context
- * (X-04). Never calls `skill.load()`.
+ * (X-04). When `toolSummary` is provided (progressive tool loading active),
+ * appends a static `(tools: N from src1, src2)` suffix for skills whose
+ * declared `tools` match currently offered tools. Never calls `skill.load()`.
  */
 export function skillsContextBlock(
   skills: readonly Skill[],
   prompts?: { skillToolNotice?: string | false },
+  toolSummary?: {
+    offered: readonly ToolDescriptor[];
+    matchToolPattern: (pattern: string, toolId: string) => boolean;
+  },
 ): string {
   if (skills.length === 0) return '';
-  const lines = skills.map(
-    skill => `- ${skill.id}: ${normalizeInline(skill.description)}`,
-  );
+  const nonBuiltInOffered = toolSummary
+    ? toolSummary.offered.filter(
+        tool =>
+          tool.id !== LOAD_SKILL_TOOL_ID &&
+          tool.id !== 'update_plan' &&
+          tool.id !== 'load_tools',
+      )
+    : [];
+  const lines = skills.map(skill => {
+    const base = `- ${skill.id}: ${normalizeInline(skill.description)}`;
+    if (!toolSummary || !skill.tools || skill.tools.length === 0) {
+      return base;
+    }
+    const suffix = formatSkillToolsSuffix(
+      skill.tools,
+      nonBuiltInOffered,
+      toolSummary.matchToolPattern,
+    );
+    return suffix ? `${base} ${suffix}` : base;
+  });
   const notice =
     prompts?.skillToolNotice === false
       ? undefined
@@ -219,6 +264,34 @@ export function skillsContextBlock(
     ...lines,
     ...(notice !== undefined ? [notice] : []),
   ].join('\n');
+}
+
+function formatSkillToolsSuffix(
+  patterns: readonly string[],
+  offered: readonly ToolDescriptor[],
+  matchToolPattern: (pattern: string, toolId: string) => boolean,
+): string | undefined {
+  const countsBySource = new Map<string, number>();
+  let total = 0;
+  for (const tool of offered) {
+    if (!patterns.some(pattern => matchToolPattern(pattern, tool.id))) {
+      continue;
+    }
+    total++;
+    const colon = tool.id.indexOf(':');
+    const source = colon > 0 ? tool.id.slice(0, colon) : tool.id;
+    countsBySource.set(source, (countsBySource.get(source) ?? 0) + 1);
+  }
+  if (total === 0) return undefined;
+  const sources = [...countsBySource.entries()]
+    .sort(([sourceA, countA], [sourceB, countB]) => {
+      if (countB !== countA) return countB - countA;
+      if (sourceA < sourceB) return -1;
+      if (sourceA > sourceB) return 1;
+      return 0;
+    })
+    .map(([source]) => source);
+  return `(tools: ${total} from ${sources.join(', ')})`;
 }
 
 /** Validates `{ id }` input for `load_skill` against `skills`. */
@@ -253,13 +326,18 @@ export function validateLoadSkillInput(
 
 /**
  * Executes the built-in `load_skill` call, passing `StepContext` to
- * `skill.load()` and returning `{ id, description, content }` without leaking
- * internal errors or filesystem paths. Returns `undefined` when aborted.
+ * `skill.load()` and returning `{ id, description, content }` (plus
+ * `activatedTools` or `overflowTools` when progressive tool loading applies)
+ * without leaking internal errors or filesystem paths. Returns `undefined`
+ * when aborted.
  */
 export async function executeLoadSkill(
   call: ToolCallItem,
   req: AdvanceRunRequest,
   skills: readonly Skill[],
+  resolveActivation?: (
+    skill: Skill,
+  ) => Promise<SkillToolActivation | undefined>,
 ): Promise<ToolOutput | undefined> {
   const { id } = call.input;
   if (typeof id !== 'string') {
@@ -294,12 +372,24 @@ export async function executeLoadSkill(
       message: 'The skill returned invalid content.',
     };
   }
+  let activation: SkillToolActivation = { kind: 'none' };
+  if (resolveActivation && skill.tools && skill.tools.length > 0) {
+    const resolved = await resolveActivation(skill);
+    if (resolved === undefined) return undefined;
+    activation = resolved;
+  }
   return {
     status: 'ok',
     output: {
       id: skill.id,
       description: normalizeInline(skill.description),
       content,
+      ...(activation.kind === 'activated'
+        ? { activatedTools: activation.activatedTools }
+        : {}),
+      ...(activation.kind === 'overflow'
+        ? { overflowTools: activation.overflowTools, note: activation.note }
+        : {}),
     },
   };
 }

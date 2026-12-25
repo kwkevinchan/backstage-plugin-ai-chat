@@ -32,6 +32,7 @@ import {
   type RunOutcome,
   type StepModelInput,
   type ToolCallRecord,
+  type ToolLoadingOptions,
 } from '../application';
 import type {
   AgentDefinition,
@@ -115,6 +116,8 @@ export async function kit(options: {
   modelInputs?: ModelInputLog;
   /** Optional overrides for built-in prompts and notices. */
   prompts?: PromptOverrides;
+  /** Optional progressive tool loading configuration. */
+  toolLoading?: ToolLoadingOptions;
 }) {
   const clock = new FakeClock();
   const items = new InMemoryItemLog({ clock });
@@ -182,6 +185,9 @@ export async function kit(options: {
     },
     signal: controller.signal,
     usage,
+    ...(options.toolLoading !== undefined && {
+      toolLoading: options.toolLoading,
+    }),
   });
 
   /** Runs the loop once, as the host does, and collects what it reports. */

@@ -15,7 +15,11 @@
  */
 
 export { AdvanceRun } from './AdvanceRun';
-export type { AdvanceRunDeps, AdvanceRunRequest } from './types';
+export type {
+  AdvanceRunDeps,
+  AdvanceRunRequest,
+  ToolLoadingOptions,
+} from './types';
 export type { HarnessEvent, RunOutcome } from './events';
 export type { ModelFailureReason } from './modelFailure';
 export type { Clock } from './ports/Clock';
@@ -45,6 +49,14 @@ export {
   resolveAgentSkills,
   resolveStepSkills,
 } from './steps/skills';
+export {
+  LOAD_TOOLS_TOOL_ID,
+  loadToolsDescriptor,
+  partitionToolsForLoading,
+  resolveRevealedTools,
+  type RevealedToolsResult,
+  type ToolLoadingPartition,
+} from './steps/toolLoading';
 export type { IdGenerator } from './ports/IdGenerator';
 export type { ItemDraft, ItemLog, RunFence } from './ports/ItemLog';
 export type {
@@ -65,6 +77,7 @@ export type {
   RunObserver,
   ToolCallRecord,
   ToolDeniedReason,
+  ToolLoadingRecord,
 } from './ports/RunObserver';
 export type {
   CallContext,

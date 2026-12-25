@@ -49,6 +49,32 @@ export type AdvanceRunDeps = {
 };
 
 /**
+ * Progressive tool loading configuration for a run. Tools outside the
+ * always-loaded set appear in a compact directory in the system prefix and
+ * enter native `tools` on demand via `load_skill` or `load_tools`.
+ *
+ * @public
+ */
+export type ToolLoadingOptions = {
+  /** Returns `true` when `toolId` should always be sent natively. */
+  isAlwaysLoaded(toolId: string): boolean;
+  /** Matches a `Skill.tools` pattern against an offered tool id. */
+  matchToolPattern(pattern: string, toolId: string): boolean;
+  /** Optional operator hints keyed by source prefix or full tool id. */
+  hints?: Readonly<Record<string, string>>;
+  /**
+   * Maximum number of dynamically revealed tools kept in native `tools` at
+   * once. Defaults to 40.
+   */
+  maxLoadedTools?: number;
+  /**
+   * Maximum character length for `load_tools` output and `load_skill`
+   * overflow lists. Defaults to 8000 (also capped by 10% of `tokenBudget`).
+   */
+  maxLoadToolsOutputChars?: number;
+};
+
+/**
  * One call of the loop for one run.
  *
  * @public
@@ -74,4 +100,9 @@ export type AdvanceRunRequest = {
    * time spent waiting for an approval; the host measures that part.
    */
   usage: RunUsage;
+  /**
+   * Optional progressive tool loading configuration. When omitted, all
+   * offered tools are sent natively in every step.
+   */
+  toolLoading?: ToolLoadingOptions;
 };
