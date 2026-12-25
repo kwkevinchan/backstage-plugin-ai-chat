@@ -22,6 +22,7 @@ import {
   buildSummaryInput,
   estimateTokens,
   ModelInput,
+  ModelInputRecord,
   ModelMessage,
   modelInputOf,
   modelInputOfRecord,
@@ -277,6 +278,16 @@ describe('buildModelInput', () => {
       expect(withInsertedSame.messages[1].content).toBe('follow up');
 
       const withInsertedChanged = build([
+        { ...user('q1'), page: pageB } as ItemBody,
+        {
+          ...user('now on docs'),
+          delivery: 'inserted',
+          page: pageB,
+        } as ItemBody,
+      ]);
+      expect(withInsertedChanged.messages[1].content).toBe('now on docs');
+
+      const withInsertedDifferent = build([
         { ...user('q1'), page: pageA } as ItemBody,
         {
           ...user('now on docs'),
@@ -284,8 +295,117 @@ describe('buildModelInput', () => {
           page: pageB,
         } as ItemBody,
       ]);
-      expect(withInsertedChanged.messages[1].content).toBe(
+      expect(withInsertedDifferent.messages[1].content).toBe(
         'The user is on the page "/docs/default/component/orders".\n\nnow on docs',
+      );
+    });
+
+    it('re-attaches page context to the first surviving same-page message after budget trimming and matches modelInputOfRecord', () => {
+      const pageA = {
+        path: '/temporal/workflows/build-42',
+        title: 'Workflow build-42',
+        snapshot: '## Alerts & Errors\n- Activity timeout',
+      };
+      const items = log(
+        {
+          ...user(`first question ${'x'.repeat(600)}`),
+          page: pageA,
+        } as ItemBody,
+        agentSays(`first answer ${'y'.repeat(600)}`),
+        {
+          ...user(`second question ${'z'.repeat(200)}`),
+          page: pageA,
+        } as ItemBody,
+        agentSays(`second answer ${'w'.repeat(200)}`),
+        {
+          ...user('latest question'),
+          page: pageA,
+          references: [{ kind: 'text', title: 'snippet', text: 'some detail' }],
+        } as ItemBody,
+      );
+      const extra = { context: [], tools: [] };
+
+      // Case 1: without a step after latest, keepRecentSteps=1 keeps [q2, a2, latest]
+      // in recent and drops [q1, a1] from old -> q2 re-attaches pageA, latest stays deduped.
+      const dropFirst = modelInputOf(items, agent, extra, {
+        tokenBudget: 250,
+        keepRecentSteps: 1,
+      });
+      expect(dropFirst.trimmed.earlier).toBe(true);
+      const dropFirstUsers = dropFirst.input.messages.filter(
+        m => m.role === 'user',
+      );
+      expect(dropFirstUsers).toHaveLength(3);
+      // dropFirstUsers[0] is EARLIER_OMITTED, [1] is q2, [2] is latest
+      expect(dropFirstUsers[1].content).toContain(
+        'The user is on the page "/temporal/workflows/build-42".',
+      );
+      expect(dropFirstUsers[1].content).toContain('Activity timeout');
+      expect(dropFirstUsers[1].content).toContain('second question');
+      expect(dropFirstUsers[2].content).not.toContain(
+        'The user is on the page "/temporal/workflows/build-42".',
+      );
+      expect(dropFirstUsers[2].content).toContain('latest question');
+
+      const dropFirstRecord: ModelInputRecord = {
+        system: dropFirst.input.system,
+        instructions: [],
+        tools: dropFirst.input.tools,
+        layout: dropFirst.layout,
+      };
+      expect(modelInputOfRecord(items, dropFirstRecord)).toEqual(
+        dropFirst.input,
+      );
+
+      // Case 2: once latest has its own step, [q1, a1, q2, a2] are all in old.
+      // A tight budget drops all four, so latest (with references) re-attaches pageA.
+      const itemsWithLatestStep = log(
+        {
+          ...user(`first question ${'x'.repeat(600)}`),
+          page: pageA,
+        } as ItemBody,
+        agentSays(`first answer ${'y'.repeat(600)}`),
+        {
+          ...user(`second question ${'z'.repeat(200)}`),
+          page: pageA,
+        } as ItemBody,
+        agentSays(`second answer ${'w'.repeat(200)}`),
+        {
+          ...user('latest question'),
+          page: pageA,
+          references: [{ kind: 'text', title: 'snippet', text: 'some detail' }],
+        } as ItemBody,
+        agentSays('working on it'),
+      );
+      const dropAllEarlier = modelInputOf(itemsWithLatestStep, agent, extra, {
+        tokenBudget: 100,
+        keepRecentSteps: 1,
+      });
+      expect(dropAllEarlier.trimmed.earlier).toBe(true);
+      const dropAllUsers = dropAllEarlier.input.messages.filter(
+        m => m.role === 'user',
+      );
+      // EARLIER_OMITTED + latest
+      expect(dropAllUsers).toHaveLength(2);
+      expect(dropAllUsers[1].content).toContain(
+        'The user is on the page "/temporal/workflows/build-42".',
+      );
+      expect(dropAllUsers[1].content).toContain('Activity timeout');
+      expect(dropAllUsers[1].content).toContain('Reference 1:');
+      expect(dropAllUsers[1].content).toContain('latest question');
+      // Verify separator ordering: page -> references -> blank line -> text
+      expect(dropAllUsers[1].content).toContain(
+        '</current_page_snapshot>\nThe user added these references',
+      );
+
+      const dropAllRecord: ModelInputRecord = {
+        system: dropAllEarlier.input.system,
+        instructions: [],
+        tools: dropAllEarlier.input.tools,
+        layout: dropAllEarlier.layout,
+      };
+      expect(modelInputOfRecord(itemsWithLatestStep, dropAllRecord)).toEqual(
+        dropAllEarlier.input,
       );
     });
   });

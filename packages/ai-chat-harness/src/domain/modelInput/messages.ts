@@ -56,6 +56,13 @@ export function lookupOf(items: readonly Item[]): Lookup {
   return { results, decisions, started };
 }
 
+export type SegmentPage = {
+  key: string;
+  line: string;
+  hasReferences: boolean;
+  attached: boolean;
+};
+
 /**
  * One piece of the conversation that is cut as a whole: a user message, or a
  * step (the text of the agent, its calls and the answers to them).
@@ -73,6 +80,8 @@ export type Segment = {
   inserted?: true;
   /** The images of a user message that are still attached to it. */
   attachments?: AttachmentRef[];
+  /** Page context metadata for a user message, used to re-attach after budget trimming. */
+  page?: SegmentPage;
   messages: ModelMessage[];
 };
 
@@ -177,13 +186,19 @@ export function toSegments(
         if (item.delivery !== 'inserted') {
           state.pendingReasoning = undefined;
         }
-        let includePage = false;
+        let page: SegmentPage | undefined;
         if (item.page) {
           const key = pageDedupKey(item.page);
-          if (key !== lastPageKey) {
-            includePage = true;
-            lastPageKey = key;
-          }
+          const attached = key !== lastPageKey;
+          if (attached) lastPageKey = key;
+          page = {
+            key,
+            line: pageLine(item.page, prompts),
+            hasReferences: Boolean(
+              item.references && item.references.length > 0,
+            ),
+            attached,
+          };
         }
         segments.push({
           role: 'user',
@@ -193,10 +208,11 @@ export function toSegments(
           ...(item.attachments && item.attachments.length > 0
             ? { attachments: item.attachments }
             : {}),
+          ...(page ? { page } : {}),
           messages: [
             {
               role: 'user',
-              content: userContent(item, prompts, includePage),
+              content: userContent(item, prompts, page?.attached ?? false),
               ...(item.attachments && item.attachments.length > 0
                 ? {
                     images: item.attachments.map(ref => ({
@@ -258,6 +274,40 @@ export function toSegments(
 /** Deduplication key for a page context within the live model-input window. */
 export function pageDedupKey(page: PageContext): string {
   return page.path;
+}
+
+/**
+ * Prepends the segment's page header onto its user message when it was
+ * deduplicated earlier and the preceding segment that carried that page has
+ * since been omitted from the context window.
+ */
+export function attachPage(segment: Segment): boolean {
+  const page = segment.page;
+  if (!page || page.attached) return false;
+  const [message] = segment.messages;
+  if (message?.role !== 'user') return false;
+  const separator = page.hasReferences ? '\n' : '\n\n';
+  segment.messages = [
+    { ...message, content: `${page.line}${separator}${message.content}` },
+  ];
+  page.attached = true;
+  return true;
+}
+
+/**
+ * Ensures that within a sequence of retained segments (after budget
+ * omissions), the first user message of each consecutive run on the same page
+ * path carries its page context.
+ */
+export function ensureLeadingPage(segments: readonly Segment[]): void {
+  let lastPageKey: string | undefined;
+  for (const segment of segments) {
+    if (!segment.page) continue;
+    if (segment.page.key !== lastPageKey) {
+      attachPage(segment);
+      lastPageKey = segment.page.key;
+    }
+  }
 }
 
 /**

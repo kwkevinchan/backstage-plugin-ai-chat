@@ -18,7 +18,7 @@ import type { AgentDefinition } from '../agent';
 import { withoutLostInserts, withoutRetried } from '../inputs';
 import type { Item } from '../item';
 import { layoutOf } from './layout';
-import type { Segment } from './messages';
+import { attachPage, type Segment } from './messages';
 import { EARLIER_OMITTED, STEPS_OMITTED } from './notices';
 import { rangesOf, runsOf } from './ranges';
 import { trailingContent } from './system';
@@ -238,15 +238,21 @@ function assemble(
   );
   const perImage = tokensPerImageOf(budget);
   const copy = (segments: Segment[]) =>
-    segments.map(segment => ({ ...segment, messages: [...segment.messages] }));
+    segments.map(segment => ({
+      ...segment,
+      messages: [...segment.messages],
+      ...(segment.page ? { page: { ...segment.page } } : {}),
+    }));
   const old = copy(layout.old);
+  const pinned = copy(layout.pinned);
   const mid = copy(layout.mid);
+  const recent = copy(layout.recent);
   let total =
     layout.fixedTokens +
     sumTokens(old, perImage) +
-    sumTokens(layout.pinned, perImage) +
+    sumTokens(pinned, perImage) +
     sumTokens(mid, perImage) +
-    sumTokens(layout.recent, perImage);
+    sumTokens(recent, perImage);
 
   const shortened = new Set<string>();
   const imagesLeftOut = new Set(layout.imagesLeftOut);
@@ -265,6 +271,21 @@ function assemble(
     const [dropped] = old.splice(0, 1);
     omitted.add(dropped.firstSeq);
     total -= tokensOfSegment(dropped, perImage);
+    if (dropped.page?.attached) {
+      const next = [...old, ...pinned, ...mid, ...recent].find(
+        segment => segment.page !== undefined,
+      );
+      if (
+        next?.page &&
+        next.page.key === dropped.page.key &&
+        !next.page.attached
+      ) {
+        const before = tokensOfSegment(next, perImage);
+        if (attachPage(next)) {
+          total += tokensOfSegment(next, perImage) - before;
+        }
+      }
+    }
     if (!earlier && !hasSummary) total += estimateTokens(EARLIER_OMITTED);
     earlier = true;
   }
@@ -284,9 +305,9 @@ function assemble(
     messages.push({ role: 'user', content: EARLIER_OMITTED });
   }
   for (const segment of old) messages.push(...segment.messages);
-  for (const segment of layout.pinned) messages.push(...segment.messages);
+  for (const segment of pinned) messages.push(...segment.messages);
   if (steps) messages.push({ role: 'user', content: STEPS_OMITTED });
-  for (const segment of [...mid, ...layout.recent]) {
+  for (const segment of [...mid, ...recent]) {
     messages.push(...segment.messages);
   }
   const contextText = trailingContent(extra.context);

@@ -17,6 +17,7 @@
 import { inCausalOrder } from '../inputs';
 import type { Item } from '../item';
 import {
+  ensureLeadingPage,
   latestDirectUserSeq,
   lookupOf,
   oneLine,
@@ -82,8 +83,11 @@ export function modelInputOfRecord(
   if (layout.earlierOmitted && layout.summarySeq === undefined) {
     messages.push({ role: 'user', content: EARLIER_OMITTED });
   }
-  for (const segment of segments) {
-    if (inRanges(layout.omitted, segment.firstSeq)) continue;
+  const kept = segments.filter(
+    segment => !inRanges(layout.omitted, segment.firstSeq),
+  );
+  ensureLeadingPage(kept);
+  for (const segment of kept) {
     if (!layout.images) {
       replaceImages(segment, 'not sent: the model cannot read images');
     } else if (
