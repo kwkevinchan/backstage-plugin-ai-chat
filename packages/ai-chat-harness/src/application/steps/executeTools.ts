@@ -30,6 +30,7 @@ import type { AdvanceRunDeps, AdvanceRunRequest } from '../types';
 import { runAfterToolCall, settle } from './hooks';
 import { msSince, observeResults, type ResultMeasure } from './observe';
 import { UPDATE_PLAN_TOOL_ID, executeUpdatePlan } from './plan';
+import { DESCRIBE_PORTAL_TOOL_ID, describePortalDescriptor } from './portal';
 import {
   LOAD_SKILL_TOOL_ID,
   executeLoadSkill,
@@ -469,7 +470,15 @@ async function listOfferedExternalTools(
   );
   if (listed.aborted) return undefined;
   if (!listed.ok) throw listed.error;
-  return listed.value.filter(
+  // `describe_portal` loads on demand like a tool of the gateway, and takes
+  // the place of a tool of the gateway with its id.
+  const tools = req.describePortal
+    ? [
+        ...listed.value.filter(tool => tool.id !== DESCRIBE_PORTAL_TOOL_ID),
+        describePortalDescriptor(),
+      ]
+    : listed.value;
+  return tools.filter(
     tool =>
       !FIXED_BUILT_IN_TOOL_IDS.has(tool.id) &&
       decidePolicy(tool, req.policy) !== 'deny',
@@ -541,6 +550,9 @@ async function run(
     }
   }
   try {
+    if (call.toolId === DESCRIBE_PORTAL_TOOL_ID && req.describePortal) {
+      return { status: 'ok', output: req.describePortal() };
+    }
     const output = await deps.tools.execute(call, req.ctx, {
       signal: req.signal,
     });

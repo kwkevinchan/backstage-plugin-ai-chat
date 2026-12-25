@@ -26,6 +26,7 @@
 export * from './types';
 export * from './paths';
 export * from './page';
+export * from './portal';
 export * from './references';
 export * from './permissions';
 export * from './asyncTask';

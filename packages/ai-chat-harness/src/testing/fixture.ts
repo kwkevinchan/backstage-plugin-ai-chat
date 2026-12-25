@@ -211,6 +211,7 @@ export async function kit(options: {
   );
 
   return {
+    loop,
     items,
     model,
     tools,

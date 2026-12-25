@@ -161,6 +161,7 @@ describe('who may use which toolset (T-08)', () => {
       'demo:read',
       'demo:write',
       'demo:write2',
+      'describe_portal',
       'update_plan',
     ]);
   });
@@ -178,6 +179,7 @@ describe('who may use which toolset (T-08)', () => {
       request(b.app).get(`/sessions/${id}/tools`),
     ).expect(200);
     expect(tools.body.items.map((t: { id: string }) => t.id)).toEqual([
+      'describe_portal',
       'update_plan',
     ]);
     await drain(
@@ -187,7 +189,10 @@ describe('who may use which toolset (T-08)', () => {
         text: 'go',
       }),
     );
-    expect(toolIds(b.model.inputs[0])).toEqual(['update_plan']);
+    expect(toolIds(b.model.inputs[0])).toEqual([
+      'describe_portal',
+      'update_plan',
+    ]);
   });
 
   it('CONDITIONAL: two users of one configuration get different tools', async () => {
@@ -218,9 +223,14 @@ describe('who may use which toolset (T-08)', () => {
       'demo:read',
       'demo:write',
       'demo:write2',
+      'describe_portal',
       'update_plan',
     ]);
-    expect(toolIds(b.model.inputs[1])).toEqual(['demo:read', 'update_plan']);
+    expect(toolIds(b.model.inputs[1])).toEqual([
+      'demo:read',
+      'describe_portal',
+      'update_plan',
+    ]);
   });
 
   it('an action in a usable toolset is offered although another toolset of it is not usable', async () => {
@@ -348,7 +358,11 @@ describe('who may use which toolset (T-08)', () => {
         text: 'go',
       }),
     );
-    expect(toolIds(b.model.inputs[0])).toEqual(['demo:read', 'update_plan']);
+    expect(toolIds(b.model.inputs[0])).toEqual([
+      'demo:read',
+      'describe_portal',
+      'update_plan',
+    ]);
   });
 
   it('the toolsets of the agent (X-01): only the ones it names, none for an empty list, all without the field', async () => {
@@ -371,9 +385,15 @@ describe('who may use which toolset (T-08)', () => {
       );
     }
     expect(b.model.inputs.map(toolIds)).toEqual([
-      ['demo:read', 'update_plan'],
-      ['update_plan'],
-      ['demo:read', 'demo:write', 'demo:write2', 'update_plan'],
+      ['demo:read', 'describe_portal', 'update_plan'],
+      ['describe_portal', 'update_plan'],
+      [
+        'demo:read',
+        'demo:write',
+        'demo:write2',
+        'describe_portal',
+        'update_plan',
+      ],
     ]);
   });
 

@@ -26,6 +26,7 @@ export {
   type ImageMediaType,
 } from './attachment';
 export { callsAwaitingDecision, findToolCall, hasResult } from './approval';
+export { portalSummaryOf, sanitizePortalSummary } from './portal';
 export {
   AgentNotFound,
   AsyncTaskNotFound,

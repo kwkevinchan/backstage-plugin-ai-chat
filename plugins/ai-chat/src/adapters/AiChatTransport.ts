@@ -24,6 +24,7 @@ import type {
   ChatPageContext,
   ChatReasoningEffort,
   ChatReferenceInput,
+  PortalSummary,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import { referenceInputOf } from '../domain/references';
@@ -70,6 +71,8 @@ export interface AiChatTransportOptions {
    * right when sending a message). Falls back to `getPage` when omitted.
    */
   getMessagePage?(): ChatPageContext | undefined;
+  /** What the portal has, sent with new messages. */
+  getPortal?(): PortalSummary | undefined;
   /** Called when the decision of a request is read, so the screen can clear it. */
   onDecisionTaken?(): void;
   /**
@@ -155,6 +158,11 @@ function withPage(page: ChatPageContext | undefined) {
   return page ? { page } : {};
 }
 
+/** `{ portal }`, or nothing when the app has none to give. */
+export function withPortal(portal: PortalSummary | undefined) {
+  return portal ? { portal } : {};
+}
+
 /**
  * The transport of `useChat` for the chat backend (architecture, "frontend").
  * It sends the last message of the user, not the history, which the backend
@@ -229,6 +237,7 @@ export class AiChatTransport implements ChatTransport<ChatUiMessage> {
     const message = {
       ...lastUserSend(request.messages),
       ...withPage(messagePage),
+      ...withPortal(this.options.getPortal?.()),
       ...(modelOptions?.modelId !== undefined && {
         modelId: modelOptions.modelId,
       }),

@@ -20,6 +20,7 @@ import type {
   Limits,
 } from '@kwkevinchan/ai-chat-harness';
 import {
+  portalSummaryOf,
   runLimits,
   type LeasedRun,
   type Principal,
@@ -33,6 +34,8 @@ import type { AgentCatalog } from './ports';
 export type RunSettings = {
   limits: Limits;
   budget: ContextBudget;
+  /** `app.title` of the configuration, for `describe_portal`. */
+  appTitle?: string;
 };
 
 /**
@@ -54,6 +57,11 @@ export async function buildRunRequest(
     run: LeasedRun;
     principal: Principal;
     page?: { path: string; entityRef?: string };
+    /**
+     * What the client says the portal has, as it came: it is checked when
+     * `describe_portal` is called. Not stored.
+     */
+    portal?: unknown;
     /**
      * When `false`, do not fall back to `session.reasoningEffort` if
      * `run.reasoningEffort` is unset (used by Retry so it keeps the previous
@@ -102,5 +110,6 @@ export async function buildRunRequest(
       }),
     },
     usage: run.usage,
+    describePortal: () => portalSummaryOf(input.portal, deps.settings.appTitle),
   };
 }

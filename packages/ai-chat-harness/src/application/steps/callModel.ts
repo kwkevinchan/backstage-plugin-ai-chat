@@ -64,6 +64,11 @@ import {
   validateUpdatePlanInput,
 } from './plan';
 import {
+  DESCRIBE_PORTAL_TOOL_ID,
+  describePortalDescriptor,
+  validateDescribePortalInput,
+} from './portal';
+import {
   LOAD_TOOLS_TOOL_ID,
   buildToolDirectory,
   collectAllToolIds,
@@ -224,8 +229,12 @@ export async function* callModel(
     };
   }
   if (!listed.ok) throw listed.error;
+  const portalTool = req.describePortal
+    ? describePortalDescriptor()
+    : undefined;
   const externalTools = listed.value.filter(
     tool =>
+      tool.id !== portalTool?.id &&
       tool.id !== LOAD_SKILL_TOOL_ID &&
       tool.id !== UPDATE_PLAN_TOOL_ID &&
       tool.id !== LOAD_TOOLS_TOOL_ID,
@@ -241,7 +250,12 @@ export async function* callModel(
   const planFirst = req.agent.planning === 'required' && step === 1;
   const baseAvailable = planFirst
     ? [planTool]
-    : [...externalTools, ...(loadSkillTool ? [loadSkillTool] : []), planTool];
+    : [
+        ...externalTools,
+        ...(loadSkillTool ? [loadSkillTool] : []),
+        ...(portalTool ? [portalTool] : []),
+        planTool,
+      ];
   // A tool the policy denies is not offered to the model.
   const baseOffered = baseAvailable.filter(
     tool => decidePolicy(tool, req.policy) !== 'deny',
@@ -905,6 +919,8 @@ async function classify(
       validation = validateLoadSkillInput(fields.input, activeSkills);
     } else if (call.toolId === UPDATE_PLAN_TOOL_ID) {
       validation = validateUpdatePlanInput(fields.input);
+    } else if (call.toolId === DESCRIBE_PORTAL_TOOL_ID && req.describePortal) {
+      validation = validateDescribePortalInput(fields.input);
     } else if (call.toolId === LOAD_TOOLS_TOOL_ID) {
       validation = validateLoadToolsInput(fields.input);
     } else {

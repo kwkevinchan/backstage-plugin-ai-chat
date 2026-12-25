@@ -37,6 +37,7 @@ export type AdvanceRunRequest = {
   signal: AbortSignal;
   usage: RunUsage;
   toolLoading?: ToolLoadingOptions;
+  describePortal?: () => JsonObject;
 };
 
 // @public
@@ -195,6 +196,12 @@ export function dedupeKeyOf(body: ItemBody): string | undefined;
 
 // @public
 export type Delivery = 'direct' | 'inserted' | 'queued';
+
+// @public
+export const DESCRIBE_PORTAL_TOOL_ID = 'describe_portal';
+
+// @public
+export function describePortalDescriptor(): ToolDescriptor;
 
 // @public
 export class DuplicateItem extends HarnessError {

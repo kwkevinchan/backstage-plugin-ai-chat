@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import type { PortalSummary } from './portal';
 import type { JsonObject, JsonValue } from '@backstage/types';
 import type { AsyncTaskSnapshot } from './asyncTask';
 
@@ -796,6 +797,11 @@ export interface SendChatMessageRequest {
   modelId?: string;
   /** Optional reasoning effort for models declaring `reasoning: true`. */
   reasoningEffort?: ChatReasoningEffort;
+  /**
+   * What the portal has, for the `describe_portal` tool of this run. It is
+   * not stored.
+   */
+  portal?: PortalSummary;
 }
 
 /** One source the user can start from a button next to the composer. @public */
@@ -814,6 +820,11 @@ export interface InsertChatMessageRequest {
   page?: ChatPageContext;
   /** At most `references.maxPerMessage` of `GET /input-config`. */
   references?: ChatReferenceInput[];
+  /**
+   * What the portal has. It is not stored: the run that is running keeps what
+   * it started with.
+   */
+  portal?: PortalSummary;
 }
 
 /** The body of `POST /sessions/:id/queue`. @public */

@@ -55,7 +55,7 @@ Decide what happens when the model calls a tool: the tool runs at once, waits fo
    - A key must not have `*`. If a key has `*`, the backend stops at startup with `aiChat.policy.<key>: policy takes only a complete action id, not a pattern`.
    - If a value is not `allow`, `ask`, or `deny`, the backend stops at startup with `aiChat.policy.<key> must be allow, ask or deny`.
    - A tool that is not in the list follows the "No tool policy" column of step 1.
-   - The built-in tools `load_skill` and `update_plan` also follow the tool policy.
+   - The built-in tools `load_skill`, `update_plan` and `describe_portal` also follow the tool policy. `describe_portal` is read-only and runs without approval unless you set `ask` or `deny`. With `ask`, the answer after the approval has only the default pages: see [Portal Description](../reference/security.md#portal-description).
 
 3. To limit writes, set `aiChat.writesPerMinute`:
 

@@ -24,9 +24,9 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 
 | 入口                                                                         | 角色                  | API 報告                                                             | 匯出數 |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 134    |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 136    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 140    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 149    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
@@ -157,6 +157,8 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 | `PolicyName`               | type     | `allow`、`ask`、`deny`                                                    |
 | `PolicySettings`           | type     | 管理者的工具政策                                                          |
 | `LOAD_SKILL_TOOL_ID`       | const    | 內建唯讀工具 `load_skill` 的 id                                           |
+| `DESCRIBE_PORTAL_TOOL_ID`  | const    | 內建唯讀工具 `describe_portal` 的 id                                      |
+| `describePortalDescriptor` | function | `describe_portal` 的 `ToolDescriptor`                                     |
 | `loadSkillDescriptor`      | function | `load_skill` 的 `ToolDescriptor`                                          |
 | `LOAD_TOOLS_TOOL_ID`       | const    | 內建唯讀工具 `load_tools` 的 id                                           |
 | `loadToolsDescriptor`      | function | `load_tools` 的 `ToolDescriptor`                                          |
@@ -285,6 +287,9 @@ const clock = new FakeClock();
 | `UpdateQueuedMessageRequest` | interface | `PATCH /sessions/{id}/queue/{queuedId}` 的本文                            |
 | `ReorderQueueRequest`        | interface | `PUT /sessions/{id}/queue/order` 的本文                                   |
 | `InsertQueuedMessageRequest` | interface | `POST /sessions/{id}/queue/{queuedId}/insert` 的本文                      |
+| `PortalSummary`              | type      | 入口網站有什麼；送出和插入訊息本文的選填 `portal`                         |
+| `PortalPlugin`               | type      | `PortalSummary` 裡的一個外掛                                              |
+| `PortalPage`                 | type      | `PortalSummary` 裡的一個頁面或實體分頁                                    |
 | `DecideToolCallRequest`      | interface | `POST /sessions/{id}/tool-calls/{callId}/decision` 的本文                 |
 | `ResumeChatRunRequest`       | interface | `POST /sessions/{id}/resume` 的本文                                       |
 | `CreateChatShareRequest`     | interface | `POST /sessions/{id}/shares` 的本文。可省略的 `viaRef` 只用於檢查，不儲存 |
@@ -409,6 +414,12 @@ const clock = new FakeClock();
 | `MAX_REFERENCE_URL_LENGTH`        | const    | 文字片段的連結最多 2000 字元           |
 | `MAX_PAGE_TITLE_LENGTH`           | const    | 擷取的頁面標題最多 300 字元            |
 | `MAX_PAGE_SNAPSHOT_LENGTH`        | const    | 擷取的頁面快照硬上限 8000 字元         |
+| `MAX_PORTAL_PLUGINS`              | const    | 最多 100 個外掛                        |
+| `MAX_PORTAL_PAGES`                | const    | 最多 100 個頁面                        |
+| `MAX_PORTAL_ENTITY_TABS`          | const    | 最多 50 個實體分頁                     |
+| `MAX_PORTAL_NAME_LENGTH`          | const    | id 或標題最多 100 字元                 |
+| `MAX_PORTAL_PATH_LENGTH`          | const    | 路徑最多 200 字元                      |
+| `MAX_PORTAL_BYTES`                | const    | `describe_portal` 的回答最多 8 KB      |
 | `DEFAULT_PAGE_SNAPSHOT_MAX_CHARS` | const    | 擷取的頁面快照預設上限 6000 字元       |
 
 ```ts

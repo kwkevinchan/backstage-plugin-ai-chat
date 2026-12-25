@@ -43,6 +43,10 @@ export { planContextProvider } from './plan';
 export { CONTEXT_PROVIDER_TIMEOUT_MS } from './steps/contextProviders';
 export { UPDATE_PLAN_TOOL_ID, updatePlanDescriptor } from './steps/plan';
 export {
+  DESCRIBE_PORTAL_TOOL_ID,
+  describePortalDescriptor,
+} from './steps/portal';
+export {
   LOAD_SKILL_TOOL_ID,
   SKILL_PROVIDER_TIMEOUT_MS,
   loadSkillDescriptor,

@@ -38,6 +38,7 @@ import {
   type ChatQuickPrompt,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
+  DESCRIBE_PORTAL_TOOL_ID,
   LOAD_SKILL_TOOL_ID,
   LOAD_TOOLS_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
@@ -327,6 +328,7 @@ const BUILT_IN_TOOL_IDS = [
   UPDATE_PLAN_TOOL_ID,
   LOAD_SKILL_TOOL_ID,
   LOAD_TOOLS_TOOL_ID,
+  DESCRIBE_PORTAL_TOOL_ID,
 ];
 
 function positiveInt(

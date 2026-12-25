@@ -117,6 +117,7 @@ export class SendMessage {
     references?: ReferenceInput[];
     modelId?: string;
     reasoningEffort?: ReasoningEffort;
+    portal?: unknown;
   }): Promise<RunHandle> {
     const { sessions, supervisor } = this.deps;
     const session = await sessions.get(input.sessionId);
@@ -200,6 +201,7 @@ export class SendMessage {
           run,
           principal: input.principal,
           page,
+          portal: input.portal,
         },
       );
       await items.append(

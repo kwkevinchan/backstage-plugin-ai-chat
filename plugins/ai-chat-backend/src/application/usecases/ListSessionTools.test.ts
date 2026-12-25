@@ -81,6 +81,7 @@ describe('ListSessionTools', () => {
         description: 'Lists the things.',
         readOnly: true,
       },
+      expect.objectContaining({ id: 'describe_portal', readOnly: true }),
       expect.objectContaining({ id: 'update_plan', readOnly: true }),
     ]);
   });
@@ -101,9 +102,10 @@ describe('ListSessionTools', () => {
     const listed = await list.execute({ principal: jane, sessionId: 's1' });
     expect(listed.map(tool => tool.id)).toEqual([
       'demo:list-things',
+      'describe_portal',
       'update_plan',
     ]);
-    expect(listed[1]).toEqual({
+    expect(listed[2]).toEqual({
       id: 'update_plan',
       title: 'Update plan',
       description: expect.stringContaining('Write the plan of the work'),
@@ -115,7 +117,7 @@ describe('ListSessionTools', () => {
       (await list.execute({ principal: jane, sessionId: 's1' })).map(
         tool => tool.id,
       ),
-    ).toEqual(['demo:list-things']);
+    ).toEqual(['demo:list-things', 'describe_portal']);
   });
 
   it('passes on other errors of the agent catalog', async () => {
@@ -168,7 +170,7 @@ describe('ListSessionTools', () => {
       (await list.execute({ principal: jane, sessionId: 's1' })).map(
         tool => tool.id,
       ),
-    ).toEqual(['demo:list-things', 'update_plan']);
+    ).toEqual(['demo:list-things', 'describe_portal', 'update_plan']);
   });
 
   it('forwards tool summary when present and omits it when absent', async () => {
