@@ -17,114 +17,13 @@
 import { createContext, useContext } from 'react';
 import type { ToolCallMessagePartProps } from '@assistant-ui/react';
 import { Button } from '@backstage/ui';
-import { isHttpUrl } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import {
+  formatDelegationDraftFailureReason,
+  parseAutoApproveDelegationResult,
+  parseInformationMissingDelegationResult,
+} from '../domain/delegationResult';
 import { cx } from './styles';
 import { ToolCall, ToolCallViewContext } from './ToolCallCard';
-
-/** Built-in tool name used when proposing an external delegation. */
-export const PROPOSE_DELEGATION_TOOL = 'propose_delegation';
-
-export interface AutoApproveDelegationResult {
-  goal?: string;
-  authorizationUrl: string;
-}
-
-export interface InformationMissingDelegationResult {
-  missing: string[];
-}
-
-const MODEL_INSTRUCTION_SUFFIX_RE =
-  /\s*No confirmation card was created and nothing runs\. Do not tell the user to review a confirmation card\.?$/i;
-
-/**
- * Extracts a safe OAuth authorization URL from an auto-approved
- * `propose_delegation` tool output. Returns `undefined` for non-auto-approved
- * outputs or non-http(s) URLs.
- */
-export function parseAutoApproveDelegationResult(
-  result: unknown,
-): AutoApproveDelegationResult | undefined {
-  if (typeof result !== 'object' || result === null || Array.isArray(result)) {
-    return undefined;
-  }
-  const record = result as Record<string, unknown>;
-  if (record.mode !== 'auto_approved') {
-    return undefined;
-  }
-  if (
-    typeof record.authorizationUrl !== 'string' ||
-    !isHttpUrl(record.authorizationUrl)
-  ) {
-    return undefined;
-  }
-  const goal =
-    typeof record.goal === 'string' && record.goal.trim().length > 0
-      ? record.goal.trim()
-      : undefined;
-  return {
-    authorizationUrl: record.authorizationUrl,
-    ...(goal ? { goal } : {}),
-  };
-}
-
-/**
- * Extracts the missing-information list when `propose_delegation` stopped
- * without creating a plan because required details were missing.
- */
-export function parseInformationMissingDelegationResult(
-  result: unknown,
-): InformationMissingDelegationResult | undefined {
-  if (typeof result !== 'object' || result === null || Array.isArray(result)) {
-    return undefined;
-  }
-  const record = result as Record<string, unknown>;
-  if (record.mode !== 'information_missing') {
-    return undefined;
-  }
-  const missing = Array.isArray(record.missing)
-    ? record.missing
-        .filter((item): item is string => typeof item === 'string')
-        .map(item => item.trim())
-        .filter(Boolean)
-    : [];
-  return { missing };
-}
-
-/**
- * Returns true when a `propose_delegation` tool call created a plan
- * (`awaiting_confirm` or `auto_approved`).
- */
-export function isSuccessfulProposeDelegationPart(part: {
-  isError?: boolean;
-  result?: unknown;
-}): boolean {
-  if (part.isError) return false;
-  if (
-    typeof part.result !== 'object' ||
-    part.result === null ||
-    Array.isArray(part.result)
-  ) {
-    return false;
-  }
-  const mode = (part.result as Record<string, unknown>).mode;
-  return mode === 'awaiting_confirm' || mode === 'auto_approved';
-}
-
-/** Formats a failed `propose_delegation` error string for display to the user. */
-export function formatDelegationDraftFailureReason(result: unknown): string {
-  let raw = '';
-  if (typeof result === 'string') {
-    raw = result.trim();
-  } else if (
-    typeof result === 'object' &&
-    result !== null &&
-    typeof (result as Record<string, unknown>).message === 'string'
-  ) {
-    raw = String((result as Record<string, unknown>).message).trim();
-  }
-  const cleaned = raw.replace(MODEL_INSTRUCTION_SUFFIX_RE, '').trim();
-  return cleaned || 'Could not propose a delegation.';
-}
 
 export interface DelegationDraftNoticeProps {
   kind: 'error' | 'information_missing';

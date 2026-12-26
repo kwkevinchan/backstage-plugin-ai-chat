@@ -30,7 +30,7 @@ import {
   user,
 } from '../testData';
 import { BUSY_WAIT_TEXT } from './MessageList';
-import { BUSY_TEXT } from '../adapters/busyRetry';
+import { BUSY_TEXT } from '../application/busyRetry';
 import { createSendContentsStore } from '../application/sendContents';
 import { SessionView } from './SessionView';
 import {

@@ -21,6 +21,7 @@ import type {
   ChatQueuePausedReason,
   ChatReferenceInput,
   ChatRunStatus,
+  PortalSummary,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { OutgoingMessage } from '../domain/types';
 
@@ -93,6 +94,11 @@ export function messageBody(
       ? { references: draft.references }
       : {}),
   };
+}
+
+/** `{ portal }`, or nothing when the app has none to give. */
+export function withPortal(portal: PortalSummary | undefined) {
+  return portal ? { portal } : {};
 }
 
 /** The metadata of a user message of the screen: its images and references. */

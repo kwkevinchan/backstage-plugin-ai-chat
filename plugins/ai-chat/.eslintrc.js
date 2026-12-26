@@ -3,17 +3,9 @@
 // imports only `src/domain`, `src/application`, the API contract in `src/api`
 // and the route references. Test files may also use `src/testData.ts`.
 
-// These files of `src/application` still import from `src/adapters`. The list
-// only shrinks.
-const applicationImportsAdapters = [
-  'src/application/prepareMessagePage.ts',
-  'src/application/useBindIdpToken.ts',
-  'src/application/useExpiredSessions.ts',
-  'src/application/usePanelActivity.ts',
-  'src/application/usePersonalMemories.ts',
-  'src/application/useQueueActions.ts',
-  'src/application/useSessionChat.ts',
-];
+// The hook of the chat creates the stream transport itself. Passing it in would
+// need a factory interface with one implementation.
+const createsTransport = ['src/application/useSessionChat.ts'];
 
 const pathsRule = (testSupport = []) => [
   'error',
@@ -63,7 +55,7 @@ module.exports = require('@backstage/cli/config/eslint-factory')(__dirname, {
       },
     },
     {
-      files: applicationImportsAdapters,
+      files: createsTransport,
       rules: { 'import/no-restricted-paths': 'off' },
     },
   ],

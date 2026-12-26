@@ -38,7 +38,7 @@
    - **為什麼**：歷史在後端的紀錄裡，前端不用再送一次。503 表示這台後端名額滿了，換一次請求可能落到別台。
    - **在哪裡**：
      - `plugins/ai-chat/src/adapters/AiChatTransport.ts#AiChatTransport`
-     - `plugins/ai-chat/src/adapters/busyRetry.ts#retryWhenBusy`
+     - `plugins/ai-chat/src/application/busyRetry.ts#retryWhenBusy`
 2. **一個 Run 有很多訂閱者。**
    - **做什麼**：`RunSupervisor` 把每個事件 `push` 進每個訂閱者的 `EventChannel`。`push` 不等待，讀者用 `for await` 依序取出。讀者停下時，channel 丟掉剩下的事件。
    - **為什麼**：一個慢的讀者不能拖慢迴圈。第一個訂閱者是發起請求的 HTTP 回應，重連的頁面是之後加入的訂閱者。
@@ -91,7 +91,7 @@
 | 沒有 `running` 的 Run 就沒有串流；本機和別台後端的兩種跟隨 | `plugins/ai-chat-backend/src/application/run/FollowSession.test.ts`            |
 | 別台後端在跑的 Run 串流時不送文字片段                      | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                  |
 | 讀者停下時，channel 只關一次並丟掉剩下的事件               | `plugins/ai-chat-backend/src/application/run/EventChannel.test.ts`             |
-| 503 依 `Retry-After` 重送，最多 3 次                       | `plugins/ai-chat/src/adapters/busyRetry.test.ts`                               |
+| 503 依 `Retry-After` 重送，最多 3 次                       | `plugins/ai-chat/src/application/busyRetry.test.ts`                            |
 | 串流的內容用 AI SDK 的 parser 讀得回來，不帶出錯誤的原文   | `plugins/ai-chat-backend/src/integration/http.test.ts`                         |
 
 ## 延伸

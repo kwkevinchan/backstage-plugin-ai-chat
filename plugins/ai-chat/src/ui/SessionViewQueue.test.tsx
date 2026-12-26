@@ -38,8 +38,8 @@ import {
 import {
   INSERT_LIMIT_TEXT,
   RUN_NOT_RUNNING_TEXT,
-} from '../application/useSessionChat';
-import { UNREAD_TEXT } from './MessageList';
+} from '../application/sessionChatHelpers';
+import { UNREAD_TEXT } from './MessageDataParts';
 import {
   queued,
   paused,

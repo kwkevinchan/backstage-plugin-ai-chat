@@ -34,7 +34,7 @@ The core loop keeps no state. Each round reads the records from the database. Th
 ### 1. Send
 
 1. `AiChatTransport.sendMessages` in the frontend sends only the last user message, not the full history. The backend has the history.
-2. The request is `POST /api/ai-chat/sessions/:id/runs`. If the backend returns 503, the frontend waits for `Retry-After` and sends again. It sends again at most 3 times (`plugins/ai-chat/src/adapters/busyRetry.ts#retryWhenBusy`).
+2. The request is `POST /api/ai-chat/sessions/:id/runs`. If the backend returns 503, the frontend waits for `Retry-After` and sends again. It sends again at most 3 times (`plugins/ai-chat/src/application/busyRetry.ts#retryWhenBusy`).
 
 ### 2. Route and checks
 

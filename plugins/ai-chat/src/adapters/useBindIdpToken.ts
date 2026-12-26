@@ -16,7 +16,7 @@
 
 import { useLayoutEffect } from 'react';
 import { useApiHolder } from '@backstage/core-plugin-api';
-import { AiChatClient } from '../adapters/AiChatClient';
+import { AiChatClient } from './AiChatClient';
 import { aiChatIdpTokenApiRef, type AiChatApi } from '../api';
 
 /**

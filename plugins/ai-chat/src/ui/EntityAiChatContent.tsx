@@ -14,80 +14,35 @@
  * limitations under the License.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  AssistantRuntimeProvider,
-  useExternalStoreRuntime,
-  useRemoteThreadListRuntime,
-  type ThreadMessage,
-} from '@assistant-ui/react';
+import { AssistantRuntimeProvider } from '@assistant-ui/react';
 import { stringifyEntityRef } from '@backstage/catalog-model';
 import { useApi, useRouteRef } from '@backstage/core-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { aiChatApiRef } from '../api';
-import { createThreadListAdapter } from '../adapters/assistantUi/threadListAdapter';
-import { describeError } from '../adapters/describeError';
-import { useSessionListPaging } from '../adapters/assistantUi/useSessionListPaging';
+import {
+  useSessionThreadList,
+  type SessionThreadList,
+} from '../adapters/assistantUi/useSessionThreadList';
 import { useThreadListLiveUpdates } from '../adapters/assistantUi/useThreadListLiveUpdates';
 import { rootRouteRef } from '../routes';
 import { cx } from './styles';
 import { ThreadListSidebar } from './ThreadListSidebar';
 
-const SEARCH_DEBOUNCE_MS = 250;
-const EMPTY_MESSAGES: readonly ThreadMessage[] = [];
-const NOOP_ON_NEW = async () => {};
-
-function usePlaceholderThreadRuntime() {
-  return useExternalStoreRuntime({
-    messages: EMPTY_MESSAGES,
-    onNew: NOOP_ON_NEW,
-  });
-}
-
 function EntityThreadListBody({
   entityRef,
   chatBasePath,
-  search,
-  onSearchChange,
-  showArchived,
-  onShowArchivedChange,
-  actionError,
-  onClearError,
-  onActionError,
-  reloadRef,
-  hasMore,
-  onLoadMore,
+  threadList,
 }: {
   entityRef: string;
   chatBasePath: string;
-  search: string;
-  onSearchChange(value: string): void;
-  showArchived: boolean;
-  onShowArchivedChange(value: boolean): void;
-  actionError?: string;
-  onClearError(): void;
-  onActionError(error: unknown): void;
-  reloadRef: React.MutableRefObject<(() => void) | undefined>;
-  hasMore: boolean;
-  onLoadMore(): void;
+  threadList: SessionThreadList;
 }) {
-  const api = useApi(aiChatApiRef);
   const navigate = useNavigate();
   const { signalActivities, reloadList } = useThreadListLiveUpdates('');
 
-  reloadRef.current = reloadList;
-
-  const handleUnarchive = useCallback(
-    (remoteId: string) => {
-      onClearError();
-      api
-        .updateSession(remoteId, { archived: false })
-        .then(() => reloadList())
-        .catch(onActionError);
-    },
-    [api, onClearError, onActionError, reloadList],
-  );
+  threadList.reloadRef.current = reloadList;
 
   const handleNewChat = useCallback(() => {
     navigate(
@@ -98,18 +53,10 @@ function EntityThreadListBody({
   return (
     <div className={cx('chat-entity-tab')} data-ai-chat-root="true">
       <ThreadListSidebar
+        {...threadList.sidebar}
         openId=""
-        search={search}
-        onSearchChange={onSearchChange}
-        showArchived={showArchived}
-        onShowArchivedChange={onShowArchivedChange}
-        actionError={actionError}
-        onClearError={onClearError}
-        onUnarchive={handleUnarchive}
         onNewChat={handleNewChat}
         signalActivities={signalActivities}
-        hasMore={hasMore}
-        onLoadMore={onLoadMore}
       />
     </div>
   );
@@ -127,94 +74,23 @@ export function EntityAiChatContentView() {
   const rootRoute = useRouteRef(rootRouteRef);
   const chatBasePath = rootRoute().replace(/\/+$/, '');
 
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [showArchived, setShowArchived] = useState(false);
-  const [actionError, setActionError] = useState<string>();
-  const reloadRef = useRef<(() => void) | undefined>();
-
-  useEffect(() => {
-    const trimmed = search.trim();
-    if (!trimmed) {
-      setDebouncedSearch('');
-      return undefined;
-    }
-    const timer = setTimeout(
-      () => setDebouncedSearch(trimmed),
-      SEARCH_DEBOUNCE_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [search]);
-
-  const clearActionError = useCallback(() => {
-    setActionError(undefined);
-  }, []);
-
-  const reportActionError = useCallback((error: unknown) => {
-    setActionError(describeError(error));
-  }, []);
-
-  const paging = useSessionListPaging(
-    `${entityRef}\n${debouncedSearch}\n${showArchived}`,
-  );
-  const { getPageCount, onListed } = paging;
-
-  const adapter = useMemo(
-    () =>
-      createThreadListAdapter({
-        api,
-        entityRef,
-        query: debouncedSearch,
-        includeArchived: showArchived,
-        getPageCount,
-        onListed,
-        onActionStart: clearActionError,
-        onActionSuccess: clearActionError,
-        onActionError: reportActionError,
-        onCustomUpdated: () => reloadRef.current?.(),
-      }),
-    [
-      api,
-      entityRef,
-      debouncedSearch,
-      showArchived,
-      getPageCount,
-      onListed,
-      clearActionError,
-      reportActionError,
-    ],
-  );
-
-  const onThreadIdChange = useCallback(
-    (nextId: string | undefined) => {
-      if (!nextId) return;
-      navigate(`${chatBasePath}/${encodeURIComponent(nextId)}`);
-    },
+  const openSession = useCallback(
+    (sessionId: string) =>
+      navigate(`${chatBasePath}/${encodeURIComponent(sessionId)}`),
     [chatBasePath, navigate],
   );
-
-  const runtime = useRemoteThreadListRuntime({
-    runtimeHook: usePlaceholderThreadRuntime,
-    adapter,
-    threadId: undefined,
-    onThreadIdChange,
+  const threadList = useSessionThreadList({
+    api,
+    entityRef,
+    onOpen: openSession,
   });
 
   return (
-    <AssistantRuntimeProvider runtime={runtime}>
+    <AssistantRuntimeProvider runtime={threadList.runtime}>
       <EntityThreadListBody
         entityRef={entityRef}
         chatBasePath={chatBasePath}
-        search={search}
-        onSearchChange={setSearch}
-        showArchived={showArchived}
-        onShowArchivedChange={setShowArchived}
-        actionError={actionError}
-        onClearError={clearActionError}
-        onActionError={reportActionError}
-        reloadRef={reloadRef}
-        hasMore={paging.hasMore}
-        onLoadMore={() => paging.loadMore(reloadRef.current)}
+        threadList={threadList}
       />
     </AssistantRuntimeProvider>
   );

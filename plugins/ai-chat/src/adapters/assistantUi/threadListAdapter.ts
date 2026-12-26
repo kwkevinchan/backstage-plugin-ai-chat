@@ -17,7 +17,7 @@
 import type { RemoteThreadListAdapter } from '@assistant-ui/react';
 import type { ChatSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../../api';
-import { statusOf } from '../describeError';
+import { statusOf } from '../../application/describeError';
 
 type RemoteThreadMetadata = Awaited<
   ReturnType<RemoteThreadListAdapter['fetch']>

@@ -30,8 +30,8 @@ import {
 import {
   MAX_STREAM_RECONNECTS,
   RECONNECT_FIRST_WAIT_MS,
-  useSessionChat,
-} from './useSessionChat';
+} from './sessionChatHelpers';
+import { useSessionChat } from './useSessionChat';
 
 const page = { path: '/ai-chat/s-1', entityRef: 'component:default/shop' };
 const approver = {

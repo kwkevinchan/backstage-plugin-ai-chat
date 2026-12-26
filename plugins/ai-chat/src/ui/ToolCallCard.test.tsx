@@ -17,17 +17,12 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toToolCall } from '../adapters/assistantUi/toThreadMessage';
-import { statusOfTool } from '../domain/toolView';
 import type { ToolPart } from '../domain/types';
-import {
-  ApprovalCard,
-  formatJson,
-  hasInvisibleCharacters,
-  needsCard,
-  statusOfCall,
-  ToolCallRow,
-  type ToolCallProps,
-} from './ToolCallCard';
+import { formatJson, hasInvisibleCharacters } from '../domain/toolCallText';
+import { needsCard, statusOfCall } from '../domain/toolView';
+import { ApprovalCard } from './ApprovalCard';
+import { ToolCallRow } from './ToolCallCard';
+import type { ToolCallProps } from './ToolCallDetails';
 
 const base = {
   type: 'tool-dev-actions:restart-service',
@@ -326,27 +321,36 @@ describe('ApprovalCard', () => {
 
 describe('statusOfCall', () => {
   it.each([
-    ['input-streaming', {}],
-    ['input-available', {}],
-    ['approval-requested', { approval: { id: 'c1' } }],
-    ['approval-responded', { approval: { id: 'c1', approved: true } }],
-    ['approval-responded', { approval: { id: 'c1', approved: false } }],
-    ['output-available', { output: { ok: true } }],
+    ['input-streaming', {}, 'running'],
+    ['input-available', {}, 'running'],
+    ['approval-requested', { approval: { id: 'c1' } }, 'waiting'],
+    [
+      'approval-responded',
+      { approval: { id: 'c1', approved: true } },
+      'allowed',
+    ],
+    [
+      'approval-responded',
+      { approval: { id: 'c1', approved: false } },
+      'rejected',
+    ],
+    ['output-available', { output: { ok: true } }, 'done'],
     [
       'output-available',
       { output: { ok: true }, approval: { id: 'c1', approved: true } },
+      'done',
     ],
-    ['output-denied', { approval: { id: 'c1', approved: false } }],
-    ['output-error', { errorText: 'boom' }],
-    ['output-error', { errorText: 'The result of the call is not known.' }],
-    ['output-error', { errorText: 'The call did not run.' }],
-  ])(
-    'reads %s %j from the props as the domain reads the part',
-    (state, extra) => {
-      const p = part({ state, ...extra });
-      expect(statusOfCall(toToolCall(p))).toBe(statusOfTool(p));
-    },
-  );
+    ['output-denied', { approval: { id: 'c1', approved: false } }, 'rejected'],
+    ['output-error', { errorText: 'boom' }, 'failed'],
+    [
+      'output-error',
+      { errorText: 'The result of the call is not known.' },
+      'unknown',
+    ],
+    ['output-error', { errorText: 'The call did not run.' }, 'not_run'],
+  ])('reads %s %j as %s', (state, extra, status) => {
+    expect(statusOfCall(toToolCall(part({ state, ...extra })))).toBe(status);
+  });
 });
 
 describe('needsCard', () => {

@@ -15,7 +15,43 @@
  */
 
 import type { ComponentType } from 'react';
-import type { ElkNode } from '../domain/excalidrawDiagram';
+
+// The part of the graph of ELK that the layout uses.
+
+export interface ElkPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface ElkEdgeSection {
+  readonly startPoint: ElkPoint;
+  readonly endPoint: ElkPoint;
+  readonly bendPoints?: readonly ElkPoint[];
+}
+
+export interface ElkExtendedEdge {
+  readonly id: string;
+  readonly sources: string[];
+  readonly targets: string[];
+  readonly labels?: Array<{
+    readonly id?: string;
+    readonly text?: string;
+    readonly width?: number;
+    readonly height?: number;
+  }>;
+  readonly sections?: readonly ElkEdgeSection[];
+}
+
+export interface ElkNode {
+  readonly id: string;
+  readonly x?: number;
+  readonly y?: number;
+  readonly width?: number;
+  readonly height?: number;
+  children?: ElkNode[];
+  readonly edges?: ElkExtendedEdge[];
+  readonly layoutOptions?: Record<string, string>;
+}
 
 export interface ElkConstructor {
   new (): {

@@ -21,7 +21,7 @@ import {
   getOptionalSignalApi,
   subscribeOptionalSignal,
   type SessionSignalActivity,
-} from '../adapters/signals';
+} from './signals';
 
 export type PanelIndicatorStatus =
   | 'idle'

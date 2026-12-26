@@ -28,7 +28,7 @@ import { aiChatApiRef } from '../api';
 import { createAiChatToolResultsApi } from '../application/toolResultsApi';
 import { call, items, mockApi, run, session } from '../testData';
 import { ChatPageContent } from './ChatPage';
-import { EXPIRED_EMPTY_TEXT } from './ThreadListSidebar';
+import { EXPIRED_EMPTY_TEXT } from './ExpiredSessionList';
 
 function Where() {
   const location = useLocation();

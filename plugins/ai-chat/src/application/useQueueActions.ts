@@ -28,12 +28,13 @@ import type {
   ChatRun,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
-import type { ChatRequestBody } from '../adapters/AiChatTransport';
-import { describeError, errorNameOf } from '../adapters/describeError';
-import type { pendingInserts } from '../domain/itemsToMessages';
-import type { ChatUiMessage, OutgoingMessage } from '../domain/types';
-
-type PendingInsert = ReturnType<typeof pendingInserts>[number];
+import { describeError, errorNameOf } from './describeError';
+import type { pendingInserts } from '../domain/sessionState';
+import type {
+  ChatRequestBody,
+  ChatUiMessage,
+  OutgoingMessage,
+} from '../domain/types';
 import {
   INSERT_LIMIT_TEXT,
   messageBody,
@@ -44,14 +45,15 @@ import {
   RUN_NOT_RUNNING_TEXT,
 } from './sessionChatHelpers';
 
+type PendingInsert = ReturnType<typeof pendingInserts>[number];
+
 export interface UseQueueActionsOptions {
   api: AiChatApi;
   sessionId: string;
   shared: boolean;
   initialQueue: ChatQueue;
   mounted: MutableRefObject<boolean>;
-  pageRef: MutableRefObject<ChatPageContext | undefined>;
-  getMessagePage?: () => ChatPageContext | undefined;
+  getMessagePage: () => ChatPageContext | undefined;
   activeRunRef: MutableRefObject<ChatRun | undefined>;
   readSeqs: MutableRefObject<Set<number>>;
   carryOnTried: MutableRefObject<boolean>;
@@ -77,7 +79,6 @@ export function useQueueActions(options: UseQueueActionsOptions) {
     shared,
     initialQueue,
     mounted,
-    pageRef,
     getMessagePage,
     activeRunRef,
     readSeqs,
@@ -139,10 +140,7 @@ export function useQueueActions(options: UseQueueActionsOptions) {
       try {
         const item = await api.queueMessage(
           sessionId,
-          messageBody(
-            draft,
-            getMessagePage ? getMessagePage() : pageRef.current,
-          ),
+          messageBody(draft, getMessagePage()),
         );
         setQueue(current => ({
           ...current,
@@ -169,7 +167,6 @@ export function useQueueActions(options: UseQueueActionsOptions) {
     [
       api,
       getMessagePage,
-      pageRef,
       refreshQueue,
       sendDirectRef,
       sessionId,

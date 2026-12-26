@@ -15,43 +15,19 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { readLocalPreference, writeLocalPreference } from './localPreference';
 
 export const CHAT_SIDEBAR_COLLAPSED_STORAGE_KEY =
   'ai-chat:chat-page-sidebar-collapsed';
 export const CHAT_SIDEBAR_NARROW_MEDIA_QUERY = '(max-width: 959px)';
 
-/**
- * Reads the persisted wide-screen sidebar collapse preference, falling back
- * safely to `false` (expanded) when storage is unavailable or invalid.
- */
+/** Reads the persisted wide-screen sidebar preference; expanded when there is none. */
 export function readStoredChatSidebarCollapsed(): boolean {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) {
-      return false;
-    }
-    const raw = window.localStorage.getItem(CHAT_SIDEBAR_COLLAPSED_STORAGE_KEY);
-    if (raw === 'true') return true;
-    if (raw === 'false') return false;
-    return false;
-  } catch {
-    return false;
-  }
+  return readLocalPreference(CHAT_SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true';
 }
 
-/**
- * Persists the wide-screen sidebar collapse preference, ignoring storage
- * errors (private mode, disabled storage, quota limits).
- */
 export function writeStoredChatSidebarCollapsed(collapsed: boolean): void {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(
-      CHAT_SIDEBAR_COLLAPSED_STORAGE_KEY,
-      String(collapsed),
-    );
-  } catch {
-    // Ignore storage errors.
-  }
+  writeLocalPreference(CHAT_SIDEBAR_COLLAPSED_STORAGE_KEY, String(collapsed));
 }
 
 function readNarrowViewport(): boolean {
@@ -121,18 +97,6 @@ export function useChatSidebarCollapsed() {
     writeStoredChatSidebarCollapsed(false);
   }, [isNarrow]);
 
-  const toggle = useCallback(() => {
-    if (isNarrow) {
-      setNarrowOpen(prev => !prev);
-      return;
-    }
-    setWideCollapsed(prev => {
-      const next = !prev;
-      writeStoredChatSidebarCollapsed(next);
-      return next;
-    });
-  }, [isNarrow]);
-
   const closeIfNarrow = useCallback(() => {
     setNarrowOpen(prev => (prev ? false : prev));
   }, []);
@@ -146,7 +110,6 @@ export function useChatSidebarCollapsed() {
     isDrawerOpen,
     collapse,
     expand,
-    toggle,
     closeIfNarrow,
   };
 }
