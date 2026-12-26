@@ -22,8 +22,8 @@
 | ---------- | ------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | 前端       | 把訊息送給後端，讀回應串流                        | `plugins/ai-chat/src/adapters/AiChatTransport.ts#AiChatTransport`                         |
 | 路由       | 認出使用者、解析請求、把錯誤轉成 HTTP 狀態        | `plugins/ai-chat-backend/src/adapters/http/router.ts#createRouter`                        |
-| use case   | 檢查擁有者和權限、建立 Run、寫第一筆紀錄          | `plugins/ai-chat-backend/src/application/usecases/SendMessage.ts#SendMessage`             |
-| supervisor | 在這個後端裡跑 Run 的迴圈、續租約、處理停止和關機 | `plugins/ai-chat-backend/src/application/RunSupervisor.ts#RunSupervisor`                  |
+| use case   | 檢查擁有者和權限、建立 Run、寫第一筆紀錄          | `plugins/ai-chat-backend/src/application/run/SendMessage.ts#SendMessage`                  |
+| supervisor | 在這個後端裡跑 Run 的迴圈、續租約、處理停止和關機 | `plugins/ai-chat-backend/src/application/run/RunSupervisor.ts#RunSupervisor`              |
 | 核心迴圈   | 每一輪讀紀錄、決定下一步、呼叫模型或工具          | `packages/ai-chat-harness/src/application/AdvanceRun.ts#AdvanceRun`                       |
 | 資料庫     | 對話、Run、紀錄、租約                             | `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.ts#KnexRunRepository` |
 
@@ -51,7 +51,7 @@
 
 1. `SendMessage` 寫一筆稽核紀錄 `run-start`。
 2. 對話還沒綁定實體、這是第一則訊息、請求帶著實體頁，而且使用者讀得到那個實體時，對話綁定那個實體。
-3. `plugins/ai-chat-backend/src/application/buildRunRequest.ts#buildRunRequest` 組出這個 Run 要的東西：Agent、模型、工具政策、上限。工作時間的上限會縮短到使用者 token 到期前 30 秒（`plugins/ai-chat-backend/src/domain/runLimits.ts#runLimits`）。
+3. `plugins/ai-chat-backend/src/application/run/buildRunRequest.ts#buildRunRequest` 組出這個 Run 要的東西：Agent、模型、工具政策、上限。工作時間的上限會縮短到使用者 token 到期前 30 秒（`plugins/ai-chat-backend/src/domain/runLimits.ts#runLimits`）。
 4. 使用者訊息以 `user_message` 寫進紀錄。這次寫入帶著 Run 的 fence。
 5. `RunSupervisor.launch` 在背景開始迴圈，並把 Run 的事件交給這個 HTTP 回應。
 
@@ -96,7 +96,7 @@
 1. 下一輪又是呼叫模型。模型讀到工具結果，回答「payments 正在執行」。
 2. 再下一輪，`decideNextAction` 看到最後一筆是模型的回覆，Run 結束。
 3. `RunSupervisor` 把 Run 寫成 `completed`，放出空位。
-4. 佇列有訊息、而且 Run 是正常結束時，後端送出佇列的第一則，開始下一個 Run（`plugins/ai-chat-backend/src/application/afterRun.ts#createAfterRun`）。
+4. 佇列有訊息、而且 Run 是正常結束時，後端送出佇列的第一則，開始下一個 Run（`plugins/ai-chat-backend/src/application/run/afterRun.ts#createAfterRun`）。
 5. 畫面收到 Run 結束的事件，串流結束。
 6. 這是對話第一個正常結束的 Run，而且對話還沒有標題時，後端再呼叫一次模型取標題。這不算 Step。
 
@@ -120,11 +120,11 @@
 ### 2. 使用者決定
 
 1. 畫面送出 `POST /api/ai-chat/sessions/:id/tool-calls/:callId/decision`。
-2. `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval` 依序做：
+2. `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval` 依序做：
    1. 確認使用者是擁有者，而且 `ai-chat.session.read` 允許這個使用者。
    2. 確認這個呼叫要核准、還沒有結果，而且 Run 正在 `waiting_approval`。否則回 409。
    3. 寫稽核紀錄 `tool-call-approve` 或 `tool-call-deny`，再寫一筆 `approval` 紀錄。兩個請求同時決定同一個呼叫時，先寫進去的決定有效。
-3. `plugins/ai-chat-backend/src/application/resumeIfDecided.ts#resumeIfDecided` 檢查：這個 Step 所有要核准的呼叫都有決定了嗎？
+3. `plugins/ai-chat-backend/src/application/run/resumeIfDecided.ts#resumeIfDecided` 檢查：這個 Step 所有要核准的呼叫都有決定了嗎？
    - 還有呼叫在等：回 JSON，Run 繼續等。
    - 都有決定：搶 Run 的租約。搶到的請求開始迴圈，它的回應就是 Run 的串流。
 
@@ -139,13 +139,13 @@
 
 ### 決定之後請求斷掉
 
-決定寫進去了、迴圈還沒開始，請求就斷了：Run 停在 `waiting_approval`，但所有呼叫都有決定。畫面送 `POST /api/ai-chat/sessions/:id/resume`，`plugins/ai-chat-backend/src/application/usecases/ResumeRun.ts#ResumeRun` 用同樣的 `resumeIfDecided` 接著跑。
+決定寫進去了、迴圈還沒開始，請求就斷了：Run 停在 `waiting_approval`，但所有呼叫都有決定。畫面送 `POST /api/ai-chat/sessions/:id/resume`，`plugins/ai-chat-backend/src/application/run/ResumeRun.ts#ResumeRun` 用同樣的 `resumeIfDecided` 接著跑。
 
 ## 斷線和重新接上
 
 1. 畫面斷線不會停止 Run。迴圈不依賴任何讀者。
 2. Run 還在跑時，前端等一下再接上：第一次等 1 秒，每次加倍，最多 15 秒，最多試 5 次（`plugins/ai-chat/src/application/useStreamReconnect.ts#useStreamReconnect`）。
-3. 重新接上用 `GET /api/ai-chat/sessions/:id/stream`，由 `plugins/ai-chat-backend/src/application/usecases/FollowSession.ts#FollowSession` 處理：
+3. 重新接上用 `GET /api/ai-chat/sessions/:id/stream`，由 `plugins/ai-chat-backend/src/application/run/FollowSession.ts#FollowSession` 處理：
    - Run 在這個後端上跑：先訂閱事件，再讀紀錄。正在打的那段模型文字也一起送。
    - Run 在別的後端上跑：先重播已存的紀錄，之後每秒讀一次紀錄，只送已完成的紀錄。
    - 沒有 Run、Run 已結束，或在等核准：回 204。
@@ -157,7 +157,7 @@
 ### 使用者停止
 
 1. 畫面送 `POST /api/ai-chat/sessions/:id/runs/:runId/cancel`，回 202。Run 已經結束時回 409。
-2. `plugins/ai-chat-backend/src/application/usecases/CancelRun.ts#CancelRun` 先確認使用者讀得到這個對話，再確認有 `ai-chat.run.cancel`。不通過時回 404。
+2. `plugins/ai-chat-backend/src/application/run/CancelRun.ts#CancelRun` 先確認使用者讀得到這個對話，再確認有 `ai-chat.run.cancel`。不通過時回 404。
 3. 它寫稽核紀錄 `run-cancel`，在資料庫的 Run 上記下停止請求。
 4. 迴圈在這個後端上：馬上停止。
 5. 迴圈在別的後端上：用 PostgreSQL 時，`plugins/ai-chat-backend/src/adapters/persistence/PgRunCancelSignal.ts#PgRunCancelSignal` 用 `LISTEN`／`NOTIFY` 通知那個後端。用 SQLite 時，那個後端在下一次 `heartbeat` 讀到。
@@ -188,7 +188,7 @@
 
 ### 後端停了
 
-1. Backstage 排程器（`scheduler.scheduleTask`）每 30 秒由其中一個 replica 跑一次 `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`（同一時間只有一個 replica 執行）。它把租約過期、還在 `running` 的 Run，或等核准超過 `aiChat.approvalTimeoutSeconds` 的 Run 標成 `expired`。
+1. Backstage 排程器（`scheduler.scheduleTask`）每 30 秒由其中一個 replica 跑一次 `plugins/ai-chat-backend/src/application/run/ExpireStaleRuns.ts#ExpireStaleRuns`（同一時間只有一個 replica 執行）。它把租約過期、還在 `running` 的 Run，或等核准超過 `aiChat.approvalTimeoutSeconds` 的 Run 標成 `expired`。
 2. 這個 Run 不會被別的後端接著跑。對話可以開始新的 Run。
 3. 有安裝 Notifications 模組時，擁有者收到通知，連結指向 `aiChat.notifications.linkPath`（預設 `/ai-chat`）加上對話 id。
 

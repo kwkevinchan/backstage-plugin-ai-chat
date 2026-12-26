@@ -29,9 +29,7 @@ import {
   type ToolDescriptor,
   type ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
-import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
-  AgentNotFound,
   BUILT_IN_TOOL_IDS,
   ModelNotAllowed,
   ModelSelectionNotSupported,
@@ -44,6 +42,10 @@ import {
   type ToolLoadingSettings,
 } from '../toolLoading';
 import type { ModelCatalog } from '../models';
+import {
+  agentOrUndefined,
+  isExternalAgent,
+} from '../externalRuntime/externalAgent';
 import { assertOwnerCanRead } from '../sessionRead';
 import type { AccessControl, AgentCatalog, SessionRepository } from '../ports';
 
@@ -109,7 +111,7 @@ export class ListSessionTools {
     const agent = agents
       ? await agentOrUndefined(agents, session.agentId)
       : undefined;
-    if (agent?.runtime && agent.runtime !== DEFAULT_AGENT_RUNTIME) {
+    if (agent && isExternalAgent(agent)) {
       return { items: [], externalRuntime: true };
     }
     const policy: PolicySettings = agents ? await agents.policy() : {};
@@ -219,18 +221,6 @@ function resolveModelOverride(
     ) {
       return undefined;
     }
-    throw error;
-  }
-}
-
-async function agentOrUndefined(
-  agents: Pick<AgentCatalog, 'agent'>,
-  agentId: string,
-) {
-  try {
-    return await agents.agent(agentId);
-  } catch (error) {
-    if (error instanceof AgentNotFound) return undefined;
     throw error;
   }
 }

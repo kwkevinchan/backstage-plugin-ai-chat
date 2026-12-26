@@ -35,7 +35,7 @@ import {
 } from '../../application';
 import { AgentRuntimeDispatcher } from '../../application/AgentRuntimeDispatcher';
 import { ExternalRuntimeRunner } from '../../application/ExternalRuntimeRunner';
-import type { ActivityNotifier } from '../../application/notifyActivity';
+import type { ActivityNotifier } from '../../application/run/notifyActivity';
 import type { HostPorts } from '../../host';
 
 type RunLoopDeps = {

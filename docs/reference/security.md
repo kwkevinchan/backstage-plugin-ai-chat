@@ -41,8 +41,8 @@ Code:
 
 - `packages/ai-chat-harness/src/domain/policy.ts#needsApproval`
 - `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`
-- `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval`
-- `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`
+- `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`
+- `plugins/ai-chat-backend/src/application/run/ExpireStaleRuns.ts#ExpireStaleRuns`
 
 **Does not prevent:** A user approving a call they should have denied. The approval card displays the tool and exact input; the user owns the decision.
 
@@ -165,7 +165,7 @@ Code: `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#containsCre
   3. **Chat-root protection**: when the user approves `read_current_page` while viewing `/ai-chat`, the frontend does not capture AI Chat's own DOM and the tool returns a neutral message stating no target page content is available.
   4. **Per-call isolation, redaction, and nonce boundary**: each approved capture is sanitized by `sanitizePageContext` and stored on that `callId`'s `approval` item so concurrent approval cards cannot overwrite each other; when sent to the model as a `tool_result`, its page content is wrapped in the active Run's `boundaryNonce`.
 
-Code: `packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`, `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`, `packages/ai-chat-harness/src/domain/modelInput/messages.ts#toSegments`, `plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`, `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval`, `plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`.
+Code: `packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`, `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`, `packages/ai-chat-harness/src/domain/modelInput/messages.ts#toSegments`, `plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`, `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`, `plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`.
 
 ## SSRF
 
@@ -226,7 +226,7 @@ Code: `plugins/ai-chat-backend/src/domain/visibility.ts#visibleItems`, `plugins/
 - If the lease expires and another backend takes over, writes from the old backend are rejected. HTTP returns 409 `ConflictError` with message `The run changed in the meantime. Try again.`.
 - Every 30 seconds, the backend ends Runs with expired leases or timed-out approvals.
 
-Code: `packages/ai-chat-harness/src/application/AdvanceRun.ts#AdvanceRun`, `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`.
+Code: `packages/ai-chat-harness/src/application/AdvanceRun.ts#AdvanceRun`, `plugins/ai-chat-backend/src/application/run/ExpireStaleRuns.ts#ExpireStaleRuns`.
 
 ## Errors and Logs
 
@@ -265,7 +265,7 @@ The tests below run `fast-check` with fixed seeds to verify security and concurr
 | `plugins/ai-chat-backend/src/domain/visibility.property.test.ts`              | Share scope bounds; `reasoning` never shown to recipients |
 | `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.property.test.ts` | Credential refusal and redaction                          |
 | `plugins/ai-chat-backend/src/integration/collectPage.property.test.ts`        | Pagination cursor encoding and decoding                   |
-| `plugins/ai-chat-backend/src/application/RunSupervisor.model.test.ts`         | `concurrentRunsLimit` slots never leak or over-allocate   |
+| `plugins/ai-chat-backend/src/application/run/RunSupervisor.model.test.ts`     | `concurrentRunsLimit` slots never leak or over-allocate   |
 
 ## Deployment Checklist
 

@@ -74,7 +74,7 @@
    - **為什麼**：三個模組都宣告 `images: false`、`insertMessage: false`，使用者要先知道訊息送不進去。
    - **在哪裡**：
      - `plugins/ai-chat-backend/src/application/attachments.ts#assertRuntimeSupportsImages`
-     - `plugins/ai-chat-backend/src/application/usecases/InsertMessage.ts#InsertMessage`
+     - `plugins/ai-chat-backend/src/application/run/InsertMessage.ts#InsertMessage`
 9. **共用的 SSRF 防護。**
    - **做什麼**：三個模組都經過 `safeExternalFetch`。它預設只接受 `https:`，拒絕網址裡的帳密、`localhost` 和內部網段，手動跟隨轉址，每一跳都重新檢查，轉址到別的來源時不帶設定的認證標頭。
    - **為什麼**：設定裡的網址和遠端回傳的網址都可能指向內部服務。檢查時解析一次 DNS，之後的 `fetch` 會自己再解析一次。

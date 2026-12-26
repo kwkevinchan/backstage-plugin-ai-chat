@@ -19,7 +19,7 @@ import type {
   AgentDefinition,
   PlanningMode,
 } from '@kwkevinchan/ai-chat-harness';
-import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { isExternalAgent } from '../../application/externalRuntime/externalAgent';
 
 /**
  * The same shape as a toolset id: a letter, then letters, digits, and `-` or
@@ -165,9 +165,7 @@ export function readExtensionAgent(value: unknown): AgentDefinition {
     throw new InputError('agent: id must be a string');
   assertAgentId(id, `agent ${id}`);
   const body = readAgentBody(value, `agent ${id}`);
-  const isExternal =
-    body.runtime !== undefined && body.runtime !== DEFAULT_AGENT_RUNTIME;
-  if (!isExternal && typeof body.systemPrompt !== 'string') {
+  if (!isExternalAgent(body) && typeof body.systemPrompt !== 'string') {
     throw new InputError(`agent ${id}: systemPrompt must be a string`);
   }
   return definitionFrom(id, body, body.systemPrompt ?? '');
@@ -212,9 +210,7 @@ export function assertExternalRuntime(
   knownRuntimes: ReadonlySet<string> | undefined,
   path: string,
 ): void {
-  if (body.runtime === undefined || body.runtime === DEFAULT_AGENT_RUNTIME) {
-    return;
-  }
+  if (!isExternalAgent(body)) return;
   const forbidden: string[] = [];
   if (body.toolsets !== undefined) forbidden.push('toolsets');
   if (body.skills !== undefined) forbidden.push('skills');

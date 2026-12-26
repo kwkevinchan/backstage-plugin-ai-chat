@@ -41,7 +41,7 @@ import type {
   Logger,
   ModelCallLimiter,
 } from './ports';
-import { InsertMessage } from './usecases/InsertMessage';
+import { InsertMessage } from './run/InsertMessage';
 import { ListSessionTools } from './usecases/ListSessionTools';
 import { QueueService } from './usecases/QueueService';
 import { UploadAttachment } from './usecases/UploadAttachment';

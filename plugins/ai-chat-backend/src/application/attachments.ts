@@ -15,12 +15,8 @@
  */
 
 import type { AttachmentRef } from '@kwkevinchan/ai-chat-harness';
+import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
-  DEFAULT_AGENT_RUNTIME,
-  type AgentRuntime,
-} from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import {
-  AgentNotFound,
   AttachmentNotFound,
   ImagesNotSupported,
   TooManyAttachments,
@@ -28,6 +24,10 @@ import {
   type AttachmentMeta,
   type ImageLimits,
 } from '../domain';
+import {
+  agentOrUndefined,
+  isExternalAgent,
+} from './externalRuntime/externalAgent';
 import type { AgentCatalog, AttachmentStore } from './ports';
 
 /**
@@ -58,14 +58,8 @@ export async function assertRuntimeSupportsImages(
   agentId: string,
 ): Promise<void> {
   if (!deps.agents || !deps.runtimes) return;
-  let agent;
-  try {
-    agent = await deps.agents.agent(agentId);
-  } catch (error) {
-    if (error instanceof AgentNotFound) return;
-    throw error;
-  }
-  if (!agent.runtime || agent.runtime === DEFAULT_AGENT_RUNTIME) return;
+  const agent = await agentOrUndefined(deps.agents, agentId);
+  if (!agent || !isExternalAgent(agent)) return;
   const runtime = deps.runtimes.get(agent.runtime);
   if (runtime?.capabilities?.images !== true) {
     throw new ImagesNotSupported();

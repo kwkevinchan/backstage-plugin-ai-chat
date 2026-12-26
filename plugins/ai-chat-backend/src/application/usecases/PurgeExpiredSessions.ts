@@ -23,7 +23,7 @@ import type {
   SessionRepository,
 } from '../ports';
 import type { RunTelemetry } from '../RunTelemetry';
-import { withTimeout } from '../withTimeout';
+import { withTimeout } from '../abort';
 import { auditFailureReason } from '../auditFailure';
 
 /**

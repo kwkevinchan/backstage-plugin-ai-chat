@@ -29,10 +29,10 @@ import {
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { DirectStartRejected, type Principal } from '../../domain';
-import type { RunSupervisor } from '../RunSupervisor';
+import type { RunSupervisor } from '../run/RunSupervisor';
 import type { DispatchAuthStore } from '../dispatchContext';
 import { assertOwnerCanRead } from '../sessionRead';
-import type { RunSettings } from '../buildRunRequest';
+import type { RunSettings } from '../run/buildRunRequest';
 import type {
   AccessControl,
   AgentCatalog,

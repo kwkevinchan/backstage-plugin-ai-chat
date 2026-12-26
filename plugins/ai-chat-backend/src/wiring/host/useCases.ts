@@ -61,7 +61,7 @@ import {
   type RunSettings,
   type RunTelemetry,
 } from '../../application';
-import type { ActivityNotifier } from '../../application/notifyActivity';
+import type { ActivityNotifier } from '../../application/run/notifyActivity';
 import type { AsyncTaskSourceConfig } from '../../config/asyncTaskSource';
 import {
   DEFAULT_INSERT_MAX_PER_RUN,

@@ -6,8 +6,8 @@
   - `packages/ai-chat-harness/src/domain/policy.ts`
   - `packages/ai-chat-harness/src/application/steps/callModel.ts`
   - `packages/ai-chat-harness/src/application/steps/executeTools.ts`
-  - `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts`
-  - `plugins/ai-chat-backend/src/application/resumeIfDecided.ts`
+  - `plugins/ai-chat-backend/src/application/run/DecideApproval.ts`
+  - `plugins/ai-chat-backend/src/application/run/resumeIfDecided.ts`
   - `plugins/ai-chat-backend/src/adapters/tools/toolGuard.ts`
   - `plugins/ai-chat-backend/src/application/AuditedToolGateway.ts`
   - `plugins/ai-chat-backend/src/adapters/backstage/PermissionAccessControl.ts`
@@ -61,13 +61,13 @@
    - **做什麼**：`POST /sessions/:id/tool-calls/:callId/decision` 進到 `DecideApproval`。它先確認呼叫者是擁有者，而且 `ai-chat.session.read` 允許；再確認這個呼叫要核准、沒有結果、Run 在 `waiting_approval`；最後寫稽核事件和一筆 `approval` 紀錄。
    - **為什麼**：被分享的人能讀對話，但不能核准。兩個請求同時決定同一個呼叫時，紀錄的唯一索引讓先寫入的決定成立。
    - **在哪裡**：
-     - `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval`
+     - `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`
      - `plugins/ai-chat-backend/src/application/sessionRead.ts#assertOwnerCanRead`
 6. **全部有決定之後接著跑。**
    - **做什麼**：`resumeIfDecided` 確認這個 Step 沒有還在等的呼叫，保留名額，再呼叫 `acquireLease`。拿到租約的請求啟動迴圈，它的回應就是 Run 的串流。
    - **為什麼**：任何後端都可能收到最後一個決定。`acquireLease` 是一個帶條件的 UPDATE，由資料庫決定誰拿到。
    - **在哪裡**：
-     - `plugins/ai-chat-backend/src/application/resumeIfDecided.ts#resumeIfDecided`
+     - `plugins/ai-chat-backend/src/application/run/resumeIfDecided.ts#resumeIfDecided`
      - `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.ts#acquireLease`
 7. **執行前再檢查一次。**
    - **做什麼**：`executeTools` 對被拒絕的呼叫寫 `denied` 結果。不是唯讀的呼叫，先問一次 `heartbeat`，再寫 `tool_started`。`runGuardedExecute` 用當下的設定確認：工具還在、還是唯讀、輸入還符合 schema、政策沒變；接著扣寫入次數。

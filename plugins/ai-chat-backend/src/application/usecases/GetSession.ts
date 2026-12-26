@@ -160,23 +160,12 @@ export class GetSession {
     run: Run | undefined,
     afterSeq?: number,
   ): Promise<ReadonlyMap<number, 'read' | 'pending' | 'unread'>> {
-    const inserted = list.filter(
-      item => item.kind === 'user_message' && item.delivery === 'inserted',
-    );
-    if (inserted.length === 0) return new Map();
     // A run is cut by its first message, which may be before `afterSeq`.
-    const all = afterSeq ? await this.deps.items.read(sessionId) : list;
-    const states = insertStatesOf(all);
-    // While the run goes on, a message it did not read is not lost yet.
-    const pending = new Set(
-      run ? unreadInserted(all).map(item => item.seq) : [],
-    );
-    return new Map(
-      inserted.map(item => [
-        item.seq,
-        pending.has(item.seq) ? 'pending' : states.get(item.seq) ?? 'unread',
-      ]),
-    );
+    const source =
+      afterSeq && list.some(isInserted)
+        ? await this.deps.items.read(sessionId)
+        : list;
+    return statesOf(list, source, run);
   }
 
   /**
@@ -245,16 +234,20 @@ export class GetSession {
   }
 }
 
+function isInserted(item: Item): boolean {
+  return item.kind === 'user_message' && item.delivery === 'inserted';
+}
+
+/** The state of each inserted message in `list`; `source` has the outputs that read them. */
 function statesOf(
   list: Item[],
   source: readonly Item[],
   run: Run | undefined,
 ): ReadonlyMap<number, 'read' | 'pending' | 'unread'> {
-  const inserted = list.filter(
-    item => item.kind === 'user_message' && item.delivery === 'inserted',
-  );
+  const inserted = list.filter(isInserted);
   if (inserted.length === 0) return new Map();
   const states = insertStatesOf(source);
+  // While the run goes on, a message it did not read is not lost yet.
   const pending = new Set(
     run ? unreadInserted(source).map(item => item.seq) : [],
   );

@@ -22,10 +22,10 @@ import {
   type Session,
   type SessionPatch,
 } from '../../domain';
-import { cancelWaitingRun } from '../cancelWaitingRun';
+import { cancelWaitingRun } from '../run/cancelWaitingRun';
 import type { ModelCatalog } from '../models';
-import type { ActivityNotifier } from '../notifyActivity';
-import type { RunEnded } from '../runEnded';
+import type { ActivityNotifier } from '../run/notifyActivity';
+import type { RunEnded } from '../run/runEnded';
 import { assertOwnerCanRead } from '../sessionRead';
 import type {
   AccessControl,
