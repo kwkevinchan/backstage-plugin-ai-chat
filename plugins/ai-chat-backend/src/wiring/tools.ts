@@ -20,7 +20,10 @@ import {
   type ActionsToolGatewayDeps,
 } from '../adapters/backstage/ActionsToolGateway';
 import type { AuditLog } from '../application/ports';
-import type { McpCredentialsProvider } from '../adapters/mcp/mcpCredentials';
+import type {
+  McpCredentialExtras,
+  McpCredentialsProvider,
+} from '../adapters/mcp/mcpCredentials';
 import { McpToolGateway } from '../adapters/mcp/McpToolGateway';
 import { CompositeToolGateway } from '../adapters/tools/CompositeToolGateway';
 import type { McpConfig } from '../config/mcp';
@@ -47,6 +50,11 @@ export function createToolGateway(
     mcp: McpConfig;
     credentials?: McpCredentialsProvider;
     personalServers?: ReadonlySet<string> | ((serverId: string) => boolean);
+    onUnauthorized?: (
+      serverId: string,
+      userRef: string,
+      failedAccessToken: string | undefined,
+    ) => Promise<McpCredentialExtras | undefined>;
     maxEndpoints?: number;
     endpointIdleMs?: number;
     audit?: AuditLog;
@@ -57,6 +65,7 @@ export function createToolGateway(
     mcp,
     credentials,
     personalServers,
+    onUnauthorized,
     maxEndpoints,
     endpointIdleMs,
     audit,
@@ -82,6 +91,7 @@ export function createToolGateway(
     boundarySecret: mcp.boundarySecret,
     credentials,
     personalServers,
+    onUnauthorized,
     maxEndpoints,
     endpointIdleMs,
     audit,

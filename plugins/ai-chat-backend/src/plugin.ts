@@ -47,6 +47,8 @@ import {
   principalFromRequest,
 } from './adapters/backstage/principalFromRequest';
 import { createRouter } from './adapters/http';
+import { KnexMcpOAuthStore } from './adapters/mcp/KnexMcpOAuthStore';
+import { McpOAuthManager } from './adapters/mcp/McpOAuthManager';
 import {
   createManagedModelsHandle,
   DeferredModelsHandle,
@@ -279,6 +281,24 @@ export const aiChatPlugin = createBackendPlugin({
           agents: catalog,
           access,
         });
+        const toolGatewayRef: {
+          current?: ReturnType<typeof createToolGateway>;
+        } = {};
+        const mcpOAuth = new McpOAuthManager({
+          servers: mcp.servers,
+          oauth: mcp.oauth,
+          store: mcp.oauth
+            ? new KnexMcpOAuthStore(db, mcp.oauth.encryptionKey)
+            : undefined,
+          logger,
+          onCloseUserConnection: (serverId, userRef) =>
+            toolGatewayRef.current?.closeForUser(serverId, userRef) ??
+            Promise.resolve(),
+        });
+        const combinedPersonalServers = new Set<string>([
+          ...(mcpPersonalServers ?? []),
+          ...mcpOAuth.oauthServerIds(),
+        ]);
         const toolGateway = createToolGateway({
           actions,
           catalog,
@@ -298,16 +318,36 @@ export const aiChatPlugin = createBackendPlugin({
             },
           }),
           mcp,
-          credentials: mcpCredentialsProvider
-            ? (serverId, ctx, signal) =>
-                mcpCredentialsProvider!({
-                  serverId,
-                  userRef: (ctx.principal as Principal).userRef,
-                  idpToken: dispatchAuth.current()?.idpToken,
-                  signal,
-                })
-            : undefined,
-          personalServers: mcpPersonalServers,
+          credentials:
+            mcpOAuth.oauthServerIds().size > 0 || mcpCredentialsProvider
+              ? (serverId, ctx, signal) => {
+                  const userRef = (ctx.principal as Principal).userRef;
+                  if (mcpOAuth.isOAuthServer(serverId)) {
+                    return mcpOAuth.getCredentialsForUser(serverId, userRef);
+                  }
+                  return mcpCredentialsProvider?.({
+                    serverId,
+                    userRef,
+                    idpToken: dispatchAuth.current()?.idpToken,
+                    signal,
+                  });
+                }
+              : undefined,
+          personalServers:
+            combinedPersonalServers.size > 0
+              ? combinedPersonalServers
+              : undefined,
+          onUnauthorized:
+            mcpOAuth.oauthServerIds().size > 0
+              ? (serverId, userRef, failedAccessToken) =>
+                  mcpOAuth.isOAuthServer(serverId)
+                    ? mcpOAuth.refreshOnUnauthorized(
+                        serverId,
+                        userRef,
+                        failedAccessToken,
+                      )
+                    : Promise.resolve(undefined)
+              : undefined,
           audit,
           toolLoadingWarner: new ToolLoadingMissWarner({
             global: aiChat.toolLoading,
@@ -316,6 +356,7 @@ export const aiChatPlugin = createBackendPlugin({
             logger,
           }),
         });
+        toolGatewayRef.current = toolGateway;
         const runs = new KnexRunRepository(db, clock, ids, {
           runsPerUser: aiChat.runsPerUser,
           approvalTimeoutSeconds: aiChat.approvalTimeoutSeconds,
@@ -444,6 +485,10 @@ export const aiChatPlugin = createBackendPlugin({
           path: '/delegations/oauth/callback',
           allow: 'unauthenticated',
         });
+        httpRouter.addAuthPolicy({
+          path: '/mcp/oauth/callback',
+          allow: 'unauthenticated',
+        });
         httpRouter.use(
           createRouter({
             principal: req =>
@@ -453,6 +498,7 @@ export const aiChatPlugin = createBackendPlugin({
                 { requireOwnershipClaim, guestUserRef },
               ),
             useCases: host.useCases,
+            mcpOAuth,
             inputConfig: wireInputConfig({
               aiChat,
               models: host.models,

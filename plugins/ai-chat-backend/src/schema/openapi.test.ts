@@ -226,6 +226,10 @@ describe('the OpenAPI spec', () => {
       chatPaths.appendDelegationMessage('{id}', '{delegationId}'),
       chatPaths.stopDelegation('{id}', '{delegationId}'),
       '/delegations/oauth/callback',
+      '/mcp/servers',
+      '/mcp/servers/{serverId}/oauth/start',
+      '/mcp/oauth/callback',
+      '/mcp/servers/{serverId}/oauth',
     ].map(path => decodeURIComponent(path));
     expect(paths.sort()).toEqual(Object.keys(spec.paths).sort());
   });

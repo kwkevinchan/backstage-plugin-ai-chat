@@ -45,6 +45,13 @@ export type McpServerConnectionOptions = {
    * - Connections are isolated per `userRef`.
    */
   personal?: boolean;
+  /**
+   * Optional reactive HTTP 401 refresh hook for per-user OAuth connections.
+   */
+  onUnauthorized?: (
+    userRef: string,
+    failedAccessToken: string | undefined,
+  ) => Promise<McpCredentialExtras | undefined>;
 };
 
 type EndpointEntry = {
@@ -66,6 +73,12 @@ export class McpServerConnection {
   private readonly maxEndpoints: number;
   private readonly endpointIdleMs: number;
   private readonly personal: boolean;
+  private readonly onUnauthorized:
+    | ((
+        userRef: string,
+        failedAccessToken: string | undefined,
+      ) => Promise<McpCredentialExtras | undefined>)
+    | undefined;
   private closed = false;
 
   constructor(
@@ -84,12 +97,13 @@ export class McpServerConnection {
       options.endpointIdleMs ?? ENDPOINT_IDLE_MS,
     );
     this.personal = options.personal ?? false;
+    this.onUnauthorized = options.onUnauthorized;
   }
 
   /** Connects the shared credential in the background. Skipped in personal mode. */
   start(): void {
     if (this.personal) return;
-    this.entryFor('', undefined).endpoint.start();
+    this.entryFor('', undefined, undefined).endpoint.start();
   }
 
   async close(): Promise<void> {
@@ -163,7 +177,7 @@ export class McpServerConnection {
     use: (endpoint: McpEndpoint) => Promise<T>,
   ): Promise<T> {
     const key = this.slotKeyFor(extras, userRef);
-    const entry = this.entryFor(key, extras);
+    const entry = this.entryFor(key, extras, userRef);
     entry.busy += 1;
     try {
       if (entry.ready) {
@@ -192,6 +206,7 @@ export class McpServerConnection {
   private entryFor(
     key: string,
     extras: McpCredentialExtras | undefined,
+    userRef: string | undefined,
   ): EndpointEntry {
     this.evict(key);
     let entry = this.endpoints.get(key);
@@ -199,7 +214,7 @@ export class McpServerConnection {
       if (entry.endpoint.needsReconnectFor(extras)) {
         const previous = entry;
         const closePrevious = previous.endpoint.close().catch(() => {});
-        const replacement = this.createEndpoint(extras);
+        const replacement = this.createEndpoint(extras, userRef);
         entry = {
           endpoint: replacement,
           lastUsed: this.now(),
@@ -212,7 +227,7 @@ export class McpServerConnection {
       }
     } else {
       entry = {
-        endpoint: this.createEndpoint(extras),
+        endpoint: this.createEndpoint(extras, userRef),
         lastUsed: this.now(),
         busy: 0,
       };
@@ -222,7 +237,17 @@ export class McpServerConnection {
     return entry;
   }
 
-  private createEndpoint(extras: McpCredentialExtras | undefined): McpEndpoint {
+  private createEndpoint(
+    extras: McpCredentialExtras | undefined,
+    userRef: string | undefined,
+  ): McpEndpoint {
+    const refreshHook =
+      userRef && this.onUnauthorized
+        ? (failedAuthorization: string | undefined) => {
+            const match = failedAuthorization?.match(/^Bearer\s+(.+)$/i);
+            return this.onUnauthorized!(userRef, match?.[1]);
+          }
+        : undefined;
     return new McpEndpoint(
       this.server,
       extras,
@@ -231,6 +256,7 @@ export class McpServerConnection {
       this.listCacheMs,
       () => this.closed,
       this.onIntegrity,
+      refreshHook,
     );
   }
 

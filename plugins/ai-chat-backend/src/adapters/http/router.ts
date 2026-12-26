@@ -47,12 +47,17 @@ import {
   DelegationsController,
   type DelegationUseCases,
 } from './controllers/delegations';
+import {
+  McpOAuthController,
+  type McpOAuthControllerService,
+} from './controllers/mcpOAuth';
 import { toHttpError } from './errorMapping';
 import { addAsyncTaskRoutes } from './routes/asyncTasks';
 import { addAttachmentRoutes } from './routes/attachments';
 import { addDelegationRoutes } from './routes/delegations';
 import { addExpiredSessionRoutes } from './routes/expiredSessions';
 import { addInputOptionRoutes } from './routes/inputOptions';
+import { addMcpOAuthRoutes } from './routes/mcpOAuth';
 import { addQueueRoutes } from './routes/queue';
 import { addRunRoutes, addStreamRoute } from './routes/runs';
 import { addSessionRoutes } from './routes/sessions';
@@ -85,6 +90,8 @@ export type RouterOptions = {
     ExpiredSessionUseCases &
     AsyncTaskUseCases &
     DelegationUseCases;
+  /** Optional MCP OAuth 2.1 coordinator for `/mcp/*` endpoints. */
+  mcpOAuth?: McpOAuthControllerService;
   /** The answer of `GET /input-config`. */
   inputConfig: ChatInputConfig;
   logger: Logger;
@@ -119,7 +126,8 @@ function retryAfter(res: express.Response, seconds: number): void {
  * error of Backstage that the backend answers with (`toHttpError`).
  */
 export function createRouter(options: RouterOptions): express.Router {
-  const { principal, useCases, logger, keepAliveMs, inputConfig } = options;
+  const { principal, useCases, mcpOAuth, logger, keepAliveMs, inputConfig } =
+    options;
   const sessions = new SessionsController(useCases);
   const asyncTasks = new AsyncTasksController(useCases);
   const runs = new RunsController(useCases, logger, keepAliveMs);
@@ -128,6 +136,7 @@ export function createRouter(options: RouterOptions): express.Router {
   const shares = new SharesController(useCases);
   const expired = new ExpiredSessionsController(useCases);
   const delegations = new DelegationsController(useCases);
+  const mcpOAuthController = new McpOAuthController(mcpOAuth);
   const router = Router();
   router.use(express.json({ limit: JSON_BODY_LIMIT }));
 
@@ -177,6 +186,7 @@ export function createRouter(options: RouterOptions): express.Router {
   addQueueRoutes(router, wrappers, queue, runs);
   addStreamRoute(router, wrappers, runs);
   addDelegationRoutes(router, wrappers, delegations);
+  addMcpOAuthRoutes(router, wrappers, mcpOAuthController);
 
   return router;
 }

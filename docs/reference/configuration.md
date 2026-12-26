@@ -485,6 +485,17 @@ aiChat:
     # Secret used to derive the boundary marker around MCP tool output. When unset or empty, a fixed fallback is used.
     # Setting this prevents someone who knows the Session id and call id from forging the marker. No NUL characters. Secret field.
     boundarySecret: ${MCP_BOUNDARY_SECRET}
+    # Shared OAuth 2.1 settings for MCP servers with auth.mode: oauth.
+    oauth:
+      # Base64 or base64url-encoded 32-byte key used to encrypt stored OAuth tokens and DCR client secrets (AES-256-GCM).
+      # Required at startup whenever any MCP server sets auth.mode: oauth. Secret field.
+      encryptionKey: ${MCP_OAUTH_ENCRYPTION_KEY}
+      # Public OAuth 2.1 callback URL registered with authorization servers.
+      # Defaults to <backend.baseUrl>/api/ai-chat/mcp/oauth/callback.
+      redirectUri: https://backstage.example.com/api/ai-chat/mcp/oauth/callback
+      # Optional frontend base URL prepended to relative return paths after callback redirect.
+      # Defaults to app.baseUrl when set, or a relative path otherwise.
+      frontendReturnBaseUrl: https://backstage.example.com
   mcpServers:
     # Key is the server id: starts with a letter, uses only letters, digits, - and _, at most 64 characters.
     # Must set either url or command, never both.
@@ -496,6 +507,30 @@ aiChat:
       # Names and values must not contain newlines or NUL. Secret field (every value).
       headers:
         Authorization: Bearer ${MCP_TOKEN}
+      # Per-server authentication mode. Defaults to static. Set mode: oauth for per-user MCP OAuth 2.1 (HTTP servers only).
+      auth:
+        # Authentication mode: static (default) or oauth.
+        mode: oauth
+        # Pre-registered OAuth 2.1 client id (priority 1; preferred for enterprise IdPs such as Keycloak).
+        clientId: backstage-mcp-client
+        # Pre-registered OAuth 2.1 client secret (requires clientId). Secret field.
+        clientSecret: ${MCP_OAUTH_CLIENT_SECRET}
+        # Client ID Metadata Document (CIMD) HTTPS URL with a non-root path (priority 2 when clientId is omitted).
+        clientMetadataUrl: https://backstage.example.com/.well-known/oauth-client.json
+        # Allow RFC 7591 Dynamic Client Registration (priority 3 fallback). Default: false.
+        allowDynamicRegistration: false
+        # Expected OAuth issuer URL pinned against discovered metadata and RFC 9207 callback iss parameter.
+        expectedIssuer: https://keycloak.example.com/realms/platform
+        # Custom OAuth scopes to request (for example Keycloak Client Scopes with Audience Mappers).
+        scopes: ['openid', 'offline_access', 'mcp-k8s']
+        # Optional static authorization endpoint URL override for split-horizon environments.
+        authorizationUrl: https://keycloak.example.com/realms/platform/protocol/openid-connect/auth
+        # Optional static token endpoint URL override for split-horizon environments.
+        tokenUrl: https://keycloak.example.com/realms/platform/protocol/openid-connect/token
+        # Allow plain HTTP for OAuth discovery and token endpoints. Default: false.
+        allowHttp: false
+        # Allow private/loopback network addresses for OAuth discovery and token endpoints. Default: false.
+        allowPrivateNetwork: false
       # Seconds to wait for a connection or one tool call. Integer from 1 to 600. Default: 30.
       timeoutSeconds: 30
       # Tool id prefix; tool ids are <prefix>:<remote name>. Same rules as server id.
@@ -1342,24 +1377,26 @@ Where API keys and other secrets are set: [01 — Install and Connect a Model](.
 
 The fields below are marked `@visibility secret` or `@deepVisibility secret` in `config.d.ts`. Backstage never sends them to the frontend. Inject them through environment variables and never commit them to source control.
 
-| Config Key                                                                                | Purpose                                                     |
-| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `aiChat.llm.apiKey`, `aiChat.models.<id>.apiKey`                                          | Model server API key                                        |
-| `aiChat.llm.auth.clientSecret`, `aiChat.models.<id>.auth.clientSecret`                    | OAuth 2.0 client secret for model providers                 |
-| `aiChat.embedding.apiKey`, `aiChat.embeddings.<id>.apiKey`                                | Managed embedding provider API key                          |
-| `aiChat.embedding.auth.clientSecret`, `aiChat.embeddings.<id>.auth.clientSecret`          | OAuth 2.0 client secret for managed embedding providers     |
-| `aiChat.mcp.boundarySecret`                                                               | Secret for MCP output boundary markers                      |
-| `aiChat.mcpServers.<id>.headers.<name>`                                                   | Headers sent to an MCP server                               |
-| `aiChat.mcpServers.<id>.env.<name>`                                                       | Environment variables for stdio MCP                         |
-| `aiChat.agents.<id>.runtimeOptions.apiKey`                                                | API key for external runtimes (Dify)                        |
-| `aiChat.agents.<id>.runtimeOptions.auth.token`, `auth.apiKey`                             | Credentials for external runtimes (A2A, workflow)           |
-| `aiChat.asyncTasks.<id>.humanIdentity.secret`                                             | HMAC secret for long task grants                            |
-| `aiChat.a2a.targets.<id>.auth.token`, `auth.apiKey`                                       | Credentials sent to an A2A Agent                            |
-| `aiChat.knowledge.embedding.apiKey`, `aiChat.knowledge.embedding.auth.clientSecret`       | Credentials for inline knowledge embedding endpoint         |
-| `aiChat.memory.extractionModel.apiKey`, `aiChat.memory.extractionModel.auth.clientSecret` | Credentials for inline memory extraction endpoint           |
-| `aiChat.tokenExchange.clientSecret`                                                       | OAuth 2.0 client secret for token exchange                  |
-| `aiChat.tokenExchange.encryptionKey`                                                      | 32-byte key that seals the token-exchange ticket            |
-| `aiChat.delegation.grant.secret`                                                          | HMAC secret for the human-identity grant on a delegated run |
-| `aiChat.delegation.offlineAuth.clientSecret`                                              | OAuth 2.0 client secret for the delegation offline token    |
-| `aiChat.delegation.offlineAuth.encryptionKey`                                             | 32-byte key that seals the offline refresh token            |
-| `aiChat.delegation.temporal.apiKey`                                                       | Bearer token or API key for the Temporal client             |
+| Config Key                                                                                | Purpose                                                           |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `aiChat.llm.apiKey`, `aiChat.models.<id>.apiKey`                                          | Model server API key                                              |
+| `aiChat.llm.auth.clientSecret`, `aiChat.models.<id>.auth.clientSecret`                    | OAuth 2.0 client secret for model providers                       |
+| `aiChat.embedding.apiKey`, `aiChat.embeddings.<id>.apiKey`                                | Managed embedding provider API key                                |
+| `aiChat.embedding.auth.clientSecret`, `aiChat.embeddings.<id>.auth.clientSecret`          | OAuth 2.0 client secret for managed embedding providers           |
+| `aiChat.mcp.boundarySecret`                                                               | Secret for MCP output boundary markers                            |
+| `aiChat.mcp.oauth.encryptionKey`                                                          | 32-byte key that encrypts stored MCP OAuth tokens and DCR secrets |
+| `aiChat.mcpServers.<id>.headers.<name>`                                                   | Headers sent to an MCP server                                     |
+| `aiChat.mcpServers.<id>.auth.clientSecret`                                                | Pre-registered OAuth 2.1 client secret for an MCP server          |
+| `aiChat.mcpServers.<id>.env.<name>`                                                       | Environment variables for stdio MCP                               |
+| `aiChat.agents.<id>.runtimeOptions.apiKey`                                                | API key for external runtimes (Dify)                              |
+| `aiChat.agents.<id>.runtimeOptions.auth.token`, `auth.apiKey`                             | Credentials for external runtimes (A2A, workflow)                 |
+| `aiChat.asyncTasks.<id>.humanIdentity.secret`                                             | HMAC secret for long task grants                                  |
+| `aiChat.a2a.targets.<id>.auth.token`, `auth.apiKey`                                       | Credentials sent to an A2A Agent                                  |
+| `aiChat.knowledge.embedding.apiKey`, `aiChat.knowledge.embedding.auth.clientSecret`       | Credentials for inline knowledge embedding endpoint               |
+| `aiChat.memory.extractionModel.apiKey`, `aiChat.memory.extractionModel.auth.clientSecret` | Credentials for inline memory extraction endpoint                 |
+| `aiChat.tokenExchange.clientSecret`                                                       | OAuth 2.0 client secret for token exchange                        |
+| `aiChat.tokenExchange.encryptionKey`                                                      | 32-byte key that seals the token-exchange ticket                  |
+| `aiChat.delegation.grant.secret`                                                          | HMAC secret for the human-identity grant on a delegated run       |
+| `aiChat.delegation.offlineAuth.clientSecret`                                              | OAuth 2.0 client secret for the delegation offline token          |
+| `aiChat.delegation.offlineAuth.encryptionKey`                                             | 32-byte key that seals the offline refresh token                  |
+| `aiChat.delegation.temporal.apiKey`                                                       | Bearer token or API key for the Temporal client                   |

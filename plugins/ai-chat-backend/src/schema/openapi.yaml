@@ -37,6 +37,8 @@ tags:
     description: Sessions that the retention removed and the backend kept in an object store (`aiChat.retention.expired`). Only the owner reads them, read-only; a share does not carry over. Another user's expired session answers 404, like one that does not exist.
   - name: Delegations
     description: Delegated-run execution plan drafts and pending actions awaiting owner confirmation or approval (`aiChat.delegation`). Returns 404 (`DelegationDisabled`) when delegation is disabled or inactive.
+  - name: MCP
+    description: 'Per-user OAuth 2.1 authorization lifecycle for MCP servers configured with `auth.mode: oauth`.'
 security:
   - JWT: []
 components:
@@ -3417,4 +3419,135 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
         '409':
+          $ref: '#/components/responses/Error'
+  /mcp/servers:
+    get:
+      operationId: listMcpServers
+      tags: [MCP]
+      summary: List OAuth-enabled MCP servers and the calling user's personal connection status.
+      description: "Returns the user's connection state (`connected`, `disconnected`, or `reauth_required`) for each MCP server configured with `auth.mode: oauth`. Never exposes secrets, tokens, or internal server URLs."
+      responses:
+        '200':
+          description: Personal MCP server statuses for the signed-in user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  servers:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        prefix:
+                          type: string
+                        status:
+                          type: string
+                          enum: [connected, disconnected, reauth_required]
+                        expiresAt:
+                          type: string
+                          format: date-time
+                        updatedAt:
+                          type: string
+                          format: date-time
+                      required: [id, prefix, status]
+                required: [servers]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /mcp/servers/{serverId}/oauth/start:
+    parameters:
+      - name: serverId
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: startMcpServerOAuth
+      tags: [MCP]
+      summary: Start per-user MCP OAuth 2.1 Authorization Code + PKCE flow for one server.
+      description: Discovers or loads authorization metadata, enforces `expectedIssuer` and SSRF checks, persists a single-use 256-bit PKCE state, and returns `{ authorizationUrl }` for browser redirection.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                redirectAfter:
+                  type: string
+                  minLength: 1
+                  maxLength: 512
+      responses:
+        '200':
+          description: Authorization URL created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  authorizationUrl:
+                    type: string
+                required: [authorizationUrl]
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/Error'
+  /mcp/oauth/callback:
+    get:
+      operationId: completeMcpOAuthCallback
+      tags: [MCP]
+      summary: Complete the MCP OAuth 2.1 Authorization Code + PKCE callback.
+      description: Atomically consumes the single-use 256-bit PKCE state, validates RFC 9207 `iss` and `expectedIssuer`, exchanges the authorization code for tokens, encrypts and stores them bound to `(user_ref, server_id, issuer)`, closes any stale connection for that user, and redirects 302 to `redirectAfter` (or with `?mcpAuthError=` on failure).
+      parameters:
+        - name: state
+          in: query
+          required: false
+          allowReserved: true
+          schema:
+            type: string
+        - name: code
+          in: query
+          required: false
+          allowReserved: true
+          schema:
+            type: string
+        - name: iss
+          in: query
+          required: false
+          allowReserved: true
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          allowReserved: true
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect back to the frontend return path (with `?mcpAuthError=` on failure).
+        '404':
+          $ref: '#/components/responses/Error'
+  /mcp/servers/{serverId}/oauth:
+    parameters:
+      - name: serverId
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: disconnectMcpServerOAuth
+      tags: [MCP]
+      summary: Revoke and delete the calling user's MCP OAuth tokens for one server.
+      description: Performs best-effort RFC 7009 token revocation when the authorization server advertises a revocation endpoint, deletes stored tokens from the database, and closes the user's pooled MCP connection.
+      responses:
+        '204':
+          description: Disconnected.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
           $ref: '#/components/responses/Error'

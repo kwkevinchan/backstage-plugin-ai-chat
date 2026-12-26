@@ -137,6 +137,9 @@ export class McpEndpoint {
     private readonly listCacheMs: number,
     private readonly parentClosed: () => boolean,
     onIntegrity: (event: McpToolIntegrityEvent) => void,
+    private readonly onUnauthorized?: (
+      failedAuthorization: string | undefined,
+    ) => Promise<McpCredentialExtras | undefined>,
   ) {
     this.extras = extras;
     this.hash = credentialHashOf(extras);
@@ -333,8 +336,27 @@ export class McpEndpoint {
   ): Promise<OpenedTransport> {
     try {
       const opened = await this.connectTransport(
-        streamableHttpTransport(transportConfig, () =>
-          httpHeaders(this.server, transportConfig, this.extras, this.logger),
+        streamableHttpTransport(
+          transportConfig,
+          () =>
+            httpHeaders(this.server, transportConfig, this.extras, this.logger),
+          this.onUnauthorized
+            ? {
+                onUnauthorized: async failedAuthorization => {
+                  const refreshed = await this.onUnauthorized!(
+                    failedAuthorization,
+                  );
+                  if (!refreshed) return undefined;
+                  this.updateExtras(refreshed);
+                  return httpHeaders(
+                    this.server,
+                    transportConfig,
+                    refreshed,
+                    this.logger,
+                  );
+                },
+              }
+            : undefined,
         ),
         signal,
       );

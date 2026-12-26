@@ -620,6 +620,32 @@ export interface Config {
        * @visibility secret
        */
       boundarySecret?: string;
+      /**
+       * Global OAuth 2.1 settings shared by MCP servers configured with
+       * `aiChat.mcpServers.<id>.auth.mode: oauth`.
+       */
+      oauth?: {
+        /**
+         * Base64 or base64url-encoded 32-byte key used to encrypt stored MCP
+         * OAuth tokens and DCR client secrets (AES-256-GCM). Required at
+         * startup whenever any MCP server enables `auth.mode: oauth`.
+         * @visibility secret
+         */
+        encryptionKey?: string;
+        /**
+         * Public OAuth 2.1 callback URL registered with authorization servers
+         * (for example `https://backstage.example.com/api/ai-chat/mcp/oauth/callback`).
+         * Defaults to `<backend.baseUrl>/api/ai-chat/mcp/oauth/callback`.
+         */
+        redirectUri?: string;
+        /**
+         * Optional frontend base URL (for example `https://backstage.example.com`)
+         * prepended to relative return paths after `/mcp/oauth/callback`
+         * redirects the browser. Defaults to `app.baseUrl` when set, or a
+         * relative path otherwise.
+         */
+        frontendReturnBaseUrl?: string;
+      };
     };
     /**
      * External MCP servers whose tools are offered beside the actions of the
@@ -717,6 +743,62 @@ export interface Config {
          * write the Auditor event `mcp-tool-change`.
          */
         onToolChange?: 'block' | 'warn';
+        /**
+         * Per-server authentication mode. Defaults to `static` (uses static
+         * `headers` / `env`). Set `mode: oauth` to enable per-user MCP OAuth
+         * 2.1 (Authorization Code + PKCE) with encrypted token persistence.
+         */
+        auth?: {
+          /** Authentication mode: `static` (default) or `oauth`. */
+          mode?: 'static' | 'oauth';
+          /** Pre-registered OAuth 2.1 client identifier (preferred for enterprise IdPs). */
+          clientId?: string;
+          /**
+           * Pre-registered OAuth 2.1 client secret (requires `clientId`).
+           * @visibility secret
+           */
+          clientSecret?: string;
+          /**
+           * Client ID Metadata Document (CIMD) HTTPS URL for URL-based client
+           * identification when `clientId` is not set.
+           */
+          clientMetadataUrl?: string;
+          /**
+           * Allow RFC 7591 Dynamic Client Registration (DCR) when neither
+           * `clientId` nor CIMD applies. Defaults to false.
+           */
+          allowDynamicRegistration?: boolean;
+          /**
+           * Expected OAuth issuer URL pinned against discovered authorization
+           * server metadata and RFC 9207 `iss` callback parameters.
+           */
+          expectedIssuer?: string;
+          /**
+           * Explicit OAuth scopes to request (for example Keycloak Client
+           * Scopes with Audience Mappers).
+           */
+          scopes?: string[];
+          /**
+           * Optional static authorization endpoint URL override (useful in
+           * split-horizon Docker/Kubernetes environments).
+           */
+          authorizationUrl?: string;
+          /**
+           * Optional static token endpoint URL override (useful in
+           * split-horizon Docker/Kubernetes environments).
+           */
+          tokenUrl?: string;
+          /**
+           * Allow plain HTTP for OAuth discovery and token endpoints.
+           * Defaults to false (HTTPS required).
+           */
+          allowHttp?: boolean;
+          /**
+           * Allow private/loopback network addresses for OAuth discovery and
+           * token endpoints. Defaults to false (SSRF blocked).
+           */
+          allowPrivateNetwork?: boolean;
+        };
       };
     };
     /**

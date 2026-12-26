@@ -13,8 +13,8 @@
 ### 路徑和憑證
 
 - 路徑都相對於後端外掛的基底 URL。預設的後端是 `/api/ai-chat`。
-- 每條路由都需要已登入使用者的 Backstage 憑證（identity API 給的使用者 token）。`GET /delegations/oauth/callback` 是例外：身分提供者把瀏覽器導回來時不會帶 Backstage token。一次性的 OAuth `state` 把這次回呼綁到發起它的擁有者。
-- 沒有憑證時，Backstage 回 401 `AuthenticationError`。`GET /delegations/oauth/callback` 不套用這條規則。
+- 每條路由都需要已登入使用者的 Backstage 憑證（identity API 給的使用者 token）。`GET /delegations/oauth/callback` 與 `GET /mcp/oauth/callback` 是例外：身分提供者把瀏覽器導回來時不會帶 Backstage token。一次性的 OAuth `state` 把這次回呼綁到發起它的使用者。
+- 沒有憑證時，Backstage 回 401 `AuthenticationError`。`GET /delegations/oauth/callback` 與 `GET /mcp/oauth/callback` 不套用這條規則。
 - 服務 token 回 403 `NotAllowedError`。
 
 ### 擁有者和 404
@@ -153,6 +153,10 @@
 | `POST`   | `/sessions/{id}/delegations/{delegationId}/approve-step` | 200             | 擁有者                                                |
 | `POST`   | `/sessions/{id}/delegations/{delegationId}/messages`     | 200             | 擁有者                                                |
 | `POST`   | `/sessions/{id}/delegations/{delegationId}/stop`         | 200             | 擁有者                                                |
+| `GET`    | `/mcp/servers`                                           | 200             | 已登入使用者                                          |
+| `POST`   | `/mcp/servers/{serverId}/oauth/start`                    | 200             | 已登入使用者                                          |
+| `GET`    | `/mcp/oauth/callback`                                    | 302             | 身分提供者導回的瀏覽器，不需要 Backstage 使用者 token |
+| `DELETE` | `/mcp/servers/{serverId}/oauth`                          | 204             | 已登入使用者                                          |
 
 ### 被分享的人能用的路由
 
@@ -831,6 +835,52 @@
   - 404 `DelegationDisabled`，或對話不存在、呼叫者不是擁有者。
   - 409 `DelegationWorkflowError`：工作流拒絕這次 Update。
 - 權限：詢問 `ai-chat.session.read`。沒通過時回 404。
+
+## MCP OAuth
+
+### `GET /mcp/servers`
+
+列出已設定 `auth.mode: oauth` 的 MCP server 及目前登入使用者的個人連線狀態。絕不回傳密鑰、token 或內部 server 網址。
+
+- 誰可以呼叫：任何已登入使用者。
+- 回應 200：`{ servers: Array<{ id, prefix, status, expiresAt?, updatedAt? }> }`，`status` 為 `connected`、`disconnected` 或 `reauth_required`。未設定任何 OAuth MCP server 時回傳 `{ servers: [] }`。
+- 錯誤：401 `AuthenticationError`、403 `NotAllowedError`。
+
+### `POST /mcp/servers/{serverId}/oauth/start`
+
+為單一使用者與 MCP server 啟動 OAuth 2.1 Authorization Code + PKCE 授權流程。執行探索或套用靜態端點覆寫、驗證 `expectedIssuer` 與 SSRF 防護、儲存單次 256-bit `state`，並回傳授權網址。
+
+- 誰可以呼叫：任何已登入使用者。
+- 請求本文可省略。有本文時：
+
+| 欄位            | 型別   | 限制                              |
+| --------------- | ------ | --------------------------------- |
+| `redirectAfter` | string | 可省略。1 到 512 字元，不得含 NUL |
+
+- 回應 200：`{ authorizationUrl: string }`。
+- 錯誤：
+  - 400 `InputError`：本文不符合規則。
+  - 401 `AuthenticationError`、403 `NotAllowedError`。
+  - 404 `NotFoundError`：`serverId` 不存在或未設定 `auth.mode: oauth`。
+
+### `GET /mcp/oauth/callback`
+
+完成 MCP OAuth 2.1 Authorization Code + PKCE 回呼。原子消耗單次 `state`、驗證 RFC 9207 `iss` 與 `expectedIssuer`、交換授權碼並將加密後的 token 綁定 `(user_ref, server_id, issuer)` 寫入資料庫、關閉該使用者的舊連線，然後以 302 導回前端。
+
+- 誰可以呼叫：授權伺服器導回的瀏覽器，不需要 Backstage 使用者 token。
+- 查詢參數：`state`、`code`、`iss`、`error`（皆為選填）。
+- 回應 302：導回 `redirectAfter`（或 `/`），若有設定 `aiChat.mcp.oauth.frontendReturnBaseUrl` 則加上前綴。驗證或換票失敗時附加 `?mcpAuthError=<code>`（如 `invalid_state`、`issuer_mismatch`、`issuer_missing`、`missing_code`、`token_exchange_failed`）。
+- 錯誤：未啟用 MCP OAuth 時回 404 `NotFoundError`。
+
+### `DELETE /mcp/servers/{serverId}/oauth`
+
+中斷目前使用者與指定 OAuth MCP server 的個人連線：若授權伺服器提供撤銷端點則盡力呼叫 RFC 7009 撤銷、刪除資料庫內的 token，並透過 `closeForUser` 關閉該使用者的連線池連線。
+
+- 誰可以呼叫：任何已登入使用者。
+- 回應 204：沒有本文。
+- 錯誤：
+  - 401 `AuthenticationError`、403 `NotAllowedError`。
+  - 404 `NotFoundError`：`serverId` 不存在或未設定 `auth.mode: oauth`。
 
 ## 錯誤名稱
 

@@ -17,7 +17,12 @@
 import type { Config } from '@backstage/config';
 import { InputError } from '@backstage/errors';
 import { matchesActionPattern } from '../domain/toolset';
-import { isPlainObject, readRange } from './readers';
+import {
+  assertHttpUrl,
+  isPlainObject,
+  readEncryptionKey,
+  readRange,
+} from './readers';
 
 /** Same shape as a toolset id: a letter, then letters, digits, `-` and `_`. */
 const SERVER_ID = /^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$/i;
@@ -25,6 +30,31 @@ const MAX_ID_LENGTH = 64;
 const MAX_PATTERN_LENGTH = 256;
 const DEFAULT_TIMEOUT_SECONDS = 30;
 const TOOL_HASH = /^(?:sha256:)?([0-9a-f]{64})$/i;
+
+export type McpOAuthGlobalConfig = {
+  /** 32-byte AES-256-GCM key used to encrypt stored OAuth tokens and DCR secrets. */
+  encryptionKey: Buffer;
+  /** Public callback URL registered with authorization servers. */
+  redirectUri: string;
+  /** Optional frontend origin/base URL prepended to relative return paths. */
+  frontendReturnBaseUrl?: string;
+};
+
+export type McpServerOAuthConfig = {
+  mode: 'oauth';
+  clientId?: string;
+  clientSecret?: string;
+  clientMetadataUrl?: string;
+  allowDynamicRegistration: boolean;
+  expectedIssuer?: string;
+  scopes?: readonly string[];
+  authorizationUrl?: string;
+  tokenUrl?: string;
+  allowHttp: boolean;
+  allowPrivateNetwork: boolean;
+};
+
+export type McpServerAuthConfig = { mode: 'static' } | McpServerOAuthConfig;
 
 /**
  * One configured MCP server. `allowTools` omitted means every remote tool
@@ -53,6 +83,8 @@ export type McpServerConfig = {
    * and accepts the new definition. Default `block`.
    */
   onToolChange: 'block' | 'warn';
+  /** Per-server authentication mode. Absent or `static` uses static `headers`/`env`. */
+  auth?: McpServerAuthConfig;
 };
 
 export type McpHttpTransport = {
@@ -71,8 +103,20 @@ export type McpStdioTransport = {
 export type McpConfig = {
   /** Absent when `aiChat.mcp.boundarySecret` is not set. */
   boundarySecret?: string;
+  /** Present when configured or required by any OAuth MCP server. */
+  oauth?: McpOAuthGlobalConfig;
   servers: readonly McpServerConfig[];
 };
+
+/** True when the server uses per-user MCP OAuth 2.1 authentication. */
+export function isOAuthMcpServer(
+  server: McpServerConfig,
+): server is McpServerConfig & {
+  auth: McpServerOAuthConfig;
+  transport: McpHttpTransport;
+} {
+  return server.auth?.mode === 'oauth' && server.transport.kind === 'http';
+}
 
 /** True when the allow and deny lists of the server offer the remote tool. */
 export function isMcpToolOffered(
@@ -92,10 +136,79 @@ export function readMcpConfig(root: Config): McpConfig {
   if (!aiChat) return { servers: [] };
   const boundarySecret = readBoundary(aiChat);
   const block = aiChat.getOptionalConfig('mcpServers');
-  if (!block) return { boundarySecret, servers: [] };
-  const servers = block.keys().map(id => readServer(block.getConfig(id), id));
+  const servers = block
+    ? block.keys().map(id => readServer(block.getConfig(id), id))
+    : [];
   assertUniquePrefixes(servers);
-  return { boundarySecret, servers };
+  const hasOAuthServer = servers.some(isOAuthMcpServer);
+  const oauth = readMcpOAuthGlobal(aiChat, root, hasOAuthServer);
+  return {
+    ...(boundarySecret !== undefined ? { boundarySecret } : {}),
+    ...(oauth !== undefined ? { oauth } : {}),
+    servers,
+  };
+}
+
+function readMcpOAuthGlobal(
+  aiChat: Config,
+  root: Config,
+  required: boolean,
+): McpOAuthGlobalConfig | undefined {
+  const oauthBlock = aiChat
+    .getOptionalConfig('mcp')
+    ?.getOptionalConfig('oauth');
+  if (!oauthBlock && !required) return undefined;
+  const path = 'aiChat.mcp.oauth';
+  if (!oauthBlock) {
+    throw new InputError(
+      `${path}.encryptionKey is required when any aiChat.mcpServers.<id>.auth.mode is "oauth"`,
+    );
+  }
+  let encryptionKey: Buffer;
+  try {
+    encryptionKey = readEncryptionKey(oauthBlock, path);
+  } catch (error) {
+    if (
+      error instanceof InputError &&
+      error.message.includes('.enabled is true')
+    ) {
+      throw new InputError(
+        `${path}.encryptionKey is required when any aiChat.mcpServers.<id>.auth.mode is "oauth"`,
+      );
+    }
+    throw error;
+  }
+  const rawRedirectUri = oauthBlock.getOptionalString('redirectUri')?.trim();
+  const backendBase = root
+    .getOptionalString('backend.baseUrl')
+    ?.trim()
+    ?.replace(/\/+$/, '');
+  const redirectUri =
+    rawRedirectUri ??
+    (backendBase ? `${backendBase}/api/ai-chat/mcp/oauth/callback` : '');
+  if (!redirectUri) {
+    throw new InputError(
+      `${path}.redirectUri (or backend.baseUrl) is required when any MCP server uses auth.mode "oauth"`,
+    );
+  }
+  assertHttpUrl(redirectUri, `${path}.redirectUri`);
+
+  const rawFrontendBase = oauthBlock
+    .getOptionalString('frontendReturnBaseUrl')
+    ?.trim();
+  const fallbackAppBase = root.getOptionalString('app.baseUrl')?.trim();
+  const frontendReturnBaseUrl = (rawFrontendBase ?? fallbackAppBase)?.replace(
+    /\/+$/,
+    '',
+  );
+  if (frontendReturnBaseUrl) {
+    assertHttpUrl(frontendReturnBaseUrl, `${path}.frontendReturnBaseUrl`);
+  }
+  return {
+    encryptionKey,
+    redirectUri,
+    ...(frontendReturnBaseUrl ? { frontendReturnBaseUrl } : {}),
+  };
 }
 
 function readBoundary(aiChat: Config): string | undefined {
@@ -138,14 +251,16 @@ function readServer(server: Config, id: string): McpServerConfig {
       `${path}.prefix must start with a letter and contain only letters, digits, "-" and "_"`,
     );
   }
+  const transport =
+    url !== undefined
+      ? readHttp(server, url, path)
+      : readStdio(server, command ?? '', path);
+  const auth = readServerAuth(server, transport.kind, path);
   const allowTools = readPatterns(server, 'allowTools', path);
   const toolHashes = readToolHashes(server, path);
   return {
     id,
-    transport:
-      url !== undefined
-        ? readHttp(server, url, path)
-        : readStdio(server, command ?? '', path),
+    transport,
     timeoutMs:
       readRange(
         server,
@@ -162,7 +277,140 @@ function readServer(server: Config, id: string): McpServerConfig {
     untrustedResults: server.getOptionalBoolean('untrustedResults') ?? true,
     ...(toolHashes !== undefined ? { toolHashes } : {}),
     onToolChange: readOnToolChange(server, path),
+    ...(auth !== undefined ? { auth } : {}),
   };
+}
+
+function readServerAuth(
+  server: Config,
+  transportKind: 'http' | 'stdio',
+  serverPath: string,
+): McpServerAuthConfig | undefined {
+  const authBlock = server.getOptionalConfig('auth');
+  if (!authBlock) return undefined;
+  const path = `${serverPath}.auth`;
+  const mode = authBlock.getOptionalString('mode') ?? 'static';
+  if (mode !== 'static' && mode !== 'oauth') {
+    throw new InputError(`${path}.mode must be "static" or "oauth"`);
+  }
+  if (mode === 'static') {
+    return { mode: 'static' };
+  }
+  if (transportKind !== 'http') {
+    throw new InputError(
+      `${path}.mode "oauth" is only supported on HTTP MCP servers`,
+    );
+  }
+  const clientId = readOptionalNonEmptyString(authBlock, 'clientId', path);
+  const clientSecret = readOptionalNonEmptyString(
+    authBlock,
+    'clientSecret',
+    path,
+  );
+  if (clientSecret && !clientId) {
+    throw new InputError(`${path}.clientSecret requires ${path}.clientId`);
+  }
+  const clientMetadataUrl = readOptionalNonEmptyString(
+    authBlock,
+    'clientMetadataUrl',
+    path,
+  );
+  if (clientMetadataUrl) {
+    let parsed: URL;
+    try {
+      parsed = new URL(clientMetadataUrl);
+    } catch {
+      throw new InputError(`${path}.clientMetadataUrl is not a valid URL`);
+    }
+    if (parsed.protocol !== 'https:' || parsed.pathname === '/') {
+      throw new InputError(
+        `${path}.clientMetadataUrl must be an HTTPS URL with a non-root path`,
+      );
+    }
+  }
+  const allowDynamicRegistration =
+    authBlock.getOptionalBoolean('allowDynamicRegistration') ?? false;
+  if (!clientId && !clientMetadataUrl && !allowDynamicRegistration) {
+    throw new InputError(
+      `${path} must configure clientId, clientMetadataUrl, or allowDynamicRegistration: true`,
+    );
+  }
+  const expectedIssuer = readOptionalNonEmptyString(
+    authBlock,
+    'expectedIssuer',
+    path,
+  );
+  if (expectedIssuer) {
+    assertHttpUrl(expectedIssuer, `${path}.expectedIssuer`);
+  }
+  const authorizationUrl = readOptionalNonEmptyString(
+    authBlock,
+    'authorizationUrl',
+    path,
+  );
+  if (authorizationUrl) {
+    assertHttpUrl(authorizationUrl, `${path}.authorizationUrl`);
+  }
+  const tokenUrl = readOptionalNonEmptyString(authBlock, 'tokenUrl', path);
+  if (tokenUrl) {
+    assertHttpUrl(tokenUrl, `${path}.tokenUrl`);
+  }
+  const scopes = readScopes(authBlock, path);
+  const allowHttp = authBlock.getOptionalBoolean('allowHttp') ?? false;
+  const allowPrivateNetwork =
+    authBlock.getOptionalBoolean('allowPrivateNetwork') ?? false;
+  return {
+    mode: 'oauth',
+    ...(clientId ? { clientId } : {}),
+    ...(clientSecret ? { clientSecret } : {}),
+    ...(clientMetadataUrl ? { clientMetadataUrl } : {}),
+    allowDynamicRegistration,
+    ...(expectedIssuer ? { expectedIssuer } : {}),
+    ...(scopes ? { scopes } : {}),
+    ...(authorizationUrl ? { authorizationUrl } : {}),
+    ...(tokenUrl ? { tokenUrl } : {}),
+    allowHttp,
+    allowPrivateNetwork,
+  };
+}
+
+function readOptionalNonEmptyString(
+  block: Config,
+  key: string,
+  path: string,
+): string | undefined {
+  const raw = readRawString(block, key, `${path}.${key}`);
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (/[\r\n\0]/.test(trimmed)) {
+    throw new InputError(
+      `${path}.${key} must not contain a line break or NUL character`,
+    );
+  }
+  return trimmed;
+}
+
+function readScopes(block: Config, path: string): string[] | undefined {
+  const raw = block.getOptional('scopes');
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw)) {
+    throw new InputError(`${path}.scopes must be a list of strings`);
+  }
+  const scopes: string[] = [];
+  for (const item of raw) {
+    if (
+      typeof item !== 'string' ||
+      item.trim().length === 0 ||
+      /[\s\0]/.test(item.trim())
+    ) {
+      throw new InputError(
+        `${path}.scopes must contain non-empty OAuth scope tokens without whitespace`,
+      );
+    }
+    scopes.push(item.trim());
+  }
+  return scopes.length > 0 ? scopes : undefined;
 }
 
 /** Reads `toolHashes`: remote tool name to a SHA-256, with or without `sha256:`. */

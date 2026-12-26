@@ -13,8 +13,8 @@ This page lists the 46 HTTP routes of the AI Chat backend. Each route states its
 ### Paths and Credentials
 
 - Every path is relative to the backend plugin base URL. The default base URL is `/api/ai-chat`.
-- Every route requires signed-in user Backstage credentials (a user token from the identity API). `GET /delegations/oauth/callback` is the exception: the identity provider redirects the browser without a Backstage token. The single-use OAuth `state` binds the callback to the owner who started it.
-- Requests without credentials receive 401 `AuthenticationError`. `GET /delegations/oauth/callback` does not use this rule.
+- Every route requires signed-in user Backstage credentials (a user token from the identity API). `GET /delegations/oauth/callback` and `GET /mcp/oauth/callback` are the exceptions: the identity provider redirects the browser without a Backstage token. The single-use OAuth `state` binds the callback to the user who started it.
+- Requests without credentials receive 401 `AuthenticationError`. `GET /delegations/oauth/callback` and `GET /mcp/oauth/callback` do not use this rule.
 - Service tokens receive 403 `NotAllowedError`.
 
 ### Ownership and 404
@@ -153,6 +153,10 @@ Sending a message, inserting a message, and queueing a message use the same body
 | `POST`   | `/sessions/{id}/delegations/{delegationId}/approve-step` | 200             | Owner                                                                |
 | `POST`   | `/sessions/{id}/delegations/{delegationId}/messages`     | 200             | Owner                                                                |
 | `POST`   | `/sessions/{id}/delegations/{delegationId}/stop`         | 200             | Owner                                                                |
+| `GET`    | `/mcp/servers`                                           | 200             | Signed-in user                                                       |
+| `POST`   | `/mcp/servers/{serverId}/oauth/start`                    | 200             | Signed-in user                                                       |
+| `GET`    | `/mcp/oauth/callback`                                    | 302             | Browser redirect from the identity provider; no Backstage user token |
+| `DELETE` | `/mcp/servers/{serverId}/oauth`                          | 204             | Signed-in user                                                       |
 
 ### Routes Available to Share Recipients
 
@@ -831,6 +835,52 @@ Sends the `stopDelegation` Update to a running or waiting delegation workflow an
   - 404 `DelegationDisabled`, or the Session does not exist, or the caller is not the owner.
   - 409 `DelegationWorkflowError`: the workflow rejected the Update.
 - Permissions: queries `ai-chat.session.read`. A denial returns 404.
+
+## MCP OAuth
+
+### `GET /mcp/servers`
+
+Lists configured MCP servers with `auth.mode: oauth` and the signed-in user's personal connection state. Never returns secrets, tokens, or internal server URLs.
+
+- Who can call: any signed-in user.
+- Response 200: `{ servers: Array<{ id, prefix, status, expiresAt?, updatedAt? }> }`, where `status` is `connected`, `disconnected`, or `reauth_required`. Returns `{ servers: [] }` when no OAuth MCP servers are configured.
+- Errors: 401 `AuthenticationError`, 403 `NotAllowedError`.
+
+### `POST /mcp/servers/{serverId}/oauth/start`
+
+Starts the MCP OAuth 2.1 Authorization Code + PKCE flow for one user and server. Discovers or loads authorization server metadata, validates `expectedIssuer` and SSRF rules, persists a single-use 256-bit `state`, and returns the authorization URL.
+
+- Who can call: any signed-in user.
+- The request body is optional. When present:
+
+| Field           | Type   | Constraints                           |
+| --------------- | ------ | ------------------------------------- |
+| `redirectAfter` | string | Optional. 1 to 512 characters, no NUL |
+
+- Response 200: `{ authorizationUrl: string }`.
+- Errors:
+  - 400 `InputError`: invalid body.
+  - 401 `AuthenticationError`, 403 `NotAllowedError`.
+  - 404 `NotFoundError`: `serverId` is unknown or not configured with `auth.mode: oauth`.
+
+### `GET /mcp/oauth/callback`
+
+Completes the MCP OAuth 2.1 Authorization Code + PKCE callback. Atomically consumes the single-use `state`, validates RFC 9207 `iss` and `expectedIssuer`, exchanges the authorization code for tokens, encrypts and stores them bound to `(user_ref, server_id, issuer)`, closes any stale pooled connection for that user, and redirects the browser back.
+
+- Who can call: the browser redirected by the authorization server. No Backstage user token is required.
+- Query parameters: `state`, `code`, `iss`, and `error`. All are optional.
+- Response 302: redirects to `redirectAfter` (or `/`), prefixed by `aiChat.mcp.oauth.frontendReturnBaseUrl` when configured. On any validation or exchange failure, appends `?mcpAuthError=<code>` (for example `invalid_state`, `issuer_mismatch`, `issuer_missing`, `missing_code`, `token_exchange_failed`).
+- Errors: 404 `NotFoundError` when MCP OAuth is not configured.
+
+### `DELETE /mcp/servers/{serverId}/oauth`
+
+Disconnects the signed-in user from one OAuth MCP server: performs best-effort RFC 7009 token revocation when a revocation endpoint is advertised, deletes the user's stored tokens from the database, and closes their pooled MCP connection (`closeForUser`).
+
+- Who can call: any signed-in user.
+- Response 204: no body.
+- Errors:
+  - 401 `AuthenticationError`, 403 `NotAllowedError`.
+  - 404 `NotFoundError`: `serverId` is unknown or not configured with `auth.mode: oauth`.
 
 ## Error Names
 
