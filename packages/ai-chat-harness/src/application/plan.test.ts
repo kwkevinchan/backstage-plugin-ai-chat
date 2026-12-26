@@ -21,7 +21,7 @@ import { InMemoryItemLog, callTool, say } from '../testing';
 import type { FakeTool } from '../testing';
 import { fence, kit, sessionId } from './__testUtils__/kit';
 import { UPDATE_PLAN_TOOL_ID } from './index';
-import { readCurrentPlan } from './plan';
+import { readCurrentPlan } from './steps/plan';
 import type { ItemDraft } from './ports/ItemLog';
 
 const readTool: FakeTool = {

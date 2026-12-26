@@ -29,7 +29,7 @@ import {
 import { kit, RecordingModelInputs } from './__testUtils__/kit';
 import { callTool, say } from '../testing/ScriptedModel';
 import { CONTEXT_NOTICE } from './steps/contextProviders';
-import { UPDATE_PLAN_TOOL_ID } from './steps/plan';
+import { UPDATE_PLAN_TOOL_ID } from './builtInToolIds';
 
 describe('PromptOverrides and SUMMARY_PROMPT defaults', () => {
   it('instructs the built-in SUMMARY_PROMPT to keep the user original language without translating', () => {

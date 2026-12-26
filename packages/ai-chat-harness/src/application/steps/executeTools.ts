@@ -27,27 +27,30 @@ import type { HarnessEvent } from '../events';
 import type { ItemDraft } from '../ports/ItemLog';
 import type { ToolOutput } from '../ports/ToolGateway';
 import type { AdvanceRunDeps, AdvanceRunRequest } from '../types';
-import { runAfterToolCall, settle } from './hooks';
-import { msSince, observeResults, type ResultMeasure } from './observe';
-import { UPDATE_PLAN_TOOL_ID, executeUpdatePlan } from './plan';
-import { DESCRIBE_PORTAL_TOOL_ID, describePortalDescriptor } from './portal';
 import {
+  DESCRIBE_PORTAL_TOOL_ID,
+  FIXED_BUILT_IN_TOOL_IDS,
+  LOAD_SKILL_TOOL_ID,
+  LOAD_TOOLS_TOOL_ID,
   READ_CURRENT_PAGE_TOOL_ID,
-  READ_CURRENT_PAGE_UNAVAILABLE_MESSAGE,
+  UPDATE_PLAN_TOOL_ID,
+} from '../builtInToolIds';
+import { executeLoadTools } from '../toolLoading/loadTools';
+import { resolveSkillToolActivation } from '../toolLoading/skillActivation';
+import { MAX_TIMER_MS, settle } from './abortable';
+import { runAfterToolCall } from './hooks';
+import { msSince, observeResults, type ResultMeasure } from './observe';
+import { executeUpdatePlan } from './plan';
+import { describePortalDescriptor } from './portal';
+import {
+  PAGE_UNAVAILABLE_OUTPUT,
   executeReadCurrentPage,
 } from './readCurrentPage';
 import {
-  LOAD_SKILL_TOOL_ID,
   executeLoadSkill,
   loadSkillDescriptor,
   resolveStepSkills,
 } from './skills';
-import {
-  FIXED_BUILT_IN_TOOL_IDS,
-  LOAD_TOOLS_TOOL_ID,
-  executeLoadTools,
-  resolveSkillToolActivation,
-} from './toolLoading';
 import { stepContextOf } from './stepContext';
 
 /**
@@ -70,9 +73,6 @@ type Outcome =
 /** The result of a change that does not run after an earlier one went over its time. */
 const AFTER_WRITE_TIMEOUT_MESSAGE =
   'Not run: an earlier change of this step did not answer in time and may still be running.';
-
-/** The largest delay `setTimeout` takes. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * Runs the calls of the last step that have no result (D-09, D-25, P-01 to
@@ -381,16 +381,10 @@ async function settleCall(
     };
   }
   if (call.toolId === READ_CURRENT_PAGE_TOOL_ID) {
-    const raw: ToolOutput =
+    const raw =
       req.readCurrentPageEnabled === true
         ? executeReadCurrentPage(items, call.callId)
-        : {
-            status: 'ok',
-            output: {
-              captured: false,
-              message: READ_CURRENT_PAGE_UNAVAILABLE_MESSAGE,
-            },
-          };
+        : PAGE_UNAVAILABLE_OUTPUT;
     const output = await runAfterToolCall(
       deps.extensions,
       call,

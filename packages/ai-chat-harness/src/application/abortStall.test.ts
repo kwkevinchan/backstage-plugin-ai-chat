@@ -26,7 +26,7 @@ import { callTool, say, think } from '../testing';
 import type { FakeTool } from '../testing';
 import { kit as baseKit } from './__testUtils__/kit';
 import { untilAborted } from './steps/abortable';
-import { UPDATE_PLAN_TOOL_ID } from './steps/plan';
+import { UPDATE_PLAN_TOOL_ID } from './builtInToolIds';
 
 const kit = (options: Parameters<typeof baseKit>[0]) =>
   baseKit({

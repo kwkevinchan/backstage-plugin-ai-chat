@@ -27,7 +27,8 @@ import { callTool, say, think } from '../testing';
 import type { FakeTool } from '../testing';
 import { kit, sessionId } from './__testUtils__/kit';
 import type { ContextProvider } from './ports/extensions';
-import { PLAN_FIRST_NOTICE, UPDATE_PLAN_TOOL_ID } from './steps/plan';
+import { UPDATE_PLAN_TOOL_ID } from './builtInToolIds';
+import { PLAN_FIRST_NOTICE } from './steps/plan';
 
 const readTool: FakeTool = {
   descriptor: tool({ id: 'catalog:read', readOnly: true }),

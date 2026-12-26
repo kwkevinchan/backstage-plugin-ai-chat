@@ -14,7 +14,68 @@
  * limitations under the License.
  */
 
-import { settle } from './hooks';
+/** The largest delay `setTimeout` takes. */
+export const MAX_TIMER_MS = 2 ** 31 - 1;
+
+type Settled<T> =
+  | { aborted: true }
+  | { aborted: false; ok: true; value: T }
+  | { aborted: false; ok: false; error: unknown };
+
+/**
+ * Makes a call out of the loop (a hook, another extension or the gateway) and
+ * waits for it, or for the signal, whichever comes first. A call that never
+ * answers must not keep the run (and its lease) going after
+ * a stop or a timeout. The call itself may still finish; what it returns then
+ * is ignored.
+ */
+export function settle<T>(
+  call: () => T | Promise<T>,
+  signal: AbortSignal,
+): Promise<Settled<T>> {
+  if (signal.aborted) return Promise.resolve({ aborted: true });
+  return new Promise<Settled<T>>(resolve => {
+    const onAbort = () => resolve({ aborted: true });
+    signal.addEventListener('abort', onAbort, { once: true });
+    new Promise<T>(inner => inner(call()))
+      .then(
+        value =>
+          resolve(
+            signal.aborted
+              ? { aborted: true }
+              : { aborted: false, ok: true, value },
+          ),
+        error =>
+          resolve(
+            signal.aborted
+              ? { aborted: true }
+              : { aborted: false, ok: false, error },
+          ),
+      )
+      .finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
+/**
+ * `settle` with a time limit: the call gets a signal that also aborts after
+ * `timeoutMs`, and the result is `aborted` then too.
+ */
+export async function settleWithin<T>(
+  call: (signal: AbortSignal) => T | Promise<T>,
+  signal: AbortSignal,
+  timeoutMs: number,
+): Promise<Settled<T>> {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(), timeoutMs);
+  // The timer alone must not keep the process alive.
+  timer.unref?.();
+  try {
+    const limited = AbortSignal.any([signal, timeout.signal]);
+    return await settle(() => call(limited), limited);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * The chunks of `source`, ending when `signal` aborts even if the source does

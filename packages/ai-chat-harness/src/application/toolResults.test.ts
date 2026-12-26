@@ -17,7 +17,7 @@
 import { callTool, say } from '../testing';
 import { kit } from './__testUtils__/kit';
 import { readTool, writeTool, toolMessages } from './__testUtils__/tools';
-import { UPDATE_PLAN_TOOL_ID } from './steps/plan';
+import { UPDATE_PLAN_TOOL_ID } from './builtInToolIds';
 
 describe('AdvanceRun: read-only tools', () => {
   it('runs the tool at once and shows the model the result', async () => {

@@ -45,12 +45,10 @@ import type { ValidationResult } from '../ports/ToolGateway';
 import type { AdvanceRunDeps, AdvanceRunRequest } from '../types';
 import {
   runBeforeModelCall,
-  settle,
   runBeforeToolCall,
   toolCallFromParts,
 } from './hooks';
 import {
-  LOAD_SKILL_TOOL_ID,
   loadSkillDescriptor,
   resolveStepSkills,
   skillsContextBlock,
@@ -59,31 +57,36 @@ import {
 import { runContextProviders } from './contextProviders';
 import {
   PLAN_FIRST_NOTICE,
-  UPDATE_PLAN_TOOL_ID,
   updatePlanDescriptor,
   validateUpdatePlanInput,
 } from './plan';
 import {
-  DESCRIBE_PORTAL_TOOL_ID,
   describePortalDescriptor,
   validateDescribePortalInput,
 } from './portal';
 import {
-  READ_CURRENT_PAGE_TOOL_ID,
   readCurrentPageDescriptor,
   validateReadCurrentPageInput,
 } from './readCurrentPage';
+import { buildToolDirectory } from '../toolLoading/directory';
 import {
-  LOAD_TOOLS_TOOL_ID,
-  buildToolDirectory,
+  loadToolsDescriptor,
+  validateLoadToolsInput,
+} from '../toolLoading/loadTools';
+import {
   collectAllToolIds,
   computeToolLoadingRecord,
-  loadToolsDescriptor,
   partitionToolsForLoading,
   resolvePagePromotedTools,
   resolveRevealedTools,
-  validateLoadToolsInput,
-} from './toolLoading';
+} from '../toolLoading/revealedTools';
+import {
+  DESCRIBE_PORTAL_TOOL_ID,
+  LOAD_SKILL_TOOL_ID,
+  LOAD_TOOLS_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
+  UPDATE_PLAN_TOOL_ID,
+} from '../builtInToolIds';
 import {
   abortedOutcome,
   countTokens,
@@ -94,7 +97,7 @@ import {
   usageOf,
   type ResultMeasure,
 } from './observe';
-import { untilAborted } from './abortable';
+import { settle, untilAborted } from './abortable';
 import { stepContextOf } from './stepContext';
 import { summarize } from './summarize';
 

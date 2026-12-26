@@ -30,7 +30,7 @@ import {
 import { kit } from './__testUtils__/kit';
 import type { FakeTool } from '../testing/FakeToolGateway';
 import { callTool, say } from '../testing/ScriptedModel';
-import { planContextProvider } from './plan';
+import { planContextProvider } from './steps/plan';
 import type { ContextProvider, Skill, StepContext } from './ports/extensions';
 import {
   CONTEXT_NOTICE,
@@ -39,7 +39,8 @@ import {
   CONTEXT_PROVIDERS_MAX_CHARS,
   limitProvidedText,
 } from './steps/contextProviders';
-import { PLAN_FIRST_NOTICE, UPDATE_PLAN_TOOL_ID } from './steps/plan';
+import { UPDATE_PLAN_TOOL_ID } from './builtInToolIds';
+import { PLAN_FIRST_NOTICE } from './steps/plan';
 
 const provider = (
   id: string,

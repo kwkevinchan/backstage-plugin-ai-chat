@@ -14,15 +14,8 @@
  * limitations under the License.
  */
 
-import {
-  READ_CURRENT_PAGE_TOOL_ID,
-  type Item,
-  type JsonObject,
-  type PageContext,
-  type ToolDescriptor,
-} from '../../domain';
-
-export { READ_CURRENT_PAGE_TOOL_ID };
+import type { Item, JsonObject, ToolDescriptor } from '../../domain';
+import { READ_CURRENT_PAGE_TOOL_ID } from '../builtInToolIds';
 import type { ToolOutput, ValidationResult } from '../ports/ToolGateway';
 
 const READ_CURRENT_PAGE_SCHEMA_HASH = 'builtin:read_current_page:v1';
@@ -96,6 +89,12 @@ export function validateReadCurrentPageInput(
   return { valid: true };
 }
 
+/** The output of a call that has no page to read. */
+export const PAGE_UNAVAILABLE_OUTPUT: ToolOutput = {
+  status: 'ok',
+  output: { captured: false, message: READ_CURRENT_PAGE_UNAVAILABLE_MESSAGE },
+};
+
 /**
  * Executes an approved `read_current_page` call by reading the sanitized page
  * snapshot bound strictly to this `callId`'s `approval` item.
@@ -110,22 +109,8 @@ export function executeReadCurrentPage(
       item.callId === callId &&
       item.decision === 'allow',
   );
-  const page: PageContext | undefined =
-    approval?.kind === 'approval' ? approval.page : undefined;
-  if (!page) {
-    return {
-      status: 'ok',
-      output: {
-        captured: false,
-        message: READ_CURRENT_PAGE_UNAVAILABLE_MESSAGE,
-      },
-    };
-  }
-  return {
-    status: 'ok',
-    output: {
-      captured: true,
-      page,
-    },
-  };
+  const page = approval?.kind === 'approval' ? approval.page : undefined;
+  return page
+    ? { status: 'ok', output: { captured: true, page } }
+    : PAGE_UNAVAILABLE_OUTPUT;
 }
