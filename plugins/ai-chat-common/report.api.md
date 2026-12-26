@@ -924,6 +924,7 @@ export interface ChatStepModelInput {
 export interface ChatTool {
   description: string;
   id: string;
+  onDemand?: boolean;
   readOnly: boolean;
   summary?: string;
   // (undocumented)

@@ -34,6 +34,7 @@ import { DESCRIBE_PORTAL_TOOL_ID, describePortalDescriptor } from './portal';
 import {
   LOAD_SKILL_TOOL_ID,
   executeLoadSkill,
+  loadSkillDescriptor,
   resolveStepSkills,
 } from './skills';
 import {
@@ -527,12 +528,15 @@ async function run(
       stepContextOf(req, call.step),
     );
     if (activeSkills === undefined) return undefined;
+    const loadSkillOffered =
+      activeSkills.length > 0 &&
+      decidePolicy(loadSkillDescriptor(activeSkills), req.policy) !== 'deny';
     try {
       const offered = await listOfferedExternalTools(deps, req);
       if (offered === undefined) return undefined;
       return executeLoadTools(call, {
         offered,
-        activeSkills,
+        activeSkills: loadSkillOffered ? activeSkills : [],
         policy: req.policy,
         budget: req.budget,
         toolLoading: req.toolLoading,

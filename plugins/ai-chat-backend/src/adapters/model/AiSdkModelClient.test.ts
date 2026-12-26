@@ -703,6 +703,76 @@ describe('AiSdkModelClient', () => {
       reasoning_effort: 'medium',
     });
   });
+
+  it('uses input.allToolIds to keep colliding tool names stable and map direct calls to unrevealed directory tools', async () => {
+    const model = new MockLanguageModelV4({
+      doStream: {
+        stream: convertArrayToReadableStream([
+          { type: 'stream-start', warnings: [] },
+          {
+            type: 'tool-call',
+            toolCallId: 'm1',
+            toolName: 'a_b',
+            input: '{}',
+          },
+          {
+            type: 'tool-call',
+            toolCallId: 'm2',
+            toolName: 'a_b_2',
+            input: '{}',
+          },
+          {
+            type: 'finish',
+            finishReason: { unified: 'stop', raw: 'stop' },
+            usage: {
+              inputTokens: {
+                total: 1,
+                noCache: undefined,
+                cacheRead: undefined,
+                cacheWrite: undefined,
+              },
+              outputTokens: {
+                total: 1,
+                text: undefined,
+                reasoning: undefined,
+              },
+            },
+          },
+        ]),
+      } as unknown as MockLanguageModelV4['doStream'],
+    });
+
+    // Only `a:b` is currently in `tools`; `a.b` is still in the directory (`allToolIds`).
+    // Because `'a.b' < 'a:b'`, `a.b` keeps `a_b` and `a:b` keeps `a_b_2` without renumbering.
+    const chunks = await collect(
+      new AiSdkModelClient(model, {
+        images: false,
+        timeoutMs: 2000,
+        reportUsage: false,
+      }).stream(
+        {
+          system: 's',
+          messages: [{ role: 'user', content: 'x' }],
+          tools: [
+            {
+              id: 'a:b',
+              description: 'colon tool',
+              inputSchema: { type: 'object' },
+              schemaHash: 'h1',
+              readOnly: true,
+            },
+          ],
+          allToolIds: ['a.b', 'a:b'],
+        },
+        opts,
+      ),
+    );
+
+    expect(chunks.filter(c => c.type === 'tool_call')).toEqual([
+      { type: 'tool_call', modelCallId: 'm1', toolId: 'a.b', input: {} },
+      { type: 'tool_call', modelCallId: 'm2', toolId: 'a:b', input: {} },
+    ]);
+  });
 });
 
 describe('ModelRequestError (O-01)', () => {

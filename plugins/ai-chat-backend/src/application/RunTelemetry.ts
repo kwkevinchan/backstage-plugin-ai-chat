@@ -157,6 +157,7 @@ export class RunTelemetry implements RunObserver {
   private readonly notificationsSent: MetricCounter;
   private readonly storageOperations: MetricCounter;
   private readonly sessionsExpired: MetricCounter;
+  private readonly loggedToolLoadingModels = new Set<string>();
   private failed = false;
 
   constructor(metrics: Metrics, private readonly logger: Logger) {
@@ -284,7 +285,16 @@ export class RunTelemetry implements RunObserver {
 
   modelCall(record: ModelCallRecord): void {
     this.safely(() => {
-      const { context } = record;
+      const { context, toolLoading } = record;
+      const toolLoadingFields = toolLoading
+        ? {
+            directoryCount: toolLoading.directoryCount,
+            nativeCount: toolLoading.nativeCount,
+            revealedCount: toolLoading.revealedCount,
+            evictedCount: toolLoading.evictedCount,
+            estimatedSavedTokens: toolLoading.estimatedSavedTokens,
+          }
+        : undefined;
       this.logger.info('Model call', {
         sessionId: record.sessionId,
         runId: record.runId,
@@ -314,6 +324,7 @@ export class RunTelemetry implements RunObserver {
           summarized: context.summarized,
           trimmed: [...context.trimmed],
         },
+        ...(toolLoadingFields && { toolLoading: toolLoadingFields }),
         ...(record.providers && {
           providers: record.providers.map(p => ({
             id: p.id,
@@ -322,6 +333,28 @@ export class RunTelemetry implements RunObserver {
           })),
         }),
       });
+      if (toolLoadingFields) {
+        const modelKey = record.modelId ?? 'default';
+        if (!this.loggedToolLoadingModels.has(modelKey)) {
+          this.loggedToolLoadingModels.add(modelKey);
+          this.logger.info('Tool loading directory active', {
+            agentId: record.agentId,
+            ...(record.modelId !== undefined && { modelId: record.modelId }),
+            ...toolLoadingFields,
+          });
+        }
+        if (toolLoadingFields.evictedCount > 0) {
+          this.logger.info('Revealed tools evicted', {
+            sessionId: record.sessionId,
+            runId: record.runId,
+            agentId: record.agentId,
+            ...(record.modelId !== undefined && { modelId: record.modelId }),
+            step: record.step,
+            revealedCount: toolLoadingFields.revealedCount,
+            evictedCount: toolLoadingFields.evictedCount,
+          });
+        }
+      }
       const model = {
         agent: record.agentId,
         ...(record.modelId !== undefined && { model: record.modelId }),

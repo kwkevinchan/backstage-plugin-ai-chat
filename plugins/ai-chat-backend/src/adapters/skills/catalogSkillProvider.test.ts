@@ -365,6 +365,72 @@ describe('createCatalogSkillProvider', () => {
       }),
     );
   });
+
+  it('reads spec.tools from catalog AiResource entities and warns while skipping invalid or excess entries', async () => {
+    const valid = makeEntity({
+      name: 'k8s-ops',
+      spec: {
+        type: 'skill',
+        tools: ['  k8s:* ', 'catalog:get-catalog-entity'],
+      },
+    });
+    const mixed = makeEntity({
+      name: 'mixed-tools',
+      spec: {
+        type: 'skill',
+        tools: [
+          'ok:one',
+          123,
+          '   ',
+          'x'.repeat(201),
+          ...Array.from({ length: 52 }, (_, i) => `extra:t${i}`),
+        ],
+      },
+    });
+    const nonArray = makeEntity({
+      name: 'non-array-tools',
+      spec: {
+        type: 'skill',
+        tools: 'not-an-array',
+      },
+    });
+
+    const creds = mockCredentials.user('user:default/jane');
+    const catalog = {
+      getEntities: jest.fn(async () => ({ items: [valid, mixed, nonArray] })),
+    } as unknown as Pick<CatalogService, 'getEntities'>;
+    const logger = mockServices.logger.mock();
+    const provider = createCatalogSkillProvider({
+      catalog,
+      urlReader: mockUrlReader({}),
+      logger,
+      cacheTtlSeconds: 60,
+    });
+
+    const skills = await provider.provide(stepContext(creds));
+    const byId = new Map(skills.map(s => [s.id, s]));
+    expect(byId.get('k8s-ops')?.tools).toEqual([
+      'k8s:*',
+      'catalog:get-catalog-entity',
+    ]);
+    expect(byId.get('mixed-tools')?.tools).toHaveLength(50);
+    expect(byId.get('mixed-tools')?.tools?.[0]).toBe('ok:one');
+    expect(byId.get('non-array-tools')?.tools).toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Skipped invalid or excess spec.tools entries on catalog AiResource skill',
+      expect.objectContaining({
+        entityRef: 'airesource:default/mixed-tools',
+        skippedInvalid: 3,
+        truncated: true,
+      }),
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Ignoring invalid spec.tools on catalog AiResource skill',
+      expect.objectContaining({
+        entityRef: 'airesource:default/non-array-tools',
+      }),
+    );
+  });
 });
 
 describe('resolveSkillUrl', () => {

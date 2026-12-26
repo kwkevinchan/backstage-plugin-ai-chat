@@ -901,6 +901,8 @@ export interface ChatTool {
   summary?: string;
   /** Whether the tool only reads. Any other tool asks for approval. */
   readOnly: boolean;
+  /** Whether the tool is loaded on demand from the tool directory rather than sent upfront. */
+  onDemand?: boolean;
 }
 
 /** The answer of `GET /sessions/:id/tools`. @public */

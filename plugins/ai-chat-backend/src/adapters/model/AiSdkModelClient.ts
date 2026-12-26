@@ -445,6 +445,7 @@ async function toUserMessage(
 
 function toolNames(input: ModelInput): Map<string, string> {
   const ids = new Set(input.tools.map(tool => tool.id));
+  for (const id of input.allToolIds ?? []) ids.add(id);
   for (const message of input.messages) {
     if (message.role === 'assistant') {
       for (const call of message.toolCalls) ids.add(call.toolId);

@@ -641,5 +641,46 @@ describe('AiChatHarnessRegistry', () => {
       const content = await skills[0].load(stepContext);
       expect(content).toContain('[Skill cut:');
     });
+
+    it('validates and preserves optional tools on skills registered via addSkill and addSkillProvider', async () => {
+      const registry = new AiChatHarnessRegistry();
+      registry.addSkill({
+        id: 'k8s-ops',
+        description: 'K8s ops',
+        tools: [' k8s:* ', 'catalog:get-catalog-entity'],
+        load: () => 'body',
+      });
+      expect(registry.skills()[0].tools).toEqual([
+        'k8s:*',
+        'catalog:get-catalog-entity',
+      ]);
+
+      registry.addSkillProvider({
+        id: 'dyn-tools',
+        provide: () => [
+          {
+            id: 'dyn-skill',
+            description: 'Dynamic skill with tools',
+            tools: [' temporal:* '],
+            load: () => 'dyn body',
+          },
+        ],
+      });
+      const ext = registry.extensions({
+        logger: mockServices.logger.mock(),
+        maxToolOutputChars: 500,
+      });
+      const dynSkills = await ext.skillProviders![0].provide(stepContext);
+      expect(dynSkills[0].tools).toEqual(['temporal:*']);
+
+      expect(() =>
+        registry.addSkill({
+          id: 'bad-skill',
+          description: 'Bad tools',
+          tools: 'k8s:*' as never,
+          load: () => 'body',
+        }),
+      ).toThrow(/must be an array of strings/);
+    });
   });
 });

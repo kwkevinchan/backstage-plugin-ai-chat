@@ -270,4 +270,63 @@ describe('loadSkillsFromDirectories with symbolic links', () => {
       }),
     );
   });
+
+  it('parses optional tools frontmatter array and rejects invalid tools declarations', async () => {
+    const root = await makeTempDir();
+    await mkdir(join(root, 'k8s-ops'));
+    await writeFile(
+      join(root, 'k8s-ops', 'SKILL.md'),
+      [
+        '---',
+        'name: k8s-ops',
+        'description: K8s troubleshooting',
+        'tools:',
+        '  - "  k8s:*  "',
+        '  - catalog:get-catalog-entity',
+        '---',
+        'Check pod logs first.',
+      ].join('\n'),
+    );
+    const [skill] = await loadSkillsFromDirectories(
+      [root],
+      mockServices.logger.mock(),
+    );
+    expect(skill.tools).toEqual(['k8s:*', 'catalog:get-catalog-entity']);
+
+    const badRoot = await makeTempDir();
+    await mkdir(join(badRoot, 'bad-tools'));
+    await writeFile(
+      join(badRoot, 'bad-tools', 'SKILL.md'),
+      [
+        '---',
+        'name: bad-tools',
+        'description: Too many tools',
+        'tools:',
+        ...Array.from({ length: 51 }, (_, i) => `  - src:t${i}`),
+        '---',
+        'Body',
+      ].join('\n'),
+    );
+    await expect(
+      loadSkillsFromDirectories([badRoot], mockServices.logger.mock()),
+    ).rejects.toThrow(/at most 50 entries/);
+
+    const longRoot = await makeTempDir();
+    await mkdir(join(longRoot, 'long-tool'));
+    await writeFile(
+      join(longRoot, 'long-tool', 'SKILL.md'),
+      [
+        '---',
+        'name: long-tool',
+        'description: Pattern too long',
+        'tools:',
+        `  - ${'a'.repeat(201)}`,
+        '---',
+        'Body',
+      ].join('\n'),
+    );
+    await expect(
+      loadSkillsFromDirectories([longRoot], mockServices.logger.mock()),
+    ).rejects.toThrow(/at most 200 characters/);
+  });
 });

@@ -83,6 +83,9 @@ type ProvidedSkills =
   | { aborted: true }
   | { aborted?: false; skills: readonly Skill[] };
 
+const MAX_SKILL_TOOL_PATTERNS = 50;
+const MAX_SKILL_TOOL_PATTERN_CHARS = 200;
+
 function isSkillLike(value: unknown): value is Skill {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return false;
@@ -100,9 +103,14 @@ function isSkillLike(value: unknown): value is Skill {
   if (record.tools !== undefined) {
     if (
       !Array.isArray(record.tools) ||
-      !record.tools.every(
-        entry => typeof entry === 'string' && entry.trim().length > 0,
-      )
+      record.tools.length > MAX_SKILL_TOOL_PATTERNS ||
+      !record.tools.every(entry => {
+        if (typeof entry !== 'string') return false;
+        const trimmed = entry.trim();
+        return (
+          trimmed.length > 0 && trimmed.length <= MAX_SKILL_TOOL_PATTERN_CHARS
+        );
+      })
     ) {
       return false;
     }

@@ -505,4 +505,91 @@ describe('RunTelemetry (O-01)', () => {
     expect(() => failing.storageOperation('s3', 'get', 'ok')).not.toThrow();
     expect(() => failing.sessionExpired(true, 'ok')).not.toThrow();
   });
+
+  it('logs toolLoading summary once per model and logs when revealed tools are evicted', () => {
+    const metrics = new RecordingMetrics();
+    const log = logger();
+    const telemetry = new RunTelemetry(metrics, log);
+
+    const baseCall = {
+      sessionId: 's1',
+      runId: 'r1',
+      agentId: 'default',
+      purpose: 'step' as const,
+      step: 1,
+      durationMs: 120,
+      outcome: 'ok' as const,
+      toolCallsRequested: 0,
+      context: {
+        estimatedTokens: 400,
+        budgetTokens: 8000,
+        parts: {
+          system: 100,
+          context: 0,
+          tools: 200,
+          summary: 0,
+          history: 100,
+          images: 0,
+        },
+        messages: 2,
+        images: 0,
+        tools: 2,
+        summarized: false,
+        trimmed: [] as ('earlier' | 'steps')[],
+      },
+      toolLoading: {
+        directoryCount: 40,
+        nativeCount: 3,
+        revealedCount: 0,
+        evictedCount: 0,
+        estimatedSavedTokens: 4200,
+      },
+    };
+
+    telemetry.modelCall({ ...baseCall, modelId: 'model-a', step: 1 });
+    telemetry.modelCall({ ...baseCall, modelId: 'model-a', step: 2 });
+    telemetry.modelCall({
+      ...baseCall,
+      modelId: 'model-b',
+      step: 3,
+      toolLoading: {
+        ...baseCall.toolLoading,
+        revealedCount: 40,
+        evictedCount: 2,
+      },
+    });
+
+    const summaryLogs = log.info.mock.calls.filter(
+      call => call[0] === 'Tool loading directory active',
+    );
+    expect(summaryLogs).toHaveLength(2);
+    expect(summaryLogs[0][1]).toMatchObject({
+      modelId: 'model-a',
+      directoryCount: 40,
+      estimatedSavedTokens: 4200,
+    });
+    expect(summaryLogs[1][1]).toMatchObject({
+      modelId: 'model-b',
+      revealedCount: 40,
+      evictedCount: 2,
+    });
+
+    const evictionLogs = log.info.mock.calls.filter(
+      call => call[0] === 'Revealed tools evicted',
+    );
+    expect(evictionLogs).toHaveLength(1);
+    expect(evictionLogs[0][1]).toMatchObject({
+      modelId: 'model-b',
+      step: 3,
+      revealedCount: 40,
+      evictedCount: 2,
+    });
+
+    const modelCallLogs = log.info.mock.calls.filter(
+      call => call[0] === 'Model call',
+    );
+    expect(modelCallLogs[0][1]).toMatchObject({
+      toolLoading: baseCall.toolLoading,
+    });
+  });
 });
