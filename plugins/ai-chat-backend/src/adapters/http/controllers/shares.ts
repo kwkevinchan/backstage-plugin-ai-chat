@@ -26,10 +26,10 @@ import { toChatSession, toChatShare } from '../presenters/session';
 import {
   createShareBody,
   forkSessionBody,
-  parse,
   shareRecipientsQuery,
   updateShareBody,
-} from '../requestSchemas';
+} from '../schemas/shares';
+import { parse } from '../schemas/parse';
 
 export type ShareUseCases = {
   listShares: { execute: ShareService['list'] };

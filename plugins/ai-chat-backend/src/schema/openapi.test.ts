@@ -23,10 +23,8 @@ import {
   MAX_TITLE_LENGTH,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { createRouter } from '../adapters/http';
-import {
-  MAX_SHARE_RECIPIENT_QUERY_LENGTH,
-  REQUEST_BODY_CONTRACTS,
-} from '../adapters/http/requestSchemas';
+import { MAX_SHARE_RECIPIENT_QUERY_LENGTH } from '../adapters/http/schemas/shares';
+import { REQUEST_BODY_CONTRACTS } from '../adapters/http/schemas/contracts';
 
 const spec = parse(readFileSync(resolve(__dirname, 'openapi.yaml'), 'utf8'));
 
