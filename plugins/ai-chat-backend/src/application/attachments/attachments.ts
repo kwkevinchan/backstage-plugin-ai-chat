@@ -52,6 +52,29 @@ export function toAttachmentRef(meta: AttachmentMeta): AttachmentRef {
 }
 
 /**
+ * Rejects image attachments for a session whose agent uses an external runtime
+ * that does not declare `capabilities.images: true`.
+ */
+export async function assertRuntimeSupportsImages(
+  deps: {
+    agents?: Pick<AgentCatalog, 'agent'>;
+    runtimes?: ReadonlyMap<string, AgentRuntime>;
+  },
+  agentId: string,
+  agent?: Pick<AgentDefinition, 'id' | 'model' | 'allowedModels' | 'runtime'>,
+): Promise<void> {
+  if (!deps.runtimes) return;
+  const resolvedAgent =
+    agent ??
+    (deps.agents ? await agentOrUndefined(deps.agents, agentId) : undefined);
+  if (!resolvedAgent || !isExternalAgent(resolvedAgent)) return;
+  const runtime = deps.runtimes.get(resolvedAgent.runtime);
+  if (runtime?.capabilities?.images !== true) {
+    throw new ImagesNotSupported();
+  }
+}
+
+/**
  * Single source of truth for whether a session accepts image attachments.
  *
  * Precedence:
@@ -83,7 +106,13 @@ export async function resolveSessionImagesEnabled(
 
   if (agent && isExternalAgent(agent)) {
     if (deps.runtimes) {
-      return deps.runtimes.get(agent.runtime)?.capabilities?.images === true;
+      try {
+        await assertRuntimeSupportsImages(deps, session.agentId, agent);
+        return true;
+      } catch (error) {
+        if (error instanceof ImagesNotSupported) return false;
+        throw error;
+      }
     }
     return deps.images.enabled;
   }
