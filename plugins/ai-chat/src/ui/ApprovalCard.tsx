@@ -48,7 +48,12 @@ export interface ApprovalCardProps {
   decision?: DecisionInfo;
   /** Set while a decision is being sent, or a response is under way. */
   disabled?: boolean;
+  /** True when the user is viewing the standalone AI Chat route rather than a target page panel. */
+  onChatRootPath?: boolean;
 }
+
+const STANDALONE_READ_PAGE_GUIDANCE =
+  'You are on the standalone AI Chat page, which cannot capture another page. To share a target page, return to that page and click Allow in the sidebar panel, or click Deny here so the assistant can continue without page content.';
 
 function ApprovalIcon({ status }: { status: ToolStatus }) {
   if (status === 'done' || status === 'allowed' || status === 'running') {
@@ -79,7 +84,7 @@ function approvalToneClass(status: ToolStatus): string {
  * the decision it shows what was decided.
  */
 export function ApprovalCard(props: ApprovalCardProps) {
-  const { call, disabled } = props;
+  const { call, disabled, onChatRootPath } = props;
   const status = statusOfCall(call);
   const toolId = call.toolName;
   const title = props.tool?.title ?? titleOfTool(toolId);
@@ -90,6 +95,8 @@ export function ApprovalCard(props: ApprovalCardProps) {
       ? readCurrentPageReason(call.args)
       : undefined;
   const asksText = whyAsks(toolId, props.tool);
+  const showStandaloneReadPageHint =
+    waiting && toolId === 'read_current_page' && onChatRootPath === true;
   // A decision that the runtime refuses (the call is decided already) leaves
   // the card as the next state of the messages shows it.
   const decide = (approved: boolean) =>
@@ -125,6 +132,11 @@ export function ApprovalCard(props: ApprovalCardProps) {
       )}
       {waiting && reasonText && (
         <p className={cx('chat-approval-description')}>Reason: {reasonText}</p>
+      )}
+      {showStandaloneReadPageHint && (
+        <p className={cx('chat-approval-note')} role="note">
+          {STANDALONE_READ_PAGE_GUIDANCE}
+        </p>
       )}
       {waiting ? (
         <div className={cx('chat-approval-payload')}>

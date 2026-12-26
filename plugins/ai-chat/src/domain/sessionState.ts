@@ -19,6 +19,8 @@ import {
   type ChatAttachment,
   type ChatInsertState,
   type ChatItem,
+  type ChatMessageReference,
+  type ChatPageContext,
   type ChatRunStatus,
   type ChatSessionDetail,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -70,7 +72,13 @@ export function insertStatesOf(
 /** The inserted messages that wait for the model to read them. */
 export function pendingInserts(
   detail: Pick<ChatSessionDetail, 'items' | 'run'>,
-): { seq: number; text: string; attachments?: ChatAttachment[] }[] {
+): {
+  seq: number;
+  text: string;
+  attachments?: ChatAttachment[];
+  page?: ChatPageContext;
+  references?: ChatMessageReference[];
+}[] {
   const states = insertStatesOf(detail.items, detail.run);
   return detail.items
     .filter(item => isInserted(item) && states.get(item.seq) === 'pending')
@@ -82,6 +90,11 @@ export function pendingInserts(
         ...(inserted.attachments &&
           inserted.attachments.length > 0 && {
             attachments: inserted.attachments,
+          }),
+        ...(inserted.page && { page: inserted.page }),
+        ...(inserted.references &&
+          inserted.references.length > 0 && {
+            references: inserted.references,
           }),
       };
     });

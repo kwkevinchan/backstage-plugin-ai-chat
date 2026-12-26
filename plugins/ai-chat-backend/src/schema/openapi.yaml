@@ -1923,11 +1923,14 @@ paths:
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
+        '409':
+          description: The session still has an active delegation workflow (`DelegationAlreadyActive`) and cannot be archived until the delegation stops or completes.
+          $ref: '#/components/responses/Error'
     delete:
       operationId: deleteSession
       tags: [Sessions]
       summary: Delete a session with its runs and items.
-      description: 409 while a run of the session has not ended.
+      description: 409 while a run or delegation of the session has not ended.
       responses:
         '204':
           description: Deleted.

@@ -132,6 +132,10 @@ function sessionUseCases(deps: UseCaseDeps) {
       logger,
       runEnded: loop.runEnded,
       delegationEnabled: Boolean(delegation),
+      ...(delegation && {
+        hasActiveDelegation: sessionId =>
+          delegation.hasActiveDelegation(sessionId),
+      }),
     }),
     deleteSession: new DeleteSession({
       sessions,

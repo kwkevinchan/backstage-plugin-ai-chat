@@ -631,5 +631,48 @@ describe('ToolCallRow', () => {
     expect(
       screen.getByText('Reason: Inspect newly opened error modal'),
     ).toBeInTheDocument();
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('shows standalone chat page guidance only for waiting read_current_page calls on chat root path', () => {
+    const waitingRcp = callOf({
+      type: 'tool-read_current_page',
+      toolCallId: 'rcp-2',
+      input: { reason: 'Check panel form values' },
+      state: 'approval-requested',
+      approval: { id: 'rcp-2' },
+    } as unknown as ToolPart);
+
+    const { rerender } = render(
+      <ApprovalCard call={waitingRcp} onChatRootPath />,
+    );
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent(/standalone AI Chat page/i);
+    expect(note).toHaveTextContent(/sidebar panel/i);
+    expect(note).toHaveTextContent(/Deny/i);
+
+    // Hidden when on a target page (not chat root path).
+    rerender(<ApprovalCard call={waitingRcp} onChatRootPath={false} />);
+    expect(screen.queryByRole('note')).toBeNull();
+
+    // Hidden once decided.
+    const decidedRcp = callOf({
+      type: 'tool-read_current_page',
+      toolCallId: 'rcp-2',
+      input: { reason: 'Check panel form values' },
+      state: 'output-denied',
+      approval: { id: 'rcp-2', approved: false, reason: 'user' },
+    } as unknown as ToolPart);
+    rerender(<ApprovalCard call={decidedRcp} onChatRootPath />);
+    expect(screen.queryByRole('note')).toBeNull();
+
+    // Hidden for non-read_current_page tools.
+    rerender(
+      <ApprovalCard
+        call={callOf(part({ state: 'approval-requested' }))}
+        onChatRootPath
+      />,
+    );
+    expect(screen.queryByRole('note')).toBeNull();
   });
 });

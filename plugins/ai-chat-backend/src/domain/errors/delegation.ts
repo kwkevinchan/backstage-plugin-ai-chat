@@ -115,12 +115,14 @@ export class DelegationDraftEmptySteps extends ChatDomainError {
   }
 }
 
-/** A session cannot be deleted while it still has an active delegation workflow. */
+/** A session cannot be deleted or archived while it still has an active delegation workflow. */
 export class DelegationAlreadyActive extends ChatDomainError {
-  constructor(sessionId: string) {
+  constructor(sessionId: string, action: 'delete' | 'archive' = 'delete') {
     super(
       'DELEGATION_ALREADY_ACTIVE',
-      `Session ${sessionId} still has an active delegation; stop it before deleting the session`,
+      action === 'archive'
+        ? `Session ${sessionId} still has an active delegation; stop it or wait for it to finish before archiving the session`
+        : `Session ${sessionId} still has an active delegation; stop it before deleting the session`,
     );
   }
 }

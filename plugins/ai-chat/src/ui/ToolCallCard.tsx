@@ -79,6 +79,8 @@ export interface ToolCallView {
   toolResults?: AiChatToolResultsApi;
   /** The screen cannot change anything (expired or shared session). */
   toolResultsReadOnly?: boolean;
+  /** True when the user is viewing the standalone AI Chat route. */
+  onChatRootPath?: boolean;
 }
 
 export const ToolCallViewContext = createContext<ToolCallView>({
@@ -94,6 +96,7 @@ function CallRowOrCard({ call }: { call: ToolCallMessagePartProps }) {
       tool={view.tools?.[call.toolName]}
       decision={view.decisions?.[call.toolCallId]}
       disabled={view.disabled}
+      onChatRootPath={view.onChatRootPath}
     />
   ) : (
     <ToolCallRow call={call} tools={view.tools} />
