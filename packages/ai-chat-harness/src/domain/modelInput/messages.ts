@@ -56,6 +56,13 @@ export function lookupOf(items: readonly Item[]): Lookup {
   return { results, decisions, started };
 }
 
+export type SegmentPage = {
+  key: string;
+  line: string;
+  hasReferences: boolean;
+  attached: boolean;
+};
+
 /**
  * One piece of the conversation that is cut as a whole: a user message, or a
  * step (the text of the agent, its calls and the answers to them).
@@ -73,6 +80,8 @@ export type Segment = {
   inserted?: true;
   /** The images of a user message that are still attached to it. */
   attachments?: AttachmentRef[];
+  /** Page context metadata for a user message, used to re-attach after budget trimming. */
+  page?: SegmentPage;
   messages: ModelMessage[];
 };
 
@@ -168,12 +177,28 @@ export function toSegments(
     return created;
   };
 
+  let lastPageKey: string | undefined;
+
   for (const item of items) {
     switch (item.kind) {
-      case 'user_message':
+      case 'user_message': {
         close();
         if (item.delivery !== 'inserted') {
           state.pendingReasoning = undefined;
+        }
+        let page: SegmentPage | undefined;
+        if (item.page) {
+          const key = pageDedupKey(item.page);
+          const attached = key !== lastPageKey;
+          if (attached) lastPageKey = key;
+          page = {
+            key,
+            line: pageLine(item.page, prompts),
+            hasReferences: Boolean(
+              item.references && item.references.length > 0,
+            ),
+            attached,
+          };
         }
         segments.push({
           role: 'user',
@@ -183,10 +208,11 @@ export function toSegments(
           ...(item.attachments && item.attachments.length > 0
             ? { attachments: item.attachments }
             : {}),
+          ...(page ? { page } : {}),
           messages: [
             {
               role: 'user',
-              content: userContent(item, prompts),
+              content: userContent(item, prompts, page?.attached ?? false),
               ...(item.attachments && item.attachments.length > 0
                 ? {
                     images: item.attachments.map(ref => ({
@@ -200,6 +226,7 @@ export function toSegments(
           ],
         });
         break;
+      }
       case 'agent_message':
         openMessage(item.text, item.seq);
         break;
@@ -244,17 +271,61 @@ export function toSegments(
   return segments;
 }
 
+/** Deduplication key for a page context within the live model-input window. */
+export function pageDedupKey(page: PageContext): string {
+  return page.path;
+}
+
+/**
+ * Prepends the segment's page header onto its user message when it was
+ * deduplicated earlier and the preceding segment that carried that page has
+ * since been omitted from the context window.
+ */
+export function attachPage(segment: Segment): boolean {
+  const page = segment.page;
+  if (!page || page.attached) return false;
+  const [message] = segment.messages;
+  if (message?.role !== 'user') return false;
+  const separator = page.hasReferences ? '\n' : '\n\n';
+  segment.messages = [
+    { ...message, content: `${page.line}${separator}${message.content}` },
+  ];
+  page.attached = true;
+  return true;
+}
+
+/**
+ * Ensures that within a sequence of retained segments (after budget
+ * omissions), the first user message of each consecutive run on the same page
+ * path carries its page context.
+ */
+export function ensureLeadingPage(segments: readonly Segment[]): void {
+  let lastPageKey: string | undefined;
+  for (const segment of segments) {
+    if (!segment.page) continue;
+    if (segment.page.key !== lastPageKey) {
+      attachPage(segment);
+      lastPageKey = segment.page.key;
+    }
+  }
+}
+
 /**
  * What the model reads for a message of the user: the text, and, when the
- * message has a page (B-01), one line before it that says where the user is,
- * then the references of the message (B-04). They are in the message, not in
- * the system prompt. The client gives the page and the references, so each
- * value is written as JSON: a line break or a quote in it cannot end the
- * line and start text that looks like the user's.
+ * message has a page (B-01) that changed since the previous sent page in the
+ * live window, one line before it that says where the user is, then the
+ * references of the message (B-04). They are in the message, not in the system
+ * prompt. The client gives the page and the references, so each value is
+ * written as JSON: a line break or a quote in it cannot end the line and start
+ * text that looks like the user's.
  */
-function userContent(item: UserMessageBody, prompts?: PromptOverrides): string {
+function userContent(
+  item: UserMessageBody,
+  prompts?: PromptOverrides,
+  includePage = true,
+): string {
   const before = [
-    ...(item.page ? [pageLine(item.page, prompts)] : []),
+    ...(includePage && item.page ? [pageLine(item.page, prompts)] : []),
     ...(item.references && item.references.length > 0
       ? [referencesBlock(item.references, prompts)]
       : []),

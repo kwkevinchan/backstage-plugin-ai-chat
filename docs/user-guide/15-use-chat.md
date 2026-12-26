@@ -177,7 +177,8 @@ Rules:
 - A message has at most 5 references. The config key is `aiChat.input.references.maxPerMessage`. At the limit, the page shows `A message carries at most 5 references.`.
 - The backend reads the entity as you. If you cannot read it, the tag shows `Not readable`.
 - Users that the Session is shared with can see the references of a message.
-- `aiChat.input.pageSnapshot.enabled` defaults to `true`. When you send, insert, or queue a message outside the chat page, the current-page reference carries a visible outline of the page, at most `maxChars` characters (default 6000). On the chat page that outline is not captured. Set `enabled` to `false` and the reference carries only the path and the entity reference. The administrator sets this in [09 — Set Image Attachments and Message Input Limits](09-attachments-and-input.md).
+- `aiChat.input.pageSnapshot.enabled` defaults to `true`. When you send, insert, or queue a message outside the chat page, the current-page reference carries a visible outline of the page, at most `maxChars` characters (default 6000). On the chat page that outline is not captured. Set `enabled` to `false` and the reference carries only the path and the entity reference. Standard Catalog (`/catalog/<namespace>/<kind>/<name>`) and TechDocs (`/docs/<namespace>/<kind>/<name>`) routes automatically recognize the entity reference from the path. The administrator sets this in [09 — Set Image Attachments and Message Input Limits](09-attachments-and-input.md).
+- While you stay on the same page path, follow-up messages do not re-send the page info or outline to the model. If you switch pages, or if earlier messages are summarized or trimmed out of the context window, the first remaining message on that page carries the page info again.
 
 ### Manage the Session list
 

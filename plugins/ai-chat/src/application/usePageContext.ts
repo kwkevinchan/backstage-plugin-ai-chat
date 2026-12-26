@@ -71,13 +71,63 @@ export function pageContextForRoute(
   return pageContextOf(pathname, entityRef);
 }
 
-/** The page context for a path and an entity, with what does not pass the check left out. */
+const ENTITY_PATH_ROOTS: ReadonlySet<string> = new Set(['catalog', 'docs']);
+
+/**
+ * Extracts a canonical Backstage entity reference (`<kind>:<namespace>/<name>`)
+ * from standard Catalog (`/catalog/:namespace/:kind/:name[/...]`) or TechDocs
+ * (`/docs/:namespace/:kind/:name[/...]`) routes. Each segment is URI-decoded
+ * and validated with `isEntityRef`. Returns `undefined` when the path does not
+ * match or fails validation.
+ */
+export function entityRefFromPath(path: string): string | undefined {
+  const withoutQuery = path.split(/[?#]/, 1)[0];
+  const segments = withoutQuery
+    .split('/')
+    .filter(segment => segment.length > 0);
+  if (segments.length < 4 || !ENTITY_PATH_ROOTS.has(segments[0])) {
+    return undefined;
+  }
+  let namespace: string;
+  let kind: string;
+  let name: string;
+  try {
+    namespace = decodeURIComponent(segments[1]);
+    kind = decodeURIComponent(segments[2]);
+    name = decodeURIComponent(segments[3]);
+  } catch {
+    return undefined;
+  }
+  if (
+    namespace.includes(':') ||
+    namespace.includes('/') ||
+    kind.includes(':') ||
+    kind.includes('/') ||
+    name.includes(':') ||
+    name.includes('/')
+  ) {
+    return undefined;
+  }
+  const candidate = `${kind.toLowerCase()}:${namespace.toLowerCase()}/${name}`;
+  return isEntityRef(candidate) ? candidate : undefined;
+}
+
+/**
+ * The page context for a path and an entity, with what does not pass the check
+ * left out. An explicit valid `entityRef` takes precedence; otherwise standard
+ * Catalog and TechDocs routes are parsed for their entity reference.
+ */
 export function pageContextOf(
   path: string,
   entityRef?: string,
 ): ChatPageContext {
+  const validPath = isPagePath(path) ? path : '/';
+  const resolvedEntityRef =
+    entityRef && isEntityRef(entityRef)
+      ? entityRef
+      : entityRefFromPath(validPath);
   return {
-    path: isPagePath(path) ? path : '/',
-    ...(entityRef && isEntityRef(entityRef) && { entityRef }),
+    path: validPath,
+    ...(resolvedEntityRef && { entityRef: resolvedEntityRef }),
   };
 }

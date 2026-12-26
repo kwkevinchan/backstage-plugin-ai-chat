@@ -22,6 +22,7 @@ import {
   buildSummaryInput,
   estimateTokens,
   ModelInput,
+  ModelInputRecord,
   ModelMessage,
   modelInputOf,
   modelInputOfRecord,
@@ -168,6 +169,244 @@ describe('buildModelInput', () => {
       // Embedded closing tag inside the untrusted snapshot is neutralized.
       expect(msgContent).toContain('< /current_page_snapshot>');
       expect(msgContent.endsWith('\n\nwhat failed?')).toBe(true);
+    });
+
+    it('deduplicates consecutive messages on the same page path and re-attaches when the path changes', () => {
+      const pageA = {
+        path: '/temporal/workflows/build-42',
+        title: 'Workflow build-42',
+        snapshot: '## Alerts & Errors\n- Activity timeout',
+      };
+      const pageB = {
+        path: '/catalog/default/component/orders',
+        entityRef: 'component:default/orders',
+      };
+      const input = build([
+        { ...user('q1'), page: pageA } as ItemBody,
+        agentSays('a1'),
+        { ...user('q2'), page: pageA } as ItemBody,
+        agentSays('a2'),
+        { ...user('q3'), page: pageB } as ItemBody,
+        agentSays('a3'),
+        { ...user('q4'), page: pageA } as ItemBody,
+      ]);
+
+      const contents = input.messages.map(m => m.content);
+      // q1 attaches pageA
+      expect(contents[0]).toContain(
+        'The user is on the page "/temporal/workflows/build-42".',
+      );
+      expect(contents[0]).toContain('Activity timeout');
+      // q2 has the same path as q1 -> omitted
+      expect(contents[2]).toBe('q2');
+      // q3 navigated to pageB -> attached
+      expect(contents[4]).toBe(
+        'The user is on the page of "component:default/orders" ("/catalog/default/component/orders").\n\nq3',
+      );
+      // q4 navigated back to pageA -> re-attached
+      expect(contents[6]).toContain(
+        'The user is on the page "/temporal/workflows/build-42".',
+      );
+      expect(contents[6]).toContain('q4');
+    });
+
+    it('re-attaches page context on the first live message after a summary covers the earlier page', () => {
+      const pageA = {
+        path: '/temporal/workflows/build-42',
+        snapshot: '## Alerts & Errors\n- Activity timeout',
+      };
+      const input = build([
+        { ...user('q1'), page: pageA } as ItemBody,
+        agentSays('a1'),
+        {
+          kind: 'summary',
+          text: 'Earlier conversation summary.',
+          coversUpToSeq: 2,
+        } as ItemBody,
+        { ...user('q2'), page: pageA } as ItemBody,
+        agentSays('a2'),
+        { ...user('q3'), page: pageA } as ItemBody,
+      ]);
+
+      // messages[0] is the summary, messages[1] is q2 (first live user message -> keeps pageA!), messages[3] is q3 (deduped)
+      expect(input.messages[1].content).toContain(
+        'The user is on the page "/temporal/workflows/build-42".',
+      );
+      expect(input.messages[1].content).toContain('Activity timeout');
+      expect(input.messages[3].content).toBe('q3');
+    });
+
+    it('preserves page dedup semantics across Retry, Fork, and inserted messages', () => {
+      const pageA = { path: '/catalog/default/component/orders' };
+      const pageB = { path: '/docs/default/component/orders' };
+
+      // Retry: retried copy is excluded by withoutRetried, original keeps pageA, follow-up on pageA dedups
+      const afterRetry = build([
+        { ...user('q1'), page: pageA } as ItemBody,
+        agentSays('old answer'),
+        {
+          ...user('q1'),
+          page: pageA,
+          retry: { replacesSeq: 2 },
+        } as ItemBody,
+        agentSays('better answer'),
+        { ...user('q2'), page: pageA } as ItemBody,
+      ]);
+      expect(afterRetry.messages[0].content).toContain(
+        'The user is on the page "/catalog/default/component/orders".',
+      );
+      expect(afterRetry.messages[2].content).toBe('q2');
+
+      // Fork: a forked session has its own independent live window
+      const forked = build([{ ...user('forked q1'), page: pageA } as ItemBody]);
+      expect(forked.messages[0].content).toBe(
+        'The user is on the page "/catalog/default/component/orders".\n\nforked q1',
+      );
+
+      // Inserted message: same path is deduped, changed path is attached
+      const withInsertedSame = build([
+        { ...user('q1'), page: pageA } as ItemBody,
+        {
+          ...user('follow up'),
+          delivery: 'inserted',
+          page: pageA,
+        } as ItemBody,
+      ]);
+      expect(withInsertedSame.messages[0].content).toContain(
+        'The user is on the page "/catalog/default/component/orders".',
+      );
+      expect(withInsertedSame.messages[1].content).toBe('follow up');
+
+      const withInsertedChanged = build([
+        { ...user('q1'), page: pageB } as ItemBody,
+        {
+          ...user('now on docs'),
+          delivery: 'inserted',
+          page: pageB,
+        } as ItemBody,
+      ]);
+      expect(withInsertedChanged.messages[1].content).toBe('now on docs');
+
+      const withInsertedDifferent = build([
+        { ...user('q1'), page: pageA } as ItemBody,
+        {
+          ...user('now on docs'),
+          delivery: 'inserted',
+          page: pageB,
+        } as ItemBody,
+      ]);
+      expect(withInsertedDifferent.messages[1].content).toBe(
+        'The user is on the page "/docs/default/component/orders".\n\nnow on docs',
+      );
+    });
+
+    it('re-attaches page context to the first surviving same-page message after budget trimming and matches modelInputOfRecord', () => {
+      const pageA = {
+        path: '/temporal/workflows/build-42',
+        title: 'Workflow build-42',
+        snapshot: '## Alerts & Errors\n- Activity timeout',
+      };
+      const items = log(
+        {
+          ...user(`first question ${'x'.repeat(600)}`),
+          page: pageA,
+        } as ItemBody,
+        agentSays(`first answer ${'y'.repeat(600)}`),
+        {
+          ...user(`second question ${'z'.repeat(200)}`),
+          page: pageA,
+        } as ItemBody,
+        agentSays(`second answer ${'w'.repeat(200)}`),
+        {
+          ...user('latest question'),
+          page: pageA,
+          references: [{ kind: 'text', title: 'snippet', text: 'some detail' }],
+        } as ItemBody,
+      );
+      const extra = { context: [], tools: [] };
+
+      // Case 1: without a step after latest, keepRecentSteps=1 keeps [q2, a2, latest]
+      // in recent and drops [q1, a1] from old -> q2 re-attaches pageA, latest stays deduped.
+      const dropFirst = modelInputOf(items, agent, extra, {
+        tokenBudget: 250,
+        keepRecentSteps: 1,
+      });
+      expect(dropFirst.trimmed.earlier).toBe(true);
+      const dropFirstUsers = dropFirst.input.messages.filter(
+        m => m.role === 'user',
+      );
+      expect(dropFirstUsers).toHaveLength(3);
+      // dropFirstUsers[0] is EARLIER_OMITTED, [1] is q2, [2] is latest
+      expect(dropFirstUsers[1].content).toContain(
+        'The user is on the page "/temporal/workflows/build-42".',
+      );
+      expect(dropFirstUsers[1].content).toContain('Activity timeout');
+      expect(dropFirstUsers[1].content).toContain('second question');
+      expect(dropFirstUsers[2].content).not.toContain(
+        'The user is on the page "/temporal/workflows/build-42".',
+      );
+      expect(dropFirstUsers[2].content).toContain('latest question');
+
+      const dropFirstRecord: ModelInputRecord = {
+        system: dropFirst.input.system,
+        instructions: [],
+        tools: dropFirst.input.tools,
+        layout: dropFirst.layout,
+      };
+      expect(modelInputOfRecord(items, dropFirstRecord)).toEqual(
+        dropFirst.input,
+      );
+
+      // Case 2: once latest has its own step, [q1, a1, q2, a2] are all in old.
+      // A tight budget drops all four, so latest (with references) re-attaches pageA.
+      const itemsWithLatestStep = log(
+        {
+          ...user(`first question ${'x'.repeat(600)}`),
+          page: pageA,
+        } as ItemBody,
+        agentSays(`first answer ${'y'.repeat(600)}`),
+        {
+          ...user(`second question ${'z'.repeat(200)}`),
+          page: pageA,
+        } as ItemBody,
+        agentSays(`second answer ${'w'.repeat(200)}`),
+        {
+          ...user('latest question'),
+          page: pageA,
+          references: [{ kind: 'text', title: 'snippet', text: 'some detail' }],
+        } as ItemBody,
+        agentSays('working on it'),
+      );
+      const dropAllEarlier = modelInputOf(itemsWithLatestStep, agent, extra, {
+        tokenBudget: 100,
+        keepRecentSteps: 1,
+      });
+      expect(dropAllEarlier.trimmed.earlier).toBe(true);
+      const dropAllUsers = dropAllEarlier.input.messages.filter(
+        m => m.role === 'user',
+      );
+      // EARLIER_OMITTED + latest
+      expect(dropAllUsers).toHaveLength(2);
+      expect(dropAllUsers[1].content).toContain(
+        'The user is on the page "/temporal/workflows/build-42".',
+      );
+      expect(dropAllUsers[1].content).toContain('Activity timeout');
+      expect(dropAllUsers[1].content).toContain('Reference 1:');
+      expect(dropAllUsers[1].content).toContain('latest question');
+      // Verify separator ordering: page -> references -> blank line -> text
+      expect(dropAllUsers[1].content).toContain(
+        '</current_page_snapshot>\nThe user added these references',
+      );
+
+      const dropAllRecord: ModelInputRecord = {
+        system: dropAllEarlier.input.system,
+        instructions: [],
+        tools: dropAllEarlier.input.tools,
+        layout: dropAllEarlier.layout,
+      };
+      expect(modelInputOfRecord(itemsWithLatestStep, dropAllRecord)).toEqual(
+        dropAllEarlier.input,
+      );
     });
   });
 

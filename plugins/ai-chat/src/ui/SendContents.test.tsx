@@ -51,7 +51,10 @@ import {
 import { TRUNCATED_TEXT } from './SendContents';
 import { SessionView } from './SessionView';
 
-const PAGE = { path: '/catalog/default/component/payments' };
+const PAGE = {
+  path: '/catalog/default/component/payments',
+  entityRef: 'component:default/payments',
+};
 
 const answerStream = () =>
   streamResponse([
@@ -126,18 +129,18 @@ describe('the box of the page and the references (B-04)', () => {
     const api = mockApi();
     await open(api, detail());
 
-    const page = within(box()).getByTitle(PAGE.path);
-    expect(page).toHaveTextContent(PAGE.path);
+    const page = within(box()).getByTitle(PAGE.entityRef);
+    expect(page).toHaveTextContent('payments');
     await userEvent.click(
       screen.getByRole('button', { name: 'Leave out the current page' }),
     );
 
     const add = screen.getByRole('button', { name: 'Add the current page' });
     expect(add).toHaveTextContent('＋ Current page');
-    expect(within(box()).queryByTitle(PAGE.path)).not.toBeInTheDocument();
+    expect(within(box()).queryByTitle(PAGE.entityRef)).not.toBeInTheDocument();
 
     await userEvent.click(add);
-    expect(within(box()).getByTitle(PAGE.path)).toBeInTheDocument();
+    expect(within(box()).getByTitle(PAGE.entityRef)).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Add the current page' }),
     ).not.toBeInTheDocument();
@@ -153,7 +156,7 @@ describe('the box of the page and the references (B-04)', () => {
     await userEvent.click(
       await screen.findByRole('menuitem', { name: 'Current page' }),
     );
-    expect(within(box()).getByTitle(PAGE.path)).toBeInTheDocument();
+    expect(within(box()).getByTitle(PAGE.entityRef)).toBeInTheDocument();
   });
 
   it('omits the current page tag and menu item on AI Chat own routes', async () => {
@@ -359,7 +362,7 @@ describe('the box of the page and the references (B-04)', () => {
 
   it('searches the catalog in "Add reference" and puts the chosen entity in the box', async () => {
     const api = mockApi();
-    await open(api, detail(), { catalog: true });
+    await open(api, detail(), { catalog: true, route: '/catalog' });
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Add reference' }),
