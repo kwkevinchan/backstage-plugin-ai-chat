@@ -52,15 +52,18 @@
    - **為什麼**：`RunSupervisor` 只看到一個 `execute`，名額、續租約、停止和關機都不用分兩套。
    - **在哪裡**：`plugins/ai-chat-backend/src/application/externalRuntime/AgentRuntimeDispatcher.ts#AgentRuntimeDispatcher`
 4. **組出一次 turn 的輸入。**
-   - **做什麼**：`ExternalRuntimeRunner` 讀存好的外部對話指標，套用 `requestsPerMinute`（鍵是 `runtime:<id>`），找出最新的使用者訊息。它用使用者的身分讀綁定的實體做成摘要，再附上引用和附件。附件的內容要呼叫 `bytes()` 才讀。
+   - **做什麼**：`ExternalRuntimeRunner` 透過 `ThreadPointer` 讀存好的外部對話指標，套用 `requestsPerMinute`（鍵是 `runtime:<id>`），再交由 `buildTurnInput` 找出最新的使用者訊息、用使用者的身分讀綁定的實體做成摘要，並附上引用和附件。附件的內容要呼叫 `bytes()` 才讀。
    - **為什麼**：外部平台拿不到使用者的 Backstage 權杖，只拿到 `userEntityRef` 和已經過權限檢查的內容。
    - **在哪裡**：
-     - `plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
+     - `plugins/ai-chat-backend/src/application/externalRuntime/turnInput.ts#buildTurnInput`
+     - `plugins/ai-chat-backend/src/application/externalRuntime/threadPointer.ts#ThreadPointer`
      - `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.ts#KnexExternalThreadRepository`
 5. **把事件寫成紀錄。**
-   - **做什麼**：`text.delta` 和 `reasoning.delta` 先送給頁面，結束時各寫一筆 `agent_message` 和 `reasoning`。`tool.progress` 寫成唯讀、`allow` 的 `tool_call` 和 `tool_result`，輸出先套用 `toolOutput` 規則再截斷。`artifact` 寫成 `note`。`thread.state` 更新外部對話指標，`runTurn` 跑完時存起來。
+   - **做什麼**：`TurnRecorder` 先把 `text.delta` 和 `reasoning.delta` 送給頁面，結束時各寫一筆 `agent_message` 和 `reasoning`。`tool.progress` 寫成唯讀、`allow` 的 `tool_call` 和 `tool_result`，輸出先套用 `toolOutput` 規則再截斷。`artifact` 寫成 `note`。`thread.state` 更新 `ThreadPointer`，`runTurn` 跑完時存起來。
    - **為什麼**：寫成和內建迴圈一樣的紀錄，畫面、分享和複製就不用分辨 Run 的來源。
-   - **在哪裡**：`plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
+   - **在哪裡**：
+     - `plugins/ai-chat-backend/src/application/externalRuntime/turnRecorder.ts#TurnRecorder`
+     - `plugins/ai-chat-backend/src/application/externalRuntime/threadPointer.ts#ThreadPointer`
 6. **長任務交接。**
    - **做什麼**：`async.task` 事件寫成一組 `tool_call` 和 `tool_result`，工具 id 是 `<runtime id>:dispatch-task`，結果是 `AsyncTaskSnapshot`。寫完就停止讀 `runTurn`，Run 以 `completed` 結束。
    - **為什麼**：交接之後不必佔著名額等外部平台。卡片和狀態刷新走 [06 — 長任務](06-async-tasks.md) 的路。

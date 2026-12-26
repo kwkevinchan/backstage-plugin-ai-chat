@@ -51,7 +51,7 @@ Smoke uses only what the development backend installs: the backend plugin, the e
      - `plugins/ai-chat-backend/src/__testUtils__/index.ts#createDb`
      - `plugins/ai-chat-backend/src/__testUtils__/index.ts#createMigratedDb`
 4. **The backend integration tests.**
-   - **What**: `createWorld` uses `createHost()` to make a full backend, with fake external services. `http.test.ts`, `streamRoutes.test.ts`, `sessionRoutes.test.ts`, `approvalRoutes.test.ts` goes through each route, and reads the stream back with the AI SDK parser. `twoBackends.test.ts` lets two backends share one database.
+   - **What**: `createWorld` uses `createHost()` to make a full backend, with fake external services. `http.test.ts`, `streamRoutes.test.ts`, `sessionRoutes.test.ts`, `approvalRoutes.test.ts` go through each route, and read the stream back with the AI SDK parser. `twoBackends.test.ts` lets two backends share one database.
    - **Why**: A rule often crosses many layers. For example, "the original error text does not appear in the response" must be tested from the model adapter to SSE.
    - **Where**: `plugins/ai-chat-backend/src/integration/__testUtils__/index.ts#createWorld`
 5. **Rules written as tests.**

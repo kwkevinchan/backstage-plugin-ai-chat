@@ -34,7 +34,7 @@ Rules for all packages with layers:
 - A new interface needs a real boundary: a port to the outside, or a contract that another package implements. There is no container, no command bus, and no layer of mappers.
 - Public exports go through the `index.ts` (and `alpha.tsx`) of the package. Files can move behind them.
 
-ESLint (`import/no-restricted-paths`) checks the direction for `domain` and `application`. The harness and the backend also forbid framework, Node.js, and network imports in these two folders.
+ESLint (`import/no-restricted-paths`) checks the direction for `domain` and `application`. Both the harness and the backend also forbid framework (`@backstage/*`, `express`, `knex`) and `fetch` in these two folders. For Node.js built-in modules, the backend forbids all of them in both `domain` and `application`, while the harness forbids all of them in `domain` and forbids execution, file-system, and network modules (`fs`, `child_process`, `vm`, `worker_threads`, `cluster`, `module`, `net`, `http`, `https`, `dgram`) in `application`.
 
 ## Main flow
 

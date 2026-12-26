@@ -201,7 +201,7 @@ Rules:
 
 ![The Session list: one pinned Session, and an archived Session in the Archived section.](../images/chat-15-session-list.png)
 
-Pinning and archiving do not extend the retention period of a Session. See [16 — Share and Copy a Conversation](16-share-and-fork.md).
+Pinning or archiving counts as a change and restarts the retention period from that moment, but does not exempt the Session from expiration. See [16 — Share and Copy a Conversation](16-share-and-fork.md).
 
 ### Use the floating panel
 

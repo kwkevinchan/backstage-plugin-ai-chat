@@ -5,7 +5,7 @@
 本頁列出 AI Chat 後端的 46 條 HTTP 路由。每條路由寫出方法、路徑、誰可以呼叫、請求、回應、會回的錯誤和 `Retry-After`。名詞的寫法以[名詞表](../glossary.md)為準。
 
 - 欄位的完整定義在 `plugins/ai-chat-backend/src/schema/openapi.yaml`。本頁寫出每個欄位的限制和行為，不重複每個回應物件的所有欄位。
-- 路由的實作在 `plugins/ai-chat-backend/src/adapters/http/router.ts`。
+- 路由的實作在 `plugins/ai-chat-backend/src/adapters/http/routes/`。
 - 每條路由詢問哪個權限，見[權限參考](permissions.md)。
 
 ## 共通規則

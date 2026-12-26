@@ -5,7 +5,7 @@ English | [繁體中文](../zh-TW/reference/http-api.md)
 This page lists the 46 HTTP routes of the AI Chat backend. Each route states its method, path, callers, request, response, errors, and `Retry-After` header. Terms follow the [Glossary](../glossary.md).
 
 - Full field definitions live in `plugins/ai-chat-backend/src/schema/openapi.yaml`. This page describes field constraints and behavior without repeating every response property.
-- Route implementations live in `plugins/ai-chat-backend/src/adapters/http/router.ts`.
+- Route implementations live in `plugins/ai-chat-backend/src/adapters/http/routes/`.
 - To see which permission each route queries, read the [Permissions Reference](permissions.md).
 
 ## Common Rules
