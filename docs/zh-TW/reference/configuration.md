@@ -1066,7 +1066,7 @@ actionScopeGateway:
 
 如何連接 A2A runtime：[11 — 連接外部 AgentRuntime](../user-guide/11-external-runtimes.md)。
 
-這一段只在安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` 時有用。設了 `aiChat.a2a.targets` 時，模組註冊 action `a2a:send-message`（會寫入）和 `a2a:get-task`（唯讀）。這兩個 action 只接受這裡列出的目標 id。
+這一段只在安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` 時有用。設了 `aiChat.a2a.targets` 時，模組註冊 action `a2a:send-message`（會寫入）、`a2a:get-task`（唯讀）和 `a2a:cancel-task`（會寫入）。這些 action 只接受這裡列出的目標 id。
 
 ```yaml
 aiChat:
@@ -1094,6 +1094,8 @@ aiChat:
         streaming: true
         # Agent Card 的快取秒數，0 或正數。預設：300。
         cardCacheTtlSeconds: 300
+        # a2a:send-message、a2a:get-task 與 a2a:cancel-task 的單次請求逾時秒數。預設：30。
+        timeoutSeconds: 30
         # true 時，除了 https: 也允許 http:。預設：false。
         allowHttp: false
         # true 時，允許 loopback 和私有網路位址。預設：false。

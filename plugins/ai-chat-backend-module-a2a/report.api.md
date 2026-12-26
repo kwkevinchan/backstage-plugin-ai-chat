@@ -24,6 +24,7 @@ export type A2AAgentRuntimeDeps = {
   fetchImpl?: typeof fetch;
   dnsLookup?: DnsLookupFn;
   now?: () => number;
+  targets?: Readonly<Record<string, A2AActionTarget>>;
 };
 
 // @public
@@ -45,6 +46,11 @@ export type A2ARuntimeOptions = {
   auth?: A2AAuthOptions;
   streaming: boolean;
   cardCacheTtlSeconds: number;
+  timeoutSeconds?: number;
+  syncWaitSeconds?: number;
+  asyncTaskSource?: string;
+  detailUrlTemplate?: string;
+  images?: boolean;
   allowHttp: boolean;
   allowPrivateNetwork: boolean;
 };

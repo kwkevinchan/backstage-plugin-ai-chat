@@ -20,6 +20,7 @@ import type {
   Item,
   ItemDraft,
   ItemLog,
+  RunOutcome,
 } from '@kwkevinchan/ai-chat-harness';
 import { isAsyncTaskSnapshot } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type {
@@ -584,5 +585,163 @@ describe('External runtime application degradation rules', () => {
         mediaType: 'image/png',
       }),
     ).rejects.toBeInstanceOf(ImagesNotSupported);
+  });
+});
+
+describe('ExternalRuntimeRunner cancellation race and remote error events', () => {
+  const clock = { now: () => new Date('2026-01-01T00:00:00.000Z') };
+  const makeIds = () => {
+    let i = 0;
+    return { next: () => `id-${++i}` };
+  };
+
+  it('immediately cancels and emits run.ended(cancelled) when req.signal aborts while iterator.next() is stalled', async () => {
+    let iteratorReturned = false;
+    let cancelCalled = false;
+    const runtime: AgentRuntime = {
+      id: 'stalled-rt',
+      capabilities: { cancel: true },
+      runTurn() {
+        return {
+          [Symbol.asyncIterator]() {
+            return {
+              next: () => new Promise(() => {}),
+              return: async () => {
+                iteratorReturned = true;
+                return { value: undefined, done: true };
+              },
+            };
+          },
+        };
+      },
+      async cancel() {
+        cancelCalled = true;
+      },
+    };
+
+    const items = makeItemLog();
+    const runner = new ExternalRuntimeRunner({
+      runtimes: new Map([['stalled-rt', runtime]]),
+      items,
+      externalThreads: makeExternalThreads(),
+      clock,
+      ids: makeIds(),
+      logger: fakeLogger(),
+    });
+
+    const controller = new AbortController();
+    const req = makeRequest({
+      runtime: 'stalled-rt',
+      signal: controller.signal,
+    });
+    const events: HarnessEvent[] = [];
+
+    const gen = runner.execute(req);
+    const runPromise = (async () => {
+      for (;;) {
+        const step = await gen.next();
+        if (step.done) return step.value;
+        events.push(step.value);
+      }
+    })();
+
+    await new Promise(r => setTimeout(r, 20));
+    controller.abort();
+
+    const outcome = await runPromise;
+    expect(outcome).toEqual({ status: 'cancelled' });
+    expect(events.at(-1)).toEqual({
+      type: 'run.ended',
+      outcome: { status: 'cancelled' },
+    });
+    expect(iteratorReturned).toBe(true);
+    expect(cancelCalled).toBe(true);
+  });
+
+  it('returns cancelled (never failed) when runtime exits early without yielding after abort', async () => {
+    const runtime: AgentRuntime = {
+      id: 'quiet-abort-rt',
+      async *runTurn(input) {
+        await new Promise<void>(resolve => {
+          if (input.signal.aborted) {
+            resolve();
+            return;
+          }
+          input.signal.addEventListener('abort', () => resolve(), {
+            once: true,
+          });
+        });
+      },
+    };
+
+    const runner = new ExternalRuntimeRunner({
+      runtimes: new Map([['quiet-abort-rt', runtime]]),
+      items: makeItemLog(),
+      externalThreads: makeExternalThreads(),
+      clock,
+      ids: makeIds(),
+      logger: fakeLogger(),
+    });
+
+    const controller = new AbortController();
+    const gen = runner.execute(
+      makeRequest({ runtime: 'quiet-abort-rt', signal: controller.signal }),
+    );
+    const runPromise = (async () => {
+      for (;;) {
+        const step = await gen.next();
+        if (step.done) return step.value;
+      }
+    })();
+
+    await new Promise(r => setTimeout(r, 20));
+    controller.abort();
+    expect(await runPromise).toEqual({ status: 'cancelled' });
+  });
+
+  it('surfaces sanitized, secret-scrubbed, 500-char-capped error events while keeping unexpected throws generic', async () => {
+    const longSecretReason = `Remote rejected request with Bearer sk-secret-123456 and api_key=mysecretkey999: ${'x'.repeat(
+      600,
+    )}`;
+    const runtime: AgentRuntime = {
+      id: 'err-rt',
+      async *runTurn() {
+        yield {
+          type: 'thread.state',
+          externalConversationId: 'ctx-err-1',
+          externalTaskId: '',
+          awaitingInput: false,
+        };
+        yield { type: 'error', message: longSecretReason };
+      },
+    };
+
+    const externalThreads = makeExternalThreads();
+    const runner = new ExternalRuntimeRunner({
+      runtimes: new Map([['err-rt', runtime]]),
+      items: makeItemLog(),
+      externalThreads,
+      clock,
+      ids: makeIds(),
+      logger: fakeLogger(),
+    });
+
+    const gen = runner.execute(makeRequest({ runtime: 'err-rt' }));
+    let outcome: RunOutcome | undefined;
+    for (;;) {
+      const step = await gen.next();
+      if (step.done) {
+        outcome = step.value;
+        break;
+      }
+    }
+
+    expect(outcome?.status).toBe('failed');
+    const msg = (outcome as { status: 'failed'; message: string }).message;
+    expect(msg).toContain('Remote rejected request');
+    expect(msg).not.toContain('sk-secret-123456');
+    expect(msg).not.toContain('mysecretkey999');
+    expect(msg).toContain('[REDACTED]');
+    expect(msg.length).toBeLessThanOrEqual(501);
   });
 });

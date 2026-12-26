@@ -1083,7 +1083,7 @@ A user token with none of the configured scopes and no `delegated: true` claim, 
 
 How to connect an A2A runtime: [11 — Connect External AgentRuntimes](../user-guide/11-external-runtimes.md).
 
-This section applies only when `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` is installed. When `aiChat.a2a.targets` is set, the module registers `a2a:send-message` (write) and `a2a:get-task` (read-only), accepting only the target ids listed here.
+This section applies only when `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` is installed. When `aiChat.a2a.targets` is set, the module registers `a2a:send-message` (write), `a2a:get-task` (read-only), and `a2a:cancel-task` (write), accepting only the target ids listed here.
 
 ```yaml
 aiChat:
@@ -1111,6 +1111,8 @@ aiChat:
         streaming: true
         # Agent Card cache TTL in seconds; non-negative number. Default: 300.
         cardCacheTtlSeconds: 300
+        # Per-request timeout in seconds for a2a:send-message, a2a:get-task, and a2a:cancel-task. Default: 30.
+        timeoutSeconds: 30
         # When true, allows http: in addition to https:. Default: false.
         allowHttp: false
         # When true, allows loopback and private network addresses. Default: false.

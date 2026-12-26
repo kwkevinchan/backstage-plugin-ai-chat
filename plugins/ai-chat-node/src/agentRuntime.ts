@@ -97,6 +97,15 @@ export type ExternalRuntimeEvent =
         runId?: string;
         namespace?: string;
       };
+    }
+  | {
+      /**
+       * Safe, user-facing failure reason emitted by the remote agent (for
+       * example A2A `FAILED`/`REJECTED` `status.message`). Sanitized and
+       * length-capped by the host before surfacing to the browser.
+       */
+      type: 'error';
+      message: string;
     };
 
 /**

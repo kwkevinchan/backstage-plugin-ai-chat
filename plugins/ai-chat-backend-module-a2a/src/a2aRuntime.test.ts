@@ -526,4 +526,486 @@ describe('createA2AAgentRuntime', () => {
     expect(JSON.stringify(meta)).not.toContain(secret);
     expect(meta.error).toContain('[REDACTED]');
   });
+
+  it('propagates sanitized FAILED and REJECTED status.message as error events without swallowing or leaking secrets', async () => {
+    const secret = 'a2a-secret-token-777';
+    const fetchImpl: typeof fetch = jest.fn(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/.well-known/agent-card.json')) {
+        return jsonResponse({
+          name: 'Fail Agent',
+          description: 'Returns failed status',
+          version: '1.0.0',
+          supportedInterfaces: [
+            {
+              url: 'https://agent.example.com/a2a/v1',
+              protocolBinding: 'JSONRPC',
+              protocolVersion: '1.0',
+            },
+          ],
+          capabilities: { streaming: false },
+          defaultInputModes: ['text/plain'],
+          defaultOutputModes: ['text/plain'],
+          skills: [],
+        });
+      }
+      const body = JSON.parse(String(init?.body));
+      return jsonResponse({
+        jsonrpc: '2.0',
+        id: body.id,
+        result: {
+          task: {
+            id: 'task-fail-1',
+            contextId: 'ctx-fail-1',
+            status: {
+              state: 'TASK_STATE_REJECTED',
+              message: {
+                messageId: 'm-fail-1',
+                role: 'ROLE_AGENT',
+                parts: [
+                  {
+                    text: `Quota exceeded for deployment (debug header ${secret})`,
+                  },
+                ],
+              },
+            },
+          },
+        },
+      });
+    });
+
+    const runtime = createA2AAgentRuntime({
+      fetchImpl,
+      dnsLookup: PUBLIC_DNS,
+      logger: mockServices.logger.mock(),
+    });
+
+    const events = await collect(
+      runtime.runTurn(
+        makeTurnInput({
+          options: {
+            agentCardUrl: 'https://agent.example.com',
+            auth: { type: 'bearer', token: secret },
+          },
+        }),
+      ),
+    );
+
+    expect(events).toContainEqual({
+      type: 'thread.state',
+      externalConversationId: 'ctx-fail-1',
+      externalTaskId: '',
+      awaitingInput: false,
+    });
+    const errEvent = events.find(e => e.type === 'error') as
+      | { type: 'error'; message: string }
+      | undefined;
+    expect(errEvent).toBeDefined();
+    expect(errEvent!.message).toContain('Quota exceeded for deployment');
+    expect(errEvent!.message).not.toContain(secret);
+    expect(errEvent!.message).toContain('[REDACTED]');
+  });
+
+  it('preserves externalTaskId and sets awaitingInput on TASK_STATE_AUTH_REQUIRED', async () => {
+    const fetchImpl: typeof fetch = jest.fn(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/.well-known/agent-card.json')) {
+        return jsonResponse({
+          name: 'Auth Agent',
+          description: 'Requests auth',
+          version: '1.0.0',
+          supportedInterfaces: [
+            {
+              url: 'https://agent.example.com/a2a/v1',
+              protocolBinding: 'JSONRPC',
+              protocolVersion: '1.0',
+            },
+          ],
+          capabilities: { streaming: false },
+          defaultInputModes: ['text/plain'],
+          defaultOutputModes: ['text/plain'],
+          skills: [],
+        });
+      }
+      const body = JSON.parse(String(init?.body));
+      return jsonResponse({
+        jsonrpc: '2.0',
+        id: body.id,
+        result: {
+          task: {
+            id: 'task-auth-42',
+            contextId: 'ctx-auth-42',
+            status: {
+              state: 'TASK_STATE_AUTH_REQUIRED',
+              message: {
+                messageId: 'm-auth-1',
+                role: 'ROLE_AGENT',
+                parts: [{ text: 'Please authenticate with GitHub first.' }],
+              },
+            },
+          },
+        },
+      });
+    });
+
+    const runtime = createA2AAgentRuntime({
+      fetchImpl,
+      dnsLookup: PUBLIC_DNS,
+      logger: mockServices.logger.mock(),
+    });
+
+    const events = await collect(runtime.runTurn(makeTurnInput()));
+    expect(events).toEqual([
+      {
+        type: 'thread.state',
+        externalConversationId: 'ctx-auth-42',
+        externalTaskId: 'task-auth-42',
+        awaitingInput: true,
+      },
+      {
+        type: 'text.delta',
+        text: 'Please authenticate with GitHub first.',
+      },
+    ]);
+  });
+
+  it('resubscribes once when stream ends while WORKING and hands off via async.task when still WORKING', async () => {
+    const rpcMethods: string[] = [];
+    const sseBody = (payloads: unknown[]) =>
+      new Response(
+        payloads.map(p => `data: ${JSON.stringify(p)}\n\n`).join(''),
+        {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        },
+      );
+
+    const fetchImpl: typeof fetch = jest.fn(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/.well-known/agent-card.json')) {
+        return jsonResponse({
+          name: 'Long Task Agent',
+          description: 'Streams long tasks',
+          version: '1.0.0',
+          supportedInterfaces: [
+            {
+              url: 'https://agent.example.com/a2a/v1',
+              protocolBinding: 'JSONRPC',
+              protocolVersion: '1.0',
+            },
+          ],
+          capabilities: { streaming: true },
+          defaultInputModes: ['text/plain'],
+          defaultOutputModes: ['text/plain'],
+          skills: [],
+        });
+      }
+      const body = JSON.parse(String(init?.body));
+      rpcMethods.push(body.method);
+      if (body.method === 'SendStreamingMessage') {
+        return sseBody([
+          {
+            jsonrpc: '2.0',
+            id: body.id,
+            result: {
+              statusUpdate: {
+                taskId: 'task-long-1',
+                contextId: 'ctx-long-1',
+                status: {
+                  state: 'TASK_STATE_WORKING',
+                  message: {
+                    messageId: 'm-1',
+                    role: 'ROLE_AGENT',
+                    parts: [{ text: 'Starting build...' }],
+                  },
+                },
+              },
+            },
+          },
+        ]);
+      }
+      // SubscribeToTask still ends in WORKING -> should hand off via async.task.
+      return sseBody([
+        {
+          jsonrpc: '2.0',
+          id: body.id,
+          result: {
+            statusUpdate: {
+              taskId: 'task-long-1',
+              contextId: 'ctx-long-1',
+              status: {
+                state: 'TASK_STATE_WORKING',
+                message: {
+                  messageId: 'm-2',
+                  role: 'ROLE_AGENT',
+                  parts: [{ text: 'Still running tests...' }],
+                },
+              },
+            },
+          },
+        },
+      ]);
+    });
+
+    const runtime = createA2AAgentRuntime({
+      fetchImpl,
+      dnsLookup: PUBLIC_DNS,
+      logger: mockServices.logger.mock(),
+    });
+
+    const events = await collect(
+      runtime.runTurn(
+        makeTurnInput({
+          options: {
+            agentCardUrl: 'https://agent.example.com',
+            asyncTaskSource: 'deploy-bot',
+            detailUrlTemplate: 'https://agent.example.com/tasks/{taskId}',
+          },
+        }),
+      ),
+    );
+
+    expect(rpcMethods).toEqual(['SendStreamingMessage', 'SubscribeToTask']);
+    expect(events).toContainEqual({
+      type: 'async.task',
+      source: 'deploy-bot',
+      taskId: 'task-long-1',
+      status: 'working',
+      detailUrl: 'https://agent.example.com/tasks/task-long-1',
+      summary: 'Still running tests...',
+    });
+    // externalTaskId must stay preserved in thread.state (never cleared).
+    const threadStates = events.filter(e => e.type === 'thread.state');
+    expect(threadStates.at(-1)).toEqual({
+      type: 'thread.state',
+      externalConversationId: 'ctx-long-1',
+      externalTaskId: 'task-long-1',
+      awaitingInput: false,
+    });
+  });
+
+  it('forwards image attachments (when opted in and card supports image/*), forwards references, merges append/lastChunk artifacts, and decodes text/JSON raw parts', async () => {
+    let capturedRequest: any;
+    const sseBody = (payloads: unknown[]) =>
+      new Response(
+        payloads.map(p => `data: ${JSON.stringify(p)}\n\n`).join(''),
+        {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        },
+      );
+
+    const fetchImpl: typeof fetch = jest.fn(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/.well-known/agent-card.json')) {
+        return jsonResponse({
+          name: 'Multimodal Agent',
+          description: 'Supports images and chunked artifacts',
+          version: '1.0.0',
+          supportedInterfaces: [
+            {
+              url: 'https://agent.example.com/a2a/v1',
+              protocolBinding: 'JSONRPC',
+              protocolVersion: '1.0',
+            },
+          ],
+          capabilities: { streaming: true },
+          defaultInputModes: ['text/plain', 'image/png'],
+          defaultOutputModes: ['text/plain', 'application/json'],
+          skills: [],
+        });
+      }
+      const body = JSON.parse(String(init?.body));
+      capturedRequest = body.params;
+      const jsonRawBase64 = Buffer.from(
+        JSON.stringify({ ok: true, count: 2 }),
+        'utf8',
+      ).toString('base64');
+      const pngRawBase64 = Buffer.from([137, 80, 78, 71]).toString('base64');
+      return sseBody([
+        {
+          jsonrpc: '2.0',
+          id: body.id,
+          result: {
+            artifactUpdate: {
+              taskId: 'task-mm-1',
+              contextId: 'ctx-mm-1',
+              append: false,
+              lastChunk: false,
+              artifact: {
+                artifactId: 'art-stream-1',
+                name: 'report.md',
+                parts: [{ text: 'Hello ' }],
+              },
+            },
+          },
+        },
+        {
+          jsonrpc: '2.0',
+          id: body.id,
+          result: {
+            artifactUpdate: {
+              taskId: 'task-mm-1',
+              contextId: 'ctx-mm-1',
+              append: true,
+              lastChunk: true,
+              artifact: {
+                artifactId: 'art-stream-1',
+                name: 'report.md',
+                parts: [{ text: 'World!' }],
+              },
+            },
+          },
+        },
+        {
+          jsonrpc: '2.0',
+          id: body.id,
+          result: {
+            artifactUpdate: {
+              taskId: 'task-mm-1',
+              contextId: 'ctx-mm-1',
+              append: false,
+              lastChunk: true,
+              artifact: {
+                artifactId: 'art-raw-1',
+                name: 'result.json',
+                parts: [
+                  {
+                    raw: jsonRawBase64,
+                    mediaType: 'application/json',
+                    filename: 'result.json',
+                  },
+                ],
+              },
+            },
+          },
+        },
+        {
+          jsonrpc: '2.0',
+          id: body.id,
+          result: {
+            artifactUpdate: {
+              taskId: 'task-mm-1',
+              contextId: 'ctx-mm-1',
+              append: false,
+              lastChunk: true,
+              artifact: {
+                artifactId: 'art-bin-1',
+                name: 'chart.png',
+                parts: [
+                  {
+                    raw: pngRawBase64,
+                    mediaType: 'image/png',
+                    filename: 'chart.png',
+                  },
+                ],
+              },
+            },
+          },
+        },
+        {
+          jsonrpc: '2.0',
+          id: body.id,
+          result: {
+            statusUpdate: {
+              taskId: 'task-mm-1',
+              contextId: 'ctx-mm-1',
+              status: {
+                state: 'TASK_STATE_COMPLETED',
+                message: {
+                  messageId: 'm-done',
+                  role: 'ROLE_AGENT',
+                  parts: [{ text: 'Done.' }],
+                },
+              },
+            },
+          },
+        },
+      ]);
+    });
+
+    const runtime = createA2AAgentRuntime({
+      fetchImpl,
+      dnsLookup: PUBLIC_DNS,
+      logger: mockServices.logger.mock(),
+    });
+
+    const pngBytes = Buffer.from([137, 80, 78, 71, 13, 10]);
+    const events = await collect(
+      runtime.runTurn(
+        makeTurnInput({
+          message: {
+            text: 'Analyze this screenshot',
+            attachments: [
+              {
+                id: 'img-1.png',
+                mediaType: 'image/png',
+                bytes: async () => pngBytes,
+              },
+            ],
+          },
+          context: {
+            userEntityRef: 'user:default/jane',
+            references: [
+              {
+                ref: 'component:default/payments',
+                summary: 'Payments — Core payment service',
+              },
+            ],
+          },
+          options: {
+            agentCardUrl: 'https://agent.example.com',
+            images: true,
+          },
+        }),
+      ),
+    );
+
+    // Inbound parts: user text + references text + raw image attachment
+    expect(capturedRequest.message.parts).toHaveLength(3);
+    expect(capturedRequest.message.parts[0].text).toBe(
+      'Analyze this screenshot',
+    );
+    expect(capturedRequest.message.parts[1].text).toContain(
+      'component:default/payments: Payments — Core payment service',
+    );
+    expect(capturedRequest.message.parts[2]).toMatchObject({
+      mediaType: 'image/png',
+      filename: 'img-1.png',
+      raw: pngBytes.toString('base64'),
+    });
+    expect(capturedRequest.metadata.backstageReferences).toEqual([
+      {
+        ref: 'component:default/payments',
+        summary: 'Payments — Core payment service',
+      },
+    ]);
+
+    // Outbound artifacts: merged chunked text, decoded JSON raw, summarized binary raw (no base64)
+    const artifacts = events.filter(e => e.type === 'artifact');
+    expect(artifacts).toEqual([
+      {
+        type: 'artifact',
+        name: 'report.md',
+        mimeType: 'text/plain',
+        data: 'Hello World!',
+      },
+      {
+        type: 'artifact',
+        name: 'result.json',
+        mimeType: 'application/json',
+        data: '{"ok":true,"count":2}',
+      },
+      {
+        type: 'artifact',
+        name: 'chart.png',
+        mimeType: 'image/png',
+        data: {
+          bytes: 4,
+          mediaType: 'image/png',
+          filename: 'chart.png',
+        },
+      },
+    ]);
+  });
 });

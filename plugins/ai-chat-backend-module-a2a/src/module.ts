@@ -42,8 +42,8 @@ export const aiChatA2AModule = createBackendModule({
         actionsRegistry: actionsRegistryServiceRef,
       },
       async init({ harness, logger, config, actionsRegistry }) {
-        harness.addAgentRuntime(createA2AAgentRuntime({ logger }));
         const targets = readA2ATargetsFromConfig(config);
+        harness.addAgentRuntime(createA2AAgentRuntime({ logger, targets }));
         if (Object.keys(targets).length > 0) {
           registerA2AActions({ actionsRegistry, targets, logger });
         }

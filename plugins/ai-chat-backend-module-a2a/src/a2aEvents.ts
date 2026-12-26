@@ -23,6 +23,7 @@ import {
   type StreamResponse,
   type Task,
 } from '@a2a-js/sdk';
+import { sanitizeErrorForLog } from './config';
 
 const TERMINAL_STATES = new Set<TaskState>([
   TaskState.TASK_STATE_COMPLETED,
@@ -35,6 +36,165 @@ const FAILED_STATES = new Set<TaskState>([
   TaskState.TASK_STATE_FAILED,
   TaskState.TASK_STATE_REJECTED,
 ]);
+
+const AWAITING_INPUT_STATES = new Set<TaskState>([
+  TaskState.TASK_STATE_INPUT_REQUIRED,
+  TaskState.TASK_STATE_AUTH_REQUIRED,
+]);
+
+export const IN_PROGRESS_STATES = new Set<TaskState>([
+  TaskState.TASK_STATE_WORKING,
+  TaskState.TASK_STATE_SUBMITTED,
+]);
+
+/** Per-artifact byte/char cap when merging streaming `append` chunks. */
+export const MAX_BUFFERED_ARTIFACT_BYTES = 256 * 1024;
+const MAX_RAW_TEXT_BYTES = 256 * 1024;
+
+type BufferedArtifact = {
+  artifact: Artifact;
+  approxBytes: number;
+  truncated: boolean;
+};
+
+/** Mutable stream state tracked across `sendMessageStream` and `resubscribeTask`. */
+export type A2AStreamState = {
+  emittedText: boolean;
+  emittedArtifactIds: Set<string>;
+  pendingArtifacts: Map<string, BufferedArtifact>;
+  lastState?: TaskState;
+  lastTaskId?: string;
+  lastContextId?: string;
+  lastStatusSummary?: string;
+  secrets: readonly string[];
+};
+
+export function createA2AStreamState(
+  secrets: readonly string[] = [],
+): A2AStreamState {
+  return {
+    emittedText: false,
+    emittedArtifactIds: new Set<string>(),
+    pendingArtifacts: new Map<string, BufferedArtifact>(),
+    secrets,
+  };
+}
+
+function isTextOrJsonMediaType(mediaType: string | undefined): boolean {
+  if (!mediaType) return false;
+  const base = mediaType.split(';')[0].trim().toLowerCase();
+  return (
+    base.startsWith('text/') ||
+    base === 'application/json' ||
+    base.endsWith('+json')
+  );
+}
+
+function partApproxBytes(part: Part): number {
+  const content = part.content;
+  if (!content) return 0;
+  switch (content.$case) {
+    case 'text':
+      return Buffer.byteLength(content.value, 'utf8');
+    case 'raw':
+      return content.value.byteLength;
+    case 'url':
+      return content.value.length;
+    case 'data':
+      try {
+        return Buffer.byteLength(JSON.stringify(content.value), 'utf8');
+      } catch {
+        return 64;
+      }
+    default:
+      return 0;
+  }
+}
+
+function mergeArtifactParts(
+  existing: BufferedArtifact,
+  incoming: Artifact,
+): void {
+  if (incoming.name && !existing.artifact.name) {
+    existing.artifact = { ...existing.artifact, name: incoming.name };
+  }
+  const parts = [...existing.artifact.parts];
+  for (const part of incoming.parts) {
+    if (existing.truncated) break;
+    const size = partApproxBytes(part);
+    const remaining = MAX_BUFFERED_ARTIFACT_BYTES - existing.approxBytes;
+    if (remaining <= 0) {
+      existing.truncated = true;
+      break;
+    }
+
+    const last = parts[parts.length - 1];
+    if (
+      part.content?.$case === 'text' &&
+      last?.content?.$case === 'text' &&
+      (last.mediaType || '') === (part.mediaType || '')
+    ) {
+      if (size <= remaining) {
+        parts[parts.length - 1] = {
+          ...last,
+          content: {
+            $case: 'text',
+            value: last.content.value + part.content.value,
+          },
+        };
+        existing.approxBytes += size;
+      } else {
+        const clipped = Buffer.from(part.content.value, 'utf8')
+          .subarray(0, remaining)
+          .toString('utf8');
+        parts[parts.length - 1] = {
+          ...last,
+          content: {
+            $case: 'text',
+            value: `${last.content.value}${clipped}`,
+          },
+        };
+        existing.approxBytes = MAX_BUFFERED_ARTIFACT_BYTES;
+        existing.truncated = true;
+      }
+      continue;
+    }
+
+    if (
+      part.content?.$case === 'raw' &&
+      last?.content?.$case === 'raw' &&
+      (last.mediaType || '') === (part.mediaType || '')
+    ) {
+      const slice =
+        size <= remaining
+          ? part.content.value
+          : part.content.value.subarray(0, remaining);
+      const merged = Buffer.concat([last.content.value, slice]);
+      parts[parts.length - 1] = {
+        ...last,
+        content: { $case: 'raw', value: merged },
+      };
+      existing.approxBytes += slice.byteLength;
+      if (size > remaining) existing.truncated = true;
+      continue;
+    }
+
+    if (size <= remaining) {
+      parts.push(part);
+      existing.approxBytes += size;
+    } else if (part.content?.$case === 'text') {
+      const clipped = Buffer.from(part.content.value, 'utf8')
+        .subarray(0, remaining)
+        .toString('utf8');
+      parts.push({ ...part, content: { $case: 'text', value: clipped } });
+      existing.approxBytes = MAX_BUFFERED_ARTIFACT_BYTES;
+      existing.truncated = true;
+    } else {
+      existing.truncated = true;
+    }
+  }
+  existing.artifact = { ...existing.artifact, parts };
+}
 
 /** Maps a data, url, or raw part to an artifact event; `undefined` for text. */
 function mapFilePart(
@@ -57,19 +217,49 @@ function mapFilePart(
         ...(part.mediaType ? { mimeType: part.mediaType } : {}),
         data: { url: content.value },
       };
-    case 'raw':
+    case 'raw': {
+      const mediaType = part.mediaType || 'application/octet-stream';
+      if (isTextOrJsonMediaType(part.mediaType)) {
+        const slice =
+          content.value.byteLength > MAX_RAW_TEXT_BYTES
+            ? content.value.subarray(0, MAX_RAW_TEXT_BYTES)
+            : content.value;
+        const decoded = new TextDecoder('utf-8', { fatal: false }).decode(
+          slice,
+        );
+        return {
+          type: 'artifact',
+          ...(name ? { name } : {}),
+          mimeType: mediaType,
+          data: decoded,
+        };
+      }
       return {
         type: 'artifact',
         ...(name ? { name } : {}),
-        mimeType: part.mediaType || 'application/octet-stream',
+        mimeType: mediaType,
         data: {
           bytes: content.value.byteLength,
+          mediaType,
           ...(part.filename ? { filename: part.filename } : {}),
         },
       };
+    }
     default:
       return undefined;
   }
+}
+
+/** Extracts plain text from a message's text parts. */
+export function extractMessageText(message: Message | undefined): string {
+  if (!message) return '';
+  const chunks: string[] = [];
+  for (const part of message.parts) {
+    if (part.content?.$case === 'text' && part.content.value.length > 0) {
+      chunks.push(part.content.value);
+    }
+  }
+  return chunks.join('\n').trim();
 }
 
 /** The parts of a message: text becomes a delta of the answer. */
@@ -110,6 +300,19 @@ function extractArtifactEvents(artifact: Artifact): ExternalRuntimeEvent[] {
   return events;
 }
 
+/** Flushes all buffered streaming artifacts (for example at stream end). */
+export function flushPendingArtifacts(
+  streamState: A2AStreamState,
+): ExternalRuntimeEvent[] {
+  const events: ExternalRuntimeEvent[] = [];
+  for (const [artifactId, buffered] of streamState.pendingArtifacts.entries()) {
+    streamState.emittedArtifactIds.add(artifactId);
+    events.push(...extractArtifactEvents(buffered.artifact));
+  }
+  streamState.pendingArtifacts.clear();
+  return events;
+}
+
 /** Maps a direct message, which is an answer without a task. */
 export function mapMessage(message: Message): ExternalRuntimeEvent[] {
   const events: ExternalRuntimeEvent[] = [];
@@ -127,18 +330,32 @@ export function mapMessage(message: Message): ExternalRuntimeEvent[] {
   return events;
 }
 
+function buildFailureEvent(
+  state: TaskState,
+  message: Message | undefined,
+  secrets: readonly string[],
+): ExternalRuntimeEvent {
+  const rawReason = extractMessageText(message);
+  const safeReason = rawReason
+    ? sanitizeErrorForLog(rawReason, secrets)
+    : `A2A remote task ended in state ${state}`;
+  return { type: 'error', message: safeReason };
+}
+
 /**
- * Maps the state, the message, and the artifacts of a task. Throws when the
- * remote task failed or was rejected.
+ * Maps the state, the message, and the artifacts of a task. Emits a sanitized
+ * `{ type: 'error' }` event for `FAILED`/`REJECTED` instead of throwing before
+ * yielding so remote failure reasons are preserved.
  */
 export function mapTaskSnapshot(
   task: Task,
   alreadyEmittedText: boolean,
   emittedArtifactIds: Set<string>,
+  secrets: readonly string[] = [],
 ): ExternalRuntimeEvent[] {
   const events: ExternalRuntimeEvent[] = [];
   const state = task.status?.state ?? TaskState.TASK_STATE_UNSPECIFIED;
-  const awaitingInput = state === TaskState.TASK_STATE_INPUT_REQUIRED;
+  const awaitingInput = AWAITING_INPUT_STATES.has(state);
   const isTerminal = TERMINAL_STATES.has(state);
 
   events.push({
@@ -148,8 +365,39 @@ export function mapTaskSnapshot(
     awaitingInput,
   });
 
+  if (FAILED_STATES.has(state)) {
+    for (const artifact of task.artifacts ?? []) {
+      if (artifact.artifactId && emittedArtifactIds.has(artifact.artifactId)) {
+        continue;
+      }
+      if (artifact.artifactId) {
+        emittedArtifactIds.add(artifact.artifactId);
+      }
+      events.push(...extractArtifactEvents(artifact));
+    }
+    events.push(buildFailureEvent(state, task.status?.message, secrets));
+    return events;
+  }
+
+  let emittedAnyText = alreadyEmittedText;
   if (task.status?.message && !alreadyEmittedText) {
-    events.push(...extractPartEvents(task.status.message.parts));
+    const partEvents = extractPartEvents(task.status.message.parts);
+    if (partEvents.some(e => e.type === 'text.delta')) {
+      emittedAnyText = true;
+    }
+    events.push(...partEvents);
+  }
+
+  if (state === TaskState.TASK_STATE_CANCELED && !emittedAnyText) {
+    events.push({
+      type: 'text.delta',
+      text: 'The remote A2A task was canceled.',
+    });
+  } else if (state === TaskState.TASK_STATE_AUTH_REQUIRED && !emittedAnyText) {
+    events.push({
+      type: 'text.delta',
+      text: 'Authentication is required by the remote A2A agent to continue this task.',
+    });
   }
 
   for (const artifact of task.artifacts ?? []) {
@@ -162,23 +410,21 @@ export function mapTaskSnapshot(
     events.push(...extractArtifactEvents(artifact));
   }
 
-  if (FAILED_STATES.has(state)) {
-    throw new Error(`A2A remote task ended in state ${state}`);
-  }
-
   return events;
 }
 
 /** Maps one event of a streaming response. */
 export function mapStreamChunk(
   chunk: StreamResponse,
-  streamState: { emittedText: boolean; emittedArtifactIds: Set<string> },
+  streamState: A2AStreamState,
 ): ExternalRuntimeEvent[] {
   const payload = chunk.payload;
   if (!payload) return [];
 
   switch (payload.$case) {
     case 'message': {
+      streamState.lastState = TaskState.TASK_STATE_COMPLETED;
+      streamState.lastTaskId = undefined;
       const events = mapMessage(payload.value);
       if (events.some(e => e.type === 'text.delta')) {
         streamState.emittedText = true;
@@ -189,8 +435,14 @@ export function mapStreamChunk(
     case 'statusUpdate': {
       const update = payload.value;
       const state = update.status?.state ?? TaskState.TASK_STATE_UNSPECIFIED;
-      const awaitingInput = state === TaskState.TASK_STATE_INPUT_REQUIRED;
+      const awaitingInput = AWAITING_INPUT_STATES.has(state);
       const isTerminal = TERMINAL_STATES.has(state);
+      streamState.lastState = state;
+      streamState.lastTaskId = isTerminal ? undefined : update.taskId;
+      if (update.contextId) streamState.lastContextId = update.contextId;
+      const statusText = extractMessageText(update.status?.message);
+      if (statusText) streamState.lastStatusSummary = statusText;
+
       const events: ExternalRuntimeEvent[] = [
         {
           type: 'thread.state',
@@ -201,6 +453,15 @@ export function mapStreamChunk(
           awaitingInput,
         },
       ];
+
+      if (FAILED_STATES.has(state)) {
+        events.push(...flushPendingArtifacts(streamState));
+        events.push(
+          buildFailureEvent(state, update.status?.message, streamState.secrets),
+        );
+        return events;
+      }
+
       if (update.status?.message) {
         const partEvents = extractPartEvents(update.status.message.parts);
         if (partEvents.some(e => e.type === 'text.delta')) {
@@ -208,15 +469,36 @@ export function mapStreamChunk(
         }
         events.push(...partEvents);
       }
-      if (FAILED_STATES.has(state)) {
-        throw new Error(`A2A remote task ended in state ${state}`);
+
+      if (state === TaskState.TASK_STATE_CANCELED && !streamState.emittedText) {
+        streamState.emittedText = true;
+        events.push({
+          type: 'text.delta',
+          text: 'The remote A2A task was canceled.',
+        });
+      } else if (
+        state === TaskState.TASK_STATE_AUTH_REQUIRED &&
+        !streamState.emittedText
+      ) {
+        streamState.emittedText = true;
+        events.push({
+          type: 'text.delta',
+          text: 'Authentication is required by the remote A2A agent to continue this task.',
+        });
       }
+
+      if (isTerminal) {
+        events.push(...flushPendingArtifacts(streamState));
+      }
+
       return events;
     }
 
     case 'artifactUpdate': {
       const update = payload.value;
       const events: ExternalRuntimeEvent[] = [];
+      if (update.contextId) streamState.lastContextId = update.contextId;
+      if (update.taskId) streamState.lastTaskId = update.taskId;
       if (update.contextId || update.taskId) {
         events.push({
           type: 'thread.state',
@@ -227,20 +509,57 @@ export function mapStreamChunk(
         });
       }
       if (update.artifact) {
-        if (update.artifact.artifactId) {
-          streamState.emittedArtifactIds.add(update.artifact.artifactId);
+        const artifact = update.artifact;
+        const id = artifact.artifactId;
+        if (!id) {
+          events.push(...extractArtifactEvents(artifact));
+          return events;
         }
-        events.push(...extractArtifactEvents(update.artifact));
+        const existing = streamState.pendingArtifacts.get(id);
+        if (update.append && existing) {
+          mergeArtifactParts(existing, artifact);
+        } else {
+          const buffered: BufferedArtifact = {
+            artifact: { ...artifact, parts: [] },
+            approxBytes: 0,
+            truncated: false,
+          };
+          mergeArtifactParts(buffered, artifact);
+          streamState.pendingArtifacts.set(id, buffered);
+        }
+
+        if (update.lastChunk) {
+          const completed = streamState.pendingArtifacts.get(id)!;
+          streamState.pendingArtifacts.delete(id);
+          streamState.emittedArtifactIds.add(id);
+          events.push(...extractArtifactEvents(completed.artifact));
+        }
       }
       return events;
     }
 
     case 'task': {
-      return mapTaskSnapshot(
-        payload.value,
+      const task = payload.value;
+      const state = task.status?.state ?? TaskState.TASK_STATE_UNSPECIFIED;
+      const isTerminal = TERMINAL_STATES.has(state);
+      streamState.lastState = state;
+      streamState.lastTaskId = isTerminal ? undefined : task.id;
+      if (task.contextId) streamState.lastContextId = task.contextId;
+      const statusText = extractMessageText(task.status?.message);
+      if (statusText) streamState.lastStatusSummary = statusText;
+      const pendingFlushed = isTerminal
+        ? flushPendingArtifacts(streamState)
+        : [];
+      const snapshotEvents = mapTaskSnapshot(
+        task,
         streamState.emittedText,
         streamState.emittedArtifactIds,
+        streamState.secrets,
       );
+      if (snapshotEvents.some(e => e.type === 'text.delta')) {
+        streamState.emittedText = true;
+      }
+      return [...pendingFlushed, ...snapshotEvents];
     }
 
     default:

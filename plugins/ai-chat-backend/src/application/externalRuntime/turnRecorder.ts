@@ -36,6 +36,22 @@ import {
 } from './sanitizeOutput';
 import type { ThreadPointer } from './threadPointer';
 
+const MAX_EXTERNAL_ERROR_CHARS = 500;
+
+/**
+ * Scrubs inline credential patterns (`Bearer ...`, `Basic ...`,
+ * `api_key=...`, `token=...`, `secret=...`, `password=...`) from a remote
+ * error message before surfacing it to the browser.
+ */
+function scrubInlineSecrets(text: string): string {
+  return text
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}/gi, '$1 [REDACTED]')
+    .replace(
+      /\b(api[_-]?key|access[_-]?token|refresh[_-]?token|token|secret|password)\s*([:=])\s*([^\s,;'"`]{4,})/gi,
+      '$1$2[REDACTED]',
+    );
+}
+
 type EventOf<T extends ExternalRuntimeEvent['type']> = Extract<
   ExternalRuntimeEvent,
   { type: T }
@@ -77,10 +93,16 @@ export class TurnRecorder {
     private readonly thread: ThreadPointer,
   ) {}
 
-  /** `asyncTaskHandoff`: the runtime handed the work to a task, so the turn is over. */
-  async record(
-    event: ExternalRuntimeEvent,
-  ): Promise<{ events: HarnessEvent[]; asyncTaskHandoff?: boolean }> {
+  /**
+   * `asyncTaskHandoff`: the runtime handed the work to a task, so the turn is over.
+   * `errorMessage`: the runtime reported a terminal remote error reason (already
+   * sanitized and length-capped). Empty string falls back to the generic host error.
+   */
+  async record(event: ExternalRuntimeEvent): Promise<{
+    events: HarnessEvent[];
+    asyncTaskHandoff?: boolean;
+    errorMessage?: string;
+  }> {
     switch (event.type) {
       case 'text.delta':
         return { events: this.append(this.text, event.text) };
@@ -98,9 +120,31 @@ export class TurnRecorder {
           events: await this.asyncTask(event),
           asyncTaskHandoff: true,
         };
+      case 'error':
+        return {
+          events: [],
+          errorMessage: this.sanitizeErrorMessage(event.message),
+        };
       default:
         return { events: [] };
     }
+  }
+
+  private sanitizeErrorMessage(raw: string): string {
+    const sanitized = sanitizeOutput(
+      `${this.turn.runtimeId}:error`,
+      raw,
+      this.deps.toolOutput,
+    );
+    if (sanitized.failed || typeof sanitized.output !== 'string') {
+      return '';
+    }
+    const scrubbed = scrubInlineSecrets(sanitized.output).trim();
+    if (!scrubbed) return '';
+    if (scrubbed.length <= MAX_EXTERNAL_ERROR_CHARS) {
+      return scrubbed;
+    }
+    return `${scrubbed.slice(0, MAX_EXTERNAL_ERROR_CHARS)}…`;
   }
 
   /**

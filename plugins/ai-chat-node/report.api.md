@@ -637,6 +637,10 @@ export type ExternalRuntimeEvent =
         runId?: string;
         namespace?: string;
       };
+    }
+  | {
+      type: 'error';
+      message: string;
     };
 
 export { HookName };
