@@ -38,6 +38,32 @@ export interface ResolvedModelSelection {
 }
 
 /**
+ * The reasoning effort that stays when the user changes the model: none when
+ * the next model does not reason.
+ */
+export function reasoningEffortFor(
+  models: readonly ChatModelInfo[],
+  nextModelId: string,
+  effort: ChatReasoningEffort | undefined,
+): ChatReasoningEffort | undefined {
+  const next = models.find(model => model.id === nextModelId);
+  return next?.reasoning ? effort : undefined;
+}
+
+/** The model and the reasoning effort that go with a request. */
+export function modelOptionsOf(
+  selection: ResolvedModelSelection,
+  selectedModelId: string | undefined,
+): { modelId?: string; reasoningEffort?: ChatReasoningEffort } {
+  return {
+    modelId: selection.showModelSelector
+      ? selection.effectiveModelId
+      : selectedModelId,
+    reasoningEffort: selection.effectiveReasoningEffort,
+  };
+}
+
+/**
  * Resolves model selector visibility, reasoning effort availability, image
  * attachment capability, and context gauge budget for one agent from
  * `GET /input-config`.

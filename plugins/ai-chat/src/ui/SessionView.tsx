@@ -87,16 +87,12 @@ import {
   ShareRecipientLabel,
   shareRecipientText,
 } from './ShareDialog';
+import { formatTime } from './formatTime';
 import { cx } from './styles';
 import { ToolsetPanel } from './ToolsetPanel';
 
 /** The limit of the queue until the input config has answered (the default of the backend). */
 const DEFAULT_QUEUE_MAX = 5;
-
-function formatShareTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
-}
 
 export interface SessionViewProps {
   api: AiChatApi;
@@ -936,12 +932,12 @@ export function SessionView(props: SessionViewProps) {
                   {shared.mode === 'snapshot'
                     ? `Shared snapshot${
                         shared.snapshotAt
-                          ? ` (${formatShareTime(shared.snapshotAt)})`
+                          ? ` (${formatTime(shared.snapshotAt)})`
                           : ''
                       } — read-only`
                     : `Shared live conversation${
                         shared.expiresAt
-                          ? ` (expires ${formatShareTime(shared.expiresAt)})`
+                          ? ` (expires ${formatTime(shared.expiresAt)})`
                           : ''
                       } — read-only`}
                 </span>

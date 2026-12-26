@@ -33,6 +33,7 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import { describeError } from '../application/describeError';
+import { formatTime } from './formatTime';
 import { cx } from './styles';
 
 /** How long the recipient search waits after the last key before it searches. */
@@ -42,11 +43,6 @@ export const SHARE_RECIPIENT_SEARCH_DEBOUNCE_MS = 250;
 const MAX_SEARCH_LENGTH = 200;
 
 const ANYONE_SIGNED_IN = 'Anyone signed in with the link';
-
-function formatTimestamp(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
-}
 
 /** The key of one candidate: the subject, and the entity it was found through. */
 export function recipientKey(item: ChatShareRecipient): string {
@@ -694,11 +690,11 @@ export function ShareDialog(props: ShareDialogProps) {
               <span className={cx('share-list-subject')}>
                 <ShareRecipientLabel share={share} /> ({share.mode}
                 {share.mode === 'snapshot' && share.createdAt
-                  ? `, created ${formatTimestamp(share.createdAt)}`
+                  ? `, created ${formatTime(share.createdAt)}`
                   : ''}
                 {share.expired ? ', expired' : ''}
                 {share.expiresAt && !share.expired
-                  ? `, expires ${formatTimestamp(share.expiresAt)}`
+                  ? `, expires ${formatTime(share.expiresAt)}`
                   : ''}
                 )
               </span>

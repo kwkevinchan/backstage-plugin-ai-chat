@@ -22,6 +22,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { readLocalPreference, writeLocalPreference } from './localPreference';
 
 export const PANEL_WIDTH_STORAGE_KEY = 'ai-chat:panel-width';
 export const PANEL_DEFAULT_WIDTH = 440;
@@ -59,31 +60,16 @@ export function clampPanelWidth(
 export function readStoredPanelWidth(
   viewportWidth = currentViewportWidth(),
 ): number {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) {
-      return clampPanelWidth(PANEL_DEFAULT_WIDTH, viewportWidth);
-    }
-    const raw = window.localStorage.getItem(PANEL_WIDTH_STORAGE_KEY);
-    if (raw === null) {
-      return clampPanelWidth(PANEL_DEFAULT_WIDTH, viewportWidth);
-    }
-    const parsed = Number(raw);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      return clampPanelWidth(PANEL_DEFAULT_WIDTH, viewportWidth);
-    }
-    return clampPanelWidth(parsed, viewportWidth);
-  } catch {
-    return clampPanelWidth(PANEL_DEFAULT_WIDTH, viewportWidth);
-  }
+  const raw = readLocalPreference(PANEL_WIDTH_STORAGE_KEY);
+  // `clampPanelWidth` turns a value that is not a width into the default.
+  return clampPanelWidth(
+    raw === null ? PANEL_DEFAULT_WIDTH : Number(raw),
+    viewportWidth,
+  );
 }
 
 export function writeStoredPanelWidth(width: number): void {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(PANEL_WIDTH_STORAGE_KEY, String(width));
-  } catch {
-    // Ignore storage errors (private mode, quota, disabled storage).
-  }
+  writeLocalPreference(PANEL_WIDTH_STORAGE_KEY, String(width));
 }
 
 /**

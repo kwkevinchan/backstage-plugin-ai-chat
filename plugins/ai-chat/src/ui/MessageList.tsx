@@ -31,7 +31,6 @@ import {
   RiFileCopyLine,
   RiGitBranchLine,
   RiRefreshLine,
-  RiSparkling2Line,
 } from '@remixicon/react';
 import type {
   ChatInsertedData,
@@ -69,6 +68,7 @@ import {
   parseAutoApproveDelegationResult,
   parseInformationMissingDelegationResult,
 } from './DelegationAutoApproveCard';
+import { EmptyChat } from './ConversationPlaceholders';
 import { MarkdownText } from './MarkdownText';
 import { ModelInputs, ModelInputsLoaderContext } from './ModelInputs';
 import { PlanList, PlanToolCall } from './PlanCard';
@@ -96,11 +96,6 @@ export const BUSY_WAIT_TEXT = 'The server is busy. Trying again...';
 
 /** The label of an inserted message that the run ended without reading. */
 export const UNREAD_TEXT = 'The agent did not read this message.';
-
-export const EMPTY_TEXT =
-  'Ask a question. The assistant can use the actions of Backstage as you. ' +
-  'Actions that only read run at once; every action that changes something ' +
-  'waits for your approval here.';
 
 export interface MessageListProps {
   /** A response is on its way. */
@@ -759,17 +754,7 @@ export function MessageList(props: MessageListProps) {
                     aria-busy={props.busy}
                   >
                     <div className={cx('chat-timeline-inner')}>
-                      {empty && !props.error && (
-                        <div className={cx('chat-empty')}>
-                          <div
-                            className={cx('chat-empty-icon')}
-                            aria-hidden="true"
-                          >
-                            <RiSparkling2Line size={24} />
-                          </div>
-                          <p className={cx('chat-empty-text')}>{EMPTY_TEXT}</p>
-                        </div>
-                      )}
+                      {empty && !props.error && <EmptyChat />}
                       <ThreadPrimitive.Messages
                         components={messageComponents}
                       />

@@ -15,33 +15,21 @@
  */
 
 import { useCallback, useState } from 'react';
+import { readLocalPreference, writeLocalPreference } from './localPreference';
 
 export const PANEL_PINNED_STORAGE_KEY = 'ai-chat:panel-pinned';
 export const PANEL_DEFAULT_PINNED = true;
 
-/** Reads the persisted pin preference, falling back safely to `PANEL_DEFAULT_PINNED`. */
+/** Reads the persisted pin preference, falling back to `PANEL_DEFAULT_PINNED`. */
 export function readStoredPanelPinned(): boolean {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) {
-      return PANEL_DEFAULT_PINNED;
-    }
-    const raw = window.localStorage.getItem(PANEL_PINNED_STORAGE_KEY);
-    if (raw === 'true') return true;
-    if (raw === 'false') return false;
-    return PANEL_DEFAULT_PINNED;
-  } catch {
-    return PANEL_DEFAULT_PINNED;
-  }
+  const raw = readLocalPreference(PANEL_PINNED_STORAGE_KEY);
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  return PANEL_DEFAULT_PINNED;
 }
 
-/** Persists the pin preference, ignoring storage failures (private mode, quota, disabled storage). */
 export function writeStoredPanelPinned(pinned: boolean): void {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(PANEL_PINNED_STORAGE_KEY, String(pinned));
-  } catch {
-    // Ignore storage errors.
-  }
+  writeLocalPreference(PANEL_PINNED_STORAGE_KEY, String(pinned));
 }
 
 /**

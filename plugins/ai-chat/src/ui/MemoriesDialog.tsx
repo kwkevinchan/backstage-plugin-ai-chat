@@ -51,6 +51,8 @@ import type {
 } from '../api';
 import { describeError } from '../application/describeError';
 import type { PersonalMemoriesUsage } from '../application/usePersonalMemories';
+import { formatTime } from './formatTime';
+import { isUnhandledEscape } from './overlays';
 import { cx } from './styles';
 
 export const MEMORY_CONTENT_MAX_LENGTH = 500;
@@ -66,11 +68,6 @@ interface ReviewChangeEntry {
   checked: boolean;
   draftContent: string;
   conflicted: boolean;
-}
-
-function formatTimestamp(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
 }
 
 function kindLabel(kind: ChatMemoryKind): string {
@@ -190,14 +187,7 @@ export function MemoriesDialog(props: MemoriesDialogProps) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key !== 'Escape' ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.keyCode === 229
-      ) {
-        return;
-      }
+      if (!isUnhandledEscape(event)) return;
       event.preventDefault();
       if (organizeMode !== 'list') {
         cancelOrganize();
@@ -1071,13 +1061,13 @@ export function MemoriesDialog(props: MemoriesDialogProps) {
                                 </span>
                                 {item.lastUsedAt && (
                                   <span>
-                                    Last used {formatTimestamp(item.lastUsedAt)}
+                                    Last used {formatTime(item.lastUsedAt)}
                                   </span>
                                 )}
                                 {item.kind === 'short_term' &&
                                   item.expiresAt && (
                                     <span>
-                                      Expires {formatTimestamp(item.expiresAt)}
+                                      Expires {formatTime(item.expiresAt)}
                                     </span>
                                   )}
                               </div>

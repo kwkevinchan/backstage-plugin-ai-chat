@@ -26,12 +26,8 @@ import { decisionsOf, itemsToMessages } from '../domain/itemsToMessages';
 import { runUsageByMessage } from '../domain/runUsage';
 import { AttachmentLoaderContext } from './Attachments';
 import { MessageList } from './MessageList';
+import { formatTime } from './formatTime';
 import { cx } from './styles';
-
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
-}
 
 /** The bytes of the images are not kept with an expired session. */
 const noImage = () =>

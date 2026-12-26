@@ -14,336 +14,27 @@
  * limitations under the License.
  */
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react';
-import {
-  ThreadListItemPrimitive,
-  ThreadListPrimitive,
-  useAui,
-  useAuiState,
-} from '@assistant-ui/react';
+import { useCallback, useId, useMemo, useState } from 'react';
+import { ThreadListPrimitive, useAuiState } from '@assistant-ui/react';
 import { Button, ButtonIcon, SearchField } from '@backstage/ui';
-import {
-  RiAddLine,
-  RiArchiveLine,
-  RiBrainLine,
-  RiCheckLine,
-  RiCloseLine,
-  RiDeleteBinLine,
-  RiInboxUnarchiveLine,
-  RiPencilLine,
-  RiPushpinFill,
-  RiPushpinLine,
-  RiSideBarLine,
-} from '@remixicon/react';
+import { RiAddLine, RiBrainLine, RiSideBarLine } from '@remixicon/react';
 import type { ChatExpiredSessionSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { readThreadCustom } from '../adapters/assistantUi/threadListAdapter';
 import type { SessionSignalActivity } from '../application/signals';
 import { describeError } from '../application/describeError';
+import { ExpiredSessionList } from './ExpiredSessionList';
+import {
+  SidebarConfirmDialog,
+  type PendingConfirm,
+} from './SidebarConfirmDialog';
 import { cx } from './styles';
-
-type PendingConfirm =
-  | {
-      kind: 'delete';
-      title: string;
-      isArchived: boolean;
-      waitingApproval: boolean;
-      onDelete(): void;
-      onArchive?(): void;
-    }
-  | {
-      kind: 'archive';
-      title: string;
-      onArchive(): void;
-    };
-
-type SidebarContextValue = {
-  openId: string;
-  signalActivities: Record<string, SessionSignalActivity>;
-  onClearError(): void;
-  onUnarchive(remoteId: string): void;
-  onRequestConfirm(confirm: PendingConfirm): void;
-  onSelectConversation?(): void;
-};
-
-const SidebarContext = createContext<SidebarContextValue>({
-  openId: '',
-  signalActivities: {},
-  onClearError: () => {},
-  onUnarchive: () => {},
-  onRequestConfirm: () => {},
-});
-
-const DEFAULT_TITLE = 'New conversation';
-
-type DisplayBadge = 'running' | 'waiting_approval' | 'replied';
-
-function badgeFor(
-  remoteId: string | undefined,
-  openId: string,
-  listActivity: 'running' | 'waiting_approval' | undefined,
-  signalActivities: Record<string, SessionSignalActivity>,
-): DisplayBadge | undefined {
-  if (!remoteId) return listActivity;
-  const pushed = signalActivities[remoteId];
-  if (pushed === 'running' || pushed === 'waiting_approval') return pushed;
-  if (pushed === 'replied') {
-    return remoteId === openId ? undefined : 'replied';
-  }
-  if (pushed === 'idle') return undefined;
-  return listActivity;
-}
-
-const BADGE_LABEL: Record<DisplayBadge, string> = {
-  running: 'Processing',
-  waiting_approval: 'Waiting for approval',
-  replied: 'New reply',
-};
-
-const BADGE_CLASS: Record<DisplayBadge, string> = {
-  running: 'chat-conversation-badge-running',
-  waiting_approval: 'chat-conversation-badge-waiting',
-  replied: 'chat-conversation-badge-replied',
-};
-
-function ThreadListItemRow() {
-  const aui = useAui();
-  const item = useAuiState(s => s.threadListItem);
-  const {
-    openId,
-    signalActivities,
-    onClearError,
-    onUnarchive,
-    onRequestConfirm,
-    onSelectConversation,
-  } = useContext(SidebarContext);
-  const [renaming, setRenaming] = useState(false);
-  const [draft, setDraft] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const remoteId = item.remoteId ?? item.id;
-  const isArchived = item.status === 'archived';
-  const isSelected = Boolean(openId && remoteId === openId);
-  const custom = readThreadCustom(item.custom);
-  const displayTitle = item.title || custom.previewTitle || DEFAULT_TITLE;
-  const badge = badgeFor(remoteId, openId, custom.activity, signalActivities);
-  const waitingApproval = badge === 'waiting_approval';
-
-  useEffect(() => {
-    if (renaming) {
-      inputRef.current?.focus();
-    }
-  }, [renaming]);
-
-  const startRename = () => {
-    onClearError();
-    // Initial value is the actual stored title, or empty when untitled.
-    setDraft(item.title ?? '');
-    setRenaming(true);
-  };
-
-  const cancelRename = () => {
-    setRenaming(false);
-  };
-
-  const submitRename = (event: FormEvent) => {
-    event.preventDefault();
-    const trimmed = draft.trim();
-    if (!trimmed) return;
-    onClearError();
-    aui.threadListItem.rename(trimmed);
-    setRenaming(false);
-  };
-
-  const togglePin = () => {
-    onClearError();
-    aui.threadListItem.updateCustom({
-      ...item.custom,
-      pinned: !custom.pinned,
-    });
-  };
-
-  return (
-    <ThreadListItemPrimitive.Root
-      className={cx(
-        'chat-conversation',
-        isSelected && 'chat-conversation-selected',
-      )}
-    >
-      {renaming ? (
-        <form
-          className={cx('chat-conversation-rename')}
-          onSubmit={submitRename}
-        >
-          <input
-            ref={inputRef}
-            type="text"
-            className={cx('chat-conversation-rename-input')}
-            aria-label="Conversation title"
-            value={draft}
-            onChange={e => setDraft(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                cancelRename();
-              }
-            }}
-          />
-          <button
-            type="submit"
-            className={cx('chat-icon-button')}
-            aria-label="Save title"
-            disabled={!draft.trim()}
-          >
-            <RiCheckLine size="1em" />
-          </button>
-          <button
-            type="button"
-            className={cx('chat-icon-button')}
-            aria-label="Cancel rename"
-            onClick={cancelRename}
-          >
-            <RiCloseLine size="1em" />
-          </button>
-        </form>
-      ) : (
-        <div className={cx('chat-conversation-row')}>
-          <ThreadListItemPrimitive.Trigger
-            className={cx('chat-conversation-open')}
-            aria-current={isSelected || undefined}
-            onClick={event => {
-              onClearError();
-              if (isArchived) {
-                event.preventDefault();
-                aui.threadListItem.switchTo({ unarchive: false });
-              }
-              onSelectConversation?.();
-            }}
-          >
-            {custom.pinned && (
-              <RiPushpinFill
-                size="0.85em"
-                className={cx('chat-pin-indicator')}
-                aria-hidden="true"
-              />
-            )}
-            <span className={cx('chat-conversation-title')}>
-              <ThreadListItemPrimitive.Title
-                fallback={custom.previewTitle || DEFAULT_TITLE}
-              />
-            </span>
-          </ThreadListItemPrimitive.Trigger>
-          <div className={cx('chat-conversation-actions')}>
-            {!isArchived && (
-              <button
-                type="button"
-                className={cx(
-                  'chat-icon-button',
-                  custom.pinned && 'chat-icon-button-active',
-                )}
-                aria-label={
-                  custom.pinned
-                    ? `Unpin conversation ${displayTitle}`
-                    : `Pin conversation ${displayTitle}`
-                }
-                aria-pressed={custom.pinned}
-                onClick={togglePin}
-              >
-                {custom.pinned ? (
-                  <RiPushpinFill size="1em" />
-                ) : (
-                  <RiPushpinLine size="1em" />
-                )}
-              </button>
-            )}
-            <button
-              type="button"
-              className={cx('chat-icon-button')}
-              aria-label={`Rename conversation ${displayTitle}`}
-              onClick={startRename}
-            >
-              <RiPencilLine size="1em" />
-            </button>
-            {isArchived ? (
-              <button
-                type="button"
-                className={cx('chat-icon-button')}
-                aria-label={`Unarchive conversation ${displayTitle}`}
-                onClick={() => onUnarchive(remoteId)}
-              >
-                <RiInboxUnarchiveLine size="1em" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                className={cx('chat-icon-button')}
-                aria-label={`Archive conversation ${displayTitle}`}
-                onClick={() => {
-                  onClearError();
-                  if (waitingApproval) {
-                    onRequestConfirm({
-                      kind: 'archive',
-                      title: displayTitle,
-                      onArchive: () => aui.threadListItem.archive(),
-                    });
-                  } else {
-                    aui.threadListItem.archive();
-                  }
-                }}
-              >
-                <RiArchiveLine size="1em" />
-              </button>
-            )}
-            <button
-              type="button"
-              className={cx('chat-icon-button')}
-              aria-label={`Delete conversation ${displayTitle}`}
-              onClick={() => {
-                onClearError();
-                onRequestConfirm({
-                  kind: 'delete',
-                  title: displayTitle,
-                  isArchived,
-                  waitingApproval,
-                  onDelete: () => aui.threadListItem.delete(),
-                  ...(!isArchived && {
-                    onArchive: () => aui.threadListItem.archive(),
-                  }),
-                });
-              }}
-            >
-              <RiDeleteBinLine size="1em" />
-            </button>
-          </div>
-        </div>
-      )}
-      {badge && (
-        <span className={cx('chat-conversation-badge', BADGE_CLASS[badge])}>
-          {BADGE_LABEL[badge]}
-        </span>
-      )}
-    </ThreadListItemPrimitive.Root>
-  );
-}
+import {
+  SidebarContext,
+  ThreadListItemRow,
+  type SidebarContextValue,
+} from './ThreadListItemRow';
 
 /** Which list the sidebar shows. */
 export type SidebarTab = 'sessions' | 'expired';
-
-export const EXPIRED_EMPTY_TEXT =
-  'No expired conversations. A conversation that the retention removes is kept here, read-only.';
-
-function formatDate(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString();
-}
 
 /** The button under a list that has more pages: it reads the next one. */
 function LoadMore({ onLoadMore }: { onLoadMore(): void }) {
@@ -351,50 +42,6 @@ function LoadMore({ onLoadMore }: { onLoadMore(): void }) {
     <Button variant="secondary" onPress={onLoadMore}>
       Load more
     </Button>
-  );
-}
-
-/** The expired sessions of the user (SE-07); a row opens one, read-only. */
-function ExpiredSessionList({
-  items,
-  openId,
-  onOpen,
-}: {
-  items: readonly ChatExpiredSessionSummary[];
-  openId: string;
-  onOpen(id: string): void;
-}) {
-  if (items.length === 0) {
-    return <div className={cx('chat-sidebar-empty')}>{EXPIRED_EMPTY_TEXT}</div>;
-  }
-  return (
-    <ul className={cx('chat-expired-list')} aria-label="Expired conversations">
-      {items.map(item => {
-        const selected = item.id === openId;
-        const title = item.title || DEFAULT_TITLE;
-        return (
-          <li
-            key={item.id}
-            className={cx(
-              'chat-conversation',
-              selected && 'chat-conversation-selected',
-            )}
-          >
-            <button
-              type="button"
-              className={cx('chat-conversation-open')}
-              aria-current={selected || undefined}
-              onClick={() => onOpen(item.id)}
-            >
-              <span className={cx('chat-conversation-title')}>{title}</span>
-            </button>
-            <span className={cx('chat-conversation-meta')}>
-              Expired {formatDate(item.expiredAt)}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 
@@ -475,20 +122,7 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
     actionError ?? (loadError ? describeError(loadError) : undefined);
 
   const [confirm, setConfirm] = useState<PendingConfirm>();
-  const confirmTitleId = useId();
-  const confirmBodyId = useId();
-
-  useEffect(() => {
-    if (!confirm) return undefined;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setConfirm(undefined);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [confirm]);
+  const closeConfirm = useCallback(() => setConfirm(undefined), []);
 
   const contextValue = useMemo<SidebarContextValue>(
     () => ({
@@ -663,85 +297,7 @@ export function ThreadListSidebar(props: ThreadListSidebarProps) {
         )}
       </nav>
       {confirm && (
-        <div className={cx('chat-confirm-backdrop')}>
-          <div
-            className={cx('chat-confirm-dialog')}
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby={confirmTitleId}
-            aria-describedby={confirmBodyId}
-          >
-            <h2 id={confirmTitleId} className={cx('chat-confirm-title')}>
-              {confirm.kind === 'delete'
-                ? 'Delete conversation?'
-                : 'Archive conversation with pending approval?'}
-            </h2>
-            <p id={confirmBodyId} className={cx('chat-confirm-body')}>
-              {confirm.kind === 'delete' ? (
-                <>
-                  This permanently deletes &ldquo;{confirm.title}&rdquo;,
-                  including all messages and attachments. This cannot be undone.
-                  {!confirm.isArchived &&
-                    ' You can archive it instead to hide it from your active list.'}
-                  {confirm.waitingApproval &&
-                    ' This conversation has a pending approval that will be cancelled.'}
-                </>
-              ) : (
-                <>
-                  &ldquo;{confirm.title}&rdquo; has an action waiting for your
-                  approval. Archiving it cancels the pending approval.
-                </>
-              )}
-            </p>
-            <div className={cx('chat-confirm-actions')}>
-              <Button
-                variant="secondary"
-                size="small"
-                onPress={() => setConfirm(undefined)}
-              >
-                Cancel
-              </Button>
-              {confirm.kind === 'delete' && confirm.onArchive && (
-                <Button
-                  variant="secondary"
-                  size="small"
-                  onPress={() => {
-                    const runArchive = confirm.onArchive;
-                    setConfirm(undefined);
-                    runArchive?.();
-                  }}
-                >
-                  Archive instead
-                </Button>
-              )}
-              {confirm.kind === 'delete' ? (
-                <Button
-                  variant="primary"
-                  size="small"
-                  onPress={() => {
-                    const runDelete = confirm.onDelete;
-                    setConfirm(undefined);
-                    runDelete();
-                  }}
-                >
-                  Delete permanently
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  size="small"
-                  onPress={() => {
-                    const runArchive = confirm.onArchive;
-                    setConfirm(undefined);
-                    runArchive();
-                  }}
-                >
-                  Archive and cancel approval
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
+        <SidebarConfirmDialog confirm={confirm} onClose={closeConfirm} />
       )}
     </SidebarContext.Provider>
   );
