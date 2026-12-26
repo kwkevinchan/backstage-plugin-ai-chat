@@ -16,10 +16,13 @@
 
 import type { AgentDefinition } from '../agent';
 import {
+  noticeOf,
+  SUMMARY_LABEL,
+  SUMMARY_NOTICE,
   TRAILING_CONTEXT_NOTICE,
   UNTRUSTED_OUTPUT_NOTICE,
-  type PromptOverrides,
-} from './types';
+} from './notices';
+import type { ModelMessage, PromptOverrides } from './types';
 
 export function joinParts(parts: readonly (string | undefined)[]): string {
   return parts
@@ -33,11 +36,21 @@ export function systemPromptOf(
   instructions: readonly string[],
   prompts?: PromptOverrides,
 ): string {
-  const toolResultNotice =
-    prompts?.toolResultNotice === false
-      ? undefined
-      : prompts?.toolResultNotice ?? UNTRUSTED_OUTPUT_NOTICE;
+  const toolResultNotice = noticeOf(
+    prompts?.toolResultNotice,
+    UNTRUSTED_OUTPUT_NOTICE,
+  );
   return joinParts([agent.systemPrompt, toolResultNotice, ...instructions]);
+}
+
+/** The first message of an input that starts with the summary `text`. */
+export function summaryMessage(
+  text: string,
+  prompts?: PromptOverrides,
+): ModelMessage {
+  const notice =
+    noticeOf(prompts?.summaryNotice, SUMMARY_NOTICE) ?? SUMMARY_LABEL;
+  return { role: 'user', content: `${notice}\n${text}` };
 }
 
 /**

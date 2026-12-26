@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import { tool } from '../domain/fixtures';
+import { tool } from '../domain/__testUtils__/items';
 import { callTool, say, type FakeTool } from '../testing';
-import { kit } from '../testing/fixture';
+import { kit } from './__testUtils__/kit';
 import {
   DESCRIBE_PORTAL_TOOL_ID,
   LOAD_TOOLS_TOOL_ID,

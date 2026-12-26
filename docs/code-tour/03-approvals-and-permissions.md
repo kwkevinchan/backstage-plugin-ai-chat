@@ -5,6 +5,7 @@ English | [繁體中文](../zh-TW/code-tour/03-approvals-and-permissions.md)
 - **Covered paths**:
   - `packages/ai-chat-harness/src/domain/policy.ts`
   - `packages/ai-chat-harness/src/application/steps/callModel.ts`
+  - `packages/ai-chat-harness/src/application/steps/classifyToolCall.ts`
   - `packages/ai-chat-harness/src/application/steps/executeTools.ts`
   - `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts`
   - `plugins/ai-chat-backend/src/application/resumeIfDecided.ts`
@@ -50,7 +51,7 @@ While the Run waits for approval, its state is `waiting_approval`. No backend ho
 3. **Close the calls that cannot run immediately.**
    - **What**: If the tool does not exist, or the input does not match the schema, the result is `invalid`. If the policy is `deny`, or the call is over the tool call limit, the result is `denied`. These results are written in the same append as the call.
    - **Why**: These calls do not need to ask the user. One write means that the log has no intermediate state of "a call that will never have a result".
-   - **Where**: `packages/ai-chat-harness/src/application/steps/callModel.ts#classify`
+   - **Where**: `packages/ai-chat-harness/src/application/steps/classifyToolCall.ts#classifyToolCall`
 4. **Stop and wait for approval.**
    - **What**: `needsApproval` returns true for a call whose `policy` is `ask` or that is not read-only. If `decideNextAction` finds such a call without a decision, it returns `wait_approval`. `RunSupervisor` writes the Run as `waiting_approval`, clears the lease and releases the slot.
    - **Why**: The calls of one Step run only after all of them have a decision. This prevents writes that run only half.

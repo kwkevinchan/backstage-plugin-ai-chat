@@ -1,0 +1,309 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { isRunStart } from '../inputs';
+import type {
+  AttachmentRef,
+  Item,
+  ToolCallItem,
+  ToolResultBody,
+  UserMessageBody,
+} from '../item';
+import { segmentPageOf, type SegmentPage } from './pageContext';
+import { referencesBlock } from './references';
+import { toolContent } from './toolResults';
+import type { ModelMessage, ModelReasoning, PromptOverrides } from './types';
+
+/** What the log says about the calls in it. */
+type Lookup = {
+  results: Map<string, ToolResultBody>;
+  decisions: Map<string, 'allow' | 'deny'>;
+  started: Set<string>;
+};
+
+function lookupOf(items: readonly Item[]): Lookup {
+  const results = new Map<string, ToolResultBody>();
+  // The first decision of a call counts, as in `decisionOf`.
+  const decisions = new Map<string, 'allow' | 'deny'>();
+  const started = new Set<string>();
+  for (const item of items) {
+    if (item.kind === 'tool_result' && !results.has(item.callId)) {
+      results.set(item.callId, item);
+    } else if (item.kind === 'approval' && !decisions.has(item.callId)) {
+      decisions.set(item.callId, item.decision);
+    } else if (item.kind === 'tool_started') {
+      started.add(item.callId);
+    }
+  }
+  return { results, decisions, started };
+}
+
+/**
+ * One piece of the conversation that is cut as a whole: a user message, or a
+ * step (the text of the agent, its calls and the answers to them).
+ */
+export type Segment = {
+  role: 'user' | 'assistant';
+  /** The `seq` of the first item that makes the segment. */
+  firstSeq: number;
+  /**
+   * The `seq` of the last item that makes the segment: for a step, the
+   * results, decisions and starts of its calls too.
+   */
+  lastSeq: number;
+  /** A message of the user that was inserted into a run that was running. */
+  inserted?: true;
+  /** The images of a user message that are still attached to it. */
+  attachments?: AttachmentRef[];
+  /** Page context metadata for a user message, used to re-attach after budget trimming. */
+  page?: SegmentPage;
+  messages: ModelMessage[];
+};
+
+type AssistantMessage = Extract<ModelMessage, { role: 'assistant' }>;
+
+/**
+ * Seq of the latest user message that starts a turn (not inserted). Reasoning
+ * and the `providerMetadata` of tool calls after this seq are sent back in the
+ * same turn (D-33).
+ */
+export function latestDirectUserSeq(
+  items: readonly Item[],
+): number | undefined {
+  let seq: number | undefined;
+  for (const item of items) {
+    if (isRunStart(item)) seq = item.seq;
+  }
+  return seq;
+}
+
+/**
+ * The index of the first message of the run among `segments` (the newest user
+ * message that is not inserted), or -1.
+ */
+export function runStartOf(segments: readonly Segment[]): number {
+  for (let i = segments.length - 1; i >= 0; i--) {
+    if (segments[i].role === 'user' && !segments[i].inserted) return i;
+  }
+  return -1;
+}
+
+/** Cuts the log into segments, each with the messages the model reads. */
+export function toSegments(
+  items: readonly Item[],
+  currentTurnAfterSeq?: number,
+  prompts?: PromptOverrides,
+  boundaryNonce?: string,
+): Segment[] {
+  const lookup = lookupOf(items);
+  const segments: Segment[] = [];
+  // Kept in an object: the helpers below change it, which the compiler does
+  // not follow for a plain variable.
+  const state: {
+    open?: {
+      segment: Segment;
+      message: AssistantMessage;
+      calls: ToolCallItem[];
+    };
+    pendingReasoning?: ModelReasoning;
+  } = {};
+  const inCurrentTurn = (item: Item) =>
+    currentTurnAfterSeq !== undefined && item.seq > currentTurnAfterSeq;
+  const stepOfCall = new Map<string, Segment>();
+  const extend = (callId: string, seq: number) => {
+    const segment = stepOfCall.get(callId);
+    if (segment) segment.lastSeq = Math.max(segment.lastSeq, seq);
+  };
+
+  // Ends the assistant message in progress: sets its calls and adds the
+  // answer of every call right after it.
+  const close = () => {
+    const open = state.open;
+    if (!open) return;
+    const calls = [...open.calls].sort((a, b) => a.position - b.position);
+    open.message.toolCalls = calls.map(call => ({
+      callId: call.callId,
+      toolId: call.toolId,
+      input: call.input,
+      ...(call.providerMetadata &&
+        inCurrentTurn(call) && { providerMetadata: call.providerMetadata }),
+    }));
+    for (const call of calls) {
+      open.segment.messages.push({
+        role: 'tool',
+        callId: call.callId,
+        content: toolContent(
+          call.toolId,
+          lookup.results.get(call.callId),
+          lookup.decisions.get(call.callId) === 'deny',
+          lookup.started.has(call.callId),
+          prompts,
+          boundaryNonce,
+        ),
+      });
+    }
+    state.open = undefined;
+  };
+
+  const openMessage = (text: string, firstSeq: number) => {
+    close();
+    const message: AssistantMessage = {
+      role: 'assistant',
+      content: text,
+      toolCalls: [],
+      ...(state.pendingReasoning && { reasoning: state.pendingReasoning }),
+    };
+    state.pendingReasoning = undefined;
+    const segment: Segment = {
+      role: 'assistant',
+      firstSeq,
+      lastSeq: firstSeq,
+      messages: [message],
+    };
+    segments.push(segment);
+    const created = { segment, message, calls: [] as ToolCallItem[] };
+    state.open = created;
+    return created;
+  };
+
+  let lastPageKey: string | undefined;
+
+  for (const item of items) {
+    switch (item.kind) {
+      case 'user_message': {
+        close();
+        if (item.delivery !== 'inserted') {
+          state.pendingReasoning = undefined;
+        }
+        const page =
+          item.page &&
+          segmentPageOf(
+            item.page,
+            lastPageKey,
+            Boolean(item.references && item.references.length > 0),
+            prompts,
+            boundaryNonce,
+          );
+        if (page) lastPageKey = page.key;
+        segments.push({
+          role: 'user',
+          firstSeq: item.seq,
+          lastSeq: item.seq,
+          ...(item.delivery === 'inserted' ? { inserted: true as const } : {}),
+          ...(item.attachments && item.attachments.length > 0
+            ? { attachments: item.attachments }
+            : {}),
+          ...(page ? { page } : {}),
+          messages: [
+            {
+              role: 'user',
+              content: userContent(item, page, prompts),
+              ...(item.attachments && item.attachments.length > 0
+                ? {
+                    images: item.attachments.map(ref => ({
+                      attachmentId: ref.id,
+                      mediaType: ref.mediaType,
+                      name: ref.name,
+                    })),
+                  }
+                : {}),
+            },
+          ],
+        });
+        break;
+      }
+      case 'agent_message':
+        openMessage(item.text, item.seq);
+        break;
+      case 'tool_call': {
+        // The calls of one step follow the text of that step. Step numbers
+        // start again in every run, so the run has to match too.
+        const open = state.open;
+        const target =
+          open &&
+          open.calls.every(c => c.step === item.step && c.runId === item.runId)
+            ? open
+            : openMessage('', item.seq);
+        target.calls.push(item);
+        stepOfCall.set(item.callId, target.segment);
+        extend(item.callId, item.seq);
+        break;
+      }
+      case 'tool_result':
+        close();
+        extend(item.callId, item.seq);
+        break;
+      case 'approval':
+      case 'tool_started':
+        extend(item.callId, item.seq);
+        break;
+      case 'reasoning':
+        // Same-turn tool-call loop (D-33): send this turn's reasoning back.
+        if (inCurrentTurn(item)) {
+          state.pendingReasoning = {
+            text: item.text,
+            ...(item.providerMetadata && {
+              providerMetadata: item.providerMetadata,
+            }),
+          };
+        }
+        break;
+      default:
+        break;
+    }
+  }
+  close();
+  return segments;
+}
+
+/**
+ * What the model reads for a message of the user: the text, and, when the
+ * message has a page (B-01) that changed since the previous sent page in the
+ * live window, one line before it that says where the user is, then the
+ * references of the message (B-04). They are in the message, not in the system
+ * prompt. The client gives the page and the references, so each value is
+ * written as JSON: a line break or a quote in it cannot end the line and start
+ * text that looks like the user's.
+ */
+function userContent(
+  item: UserMessageBody,
+  page?: SegmentPage,
+  prompts?: PromptOverrides,
+): string {
+  const before = [
+    ...(page?.attached ? [page.line] : []),
+    ...(item.references && item.references.length > 0
+      ? [referencesBlock(item.references, prompts)]
+      : []),
+  ];
+  return before.length > 0 ? `${before.join('\n')}\n\n${item.text}` : item.text;
+}
+
+/**
+ * Takes the images off a user message and says so in one line each after its
+ * text, with `reason` (`left out`, or why they are not sent).
+ */
+export function replaceImages(segment: Segment, reason: string): void {
+  const refs = segment.attachments;
+  if (!refs) return;
+  const [message] = segment.messages;
+  if (message?.role !== 'user') return;
+  const lines = refs.map(ref => `[image: ${ref.name}, ${reason}]`);
+  segment.messages = [
+    { role: 'user', content: [message.content, ...lines].join('\n') },
+  ];
+  delete segment.attachments;
+}
