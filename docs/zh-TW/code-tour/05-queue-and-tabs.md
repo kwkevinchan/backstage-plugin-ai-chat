@@ -62,7 +62,7 @@ Run 進行中的新訊息有兩條路。插入訊息直接寫成一筆 `delivery
      - `plugins/ai-chat-backend/src/application/usecases/QueueService.ts#QueueService`
      - `plugins/ai-chat-backend/src/domain/queue.ts#DEFAULT_QUEUE_MAX_MESSAGES`
 6. **Run 結束後決定佇列怎麼辦。**
-   - **做什麼**：`createAfterRun` 依序判斷：等核准就不動；佇列空了就不動；不是正常結束就暫停；權杖撐不過下一個 Run 就暫停；後端關機中就暫停；其他情形用剛結束的 Run 的身分送出第一則。結果以 `queue.state` 事件送給訂閱者。
+   - **做什麼**：`createAfterRun` 依序判斷：等核准就不動；佇列空了就不動；Run 用的是委派憑證就暫停；不是正常結束就暫停；權杖撐不過下一個 Run 就暫停；後端關機中就暫停；其他情形用剛結束的 Run 的身分送出第一則。結果以 `queue.state` 事件送給訂閱者。
    - **為什麼**：自動送出的 Run 沒有使用者在旁邊看。權杖不夠撐完一個 Run，工具會在中途失敗。
    - **在哪裡**：
      - `plugins/ai-chat-backend/src/application/afterRun.ts#createAfterRun`

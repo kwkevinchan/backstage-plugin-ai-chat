@@ -833,6 +833,10 @@ Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-ba
 | 400    | `ImagesNotSupported`                | Model does not read images, or runtime does not support images                                                                                              |
 | 400    | `TooManyImageBytes`                 | Too many image bytes in one model input                                                                                                                     |
 | 400    | `EmptyMessage`                      | Updated queued message has neither text nor images                                                                                                          |
+| 400    | `RetryNotSupported`                 | The Agent of the Session uses an external runtime, so a Run cannot be retried                                                                               |
+| 400    | `ModelNotAllowed`                   | The Agent does not allow this model                                                                                                                         |
+| 400    | `ReasoningNotSupported`             | The model does not support a reasoning effort                                                                                                               |
+| 400    | `ModelSelectionNotSupported`        | The Agent uses an external runtime, so a model or a reasoning effort cannot be selected                                                                     |
 | 400    | `AttachmentNotFound`                | Image referenced by a message does not exist or belongs to another Session                                                                                  |
 | 401    | `AuthenticationError`               | Missing credentials                                                                                                                                         |
 | 403    | `NotAllowedError`                   | Credentials are not a user token                                                                                                                            |
@@ -843,6 +847,7 @@ Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-ba
 | 404    | `AttachmentNotFound`                | Image does not exist or caller cannot read it                                                                                                               |
 | 409    | `ConflictError`                     | Session has an active Run; call or Run is not waiting; Run already ended; Run changed concurrently (message: `The run changed in the meantime. Try again.`) |
 | 409    | `RunNotRunning`                     | Run cannot accept inserted messages                                                                                                                         |
+| 409    | `RunNotLast`                        | The Run to retry is not the last Run of the Session                                                                                                         |
 | 409    | `InsertLimitReached`                | Run reached the inserted message limit                                                                                                                      |
 | 409    | `InsertNotSupported`                | Runtime does not support inserted messages                                                                                                                  |
 | 409    | `NoActiveRun`                       | No active Run to queue behind                                                                                                                               |

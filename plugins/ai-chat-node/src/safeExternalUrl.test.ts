@@ -83,6 +83,37 @@ describe('safeExternalUrl', () => {
     );
   });
 
+  it('sends authHeaders on redirects within the origin, and not to another origin', async () => {
+    const locations: Record<string, string> = {
+      'https://agent.example.com/v1': '/v2',
+      'https://agent.example.com/v2': 'https://other.example.com/v3',
+    };
+    const requests: Array<[string, string | null]> = [];
+    const baseFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      requests.push([url, new Headers(init?.headers).get('authorization')]);
+      return locations[url]
+        ? new Response(null, {
+            status: 302,
+            headers: { location: locations[url] },
+          })
+        : new Response('ok');
+    };
+    const safeFetch = createSafeExternalFetch(baseFetch, {
+      dnsLookup: publicDns,
+      authHeaders: { Authorization: 'Bearer secret-token' },
+    });
+
+    const response = await safeFetch('https://agent.example.com/v1');
+
+    expect(await response.text()).toBe('ok');
+    expect(requests).toEqual([
+      ['https://agent.example.com/v1', 'Bearer secret-token'],
+      ['https://agent.example.com/v2', 'Bearer secret-token'],
+      ['https://other.example.com/v3', null],
+    ]);
+  });
+
   it('strips credentials/query from urlForLog and redacts secrets from errors', () => {
     expect(urlForLog('https://user:pass@agent.example.com/path?key=1#h')).toBe(
       'https://agent.example.com/path',

@@ -31,7 +31,7 @@ import {
   PANEL_PINNED_STORAGE_KEY,
   readStoredPanelPinned,
 } from '../application/usePanelPinned';
-import { mockApi, streamResponse } from '../testData';
+import { mockApi, session, streamResponse } from '../testData';
 import { AiChatPanel } from './AiChatPanel';
 
 function createMockSignals() {
@@ -324,6 +324,55 @@ describe('AiChatPanel pin mode and collapsed status indicator', () => {
     expect(
       screen.getByRole('button', { name: 'Open AI chat' }),
     ).toBeInTheDocument();
+  });
+
+  it('polls the conversation while closed without Signals: running, waiting for approval, then a new reply', async () => {
+    const api = mockApi();
+    api.sendMessage.mockResolvedValue(
+      streamResponse([
+        { type: 'start', messageId: 'run_r-1' },
+        { type: 'finish', finishReason: 'stop' },
+      ]),
+    );
+    await renderPanelWithSignals({ api });
+    await userEvent.click(screen.getByRole('button', { name: 'Open AI chat' }));
+    await userEvent.type(screen.getByLabelText('Message'), 'hello{Enter}');
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
+
+    jest.useFakeTimers();
+    try {
+      const poll = async (activity?: 'running' | 'waiting_approval') => {
+        api.listSessions.mockResolvedValue([
+          { ...session, ...(activity && { activity }) },
+        ]);
+        await act(async () => {
+          jest.advanceTimersByTime(15_000);
+        });
+      };
+
+      // An open panel does not poll.
+      await poll('running');
+      expect(api.listSessions).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close AI chat' }));
+      await poll('running');
+      expect(
+        screen.getByRole('button', { name: 'AI Chat (running)' }),
+      ).toBeInTheDocument();
+
+      await poll('waiting_approval');
+      expect(
+        screen.getByRole('button', { name: 'AI Chat (waiting for approval)' }),
+      ).toBeInTheDocument();
+
+      await poll();
+      expect(
+        screen.getByRole('button', { name: 'AI Chat (new reply)' }),
+      ).toBeInTheDocument();
+      expect(api.listSessions).toHaveBeenCalledTimes(3);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('does not render the floating tab on /ai-chat routes even when a signal is active', async () => {

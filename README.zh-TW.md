@@ -65,6 +65,7 @@ Backstage AI Chat 為 Backstage 提供具權限控管與稽核紀錄的 AI 對�
 - [參考文件](docs/zh-TW/reference/README.md)
 - [術語表](docs/zh-TW/glossary.md)
 - [公開介面契約](docs/zh-TW/public-interfaces.md)
+- [行為規格](docs/zh-TW/spec.md)
 - [架構說明](docs/zh-TW/architecture.md)
 - [可觀測性](docs/zh-TW/observability.md)
 - [程式碼導覽](docs/zh-TW/code-tour/README.md)

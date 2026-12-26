@@ -94,7 +94,7 @@
 ## 結果
 
 - 排程依 `syncIntervalSeconds` 做增量同步。文件內容的 SHA-256 沒變就略過。Catalog 刪除或 TechDocs 回 404 的文件會從索引移除。暫時性的非 404 錯誤會保留已索引的 TechDocs。
-- 全文檢索使用 ASCII 與中日韓雙字元。第一名與第二名的全文分數比達到 `strongSignalRatio` 時，直接回全文結果，不做 RRF。其他情況在有向量時做混合 RRF，常數 k 是 60。k 與每批 64 段不是設定鍵。
+- 全文檢索使用 ASCII 與中日韓雙字元。第一名與第二名的全文分數比達到 `strongSignalRatio`，或只有一筆命中時，直接回全文結果，不做 RRF。其他情況在有向量時做混合 RRF，常數 k 是 60。k 與每批 64 段不是設定鍵。
 - 使用者讀不到的實體不會出現在 `knowledge.search`。大綱、章節與草稿對讀不到或找不到的文件回 NotFound，不透露文件是否存在。
 - `knowledge.read_section` 依 `maxSectionChars` 分頁。
 - `knowledge.draft_org_doc` 回傳 Markdown，以及一段圍起來的 `codeAgentSpec`。它不保存 Git 憑證，也不啟動委派或長任務。

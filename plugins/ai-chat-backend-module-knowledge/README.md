@@ -14,7 +14,7 @@ Optional Backstage AI Chat backend module that indexes TechDocs and Catalog docu
 
 - **PostgreSQL** is required for the `ai-chat` backend database. Startup fails fast with an explicit error when running on SQLite.
 - Migrations are tracked in a dedicated `knex_migrations_knowledge` table so they do not conflict with `@kwkevinchan/backstage-plugin-ai-chat-backend`.
-- **Optional `pgvector` for hybrid search**: When `aiChat.knowledge.embedding` is omitted, `pgvector` is not required and the module runs in full-text-only mode. When enabling `aiChat.knowledge.embedding` on managed PostgreSQL where the backend role cannot create extensions, ask a database administrator to run `CREATE EXTENSION IF NOT EXISTS vector;` first. Changing the embedding model or dimensions requires re-indexing (and dropping/altering the `embedding` column when dimensions change).
+- **Optional `pgvector` for hybrid search**: The module runs in full-text-only mode, without `pgvector`, only when no embedding is configured: `aiChat.knowledge.embedding`, `aiChat.knowledge.embeddingId`, and `aiChat.embedding` are all omitted. When `aiChat.embedding` is set and `aiChat.knowledge` names no embedding of its own, the module reuses it and needs `pgvector`. When an embedding is used on managed PostgreSQL where the backend role cannot create extensions, ask a database administrator to run `CREATE EXTENSION IF NOT EXISTS vector;` first. Changing the embedding model or dimensions requires re-indexing (and dropping/altering the `embedding` column when dimensions change).
 
 ## Installation
 
@@ -48,8 +48,12 @@ aiChat:
     chunkTokenLimit: 256
     # Maximum characters returned per page by knowledge.read_section. Positive integer. Default: 12000.
     maxSectionChars: 12000
+    # To reuse a managed embedding, set embeddingId (`default` for aiChat.embedding, or a key of aiChat.embeddings)
+    # instead of the embedding block below.
+    # embeddingId: default
     # Optional OpenAI-compatible embedding configuration for pgvector hybrid search (RRF).
-    # Omit to run in full-text-only mode (no pgvector extension required).
+    # When both are omitted, aiChat.embedding is reused if it is set. Without it, the module runs in
+    # full-text-only mode (no pgvector extension required).
     embedding:
       baseUrl: https://api.openai.com/v1
       model: text-embedding-3-small
