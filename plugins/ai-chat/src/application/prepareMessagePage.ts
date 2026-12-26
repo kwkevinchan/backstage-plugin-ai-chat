@@ -58,17 +58,15 @@ function normalizeHookParams(
   if (!params || typeof params !== 'object' || Array.isArray(params)) {
     return undefined;
   }
-  const out: Record<string, string> = {};
-  let count = 0;
+  const entries: Array<[string, string]> = [];
   for (const [rawKey, rawValue] of Object.entries(params)) {
-    if (count >= MAX_PAGE_PARAMS) break;
+    if (entries.length >= MAX_PAGE_PARAMS) break;
     const key = normalizeHookString(rawKey, MAX_PAGE_PARAM_KEY_LENGTH);
     const value = normalizeHookString(rawValue, MAX_PAGE_PARAM_VALUE_LENGTH);
     if (!key || !value) continue;
-    out[key] = value;
-    count += 1;
+    entries.push([key, value]);
   }
-  return count > 0 ? out : undefined;
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 function normalizeHookActions(actions: unknown): string[] | undefined {
@@ -121,19 +119,17 @@ function cleanJsonValue(
       }
       return out;
     }
-    const out: Record<string, PageDataValue> = {};
-    let count = 0;
+    const entries: Array<[string, PageDataValue]> = [];
     for (const [rawKey, rawVal] of Object.entries(value)) {
-      if (count >= MAX_DATA_OBJECT_KEYS) break;
+      if (entries.length >= MAX_DATA_OBJECT_KEYS) break;
       const key = stripNul(rawKey);
       if (!key) continue;
       const cleaned = cleanJsonValue(rawVal, depth + 1, seen);
       if (cleaned !== undefined) {
-        out[key] = cleaned;
-        count += 1;
+        entries.push([key, cleaned]);
       }
     }
-    return out;
+    return Object.fromEntries(entries);
   } finally {
     seen.delete(value);
   }
@@ -206,7 +202,12 @@ export function buildMessagePageContext(
     return current;
   }
 
-  const hookContribution = getHookContribution?.();
+  let hookContribution: PageContextContribution | undefined;
+  try {
+    hookContribution = getHookContribution?.();
+  } catch {
+    hookContribution = undefined;
+  }
 
   const routes =
     inputConfig?.pageContext?.routes ?? BUILT_IN_PAGE_CONTEXT_ROUTES;

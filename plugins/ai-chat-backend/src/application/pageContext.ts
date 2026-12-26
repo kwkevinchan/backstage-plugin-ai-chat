@@ -106,6 +106,9 @@ export async function resolvePageContextForMessage(
   const entityRef =
     sanitized.entityRef ?? deriveEntityRefFromMatchedRoute(matched);
 
+  // On matched routes without an explicit hook override (`label`, `actions`, or
+  // `data`), `params` remains strictly subject to `route.queryParams`
+  // whitelisting so unlisted query parameters are never forwarded to the model.
   const hasHookOverride =
     sanitized.label !== undefined ||
     (sanitized.actions !== undefined && sanitized.actions.length > 0) ||

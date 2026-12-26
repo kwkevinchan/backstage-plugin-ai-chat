@@ -144,4 +144,44 @@ describe('pageSnapshot domain sanitization', () => {
 
     expect(sanitized).toEqual({ path: '/acme/deploys/42' });
   });
+
+  it('redacts values under sensitive key names in data and params and constructs objects safely', () => {
+    const keySecret = ['sk', '9876543210abcdefghijklmnop'].join('-');
+    const rawData = JSON.parse(
+      '{"password":"dummy-password-1","apiKey":"dummy-api-key-1","clientSecret":"dummy-client-secret-1","nested":{"accessToken":"dummy-token-1","authorization":"Basic ZHVtbXk=","safeField":"keep-me"},"__proto__":{"polluted":true}}',
+    );
+    const sanitized = sanitizePageContext(
+      {
+        path: '/custom/wizard',
+        params: {
+          password: 'dummy-param-password',
+          apiKey: 'dummy-param-key',
+          stage: 'canary',
+        },
+        data: Object.assign(rawData, { [`key-${keySecret}`]: 'visible' }),
+      },
+      { enabled: true, maxChars: 6000 },
+    );
+
+    expect(sanitized?.params).toEqual({
+      password: REDACTED,
+      apiKey: REDACTED,
+      stage: 'canary',
+    });
+    expect(sanitized?.data).toMatchObject({
+      password: REDACTED,
+      apiKey: REDACTED,
+      clientSecret: REDACTED,
+      nested: {
+        accessToken: REDACTED,
+        authorization: REDACTED,
+        safeField: 'keep-me',
+      },
+      [`key-${REDACTED}`]: 'visible',
+    });
+    expect(
+      Object.getPrototypeOf(sanitized?.data as Record<string, unknown>),
+    ).toBe(Object.prototype);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
 });

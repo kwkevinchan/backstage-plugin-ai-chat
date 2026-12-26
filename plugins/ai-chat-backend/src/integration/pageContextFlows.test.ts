@@ -571,4 +571,118 @@ describe('Page context lightweight cards, routes, boundaryNonce, and tool promot
       }),
     ).toThrow(/serialized/);
   });
+
+  it('re-attaches updated hook data on the same path, deduplicates unchanged follow-ups, and redacts sensitive key names in form drafts', async () => {
+    world = await createWorld();
+    const { gateway } = makeToolsGateway([]);
+    b = world.backend(
+      [[say('Draft 10% ok')], [say('Still 10% ok')], [say('Draft 50% ok')]],
+      { tools: gateway },
+    );
+
+    const draftPassword = ['dummy', 'draft', 'password'].join('-');
+    const draftApiKey = ['dummy', 'prod', 'key'].join('-');
+    const session = await b.useCases.createSession.execute({ principal: jane });
+    await drain(
+      await b.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'Check step 1',
+        page: {
+          path: '/acme/deploys/42',
+          label: 'Deploy Wizard (42)',
+          data: {
+            draft: {
+              canaryPercent: 10,
+              password: draftPassword,
+              apiKey: draftApiKey,
+            },
+          },
+        },
+      }),
+    );
+
+    // Same path + unchanged data -> deduplicated on turn 2.
+    await drain(
+      await b.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'Any risks?',
+        page: {
+          path: '/acme/deploys/42',
+          label: 'Deploy Wizard (42)',
+          data: {
+            draft: {
+              canaryPercent: 10,
+              password: draftPassword,
+              apiKey: draftApiKey,
+            },
+          },
+        },
+      }),
+    );
+
+    // Same path + updated canaryPercent -> re-attached on turn 3.
+    await drain(
+      await b.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'Check updated draft',
+        page: {
+          path: '/acme/deploys/42',
+          label: 'Deploy Wizard (42)',
+          data: {
+            draft: {
+              canaryPercent: 50,
+              password: draftPassword,
+              apiKey: draftApiKey,
+            },
+          },
+        },
+      }),
+    );
+
+    const turn3Users = b.model.inputs[2].messages.filter(
+      m => m.role === 'user',
+    );
+    expect(turn3Users).toHaveLength(3);
+    expect(turn3Users[0].content).toContain('"canaryPercent": 10');
+    expect(turn3Users[0].content).toContain('"password": "[redacted]"');
+    expect(turn3Users[0].content).toContain('"apiKey": "[redacted]"');
+    expect(turn3Users[0].content).not.toContain(draftPassword);
+    expect(turn3Users[0].content).not.toContain(draftApiKey);
+    expect(turn3Users[1].content).toBe('Any risks?');
+    expect(turn3Users[2].content).toContain('"canaryPercent": 50');
+  });
+
+  it('keeps strict route.queryParams whitelisting on matched routes when no hook label, actions, or data override is supplied', async () => {
+    world = await createWorld();
+    const { gateway } = makeToolsGateway([
+      tool('catalog:get-catalog-entity', true),
+    ]);
+    b = world.backend([[say('Checked entity')]], { tools: gateway });
+
+    const session = await b.useCases.createSession.execute({ principal: jane });
+    await drain(
+      await b.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'Check dependencies tab',
+        page: {
+          path: '/catalog/default/component/payments',
+          params: { tab: 'dependencies' },
+        },
+      }),
+    );
+
+    const stored = (await world.items.read(session.id)).find(
+      i => i.kind === 'user_message',
+    );
+    expect(stored?.kind === 'user_message' && stored.page).toEqual({
+      path: '/catalog/default/component/payments',
+      entityRef: 'component:default/payments',
+      params: { namespace: 'default', kind: 'component', name: 'payments' },
+      actions: ['catalog:get-catalog-entity'],
+    });
+  });
 });

@@ -85,13 +85,13 @@ export function DeployWizardPage(props: {
 
 ### `PageContextContribution` 的欄位
 
-| 欄位        | 型別                             | 效果                                                                                           |
-| ----------- | -------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `label`     | `string`                         | 人類可讀的頁面標籤；優先於 `aiChat.pageContext.routes` 的 `label`                              |
-| `entityRef` | `string`                         | 合法的 Backstage 實體參照（`[kind:][namespace/]name`）；優先於從路由推導的實體參照             |
-| `params`    | `Record<string, string>`         | 描述目前畫面的鍵值參數；會合併蓋在相符路由參數之上                                             |
-| `actions`   | `readonly string[]`              | 相關工具 ID；優先於相符路由的 `actions`，後端一定會與當下對話可用工具取交集                    |
-| `data`      | `ChatPageContext['data']` (JSON) | DOM 抓不到的結構化狀態（字串或 JSON 物件／陣列）；有提供時即啟用輕量頁面卡並略過 `<main>` 掃描 |
+| 欄位        | 型別                             | 效果                                                                                                                                                            |
+| ----------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`     | `string`                         | 人類可讀的頁面標籤；優先於 `aiChat.pageContext.routes` 的 `label`                                                                                               |
+| `entityRef` | `string`                         | 合法的 Backstage 實體參照（`[kind:][namespace/]name`）；優先於從路由推導的實體參照                                                                              |
+| `params`    | `Record<string, string>`         | 描述目前畫面的鍵值參數；會合併蓋在相符路由參數之上（在已匹配路由上若要附加未列入 `queryParams` 白名單的自訂 `params`，須一併提供 `label`、`actions` 或 `data`） |
+| `actions`   | `readonly string[]`              | 相關工具 ID；優先於相符路由的 `actions`，後端一定會與當下對話可用工具取交集                                                                                     |
+| `data`      | `ChatPageContext['data']` (JSON) | DOM 抓不到的結構化狀態（字串或 JSON 物件／陣列）；有提供時即啟用輕量頁面卡並略過 `<main>` 掃描                                                                  |
 
 ### 優先順序與回退
 

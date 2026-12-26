@@ -17,6 +17,7 @@
 import type {
   AttachmentRef,
   Item,
+  JsonValue,
   MessageReference,
   PageContext,
   ReferencedEntity,
@@ -278,11 +279,39 @@ export function toSegments(
   return segments;
 }
 
+function canonicalJson(value: JsonValue): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalJson).join(',')}]`;
+  }
+  const keys = Object.keys(value).sort();
+  const pairs = keys.map(
+    key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`,
+  );
+  return `{${pairs.join(',')}}`;
+}
+
 /** Deduplication key for a page context within the live model-input window. */
 export function pageDedupKey(page: PageContext): string {
   const entries = sortedParamEntries(page.params);
-  if (entries.length === 0) return page.path;
-  return `${page.path}?${JSON.stringify(entries)}`;
+  const parts: string[] = [];
+  if (entries.length > 0) parts.push(`p=${JSON.stringify(entries)}`);
+  if (page.entityRef !== undefined) {
+    parts.push(`e=${JSON.stringify(page.entityRef)}`);
+  }
+  if (page.label !== undefined && page.label.length > 0) {
+    parts.push(`l=${JSON.stringify(page.label)}`);
+  }
+  if (page.actions !== undefined && page.actions.length > 0) {
+    parts.push(`a=${JSON.stringify(page.actions)}`);
+  }
+  if (page.data !== undefined) {
+    parts.push(`d=${canonicalJson(page.data)}`);
+  }
+  if (parts.length === 0) return page.path;
+  return `${page.path}?${parts.join('&')}`;
 }
 
 /**

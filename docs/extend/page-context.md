@@ -85,13 +85,13 @@ export function DeployWizardPage(props: {
 
 ### Fields of `PageContextContribution`
 
-| Field       | Type                             | Effect                                                                                                                                      |
-| ----------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `label`     | `string`                         | Human-readable page label; overrides any label from `aiChat.pageContext.routes`                                                             |
-| `entityRef` | `string`                         | Valid Backstage entity reference (`[kind:][namespace/]name`); overrides the route-derived entity reference                                  |
-| `params`    | `Record<string, string>`         | Key/value parameters describing the view; merged on top of matched route parameters                                                         |
-| `actions`   | `readonly string[]`              | Relevant tool ids; overrides matched route `actions` and is intersected by the backend with tools offered to the Session                    |
-| `data`      | `ChatPageContext['data']` (JSON) | Structured state (string or JSON object/array) not visible in the DOM; triggers a lightweight page card so `<main>` DOM scraping is skipped |
+| Field       | Type                             | Effect                                                                                                                                                                                                                                   |
+| ----------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`     | `string`                         | Human-readable page label; overrides any label from `aiChat.pageContext.routes`                                                                                                                                                          |
+| `entityRef` | `string`                         | Valid Backstage entity reference (`[kind:][namespace/]name`); overrides the route-derived entity reference                                                                                                                               |
+| `params`    | `Record<string, string>`         | Key/value parameters describing the view; merged on top of matched route parameters (on matched routes, include `label`, `actions`, or `data` alongside custom `params` so they are not filtered by the route's `queryParams` whitelist) |
+| `actions`   | `readonly string[]`              | Relevant tool ids; overrides matched route `actions` and is intersected by the backend with tools offered to the Session                                                                                                                 |
+| `data`      | `ChatPageContext['data']` (JSON) | Structured state (string or JSON object/array) not visible in the DOM; triggers a lightweight page card so `<main>` DOM scraping is skipped                                                                                              |
 
 ### Precedence and Fallback
 

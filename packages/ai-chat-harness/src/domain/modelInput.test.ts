@@ -210,6 +210,59 @@ describe('buildModelInput', () => {
       expect(contents[6]).toContain('q4');
     });
 
+    it('re-attaches page card on the same path when hook data, label, actions, or entityRef changes, while deduplicating identical canonical payloads', () => {
+      const input = build([
+        {
+          ...user('q1'),
+          page: {
+            path: '/acme/deploys/42',
+            label: 'Deploy Wizard (42)',
+            actions: ['acme:get-deploy'],
+            data: { draft: { canaryPercent: 10, notes: '' } },
+          },
+        } as ItemBody,
+        agentSays('a1'),
+        // Same path, same logical data with reversed key order -> deduplicated.
+        {
+          ...user('q2'),
+          page: {
+            path: '/acme/deploys/42',
+            label: 'Deploy Wizard (42)',
+            actions: ['acme:get-deploy'],
+            data: { draft: { notes: '', canaryPercent: 10 } },
+          },
+        } as ItemBody,
+        agentSays('a2'),
+        // Same path, updated draft data -> re-attached.
+        {
+          ...user('q3'),
+          page: {
+            path: '/acme/deploys/42',
+            label: 'Deploy Wizard (42)',
+            actions: ['acme:get-deploy'],
+            data: { draft: { canaryPercent: 50, notes: 'ready' } },
+          },
+        } as ItemBody,
+        agentSays('a3'),
+        // Same path, nested drawer overrides label/actions -> re-attached.
+        {
+          ...user('q4'),
+          page: {
+            path: '/acme/deploys/42',
+            label: 'Canary Rollback Drawer',
+            actions: ['acme:rollback-deploy'],
+            data: { draft: { canaryPercent: 50, notes: 'ready' } },
+          },
+        } as ItemBody,
+      ]);
+
+      expect(input.messages[0].content).toContain('"canaryPercent": 10');
+      expect(input.messages[2].content).toBe('q2');
+      expect(input.messages[4].content).toContain('"canaryPercent": 50');
+      expect(input.messages[6].content).toContain('Canary Rollback Drawer');
+      expect(input.messages[6].content).toContain('acme:rollback-deploy');
+    });
+
     it('re-attaches page context on the first live message after a summary covers the earlier page', () => {
       const pageA = {
         path: '/temporal/workflows/build-42',
