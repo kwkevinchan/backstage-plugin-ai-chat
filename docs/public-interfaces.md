@@ -27,7 +27,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 138     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 164     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80      |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 86      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 23      |
@@ -466,6 +466,12 @@ Extension point and helper functions for writing AI Chat backend modules.
 | `AiChatModelsHandle`                 | interface | Runtime handle for `generateText(...)` and `getEmbeddingClient(embeddingId?)`                               |
 | `AiChatGenerateTextInput`            | interface | Input to `AiChatModelsHandle.generateText` (`modelId?`, `system?`, `prompt`, `signal?`)                     |
 | `AiChatGenerateTextResult`           | interface | Text result returned by `AiChatModelsHandle.generateText`                                                   |
+| `aiChatMcpCredentialsExtensionPoint` | const     | Extension point for registering a custom per-user MCP credentials provider                                  |
+| `AiChatMcpCredentialsExtensionPoint` | interface | `setCredentialsProvider(provider, options?)`: registers a per-user MCP credentials provider                 |
+| `McpCredentialsProvider`             | type      | Resolves per-user `McpCredentialExtras` given `McpCredentialsContext` (`serverId`, `userRef`, `idpToken?`)  |
+| `McpCredentialsContext`              | interface | Context passed to `McpCredentialsProvider` (`serverId`, `userRef`, `idpToken?`, `signal?`)                  |
+| `McpCredentialExtras`                | interface | Per-user `headers` and `env` overrides injected into an MCP server call                                     |
+| `McpCredentialsProviderOptions`      | interface | Options (`personalServers?`) marking MCP servers as strict fail-closed personal mode                        |
 | `AiChatBackendExtensionPoint`        | type      | Extension point type: harness registrations, model/embedding providers, model fetch, external runtimes      |
 | `AiChatModelProviders`               | interface | `addModelProvider`: registers a named model provider                                                        |
 | `ModelProviderFactory`               | type      | Creates a model for Vercel AI SDK `streamText`                                                              |

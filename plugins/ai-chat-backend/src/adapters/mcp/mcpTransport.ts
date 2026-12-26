@@ -20,10 +20,14 @@ import type { LoggerService } from '@backstage/backend-plugin-api';
 // extension. Node's CJS loader (the backend dev server and the built package)
 // only resolves those subpaths when the import ends in `.js`. TypeScript's
 // bundler resolution still finds the declarations.
+import type { OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import type {
+  FetchLike,
+  Transport,
+} from '@modelcontextprotocol/sdk/shared/transport.js';
 import type {
   McpHttpTransport,
   McpServerConfig,
@@ -31,21 +35,63 @@ import type {
 } from '../../config/mcp';
 import type { McpCredentialExtras } from './mcpCredentials';
 
+/** Static header map or per-request header getter for Streamable HTTP. */
+export type HttpHeadersSource =
+  | Record<string, string>
+  | (() => Record<string, string>);
+
+export type HttpTransportOptions = {
+  fetch?: FetchLike;
+  authProvider?: OAuthClientProvider;
+};
+
 export function streamableHttpTransport(
   transport: McpHttpTransport,
-  headers: Record<string, string>,
+  headers: HttpHeadersSource,
+  options?: HttpTransportOptions,
 ): Transport {
-  return new StreamableHTTPClientTransport(new URL(transport.url), {
+  const url = new URL(transport.url);
+  if (typeof headers === 'function') {
+    const baseFetch: FetchLike = options?.fetch ?? fetch;
+    const targetOrigin = url.origin;
+    const dynamicFetch: FetchLike = (input, init) => {
+      if (!isSameOrigin(input, targetOrigin)) {
+        return baseFetch(input, init);
+      }
+      const merged = new Headers(init?.headers);
+      for (const [name, value] of Object.entries(headers())) {
+        if (
+          options?.authProvider &&
+          name.toLowerCase() === 'authorization' &&
+          merged.has('authorization')
+        ) {
+          continue;
+        }
+        merged.set(name, value);
+      }
+      return baseFetch(input, { ...init, headers: merged });
+    };
+    return new StreamableHTTPClientTransport(url, {
+      fetch: dynamicFetch,
+      ...(options?.authProvider ? { authProvider: options.authProvider } : {}),
+    });
+  }
+  return new StreamableHTTPClientTransport(url, {
     requestInit: { headers },
+    ...(options?.fetch ? { fetch: options.fetch } : {}),
+    ...(options?.authProvider ? { authProvider: options.authProvider } : {}),
   });
 }
 
 export function sseTransport(
   transport: McpHttpTransport,
   headers: Record<string, string>,
+  options?: HttpTransportOptions,
 ): Transport {
   return new SSEClientTransport(new URL(transport.url), {
     requestInit: { headers },
+    ...(options?.fetch ? { fetch: options.fetch } : {}),
+    ...(options?.authProvider ? { authProvider: options.authProvider } : {}),
   });
 }
 
@@ -64,7 +110,7 @@ export function stdioTransport(
   return transport;
 }
 
-/** The configured headers, and the ones of the call over them. */
+/** The configured headers, and the ones of the call over them (case-insensitive). */
 export function httpHeaders(
   server: McpServerConfig,
   transport: McpHttpTransport,
@@ -78,6 +124,12 @@ export function httpHeaders(
         `MCP server ${server.id}: ignored a header with a line break`,
       );
       continue;
+    }
+    const lower = name.toLowerCase();
+    for (const existing of Object.keys(headers)) {
+      if (existing.toLowerCase() === lower && existing !== name) {
+        delete headers[existing];
+      }
     }
     headers[name] = value;
   }
@@ -100,4 +152,16 @@ export function stdioEnvironment(
     env[name] = value;
   }
   return env;
+}
+
+function isSameOrigin(
+  input: Parameters<FetchLike>[0],
+  targetOrigin: string,
+): boolean {
+  const raw = typeof input === 'string' ? input : input.href;
+  try {
+    return new URL(raw).origin === targetOrigin;
+  } catch {
+    return false;
+  }
 }

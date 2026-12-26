@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import {
   createBackendModule,
   createServiceFactory,
@@ -22,11 +24,15 @@ import { actionsServiceRef } from '@backstage/backend-plugin-api/alpha';
 import exampleModule from '@kwkevinchan/backstage-plugin-ai-chat-backend-module-example';
 import {
   aiChatHarnessExtensionPoint,
+  aiChatMcpCredentialsExtensionPoint,
   aiChatModelsExtensionPoint,
   aiChatRunItemsExtensionPoint,
   type AiChatModelsHandle,
   type AiChatRunItems,
+  type McpCredentialsContext,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp';
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import {
   mockCredentials,
@@ -659,6 +665,136 @@ describe('aiChatPlugin', () => {
     } finally {
       await backend?.stop();
       await db.destroy();
+    }
+  });
+
+  it('forwards userRef and idpToken to aiChatMcpCredentialsExtensionPoint and skips pre-connect for personalServers', async () => {
+    const observedContexts: McpCredentialsContext[] = [];
+    const seenAuthHeaders: string[] = [];
+    let serverHits = 0;
+
+    const mcpHttp = createServer(async (req, res) => {
+      serverHits += 1;
+      if (typeof req.headers.authorization === 'string') {
+        seenAuthHeaders.push(req.headers.authorization);
+      }
+      if (req.method !== 'POST') {
+        res.writeHead(405).end();
+        return;
+      }
+      const mcp = new McpServer({ name: 'ext-mcp', version: '0.0.0' });
+      mcp.registerTool('ping', { description: 'Pings server' }, async () => ({
+        content: [{ type: 'text', text: 'pong' }],
+      }));
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
+      res.on('close', () => {
+        void transport.close();
+        void mcp.close();
+      });
+      await mcp.connect(transport);
+      await transport.handleRequest(req, res);
+    });
+    await new Promise<void>(resolveListen => {
+      mcpHttp.listen(0, '127.0.0.1', () => resolveListen());
+    });
+    const mcpPort = (mcpHttp.address() as AddressInfo).port;
+    const mcpUrl = `http://127.0.0.1:${mcpPort}/mcp`;
+
+    const mcpCredsModule = createBackendModule({
+      pluginId: 'ai-chat',
+      moduleId: 'custom-mcp-credentials',
+      register(env) {
+        env.registerInit({
+          deps: { mcpCreds: aiChatMcpCredentialsExtensionPoint },
+          async init({ mcpCreds }) {
+            mcpCreds.setCredentialsProvider(
+              ctx => {
+                observedContexts.push(ctx);
+                if (!ctx.idpToken) return undefined;
+                return {
+                  headers: {
+                    Authorization: `Bearer exchanged:${ctx.userRef}:${ctx.idpToken}`,
+                  },
+                };
+              },
+              { personalServers: ['corp'] },
+            );
+          },
+        });
+      },
+    });
+
+    const db = await createDb();
+    let backend: Awaited<ReturnType<typeof startTestBackend>> | undefined;
+    try {
+      llm = await startLlmServer(() => ({ body: text('Done.') }));
+      backend = await startTestBackend({
+        features: [
+          aiChatPlugin,
+          mcpCredsModule,
+          catalogServiceMock.factory(),
+          mockServices.rootConfig.factory({
+            data: {
+              aiChat: {
+                llm: { baseUrl: llm.url, model: 'test-model' },
+                mcpServers: {
+                  corp: {
+                    url: mcpUrl,
+                    readOnlyTools: ['ping'],
+                  },
+                },
+              },
+            },
+          }),
+          mockServices.database.factory({ knex: db }),
+          mockServices.httpAuth.factory({
+            defaultCredentials: mockCredentials.none(),
+          }),
+          createServiceFactory({
+            service: actionsServiceRef,
+            deps: {},
+            factory: () => new FakeActions([]),
+          }),
+        ],
+      });
+
+      // Personal server must not pre-connect during plugin startup.
+      await new Promise(resolveWait => setTimeout(resolveWait, 30));
+      expect(serverHits).toBe(0);
+
+      const created = await request(backend.server)
+        .post('/api/ai-chat/sessions')
+        .set('Authorization', alice)
+        .send({})
+        .expect(201);
+
+      const res = await request(backend.server)
+        .post(`/api/ai-chat/sessions/${created.body.id}/runs`)
+        .set('Authorization', alice)
+        .set('AI-Chat-IdP-Token', 'idp-jwt-secret-123')
+        .send({ text: 'Check corp tools' })
+        .expect(200);
+      const uiMessage = await readMessage(await parseSse(res.text));
+      expect(JSON.stringify(uiMessage)).toContain('Done.');
+
+      expect(observedContexts.length).toBeGreaterThanOrEqual(1);
+      expect(observedContexts[0]).toMatchObject({
+        serverId: 'corp',
+        userRef: 'user:default/alice',
+        idpToken: 'idp-jwt-secret-123',
+      });
+      expect(seenAuthHeaders).toContain(
+        'Bearer exchanged:user:default/alice:idp-jwt-secret-123',
+      );
+    } finally {
+      await backend?.stop();
+      await db.destroy();
+      await new Promise<void>(resolveClose =>
+        mcpHttp.close(() => resolveClose()),
+      );
     }
   });
 });

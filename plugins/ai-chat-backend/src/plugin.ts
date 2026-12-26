@@ -28,9 +28,11 @@ import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
 import {
   aiChatDelegationExtensionPoint,
   aiChatHarnessExtensionPoint,
+  aiChatMcpCredentialsExtensionPoint,
   aiChatModelsExtensionPoint,
   aiChatRunItemsExtensionPoint,
   type DelegationWorkflowClient,
+  type McpCredentialsProvider as NodeMcpCredentialsProvider,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { asyncTaskContextProvider } from './adapters/asyncTasks/syncSessionTasks';
 import { AiChatHarnessRegistry } from './adapters/backstage/AiChatHarnessRegistry';
@@ -62,6 +64,7 @@ import {
   PgRunCancelSignal,
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
+import { dispatchAuth } from './adapters/tokenExchange/context';
 import { ToolLoadingMissWarner } from './adapters/tools/ToolLoadingMissWarner';
 import {
   DEFAULT_MODEL_ID,
@@ -146,6 +149,17 @@ export const aiChatPlugin = createBackendPlugin({
     env.registerExtensionPoint(aiChatDelegationExtensionPoint, {
       setWorkflowClient(client) {
         delegationWorkflowClient = client;
+      },
+    });
+    let mcpCredentialsProvider: NodeMcpCredentialsProvider | undefined;
+    let mcpPersonalServers: ReadonlySet<string> | undefined;
+    env.registerExtensionPoint(aiChatMcpCredentialsExtensionPoint, {
+      setCredentialsProvider(provider, options) {
+        mcpCredentialsProvider = provider;
+        mcpPersonalServers =
+          options?.personalServers && options.personalServers.length > 0
+            ? new Set(options.personalServers)
+            : undefined;
       },
     });
     env.registerInit({
@@ -284,6 +298,16 @@ export const aiChatPlugin = createBackendPlugin({
             },
           }),
           mcp,
+          credentials: mcpCredentialsProvider
+            ? (serverId, ctx, signal) =>
+                mcpCredentialsProvider!({
+                  serverId,
+                  userRef: (ctx.principal as Principal).userRef,
+                  idpToken: dispatchAuth.current()?.idpToken,
+                  signal,
+                })
+            : undefined,
+          personalServers: mcpPersonalServers,
           audit,
           toolLoadingWarner: new ToolLoadingMissWarner({
             global: aiChat.toolLoading,

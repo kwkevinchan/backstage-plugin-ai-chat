@@ -26,10 +26,15 @@ import { CompositeToolGateway } from '../adapters/tools/CompositeToolGateway';
 import type { McpConfig } from '../config/mcp';
 import type { ToolLoadingMissWarner } from '../adapters/tools/ToolLoadingMissWarner';
 
-type ToolGatewayHandle = {
+export type ToolGatewayHandle = {
   gateway: ToolGateway;
   /** Closes MCP clients. Does nothing when no MCP server is configured. */
   close: () => Promise<void>;
+  /**
+   * Closes the pooled MCP connection of one user for one configured server.
+   * Does nothing when no matching MCP server or user connection is active.
+   */
+  closeForUser: (serverId: string, userRef: string) => Promise<void>;
 };
 
 /**
@@ -41,11 +46,23 @@ export function createToolGateway(
   deps: ActionsToolGatewayDeps & {
     mcp: McpConfig;
     credentials?: McpCredentialsProvider;
+    personalServers?: ReadonlySet<string> | ((serverId: string) => boolean);
+    maxEndpoints?: number;
+    endpointIdleMs?: number;
     audit?: AuditLog;
     toolLoadingWarner?: ToolLoadingMissWarner;
   },
 ): ToolGatewayHandle {
-  const { mcp, credentials, audit, toolLoadingWarner, ...actionDeps } = deps;
+  const {
+    mcp,
+    credentials,
+    personalServers,
+    maxEndpoints,
+    endpointIdleMs,
+    audit,
+    toolLoadingWarner,
+    ...actionDeps
+  } = deps;
   const actions = new ActionsToolGateway({
     ...actionDeps,
     ...(toolLoadingWarner && {
@@ -53,13 +70,20 @@ export function createToolGateway(
     }),
   });
   if (mcp.servers.length === 0) {
-    return { gateway: actions, close: async () => {} };
+    return {
+      gateway: actions,
+      close: async () => {},
+      closeForUser: async () => {},
+    };
   }
   const external = new McpToolGateway({
     ...actionDeps,
     servers: mcp.servers,
     boundarySecret: mcp.boundarySecret,
     credentials,
+    personalServers,
+    maxEndpoints,
+    endpointIdleMs,
     audit,
     ...(toolLoadingWarner && {
       onRawToolsListed: (toolIds, failedPrefixes) =>
@@ -70,5 +94,7 @@ export function createToolGateway(
   return {
     gateway: new CompositeToolGateway([actions, external], actionDeps.logger),
     close: () => external.close(),
+    closeForUser: (serverId, userRef) =>
+      external.closeForUser(serverId, userRef),
   };
 }

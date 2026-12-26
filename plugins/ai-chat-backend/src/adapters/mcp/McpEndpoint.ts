@@ -21,6 +21,9 @@ import type { JsonObject, ToolOutput } from '@kwkevinchan/ai-chat-harness';
 // only resolves those subpaths when the import ends in `.js`. TypeScript's
 // bundler resolution still finds the declarations.
 import { Client } from '@modelcontextprotocol/sdk/client';
+import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
+import { SseError } from '@modelcontextprotocol/sdk/client/sse.js';
+import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
   CallToolResultSchema,
@@ -35,7 +38,7 @@ import {
 } from '../../config/mcp';
 import { abortable, throwIfAborted } from '../../application/abort';
 import { toolError } from '../tools/toolGuard';
-import type { McpCredentialExtras } from './mcpCredentials';
+import { credentialHashOf, type McpCredentialExtras } from './mcpCredentials';
 import {
   McpToolIntegrity,
   type McpToolIntegrityEvent,
@@ -69,9 +72,40 @@ export type RawMcpTool = {
  * Outcome of listing tools from one MCP endpoint. Distinguishes a healthy
  * server that genuinely returns zero tools (`{ ok: true, tools: [] }`) from
  * a server that is closed, failed to connect, in backoff, or failed during
- * listing (`{ ok: false }`).
+ * listing (`{ ok: false }`). When `authRequired` is true, the failure was an
+ * authentication/authorization error (HTTP 401/403 or missing personal
+ * credentials) and did not trigger server backoff.
  */
-export type ListToolsResult = { ok: true; tools: RawMcpTool[] } | { ok: false };
+export type ListToolsResult =
+  | { ok: true; tools: RawMcpTool[] }
+  | { ok: false; authRequired?: boolean };
+
+/**
+ * True when an MCP transport or SDK error indicates HTTP 401/403 or missing
+ * authorization. Auth failures are isolated from server-down backoff so one
+ * user's expired token never stalls or backs off connections.
+ */
+export function isMcpAuthError(error: unknown): boolean {
+  if (error instanceof UnauthorizedError) return true;
+  if (
+    (error instanceof StreamableHTTPError || error instanceof SseError) &&
+    (error.code === 401 || error.code === 403)
+  ) {
+    return true;
+  }
+  if (error && typeof error === 'object') {
+    const record = error as { code?: unknown; status?: unknown };
+    if (record.code === 401 || record.code === 403) return true;
+    if (record.status === 401 || record.status === 403) return true;
+  }
+  return false;
+}
+
+type OpenedTransport = {
+  client: Client;
+  transport: Transport;
+  kind: 'streamable-http' | 'sse' | 'stdio';
+};
 
 /**
  * One connection to an MCP server, with its tool list and its backoff. A
@@ -80,29 +114,64 @@ export type ListToolsResult = { ok: true; tools: RawMcpTool[] } | { ok: false };
 export class McpEndpoint {
   private client?: Client;
   private transport?: Transport;
+  private transportKind?: 'streamable-http' | 'sse' | 'stdio';
   private connecting?: Promise<Client | undefined>;
   private openingController?: AbortController;
   private tools?: { at: number; items: RawMcpTool[] };
   private failedUntil = 0;
   private backoffMs = INITIAL_BACKOFF_MS;
+  private lastOpenAuthError = false;
   private suppressClose = false;
   private closed = false;
   private warnedSkip = false;
   private warnedPages = false;
+  private extras: McpCredentialExtras | undefined;
+  private hash: string;
   private readonly integrity: McpToolIntegrity;
 
   constructor(
     private readonly server: McpServerConfig,
-    private readonly extras: McpCredentialExtras | undefined,
+    extras: McpCredentialExtras | undefined,
     private readonly logger: LoggerService,
     private readonly now: () => number,
     private readonly listCacheMs: number,
     private readonly parentClosed: () => boolean,
     onIntegrity: (event: McpToolIntegrityEvent) => void,
   ) {
+    this.extras = extras;
+    this.hash = credentialHashOf(extras);
     this.integrity = new McpToolIntegrity(server, logger, onIntegrity, name =>
       isMcpToolOffered(server, name),
     );
+  }
+
+  /** SHA-256 hash of the credential extras currently bound to this endpoint. */
+  get credentialHash(): string {
+    return this.hash;
+  }
+
+  /**
+   * Updates the per-request credential extras in place. Streamable HTTP reads
+   * the latest headers dynamically on every request without reconnecting.
+   */
+  updateExtras(extras: McpCredentialExtras | undefined): void {
+    this.extras = extras;
+    this.hash = credentialHashOf(extras);
+  }
+
+  /**
+   * True when switching to `extras` requires closing and reopening this
+   * endpoint (Stdio child processes and SSE streams freeze credentials at
+   * connect time; Streamable HTTP injects headers per request without
+   * reconnecting).
+   */
+  needsReconnectFor(extras: McpCredentialExtras | undefined): boolean {
+    const nextHash = credentialHashOf(extras);
+    if (nextHash === this.hash) return false;
+    if (this.server.transport.kind === 'stdio') {
+      return Boolean(this.client || this.transport || this.connecting);
+    }
+    return this.transportKind === 'sse';
   }
 
   start(): void {
@@ -118,6 +187,7 @@ export class McpEndpoint {
     const transport = this.transport;
     this.client = undefined;
     this.transport = undefined;
+    this.transportKind = undefined;
     await this.closePair(client, transport);
     await pending?.catch(() => {});
   }
@@ -130,7 +200,11 @@ export class McpEndpoint {
       return { ok: true, tools: cached.items };
     }
     const client = await this.ensure(signal);
-    if (!client) return { ok: false };
+    if (!client) {
+      return this.lastOpenAuthError
+        ? { ok: false, authRequired: true }
+        : { ok: false };
+    }
     try {
       // A changed or unpinned tool is dropped here, so no later layer sees it.
       const items = this.integrity.review(
@@ -139,12 +213,14 @@ export class McpEndpoint {
       this.tools = { at: this.now(), items };
       this.backoffMs = INITIAL_BACKOFF_MS;
       this.failedUntil = 0;
+      this.lastOpenAuthError = false;
       return { ok: true, tools: items };
     } catch (error) {
       if (signal?.aborted) throw error;
+      const authError = isMcpAuthError(error);
       this.warn('could not list tools', error);
-      await this.drop(true);
-      return { ok: false };
+      await this.drop(!authError);
+      return authError ? { ok: false, authRequired: true } : { ok: false };
     }
   }
 
@@ -160,7 +236,11 @@ export class McpEndpoint {
     }
     const client = await this.ensure(signal);
     if (!client) {
-      return toolError(`The MCP server ${this.server.id} is not available.`);
+      return toolError(
+        this.lastOpenAuthError
+          ? `Authentication is required for MCP server ${this.server.id}.`
+          : `The MCP server ${this.server.id} is not available.`,
+      );
     }
     try {
       const result = await client.callTool(
@@ -174,9 +254,14 @@ export class McpEndpoint {
       if (isRequestTimeout(error)) {
         return { status: 'timeout', message: 'The tool timed out.' };
       }
+      const authError = isMcpAuthError(error);
       this.warn('call failed', error);
-      await this.drop(true);
-      return toolError(`The MCP server ${this.server.id} failed the call.`);
+      await this.drop(!authError);
+      return toolError(
+        authError
+          ? `Authentication is required for MCP server ${this.server.id}.`
+          : `The MCP server ${this.server.id} failed the call.`,
+      );
     }
   }
 
@@ -203,6 +288,7 @@ export class McpEndpoint {
 
   private async open(): Promise<Client | undefined> {
     if (this.isClosed() || this.now() < this.failedUntil) return undefined;
+    this.lastOpenAuthError = false;
     const controller = new AbortController();
     this.openingController = controller;
     const timer = setTimeout(() => controller.abort(), this.server.timeoutMs);
@@ -218,14 +304,19 @@ export class McpEndpoint {
         if (!this.isClosed()) this.armBackoff();
         return undefined;
       }
-      this.attach(opened.client, opened.transport);
+      this.attach(opened.client, opened.transport, opened.kind);
       this.backoffMs = INITIAL_BACKOFF_MS;
       this.failedUntil = 0;
+      this.lastOpenAuthError = false;
       return opened.client;
     } catch (error) {
       if (!this.isClosed()) {
         this.warn('could not connect', error);
-        this.armBackoff();
+        if (isMcpAuthError(error)) {
+          this.lastOpenAuthError = true;
+        } else {
+          this.armBackoff();
+        }
       }
       return undefined;
     } finally {
@@ -239,34 +330,40 @@ export class McpEndpoint {
   private async openHttp(
     transportConfig: McpHttpTransport,
     signal: AbortSignal,
-  ): Promise<{ client: Client; transport: Transport }> {
-    const headers = httpHeaders(
-      this.server,
-      transportConfig,
-      this.extras,
-      this.logger,
-    );
+  ): Promise<OpenedTransport> {
     try {
-      return await this.connectTransport(
-        streamableHttpTransport(transportConfig, headers),
+      const opened = await this.connectTransport(
+        streamableHttpTransport(transportConfig, () =>
+          httpHeaders(this.server, transportConfig, this.extras, this.logger),
+        ),
         signal,
       );
+      return { ...opened, kind: 'streamable-http' };
     } catch (error) {
-      if (signal.aborted || this.isClosed()) throw error;
+      if (signal.aborted || this.isClosed() || isMcpAuthError(error)) {
+        throw error;
+      }
       this.logger.warn(
         `MCP server ${this.server.id} did not accept Streamable HTTP; trying SSE`,
       );
-      return await this.connectTransport(
+      const headers = httpHeaders(
+        this.server,
+        transportConfig,
+        this.extras,
+        this.logger,
+      );
+      const opened = await this.connectTransport(
         sseTransport(transportConfig, headers),
         signal,
       );
+      return { ...opened, kind: 'sse' };
     }
   }
 
   private async openStdio(
     transportConfig: McpStdioTransport,
     signal: AbortSignal,
-  ): Promise<{ client: Client; transport: Transport }> {
+  ): Promise<OpenedTransport> {
     const env = stdioEnvironment(
       this.server,
       transportConfig,
@@ -274,7 +371,8 @@ export class McpEndpoint {
       this.logger,
     );
     const transport = stdioTransport(transportConfig, env);
-    return this.connectTransport(transport, signal);
+    const opened = await this.connectTransport(transport, signal);
+    return { ...opened, kind: 'stdio' };
   }
 
   private async connectTransport(
@@ -318,9 +416,14 @@ export class McpEndpoint {
     }
   }
 
-  private attach(client: Client, transport: Transport): void {
+  private attach(
+    client: Client,
+    transport: Transport,
+    kind: 'streamable-http' | 'sse' | 'stdio',
+  ): void {
     this.client = client;
     this.transport = transport;
+    this.transportKind = kind;
     client.onerror = error => {
       if (!this.isClosed()) this.warn('connection error', error);
     };
@@ -329,6 +432,7 @@ export class McpEndpoint {
       if (this.client !== client) return;
       this.client = undefined;
       this.transport = undefined;
+      this.transportKind = undefined;
       this.tools = undefined;
       this.armBackoff();
       this.logger.warn(`MCP server ${this.server.id} connection closed`);
@@ -383,6 +487,7 @@ export class McpEndpoint {
     const transport = this.transport;
     this.client = undefined;
     this.transport = undefined;
+    this.transportKind = undefined;
     this.tools = undefined;
     await this.closePair(client, transport);
     if (backoff && !this.isClosed()) this.armBackoff();
