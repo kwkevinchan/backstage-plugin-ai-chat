@@ -26,7 +26,7 @@ import {
   chunkMarkdownDocument,
   chunkTechDocsSearchIndex,
   DEFAULT_CHUNK_TOKEN_LIMIT,
-  hashContent,
+  hashChunkContent,
   type TechDocsSearchIndexEntry,
 } from '../domain/chunking';
 import type { KnowledgeChunk } from '../domain/knowledge';
@@ -130,8 +130,16 @@ export class KnowledgeSyncer {
     this.chunkTokenLimit = deps.chunkTokenLimit ?? DEFAULT_CHUNK_TOKEN_LIMIT;
   }
 
-  async syncOnce(): Promise<SyncResult> {
+  async syncOnce(signal?: AbortSignal): Promise<SyncResult> {
+    if (signal?.aborted) {
+      return { indexedDocs: 0, skippedDocs: 0, deletedDocs: 0 };
+    }
+
     const ownCredentials = await this.deps.auth.getOwnServiceCredentials();
+    if (signal?.aborted) {
+      return { indexedDocs: 0, skippedDocs: 0, deletedDocs: 0 };
+    }
+
     const { items: entities } = await this.deps.catalog.getEntities(
       {},
       { credentials: ownCredentials },
@@ -143,9 +151,17 @@ export class KnowledgeSyncer {
       result: { indexedDocs: 0, skippedDocs: 0, deletedDocs: 0 },
     };
 
-    await this.syncCatalogEntities(entities, run);
-    await this.syncTechDocs(entities, ownCredentials, run);
-    await this.deleteMissingDocuments(run);
+    await this.syncCatalogEntities(entities, run, signal);
+    if (signal?.aborted) {
+      return run.result;
+    }
+
+    await this.syncTechDocs(entities, ownCredentials, run, signal);
+    if (signal?.aborted) {
+      return run.result;
+    }
+
+    await this.deleteMissingDocuments(run, signal);
 
     return run.result;
   }
@@ -154,14 +170,17 @@ export class KnowledgeSyncer {
   private async syncCatalogEntities(
     entities: readonly Entity[],
     run: SyncRun,
+    signal?: AbortSignal,
   ): Promise<void> {
     for (const entity of entities) {
+      if (signal?.aborted) return;
+
       const entityRef = stringifyEntityRef(entity).toLowerCase();
       const docRef = `catalog:${entityRef}`;
       run.seenDocRefs.add(docRef);
 
       const { title, markdown } = entityToMarkdown(entity);
-      const contentHash = hashContent(markdown);
+      const contentHash = hashChunkContent(markdown, this.chunkTokenLimit);
       if (run.existingHashes.get(docRef) === contentHash) {
         run.result.skippedDocs += 1;
         continue;
@@ -194,11 +213,12 @@ export class KnowledgeSyncer {
     entities: readonly Entity[],
     ownCredentials: BackstageCredentials,
     run: SyncRun,
+    signal?: AbortSignal,
   ): Promise<void> {
     const techdocsEntities = entities.filter(e =>
       Boolean(e.metadata.annotations?.['backstage.io/techdocs-ref']),
     );
-    if (techdocsEntities.length === 0) return;
+    if (techdocsEntities.length === 0 || signal?.aborted) return;
 
     let techdocsBaseUrl: string | undefined;
     let techdocsToken: string | undefined;
@@ -216,12 +236,15 @@ export class KnowledgeSyncer {
     }
 
     for (const entity of techdocsEntities) {
+      if (signal?.aborted) return;
+
       if (techdocsBaseUrl) {
         await this.syncTechDocsOfEntity(
           entity,
           techdocsBaseUrl,
           techdocsToken,
           run,
+          signal,
         );
       } else {
         // Discovery or service-token lookup failed transiently; preserve
@@ -237,14 +260,17 @@ export class KnowledgeSyncer {
     techdocsBaseUrl: string,
     techdocsToken: string | undefined,
     run: SyncRun,
+    signal?: AbortSignal,
   ): Promise<void> {
     const entityRef = stringifyEntityRef(entity).toLowerCase();
     const indexUrl = techDocsIndexUrl(techdocsBaseUrl, entity);
+    let entries: TechDocsSearchIndexEntry[];
     try {
       const res = await this.fetchImpl(indexUrl, {
         headers: techdocsToken
           ? { Authorization: `Bearer ${techdocsToken}` }
           : undefined,
+        ...(signal ? { signal } : {}),
       });
       if (!res.ok) {
         if (res.status !== 404) {
@@ -258,43 +284,59 @@ export class KnowledgeSyncer {
       const parsed = (await res.json()) as {
         docs?: TechDocsSearchIndexEntry[];
       };
-      const entries = Array.isArray(parsed?.docs) ? parsed.docs : [];
-      if (entries.length === 0) return;
-
-      const chunks = chunkTechDocsSearchIndex({
-        entityRef,
-        title: entity.metadata.title || entity.metadata.name,
-        entries,
-        chunkTokenLimit: this.chunkTokenLimit,
-      });
-
-      const byDoc = new Map<string, KnowledgeChunk[]>();
-      for (const chunk of chunks) {
-        const list = byDoc.get(chunk.docRef);
-        if (list) list.push(chunk);
-        else byDoc.set(chunk.docRef, [chunk]);
-      }
-
-      for (const [docRef, docChunks] of byDoc.entries()) {
-        run.seenDocRefs.add(docRef);
-        if (run.existingHashes.get(docRef) === docChunks[0].contentHash) {
-          run.result.skippedDocs += 1;
-          continue;
-        }
-        await this.deps.store.index(docChunks);
-        run.result.indexedDocs += 1;
-      }
+      entries = Array.isArray(parsed?.docs) ? parsed.docs : [];
     } catch (err) {
+      if (signal?.aborted) return;
       markExistingTechDocsSeen(entityRef, run);
       this.deps.logger.warn(
         `Failed to sync TechDocs for ${entityRef}: ${String(err)}`,
       );
+      return;
+    }
+
+    if (entries.length === 0 || signal?.aborted) return;
+
+    const chunks = chunkTechDocsSearchIndex({
+      entityRef,
+      title: entity.metadata.title || entity.metadata.name,
+      entries,
+      chunkTokenLimit: this.chunkTokenLimit,
+    });
+
+    const byDoc = new Map<string, KnowledgeChunk[]>();
+    for (const chunk of chunks) {
+      const list = byDoc.get(chunk.docRef);
+      if (list) list.push(chunk);
+      else byDoc.set(chunk.docRef, [chunk]);
+    }
+
+    for (const [docRef, docChunks] of byDoc.entries()) {
+      if (signal?.aborted) return;
+      run.seenDocRefs.add(docRef);
+      if (run.existingHashes.get(docRef) === docChunks[0].contentHash) {
+        run.result.skippedDocs += 1;
+        continue;
+      }
+      try {
+        await this.deps.store.index(docChunks);
+        run.result.indexedDocs += 1;
+      } catch (err) {
+        this.deps.logger.warn(
+          `Failed to sync TechDocs page ${docRef} for ${entityRef}: ${String(
+            err,
+          )}`,
+        );
+      }
     }
   }
 
   /** Removes documents that no longer exist in Catalog or TechDocs. */
-  private async deleteMissingDocuments(run: SyncRun): Promise<void> {
+  private async deleteMissingDocuments(
+    run: SyncRun,
+    signal?: AbortSignal,
+  ): Promise<void> {
     for (const existingDocRef of run.existingHashes.keys()) {
+      if (signal?.aborted) return;
       if (!run.seenDocRefs.has(existingDocRef)) {
         await this.deps.store.deleteDocument(existingDocRef);
         run.result.deletedDocs += 1;

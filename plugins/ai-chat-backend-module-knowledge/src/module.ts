@@ -133,8 +133,8 @@ export const aiChatKnowledgeModule = createBackendModule({
           id: 'ai-chat-knowledge-sync',
           frequency: { seconds: syncIntervalSeconds },
           timeout: { seconds: Math.max(60, syncIntervalSeconds) },
-          fn: async () => {
-            const summary = await syncer.syncOnce();
+          fn: async signal => {
+            const summary = await syncer.syncOnce(signal);
             logger.info(
               `Knowledge sync completed: indexed=${summary.indexedDocs} skipped=${summary.skippedDocs} deleted=${summary.deletedDocs}`,
             );
