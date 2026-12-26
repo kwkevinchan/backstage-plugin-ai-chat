@@ -44,11 +44,9 @@ import type {
   McpCredentialsProvider,
 } from './mcpCredentials';
 import type { McpToolIntegrityEvent } from './mcpToolIntegrity';
-import {
-  McpServerConnection,
-  safeMcpError,
-  type RawMcpTool,
-} from './mcpSession';
+import type { RawMcpTool } from './McpEndpoint';
+import { McpServerConnection } from './McpServerConnection';
+import { safeMcpError } from './safeMcpError';
 
 /** The longest tool description from an outside server that reaches the model. */
 export const MAX_DESCRIPTION_CHARS = 2000;

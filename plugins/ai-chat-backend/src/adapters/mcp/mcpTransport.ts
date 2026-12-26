@@ -1,0 +1,103 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { Readable } from 'node:stream';
+import type { LoggerService } from '@backstage/backend-plugin-api';
+// The package export map points `require` at `dist/cjs/*` without adding an
+// extension. Node's CJS loader (the backend dev server and the built package)
+// only resolves those subpaths when the import ends in `.js`. TypeScript's
+// bundler resolution still finds the declarations.
+import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import type {
+  McpHttpTransport,
+  McpServerConfig,
+  McpStdioTransport,
+} from '../../config/mcp';
+import type { McpCredentialExtras } from './mcpCredentials';
+
+export function streamableHttpTransport(
+  transport: McpHttpTransport,
+  headers: Record<string, string>,
+): Transport {
+  return new StreamableHTTPClientTransport(new URL(transport.url), {
+    requestInit: { headers },
+  });
+}
+
+export function sseTransport(
+  transport: McpHttpTransport,
+  headers: Record<string, string>,
+): Transport {
+  return new SSEClientTransport(new URL(transport.url), {
+    requestInit: { headers },
+  });
+}
+
+export function stdioTransport(
+  config: McpStdioTransport,
+  env: Record<string, string>,
+): Transport {
+  const transport = new StdioClientTransport({
+    command: config.command,
+    args: [...config.args],
+    env,
+    stderr: 'pipe',
+  });
+  // Drain stderr. Logging it could copy a secret the child printed.
+  if (transport.stderr instanceof Readable) transport.stderr.resume();
+  return transport;
+}
+
+/** The configured headers, and the ones of the call over them. */
+export function httpHeaders(
+  server: McpServerConfig,
+  transport: McpHttpTransport,
+  extras: McpCredentialExtras | undefined,
+  logger: LoggerService,
+): Record<string, string> {
+  const headers: Record<string, string> = { ...transport.headers };
+  for (const [name, value] of Object.entries(extras?.headers ?? {})) {
+    if (/[\r\n\0]/.test(name) || /[\r\n\0]/.test(value)) {
+      logger.warn(
+        `MCP server ${server.id}: ignored a header with a line break`,
+      );
+      continue;
+    }
+    headers[name] = value;
+  }
+  return headers;
+}
+
+/** The configured environment of the child process, and the one of the call over it. */
+export function stdioEnvironment(
+  server: McpServerConfig,
+  transport: McpStdioTransport,
+  extras: McpCredentialExtras | undefined,
+  logger: LoggerService,
+): Record<string, string> {
+  const env: Record<string, string> = { ...transport.env };
+  for (const [name, value] of Object.entries(extras?.env ?? {})) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || value.includes('\0')) {
+      logger.warn(`MCP server ${server.id}: ignored an environment variable`);
+      continue;
+    }
+    env[name] = value;
+  }
+  return env;
+}

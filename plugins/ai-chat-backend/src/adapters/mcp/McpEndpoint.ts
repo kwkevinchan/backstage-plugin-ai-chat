@@ -14,22 +14,13 @@
  * limitations under the License.
  */
 
-import { createHash } from 'node:crypto';
-import { Readable } from 'node:stream';
 import type { LoggerService } from '@backstage/backend-plugin-api';
-import type {
-  JsonObject,
-  JsonValue,
-  ToolOutput,
-} from '@kwkevinchan/ai-chat-harness';
+import type { JsonObject, ToolOutput } from '@kwkevinchan/ai-chat-harness';
 // The package export map points `require` at `dist/cjs/*` without adding an
 // extension. Node's CJS loader (the backend dev server and the built package)
 // only resolves those subpaths when the import ends in `.js`. TypeScript's
 // bundler resolution still finds the declarations.
 import { Client } from '@modelcontextprotocol/sdk/client';
-import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
   CallToolResultSchema,
@@ -42,24 +33,26 @@ import {
   type McpServerConfig,
   type McpStdioTransport,
 } from '../../config/mcp';
-import { throwIfAborted } from '../../application/abort';
-import { stableStringify } from '../tools/schemaHash';
+import { abortable, throwIfAborted } from '../../application/abort';
 import { toolError } from '../tools/toolGuard';
 import type { McpCredentialExtras } from './mcpCredentials';
 import {
   McpToolIntegrity,
   type McpToolIntegrityEvent,
 } from './mcpToolIntegrity';
+import { outputFromCall } from './mcpResult';
+import {
+  httpHeaders,
+  sseTransport,
+  stdioEnvironment,
+  stdioTransport,
+  streamableHttpTransport,
+} from './mcpTransport';
+import { safeMcpError } from './safeMcpError';
 
 const INITIAL_BACKOFF_MS = 500;
 const MAX_BACKOFF_MS = 30_000;
 const MAX_LIST_PAGES = 20;
-/** Most connections one server keeps for different sets of extra credentials. */
-export const MAX_ENDPOINTS = 32;
-/** A connection for extra credentials that was idle this long is closed. */
-export const ENDPOINT_IDLE_MS = 15 * 60_000;
-/** Most characters of one result that are read from a server before it is cut. */
-export const MAX_RESULT_CHARS = 1_000_000;
 const CLIENT_INFO = { name: 'backstage-ai-chat', version: '0.0.0' };
 
 /** A remote tool, before allow and deny lists and before toolsets. */
@@ -72,145 +65,13 @@ export type RawMcpTool = {
   destructiveHint?: boolean;
 };
 
-type Closable = Transport;
-
 /**
- * The connections to one configured MCP server. A different set of extra
- * credentials uses a different connection. A failure backs off and does not
- * throw out of `listTools`.
+ * One connection to an MCP server, with its tool list and its backoff. A
+ * failure does not throw out of `listTools`.
  */
-export class McpServerConnection {
-  private readonly endpoints = new Map<
-    string,
-    { endpoint: McpEndpoint; lastUsed: number; busy: number }
-  >();
-  private closed = false;
-
-  constructor(
-    readonly server: McpServerConfig,
-    private readonly logger: LoggerService,
-    private readonly now: () => number,
-    private readonly listCacheMs: number,
-    private readonly onIntegrity: (
-      event: McpToolIntegrityEvent,
-    ) => void = () => {},
-  ) {}
-
-  /** Connects the shared credential in the background. Does not throw. */
-  start(): void {
-    this.endpointFor(undefined).start();
-  }
-
-  async close(): Promise<void> {
-    this.closed = true;
-    await Promise.all(
-      [...this.endpoints.values()].map(entry => entry.endpoint.close()),
-    );
-  }
-
-  listTools(
-    extras: McpCredentialExtras | undefined,
-    signal?: AbortSignal,
-  ): Promise<RawMcpTool[]> {
-    if (this.closed) return Promise.resolve([]);
-    return this.using(extras, endpoint => endpoint.listTools(signal));
-  }
-
-  callTool(
-    name: string,
-    input: JsonObject,
-    extras: McpCredentialExtras | undefined,
-    signal: AbortSignal,
-  ): Promise<ToolOutput> {
-    if (this.closed) {
-      return Promise.resolve(
-        toolError(`The MCP server ${this.server.id} is not available.`),
-      );
-    }
-    return this.using(extras, endpoint =>
-      endpoint.callTool(name, input, signal),
-    );
-  }
-
-  /**
-   * Runs `use` on the connection of `extras`, and keeps it from being closed
-   * for idleness or to make room while `use` is running.
-   */
-  private async using<T>(
-    extras: McpCredentialExtras | undefined,
-    use: (endpoint: McpEndpoint) => Promise<T>,
-  ): Promise<T> {
-    const entry = this.entryFor(extras);
-    entry.busy += 1;
-    try {
-      return await use(entry.endpoint);
-    } finally {
-      entry.busy -= 1;
-      entry.lastUsed = this.now();
-    }
-  }
-
-  private endpointFor(extras: McpCredentialExtras | undefined): McpEndpoint {
-    return this.entryFor(extras).endpoint;
-  }
-
-  private entryFor(extras: McpCredentialExtras | undefined) {
-    const key = credentialKey(extras);
-    this.evict(key);
-    let entry = this.endpoints.get(key);
-    if (!entry) {
-      // Defined below: the private connection of one credential set.
-      // eslint-disable-next-line @typescript-eslint/no-use-before-define
-      const endpoint = new McpEndpoint(
-        this.server,
-        extras,
-        this.logger,
-        this.now,
-        this.listCacheMs,
-        () => this.closed,
-        this.onIntegrity,
-      );
-      entry = { endpoint, lastUsed: this.now(), busy: 0 };
-      this.endpoints.set(key, entry);
-    }
-    entry.lastUsed = this.now();
-    return entry;
-  }
-
-  /**
-   * Closes the connections of extra credentials that sat idle, and the least
-   * recently used ones when there are too many. A rotating credential would
-   * otherwise leave a connection, and for a stdio server a child process,
-   * behind for every value it ever had. The shared connection (key `''`), the
-   * one asked for and a busy one stay.
-   */
-  private evict(keep: string): void {
-    const now = this.now();
-    const candidates = [...this.endpoints.entries()]
-      .filter(([key, entry]) => key !== '' && key !== keep && entry.busy === 0)
-      .sort((a, b) => a[1].lastUsed - b[1].lastUsed);
-    const drop = new Set<string>();
-    for (const [key, entry] of candidates) {
-      if (now - entry.lastUsed >= ENDPOINT_IDLE_MS) drop.add(key);
-    }
-    let size = this.endpoints.size - drop.size;
-    for (const [key] of candidates) {
-      if (size < MAX_ENDPOINTS) break;
-      if (drop.has(key)) continue;
-      drop.add(key);
-      size -= 1;
-    }
-    for (const key of drop) {
-      const entry = this.endpoints.get(key);
-      this.endpoints.delete(key);
-      void entry?.endpoint.close().catch(() => {});
-    }
-  }
-}
-
-class McpEndpoint {
+export class McpEndpoint {
   private client?: Client;
-  private transport?: Closable;
+  private transport?: Transport;
   private connecting?: Promise<Client | undefined>;
   private openingController?: AbortController;
   private tools?: { at: number; items: RawMcpTool[] };
@@ -324,7 +185,7 @@ class McpEndpoint {
     const pending = this.connecting;
     if (!signal) return pending;
     try {
-      return await raceAbort(pending, signal);
+      return await abortable(pending, signal);
     } catch (error) {
       if (signal.aborted) throw error;
       return undefined;
@@ -369,13 +230,16 @@ class McpEndpoint {
   private async openHttp(
     transportConfig: McpHttpTransport,
     signal: AbortSignal,
-  ): Promise<{ client: Client; transport: Closable }> {
-    const headers = this.headers();
+  ): Promise<{ client: Client; transport: Transport }> {
+    const headers = httpHeaders(
+      this.server,
+      transportConfig,
+      this.extras,
+      this.logger,
+    );
     try {
       return await this.connectTransport(
-        new StreamableHTTPClientTransport(new URL(transportConfig.url), {
-          requestInit: { headers },
-        }),
+        streamableHttpTransport(transportConfig, headers),
         signal,
       );
     } catch (error) {
@@ -384,9 +248,7 @@ class McpEndpoint {
         `MCP server ${this.server.id} did not accept Streamable HTTP; trying SSE`,
       );
       return await this.connectTransport(
-        new SSEClientTransport(new URL(transportConfig.url), {
-          requestInit: { headers },
-        }),
+        sseTransport(transportConfig, headers),
         signal,
       );
     }
@@ -395,22 +257,21 @@ class McpEndpoint {
   private async openStdio(
     transportConfig: McpStdioTransport,
     signal: AbortSignal,
-  ): Promise<{ client: Client; transport: Closable }> {
-    const transport = new StdioClientTransport({
-      command: transportConfig.command,
-      args: [...transportConfig.args],
-      env: this.environment(),
-      stderr: 'pipe',
-    });
-    // Drain stderr. Logging it could copy a secret the child printed.
-    if (transport.stderr instanceof Readable) transport.stderr.resume();
+  ): Promise<{ client: Client; transport: Transport }> {
+    const env = stdioEnvironment(
+      this.server,
+      transportConfig,
+      this.extras,
+      this.logger,
+    );
+    const transport = stdioTransport(transportConfig, env);
     return this.connectTransport(transport, signal);
   }
 
   private async connectTransport(
-    transport: Closable,
+    transport: Transport,
     signal: AbortSignal,
-  ): Promise<{ client: Client; transport: Closable }> {
+  ): Promise<{ client: Client; transport: Transport }> {
     if (signal.aborted || this.isClosed()) {
       await transport.close().catch(() => {});
       throw signal.reason instanceof Error
@@ -435,7 +296,7 @@ class McpEndpoint {
     };
     signal.addEventListener('abort', onAbort, { once: true });
     try {
-      await raceAbort(client.connect(transport), signal);
+      await abortable(client.connect(transport), signal);
       return { client, transport };
     } catch (error) {
       this.suppressClose = true;
@@ -448,7 +309,7 @@ class McpEndpoint {
     }
   }
 
-  private attach(client: Client, transport: Closable): void {
+  private attach(client: Client, transport: Transport): void {
     this.client = client;
     this.transport = transport;
     client.onerror = error => {
@@ -508,38 +369,6 @@ class McpEndpoint {
     return items;
   }
 
-  private headers(): Record<string, string> {
-    if (this.server.transport.kind !== 'http') return {};
-    const headers: Record<string, string> = {
-      ...this.server.transport.headers,
-    };
-    for (const [name, value] of Object.entries(this.extras?.headers ?? {})) {
-      if (/[\r\n\0]/.test(name) || /[\r\n\0]/.test(value)) {
-        this.logger.warn(
-          `MCP server ${this.server.id}: ignored a header with a line break`,
-        );
-        continue;
-      }
-      headers[name] = value;
-    }
-    return headers;
-  }
-
-  private environment(): Record<string, string> {
-    if (this.server.transport.kind !== 'stdio') return {};
-    const env: Record<string, string> = { ...this.server.transport.env };
-    for (const [name, value] of Object.entries(this.extras?.env ?? {})) {
-      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || value.includes('\0')) {
-        this.logger.warn(
-          `MCP server ${this.server.id}: ignored an environment variable`,
-        );
-        continue;
-      }
-      env[name] = value;
-    }
-    return env;
-  }
-
   private async drop(backoff: boolean): Promise<void> {
     const client = this.client;
     const transport = this.transport;
@@ -552,7 +381,7 @@ class McpEndpoint {
 
   private async closePair(
     client: Client | undefined,
-    transport: Closable | undefined,
+    transport: Transport | undefined,
   ): Promise<void> {
     this.suppressClose = true;
     try {
@@ -580,41 +409,6 @@ class McpEndpoint {
   }
 }
 
-/**
- * A short message with the URL query, userinfo, `Bearer` and `Basic`
- * credentials and `Authorization` headers removed. `ws://` and `wss://`
- * URLs are dropped whole.
- */
-export function safeMcpError(error: unknown): string {
-  const raw = error instanceof Error ? error.message : 'unknown error';
-  return raw
-    .replace(/https?:\/\/[^\s]+/gi, match => {
-      try {
-        const url = new URL(match);
-        return `${url.protocol}//${url.host}${url.pathname}`;
-      } catch {
-        return 'url';
-      }
-    })
-    .replace(/wss?:\/\/[^\s]+/gi, 'url')
-    .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
-    .replace(/Basic\s+[A-Za-z0-9+/=_-]{8,}/g, 'Basic [redacted]')
-    .replace(/Authorization\s*[:=]\s*[^\r\n]*/gi, 'Authorization: [redacted]')
-    .replace(/[\r\n]+/g, ' ')
-    .slice(0, 300);
-}
-
-function credentialKey(extras: McpCredentialExtras | undefined): string {
-  const headers = extras?.headers ?? {};
-  const env = extras?.env ?? {};
-  if (Object.keys(headers).length === 0 && Object.keys(env).length === 0) {
-    return '';
-  }
-  return createHash('sha256')
-    .update(stableStringify({ env, headers }))
-    .digest('hex');
-}
-
 function acceptableName(name: string): boolean {
   if (name.length === 0 || name.length > 256) return false;
   for (let index = 0; index < name.length; index += 1) {
@@ -632,108 +426,4 @@ function isRequestTimeout(error: unknown): boolean {
     error instanceof Error &&
     (error.name === 'TimeoutError' || error.name === 'AbortError')
   );
-}
-
-type ContentPart = {
-  type?: string;
-  text?: string;
-  resource?: { text?: string };
-};
-
-function outputFromCall(result: unknown): ToolOutput {
-  if (typeof result !== 'object' || result === null || !('content' in result)) {
-    return toolError('The tool reported an error.');
-  }
-  const body = result as {
-    content?: ContentPart[];
-    structuredContent?: Record<string, unknown>;
-    isError?: boolean;
-  };
-  const capped = capResult(contentToOutput(body));
-  const output = capped.output;
-  if (body.isError) {
-    return output === undefined
-      ? toolError('The tool reported an error.')
-      : {
-          status: 'error',
-          output,
-          message: 'The tool reported an error.',
-        };
-  }
-  if (output === undefined) return { status: 'ok' };
-  return capped.truncated
-    ? {
-        status: 'ok',
-        output,
-        truncated: true,
-        message: `The result was cut at ${MAX_RESULT_CHARS} characters.`,
-      }
-    : { status: 'ok', output };
-}
-
-/**
- * A result longer than {@link MAX_RESULT_CHARS} characters becomes the first
- * part of its text, so the layers after it do not copy and measure a result
- * of any size.
- */
-function capResult(output: JsonValue | undefined): {
-  output: JsonValue | undefined;
-  truncated: boolean;
-} {
-  if (output === undefined) return { output, truncated: false };
-  const text = typeof output === 'string' ? output : JSON.stringify(output);
-  if (text === undefined || text.length <= MAX_RESULT_CHARS) {
-    return { output, truncated: false };
-  }
-  return {
-    output: {
-      text: text.slice(0, MAX_RESULT_CHARS),
-      originalLength: text.length,
-    },
-    truncated: true,
-  };
-}
-
-function contentToOutput(body: {
-  content?: ContentPart[];
-  structuredContent?: Record<string, unknown>;
-}): JsonValue | undefined {
-  if (body.structuredContent && typeof body.structuredContent === 'object') {
-    return body.structuredContent as JsonValue;
-  }
-  const texts: string[] = [];
-  let omitted = false;
-  for (const part of body.content ?? []) {
-    if (part.type === 'text' && typeof part.text === 'string') {
-      texts.push(part.text);
-    } else if (
-      part.type === 'resource' &&
-      typeof part.resource?.text === 'string'
-    ) {
-      texts.push(part.resource.text);
-    } else {
-      omitted = true;
-    }
-  }
-  if (texts.length === 0 && !omitted) return undefined;
-  if (texts.length === 1 && !omitted) return texts[0];
-  return omitted ? { text: texts.join('\n'), omitted: true } : texts.join('\n');
-}
-
-/** Waits for `promise`, or rejects when `signal` aborts, without the helper's name. */
-function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => {
-      reject(
-        signal.reason instanceof Error
-          ? signal.reason
-          : new Error('The call was aborted.'),
-      );
-    };
-    if (signal.aborted) onAbort();
-    else signal.addEventListener('abort', onAbort, { once: true });
-    promise.then(resolve, reject).finally(() => {
-      signal.removeEventListener('abort', onAbort);
-    });
-  });
 }
