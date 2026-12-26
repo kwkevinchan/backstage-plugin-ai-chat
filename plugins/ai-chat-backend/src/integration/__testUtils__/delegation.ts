@@ -261,6 +261,17 @@ export async function createHarness(
     fetchImpl?: typeof fetch;
     upperBoundBudget?: DelegationBudget;
     toolSummaries?: Record<string, string>;
+    logger?: {
+      info: (...args: unknown[]) => void;
+      warn: (...args: unknown[]) => void;
+      error: (...args: unknown[]) => void;
+    };
+    model?: ModelClient;
+    drafter?: DraftExecutionPlan;
+    statusQueryTimeoutMs?: number;
+    reconcileBudgetMs?: number;
+    reconcileConcurrency?: number;
+    compensationStopTimeoutMs?: number;
   } = {},
 ) {
   const db = await createMigratedDb();
@@ -356,17 +367,18 @@ export async function createHarness(
       policy: async () => ({}),
     } as never,
     models: {
-      forAgent: () => ({
-        ...makeStaticPlanModel(defaultPlan),
-        stream(modelInput, opts) {
-          modelInputs.push(modelInput);
-          const answer = options.answers?.[modelInputs.length - 1];
-          return makeStaticPlanModel(answer ?? defaultPlan).stream(
-            modelInput,
-            opts,
-          );
+      forAgent: () =>
+        options.model ?? {
+          ...makeStaticPlanModel(defaultPlan),
+          stream(modelInput, opts) {
+            modelInputs.push(modelInput);
+            const answer = options.answers?.[modelInputs.length - 1];
+            return makeStaticPlanModel(answer ?? defaultPlan).stream(
+              modelInput,
+              opts,
+            );
+          },
         },
-      }),
     },
     tools: makeFakeTools(),
     store,
@@ -408,9 +420,21 @@ export async function createHarness(
           },
     clock,
     ids,
-    logger,
-    drafter: new DraftExecutionPlan(),
+    logger: options.logger ?? logger,
+    drafter: options.drafter ?? new DraftExecutionPlan(),
     notificationLinkPath: '/ai-chat',
+    ...(options.statusQueryTimeoutMs !== undefined && {
+      statusQueryTimeoutMs: options.statusQueryTimeoutMs,
+    }),
+    ...(options.reconcileBudgetMs !== undefined && {
+      reconcileBudgetMs: options.reconcileBudgetMs,
+    }),
+    ...(options.reconcileConcurrency !== undefined && {
+      reconcileConcurrency: options.reconcileConcurrency,
+    }),
+    ...(options.compensationStopTimeoutMs !== undefined && {
+      compensationStopTimeoutMs: options.compensationStopTimeoutMs,
+    }),
     offlineAuthPort: new DefaultDelegationOfflineAuthAdapter(
       options.fetchImpl ?? defaultFetchImpl,
     ),

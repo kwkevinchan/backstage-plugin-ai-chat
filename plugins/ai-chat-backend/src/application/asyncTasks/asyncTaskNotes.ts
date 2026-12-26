@@ -141,35 +141,51 @@ export function applyAsyncTaskNote(
 }
 
 /**
- * The dispatch result for `taskId`, with the latest note applied. Undefined
- * when this session never dispatched that task.
+ * The latest dispatch result for `taskId`, with the latest matching note
+ * written after that dispatch (`noteSeq > snapshotSeq` and matching `sourceId`)
+ * applied. Undefined when this session never dispatched that task.
  */
 export function latestAsyncTask(
   items: readonly Item[],
   taskId: string,
+  options?: { sourceId?: string },
 ): AsyncTaskSnapshot | undefined {
   let snapshot: AsyncTaskSnapshot | undefined;
   let snapshotSeq = -1;
-  let note: AsyncTaskNote | undefined;
-  let noteSeq = -1;
   for (const item of items) {
     if (
       item.kind === 'tool_result' &&
       isAsyncTaskSnapshot(item.output) &&
       item.output.taskId === taskId &&
+      (options?.sourceId === undefined ||
+        item.output.sourceId === options.sourceId) &&
       item.seq >= snapshotSeq
     ) {
       snapshot = item.output;
       snapshotSeq = item.seq;
     }
-    if (item.kind === 'note' && item.seq >= noteSeq) {
-      const decoded = decodeAsyncTaskNote(item.text);
-      if (decoded && decoded.taskId === taskId) {
-        note = decoded;
-        noteSeq = item.seq;
-      }
-    }
   }
   if (!snapshot) return undefined;
+
+  let note: AsyncTaskNote | undefined;
+  let noteSeq = -1;
+  for (const item of items) {
+    if (
+      item.kind !== 'note' ||
+      item.seq <= snapshotSeq ||
+      item.seq <= noteSeq
+    ) {
+      continue;
+    }
+    const decoded = decodeAsyncTaskNote(item.text);
+    if (
+      decoded &&
+      decoded.taskId === snapshot.taskId &&
+      decoded.sourceId === snapshot.sourceId
+    ) {
+      note = decoded;
+      noteSeq = item.seq;
+    }
+  }
   return note ? applyAsyncTaskNote(snapshot, note) : snapshot;
 }

@@ -37,7 +37,11 @@ import { dispatchAuth } from '../tokenExchange/context';
 import type { TokenExchanger } from '../tokenExchange/exchange';
 import type { TokenExchangeConfig } from '../../config/tokenExchange';
 import { taskIdOf, withoutChatFields, writeChatFields } from './dispatchInput';
-import { normalizeTaskArguments, type TaskEnvelope } from './envelope';
+import {
+  hasExcessiveNesting,
+  normalizeTaskArguments,
+  type TaskEnvelope,
+} from './envelope';
 import { issueTicket } from './issueTicket';
 import { mapStartOutput } from './mapTask';
 import { mintGrant } from './mintGrant';
@@ -51,6 +55,8 @@ import {
 
 const REFUSAL =
   'The arguments contain a credential (a bearer token or a token-shaped string) and were refused.';
+const NESTING_REFUSAL =
+  'The arguments exceed the maximum nesting depth and were refused.';
 
 /**
  * Wraps the actions gateway for the dispatch actions of `aiChat.asyncTasks`.
@@ -88,6 +94,9 @@ export class AsyncTaskToolGateway implements ToolGateway {
   ): Promise<ValidationResult> {
     const source = this.sourceOf(toolId);
     if (!source) return this.deps.inner.validate(toolId, input, ctx, opts);
+    if (hasExcessiveNesting(input)) {
+      return { valid: false, message: NESTING_REFUSAL };
+    }
     const secrets = collectSecrets(ctx.principal);
     const accepted = this.withoutCredential(input, source, secrets);
     if (!accepted.ok) {
@@ -96,6 +105,9 @@ export class AsyncTaskToolGateway implements ToolGateway {
         message: REFUSAL,
         input: redactCredentials(accepted.refused, secrets),
       };
+    }
+    if (hasExcessiveNesting(accepted.input)) {
+      return { valid: false, message: NESTING_REFUSAL };
     }
     const cleaned = withoutChatFields(source, accepted.input);
     // The grant is bound to a task id, and a missing one fails only after the
@@ -122,9 +134,15 @@ export class AsyncTaskToolGateway implements ToolGateway {
   ): Promise<ToolOutput> {
     const source = this.sourceOf(call.toolId);
     if (!source) return this.deps.inner.execute(call, ctx, opts);
+    if (hasExcessiveNesting(call.input)) {
+      return { status: 'error', message: NESTING_REFUSAL };
+    }
     const secrets = collectSecrets(ctx.principal);
     const accepted = this.withoutCredential(call.input, source, secrets);
     if (!accepted.ok) return { status: 'error', message: REFUSAL };
+    if (hasExcessiveNesting(accepted.input)) {
+      return { status: 'error', message: NESTING_REFUSAL };
+    }
     const principal = principalOf(ctx.principal);
     if (!principal) {
       return { status: 'error', message: 'The call has no signed-in user.' };

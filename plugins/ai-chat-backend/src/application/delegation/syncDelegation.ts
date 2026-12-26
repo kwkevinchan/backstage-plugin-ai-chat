@@ -27,6 +27,7 @@ import {
   DelegationWorkflowError,
   hasDelegationEnded,
 } from '../../domain';
+import { withTimeout } from '../abort';
 import type {
   DelegationWorkflowRecord,
   DeliverReportIdempotentResult,
@@ -34,6 +35,13 @@ import type {
 import { formatDelegationReport } from './delegationReport';
 import { safeParseStoredPlan, toPublicSummary } from './delegationViews';
 import type { DelegationServiceOptions } from './options';
+
+/** Default per-query timeout for Temporal status queries on hot paths (ms). */
+export const DEFAULT_STATUS_QUERY_TIMEOUT_MS = 2_500;
+/** Default total wall-clock budget for batch fallback reconciliation (ms). */
+export const DEFAULT_RECONCILE_BUDGET_MS = 5_000;
+/** Default maximum concurrent Temporal status queries during reconciliation. */
+export const DEFAULT_RECONCILE_CONCURRENCY = 3;
 
 /** What the workflow sends when its result is final. */
 export type DeliverDelegationResultInput = {
@@ -69,7 +77,7 @@ export type DeliverDelegationResultInput = {
 export async function refreshRecordFromWorkflow(
   deps: DelegationServiceOptions,
   record: DelegationWorkflowRecord,
-  options: { deliverFallbackReport: boolean },
+  options: { deliverFallbackReport: boolean; timeoutMs?: number },
 ): Promise<ChatDelegationSummary> {
   const plan = safeParseStoredPlan(record.planJson);
   const shouldQuery =
@@ -79,11 +87,18 @@ export async function refreshRecordFromWorkflow(
     return toPublicSummary(record, undefined, plan);
   }
 
+  const timeoutMs =
+    options.timeoutMs ??
+    deps.statusQueryTimeoutMs ??
+    DEFAULT_STATUS_QUERY_TIMEOUT_MS;
   let live: DelegationWorkflowStatusSnapshot | undefined;
   try {
-    live = await deps.workflowClient.getStatus({
-      workflowId: record.workflowId,
-    });
+    live = await withTimeout(
+      deps.workflowClient.getStatus({
+        workflowId: record.workflowId,
+      }),
+      timeoutMs,
+    );
   } catch (error) {
     deps.logger.warn(
       `Could not query status for delegation workflow ${record.workflowId}: ${
@@ -116,27 +131,65 @@ export async function refreshRecordFromWorkflow(
  * Fallback report reconciliation called once when the owner opens a
  * conversation (`GET /sessions/:id`). Queries Temporal once for any
  * delegation in that session without a delivered report and idempotently
- * appends the finalized report if available. Never polls in a loop.
+ * appends the finalized report if available. Bounded by per-query timeout,
+ * total wall-clock latency budget, and capped concurrency so a slow Temporal
+ * cluster never blocks opening a session.
  */
 export async function reconcileFallbackReports(
   deps: DelegationServiceOptions,
   input: { sessionId: string; ownerRef: string },
 ): Promise<void> {
   const records = await deps.store.listRecordsBySession(input);
-  for (const record of records) {
-    if (record.reportDeliveredAt) continue;
-    try {
-      await refreshRecordFromWorkflow(deps, record, {
-        deliverFallbackReport: true,
-      });
-    } catch (error) {
-      deps.logger.warn(
-        `Fallback delegation status check failed for ${record.workflowId}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
+  const pending = records.filter(record => !record.reportDeliveredAt);
+  if (pending.length === 0) return;
+
+  const queryTimeoutMs =
+    deps.statusQueryTimeoutMs ?? DEFAULT_STATUS_QUERY_TIMEOUT_MS;
+  const budgetMs = deps.reconcileBudgetMs ?? DEFAULT_RECONCILE_BUDGET_MS;
+  const concurrency = Math.max(
+    1,
+    deps.reconcileConcurrency ?? DEFAULT_RECONCILE_CONCURRENCY,
+  );
+  const deadline = Date.now() + budgetMs;
+  let cursor = 0;
+  let budgetExhaustedLogged = false;
+
+  const worker = async () => {
+    while (cursor < pending.length) {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
+        if (!budgetExhaustedLogged) {
+          budgetExhaustedLogged = true;
+          deps.logger.warn(
+            `Fallback delegation reconciliation latency budget (${budgetMs}ms) exhausted for session ${
+              input.sessionId
+            }; skipping remaining ${pending.length - cursor} record(s)`,
+          );
+        }
+        return;
+      }
+      const record = pending[cursor];
+      cursor += 1;
+      try {
+        await refreshRecordFromWorkflow(deps, record, {
+          deliverFallbackReport: true,
+          timeoutMs: Math.max(1, Math.min(queryTimeoutMs, remainingMs)),
+        });
+      } catch (error) {
+        deps.logger.warn(
+          `Fallback delegation status check failed for ${record.workflowId}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
     }
-  }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, pending.length) }, () =>
+      worker(),
+    ),
+  );
 }
 
 /** Whether a delegation of the session still runs, after asking Temporal. */
@@ -148,11 +201,34 @@ export async function hasActiveDelegation(
     return false;
   }
   const active = await deps.store.listActiveRecordsBySession(sessionId);
-  for (const record of active) {
-    await refreshRecordFromWorkflow(deps, record, {
-      deliverFallbackReport: false,
-    });
-  }
+  const queryTimeoutMs =
+    deps.statusQueryTimeoutMs ?? DEFAULT_STATUS_QUERY_TIMEOUT_MS;
+  const budgetMs = deps.reconcileBudgetMs ?? DEFAULT_RECONCILE_BUDGET_MS;
+  const concurrency = Math.max(
+    1,
+    deps.reconcileConcurrency ?? DEFAULT_RECONCILE_CONCURRENCY,
+  );
+  const deadline = Date.now() + budgetMs;
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < active.length) {
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) return;
+      const record = active[cursor];
+      cursor += 1;
+      await refreshRecordFromWorkflow(deps, record, {
+        deliverFallbackReport: false,
+        timeoutMs: Math.max(1, Math.min(queryTimeoutMs, remainingMs)),
+      });
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, active.length) }, () =>
+      worker(),
+    ),
+  );
   return deps.store.hasActiveRecordForSession(sessionId);
 }
 

@@ -212,14 +212,37 @@ export class KnexDelegationStore implements DelegationStore {
     ownerRef: string;
     nowIso: string;
   }): Promise<DelegationDraftRecord[]> {
+    // 1. Expire both manual and auto-approve-pending drafts past their deadline.
     await this.knex<DraftRow>('delegation_drafts')
       .where({
         root_session_id: input.rootSessionId,
         owner_ref: input.ownerRef,
-        status: 'awaiting_confirm',
       })
+      .whereIn('status', ['awaiting_confirm', 'auto_approve_pending'])
       .andWhere('expires_at', '<=', input.nowIso)
       .update({ status: 'expired', updated_at: input.nowIso });
+
+    // 2. Downgrade unexpired auto_approve_pending drafts whose single-use OAuth
+    //    state has expired or disappeared (for example, user closed the tab
+    //    or waited past the 10-minute OAuth state TTL) so they surface for
+    //    manual approval or rejection instead of becoming invisible zombies.
+    await this.knex<DraftRow>('delegation_drafts')
+      .where({
+        root_session_id: input.rootSessionId,
+        owner_ref: input.ownerRef,
+        status: 'auto_approve_pending',
+      })
+      .andWhere('expires_at', '>', input.nowIso)
+      .whereNotExists(
+        this.knex<OAuthStateRow>('delegation_oauth_states')
+          .select(this.knex.raw('1'))
+          .where(
+            'delegation_oauth_states.draft_id',
+            this.knex.ref('delegation_drafts.id'),
+          )
+          .andWhere('delegation_oauth_states.expires_at', '>', input.nowIso),
+      )
+      .update({ status: 'awaiting_confirm', updated_at: input.nowIso });
 
     const rows = await this.knex<DraftRow>('delegation_drafts')
       .where({
@@ -272,12 +295,49 @@ export class KnexDelegationStore implements DelegationStore {
     nowIso: string;
     status: OpenDraftStatus;
   }): Promise<void> {
-    await this.knex<DraftRow>('delegation_drafts')
-      .where({ id: input.draftId, status: 'confirmed' })
-      .update({
-        status: input.status,
-        updated_at: input.nowIso,
-      });
+    await this.knex.transaction(async trx => {
+      await trx<DraftRow>('delegation_drafts')
+        .where({ id: input.draftId, status: 'confirmed' })
+        .andWhere('expires_at', '<=', input.nowIso)
+        .update({ status: 'expired', updated_at: input.nowIso });
+
+      await trx<DraftRow>('delegation_drafts')
+        .where({ id: input.draftId, status: 'confirmed' })
+        .andWhere('expires_at', '>', input.nowIso)
+        .update({
+          status: input.status,
+          updated_at: input.nowIso,
+        });
+    });
+  }
+
+  async demoteAutoApprovePendingDraft(input: {
+    draftId: string;
+    nowIso: string;
+  }): Promise<void> {
+    await this.knex.transaction(async trx => {
+      await this.demoteAutoApprovePendingInTrx(
+        trx,
+        input.draftId,
+        input.nowIso,
+      );
+    });
+  }
+
+  private async demoteAutoApprovePendingInTrx(
+    trx: Knex.Transaction,
+    draftId: string,
+    nowIso: string,
+  ): Promise<void> {
+    await trx<DraftRow>('delegation_drafts')
+      .where({ id: draftId, status: 'auto_approve_pending' })
+      .andWhere('expires_at', '<=', nowIso)
+      .update({ status: 'expired', updated_at: nowIso });
+
+    await trx<DraftRow>('delegation_drafts')
+      .where({ id: draftId, status: 'auto_approve_pending' })
+      .andWhere('expires_at', '>', nowIso)
+      .update({ status: 'awaiting_confirm', updated_at: nowIso });
   }
 
   async rejectDraft(input: {
@@ -330,6 +390,13 @@ export class KnexDelegationStore implements DelegationStore {
         .delete();
       if (deleted === 0) return undefined;
       if (row.expires_at <= input.nowIso) {
+        // State timed out: downgrade any pending auto-approve draft so the
+        // user can manually confirm or reject when returning to the session.
+        await this.demoteAutoApprovePendingInTrx(
+          trx,
+          row.draft_id,
+          input.nowIso,
+        );
         return undefined;
       }
       return toOAuthState(row);

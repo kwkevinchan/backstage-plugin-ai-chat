@@ -44,6 +44,37 @@ export type PointerWrite =
   | { ok: false; message: string };
 
 /**
+ * Iterative (stack-safe) check that returns `true` when `value` contains
+ * nested objects or arrays deeper than `maxDepth`.
+ */
+export function exceedsJsonDepth(value: unknown, maxDepth: number): boolean {
+  if (typeof value !== 'object' || value === null) return false;
+  const stack: Array<{ node: unknown; depth: number }> = [
+    { node: value, depth: 0 },
+  ];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (current.depth > maxDepth) return true;
+    const { node, depth } = current;
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i += 1) {
+        const child = node[i];
+        if (typeof child === 'object' && child !== null) {
+          stack.push({ node: child, depth: depth + 1 });
+        }
+      }
+    } else if (typeof node === 'object' && node !== null) {
+      for (const child of Object.values(node as Record<string, unknown>)) {
+        if (typeof child === 'object' && child !== null) {
+          stack.push({ node: child, depth: depth + 1 });
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * A deep copy of `root` with `value` at `pointer`. A missing object along the
  * path is created. An existing value of the wrong shape is an error, and so
  * is an append (`-`) onto something that is not an array.
@@ -57,7 +88,18 @@ export function writePointer(
   if (segments.length === 0) {
     return { ok: false, message: 'The pointer does not name a field.' };
   }
-  const clone = cloneContainer(root);
+  let clone: Record<string, unknown> | unknown[];
+  try {
+    clone = cloneContainer(root);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return {
+        ok: false,
+        message: 'The action input exceeds the maximum nesting depth.',
+      };
+    }
+    throw error;
+  }
   let parent: unknown = clone;
   for (let i = 0; i < segments.length - 1; i++) {
     const segment = segments[i];

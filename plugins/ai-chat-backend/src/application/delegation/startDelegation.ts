@@ -30,6 +30,7 @@ import {
   DelegationWorkflowError,
   matchesEntityDenyList,
 } from '../../domain';
+import { withTimeout } from '../abort';
 import type { DelegationWorkflowRecord } from '../ports/DelegationStore';
 import { deniedEntitiesOf } from './checks';
 import { toPublicSummary } from './delegationViews';
@@ -38,6 +39,41 @@ import type { DelegationServiceOptions } from './options';
 /** Full Backstage action id used by the orchestrator to deliver finalized reports. */
 export const DELIVER_DELEGATION_RESULT_ACTION_ID =
   'ai-chat:deliver-delegation-result';
+
+const DEFAULT_COMPENSATION_STOP_TIMEOUT_MS = 5_000;
+
+/**
+ * Thrown when `startDelegation` succeeded on Temporal, `store.createRecord`
+ * subsequently failed, and compensating `stopDelegation` also failed or timed
+ * out. Callers MUST still revoke the offline refresh token and MUST NOT revert
+ * the draft back to a retryable status so a duplicate workflow is not started.
+ */
+export class DelegationCompensationFailedError extends Error {
+  readonly workflowId: string;
+  readonly delegationId: string;
+  readonly persistError: unknown;
+  readonly stopError: unknown;
+
+  constructor(input: {
+    workflowId: string;
+    delegationId: string;
+    persistError: unknown;
+    stopError: unknown;
+  }) {
+    const persistMsg =
+      input.persistError instanceof Error
+        ? input.persistError.message
+        : String(input.persistError);
+    super(
+      `Failed to persist delegation record for workflow ${input.workflowId} and compensation stop failed: ${persistMsg}`,
+    );
+    this.name = 'DelegationCompensationFailedError';
+    this.workflowId = input.workflowId;
+    this.delegationId = input.delegationId;
+    this.persistError = input.persistError;
+    this.stopError = input.stopError;
+  }
+}
 
 type StartRequest = {
   delegationId: string;
@@ -92,7 +128,44 @@ export async function startWorkflowForPlan(
     createdAt: nowIso,
     updatedAt: nowIso,
   };
-  await deps.store.createRecord(record);
+  try {
+    await deps.store.createRecord(record);
+  } catch (persistError) {
+    const stopTimeoutMs =
+      deps.compensationStopTimeoutMs ?? DEFAULT_COMPENSATION_STOP_TIMEOUT_MS;
+    try {
+      await withTimeout(
+        deps.workflowClient.stopDelegation({
+          workflowId: started.workflowId,
+          reason:
+            'Compensating stop after delegation record persistence failure',
+        }),
+        stopTimeoutMs,
+      );
+    } catch (stopError) {
+      deps.logger.error(
+        'Orphan delegation workflow could not be stopped after record persistence failure',
+        {
+          workflowId: started.workflowId,
+          delegationId: request.delegationId,
+          sessionId: request.sessionId,
+          persistError:
+            persistError instanceof Error
+              ? persistError.message
+              : String(persistError),
+          stopError:
+            stopError instanceof Error ? stopError.message : String(stopError),
+        },
+      );
+      throw new DelegationCompensationFailedError({
+        workflowId: started.workflowId,
+        delegationId: request.delegationId,
+        persistError,
+        stopError,
+      });
+    }
+    throw persistError;
+  }
   return toPublicSummary(record, undefined, plan);
 }
 

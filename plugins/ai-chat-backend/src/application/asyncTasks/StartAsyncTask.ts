@@ -17,6 +17,7 @@
 import Ajv from 'ajv';
 import {
   decidePolicy,
+  LeaseLost,
   type Clock,
   type IdGenerator,
   type ItemLog,
@@ -33,7 +34,11 @@ import {
   normalizeTitleText,
   type Principal,
 } from '../../domain';
-import { readPointer, writePointer } from '../../domain/jsonPointer';
+import {
+  exceedsJsonDepth,
+  readPointer,
+  writePointer,
+} from '../../domain/jsonPointer';
 import type { RunSupervisor } from '../run/RunSupervisor';
 import type { DispatchAuthStore } from '../dispatchContext';
 import { assertOwnerCanRead } from '../session/sessionRead';
@@ -45,6 +50,8 @@ import type {
   RunRepository,
   SessionRepository,
 } from '../ports';
+
+const DEFAULT_HEARTBEAT_MS = 10_000;
 
 export type StartAsyncTaskResult = {
   callId: string;
@@ -110,6 +117,8 @@ export class StartAsyncTask {
       supervisor: Pick<RunSupervisor, 'reserve'>;
       logger: Logger;
       settings: RunSettings;
+      /** Interval (ms) between lease renewal heartbeats while dispatching. Defaults to 10s. */
+      heartbeatMs?: number;
     },
   ) {}
 
@@ -128,6 +137,11 @@ export class StartAsyncTask {
     const actionId = directStartActionId(source);
     if (!actionId) {
       throw new DirectStartRejected('This source has no dispatch action');
+    }
+    if (exceedsJsonDepth(input.input, 64)) {
+      throw new DirectStartRejected(
+        'The arguments exceed the maximum nesting depth and were refused.',
+      );
     }
     const merged = withGeneratedTaskId(
       mergeDefaults(
@@ -174,6 +188,47 @@ export class StartAsyncTask {
       throw error;
     }
     const callId = this.deps.ids.next();
+    const leaseController = new AbortController();
+    let heartbeatStopped = false;
+    let heartbeatInFlight = false;
+    let leaseLostError: LeaseLost | undefined;
+    let cancelRequested = false;
+
+    const beat = async () => {
+      if (heartbeatStopped || heartbeatInFlight) return;
+      heartbeatInFlight = true;
+      try {
+        const res = await this.deps.runs.heartbeat(run.fence);
+        if (heartbeatStopped) return;
+        if (res.cancelRequested) {
+          cancelRequested = true;
+          leaseController.abort(new Error('The run was cancelled.'));
+        }
+      } catch (error) {
+        if (heartbeatStopped) return;
+        if (error instanceof LeaseLost) {
+          leaseLostError = error;
+          leaseController.abort(error);
+          return;
+        }
+        this.deps.logger.warn('direct start lease heartbeat failed', {
+          runId: run.id,
+          error: error instanceof Error ? error.name : 'Error',
+        });
+      } finally {
+        heartbeatInFlight = false;
+      }
+    };
+
+    const heartbeatMs = Math.max(
+      1,
+      this.deps.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
+    );
+    const heartbeatTimer = setInterval(() => {
+      void beat();
+    }, heartbeatMs);
+    heartbeatTimer.unref?.();
+
     try {
       const tool = await this.toolOf(input, actionId, run.id);
       const [stored] = await this.deps.items.append(
@@ -205,7 +260,8 @@ export class StartAsyncTask {
         run.fence,
       );
       const seconds = this.deps.settings.limits.toolTimeoutSeconds;
-      const signal = AbortSignal.timeout(Math.max(1, seconds) * 1000);
+      const timeoutSignal = AbortSignal.timeout(Math.max(1, seconds) * 1000);
+      const signal = AbortSignal.any([timeoutSignal, leaseController.signal]);
       const parent = this.deps.dispatchAuth.current();
       const output = await this.deps.dispatchAuth.run(
         {
@@ -227,6 +283,10 @@ export class StartAsyncTask {
             { signal },
           ),
       );
+      if (leaseLostError) throw leaseLostError;
+      if (cancelRequested) {
+        throw new Error('The run was cancelled.');
+      }
       await this.deps.items.append(
         input.sessionId,
         [
@@ -241,6 +301,8 @@ export class StartAsyncTask {
         ],
         run.fence,
       );
+      heartbeatStopped = true;
+      clearInterval(heartbeatTimer);
       await this.deps.runs.transition(run.id, 'completed', {
         leaseOwner: run.fence.leaseOwner,
       });
@@ -270,15 +332,23 @@ export class StartAsyncTask {
           : {}),
       };
     } catch (error) {
-      await this.fail(
-        input.sessionId,
-        run.id,
-        run.fence.leaseOwner,
-        callId,
-        error,
-      );
-      throw error;
+      heartbeatStopped = true;
+      clearInterval(heartbeatTimer);
+      const effectiveError = leaseLostError ?? error;
+      if (!(effectiveError instanceof LeaseLost)) {
+        await this.fail(
+          input.sessionId,
+          run.id,
+          run.fence.leaseOwner,
+          callId,
+          effectiveError,
+          cancelRequested,
+        );
+      }
+      throw effectiveError;
     } finally {
+      heartbeatStopped = true;
+      clearInterval(heartbeatTimer);
       slot.release();
     }
   }
@@ -306,6 +376,7 @@ export class StartAsyncTask {
     leaseOwner: string,
     callId: string,
     error: unknown,
+    cancelled = false,
   ): Promise<void> {
     const message =
       error instanceof Error ? error.message : 'The task was not dispatched.';
@@ -326,10 +397,14 @@ export class StartAsyncTask {
       this.deps.logger.warn('direct start could not store an error result');
     }
     try {
-      await this.deps.runs.transition(runId, 'failed', {
-        leaseOwner,
-        endReason: 'direct-start',
-      });
+      await this.deps.runs.transition(
+        runId,
+        cancelled ? 'cancelled' : 'failed',
+        {
+          leaseOwner,
+          endReason: cancelled ? 'user' : 'direct-start',
+        },
+      );
     } catch {
       this.deps.logger.warn('direct start could not end its run');
     }
