@@ -29,7 +29,7 @@ import { KnexQueuedMessageRepository } from '../adapters/persistence/KnexQueuedM
 import { KnexRunRepository } from '../adapters/persistence/KnexRunRepository';
 import { KnexSessionRepository } from '../adapters/persistence/KnexSessionRepository';
 import { KnexShareRepository } from '../adapters/persistence/KnexShareRepository';
-import { InsertMessage, RevokeShare } from '../application';
+import { InsertMessage, ShareService } from '../application';
 import type { AuditEvent } from '../application/ports';
 import {
   DEFAULT_IMAGE_LIMITS,
@@ -1305,7 +1305,7 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
           createdBy: owner.userRef,
         });
         const outcomes: string[] = [];
-        const revoke = new RevokeShare({
+        const revoke = new ShareService({
           sessions: db.sessions,
           access: { canReadSession: async () => true },
           shares,
@@ -1319,10 +1319,10 @@ describePostgres('two PostgreSQL connections at the same time (V-10)', () => {
               },
             }),
           },
-        });
+        } as unknown as ConstructorParameters<typeof ShareService>[0]);
         const cancel = () =>
           jitter().then(() =>
-            revoke.execute({
+            revoke.revoke({
               principal: owner as never,
               sessionId: session.id,
               shareId: share.id,

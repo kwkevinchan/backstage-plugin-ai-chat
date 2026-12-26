@@ -22,7 +22,7 @@ import { KnexExternalThreadRepository } from './KnexExternalThreadRepository';
 import { KnexItemLog } from './KnexItemLog';
 import { KnexSessionRepository } from './KnexSessionRepository';
 import { KnexShareRepository } from './KnexShareRepository';
-import { rollbackPast } from './migrationTestUtils';
+import { rollbackPast } from './__testUtils__/migrationTestUtils';
 
 describe('KnexExternalThreadRepository and external_threads migration', () => {
   const migrationConfig = {

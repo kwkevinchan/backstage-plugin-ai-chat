@@ -323,25 +323,3 @@ function subjectRefForShare(
   }
   return subjectRef;
 }
-
-/** Compatibility adapter for callers constructing `RevokeShare` with minimal deps. */
-export class RevokeShare {
-  constructor(
-    private readonly deps: {
-      sessions: SessionRepository;
-      access: Pick<AccessControl, 'canReadSession'>;
-      shares: ShareRepository;
-      audit: AuditLog;
-    },
-  ) {}
-
-  execute(input: {
-    principal: Principal;
-    sessionId: string;
-    shareId: string;
-  }): Promise<void> {
-    return new ShareService(this.deps as unknown as ShareServiceDeps).revoke(
-      input,
-    );
-  }
-}

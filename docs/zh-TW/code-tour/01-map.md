@@ -82,7 +82,7 @@
      - `plugins/ai-chat-react/src/api.ts#aiChatPanelApiRef`
      - `plugins/ai-chat-react/src/ui/AiChatLauncher.tsx#AiChatLauncher`
 8. **誰檢查依賴方向。**
-   - **做什麼**：`yarn constraints` 讀 `yarn.config.cjs`，檢查套件之間的依賴。三份 `.eslintrc.js` 檢查 `domain/` 和 `application/` 的 import。
+   - **做什麼**：`yarn constraints` 讀 `yarn.config.cjs`，檢查套件之間的依賴。五份 `.eslintrc.js` 檢查分層之間的 import。
    - **為什麼**：方向一旦反過來，核心就會被 Backstage 綁住。規則寫成檢查，就不靠審查的人記得。
    - **在哪裡**：
      - `scripts/workspace-deps.cjs#workspaceDependencyError`

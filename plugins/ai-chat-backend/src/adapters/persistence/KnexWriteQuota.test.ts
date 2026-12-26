@@ -18,7 +18,7 @@ import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import type { Knex } from 'knex';
 import { createDb, createMigratedDb } from '../../__testUtils__';
 import { KnexWriteQuota } from './KnexWriteQuota';
-import { rollbackPast } from './migrationTestUtils';
+import { rollbackPast } from './__testUtils__/migrationTestUtils';
 
 describe('KnexWriteQuota (T-10)', () => {
   let knex: Knex;

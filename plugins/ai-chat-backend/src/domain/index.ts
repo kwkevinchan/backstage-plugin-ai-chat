@@ -113,11 +113,7 @@ export {
 export { CREDENTIALS_MARGIN_SECONDS, runLimits } from './runLimits';
 export { truncateText } from './text';
 export type { LeasedRun, Run } from './run';
-export {
-  DEFAULT_RETENTION_DAYS,
-  isSessionExpired,
-  sessionRetentionCutoff,
-} from './retention';
+export { DEFAULT_RETENTION_DAYS, sessionRetentionCutoff } from './retention';
 export {
   allowsSessionRead,
   createShareScope,
