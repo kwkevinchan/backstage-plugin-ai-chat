@@ -39,7 +39,7 @@ import {
   summary,
   tool,
   user,
-} from './fixtures';
+} from './__testUtils__/items';
 
 const step = (n: number, size = 400): ItemBody[] => [
   agentSays(`step ${n}`),

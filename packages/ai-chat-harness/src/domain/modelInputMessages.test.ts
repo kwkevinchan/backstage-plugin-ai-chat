@@ -37,8 +37,13 @@ import {
   summary,
   tool,
   user,
-} from './fixtures';
-import { build, roles, expectPaired, content } from './modelInputFixtures';
+} from './__testUtils__/items';
+import {
+  build,
+  roles,
+  expectPaired,
+  content,
+} from './__testUtils__/modelInput';
 
 describe('buildModelInput', () => {
   describe('system and tools', () => {

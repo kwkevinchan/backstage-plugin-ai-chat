@@ -33,7 +33,7 @@ import {
   type StepModelInput,
   type ToolCallRecord,
   type ToolLoadingOptions,
-} from '../application';
+} from '../index';
 import type {
   AgentDefinition,
   ContextBudget,
@@ -43,11 +43,17 @@ import type {
   PolicySettings,
   PromptOverrides,
   RunUsage,
-} from '../domain';
-import { FakeClock, FakeRunControl, SequentialIdGenerator } from './fakes';
-import { FakeToolGateway, type FakeTool } from './FakeToolGateway';
-import { InMemoryItemLog } from './InMemoryItemLog';
-import { ScriptedModel, type ScriptedStep } from './ScriptedModel';
+} from '../../domain';
+import {
+  FakeClock,
+  FakeRunControl,
+  FakeToolGateway,
+  InMemoryItemLog,
+  ScriptedModel,
+  SequentialIdGenerator,
+  type FakeTool,
+  type ScriptedStep,
+} from '../../testing';
 
 export const sessionId = 'session-1';
 export const fence: RunFence = { runId: 'run-1', leaseOwner: 'backend-a' };

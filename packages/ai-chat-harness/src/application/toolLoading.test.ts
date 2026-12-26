@@ -40,7 +40,7 @@ import {
   buildToolDirectory,
 } from './steps/toolLoading';
 import { callTool, say, type FakeTool } from '../testing';
-import { kit } from '../testing/fixture';
+import { kit } from './__testUtils__/kit';
 
 function matchGlob(pattern: string, value: string): boolean {
   if (pattern === '*') return true;

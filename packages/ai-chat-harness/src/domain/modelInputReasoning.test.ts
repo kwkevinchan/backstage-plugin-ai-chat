@@ -26,14 +26,14 @@ import {
   result,
   tool,
   user,
-} from './fixtures';
+} from './__testUtils__/items';
 import {
   build,
   expectPaired,
   longLog,
   sizeOf,
   buildWith,
-} from './modelInputFixtures';
+} from './__testUtils__/modelInput';
 
 describe('buildModelInput: the reasoning of the model (D-33)', () => {
   const SECRET = 'reasoning the model must not read again';

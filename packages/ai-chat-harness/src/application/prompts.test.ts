@@ -26,7 +26,7 @@ import {
   REFERENCES_NOTICE,
   SUMMARY_NOTICE,
 } from '../domain/modelInput/notices';
-import { kit, RecordingModelInputs } from '../testing/fixture';
+import { kit, RecordingModelInputs } from './__testUtils__/kit';
 import { callTool, say } from '../testing/ScriptedModel';
 import { CONTEXT_NOTICE } from './steps/contextProviders';
 import { UPDATE_PLAN_TOOL_ID } from './steps/plan';

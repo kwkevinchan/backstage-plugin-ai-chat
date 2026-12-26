@@ -25,7 +25,7 @@ import {
   result,
   summary,
   user,
-} from './fixtures';
+} from './__testUtils__/items';
 
 const seqs = (items: { seq: number }[]) => items.map(item => item.seq);
 

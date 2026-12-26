@@ -32,7 +32,7 @@ import {
   started,
   tool,
   user,
-} from './fixtures';
+} from './__testUtils__/items';
 import {
   expectPaired,
   content,
@@ -41,7 +41,7 @@ import {
   sizeOf,
   buildWith,
   callIds,
-} from './modelInputFixtures';
+} from './__testUtils__/modelInput';
 
 describe('estimateTokens (V-04)', () => {
   it('counts a quarter for ASCII and one for any other character, rounded up', () => {

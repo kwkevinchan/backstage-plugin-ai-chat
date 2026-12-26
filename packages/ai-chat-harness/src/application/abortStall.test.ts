@@ -15,10 +15,16 @@
  */
 
 import type { ModelChunk } from './ports/ModelClient';
-import { agentSays, call, result, tool, user } from '../domain/fixtures';
+import {
+  agentSays,
+  call,
+  result,
+  tool,
+  user,
+} from '../domain/__testUtils__/items';
 import { callTool, say, think } from '../testing';
 import type { FakeTool } from '../testing';
-import { kit as baseKit } from '../testing/fixture';
+import { kit as baseKit } from './__testUtils__/kit';
 import { untilAborted } from './steps/abortable';
 import { UPDATE_PLAN_TOOL_ID } from './steps/plan';
 

@@ -16,13 +16,13 @@
 
 // Helpers of the tests of the model input. Not exported from the package.
 
-import type { Item, ItemBody } from './item';
+import type { Item, ItemBody } from '../item';
 import {
   buildModelInput,
   estimateTokens,
   type ModelInput,
   type ModelMessage,
-} from './modelInput';
+} from '../modelInput';
 import {
   agent,
   agentSays,
@@ -32,7 +32,7 @@ import {
   result,
   tool,
   user,
-} from './fixtures';
+} from './items';
 
 export function build(bodies: ItemBody[], context: string[] = []) {
   return buildModelInput(

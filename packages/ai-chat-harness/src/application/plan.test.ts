@@ -16,10 +16,10 @@
 
 import type { AgentDefinition, ItemBody, ModelInput } from '../domain';
 import { TRAILING_CONTEXT_NOTICE } from '../domain/modelInput';
-import { tool, user } from '../domain/fixtures';
+import { tool, user } from '../domain/__testUtils__/items';
 import { InMemoryItemLog, callTool, say } from '../testing';
 import type { FakeTool } from '../testing';
-import { fence, kit, sessionId } from '../testing/fixture';
+import { fence, kit, sessionId } from './__testUtils__/kit';
 import { UPDATE_PLAN_TOOL_ID } from './index';
 import { readCurrentPlan } from './plan';
 import type { ItemDraft } from './ports/ItemLog';

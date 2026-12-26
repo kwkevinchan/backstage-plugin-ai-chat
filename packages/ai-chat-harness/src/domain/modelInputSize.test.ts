@@ -24,7 +24,7 @@ import {
   summary,
   tool,
   user,
-} from './fixtures';
+} from './__testUtils__/items';
 import {
   buildModelInput,
   buildSummaryInput,

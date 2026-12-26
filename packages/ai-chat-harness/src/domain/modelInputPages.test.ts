@@ -21,8 +21,8 @@ import {
   modelInputOf,
   modelInputOfRecord,
 } from './modelInput';
-import { agent, agentSays, log, user } from './fixtures';
-import { build } from './modelInputFixtures';
+import { agent, agentSays, log, user } from './__testUtils__/items';
+import { build } from './__testUtils__/modelInput';
 
 describe('buildModelInput', () => {
   describe('page of the user (B-01)', () => {

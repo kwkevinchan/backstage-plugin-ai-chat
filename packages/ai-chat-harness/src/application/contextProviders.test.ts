@@ -20,8 +20,14 @@ import {
   TRAILING_CONTEXT_NOTICE,
   UNTRUSTED_OUTPUT_NOTICE,
 } from '../domain/modelInput';
-import { agentSays, call, result, tool, user } from '../domain/fixtures';
-import { kit } from '../testing/fixture';
+import {
+  agentSays,
+  call,
+  result,
+  tool,
+  user,
+} from '../domain/__testUtils__/items';
+import { kit } from './__testUtils__/kit';
 import type { FakeTool } from '../testing/FakeToolGateway';
 import { callTool, say } from '../testing/ScriptedModel';
 import { planContextProvider } from './plan';

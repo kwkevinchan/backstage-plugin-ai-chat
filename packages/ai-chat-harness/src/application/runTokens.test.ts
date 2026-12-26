@@ -15,10 +15,16 @@
  */
 
 import type { ItemBody } from '../domain';
-import { agentSays, call, result, tool, user } from '../domain/fixtures';
+import {
+  agentSays,
+  call,
+  result,
+  tool,
+  user,
+} from '../domain/__testUtils__/items';
 import { callTool, say, usedTokens } from '../testing';
 import type { FakeTool } from '../testing';
-import { kit as baseKit } from '../testing/fixture';
+import { kit as baseKit } from './__testUtils__/kit';
 import { UPDATE_PLAN_TOOL_ID } from './steps/plan';
 
 const kit = (options: Parameters<typeof baseKit>[0]) =>

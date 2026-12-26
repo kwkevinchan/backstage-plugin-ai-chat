@@ -16,10 +16,16 @@
 
 import { LeaseLost, modelInputOfRecord, type ItemBody } from '../domain';
 import { SUMMARY_PROMPT } from '../domain/modelInput';
-import { agentSays, call, result, tool, user } from '../domain/fixtures';
+import {
+  agentSays,
+  call,
+  result,
+  tool,
+  user,
+} from '../domain/__testUtils__/items';
 import { callTool, say, think } from '../testing';
 import type { FakeTool } from '../testing';
-import { kit, sessionId } from '../testing/fixture';
+import { kit, sessionId } from './__testUtils__/kit';
 import type { ContextProvider } from './ports/extensions';
 import { PLAN_FIRST_NOTICE, UPDATE_PLAN_TOOL_ID } from './steps/plan';
 

@@ -15,8 +15,8 @@
  */
 
 import { callTool, say } from '../testing';
-import { kit } from '../testing/fixture';
-import { readTool, writeTool, toolMessages } from '../testing/toolFixtures';
+import { kit } from './__testUtils__/kit';
+import { readTool, writeTool, toolMessages } from './__testUtils__/tools';
 import { UPDATE_PLAN_TOOL_ID } from './steps/plan';
 
 describe('AdvanceRun: read-only tools', () => {

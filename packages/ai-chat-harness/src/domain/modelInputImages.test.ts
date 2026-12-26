@@ -22,7 +22,14 @@ import {
   type ContextBudget,
   type ModelMessage,
 } from './modelInput';
-import { agent, agentSays, budget, log, tool, user } from './fixtures';
+import {
+  agent,
+  agentSays,
+  budget,
+  log,
+  tool,
+  user,
+} from './__testUtils__/items';
 
 const ref = (id: string, size = 1000, name = `${id}.png`): AttachmentRef => ({
   id,

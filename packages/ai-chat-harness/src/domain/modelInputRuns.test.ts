@@ -27,7 +27,7 @@ import {
   result,
   tool,
   user,
-} from './fixtures';
+} from './__testUtils__/items';
 
 describe('buildModelInput: calls of two runs with the same step number', () => {
   it('does not put them in one assistant message', () => {

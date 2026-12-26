@@ -15,7 +15,7 @@
  */
 
 import type { Extensions, StepContext, ToolCall } from './ports/extensions';
-import { kit } from '../testing/fixture';
+import { kit } from './__testUtils__/kit';
 import type { FakeTool } from '../testing/FakeToolGateway';
 import { callTool, say } from '../testing/ScriptedModel';
 
