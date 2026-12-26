@@ -43,38 +43,13 @@ export type DecryptedTicket = {
  * The encrypted key is empty because the 32-byte key is the content key.
  */
 export function encryptTicket(claims: TicketClaims, key: Buffer): string {
-  assertKey(key);
-  const header: TicketHeader = {
-    alg: 'dir',
-    enc: 'A256GCM',
-    workflowId: claims.workflowId,
-    requestedBy: claims.requestedBy,
-    exp: claims.exp,
-    trigger: claims.trigger,
-  };
-  const protectedHeader = Buffer.from(JSON.stringify(header), 'utf8').toString(
-    'base64url',
-  );
-  const iv = randomBytes(12);
-  const payload = JSON.stringify(
+  return seal(
+    claims,
     claims.refreshToken
       ? { accessToken: claims.accessToken, refreshToken: claims.refreshToken }
       : { accessToken: claims.accessToken },
+    key,
   );
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
-  cipher.setAAD(Buffer.from(protectedHeader, 'ascii'));
-  const ciphertext = Buffer.concat([
-    cipher.update(payload, 'utf8'),
-    cipher.final(),
-  ]);
-  const tag = cipher.getAuthTag();
-  return [
-    protectedHeader,
-    '',
-    iv.toString('base64url'),
-    ciphertext.toString('base64url'),
-    tag.toString('base64url'),
-  ].join('.');
 }
 
 /** Decrypts a ticket. A wrong key or a changed header fails the auth tag. */
@@ -129,33 +104,39 @@ export function sealOfflineRefreshTicket(
   },
   key: Buffer,
 ): string {
+  return seal(claims, { refreshToken: claims.refreshToken }, key);
+}
+
+function seal(
+  binding: Omit<TicketHeader, 'alg' | 'enc'>,
+  tokens: { accessToken?: string; refreshToken?: string },
+  key: Buffer,
+): string {
   assertKey(key);
   const header: TicketHeader = {
     alg: 'dir',
     enc: 'A256GCM',
-    workflowId: claims.workflowId,
-    requestedBy: claims.requestedBy,
-    exp: claims.exp,
-    trigger: claims.trigger,
+    workflowId: binding.workflowId,
+    requestedBy: binding.requestedBy,
+    exp: binding.exp,
+    trigger: binding.trigger,
   };
   const protectedHeader = Buffer.from(JSON.stringify(header), 'utf8').toString(
     'base64url',
   );
   const iv = randomBytes(12);
-  const payload = JSON.stringify({ refreshToken: claims.refreshToken });
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(Buffer.from(protectedHeader, 'ascii'));
   const ciphertext = Buffer.concat([
-    cipher.update(payload, 'utf8'),
+    cipher.update(JSON.stringify(tokens), 'utf8'),
     cipher.final(),
   ]);
-  const tag = cipher.getAuthTag();
   return [
     protectedHeader,
     '',
     iv.toString('base64url'),
     ciphertext.toString('base64url'),
-    tag.toString('base64url'),
+    cipher.getAuthTag().toString('base64url'),
   ].join('.');
 }
 
