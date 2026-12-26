@@ -23,33 +23,18 @@ import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha
 import {
   Role,
   TaskState,
-  type AgentCard,
   type Artifact,
   type Message,
   type SendMessageRequest,
-  type SendMessageResult,
-  type Task,
 } from '@a2a-js/sdk';
+import { createA2AClientResolver, isTaskResult } from './a2aClient';
 import {
-  ClientFactory,
-  DefaultAgentCardResolver,
-  JsonRpcTransportFactory,
-  RestTransportFactory,
-  type Client,
-} from '@a2a-js/sdk/client';
-import {
-  buildAuthHeaders,
   collectSecrets,
   parseA2AEndpointOptions,
   sanitizeErrorForLog,
   type A2ARuntimeOptions,
 } from './config';
-import {
-  assertSafeA2AUrl,
-  createSafeFetch,
-  urlForLog,
-  type DnsLookupFn,
-} from './ssrf';
+import { urlForLog, type DnsLookupFn } from './ssrf';
 
 /**
  * Configuration for one allowlisted A2A target callable through the
@@ -93,15 +78,6 @@ type NormalizedArtifact = {
   text?: string;
   url?: string;
 };
-
-type CachedCard = {
-  card: AgentCard;
-  expiresAt: number;
-};
-
-function isTaskResult(result: SendMessageResult): result is Task {
-  return 'status' in result && !('parts' in result);
-}
 
 function normalizeTaskState(state: TaskState | undefined): NormalizedA2AStatus {
   switch (state) {
@@ -176,20 +152,6 @@ function formatDetailUrl(
   return template.split('{taskId}').join(encodeURIComponent(taskId));
 }
 
-function resolveCardFetchArgs(options: A2ARuntimeOptions): {
-  baseUrl: string;
-  path?: string;
-} {
-  if (options.agentCardPath !== undefined) {
-    return { baseUrl: options.agentCardUrl, path: options.agentCardPath };
-  }
-  const parsed = new URL(options.agentCardUrl);
-  if (parsed.pathname.endsWith('.json')) {
-    return { baseUrl: options.agentCardUrl, path: '' };
-  }
-  return { baseUrl: options.agentCardUrl };
-}
-
 /**
  * Reads allowlisted A2A targets from `aiChat.a2a.targets.<id>` in Backstage
  * configuration.
@@ -230,9 +192,7 @@ export function readA2ATargetsFromConfig(
  * @public
  */
 export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
-  const cardCache = new Map<string, CachedCard>();
-  const now = deps.now ?? (() => Date.now());
-  const baseFetch = deps.fetchImpl ?? globalThis.fetch;
+  const resolveCardAndClient = createA2AClientResolver(deps);
 
   function resolveTarget(targetId: string): A2AActionTarget {
     if (!Object.prototype.hasOwnProperty.call(deps.targets, targetId)) {
@@ -241,66 +201,6 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
       );
     }
     return deps.targets[targetId];
-  }
-
-  async function resolveClient(target: A2AActionTarget): Promise<Client> {
-    const urlOptions = {
-      allowHttp: target.allowHttp,
-      allowPrivateNetwork: target.allowPrivateNetwork,
-      dnsLookup: deps.dnsLookup,
-    };
-
-    await assertSafeA2AUrl(target.agentCardUrl, urlOptions);
-
-    const safeFetch = createSafeFetch(baseFetch, {
-      ...urlOptions,
-      authHeaders: buildAuthHeaders(target.auth),
-    });
-
-    const cardResolver = new DefaultAgentCardResolver({
-      fetchImpl: safeFetch,
-      legacyCompat: { enabled: true },
-    });
-
-    const cacheKey = `${target.agentCardUrl}|${target.agentCardPath ?? ''}`;
-    const cached = cardCache.get(cacheKey);
-    let card: AgentCard;
-
-    if (cached && cached.expiresAt > now()) {
-      card = cached.card;
-    } else {
-      const { baseUrl, path } = resolveCardFetchArgs(target);
-      card = await cardResolver.resolve(baseUrl, path);
-      if (!card.supportedInterfaces || card.supportedInterfaces.length === 0) {
-        throw new Error(
-          'A2A Agent Card does not declare any supported interface',
-        );
-      }
-      for (const iface of card.supportedInterfaces) {
-        await assertSafeA2AUrl(iface.url, urlOptions);
-      }
-      if (target.cardCacheTtlSeconds > 0) {
-        cardCache.set(cacheKey, {
-          card,
-          expiresAt: now() + target.cardCacheTtlSeconds * 1000,
-        });
-      }
-    }
-
-    const factory = new ClientFactory({
-      transports: [
-        new JsonRpcTransportFactory({
-          fetchImpl: safeFetch,
-          legacyCompat: { enabled: true },
-        }),
-        new RestTransportFactory({
-          fetchImpl: safeFetch,
-          legacyCompat: { enabled: true },
-        }),
-      ],
-      cardResolver,
-    });
-    return factory.createFromAgentCard(card);
   }
 
   const targetNames = Object.keys(deps.targets);
@@ -360,7 +260,7 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
       const secrets = collectSecrets(target.auth);
 
       try {
-        const client = await resolveClient(target);
+        const { client } = await resolveCardAndClient(target);
         const envelope = input.aiChat as Record<string, unknown> | undefined;
         const metadata: Record<string, unknown> = {
           ...(input.metadata ?? {}),
@@ -495,7 +395,7 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
       const secrets = collectSecrets(target.auth);
 
       try {
-        const client = await resolveClient(target);
+        const { client } = await resolveCardAndClient(target);
         const task = await client.getTask({
           tenant: '',
           id: input.taskId,

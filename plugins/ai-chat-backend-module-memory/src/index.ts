@@ -18,42 +18,50 @@ export { aiChatMemoryModule as default, aiChatMemoryModule } from './module';
 export {
   registerMemoryActions,
   type RegisterMemoryActionsDeps,
-} from './actions';
+} from './adapters/backstage/actions';
 export {
   DEFAULT_CORE_MAX_CHARS,
   DEFAULT_SHORT_TERM_SEARCH_LIMIT,
-  createMemoryContextProvider,
   selectCoreMemories,
-  type MemoryContextProviderDeps,
-} from './context/memoryContextProvider';
+} from './domain/injection';
 export {
-  InMemoryExtractionQueue,
+  createMemoryContextProvider,
+  type MemoryContextProviderDeps,
+} from './application/personalMemoryContext';
+export { InMemoryExtractionQueue } from './adapters/inMemory/InMemoryExtractionQueue';
+export {
   MemoryExtractionWorker,
-  PgExtractionQueue,
-  type ExtractionQueueItem,
-  type MemoryExtractionQueue,
   type MemoryExtractionWorkerDeps,
-} from './extraction/ExtractionQueue';
+} from './application/extraction/MemoryExtractionWorker';
+export { PgExtractionQueue } from './adapters/persistence/PgExtractionQueue';
+export type {
+  ExtractionQueueItem,
+  MemoryExtractionQueue,
+} from './application/ports';
 export {
   AiChatModelMemoryExtractor,
-  HeuristicMemoryExtractor,
   OpenAiCompatibleMemoryExtractor,
+  type AiChatModelMemoryExtractorOptions,
+  type OpenAiCompatibleMemoryExtractorOptions,
+} from './adapters/model/memoryExtractors';
+export { HeuristicMemoryExtractor } from './application/extraction/HeuristicMemoryExtractor';
+export {
   enforceSourceTrustBoundary,
   partitionRunItemsForExtraction,
-  type AiChatModelMemoryExtractorOptions,
   type ExtractedMemoryCandidate,
   type MemoryExtractionInput,
-  type MemoryExtractor,
-  type OpenAiCompatibleMemoryExtractorOptions,
-} from './extraction/MemoryExtractor';
+} from './domain/trustBoundary';
+export type { MemoryExtractor } from './application/ports';
 export {
   AiChatModelTextGenerator,
   OpenAiCompatibleTextGenerator,
   type AiChatModelTextGeneratorOptions,
-  type MemoryTextGenerationInput,
-  type MemoryTextGenerator,
   type OpenAiCompatibleTextGeneratorOptions,
-} from './extraction/textGenerator';
+} from './adapters/model/textGenerators';
+export type {
+  MemoryTextGenerationInput,
+  MemoryTextGenerator,
+} from './application/ports';
 export {
   DEFAULT_ORGANIZE_TIMEOUT_SECONDS,
   LlmMemoryOrganizer,
@@ -64,25 +72,28 @@ export {
   type MemoryOrganizePreviewChange,
   type MemoryOrganizeSource,
   type MemoryOrganizer,
-} from './organize/MemoryOrganizer';
+} from './application/organizeMemories';
 export {
   REPO_MEMORY_STALE_DAYS,
   isRepoMemoryStale,
   matchesRepoMemoryGlob,
   parseRepoMemoryFile,
   type ParsedRepoMemoryFile,
-} from './repo/repoMemoryParser';
+} from './domain/repoMemoryFile';
 export {
   DEFAULT_REPO_MEMORY_CACHE_TTL_SECONDS,
   DEFAULT_REPO_MEMORY_MAX_CHARS,
   createRepoMemoryContextProvider,
   type RepoMemoryContextProviderDeps,
-} from './repo/repoMemoryProvider';
-export { createMemoryRouter, type CreateMemoryRouterDeps } from './router';
+} from './adapters/backstage/repoMemoryContext';
+export {
+  createMemoryRouter,
+  type CreateMemoryRouterDeps,
+} from './adapters/http/router';
 export {
   MemoryMemoryStore,
   type MemoryMemoryStoreOptions,
-} from './store/MemoryMemoryStore';
+} from './adapters/inMemory/MemoryMemoryStore';
 export {
   DEFAULT_MAX_MEMORIES_PER_USER,
   DEFAULT_MERGE_SIMILARITY_THRESHOLD,
@@ -91,23 +102,27 @@ export {
   MAX_MEMORY_CONTENT_CHARS,
   assertUserRef,
   computeMemoryRevision,
-  type ApplyOrganizationResult,
-  type MemoryClock,
   type MemoryKind,
   type MemoryRecord,
   type MemorySearchOptions,
   type MemorySource,
-  type MemorySourceRef,
-  type MemoryStore,
-  type MemoryStoreCapabilities,
-  type OrganizeChangeInput,
   type UpdateMemoryPatch,
   type UpsertMemoryInput,
   type UpsertMemoryResult,
-} from './store/MemoryStore';
+} from './domain/memory';
+export type {
+  ApplyOrganizationResult,
+  MemorySourceRef,
+  OrganizeChangeInput,
+} from './domain/organization';
+export type {
+  MemoryClock,
+  MemoryStore,
+  MemoryStoreCapabilities,
+} from './application/ports';
 export {
   MEMORY_MIGRATIONS_TABLE,
   PgMemoryStore,
   assertPostgresMemoryDatabase,
   type PgMemoryStoreOptions,
-} from './store/PgMemoryStore';
+} from './adapters/persistence/PgMemoryStore';

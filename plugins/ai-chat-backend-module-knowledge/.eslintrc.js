@@ -14,4 +14,45 @@
  * limitations under the License.
  */
 
-module.exports = require('@backstage/cli/config/eslint-factory')(__dirname);
+// The dependency direction of the module, as an allow list: `src/domain`
+// imports only `src/domain`, and `src/application` imports only `src/domain`
+// and `src/application`. Test files may use the in-memory adapters.
+module.exports = require('@backstage/cli/config/eslint-factory')(__dirname, {
+  settings: {
+    // `import/no-restricted-paths` resolves each import to a file. Without
+    // the TypeScript extensions an import without an extension does not
+    // resolve, and the rule sees nothing.
+    'import/resolver': {
+      node: { extensions: ['.ts', '.tsx', '.js', '.jsx', '.json'] },
+    },
+  },
+  rules: {
+    'import/no-restricted-paths': [
+      'error',
+      {
+        // Relative to the package, whatever the working directory is.
+        basePath: __dirname,
+        zones: [
+          {
+            target: './src/domain',
+            from: './src',
+            except: ['./domain'],
+            message: 'domain imports only domain (inner circle only)',
+          },
+          {
+            target: './src/application',
+            from: './src',
+            except: ['./domain', './application'],
+            message: 'application imports only domain and application',
+          },
+        ],
+      },
+    ],
+  },
+  overrides: [
+    {
+      files: ['src/**/*.test.ts'],
+      rules: { 'import/no-restricted-paths': 'off' },
+    },
+  ],
+});

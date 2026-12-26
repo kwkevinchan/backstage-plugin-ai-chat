@@ -22,22 +22,21 @@ import {
   readProviderAuthConfig,
   type ProviderAuthConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { DEFAULT_MODEL_TIMEOUT_SECONDS } from './adapters/model/textGenerators';
+import { normalizeExtractionInstructions } from './application/extraction/prompt';
+import { DEFAULT_ORGANIZE_TIMEOUT_SECONDS } from './application/organizeMemories';
 import {
   DEFAULT_CORE_MAX_CHARS,
   DEFAULT_SHORT_TERM_SEARCH_LIMIT,
-  MAX_MEMORY_NOTICE_CHARS,
   normalizeMemoryNotice,
-} from './context/memoryContextProvider';
-import { normalizeExtractionInstructions } from './extraction/MemoryExtractor';
-import { DEFAULT_ORGANIZE_TIMEOUT_SECONDS } from './organize/MemoryOrganizer';
+} from './domain/injection';
 import {
   DEFAULT_MAX_MEMORIES_PER_USER,
   DEFAULT_PROMOTION_THRESHOLD,
   DEFAULT_SHORT_TERM_TTL_DAYS,
-} from './store/MemoryStore';
+} from './domain/memory';
 
-export const DEFAULT_EXTRACTION_INTERVAL_SECONDS = 60;
-export const DEFAULT_EXTRACTION_TIMEOUT_SECONDS = 30;
+const DEFAULT_EXTRACTION_INTERVAL_SECONDS = 60;
 
 export type MemoryExtractionModelConfig =
   | {
@@ -190,7 +189,7 @@ export function readMemoryModuleConfig(
     );
     const timeoutSeconds = readPositiveInt(
       modelConfig.getOptionalNumber('timeoutSeconds'),
-      DEFAULT_EXTRACTION_TIMEOUT_SECONDS,
+      DEFAULT_MODEL_TIMEOUT_SECONDS,
       'aiChat.memory.extractionModel.timeoutSeconds',
     );
 
@@ -274,5 +273,3 @@ export function readMemoryModuleConfig(
     ...(extractionModel !== undefined && { extractionModel }),
   };
 }
-
-export { MAX_MEMORY_NOTICE_CHARS };
