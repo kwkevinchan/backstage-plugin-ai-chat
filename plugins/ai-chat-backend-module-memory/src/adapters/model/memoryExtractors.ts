@@ -94,8 +94,9 @@ export class OpenAiCompatibleMemoryExtractor implements MemoryExtractor {
 
   async extract(
     input: MemoryExtractionInput,
+    options?: { signal?: AbortSignal },
   ): Promise<ExtractedMemoryCandidate[]> {
-    return extractWithModel(this.textGenerator, this.prompts, input);
+    return extractWithModel(this.textGenerator, this.prompts, input, options);
   }
 }
 
@@ -149,7 +150,8 @@ export class AiChatModelMemoryExtractor implements MemoryExtractor {
 
   async extract(
     input: MemoryExtractionInput,
+    options?: { signal?: AbortSignal },
   ): Promise<ExtractedMemoryCandidate[]> {
-    return extractWithModel(this.textGenerator, this.prompts, input);
+    return extractWithModel(this.textGenerator, this.prompts, input, options);
   }
 }

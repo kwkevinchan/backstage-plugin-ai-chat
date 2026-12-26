@@ -31,6 +31,7 @@ export async function extractWithModel(
   textGenerator: MemoryTextGenerator,
   prompts: ExtractionPrompts,
   input: MemoryExtractionInput,
+  options?: { signal?: AbortSignal },
 ): Promise<ExtractedMemoryCandidate[]> {
   if (input.userTexts.length === 0 && input.untrustedTexts.length === 0) {
     return [];
@@ -43,6 +44,7 @@ export async function extractWithModel(
       prompts.extractionInstructions,
       prompts.extractionPrompt,
     ),
+    ...(options?.signal ? { signal: options.signal } : {}),
   });
   return parseExtractionJson(text, input.userTexts);
 }

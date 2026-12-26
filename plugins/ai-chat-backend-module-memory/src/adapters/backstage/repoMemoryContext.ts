@@ -84,29 +84,62 @@ const MAX_CACHE_ENTRIES = 256;
 
 const TRUNCATED_MARKER = '\n…[truncated]';
 
-function extractSourceRootUrl(
+const MAX_BRANCH_PROBE_SEGMENTS = 4;
+
+function extractSourceRootCandidates(
   sourceLocation: string | undefined,
-): string | undefined {
+): { cacheKey: string; candidates: string[] } | undefined {
   if (!sourceLocation) return undefined;
   const match = sourceLocation.trim().match(/^url:(https?:\/\/.+)$/i);
   if (!match) return undefined;
   const rawUrl = match[1].replace(/\/+$/, '');
 
-  // Strip monorepo subdirectory after `/tree/<branch>` or `/-/tree/<branch>` so
-  // `.ai-chat/memory/*.md` is always searched at the repository root.
+  // Probe path prefixes after `/tree/` or `/-/tree/` (up to 4 segments) so
+  // both monorepo subdirectories (`/tree/main/packages/app`) and branch names
+  // containing slashes (`/tree/feat/foo/packages/app`) resolve to the true
+  // repository root.
   try {
     const parsed = new URL(rawUrl);
-    const treeMatch = parsed.pathname.match(
-      /^(.+?\/(?:-?\/)?tree\/[^/]+)(?:\/.+)?$/,
-    );
+    const treeMatch = parsed.pathname.match(/^(.+?\/(?:-?\/)?tree\/)(.+)$/);
     if (treeMatch) {
-      parsed.pathname = treeMatch[1];
-      return parsed.toString().replace(/\/+$/, '');
+      const prefix = treeMatch[1];
+      const segments = treeMatch[2].split('/').filter(Boolean);
+      const maxDepth = Math.min(MAX_BRANCH_PROBE_SEGMENTS, segments.length);
+      const candidates: string[] = [];
+      for (let depth = 1; depth <= maxDepth; depth++) {
+        const candidateUrl = new URL(rawUrl);
+        candidateUrl.pathname = `${prefix}${segments
+          .slice(0, depth)
+          .join('/')}`;
+        candidates.push(candidateUrl.toString().replace(/\/+$/, ''));
+      }
+      if (candidates.length > 0) {
+        return { cacheKey: rawUrl, candidates };
+      }
     }
   } catch {
     // Fall through to rawUrl.
   }
-  return rawUrl;
+  return { cacheKey: rawUrl, candidates: [rawUrl] };
+}
+
+function isNotFoundSearchError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const record = err as {
+    name?: unknown;
+    status?: unknown;
+    statusCode?: unknown;
+    response?: { status?: unknown };
+  };
+  if (record.name === 'NotFoundError') return true;
+  if (
+    record.status === 404 ||
+    record.statusCode === 404 ||
+    record.response?.status === 404
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function extractMentionedPaths(text: string): string[] {
@@ -161,25 +194,64 @@ export function createRepoMemoryContextProvider(
     string,
     { files: ParsedRepoMemoryFile[]; expiresAt: number }
   >();
+  const resolvedRootCache = new Map<string, string>();
+
+  async function searchWithBranchProbing(
+    cacheKey: string,
+    candidates: readonly string[],
+  ) {
+    const cachedRoot = resolvedRootCache.get(cacheKey);
+    const orderedCandidates = cachedRoot
+      ? [cachedRoot, ...candidates.filter(c => c !== cachedRoot)]
+      : candidates;
+
+    let lastError: unknown;
+    for (let i = 0; i < orderedCandidates.length; i++) {
+      const rootUrl = orderedCandidates[i];
+      const searchUrl = `${rootUrl}/.ai-chat/memory/*.md`;
+      try {
+        const response = await deps.urlReader.search(searchUrl);
+        if (resolvedRootCache.size >= MAX_CACHE_ENTRIES) {
+          const oldest = resolvedRootCache.keys().next().value;
+          if (oldest) resolvedRootCache.delete(oldest);
+        }
+        resolvedRootCache.set(cacheKey, rootUrl);
+        return response;
+      } catch (err) {
+        lastError = err;
+        if (isNotFoundSearchError(err) && i < orderedCandidates.length - 1) {
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw lastError;
+  }
 
   async function loadMemoryFiles(
-    sourceUrl: string,
+    cacheKey: string,
+    candidates: readonly string[],
   ): Promise<ParsedRepoMemoryFile[]> {
     const today = now();
-    const cached = cache.get(sourceUrl);
+    const cached = cache.get(cacheKey);
     if (cached && cached.expiresAt > today.getTime()) {
       return cached.files;
     }
 
-    const searchUrl = `${sourceUrl}/.ai-chat/memory/*.md`;
-    const response = await deps.urlReader.search(searchUrl);
+    const response = await searchWithBranchProbing(cacheKey, candidates);
     const parsed: ParsedRepoMemoryFile[] = [];
 
     for (const file of response.files) {
       try {
         const buf = await file.content();
         const item = parseRepoMemoryFile(file.url, buf.toString('utf8'), today);
-        if (item) parsed.push(item);
+        if (item) {
+          parsed.push(item);
+        } else {
+          deps.logger.warn(
+            `Skipped malformed repo memory file ${file.url}: invalid frontmatter or empty content`,
+          );
+        }
       } catch (err) {
         deps.logger.debug(
           `Skipped unreadable repo memory file ${file.url}: ${String(err)}`,
@@ -192,7 +264,7 @@ export function createRepoMemoryContextProvider(
       const oldestKey = cache.keys().next().value;
       if (oldestKey) cache.delete(oldestKey);
     }
-    cache.set(sourceUrl, {
+    cache.set(cacheKey, {
       files: parsed,
       expiresAt: today.getTime() + cacheTtlMs,
     });
@@ -242,14 +314,17 @@ export function createRepoMemoryContextProvider(
       });
       if (!entity) return undefined;
 
-      const sourceUrl = extractSourceRootUrl(
+      const sourceRoots = extractSourceRootCandidates(
         entity.metadata.annotations?.[SOURCE_LOCATION_ANNOTATION],
       );
-      if (!sourceUrl) return undefined;
+      if (!sourceRoots) return undefined;
 
       let files: ParsedRepoMemoryFile[];
       try {
-        files = await loadMemoryFiles(sourceUrl);
+        files = await loadMemoryFiles(
+          sourceRoots.cacheKey,
+          sourceRoots.candidates,
+        );
       } catch (err) {
         deps.logger.debug(
           `Repo memory search unavailable for ${entityRef}: ${String(err)}`,

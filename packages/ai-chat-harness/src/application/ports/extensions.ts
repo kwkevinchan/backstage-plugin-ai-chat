@@ -228,6 +228,15 @@ export interface SkillProvider {
 export interface ContextProvider {
   /** Names the text in the context; unique among the providers. */
   id: string;
+  /**
+   * Where the provider's text is placed in the model input messages:
+   * - `'trailing'` (default): after the conversation history, for dynamic
+   *   per-step or per-turn context.
+   * - `'prefix'`: as the first `user` message before any summary and
+   *   conversation history, for stable background context that benefits from
+   *   prompt prefix caching while staying outside `system`.
+   */
+  placement?: 'prefix' | 'trailing';
   /** The text for the context of the step of `ctx`, or `undefined` for none. */
   provide(ctx: StepContext): string | undefined | Promise<string | undefined>;
 }

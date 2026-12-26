@@ -781,12 +781,167 @@ function runMemoryStoreContractSuite(
         if (cleanup) await cleanup();
       }
     });
+
+    it('enforces orthogonal pinned rules, never auto-pins inferred memories on promotion, and supports excludeIds in search', async () => {
+      const clock = new FakeClock('2026-01-01T00:00:00.000Z');
+      const { store, cleanup } = await createStore({ clock });
+      try {
+        // Default stated is unpinned; explicit pinned: true allowed for long_term.
+        const sUnpinned = await store.upsert(alice, {
+          id: 'lt-unpinned',
+          content: 'Prefers PostgreSQL indexes for search',
+          source: 'stated',
+        });
+        const sPinned = await store.upsert(alice, {
+          id: 'lt-pinned',
+          content: 'Pinned PostgreSQL preference',
+          source: 'stated',
+          pinned: true,
+        });
+        if (sUnpinned.status !== 'stored' || sPinned.status !== 'stored') {
+          throw new Error('expected stored');
+        }
+        expect(sUnpinned.memory.pinned).toBe(false);
+        expect(sPinned.memory.pinned).toBe(true);
+
+        // Short-term cannot be pinned on upsert or update.
+        await expect(
+          store.upsert(alice, {
+            content: 'Temp note',
+            source: 'stated',
+            kind: 'short_term',
+            pinned: true,
+          }),
+        ).rejects.toThrow(/long_term/i);
+
+        // Demoting pinned long_term to short_term automatically clears pinned.
+        const demoted = await store.update(alice, 'lt-pinned', {
+          kind: 'short_term',
+        });
+        expect(demoted?.kind).toBe('short_term');
+        expect(demoted?.pinned).toBe(false);
+
+        await expect(
+          store.update(alice, 'lt-pinned', { pinned: true }),
+        ).rejects.toThrow(/long_term/i);
+
+        // Promote back to long_term and pin again.
+        const rePinned = await store.update(alice, 'lt-pinned', {
+          kind: 'long_term',
+          pinned: true,
+        });
+        expect(rePinned?.pinned).toBe(true);
+
+        // Inferred short_term promoted to long_term via recordUsage stays pinned: false.
+        const inf = await store.upsert(alice, {
+          id: 'inf-promoted',
+          content: 'Uses PostgreSQL logical replication',
+          source: 'inferred',
+        });
+        if (inf.status !== 'stored') throw new Error('expected stored');
+        expect(inf.memory.pinned).toBe(false);
+        await store.recordUsage(alice, ['inf-promoted']);
+        await store.recordUsage(alice, ['inf-promoted']);
+        await store.recordUsage(alice, ['inf-promoted']);
+        const promoted = (await store.list(alice)).find(
+          m => m.id === 'inf-promoted',
+        );
+        expect(promoted?.kind).toBe('long_term');
+        expect(promoted?.pinned).toBe(false);
+
+        // Recall Pool search with excludeIds skips Core IDs while still finding unpinned long_term.
+        const recalled = await store.search(alice, 'PostgreSQL', {
+          excludeIds: ['lt-pinned'],
+        });
+        expect(recalled.map(m => m.id)).not.toContain('lt-pinned');
+        expect(recalled.map(m => m.id)).toEqual(
+          expect.arrayContaining(['lt-unpinned', 'inf-promoted']),
+        );
+      } finally {
+        if (cleanup) await cleanup();
+      }
+    });
+
+    it('ranks search candidates by 3D weighted score (relevance, recencyDecay, importance) with deterministic id tie-breaking', async () => {
+      const clock = new FakeClock('2026-01-01T00:00:00.000Z');
+      const { store, cleanup } = await createStore({ clock });
+      try {
+        // Older inferred short-term memory matching "kubernetes".
+        await store.upsert(alice, {
+          id: 'old-inferred',
+          content: 'Uses kubernetes cluster',
+          source: 'inferred',
+          kind: 'short_term',
+        });
+
+        // Advance 25 days (near half-life): create fresh stated long-term memory with identical lexical relevance.
+        clock.advanceDays(25);
+        await store.upsert(alice, {
+          id: 'fresh-stated',
+          content: 'Uses kubernetes cluster daily',
+          source: 'stated',
+          kind: 'long_term',
+        });
+
+        const results = await store.search(alice, 'kubernetes');
+        expect(results[0].id).toBe('fresh-stated');
+      } finally {
+        if (cleanup) await cleanup();
+      }
+    });
   });
 }
 
 runMemoryStoreContractSuite('MemoryMemoryStore', async options => ({
   store: new MemoryMemoryStore(options),
 }));
+
+describe('MemoryMemoryStore optional embedding RRF & graceful FTS degradation', () => {
+  it('fuses semantic vector hits with FTS via RRF and degrades cleanly to pure FTS when embed throws', async () => {
+    const user = 'user:default/alice';
+    let failEmbed = false;
+    const embeddingClient = {
+      dimensions: 3,
+      embed: jest.fn(async (texts: readonly string[]) => {
+        if (failEmbed) {
+          throw new Error('embedding endpoint timeout');
+        }
+        return texts.map(text => {
+          const lower = text.toLowerCase();
+          if (lower.includes('k8s') || lower.includes('orchestrator')) {
+            return [1, 0, 0];
+          }
+          if (lower.includes('database') || lower.includes('postgres')) {
+            return [0, 1, 0];
+          }
+          return [0, 0, 1];
+        });
+      }),
+    };
+
+    const store = new MemoryMemoryStore({ embeddingClient });
+    await store.upsert(user, {
+      id: 'semantic-k8s',
+      content: 'Manages production k8s clusters',
+      source: 'stated',
+    });
+    await store.upsert(user, {
+      id: 'lexical-db',
+      content: 'Prefers PostgreSQL database tooling',
+      source: 'stated',
+    });
+
+    // Pure semantic query ("orchestrator") has zero FTS token overlap with "k8s",
+    // yet vector similarity >= 0.35 retrieves it via RRF!
+    const hybrid = await store.search(user, 'orchestrator');
+    expect(hybrid.map(m => m.id)).toEqual(['semantic-k8s']);
+
+    // When embedding fails, search degrades gracefully to pure FTS without throwing!
+    failEmbed = true;
+    const degraded = await store.search(user, 'PostgreSQL');
+    expect(degraded.map(m => m.id)).toEqual(['lexical-db']);
+  });
+});
 
 const POSTGRES_URL =
   process.env.BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING;
@@ -1007,6 +1162,114 @@ if (POSTGRES_URL) {
         expect(remaining.find(m => m.id === 'pg-rb-2')?.content).toBe(
           'Second item that will trigger error',
         );
+      } finally {
+        await db.destroy();
+      }
+    });
+
+    it('migration 20260125000000_memory_pinned backfills stated long_term as pinned=true and leaves inferred as pinned=false', async () => {
+      const db: Knex = await databases.init('POSTGRES_16');
+      try {
+        const migrationsDir = resolvePackagePath(
+          '@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory',
+          'migrations',
+        );
+        // Run only the initial migration first, seed pre-upgrade rows, then run the pinned migration.
+        await db.migrate.up({
+          directory: migrationsDir,
+          tableName: MEMORY_MIGRATIONS_TABLE,
+          name: '20260101000000_memory_init.js',
+        });
+
+        const now = new Date('2026-01-01T00:00:00.000Z');
+        await db('ai_chat_user_memories').insert([
+          {
+            id: 'mig-stated-lt',
+            user_ref: alice,
+            content: 'Stated long-term',
+            source: 'stated',
+            kind: 'long_term',
+            created_at: now,
+            last_used_at: now,
+            expires_at: null,
+            use_count: 1,
+            merged_from_ids: '[]',
+            search_tokens: 'stated long term',
+            search_tsv: db.raw("to_tsvector('simple', 'stated long term')"),
+          },
+          {
+            id: 'mig-inferred-lt',
+            user_ref: alice,
+            content: 'Inferred promoted long-term',
+            source: 'inferred',
+            kind: 'long_term',
+            created_at: now,
+            last_used_at: now,
+            expires_at: null,
+            use_count: 4,
+            merged_from_ids: '[]',
+            search_tokens: 'inferred promoted long term',
+            search_tsv: db.raw(
+              "to_tsvector('simple', 'inferred promoted long term')",
+            ),
+          },
+          {
+            id: 'mig-inferred-st',
+            user_ref: alice,
+            content: 'Inferred short-term',
+            source: 'inferred',
+            kind: 'short_term',
+            created_at: now,
+            last_used_at: now,
+            expires_at: null,
+            use_count: 0,
+            merged_from_ids: '[]',
+            search_tokens: 'inferred short term',
+            search_tsv: db.raw("to_tsvector('simple', 'inferred short term')"),
+          },
+        ]);
+
+        await db.migrate.latest({
+          directory: migrationsDir,
+          tableName: MEMORY_MIGRATIONS_TABLE,
+        });
+
+        const rows = await db('ai_chat_user_memories')
+          .where({ user_ref: alice })
+          .select('id', 'pinned')
+          .orderBy('id', 'asc');
+        expect(rows).toEqual([
+          { id: 'mig-inferred-lt', pinned: false },
+          { id: 'mig-inferred-st', pinned: false },
+          { id: 'mig-stated-lt', pinned: true },
+        ]);
+      } finally {
+        await db.destroy();
+      }
+    });
+
+    it('serializes concurrent upserts per user with pg_advisory_xact_lock so maxMemoriesPerUser is never exceeded', async () => {
+      const clock = new FakeClock('2026-01-01T00:00:00.000Z');
+      const { db, store } = await initPgStore({
+        clock,
+        maxMemoriesPerUser: 5,
+      });
+      try {
+        const results = await Promise.all(
+          Array.from({ length: 12 }, (_, idx) =>
+            store.upsert(alice, {
+              id: `concurrent-${idx}`,
+              content: `Unique durable preference number ${idx}`,
+              source: 'stated',
+              kind: 'long_term',
+            }),
+          ),
+        );
+        const stored = results.filter(r => r.status === 'stored');
+        const rejected = results.filter(r => r.status === 'rejected_full');
+        expect(stored).toHaveLength(5);
+        expect(rejected).toHaveLength(7);
+        expect(await store.list(alice)).toHaveLength(5);
       } finally {
         await db.destroy();
       }

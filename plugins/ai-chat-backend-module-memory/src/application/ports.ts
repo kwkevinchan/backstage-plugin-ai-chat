@@ -91,12 +91,26 @@ export interface MemoryStore {
 }
 
 /**
+ * Optional dense-vector embedding client for hybrid semantic + full-text
+ * personal memory recall.
+ *
+ * @public
+ */
+export interface MemoryEmbeddingClient {
+  readonly dimensions: number;
+  embed(texts: readonly string[]): Promise<number[][]>;
+}
+
+/**
  * Extracts personal memory candidates from a completed run's items.
  *
  * @public
  */
 export interface MemoryExtractor {
-  extract(input: MemoryExtractionInput): Promise<ExtractedMemoryCandidate[]>;
+  extract(
+    input: MemoryExtractionInput,
+    options?: { signal?: AbortSignal },
+  ): Promise<ExtractedMemoryCandidate[]>;
 }
 
 /**

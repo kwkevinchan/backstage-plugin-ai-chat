@@ -1222,6 +1222,33 @@ aiChat:
         refreshSkewSeconds: 60
       # 請求逾時秒數。正整數。預設：30。
       timeoutSeconds: 30
+    # 選填的向量檢索設定，啟用後以 pgvector 與全文檢索做 RRF（k=60）混合召回。
+    # 省略時維持純 PostgreSQL 全文檢索，不需要安裝 pgvector。
+    embedding:
+      # 選填：ai-chat-backend 納管的 embedding id（default 對應 aiChat.embedding 或 aiChat.embeddings.<id>）。
+      # 不可與行內 baseUrl/model/dimensions/apiKey/auth 並用。
+      embeddingId: default
+      # 行內 OpenAI 相容 embeddings 端點的 base URL（不含結尾的 /embeddings）。必須以 http:// 或 https:// 開頭。
+      baseUrl: https://api.openai.com/v1
+      # 送給行內 embeddings 端點的模型名稱。
+      model: text-embedding-3-small
+      # 行內模型輸出的向量維度（正整數）。
+      dimensions: 1536
+      # 是否在行內 embedding 請求帶入 dimensions 參數。預設：false。
+      sendDimensions: false
+      # 選填的行內 API key，以 Authorization: Bearer 送出。不可與 auth 同時設定。密鑰欄位。
+      apiKey: ${OPENAI_API_KEY}
+      # 選填的行內 OAuth 2.0 client_credentials 認證（與 apiKey 互斥）。
+      auth:
+        type: oauth2-client-credentials
+        tokenUrl: https://idp.example.com/oauth/token
+        clientId: ${MEMORY_EMBEDDING_CLIENT_ID}
+        clientSecret: ${MEMORY_EMBEDDING_CLIENT_SECRET}
+        scope: embeddings:invoke
+        audience: https://embeddings.example.com
+        refreshSkewSeconds: 60
+      # 請求逾時秒數。正整數。預設：30。
+      timeoutSeconds: 30
 ```
 
 ## 外部 AgentRuntime 的 `runtimeOptions`

@@ -136,7 +136,12 @@ export async function runContextProviders(
   prompts?: PromptOverrides,
 ): Promise<
   | { aborted: true }
-  | { aborted?: false; text?: string; providers: ContextProviderRecord[] }
+  | {
+      aborted?: false;
+      text?: string;
+      prefixText?: string;
+      providers: ContextProviderRecord[];
+    }
 > {
   const providers = extensions.contextProviders ?? [];
   if (providers.length === 0) return { providers: [] };
@@ -148,13 +153,21 @@ export async function runContextProviders(
     return { aborted: true };
   }
 
-  const blocks: string[] = [];
-  const leftOut: string[] = [];
+  const prefixBlocks: string[] = [];
+  const prefixLeftOut: string[] = [];
+  const trailingBlocks: string[] = [];
+  const trailingLeftOut: string[] = [];
   const records: ContextProviderRecord[] = [];
   let remaining = CONTEXT_PROVIDERS_MAX_CHARS;
+  let anyLeftOut = false;
+
   providers.forEach((provider, index) => {
     const result = results[index] as Exclude<Provided, { aborted: true }>;
     const { id } = provider;
+    const isPrefix = provider.placement === 'prefix';
+    const blocks = isPrefix ? prefixBlocks : trailingBlocks;
+    const leftOut = isPrefix ? prefixLeftOut : trailingLeftOut;
+
     if (result.failed) {
       blocks.push(block(id, NOT_AVAILABLE));
       records.push({ id, status: result.failed, chars: 0 });
@@ -165,14 +178,14 @@ export async function runContextProviders(
       records.push({ id, status: 'empty', chars: 0 });
       return;
     }
-    const limited =
-      leftOut.length > 0
-        ? undefined
-        : limitProvidedText(
-            text,
-            Math.min(CONTEXT_PROVIDER_MAX_CHARS, remaining),
-          );
+    const limited = anyLeftOut
+      ? undefined
+      : limitProvidedText(
+          text,
+          Math.min(CONTEXT_PROVIDER_MAX_CHARS, remaining),
+        );
     if (limited === undefined) {
+      anyLeftOut = true;
       leftOut.push(id);
       records.push({ id, status: 'left_out', chars: 0 });
       return;
@@ -185,15 +198,34 @@ export async function runContextProviders(
       chars: limited.length,
     });
   });
-  if (leftOut.length > 0) {
-    blocks.push(
-      `[context left out: ${leftOut.map(id => JSON.stringify(id)).join(', ')}]`,
+
+  if (prefixLeftOut.length > 0) {
+    prefixBlocks.push(
+      `[context left out: ${prefixLeftOut
+        .map(id => JSON.stringify(id))
+        .join(', ')}]`,
     );
   }
-  if (blocks.length === 0) return { providers: records };
+  if (trailingLeftOut.length > 0) {
+    trailingBlocks.push(
+      `[context left out: ${trailingLeftOut
+        .map(id => JSON.stringify(id))
+        .join(', ')}]`,
+    );
+  }
+
   const notice = noticeOf(prompts?.contextProvidersNotice, CONTEXT_NOTICE);
+  const formatSlot = (blocks: string[]): string | undefined =>
+    blocks.length > 0
+      ? [...(notice !== undefined ? [notice] : []), ...blocks].join('\n\n')
+      : undefined;
+
+  const prefixText = formatSlot(prefixBlocks);
+  const text = formatSlot(trailingBlocks);
+
   return {
-    text: [...(notice !== undefined ? [notice] : []), ...blocks].join('\n\n'),
+    ...(prefixText !== undefined && { prefixText }),
+    ...(text !== undefined && { text }),
     providers: records,
   };
 }

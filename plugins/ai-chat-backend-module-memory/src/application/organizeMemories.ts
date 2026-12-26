@@ -51,6 +51,7 @@ export interface MemoryOrganizeSource {
   content: string;
   source: MemorySource;
   kind: MemoryKind;
+  pinned: boolean;
 }
 
 /**
@@ -63,14 +64,14 @@ export type MemoryOrganizePreviewChange =
       type: 'merge';
       content: string;
       reason: string;
-      result: { source: MemorySource; kind: MemoryKind };
+      result: { source: MemorySource; kind: MemoryKind; pinned: boolean };
       sources: MemoryOrganizeSource[];
     }
   | {
       type: 'rewrite';
       content: string;
       reason: string;
-      result: { source: MemorySource; kind: MemoryKind };
+      result: { source: MemorySource; kind: MemoryKind; pinned: boolean };
       sources: MemoryOrganizeSource[];
     }
   | {
@@ -97,11 +98,20 @@ export interface MemoryOrganizePreview {
  * @public
  */
 export class MemoryOrganizeUnavailableError extends Error {
+  readonly reason?: string;
+
   constructor(
     message: string = 'The model could not organize your memories. Nothing was changed.',
+    options?: { cause?: unknown; reason?: string },
   ) {
-    super(message);
+    super(
+      message,
+      options?.cause !== undefined ? { cause: options.cause } : undefined,
+    );
     this.name = 'MemoryOrganizeUnavailableError';
+    if (options?.reason !== undefined) {
+      this.reason = options.reason;
+    }
   }
 }
 
@@ -185,7 +195,9 @@ function formatOrganizeUserPrompt(selected: readonly MemoryRecord[]): string {
 function parseStrictOrganizeJson(raw: string): { changes: unknown[] } {
   const trimmed = stripThinkBlocks(raw);
   if (!trimmed) {
-    throw new MemoryOrganizeUnavailableError();
+    throw new MemoryOrganizeUnavailableError(undefined, {
+      reason: 'empty_response',
+    });
   }
 
   let candidate = trimmed;
@@ -202,8 +214,11 @@ function parseStrictOrganizeJson(raw: string): { changes: unknown[] } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(candidate);
-  } catch {
-    throw new MemoryOrganizeUnavailableError();
+  } catch (err) {
+    throw new MemoryOrganizeUnavailableError(undefined, {
+      cause: err,
+      reason: 'invalid_json',
+    });
   }
 
   if (
@@ -212,7 +227,9 @@ function parseStrictOrganizeJson(raw: string): { changes: unknown[] } {
     Array.isArray(parsed) ||
     !Array.isArray((parsed as { changes?: unknown }).changes)
   ) {
-    throw new MemoryOrganizeUnavailableError();
+    throw new MemoryOrganizeUnavailableError(undefined, {
+      reason: 'invalid_schema',
+    });
   }
 
   return parsed as { changes: unknown[] };
@@ -225,6 +242,7 @@ function toOrganizeSource(record: MemoryRecord): MemoryOrganizeSource {
     content: record.content,
     source: record.source,
     kind: record.kind,
+    pinned: Boolean(record.pinned),
   };
 }
 
@@ -305,7 +323,11 @@ function filterAndMapChanges(
         type: 'rewrite',
         content,
         reason,
-        result: { source: records[0].source, kind: records[0].kind },
+        result: {
+          source: records[0].source,
+          kind: records[0].kind,
+          pinned: records[0].pinned,
+        },
         sources: [toOrganizeSource(records[0])],
       });
     } else {
@@ -359,8 +381,11 @@ export class LlmMemoryOrganizer implements MemoryOrganizer {
         signal: options?.signal,
         timeoutSeconds: this.timeoutSeconds,
       });
-    } catch {
-      throw new MemoryOrganizeUnavailableError();
+    } catch (err) {
+      throw new MemoryOrganizeUnavailableError(undefined, {
+        cause: err,
+        reason: 'model_error',
+      });
     }
 
     const parsed = parseStrictOrganizeJson(rawText);

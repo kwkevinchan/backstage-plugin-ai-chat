@@ -39,6 +39,7 @@ export function loggedProvider(
 ): ContextProvider {
   return {
     id: provider.id,
+    ...(provider.placement !== undefined && { placement: provider.placement }),
     async provide(ctx) {
       try {
         return await provider.provide(ctx);

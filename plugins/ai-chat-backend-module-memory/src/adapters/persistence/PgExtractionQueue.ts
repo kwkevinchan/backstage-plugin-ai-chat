@@ -90,8 +90,18 @@ export class PgExtractionQueue implements MemoryExtractionQueue {
   async purgeProcessed(olderThanDays: number = 7): Promise<number> {
     const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000);
     return this.db(QUEUE_TABLE)
-      .whereNotNull('processed_at')
-      .andWhere('processed_at', '<', cutoff)
+      .where(qb => {
+        qb.where(processed => {
+          processed
+            .whereNotNull('processed_at')
+            .andWhere('processed_at', '<', cutoff);
+        }).orWhere(dead => {
+          dead
+            .whereNull('processed_at')
+            .andWhere('attempts', '>=', 3)
+            .andWhere('enqueued_at', '<', cutoff);
+        });
+      })
       .delete();
   }
 }

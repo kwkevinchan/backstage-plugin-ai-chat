@@ -107,10 +107,18 @@ export class KnexModelInputLog implements ModelInputRepository {
         )
         .onConflict(['session_id', 'hash'])
         .ignore();
-      const persistedLayout: ModelInputLayout & { boundaryNonce?: string } =
-        input.boundaryNonce !== undefined
-          ? { ...input.layout, boundaryNonce: input.boundaryNonce }
-          : input.layout;
+      const persistedLayout: ModelInputLayout & {
+        boundaryNonce?: string;
+        prefixProvided?: string;
+      } = {
+        ...input.layout,
+        ...(input.boundaryNonce !== undefined && {
+          boundaryNonce: input.boundaryNonce,
+        }),
+        ...(input.prefixProvided !== undefined && {
+          prefixProvided: input.prefixProvided,
+        }),
+      };
       await trx('model_inputs')
         .insert({
           session_id: sessionId,
@@ -159,13 +167,17 @@ export class KnexModelInputLog implements ModelInputRepository {
         't.content as tools',
       );
     return rows.map(row => {
-      const { boundaryNonce, ...layout } = JSON.parse(
+      const { boundaryNonce, prefixProvided, ...layout } = JSON.parse(
         row.layout,
-      ) as ModelInputLayout & { boundaryNonce?: string };
+      ) as ModelInputLayout & {
+        boundaryNonce?: string;
+        prefixProvided?: string;
+      };
       return {
         step: row.step,
         system: row.system,
         instructions: JSON.parse(row.instructions) as string[],
+        ...(typeof prefixProvided === 'string' && { prefixProvided }),
         ...(row.provided !== null && { provided: row.provided }),
         ...(typeof boundaryNonce === 'string' && { boundaryNonce }),
         tools: JSON.parse(row.tools) as ToolDescriptor[],

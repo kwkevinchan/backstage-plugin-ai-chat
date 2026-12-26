@@ -47,7 +47,11 @@ export type PreparedStep = {
   instructions: string[];
   /** The note to plan first, which changes with the step. */
   planNotice: string[];
-  provided: { text?: string; providers: ContextProviderRecord[] };
+  provided: {
+    text?: string;
+    prefixText?: string;
+    providers: ContextProviderRecord[];
+  };
   extra: ModelInputExtra;
 };
 
@@ -128,6 +132,9 @@ export async function prepareStep(
     provided,
     extra: {
       instructions,
+      ...(provided.prefixText !== undefined && {
+        prefixContext: [provided.prefixText],
+      }),
       context: [
         ...planNotice,
         ...(provided.text !== undefined ? [provided.text] : []),

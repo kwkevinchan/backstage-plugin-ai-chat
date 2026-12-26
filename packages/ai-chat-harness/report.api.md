@@ -156,6 +156,7 @@ export type ContextBudget = {
 // @public
 export interface ContextProvider {
   id: string;
+  placement?: 'prefix' | 'trailing';
   provide(ctx: StepContext): string | undefined | Promise<string | undefined>;
 }
 
@@ -546,6 +547,7 @@ export type ModelInput = {
 
 // @public
 export type ModelInputExtra = {
+  prefixContext?: string[];
   context: string[];
   tools: ToolDescriptor[];
   preserveToolOrder?: boolean;
@@ -604,6 +606,7 @@ export function modelInputOfRecord(
 export type ModelInputRecord = {
   system: string;
   instructions: string[];
+  prefixProvided?: string;
   provided?: string;
   tools: ToolDescriptor[];
   layout: ModelInputLayout;

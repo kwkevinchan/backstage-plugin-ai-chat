@@ -73,18 +73,27 @@ export function extractUserRef(principal: unknown): string | undefined {
 }
 
 /**
- * Selects core long-term memories that fit within `maxChars`, matching the
- * exact line format (`- <content>\n`) injected into model context.
+ * Selects pinned core long-term memories (`pinned === true && kind === 'long_term'`)
+ * sorted deterministically by `createdAt ASC, id ASC` that fit within
+ * `maxChars`, matching the exact line format (`- <content>\n`) injected into
+ * model context.
  *
  * @public
  */
 export function selectCoreMemories(
-  longTerm: readonly MemoryRecord[],
+  memories: readonly MemoryRecord[],
   maxChars: number,
 ): MemoryRecord[] {
+  const pinnedCore = memories
+    .filter(m => m.pinned && m.kind === 'long_term')
+    .sort(
+      (a, b) =>
+        a.createdAt.getTime() - b.createdAt.getTime() ||
+        a.id.localeCompare(b.id),
+    );
   const selected: MemoryRecord[] = [];
   let usedChars = 0;
-  for (const mem of longTerm) {
+  for (const mem of pinnedCore) {
     const line = `- ${mem.content}\n`;
     if (usedChars + line.length > maxChars) continue;
     selected.push(mem);

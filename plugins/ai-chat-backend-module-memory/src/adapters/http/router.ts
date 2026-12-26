@@ -14,7 +14,10 @@
  * limitations under the License.
  */
 
-import type { HttpAuthService } from '@backstage/backend-plugin-api';
+import type {
+  HttpAuthService,
+  LoggerService,
+} from '@backstage/backend-plugin-api';
 import {
   ConflictError,
   InputError,
@@ -33,6 +36,7 @@ import {
 } from '../../domain/injection';
 import {
   DEFAULT_MAX_MEMORIES_PER_USER,
+  assertOptionalBoolean,
   assertOptionalMemoryKind,
   normalizeMemoryContent,
   type MemoryRecord,
@@ -50,6 +54,7 @@ export interface CreateMemoryRouterDeps {
   organizer?: MemoryOrganizer;
   maxMemoriesPerUser?: number;
   coreMaxChars?: number;
+  logger?: Pick<LoggerService, 'warn'>;
 }
 
 function serializeMemory(m: MemoryRecord) {
@@ -58,6 +63,7 @@ function serializeMemory(m: MemoryRecord) {
     content: m.content,
     source: m.source,
     kind: m.kind,
+    pinned: m.pinned,
     createdAt: m.createdAt.toISOString(),
     lastUsedAt: m.lastUsedAt.toISOString(),
     ...(m.expiresAt ? { expiresAt: m.expiresAt.toISOString() } : {}),
@@ -74,16 +80,21 @@ function assertObjectBody(body: unknown): Record<string, unknown> {
   return body as Record<string, unknown>;
 }
 
+function causeErrorName(cause: unknown): string | undefined {
+  if (cause === undefined) return undefined;
+  return cause instanceof Error ? cause.name : typeof cause;
+}
+
 /**
  * Creates the Express router mounted at `/memories` on the `ai-chat` backend:
  * - `GET /`: lists the authenticated user's own personal memories along with
  *   usage metadata (`limit`, `longTermCount`, `longTermInjectedCount`,
- *   `organizeEnabled`).
- * - `POST /`: creates a `stated` personal memory (`{ content, kind? }`) for the
- *   authenticated user and returns `201` with `{ memory }`.
- * - `PATCH /:id`: updates `content` and/or `kind` on one of the authenticated
- *   user's own memories and returns `200` with `{ memory }` (`404` when not
- *   found or owned by another user).
+ *   `pinnedCount`, `coreUsedChars`, `coreMaxChars`, `organizeEnabled`).
+ * - `POST /`: creates a `stated` personal memory (`{ content, kind?, pinned? }`)
+ *   for the authenticated user and returns `201` with `{ memory }`.
+ * - `PATCH /:id`: updates `content`, `kind`, and/or `pinned` on one of the
+ *   authenticated user's own memories and returns `200` with `{ memory }`
+ *   (`404` when not found or owned by another user).
  * - `DELETE /:id`: deletes one of the authenticated user's own memories
  *   (returns 404 when not found or owned by another user).
  * - `POST /organize/preview`: asks the configured model to propose merges,
@@ -126,15 +137,20 @@ export function createMemoryRouter(
 
   function buildListPayload(memories: readonly MemoryRecord[]) {
     const longTerm = memories.filter(m => m.kind === 'long_term');
-    const longTermInjectedCount = selectCoreMemories(
-      longTerm,
-      coreMaxChars,
-    ).length;
+    const pinnedMemories = longTerm.filter(m => m.pinned);
+    const coreInjected = selectCoreMemories(memories, coreMaxChars);
+    const coreUsedChars = coreInjected.reduce(
+      (sum, m) => sum + `- ${m.content}\n`.length,
+      0,
+    );
     return {
       memories: memories.map(serializeMemory),
       limit: maxMemoriesPerUser,
       longTermCount: longTerm.length,
-      longTermInjectedCount,
+      longTermInjectedCount: coreInjected.length,
+      pinnedCount: pinnedMemories.length,
+      coreUsedChars,
+      coreMaxChars,
       organizeEnabled,
     };
   }
@@ -181,6 +197,13 @@ export function createMemoryRouter(
         }
       } catch (err) {
         if (err instanceof MemoryOrganizeUnavailableError) {
+          const causeName = causeErrorName(
+            (err as Error & { cause?: unknown }).cause,
+          );
+          deps.logger?.warn('Memory organization preview unavailable', {
+            reason: err.reason ?? 'unknown',
+            ...(causeName !== undefined && { errorName: causeName }),
+          });
           if (!res.writableEnded && !res.destroyed) {
             res.status(503).json({ error: err.message });
           }
@@ -238,11 +261,13 @@ export function createMemoryRouter(
       const body = assertObjectBody(req.body);
       const content = normalizeMemoryContent(body.content);
       const kind = assertOptionalMemoryKind(body.kind);
+      const pinned = assertOptionalBoolean(body.pinned, 'pinned');
 
       const result = await deps.store.upsert(userRef, {
         content,
         source: 'stated',
         ...(kind !== undefined ? { kind } : {}),
+        ...(pinned !== undefined ? { pinned } : {}),
       });
       if (result.status === 'rejected_full') {
         throw new ConflictError(result.reason);
@@ -257,9 +282,13 @@ export function createMemoryRouter(
     try {
       const userRef = await requireUserRef(req);
       const body = assertObjectBody(req.body);
-      if (body.content === undefined && body.kind === undefined) {
+      if (
+        body.content === undefined &&
+        body.kind === undefined &&
+        body.pinned === undefined
+      ) {
         throw new InputError(
-          'Request body must specify at least one of content or kind',
+          'Request body must specify at least one of content, kind, or pinned',
         );
       }
       const content =
@@ -267,10 +296,12 @@ export function createMemoryRouter(
           ? normalizeMemoryContent(body.content)
           : undefined;
       const kind = assertOptionalMemoryKind(body.kind);
+      const pinned = assertOptionalBoolean(body.pinned, 'pinned');
 
       const updated = await deps.store.update(userRef, req.params.id, {
         ...(content !== undefined ? { content } : {}),
         ...(kind !== undefined ? { kind } : {}),
+        ...(pinned !== undefined ? { pinned } : {}),
       });
       if (!updated) {
         throw new NotFoundError('Memory not found');

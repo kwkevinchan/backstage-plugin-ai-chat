@@ -270,6 +270,45 @@ describe('MemoryExtractor trust boundary and background worker', () => {
     expect(summary).toEqual({ processed: 0, stored: 0, failed: 1 });
   });
 
+  it('forwards AbortSignal to extractor.extract and stops cleanly on abort without marking runs failed', async () => {
+    const store = new MemoryMemoryStore();
+    const queue = new InMemoryExtractionQueue();
+    await queue.enqueue({
+      runId: 'run-abort',
+      sessionId: 'sess-1',
+      userRef: 'user:default/alice',
+    });
+
+    const controller = new AbortController();
+    let receivedSignal: AbortSignal | undefined;
+    const worker = new MemoryExtractionWorker({
+      queue,
+      store,
+      runItemsReader: {
+        readRunItems: async () => ({
+          sessionId: 'sess-1',
+          runId: 'run-abort',
+          items: [makeItem(1, { kind: 'user_message', text: 'Hello' })],
+        }),
+      },
+      extractor: {
+        extract: async (_input, options) => {
+          receivedSignal = options?.signal;
+          controller.abort();
+          throw new Error('aborted');
+        },
+      },
+      logger: mockServices.logger.mock(),
+    });
+
+    const summary = await worker.processOnce(20, controller.signal);
+    expect(receivedSignal).toBe(controller.signal);
+    expect(summary).toEqual({ processed: 0, stored: 0, failed: 0 });
+    const pending = await queue.listPending();
+    expect(pending).toHaveLength(1);
+    expect(pending[0].attempts).toBe(0);
+  });
+
   it('extracts memories via AiChatModelMemoryExtractor and enforces trust boundary', async () => {
     const generateText = jest.fn(async (_input: unknown) => ({
       text: JSON.stringify({

@@ -57,6 +57,9 @@ export function modelInputOfRecord(
     if (item.kind === 'tool_call') callSeqs.set(item.callId, item.seq);
   }
   const messages: ModelMessage[] = [];
+  if (record.prefixProvided !== undefined && record.prefixProvided.length > 0) {
+    messages.push({ role: 'user', content: record.prefixProvided });
+  }
   const summary = items.find(
     item => item.kind === 'summary' && item.seq === layout.summarySeq,
   );

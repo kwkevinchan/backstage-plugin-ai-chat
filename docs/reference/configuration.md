@@ -1239,6 +1239,33 @@ aiChat:
         refreshSkewSeconds: 60
       # Request timeout in seconds. Positive integer. Default: 30.
       timeoutSeconds: 30
+    # Optional embedding configuration for hybrid pgvector + full-text recall (RRF k=60).
+    # Omit to run in pure PostgreSQL full-text search mode without pgvector.
+    embedding:
+      # Optional id of a managed embedding provider configured in aiChat.embedding (default) or aiChat.embeddings.<id>.
+      # Cannot be combined with inline baseUrl/model/dimensions/apiKey/auth.
+      embeddingId: default
+      # Base URL of an inline OpenAI-compatible embeddings endpoint (without trailing /embeddings). Must start with http:// or https://.
+      baseUrl: https://api.openai.com/v1
+      # Embedding model name sent to the inline embeddings endpoint.
+      model: text-embedding-3-small
+      # Vector dimensionality produced by the inline model (positive integer).
+      dimensions: 1536
+      # Whether to include the dimensions parameter in inline embedding requests. Default: false.
+      sendDimensions: false
+      # Optional API key sent as Authorization: Bearer for inline requests. Cannot be combined with auth. Secret field.
+      apiKey: ${OPENAI_API_KEY}
+      # Optional OAuth 2.0 client_credentials auth for inline requests (mutually exclusive with apiKey).
+      auth:
+        type: oauth2-client-credentials
+        tokenUrl: https://idp.example.com/oauth/token
+        clientId: ${MEMORY_EMBEDDING_CLIENT_ID}
+        clientSecret: ${MEMORY_EMBEDDING_CLIENT_SECRET}
+        scope: embeddings:invoke
+        audience: https://embeddings.example.com
+        refreshSkewSeconds: 60
+      # Request timeout in seconds. Positive integer. Default: 30.
+      timeoutSeconds: 30
 ```
 
 ## External AgentRuntime `runtimeOptions`

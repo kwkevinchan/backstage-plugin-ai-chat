@@ -115,6 +115,12 @@ export type PromptOverrides = {
  * @public
  */
 export type ModelInputExtra = {
+  /**
+   * Stable untrusted context blocks placed as the first `user` message before
+   * any summary and conversation history (counted as fixed tokens and never
+   * trimmed with old history, while staying outside `system`).
+   */
+  prefixContext?: string[];
   context: string[];
   tools: ToolDescriptor[];
   preserveToolOrder?: boolean;
@@ -292,6 +298,8 @@ export type ModelInputLayout = {
 export type ModelInputRecord = {
   system: string;
   instructions: string[];
+  /** Prefix context provider output placed before summary and conversation history, if any. */
+  prefixProvided?: string;
   provided?: string;
   tools: ToolDescriptor[];
   layout: ModelInputLayout;

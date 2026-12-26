@@ -42,6 +42,7 @@ describe('createMemoryRouter', () => {
       organizer?: MemoryOrganizer;
       maxMemoriesPerUser?: number;
       coreMaxChars?: number;
+      logger?: { warn: jest.Mock };
     },
   ) {
     const app = express();
@@ -52,6 +53,7 @@ describe('createMemoryRouter', () => {
         organizer: options?.organizer,
         maxMemoriesPerUser: options?.maxMemoriesPerUser,
         coreMaxChars: options?.coreMaxChars,
+        logger: options?.logger,
         httpAuth: {
           credentials: async req => {
             const header = req.header('x-test-user');
@@ -248,6 +250,7 @@ describe('createMemoryRouter', () => {
       content: 'Owns payments service',
       source: 'stated',
       kind: 'long_term',
+      pinned: true,
     });
     const m2 = await store.upsert('user:default/alice', {
       id: 'mem-2',
@@ -260,6 +263,7 @@ describe('createMemoryRouter', () => {
       content: 'A'.repeat(80),
       source: 'stated',
       kind: 'long_term',
+      pinned: true,
     });
     if (
       m1.status !== 'stored' ||
@@ -282,6 +286,9 @@ describe('createMemoryRouter', () => {
       limit: 10,
       longTermCount: 2,
       longTermInjectedCount: 1,
+      pinnedCount: 2,
+      coreUsedChars: 24,
+      coreMaxChars: 50,
       organizeEnabled: false,
     });
     await request(appNoOrganize)
@@ -602,5 +609,80 @@ describe('createMemoryRouter', () => {
     } finally {
       await new Promise<void>(resolve => server.close(() => resolve()));
     }
+  });
+
+  it('supports pinned flag on POST and PATCH, rejects pinning short_term with 400, clears pinned on demotion, and logs structured 503 warnings without memory text', async () => {
+    const store = new MemoryMemoryStore();
+    const warn = jest.fn();
+    const failingOrganizer: MemoryOrganizer = {
+      preview: async () => {
+        throw new MemoryOrganizeUnavailableError(undefined, {
+          reason: 'model_error',
+          cause: new TypeError('connection refused'),
+        });
+      },
+    };
+    const app = buildApp(store, {
+      organizer: failingOrganizer,
+      logger: { warn },
+    });
+
+    // POST with pinned: true on long_term succeeds.
+    const created = await request(app)
+      .post('/memories')
+      .set('x-test-user', 'user:default/alice')
+      .send({ content: 'Top secret user memory', pinned: true })
+      .expect(201);
+    expect(created.body.memory.pinned).toBe(true);
+    const id = created.body.memory.id;
+
+    // POST with pinned: true on short_term returns 400.
+    await request(app)
+      .post('/memories')
+      .set('x-test-user', 'user:default/alice')
+      .send({ content: 'Temp memory', kind: 'short_term', pinned: true })
+      .expect(400);
+
+    // PATCH toggling pinned to false works.
+    const unpinned = await request(app)
+      .patch(`/memories/${id}`)
+      .set('x-test-user', 'user:default/alice')
+      .send({ pinned: false })
+      .expect(200);
+    expect(unpinned.body.memory.pinned).toBe(false);
+
+    // Pin again, then demote to short_term -> pinned automatically cleared.
+    await request(app)
+      .patch(`/memories/${id}`)
+      .set('x-test-user', 'user:default/alice')
+      .send({ pinned: true })
+      .expect(200);
+    const demoted = await request(app)
+      .patch(`/memories/${id}`)
+      .set('x-test-user', 'user:default/alice')
+      .send({ kind: 'short_term' })
+      .expect(200);
+    expect(demoted.body.memory.pinned).toBe(false);
+
+    // Pinning a short_term memory via PATCH returns 400.
+    await request(app)
+      .patch(`/memories/${id}`)
+      .set('x-test-user', 'user:default/alice')
+      .send({ pinned: true })
+      .expect(400);
+
+    // Organize preview 503 logs structured reason & errorName, never memory content.
+    await request(app)
+      .post('/memories/organize/preview')
+      .set('x-test-user', 'user:default/alice')
+      .send({})
+      .expect(503);
+    expect(warn).toHaveBeenCalledWith(
+      'Memory organization preview unavailable',
+      { reason: 'model_error', errorName: 'TypeError' },
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(
+      'Top secret user memory',
+    );
   });
 });

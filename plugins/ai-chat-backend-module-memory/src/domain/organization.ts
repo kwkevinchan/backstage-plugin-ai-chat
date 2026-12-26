@@ -153,18 +153,21 @@ export function validateOrganizationChanges(
 }
 
 /**
- * The source and the kind of the memory that a merge makes. The preview shows
- * the same values that the merge writes.
+ * The source, kind, and pinned flag of the memory that a merge makes. The
+ * preview shows the same values that the merge writes.
  */
 export function mergedSourceAndKind(sources: readonly MemoryRecord[]): {
   source: MemorySource;
   kind: MemoryKind;
+  pinned: boolean;
 } {
+  const kind: MemoryKind = sources.some(s => s.kind === 'long_term')
+    ? 'long_term'
+    : 'short_term';
   return {
     source: sources.every(s => s.source === 'stated') ? 'stated' : 'inferred',
-    kind: sources.some(s => s.kind === 'long_term')
-      ? 'long_term'
-      : 'short_term',
+    kind,
+    pinned: kind === 'long_term' && sources.some(s => s.pinned),
   };
 }
 
@@ -213,7 +216,7 @@ export function computeMergedMemoryFields(
   const earliest = ordered[0];
   const others = ordered.slice(1);
 
-  const { source, kind } = mergedSourceAndKind(sources);
+  const { source, kind, pinned } = mergedSourceAndKind(sources);
 
   let expiresAt: Date | undefined;
   if (kind === 'short_term') {
@@ -252,6 +255,7 @@ export function computeMergedMemoryFields(
     content,
     source,
     kind,
+    pinned,
     createdAt: new Date(earliest.createdAt.getTime()),
     lastUsedAt: new Date(maxLastUsedMs),
     ...(expiresAt ? { expiresAt } : {}),

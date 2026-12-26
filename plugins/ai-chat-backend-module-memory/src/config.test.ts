@@ -303,4 +303,102 @@ describe('readMemoryModuleConfig', () => {
       expect(() => read(block)).toThrow(message);
     });
   });
+
+  describe('embedding', () => {
+    it('returns undefined when aiChat.memory.embedding is omitted even if aiChat.embedding is configured', () => {
+      const parsed = readMemoryModuleConfig(
+        makeConfig({
+          aiChat: {
+            embedding: {
+              provider: 'openai',
+              model: 'text-embedding-3-small',
+              dimensions: 1536,
+            },
+          },
+        }),
+      );
+      expect(parsed.embedding).toBeUndefined();
+    });
+
+    it('reads managed default and named embedding references', () => {
+      const def = readMemoryModuleConfig(
+        makeConfig({
+          aiChat: {
+            embedding: { dimensions: 1536 },
+            memory: { embedding: {} },
+          },
+        }),
+      );
+      expect(def.embedding).toEqual({ kind: 'managed', dimensions: 1536 });
+
+      const named = readMemoryModuleConfig(
+        makeConfig({
+          aiChat: {
+            embeddings: { local: { dimensions: 768 } },
+            memory: { embedding: { embeddingId: 'local' } },
+          },
+        }),
+      );
+      expect(named.embedding).toEqual({
+        kind: 'managed',
+        embeddingId: 'local',
+        dimensions: 768,
+      });
+    });
+
+    it('reads inline embedding endpoint config and rejects invalid combinations', () => {
+      const inline = readMemoryModuleConfig(
+        makeConfig({
+          aiChat: {
+            memory: {
+              embedding: {
+                baseUrl: 'https://emb.example/v1',
+                model: 'text-embedding-3-small',
+                dimensions: 1536,
+                sendDimensions: true,
+                apiKey: 'secret-key',
+                timeoutSeconds: 15,
+              },
+            },
+          },
+        }),
+      );
+      expect(inline.embedding).toEqual({
+        kind: 'inline',
+        baseUrl: 'https://emb.example/v1',
+        model: 'text-embedding-3-small',
+        dimensions: 1536,
+        sendDimensions: true,
+        apiKey: 'secret-key',
+        timeoutSeconds: 15,
+      });
+
+      expect(() =>
+        readMemoryModuleConfig(
+          makeConfig({
+            aiChat: {
+              memory: {
+                embedding: {
+                  embeddingId: 'default',
+                  baseUrl: 'https://emb.example/v1',
+                },
+              },
+            },
+          }),
+        ),
+      ).toThrow(/cannot combine embeddingId with inline/);
+
+      expect(() =>
+        readMemoryModuleConfig(
+          makeConfig({
+            aiChat: {
+              memory: {
+                embedding: { embeddingId: 'missing' },
+              },
+            },
+          }),
+        ),
+      ).toThrow(/not defined/);
+    });
+  });
 });

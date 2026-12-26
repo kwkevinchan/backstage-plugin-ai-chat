@@ -234,4 +234,74 @@ describe('createRepoMemoryContextProvider', () => {
       createRepoMemoryContextProvider(makeDeps('b'.repeat(501))),
     ).toThrow(/at most 500 characters/);
   });
+
+  it('probes slash-containing branch names (e.g. feat/foo) after /tree/ and logs a warning for malformed repo memory files', async () => {
+    const slashBranchEntity: Entity = {
+      apiVersion: 'backstage.io/v1alpha1',
+      kind: 'Component',
+      metadata: {
+        name: 'payments',
+        namespace: 'default',
+        annotations: {
+          'backstage.io/source-location':
+            'url:https://github.com/org/payments/tree/feat/foo/services/payments',
+        },
+      },
+    };
+    const logger = mockServices.logger.mock();
+    const searchMock = jest.fn(async (url: string) => {
+      if (
+        url === 'https://github.com/org/payments/tree/feat/.ai-chat/memory/*.md'
+      ) {
+        const err = Object.assign(new Error('Branch not found'), {
+          name: 'NotFoundError',
+          status: 404,
+        });
+        throw err;
+      }
+      if (
+        url ===
+        'https://github.com/org/payments/tree/feat/foo/.ai-chat/memory/*.md'
+      ) {
+        return {
+          etag: 'etag-slash',
+          files: [
+            {
+              url: 'https://github.com/org/payments/blob/feat/foo/.ai-chat/memory/bad.md',
+              content: async () => Buffer.from('no frontmatter at all', 'utf8'),
+            },
+            {
+              url: 'https://github.com/org/payments/blob/feat/foo/.ai-chat/memory/good.md',
+              content: async () =>
+                Buffer.from(
+                  '---\ntitle: Good\npaths: ["src/**"]\nlast_verified: 2026-12-01\n---\nSlash branch memory works.',
+                  'utf8',
+                ),
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected urlReader.search URL: ${url}`);
+    });
+
+    const provider = createRepoMemoryContextProvider({
+      catalog: { getEntityByRef: async () => slashBranchEntity },
+      urlReader: { search: searchMock },
+      runItemsReader: { readRunItems: async () => undefined },
+      logger,
+      now: () => new Date('2026-12-15T00:00:00Z'),
+    });
+
+    const text = await provider.provide(makeCtx('component:default/payments'));
+    expect(text).toContain('Slash branch memory works.');
+    expect(searchMock).toHaveBeenNthCalledWith(
+      1,
+      'https://github.com/org/payments/tree/feat/.ai-chat/memory/*.md',
+    );
+    expect(searchMock).toHaveBeenNthCalledWith(
+      2,
+      'https://github.com/org/payments/tree/feat/foo/.ai-chat/memory/*.md',
+    );
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('bad.md'));
+  });
 });

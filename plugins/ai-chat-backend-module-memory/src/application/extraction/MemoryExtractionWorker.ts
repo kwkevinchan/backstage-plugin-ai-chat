@@ -74,9 +74,13 @@ export class MemoryExtractionWorker {
         }
 
         const partitioned = partitionRunItemsForExtraction(runItems.items);
-        const candidates = await this.deps.extractor.extract(partitioned);
+        const candidates = await this.deps.extractor.extract(
+          partitioned,
+          signal ? { signal } : undefined,
+        );
 
         for (const candidate of candidates) {
+          if (signal?.aborted) break;
           const res = await this.deps.store.upsert(entry.userRef, {
             content: candidate.content,
             source: candidate.source,
@@ -91,10 +95,12 @@ export class MemoryExtractionWorker {
             );
           }
         }
+        if (signal?.aborted) break;
 
         await this.deps.queue.markProcessed(entry.runId);
         processed += 1;
       } catch (err) {
+        if (signal?.aborted) break;
         if (err instanceof ExtractionFormatError) {
           this.deps.logger.warn(
             `Background memory extraction skipped for run ${entry.runId}: ${err.reason}`,

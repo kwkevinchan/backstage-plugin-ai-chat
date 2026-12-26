@@ -28,6 +28,7 @@ function makeRecord(
     userRef: 'user:default/alice',
     source: 'stated',
     kind: 'long_term',
+    pinned: false,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
     lastUsedAt: new Date('2026-01-02T00:00:00.000Z'),
     useCount: 1,
@@ -43,6 +44,7 @@ describe('LlmMemoryOrganizer', () => {
       content: 'Owns payments service',
       source: 'stated',
       kind: 'long_term',
+      pinned: true,
       lastUsedAt: new Date('2026-01-01T00:00:00.000Z'),
     });
     const mMid = makeRecord({
@@ -50,6 +52,7 @@ describe('LlmMemoryOrganizer', () => {
       content: 'Owns payments and billing services',
       source: 'inferred',
       kind: 'short_term',
+      pinned: false,
       lastUsedAt: new Date('2026-01-02T00:00:00.000Z'),
     });
     const mNew = makeRecord({
@@ -57,6 +60,7 @@ describe('LlmMemoryOrganizer', () => {
       content: 'A'.repeat(100),
       source: 'stated',
       kind: 'long_term',
+      pinned: false,
       lastUsedAt: new Date('2026-01-10T00:00:00.000Z'),
     });
 
@@ -99,7 +103,7 @@ describe('LlmMemoryOrganizer', () => {
           type: 'merge',
           content: 'Owns payments and billing services',
           reason: 'Duplicate ownership notes',
-          result: { source: 'inferred', kind: 'long_term' },
+          result: { source: 'inferred', kind: 'long_term', pinned: true },
           sources: [
             {
               id: 'secret-uuid-old',
@@ -107,6 +111,7 @@ describe('LlmMemoryOrganizer', () => {
               content: mOld.content,
               source: 'stated',
               kind: 'long_term',
+              pinned: true,
             },
             {
               id: 'secret-uuid-mid',
@@ -114,11 +119,35 @@ describe('LlmMemoryOrganizer', () => {
               content: mMid.content,
               source: 'inferred',
               kind: 'short_term',
+              pinned: false,
             },
           ],
         },
       ],
     });
+  });
+
+  it('preserves underlying error cause and reason on MemoryOrganizeUnavailableError', async () => {
+    const rootCause = new TypeError('socket hang up');
+    const organizer = new LlmMemoryOrganizer({
+      textGenerator: {
+        generateText: jest.fn(async () => {
+          throw rootCause;
+        }),
+      },
+    });
+
+    let caught: unknown;
+    try {
+      await organizer.preview([makeRecord({ id: 'm1', content: 'Note' })]);
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(MemoryOrganizeUnavailableError);
+    expect((caught as MemoryOrganizeUnavailableError).reason).toBe(
+      'model_error',
+    );
+    expect((caught as Error & { cause?: unknown }).cause).toBe(rootCause);
   });
 
   it('drops invalid suggestions individually while keeping valid suggestions', async () => {

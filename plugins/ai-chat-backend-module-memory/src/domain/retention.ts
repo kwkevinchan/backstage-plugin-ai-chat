@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { InputError } from '@backstage/errors';
 import {
   addDays,
   type MemoryKind,
@@ -52,25 +53,89 @@ export function kindOfNewMemory(
 }
 
 /**
- * The source and the kind of a memory that is stored again. `stated` and
- * `long_term` are kept, unless the caller asks for a kind.
+ * Resolves `pinned` for a newly created memory.
+ *
+ * - Background `inferred` memories are always `pinned = false`.
+ * - `short_term` memories cannot be pinned (explicit `pinned: true` throws `InputError`).
+ * - `stated` memories default to `pinned = false`.
+ */
+export function pinnedOfNewMemory(
+  source: MemorySource,
+  kind: MemoryKind,
+  requestedPinned: boolean | undefined,
+): boolean {
+  if (source === 'inferred') {
+    if (requestedPinned === true) {
+      throw new InputError('Inferred memories cannot be pinned');
+    }
+    return false;
+  }
+  if (requestedPinned === true && kind !== 'long_term') {
+    throw new InputError('Only long_term memories can be pinned');
+  }
+  return requestedPinned === true;
+}
+
+/**
+ * The source, kind, and pinned flag of a memory that is stored again. `stated`
+ * and `long_term` are kept unless the caller asks for a kind. Demoting to
+ * `short_term` clears `pinned`; explicitly requesting `pinned: true` on a
+ * `short_term` memory throws `InputError`.
  */
 export function sourceAndKindWhenStoredAgain(
-  existing: Pick<MemoryRecord, 'source' | 'kind'>,
+  existing: Pick<MemoryRecord, 'source' | 'kind' | 'pinned'>,
   source: MemorySource,
   requestedKind: MemoryKind | undefined,
-): Pick<MemoryRecord, 'source' | 'kind'> {
+  requestedPinned?: boolean,
+): Pick<MemoryRecord, 'source' | 'kind' | 'pinned'> {
+  const nextSource: MemorySource =
+    source === 'stated' || existing.source === 'stated' ? 'stated' : 'inferred';
+  const nextKind: MemoryKind =
+    requestedKind ??
+    (source === 'stated' || existing.kind === 'long_term'
+      ? 'long_term'
+      : 'short_term');
+
+  let nextPinned: boolean;
+  if (source === 'inferred') {
+    if (requestedPinned === true) {
+      throw new InputError('Inferred memories cannot be pinned');
+    }
+    nextPinned = nextKind === 'long_term' ? Boolean(existing.pinned) : false;
+  } else if (requestedPinned !== undefined) {
+    if (requestedPinned && nextKind !== 'long_term') {
+      throw new InputError('Only long_term memories can be pinned');
+    }
+    nextPinned = requestedPinned;
+  } else {
+    nextPinned = nextKind === 'long_term' ? Boolean(existing.pinned) : false;
+  }
+
   return {
-    source:
-      source === 'stated' || existing.source === 'stated'
-        ? 'stated'
-        : 'inferred',
-    kind:
-      requestedKind ??
-      (source === 'stated' || existing.kind === 'long_term'
-        ? 'long_term'
-        : 'short_term'),
+    source: nextSource,
+    kind: nextKind,
+    pinned: nextPinned,
   };
+}
+
+/**
+ * Resolves the next `pinned` flag for {@link MemoryStore.update}.
+ *
+ * - Rejects `pinned: true` when the resulting `kind` is `short_term`.
+ * - Automatically clears `pinned = false` when demoting to `short_term`.
+ */
+export function pinnedWhenUpdated(
+  existing: Pick<MemoryRecord, 'pinned'>,
+  nextKind: MemoryKind,
+  requestedPinned: boolean | undefined,
+): boolean {
+  if (requestedPinned === true && nextKind !== 'long_term') {
+    throw new InputError('Only long_term memories can be pinned');
+  }
+  if (nextKind !== 'long_term') {
+    return false;
+  }
+  return requestedPinned !== undefined ? requestedPinned : existing.pinned;
 }
 
 /**

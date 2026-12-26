@@ -44,6 +44,11 @@ export interface MemoryRecord {
   content: string;
   source: MemorySource;
   kind: MemoryKind;
+  /**
+   * Whether this memory is pinned into the stable Core prefix block. Only
+   * `long_term` memories may be pinned.
+   */
+  pinned: boolean;
   createdAt: Date;
   lastUsedAt: Date;
   expiresAt?: Date;
@@ -67,19 +72,25 @@ export interface UpsertMemoryInput {
    * Defaults to `long_term` for `stated` and `short_term` for `inferred`.
    */
   kind?: MemoryKind;
+  /**
+   * Optional Core pinning flag. Defaults to `false`. Only `long_term` memories
+   * may be pinned; `inferred` memories are never pinned.
+   */
+  pinned?: boolean;
   sourceSessionId?: string;
   sourceRunId?: string;
 }
 
 /**
  * Partial update payload passed to {@link MemoryStore.update}.
- * At least one of `content` or `kind` must be supplied.
+ * At least one of `content`, `kind`, or `pinned` must be supplied.
  *
  * @public
  */
 export interface UpdateMemoryPatch {
   content?: string;
   kind?: MemoryKind;
+  pinned?: boolean;
 }
 
 /**
@@ -99,6 +110,8 @@ export type UpsertMemoryResult =
 export interface MemorySearchOptions {
   kind?: MemoryKind;
   limit?: number;
+  /** Optional memory IDs to exclude from results (e.g. already injected Core memories). */
+  excludeIds?: readonly string[];
 }
 
 /**
@@ -180,6 +193,20 @@ export function assertOptionalMemoryKind(raw: unknown): MemoryKind | undefined {
     throw new InputError(
       'Memory kind must be either "short_term" or "long_term"',
     );
+  }
+  return raw;
+}
+
+/**
+ * Package-internal optional boolean validator.
+ */
+export function assertOptionalBoolean(
+  raw: unknown,
+  field: string,
+): boolean | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'boolean') {
+    throw new InputError(`Memory ${field} must be a boolean`);
   }
   return raw;
 }

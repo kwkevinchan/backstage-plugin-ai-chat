@@ -38,6 +38,7 @@ export async function applyOrganizationChanges(
   user: string,
   changes: readonly OrganizeChangeInput[],
   now: Date,
+  embeddingsByIndex?: ReadonlyMap<number, readonly number[] | null>,
 ): Promise<ApplyOrganizationResult> {
   const allIds = Array.from(
     new Set(changes.flatMap(c => c.sources.map(s => s.id))),
@@ -63,7 +64,12 @@ export async function applyOrganizationChanges(
     return { status: 'conflict', conflictIndices };
   }
 
-  for (const change of changes) {
+  for (let i = 0; i < changes.length; i++) {
+    const change = changes[i];
+    const nextEmbedding = embeddingsByIndex?.has(i)
+      ? embeddingsByIndex.get(i)
+      : undefined;
+
     if (change.type === 'merge') {
       const sourceRecords = change.sources.map(src => byId.get(src.id)!);
       const { keeperId, absorbedIds, merged } = computeMergedMemoryFields(
@@ -83,9 +89,10 @@ export async function applyOrganizationChanges(
       await trx(TABLE)
         .where({ user_ref: user, id: keeperId })
         .update({
-          ...contentColumns(trx, merged.content),
+          ...contentColumns(trx, merged.content, nextEmbedding),
           source: merged.source,
           kind: merged.kind,
+          pinned: merged.pinned,
           last_used_at: merged.lastUsedAt,
           expires_at: merged.expiresAt ?? null,
           use_count: merged.useCount,
@@ -95,7 +102,7 @@ export async function applyOrganizationChanges(
       const targetId = change.sources[0].id;
       await trx(TABLE)
         .where({ user_ref: user, id: targetId })
-        .update(contentColumns(trx, change.content));
+        .update(contentColumns(trx, change.content, nextEmbedding));
     } else {
       const targetId = change.sources[0].id;
       await trx(TABLE).where({ user_ref: user, id: targetId }).delete();

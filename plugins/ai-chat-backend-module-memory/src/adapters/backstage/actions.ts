@@ -61,6 +61,7 @@ function serializeActionMemory(m: MemoryRecord) {
     content: m.content,
     source: m.source,
     kind: m.kind,
+    pinned: m.pinned,
     createdAt: m.createdAt.toISOString(),
     lastUsedAt: m.lastUsedAt.toISOString(),
     ...(m.expiresAt ? { expiresAt: m.expiresAt.toISOString() } : {}),
@@ -87,6 +88,7 @@ export function registerMemoryActions(deps: RegisterMemoryActionsDeps): void {
       content: z.string(),
       source: z.enum(['stated', 'inferred']),
       kind: z.enum(['short_term', 'long_term']),
+      pinned: z.boolean(),
       createdAt: z.string(),
       lastUsedAt: z.string(),
       expiresAt: z.string().optional(),
@@ -179,6 +181,12 @@ export function registerMemoryActions(deps: RegisterMemoryActionsDeps): void {
             .describe(
               'Optional retention tier (defaults to long_term for explicitly saved memories).',
             ),
+          pinned: z
+            .boolean()
+            .optional()
+            .describe(
+              'Optional Core pinning flag (defaults to false; only allowed for long_term memories).',
+            ),
         }),
       output: z =>
         z.object({
@@ -192,6 +200,7 @@ export function registerMemoryActions(deps: RegisterMemoryActionsDeps): void {
         content,
         source: 'stated',
         ...(input.kind !== undefined ? { kind: input.kind } : {}),
+        ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
       });
       if (result.status === 'rejected_full') {
         throw new ConflictError(result.reason);
@@ -208,7 +217,7 @@ export function registerMemoryActions(deps: RegisterMemoryActionsDeps): void {
     name: 'memory.update',
     title: 'Update personal memory',
     description:
-      'Updates the content and/or retention kind of an existing personal memory owned by the signed-in user (requires user approval).',
+      'Updates the content, retention kind, and/or Core pinned status of an existing personal memory owned by the signed-in user (requires user approval).',
     attributes: {
       readOnly: false,
       idempotent: true,
@@ -233,7 +242,13 @@ export function registerMemoryActions(deps: RegisterMemoryActionsDeps): void {
             .enum(['short_term', 'long_term'])
             .optional()
             .describe(
-              'Updated retention tier (setting long_term clears any expiration timestamp).',
+              'Updated retention tier (setting long_term clears any expiration timestamp; setting short_term clears pinned).',
+            ),
+          pinned: z
+            .boolean()
+            .optional()
+            .describe(
+              'Updated Core pinning flag (only allowed for long_term memories).',
             ),
         }),
       output: z =>
@@ -243,9 +258,13 @@ export function registerMemoryActions(deps: RegisterMemoryActionsDeps): void {
     },
     action: async ({ input, credentials }) => {
       const userRef = requireActionUserRef(credentials);
-      if (input.content === undefined && input.kind === undefined) {
+      if (
+        input.content === undefined &&
+        input.kind === undefined &&
+        input.pinned === undefined
+      ) {
         throw new InputError(
-          'memory.update requires at least one of content or kind',
+          'memory.update requires at least one of content, kind, or pinned',
         );
       }
       const content =
@@ -255,6 +274,7 @@ export function registerMemoryActions(deps: RegisterMemoryActionsDeps): void {
       const updated = await deps.store.update(userRef, input.id, {
         ...(content !== undefined ? { content } : {}),
         ...(input.kind !== undefined ? { kind: input.kind } : {}),
+        ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
       });
       if (!updated) {
         throw new NotFoundError('Memory not found');

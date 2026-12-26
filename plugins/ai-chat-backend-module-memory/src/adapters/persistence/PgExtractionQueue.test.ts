@@ -188,5 +188,39 @@ if (POSTGRES_URL) {
         await db.destroy();
       }
     });
+
+    it('also purges dead rows (processed_at IS NULL, attempts >= 3) older than cutoff while preserving recent or retryable rows', async () => {
+      const db = await createMigratedDb();
+      try {
+        const queue = new PgExtractionQueue(db);
+        for (const id of ['dead-old', 'dead-recent', 'retryable-old']) {
+          await queue.enqueue(run(id));
+        }
+        for (let i = 0; i < 3; i++) {
+          await queue.markFailed('run-dead-old', 'permanent failure');
+          await queue.markFailed('run-dead-recent', 'permanent failure');
+        }
+        await queue.markFailed('run-retryable-old', 'transient failure');
+
+        const daysAgo = (days: number) =>
+          new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+        await db('ai_chat_memory_extraction_queue')
+          .whereIn('run_id', ['run-dead-old', 'run-retryable-old'])
+          .update({ enqueued_at: daysAgo(10) });
+        await db('ai_chat_memory_extraction_queue')
+          .where({ run_id: 'run-dead-recent' })
+          .update({ enqueued_at: daysAgo(2) });
+
+        expect(await queue.purgeProcessed(7)).toBe(1);
+        const remaining = (
+          await db('ai_chat_memory_extraction_queue')
+            .select('run_id')
+            .orderBy('run_id')
+        ).map(row => row.run_id);
+        expect(remaining).toEqual(['run-dead-recent', 'run-retryable-old']);
+      } finally {
+        await db.destroy();
+      }
+    });
   });
 }

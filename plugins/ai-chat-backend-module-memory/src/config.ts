@@ -37,7 +37,9 @@ import {
 } from './domain/memory';
 
 const DEFAULT_EXTRACTION_INTERVAL_SECONDS = 60;
+const DEFAULT_EMBEDDING_TIMEOUT_SECONDS = 30;
 
+/** @public */
 export type MemoryExtractionModelConfig =
   | {
       kind: 'managed';
@@ -53,6 +55,25 @@ export type MemoryExtractionModelConfig =
       timeoutSeconds: number;
     };
 
+/** @public */
+export type MemoryEmbeddingConfig =
+  | {
+      kind: 'managed';
+      embeddingId?: string;
+      dimensions: number;
+    }
+  | {
+      kind: 'inline';
+      baseUrl: string;
+      model: string;
+      dimensions: number;
+      sendDimensions: boolean;
+      apiKey?: string;
+      auth?: ProviderAuthConfig;
+      timeoutSeconds: number;
+    };
+
+/** @public */
 export interface MemoryModuleConfig {
   maxMemoriesPerUser: number;
   shortTermTtlDays: number;
@@ -66,6 +87,7 @@ export interface MemoryModuleConfig {
   extractionInstructions?: string;
   extractionPrompt?: string;
   extractionModel?: MemoryExtractionModelConfig;
+  embedding?: MemoryEmbeddingConfig;
 }
 
 function readPositiveInt(
@@ -101,6 +123,113 @@ function readNoticeOption(
     );
   }
   return normalizeMemoryNotice(raw, `config aiChat.memory.${key}`);
+}
+
+function readManagedMemoryEmbedding(
+  rootConfig: RootConfigService,
+  embeddingId?: string,
+): MemoryEmbeddingConfig {
+  const targetKey =
+    !embeddingId || embeddingId === 'default'
+      ? 'aiChat.embedding'
+      : `aiChat.embeddings.${embeddingId}`;
+  const targetConfig = rootConfig.getOptionalConfig(targetKey);
+  if (!targetConfig) {
+    throw new Error(
+      `Invalid config aiChat.memory.embedding: referenced embedding "${
+        embeddingId ?? 'default'
+      }" is not defined at ${targetKey}`,
+    );
+  }
+  const dimensions = readPositiveInt(
+    targetConfig.getNumber('dimensions'),
+    0,
+    `${targetKey}.dimensions`,
+  );
+  return {
+    kind: 'managed',
+    ...(embeddingId !== undefined && { embeddingId }),
+    dimensions,
+  };
+}
+
+function readMemoryEmbeddingConfig(
+  rootConfig: RootConfigService,
+  memConfig: RootConfigService | undefined,
+): MemoryEmbeddingConfig | undefined {
+  const embeddingConfig = memConfig?.getOptionalConfig('embedding');
+  if (!embeddingConfig) return undefined;
+
+  const rawEmbeddingId = embeddingConfig.getOptionalString('embeddingId');
+  const embeddingId = rawEmbeddingId?.trim();
+  if (rawEmbeddingId !== undefined && !embeddingId) {
+    throw new Error(
+      'Invalid config aiChat.memory.embedding.embeddingId: must be a non-empty string',
+    );
+  }
+
+  const rawBaseUrl = embeddingConfig.getOptionalString('baseUrl');
+  const rawModel = embeddingConfig.getOptionalString('model');
+  const rawDimensions = embeddingConfig.getOptionalNumber('dimensions');
+  const apiKey = embeddingConfig.getOptionalString('apiKey');
+  const auth = readProviderAuthConfig(
+    embeddingConfig,
+    'aiChat.memory.embedding',
+    apiKey,
+  );
+  const hasInline = Boolean(
+    rawBaseUrl !== undefined ||
+      rawModel !== undefined ||
+      rawDimensions !== undefined ||
+      apiKey !== undefined ||
+      auth !== undefined,
+  );
+
+  if (embeddingId !== undefined && hasInline) {
+    throw new Error(
+      'Invalid config aiChat.memory.embedding: cannot combine embeddingId with inline baseUrl/model/dimensions/apiKey/auth',
+    );
+  }
+
+  if (embeddingId !== undefined || !hasInline) {
+    return readManagedMemoryEmbedding(rootConfig, embeddingId);
+  }
+
+  const baseUrl = (rawBaseUrl ?? '').trim();
+  if (!/^https?:\/\//i.test(baseUrl)) {
+    throw new Error(
+      'Invalid config aiChat.memory.embedding.baseUrl: must start with http:// or https://',
+    );
+  }
+  const model = (rawModel ?? '').trim();
+  if (!model) {
+    throw new Error(
+      'Invalid config aiChat.memory.embedding.model: must be a non-empty string',
+    );
+  }
+  const dimensions = readPositiveInt(
+    embeddingConfig.getNumber('dimensions'),
+    0,
+    'aiChat.memory.embedding.dimensions',
+  );
+  const sendDimensions =
+    embeddingConfig.getOptionalBoolean('sendDimensions') ?? false;
+  const timeoutSeconds = readPositiveInt(
+    embeddingConfig.getOptionalNumber('timeoutSeconds'),
+    DEFAULT_EMBEDDING_TIMEOUT_SECONDS,
+    'aiChat.memory.embedding.timeoutSeconds',
+  );
+
+  return {
+    kind: 'inline',
+    baseUrl,
+    model,
+    dimensions,
+    sendDimensions,
+    ...(apiKey !== undefined && { apiKey }),
+    ...(auth !== undefined && { auth }),
+    timeoutSeconds,
+  };
 }
 
 export function readMemoryModuleConfig(
@@ -229,6 +358,8 @@ export function readMemoryModuleConfig(
     }
   }
 
+  const embedding = readMemoryEmbeddingConfig(rootConfig, memConfig);
+
   if (logger) {
     const disabledNotices: string[] = [];
     if (personalNotice === false) {
@@ -271,5 +402,6 @@ export function readMemoryModuleConfig(
     ...(extractionInstructions !== undefined && { extractionInstructions }),
     ...(extractionPrompt !== undefined && { extractionPrompt }),
     ...(extractionModel !== undefined && { extractionModel }),
+    ...(embedding !== undefined && { embedding }),
   };
 }
