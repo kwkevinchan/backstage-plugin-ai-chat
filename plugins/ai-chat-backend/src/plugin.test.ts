@@ -681,7 +681,7 @@ describe('aiChatPlugin', () => {
     const [first, second] = toolNames();
     expect(first).toEqual(['update_plan']);
     expect(second).toEqual(
-      expect.arrayContaining(['demo_list-things', 'load_skill', 'update_plan']),
+      expect.arrayContaining(['load_skill', 'load_tools', 'update_plan']),
     );
     expect(actions.invocations.map(i => i.id)).toEqual(['demo:list-things']);
     expect(message.parts).toEqual(
@@ -717,7 +717,7 @@ describe('aiChatPlugin', () => {
       .send({ text: 'hi' })
       .expect(200);
     expect(toolNames()[before]).toEqual(
-      expect.arrayContaining(['demo_list-things', 'update_plan']),
+      expect.arrayContaining(['load_skill', 'load_tools', 'update_plan']),
     );
   });
 

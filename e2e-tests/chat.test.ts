@@ -37,6 +37,24 @@ async function say(page: Page, text: string) {
   await page.getByLabel('Message', { exact: true }).press('Enter');
 }
 
+/** Tool-call row whose summary title matches `title` exactly (ignoring `load_tools` summaries). */
+const toolRow = (page: Page, title: string) =>
+  page.locator('details').filter({
+    has: page.locator('summary').getByText(title, { exact: true }),
+  });
+
+/** Expands the latest collapsed "Worked for N tool calls" group, if present. */
+async function expandWorkSteps(page: Page) {
+  const toggle = page
+    .getByRole('button', { name: /^Worked for \d+ tool calls?$/ })
+    .last();
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') {
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+}
+
 test('read-only call, approval, rejection', async ({ page }) => {
   const shot = watch(page);
   await signIn(page);
@@ -44,12 +62,13 @@ test('read-only call, approval, rejection', async ({ page }) => {
 
   // A read-only action runs without asking.
   await say(page, 'list services');
-  const row = page.locator('details', { hasText: 'List services' });
-  await expect(row).toBeVisible();
-  await expect(row.getByText('Done')).toBeVisible();
   await expect(
     page.getByText('Here is the result of the action'),
   ).toBeVisible();
+  await expandWorkSteps(page);
+  const row = toolRow(page, 'List services');
+  await expect(row).toBeVisible();
+  await expect(row.getByText('Done')).toBeVisible();
   // Input and output are folded until the row is opened.
   await expect(row.getByText('"restarts": 0')).toBeHidden();
   await shot('02-read-only-call');
@@ -72,6 +91,10 @@ test('read-only call, approval, rejection', async ({ page }) => {
   await shot('03-approval-card');
 
   await card.getByRole('button', { name: 'Allow' }).click();
+  await expect(page.getByText('Here is the result of the action')).toHaveCount(
+    2,
+  );
+  await expandWorkSteps(page);
   await expect(card.getByText(ALLOWED)).toBeVisible();
   await expect(card.getByText('Done')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Allow' })).toHaveCount(0);
@@ -91,10 +114,11 @@ test('read-only call, approval, rejection', async ({ page }) => {
   });
   await expect(second.getByRole('button', { name: 'Deny' })).toBeVisible();
   await second.getByRole('button', { name: 'Deny' }).click();
+  await expect(page.getByText('I did not run that action')).toBeVisible();
+  await expandWorkSteps(page);
   await expect(
     second.getByText(/Denied by user:default\/guest at .+\./),
   ).toBeVisible();
-  await expect(page.getByText('I did not run that action')).toBeVisible();
   await shot('05-rejected');
 
   // Only the allowed restart happened.
@@ -115,9 +139,11 @@ test('read-only call, approval, rejection', async ({ page }) => {
   // An action of another plugin (the catalog) is read like the others.
   await page.getByRole('button', { name: 'New chat' }).click();
   await say(page, 'catalog entities');
-  const catalogRow = page.locator('details', {
-    hasText: 'Query Catalog Entities',
-  });
+  await expect(
+    page.getByText('Here is the result of the action'),
+  ).toBeVisible();
+  await expandWorkSteps(page);
+  const catalogRow = toolRow(page, 'Query Catalog Entities');
   await expect(catalogRow.getByText('Done')).toBeVisible();
   await shot('07-catalog-action');
 });
@@ -135,7 +161,11 @@ test('reload keeps the stored result, and the session has its own URL', async ({
   await signIn(page);
 
   await say(page, 'list services');
-  const row = page.locator('details', { hasText: 'List services' });
+  await expect(
+    page.getByText('Here is the result of the action'),
+  ).toBeVisible();
+  await expandWorkSteps(page);
+  const row = toolRow(page, 'List services');
   await expect(row.getByText('Done')).toBeVisible();
   await expect(page).toHaveURL(/\/ai-chat\/[\w-]+$/);
   const url = page.url();
@@ -143,12 +173,11 @@ test('reload keeps the stored result, and the session has its own URL', async ({
   // After a reload the stored items are there once: no second message, no
   // second call.
   await page.reload();
-  await expect(
-    page.locator('details', { hasText: 'List services' }),
-  ).toHaveCount(1);
   await expect(page.getByText('Here is the result of the action')).toHaveCount(
     1,
   );
+  await expandWorkSteps(page);
+  await expect(toolRow(page, 'List services')).toHaveCount(1);
   // Auto-title repeats these words in the list. Count the stored message
   // as the one copy outside the conversation list.
   const list = page.getByRole('navigation', { name: 'Conversations' });
@@ -162,8 +191,10 @@ test('reload keeps the stored result, and the session has its own URL', async ({
   await page.goto('/');
   await page.goto(url);
   await expect(
-    page.locator('details', { hasText: 'List services' }),
-  ).toHaveCount(1);
+    page.getByText('Here is the result of the action'),
+  ).toBeVisible();
+  await expandWorkSteps(page);
+  await expect(toolRow(page, 'List services')).toHaveCount(1);
 });
 
 test('two approvals: one decision survives a reload and is not sent again', async ({
@@ -244,10 +275,11 @@ test('reload while an allowed call runs: the page follows the run to the result'
   // The action takes a few seconds: the run goes on while the page reloads.
   await page.reload();
   await expect(
-    card(page, 'Restart a service, slowly').getByText('Done'),
-  ).toBeVisible();
-  await expect(
     page.getByText('Here is the result of the action'),
+  ).toBeVisible();
+  await expandWorkSteps(page);
+  await expect(
+    card(page, 'Restart a service, slowly').getByText('Done'),
   ).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await shot('11-reload-while-running');
@@ -304,9 +336,7 @@ test('Stop ends a run that streams and a run that waits for a decision', async (
   await expect(card(page).getByRole('button', { name: 'Allow' })).toBeVisible();
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(
-    page
-      .locator('details', { hasText: 'Restart a service' })
-      .getByText('Did not run'),
+    toolRow(page, 'Restart a service').getByText('Did not run'),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Allow' })).toHaveCount(0);
   await shot('13-stopped-while-waiting');
@@ -334,8 +364,10 @@ test('opened for an entity: the model is told which entity', async ({
   await expect(page.getByText('I do not know where you are.')).toBeVisible();
   await say(page, 'list services');
   await expect(
-    page.locator('details', { hasText: 'List services' }).getByText('Done'),
+    page.getByText('Here is the result of the action'),
   ).toBeVisible();
+  await expandWorkSteps(page);
+  await expect(toolRow(page, 'List services').getByText('Done')).toBeVisible();
 
   expect(bodies).toHaveLength(2);
   expect(bodies[0].page).toBeUndefined();
@@ -376,8 +408,10 @@ test('switching off a toolset takes its tools away from the session', async ({
 
   await say(page, 'list services');
   await expect(
-    page.locator('details', { hasText: 'List services' }).getByText('Done'),
+    page.getByText('Here is the result of the action'),
   ).toBeVisible();
+  await expandWorkSteps(page);
+  await expect(toolRow(page, 'List services').getByText('Done')).toBeVisible();
 
   await page.getByText(/^Toolsets \(/).click();
   const toolset = page
@@ -729,8 +763,12 @@ test('a plugin shows the result of an action with its own component', async ({
   await signIn(page);
 
   await say(page, 'list services');
+  await expect(
+    page.getByText('Here is the result of the action'),
+  ).toBeVisible();
+  await expandWorkSteps(page);
   // The row of the call stays, with its status and the raw output folded.
-  const row = page.locator('details', { hasText: 'List services' });
+  const row = toolRow(page, 'List services');
   await expect(row.getByText('Done')).toBeVisible();
   await expect(row.getByText('"restarts":').first()).toBeHidden();
 
@@ -763,14 +801,14 @@ test('session list: search, pin, rename, archive and stay archived after reload,
   // Create two conversations.
   await say(page, 'list services');
   await expect(
-    page.locator('details', { hasText: 'List services' }).getByText('Done'),
+    page.getByText('Here is the result of the action'),
   ).toBeVisible();
   const firstUrl = page.url();
 
   await page.getByRole('button', { name: 'New chat' }).click();
   await say(page, 'list services');
   await expect(
-    page.locator('details', { hasText: 'List services' }).getByText('Done'),
+    page.getByText('Here is the result of the action'),
   ).toBeVisible();
 
   const nav = page.getByRole('navigation', { name: 'Conversations' });
@@ -898,7 +936,7 @@ test('entity page AI chat tab: list entity sessions, start a new chat bound to e
 
   await say(page, 'list services');
   await expect(
-    page.locator('details', { hasText: 'List services' }).getByText('Done'),
+    page.getByText('Here is the result of the action'),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0);
   await expect(page).toHaveURL(/\/ai-chat\/[^/?]+/);
