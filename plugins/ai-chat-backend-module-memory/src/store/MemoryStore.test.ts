@@ -17,6 +17,7 @@
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { TestDatabases } from '@backstage/backend-test-utils';
 import type { Knex } from 'knex';
+import { LlmMemoryOrganizer } from '../organize/MemoryOrganizer';
 import { MemoryMemoryStore } from './MemoryMemoryStore';
 import {
   addDays,
@@ -686,6 +687,100 @@ function runMemoryStoreContractSuite(
         expect((await store.list(bob)).map(x => x.id)).toContain(
           'bob-secret-1',
         );
+      } finally {
+        if (cleanup) await cleanup();
+      }
+    });
+
+    it('expireAll removes the expired short-term memories of every user and keeps the rest', async () => {
+      const clock = new FakeClock('2026-01-01T00:00:00.000Z');
+      const { store, cleanup } = await createStore({ clock });
+      try {
+        for (const user of [alice, bob]) {
+          await store.upsert(user, {
+            id: `${user}-old`,
+            content: 'Old short-term note',
+            source: 'inferred',
+          });
+          await store.upsert(user, {
+            id: `${user}-long`,
+            content: 'Always answer in English',
+            source: 'stated',
+          });
+        }
+        clock.advanceDays(20);
+        await store.upsert(alice, {
+          id: 'alice-new',
+          content: 'Newer unrelated reminder',
+          source: 'inferred',
+        });
+        expect(await store.expireAll!()).toBe(0);
+
+        clock.advanceDays(15);
+        expect(await store.expireAll!()).toBe(2);
+        expect(await store.expireAll!()).toBe(0);
+
+        const idsOf = async (user: string) =>
+          (await store.list(user)).map(m => m.id).sort();
+        expect(await idsOf(alice)).toEqual(['alice-new', `${alice}-long`]);
+        expect(await idsOf(bob)).toEqual([`${bob}-long`]);
+      } finally {
+        if (cleanup) await cleanup();
+      }
+    });
+
+    it('gives an organized memory the source and kind that the preview showed', async () => {
+      const clock = new FakeClock('2026-01-01T00:00:00.000Z');
+      const { store, cleanup } = await createStore({ clock });
+      try {
+        const kinds = ['long_term', 'short_term'] as const;
+        const sources = ['stated', 'inferred'] as const;
+        const all = kinds.flatMap(kind =>
+          sources.map(source => ({ kind, source })),
+        );
+        // Every pair of source and kind merged, and every one rewritten.
+        const cases = [
+          ...all.flatMap(a => all.map(b => [a, b])),
+          ...all.map(a => [a]),
+        ];
+        for (const [index, records] of cases.entries()) {
+          const user = `user:default/case-${index}`;
+          for (const [i, record] of records.entries()) {
+            await store.upsert(user, {
+              id: `case-${index}-${i}`,
+              content: `Original memory ${i}`,
+              ...record,
+            });
+          }
+          const organizer = new LlmMemoryOrganizer({
+            textGenerator: {
+              generateText: async () =>
+                JSON.stringify({
+                  changes: [
+                    {
+                      type: records.length > 1 ? 'merge' : 'rewrite',
+                      sources: records.map((_, i) => i + 1),
+                      content: 'Organized memory',
+                      reason: 'Shorter',
+                    },
+                  ],
+                }),
+            },
+          });
+          const { changes } = await organizer.preview(await store.list(user));
+          expect(changes).toHaveLength(1);
+          const [change] = changes;
+          if (change.type === 'delete') throw new Error('expected content');
+
+          await store.applyOrganization!(user, changes);
+
+          expect(await store.list(user)).toEqual([
+            expect.objectContaining({
+              content: 'Organized memory',
+              ...change.result,
+            }),
+          ]);
+        }
       } finally {
         if (cleanup) await cleanup();
       }

@@ -76,6 +76,7 @@ This index organizes all public documentation for Backstage AI Chat by reader an
 
 ## Architecture, Observability, and Code Tour
 
+- [Behavior Specification](spec.md)
 - [Architecture](architecture.md)
 - [Observability](observability.md)
 - [Code Tour Index](code-tour/README.md)

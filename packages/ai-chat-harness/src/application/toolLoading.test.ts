@@ -568,6 +568,39 @@ describe('progressive tool loading', () => {
       expect(output.note).toContain('truncated');
     });
 
+    it('offers only the most recently used loaded tools within 30% of the token budget on later steps', async () => {
+      const sized = (id: string) =>
+        fakeTool(id, { description: 'M'.repeat(1200) });
+      const load = (id: string) =>
+        callTool(`mc-${id}`, LOAD_TOOLS_TOOL_ID, { ids: [id] });
+      const run = await kit({
+        script: [
+          [load('s:a')],
+          [load('s:b')],
+          // Used again: now s:b is the one that was not used the longest.
+          [callTool('mc-use', 's:a', { name: 'x' })],
+          [load('s:c')],
+          [say('done')],
+        ],
+        tools: [sized('s:a'), sized('s:b'), sized('s:c')],
+        // Room for two of the three tools.
+        budget: { tokenBudget: 2600, keepRecentSteps: 6 },
+        toolLoading: makeLoading(),
+      });
+      await run.execute();
+
+      const loaded = run.model.inputs.map(input =>
+        input.tools.map(t => t.id).filter(id => id.startsWith('s:')),
+      );
+      expect(loaded).toEqual([
+        [],
+        ['s:a'],
+        ['s:a', 's:b'],
+        ['s:a', 's:b'],
+        ['s:a', 's:c'],
+      ]);
+    });
+
     it('marks always-loaded tools as alreadyAvailable when explicitly requested', async () => {
       const run = await kit({
         script: [

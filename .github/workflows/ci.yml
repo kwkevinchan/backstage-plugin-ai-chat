@@ -98,6 +98,13 @@ jobs:
         with:
           node-version: 24.x
 
+      - name: No refactor placeholders
+        run: |
+          if git grep -nF 'TODO(refactor)' -- plugins packages; then
+            echo "Product directories still hold TODO(refactor) markers." >&2
+            exit 1
+          fi
+
       - name: Boundary scanner self test
         run: node scripts/check-boundaries.test.mjs
 

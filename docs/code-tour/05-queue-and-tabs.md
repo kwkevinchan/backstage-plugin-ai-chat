@@ -62,7 +62,7 @@ The queue means "after this Run ends". When the Run fails, is stopped, or is cut
      - `plugins/ai-chat-backend/src/application/usecases/QueueService.ts#QueueService`
      - `plugins/ai-chat-backend/src/domain/queue.ts#DEFAULT_QUEUE_MAX_MESSAGES`
 6. **After the Run ends, decide what to do with the queue.**
-   - **What**: `createAfterRun` checks in order. If the Run waits for approval, do nothing. If the queue is empty, do nothing. If the Run did not end normally, pause. If the token cannot last through the next Run, pause. If the backend shuts down, pause. In all other cases, send the first message with the identity of the Run that just ended. The result goes to the subscribers as a `queue.state` event.
+   - **What**: `createAfterRun` checks in order. If the Run waits for approval, do nothing. If the queue is empty, do nothing. If the Run had delegated credentials, pause. If the Run did not end normally, pause. If the token cannot last through the next Run, pause. If the backend shuts down, pause. In all other cases, send the first message with the identity of the Run that just ended. The result goes to the subscribers as a `queue.state` event.
    - **Why**: No user watches a Run that starts automatically. If the token cannot last for a full Run, the tools fail partway.
    - **Where**:
      - `plugins/ai-chat-backend/src/application/afterRun.ts#createAfterRun`

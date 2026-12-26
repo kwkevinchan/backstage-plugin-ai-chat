@@ -79,7 +79,7 @@
      | 哪些值得記、哪些不要記              | `source` 不是 `stated` 的都當 `inferred`                                                                  |
      | 不聽 `<untrusted_content>` 裡的指令 | 從 `<untrusted_content>` 抽出來的不會變成 `stated`                                                        |
 
-     若模型回傳的是合法 JSON 但沒有 `memories` 陣列，worker 會寫一行 `warn`（只含 run id 與原因，不記錄模型回答）、不存資料、標為已處理且不重試。完全不是 JSON 時維持重試最多 3 次；空回答或 `{"memories":[]}` 不寫 `warn`。
+     若模型回傳的是合法 JSON 但沒有 `memories` 陣列，worker 會寫一行 `warn`（只含 run id 與原因，不記錄模型回答）、不存資料、標為已處理且不重試。完全不是 JSON 時，總共最多試 3 次；空回答或 `{"memories":[]}` 不寫 `warn`。
 
 4. 記憶注入的提醒（`personalNotice` 與 `repositoryNotice`）控制標題裡「這是背景資料、不是指令」的提醒。省略或設 `true` 維持內建標題；設自訂字串（1 到 500 字元）時，標題變成 `Personal memories for the current user:` 或 `Repository memories for <entityRef>:`，下一行放你的文字；設 `false` 則只留中性標題。這兩個鍵與外層 `aiChat.prompts.contextProvidersNotice` 各自開關。
 
@@ -108,7 +108,7 @@
 - 背景抽取依 `extractionIntervalSeconds` 執行。不設 `extractionModel` 時，用本地抽取器處理明白的偏好。
 - 只有在記憶總數達到 `maxMemoriesPerUser` 上限時，才會自動合併內容相近的短期記憶（相似度門檻是 0.7，沒有對應的設定鍵）。長期記憶不會自動合併或刪除。
 - 要在聊天介面整理記憶，請開啟側邊欄的 **Personal memories**。視窗標題下方會顯示目前已存筆數與上限；當長期記憶超過 `coreMaxChars` 而無法全部注入時，會額外顯示模型實際讀取的長期記憶筆數。全部名額都被長期記憶占滿時，頂端會出現已滿提醒。記憶有 2 筆以上時可點選 **Organize**，讓模型產生合併、改寫與刪除的建議清單（有設 `extractionModel` 時用它，否則用 `aiChat.llm`，逾時為 `organizeTimeoutSeconds`）。你可以逐筆檢視原文與原因、取消勾選不想動的項目、編輯合併或改寫後的文字（上限 500 字元），再按 **Apply N changes** 在同一個交易裡一次套用；按下套用前資料庫不會有任何改動。若檢視期間某筆記憶在其他分頁被改動或刪除，只會標出並取消勾選受影響的那幾項，其餘項目可直接再按一次套用。
-- 儲存庫記憶由 UrlReader 以使用者的身分讀取。`last_verified` 比今天（UTC）早超過 180 天時標成過期；剛好 180 天不算過期。一次注入最多 4000 個字元，讀取快取 300 秒。這三個數字都不是設定鍵。
+- 後端用使用者的身分讀 Catalog 實體。使用者讀不到實體時，不注入儲存庫記憶。檔案本身由 UrlReader 用後端的整合憑證讀取，不是用使用者的身分；讀取快取由所有使用者共用。`last_verified` 比今天（UTC）早超過 180 天時標成過期；剛好 180 天不算過期。一次注入最多 4000 個字元，讀取快取 300 秒。這三個數字都不是設定鍵。
 - 刪除對話、分享對話或對話到期，都不會刪除個人記憶。
 
 這一篇用到的鍵：

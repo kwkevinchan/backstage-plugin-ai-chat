@@ -210,6 +210,26 @@ describe('buildModelInput', () => {
       expect(contents[6]).toContain('q4');
     });
 
+    it('does not re-attach the same page when only its title, alerts or dialogs are new', () => {
+      const page = { path: '/acme/deploys/42', title: 'Deploy 42' };
+      const input = build([
+        { ...user('q1'), page } as ItemBody,
+        agentSays('a1'),
+        {
+          ...user('q2'),
+          page: {
+            ...page,
+            title: 'Deploy 42 (failed)',
+            alerts: ['Deploy failed: HTTP 503'],
+            dialogs: ['Confirm rollback'],
+          },
+        } as ItemBody,
+      ]);
+
+      expect(input.messages[0].content).toContain('Page title: "Deploy 42"');
+      expect(input.messages[2].content).toBe('q2');
+    });
+
     it('re-attaches page card on the same path when hook data, label, actions, or entityRef changes, while deduplicating identical canonical payloads', () => {
       const input = build([
         {

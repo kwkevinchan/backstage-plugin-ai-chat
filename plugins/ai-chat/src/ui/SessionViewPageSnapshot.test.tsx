@@ -696,4 +696,81 @@ describe('SessionView current page snapshot capture', () => {
     const [, , chatRootReq] = (apiChatRoot.decide as jest.Mock).mock.calls[0];
     expect(chatRootReq).toEqual({ approved: true });
   });
+
+  it('approves read_current_page with the allowed query parameters, overridden by the hook, and a full snapshot', async () => {
+    document.title = 'Deploy 42';
+    const pageContextStore = createAiChatPageContextStore();
+    function DeployHost() {
+      useAiChatPageContext({
+        entityRef: 'component:default/checkout',
+        params: { env: 'stage', step: '2' },
+        actions: ['acme:get-deploy'],
+      });
+      return (
+        <main>
+          <p>Canary at 5 percent</p>
+        </main>
+      );
+    }
+    const api = mockApi({
+      listSessionTools: jest.fn(async () => [
+        { id: 'acme:get-deploy', description: 'Read', readOnly: true },
+      ]),
+      decide: jest.fn(async () => replyStream('Read it')),
+    });
+    const inputConfig = {
+      ...(await api.getInputConfig()),
+      pageSnapshot: { enabled: true, maxChars: 6000 },
+      pageContext: {
+        routes: [
+          {
+            path: '/acme/deploys/:id',
+            queryParams: ['env', 'region'],
+            actions: ['acme:get-deploy'],
+          },
+        ],
+      },
+    };
+
+    await renderInTestApp(
+      <TestApiProvider apis={[[aiChatPageContextApiRef, pageContextStore]]}>
+        <div>
+          <DeployHost />
+          <aside data-ai-chat-root="true">
+            <SessionView
+              api={api}
+              detail={detail({
+                run: run('waiting_approval'),
+                awaitingDecision: ['rcp-1'],
+                items: items(user('look'), call('rcp-1', 'read_current_page')),
+              })}
+              toolsets={[]}
+              inputConfig={inputConfig}
+              page={{ path: '/acme/deploys/42' }}
+            />
+          </aside>
+        </div>
+      </TestApiProvider>,
+      {
+        routeEntries: ['/acme/deploys/42?env=prod&region=eu&token=secret'],
+      },
+    );
+    await waitFor(() => expect(api.listSessionTools).toHaveBeenCalled());
+
+    await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
+
+    await waitFor(() => expect(api.decide).toHaveBeenCalledTimes(1));
+    // A decision has no `actions`, and is a full snapshot even though a tool
+    // of the page is available.
+    expect((api.decide as jest.Mock).mock.calls[0][2]).toEqual({
+      approved: true,
+      page: {
+        path: '/acme/deploys/42',
+        entityRef: 'component:default/checkout',
+        title: 'Deploy 42',
+        params: { env: 'stage', region: 'eu', step: '2' },
+        snapshot: expect.stringContaining('Canary at 5 percent'),
+      },
+    });
+  });
 });

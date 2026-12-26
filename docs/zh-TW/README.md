@@ -76,6 +76,7 @@
 
 ## 架構、可觀測性與程式碼導覽
 
+- [行為規格](spec.md)
 - [架構說明](architecture.md)
 - [可觀測性](observability.md)
 - [程式碼導覽索引](code-tour/README.md)

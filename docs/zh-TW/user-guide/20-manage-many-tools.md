@@ -20,7 +20,7 @@
 
 預設設定下（`aiChat.toolLoading.alwaysLoad: []`），AI Chat 會將可用工具分成三層：
 
-1. **固定常駐原生工具**：核心內建工具（`update_plan`、有 Skill 時的 `load_skill`、開啟委派時的 `propose_delegation`、目錄非空時的 `load_tools`）加上命中 `aiChat.toolLoading.alwaysLoad` 的工具。
+1. **固定常駐原生工具**：核心內建工具（`update_plan`、有 Skill 時的 `load_skill`、開啟委派時的 `propose_delegation`、開啟頁面大綱時的 `read_current_page`、目錄非空時的 `load_tools`）加上命中 `aiChat.toolLoading.alwaysLoad` 的工具。
 2. **Skill 綁定領域工具（建議主力做法）**：Skill 可在 `SKILL.md` frontmatter、Catalog `AiResource` 的 `spec.tools` 或後端 `addSkill()` 宣告 `tools` 樣式。模型呼叫 `load_skill` 取得 SOP 時，符合樣式且經權限與工具集過濾後的工具會在下一步直接進入原生 `tools`（受 `maxLoadedTools` 上限保護）。若某個來源的所有隨需工具都已被可用 Skill 涵蓋，目錄會直接壓成單行 `prefer load_skill(...)` 指標。
 3. **隨需工具目錄（`load_tools`）**：其餘工具壓成系統前綴裡的精簡目錄（上限 2,000 token，依來源自動三級壓縮）。模型呼叫 `load_tools({ ids })` 可依完整工具 id、唯一短名或小型來源（`<= 10` 個工具）直接啟用進入原生 `tools`；大型來源（`> 10` 個工具）會先回傳清單（超長自動降級為純 id 陣列），再讓模型挑選需要的工具。
 
