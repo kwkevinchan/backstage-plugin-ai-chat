@@ -32,8 +32,8 @@ import {
   listWithToolsets,
   normalizeInputSchema,
   runGuardedExecute,
-  schemaHashOf,
 } from '../tools/toolGuard';
+import { schemaHashOf } from '../tools/schemaHash';
 import {
   boundaryKeyOf,
   boundaryNonce,

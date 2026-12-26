@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 import type { LoggerService } from '@backstage/backend-plugin-api';
 import type { JsonValue } from '@kwkevinchan/ai-chat-harness';
 import type { McpServerConfig } from '../../config/mcp';
-import { stableStringify } from '../tools/toolGuard';
+import { stableStringify } from '../tools/schemaHash';
 
 /** What a remote tool shows to the model: the parts a rug pull would change. */
 export type HashableMcpTool = {

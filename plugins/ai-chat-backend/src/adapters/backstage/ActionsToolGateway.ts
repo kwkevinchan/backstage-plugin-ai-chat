@@ -33,6 +33,7 @@ import type {
   ToolOutput,
   ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
+import { DELIVER_DELEGATION_RESULT_ACTION_ID } from '../../application';
 import type { AgentCatalog } from '../../application/ports/AgentCatalog';
 import type { WriteQuota } from '../../application/ports/WriteQuota';
 import type { ToolOutputRule } from '../../domain/toolOutput';
@@ -44,14 +45,8 @@ import {
   listWithToolsets,
   normalizeInputSchema,
   runGuardedExecute,
-  schemaHashOf,
 } from '../tools/toolGuard';
-
-export {
-  REDACTION_FAILED_MESSAGE,
-  limitToolResult,
-  toolOutputLimitsOf,
-} from '../tools/toolGuard';
+import { schemaHashOf } from '../tools/schemaHash';
 
 /** @internal */
 export type ActionsToolGatewayDeps = {
@@ -74,7 +69,9 @@ export type ActionsToolGatewayDeps = {
   onRawToolsListed?: (toolIds: readonly string[]) => void;
 };
 
-const EXCLUDED_CHAT_ACTION_IDS = new Set(['ai-chat:deliver-delegation-result']);
+const EXCLUDED_CHAT_ACTION_IDS = new Set<string>([
+  DELIVER_DELEGATION_RESULT_ACTION_ID,
+]);
 
 /**
  * The tools of a session as the actions of the actions registry, run as the
