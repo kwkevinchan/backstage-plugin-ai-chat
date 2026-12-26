@@ -444,4 +444,280 @@ describe('in-conversation model switcher & reasoning effort routes', () => {
       .expect(400);
     expect(badPatch.body.error.name).toBe('ModelSelectionNotSupported');
   });
+
+  it('persists resolved modelId and reasoningEffort on queued runs and preserves them when retrying a failed queued run', async () => {
+    db = await createMigratedDb();
+    const clock = new FakeClock(new Date('2026-06-01T10:00:00.000Z'));
+    const ids = new SequentialIdGenerator();
+    const logger = mockServices.logger.mock();
+    const rootConfig = mockServices.rootConfig({
+      data: {
+        aiChat: {
+          llm: {
+            provider: 'openai',
+            baseUrl: 'https://internal-gateway.local/v1',
+            apiKey: ['default', 'key'].join('-'),
+            model: 'gpt-fast',
+            images: false,
+            reasoning: false,
+          },
+          models: {
+            reasoner: {
+              provider: 'anthropic',
+              baseUrl: 'https://private-anthropic.local/v1',
+              apiKey: ['reasoner', 'key'].join('-'),
+              model: 'claude-think',
+              images: true,
+              reasoning: true,
+            },
+          },
+          agents: {
+            default: {
+              allowedModels: ['default', 'reasoner'],
+            },
+          },
+        },
+      },
+    });
+
+    let releaseTurn1!: () => void;
+    let turn1StartedResolve!: () => void;
+    const turn1Started = new Promise<void>(resolve => {
+      turn1StartedResolve = resolve;
+    });
+    const turn1Gate = new Promise<void>(resolve => {
+      releaseTurn1 = resolve;
+    });
+
+    const defaultModel = recordingModel('from-default', {
+      images: false,
+      reasoning: false,
+    });
+    const reasonerCalls: Array<{
+      input: ModelInput;
+      opts: ModelStreamOptions;
+    }> = [];
+    let reasonerAttempt = 0;
+    const reasonerClient: ModelClient = {
+      capabilities: { parallelToolCalls: false, images: true, reasoning: true },
+      async *stream(input, opts): AsyncIterable<ModelChunk> {
+        reasonerCalls.push({ input, opts });
+        reasonerAttempt += 1;
+        if (reasonerAttempt === 1) {
+          turn1StartedResolve();
+          await turn1Gate;
+          yield { type: 'text', text: 'Turn 1 done' };
+          return;
+        }
+        if (reasonerAttempt === 2) {
+          const err = new Error('model request rejected') as Error & {
+            reason?: string;
+          };
+          err.reason = 'rejected';
+          throw err;
+        }
+        yield { type: 'text', text: 'Turn 2 retried ok' };
+      },
+    };
+
+    const catalog = new ConfigAgentCatalog(
+      rootConfig,
+      logger,
+      [],
+      undefined,
+      new Set(['default', 'reasoner']),
+    );
+    const modelMetadata = new Map<string, ModelMetadata>([
+      ['default', { id: 'default', images: false, reasoning: false }],
+      ['reasoner', { id: 'reasoner', images: true, reasoning: true }],
+    ]);
+
+    const attachments = new KnexAttachmentStore(db, clock, ids);
+    const sessions = new KnexSessionRepository(db, clock, ids, logger);
+    const runs = new KnexRunRepository(db, clock, ids);
+    const items = new KnexItemLog(db, clock);
+    const queue = new KnexQueuedMessageRepository(db, clock, ids);
+    const shares = new KnexShareRepository(db, clock, ids);
+    const modelInputs = new KnexModelInputLog(db, clock);
+    const externalThreads = new KnexExternalThreadRepository(db);
+    const host = createHost({
+      agents: catalog,
+      model: defaultModel.client,
+      models: new Map<string, ModelClient>([['reasoner', reasonerClient]]),
+      modelMetadata,
+      tools: new FakeToolGateway([]),
+      entities: new FakeEntityReader([]),
+      recipients: shareRecipientsForTest(),
+      access: new OwnerOrShareAccessControl(),
+      sessions,
+      runs,
+      items,
+      queue,
+      attachments,
+      shares,
+      modelInputs,
+      externalThreads,
+      audit: {
+        begin: async () => ({ success: async () => {}, fail: async () => {} }),
+      },
+      logger,
+      clock,
+      ids,
+      images: {
+        enabled: true,
+        maxPerMessage: 4,
+        maxBytes: 1024 * 1024,
+        maxBytesPerInput: 4 * 1024 * 1024,
+        maxPendingPerSession: 10,
+        tokensPerImage: 1000,
+      },
+      settings: {
+        limits: {
+          maxSteps: 5,
+          maxToolCallsPerRun: 10,
+          runTimeoutSeconds: 60,
+          maxToolCallsPerStep: 5,
+          readConcurrency: 2,
+          toolTimeoutSeconds: 30,
+        },
+        budget: {
+          tokenBudget: 64000,
+          keepRecentSteps: 4,
+        },
+      },
+    });
+    supervisors.push(host.supervisor);
+
+    const app = express()
+      .use(
+        createRouter({
+          principal: async () => ({
+            ...principalOf('user:default/alice'),
+            credentialsExpireAt: '2026-06-01T11:00:00.000Z',
+          }),
+          useCases: host.useCases,
+          inputConfig: inputConfigOf({
+            images: {
+              enabled: true,
+              maxPerMessage: 4,
+              maxBytes: 1024 * 1024,
+              maxBytesPerInput: 4 * 1024 * 1024,
+              maxPendingPerSession: 10,
+            },
+            insertMaxPerRun: 5,
+            queueMaxMessages: 5,
+            references: { maxPerMessage: 5 },
+          }),
+          logger,
+        }),
+      )
+      .use(
+        MiddlewareFactory.create({
+          config: mockServices.rootConfig(),
+          logger: mockServices.rootLogger(),
+        }).error(),
+      );
+
+    // 1. Create session with non-default model + reasoningEffort: 'high'
+    const created = await request(app)
+      .post('/sessions')
+      .send({
+        title: 'Queued retry session',
+        modelId: 'reasoner',
+        reasoningEffort: 'high',
+      })
+      .expect(201);
+    const sessionId = created.body.id as string;
+
+    // 2. Start turn 1 (blocked in reasoner stream)
+    const turn1Done = new Promise<void>((resolve, reject) => {
+      request(app)
+        .post(`/sessions/${sessionId}/runs`)
+        .send({ text: 'First turn' })
+        .expect(200)
+        .end(err => (err ? reject(err) : resolve()));
+    });
+    await turn1Started;
+
+    // 3. Queue turn 2 while turn 1 is still running (with full page snapshot)
+    await request(app)
+      .post(`/sessions/${sessionId}/queue`)
+      .send({
+        text: 'Second queued turn',
+        page: {
+          path: '/catalog/default/component/orders',
+          entityRef: 'component:default/orders',
+          snapshot: 'Large orders page snapshot',
+        },
+      })
+      .expect(201);
+
+    // 4. Release turn 1 -> afterRun auto-starts turn 2 via StartNextQueued -> turn 2 fails
+    clock.advance(1000);
+    releaseTurn1();
+    await turn1Done;
+
+    // Wait for queued turn 2 to start and fail
+    const deadline = Date.now() + 2000;
+    let queuedRunRow:
+      | {
+          id: string;
+          status: string;
+          model_id: string | null;
+          reasoning_effort: string | null;
+        }
+      | undefined;
+    while (Date.now() < deadline) {
+      const rows = await db('runs')
+        .where({ session_id: sessionId })
+        .select('id', 'status', 'model_id', 'reasoning_effort');
+      const failed = rows.find(r => r.status === 'failed');
+      if (failed) {
+        queuedRunRow = failed;
+        break;
+      }
+      await new Promise(r => setTimeout(r, 20));
+    }
+    expect(queuedRunRow).toBeDefined();
+    expect(queuedRunRow!.model_id).toBe('reasoner');
+    expect(queuedRunRow!.reasoning_effort).toBe('high');
+
+    // Verify ChatRun API also exposes modelId on the queued run
+    const detailAfterFail = await request(app)
+      .get(`/sessions/${sessionId}`)
+      .expect(200);
+    const failedChatRun = detailAfterFail.body.runs.find(
+      (r: { id: string }) => r.id === queuedRunRow!.id,
+    );
+    expect(failedChatRun).toMatchObject({
+      status: 'failed',
+      modelId: 'reasoner',
+    });
+
+    // 5. Retry the failed queued run -> must preserve reasoner + reasoningEffort: 'high'
+    clock.advance(1000);
+    const knownRunIds = new Set(
+      (await db('runs').where({ session_id: sessionId }).select('id')).map(
+        r => r.id as string,
+      ),
+    );
+    await request(app)
+      .post(`/sessions/${sessionId}/runs/${queuedRunRow!.id}/retry`)
+      .expect(200);
+
+    expect(defaultModel.calls).toHaveLength(0);
+    expect(reasonerCalls).toHaveLength(3);
+    expect(reasonerCalls[1].opts.reasoningEffort).toBe('high');
+    expect(reasonerCalls[2].opts.reasoningEffort).toBe('high');
+
+    const allRunsAfterRetry = await db('runs')
+      .where({ session_id: sessionId })
+      .select('id', 'status', 'model_id', 'reasoning_effort');
+    const retriedRow = allRunsAfterRetry.find(r => !knownRunIds.has(r.id));
+    expect(retriedRow).toMatchObject({
+      status: 'completed',
+      model_id: 'reasoner',
+      reasoning_effort: 'high',
+    });
+  });
 });

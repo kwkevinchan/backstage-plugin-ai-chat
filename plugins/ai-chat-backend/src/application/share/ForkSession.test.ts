@@ -48,6 +48,7 @@ function makeHarness(opts: {
   source?: Session;
   shares?: Share[];
   agentError?: Error;
+  readableEntities?: ReadonlySet<string>;
 }) {
   const auditEvents: Array<AuditEvent & { outcome?: string; reason?: string }> =
     [];
@@ -122,6 +123,11 @@ function makeHarness(opts: {
     } as never,
     entities: {
       exists: jest.fn(async () => true),
+      read: jest.fn(async (ref: string) =>
+        opts.readableEntities === undefined || opts.readableEntities.has(ref)
+          ? { kind: 'Component', namespace: 'default', name: ref }
+          : undefined,
+      ),
     } as never,
     audit: {
       begin: jest.fn(async event => {
@@ -459,6 +465,125 @@ describe('ForkSession', () => {
       expect(copyAttachments).toHaveBeenCalledWith(
         expect.objectContaining({ ids: ['att-1'] }),
       );
+    });
+  });
+
+  describe('non-owner fork Catalog permission re-check', () => {
+    const carol: Principal = {
+      userRef: 'user:default/carol',
+      ownershipRefs: ['user:default/carol'],
+      credentials: {} as Principal['credentials'],
+    };
+    const t = '2026-11-26T00:00:01.000Z';
+
+    it('downgrades unreadable entity references and strips unreadable entity pages on non-owner forks while preserving readable ones', async () => {
+      let seeded: ItemBody[] = [];
+      const { usecase } = makeHarness({
+        readableEntities: new Set(['component:default/public-svc']),
+        shares: [
+          {
+            id: 'sh-1',
+            sessionId: sourceSession.id,
+            subjectRef: carol.userRef,
+            upToSeq: 3,
+            createdBy: bob.userRef,
+            createdAt: t,
+          },
+        ],
+        sourceItems: [
+          {
+            sessionId: 's-src',
+            seq: 1,
+            createdAt: t,
+            kind: 'user_message',
+            text: 'Check both services',
+            page: {
+              path: '/catalog/default/component/secret-svc',
+              entityRef: 'component:default/secret-svc',
+              snapshot: 'Secret service page snapshot',
+              data: { secret: true },
+            },
+            references: [
+              {
+                kind: 'entity',
+                entityRef: 'component:default/public-svc',
+                readable: true,
+                entity: {
+                  kind: 'Component',
+                  namespace: 'default',
+                  name: 'public-svc',
+                  description: 'Public service details',
+                },
+              },
+              {
+                kind: 'entity',
+                entityRef: 'component:default/secret-svc',
+                readable: true,
+                entity: {
+                  kind: 'Component',
+                  namespace: 'default',
+                  name: 'secret-svc',
+                  description: 'Secret service details',
+                },
+              },
+            ],
+          },
+          {
+            sessionId: 's-src',
+            seq: 2,
+            createdAt: t,
+            kind: 'user_message',
+            text: 'Check public page',
+            page: {
+              path: '/catalog/default/component/public-svc',
+              entityRef: 'component:default/public-svc',
+              snapshot: 'Public service page snapshot',
+            },
+          },
+        ],
+        seedItems: jest.fn(async (_id: string, bodies: ItemBody[]) => {
+          seeded = bodies;
+          return [];
+        }),
+      });
+
+      await usecase.execute({
+        principal: carol,
+        sessionId: sourceSession.id,
+      });
+
+      expect(seeded).toHaveLength(2);
+      const first = seeded[0] as Extract<ItemBody, { kind: 'user_message' }>;
+      expect(first.page).toBeUndefined();
+      expect(first.references).toEqual([
+        {
+          kind: 'entity',
+          entityRef: 'component:default/public-svc',
+          readable: true,
+          entity: {
+            kind: 'Component',
+            namespace: 'default',
+            name: 'public-svc',
+            description: 'Public service details',
+          },
+        },
+        {
+          kind: 'entity',
+          entityRef: 'component:default/secret-svc',
+          readable: false,
+        },
+      ]);
+      expect(JSON.stringify(first)).not.toContain('Secret service details');
+      expect(JSON.stringify(first)).not.toContain(
+        'Secret service page snapshot',
+      );
+
+      const second = seeded[1] as Extract<ItemBody, { kind: 'user_message' }>;
+      expect(second.page).toEqual({
+        path: '/catalog/default/component/public-svc',
+        entityRef: 'component:default/public-svc',
+        snapshot: 'Public service page snapshot',
+      });
     });
   });
 });

@@ -221,7 +221,7 @@ describe('visibleItems', () => {
     );
   });
 
-  it('user_message, agent_message, approval, tool_started and plan_update stay whole inside the seq range', () => {
+  it('user_message, agent_message, approval, tool_started and plan_update stay whole inside the seq range when tool outputs are shared', () => {
     const items: Item[] = [
       item(1, {
         kind: 'user_message',
@@ -246,9 +246,7 @@ describe('visibleItems', () => {
       }),
       note(6),
     ];
-    expect(see(items, share({ upToSeq: 5, outputsUpToSeq: 0 }))).toEqual(
-      items.slice(0, 5),
-    );
+    expect(see(items, share({ upToSeq: 5 }))).toEqual(items.slice(0, 5));
   });
 
   it('strips approval.page for share viewers so page snapshots do not leak past includeToolOutputs=false', () => {
@@ -291,11 +289,22 @@ describe('visibleItems', () => {
     ]);
   });
 
-  it('a user_message keeps its references, with the entity data the owner read, when tool outputs are not shared', () => {
+  it('strips user_message.page, downgrades entity references, and omits text references past outputsUpToSeq', () => {
     const message = item(1, {
       kind: 'user_message',
       text: 'why does this fail?',
-      page: { path: '/catalog/default/component/payments' },
+      page: {
+        path: '/catalog/default/component/payments',
+        entityRef: 'component:default/payments',
+        title: 'Payments',
+        label: 'Entity page',
+        params: { kind: 'component', name: 'payments' },
+        actions: ['catalog:read'],
+        alerts: ['Database latency spike'],
+        dialogs: ['Secret confirmation dialog'],
+        snapshot: 'Private owner page snapshot',
+        data: { account: 'internal-42' },
+      },
       delivery: 'direct',
       references: [
         {
@@ -332,9 +341,83 @@ describe('visibleItems', () => {
       share({ outputsUpToSeq: 0 }),
     ]) {
       const seen = see(items, bound);
-      expect(seen[0]).toEqual(message);
+      expect(seen[0]).not.toHaveProperty('page');
+      expect(seen[0]).toMatchObject({
+        kind: 'user_message',
+        text: 'why does this fail?',
+        delivery: 'direct',
+        attachments: [
+          { id: 'a1', mediaType: 'image/png', name: 'a.png', size: 3 },
+        ],
+        references: [
+          {
+            kind: 'entity',
+            entityRef: 'component:default/payments',
+            readable: false,
+          },
+          {
+            kind: 'entity',
+            entityRef: 'component:default/ledger',
+            readable: false,
+          },
+        ],
+      });
+      const serialized = JSON.stringify(seen[0]);
+      expect(serialized).not.toContain('Private owner page snapshot');
+      expect(serialized).not.toContain('internal-42');
+      expect(serialized).not.toContain('Database latency spike');
+      expect(serialized).not.toContain('Secret confirmation dialog');
+      expect(serialized).not.toContain(
+        'read with the credentials of the owner',
+      );
+      expect(serialized).not.toContain('stack trace the owner pasted');
       expect(seen[1]).toMatchObject({ output: NOT_SHARED_OUTPUT });
     }
+  });
+
+  it('keeps user_message page and references at or before outputsUpToSeq and masks messages after it in a live share', () => {
+    const before = item(1, {
+      kind: 'user_message',
+      text: 'before cutoff',
+      page: {
+        path: '/catalog/default/component/public',
+        snapshot: 'Before cutoff snapshot',
+      },
+      references: [
+        {
+          kind: 'entity',
+          entityRef: 'component:default/public',
+          readable: true,
+          entity: {
+            kind: 'Component',
+            namespace: 'default',
+            name: 'public',
+            description: 'visible before cutoff',
+          },
+        },
+        { kind: 'text', text: 'visible snippet' },
+      ],
+    });
+    const after = item(3, {
+      kind: 'user_message',
+      text: 'after cutoff',
+      page: {
+        path: '/catalog/default/component/private',
+        snapshot: 'After cutoff snapshot',
+      },
+      references: [{ kind: 'text', text: 'hidden snippet after cutoff' }],
+    });
+    const seen = see(
+      [before, item(2, { kind: 'agent_message', text: 'ok' }), after],
+      share({ outputsUpToSeq: 2 }),
+    );
+    expect(seen[0]).toEqual(before);
+    expect(seen[2]).not.toHaveProperty('page');
+    expect(seen[2]).not.toHaveProperty('references');
+    expect(JSON.stringify(seen[2])).not.toContain('After cutoff snapshot');
+    expect(JSON.stringify(seen[2])).not.toContain(
+      'hidden snippet after cutoff',
+    );
   });
 
   it('after expires_at the share freezes at the last item created at or before that time', () => {

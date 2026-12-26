@@ -21,8 +21,10 @@ import {
   ConflictError,
   NotAllowedError,
 } from '@backstage/errors';
+import { callTool, say } from '@kwkevinchan/ai-chat-harness/testing';
 import { registerDeliverDelegationResultAction } from '../adapters/backstage/deliverDelegationResultAction';
 import { DelegatedApprovalForbidden, type Principal } from '../domain';
+import { createWorld, drain, jane, until } from './__testUtils__';
 import { createHarness, NOW_ISO, owner } from './__testUtils__/delegation';
 
 describe('Temporal delegation service & action', () => {
@@ -472,6 +474,165 @@ describe('Temporal delegation service & action', () => {
       expect(nextProposal.mode).toBe('awaiting_confirm');
     } finally {
       await h.db.destroy();
+    }
+  });
+});
+
+describe('Delegation report interleaved with foreground run and inserted messages', () => {
+  it('does not prematurely complete foreground run or mark pending inserted messages read when background delegation report arrives', async () => {
+    const world = await createWorld();
+    const supervisors: Array<{ shutdown(ms?: number): Promise<void> }> = [];
+    try {
+      let releaseTool!: () => void;
+      let toolEnteredResolve!: () => void;
+      const toolEntered = new Promise<void>(resolve => {
+        toolEnteredResolve = resolve;
+      });
+      const toolGate = new Promise<void>(resolve => {
+        releaseTool = resolve;
+      });
+      const originalInvoke = world.actions.invoke;
+      world.actions.invoke = async options => {
+        if (options.id === 'demo:read') {
+          toolEnteredResolve();
+          await toolGate;
+          return { output: { things: ['from-foreground-tool'] } };
+        }
+        return originalInvoke(options);
+      };
+
+      const b = world.backend([
+        [callTool('c1', 'demo:read', { name: 'orders' })],
+        [say('Foreground final answer after reading both.')],
+      ]);
+      supervisors.push(b.supervisor);
+
+      const session = await world.newSession();
+      const handle = await b.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'Inspect orders in foreground',
+      });
+      const donePromise = drain(handle);
+
+      // Wait until the foreground run is executing its tool call.
+      await toolEntered;
+
+      // User inserts a follow-up message while the foreground run is still running.
+      const insertedItem = await b.useCases.insertMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        runId: handle.runId,
+        text: 'Also include the error rate',
+      });
+
+      // Background delegation finishes and writes an unowned agent_message (runId: undefined).
+      await world.sessions.seedItems(session.id, [
+        {
+          kind: 'agent_message',
+          text: 'Background delegation completed: 3 stale PRs found.',
+        },
+      ]);
+
+      // Before the tool finishes, the inserted message must still be pending (not marked read by the delegation report).
+      const midView = await b.useCases.getSession.execute({
+        principal: jane,
+        sessionId: session.id,
+      });
+      expect(midView.insertStates.get(insertedItem.seq)).toBe('pending');
+
+      // Release the tool -> foreground run must continue to call the model (NOT complete early).
+      releaseTool();
+      const events = await donePromise;
+      expect(events[events.length - 1]).toMatchObject({
+        type: 'run.ended',
+        outcome: { status: 'completed' },
+      });
+
+      // Second model call must have received BOTH the delegation report and the inserted message.
+      expect(b.model.inputs).toHaveLength(2);
+      const secondInputJson = JSON.stringify(b.model.inputs[1].messages);
+      expect(secondInputJson).toContain(
+        'Background delegation completed: 3 stale PRs found.',
+      );
+      expect(secondInputJson).toContain('Also include the error rate');
+
+      // After foreground completion, the inserted message's insertState transitions to read.
+      const finalView = await b.useCases.getSession.execute({
+        principal: jane,
+        sessionId: session.id,
+      });
+      expect(finalView.insertStates.get(insertedItem.seq)).toBe('read');
+      expect(
+        finalView.items.some(
+          item =>
+            item.kind === 'agent_message' &&
+            item.text === 'Foreground final answer after reading both.',
+        ),
+      ).toBe(true);
+    } finally {
+      for (const s of supervisors) await s.shutdown(0);
+      await world.cleanup();
+    }
+  });
+
+  it('resumes and calls model after approval decision even when a background delegation report arrived while waiting', async () => {
+    const world = await createWorld();
+    const supervisors: Array<{ shutdown(ms?: number): Promise<void> }> = [];
+    try {
+      const b = world.backend([
+        [callTool('w1', 'demo:write', { name: 'orders' })],
+        [say('Foreground write confirmed and summarized.')],
+      ]);
+      supervisors.push(b.supervisor);
+
+      const session = await world.newSession();
+      const handle = await b.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'Update orders config',
+      });
+      const waitEvents = await drain(handle);
+      expect(waitEvents[waitEvents.length - 1]).toMatchObject({
+        type: 'run.ended',
+        outcome: { status: 'waiting_approval' },
+      });
+      const pendingCall = (await world.items.read(session.id)).find(
+        item => item.kind === 'tool_call',
+      );
+      expect(pendingCall).toBeDefined();
+      const callId = (pendingCall as { callId: string }).callId;
+
+      // Background delegation writes an unowned agent_message while foreground waits for approval.
+      await world.sessions.seedItems(session.id, [
+        {
+          kind: 'agent_message',
+          text: 'Background delegation report during approval wait.',
+        },
+      ]);
+
+      // Approving the call executes the tool and MUST call the model again rather than completing early.
+      const decided = await b.useCases.decideApproval.execute({
+        principal: jane,
+        sessionId: session.id,
+        callId,
+        decision: 'allow',
+      });
+      expect(decided.run).toBeDefined();
+      const resumedEvents = await drain(decided.run!);
+      expect(resumedEvents[resumedEvents.length - 1]).toMatchObject({
+        type: 'run.ended',
+        outcome: { status: 'completed' },
+      });
+
+      await until(async () => b.model.inputs.length >= 2);
+      expect(b.model.inputs).toHaveLength(2);
+      expect(JSON.stringify(b.model.inputs[1].messages)).toContain(
+        'Background delegation report during approval wait.',
+      );
+    } finally {
+      for (const s of supervisors) await s.shutdown(0);
+      await world.cleanup();
     }
   });
 });

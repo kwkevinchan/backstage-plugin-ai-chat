@@ -20,10 +20,12 @@ import {
   type IdGenerator,
   type Item,
   type ItemBody,
+  type MessageReference,
 } from '@kwkevinchan/ai-chat-harness';
 import {
   AgentNotFound,
   defaultToolsetIds,
+  isSessionOwner,
   type Principal,
   type Session,
   type VisibleItem,
@@ -129,15 +131,65 @@ export async function writeFork(
   const enabledToolsets =
     filteredToolsets.length > 0 ? filteredToolsets : defaultToolsetIds(usable);
 
+  const readableEntityCache = new Map<string, string | undefined>();
+  const canReadEntity = async (ref: string): Promise<string | undefined> => {
+    if (readableEntityCache.has(ref)) return readableEntityCache.get(ref);
+    const resolved = await readableEntityRef(deps.entities, ref, principal);
+    readableEntityCache.set(ref, resolved);
+    return resolved;
+  };
+
   const entityRef =
     source.entityRef === undefined
       ? undefined
-      : await readableEntityRef(deps.entities, source.entityRef, principal);
+      : await canReadEntity(source.entityRef);
+
+  // When a non-owner forks a shared session, re-check every copied
+  // `user_message` against the forker's own Catalog permissions so entity
+  // snapshots or entity-bound page captures captured under the owner's
+  // credentials cannot leak into the new session.
+  const isNonOwnerFork = !isSessionOwner(source, principal.userRef);
+  const sanitizedKept: ForkedItem[] = isNonOwnerFork
+    ? await Promise.all(
+        kept.map(async item => {
+          if (item.kind !== 'user_message') return item;
+          let page = item.page;
+          if (page?.entityRef !== undefined) {
+            const readable = await canReadEntity(page.entityRef);
+            if (readable === undefined) {
+              page = undefined;
+            }
+          }
+          let references = item.references;
+          if (references && references.length > 0) {
+            references = await Promise.all(
+              references.map(async (ref): Promise<MessageReference> => {
+                if (ref.kind !== 'entity' || !ref.readable) return ref;
+                const readable = await canReadEntity(ref.entityRef);
+                if (readable !== undefined) return ref;
+                return {
+                  kind: 'entity',
+                  entityRef: ref.entityRef,
+                  readable: false,
+                };
+              }),
+            );
+          }
+          const { page: _oldPage, references: _oldRefs, ...rest } = item;
+          return {
+            ...rest,
+            ...(page !== undefined && { page }),
+            ...(references !== undefined &&
+              references.length > 0 && { references }),
+          };
+        }),
+      )
+    : [...kept];
 
   // Map source sequence numbers to the new 1..N sequence numbers so inserted
   // messages preserve whether the model had read them.
   const seqMap = new Map<number, number>();
-  kept.forEach((item, index) => {
+  sanitizedKept.forEach((item, index) => {
     seqMap.set(item.seq, index + 1);
   });
   const remapReadUpToSeq = (oldSeq: number | undefined): number | undefined => {
@@ -159,7 +211,7 @@ export async function writeFork(
     actorRef: principal.userRef,
     sourceSessionId: source.id,
     sessionId: forkedId,
-    copiedItems: kept.length,
+    copiedItems: sanitizedKept.length,
     copiedAttachments: input.attachmentIds.length,
   });
 
@@ -172,7 +224,9 @@ export async function writeFork(
       ...(source.title !== undefined && { title: source.title }),
       ...(entityRef !== undefined && { entityRef }),
       enabledToolsets,
-      ...(kept.length > 0 && { forkedCopiedUpToSeq: kept.length }),
+      ...(sanitizedKept.length > 0 && {
+        forkedCopiedUpToSeq: sanitizedKept.length,
+      }),
     });
     created = true;
 
@@ -181,7 +235,7 @@ export async function writeFork(
         ? await input.copyAttachments(forked.id)
         : new Map<string, AttachmentRef>();
 
-    const bodies: ItemBody[] = kept.map(item => {
+    const bodies: ItemBody[] = sanitizedKept.map(item => {
       if (item.kind === 'user_message') {
         const attachments: AttachmentRef[] = [];
         for (const att of item.attachments ?? []) {

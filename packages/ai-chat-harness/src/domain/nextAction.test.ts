@@ -785,6 +785,53 @@ describe('decideNextAction: the reasoning of the model (D-33)', () => {
   );
 });
 
+describe('foreign/background agent_message isolation', () => {
+  it('ignores an unowned agent_message (delegation report) while a foreground run with runId is active', () => {
+    const items = log(
+      ...inRun('fg-1', user('check service')),
+      ...inRun('fg-1', call('c1', { readUpToSeq: 1 })),
+      ...inRun('fg-1', result('c1')),
+      agentSays('Background delegation report completed.'),
+    );
+    expect(shape(decideNextAction(items, usage({}), limits))).toEqual({
+      type: 'call_model',
+    });
+  });
+
+  it('ignores a foreign-run agent_message and still sees pending unread inserts before foreground completes', () => {
+    const items = log(
+      ...inRun('fg-1', user('start')),
+      ...inRun('fg-1', call('c1', { readUpToSeq: 1 })),
+      ...inRun('fg-1', inserted('also check logs')),
+      ...inRun('fg-1', result('c1')),
+      agentSays('Delegation report arrived.'),
+    );
+    expect(shape(decideNextAction(items, usage({}), limits))).toEqual({
+      type: 'call_model',
+    });
+
+    // Foreground run finishes reading both delegation report and inserted message -> complete.
+    const finished = log(
+      ...inRun('fg-1', user('start')),
+      ...inRun('fg-1', call('c1', { readUpToSeq: 1 })),
+      ...inRun('fg-1', inserted('also check logs')),
+      ...inRun('fg-1', result('c1')),
+      agentSays('Delegation report arrived.'),
+      ...inRun('fg-1', agentSays('Foreground final answer', 5)),
+    );
+    expect(shape(decideNextAction(finished, usage({}), limits))).toEqual({
+      type: 'complete',
+    });
+  });
+
+  it('stays backwards compatible when legacy run start carries no runId', () => {
+    const items = log(user('legacy'), agentSays('legacy answer'));
+    expect(shape(decideNextAction(items, usage({}), limits))).toEqual({
+      type: 'complete',
+    });
+  });
+});
+
 describe('decisionOf', () => {
   it.each([
     ['allow', [approve('c1', 'allow')], 'allow'],

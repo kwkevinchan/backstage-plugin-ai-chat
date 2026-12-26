@@ -23,7 +23,11 @@ import {
   type Principal,
   type Session,
 } from '../../domain';
-import { buildRunRequest, type RunSettings } from './buildRunRequest';
+import {
+  buildRunRequest,
+  minimalRunPage,
+  type RunSettings,
+} from './buildRunRequest';
 import { isExternalAgent } from '../externalRuntime/externalAgent';
 import type { ModelCatalog } from '../models/ModelCatalog';
 import type { ActivityNotifier } from './notifyActivity';
@@ -220,13 +224,14 @@ export class RetryRun {
       });
 
       const { originalMessage, replacesSeq } = target;
+      const runPage = minimalRunPage(originalMessage.page);
       const request = await buildRunRequest(
         { agents, models, clock, settings },
         {
           session,
           run,
           principal: input.principal,
-          page: originalMessage.page,
+          ...(runPage !== undefined && { page: runPage }),
           inheritSessionReasoning: false,
         },
       );

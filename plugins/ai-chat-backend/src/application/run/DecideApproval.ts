@@ -36,7 +36,7 @@ import {
   type PageSnapshotSettings,
   type Principal,
 } from '../../domain';
-import type { RunSettings } from './buildRunRequest';
+import { minimalRunPage, type RunSettings } from './buildRunRequest';
 import type { ActivityNotifier } from './notifyActivity';
 import { resumeIfDecided } from './resumeIfDecided';
 import type { RunEnded } from './runEnded';
@@ -132,15 +132,7 @@ export class DecideApproval {
       session,
       run,
       principal: input.principal,
-      page:
-        input.page !== undefined
-          ? {
-              path: input.page.path,
-              ...(input.page.entityRef !== undefined && {
-                entityRef: input.page.entityRef,
-              }),
-            }
-          : undefined,
+      page: minimalRunPage(input.page),
     });
     return { decision, ...(resumed && { run: resumed }) };
   }

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { insertStatesOf, unreadInserted } from './inputs';
+import { inCausalOrder, insertStatesOf, unreadInserted } from './inputs';
 import {
   agentSays,
   call,
@@ -159,5 +159,38 @@ describe('insertStatesOf', () => {
       agentSays('b', 99),
     );
     expect(insertStatesOf(items).get(2)).toBe('unread');
+  });
+
+  it('does not let an unowned background agent_message mark foreground inserted messages as read or misplace them', () => {
+    const items = log(
+      ...inRun('fg-1', user('start')),
+      ...inRun('fg-1', call('c1', { readUpToSeq: 1 })),
+      ...inRun('fg-1', inserted('extra constraint')),
+      ...inRun('fg-1', result('c1')),
+      agentSays('Background delegation finished.'),
+    );
+    expect(seqs(unreadInserted(items))).toEqual([3]);
+    expect(insertStatesOf(items).get(3)).toBe('unread');
+
+    // Causal order keeps the delegation report AND places the unread inserted
+    // message at the end of the run so the next model call reads both.
+    const ordered = inCausalOrder(items);
+    expect(ordered.map(i => i.seq)).toEqual([1, 2, 4, 5, 3]);
+
+    // Once the foreground run writes its own agent_message reading up to seq 5,
+    // the inserted message transitions to read and sits before that answer.
+    const completed = log(
+      ...inRun('fg-1', user('start')),
+      ...inRun('fg-1', call('c1', { readUpToSeq: 1 })),
+      ...inRun('fg-1', inserted('extra constraint')),
+      ...inRun('fg-1', result('c1')),
+      agentSays('Background delegation finished.'),
+      ...inRun('fg-1', agentSays('Foreground answer', 5)),
+    );
+    expect(unreadInserted(completed)).toEqual([]);
+    expect(insertStatesOf(completed).get(3)).toBe('read');
+    expect(inCausalOrder(completed).map(i => i.seq)).toEqual([
+      1, 2, 4, 5, 3, 6,
+    ]);
   });
 });
