@@ -30,6 +30,7 @@ import {
   cosineSimilarity,
   hasStrongSignal,
 } from '../../domain/ranking';
+import { chunkMarkdownDocument } from '../../domain/chunking';
 import { formatPgVector, tokenizeForSearch } from '../../domain/searchTokens';
 import type { KnowledgeChunk } from '../../domain/knowledge';
 import type { KnowledgeStore } from '../../application/ports';
@@ -707,7 +708,6 @@ if (POSTGRES_URL) {
           30,
         )}runbook`;
         const longHeading = `Procedure ${'step-'.repeat(60)}summary`;
-        const { chunkMarkdownDocument } = await import('../../domain/chunking');
         const chunks = chunkMarkdownDocument({
           docRef: longDocRef,
           entityRef: 'component:default/deep-service',
