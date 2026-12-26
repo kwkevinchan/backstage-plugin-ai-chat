@@ -16,7 +16,6 @@
 
 import type { Item, ItemBody } from './item';
 import {
-  buildModelInput,
   buildSummaryInput,
   type ModelMessage,
   planSummary,
@@ -33,6 +32,7 @@ import {
   user,
 } from './__testUtils__/items';
 import {
+  buildModelInput,
   build,
   roles,
   expectPaired,

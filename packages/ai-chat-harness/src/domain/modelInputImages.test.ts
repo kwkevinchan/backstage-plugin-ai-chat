@@ -16,12 +16,12 @@
 
 import type { AttachmentRef, Item, ItemBody } from './item';
 import {
-  buildModelInput,
   buildSummaryInput,
   planSummary,
   type ContextBudget,
   type ModelMessage,
 } from './modelInput';
+import { buildModelInput } from './__testUtils__/modelInput';
 import {
   agent,
   agentSays,

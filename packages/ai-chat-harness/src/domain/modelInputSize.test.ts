@@ -26,13 +26,11 @@ import {
   user,
 } from './__testUtils__/items';
 import {
-  buildModelInput,
   buildSummaryInput,
   estimateTokens,
   modelInputOf,
   planSummary,
   sizeOfModelInput,
-  trimmedPartsOf,
   UNTRUSTED_OUTPUT_NOTICE,
 } from './modelInput';
 
@@ -41,13 +39,6 @@ describe('modelInputOf (O-01)', () => {
     context: ['The current plan: none.'],
     tools: [tool({ id: 'catalog:read' })],
   };
-
-  it('gives the input and the trimmed parts of buildModelInput and trimmedPartsOf', () => {
-    const items = log(user('one'), agentSays('two'), user('three'));
-    const made = modelInputOf(items, agent, extra, budget);
-    expect(made.input).toEqual(buildModelInput(items, agent, extra, budget));
-    expect(made.trimmed).toEqual(trimmedPartsOf(items, agent, extra, budget));
-  });
 
   it('counts the static prefix as system and the trailing context apart from it', () => {
     const items = log(user('one'));

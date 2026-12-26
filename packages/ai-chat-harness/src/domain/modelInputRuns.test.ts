@@ -15,7 +15,8 @@
  */
 
 import type { Item } from './item';
-import { buildModelInput, buildSummaryInput } from './modelInput';
+import { buildSummaryInput } from './modelInput';
+import { buildModelInput } from './__testUtils__/modelInput';
 import {
   agent,
   agentSays,

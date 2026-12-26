@@ -28,6 +28,11 @@ export type JsonArray = JsonValue[];
 /** @public */
 export type JsonValue = JsonPrimitive | JsonObject | JsonArray;
 
+/** Whether `value` is an object with keys: not null and not an array. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /**
  * The status of a tool result.
  *
@@ -143,14 +148,6 @@ export type AttachmentRef = {
 };
 
 /**
- * The message of the user. `page` is where the user was; `buildModelInput`
- * tells the model with one line before the text. `references` follow that
- * line, before the text. `attachments` are the images of the message, in the
- * order the user gave them.
- *
- * @public
- */
-/**
  * Marks a `user_message` written when retrying the previous run.
  * `replacesSeq` is the `seq` of the previous run's final `agent_message`,
  * when that run produced one.
@@ -165,8 +162,11 @@ export type UserMessageRetry = {
 export type UserMessageBody = {
   kind: 'user_message';
   text: string;
+  /** Where the user was. The model gets it before the text. */
   page?: PageContext;
+  /** The model gets them after the page, before the text. */
   references?: MessageReference[];
+  /** The images of the message, in the order the user gave them. */
   attachments?: AttachmentRef[];
   delivery?: Delivery;
   retry?: UserMessageRetry;
@@ -349,12 +349,6 @@ export type Item = ItemBody & {
 
 /** @public */
 export type ToolCallItem = Item & ToolCallBody;
-
-/** @public */
-export type ApprovalItem = Item & ApprovalBody;
-
-/** @public */
-export type ToolStartedItem = Item & ToolStartedBody;
 
 /** @public */
 export type ToolResultItem = Item & ToolResultBody;

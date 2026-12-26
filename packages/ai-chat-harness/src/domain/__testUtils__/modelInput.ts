@@ -18,8 +18,8 @@
 
 import type { Item, ItemBody } from '../item';
 import {
-  buildModelInput,
   estimateTokens,
+  modelInputOf,
   type ModelInput,
   type ModelMessage,
 } from '../modelInput';
@@ -33,6 +33,15 @@ import {
   tool,
   user,
 } from './items';
+
+/** The input alone of `modelInputOf`. */
+export const buildModelInput = (
+  ...args: Parameters<typeof modelInputOf>
+): ModelInput => modelInputOf(...args).input;
+
+/** What `modelInputOf` left out to stay within the budget. */
+export const trimmedPartsOf = (...args: Parameters<typeof modelInputOf>) =>
+  modelInputOf(...args).trimmed;
 
 export function build(bodies: ItemBody[], context: string[] = []) {
   return buildModelInput(

@@ -17,7 +17,6 @@
 import type { Item, ItemBody } from './item';
 import {
   baseSystemPromptOf,
-  buildModelInput,
   estimateTokens,
   modelInputOf,
   modelInputOfRecord,
@@ -39,6 +38,7 @@ import {
   user,
 } from './__testUtils__/items';
 import {
+  buildModelInput,
   build,
   roles,
   expectPaired,

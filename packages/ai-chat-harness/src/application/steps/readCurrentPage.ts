@@ -14,21 +14,16 @@
  * limitations under the License.
  */
 
-import type {
-  Item,
-  JsonObject,
-  PageContext,
-  ToolDescriptor,
+import {
+  READ_CURRENT_PAGE_TOOL_ID,
+  type Item,
+  type JsonObject,
+  type PageContext,
+  type ToolDescriptor,
 } from '../../domain';
-import type { ToolOutput, ValidationResult } from '../ports/ToolGateway';
 
-/**
- * Built-in tool id with which the model requests explicit user approval to
- * capture a fresh snapshot of the page the user is currently viewing.
- *
- * @public
- */
-export const READ_CURRENT_PAGE_TOOL_ID = 'read_current_page';
+export { READ_CURRENT_PAGE_TOOL_ID };
+import type { ToolOutput, ValidationResult } from '../ports/ToolGateway';
 
 const READ_CURRENT_PAGE_SCHEMA_HASH = 'builtin:read_current_page:v1';
 const MAX_REASON_LENGTH = 300;

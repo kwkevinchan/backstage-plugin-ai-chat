@@ -16,7 +16,6 @@
 
 import type { ItemBody } from './item';
 import {
-  buildModelInput,
   buildSummaryInput,
   estimateTokens,
   planSummary,
@@ -31,7 +30,12 @@ import {
   tool,
   user,
 } from './__testUtils__/items';
-import { longLog, sizeOf, buildWith } from './__testUtils__/modelInput';
+import {
+  buildModelInput,
+  longLog,
+  sizeOf,
+  buildWith,
+} from './__testUtils__/modelInput';
 
 describe('buildModelInput: a summary', () => {
   const sum = (coversUpToSeq: number, text = 'what happened'): ItemBody => ({

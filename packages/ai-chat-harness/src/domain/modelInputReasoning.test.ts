@@ -15,7 +15,7 @@
  */
 
 import type { ItemBody } from './item';
-import { trimmedPartsOf, buildSummaryInput, planSummary } from './modelInput';
+import { buildSummaryInput, planSummary } from './modelInput';
 import {
   agent,
   agentSays,
@@ -28,6 +28,7 @@ import {
   user,
 } from './__testUtils__/items';
 import {
+  trimmedPartsOf,
   build,
   expectPaired,
   longLog,
