@@ -74,12 +74,12 @@
 
 ### 分享、複製
 
-| 意思                                             | 寫法     | 結果                                              | 程式碼位置                                                                                                   |
-| ------------------------------------------------ | -------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| 讓另一位使用者或一個群組唯讀地看一個對話         | 分享     | 對話還是原擁有者的；被分享的人不能送訊息          | `POST /sessions/:id/shares`；`plugins/ai-chat-backend/src/application/usecases/ShareService.ts#ShareService` |
-| 只分享建立當下為止的紀錄                         | 快照分享 | 分享有 `upToSeq`                                  | `plugins/ai-chat-backend/src/domain/share.ts#shareScope`                                                     |
-| 分享會跟著對話更新，直到 `expiresAt`             | 即時分享 | 分享沒有 `upToSeq`；受 `aiChat.sharing.live` 限制 | `plugins/ai-chat-backend/src/domain/share.ts#shareModeOf`                                                    |
-| 把看得到的對話複製成一個新對話，擁有者是複製的人 | 複製     | 只複製使用者訊息、模型回覆和計畫                  | `POST /sessions/:id/fork`；`plugins/ai-chat-backend/src/application/fork.ts#forkedItems`                     |
+| 意思                                             | 寫法     | 結果                                              | 程式碼位置                                                                                                |
+| ------------------------------------------------ | -------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 讓另一位使用者或一個群組唯讀地看一個對話         | 分享     | 對話還是原擁有者的；被分享的人不能送訊息          | `POST /sessions/:id/shares`；`plugins/ai-chat-backend/src/application/share/ShareService.ts#ShareService` |
+| 只分享建立當下為止的紀錄                         | 快照分享 | 分享有 `upToSeq`                                  | `plugins/ai-chat-backend/src/domain/share.ts#shareScope`                                                  |
+| 分享會跟著對話更新，直到 `expiresAt`             | 即時分享 | 分享沒有 `upToSeq`；受 `aiChat.sharing.live` 限制 | `plugins/ai-chat-backend/src/domain/share.ts#shareModeOf`                                                 |
+| 把看得到的對話複製成一個新對話，擁有者是複製的人 | 複製     | 只複製使用者訊息、模型回覆和計畫                  | `POST /sessions/:id/fork`；`plugins/ai-chat-backend/src/application/share/fork.ts#forkedItems`            |
 
 - 複製不帶走工具呼叫、工具結果、核准、摘要、推理內容、佇列和分享。
 - 被分享的人也可以複製。複製出來的對話屬於他自己。
@@ -89,11 +89,11 @@
 
 「過期」有三個意思。文件裡寫完整的詞，不單獨寫「過期」。
 
-| 意思                                                                                                                   | 寫法                 | 程式碼位置                                                                                      |
-| ---------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
-| Run 的狀態 `expired`：執行它的後端停了（租約沒有續）、後端關機時還沒跑完，或等核准超過 `aiChat.approvalTimeoutSeconds` | Run 被標成 `expired` | `plugins/ai-chat-backend/src/application/run/ExpireStaleRuns.ts#ExpireStaleRuns`                |
-| 對話超過 `aiChat.retention.days` 沒有變動，被保存期限刪除；設了 `retention.expired.store: s3` 時，刪除前先存進 S3      | 過期對話             | `plugins/ai-chat-backend/src/application/usecases/PurgeExpiredSessions.ts#PurgeExpiredSessions` |
-| 即時分享到了 `expiresAt`，內容停在那一刻，被分享的人還是讀得到                                                         | 即時分享到期         | `plugins/ai-chat-backend/src/domain/share.ts#isShareExpired`                                    |
+| 意思                                                                                                                   | 寫法                 | 程式碼位置                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------- |
+| Run 的狀態 `expired`：執行它的後端停了（租約沒有續）、後端關機時還沒跑完，或等核准超過 `aiChat.approvalTimeoutSeconds` | Run 被標成 `expired` | `plugins/ai-chat-backend/src/application/run/ExpireStaleRuns.ts#ExpireStaleRuns`               |
+| 對話超過 `aiChat.retention.days` 沒有變動，被保存期限刪除；設了 `retention.expired.store: s3` 時，刪除前先存進 S3      | 過期對話             | `plugins/ai-chat-backend/src/application/session/PurgeExpiredSessions.ts#PurgeExpiredSessions` |
+| 即時分享到了 `expiresAt`，內容停在那一刻，被分享的人還是讀得到                                                         | 即時分享到期         | `plugins/ai-chat-backend/src/domain/share.ts#isShareExpired`                                   |
 
 - 過期對話的擁有者可以在 `/expired-sessions` 唯讀地讀它，也可以複製它。
 - 分享到期不會取消分享。取消分享要另外做。

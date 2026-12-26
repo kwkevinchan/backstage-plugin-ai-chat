@@ -30,7 +30,7 @@ import {
   resolveToolLoadingOptions,
   type ToolLoadingSettings,
 } from '../toolLoading';
-import type { ModelCatalog } from '../models';
+import type { ModelCatalog } from '../models/ModelCatalog';
 import type { LaunchRequest } from './RunSupervisor';
 import type { AgentCatalog } from '../ports';
 

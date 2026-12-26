@@ -80,7 +80,7 @@ This stream does not use the SSE `id:` field, and it does not read `Last-Event-I
 9. **A person who has a share always reads the database.**
    - **What**: A person who has a share can follow only a live share. Even when the loop is on this backend, the reads happen every second, and each read reads the share again.
    - **Why**: The loop events carry tool output and text pieces that are outside the scope of the share. When the share is removed or expires, the stream ends within one interval.
-   - **Where**: `plugins/ai-chat-backend/src/application/sessionRead.ts#shareeView`
+   - **Where**: `plugins/ai-chat-backend/src/application/session/sessionRead.ts#shareeView`
 
 ## Rules
 

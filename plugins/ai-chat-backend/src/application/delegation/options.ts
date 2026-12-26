@@ -28,7 +28,7 @@ import type {
   PlanAutoApproveTemplate,
   PlanUpperBoundTemplate,
 } from '../../domain';
-import type { ModelCatalog } from '../models';
+import type { ModelCatalog } from '../models/ModelCatalog';
 import type {
   AccessControl,
   AgentCatalog,

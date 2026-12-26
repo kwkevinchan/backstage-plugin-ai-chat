@@ -16,7 +16,7 @@
 
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { createDb } from '../../__testUtils__';
-import { ForkSession } from '../../application/usecases/ForkSession';
+import { ForkSession } from '../../application/share/ForkSession';
 import { KnexAttachmentStore } from './KnexAttachmentStore';
 import { KnexExternalThreadRepository } from './KnexExternalThreadRepository';
 import { KnexItemLog } from './KnexItemLog';

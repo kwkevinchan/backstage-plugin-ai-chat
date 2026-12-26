@@ -4,7 +4,7 @@
 
 - **涵蓋路徑**：
   - `plugins/ai-chat-backend/src/application/run/InsertMessage.ts`
-  - `plugins/ai-chat-backend/src/application/usecases/QueueService.ts`
+  - `plugins/ai-chat-backend/src/application/queue/QueueService.ts`
   - `plugins/ai-chat-backend/src/application/run/afterRun.ts`
   - `plugins/ai-chat-backend/src/adapters/persistence/KnexItemLog.ts`
   - `packages/ai-chat-harness/src/domain/inputs.ts`
@@ -59,7 +59,7 @@ Run 進行中的新訊息有兩條路。插入訊息直接寫成一筆 `delivery
    - **做什麼**：`QueueService` 處理列出、排入、修改、刪除、重排和繼續。排入最多 `aiChat.input.queue.maxMessages` 則（預設 5）。`QueueService.insert` 把一則佇列訊息改成插入訊息。
    - **為什麼**：佇列存在自己的表，不是紀錄。使用者可以在送出前修改或刪除它。
    - **在哪裡**：
-     - `plugins/ai-chat-backend/src/application/usecases/QueueService.ts#QueueService`
+     - `plugins/ai-chat-backend/src/application/queue/QueueService.ts#QueueService`
      - `plugins/ai-chat-backend/src/domain/queue.ts#DEFAULT_QUEUE_MAX_MESSAGES`
 6. **Run 結束後決定佇列怎麼辦。**
    - **做什麼**：`createAfterRun` 依序判斷：等核准就不動；佇列空了就不動；Run 用的是委派憑證就暫停；不是正常結束就暫停；權杖撐不過下一個 Run 就暫停；後端關機中就暫停；其他情形用剛結束的 Run 的身分送出第一則。結果以 `queue.state` 事件送給訂閱者。

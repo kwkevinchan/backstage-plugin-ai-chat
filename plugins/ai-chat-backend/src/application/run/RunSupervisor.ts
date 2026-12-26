@@ -33,7 +33,7 @@ import {
 } from '../../domain';
 import { noopDispatchAuth, type DispatchAuthStore } from '../dispatchContext';
 import type { EventChannel } from './EventChannel';
-import { modelErrorFields } from '../modelErrors';
+import { modelErrorFields } from '../models/modelErrors';
 import { notifyActivity, type ActivityNotifier } from './notifyActivity';
 import type { NotifyExpired } from './notifyExpired';
 import type { AfterRun, HostEvent } from './hostEvents';

@@ -4,7 +4,7 @@ English | [繁體中文](../zh-TW/code-tour/05-queue-and-tabs.md)
 
 - **Covered paths**:
   - `plugins/ai-chat-backend/src/application/run/InsertMessage.ts`
-  - `plugins/ai-chat-backend/src/application/usecases/QueueService.ts`
+  - `plugins/ai-chat-backend/src/application/queue/QueueService.ts`
   - `plugins/ai-chat-backend/src/application/run/afterRun.ts`
   - `plugins/ai-chat-backend/src/adapters/persistence/KnexItemLog.ts`
   - `packages/ai-chat-harness/src/domain/inputs.ts`
@@ -59,7 +59,7 @@ The queue means "after this Run ends". When the Run fails, is stopped, or is cut
    - **What**: `QueueService` handles list, add, edit, delete, reorder and continue. The queue holds at most `aiChat.input.queue.maxMessages` messages (default 5). `QueueService.insert` changes a queued message into an inserted message.
    - **Why**: The queue is in its own table, not in the log. The user can edit or delete a message before it is sent.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/usecases/QueueService.ts#QueueService`
+     - `plugins/ai-chat-backend/src/application/queue/QueueService.ts#QueueService`
      - `plugins/ai-chat-backend/src/domain/queue.ts#DEFAULT_QUEUE_MAX_MESSAGES`
 6. **After the Run ends, decide what to do with the queue.**
    - **What**: `createAfterRun` checks in order. If the Run waits for approval, do nothing. If the queue is empty, do nothing. If the Run had delegated credentials, pause. If the Run did not end normally, pause. If the token cannot last through the next Run, pause. If the backend shuts down, pause. In all other cases, send the first message with the identity of the Run that just ended. The result goes to the subscribers as a `queue.state` event.

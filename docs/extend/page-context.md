@@ -3,7 +3,7 @@ English | [繁體中文](../zh-TW/extend/page-context.md)
 # Contribute Page Context from Your Plugin
 
 - **Main interfaces**: `useAiChatPageContext`, `aiChatPageContextApiRef`, `PageContextContribution`, `PageContextProvider` (`@kwkevinchan/backstage-plugin-ai-chat-react`)
-- **Code location**: `plugins/ai-chat-react/src/pageContext.ts#aiChatPageContextApiRef`, `plugins/ai-chat-react/src/application/useAiChatPageContext.ts#useAiChatPageContext`, `plugins/ai-chat/src/application/pageContextStore.ts#createAiChatPageContextStore`, `plugins/ai-chat/src/application/prepareMessagePage.ts#buildMessagePageContext`, `plugins/ai-chat-backend/src/application/pageContext.ts#resolvePageContextForMessage`
+- **Code location**: `plugins/ai-chat-react/src/pageContext.ts#aiChatPageContextApiRef`, `plugins/ai-chat-react/src/application/useAiChatPageContext.ts#useAiChatPageContext`, `plugins/ai-chat/src/application/pageContextStore.ts#createAiChatPageContextStore`, `plugins/ai-chat/src/application/prepareMessagePage.ts#buildMessagePageContext`, `plugins/ai-chat-backend/src/application/page/pageContext.ts#resolvePageContextForMessage`
 
 When the user asks a question from the AI Chat side panel, AI Chat automatically attaches basic context for the current route and can generate a lightweight page card from `aiChat.pageContext.routes`. If your plugin holds rich in-memory state that is not visible in the DOM (such as an unsaved form draft, active filters, or a chart summary), or wants to declare page-scoped tools directly from React, call `useAiChatPageContext` inside your page component.
 

@@ -210,7 +210,7 @@
 - 取消分享後，被分享的人從下一個請求起讀不到對話。
 - 分享不延續到過期對話。
 
-程式：`plugins/ai-chat-backend/src/domain/visibility.ts#visibleItems`、`plugins/ai-chat-backend/src/domain/visibility.ts#effectiveShare`、`plugins/ai-chat-backend/src/application/sessionRead.ts#authorizeRead`。
+程式：`plugins/ai-chat-backend/src/domain/visibility.ts#visibleItems`、`plugins/ai-chat-backend/src/domain/visibility.ts#effectiveShare`、`plugins/ai-chat-backend/src/application/session/sessionRead.ts#authorizeRead`。
 
 **不防止：** 被分享的人複製或轉貼看得到的內容。被分享的人可以用 `POST /sessions/{id}/fork` 把看得到的紀錄複製成自己的對話。
 

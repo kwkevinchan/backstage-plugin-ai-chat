@@ -36,7 +36,7 @@ import {
   type ExecutionPlanDraftInput,
   type RawExecutionPlanDraft,
 } from '../../domain/delegation';
-import { supportedReasoningEffort } from '../models';
+import { supportedReasoningEffort } from '../models/ModelCatalog';
 import type { Logger } from '../ports';
 import {
   findWorkflowInputErrors,

@@ -21,7 +21,7 @@ import {
   encodeExpiredSessionCursor,
   encodeSessionCursor,
 } from '../adapters/http/listCursor';
-import { collectPage } from '../application/collectPage';
+import { collectPage } from '../application/session/collectPage';
 
 const SEED = 20261209;
 

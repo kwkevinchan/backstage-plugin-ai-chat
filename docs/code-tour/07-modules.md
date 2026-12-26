@@ -73,7 +73,7 @@ The external platform decides itself whether to call tools and how. This plugin 
    - **What**: For a runtime that does not declare `images`, a message with images is refused. For a runtime that does not declare `insertMessage`, `POST /sessions/:id/runs/:runId/messages` returns 409 `InsertNotSupported`.
    - **Why**: All three modules declare `images: false` and `insertMessage: false`. The user must know first that the message cannot go in.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/attachments.ts#assertRuntimeSupportsImages`
+     - `plugins/ai-chat-backend/src/application/attachments/attachments.ts#assertRuntimeSupportsImages`
      - `plugins/ai-chat-backend/src/application/run/InsertMessage.ts#InsertMessage`
 9. **The shared SSRF protection.**
    - **What**: All three modules go through `safeExternalFetch`. By default, it accepts only `https:`, and refuses credentials in the URL, `localhost` and internal address ranges. It follows redirects manually, checks each hop again, and does not send the configured authentication headers when a redirect goes to a different origin.

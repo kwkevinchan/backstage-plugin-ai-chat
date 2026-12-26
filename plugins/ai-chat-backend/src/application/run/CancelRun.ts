@@ -19,7 +19,7 @@ import { cancelWaitingRun } from './cancelWaitingRun';
 import type { ActivityNotifier } from './notifyActivity';
 import type { RunEnded } from './runEnded';
 import type { RunSupervisor } from './RunSupervisor';
-import { authorizeRead } from '../sessionRead';
+import { authorizeRead } from '../session/sessionRead';
 import type {
   AccessControl,
   AuditLog,

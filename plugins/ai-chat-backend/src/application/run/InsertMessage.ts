@@ -31,18 +31,18 @@ import {
   bindAttachments,
   toAttachmentRef,
   type ImageSettings,
-} from '../attachments';
+} from '../attachments/attachments';
 import {
   resolvePageContextForMessage,
   type PageContextSettings,
-} from '../pageContext';
+} from '../page/pageContext';
 import {
   resolveReferences,
   type ReferenceInput,
   type ReferenceSettings,
-} from '../references';
+} from '../page/references';
 import { assertInsertSupported } from '../externalRuntime/externalAgent';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertOwnerCanRead } from '../session/sessionRead';
 import type {
   AccessControl,
   AgentCatalog,

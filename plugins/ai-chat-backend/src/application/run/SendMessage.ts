@@ -15,7 +15,7 @@
  */
 
 import { isExternalAgent } from '../externalRuntime/externalAgent';
-import { DEFAULT_MODEL_ID, type ModelCatalog } from '../models';
+import { DEFAULT_MODEL_ID, type ModelCatalog } from '../models/ModelCatalog';
 import {
   CONTEXT_PROVIDER_TIMEOUT_MS,
   type Clock,
@@ -31,17 +31,17 @@ import {
   type Session,
 } from '../../domain';
 import { buildRunRequest, type RunSettings } from './buildRunRequest';
-import { readableEntityRef } from '../entityContext';
+import { readableEntityRef } from '../page/entityContext';
 import {
   resolvePageContextForMessage,
   type PageContextSettings,
-} from '../pageContext';
+} from '../page/pageContext';
 import {
   resolveReferences,
   type ReferenceInput,
   type ReferenceSettings,
-} from '../references';
-import { assertOwnerCanRead } from '../sessionRead';
+} from '../page/references';
+import { assertOwnerCanRead } from '../session/sessionRead';
 import { withTimeout } from '../abort';
 import type { ActivityNotifier } from './notifyActivity';
 import { launchRun } from './launchRun';
@@ -51,7 +51,7 @@ import {
   bindAttachments,
   toAttachmentRef,
   type ImageSettings,
-} from '../attachments';
+} from '../attachments/attachments';
 import type {
   AccessControl,
   AgentCatalog,

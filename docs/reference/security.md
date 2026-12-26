@@ -214,7 +214,7 @@ Code: `plugins/ai-chat-node/src/safeExternalUrl.ts#assertSafeExternalUrl`, `plug
 - After a share is revoked, recipients lose access starting on the next request.
 - Shares do not carry over to expired Sessions.
 
-Code: `plugins/ai-chat-backend/src/domain/visibility.ts#visibleItems`, `plugins/ai-chat-backend/src/domain/visibility.ts#effectiveShare`, `plugins/ai-chat-backend/src/application/sessionRead.ts#authorizeRead`.
+Code: `plugins/ai-chat-backend/src/domain/visibility.ts#visibleItems`, `plugins/ai-chat-backend/src/domain/visibility.ts#effectiveShare`, `plugins/ai-chat-backend/src/application/session/sessionRead.ts#authorizeRead`.
 
 **Does not prevent:** Recipients copying or reposting content they can see. Recipients can use `POST /sessions/{id}/fork` to copy visible records into their own Session.
 
