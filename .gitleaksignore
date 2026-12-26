@@ -2,3 +2,6 @@
 50be1b11cc8821d0b62fe5c000916459b077ec20:plugins/ai-chat-backend/src/integration/tokenExchange.test.ts:jwt:625
 # False positive: test placeholder string in KnexDelegationRepository test, simplified in a later commit.
 43c2b879151979052ba8668d7ded66f47e62243d:plugins/ai-chat-backend/src/adapters/persistence/KnexDelegationRepository.test.ts:generic-api-key:152
+# False positive: synthetic test token in pageContextFlows test, split in a later commit.
+8f3cab1eb79b2661664e1e78ee0ef65b3e5ea2c4:plugins/ai-chat-backend/src/integration/pageContextFlows.test.ts:generic-api-key:440
+8f3cab1eb79b2661664e1e78ee0ef65b3e5ea2c4:plugins/ai-chat-backend/src/integration/pageContextFlows.test.ts:generic-api-key:448
