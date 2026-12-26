@@ -41,7 +41,7 @@ import { DefaultDelegationOfflineAuthAdapter } from '../../adapters/delegation/O
 import {
   DEFAULT_DELEGATION_OFFLINE_READ_SCOPES,
   DEFAULT_DELEGATION_OFFLINE_WRITE_SCOPES,
-} from '../../delegationConfig';
+} from '../../config/delegationAuth';
 import type { Principal } from '../../domain';
 
 export const ENCRYPTION_KEY = Buffer.alloc(32, 0x42);

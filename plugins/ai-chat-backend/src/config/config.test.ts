@@ -19,8 +19,9 @@ import type { JsonObject } from '@backstage/types';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { parse } from 'yaml';
-import { ConfigAgentCatalog } from './adapters/backstage/ConfigAgentCatalog';
-import { disabledPromptNotices, readAiChatConfig } from './config';
+import { ConfigAgentCatalog } from '../adapters/backstage/ConfigAgentCatalog';
+import { readAiChatConfig } from '.';
+import { disabledPromptNotices } from './prompts';
 
 const llm = { baseUrl: 'https://llm.test/v1/', model: 'm' };
 
@@ -1065,7 +1066,7 @@ describe('the configuration in the reference docs', () => {
   // The first YAML block of each configuration reference is the example of the
   // settings. It is what a reader pastes, so the backend has to accept it.
   const docFile = (name: string) =>
-    readFileSync(resolve(__dirname, '../../..', name), 'utf8');
+    readFileSync(resolve(__dirname, '../../../..', name), 'utf8');
   const mergedExamplesOf = (text: string): JsonObject => {
     const merged: JsonObject = {};
     const lines = text.split('\n');

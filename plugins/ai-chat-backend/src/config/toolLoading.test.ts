@@ -16,18 +16,21 @@
 
 import { mockServices } from '@backstage/backend-test-utils';
 import { LOAD_TOOLS_TOOL_ID } from '@kwkevinchan/ai-chat-harness';
-import { ConfigAgentCatalog } from './adapters/backstage/ConfigAgentCatalog';
-import { PROPOSE_DELEGATION_TOOL_ID } from './application/delegation/ProposeDelegationToolGateway';
-import { disabledPromptNotices, readAiChatConfig } from './config';
+import { ConfigAgentCatalog } from '../adapters/backstage/ConfigAgentCatalog';
+import { PROPOSE_DELEGATION_TOOL_ID } from '../application/delegation/ProposeDelegationToolGateway';
+import { readAiChatConfig } from '.';
+import { disabledPromptNotices } from './prompts';
+import { ToolLoadingMissWarner } from '../adapters/tools/ToolLoadingMissWarner';
 import {
   DEFAULT_MAX_LOAD_TOOLS_OUTPUT_CHARS,
   DEFAULT_MAX_LOADED_TOOLS,
   DEFAULT_TOOL_LOADING_SETTINGS,
-  ToolLoadingMissWarner,
+  resolveToolLoadingOptions,
+} from '../application/toolLoading';
+import {
   readModelToolLoadingOverride,
   readToolLoadingSettings,
-  resolveToolLoadingOptions,
-} from './toolLoadingConfig';
+} from './toolLoading';
 
 function rootConfig(aiChat: Record<string, unknown>) {
   return mockServices.rootConfig({

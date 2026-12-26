@@ -18,15 +18,15 @@ import type { ToolGateway } from '@kwkevinchan/ai-chat-harness';
 import {
   ActionsToolGateway,
   type ActionsToolGatewayDeps,
-} from './adapters/backstage/ActionsToolGateway';
-import type { AuditLog } from './application/ports';
-import type { McpCredentialsProvider } from './adapters/mcp/mcpCredentials';
-import { McpToolGateway } from './adapters/mcp/McpToolGateway';
-import { CompositeToolGateway } from './adapters/tools/CompositeToolGateway';
-import type { McpConfig } from './mcpConfig';
-import type { ToolLoadingMissWarner } from './toolLoadingConfig';
+} from '../adapters/backstage/ActionsToolGateway';
+import type { AuditLog } from '../application/ports';
+import type { McpCredentialsProvider } from '../adapters/mcp/mcpCredentials';
+import { McpToolGateway } from '../adapters/mcp/McpToolGateway';
+import { CompositeToolGateway } from '../adapters/tools/CompositeToolGateway';
+import type { McpConfig } from '../config/mcp';
+import type { ToolLoadingMissWarner } from '../adapters/tools/ToolLoadingMissWarner';
 
-export type ToolGatewayHandle = {
+type ToolGatewayHandle = {
   gateway: ToolGateway;
   /** Closes MCP clients. Does nothing when no MCP server is configured. */
   close: () => Promise<void>;

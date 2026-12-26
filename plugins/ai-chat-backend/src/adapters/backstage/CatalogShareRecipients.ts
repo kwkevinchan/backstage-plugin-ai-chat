@@ -22,7 +22,7 @@ import type {
   ShareRecipientPage,
   ShareRecipients,
 } from '../../application/ports';
-import type { ShareRecipientEntry } from '../../config';
+import type { ShareRecipientEntry } from '../../config/sharing';
 import {
   normalizeEntityRef,
   normalizeSubjectRef,

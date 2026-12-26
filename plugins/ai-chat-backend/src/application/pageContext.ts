@@ -15,11 +15,6 @@
  */
 
 import {
-  DESCRIBE_PORTAL_TOOL_ID,
-  LOAD_SKILL_TOOL_ID,
-  LOAD_TOOLS_TOOL_ID,
-  READ_CURRENT_PAGE_TOOL_ID,
-  UPDATE_PLAN_TOOL_ID,
   decidePolicy,
   type PageContext,
   type PolicySettings,
@@ -35,6 +30,7 @@ import {
 import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   AgentNotFound,
+  BUILT_IN_TOOL_IDS,
   DEFAULT_PAGE_SNAPSHOT_SETTINGS,
   sanitizePageContext,
   type PageSnapshotSettings,
@@ -245,15 +241,7 @@ async function listOfferedToolIds(
     });
     const offered = new Set<string>();
     for (const tool of listed) {
-      if (
-        tool.id === DESCRIBE_PORTAL_TOOL_ID ||
-        tool.id === LOAD_SKILL_TOOL_ID ||
-        tool.id === LOAD_TOOLS_TOOL_ID ||
-        tool.id === READ_CURRENT_PAGE_TOOL_ID ||
-        tool.id === UPDATE_PLAN_TOOL_ID
-      ) {
-        continue;
-      }
+      if (BUILT_IN_TOOL_IDS.includes(tool.id)) continue;
       if (decidePolicy(tool, policy) !== 'deny') {
         offered.add(tool.id);
       }

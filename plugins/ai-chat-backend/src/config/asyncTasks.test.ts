@@ -18,9 +18,9 @@ import { mockServices } from '@backstage/backend-test-utils';
 import { InputError } from '@backstage/errors';
 import {
   a2aAsyncTaskPreset,
-  readAsyncTasks,
   temporalAsyncTaskPreset,
-} from './asyncTasksConfig';
+} from './asyncTaskPresets';
+import { readAsyncTasks } from './asyncTasks';
 
 const SECRET = 'human-identity-test-secret-value32';
 

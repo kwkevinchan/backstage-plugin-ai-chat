@@ -41,7 +41,7 @@ import {
   type McpHttpTransport,
   type McpServerConfig,
   type McpStdioTransport,
-} from '../../mcpConfig';
+} from '../../config/mcp';
 import { stableStringify, throwIfAborted, toolError } from '../tools/toolGuard';
 import type { McpCredentialExtras } from './mcpCredentials';
 import {

@@ -5,8 +5,8 @@
 <text x="380" y="87" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="600" fill="#1e1e1e">模型呼叫派工 action</text>
 <rect x="40" y="144" width="680" height="72" rx="10" ry="10" fill="#e7f5ff" stroke="#1971c2" stroke-width="2"/>
 <text x="52" y="169" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#1e1e1e">1. 設定決定哪些 action 是派工</text>
-<text x="52" y="187" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#343a40">plugins/ai-chat-backend/src/asyncTasksConfig.ts#readAsyncTasks</text>
-<text x="52" y="201" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#343a40">plugins/ai-chat-backend/src/asyncTasksConfig.ts#a2aAsyncTaskPreset</text>
+<text x="52" y="187" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#343a40">plugins/ai-chat-backend/src/config/asyncTasks.ts#readAsyncTasks</text>
+<text x="52" y="201" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#343a40">plugins/ai-chat-backend/src/config/asyncTaskPresets.ts#a2aAsyncTaskPreset</text>
 <rect x="40" y="260" width="680" height="72" rx="10" ry="10" fill="#e7f5ff" stroke="#1971c2" stroke-width="2"/>
 <text x="52" y="285" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#1e1e1e">2. 檢查模型給的輸入</text>
 <text x="52" y="303" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#343a40">plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#containsCredential</text>

@@ -15,7 +15,7 @@
  */
 
 import { mockServices } from '@backstage/backend-test-utils';
-import { readPageContextSettings } from './pageContextConfig';
+import { readPageContextSettings } from './pageContext';
 
 function read(pageContext?: unknown) {
   const root = mockServices.rootConfig({

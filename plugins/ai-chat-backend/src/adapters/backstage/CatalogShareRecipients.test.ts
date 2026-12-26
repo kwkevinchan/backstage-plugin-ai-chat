@@ -19,7 +19,7 @@ import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import {
   DEFAULT_SHARE_RECIPIENTS,
   type ShareRecipientEntry,
-} from '../../config';
+} from '../../config/sharing';
 import type { Principal } from '../../domain';
 import { CatalogShareRecipients } from './CatalogShareRecipients';
 

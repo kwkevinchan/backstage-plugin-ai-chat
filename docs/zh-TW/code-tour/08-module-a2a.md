@@ -74,7 +74,7 @@ A2A 的對話靠 `contextId` 串起來，任務靠 `taskId`。runtime 把兩者�
    - **為什麼**：派工會讓遠端做事，所以要核准。讀狀態不改任何東西，卡片才能自動刷新。
    - **在哪裡**：
      - `plugins/ai-chat-backend-module-a2a/src/actions.ts#registerA2AActions`
-     - `plugins/ai-chat-backend/src/asyncTasksConfig.ts#a2aAsyncTaskPreset`
+     - `plugins/ai-chat-backend/src/config/asyncTaskPresets.ts#a2aAsyncTaskPreset`
 
 ## 規則表
 

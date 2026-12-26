@@ -3,7 +3,7 @@
 # 讓外部 worker 驗證授權並回報進度
 
 - **主要介面**：`verifyAsyncTaskGrant`（`@kwkevinchan/backstage-plugin-ai-chat-common`）、`aiChat.asyncTasks.<來源 id>`
-- **程式位置**：`plugins/ai-chat-common/src/asyncTaskGrant.ts#verifyAsyncTaskGrant`、`plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway`、`plugins/ai-chat-backend/src/asyncTasksConfig.ts#readAsyncTasks`、`plugins/ai-chat-backend/src/adapters/asyncTasks/mapTask.ts#progressOf`
+- **程式位置**：`plugins/ai-chat-common/src/asyncTaskGrant.ts#verifyAsyncTaskGrant`、`plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway`、`plugins/ai-chat-backend/src/config/asyncTasks.ts#readAsyncTasks`、`plugins/ai-chat-backend/src/adapters/asyncTasks/mapTask.ts#progressOf`
 
 長任務是一件交給外部系統做的工作。模型呼叫一個派出 action，使用者核准後，後端派出任務，Run 不等它做完。對話畫面顯示一張進度卡片，後端用一個讀狀態的 action 更新它。[10 — 把長任務交給 Temporal 或 A2A](../user-guide/10-async-tasks.md) 說明怎麼設定現成的 Temporal 和 A2A 來源。這一篇寫你自己的來源，並讓執行任務的 worker 確認：這個任務是哪位使用者要求、哪位使用者核准的。
 

@@ -3,7 +3,7 @@
 # 接上不是內建的模型供應者
 
 - **主要介面**：`AiChatModelProviders`、`ModelProviderFactory`（`@kwkevinchan/backstage-plugin-ai-chat-node`）
-- **程式位置**：`plugins/ai-chat-node/src/modelProvider.ts#ModelProviderFactory`、`plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.ts#addModelProvider`、`plugins/ai-chat-backend/src/plugin.ts#asLanguageModel`
+- **程式位置**：`plugins/ai-chat-node/src/modelProvider.ts#ModelProviderFactory`、`plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.ts#addModelProvider`、`plugins/ai-chat-backend/src/wiring/models.ts#asLanguageModel`
 
 AI Chat 後端內建五個模型供應者：`openai-compatible`（預設）、`openai`、`anthropic`、`azure` 與 `google`。這一篇寫一個後端模組，註冊其他模型供應者（例如 Amazon Bedrock 或企業自訂閘道）。設定裡的模型用 `provider` 指定它。
 

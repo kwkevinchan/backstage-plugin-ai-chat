@@ -14,10 +14,24 @@
  * limitations under the License.
  */
 
-import type {
-  PolicySettings,
-  ToolDescriptor,
+import {
+  DESCRIBE_PORTAL_TOOL_ID,
+  LOAD_SKILL_TOOL_ID,
+  LOAD_TOOLS_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
+  UPDATE_PLAN_TOOL_ID,
+  type PolicySettings,
+  type ToolDescriptor,
 } from '@kwkevinchan/ai-chat-harness';
+
+/** The tools of the core. They are not actions and are in no toolset. */
+export const BUILT_IN_TOOL_IDS: readonly string[] = [
+  UPDATE_PLAN_TOOL_ID,
+  LOAD_SKILL_TOOL_ID,
+  LOAD_TOOLS_TOOL_ID,
+  DESCRIBE_PORTAL_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
+];
 
 /**
  * A group of tools. The administrator defines it in the configuration (T-01,

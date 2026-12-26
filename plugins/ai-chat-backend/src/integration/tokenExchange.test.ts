@@ -24,7 +24,7 @@ import {
 } from '@kwkevinchan/ai-chat-harness/testing';
 import express from 'express';
 import request from 'supertest';
-import { temporalAsyncTaskPreset } from '../asyncTasksConfig';
+import { temporalAsyncTaskPreset } from '../config/asyncTaskPresets';
 import { createRouter } from '../adapters/http';
 import { principalFromRequest } from '../adapters/backstage/principalFromRequest';
 import {
@@ -35,7 +35,7 @@ import type { TokenExchanger } from '../adapters/tokenExchange/exchange';
 import { TokenExchangeError } from '../adapters/tokenExchange/exchange';
 import { decryptTicket } from '../adapters/tokenExchange/jwe';
 import type { WorkflowSignaler } from '../adapters/tokenExchange/signal';
-import type { TokenExchangeConfig } from '../tokenExchangeConfig';
+import type { TokenExchangeConfig } from '../config/tokenExchange';
 import { createWorld, testInputConfig, until } from './__testUtils__';
 
 type World = Awaited<ReturnType<typeof createWorld>>;
