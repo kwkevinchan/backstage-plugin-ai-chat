@@ -40,6 +40,7 @@ import { useInputConfig } from '../application/useInputConfig';
 import { useMcpServers } from '../application/useMcpServers';
 import { usePersonalMemories } from '../application/usePersonalMemories';
 import { EXPIRED_SEGMENT, type ChatPageBasics } from './chatPageBasics';
+import { McpAuthErrorBanner } from './McpAccountsPanel';
 import { MemoriesDialog } from './MemoriesDialog';
 import { NewSession } from './NewSession';
 import { OpenExpiredSession, OpenSession } from './OpenSession';
@@ -273,6 +274,10 @@ export function ChatPageBody(props: ChatPageBodyProps) {
             onPress={toggleFullscreen}
           />
         </div>
+        <McpAuthErrorBanner
+          message={mcpServers.authError}
+          onDismiss={mcpServers.dismissAuthError}
+        />
         <Routes>
           <Route index element={<NewSession {...basics} />} />
           <Route

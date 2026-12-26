@@ -366,7 +366,7 @@ export function SessionView(props: SessionViewProps) {
       <AssistantRuntimeProvider runtime={runtime}>
         <AttachmentLoaderContext.Provider value={loadAttachment}>
           <ThreadPrimitive.Root className={cx('chat-main')}>
-            {!readOnly && (
+            {!readOnly && !hasExternalMcpServers && (
               <McpAuthErrorBanner
                 message={mcpServers.authError}
                 onDismiss={mcpServers.dismissAuthError}

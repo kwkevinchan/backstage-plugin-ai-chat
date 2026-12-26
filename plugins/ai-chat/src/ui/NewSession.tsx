@@ -29,7 +29,7 @@ import { chatPageKey, type ChatPageBasics } from './chatPageBasics';
 import { DraftComposer } from './Composer';
 import { ConversationLoading, EmptyChat } from './ConversationPlaceholders';
 import { QuickPrompts } from './QuickPrompts';
-import { McpAccountsPanel, McpAuthErrorBanner } from './McpAccountsPanel';
+import { McpAccountsPanel } from './McpAccountsPanel';
 import { cx } from './styles';
 import { ToolsetPanel } from './ToolsetPanel';
 
@@ -54,11 +54,12 @@ export function NewSession({
   const navigate = useNavigate();
   const page = usePageContext();
   const routeEntityRef = useRouteEntityRef();
-  const [resumeId] = useState(() =>
-    new URLSearchParams(location.search).has(ENTITY_REF_PARAM)
+  const [resumeId] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    return params.has(ENTITY_REF_PARAM) || params.has('mcpAuthError')
       ? undefined
-      : getActiveSessionId(),
-  );
+      : getActiveSessionId();
+  });
 
   useEffect(() => {
     if (!resumeId) return;
@@ -195,12 +196,6 @@ export function NewSession({
   const hasMcpAccounts = Boolean(mcpServers && mcpServers.servers.length > 0);
   return (
     <div className={cx('chat-main')}>
-      {mcpServers && (
-        <McpAuthErrorBanner
-          message={mcpServers.authError}
-          onDismiss={mcpServers.dismissAuthError}
-        />
-      )}
       {(toolsets.length > 0 || hasMcpAccounts) && (
         <div className={cx('session-toolbar')}>
           <ToolsetPanel

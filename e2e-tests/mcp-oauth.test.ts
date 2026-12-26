@@ -84,15 +84,19 @@ test('connects, refreshes tools on return, disconnects, and displays ?mcpAuthErr
   const input = page.getByLabel('Message', { exact: true });
   await input.fill('hello');
   await input.press('Enter');
+  await expect(page).toHaveURL(/\/ai-chat\/.+/);
+  await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0);
+  await expect.poll(() => toolsCalls).toBeGreaterThanOrEqual(1);
   await expect(page.getByText('MCP accounts (0 of 1 connected)')).toBeVisible();
   await shot('mcp-oauth-02-disconnected');
 
   // Expand MCP accounts and click Connect -> simulated callback returns connected.
+  const callsBeforeConnect = toolsCalls;
   await page.getByText('MCP accounts (0 of 1 connected)').click();
   await page.getByRole('button', { name: 'Connect' }).click();
 
   await expect(page.getByText('MCP accounts (1 of 1 connected)')).toBeVisible();
-  await expect.poll(() => toolsCalls).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => toolsCalls).toBeGreaterThan(callsBeforeConnect);
   await shot('mcp-oauth-03-connected');
 
   // Disconnect -> status drops to disconnected and session tools refresh again.
@@ -104,8 +108,10 @@ test('connects, refreshes tools on return, disconnects, and displays ?mcpAuthErr
 
   // Navigate with ?mcpAuthError= -> banner appears, URL cleans up, Dismiss hides it.
   await page.goto('/ai-chat?mcpAuthError=access_denied');
-  const alert = page.getByRole('alert');
-  await expect(alert).toContainText('authorization was denied');
+  const alert = page
+    .getByRole('alert')
+    .filter({ hasText: /authorization was denied/i });
+  await expect(alert).toBeVisible();
   await expect(page).not.toHaveURL(/mcpAuthError=/);
   await shot('mcp-oauth-04-auth-error');
 

@@ -535,4 +535,17 @@ describe('quickPrompts on the empty chat page', () => {
     await waitFor(() => expect(api.getInputConfig).toHaveBeenCalledTimes(1));
     expect(screen.queryByLabelText('Quick prompts')).toBeNull();
   });
+
+  it('displays ?mcpAuthError= alert and clears the query param even when an active session is stored', async () => {
+    window.sessionStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, 's-1');
+    const api = mockApi();
+    await renderPage(api, '/ai-chat?mcpAuthError=access_denied');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/authorization was denied/i);
+    expect(where()).toBe('/ai-chat');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
