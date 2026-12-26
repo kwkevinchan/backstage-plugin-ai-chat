@@ -20,7 +20,7 @@ import type {
   ChatShare,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { formatTime } from './formatTime';
-import { ShareRecipientLabel, shareRecipientText } from './ShareDialog';
+import { ShareRecipientLabel, shareRecipientText } from './ShareRecipientLabel';
 import { cx } from './styles';
 
 /** Tells the owner who sees the session live, with a button to stop each share. */
