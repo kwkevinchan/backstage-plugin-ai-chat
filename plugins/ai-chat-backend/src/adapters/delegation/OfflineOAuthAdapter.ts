@@ -15,11 +15,11 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import type {
-  DelegationOfflineAuthConfig,
-  DelegationOfflineAuthPort,
-} from '../../application/ports/DelegationStore';
-import { DelegationWorkflowError } from '../../domain';
+import type { DelegationOfflineAuthPort } from '../../application/ports/DelegationStore';
+import {
+  DelegationWorkflowError,
+  type DelegationOfflineAuthConfig,
+} from '../../domain';
 import { sealOfflineRefreshTicket } from '../tokenExchange/jwe';
 
 /**
@@ -69,7 +69,6 @@ export class DefaultDelegationOfflineAuthAdapter
     offlineAuth: DelegationOfflineAuthConfig;
     code: string;
     codeVerifier: string;
-    signal?: AbortSignal;
   }): Promise<{
     accessToken?: string;
     refreshToken?: string;
@@ -83,10 +82,6 @@ export class DefaultDelegationOfflineAuthAdapter
       code: input.code,
       code_verifier: input.codeVerifier,
     });
-    const timeout = AbortSignal.timeout(input.offlineAuth.timeoutMs);
-    const signal = input.signal
-      ? AbortSignal.any([input.signal, timeout])
-      : timeout;
     const response = await this.fetchImpl(input.offlineAuth.tokenUrl, {
       method: 'POST',
       headers: {
@@ -94,7 +89,7 @@ export class DefaultDelegationOfflineAuthAdapter
         accept: 'application/json',
       },
       body: body.toString(),
-      signal,
+      signal: AbortSignal.timeout(input.offlineAuth.timeoutMs),
     });
     if (!response.ok) {
       throw new DelegationWorkflowError(
@@ -123,7 +118,6 @@ export class DefaultDelegationOfflineAuthAdapter
   async revokeRefreshToken(input: {
     offlineAuth: DelegationOfflineAuthConfig;
     refreshToken: string;
-    signal?: AbortSignal;
   }): Promise<void> {
     const revocationUrl = deriveRevocationUrl(input.offlineAuth.tokenUrl);
     if (!revocationUrl) return;
@@ -133,17 +127,13 @@ export class DefaultDelegationOfflineAuthAdapter
       client_id: input.offlineAuth.clientId,
       client_secret: input.offlineAuth.clientSecret,
     });
-    const timeout = AbortSignal.timeout(input.offlineAuth.timeoutMs);
-    const signal = input.signal
-      ? AbortSignal.any([input.signal, timeout])
-      : timeout;
     const response = await this.fetchImpl(revocationUrl, {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
       },
       body: body.toString(),
-      signal,
+      signal: AbortSignal.timeout(input.offlineAuth.timeoutMs),
     });
     if (!response.ok) {
       throw new DelegationWorkflowError(

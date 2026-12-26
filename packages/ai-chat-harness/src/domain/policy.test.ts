@@ -20,7 +20,7 @@ import {
   PolicyName,
   PolicySettings,
 } from './policy';
-import { tool } from './fixtures';
+import { tool } from './__testUtils__/items';
 
 describe('decidePolicy', () => {
   // [rule, tool flags, setting for the tool, result]

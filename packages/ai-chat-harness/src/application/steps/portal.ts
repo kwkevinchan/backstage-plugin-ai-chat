@@ -15,15 +15,8 @@
  */
 
 import type { JsonObject, ToolDescriptor } from '../../domain';
+import { DESCRIBE_PORTAL_TOOL_ID } from '../builtInToolIds';
 import type { ValidationResult } from '../ports/ToolGateway';
-
-/**
- * Built-in tool id with which the model asks what this portal has: its
- * plugins, pages and entity tabs.
- *
- * @public
- */
-export const DESCRIBE_PORTAL_TOOL_ID = 'describe_portal';
 
 const DESCRIBE_PORTAL_SCHEMA_HASH = 'builtin:describe_portal:v1';
 

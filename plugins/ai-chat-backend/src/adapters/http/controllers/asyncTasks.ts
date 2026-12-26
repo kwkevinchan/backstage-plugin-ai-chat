@@ -20,7 +20,8 @@ import type {
   StartAsyncTaskResponse,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { Principal } from '../../../domain';
-import { parse, startAsyncTaskBody } from '../requestSchemas';
+import { parse } from '../schemas/parse';
+import { startAsyncTaskBody } from '../schemas/asyncTasks';
 import type {
   ReadAsyncTask,
   ReauthAsyncTask,

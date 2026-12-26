@@ -15,42 +15,33 @@
  */
 
 import {
-  asyncTaskGrantFingerprint,
-  mintAsyncTaskGrant,
   publicAsyncTask,
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import {
-  decidePolicy,
-  type CallContext,
-  type Clock,
-  type ItemLog,
-  type JsonObject,
-  type PolicySettings,
-  type ToolCallItem,
-  type ToolDescriptor,
-  type ToolGateway,
-  type ToolOutput,
-  type ValidationResult,
+import type {
+  CallContext,
+  Clock,
+  ItemLog,
+  JsonObject,
+  PolicySettings,
+  ToolCallItem,
+  ToolDescriptor,
+  ToolGateway,
+  ToolOutput,
+  ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
-import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
+import type { AsyncTaskSourceConfig } from '../../config/asyncTaskSource';
 import type { AuditLog, Logger } from '../../application/ports';
 import { matchesActionPattern, type Principal } from '../../domain';
 import { dispatchAuth } from '../tokenExchange/context';
 import type { TokenExchanger } from '../tokenExchange/exchange';
-import { encryptTicket } from '../tokenExchange/jwe';
-import type { TokenExchangeConfig } from '../../tokenExchangeConfig';
-import {
-  normalizeTaskArguments,
-  prepareArgumentList,
-  stripEnvelopeKeys,
-  stripGrantKey,
-  stripTicketKey,
-  ticketKeyOf,
-  type TaskEnvelope,
-} from './envelope';
-import { mapStartOutput, mapStatusOutput, statusInputOf } from './mapTask';
-import { readPointer, writePointer } from './pointer';
+import type { TokenExchangeConfig } from '../../config/tokenExchange';
+import { taskIdOf, withoutChatFields, writeChatFields } from './dispatchInput';
+import { normalizeTaskArguments, type TaskEnvelope } from './envelope';
+import { issueTicket } from './issueTicket';
+import { mapStartOutput } from './mapTask';
+import { mintGrant } from './mintGrant';
+import { refreshTask } from './refreshTask';
 import {
   collectSecrets,
   containsCredential,
@@ -60,10 +51,6 @@ import {
 
 const REFUSAL =
   'The arguments contain a credential (a bearer token or a token-shaped string) and were refused.';
-
-/** Shown when a dispatch that should carry a user ticket went out without one. */
-export const DISPATCHED_WITHOUT_USER_AUTHORIZATION =
-  'Dispatched without user authorization for upstream services.';
 
 /**
  * Wraps the actions gateway for the dispatch actions of `aiChat.asyncTasks`.
@@ -102,38 +89,26 @@ export class AsyncTaskToolGateway implements ToolGateway {
     const source = this.sourceOf(toolId);
     if (!source) return this.deps.inner.validate(toolId, input, ctx, opts);
     const secrets = collectSecrets(ctx.principal);
-    if (containsCredential(input, secrets)) {
-      this.deps.logger.warn('async task dispatch refused a credential');
+    const accepted = this.withoutCredential(input, source, secrets);
+    if (!accepted.ok) {
       return {
         valid: false,
         message: REFUSAL,
-        input: redactCredentials(input, secrets),
+        input: redactCredentials(accepted.refused, secrets),
       };
     }
-    const normalized = normalizeTaskArguments(input, source);
-    if (containsCredential(normalized, secrets)) {
-      this.deps.logger.warn('async task dispatch refused a credential');
-      return {
-        valid: false,
-        message: REFUSAL,
-        input: redactCredentials(normalized, secrets),
-      };
-    }
-    const cleaned = stripTrusted(normalized, source);
+    const cleaned = withoutChatFields(source, accepted.input);
     // The grant is bound to a task id, and a missing one fails only after the
     // user approved the call. Refuse it now, while the model can still add it.
-    if (source.humanIdentity.enabled) {
-      const taskId = readPointer(
-        cleaned,
-        source.humanIdentity.taskIdPath ?? '',
-      );
-      if (typeof taskId !== 'string' || taskId.trim().length === 0) {
-        return {
-          valid: false,
-          message: `${toolId} needs a task id at ${source.humanIdentity.taskIdPath} in its input (for the Temporal preset, workflowId), because the approval is bound to that task. Add one and call it again.`,
-          input: cleaned,
-        };
-      }
+    if (
+      source.humanIdentity.enabled &&
+      taskIdOf(cleaned, source) === undefined
+    ) {
+      return {
+        valid: false,
+        message: `${toolId} needs a task id at ${source.humanIdentity.taskIdPath} in its input (for the Temporal preset, workflowId), because the approval is bound to that task. Add one and call it again.`,
+        input: cleaned,
+      };
     }
     const inner = await this.deps.inner.validate(toolId, cleaned, ctx, opts);
     if (!inner.valid) return { ...inner, input: cleaned };
@@ -148,20 +123,13 @@ export class AsyncTaskToolGateway implements ToolGateway {
     const source = this.sourceOf(call.toolId);
     if (!source) return this.deps.inner.execute(call, ctx, opts);
     const secrets = collectSecrets(ctx.principal);
-    if (containsCredential(call.input, secrets)) {
-      this.deps.logger.warn('async task dispatch refused a credential');
-      return { status: 'error', message: REFUSAL };
-    }
-    const normalized = normalizeTaskArguments(call.input, source);
-    if (containsCredential(normalized, secrets)) {
-      this.deps.logger.warn('async task dispatch refused a credential');
-      return { status: 'error', message: REFUSAL };
-    }
+    const accepted = this.withoutCredential(call.input, source, secrets);
+    if (!accepted.ok) return { status: 'error', message: REFUSAL };
     const principal = principalOf(ctx.principal);
     if (!principal) {
       return { status: 'error', message: 'The call has no signed-in user.' };
     }
-    let input = stripTrusted(normalized, source);
+    const input = withoutChatFields(source, accepted.input);
     const approval = await this.approvalOf(ctx.sessionId, call.callId);
     const needsDecision = call.policy === 'ask' || call.readOnly !== true;
     if (needsDecision && !approval) {
@@ -179,52 +147,30 @@ export class AsyncTaskToolGateway implements ToolGateway {
       correlationId: call.callId,
       policy: approval ? 'approval' : 'allow',
     };
-    const issued = await this.issueTicket(source, input, envelope, opts.signal);
-    const grant = await this.mintGrant(source, call, input, envelope);
-    if (!grant.ok) return { status: 'error', message: grant.message };
-    const ticketPointer = ticketKeyOf(source.envelopeKey);
-    // The grant is bound to the task id the model gave, so read it before the
-    // argument list is rearranged. The ticket slot is included so an argument
-    // list gains one trailing object that can hold the envelope, the grant
-    // and the ticket together.
-    const slots = prepareArgumentList(input, source.argumentsPointer, [
-      source.envelopeKey,
-      ...(source.grantKey ? [source.grantKey] : []),
-      ticketPointer,
-    ]);
-    input = slots.input;
-    if (grant.token) {
-      const withGrant = writePointer(
-        input,
-        slots.rebase(source.grantKey ?? ''),
-        grant.token,
-      );
-      if (!withGrant.ok) return { status: 'error', message: withGrant.message };
-      input = withGrant.value as JsonObject;
-    }
-    if (issued.ticket) {
-      const withTicket = writePointer(
-        input,
-        slots.rebase(ticketPointer),
-        issued.ticket,
-      );
-      if (!withTicket.ok) {
-        return { status: 'error', message: withTicket.message };
-      }
-      input = withTicket.value as JsonObject;
-    }
-    const withEnvelope = writePointer(
+    const issued = await issueTicket(
+      this.deps,
+      source,
       input,
-      slots.rebase(source.envelopeKey),
+      envelope,
+      opts.signal,
+    );
+    const grant = await mintGrant(
+      this.deps.clock,
+      source,
+      call,
+      input,
       envelope,
     );
-    if (!withEnvelope.ok) {
-      return { status: 'error', message: withEnvelope.message };
-    }
-    const forwarded: ToolCallItem = {
-      ...call,
-      input: withEnvelope.value as JsonObject,
-    };
+    if (!grant.ok) return { status: 'error', message: grant.message };
+    // The grant is bound to the task id the model gave: `mintGrant` read it
+    // before the argument list is rearranged here.
+    const written = writeChatFields(input, source, {
+      envelope,
+      grant: grant.token,
+      ticket: issued.ticket,
+    });
+    if (!written.ok) return { status: 'error', message: written.message };
+    const forwarded: ToolCallItem = { ...call, input: written.input };
     const hidden = [...(grant.token ? [grant.token] : []), ...issued.secrets];
     const auditBase = {
       eventId: 'async-task-dispatch' as const,
@@ -298,221 +244,29 @@ export class AsyncTaskToolGateway implements ToolGateway {
     return { status: 'ok', output: snapshot };
   }
 
-  /**
-   * Reads the status action once, and once more when the task continued as
-   * new. A missing, slow or failing source returns `undefined`. The call does
-   * not throw.
-   */
-  async refresh(args: {
+  /** See `refreshTask`. */
+  refresh(args: {
     snapshot: AsyncTaskSnapshot;
     ctx: CallContext;
     signal: AbortSignal;
   }): Promise<AsyncTaskSnapshot | undefined> {
-    const source = this.deps.sources.find(
-      item => item.id === args.snapshot.sourceId,
-    );
-    if (!source) return undefined;
-    try {
-      const listed = await this.deps.inner.list(args.ctx);
-      const tool = listed.find(item => item.id === source.statusAction);
-      if (!tool || tool.readOnly !== true) {
-        this.deps.logger.warn('async task status was skipped', {
-          reason: 'not-readable',
-        });
-        return undefined;
-      }
-      const policy = decidePolicy(tool, await this.deps.policy());
-      if (policy !== 'allow') {
-        this.deps.logger.warn('async task status was skipped', {
-          reason: 'not-allowed',
-        });
-        return undefined;
-      }
-      const secrets = collectSecrets(args.ctx.principal);
-      const first = await this.readStatus(source, args.snapshot, tool, args);
-      if (!first) return undefined;
-      const raw = first.followRunId
-        ? (await this.readStatus(source, first.snapshot, tool, args))
-            ?.snapshot ?? first.snapshot
-        : first.snapshot;
-      return publicAsyncTask(redactCredentials(raw, secrets));
-    } catch (error) {
-      if (args.signal.aborted) {
-        this.deps.logger.warn('async task status was skipped', {
-          reason: 'timeout',
-        });
-        return undefined;
-      }
-      this.deps.logger.warn('async task status was skipped', {
-        reason: error instanceof Error ? error.name : 'failed',
-      });
-      return undefined;
-    }
+    return refreshTask(this.deps, args);
   }
 
-  private async readStatus(
-    source: AsyncTaskSourceConfig,
-    snapshot: AsyncTaskSnapshot,
-    tool: ToolDescriptor,
-    args: { ctx: CallContext; signal: AbortSignal },
-  ): Promise<
-    { snapshot: AsyncTaskSnapshot; followRunId?: string } | undefined
-  > {
-    const input = statusInputOf(snapshot, source);
-    if (containsCredential(input, collectSecrets(args.ctx.principal))) {
-      this.deps.logger.warn('async task status was skipped', {
-        reason: 'credential',
-      });
-      return undefined;
-    }
-    const call: ToolCallItem = {
-      kind: 'tool_call',
-      sessionId: args.ctx.sessionId,
-      runId: args.ctx.runId,
-      seq: 0,
-      createdAt: this.deps.clock.now().toISOString(),
-      callId: `async-status-${snapshot.taskId}`,
-      toolId: source.statusAction,
-      input,
-      schemaHash: tool.schemaHash,
-      policy: 'allow',
-      readOnly: true,
-      step: 0,
-      position: 0,
-    };
-    const output = await this.deps.inner.execute(call, args.ctx, {
-      signal: args.signal,
-    });
-    if (output.status !== 'ok') {
-      this.deps.logger.warn('async task status was skipped', {
-        reason: output.status,
-      });
-      return undefined;
-    }
-    return mapStatusOutput({
-      current: snapshot,
-      output: output.output,
-      source,
-      now: this.deps.clock.now().toISOString(),
-    });
-  }
-
-  /**
-   * Exchanges the request's identity-provider token and encrypts the result.
-   * A missing token, a failed exchange, or a failed encryption dispatches
-   * without a ticket. The raw token is never written here.
-   */
-  private async issueTicket(
-    source: AsyncTaskSourceConfig,
+  /** `input` with its arguments as objects, or the form of it that holds a credential. */
+  private withoutCredential(
     input: JsonObject,
-    envelope: TaskEnvelope,
-    signal: AbortSignal,
-  ): Promise<{ ticket?: string; note?: string; secrets: string[] }> {
-    const exchange = this.deps.tokenExchange;
-    if (!exchange?.enabled || !source.humanIdentity.enabled) {
-      return { secrets: [] };
-    }
-    const taskId = readPointer(input, source.humanIdentity.taskIdPath ?? '');
-    if (typeof taskId !== 'string' || taskId.trim().length === 0) {
-      return { secrets: [] };
-    }
-    const auth = dispatchAuth.current();
-    const token = auth?.idpToken;
-    if (!token || !this.deps.exchange) {
-      this.deps.logger.warn('async task dispatched without a user ticket', {
-        reason: 'no-token',
-      });
-      return { note: DISPATCHED_WITHOUT_USER_AUTHORIZATION, secrets: [] };
-    }
-    let exchanged: { accessToken: string; refreshToken?: string };
-    try {
-      exchanged = await this.deps.exchange.exchange(token, signal);
-    } catch {
-      this.deps.logger.warn('async task dispatched without a user ticket', {
-        reason: 'exchange-failed',
-      });
-      return { note: DISPATCHED_WITHOUT_USER_AUTHORIZATION, secrets: [] };
-    }
-    const secrets = [
-      exchanged.accessToken,
-      ...(exchanged.refreshToken ? [exchanged.refreshToken] : []),
-    ];
-    try {
-      const exp =
-        Math.floor(this.deps.clock.now().getTime() / 1000) +
-        exchange.ticketTtlSeconds;
-      const ticket = encryptTicket(
-        {
-          workflowId: taskId.trim(),
-          requestedBy: envelope.requestedBy,
-          exp,
-          trigger: auth?.trigger ?? 'model',
-          accessToken: exchanged.accessToken,
-          ...(exchanged.refreshToken
-            ? { refreshToken: exchanged.refreshToken }
-            : {}),
-        },
-        exchange.encryptionKey ?? Buffer.alloc(0),
-      );
-      return { ticket, secrets: [...secrets, ticket] };
-    } catch {
-      this.deps.logger.warn('async task dispatched without a user ticket', {
-        reason: 'encrypt-failed',
-      });
-      return { note: DISPATCHED_WITHOUT_USER_AUTHORIZATION, secrets };
-    }
-  }
-
-  private async mintGrant(
     source: AsyncTaskSourceConfig,
-    call: ToolCallItem,
-    input: JsonObject,
-    envelope: TaskEnvelope,
-  ): Promise<
-    | {
-        ok: true;
-        token?: string;
-        meta?: { jti: string; expiresAt: string; fingerprint: string };
+    secrets: readonly string[],
+  ): { ok: true; input: JsonObject } | { ok: false; refused: JsonObject } {
+    const normalized = normalizeTaskArguments(input, source);
+    for (const form of [input, normalized]) {
+      if (containsCredential(form, secrets)) {
+        this.deps.logger.warn('async task dispatch refused a credential');
+        return { ok: false, refused: form };
       }
-    | { ok: false; message: string }
-  > {
-    if (!source.humanIdentity.enabled) return { ok: true };
-    const taskId = readPointer(input, source.humanIdentity.taskIdPath ?? '');
-    if (typeof taskId !== 'string' || taskId.trim().length === 0) {
-      return {
-        ok: false,
-        message:
-          'The start input has no task id at the configured path, so no grant was issued.',
-      };
     }
-    const issued = this.deps.clock.now();
-    const expires = new Date(
-      issued.getTime() + source.humanIdentity.ttlSeconds * 1000,
-    );
-    const jti = crypto.randomUUID();
-    const token = await mintAsyncTaskGrant({
-      secret: source.humanIdentity.secret ?? '',
-      claims: {
-        jti,
-        taskId: taskId.trim(),
-        requestedBy: envelope.requestedBy,
-        approvedBy: envelope.approvedBy,
-        action: call.toolId,
-        audience: source.humanIdentity.audience ?? '',
-        issuedAt: issued.toISOString(),
-        expiresAt: expires.toISOString(),
-        correlationId: call.callId,
-      },
-    });
-    return {
-      ok: true,
-      token,
-      meta: {
-        jti,
-        expiresAt: expires.toISOString(),
-        fingerprint: await asyncTaskGrantFingerprint(token),
-      },
-    };
+    return { ok: true, input: normalized };
   }
 
   private async approvalOf(
@@ -578,19 +332,4 @@ function scrubSnapshot(
   hidden: readonly string[],
 ): AsyncTaskSnapshot {
   return publicAsyncTask(redactCredentials(snapshot, [...secrets, ...hidden]));
-}
-
-function stripTrusted(
-  input: JsonObject,
-  source: AsyncTaskSourceConfig,
-): JsonObject {
-  return stripTicketKey(
-    stripGrantKey(
-      stripEnvelopeKeys(input, source.envelopeKey, source.argumentsPointer),
-      source.grantKey,
-      source.argumentsPointer,
-    ),
-    ticketKeyOf(source.envelopeKey),
-    source.argumentsPointer,
-  );
 }

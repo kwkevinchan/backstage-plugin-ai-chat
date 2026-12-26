@@ -16,7 +16,10 @@
 
 import { catalogServiceMock } from '@backstage/plugin-catalog-node/testUtils';
 import { CatalogShareRecipients } from '../adapters/backstage/CatalogShareRecipients';
-import { DEFAULT_SHARE_RECIPIENTS, type ShareRecipientEntry } from '../config';
+import {
+  DEFAULT_SHARE_RECIPIENTS,
+  type ShareRecipientEntry,
+} from '../config/sharing';
 
 type CatalogEntities = NonNullable<
   Parameters<typeof catalogServiceMock>[0]

@@ -18,7 +18,7 @@ import type { RunOutcome } from './events';
 import type { ModelChunk, ModelClient } from './ports/ModelClient';
 import { AdvanceRun } from './AdvanceRun';
 import { emptyExtensions } from './ports/extensions';
-import { tool } from '../domain/fixtures';
+import { tool } from '../domain/__testUtils__/items';
 import {
   FakeClock,
   FakeRunControl,
@@ -30,7 +30,7 @@ import {
   think,
 } from '../testing';
 import type { FakeTool } from '../testing';
-import { kit } from '../testing/fixture';
+import { kit } from './__testUtils__/kit';
 
 const CUT_OFF = 'The answer was cut off, so this call did not run.';
 

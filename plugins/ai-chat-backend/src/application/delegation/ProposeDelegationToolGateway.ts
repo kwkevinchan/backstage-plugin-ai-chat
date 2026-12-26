@@ -23,6 +23,7 @@ import type {
   ToolOutput,
   ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
+import type { ProposeDelegationPlanResponse } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   DelegationDraftEmptySteps,
   DelegationDraftFormatInvalid,
@@ -134,26 +135,7 @@ export class ProposeDelegationToolGateway implements ToolGateway {
         signal: opts.signal,
         runId: ctx.runId,
       });
-      return {
-        status: 'ok',
-        output:
-          result.mode === 'auto_approved'
-            ? {
-                mode: result.mode,
-                goal: result.plan.goal,
-                ...(result.authorizationUrl
-                  ? { authorizationUrl: result.authorizationUrl }
-                  : {}),
-                message:
-                  'This delegation met the automatic approval rules, so no confirmation card is shown. The chat already shows an Authorize & start button for it; ask the user to press that button. Do not repeat the authorization URL in your reply.',
-              }
-            : {
-                mode: result.mode,
-                goal: result.plan.goal,
-                message:
-                  'A confirmation card with the plan is shown to the user. Tell the user to review it; nothing runs until they confirm.',
-              },
-      };
+      return { status: 'ok', output: outputOf(result) };
     } catch (error) {
       if (error instanceof DelegationDraftInformationMissing) {
         return {
@@ -165,45 +147,16 @@ export class ProposeDelegationToolGateway implements ToolGateway {
           },
         };
       }
-      const errorName = error instanceof Error ? error.name : 'UnknownError';
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
       this.deps.logger?.warn('Delegation plan drafting failed', {
         sessionId: ctx.sessionId,
         runId: ctx.runId,
-        errorName,
-        errorMessage,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        errorMessage: error instanceof Error ? error.message : String(error),
       });
-      if (error instanceof DelegationDraftTimeout) {
-        return {
-          status: 'error',
-          message: `Could not propose a delegation: drafting the plan timed out. ${NO_CONFIRMATION_CARD}`,
-        };
-      }
-      if (error instanceof DelegationDraftFormatInvalid) {
-        return {
-          status: 'error',
-          message: `Could not propose a delegation: the drafting model returned an invalid plan format. ${NO_CONFIRMATION_CARD}`,
-        };
-      }
-      if (error instanceof DelegationDraftEmptySteps) {
-        return {
-          status: 'error',
-          message: `Could not propose a delegation: the drafted plan contained no valid steps. ${NO_CONFIRMATION_CARD}`,
-        };
-      }
-      if (error instanceof DelegationDraftInputInvalid) {
-        return {
-          status: 'error',
-          message: `Could not propose a delegation. ${error.message} ${NO_CONFIRMATION_CARD}`,
-        };
-      }
+      const reason = reasonOf(error);
       return {
         status: 'error',
-        message:
-          error instanceof Error
-            ? `Could not propose a delegation: ${error.name}. ${NO_CONFIRMATION_CARD}`
-            : `Could not propose a delegation. ${NO_CONFIRMATION_CARD}`,
+        message: `Could not propose a delegation${reason} ${NO_CONFIRMATION_CARD}`,
       };
     }
   }
@@ -215,6 +168,44 @@ export class ProposeDelegationToolGateway implements ToolGateway {
       userPrincipalOf(ctx.principal) !== undefined
     );
   }
+}
+
+/** What the model reads after a plan was drafted. */
+function outputOf(result: ProposeDelegationPlanResponse): JsonObject {
+  if (result.mode === 'auto_approved') {
+    return {
+      mode: result.mode,
+      goal: result.plan.goal,
+      ...(result.authorizationUrl
+        ? { authorizationUrl: result.authorizationUrl }
+        : {}),
+      message:
+        'This delegation met the automatic approval rules, so no confirmation card is shown. The chat already shows an Authorize & start button for it; ask the user to press that button. Do not repeat the authorization URL in your reply.',
+    };
+  }
+  return {
+    mode: result.mode,
+    goal: result.plan.goal,
+    message:
+      'A confirmation card with the plan is shown to the user. Tell the user to review it; nothing runs until they confirm.',
+  };
+}
+
+/** Why there is no plan. The message of an unknown error is only logged. */
+function reasonOf(error: unknown): string {
+  if (error instanceof DelegationDraftTimeout) {
+    return ': drafting the plan timed out.';
+  }
+  if (error instanceof DelegationDraftFormatInvalid) {
+    return ': the drafting model returned an invalid plan format.';
+  }
+  if (error instanceof DelegationDraftEmptySteps) {
+    return ': the drafted plan contained no valid steps.';
+  }
+  if (error instanceof DelegationDraftInputInvalid) {
+    return `. ${error.message}`;
+  }
+  return error instanceof Error ? `: ${error.name}.` : '.';
 }
 
 function userPrincipalOf(value: unknown): Principal | undefined {

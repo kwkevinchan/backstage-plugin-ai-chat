@@ -6,8 +6,8 @@ English | [繁體中文](../zh-TW/code-tour/04-streaming-and-reconnect.md)
   - `plugins/ai-chat-backend/src/adapters/http/sse.ts`
   - `plugins/ai-chat-backend/src/adapters/http/presenters/uiMessageStream.ts`
   - `plugins/ai-chat-backend/src/adapters/http/controllers/runs.ts`
-  - `plugins/ai-chat-backend/src/application/usecases/FollowSession.ts`
-  - `plugins/ai-chat-backend/src/application/EventChannel.ts`
+  - `plugins/ai-chat-backend/src/application/run/FollowSession.ts`
+  - `plugins/ai-chat-backend/src/application/run/EventChannel.ts`
   - `plugins/ai-chat/src/adapters/AiChatTransport.ts`
   - `plugins/ai-chat/src/application/useStreamReconnect.ts`
 - **Reference commit**: `0cd9dd1`
@@ -43,8 +43,8 @@ This stream does not use the SSE `id:` field, and it does not read `Last-Event-I
    - **What**: `RunSupervisor` uses `push` to put each event into the `EventChannel` of each subscriber. `push` does not wait. The reader takes the events out in order with `for await`. When the reader stops, the channel discards the remaining events.
    - **Why**: A slow reader must not make the loop slow. The first subscriber is the HTTP response of the request that started the Run. A page that connects again is a subscriber that joins later.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/EventChannel.ts#EventChannel`
-     - `plugins/ai-chat-backend/src/application/RunSupervisor.ts#RunSupervisor`
+     - `plugins/ai-chat-backend/src/application/run/EventChannel.ts#EventChannel`
+     - `plugins/ai-chat-backend/src/application/run/RunSupervisor.ts#RunSupervisor`
 3. **Change the events into a UI message stream.**
    - **What**: The presenter changes the model text into `text-start`, `text-delta` and `text-end`, and the reasoning into `reasoning-*`. It sends a tool call only when its item is complete. For each item, it sends a transient `data-item` that carries the `seq` of the item.
    - **Why**: Only the presenter knows the AI SDK protocol. The other layers see only events. The tool input is not known before the call is complete, so the presenter does not send it early.
@@ -66,21 +66,21 @@ This stream does not use the SSE `id:` field, and it does not read `Last-Event-I
    - **Why**: If the stream stays open for a Run that waits for approval, `useChat` stays in `streaming`, and the approval cannot be sent.
    - **Where**:
      - `plugins/ai-chat/src/adapters/AiChatTransport.ts#AiChatTransport`
-     - `plugins/ai-chat-backend/src/application/usecases/FollowSession.ts#FollowSession`
+     - `plugins/ai-chat-backend/src/application/run/FollowSession.ts#FollowSession`
 7. **The Run is on this backend: subscribe first, then read the items.**
    - **What**: `FollowSession` first calls `subscribe`, then reads the items. The model text that is in progress is not in the log yet, so it takes this text separately and gives it to the presenter as `resumeText`.
    - **Why**: Because it subscribes first, it does not miss items that are written during the read. Such an item appears both in the items and in the events, and the presenter uses the `seq` to skip the second one.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/usecases/FollowSession.ts#FollowSession`
+     - `plugins/ai-chat-backend/src/application/run/FollowSession.ts#FollowSession`
      - `plugins/ai-chat-backend/src/adapters/http/controllers/runs.ts#RunsController`
 8. **The Run is on another backend: read every second.**
    - **What**: `FollowSession` first sends the stored items again. Then, every second, it reads the items that are newer than the cursor, and sends only complete items. When the Run leaves `running`, it sends the same end as on this backend, and stops the reads. It also stops after 3 failed reads in a row.
    - **Why**: The events are only in the memory of the backend that runs the loop. All backends can see the database.
-   - **Where**: `plugins/ai-chat-backend/src/application/usecases/FollowSession.ts#FollowSession`
+   - **Where**: `plugins/ai-chat-backend/src/application/run/FollowSession.ts#FollowSession`
 9. **A person who has a share always reads the database.**
    - **What**: A person who has a share can follow only a live share. Even when the loop is on this backend, the reads happen every second, and each read reads the share again.
    - **Why**: The loop events carry tool output and text pieces that are outside the scope of the share. When the share is removed or expires, the stream ends within one interval.
-   - **Where**: `plugins/ai-chat-backend/src/application/sessionRead.ts#shareeView`
+   - **Where**: `plugins/ai-chat-backend/src/application/session/sessionRead.ts#shareeView`
 
 ## Rules
 
@@ -88,9 +88,9 @@ This stream does not use the SSE `id:` field, and it does not read `Last-Event-I
 | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | The items sent again and the events after them do not repeat; items whose `seq` was sent are skipped  | `plugins/ai-chat-backend/src/adapters/http/presenters/uiMessageStream.test.ts` |
 | `[DONE]` ends the stream; comment lines are sent while idle                                           | `plugins/ai-chat-backend/src/adapters/http/sse.test.ts`                        |
-| No `running` Run means no stream; the two ways to follow, on this backend and on another backend      | `plugins/ai-chat-backend/src/application/usecases/FollowSession.test.ts`       |
+| No `running` Run means no stream; the two ways to follow, on this backend and on another backend      | `plugins/ai-chat-backend/src/application/run/FollowSession.test.ts`            |
 | The stream of a Run on another backend sends no text pieces                                           | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                  |
-| When the reader stops, the channel closes only one time and discards the remaining events             | `plugins/ai-chat-backend/src/application/EventChannel.test.ts`                 |
+| When the reader stops, the channel closes only one time and discards the remaining events             | `plugins/ai-chat-backend/src/application/run/EventChannel.test.ts`             |
 | A 503 is sent again after `Retry-After`, at most 3 times                                              | `plugins/ai-chat/src/application/busyRetry.test.ts`                            |
 | The AI SDK parser can read the stream content, and the content does not carry the original error text | `plugins/ai-chat-backend/src/integration/http.test.ts`                         |
 

@@ -15,6 +15,7 @@
  */
 
 import type { Knex } from 'knex';
+import { withTimeout } from '../../application/abort';
 import type {
   Logger,
   RunCancelNotice,
@@ -293,12 +294,18 @@ export class PgRunCancelSignal implements RunCancelSignal {
     try {
       // A half-open connection never answers: the shutdown must not wait for
       // it, and the connection is destroyed either way.
-      await within(client.query(listenSql('UNLISTEN')), limitMs);
+      await withTimeout(client.query(listenSql('UNLISTEN')), limitMs, {
+        unref: true,
+      });
     } catch {
       // The connection is already gone, or it does not answer.
     }
     try {
-      await within(this.knex.client.destroyRawConnection(client), limitMs);
+      await withTimeout(
+        this.knex.client.destroyRawConnection(client),
+        limitMs,
+        { unref: true },
+      );
     } catch (error) {
       this.logger.warn(
         'Could not close the listener for cancellations of runs',
@@ -326,23 +333,4 @@ function listenSql(command: 'LISTEN' | 'UNLISTEN'): string {
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/** `work`, or a rejection once `ms` passed first. The timer does not keep the process alive. */
-async function within<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error(`no answer within ${ms} ms`)),
-          ms,
-        );
-        timer.unref?.();
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
 }

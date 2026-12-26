@@ -27,7 +27,7 @@ import {
   type ItemLog,
   type StepContext,
 } from '@kwkevinchan/ai-chat-harness';
-import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
+import type { AsyncTaskSourceConfig } from '../../config/asyncTaskSource';
 import {
   applyAsyncTaskNote,
   decodeAsyncTaskNote,
@@ -35,7 +35,7 @@ import {
   noteFromSnapshot,
   sameTaskNote,
   type AsyncTaskNote,
-} from '../../application/asyncTaskNotes';
+} from '../../application/asyncTasks/asyncTaskNotes';
 import type { Logger } from '../../application/ports';
 import type { RunRepository } from '../../application/ports/RunRepository';
 import { matchesActionPattern } from '../../domain/toolset';

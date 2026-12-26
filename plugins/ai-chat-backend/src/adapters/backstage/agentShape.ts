@@ -19,14 +19,8 @@ import type {
   AgentDefinition,
   PlanningMode,
 } from '@kwkevinchan/ai-chat-harness';
-import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-
-/**
- * The same shape as a toolset id: a letter, then letters, digits, and `-` or
- * `_` between those parts. Agents, skills, models and context providers share
- * it (X-01).
- */
-const EXTENSION_ID = /^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$/i;
+import { isExternalAgent } from '../../application/externalRuntime/externalAgent';
+import { assertExtensionId } from '../extensionId';
 
 const AGENT_FIELDS = new Set([
   'id',
@@ -70,15 +64,6 @@ export function assertAgentId(id: string, path: string): void {
   if (id.length > MAX_AGENT_ID_LENGTH) {
     throw new InputError(
       `${path}: the id of an agent may have at most ${MAX_AGENT_ID_LENGTH} characters`,
-    );
-  }
-}
-
-/** `path` is where the id is written, so the error can name it. */
-export function assertExtensionId(id: string, path: string): void {
-  if (!EXTENSION_ID.test(id)) {
-    throw new InputError(
-      `${path}: the id must start with a letter and may only have letters, digits, - and _ between them`,
     );
   }
 }
@@ -165,9 +150,7 @@ export function readExtensionAgent(value: unknown): AgentDefinition {
     throw new InputError('agent: id must be a string');
   assertAgentId(id, `agent ${id}`);
   const body = readAgentBody(value, `agent ${id}`);
-  const isExternal =
-    body.runtime !== undefined && body.runtime !== DEFAULT_AGENT_RUNTIME;
-  if (!isExternal && typeof body.systemPrompt !== 'string') {
+  if (!isExternalAgent(body) && typeof body.systemPrompt !== 'string') {
     throw new InputError(`agent ${id}: systemPrompt must be a string`);
   }
   return definitionFrom(id, body, body.systemPrompt ?? '');
@@ -212,9 +195,7 @@ export function assertExternalRuntime(
   knownRuntimes: ReadonlySet<string> | undefined,
   path: string,
 ): void {
-  if (body.runtime === undefined || body.runtime === DEFAULT_AGENT_RUNTIME) {
-    return;
-  }
+  if (!isExternalAgent(body)) return;
   const forbidden: string[] = [];
   if (body.toolsets !== undefined) forbidden.push('toolsets');
   if (body.skills !== undefined) forbidden.push('skills');

@@ -37,14 +37,14 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { toChatModelInputList } from '../presenters/modelInputs';
 import { UiMessageStreamPresenter } from '../presenters/uiMessageStream';
+import { afterSeqQuery } from '../schemas/fields';
 import {
-  afterSeqQuery,
   decisionBody,
   insertMessageBody,
-  parse,
   resumeBody,
   sendMessageBody,
-} from '../requestSchemas';
+} from '../schemas/runs';
+import { parse } from '../schemas/parse';
 import { sendUiMessageStream } from '../sse';
 
 export type RunUseCases = {

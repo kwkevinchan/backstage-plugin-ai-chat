@@ -16,22 +16,12 @@
 
 import { inCausalOrder } from '../inputs';
 import type { Item } from '../item';
-import {
-  ensureLeadingPage,
-  latestDirectUserSeq,
-  lookupOf,
-  oneLine,
-  replaceImages,
-  toSegments,
-} from './messages';
-import {
-  EARLIER_OMITTED,
-  STEPS_OMITTED,
-  SUMMARY_LABEL,
-  SUMMARY_NOTICE,
-} from './notices';
+import { EARLIER_OMITTED, STEPS_OMITTED } from './notices';
+import { ensureLeadingPage } from './pageContext';
 import { inRanges } from './ranges';
-import { joinParts, trailingContent } from './system';
+import { latestDirectUserSeq, replaceImages, toSegments } from './segments';
+import { joinParts, summaryMessage, trailingContent } from './system';
+import { oneLine } from './toolResults';
 import type {
   ModelInput,
   ModelInputRecord,
@@ -41,7 +31,7 @@ import type {
 
 /**
  * The model input that `record` was made for, from the log (D-34): the items
- * of `record.layout.items`, made into messages as `buildModelInput`
+ * of `record.layout.items`, made into messages as `modelInputOf`
  * does, with the decisions of the layout applied instead of the budget. The
  * log of the session may have more items; only those of the layout count.
  *
@@ -58,7 +48,6 @@ export function modelInputOfRecord(
   );
   const segments = toSegments(
     inCausalOrder(live),
-    lookupOf(live),
     latestDirectUserSeq(live),
     prompts,
   );
@@ -71,14 +60,7 @@ export function modelInputOfRecord(
     item => item.kind === 'summary' && item.seq === layout.summarySeq,
   );
   if (summary?.kind === 'summary') {
-    const summaryNotice =
-      prompts?.summaryNotice === false
-        ? SUMMARY_LABEL
-        : prompts?.summaryNotice ?? SUMMARY_NOTICE;
-    messages.push({
-      role: 'user',
-      content: `${summaryNotice}\n${summary.text}`,
-    });
+    messages.push(summaryMessage(summary.text, prompts));
   }
   if (layout.earlierOmitted && layout.summarySeq === undefined) {
     messages.push({ role: 'user', content: EARLIER_OMITTED });

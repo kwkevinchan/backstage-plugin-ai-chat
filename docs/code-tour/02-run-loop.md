@@ -3,7 +3,7 @@ English | [繁體中文](../zh-TW/code-tour/02-run-loop.md)
 # 02 — The Loop of a Run
 
 - **Covered paths**:
-  - `plugins/ai-chat-backend/src/application/RunSupervisor.ts`
+  - `plugins/ai-chat-backend/src/application/run/RunSupervisor.ts`
   - `packages/ai-chat-harness/src/application/AdvanceRun.ts`
   - `packages/ai-chat-harness/src/domain/nextAction.ts`
   - `packages/ai-chat-harness/src/application/steps/callModel.ts`
@@ -37,20 +37,20 @@ Each round, the loop looks only at the log. If the last entry in the log is a mo
    - **What**: `SendMessage` first calls `RunSupervisor.reserve`. If all slots are in use, it throws `BackendBusy`. During shutdown, it throws `ShuttingDown`. Only after it gets a slot does it call `KnexRunRepository.start` to create the Run.
    - **Why**: A refused request writes nothing. `concurrentRunsLimit` counts only this backend. `runsPerUser` counts all backends, in the transaction of `start`.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/usecases/SendMessage.ts#SendMessage`
-     - `plugins/ai-chat-backend/src/application/RunSupervisor.ts#RunSupervisor`
+     - `plugins/ai-chat-backend/src/application/run/SendMessage.ts#SendMessage`
+     - `plugins/ai-chat-backend/src/application/run/RunSupervisor.ts#RunSupervisor`
      - `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.ts#KnexRunRepository`
 2. **Collect what this Run needs.**
    - **What**: `buildRunRequest` reads the Agent, the model, the tool policy and the limits. `runLimits` makes the work time end 30 seconds before the user token expires.
    - **Why**: Tools run with the user token. A tool that still runs after the token expires fails.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/buildRunRequest.ts#buildRunRequest`
+     - `plugins/ai-chat-backend/src/application/run/buildRunRequest.ts#buildRunRequest`
      - `plugins/ai-chat-backend/src/domain/runLimits.ts#runLimits`
 3. **Start the loop.**
    - **What**: `launch` makes an `AbortController` for this Run, gives the fence and the signal to `AdvanceRun.execute`, and then renews the lease with a timer every 10 seconds.
    - **Why**: A model call can take longer than the lease (30 seconds). The timer keeps the lease from expiring during a call.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/RunSupervisor.ts#RunSupervisor`
+     - `plugins/ai-chat-backend/src/application/run/RunSupervisor.ts#RunSupervisor`
      - `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.ts#heartbeat`
 4. **Each round, call `heartbeat` first, then read the log again.**
    - **What**: `AdvanceRun` calls `heartbeat` each round. If it gets `cancelRequested`, it ends as `cancelled`. Then it reads the log with `fromLatestSummary`, which reads only the part after the latest summary.
@@ -78,25 +78,25 @@ Each round, the loop looks only at the log. If the last entry in the log is a mo
    - **What**: After the loop sends `run.ended`, `settle` writes the state. A normal end carries `requireAllRead`. If this Run still has user messages whose `seq` is larger than `read_up_to_seq`, `transition` throws `UnreadMessages`, `settle` returns `'unread'`, and `RunSupervisor` starts the loop again with the same lease. After more than `MAX_REREADS` (20) times, the Run ends with an error.
    - **Why**: While the model replies, the user can insert a message. The reread lets the model read it before the Run ends.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/RunSupervisor.ts#MAX_REREADS`
+     - `plugins/ai-chat-backend/src/application/run/RunSupervisor.ts#MAX_REREADS`
      - `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.ts#transition`
 9. **Stop, stuck Steps and shutdown.**
    - **What**: A stop request aborts the `AbortController`. If the Step does not stop in 10 seconds, `stopWatch` stops the wait and writes `cancelled` directly. `shutdown` first refuses new Runs, waits at most 20 seconds, and then marks the Runs that did not end as `expired`.
    - **Why**: A tool that ignores the signal must not hold a slot forever. A Run that is left at shutdown must have an end state, so that the screen does not show it as running forever.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/RunSupervisor.ts#DEFAULT_STOP_GRACE_MS`
-     - `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`
+     - `plugins/ai-chat-backend/src/application/run/RunSupervisor.ts#DEFAULT_STOP_GRACE_MS`
+     - `plugins/ai-chat-backend/src/application/run/ExpireStaleRuns.ts#ExpireStaleRuns`
 
 ## Rules
 
-| Rule                                                                                                                  | Test that guards it                                                                                                                                                                                                                                                                      |
-| --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Only the log decides the next step; the five rules apply in order                                                     | `packages/ai-chat-harness/src/domain/nextAction.test.ts`                                                                                                                                                                                                                                 |
-| One conversation has at most one Run that did not end; all writes after a lost lease are refused                      | `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.test.ts`                                                                                                                                                                                                             |
-| Each `ItemLog` implementation obeys the same contract                                                                 | `packages/ai-chat-harness/src/testing/InMemoryItemLog.test.ts`, `plugins/ai-chat-backend/src/adapters/persistence/KnexItemLog.test.ts`                                                                                                                                                   |
-| The behavior of slots, the stop grace period, shutdown and rereads                                                    | `plugins/ai-chat-backend/src/application/RunSupervisor.test.ts`, `plugins/ai-chat-backend/src/application/RunSupervisor.cancel.test.ts`, `plugins/ai-chat-backend/src/application/RunSupervisor.shutdown.test.ts`, `plugins/ai-chat-backend/src/application/RunSupervisor.model.test.ts` |
-| Two backends share a database: one continues a Run, shutdown ends only its own Runs, and a Run stops without shutdown | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                                                                                                                                                                                            |
-| After an abort, the model stream sends nothing more                                                                   | `packages/ai-chat-harness/src/application/abortStall.test.ts`                                                                                                                                                                                                                            |
+| Rule                                                                                                                  | Test that guards it                                                                                                                                                                                                                                                                                      |
+| --------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Only the log decides the next step; the five rules apply in order                                                     | `packages/ai-chat-harness/src/domain/nextAction.test.ts`                                                                                                                                                                                                                                                 |
+| One conversation has at most one Run that did not end; all writes after a lost lease are refused                      | `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.test.ts`                                                                                                                                                                                                                             |
+| Each `ItemLog` implementation obeys the same contract                                                                 | `packages/ai-chat-harness/src/testing/InMemoryItemLog.test.ts`, `plugins/ai-chat-backend/src/adapters/persistence/KnexItemLog.test.ts`                                                                                                                                                                   |
+| The behavior of slots, the stop grace period, shutdown and rereads                                                    | `plugins/ai-chat-backend/src/application/run/RunSupervisor.test.ts`, `plugins/ai-chat-backend/src/application/run/RunSupervisor.cancel.test.ts`, `plugins/ai-chat-backend/src/application/run/RunSupervisor.shutdown.test.ts`, `plugins/ai-chat-backend/src/application/run/RunSupervisor.model.test.ts` |
+| Two backends share a database: one continues a Run, shutdown ends only its own Runs, and a Run stops without shutdown | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                                                                                                                                                                                                            |
+| After an abort, the model stream sends nothing more                                                                   | `packages/ai-chat-harness/src/application/abortStall.test.ts`                                                                                                                                                                                                                                            |
 
 ## Related
 

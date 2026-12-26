@@ -15,8 +15,8 @@
  */
 
 import { callTool, say } from '../testing';
-import { kit, sessionId } from '../testing/fixture';
-import { readTool, toolMessages } from '../testing/toolFixtures';
+import { kit, sessionId } from './__testUtils__/kit';
+import { readTool, toolMessages } from './__testUtils__/tools';
 
 describe('AdvanceRun: an answer', () => {
   it('reports the run, the step and the text in order, and writes one agent_message', async () => {

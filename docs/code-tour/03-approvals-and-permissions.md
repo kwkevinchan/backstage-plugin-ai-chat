@@ -5,9 +5,10 @@ English | [繁體中文](../zh-TW/code-tour/03-approvals-and-permissions.md)
 - **Covered paths**:
   - `packages/ai-chat-harness/src/domain/policy.ts`
   - `packages/ai-chat-harness/src/application/steps/callModel.ts`
+  - `packages/ai-chat-harness/src/application/steps/classifyToolCall.ts`
   - `packages/ai-chat-harness/src/application/steps/executeTools.ts`
-  - `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts`
-  - `plugins/ai-chat-backend/src/application/resumeIfDecided.ts`
+  - `plugins/ai-chat-backend/src/application/run/DecideApproval.ts`
+  - `plugins/ai-chat-backend/src/application/run/resumeIfDecided.ts`
   - `plugins/ai-chat-backend/src/adapters/tools/toolGuard.ts`
   - `plugins/ai-chat-backend/src/application/AuditedToolGateway.ts`
   - `plugins/ai-chat-backend/src/adapters/backstage/PermissionAccessControl.ts`
@@ -50,7 +51,7 @@ While the Run waits for approval, its state is `waiting_approval`. No backend ho
 3. **Close the calls that cannot run immediately.**
    - **What**: If the tool does not exist, or the input does not match the schema, the result is `invalid`. If the policy is `deny`, or the call is over the tool call limit, the result is `denied`. These results are written in the same append as the call.
    - **Why**: These calls do not need to ask the user. One write means that the log has no intermediate state of "a call that will never have a result".
-   - **Where**: `packages/ai-chat-harness/src/application/steps/callModel.ts#classify`
+   - **Where**: `packages/ai-chat-harness/src/application/steps/classifyToolCall.ts#classifyToolCall`
 4. **Stop and wait for approval.**
    - **What**: `needsApproval` returns true for a call whose `policy` is `ask` or that is not read-only. If `decideNextAction` finds such a call without a decision, it returns `wait_approval`. `RunSupervisor` writes the Run as `waiting_approval`, clears the lease and releases the slot.
    - **Why**: The calls of one Step run only after all of them have a decision. This prevents writes that run only half.
@@ -61,13 +62,13 @@ While the Run waits for approval, its state is `waiting_approval`. No backend ho
    - **What**: `POST /sessions/:id/tool-calls/:callId/decision` goes to `DecideApproval`. It first makes sure that the caller is the owner and that `ai-chat.session.read` allows it. Then it makes sure that this call needs approval, has no result, and that the Run is in `waiting_approval`. Last, it writes an audit event and an `approval` item.
    - **Why**: A person who has a share can read the conversation but cannot approve. When two requests decide the same call at the same time, the unique index on the items lets the decision that is written first apply.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval`
-     - `plugins/ai-chat-backend/src/application/sessionRead.ts#assertOwnerCanRead`
+     - `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`
+     - `plugins/ai-chat-backend/src/application/session/sessionRead.ts#assertOwnerCanRead`
 6. **Continue after all calls have a decision.**
    - **What**: `resumeIfDecided` makes sure that no call of this Step still waits, reserves a slot, and then calls `acquireLease`. The request that gets the lease starts the loop, and its response is the stream of the Run.
    - **Why**: Any backend can receive the last decision. `acquireLease` is a conditional UPDATE, so the database decides which request gets it.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/resumeIfDecided.ts#resumeIfDecided`
+     - `plugins/ai-chat-backend/src/application/run/resumeIfDecided.ts#resumeIfDecided`
      - `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.ts#acquireLease`
 7. **Check again before the tool runs.**
    - **What**: `executeTools` writes a `denied` result for a refused call. For a call that is not read-only, it calls `heartbeat` one time, then writes `tool_started`. `runGuardedExecute` uses the current configuration to make sure that the tool still exists, is still read-only, that the input still matches the schema, and that the policy did not change. Then it uses one write from the write limit.

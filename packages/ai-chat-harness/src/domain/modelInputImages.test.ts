@@ -16,13 +16,20 @@
 
 import type { AttachmentRef, Item, ItemBody } from './item';
 import {
-  buildModelInput,
   buildSummaryInput,
   planSummary,
   type ContextBudget,
   type ModelMessage,
 } from './modelInput';
-import { agent, agentSays, budget, log, tool, user } from './fixtures';
+import { buildModelInput } from './__testUtils__/modelInput';
+import {
+  agent,
+  agentSays,
+  budget,
+  log,
+  tool,
+  user,
+} from './__testUtils__/items';
 
 const ref = (id: string, size = 1000, name = `${id}.png`): AttachmentRef => ({
   id,

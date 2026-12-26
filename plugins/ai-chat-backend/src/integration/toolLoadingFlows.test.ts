@@ -30,7 +30,7 @@ import {
   say,
 } from '@kwkevinchan/ai-chat-harness/testing';
 import { createCatalogSkillProvider } from '../adapters/skills/catalogSkillProvider';
-import { DEFAULT_TOOL_LOADING_SETTINGS } from '../toolLoadingConfig';
+import { DEFAULT_TOOL_LOADING_SETTINGS } from '../application/toolLoading';
 import { createWorld, jane } from './__testUtils__';
 
 function makeManyToolsGateway(

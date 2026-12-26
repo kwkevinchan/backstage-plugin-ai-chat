@@ -14,41 +14,14 @@
  * limitations under the License.
  */
 
-import {
-  decidePolicy,
-  decisionOf,
-  needsApproval,
-  type Item,
-  type ToolCallItem,
-  type ToolDescriptor,
-  type ToolResultBody,
-} from '../../domain';
+import type { Item, ToolCallItem } from '../../domain';
+import { RESULT_LOST_MESSAGE } from '../../domain/modelInput/notices';
 import type { HarnessEvent } from '../events';
 import type { ItemDraft } from '../ports/ItemLog';
-import type { ToolOutput } from '../ports/ToolGateway';
 import type { AdvanceRunDeps, AdvanceRunRequest } from '../types';
-import { runAfterToolCall, settle } from './hooks';
-import { msSince, observeResults, type ResultMeasure } from './observe';
-import { UPDATE_PLAN_TOOL_ID, executeUpdatePlan } from './plan';
-import { DESCRIBE_PORTAL_TOOL_ID, describePortalDescriptor } from './portal';
-import {
-  READ_CURRENT_PAGE_TOOL_ID,
-  READ_CURRENT_PAGE_UNAVAILABLE_MESSAGE,
-  executeReadCurrentPage,
-} from './readCurrentPage';
-import {
-  LOAD_SKILL_TOOL_ID,
-  executeLoadSkill,
-  loadSkillDescriptor,
-  resolveStepSkills,
-} from './skills';
-import {
-  FIXED_BUILT_IN_TOOL_IDS,
-  LOAD_TOOLS_TOOL_ID,
-  executeLoadTools,
-  resolveSkillToolActivation,
-} from './toolLoading';
-import { stepContextOf } from './stepContext';
+import { abortOf } from './abortable';
+import { observeResults, type ResultMeasure } from './observe';
+import { decisionFor, settleCall, type CallOutcome } from './runToolCall';
 
 /**
  * Calls that may run together: a stretch of read-only calls, or one call that
@@ -57,22 +30,9 @@ import { stepContextOf } from './stepContext';
  */
 type Batch = { calls: ToolCallItem[]; concurrent: boolean };
 
-/**
- * What became of one call: a draft to write (a result, or `denied`), nothing
- * to write (the call waits for a decision), or the run stopped before the
- * call had a result.
- */
-type Outcome =
-  | { kind: 'write'; drafts: ItemDraft[]; timedOut?: true }
-  | { kind: 'skip' }
-  | { kind: 'aborted' };
-
 /** The result of a change that does not run after an earlier one went over its time. */
 const AFTER_WRITE_TIMEOUT_MESSAGE =
   'Not run: an earlier change of this step did not answer in time and may still be running.';
-
-/** The largest delay `setTimeout` takes. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * Runs the calls of the last step that have no result (D-09, D-25, P-01 to
@@ -153,8 +113,7 @@ export async function* executeTools(
       kind: 'tool_result',
       callId: call.callId,
       status: 'unknown',
-      message:
-        'The call started but its result was lost. It may or may not have run, and it is not run again.',
+      message: RESULT_LOST_MESSAGE,
     }));
     yield* write(...unknown);
   }
@@ -259,7 +218,7 @@ async function* runConcurrently(
 ): AsyncGenerator<HarnessEvent, 'aborted' | undefined> {
   const limit = Math.max(1, req.limits.readConcurrency);
   const decisions = calls.map(call => decisionFor(items, call));
-  const outcomes: (Outcome | undefined)[] = calls.map(() => undefined);
+  const outcomes: (CallOutcome | undefined)[] = calls.map(() => undefined);
   const running = new Set<Promise<void>>();
   // Ends the calls still running when the stretch is left, also by an error.
   const stop = new AbortController();
@@ -312,177 +271,6 @@ async function* runConcurrently(
   }
 }
 
-function decisionFor(
-  items: readonly Item[],
-  call: ToolCallItem,
-): 'allow' | 'deny' | undefined {
-  const decision = needsApproval(call)
-    ? decisionOf(items, call.callId)
-    : 'allow';
-  if (decision !== 'allow' && decision !== 'deny' && decision !== undefined) {
-    throw new Error(
-      `The decision of call ${call.callId} is not allow or deny: ${String(
-        decision,
-      )}`,
-    );
-  }
-  return decision;
-}
-
-/**
- * The outcome of one call with its decision: runs it when it is `allow`,
- * within its time, and passes the result through the `afterToolCall` hooks.
- * What it measures goes to `measures`.
- */
-async function settleCall(
-  deps: AdvanceRunDeps,
-  req: AdvanceRunRequest,
-  items: readonly Item[],
-  call: ToolCallItem,
-  decision: 'allow' | 'deny' | undefined,
-  measures: Map<string, ResultMeasure>,
-): Promise<Outcome> {
-  if (decision === undefined) return { kind: 'skip' };
-  if (decision === 'deny') {
-    measures.set(call.callId, { reason: 'user' });
-    return {
-      kind: 'write',
-      drafts: [
-        {
-          kind: 'tool_result',
-          callId: call.callId,
-          status: 'denied',
-          deniedReason: 'user',
-          message: 'The user denied this call.',
-        },
-      ],
-    };
-  }
-  if (call.toolId === UPDATE_PLAN_TOOL_ID) {
-    // The plan is the effect of the call, written with its result at the
-    // place of the call. The hooks see the result before that write.
-    const updated = executeUpdatePlan(call);
-    const output = await runAfterToolCall(
-      deps.extensions,
-      call,
-      updated.output,
-      req.signal,
-    );
-    return {
-      kind: 'write',
-      drafts: [
-        // A hook that failed or changed the result to an error leaves the plan
-        // as it was: the model sees an error and must not find a new plan.
-        ...(updated.plan && output.status === 'ok'
-          ? [{ kind: 'plan_update' as const, plan: updated.plan }]
-          : []),
-        resultOf(call, output),
-      ],
-    };
-  }
-  if (call.toolId === READ_CURRENT_PAGE_TOOL_ID) {
-    const raw: ToolOutput =
-      req.readCurrentPageEnabled === true
-        ? executeReadCurrentPage(items, call.callId)
-        : {
-            status: 'ok',
-            output: {
-              captured: false,
-              message: READ_CURRENT_PAGE_UNAVAILABLE_MESSAGE,
-            },
-          };
-    const output = await runAfterToolCall(
-      deps.extensions,
-      call,
-      raw,
-      req.signal,
-    );
-    return {
-      kind: 'write',
-      drafts: [resultOf(call, output)],
-    };
-  }
-  const ran = await runInTime(deps, req, call);
-  if (!ran) return { kind: 'aborted' };
-  const { output: raw, durationMs } = ran;
-  measures.set(call.callId, { durationMs });
-  const output = await runAfterToolCall(deps.extensions, call, raw, req.signal);
-  return {
-    kind: 'write',
-    drafts: [resultOf(call, output)],
-    ...(raw.status === 'timeout' && { timedOut: true as const }),
-  };
-}
-
-/**
- * Runs one call with a signal that also aborts after `toolTimeoutSeconds`
- * (P-02), and how long it took. `undefined` means the run stopped first.
- */
-async function runInTime(
-  deps: AdvanceRunDeps,
-  req: AdvanceRunRequest,
-  call: ToolCallItem,
-): Promise<{ output: ToolOutput; durationMs: number } | undefined> {
-  const startedAt = deps.clock.now().getTime();
-  const output = await runWithTimeout(deps, req, call);
-  return output && { output, durationMs: msSince(deps, startedAt) };
-}
-
-async function runWithTimeout(
-  deps: AdvanceRunDeps,
-  req: AdvanceRunRequest,
-  call: ToolCallItem,
-): Promise<ToolOutput | undefined> {
-  const seconds = req.limits.toolTimeoutSeconds;
-  const timeout = new AbortController();
-  const timer = setTimeout(
-    () => timeout.abort(),
-    Math.min(Math.max(0, seconds * 1000), MAX_TIMER_MS),
-  );
-  // A host that drops the generator must not be kept alive by the timer.
-  timer.unref?.();
-  const signal = AbortSignal.any([req.signal, timeout.signal]);
-  try {
-    // A tool that ignores the signal must not hold up the step.
-    const settled = await settle(
-      () => run(deps, { ...req, signal }, call),
-      signal,
-    );
-    if (!settled.aborted && settled.ok && settled.value) return settled.value;
-    if (req.signal.aborted) return undefined;
-    if (timeout.signal.aborted) {
-      return {
-        status: 'timeout',
-        message:
-          call.readOnly === true
-            ? `The tool did not answer within ${seconds} seconds.`
-            : `The tool did not answer within ${seconds} seconds. It may still have made its change, and it is not run again.`,
-      };
-    }
-    return { status: 'error', message: 'The tool gave no result.' };
-  } finally {
-    clearTimeout(timer);
-    timeout.abort();
-  }
-}
-
-/** A promise that resolves when the signal aborts, and its clean-up. */
-function abortOf(signal: AbortSignal): {
-  promise: Promise<void>;
-  dispose: () => void;
-} {
-  let onAbort = () => {};
-  const promise = new Promise<void>(resolve => {
-    onAbort = () => resolve();
-    if (signal.aborted) resolve();
-    else signal.addEventListener('abort', onAbort, { once: true });
-  });
-  return {
-    promise,
-    dispose: () => signal.removeEventListener('abort', onAbort),
-  };
-}
-
 function batchesOf(calls: readonly ToolCallItem[]): Batch[] {
   const batches: Batch[] = [];
   for (const call of calls) {
@@ -494,130 +282,4 @@ function batchesOf(calls: readonly ToolCallItem[]): Batch[] {
     }
   }
   return batches;
-}
-
-async function listOfferedExternalTools(
-  deps: AdvanceRunDeps,
-  req: AdvanceRunRequest,
-): Promise<ToolDescriptor[] | undefined> {
-  const listed = await settle(
-    () => deps.tools.list(req.ctx, { signal: req.signal }),
-    req.signal,
-  );
-  if (listed.aborted) return undefined;
-  if (!listed.ok) throw listed.error;
-  // `describe_portal` loads on demand like a tool of the gateway, and takes
-  // the place of a tool of the gateway with its id.
-  const tools = req.describePortal
-    ? [
-        ...listed.value.filter(tool => tool.id !== DESCRIBE_PORTAL_TOOL_ID),
-        describePortalDescriptor(),
-      ]
-    : listed.value;
-  return tools.filter(
-    tool =>
-      !FIXED_BUILT_IN_TOOL_IDS.has(tool.id) &&
-      decidePolicy(tool, req.policy) !== 'deny',
-  );
-}
-
-/** Runs one call. `undefined` means the signal aborted. */
-async function run(
-  deps: AdvanceRunDeps,
-  req: AdvanceRunRequest,
-  call: ToolCallItem,
-): Promise<ToolOutput | undefined> {
-  if (call.toolId === LOAD_SKILL_TOOL_ID) {
-    const activeSkills = await resolveStepSkills(
-      req.agent,
-      deps.extensions,
-      stepContextOf(req, call.step),
-    );
-    if (activeSkills === undefined) return undefined;
-    return executeLoadSkill(
-      call,
-      req,
-      activeSkills,
-      req.toolLoading
-        ? async skill => {
-            try {
-              const offered = await listOfferedExternalTools(deps, req);
-              if (offered === undefined) return undefined;
-              return resolveSkillToolActivation({
-                skill,
-                offered,
-                policy: req.policy,
-                budget: req.budget,
-                toolLoading: req.toolLoading,
-              });
-            } catch {
-              return { kind: 'none' };
-            }
-          }
-        : undefined,
-    );
-  }
-  if (call.toolId === LOAD_TOOLS_TOOL_ID) {
-    const activeSkills = await resolveStepSkills(
-      req.agent,
-      deps.extensions,
-      stepContextOf(req, call.step),
-    );
-    if (activeSkills === undefined) return undefined;
-    const loadSkillOffered =
-      activeSkills.length > 0 &&
-      decidePolicy(loadSkillDescriptor(activeSkills), req.policy) !== 'deny';
-    try {
-      const offered = await listOfferedExternalTools(deps, req);
-      if (offered === undefined) return undefined;
-      return executeLoadTools(call, {
-        offered,
-        activeSkills: loadSkillOffered ? activeSkills : [],
-        policy: req.policy,
-        budget: req.budget,
-        toolLoading: req.toolLoading,
-      });
-    } catch (error) {
-      if (req.signal.aborted) return undefined;
-      return {
-        status: 'error',
-        message: error instanceof Error ? error.message : String(error),
-      };
-    }
-  }
-  try {
-    if (call.toolId === DESCRIBE_PORTAL_TOOL_ID && req.describePortal) {
-      return { status: 'ok', output: req.describePortal() };
-    }
-    const output = await deps.tools.execute(call, req.ctx, {
-      signal: req.signal,
-    });
-    if (
-      typeof output === 'object' &&
-      output !== null &&
-      !Array.isArray(output)
-    ) {
-      return output;
-    }
-    return req.signal.aborted
-      ? undefined
-      : { status: 'error', message: 'The tool gave no result.' };
-  } catch (error) {
-    if (req.signal.aborted) return undefined;
-    return {
-      status: 'error',
-      message: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
-
-function resultOf(call: ToolCallItem, output: ToolOutput): ToolResultBody {
-  return {
-    kind: 'tool_result',
-    callId: call.callId,
-    status: output.status,
-    ...(output.output !== undefined ? { output: output.output } : {}),
-    ...(output.truncated !== undefined ? { truncated: output.truncated } : {}),
-    ...(output.message !== undefined ? { message: output.message } : {}),
-  };
 }

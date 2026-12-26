@@ -18,7 +18,7 @@ import type {
   ModelInput,
   ModelStreamOptions,
 } from '@kwkevinchan/ai-chat-harness';
-import type { ExecutionPlanDraftInput } from '../../domain/delegationPlan';
+import type { ExecutionPlanDraftInput } from '../../domain/delegation';
 import {
   DelegationDraftEmptySteps,
   DelegationDraftFormatInvalid,

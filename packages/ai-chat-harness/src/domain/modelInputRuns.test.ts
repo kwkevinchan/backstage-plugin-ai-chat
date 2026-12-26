@@ -15,7 +15,8 @@
  */
 
 import type { Item } from './item';
-import { buildModelInput, buildSummaryInput } from './modelInput';
+import { buildSummaryInput } from './modelInput';
+import { buildModelInput } from './__testUtils__/modelInput';
 import {
   agent,
   agentSays,
@@ -27,7 +28,7 @@ import {
   result,
   tool,
   user,
-} from './fixtures';
+} from './__testUtils__/items';
 
 describe('buildModelInput: calls of two runs with the same step number', () => {
   it('does not put them in one assistant message', () => {
