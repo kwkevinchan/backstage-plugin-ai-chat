@@ -191,18 +191,23 @@
 
 - 請求本文：
 
-| 欄位              | 說明                                                       |
-| ----------------- | ---------------------------------------------------------- |
-| `agentId`         | 1 到 255 字元。省略時用預設的 Agent                        |
-| `title`           | 1 到 200 字元，前後空白會去掉                              |
-| `entityRef`       | 綁定一個實體，之後不能改。要有 kind                        |
-| `enabledToolsets` | 最多 100 個工具集 id。省略時，開啟使用者可以用的預設工具集 |
+| 欄位              | 說明                                                        |
+| ----------------- | ----------------------------------------------------------- |
+| `agentId`         | 1 到 255 字元。省略時用預設的 Agent                         |
+| `title`           | 1 到 200 字元，前後空白會去掉                               |
+| `entityRef`       | 綁定一個實體，之後不能改。要有 kind                         |
+| `enabledToolsets` | 最多 100 個工具集 id。省略時，開啟使用者可以用的預設工具集  |
+| `modelId`         | 選填，Agent 允許的模型 id                                   |
+| `reasoningEffort` | 選填，推理強度（`low`、`medium`、`high`，或 `null` 用預設） |
 
 - 回應 201：`ChatSession`。
 - 錯誤：
   - 400 `InputError`：工具集不存在，或使用者不能用它。
   - 400 `InputError`：Agent 不存在。
   - 400 `InputError`：實體不存在，或使用者讀不到它。兩種情況的訊息相同。
+  - 400 `ModelNotAllowed`：Agent 不允許該 `modelId`。
+  - 400 `ReasoningNotSupported`：選用模型不支援 `reasoningEffort`。
+  - 400 `ModelSelectionNotSupported`：Agent 使用外部執行環境，不能指定 `modelId` 或 `reasoningEffort`。
 
 ### `GET /sessions/{id}`
 
@@ -219,13 +224,16 @@
 
 ### `PATCH /sessions/{id}`
 
-改標題、釘選、封存狀態或工具集。只改本文裡有的欄位。
+改標題、釘選、封存狀態、工具集、模型選擇或自動核准設定。只改本文裡有的欄位。
 
-- 請求本文：`title`（1 到 200 字元；`null` 移除標題）、`pinned`、`archived`、`enabledToolsets`（最多 100 個）。
+- 請求本文：`title`（1 到 200 字元；`null` 移除標題）、`pinned`、`archived`、`enabledToolsets`（最多 100 個）、`modelId`、`reasoningEffort`（`low`、`medium`、`high` 或 `null`）、`autoApproveTasks`（布林值，預設 `false`；複製出的新對話一律從 `false` 開始）。
 - 回應 200：改過的 `ChatSession`。
 - 錯誤：
   - 400 `InputError`：工具集不存在。
   - 400 `InputError`：新加進 `enabledToolsets` 的工具集，使用者不能用。已經開著的工具集保留。
+  - 400 `ModelNotAllowed`：Agent 不允許該 `modelId`。
+  - 400 `ReasoningNotSupported`：選用模型不支援 `reasoningEffort`。
+  - 400 `ModelSelectionNotSupported`：Agent 使用外部執行環境，不能指定 `modelId` 或 `reasoningEffort`。
   - 404。
 
 ### `DELETE /sessions/{id}`
@@ -464,19 +472,22 @@
 - 被拒絕的訊息不儲存。
 - 錯誤：
 
-| 狀態 | `error.name`              | 原因                                                                   |
-| ---- | ------------------------- | ---------------------------------------------------------------------- |
-| 400  | `InputError`              | 本文不符合規則，或沒有文字也沒有圖片                                   |
-| 400  | `AttachmentNotFound`      | `attachmentIds` 的圖片不存在，或不在這個對話                           |
-| 400  | `TooManyAttachments`      | 圖片超過 `aiChat.input.images.maxPerMessage`                           |
-| 400  | `ImagesNotSupported`      | 帶了圖片，但 `aiChat.llm.images` 不是 `true`，或外部執行環境不支援圖片 |
-| 400  | `TooManyImageBytes`       | 圖片的總位元組超過 `aiChat.input.images.maxBytesPerInput`              |
-| 400  | `TooManyReferences`       | 引用超過 `aiChat.input.references.maxPerMessage`                       |
-| 404  | `NotFoundError`           | 對話不是呼叫者的                                                       |
-| 409  | `ConflictError`           | 對話有還沒結束的 Run，包含等待核准的 Run                               |
-| 429  | `TooManyActiveRuns`       | 使用者在其他對話已有 `aiChat.runsPerUser` 個執行中的 Run               |
-| 503  | `BackendBusy`             | 這個後端已到 `aiChat.concurrentRunsLimit`。`Retry-After: 3`            |
-| 503  | `ServiceUnavailableError` | 後端正在關閉。`Retry-After: 1`                                         |
+| 狀態 | `error.name`                 | 原因                                                                   |
+| ---- | ---------------------------- | ---------------------------------------------------------------------- |
+| 400  | `InputError`                 | 本文不符合規則，或沒有文字也沒有圖片                                   |
+| 400  | `AttachmentNotFound`         | `attachmentIds` 的圖片不存在，或不在這個對話                           |
+| 400  | `TooManyAttachments`         | 圖片超過 `aiChat.input.images.maxPerMessage`                           |
+| 400  | `ImagesNotSupported`         | 帶了圖片，但 `aiChat.llm.images` 不是 `true`，或外部執行環境不支援圖片 |
+| 400  | `TooManyImageBytes`          | 圖片的總位元組超過 `aiChat.input.images.maxBytesPerInput`              |
+| 400  | `TooManyReferences`          | 引用超過 `aiChat.input.references.maxPerMessage`                       |
+| 400  | `ModelNotAllowed`            | 對話選用的模型已不再允許給這個 Agent                                   |
+| 400  | `ReasoningNotSupported`      | 對話選用的模型不支援已設定的推理強度                                   |
+| 400  | `ModelSelectionNotSupported` | 對話的 Agent 使用外部執行環境，不接受模型或推理強度設定                |
+| 404  | `NotFoundError`              | 對話不是呼叫者的                                                       |
+| 409  | `ConflictError`              | 對話有還沒結束的 Run，包含等待核准的 Run                               |
+| 429  | `TooManyActiveRuns`          | 使用者在其他對話已有 `aiChat.runsPerUser` 個執行中的 Run               |
+| 503  | `BackendBusy`                | 這個後端已到 `aiChat.concurrentRunsLimit`。`Retry-After: 3`            |
+| 503  | `ServiceUnavailableError`    | 後端正在關閉。`Retry-After: 1`                                         |
 
 ### `POST /sessions/{id}/runs/{runId}/messages`
 

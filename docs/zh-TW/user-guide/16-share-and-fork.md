@@ -23,11 +23,11 @@
 3. 在 **Mode** 選一種：
    - **Snapshot**：只分享建立分享當下為止的內容。這是預設值。
    - **Live updating**：分享隨對話更新，直到分享到期。
-4. **Include tool outputs** 預設勾選。取消勾選後，分享對象看不到任何工具輸出。
+4. 選 **Specific people or groups** 時，**Include tool outputs** 預設勾選。取消勾選後，分享對象看不到任何工具輸出（對話框頂端在指定人模式下仍固定顯示 `Recipients will see tool outputs retrieved with your permissions.` 作為靜態提醒）。
 5. 若 **Mode** 是 **Live updating**，還有兩個欄位：
    - **Include later tool outputs**：預設不勾選。不勾選時，分享之後新增的工具輸出不會分享。
    - **Expires in (hours)**：分享的存活時間。留空時使用預設值 24 小時。上限預設是 72 小時。
-6. 若要分享給所有登入者，在 **Share with** 選 **Anyone signed in with the link**。這時不用選對象。能登入 Backstage 而且有連結的人都能讀這個對話，包括之後才加入的人。guest 使用者在這裡不算登入。選這一項時，**Include tool outputs** 預設不勾選。若你自己改過 **Include tool outputs**，在兩個選項之間切換時會保留你的選擇。管理者設定 `aiChat.sharing.signedInUsers.enabled: false` 時，對話框不顯示這個選項。
+6. 若要分享給所有登入者，在 **Share with** 選 **Anyone signed in with the link**。這時不用選對象。能登入 Backstage 而且有連結的人都能讀這個對話，包括之後才加入的人。guest 使用者在這裡不算登入。選這一項時，**Include tool outputs** 預設不勾選，而且只有在勾選 **Include tool outputs** 時，對話框頂端才會顯示工具輸出權限提醒。若你自己改過 **Include tool outputs**，在兩個選項之間切換時會保留你的選擇。管理者設定 `aiChat.sharing.signedInUsers.enabled: false` 時，對話框不顯示這個選項。
 7. 按 **Create share**。**Active shares** 清單出現新的一列。這一列顯示對象的名稱，旁邊保留 ref，例如 `Alice user:default/alice (snapshot, created <時間>)`，或顯示 `Anyone signed in with the link`。即時分享的那一列寫 `(live, expires <時間>)`。
 8. 若對象是群組，對話框寫出警告：之後加入群組的人，也看得到這個對話。只有該群組的直接成員讀得到，除非登入設定會展開上層群組。子群組的成員不會只因為屬於子群組就讀得到。
 9. 若有有效的即時分享，對話頂端出現 **Live sharing with:** 與對象清單。按對象旁的 **Stop** 停止分享。

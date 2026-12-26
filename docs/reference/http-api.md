@@ -197,12 +197,17 @@ Creates an empty Session.
 | `title`           | 1 to 200 characters; leading and trailing whitespace is trimmed                      |
 | `entityRef`       | Binds an entity permanently (cannot be changed later). Must include a kind           |
 | `enabledToolsets` | At most 100 toolset ids. When omitted, enables the default toolsets the user can use |
+| `modelId`         | Optional model id allowed for the Agent                                              |
+| `reasoningEffort` | Optional reasoning effort (`low`, `medium`, `high`, or `null` for default)           |
 
 - Response 201: `ChatSession`.
 - Errors:
   - 400 `InputError`: toolset does not exist, or the user cannot use it.
   - 400 `InputError`: Agent does not exist.
   - 400 `InputError`: entity does not exist, or the user cannot read it. Both cases return the same message.
+  - 400 `ModelNotAllowed`: `modelId` is not allowed for the Agent.
+  - 400 `ReasoningNotSupported`: `reasoningEffort` is set for a model that does not support reasoning effort.
+  - 400 `ModelSelectionNotSupported`: `modelId` or `reasoningEffort` is set on an Agent that uses an external runtime.
 
 ### `GET /sessions/{id}`
 
@@ -219,13 +224,16 @@ Reads a Session, including its records and any active Run.
 
 ### `PATCH /sessions/{id}`
 
-Updates the title, pinned state, archived state, or enabled toolsets. Updates only fields present in the body.
+Updates the title, pinned state, archived state, enabled toolsets, model selection, or auto-approve settings. Updates only fields present in the body.
 
-- Request body: `title` (1 to 200 characters; `null` clears the title), `pinned`, `archived`, `enabledToolsets` (at most 100), `autoApproveTasks` (boolean; default false; a fork always starts false).
+- Request body: `title` (1 to 200 characters; `null` clears the title), `pinned`, `archived`, `enabledToolsets` (at most 100), `modelId`, `reasoningEffort` (`low`, `medium`, `high`, or `null`), `autoApproveTasks` (boolean; default false; a fork always starts false).
 - Response 200: the updated `ChatSession`.
 - Errors:
   - 400 `InputError`: toolset does not exist.
   - 400 `InputError`: user cannot use a toolset newly added to `enabledToolsets`. Already-enabled toolsets stay enabled.
+  - 400 `ModelNotAllowed`: `modelId` is not allowed for the Agent.
+  - 400 `ReasoningNotSupported`: `reasoningEffort` is set for a model that does not support reasoning effort.
+  - 400 `ModelSelectionNotSupported`: `modelId` or `reasoningEffort` is set on an Agent that uses an external runtime.
   - 404.
 
 ### `DELETE /sessions/{id}`
@@ -464,19 +472,22 @@ Sends a message, starts a Run, and returns a stream.
 - Rejected messages are not stored.
 - Errors:
 
-| Status | `error.name`              | Reason                                                                                          |
-| ------ | ------------------------- | ----------------------------------------------------------------------------------------------- |
-| 400    | `InputError`              | Body is invalid, or has neither text nor images                                                 |
-| 400    | `AttachmentNotFound`      | Image in `attachmentIds` does not exist or belongs to another Session                           |
-| 400    | `TooManyAttachments`      | More images than `aiChat.input.images.maxPerMessage`                                            |
-| 400    | `ImagesNotSupported`      | Images attached while `aiChat.llm.images` is not `true` or external runtime lacks image support |
-| 400    | `TooManyImageBytes`       | Total image bytes exceed `aiChat.input.images.maxBytesPerInput`                                 |
-| 400    | `TooManyReferences`       | More references than `aiChat.input.references.maxPerMessage`                                    |
-| 404    | `NotFoundError`           | Session does not belong to the caller                                                           |
-| 409    | `ConflictError`           | Session already has an active Run, including a Run waiting approval                             |
-| 429    | `TooManyActiveRuns`       | User already has `aiChat.runsPerUser` active Runs in other Sessions                             |
-| 503    | `BackendBusy`             | This backend reached `aiChat.concurrentRunsLimit`. `Retry-After: 3`                             |
-| 503    | `ServiceUnavailableError` | Backend is shutting down. `Retry-After: 1`                                                      |
+| Status | `error.name`                 | Reason                                                                                          |
+| ------ | ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| 400    | `InputError`                 | Body is invalid, or has neither text nor images                                                 |
+| 400    | `AttachmentNotFound`         | Image in `attachmentIds` does not exist or belongs to another Session                           |
+| 400    | `TooManyAttachments`         | More images than `aiChat.input.images.maxPerMessage`                                            |
+| 400    | `ImagesNotSupported`         | Images attached while `aiChat.llm.images` is not `true` or external runtime lacks image support |
+| 400    | `TooManyImageBytes`          | Total image bytes exceed `aiChat.input.images.maxBytesPerInput`                                 |
+| 400    | `TooManyReferences`          | More references than `aiChat.input.references.maxPerMessage`                                    |
+| 400    | `ModelNotAllowed`            | The Session's selected model is no longer allowed for the Agent                                 |
+| 400    | `ReasoningNotSupported`      | The Session's selected model does not support the configured reasoning effort                   |
+| 400    | `ModelSelectionNotSupported` | The Session's Agent uses an external runtime and cannot accept a model or reasoning override    |
+| 404    | `NotFoundError`              | Session does not belong to the caller                                                           |
+| 409    | `ConflictError`              | Session already has an active Run, including a Run waiting approval                             |
+| 429    | `TooManyActiveRuns`          | User already has `aiChat.runsPerUser` active Runs in other Sessions                             |
+| 503    | `BackendBusy`                | This backend reached `aiChat.concurrentRunsLimit`. `Retry-After: 3`                             |
+| 503    | `ServiceUnavailableError`    | Backend is shutting down. `Retry-After: 1`                                                      |
 
 ### `POST /sessions/{id}/runs/{runId}/messages`
 

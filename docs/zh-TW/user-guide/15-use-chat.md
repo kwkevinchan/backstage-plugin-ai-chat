@@ -69,6 +69,11 @@
 4. 回覆下方的小字說明這次回覆用了幾個 Step、幾次工具呼叫，以及花了多少時間。
 5. 點 **What the model saw**，看每個 Step 中模型讀到的內容。只有對話的擁有者看得到它。
 
+### 檢視與編輯圖表
+
+- **Mermaid 圖表**：回覆裡的 Mermaid 程式碼區塊會直接繪製成圖表。可按 **Diagram** 與 **Code** 切換圖表與原始碼、按 **Copy** 複製原始碼、用縮放按鈕（**Zoom in**、**Zoom out**、**Reset zoom** 或雙擊圖表）與拖曳平移檢視，並可按 **Fullscreen** 全螢幕檢視（按 Esc 或 **Close fullscreen** 離開）。
+- **Excalidraw 圖表**：工具結果回傳的 Excalidraw 圖表支援縮放、拖曳平移與 **Fullscreen**。按 **Edit** 可開啟互動編輯器（**Save** 保留畫面上的修改，**Cancel** 放棄），按 **Download .excalidraw.svg** 可下載圖檔。
+
 ### 核准或拒絕
 
 會改變系統的工具，以及工具政策要求先問的工具，會在執行前等你核准。
@@ -157,7 +162,7 @@ Run 進行中，輸入框仍可輸入。有兩種送法。
 
 輸入框上方的清單 `Sent with the message` 列出訊息會帶的內容。
 
-1. **Page** 標籤是你目前所在的頁面。模型靠它知道你在看什麼。按標籤上的 `×`，這則訊息不帶頁面。按 `＋ Current page`，加回頁面。
+1. **Page** 標籤是你目前所在的頁面。模型靠它知道你在看什麼。按標籤上的 `×`，這則訊息送出時不自動附帶頁面。按 `＋ Current page`，加回頁面。
 2. 按 **Add reference**，選一個項目：**Current page**、**Catalog entity**，或其他外掛提供的來源。
 
    ![Add reference 選單：Current page、Catalog entity 與外掛提供的來源。](../../images/chat-11-reference-menu.png)
@@ -179,7 +184,8 @@ Run 進行中，輸入框仍可輸入。有兩種送法。
 - 後端用你的身分讀取實體。若你不能讀它，標籤顯示 `Not readable`。
 - 分享對象看得到訊息上的引用。
 - `aiChat.input.pageSnapshot.enabled` 預設是 `true`。在對話主頁以外送出、插入或排入佇列時，目前頁面的引用帶著頁面的可見大綱，長度不超過 `maxChars`（預設 6000）。在對話主頁不擷取這份大綱。設成 `false` 時只帶路徑和實體引用。標準 Catalog（`/catalog/<namespace>/<kind>/<name>`）與 TechDocs（`/docs/<namespace>/<kind>/<name>`）頁面會自動從路徑辨識實體引用。管理者在 [09 — 設定圖片附件與訊息輸入的上限](09-attachments-and-input.md) 設定。
-- 停留在同一個頁面路徑連續發問時，不會把同一頁的資訊與大綱重複送給模型；切換頁面，或較早的訊息被摘要或依 token 預算裁掉時，視窗內該頁的第一則訊息會重新帶上頁面資訊。
+- 按 `×` 移除 **Page** 標籤僅代表送出、插入或排入佇列時不自動附帶頁面；後續若模型呼叫 `read_current_page` 且你在非對話頁明確點選 **Allow** 核准，AI Chat 仍會即時重新擷取目前頁面。
+- 停留在同一個頁面情境（路徑、白名單 `queryParams`、實體引用、標籤、`actions` 與 `data` 皆相同）連續發問時，不會把同一頁的資訊與大綱重複送給模型，同頁出現新的警示或對話框也不會自動觸發重送；其中任一欄位改變，或較早的訊息被摘要或依 token 預算裁掉時，視窗內該頁的第一則訊息會重新帶上頁面資訊。
 
 ### 管理對話清單
 

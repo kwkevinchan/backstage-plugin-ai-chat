@@ -42,7 +42,7 @@ aiChat:
     syncIntervalSeconds: 300
     # Ratio between rank #1 and rank #2 full-text scores above which results are marked as a strong signal. Default: 2.
     strongSignalRatio: 2
-    # Candidate pool size fetched from full-text search before section deduplication. Positive integer. Default: 20.
+    # Candidate pool size fetched from each retrieval channel (full-text and, when enabled, vector) before fusion and section deduplication. Positive integer. Default: 20.
     topN: 20
     # Target token budget per indexed small search chunk (parent section is preserved intact). Positive integer. Default: 256.
     chunkTokenLimit: 256
