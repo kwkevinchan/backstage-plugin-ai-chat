@@ -57,6 +57,8 @@ const KNOWN_API_KEYS =
   /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pous]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{16,}|AKIA[0-9A-Z]{16})\b/g;
 const INLINE_SECRET_ASSIGNMENT =
   /\b(api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd|secret|authorization)\b(\s*[:=]\s*)(?:"[^"\r\n]{4,}"|'[^'\r\n]{4,}'|[^\s,;'"`]{6,})/gi;
+const SENSITIVE_KEY_NAME =
+  /^(?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|client[_-]?secret|password|passwd|secret|authorization)$/i;
 
 /**
  * Redacts known principal secrets and common credential / secret patterns from
@@ -124,22 +126,30 @@ function sanitizeParams(
   secrets: readonly string[],
 ): Record<string, string> | undefined {
   if (!params) return undefined;
-  const out: Record<string, string> = {};
-  let count = 0;
+  const entries: Array<[string, string]> = [];
   for (const [rawKey, rawValue] of Object.entries(params)) {
-    if (count >= MAX_PAGE_PARAMS) break;
-    const key = rawKey.trim().slice(0, MAX_PAGE_PARAM_KEY_LENGTH);
-    if (!key) continue;
-    const value = clampText(
-      redactPageText(rawValue.trim(), secrets),
-      MAX_PAGE_PARAM_VALUE_LENGTH,
-      false,
+    if (entries.length >= MAX_PAGE_PARAMS) break;
+    const trimmedKey = rawKey.trim();
+    const key = redactPageText(trimmedKey, secrets).slice(
+      0,
+      MAX_PAGE_PARAM_KEY_LENGTH,
     );
+    if (!key) continue;
+    const isSensitive =
+      SENSITIVE_KEY_NAME.test(trimmedKey) || SENSITIVE_KEY_NAME.test(key);
+    const trimmedValue = rawValue.trim();
+    if (!trimmedValue) continue;
+    const value = isSensitive
+      ? REDACTED
+      : clampText(
+          redactPageText(trimmedValue, secrets),
+          MAX_PAGE_PARAM_VALUE_LENGTH,
+          false,
+        );
     if (!value) continue;
-    out[key] = value;
-    count += 1;
+    entries.push([key, value]);
   }
-  return count > 0 ? out : undefined;
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 function sanitizeActions(
@@ -183,14 +193,19 @@ function redactJsonValue(
       .slice(0, MAX_DATA_ARRAY_ITEMS)
       .map(item => redactJsonValue(item, secrets, depth + 1));
   }
-  const out: Record<string, JsonValue> = {};
-  let count = 0;
-  for (const [k, v] of Object.entries(value)) {
-    if (count >= MAX_DATA_OBJECT_KEYS) break;
-    out[k] = redactJsonValue(v, secrets, depth + 1);
-    count += 1;
+  const entries: Array<[string, JsonValue]> = [];
+  for (const [rawKey, rawValue] of Object.entries(value)) {
+    if (entries.length >= MAX_DATA_OBJECT_KEYS) break;
+    const safeKey = redactPageText(rawKey, secrets);
+    const isSensitive =
+      SENSITIVE_KEY_NAME.test(rawKey.trim()) ||
+      SENSITIVE_KEY_NAME.test(safeKey.trim());
+    entries.push([
+      safeKey,
+      isSensitive ? REDACTED : redactJsonValue(rawValue, secrets, depth + 1),
+    ]);
   }
-  return out;
+  return Object.fromEntries(entries);
 }
 
 function sanitizeData(

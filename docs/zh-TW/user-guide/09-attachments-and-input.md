@@ -138,6 +138,7 @@
 - Run 在等待核准時不能插入訊息，只能排入佇列。佇列裡的訊息在 Run 結束後自動送出。Run 沒有正常結束時，佇列暫停。
 - `pageSnapshot.enabled` 為 `true` 且目前頁面符合內建或自訂 `pageContext.routes` 規則，且規則列出的 `actions` 至少有一個是當下對話可用的工具（具權限、已啟用、未被政策拒絕）時，AI Chat 會改送**輕量頁面卡**而非整頁 DOM 大綱：前端略過掃描 `<main>`，只上傳標題、畫面上的警告／錯誤、開啟中的對話框與白名單內的 `queryParams`。漸進式工具載入啟用時，後端也會自動把這些頁面工具放進本步的原生 `tools`（寫入工具照舊需要使用者核准）。當沒有可用工具時，AI Chat 自動回退至擷取到的可見大綱（開啟中的對話框與側邊抽屜、警告、標題、表格、日誌與程式碼、主內容，涵蓋 TechDocs 等開放式 Shadow DOM），各區採獨立配額並自動順延未用完字元、保留安全的站內相對與 `http(s)` 連結，長日誌優先保留錯誤關鍵字與尾端行，總長不超過 `maxChars`。在對話主頁不擷取這份大綱。頁面內容以每次 Run 獨立產生的隨機邊界 nonce 包裝，避免提示注入提前關閉邊界標籤。標準 Catalog（`/catalog/<namespace>/<kind>/<name>`）與 TechDocs（`/docs/<namespace>/<kind>/<name>`）頁面在沒有 `?entityRef=` 時，會自動從路徑辨識實體引用（`<kind>:<namespace>/<name>`）。
 - 停留在同一個頁面路徑（且白名單 `queryParams` 相同）連續送出訊息時，不會把同一頁的卡片或大綱重複送給模型；切換到其他頁面、白名單查詢參數改變，或是較早的訊息被摘要或依 token 預算裁掉時，視窗內該頁的第一則訊息會重新帶上頁面資訊。
+- 掛載中的前端外掛也能透過 `@kwkevinchan/backstage-plugin-ai-chat-react` 的 `useAiChatPageContext` 延遲提供結構化頁面上下文，優先順序高於 `pageContext.routes` 與內建規則（`actions` 仍與當下對話可用工具取交集，`data` 仍經密鑰遮蔽並包在單次 Run 的邊界 nonce 內），見[從你的外掛提供頁面上下文](../extend/page-context.md)。
 
 超過上限時，後端這樣回答：
 

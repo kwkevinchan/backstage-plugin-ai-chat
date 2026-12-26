@@ -28,7 +28,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 164     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80      |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1       |
@@ -555,6 +555,11 @@ Components and APIs for other frontend plugins: opening the side panel, adding r
 | `AiChatPanelApi`               | interface | Side panel API: open, close, subscribe to open state                                       |
 | `aiChatPanelApiRef`            | const     | API ref of the side panel                                                                  |
 | `useAiChatPanel`               | function  | Opens or closes the side panel and reads whether it is open                                |
+| `PageContextContribution`      | interface | Structured page context contributed by a mounted plugin component                          |
+| `PageContextProvider`          | type      | Static `PageContextContribution` or lazy callback evaluated on demand                      |
+| `AiChatPageContextApi`         | interface | Optional registry API collecting mounted page context providers in innermost-first order   |
+| `aiChatPageContextApiRef`      | const     | API ref of the page context registry                                                       |
+| `useAiChatPageContext`         | function  | Registers static or lazy page context while mounted and clears it automatically on unmount |
 | `AiChatToolResult`             | interface | Result component for one action (with optional `pinResultOutsideSteps` for visual outputs) |
 | `AiChatToolResultProps`        | interface | Call data passed to a result component                                                     |
 | `AiChatToolResultStatus`       | type      | Call status seen by a result component                                                     |

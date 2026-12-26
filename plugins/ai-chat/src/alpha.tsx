@@ -44,6 +44,7 @@ import {
 } from '@backstage/frontend-plugin-api';
 import { EntityContentBlueprint } from '@backstage/plugin-catalog-react/alpha';
 import {
+  aiChatPageContextApiRef,
   aiChatPanelApiRef,
   aiChatReferenceSourcesApiRef,
   aiChatToolResultsApiRef,
@@ -55,6 +56,7 @@ import {
 import { RiChat3Line } from '@remixicon/react';
 import { aiChatApiRef } from './api';
 import { AiChatClient } from './adapters/AiChatClient';
+import { createAiChatPageContextStore } from './application/pageContextStore';
 import { createAiChatPanelStore } from './application/panelStore';
 import { createAiChatReferenceSourcesApi } from './application/referenceSourcesApi';
 import { createAiChatToolResultsApi } from './application/toolResultsApi';
@@ -90,6 +92,16 @@ const aiChatPanelApi = ApiBlueprint.make({
       api: aiChatPanelApiRef,
       deps: {},
       factory: () => createAiChatPanelStore(),
+    }),
+});
+
+const aiChatPageContextApi = ApiBlueprint.make({
+  name: 'page-context',
+  params: defineParams =>
+    defineParams({
+      api: aiChatPageContextApiRef,
+      deps: {},
+      factory: () => createAiChatPageContextStore(),
     }),
 });
 
@@ -215,6 +227,7 @@ export default createFrontendPlugin({
   extensions: [
     aiChatApi,
     aiChatPanelApi,
+    aiChatPageContextApi,
     aiChatToolResultsApi,
     aiChatReferenceSourcesApi,
     aiChatPage,

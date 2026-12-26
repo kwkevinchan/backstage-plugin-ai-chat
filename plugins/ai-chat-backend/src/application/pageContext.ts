@@ -64,13 +64,18 @@ export interface ResolvePageContextDeps {
  * message to the log (T1 decision):
  * 1. Matches `page.path` against `aiChat.pageContext.routes` merged with the
  *    built-in Catalog and TechDocs rules, whitelisting `queryParams`.
- * 2. Intersects the matched route's `actions` against the tools currently
- *    offered to this session (respecting permissions, enabled toolsets, agent
- *    toolsets, and policy !== 'deny').
- * 3. When at least one action is offered (or structured `data` is present),
+ * 2. Applies precedence: plugin hook (`label` / `actions` / `data` / `params`
+ *    / `entityRef`) > `aiChat.pageContext.routes` > built-in rules. When a
+ *    route matches and no hook override (`label`, `actions`, `data`) is
+ *    present, strict `route.queryParams` whitelisting is enforced on `params`.
+ * 3. Intersects candidate `actions` (from the hook when present, otherwise
+ *    from the matched route) against the tools currently offered to this
+ *    session (respecting permissions, enabled toolsets, agent toolsets, and
+ *    `policy !== 'deny'`).
+ * 4. When at least one action is offered (or structured `data` is present),
  *    emits a lightweight page card and strips the full DOM `snapshot` while
  *    preserving visible `alerts` and `dialogs`.
- * 4. Otherwise falls back to the sanitized DOM `snapshot` (or basic page info
+ * 5. Otherwise falls back to the sanitized DOM `snapshot` (or basic page info
  *    + visible `alerts`/`dialogs` when no snapshot was uploaded).
  */
 export async function resolvePageContextForMessage(
@@ -101,16 +106,42 @@ export async function resolvePageContextForMessage(
   const entityRef =
     sanitized.entityRef ?? deriveEntityRefFromMatchedRoute(matched);
 
+  // On matched routes without an explicit hook override (`label`, `actions`, or
+  // `data`), `params` remains strictly subject to `route.queryParams`
+  // whitelisting so unlisted query parameters are never forwarded to the model.
+  const hasHookOverride =
+    sanitized.label !== undefined ||
+    (sanitized.actions !== undefined && sanitized.actions.length > 0) ||
+    sanitized.data !== undefined;
+
+  const candidateActions =
+    sanitized.actions && sanitized.actions.length > 0
+      ? sanitized.actions
+      : matched?.route.actions ?? [];
+
   const allowedActions: string[] = [];
-  if (matched && matched.route.actions.length > 0 && deps.tools) {
+  if (candidateActions.length > 0 && deps.tools) {
     const offeredIds = await listOfferedToolIds(deps, input);
     const seen = new Set<string>();
-    for (const actionId of matched.route.actions) {
+    for (const actionId of candidateActions) {
       if (offeredIds.has(actionId) && !seen.has(actionId)) {
         seen.add(actionId);
         allowedActions.push(actionId);
       }
     }
+  }
+
+  const resolvedLabel = sanitized.label ?? matched?.label;
+
+  let resolvedParams: Record<string, string> | undefined;
+  if (matched) {
+    if (hasHookOverride && sanitized.params) {
+      resolvedParams = { ...matched.params, ...sanitized.params };
+    } else if (Object.keys(matched.params).length > 0) {
+      resolvedParams = matched.params;
+    }
+  } else if (sanitized.params) {
+    resolvedParams = sanitized.params;
   }
 
   const hasWhitelistedQueryParams = Boolean(
@@ -122,6 +153,11 @@ export async function resolvePageContextForMessage(
     ),
   );
 
+  const includeFallbackParams =
+    resolvedParams !== undefined &&
+    Object.keys(resolvedParams).length > 0 &&
+    (!matched || hasHookOverride || hasWhitelistedQueryParams);
+
   const isLightweightCard =
     allowedActions.length > 0 || sanitized.data !== undefined;
 
@@ -130,10 +166,10 @@ export async function resolvePageContextForMessage(
         path: sanitized.path,
         ...(entityRef !== undefined && { entityRef }),
         ...(sanitized.title !== undefined && { title: sanitized.title }),
-        ...(matched?.label !== undefined && { label: matched.label }),
-        ...(matched &&
-          Object.keys(matched.params).length > 0 && {
-            params: matched.params,
+        ...(resolvedLabel !== undefined && { label: resolvedLabel }),
+        ...(resolvedParams !== undefined &&
+          Object.keys(resolvedParams).length > 0 && {
+            params: resolvedParams,
           }),
         ...(allowedActions.length > 0 && { actions: allowedActions }),
         ...(sanitized.alerts !== undefined && { alerts: sanitized.alerts }),
@@ -144,12 +180,8 @@ export async function resolvePageContextForMessage(
         path: sanitized.path,
         ...(entityRef !== undefined && { entityRef }),
         ...(sanitized.title !== undefined && { title: sanitized.title }),
-        ...(matched?.label !== undefined && { label: matched.label }),
-        ...(matched &&
-          hasWhitelistedQueryParams &&
-          Object.keys(matched.params).length > 0 && {
-            params: matched.params,
-          }),
+        ...(resolvedLabel !== undefined && { label: resolvedLabel }),
+        ...(includeFallbackParams && { params: resolvedParams }),
         ...(sanitized.snapshot !== undefined && {
           snapshot: sanitized.snapshot,
         }),
@@ -159,7 +191,7 @@ export async function resolvePageContextForMessage(
           sanitized.dialogs !== undefined && { dialogs: sanitized.dialogs }),
       };
 
-  // Final pass guarantees route-derived label/params also undergo redaction and limits.
+  // Final pass guarantees merged hook/route label/params also undergo redaction and limits.
   return sanitizePageContext(assembled, snapshotSettings);
 }
 

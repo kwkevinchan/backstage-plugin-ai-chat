@@ -28,7 +28,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 164    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80     |
-| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
+| `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1      |
@@ -555,6 +555,11 @@ export const teamContextModule = createBackendModule({
 | `AiChatPanelApi`               | interface | 側邊面板的 API：打開、關閉、訂閱開關狀態                                      |
 | `aiChatPanelApiRef`            | const     | 側邊面板的 API ref                                                            |
 | `useAiChatPanel`               | function  | 打開、關閉側邊面板，讀它是否打開                                              |
+| `PageContextContribution`      | interface | 掛載中的外掛頁面元件提供的結構化頁面上下文                                    |
+| `PageContextProvider`          | type      | 靜態 `PageContextContribution` 或在需要時才評估的延遲回呼                     |
+| `AiChatPageContextApi`         | interface | 選用的頁面上下文註冊 API，依最內層優先順序解析掛載中的提供者                  |
+| `aiChatPageContextApiRef`      | const     | 頁面上下文註冊 API 的 ref                                                     |
+| `useAiChatPageContext`         | function  | 在元件掛載期間註冊靜態或延遲頁面上下文，卸載時自動清除                        |
 | `AiChatToolResult`             | interface | 一個 action 的結果元件（可設 `pinResultOutsideSteps` 讓視覺結果不被步驟收合） |
 | `AiChatToolResultProps`        | interface | 結果元件拿到的一次呼叫                                                        |
 | `AiChatToolResultStatus`       | type      | 結果元件看到的呼叫狀態                                                        |

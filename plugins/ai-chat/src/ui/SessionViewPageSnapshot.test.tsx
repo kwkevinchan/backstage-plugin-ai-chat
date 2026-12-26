@@ -14,9 +14,16 @@
  * limitations under the License.
  */
 
+import { useState } from 'react';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { renderInTestApp } from '@backstage/test-utils';
+import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
+import {
+  aiChatPageContextApiRef,
+  useAiChatPageContext,
+  type PageContextContribution,
+} from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { createAiChatPageContextStore } from '../application/pageContextStore';
 import { detail, mockApi, streamResponse } from '../testData';
 import { SessionView } from './SessionView';
 
@@ -375,5 +382,188 @@ describe('SessionView current page snapshot capture', () => {
     const [, sent] = (api.sendMessage as jest.Mock).mock.calls[0];
     expect(sent.page.snapshot).toContain('Fallback paragraph text');
     expect(sent.page.alerts).toBeUndefined();
+  });
+
+  it('evaluates lazy useAiChatPageContext callback only on Send, overrides route rules, and skips full DOM scan when data is provided', async () => {
+    document.title = 'Deploy Wizard';
+    const pageContextStore = createAiChatPageContextStore();
+    const evaluateHook = jest.fn();
+
+    function WizardHost() {
+      const [draft, setDraft] = useState('initial');
+      useAiChatPageContext(() => {
+        evaluateHook(draft);
+        const cyclic: Record<string, unknown> = { draft, raw: 'ok\u0000nul' };
+        cyclic.self = cyclic;
+        return {
+          label: 'Custom Deploy Wizard',
+          entityRef: 'component:default/checkout',
+          params: { env: 'override-stage', step: '2' },
+          actions: ['acme:deploy-wizard'],
+          data: cyclic as PageContextContribution['data'],
+        };
+      });
+      return (
+        <main>
+          <h1>Wizard</h1>
+          <button type="button" onClick={() => setDraft('updated-draft')}>
+            Update draft
+          </button>
+          <div role="alert">Missing canary percentage</div>
+          <p>Large main body skipped in lightweight mode</p>
+        </main>
+      );
+    }
+
+    const api = mockApi({
+      getInputConfig: jest.fn(async () => ({
+        images: {
+          enabled: false,
+          mediaTypes: [],
+          maxPerMessage: 4,
+          maxBytes: 5_000_000,
+          maxBytesPerInput: 20_000_000,
+          maxPendingPerSession: 12,
+        },
+        insertMaxPerRun: 5,
+        queueMaxMessages: 5,
+        references: { maxPerMessage: 5, maxTextLength: 4000 },
+        pageSnapshot: { enabled: true, maxChars: 6000 },
+        pageContext: {
+          routes: [
+            {
+              path: '/acme/deploys/:id',
+              label: 'Deploy :id',
+              queryParams: ['env'],
+              actions: ['acme:get-deploy'],
+            },
+          ],
+        },
+      })),
+      listSessionTools: jest.fn(async () => []),
+      sendMessage: jest.fn(async () => replyStream('Reviewed wizard draft')),
+    });
+
+    await renderInTestApp(
+      <TestApiProvider apis={[[aiChatPageContextApiRef, pageContextStore]]}>
+        <div>
+          <WizardHost />
+          <aside data-ai-chat-root="true">
+            <SessionView
+              api={api}
+              detail={detail()}
+              toolsets={[]}
+              page={{ path: '/acme/deploys/42' }}
+            />
+          </aside>
+        </div>
+      </TestApiProvider>,
+      { routeEntries: ['/acme/deploys/42?env=prod'] },
+    );
+
+    await waitFor(() => {
+      expect(api.getInputConfig).toHaveBeenCalled();
+      expect(api.listSessionTools).toHaveBeenCalled();
+    });
+
+    // Update component state before sending: lazy callback must NOT run on render or state change.
+    await userEvent.click(screen.getByRole('button', { name: 'Update draft' }));
+    expect(evaluateHook).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByLabelText('Message'), 'Validate my draft');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
+    expect(evaluateHook).toHaveBeenCalledTimes(1);
+    expect(evaluateHook).toHaveBeenCalledWith('updated-draft');
+
+    const [, sent] = (api.sendMessage as jest.Mock).mock.calls[0];
+    expect(sent.page).toEqual({
+      path: '/acme/deploys/42',
+      entityRef: 'component:default/checkout',
+      title: 'Deploy Wizard',
+      label: 'Custom Deploy Wizard',
+      params: { env: 'override-stage', step: '2' },
+      actions: ['acme:deploy-wizard'],
+      alerts: ['Missing canary percentage'],
+      data: { draft: 'updated-draft', raw: 'oknul', self: '[circular]' },
+    });
+    expect(sent.page.snapshot).toBeUndefined();
+  });
+
+  it('falls back to full DOM snapshot when hook overrides actions with unavailable tools and provides no data', async () => {
+    document.title = 'Custom Inspector';
+    const pageContextStore = createAiChatPageContextStore();
+
+    function InspectorHost() {
+      useAiChatPageContext({
+        label: 'Custom Inspector',
+        params: { view: 'diff' },
+        actions: ['acme:unavailable-tool'],
+      });
+      return (
+        <main>
+          <h1>Inspector</h1>
+          <p>Fallback inspector details</p>
+        </main>
+      );
+    }
+
+    const api = mockApi({
+      getInputConfig: jest.fn(async () => ({
+        images: {
+          enabled: false,
+          mediaTypes: [],
+          maxPerMessage: 4,
+          maxBytes: 5_000_000,
+          maxBytesPerInput: 20_000_000,
+          maxPendingPerSession: 12,
+        },
+        insertMaxPerRun: 5,
+        queueMaxMessages: 5,
+        references: { maxPerMessage: 5, maxTextLength: 4000 },
+        pageSnapshot: { enabled: true, maxChars: 6000 },
+      })),
+      listSessionTools: jest.fn(async () => [
+        {
+          id: 'catalog:get-catalog-entity',
+          description: 'Read entity',
+          readOnly: true,
+        },
+      ]),
+      sendMessage: jest.fn(async () => replyStream('Read fallback')),
+    });
+
+    await renderInTestApp(
+      <TestApiProvider apis={[[aiChatPageContextApiRef, pageContextStore]]}>
+        <div>
+          <InspectorHost />
+          <aside data-ai-chat-root="true">
+            <SessionView
+              api={api}
+              detail={detail()}
+              toolsets={[]}
+              page={{ path: '/catalog/default/component/payments' }}
+            />
+          </aside>
+        </div>
+      </TestApiProvider>,
+      { routeEntries: ['/catalog/default/component/payments'] },
+    );
+
+    await waitFor(() => {
+      expect(api.getInputConfig).toHaveBeenCalled();
+      expect(api.listSessionTools).toHaveBeenCalled();
+    });
+
+    await userEvent.type(screen.getByLabelText('Message'), 'Explain this diff');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
+    const [, sent] = (api.sendMessage as jest.Mock).mock.calls[0];
+    expect(sent.page.label).toBe('Custom Inspector');
+    expect(sent.page.params).toEqual({ view: 'diff' });
+    expect(sent.page.actions).toEqual(['acme:unavailable-tool']);
+    expect(sent.page.snapshot).toContain('Fallback inspector details');
   });
 });

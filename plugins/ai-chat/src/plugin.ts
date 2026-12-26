@@ -24,12 +24,14 @@ import {
   fetchApiRef,
 } from '@backstage/core-plugin-api';
 import {
+  aiChatPageContextApiRef,
   aiChatPanelApiRef,
   aiChatReferenceSourcesApiRef,
   aiChatToolResultsApiRef,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { aiChatApiRef } from './api';
 import { AiChatClient } from './adapters/AiChatClient';
+import { createAiChatPageContextStore } from './application/pageContextStore';
 import { createAiChatPanelStore } from './application/panelStore';
 import { createAiChatReferenceSourcesApi } from './application/referenceSourcesApi';
 import { createAiChatToolResultsApi } from './application/toolResultsApi';
@@ -64,6 +66,11 @@ export const aiChatPlugin = createPlugin({
       api: aiChatPanelApiRef,
       deps: {},
       factory: () => createAiChatPanelStore(),
+    }),
+    createApiFactory({
+      api: aiChatPageContextApiRef,
+      deps: {},
+      factory: () => createAiChatPageContextStore(),
     }),
     // Built-in visual tool results (e.g. Excalidraw diagrams). The app may
     // replace this API to add its own components; built-in defaults still

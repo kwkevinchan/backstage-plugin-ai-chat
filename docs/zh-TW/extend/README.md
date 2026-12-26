@@ -21,6 +21,7 @@
 | [為工具結果畫一張自訂卡片](tool-result-views.md)               | 用你的外掛的畫面顯示一個 action 的輸出           | `AiChatToolResultBlueprint`、`createAiChatToolResultsApi` |
 | [讓使用者在訊息裡引用你的資料](reference-sources.md)           | 在「加入引用」選單加一個來源                     | `AiChatReferenceSourceBlueprint`                          |
 | [從你的外掛打開側邊面板並帶入提示](launch-from-your-plugin.md) | 在你的頁面加按鈕，打開對話並帶入提示、實體或引用 | `useAiChatPanel`、`AiChatLauncher`                        |
+| [從你的外掛提供頁面上下文](page-context.md)                    | 從掛載的元件延遲提供結構化頁面狀態與頁面專屬工具 | `useAiChatPageContext`、`aiChatPageContextApiRef`         |
 
 ## 每一篇的結構
 
