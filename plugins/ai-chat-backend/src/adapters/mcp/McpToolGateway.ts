@@ -39,9 +39,10 @@ import {
   boundaryNonce,
   wrapUntrustedOutput,
 } from '../tools/untrustedBoundary';
-import type {
-  McpCredentialExtras,
-  McpCredentialsProvider,
+import {
+  userRefOf,
+  type McpCredentialExtras,
+  type McpCredentialsProvider,
 } from './mcpCredentials';
 import type { McpToolIntegrityEvent } from './mcpToolIntegrity';
 import type { RawMcpTool } from './McpEndpoint';
@@ -58,13 +59,20 @@ export type McpToolGatewayOptions = GuardSettings & {
   servers: readonly McpServerConfig[];
   /** `aiChat.mcp.boundarySecret`, or absent for the built-in fallback. */
   boundarySecret?: string;
-  /**
-   * Optional per-call credentials. The plugin does not set one. A later
-   * per-user token can. OAuth itself is not implemented.
-   */
+  /** Optional per-call credentials provider (e.g. OAuth or backend module). */
   credentials?: McpCredentialsProvider;
   /** How long a tool list is reused. Default 30 seconds. */
   listCacheMs?: number;
+  /** Maximum number of pooled connections per server. Default `MAX_ENDPOINTS` (32). */
+  maxEndpoints?: number;
+  /** Idle duration (ms) before an unused per-user connection is closed. Default `ENDPOINT_IDLE_MS` (15 min). */
+  endpointIdleMs?: number;
+  /**
+   * Server ids that operate in strict personal (fail-closed) mode: startup
+   * pre-connect is skipped and missing per-user credentials never fall back
+   * to shared static `headers` or `env`.
+   */
+  personalServers?: ReadonlySet<string> | ((serverId: string) => boolean);
   /**
    * Where a tool whose definition changed, or does not match `toolHashes`, is
    * recorded. Absent: only the log.
@@ -109,6 +117,12 @@ export class McpToolGateway implements ToolGateway {
     this.onRawToolsListed = options.onRawToolsListed;
     const now = options.now ?? Date.now;
     const listCacheMs = options.listCacheMs ?? DEFAULT_LIST_CACHE_MS;
+    const isPersonal = (serverId: string): boolean => {
+      if (!options.personalServers) return false;
+      return typeof options.personalServers === 'function'
+        ? options.personalServers(serverId)
+        : options.personalServers.has(serverId);
+    };
     this.connections = options.servers.map(
       server =>
         new McpServerConnection(
@@ -117,11 +131,16 @@ export class McpToolGateway implements ToolGateway {
           now,
           listCacheMs,
           event => this.recordIntegrity(event),
+          {
+            maxEndpoints: options.maxEndpoints,
+            endpointIdleMs: options.endpointIdleMs,
+            personal: isPersonal(server.id),
+          },
         ),
     );
   }
 
-  /** Starts each server in the background. A failure does not throw. */
+  /** Starts each static server in the background. Personal servers skip pre-connect. */
   start(): void {
     for (const connection of this.connections) connection.start();
   }
@@ -129,6 +148,15 @@ export class McpToolGateway implements ToolGateway {
   /** Closes every client and every stdio child. */
   async close(): Promise<void> {
     await Promise.all(this.connections.map(connection => connection.close()));
+  }
+
+  /** Closes the pooled connection of one user for one configured MCP server. */
+  async closeForUser(serverId: string, userRef: string): Promise<void> {
+    const connection = this.connections.find(
+      item => item.server.id === serverId,
+    );
+    if (!connection) return;
+    await connection.closeForUser(userRef);
   }
 
   async list(
@@ -190,8 +218,16 @@ export class McpToolGateway implements ToolGateway {
     const groups = await Promise.all(
       this.connections.map(async connection => {
         try {
-          const extras = await this.extrasFor(connection.server.id, ctx);
-          const listed = await connection.listTools(extras, signal);
+          const extras = await this.extrasFor(
+            connection.server.id,
+            ctx,
+            signal,
+          );
+          const listed = await connection.listTools(
+            extras,
+            signal,
+            userRefOf(ctx),
+          );
           if (!listed.ok) {
             failedPrefixes.add(connection.server.prefix);
             return [];
@@ -259,8 +295,22 @@ export class McpToolGateway implements ToolGateway {
         message: `The tool ${call.toolId} is not available.`,
       };
     }
-    const extras = await this.extrasFor(connection.server.id, ctx);
-    return connection.callTool(name, call.input, extras, signal);
+    let extras: McpCredentialExtras | undefined;
+    try {
+      extras = await this.extrasFor(connection.server.id, ctx, signal);
+    } catch {
+      return {
+        status: 'error',
+        message: `Authentication is required for MCP server ${connection.server.id}.`,
+      };
+    }
+    return connection.callTool(
+      name,
+      call.input,
+      extras,
+      signal,
+      userRefOf(ctx),
+    );
   }
 
   private finish(
@@ -331,10 +381,11 @@ export class McpToolGateway implements ToolGateway {
   private async extrasFor(
     serverId: string,
     ctx: CallContext,
+    signal?: AbortSignal,
   ): Promise<McpCredentialExtras | undefined> {
     if (!this.credentials) return undefined;
     try {
-      return await this.credentials(serverId, ctx);
+      return await this.credentials(serverId, ctx, signal);
     } catch (error) {
       this.settings.logger.warn(
         `MCP server ${serverId}: credentials provider failed: ${safeMcpError(

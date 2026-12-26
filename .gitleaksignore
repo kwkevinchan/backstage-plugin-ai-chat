@@ -5,3 +5,7 @@
 # False positive: synthetic test token in pageContextFlows test, split in a later commit.
 8f3cab1eb79b2661664e1e78ee0ef65b3e5ea2c4:plugins/ai-chat-backend/src/integration/pageContextFlows.test.ts:generic-api-key:440
 8f3cab1eb79b2661664e1e78ee0ef65b3e5ea2c4:plugins/ai-chat-backend/src/integration/pageContextFlows.test.ts:generic-api-key:448
+# False positive: synthetic test token in pluginExtensions test, simplified in a later commit.
+67d918b129cf99a075a9766f9b13e6bd6581e7bc:plugins/ai-chat-backend/src/pluginExtensions.test.ts:generic-api-key:777
+67d918b129cf99a075a9766f9b13e6bd6581e7bc:plugins/ai-chat-backend/src/pluginExtensions.test.ts:generic-api-key:787
+

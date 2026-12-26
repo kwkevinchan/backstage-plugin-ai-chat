@@ -27,7 +27,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 138    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 164    |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 86     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 23     |
@@ -466,6 +466,12 @@ const path = chatPaths.session('s1');
 | `AiChatModelsHandle`                 | interface | 執行期呼叫介面：`generateText(...)` 與 `getEmbeddingClient(embeddingId?)`                   |
 | `AiChatGenerateTextInput`            | interface | `AiChatModelsHandle.generateText` 的輸入（`modelId?`、`system?`、`prompt`、`signal?`）      |
 | `AiChatGenerateTextResult`           | interface | `AiChatModelsHandle.generateText` 回傳的文字結果                                            |
+| `aiChatMcpCredentialsExtensionPoint` | const     | 讓後端模組註冊個人化 MCP 憑證供應者的擴充點                                                 |
+| `AiChatMcpCredentialsExtensionPoint` | interface | `setCredentialsProvider(provider, options?)`：註冊每位使用者的 MCP 憑證供應者               |
+| `McpCredentialsProvider`             | type      | 依 `McpCredentialsContext`（`serverId`、`userRef`、`idpToken?`）解析個人化 MCP 憑證         |
+| `McpCredentialsContext`              | interface | 傳給 `McpCredentialsProvider` 的上下文（`serverId`、`userRef`、`idpToken?`、`signal?`）     |
+| `McpCredentialExtras`                | interface | 注入單次 MCP 伺服器呼叫的個人化 `headers` 與 `env` 覆寫                                     |
+| `McpCredentialsProviderOptions`      | interface | 選項（`personalServers?`），指定採嚴格 Fail-Closed 個人模式的 MCP 伺服器                    |
 | `AiChatBackendExtensionPoint`        | type      | 擴充點的型別：harness 註冊、模型／embedding 供應者、自訂 fetch、外部執行環境                |
 | `AiChatModelProviders`               | interface | `addModelProvider`：註冊有名稱的模型供應者                                                  |
 | `ModelProviderFactory`               | type      | 為 Vercel AI SDK 的 `streamText` 建立模型                                                   |

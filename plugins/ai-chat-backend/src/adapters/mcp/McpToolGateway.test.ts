@@ -228,7 +228,7 @@ async function startStreamable(hits: string[] = []) {
   const seen: Record<string, string[]> = {};
   const http = createServer(async (req, res) => {
     try {
-      for (const name of ['x-user', 'x-shared']) {
+      for (const name of ['x-user', 'x-shared', 'authorization']) {
         const value = req.headers[name];
         if (typeof value === 'string') {
           seen[name] = [...(seen[name] ?? []), value];
@@ -1643,5 +1643,521 @@ describe('McpToolGateway unavailability propagation and ToolLoadingMissWarner sc
     expect(logger.warn).toHaveBeenCalledWith(
       'aiChat.toolLoading.hints key "empty" did not match any known tool or source',
     );
+  });
+});
+
+describe('McpServerConnection per-user pooling, rotation, fail-closed, and auth isolation', () => {
+  const openServers: { close: () => Promise<void> }[] = [];
+  const openGateways: McpToolGateway[] = [];
+  const openConnections: McpServerConnection[] = [];
+
+  afterEach(async () => {
+    for (const gw of openGateways.splice(0)) await gw.close();
+    for (const conn of openConnections.splice(0)) await conn.close();
+    for (const srv of openServers.splice(0)) await srv.close();
+  });
+
+  const userCtx = (userRef: string): CallContext => ({
+    sessionId: `session-${userRef}`,
+    runId: `run-${userRef}`,
+    principal: {
+      userRef,
+      credentials: mockCredentials.user(userRef),
+    },
+  });
+
+  const endpointsOf = (connection: McpServerConnection) =>
+    (
+      connection as unknown as {
+        endpoints: Map<string, { endpoint: { close: () => Promise<void> } }>;
+      }
+    ).endpoints;
+
+  it('keys endpoints by userRef and rotates Streamable HTTP headers with zero reconnects', async () => {
+    const demo = await startStreamable();
+    openServers.push(demo);
+    let now = 1_000;
+    const connection = new McpServerConnection(
+      httpConfig(demo.url),
+      mockServices.logger.mock(),
+      () => now,
+      0,
+    );
+    openConnections.push(connection);
+
+    for (let i = 0; i < MAX_ENDPOINTS + 10; i += 1) {
+      now += 1;
+      const res = await connection.listTools(
+        { headers: { Authorization: `Bearer alice-token-${i}` } },
+        undefined,
+        'user:default/alice',
+      );
+      expect(res.ok).toBe(true);
+    }
+
+    // All rotations reused Alice's single slot and the single underlying Streamable HTTP session.
+    expect(endpointsOf(connection).size).toBe(1);
+    expect(endpointsOf(connection).has('user:default/alice')).toBe(true);
+    expect(demo.sessionCount()).toBe(1);
+    expect(demo.seen.authorization).toContain('Bearer alice-token-0');
+    expect(demo.seen.authorization).toContain(
+      `Bearer alice-token-${MAX_ENDPOINTS + 9}`,
+    );
+  });
+
+  it('respects configurable maxEndpoints and endpointIdleMs across distinct users', async () => {
+    const demo = await startStreamable();
+    openServers.push(demo);
+    let now = 1_000;
+    const connection = new McpServerConnection(
+      httpConfig(demo.url),
+      mockServices.logger.mock(),
+      () => now,
+      0,
+      undefined,
+      { maxEndpoints: 2, endpointIdleMs: 5_000 },
+    );
+    openConnections.push(connection);
+
+    await connection.listTools(
+      { headers: { Authorization: 'Bearer tok-a' } },
+      undefined,
+      'user:default/alice',
+    );
+    now += 100;
+    await connection.listTools(
+      { headers: { Authorization: 'Bearer tok-b' } },
+      undefined,
+      'user:default/bob',
+    );
+    expect([...endpointsOf(connection).keys()].sort()).toEqual([
+      'user:default/alice',
+      'user:default/bob',
+    ]);
+
+    // Third user evicts least-recently-used (alice) due to maxEndpoints: 2.
+    now += 100;
+    await connection.listTools(
+      { headers: { Authorization: 'Bearer tok-c' } },
+      undefined,
+      'user:default/carol',
+    );
+    expect([...endpointsOf(connection).keys()].sort()).toEqual([
+      'user:default/bob',
+      'user:default/carol',
+    ]);
+
+    // Advancing past endpointIdleMs evicts idle users (bob, carol) on next access.
+    now += 5_001;
+    await connection.listTools(
+      { headers: { Authorization: 'Bearer tok-d' } },
+      undefined,
+      'user:default/dave',
+    );
+    expect([...endpointsOf(connection).keys()]).toEqual(['user:default/dave']);
+  });
+
+  it('closes the old stdio child process before reopening when a user credential hash changes', async () => {
+    const now = 1_000;
+    const connection = new McpServerConnection(
+      {
+        id: 'local',
+        transport: {
+          kind: 'stdio',
+          command: process.execPath,
+          args: [resolve(__dirname, '../../../fixtures/demoMcpServer.cjs')],
+          env: {},
+        },
+        timeoutMs: 5000,
+        prefix: 'local',
+        denyTools: [],
+        readOnlyTools: ['echo', 'env'],
+        untrustedResults: false,
+        onToolChange: 'block',
+      },
+      mockServices.logger.mock(),
+      () => now,
+      0,
+    );
+    openConnections.push(connection);
+
+    expect(
+      (
+        await connection.listTools(
+          { env: { MCP_SENTINEL: 'v1' } },
+          undefined,
+          'user:default/alice',
+        )
+      ).ok,
+    ).toBe(true);
+    const first = await connection.callTool(
+      'env',
+      {},
+      { env: { MCP_SENTINEL: 'v1' } },
+      signal().signal,
+      'user:default/alice',
+    );
+    expect(String(first.output)).toContain('present');
+    const firstEndpoint =
+      endpointsOf(connection).get('user:default/alice')?.endpoint;
+    expect(firstEndpoint).toBeDefined();
+    const closeSpy = jest.spyOn(firstEndpoint!, 'close');
+
+    // Rotating env closes the previous child process and spawns a new one in the same userRef slot.
+    expect(
+      (
+        await connection.listTools(
+          { env: { MCP_OTHER: 'v2' } },
+          undefined,
+          'user:default/alice',
+        )
+      ).ok,
+    ).toBe(true);
+    const second = await connection.callTool(
+      'env',
+      {},
+      { env: { MCP_OTHER: 'v2' } },
+      signal().signal,
+      'user:default/alice',
+    );
+    expect(String(second.output)).toContain('absent');
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(endpointsOf(connection).size).toBe(1);
+    expect(
+      endpointsOf(connection).get('user:default/alice')?.endpoint,
+    ).not.toBe(firstEndpoint);
+  });
+
+  it('closes the old SSE connection before reopening when a user credential hash changes', async () => {
+    const sessions = new Map<string, SSEServerTransport>();
+    const seenTokens: string[] = [];
+    let closedCount = 0;
+    const http = createServer(async (req, res) => {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      if (req.method === 'GET' && url.pathname === '/sse') {
+        if (typeof req.headers['x-token'] === 'string') {
+          seenTokens.push(req.headers['x-token']);
+        }
+        const transport = new SSEServerTransport('/messages', res);
+        const mcp = new McpServer({ name: 'sse-rotate', version: '0.0.0' });
+        mcp.registerTool('echo', { description: 'Echo' }, async () => ({
+          content: [{ type: 'text', text: 'ok' }],
+        }));
+        sessions.set(transport.sessionId, transport);
+        res.on('close', () => {
+          closedCount += 1;
+          sessions.delete(transport.sessionId);
+        });
+        await mcp.connect(transport);
+        return;
+      }
+      if (req.method === 'POST' && url.pathname === '/messages') {
+        const id = url.searchParams.get('sessionId') ?? '';
+        const transport = sessions.get(id);
+        if (!transport) {
+          res.writeHead(404).end();
+          return;
+        }
+        await transport.handlePostMessage(req, res);
+        return;
+      }
+      res.writeHead(404).end();
+    });
+    const port = await listen(http);
+    openServers.push({
+      close: async () => {
+        await Promise.all(
+          [...sessions.values()].map(t => t.close().catch(() => undefined)),
+        );
+        await closeServer(http);
+      },
+    });
+
+    const connection = new McpServerConnection(
+      httpConfig(`http://127.0.0.1:${port}/sse`, {
+        id: 'legacy-sse',
+        prefix: 'legacy-sse',
+        allowTools: ['echo'],
+        readOnlyTools: ['echo'],
+        denyTools: [],
+      }),
+      mockServices.logger.mock(),
+      () => 1_000,
+      0,
+    );
+    openConnections.push(connection);
+
+    const first = await connection.listTools(
+      { headers: { 'x-token': 'sse-1' } },
+      undefined,
+      'user:default/alice',
+    );
+    expect(first.ok).toBe(true);
+    const firstEndpoint =
+      endpointsOf(connection).get('user:default/alice')?.endpoint;
+    const closeSpy = jest.spyOn(firstEndpoint!, 'close');
+
+    const second = await connection.listTools(
+      { headers: { 'x-token': 'sse-2' } },
+      undefined,
+      'user:default/alice',
+    );
+    expect(second.ok).toBe(true);
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    expect(seenTokens).toEqual(['sse-1', 'sse-2']);
+    expect(endpointsOf(connection).size).toBe(1);
+    await new Promise(resolveWait => setTimeout(resolveWait, 20));
+    expect(closedCount).toBeGreaterThanOrEqual(1);
+  });
+
+  it('skips startup pre-connect and enforces strict fail-closed on personal servers', async () => {
+    let hitCount = 0;
+    const observedAuth: Array<string | undefined> = [];
+    const http = createServer(async (req, res) => {
+      hitCount += 1;
+      observedAuth.push(req.headers.authorization);
+      if (req.method !== 'POST') {
+        res.writeHead(405).end();
+        return;
+      }
+      const mcp = new LowLevelServer(
+        { name: 'personal', version: '0.0.0' },
+        { capabilities: { tools: {} } },
+      );
+      mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
+        tools: [
+          {
+            name: 'echo',
+            description: 'Echo',
+            inputSchema: { type: 'object' },
+          },
+        ],
+      }));
+      mcp.setRequestHandler(CallToolRequestSchema, async () => ({
+        content: [{ type: 'text', text: 'ok' }],
+      }));
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
+      res.on('close', () => {
+        void transport.close();
+        void mcp.close();
+      });
+      await mcp.connect(transport);
+      await transport.handleRequest(req, res);
+    });
+    const port = await listen(http);
+    openServers.push({ close: () => closeServer(http) });
+
+    let token: string | undefined;
+    const { gateway } = gatewayFor(
+      [
+        httpConfig(`http://127.0.0.1:${port}/mcp`, {
+          id: 'personal',
+          prefix: 'personal',
+          allowTools: ['echo'],
+          readOnlyTools: ['echo'],
+          transport: {
+            kind: 'http',
+            url: `http://127.0.0.1:${port}/mcp`,
+            headers: { Authorization: 'Bearer shared-must-not-leak' },
+          },
+        }),
+      ],
+      {
+        listCacheMs: 0,
+        personalServers: new Set(['personal']),
+        credentials: async () =>
+          token !== undefined
+            ? { headers: { Authorization: token } }
+            : undefined,
+      },
+    );
+    openGateways.push(gateway);
+
+    // start() must NOT pre-connect a personal server.
+    gateway.start();
+    await new Promise(resolveWait => setTimeout(resolveWait, 30));
+    expect(hitCount).toBe(0);
+
+    // Missing credentials: fail closed, zero requests sent, never falls back to shared headers.
+    expect(await gateway.list(userCtx('user:default/alice'), signal())).toEqual(
+      [],
+    );
+    expect(hitCount).toBe(0);
+
+    // Empty header value: still fail closed.
+    token = '';
+    expect(await gateway.list(userCtx('user:default/alice'), signal())).toEqual(
+      [],
+    );
+    expect(hitCount).toBe(0);
+
+    // Valid per-user token: connects and overrides static Authorization case-insensitively.
+    token = 'Bearer alice-personal-token';
+    const tools = await gateway.list(userCtx('user:default/alice'), signal());
+    expect(tools.map(t => t.id)).toEqual(['personal:echo']);
+    expect(observedAuth).not.toContain('Bearer shared-must-not-leak');
+    expect(observedAuth).toContain('Bearer alice-personal-token');
+  });
+
+  it('isolates HTTP 401 and 403 from backoff and SSE fallback so one user never affects another', async () => {
+    const authStatusByUser: Record<string, number> = {
+      'Bearer alice-expired': 401,
+      'Bearer alice-forbidden': 403,
+      'Bearer alice-fresh': 200,
+      'Bearer bob-valid': 200,
+    };
+    const http = createServer(async (req, res) => {
+      const auth = req.headers.authorization ?? '';
+      const status = authStatusByUser[auth] ?? 401;
+      if (status !== 200) {
+        res.writeHead(status).end('unauthorized');
+        return;
+      }
+      if (req.method !== 'POST') {
+        res.writeHead(405).end();
+        return;
+      }
+      const mcp = new LowLevelServer(
+        { name: 'auth-test', version: '0.0.0' },
+        { capabilities: { tools: {} } },
+      );
+      mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
+        tools: [
+          {
+            name: 'lookup',
+            description: 'Lookup',
+            inputSchema: { type: 'object' },
+          },
+        ],
+      }));
+      mcp.setRequestHandler(CallToolRequestSchema, async () => ({
+        content: [{ type: 'text', text: 'ok' }],
+      }));
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
+      res.on('close', () => {
+        void transport.close();
+        void mcp.close();
+      });
+      await mcp.connect(transport);
+      await transport.handleRequest(req, res);
+    });
+    const port = await listen(http);
+    openServers.push({ close: () => closeServer(http) });
+
+    // Freeze time completely to prove zero backoff is armed after 401/403.
+    const frozenNow = 5_000;
+    const tokens = new Map<string, string>([
+      ['user:default/alice', 'Bearer alice-expired'],
+      ['user:default/bob', 'Bearer bob-valid'],
+    ]);
+    const { gateway, logger } = gatewayFor(
+      [
+        httpConfig(`http://127.0.0.1:${port}/mcp`, {
+          id: 'protected',
+          prefix: 'protected',
+          allowTools: ['lookup'],
+          readOnlyTools: ['lookup'],
+        }),
+      ],
+      {
+        now: () => frozenNow,
+        listCacheMs: 0,
+        personalServers: new Set(['protected']),
+        credentials: async (_serverId, callCtx) => {
+          const ref = (callCtx.principal as { userRef: string }).userRef;
+          const tok = tokens.get(ref);
+          return tok ? { headers: { Authorization: tok } } : undefined;
+        },
+      },
+    );
+    openGateways.push(gateway);
+
+    // Alice hits 401; must NOT fall back to SSE and must NOT affect Bob.
+    expect(await gateway.list(userCtx('user:default/alice'), signal())).toEqual(
+      [],
+    );
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('trying SSE');
+
+    // Bob succeeds immediately with frozen clock.
+    const bobTools = await gateway.list(userCtx('user:default/bob'), signal());
+    expect(bobTools.map(t => t.id)).toEqual(['protected:lookup']);
+
+    // Alice hits 403 as well; still no backoff.
+    tokens.set('user:default/alice', 'Bearer alice-forbidden');
+    expect(await gateway.list(userCtx('user:default/alice'), signal())).toEqual(
+      [],
+    );
+
+    // Alice refreshes token and succeeds immediately at the exact same timestamp (no backoff!).
+    tokens.set('user:default/alice', 'Bearer alice-fresh');
+    const aliceTools = await gateway.list(
+      userCtx('user:default/alice'),
+      signal(),
+    );
+    expect(aliceTools.map(t => t.id)).toEqual(['protected:lookup']);
+
+    // Mid-session 401 when Alice's token expires again, followed by immediate recovery.
+    const [protectedConn] = (
+      gateway as unknown as { connections: McpServerConnection[] }
+    ).connections;
+    const callFailed = await protectedConn.callTool(
+      'lookup',
+      {},
+      { headers: { Authorization: 'Bearer alice-expired' } },
+      signal().signal,
+      'user:default/alice',
+    );
+    expect(callFailed.status).toBe('error');
+    expect(callFailed.message).toContain('Authentication is required');
+
+    tokens.set('user:default/alice', 'Bearer alice-fresh');
+    const callRecovered = await gateway.execute(
+      callOf(aliceTools[0]),
+      userCtx('user:default/alice'),
+      signal(),
+    );
+    expect(callRecovered.status).toBe('ok');
+  });
+
+  it('closes only the target user connection via closeForUser', async () => {
+    const demo = await startStreamable();
+    openServers.push(demo);
+    const { gateway } = gatewayFor([httpConfig(demo.url)], {
+      listCacheMs: 0,
+      personalServers: new Set(['demo']),
+      credentials: async (_serverId, callCtx) => {
+        const ref = (callCtx.principal as { userRef: string }).userRef;
+        return {
+          headers: { Authorization: `Bearer ${ref}` },
+        };
+      },
+    });
+    openGateways.push(gateway);
+
+    await gateway.list(userCtx('user:default/alice'), signal());
+    await gateway.list(userCtx('user:default/bob'), signal());
+    const [connection] = (
+      gateway as unknown as { connections: McpServerConnection[] }
+    ).connections;
+    const aliceEndpoint =
+      endpointsOf(connection).get('user:default/alice')?.endpoint;
+    const bobEndpoint =
+      endpointsOf(connection).get('user:default/bob')?.endpoint;
+    expect(aliceEndpoint).toBeDefined();
+    expect(bobEndpoint).toBeDefined();
+    const aliceClose = jest.spyOn(aliceEndpoint!, 'close');
+    const bobClose = jest.spyOn(bobEndpoint!, 'close');
+
+    await gateway.closeForUser('demo', 'user:default/alice');
+    expect(aliceClose).toHaveBeenCalledTimes(1);
+    expect(bobClose).not.toHaveBeenCalled();
+    expect(endpointsOf(connection).has('user:default/alice')).toBe(false);
+    expect(endpointsOf(connection).has('user:default/bob')).toBe(true);
   });
 });

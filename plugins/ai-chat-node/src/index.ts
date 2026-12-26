@@ -56,6 +56,14 @@ export {
   type DelegationWorkflowStatusSnapshot,
   type DelegationWorkflowStepSpec,
 } from './delegation';
+export {
+  aiChatMcpCredentialsExtensionPoint,
+  type AiChatMcpCredentialsExtensionPoint,
+  type McpCredentialExtras,
+  type McpCredentialsContext,
+  type McpCredentialsProvider,
+  type McpCredentialsProviderOptions,
+} from './mcpCredentials';
 export type { Item } from '@kwkevinchan/ai-chat-harness';
 export type { AiChatBackendExtensionPoint } from './extensionPoint';
 export {

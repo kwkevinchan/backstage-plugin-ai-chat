@@ -144,6 +144,18 @@ export { AiChatHarnessExtensionPoint };
 export const aiChatHarnessExtensionPoint: ExtensionPoint<AiChatBackendExtensionPoint>;
 
 // @public
+export interface AiChatMcpCredentialsExtensionPoint {
+  // (undocumented)
+  setCredentialsProvider(
+    provider: McpCredentialsProvider,
+    options?: McpCredentialsProviderOptions,
+  ): void;
+}
+
+// @public
+export const aiChatMcpCredentialsExtensionPoint: ExtensionPoint<AiChatMcpCredentialsExtensionPoint>;
+
+// @public
 export interface AiChatModelFetch {
   setModelFetch(fetchImpl: typeof fetch): void;
 }
@@ -651,6 +663,32 @@ export { Hooks };
 export function isBlockedIpAddress(address: string): boolean;
 
 export { Item };
+
+// @public
+export interface McpCredentialExtras {
+  // (undocumented)
+  env?: Record<string, string>;
+  // (undocumented)
+  headers?: Record<string, string>;
+}
+
+// @public
+export interface McpCredentialsContext {
+  readonly idpToken?: string;
+  readonly serverId: string;
+  readonly signal?: AbortSignal;
+  readonly userRef: string;
+}
+
+// @public
+export type McpCredentialsProvider = (
+  ctx: McpCredentialsContext,
+) => Promise<McpCredentialExtras | undefined> | McpCredentialExtras | undefined;
+
+// @public
+export interface McpCredentialsProviderOptions {
+  personalServers?: readonly string[];
+}
 
 export { ModelChunk };
 
