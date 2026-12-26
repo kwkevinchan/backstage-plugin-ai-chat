@@ -15,11 +15,11 @@
  */
 
 import { ConfigReader } from '@backstage/config';
+import { readDelegationConfig } from './delegation';
 import {
   DEFAULT_DELEGATION_OFFLINE_READ_SCOPES,
   DEFAULT_DELEGATION_OFFLINE_WRITE_SCOPES,
-  readDelegationConfig,
-} from './delegationConfig';
+} from './delegationAuth';
 
 const ENCRYPTION_KEY = Buffer.alloc(32, 0x22).toString('base64');
 const GRANT_SECRET = 'delegation-grant-signing-secret-32b';

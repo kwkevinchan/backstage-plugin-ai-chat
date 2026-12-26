@@ -33,13 +33,13 @@ import {
   type ToolOutput,
   type ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
-import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
+import type { AsyncTaskSourceConfig } from '../../config/asyncTaskSource';
 import type { AuditLog, Logger } from '../../application/ports';
 import { matchesActionPattern, type Principal } from '../../domain';
 import { dispatchAuth } from '../tokenExchange/context';
 import type { TokenExchanger } from '../tokenExchange/exchange';
 import { encryptTicket } from '../tokenExchange/jwe';
-import type { TokenExchangeConfig } from '../../tokenExchangeConfig';
+import type { TokenExchangeConfig } from '../../config/tokenExchange';
 import {
   normalizeTaskArguments,
   prepareArgumentList,

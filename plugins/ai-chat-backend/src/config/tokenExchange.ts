@@ -16,16 +16,17 @@
 
 import type { Config } from '@backstage/config';
 import { InputError } from '@backstage/errors';
+import { readEncryptionKey, readRange, requiredString } from './readers';
 
-export const DEFAULT_TICKET_TTL_SECONDS = 300;
+const DEFAULT_TICKET_TTL_SECONDS = 300;
 export const DEFAULT_TOKEN_EXCHANGE_TIMEOUT_MS = 10_000;
-export const DEFAULT_TEMPORAL_PLUGIN_ID = 'temporal';
-export const DEFAULT_REAUTH_SIGNAL = 'reauth';
+const DEFAULT_TEMPORAL_PLUGIN_ID = 'temporal';
+const DEFAULT_REAUTH_SIGNAL = 'reauth';
 
 const MIN_TICKET_TTL_SECONDS = 60;
 const MAX_TICKET_TTL_SECONDS = 86_400;
-const MIN_TIMEOUT_MS = 1000;
-const MAX_TIMEOUT_MS = 60_000;
+export const MIN_TIMEOUT_MS = 1000;
+export const MAX_TIMEOUT_MS = 60_000;
 const PLUGIN_ID = /^[a-z][a-z0-9-]{0,62}$/;
 
 /**
@@ -114,55 +115,6 @@ function readTokenUrl(block: Config, path: string): string {
   return `${base}/realms/${encodeURIComponent(
     realm,
   )}/protocol/openid-connect/token`;
-}
-
-function requiredString(block: Config, key: string, path: string): string {
-  const value = block.getOptionalString(key)?.trim();
-  if (!value) {
-    throw new InputError(
-      `${path}.${key} is required when ${path}.enabled is true`,
-    );
-  }
-  return value;
-}
-
-function readEncryptionKey(block: Config, path: string): Buffer {
-  const setting = `${path}.encryptionKey`;
-  const value = block.getOptionalString('encryptionKey')?.trim();
-  if (!value) {
-    throw new InputError(`${setting} is required when ${path}.enabled is true`);
-  }
-  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(value)) {
-    throw new InputError(`${setting} must be base64 or base64url`);
-  }
-  const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
-  const pad =
-    normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4));
-  const key = Buffer.from(normalized + pad, 'base64');
-  if (key.length !== 32) {
-    throw new InputError(
-      `${setting} must decode to 32 bytes, got ${key.length}`,
-    );
-  }
-  return key;
-}
-
-function readRange(
-  block: Config,
-  key: string,
-  path: string,
-  fallback: number,
-  min: number,
-  max: number,
-): number {
-  const value = block.getOptionalNumber(key);
-  if (value === undefined) return fallback;
-  if (!Number.isInteger(value) || value < min || value > max) {
-    throw new InputError(
-      `${path}.${key} must be an integer from ${min} to ${max}`,
-    );
-  }
-  return value;
 }
 
 function readPluginId(block: Config, path: string): string {

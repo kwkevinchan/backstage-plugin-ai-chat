@@ -15,7 +15,7 @@
  */
 
 import { mockServices } from '@backstage/backend-test-utils';
-import { readAiChatConfig } from './config';
+import { readAiChatConfig } from '.';
 
 const llm = { baseUrl: 'https://llm.test/v1/', model: 'm' };
 const KEY = Buffer.alloc(32, 4).toString('base64url');

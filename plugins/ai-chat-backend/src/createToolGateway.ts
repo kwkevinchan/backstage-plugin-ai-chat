@@ -23,8 +23,8 @@ import type { AuditLog } from './application/ports';
 import type { McpCredentialsProvider } from './adapters/mcp/mcpCredentials';
 import { McpToolGateway } from './adapters/mcp/McpToolGateway';
 import { CompositeToolGateway } from './adapters/tools/CompositeToolGateway';
-import type { McpConfig } from './mcpConfig';
-import type { ToolLoadingMissWarner } from './toolLoadingConfig';
+import type { McpConfig } from './config/mcp';
+import type { ToolLoadingMissWarner } from './adapters/tools/ToolLoadingMissWarner';
 
 export type ToolGatewayHandle = {
   gateway: ToolGateway;

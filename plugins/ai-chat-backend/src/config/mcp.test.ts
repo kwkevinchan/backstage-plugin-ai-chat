@@ -16,7 +16,7 @@
 
 import { mockServices } from '@backstage/backend-test-utils';
 import { InputError } from '@backstage/errors';
-import { readMcpConfig } from './mcpConfig';
+import { readMcpConfig } from './mcp';
 
 const read = (aiChat: Record<string, unknown> = {}) =>
   readMcpConfig(

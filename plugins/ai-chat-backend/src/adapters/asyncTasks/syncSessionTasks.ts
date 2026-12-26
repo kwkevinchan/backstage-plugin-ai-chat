@@ -27,7 +27,7 @@ import {
   type ItemLog,
   type StepContext,
 } from '@kwkevinchan/ai-chat-harness';
-import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
+import type { AsyncTaskSourceConfig } from '../../config/asyncTaskSource';
 import {
   applyAsyncTaskNote,
   decodeAsyncTaskNote,

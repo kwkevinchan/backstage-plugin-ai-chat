@@ -163,6 +163,7 @@ export {
 export type { VisibleItem } from './visibility';
 export { buildSystemPrompt } from './systemPrompt';
 export {
+  BUILT_IN_TOOL_IDS,
   defaultToolsetIds,
   enabledTools,
   isEgress,

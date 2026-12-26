@@ -42,7 +42,7 @@ import { AuditedToolGateway } from '../../application/AuditedToolGateway';
 import type { AuditLog } from '../../application/ports';
 import type { WriteQuota } from '../../application/ports/WriteQuota';
 import type { Toolset } from '../../domain/toolset';
-import type { McpServerConfig } from '../../mcpConfig';
+import type { McpServerConfig } from '../../config/mcp';
 import { ActionsToolGateway } from '../backstage/ActionsToolGateway';
 import { AiChatHarnessRegistry } from '../backstage/AiChatHarnessRegistry';
 import { CompositeToolGateway } from '../tools/CompositeToolGateway';

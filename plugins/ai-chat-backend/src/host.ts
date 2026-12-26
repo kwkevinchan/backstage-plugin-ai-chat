@@ -111,22 +111,13 @@ import { dispatchAuth } from './adapters/tokenExchange/context';
 import type { TokenExchanger } from './adapters/tokenExchange/exchange';
 import { encryptTicket } from './adapters/tokenExchange/jwe';
 import type { WorkflowSignaler } from './adapters/tokenExchange/signal';
-import type { AsyncTaskSourceConfig } from './asyncTasksConfig';
-import {
-  DEFAULT_DELEGATION_APPROVAL_TIMEOUT_SECONDS,
-  DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS,
-  DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET,
-  DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS,
-  DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS,
-  DEFAULT_DELEGATION_MAX_CHAINS_PER_USER,
-  DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN,
-  DEFAULT_DELEGATION_PLAN_TTL_SECONDS,
-  DEFAULT_DELEGATION_UPPER_BOUND_BUDGET,
-  DEFAULT_DELEGATION_UPPER_BOUND_MAX_PLAN_TTL_SECONDS,
-  type DelegationGrantConfig,
-  type DelegationOfflineAuthConfig,
-} from './delegationConfig';
-import type { TokenExchangeConfig } from './tokenExchangeConfig';
+import type { AsyncTaskSourceConfig } from './config/asyncTaskSource';
+import { delegationDefaults } from './config/delegation';
+import type {
+  DelegationGrantConfig,
+  DelegationOfflineAuthConfig,
+} from './application/ports/DelegationStore';
+import type { TokenExchangeConfig } from './config/tokenExchange';
 import {
   NoopMetrics,
   NoopNotifier,
@@ -527,27 +518,7 @@ export function createHost(ports: HostPorts) {
   const delegationService = ports.delegation
     ? (() => {
         const cfg = ports.delegation;
-        const maxStepsPerChain =
-          cfg.maxStepsPerChain ?? DEFAULT_DELEGATION_MAX_STEPS_PER_CHAIN;
-        const defaultPlanTtlSeconds =
-          cfg.defaultPlanTtlSeconds ?? DEFAULT_DELEGATION_PLAN_TTL_SECONDS;
-        const approvalTimeoutSeconds =
-          cfg.approvalTimeoutSeconds ??
-          DEFAULT_DELEGATION_APPROVAL_TIMEOUT_SECONDS;
-        const upperBound: PlanUpperBoundTemplate = cfg.upperBound ?? {
-          allowedTools: ['*'],
-          directWriteTools: [],
-          maxPlanTtlSeconds:
-            DEFAULT_DELEGATION_UPPER_BOUND_MAX_PLAN_TTL_SECONDS,
-          budget: { ...DEFAULT_DELEGATION_UPPER_BOUND_BUDGET },
-        };
-        const autoApprove: PlanAutoApproveTemplate = cfg.autoApprove ?? {
-          allowedTools: [],
-          directWriteTools: [],
-          maxPlanTtlSeconds:
-            DEFAULT_DELEGATION_AUTO_APPROVE_MAX_PLAN_TTL_SECONDS,
-          maxBudget: { ...DEFAULT_DELEGATION_AUTO_APPROVE_MAX_BUDGET },
-        };
+        const defaults = delegationDefaults();
         const service = new DelegationService({
           sessions,
           items,
@@ -574,24 +545,29 @@ export function createHost(ports: HostPorts) {
           ids: ports.ids,
           logger,
           drafter: new DraftExecutionPlan({ logger, ...cfg.draft }),
-          maxChainsPerUser:
-            cfg.maxChainsPerUser ?? DEFAULT_DELEGATION_MAX_CHAINS_PER_USER,
-          maxStepsPerChain,
-          defaultPlanTtlSeconds,
-          approvalTimeoutSeconds,
+          maxChainsPerUser: cfg.maxChainsPerUser ?? defaults.maxChainsPerUser,
+          maxStepsPerChain: cfg.maxStepsPerChain ?? defaults.maxStepsPerChain,
+          defaultPlanTtlSeconds:
+            cfg.defaultPlanTtlSeconds ?? defaults.defaults.planTtlSeconds,
+          approvalTimeoutSeconds:
+            cfg.approvalTimeoutSeconds ??
+            defaults.defaults.approvalTimeoutSeconds,
           toolCategories: cfg.toolCategories ?? {},
           toolSummaries: cfg.toolSummaries,
           delegationDeny: cfg.deny ?? [],
           denyEntities: cfg.denyEntities ?? [],
           workflows: cfg.workflows ?? [],
-          upperBound,
-          autoApprove,
+          upperBound: cfg.upperBound ?? {
+            ...defaults.upperBound,
+            allowedTools: ['*'],
+          },
+          autoApprove: cfg.autoApprove ?? defaults.autoApprove,
           circuitBreakerMaxBlockedCalls:
             cfg.circuitBreaker?.maxBlockedCalls ??
-            DEFAULT_DELEGATION_CIRCUIT_BREAKER_MAX_BLOCKED_CALLS,
+            defaults.circuitBreaker.maxBlockedCalls,
           autoApproveCooldownHours:
             cfg.circuitBreaker?.autoApproveCooldownHours ??
-            DEFAULT_DELEGATION_AUTO_APPROVE_COOLDOWN_HOURS,
+            defaults.circuitBreaker.autoApproveCooldownHours,
           notificationLinkPath: delegationLinkPath,
         });
         delegationServiceRef.current = service;

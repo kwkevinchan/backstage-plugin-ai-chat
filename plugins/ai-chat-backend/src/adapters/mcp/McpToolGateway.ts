@@ -23,7 +23,7 @@ import type {
   ToolOutput,
   ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
-import { isMcpToolOffered, type McpServerConfig } from '../../mcpConfig';
+import { isMcpToolOffered, type McpServerConfig } from '../../config/mcp';
 import { isEgress, matchesActionPattern } from '../../domain/toolset';
 import type { AuditLog } from '../../application/ports';
 import {

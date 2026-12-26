@@ -44,10 +44,8 @@ import {
   type ProviderAuthConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { createToolGateway } from './createToolGateway';
-import {
-  ToolLoadingMissWarner,
-  type ToolLoadingOverride,
-} from './toolLoadingConfig';
+import { ToolLoadingMissWarner } from './adapters/tools/ToolLoadingMissWarner';
+import type { ToolLoadingOverride } from './application/toolLoading';
 import { AsyncTaskToolGateway } from './adapters/asyncTasks/AsyncTaskToolGateway';
 import { KeycloakTokenExchange } from './adapters/tokenExchange/exchange';
 import { TemporalWorkflowSignaler } from './adapters/tokenExchange/signal';
@@ -108,13 +106,11 @@ import {
   KnexRunItemsReader,
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
-import {
-  disabledPromptNotices,
-  readAiChatConfig,
-  type EmbeddingSettings,
-  type ModelSettings,
-} from './config';
-import { readMcpConfig } from './mcpConfig';
+import { readAiChatConfig } from './config';
+import type { EmbeddingSettings } from './config/embeddings';
+import type { ModelSettings } from './config/models';
+import { disabledPromptNotices } from './config/prompts';
+import { readMcpConfig } from './config/mcp';
 import {
   DEFAULT_MODEL_ID,
   RunTelemetry,

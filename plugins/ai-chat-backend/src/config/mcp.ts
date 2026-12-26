@@ -16,13 +16,15 @@
 
 import type { Config } from '@backstage/config';
 import { InputError } from '@backstage/errors';
-import { matchesActionPattern } from './domain/toolset';
+import { matchesActionPattern } from '../domain/toolset';
+import { isPlainObject, readRange } from './readers';
 
 /** Same shape as a toolset id: a letter, then letters, digits, `-` and `_`. */
 const SERVER_ID = /^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$/i;
 const MAX_ID_LENGTH = 64;
 const MAX_PATTERN_LENGTH = 256;
-const DEFAULT_TIMEOUT_MS = 30_000;
+const DEFAULT_TIMEOUT_SECONDS = 30;
+const TOOL_HASH = /^(?:sha256:)?([0-9a-f]{64})$/i;
 
 /**
  * One configured MCP server. `allowTools` omitted means every remote tool
@@ -53,18 +55,6 @@ export type McpServerConfig = {
   onToolChange: 'block' | 'warn';
 };
 
-/** True when the allow and deny lists of the server offer the remote tool. */
-export function isMcpToolOffered(
-  server: McpServerConfig,
-  name: string,
-): boolean {
-  if (server.denyTools.some(pattern => matchesActionPattern(pattern, name))) {
-    return false;
-  }
-  if (server.allowTools === undefined) return true;
-  return server.allowTools.some(pattern => matchesActionPattern(pattern, name));
-}
-
 export type McpHttpTransport = {
   kind: 'http';
   url: string;
@@ -83,6 +73,18 @@ export type McpConfig = {
   boundarySecret?: string;
   servers: readonly McpServerConfig[];
 };
+
+/** True when the allow and deny lists of the server offer the remote tool. */
+export function isMcpToolOffered(
+  server: McpServerConfig,
+  name: string,
+): boolean {
+  if (server.denyTools.some(pattern => matchesActionPattern(pattern, name))) {
+    return false;
+  }
+  if (server.allowTools === undefined) return true;
+  return server.allowTools.some(pattern => matchesActionPattern(pattern, name));
+}
 
 /** Reads `aiChat.mcp` and `aiChat.mcpServers`. An empty block is no servers. */
 export function readMcpConfig(root: Config): McpConfig {
@@ -144,7 +146,15 @@ function readServer(server: Config, id: string): McpServerConfig {
       url !== undefined
         ? readHttp(server, url, path)
         : readStdio(server, command ?? '', path),
-    timeoutMs: readTimeout(server, path),
+    timeoutMs:
+      readRange(
+        server,
+        'timeoutSeconds',
+        path,
+        DEFAULT_TIMEOUT_SECONDS,
+        1,
+        600,
+      ) * 1000,
     prefix,
     ...(allowTools !== undefined ? { allowTools } : {}),
     denyTools: readPatterns(server, 'denyTools', path) ?? [],
@@ -155,8 +165,6 @@ function readServer(server: Config, id: string): McpServerConfig {
   };
 }
 
-const TOOL_HASH = /^(?:sha256:)?([0-9a-f]{64})$/i;
-
 /** Reads `toolHashes`: remote tool name to a SHA-256, with or without `sha256:`. */
 function readToolHashes(
   server: Config,
@@ -164,7 +172,7 @@ function readToolHashes(
 ): ReadonlyMap<string, string> | undefined {
   const raw = server.getOptional('toolHashes');
   if (raw === undefined) return undefined;
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+  if (!isPlainObject(raw)) {
     throw new InputError(
       `${path}.toolHashes must map tool names to SHA-256 hashes`,
     );
@@ -330,17 +338,6 @@ function readRawString(
     throw new InputError(`${path} must be a string`);
   }
   return value;
-}
-
-function readTimeout(server: Config, path: string): number {
-  const value = server.getOptionalNumber('timeoutSeconds');
-  if (value === undefined) return DEFAULT_TIMEOUT_MS;
-  if (!Number.isInteger(value) || value < 1 || value > 600) {
-    throw new InputError(
-      `${path}.timeoutSeconds must be an integer from 1 to 600`,
-    );
-  }
-  return value * 1000;
 }
 
 function assertUniquePrefixes(servers: readonly McpServerConfig[]): void {

@@ -8,7 +8,7 @@
   - `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts`
   - `plugins/ai-chat-backend/src/adapters/asyncTasks/syncSessionTasks.ts`
   - `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.ts`
-  - `plugins/ai-chat-backend/src/asyncTasksConfig.ts`
+  - `plugins/ai-chat-backend/src/config/asyncTasks.ts`
   - `plugins/ai-chat-common/src/asyncTask.ts`
   - `plugins/ai-chat-common/src/asyncTaskGrant.ts`
   - `plugins/ai-chat-react/src/ui/AsyncTaskResult.tsx`
@@ -39,8 +39,8 @@
    - **做什麼**：`readAsyncTasks` 讀出每個來源的派工 action、狀態 action 和 JSON pointer。`preset: temporal` 和 `preset: a2a` 填好常用的 pointer。
    - **為什麼**：外掛不知道每個流程引擎的輸入形狀。pointer 只接受名稱組成的路徑，不會被當成程式執行。
    - **在哪裡**：
-     - `plugins/ai-chat-backend/src/asyncTasksConfig.ts#readAsyncTasks`
-     - `plugins/ai-chat-backend/src/asyncTasksConfig.ts#a2aAsyncTaskPreset`
+     - `plugins/ai-chat-backend/src/config/asyncTasks.ts#readAsyncTasks`
+     - `plugins/ai-chat-backend/src/config/asyncTaskPresets.ts#a2aAsyncTaskPreset`
      - `plugins/ai-chat-backend/src/adapters/asyncTasks/pointer.ts#writePointer`
 2. **檢查模型給的輸入。**
    - **做什麼**：`validate` 和 `execute` 都先找憑證形狀的字串：使用者的權杖、`Bearer ...`、JWT 形狀的字串。找到就拒絕。接著刪掉模型寫在信封和 grant 位置的值。

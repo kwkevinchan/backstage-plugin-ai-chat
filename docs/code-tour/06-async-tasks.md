@@ -8,7 +8,7 @@ English | [繁體中文](../zh-TW/code-tour/06-async-tasks.md)
   - `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts`
   - `plugins/ai-chat-backend/src/adapters/asyncTasks/syncSessionTasks.ts`
   - `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.ts`
-  - `plugins/ai-chat-backend/src/asyncTasksConfig.ts`
+  - `plugins/ai-chat-backend/src/config/asyncTasks.ts`
   - `plugins/ai-chat-common/src/asyncTask.ts`
   - `plugins/ai-chat-common/src/asyncTaskGrant.ts`
   - `plugins/ai-chat-react/src/ui/AsyncTaskResult.tsx`
@@ -39,8 +39,8 @@ The task snapshot has the shape of the A2A `Task`. Each string in the snapshot i
    - **What**: `readAsyncTasks` reads the dispatch action, the status action and the JSON pointers of each source. `preset: temporal` and `preset: a2a` fill in the usual pointers.
    - **Why**: The plugin does not know the input shape of each workflow engine. A pointer accepts only a path made of names, and it is never run as code.
    - **Where**:
-     - `plugins/ai-chat-backend/src/asyncTasksConfig.ts#readAsyncTasks`
-     - `plugins/ai-chat-backend/src/asyncTasksConfig.ts#a2aAsyncTaskPreset`
+     - `plugins/ai-chat-backend/src/config/asyncTasks.ts#readAsyncTasks`
+     - `plugins/ai-chat-backend/src/config/asyncTaskPresets.ts#a2aAsyncTaskPreset`
      - `plugins/ai-chat-backend/src/adapters/asyncTasks/pointer.ts#writePointer`
 2. **Check the input from the model.**
    - **What**: Both `validate` and `execute` first look for strings that have the shape of a credential: the user token, `Bearer ...`, and strings with the shape of a JWT. If they find one, they refuse. Then they delete the values that the model wrote at the positions of the envelope and the grant.

@@ -19,7 +19,7 @@ import { callTool, say } from '@kwkevinchan/ai-chat-harness/testing';
 import { resolvePageContextRoutes } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { inputConfigOf } from '../adapters/http/controllers/attachments';
 import { parse, sendMessageBody } from '../adapters/http/requestSchemas';
-import { DEFAULT_TOOL_LOADING_SETTINGS } from '../toolLoadingConfig';
+import { DEFAULT_TOOL_LOADING_SETTINGS } from '../application/toolLoading';
 import { createWorld, drain, jane } from './__testUtils__';
 
 function makeToolsGateway(descriptors: readonly ToolDescriptor[]): {

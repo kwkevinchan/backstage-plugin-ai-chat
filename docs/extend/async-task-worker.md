@@ -3,7 +3,7 @@ English | [繁體中文](../zh-TW/extend/async-task-worker.md)
 # Let an External Worker Verify the Grant and Report Progress
 
 - **Main interfaces**: `verifyAsyncTaskGrant` (`@kwkevinchan/backstage-plugin-ai-chat-common`), `aiChat.asyncTasks.<source id>`
-- **Code location**: `plugins/ai-chat-common/src/asyncTaskGrant.ts#verifyAsyncTaskGrant`, `plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway`, `plugins/ai-chat-backend/src/asyncTasksConfig.ts#readAsyncTasks`, `plugins/ai-chat-backend/src/adapters/asyncTasks/mapTask.ts#progressOf`
+- **Code location**: `plugins/ai-chat-common/src/asyncTaskGrant.ts#verifyAsyncTaskGrant`, `plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway`, `plugins/ai-chat-backend/src/config/asyncTasks.ts#readAsyncTasks`, `plugins/ai-chat-backend/src/adapters/asyncTasks/mapTask.ts#progressOf`
 
 A long task is a job that an external system does. The model calls a dispatch action. After the user approves, the backend dispatches the task, and the Run does not wait until it is done. The chat screen shows a progress card, and the backend updates it with a status action. [10 — Hand Long Tasks to Temporal or A2A](../user-guide/10-async-tasks.md) tells how to configure the existing Temporal and A2A sources. This page writes your own source, and lets the worker that does the task make sure which user asked for this task and which user approved it.
 
