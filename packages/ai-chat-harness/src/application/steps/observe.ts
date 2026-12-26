@@ -25,7 +25,7 @@ import type {
 import type { AdvanceRunDeps, AdvanceRunRequest } from '../types';
 
 /** The name of the reason the loop aborts its signal with at the deadline. */
-export const DEADLINE_REASON_NAME = 'TimeoutError';
+const DEADLINE_REASON_NAME = 'TimeoutError';
 
 /** The reason of the abort at the deadline of the run. */
 export function deadlineReason(): Error {
@@ -144,7 +144,7 @@ export type ResultMeasure = {
 };
 
 /** The tool id of the record of a call to a tool that is not offered. */
-export const UNKNOWN_TOOL_ID = 'unknown';
+const UNKNOWN_TOOL_ID = 'unknown';
 
 /**
  * Gives the observer one record for each `tool_result` among `written`, with

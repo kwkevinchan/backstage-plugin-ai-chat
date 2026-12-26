@@ -77,6 +77,23 @@ export async function settleWithin<T>(
   }
 }
 
+/** A promise that resolves when the signal aborts, and its clean-up. */
+export function abortOf(signal: AbortSignal): {
+  promise: Promise<void>;
+  dispose: () => void;
+} {
+  let onAbort = () => {};
+  const promise = new Promise<void>(resolve => {
+    onAbort = () => resolve();
+    if (signal.aborted) resolve();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+  return {
+    promise,
+    dispose: () => signal.removeEventListener('abort', onAbort),
+  };
+}
+
 /**
  * The chunks of `source`, ending when `signal` aborts even if the source does
  * not look at the signal. Each wait for the next chunk races the signal. On an
