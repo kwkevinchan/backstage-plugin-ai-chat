@@ -209,9 +209,9 @@ const _default: OverridableFrontendPlugin<
         defaultGroup?: [Error: `Use the 'group' param instead`];
         group?:
           | (
+              | 'overview'
               | 'development'
               | 'deployment'
-              | 'overview'
               | 'documentation'
               | 'operation'
               | 'observability'
