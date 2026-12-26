@@ -240,6 +240,129 @@ describe('registerA2AActions', () => {
     expect(JSON.stringify(meta)).not.toContain('a2a-action-secret-123');
     expect(meta.error).toContain('[REDACTED]');
   });
+
+  it('cancels a task via a2a:cancel-task and rejects unknown targets', async () => {
+    const rpcMethods: string[] = [];
+    const fetchImpl: typeof fetch = jest.fn(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/.well-known/agent-card.json')) {
+        return jsonResponse({
+          name: 'Deploy Bot',
+          description: 'Runs deployments',
+          version: '1.0.0',
+          supportedInterfaces: [
+            {
+              url: 'https://agent.example.com/a2a/v1',
+              protocolBinding: 'JSONRPC',
+              protocolVersion: '1.0',
+            },
+          ],
+          capabilities: { streaming: true },
+          defaultInputModes: ['text/plain'],
+          defaultOutputModes: ['text/plain'],
+          skills: [],
+        });
+      }
+      const body = JSON.parse(String(init?.body));
+      rpcMethods.push(body.method);
+      return jsonResponse({
+        jsonrpc: '2.0',
+        id: body.id,
+        result: {
+          id: body.params.id,
+          contextId: 'ctx-cancel-1',
+          status: {
+            state: 'TASK_STATE_CANCELED',
+            message: {
+              messageId: 'm-c',
+              role: 'ROLE_AGENT',
+              parts: [{ text: 'Deployment canceled.' }],
+            },
+          },
+        },
+      });
+    });
+
+    const { registry, registered } = createFakeRegistry();
+    registerA2AActions({
+      actionsRegistry: registry,
+      targets,
+      fetchImpl,
+      dnsLookup: PUBLIC_DNS,
+      logger: mockServices.logger.mock(),
+    });
+
+    const res = await registered.get('a2a:cancel-task').action({
+      input: { target: 'deploy-bot', taskId: 't-cancel-9' },
+    });
+    expect(rpcMethods).toEqual(['CancelTask']);
+    expect(res.output).toEqual({
+      target: 'deploy-bot',
+      taskId: 't-cancel-9',
+      contextId: 'ctx-cancel-1',
+      status: 'canceled',
+      summary: 'Deployment canceled.',
+      detailUrl: 'https://agent.example.com/tasks/t-cancel-9',
+    });
+
+    await expect(
+      registered.get('a2a:cancel-task').action({
+        input: { target: 'unknown-target', taskId: 't-cancel-9' },
+      }),
+    ).rejects.toThrow(/Unknown A2A target/i);
+  });
+
+  it('aborts stalled A2A action calls when target timeoutSeconds expires', async () => {
+    const fetchImpl: typeof fetch = jest.fn(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/.well-known/agent-card.json')) {
+        return jsonResponse({
+          name: 'Slow Bot',
+          description: 'Slow upstream',
+          version: '1.0.0',
+          supportedInterfaces: [
+            {
+              url: 'https://agent.example.com/a2a/v1',
+              protocolBinding: 'JSONRPC',
+              protocolVersion: '1.0',
+            },
+          ],
+          capabilities: { streaming: false },
+          defaultInputModes: ['text/plain'],
+          defaultOutputModes: ['text/plain'],
+          skills: [],
+        });
+      }
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(new DOMException('Aborted', 'AbortError'));
+        });
+      });
+    });
+
+    const fastTimeoutTargets = {
+      'slow-bot': {
+        ...parseA2ARuntimeOptions({
+          agentCardUrl: 'https://agent.example.com',
+          timeoutSeconds: 0.05,
+        }),
+      },
+    };
+    const { registry, registered } = createFakeRegistry();
+    registerA2AActions({
+      actionsRegistry: registry,
+      targets: fastTimeoutTargets,
+      fetchImpl,
+      dnsLookup: PUBLIC_DNS,
+      logger: mockServices.logger.mock(),
+    });
+
+    await expect(
+      registered.get('a2a:get-task').action({
+        input: { target: 'slow-bot', taskId: 't-slow' },
+      }),
+    ).rejects.toThrow('A2A upstream request failed');
+  });
 });
 
 describe('readA2ATargetsFromConfig', () => {

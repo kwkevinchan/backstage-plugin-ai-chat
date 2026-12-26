@@ -73,6 +73,10 @@ describe('aiChatA2AModule', () => {
     expect(registered).toHaveLength(1);
     expect(registered[0].id).toBe('a2a');
     expect(registered[0].capabilities?.cancel).toBe(true);
-    expect(registeredActions).toEqual(['a2a:send-message', 'a2a:get-task']);
+    expect(registeredActions).toEqual([
+      'a2a:send-message',
+      'a2a:get-task',
+      'a2a:cancel-task',
+    ]);
   });
 });

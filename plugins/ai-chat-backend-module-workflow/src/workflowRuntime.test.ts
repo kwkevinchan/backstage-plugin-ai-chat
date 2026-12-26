@@ -248,4 +248,48 @@ describe('createWorkflowWebhookRuntime', () => {
     expect(JSON.stringify(meta)).not.toContain(secret);
     expect(meta.error).toContain('[REDACTED]');
   });
+
+  it.each(['canceled', 'cancelled'])(
+    'treats remote workflow status %s as cancellation text rather than a failure',
+    async status => {
+      const fetchImpl: typeof fetch = jest.fn(async () => {
+        return new Response(
+          JSON.stringify({
+            status,
+            summary: 'Canceled by operator.',
+          }),
+          {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          },
+        );
+      });
+      const logger = mockServices.logger.mock();
+      const runtime = createWorkflowWebhookRuntime({
+        fetchImpl,
+        dnsLookup: PUBLIC_DNS,
+        logger,
+      });
+
+      const events = await collect(
+        runtime.runTurn(
+          makeTurnInput({
+            options: { endpoint: 'https://workflows.example.com/hooks/ops' },
+          }),
+        ),
+      );
+      expect(events).toEqual([
+        {
+          type: 'thread.state',
+          externalTaskId: '',
+          awaitingInput: false,
+        },
+        {
+          type: 'text.delta',
+          text: 'Canceled by operator.',
+        },
+      ]);
+      expect(logger.error).not.toHaveBeenCalled();
+    },
+  );
 });

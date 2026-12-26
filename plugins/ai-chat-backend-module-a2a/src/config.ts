@@ -51,6 +51,33 @@ export type A2ARuntimeOptions = {
   streaming: boolean;
   /** Cache TTL for discovered Agent Cards in seconds. Defaults to `300`. */
   cardCacheTtlSeconds: number;
+  /**
+   * Per-request timeout in seconds for A2A actions (`a2a:send-message`,
+   * `a2a:get-task`, `a2a:cancel-task`). Defaults to `30`.
+   */
+  timeoutSeconds?: number;
+  /**
+   * Total synchronous wait budget in seconds for streaming + single
+   * `resubscribeTask` before handing off a `WORKING`/`SUBMITTED` task.
+   * Defaults to `60`.
+   */
+  syncWaitSeconds?: number;
+  /**
+   * Optional async task source id (matching `aiChat.asyncTasks.<id>`) used
+   * when handing off a long-running `WORKING`/`SUBMITTED` task to the async
+   * task panel.
+   */
+  asyncTaskSource?: string;
+  /**
+   * Optional URL template used to build `detailUrl` for handed-off tasks
+   * (for example `https://agent.example.com/tasks/{taskId}`).
+   */
+  detailUrlTemplate?: string;
+  /**
+   * Set to `true` to forward image attachments to the A2A agent when its Agent
+   * Card declares `image/*` in `defaultInputModes`. Defaults to `false`.
+   */
+  images?: boolean;
   /** Allow `http:` endpoints in addition to `https:`. Defaults to `false`. */
   allowHttp: boolean;
   /** Allow loopback / private network endpoints. Defaults to `false`. */
@@ -58,6 +85,8 @@ export type A2ARuntimeOptions = {
 };
 
 const DEFAULT_CARD_CACHE_TTL_SECONDS = 300;
+const DEFAULT_TIMEOUT_SECONDS = 30;
+const DEFAULT_SYNC_WAIT_SECONDS = 60;
 const DEFAULT_API_KEY_HEADER = 'X-API-Key';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -88,6 +117,20 @@ function readOptionalBoolean(
   if (value === undefined) return fallback;
   if (typeof value !== 'boolean') {
     throw new Error(`${prefix}.${key} must be a boolean`);
+  }
+  return value;
+}
+
+function readOptionalPositiveNumber(
+  record: Record<string, unknown>,
+  key: string,
+  fallback: number,
+  prefix: string,
+): number {
+  const value = record[key];
+  if (value === undefined) return fallback;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
+    throw new Error(`${prefix}.${key} must be a positive number`);
   }
   return value;
 }
@@ -149,11 +192,30 @@ export function parseA2AEndpointOptions(
   const agentCardPath = readOptionalString(raw, 'agentCardPath', prefix);
   const auth = parseAuth(raw.auth, prefix);
   const streaming = readOptionalBoolean(raw, 'streaming', true, prefix);
+  const images = readOptionalBoolean(raw, 'images', false, prefix);
   const allowHttp = readOptionalBoolean(raw, 'allowHttp', false, prefix);
   const allowPrivateNetwork = readOptionalBoolean(
     raw,
     'allowPrivateNetwork',
     false,
+    prefix,
+  );
+  const timeoutSeconds = readOptionalPositiveNumber(
+    raw,
+    'timeoutSeconds',
+    DEFAULT_TIMEOUT_SECONDS,
+    prefix,
+  );
+  const syncWaitSeconds = readOptionalPositiveNumber(
+    raw,
+    'syncWaitSeconds',
+    DEFAULT_SYNC_WAIT_SECONDS,
+    prefix,
+  );
+  const asyncTaskSource = readOptionalString(raw, 'asyncTaskSource', prefix);
+  const detailUrlTemplate = readOptionalString(
+    raw,
+    'detailUrlTemplate',
     prefix,
   );
 
@@ -177,6 +239,11 @@ export function parseA2AEndpointOptions(
     ...(auth !== undefined && { auth }),
     streaming,
     cardCacheTtlSeconds,
+    timeoutSeconds,
+    syncWaitSeconds,
+    ...(asyncTaskSource !== undefined && { asyncTaskSource }),
+    ...(detailUrlTemplate !== undefined && { detailUrlTemplate }),
+    images,
     allowHttp,
     allowPrivateNetwork,
   };

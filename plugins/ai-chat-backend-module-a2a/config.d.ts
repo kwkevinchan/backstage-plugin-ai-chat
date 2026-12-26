@@ -19,8 +19,8 @@ export interface Config {
     /** Configuration of the A2A action targets. */
     a2a?: {
       /**
-       * Allowlisted A2A agents, keyed by target id. The `a2a:send-message` and
-       * `a2a:get-task` actions accept only these ids.
+       * Allowlisted A2A agents, keyed by target id. The `a2a:send-message`,
+       * `a2a:get-task`, and `a2a:cancel-task` actions accept only these ids.
        */
       targets?: {
         [targetId: string]: {
@@ -64,6 +64,11 @@ export interface Config {
           streaming?: boolean;
           /** Cache lifetime of the Agent Card in seconds. Defaults to `300`. */
           cardCacheTtlSeconds?: number;
+          /**
+           * Per-request timeout in seconds for `a2a:send-message`,
+           * `a2a:get-task`, and `a2a:cancel-task`. Defaults to `30`.
+           */
+          timeoutSeconds?: number;
           /** Allow `http:` endpoints in addition to `https:`. Defaults to `false`. */
           allowHttp?: boolean;
           /**

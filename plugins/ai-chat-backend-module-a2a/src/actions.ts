@@ -184,10 +184,38 @@ export function readA2ATargetsFromConfig(
   return targets;
 }
 
+function createActionTimeout(
+  timeoutSeconds: number,
+  callerSignal?: AbortSignal,
+): { signal: AbortSignal; cleanup: () => void } {
+  const controller = new AbortController();
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal?.aborted) {
+    controller.abort();
+  } else if (callerSignal) {
+    callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    controller.abort(
+      new Error(`A2A action timed out after ${timeoutSeconds}s`),
+    );
+  }, timeoutSeconds * 1000);
+  return {
+    signal: controller.signal,
+    cleanup: () => {
+      clearTimeout(timer);
+      if (callerSignal) {
+        callerSignal.removeEventListener('abort', onCallerAbort);
+      }
+    },
+  };
+}
+
 /**
- * Registers the `a2a:send-message` (write) and `a2a:get-task` (read-only)
- * Backstage Actions backed by `@a2a-js/sdk` with target allowlisting, SSRF
- * protection, Agent Card caching, and O-01 error redaction.
+ * Registers the `a2a:send-message` (write), `a2a:get-task` (read-only), and
+ * `a2a:cancel-task` (write) Backstage Actions backed by `@a2a-js/sdk` with
+ * target allowlisting, SSRF protection, per-target timeouts, Agent Card
+ * caching, and O-01 error redaction.
  *
  * @public
  */
@@ -255,9 +283,15 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
             .optional(),
         }),
     },
-    action: async ({ input }) => {
+    action: async ctx => {
+      const { input } = ctx;
       const target = resolveTarget(input.target);
       const secrets = collectSecrets(target.auth);
+      const callerSignal = (ctx as { signal?: AbortSignal }).signal;
+      const { signal, cleanup } = createActionTimeout(
+        target.timeoutSeconds ?? 30,
+        callerSignal,
+      );
 
       try {
         const { client } = await resolveCardAndClient(target);
@@ -304,7 +338,7 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
           metadata,
         };
 
-        const result = await client.sendMessage(request);
+        const result = await client.sendMessage(request, { signal });
 
         if (isTaskResult(result)) {
           const summary = extractTextFromMessage(result.status?.message);
@@ -346,6 +380,8 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
           error: sanitizeErrorForLog(err, secrets),
         });
         throw new Error('A2A upstream request failed');
+      } finally {
+        cleanup();
       }
     },
   });
@@ -390,17 +426,26 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
             .optional(),
         }),
     },
-    action: async ({ input }) => {
+    action: async ctx => {
+      const { input } = ctx;
       const target = resolveTarget(input.target);
       const secrets = collectSecrets(target.auth);
+      const callerSignal = (ctx as { signal?: AbortSignal }).signal;
+      const { signal, cleanup } = createActionTimeout(
+        target.timeoutSeconds ?? 30,
+        callerSignal,
+      );
 
       try {
         const { client } = await resolveCardAndClient(target);
-        const task = await client.getTask({
-          tenant: '',
-          id: input.taskId,
-          historyLength: 0,
-        });
+        const task = await client.getTask(
+          {
+            tenant: '',
+            id: input.taskId,
+            historyLength: 0,
+          },
+          { signal },
+        );
 
         const status = normalizeTaskState(task.status?.state);
         const messageText = extractTextFromMessage(task.status?.message);
@@ -430,6 +475,85 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
           error: sanitizeErrorForLog(err, secrets),
         });
         throw new Error('A2A upstream request failed');
+      } finally {
+        cleanup();
+      }
+    },
+  });
+
+  deps.actionsRegistry.register({
+    name: 'a2a:cancel-task',
+    title: 'Cancel an A2A task',
+    description: `Requests cancellation of a running or queued task on a preconfigured A2A agent.${targetListHint}`,
+    attributes: {
+      readOnly: false,
+      idempotent: true,
+      destructive: false,
+    },
+    schema: {
+      input: z =>
+        z.object({
+          target: z
+            .string()
+            .min(1)
+            .describe('Configured A2A target id from aiChat.a2a.targets.'),
+          taskId: z.string().min(1).describe('Task id returned by A2A.'),
+        }),
+      output: z =>
+        z.object({
+          target: z.string(),
+          taskId: z.string(),
+          contextId: z.string().optional(),
+          status: z.string(),
+          summary: z.string().optional(),
+          detailUrl: z.string().optional(),
+        }),
+    },
+    action: async ctx => {
+      const { input } = ctx;
+      const target = resolveTarget(input.target);
+      const secrets = collectSecrets(target.auth);
+      const callerSignal = (ctx as { signal?: AbortSignal }).signal;
+      const { signal, cleanup } = createActionTimeout(
+        target.timeoutSeconds ?? 30,
+        callerSignal,
+      );
+
+      try {
+        const { client } = await resolveCardAndClient(target);
+        const task = await client.cancelTask(
+          {
+            tenant: '',
+            id: input.taskId,
+            metadata: undefined,
+          },
+          { signal },
+        );
+
+        const status = normalizeTaskState(task.status?.state);
+        const summary = extractTextFromMessage(task.status?.message);
+        const detailUrl = formatDetailUrl(target.detailUrlTemplate, task.id);
+
+        return {
+          output: {
+            target: input.target,
+            taskId: task.id,
+            ...(task.contextId ? { contextId: task.contextId } : {}),
+            status,
+            ...(summary ? { summary } : {}),
+            ...(detailUrl ? { detailUrl } : {}),
+          },
+        };
+      } catch (err) {
+        deps.logger?.error('A2A cancel-task action failed', {
+          target: input.target,
+          taskId: input.taskId,
+          endpoint: urlForLog(target.agentCardUrl),
+          error: sanitizeErrorForLog(err, secrets),
+        });
+        throw new Error('A2A upstream request failed');
+      } finally {
+        cleanup();
       }
     },
   });

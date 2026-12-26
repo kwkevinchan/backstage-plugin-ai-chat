@@ -296,11 +296,28 @@ export function createWorkflowWebhookRuntime(
         const normalizedStatus = body.status?.toLowerCase();
 
         if (
-          normalizedStatus === 'failed' ||
-          normalizedStatus === 'error' ||
           normalizedStatus === 'canceled' ||
           normalizedStatus === 'cancelled'
         ) {
+          yield {
+            type: 'thread.state',
+            ...(body.externalConversationId
+              ? { externalConversationId: body.externalConversationId }
+              : {}),
+            externalTaskId: '',
+            awaitingInput: false,
+          };
+          const cancelText =
+            body.text?.trim() ||
+            body.answer?.trim() ||
+            body.reply?.trim() ||
+            body.summary?.trim() ||
+            'The remote workflow was canceled.';
+          yield { type: 'text.delta', text: cancelText };
+          return;
+        }
+
+        if (normalizedStatus === 'failed' || normalizedStatus === 'error') {
           throw new Error(`Workflow returned terminal status ${body.status}`);
         }
 

@@ -150,18 +150,80 @@ export class ExternalRuntimeRunner {
     });
 
     yield { type: 'step.started', step: 1 };
-    for await (const event of runtime.runTurn(turnInput)) {
-      if (req.signal.aborted) return { status: 'cancelled' };
-      const recorded = await recorder.record(event);
-      yield* recorded.events;
-      if (recorded.asyncTaskHandoff) break;
+    const iterator = runtime.runTurn(turnInput)[Symbol.asyncIterator]();
+    let onAbortResolve: (() => void) | undefined;
+    const abortRace = new Promise<'aborted'>(resolve => {
+      if (req.signal.aborted) {
+        resolve('aborted');
+        return;
+      }
+      onAbortResolve = () => resolve('aborted');
+      req.signal.addEventListener('abort', onAbortResolve, { once: true });
+    });
+
+    try {
+      for (;;) {
+        if (req.signal.aborted) {
+          this.closeIteratorBestEffort(iterator);
+          return { status: 'cancelled' };
+        }
+        const nextPromise = iterator.next();
+        const raced = await Promise.race([
+          nextPromise.then(result => ({ kind: 'next' as const, result })),
+          abortRace.then(() => ({ kind: 'aborted' as const })),
+        ]);
+        if (raced.kind === 'aborted' || req.signal.aborted) {
+          void nextPromise.catch(() => {});
+          this.closeIteratorBestEffort(iterator);
+          return { status: 'cancelled' };
+        }
+        if (raced.result.done) break;
+        const recorded = await recorder.record(raced.result.value);
+        yield* recorded.events;
+        if (recorded.errorMessage !== undefined) {
+          this.closeIteratorBestEffort(iterator);
+          yield* recorder.finish();
+          if (thread.toStore) {
+            await this.deps.externalThreads.upsert(thread.toStore);
+          }
+          yield { type: 'step.ended', step: 1 };
+          if (req.signal.aborted) return { status: 'cancelled' };
+          return {
+            status: 'failed',
+            message: recorded.errorMessage || EXTERNAL_RUNTIME_ERROR_MESSAGE,
+          };
+        }
+        if (recorded.asyncTaskHandoff) {
+          this.closeIteratorBestEffort(iterator);
+          break;
+        }
+      }
+    } finally {
+      if (onAbortResolve) {
+        req.signal.removeEventListener('abort', onAbortResolve);
+      }
     }
+
+    if (req.signal.aborted) return { status: 'cancelled' };
     const answered = yield* recorder.finish();
+    if (req.signal.aborted) return { status: 'cancelled' };
     if (thread.toStore) await this.deps.externalThreads.upsert(thread.toStore);
     yield { type: 'step.ended', step: 1 };
+    if (req.signal.aborted) return { status: 'cancelled' };
     return answered
       ? { status: 'completed' }
       : { status: 'failed', message: EXTERNAL_RUNTIME_ERROR_MESSAGE };
+  }
+
+  private closeIteratorBestEffort(
+    iterator: AsyncIterator<unknown, unknown, undefined>,
+  ): void {
+    if (typeof iterator.return !== 'function') return;
+    try {
+      void Promise.resolve(iterator.return()).catch(() => {});
+    } catch {
+      // Best-effort iterator cleanup; never block run cancellation or teardown.
+    }
   }
 
   /** Tells the runtime that the run was stopped. A failure is only a log line. */
