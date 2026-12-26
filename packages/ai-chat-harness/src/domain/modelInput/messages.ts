@@ -393,18 +393,20 @@ function pageLine(
   const paramEntries = sortedParamEntries(page.params);
 
   if (page.snapshot) {
+    const snapshotLines: string[] = [];
     if (page.label !== undefined && page.label.length > 0) {
-      lines.push(`Page label: ${JSON.stringify(page.label)}`);
+      snapshotLines.push(`Label: ${JSON.stringify(page.label)}`);
     }
     if (paramEntries.length > 0) {
-      lines.push(
-        `Page parameters: ${JSON.stringify(Object.fromEntries(paramEntries))}`,
+      snapshotLines.push(
+        `Parameters: ${JSON.stringify(Object.fromEntries(paramEntries))}`,
       );
     }
+    snapshotLines.push(page.snapshot);
     lines.push(
       ...(pageNotice !== undefined ? [pageNotice] : []),
       boundaryOpenTag('current_page_snapshot', boundaryNonce),
-      neutralizeSnapshotTags(page.snapshot),
+      neutralizeSnapshotTags(snapshotLines.join('\n')),
       boundaryCloseTag('current_page_snapshot', boundaryNonce),
     );
     return lines.join('\n');

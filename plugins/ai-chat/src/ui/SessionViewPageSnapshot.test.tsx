@@ -254,7 +254,7 @@ describe('SessionView current page snapshot capture', () => {
             {
               path: '/acme/deploys/:id',
               label: 'Deploy :id',
-              queryParams: ['env', 'tab'],
+              queryParams: ['env', 'tab', 'bad'],
               actions: ['acme:get-deploy'],
             },
           ],
@@ -289,7 +289,11 @@ describe('SessionView current page snapshot capture', () => {
           />
         </aside>
       </div>,
-      { routeEntries: ['/acme/deploys/42?env=prod&tab=logs&token=secret123'] },
+      {
+        routeEntries: [
+          '/acme/deploys/42?env=prod&tab=logs&bad=a%00b&token=secret123',
+        ],
+      },
     );
 
     await waitFor(() => {
@@ -311,6 +315,7 @@ describe('SessionView current page snapshot capture', () => {
     });
     expect(sent.page.snapshot).toBeUndefined();
     expect(sent.page.params).not.toHaveProperty('token');
+    expect(sent.page.params).not.toHaveProperty('bad');
   });
 
   it('falls back to full DOM snapshot when none of the matched route actions are available in session tools', async () => {

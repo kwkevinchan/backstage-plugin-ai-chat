@@ -207,7 +207,7 @@ export function SessionView(props: SessionViewProps) {
         const picked: Record<string, string> = {};
         for (const key of matched.route.queryParams) {
           const value = sp.get(key)?.trim();
-          if (value) {
+          if (value && !value.includes('\u0000')) {
             picked[key] = value.slice(0, MAX_PAGE_PARAM_VALUE_LENGTH);
           }
         }

@@ -29,6 +29,7 @@ import {
   matchPageContextRoute,
   resolvePageContextRoutes,
   type ChatPageContextRoute,
+  type MatchedPageContextRoute,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
@@ -98,7 +99,7 @@ export async function resolvePageContextForMessage(
   );
 
   const entityRef =
-    sanitized.entityRef ?? deriveEntityRefFromMatchedParams(matched?.params);
+    sanitized.entityRef ?? deriveEntityRefFromMatchedRoute(matched);
 
   const allowedActions: string[] = [];
   if (matched && matched.route.actions.length > 0 && deps.tools) {
@@ -162,11 +163,23 @@ export async function resolvePageContextForMessage(
   return sanitizePageContext(assembled, snapshotSettings);
 }
 
-function deriveEntityRefFromMatchedParams(
-  params?: Readonly<Record<string, string>>,
+const ENTITY_ROUTE_ROOTS: ReadonlySet<string> = new Set(['catalog', 'docs']);
+
+function deriveEntityRefFromMatchedRoute(
+  matched?: MatchedPageContextRoute,
 ): string | undefined {
-  if (!params) return undefined;
-  const { namespace, kind, name } = params;
+  if (!matched) return undefined;
+  const segments = matched.route.path.split('/').filter(s => s.length > 0);
+  if (
+    segments.length < 4 ||
+    !ENTITY_ROUTE_ROOTS.has(segments[0]) ||
+    segments[1] !== ':namespace' ||
+    segments[2] !== ':kind' ||
+    segments[3] !== ':name'
+  ) {
+    return undefined;
+  }
+  const { namespace, kind, name } = matched.params;
   if (!namespace || !kind || !name) return undefined;
   const candidate = `${kind.toLowerCase()}:${namespace.toLowerCase()}/${name}`;
   return isEntityRef(candidate) ? candidate : undefined;

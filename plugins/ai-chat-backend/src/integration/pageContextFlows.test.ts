@@ -370,4 +370,44 @@ describe('Page context lightweight cards, routes, boundaryNonce, and tool promot
       actions: ['acme:get-deploy'],
     });
   });
+
+  it('does not derive a Catalog entityRef for non-Catalog/TechDocs routes with namespace, kind, and name params', async () => {
+    world = await createWorld();
+    const { gateway } = makeToolsGateway([tool('k8s:get-resource', true)]);
+    b = world.backend([[say('Checked k8s resource')]], {
+      tools: gateway,
+      pageContext: {
+        routes: [
+          {
+            path: '/kubernetes/:namespace/:kind/:name',
+            label: 'K8s :kind :namespace/:name',
+            actions: ['k8s:get-resource'],
+          },
+        ],
+      },
+    });
+
+    const session = await b.useCases.createSession.execute({ principal: jane });
+    await drain(
+      await b.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'Inspect deployment',
+        page: { path: '/kubernetes/prod/deployment/api' },
+      }),
+    );
+
+    const stored = (await world.items.read(session.id)).find(
+      i => i.kind === 'user_message',
+    );
+    expect(stored?.kind === 'user_message' && stored.page).toEqual({
+      path: '/kubernetes/prod/deployment/api',
+      label: 'K8s deployment prod/api',
+      params: { namespace: 'prod', kind: 'deployment', name: 'api' },
+      actions: ['k8s:get-resource'],
+    });
+    expect(
+      stored?.kind === 'user_message' ? stored.page?.entityRef : undefined,
+    ).toBeUndefined();
+  });
 });
