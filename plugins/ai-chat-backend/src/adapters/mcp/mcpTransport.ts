@@ -43,6 +43,15 @@ export type HttpHeadersSource =
 export type HttpTransportOptions = {
   fetch?: FetchLike;
   authProvider?: OAuthClientProvider;
+  /**
+   * Optional reactive HTTP 401 handler (e.g. single-flight OAuth refresh).
+   * Receives the `Authorization` header sent on the failed request and
+   * returns refreshed headers for a single retry, or `undefined` to propagate
+   * the original 401 response.
+   */
+  onUnauthorized?: (
+    failedAuthorization: string | undefined,
+  ) => Promise<Record<string, string> | undefined>;
 };
 
 export function streamableHttpTransport(
@@ -54,7 +63,7 @@ export function streamableHttpTransport(
   if (typeof headers === 'function') {
     const baseFetch: FetchLike = options?.fetch ?? fetch;
     const targetOrigin = url.origin;
-    const dynamicFetch: FetchLike = (input, init) => {
+    const dynamicFetch: FetchLike = async (input, init) => {
       if (!isSameOrigin(input, targetOrigin)) {
         return baseFetch(input, init);
       }
@@ -69,7 +78,21 @@ export function streamableHttpTransport(
         }
         merged.set(name, value);
       }
-      return baseFetch(input, { ...init, headers: merged });
+      const response = await baseFetch(input, { ...init, headers: merged });
+      if (response.status === 401 && options?.onUnauthorized) {
+        const refreshed = await options.onUnauthorized(
+          merged.get('authorization') ?? undefined,
+        );
+        if (refreshed) {
+          await response.body?.cancel().catch(() => {});
+          const retryHeaders = new Headers(init?.headers);
+          for (const [name, value] of Object.entries(refreshed)) {
+            retryHeaders.set(name, value);
+          }
+          return baseFetch(input, { ...init, headers: retryHeaders });
+        }
+      }
+      return response;
     };
     return new StreamableHTTPClientTransport(url, {
       fetch: dynamicFetch,

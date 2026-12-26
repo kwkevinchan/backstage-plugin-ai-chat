@@ -854,6 +854,10 @@ Paths are relative to `/api/ai-chat`. For request, response, and error details o
 | `POST`   | `/sessions/{id}/delegations/{delegationId}/approve-step` | Approve or reject a step awaiting approval in an external delegation workflow |
 | `POST`   | `/sessions/{id}/delegations/{delegationId}/messages`     | Append an owner follow-up message to a running external delegation workflow   |
 | `POST`   | `/sessions/{id}/delegations/{delegationId}/stop`         | Stop an active or queued external delegation workflow                         |
+| `GET`    | `/mcp/servers`                                           | List OAuth-enabled MCP servers and the caller's connection status             |
+| `POST`   | `/mcp/servers/{serverId}/oauth/start`                    | Start an OAuth 2.1 Authorization Code + PKCE flow for an MCP server           |
+| `GET`    | `/mcp/oauth/callback`                                    | Complete an MCP OAuth 2.1 callback, encrypt tokens, and redirect back         |
+| `DELETE` | `/mcp/servers/{serverId}/oauth`                          | Disconnect an MCP server for the caller and best-effort revoke tokens         |
 
 ### Optional Module Routes
 

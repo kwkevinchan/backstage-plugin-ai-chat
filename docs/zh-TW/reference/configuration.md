@@ -475,6 +475,15 @@ aiChat:
     # 產生 MCP 工具輸出邊界標記用的密鑰。沒有設或是空字串時，後端用固定的預設值。
     # 設了以後，知道對話 id 和呼叫 id 的人也偽造不了標記。不得含 NUL 字元。密鑰欄位。
     boundarySecret: ${MCP_BOUNDARY_SECRET}
+    # 所有啟用 auth.mode: oauth 的 MCP server 共用的 OAuth 2.1 設定。
+    oauth:
+      # Base64 或 base64url 編碼的 32-byte 金鑰，用來以 AES-256-GCM 加密儲存的 OAuth token 與 DCR client secret。
+      # 只要有任一 MCP server 啟用 auth.mode: oauth 即於啟動時必填。密鑰欄位。
+      encryptionKey: ${MCP_OAUTH_ENCRYPTION_KEY}
+      # 向授權伺服器註冊的公開 OAuth 2.1 回呼網址。預設為 <backend.baseUrl>/api/ai-chat/mcp/oauth/callback。
+      redirectUri: https://backstage.example.com/api/ai-chat/mcp/oauth/callback
+      # 回呼完成後重導回前端相對路徑時附加的前端基底網址。預設使用 app.baseUrl，未設則回傳相對路徑。
+      frontendReturnBaseUrl: https://backstage.example.com
   mcpServers:
     # 鍵是 server id：字母開頭，只能有字母、數字，以及夾在中間的 - 和 _，最多 64 字元。
     # url 和 command 必須設一個，不能兩個都設。
@@ -486,6 +495,30 @@ aiChat:
       # 名稱和值不得含換行或 NUL。密鑰欄位（每個值）。
       headers:
         Authorization: Bearer ${MCP_TOKEN}
+      # 單一 MCP server 的認證模式。預設為 static；設為 oauth 啟用個人 MCP OAuth 2.1（僅限 HTTP server）。
+      auth:
+        # 認證模式：static（預設）或 oauth。
+        mode: oauth
+        # 預先註冊的 OAuth 2.1 client id（第一順位，企業內網 Keycloak 首選）。
+        clientId: backstage-mcp-client
+        # 預先註冊的 OAuth 2.1 client secret（需搭配 clientId）。密鑰欄位。
+        clientSecret: ${MCP_OAUTH_CLIENT_SECRET}
+        # Client ID Metadata Document（CIMD）HTTPS 網址（未設 clientId 時的第二順位，需含非根路徑）。
+        clientMetadataUrl: https://backstage.example.com/.well-known/oauth-client.json
+        # 是否允許 RFC 7591 動態用戶端註冊（DCR，第三順位備案）。預設：false。
+        allowDynamicRegistration: false
+        # 鎖定的預期 OAuth issuer 網址，用於驗證探索中繼資料與 RFC 9207 回呼 iss 參數。
+        expectedIssuer: https://keycloak.example.com/realms/platform
+        # 自訂請求的 OAuth scopes（例如搭配 Keycloak Client Scope 與 Audience Mapper 綁定 aud）。
+        scopes: ['openid', 'offline_access', 'mcp-k8s']
+        # 選填的靜態授權端點網址覆寫（適用於 Docker／K8s split-horizon 環境）。
+        authorizationUrl: https://keycloak.example.com/realms/platform/protocol/openid-connect/auth
+        # 選填的靜態權杖端點網址覆寫（適用於 Docker／K8s split-horizon 環境）。
+        tokenUrl: https://keycloak.example.com/realms/platform/protocol/openid-connect/token
+        # 是否允許 OAuth 探索與權杖端點使用明文 HTTP。預設：false（強制 HTTPS）。
+        allowHttp: false
+        # 是否允許 OAuth 探索與權杖端點存取私有或本機網段。預設：false（套用 SSRF 防護）。
+        allowPrivateNetwork: false
       # 等待連線或一次工具呼叫的秒數。1 到 600 的整數。預設：30。
       timeoutSeconds: 30
       # 工具 id 的前綴，工具 id 是 <prefix>:<遠端名稱>。規則和 server id 相同。
@@ -1325,24 +1358,26 @@ API key 與其他密鑰在哪裡設定：[01 — 安裝前後端與連接模型]
 
 下列欄位在 `config.d.ts` 標成 `@visibility secret` 或 `@deepVisibility secret`。Backstage 不把它們送到前端。請用環境變數代入，不要寫進版本庫。
 
-| 設定鍵                                                                                    | 用途                                      |
-| ----------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `aiChat.llm.apiKey`、`aiChat.models.<id>.apiKey`                                          | 模型伺服器的金鑰                          |
-| `aiChat.llm.auth.clientSecret`、`aiChat.models.<id>.auth.clientSecret`                    | 模型供應商的 OAuth 2.0 client secret      |
-| `aiChat.embedding.apiKey`、`aiChat.embeddings.<id>.apiKey`                                | 託管 embedding 供應商的金鑰               |
-| `aiChat.embedding.auth.clientSecret`、`aiChat.embeddings.<id>.auth.clientSecret`          | 託管 embedding 的 OAuth 2.0 client secret |
-| `aiChat.mcp.boundarySecret`                                                               | MCP 輸出邊界標記的密鑰                    |
-| `aiChat.mcpServers.<id>.headers.<name>`                                                   | 送給 MCP server 的標頭                    |
-| `aiChat.mcpServers.<id>.env.<name>`                                                       | stdio MCP 程序的環境變數                  |
-| `aiChat.agents.<id>.runtimeOptions.apiKey`                                                | 外部 runtime（如 Dify）的 API 密鑰        |
-| `aiChat.agents.<id>.runtimeOptions.auth.token`、`auth.apiKey`                             | 外部 runtime（A2A、workflow）憑證         |
-| `aiChat.asyncTasks.<id>.humanIdentity.secret`                                             | 長任務授權的 HMAC 密鑰                    |
-| `aiChat.a2a.targets.<id>.auth.token`、`auth.apiKey`                                       | 送給 A2A Agent 的憑證                     |
-| `aiChat.knowledge.embedding.apiKey`、`aiChat.knowledge.embedding.auth.clientSecret`       | 行內知識檢索 embedding 端點的憑證         |
-| `aiChat.memory.extractionModel.apiKey`、`aiChat.memory.extractionModel.auth.clientSecret` | 行內個人記憶抽取端點的憑證                |
-| `aiChat.tokenExchange.clientSecret`                                                       | 權杖交換的 OAuth 2.0 client secret        |
-| `aiChat.tokenExchange.encryptionKey`                                                      | 密封權杖交換 ticket 的 32-byte 金鑰       |
-| `aiChat.delegation.grant.secret`                                                          | 委派執行的人類身分 grant 所用 HMAC 密鑰   |
-| `aiChat.delegation.offlineAuth.clientSecret`                                              | 委派離線 token 的 OAuth 2.0 client secret |
-| `aiChat.delegation.offlineAuth.encryptionKey`                                             | 密封離線 refresh token 的 32-byte 金鑰    |
-| `aiChat.delegation.temporal.apiKey`                                                       | Temporal 用戶端的 bearer token 或 API key |
+| 設定鍵                                                                                    | 用途                                                |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `aiChat.llm.apiKey`、`aiChat.models.<id>.apiKey`                                          | 模型伺服器的金鑰                                    |
+| `aiChat.llm.auth.clientSecret`、`aiChat.models.<id>.auth.clientSecret`                    | 模型供應商的 OAuth 2.0 client secret                |
+| `aiChat.embedding.apiKey`、`aiChat.embeddings.<id>.apiKey`                                | 託管 embedding 供應商的金鑰                         |
+| `aiChat.embedding.auth.clientSecret`、`aiChat.embeddings.<id>.auth.clientSecret`          | 託管 embedding 的 OAuth 2.0 client secret           |
+| `aiChat.mcp.boundarySecret`                                                               | MCP 輸出邊界標記的密鑰                              |
+| `aiChat.mcp.oauth.encryptionKey`                                                          | 加密儲存 MCP OAuth token 與 DCR 密鑰的 32-byte 金鑰 |
+| `aiChat.mcpServers.<id>.headers.<name>`                                                   | 送給 MCP server 的標頭                              |
+| `aiChat.mcpServers.<id>.auth.clientSecret`                                                | MCP server 預先註冊的 OAuth 2.1 client secret       |
+| `aiChat.mcpServers.<id>.env.<name>`                                                       | stdio MCP 程序的環境變數                            |
+| `aiChat.agents.<id>.runtimeOptions.apiKey`                                                | 外部 runtime（如 Dify）的 API 密鑰                  |
+| `aiChat.agents.<id>.runtimeOptions.auth.token`、`auth.apiKey`                             | 外部 runtime（A2A、workflow）憑證                   |
+| `aiChat.asyncTasks.<id>.humanIdentity.secret`                                             | 長任務授權的 HMAC 密鑰                              |
+| `aiChat.a2a.targets.<id>.auth.token`、`auth.apiKey`                                       | 送給 A2A Agent 的憑證                               |
+| `aiChat.knowledge.embedding.apiKey`、`aiChat.knowledge.embedding.auth.clientSecret`       | 行內知識檢索 embedding 端點的憑證                   |
+| `aiChat.memory.extractionModel.apiKey`、`aiChat.memory.extractionModel.auth.clientSecret` | 行內個人記憶抽取端點的憑證                          |
+| `aiChat.tokenExchange.clientSecret`                                                       | 權杖交換的 OAuth 2.0 client secret                  |
+| `aiChat.tokenExchange.encryptionKey`                                                      | 密封權杖交換 ticket 的 32-byte 金鑰                 |
+| `aiChat.delegation.grant.secret`                                                          | 委派執行的人類身分 grant 所用 HMAC 密鑰             |
+| `aiChat.delegation.offlineAuth.clientSecret`                                              | 委派離線 token 的 OAuth 2.0 client secret           |
+| `aiChat.delegation.offlineAuth.encryptionKey`                                             | 密封離線 refresh token 的 32-byte 金鑰              |
+| `aiChat.delegation.temporal.apiKey`                                                       | Temporal 用戶端的 bearer token 或 API key           |

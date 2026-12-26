@@ -36,6 +36,7 @@ import {
   appendDelegationMessageBody,
   stopDelegationBody,
 } from './delegations';
+import { startMcpOAuthBody } from './mcpOAuth';
 
 /**
  * Single-source registry mapping every JSON request-body operation in
@@ -64,4 +65,5 @@ export const REQUEST_BODY_CONTRACTS: Record<string, z.ZodTypeAny> = {
   'POST /sessions/{id}/delegations/{delegationId}/messages':
     appendDelegationMessageBody,
   'POST /sessions/{id}/delegations/{delegationId}/stop': stopDelegationBody,
+  'POST /mcp/servers/{serverId}/oauth/start': startMcpOAuthBody,
 };

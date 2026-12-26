@@ -73,6 +73,12 @@ export type McpToolGatewayOptions = GuardSettings & {
    * to shared static `headers` or `env`.
    */
   personalServers?: ReadonlySet<string> | ((serverId: string) => boolean);
+  /** Optional reactive HTTP 401 refresh hook for per-user OAuth connections. */
+  onUnauthorized?: (
+    serverId: string,
+    userRef: string,
+    failedAccessToken: string | undefined,
+  ) => Promise<McpCredentialExtras | undefined>;
   /**
    * Where a tool whose definition changed, or does not match `toolHashes`, is
    * recorded. Absent: only the log.
@@ -135,6 +141,12 @@ export class McpToolGateway implements ToolGateway {
             maxEndpoints: options.maxEndpoints,
             endpointIdleMs: options.endpointIdleMs,
             personal: isPersonal(server.id),
+            ...(options.onUnauthorized
+              ? {
+                  onUnauthorized: (userRef, failedToken) =>
+                    options.onUnauthorized!(server.id, userRef, failedToken),
+                }
+              : {}),
           },
         ),
     );

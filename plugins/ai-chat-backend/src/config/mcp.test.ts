@@ -279,4 +279,185 @@ describe('readMcpConfig', () => {
       rejected({ mcpServers: { local: { command: 'ser\0ver' } } }),
     ).toContain('command');
   });
+
+  it('reads OAuth 2.1 global and per-server settings with defaults', () => {
+    const validKey = Buffer.alloc(32, 9).toString('base64');
+    const cfg = readMcpConfig(
+      mockServices.rootConfig({
+        data: {
+          app: { baseUrl: 'https://app.example.com/' },
+          backend: { baseUrl: 'https://api.example.com/' },
+          aiChat: {
+            mcp: {
+              oauth: {
+                encryptionKey: validKey,
+              },
+            },
+            mcpServers: {
+              kc: {
+                url: 'https://mcp.example.com/mcp',
+                auth: {
+                  mode: 'oauth',
+                  clientId: 'backstage-mcp',
+                  clientSecret: 'test-val',
+                  expectedIssuer: 'https://idp.example.com/realms/platform',
+                  scopes: ['openid', 'mcp-audience'],
+                  authorizationUrl:
+                    'https://idp.example.com/realms/platform/protocol/openid-connect/auth',
+                  tokenUrl:
+                    'https://idp.example.com/realms/platform/protocol/openid-connect/token',
+                },
+              },
+              cimd: {
+                url: 'https://saas.example.com/mcp',
+                auth: {
+                  mode: 'oauth',
+                  clientMetadataUrl:
+                    'https://app.example.com/.well-known/oauth-client.json',
+                },
+              },
+              dcr: {
+                url: 'https://dcr.example.com/mcp',
+                auth: {
+                  mode: 'oauth',
+                  allowDynamicRegistration: true,
+                },
+              },
+            },
+          },
+        },
+      }),
+    );
+
+    expect(cfg.oauth?.encryptionKey.length).toBe(32);
+    expect(cfg.oauth?.redirectUri).toBe(
+      'https://api.example.com/api/ai-chat/mcp/oauth/callback',
+    );
+    expect(cfg.oauth?.frontendReturnBaseUrl).toBe('https://app.example.com');
+    expect(cfg.servers.find(s => s.id === 'kc')?.auth).toMatchObject({
+      mode: 'oauth',
+      clientId: 'backstage-mcp',
+      expectedIssuer: 'https://idp.example.com/realms/platform',
+      scopes: ['openid', 'mcp-audience'],
+      allowDynamicRegistration: false,
+      allowHttp: false,
+      allowPrivateNetwork: false,
+    });
+    expect(cfg.servers.find(s => s.id === 'cimd')?.auth).toMatchObject({
+      mode: 'oauth',
+      clientMetadataUrl:
+        'https://app.example.com/.well-known/oauth-client.json',
+      allowDynamicRegistration: false,
+    });
+    expect(cfg.servers.find(s => s.id === 'dcr')?.auth).toMatchObject({
+      mode: 'oauth',
+      allowDynamicRegistration: true,
+    });
+  });
+
+  it('fails fast when OAuth MCP server config is missing encryptionKey, redirectUri, or client strategy', () => {
+    const validKey = Buffer.alloc(32, 9).toString('base64');
+
+    expect(
+      rejected({
+        mcpServers: {
+          kc: {
+            url: 'https://mcp.example.com/mcp',
+            auth: { mode: 'oauth', clientId: 'cid' },
+          },
+        },
+      }),
+    ).toContain('encryptionKey');
+
+    expect(
+      rejected({
+        mcp: { oauth: { encryptionKey: validKey } },
+        mcpServers: {
+          kc: {
+            url: 'https://mcp.example.com/mcp',
+            auth: { mode: 'oauth', clientId: 'cid' },
+          },
+        },
+      }),
+    ).toContain('redirectUri');
+
+    expect(
+      rejected({
+        mcp: {
+          oauth: {
+            encryptionKey: validKey,
+            redirectUri:
+              'https://api.example.com/api/ai-chat/mcp/oauth/callback',
+          },
+        },
+        mcpServers: {
+          local: {
+            command: 'node',
+            auth: { mode: 'oauth', clientId: 'cid' },
+          },
+        },
+      }),
+    ).toContain('HTTP MCP servers');
+
+    expect(
+      rejected({
+        mcp: {
+          oauth: {
+            encryptionKey: validKey,
+            redirectUri:
+              'https://api.example.com/api/ai-chat/mcp/oauth/callback',
+          },
+        },
+        mcpServers: {
+          kc: {
+            url: 'https://mcp.example.com/mcp',
+            auth: { mode: 'oauth' },
+          },
+        },
+      }),
+    ).toContain('clientId, clientMetadataUrl, or allowDynamicRegistration');
+
+    expect(
+      rejected({
+        mcp: {
+          oauth: {
+            encryptionKey: validKey,
+            redirectUri:
+              'https://api.example.com/api/ai-chat/mcp/oauth/callback',
+          },
+        },
+        mcpServers: {
+          kc: {
+            url: 'https://mcp.example.com/mcp',
+            auth: {
+              mode: 'oauth',
+              clientSecret: 'demo-val',
+              allowDynamicRegistration: true,
+            },
+          },
+        },
+      }),
+    ).toContain('requires');
+
+    expect(
+      rejected({
+        mcp: {
+          oauth: {
+            encryptionKey: validKey,
+            redirectUri:
+              'https://api.example.com/api/ai-chat/mcp/oauth/callback',
+          },
+        },
+        mcpServers: {
+          kc: {
+            url: 'https://mcp.example.com/mcp',
+            auth: {
+              mode: 'oauth',
+              clientMetadataUrl: 'http://app.example.com/client.json',
+            },
+          },
+        },
+      }),
+    ).toContain('HTTPS URL');
+  });
 });
