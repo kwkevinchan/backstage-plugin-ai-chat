@@ -29,6 +29,9 @@ import type {
 } from '../api';
 import { describeError } from './describeError';
 
+/** The longest text that the backend takes for a memory. */
+export const MEMORY_CONTENT_MAX_LENGTH = 500;
+
 export interface PersonalMemoriesUsage {
   limit?: number;
   longTermCount?: number;
