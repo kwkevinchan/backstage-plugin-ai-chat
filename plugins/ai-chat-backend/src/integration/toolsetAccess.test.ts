@@ -162,6 +162,7 @@ describe('who may use which toolset (T-08)', () => {
       'demo:write',
       'demo:write2',
       'describe_portal',
+      'read_current_page',
       'update_plan',
     ]);
   });
@@ -180,6 +181,7 @@ describe('who may use which toolset (T-08)', () => {
     ).expect(200);
     expect(tools.body.items.map((t: { id: string }) => t.id)).toEqual([
       'describe_portal',
+      'read_current_page',
       'update_plan',
     ]);
     await drain(
@@ -191,6 +193,7 @@ describe('who may use which toolset (T-08)', () => {
     );
     expect(toolIds(b.model.inputs[0])).toEqual([
       'describe_portal',
+      'read_current_page',
       'update_plan',
     ]);
   });
@@ -224,11 +227,13 @@ describe('who may use which toolset (T-08)', () => {
       'demo:write',
       'demo:write2',
       'describe_portal',
+      'read_current_page',
       'update_plan',
     ]);
     expect(toolIds(b.model.inputs[1])).toEqual([
       'demo:read',
       'describe_portal',
+      'read_current_page',
       'update_plan',
     ]);
   });
@@ -361,6 +366,7 @@ describe('who may use which toolset (T-08)', () => {
     expect(toolIds(b.model.inputs[0])).toEqual([
       'demo:read',
       'describe_portal',
+      'read_current_page',
       'update_plan',
     ]);
   });
@@ -385,13 +391,14 @@ describe('who may use which toolset (T-08)', () => {
       );
     }
     expect(b.model.inputs.map(toolIds)).toEqual([
-      ['demo:read', 'describe_portal', 'update_plan'],
-      ['describe_portal', 'update_plan'],
+      ['demo:read', 'describe_portal', 'read_current_page', 'update_plan'],
+      ['describe_portal', 'read_current_page', 'update_plan'],
       [
         'demo:read',
         'demo:write',
         'demo:write2',
         'describe_portal',
+        'read_current_page',
         'update_plan',
       ],
     ]);
