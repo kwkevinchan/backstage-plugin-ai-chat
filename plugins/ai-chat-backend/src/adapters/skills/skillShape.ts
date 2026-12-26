@@ -16,7 +16,7 @@
 
 import { InputError } from '@backstage/errors';
 import type { Skill, SkillProvider } from '@kwkevinchan/ai-chat-harness';
-import { assertExtensionId } from './agentShape';
+import { assertExtensionId } from '../extensionId';
 
 /** Maximum characters kept for a one-line skill description (D-22). */
 export const MAX_SKILL_DESCRIPTION_CHARS = 1024;

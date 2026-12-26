@@ -26,12 +26,12 @@ import type {
   StepContext,
 } from '@kwkevinchan/ai-chat-harness';
 import type { Principal } from '../../domain';
-import { assertExtensionId } from '../backstage/agentShape';
+import { assertExtensionId } from '../extensionId';
 import {
   MAX_SKILL_DESCRIPTION_CHARS,
   MAX_SKILL_TOOL_PATTERN_CHARS,
   MAX_SKILL_TOOL_PATTERNS,
-} from '../backstage/skillShape';
+} from './skillShape';
 import { MAX_SKILL_FILE_BYTES, parseSkillMarkdown } from './skillMarkdown';
 
 /** Provider id for the built-in Backstage Catalog `AiResource` skill loader. */

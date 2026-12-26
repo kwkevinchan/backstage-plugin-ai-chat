@@ -17,7 +17,7 @@
 import { InputError } from '@backstage/errors';
 import type { ContextProvider } from '@kwkevinchan/ai-chat-harness';
 import { BUILT_IN_CONTEXT_PROVIDER_IDS } from '../../application/entityContext';
-import { assertExtensionId } from './agentShape';
+import { assertExtensionId } from '../extensionId';
 
 /**
  * Checks a context provider registered through
