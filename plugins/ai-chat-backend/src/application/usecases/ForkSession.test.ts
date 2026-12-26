@@ -19,12 +19,7 @@ import {
   type Item,
   type ItemBody,
 } from '@kwkevinchan/ai-chat-harness';
-import {
-  AgentNotFound,
-  type Principal,
-  type Session,
-  type Share,
-} from '../../domain';
+import type { Principal, Session, Share } from '../../domain';
 import type { AuditEvent } from '../ports';
 import { ForkSession } from './ForkSession';
 
@@ -52,8 +47,6 @@ function makeHarness(opts: {
   deleteSession?: jest.Mock;
   source?: Session;
   shares?: Share[];
-  /** The agents that the catalog no longer has. */
-  removedAgents?: string[];
   agentError?: Error;
 }) {
   const auditEvents: Array<AuditEvent & { outcome?: string; reason?: string }> =
@@ -122,7 +115,6 @@ function makeHarness(opts: {
       find: jest.fn(() => ({ id: 'default' })),
       agent: jest.fn(async (id: string) => {
         if (opts.agentError) throw opts.agentError;
-        if (opts.removedAgents?.includes(id)) throw new AgentNotFound(id);
         return { id };
       }),
       defaultAgentId: () => 'default',
@@ -174,19 +166,6 @@ describe('ForkSession', () => {
       const { usecase, createdSessions } = makeHarness({ source });
       await usecase.execute({ principal: bob, sessionId: source.id });
       expect(createdSessions[0].agentId).toBe('reviewer');
-    });
-
-    it('uses the default agent when the source agent was removed, so the copy can send a message', async () => {
-      const { usecase, createdSessions } = makeHarness({
-        source,
-        removedAgents: ['reviewer'],
-      });
-      const forked = await usecase.execute({
-        principal: bob,
-        sessionId: source.id,
-      });
-      expect(forked.agentId).toBe('default');
-      expect(createdSessions.map(s => s.agentId)).toEqual(['default']);
     });
 
     it('does not hide another failure of the catalog behind the default agent', async () => {

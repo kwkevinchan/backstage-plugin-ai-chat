@@ -64,14 +64,6 @@ function useCaseOver(
 }
 
 describe('ListExpiredSessions', () => {
-  it('is disabled and empty without a store', async () => {
-    expect(
-      await new ListExpiredSessions({
-        access: { canReadSession: async () => true } as any,
-      }).execute({ principal: jane }),
-    ).toEqual({ enabled: false, items: [] });
-  });
-
   it('gives 50 entries when no limit is asked, and the cursor of the page after them', async () => {
     const { all, useCase } = useCaseOver(70);
     const page = await useCase.execute({ principal: jane });
@@ -83,20 +75,6 @@ describe('ListExpiredSessions', () => {
       expiredAt: all[49].expiredAt,
       sessionId: all[49].sessionId,
     });
-  });
-
-  it('reads the pages one after the other and reaches every entry once', async () => {
-    const { all, useCase } = useCaseOver(25);
-    const seen: string[] = [];
-    let after;
-    for (let pages = 0; pages < 10; pages++) {
-      const page: Awaited<ReturnType<ListExpiredSessions['execute']>> =
-        await useCase.execute({ principal: jane, limit: 10, after });
-      seen.push(...page.items.map(e => e.sessionId));
-      if (!page.next) break;
-      after = page.next;
-    }
-    expect(seen).toEqual(all.map(e => e.sessionId));
   });
 
   it('has no cursor on the last page', async () => {

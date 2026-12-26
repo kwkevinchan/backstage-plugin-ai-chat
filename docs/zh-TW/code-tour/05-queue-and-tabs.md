@@ -93,7 +93,7 @@ Run 進行中的新訊息有兩條路。插入訊息直接寫成一筆 `delivery
 | 規則                                                             | 守住它的測試                                                                                                                                         |
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 未讀的插入訊息由 `readUpToSeq` 算出，並排到讀到它的輸出之前      | `packages/ai-chat-harness/src/domain/inputs.test.ts`、`packages/ai-chat-harness/src/application/insertedMessages.test.ts`                            |
-| 有未讀的插入訊息時，Run 以同一個租約再跑一次                     | `plugins/ai-chat-backend/src/application/RunSupervisor.test.ts`                                                                                      |
+| 有未讀的插入訊息時，Run 以同一個租約再跑一次                     | `plugins/ai-chat-backend/src/application/RunSupervisor.queue.test.ts`                                                                                |
 | 插入上限和佇列上限，同時的請求也不會超過                         | `plugins/ai-chat-backend/src/integration/inputFlows.test.ts`、`plugins/ai-chat-backend/src/adapters/persistence/KnexQueuedMessageRepository.test.ts` |
 | 佇列只在正常結束後自動送出，其他情形暫停                         | `plugins/ai-chat-backend/src/application/afterRun.test.ts`                                                                                           |
 | 跨後端：插入訊息被接手的後端讀到；佇列用最後一個核准者的身分送出 | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                                                        |
