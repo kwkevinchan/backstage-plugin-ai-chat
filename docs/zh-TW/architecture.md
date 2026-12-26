@@ -34,7 +34,7 @@ Backstage AI Chat 有十四個公開套件。裡面有實質規則的套件，�
 - 新的 interface 要有真正的邊界：通往外部的 port，或由別的套件實作的契約。不用 DI 容器、command bus，也不加一層 mapper。
 - 公開匯出都經過套件的 `index.ts`（和 `alpha.tsx`）。後面的檔案可以搬動。
 
-ESLint（`import/no-restricted-paths`）檢查 `domain` 和 `application` 的方向。harness 和後端的這兩個資料夾，還禁止 import 框架、Node.js 內建模組和網路。
+ESLint（`import/no-restricted-paths`）檢查 `domain` 和 `application` 的方向。harness 和後端的這兩個資料夾都禁止 import 框架（`@backstage/*`、`express`、`knex`）與使用 `fetch`。至於 Node.js 內建模組，後端在 `domain` 和 `application` 一律禁止所有內建模組；harness 在 `domain` 禁止所有內建模組，在 `application` 則禁止執行、檔案系統與網路相關模組（`fs`、`child_process`、`vm`、`worker_threads`、`cluster`、`module`、`net`、`http`、`https`、`dgram`）。
 
 ## 主要流程
 

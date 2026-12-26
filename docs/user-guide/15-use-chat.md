@@ -69,6 +69,11 @@ The model can call tools. Each tool call is a card in the Session.
 4. The small text under a reply gives the number of Steps, the number of tool calls and the time of the reply.
 5. Select **What the model saw** to read what the model read in each Step. Only the owner of the Session can see it.
 
+### View and edit diagrams
+
+- **Mermaid diagrams**: Mermaid code blocks in replies render as diagrams. Use **Diagram** and **Code** to switch between the rendered view and the source, **Copy** to copy the source, the zoom buttons (**Zoom in**, **Zoom out**, **Reset zoom**, or double-click) and dragging to pan, and **Fullscreen** to inspect the diagram in a larger dialog (press Esc or select **Close fullscreen** to exit).
+- **Excalidraw diagrams**: Diagrams returned by Excalidraw tool results support zooming, panning, and **Fullscreen**. Select **Edit** to open the interactive editor (**Save** keeps your edits for the view; **Cancel** discards them), or select **Download .excalidraw.svg** to save the diagram file.
+
 ### Approve or deny
 
 A tool that changes the system waits for your approval before it runs. A tool that the tool policy marks as "ask" also waits.
@@ -157,7 +162,7 @@ Images go to the model server. If the server is outside your organization, the i
 
 The list `Sent with the message` above the message box shows what the message carries.
 
-1. The **Page** tag is the page that you are on. The model uses it to know what you look at. Select `×` on the tag to send the message without the page. Select `＋ Current page` to add the page again.
+1. The **Page** tag is the page that you are on. The model uses it to know what you look at. Select `×` on the tag to send the message without attaching the page automatically. Select `＋ Current page` to add the page again.
 2. Select **Add reference** and choose an item: **Current page**, **Catalog entity**, or a source from another plugin.
 
    ![The Add reference menu: Current page, Catalog entity, and a source from another plugin.](../images/chat-11-reference-menu.png)
@@ -179,7 +184,8 @@ Rules:
 - The backend reads the entity as you. If you cannot read it, the tag shows `Not readable`.
 - Users that the Session is shared with can see the references of a message.
 - `aiChat.input.pageSnapshot.enabled` defaults to `true`. When you send, insert, or queue a message outside the chat page, the current-page reference carries a visible outline of the page, at most `maxChars` characters (default 6000). On the chat page that outline is not captured. Set `enabled` to `false` and the reference carries only the path and the entity reference. Standard Catalog (`/catalog/<namespace>/<kind>/<name>`) and TechDocs (`/docs/<namespace>/<kind>/<name>`) routes automatically recognize the entity reference from the path. The administrator sets this in [09 — Set Image Attachments and Message Input Limits](09-attachments-and-input.md).
-- While you stay on the same page path, follow-up messages do not re-send the page info or outline to the model. If you switch pages, or if earlier messages are summarized or trimmed out of the context window, the first remaining message on that page carries the page info again.
+- Removing the **Page** tag with `×` only omits the page when you send, insert, or queue a message. If the model later calls `read_current_page` and you explicitly select **Allow** on a non-chat page, AI Chat still captures a fresh view of the current page.
+- While you stay on the same page context (same path, whitelisted `queryParams`, entity reference, label, `actions`, and `data`), follow-up messages do not re-send the page info or outline to the model, and new visible alerts or open dialogs do not trigger re-sending automatically. If any of those fields changes, or if earlier messages are summarized or trimmed out of the context window, the first remaining message on that page carries the page info again.
 
 ### Manage the Session list
 
@@ -195,7 +201,7 @@ Rules:
 
 ![The Session list: one pinned Session, and an archived Session in the Archived section.](../images/chat-15-session-list.png)
 
-Pinning and archiving do not extend the retention period of a Session. See [16 — Share and Copy a Conversation](16-share-and-fork.md).
+Pinning or archiving counts as a change and restarts the retention period from that moment, but does not exempt the Session from expiration. See [16 — Share and Copy a Conversation](16-share-and-fork.md).
 
 ### Use the floating panel
 

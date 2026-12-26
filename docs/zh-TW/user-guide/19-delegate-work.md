@@ -148,7 +148,7 @@
 
 8. 重新啟動後端。`aiChat.delegation.enabled` 與 `offlineAuth.enabled` 都是 true、DCR/CIMD 關閉、而且 Temporal 模組已註冊時，啟動記錄不應出現「delegation will remain inactive」。`draftTimeoutSeconds`（預設 20）要小於 `toolTimeoutSeconds`，否則後端會警告：慢的計畫起草會先被工具逾時停下。那則警告不是「保持未啟用」。
 
-9. 在對話裡請模型把工作放到背景。模型呼叫 `propose_delegation`。使用者在確認卡上按 **Authorize & start**。瀏覽器只在這時導向 Keycloak 一次。完成後回到對話。擁有者的核對使用權杖的 `sub` 或 `preferred_username`，必須與委派的擁有者相同。
+9. 在對話裡請模型把工作放到背景。模型呼叫 `propose_delegation`。使用者在確認卡上按 **Authorize & start**。瀏覽器只在這時導向 Keycloak 一次。完成後回到對話。擁有者的核對使用權杖的 `sub` 或 `preferred_username`，必須與委派的擁有者相同。若離線授權失敗（例如使用者拒絕授權或提供者回傳錯誤），callback 會帶上 `?delegationAuthError=<error>`（最多截斷為 64 字元）導回對話頁，前端讀取 `delegationAuthError` 後會顯示 `Delegation authorization failed: <error>`。
 
 ## 結果
 

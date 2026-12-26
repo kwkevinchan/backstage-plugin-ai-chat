@@ -52,15 +52,18 @@ The external platform decides itself whether to call tools and how. This plugin 
    - **Why**: `RunSupervisor` sees only one `execute`. The slots, the lease renewal, the stop and the shutdown do not need two versions.
    - **Where**: `plugins/ai-chat-backend/src/application/externalRuntime/AgentRuntimeDispatcher.ts#AgentRuntimeDispatcher`
 4. **Collect the input of one turn.**
-   - **What**: `ExternalRuntimeRunner` reads the stored external thread pointer, applies `requestsPerMinute` (the key is `runtime:<id>`), and finds the latest user message. It reads the bound entities with the identity of the user to make a summary, and then adds the references and the attachments. The content of an attachment is read only when `bytes()` is called.
+   - **What**: `ExternalRuntimeRunner` reads the stored external thread pointer via `ThreadPointer`, applies `requestsPerMinute` (the key is `runtime:<id>`), and delegates to `buildTurnInput` to find the latest user message, read bound entities with the identity of the user to make a summary, and attach references and attachments. The content of an attachment is read only when `bytes()` is called.
    - **Why**: The external platform does not get the Backstage token of the user. It gets only `userEntityRef` and content that passed the permission checks.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
+     - `plugins/ai-chat-backend/src/application/externalRuntime/turnInput.ts#buildTurnInput`
+     - `plugins/ai-chat-backend/src/application/externalRuntime/threadPointer.ts#ThreadPointer`
      - `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.ts#KnexExternalThreadRepository`
 5. **Write the events as items.**
-   - **What**: `text.delta` and `reasoning.delta` go to the page first. At the end, one `agent_message` and one `reasoning` item are written. `tool.progress` is written as a read-only `tool_call` with `allow` and a `tool_result`. The output first goes through the `toolOutput` rules, and is then cut to length. `artifact` is written as a `note`. `thread.state` updates the external thread pointer, which is stored when `runTurn` finishes.
+   - **What**: `TurnRecorder` streams `text.delta` and `reasoning.delta` to the page first and writes one `agent_message` and one `reasoning` item at the end. `tool.progress` is written as a read-only `tool_call` with `allow` and a `tool_result`; the output first goes through the `toolOutput` rules and is then cut to length. `artifact` is written as a `note`. `thread.state` updates `ThreadPointer`, which is stored when `runTurn` finishes.
    - **Why**: Because the items are the same as those of the built-in loop, the screen, shares and forks do not need to know the source of the Run.
-   - **Where**: `plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
+   - **Where**:
+     - `plugins/ai-chat-backend/src/application/externalRuntime/turnRecorder.ts#TurnRecorder`
+     - `plugins/ai-chat-backend/src/application/externalRuntime/threadPointer.ts#ThreadPointer`
 6. **Async task handoff.**
    - **What**: An `async.task` event is written as a pair of `tool_call` and `tool_result`. The tool id is `<runtime id>:dispatch-task`, and the result is an `AsyncTaskSnapshot`. After the write, the runner stops reading `runTurn`, and the Run ends as `completed`.
    - **Why**: After the handoff, the Run does not need to hold a slot and wait for the external platform. The card and the status refresh use the path of [06 — Async Tasks](06-async-tasks.md).

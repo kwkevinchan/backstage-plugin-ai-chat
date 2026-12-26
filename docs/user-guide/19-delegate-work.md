@@ -148,7 +148,7 @@ A delegated run goes from the confirmed plan to the child workflow:
 
 8. Restart the backend. When `aiChat.delegation.enabled` and `offlineAuth.enabled` are both true, DCR/CIMD are off, and the Temporal module is registered, startup does not log that delegation will remain inactive. Keep `draftTimeoutSeconds` (default 20) below `toolTimeoutSeconds`. Otherwise the backend warns that a slow plan draft is stopped by the tool timeout first. That warning is not the inactive message.
 
-9. In a Session, ask the model to run the work in the background. The model calls `propose_delegation`. The user selects **Authorize & start** on the confirmation card. The browser redirects to Keycloak once, at that moment, and then returns to the Session. The owner check requires the token `sub` or `preferred_username` to match the delegation owner.
+9. In a Session, ask the model to run the work in the background. The model calls `propose_delegation`. The user selects **Authorize & start** on the confirmation card. The browser redirects to Keycloak once, at that moment, and then returns to the Session. The owner check requires the token `sub` or `preferred_username` to match the delegation owner. If offline authorization fails (for example, consent is denied or the provider returns an error), the callback redirects back to the Session with `?delegationAuthError=<error>` (truncated to 64 characters), and the chat UI reads `delegationAuthError` and shows `Delegation authorization failed: <error>`.
 
 ## Result
 
