@@ -242,7 +242,15 @@ describe('toolLoadingConfig', () => {
     const logger = mockServices.logger.mock();
     const warner = new ToolLoadingMissWarner({
       global: {
-        alwaysLoad: ['catalog:get', 'downmcp:*', 'missing:tool'],
+        alwaysLoad: [
+          'catalog:get',
+          'downmcp:*',
+          'downmcp:op',
+          'downmcp:create_*',
+          '*_issue',
+          'missing:tool',
+          'catalog_other*',
+        ],
         hints: {
           catalog: 'Catalog source hint',
           'downmcp:op': 'Down server hint',
@@ -258,30 +266,50 @@ describe('toolLoadingConfig', () => {
     warner.reportActions(['catalog:get', 'catalog:list']);
     expect(logger.warn).not.toHaveBeenCalled();
 
-    // MCP reports with downmcp failed: downmcp patterns/hints are skipped;
-    // missing:tool and ghost:op warn once; catalog:get and catalog hint match.
+    // MCP reports with downmcp failed: all patterns that could match downmcp
+    // (downmcp:*, exact downmcp:op, partial downmcp:create_*, cross-colon *_issue)
+    // and downmcp hints are skipped; unrelated unmatched entries warn once.
     warner.reportMcp(['upmcp:ping'], new Set(['downmcp']));
-    expect(logger.warn).toHaveBeenCalledTimes(2);
+    expect(logger.warn).toHaveBeenCalledTimes(3);
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('missing:tool'),
     );
     expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('catalog_other*'),
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('ghost:op'),
+    );
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('downmcp'),
+    );
+    expect(logger.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('*_issue'),
     );
 
     // Repeating reports does not duplicate warnings.
     warner.reportActions(['catalog:get', 'catalog:list']);
     warner.reportMcp(['upmcp:ping'], new Set(['downmcp']));
-    expect(logger.warn).toHaveBeenCalledTimes(2);
+    expect(logger.warn).toHaveBeenCalledTimes(3);
 
-    // Once downmcp recovers without matching tools, downmcp entries warn once.
+    // Once downmcp recovers without matching tools, all skipped downmcp entries
+    // and *_issue warn once each.
     warner.reportMcp(['upmcp:ping', 'other:tool'], new Set());
-    expect(logger.warn).toHaveBeenCalledTimes(4);
+    expect(logger.warn).toHaveBeenCalledTimes(8);
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('downmcp:*'),
     );
     expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('downmcp:op'),
+      expect.stringContaining('"downmcp:op"'),
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('downmcp:create_*'),
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('*_issue'),
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('hints key "downmcp:op"'),
     );
   });
 });

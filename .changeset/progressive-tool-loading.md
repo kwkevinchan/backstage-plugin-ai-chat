@@ -1,4 +1,5 @@
 ---
+'@kwkevinchan/ai-chat-harness': patch
 '@kwkevinchan/backstage-plugin-ai-chat-backend': minor
 '@kwkevinchan/backstage-plugin-ai-chat': minor
 ---

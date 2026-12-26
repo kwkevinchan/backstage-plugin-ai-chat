@@ -328,12 +328,18 @@ export class ToolLoadingMissWarner {
   }
 
   private couldMatchFailedPrefix(pattern: string): boolean {
+    const colon = pattern.indexOf(':');
+    const star = pattern.indexOf('*');
     for (const prefix of this.failedMcpPrefixes) {
-      if (
-        pattern === prefix ||
-        matchesActionPattern(pattern, `${prefix}:__probe__`)
-      ) {
-        return true;
+      if (pattern === prefix) return true;
+      if (colon > 0) {
+        if (matchesActionPattern(pattern.slice(0, colon), prefix)) {
+          return true;
+        }
+      } else if (star >= 0) {
+        if (prefix.startsWith(pattern.slice(0, star))) {
+          return true;
+        }
       }
     }
     return false;

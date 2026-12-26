@@ -366,20 +366,89 @@ describe('Progressive tool loading integration flows', () => {
     );
   });
 
+  it('evicts least recently revealed tools when schemas exceed the 30% context token budget cap', async () => {
+    const bigDescription = 'Detailed parameter documentation. '.repeat(35);
+    const heavyTools: ToolDescriptor[] = [
+      'heavy:one',
+      'heavy:two',
+      'heavy:three',
+    ].map(id => ({
+      id,
+      title: `Heavy ${id}`,
+      description: `Heavy tool ${id}`,
+      readOnly: true,
+      schemaHash: `hash-${id}`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          alpha: { type: 'string', description: bigDescription },
+          beta: { type: 'string', description: bigDescription },
+        },
+        required: ['alpha'],
+      },
+    }));
+    const heavyGateway: ToolGateway = {
+      async list() {
+        return heavyTools;
+      },
+      async validate() {
+        return { valid: true };
+      },
+      async execute() {
+        return { status: 'ok', output: { ok: true } };
+      },
+    };
+
+    // 30% of 2000 tokens = 600 tokens; each heavy tool schema is ~600+ tokens,
+    // so even with maxLoadedTools: 40, older heavy tools are evicted by token budget.
+    world = await createWorld({
+      budget: { tokenBudget: 2000, keepRecentSteps: 6 },
+    });
+    b = world.backend(
+      [
+        [callTool('c1', LOAD_TOOLS_TOOL_ID, { ids: ['heavy:one'] })],
+        [callTool('c2', LOAD_TOOLS_TOOL_ID, { ids: ['heavy:two'] })],
+        [callTool('c3', LOAD_TOOLS_TOOL_ID, { ids: ['heavy:three'] })],
+        [say('Budget eviction checked.')],
+      ],
+      {
+        toolLoading: {
+          alwaysLoad: [],
+          hints: {},
+          maxLoadedTools: 40,
+        },
+        tools: heavyGateway,
+      },
+    );
+
+    const session = await world.newSession(jane);
+    await (
+      await b.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: session.id,
+        text: 'load heavy tools',
+      })
+    ).done;
+
+    const finalStepIds = b.model.inputs[3].tools.map(t => t.id);
+    expect(finalStepIds).toContain('heavy:three');
+    expect(finalStepIds).not.toContain('heavy:one');
+  });
+
   it('drops revealed tools when toolset is disabled, resets on Fork, preserves on Retry and Summary, and honors alwaysLoad: ["*"] / policy deny', async () => {
     world = await createWorld({
       toolsets: {
         demo: { actions: ['demo:*'], default: true },
       },
-      // Tiny budget to force summarization in a later turn.
-      budget: { tokenBudget: 600, keepRecentSteps: 1 },
+      // Force summarization before Turn 3 so we verify revealed tools survive summary.
+      budget: { tokenBudget: 2500, keepRecentSteps: 1 },
     });
     b = world.backend(
       [
-        // Turn 1: reveal demo:read
+        // Turn 1: reveal demo:read (long reply so Turn 1 alone exceeds budget as old history)
         [callTool('c1', LOAD_TOOLS_TOOL_ID, { ids: ['demo:read'] })],
-        [say(`Revealed demo:read. ${'word '.repeat(220)}`)],
-        // Turn 2 (after disabling demo toolset): demo:read must be gone
+        [say(`Revealed demo:read. ${'alpha '.repeat(2500)}`)],
+        // Turn 2 (after disabling demo toolset): kept short so recent fits within budget
         [say('Toolset disabled check.')],
         // Summary call when budget overflows before Turn 3 (after re-enabling demo)
         [say('Summary of earlier turns.')],
@@ -400,7 +469,7 @@ describe('Progressive tool loading integration flows', () => {
       await b.useCases.sendMessage.execute({
         principal: jane,
         sessionId: session.id,
-        text: `turn 1 ${'padding '.repeat(40)}`,
+        text: 'turn 1',
       })
     ).done;
     expect(b.model.inputs[1].tools.map(t => t.id)).toContain('demo:read');
@@ -429,9 +498,14 @@ describe('Progressive tool loading integration flows', () => {
     const turn3 = await b.useCases.sendMessage.execute({
       principal: jane,
       sessionId: session.id,
-      text: `turn 3 ${'padding '.repeat(40)}`,
+      text: 'turn 3',
     });
     await turn3.done;
+    const afterTurn3 = await b.useCases.getSession.execute({
+      principal: jane,
+      sessionId: session.id,
+    });
+    expect(afterTurn3.items.some(i => i.kind === 'summary')).toBe(true);
     const turn3Input = b.model.inputs[b.model.inputs.length - 1];
     expect(turn3Input.tools.map(t => t.id)).toContain('demo:read');
 
