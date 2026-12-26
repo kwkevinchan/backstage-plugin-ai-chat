@@ -23,6 +23,7 @@ import {
 } from '@kwkevinchan/ai-chat-harness';
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
+  RunNotFound,
   RunNotRunning,
   type PageSnapshotSettings,
   type Principal,
@@ -32,6 +33,7 @@ import {
   toAttachmentRef,
   type ImageSettings,
 } from '../attachments/attachments';
+import type { ModelCatalog } from '../models/ModelCatalog';
 import {
   resolvePageContextForMessage,
   type PageContextSettings,
@@ -75,6 +77,7 @@ export class InsertMessage {
       pageContext?: PageContextSettings;
       tools?: Pick<ToolGateway, 'list'>;
       agents?: Pick<AgentCatalog, 'agent' | 'policy'>;
+      models?: ModelCatalog;
       runtimes?: ReadonlyMap<string, AgentRuntime>;
       logger?: Logger;
     },
@@ -103,11 +106,26 @@ export class InsertMessage {
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
     await assertInsertSupported(this.deps, session.agentId);
+    let runModelId: string | undefined;
+    if (
+      input.attachmentIds &&
+      input.attachmentIds.length > 0 &&
+      typeof this.deps.runs?.get === 'function'
+    ) {
+      try {
+        const run = await this.deps.runs.get(input.runId);
+        if (run.sessionId === session.id) {
+          runModelId = run.modelId;
+        }
+      } catch (error) {
+        if (!(error instanceof RunNotFound)) throw error;
+      }
+    }
     const attachments = await bindAttachments(
       this.deps,
-      session.id,
+      session,
       input.attachmentIds,
-      session.agentId,
+      runModelId !== undefined ? { modelId: runModelId } : undefined,
     );
     const references = await resolveReferences(
       this.deps,

@@ -66,6 +66,16 @@ export type RawMcpTool = {
 };
 
 /**
+ * Outcome of listing tools from one MCP endpoint. Distinguishes a healthy
+ * server that genuinely returns zero tools (`{ ok: true, tools: [] }`) from
+ * a server that is closed, failed to connect, in backoff, or failed during
+ * listing (`{ ok: false }`).
+ */
+export type ListToolsResult =
+  | { ok: true; tools: RawMcpTool[] }
+  | { ok: false };
+
+/**
  * One connection to an MCP server, with its tool list and its backoff. A
  * failure does not throw out of `listTools`.
  */
@@ -114,14 +124,15 @@ export class McpEndpoint {
     await pending?.catch(() => {});
   }
 
-  async listTools(signal?: AbortSignal): Promise<RawMcpTool[]> {
-    if (this.isClosed()) return [];
+  async listTools(signal?: AbortSignal): Promise<ListToolsResult> {
+    if (this.isClosed()) return { ok: false };
     throwIfAborted(signal);
     const cached = this.tools;
-    if (cached && this.now() - cached.at < this.listCacheMs)
-      return cached.items;
+    if (cached && this.now() - cached.at < this.listCacheMs) {
+      return { ok: true, tools: cached.items };
+    }
     const client = await this.ensure(signal);
-    if (!client) return [];
+    if (!client) return { ok: false };
     try {
       // A changed or unpinned tool is dropped here, so no later layer sees it.
       const items = this.integrity.review(
@@ -130,12 +141,12 @@ export class McpEndpoint {
       this.tools = { at: this.now(), items };
       this.backoffMs = INITIAL_BACKOFF_MS;
       this.failedUntil = 0;
-      return items;
+      return { ok: true, tools: items };
     } catch (error) {
       if (signal?.aborted) throw error;
       this.warn('could not list tools', error);
       await this.drop(true);
-      return [];
+      return { ok: false };
     }
   }
 

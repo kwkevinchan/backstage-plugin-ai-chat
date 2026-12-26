@@ -46,6 +46,7 @@ import type { McpServerConfig } from '../../config/mcp';
 import { ActionsToolGateway } from '../backstage/ActionsToolGateway';
 import { AiChatHarnessRegistry } from '../backstage/AiChatHarnessRegistry';
 import { CompositeToolGateway } from '../tools/CompositeToolGateway';
+import { ToolLoadingMissWarner } from '../tools/ToolLoadingMissWarner';
 import {
   closeMarker,
   openMarker,
@@ -1353,5 +1354,294 @@ describe('safeMcpError', () => {
     }
     expect(text).toContain('Bearer [redacted]');
     expect(text).toContain('Basic [redacted]');
+  });
+});
+
+/**
+ * Controllable MCP HTTP server that can toggle between offline (HTTP 503) and
+ * online with a mutable tool list (including empty `[]`).
+ */
+async function startToggleable(initial: {
+  offline?: boolean;
+  tools?: RemoteTool[];
+}) {
+  const state = {
+    offline: initial.offline ?? false,
+    tools: initial.tools ?? ([] as RemoteTool[]),
+  };
+  const http = createServer(async (req, res) => {
+    try {
+      if (state.offline) {
+        res.writeHead(503).end('service unavailable');
+        return;
+      }
+      if (req.method !== 'POST') {
+        res.writeHead(405).end();
+        return;
+      }
+      const mcp = new LowLevelServer(
+        { name: 'toggleable', version: '0.0.0' },
+        { capabilities: { tools: {} } },
+      );
+      mcp.setRequestHandler(ListToolsRequestSchema, async () => ({
+        tools: state.tools,
+      }));
+      mcp.setRequestHandler(CallToolRequestSchema, async () => ({
+        content: [{ type: 'text', text: 'ok' }],
+      }));
+      const transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true,
+      });
+      res.on('close', () => {
+        void transport.close();
+        void mcp.close();
+      });
+      await mcp.connect(transport);
+      await transport.handleRequest(req, res);
+    } catch {
+      if (!res.headersSent) res.writeHead(500).end();
+      else res.end();
+    }
+  });
+  const port = await listen(http);
+  return {
+    url: `http://127.0.0.1:${port}/mcp`,
+    state,
+    close: () => closeServer(http),
+  };
+}
+
+describe('McpToolGateway unavailability propagation and ToolLoadingMissWarner scenarios', () => {
+  const openServers: { close: () => Promise<void> }[] = [];
+  const openGateways: McpToolGateway[] = [];
+
+  afterEach(async () => {
+    for (const gw of openGateways.splice(0)) await gw.close();
+    for (const srv of openServers.splice(0)) await srv.close();
+  });
+
+  function makeWarner(opts: {
+    alwaysLoad: string[];
+    hints?: Record<string, string>;
+  }) {
+    const logger = mockServices.logger.mock();
+    const warner = new ToolLoadingMissWarner({
+      global: {
+        alwaysLoad: opts.alwaysLoad,
+        hints: opts.hints ?? {},
+        maxLoadedTools: 20,
+      },
+      expectMcp: true,
+      logger,
+    });
+    warner.reportActions(['catalog:get']);
+    return { warner, logger };
+  }
+
+  function makeGateway(
+    servers: McpServerConfig[],
+    warner: ToolLoadingMissWarner,
+    now: () => number,
+  ) {
+    const reported: Array<{
+      toolIds: readonly string[];
+      failedPrefixes: string[];
+    }> = [];
+    const { gateway } = gatewayFor(servers, {
+      now,
+      listCacheMs: 0,
+      onRawToolsListed: (toolIds, failedPrefixes) => {
+        reported.push({
+          toolIds,
+          failedPrefixes: [...failedPrefixes].sort(),
+        });
+        warner.reportMcp(toolIds, failedPrefixes);
+      },
+    });
+    openGateways.push(gateway);
+    return { gateway, reported };
+  }
+
+  it('produces zero false warnings when a single MCP server fails initial connect and stays in backoff', async () => {
+    const alpha = await startToggleable({ offline: true });
+    openServers.push(alpha);
+    let now = 1_000;
+    const { warner, logger } = makeWarner({
+      alwaysLoad: ['alpha:missing'],
+      hints: { alpha: 'Alpha tools' },
+    });
+    const { gateway, reported } = makeGateway(
+      [
+        httpConfig(alpha.url, {
+          id: 'alpha',
+          prefix: 'alpha',
+          allowTools: undefined,
+          readOnlyTools: [],
+        }),
+      ],
+      warner,
+      () => now,
+    );
+
+    // 1. Initial connection failure
+    expect(await gateway.list(ctx, signal())).toEqual([]);
+    // 2. Subsequent listing while still inside the 500ms backoff window
+    now += 100;
+    expect(await gateway.list(ctx, signal())).toEqual([]);
+    // 3. Another listing still inside backoff
+    now += 100;
+    expect(await gateway.list(ctx, signal())).toEqual([]);
+
+    expect(reported).toEqual([
+      { toolIds: [], failedPrefixes: ['alpha'] },
+      { toolIds: [], failedPrefixes: ['alpha'] },
+      { toolIds: [], failedPrefixes: ['alpha'] },
+    ]);
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('skips offline server prefix warnings during partial outage while still warning for healthy server misses', async () => {
+    const alpha = await startToggleable({ offline: true });
+    const beta = await startToggleable({
+      offline: false,
+      tools: [
+        {
+          name: 'present',
+          description: 'Healthy beta tool',
+          inputSchema: { type: 'object' },
+        },
+      ],
+    });
+    openServers.push(alpha, beta);
+    let now = 1_000;
+    const { warner, logger } = makeWarner({
+      alwaysLoad: ['alpha:missing', 'beta:missing'],
+      hints: { alpha: 'Alpha hint', 'beta:missing': 'Beta missing hint' },
+    });
+    const { gateway, reported } = makeGateway(
+      [
+        httpConfig(alpha.url, {
+          id: 'alpha',
+          prefix: 'alpha',
+          allowTools: undefined,
+          readOnlyTools: [],
+        }),
+        httpConfig(beta.url, {
+          id: 'beta',
+          prefix: 'beta',
+          allowTools: undefined,
+          readOnlyTools: ['present'],
+        }),
+      ],
+      warner,
+      () => now,
+    );
+
+    const tools = await gateway.list(ctx, signal());
+    expect(tools.map(t => t.id)).toEqual(['beta:present']);
+
+    // Second call during alpha backoff still keeps alpha in failedPrefixes.
+    now += 100;
+    const toolsDuringBackoff = await gateway.list(ctx, signal());
+    expect(toolsDuringBackoff.map(t => t.id)).toEqual(['beta:present']);
+
+    expect(reported).toEqual([
+      { toolIds: ['beta:present'], failedPrefixes: ['alpha'] },
+      { toolIds: ['beta:present'], failedPrefixes: ['alpha'] },
+    ]);
+    const warnMessages = logger.warn.mock.calls.map(call => String(call[0]));
+    expect(warnMessages).toEqual([
+      'aiChat.toolLoading.alwaysLoad pattern "beta:missing" did not match any known tool',
+      'aiChat.toolLoading.hints key "beta:missing" did not match any known tool or source',
+    ]);
+  });
+
+  it('emits a single warning once an offline server recovers and is genuinely missing a configured tool', async () => {
+    const alpha = await startToggleable({
+      offline: true,
+      tools: [
+        {
+          name: 'present',
+          description: 'Alpha present tool',
+          inputSchema: { type: 'object' },
+        },
+      ],
+    });
+    openServers.push(alpha);
+    let now = 1_000;
+    const { warner, logger } = makeWarner({
+      alwaysLoad: ['alpha:missing'],
+      hints: { 'alpha:missing': 'Alpha missing hint' },
+    });
+    const { gateway } = makeGateway(
+      [
+        httpConfig(alpha.url, {
+          id: 'alpha',
+          prefix: 'alpha',
+          allowTools: undefined,
+          readOnlyTools: ['present'],
+        }),
+      ],
+      warner,
+      () => now,
+    );
+
+    // Offline + backoff: zero warnings.
+    expect(await gateway.list(ctx, signal())).toEqual([]);
+    now += 100;
+    expect(await gateway.list(ctx, signal())).toEqual([]);
+    expect(logger.warn).not.toHaveBeenCalled();
+
+    // Server comes back online after backoff expires, offering only alpha:present.
+    alpha.state.offline = false;
+    now += 10_000;
+    const recovered = await gateway.list(ctx, signal());
+    expect(recovered.map(t => t.id)).toEqual(['alpha:present']);
+
+    // Warns once for the genuinely missing tool pattern and hint.
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'aiChat.toolLoading.alwaysLoad pattern "alpha:missing" did not match any known tool',
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      'aiChat.toolLoading.hints key "alpha:missing" did not match any known tool or source',
+    );
+
+    // Subsequent listings do not repeat the warning.
+    now += 1_000;
+    await gateway.list(ctx, signal());
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('warns accurately when a healthy MCP server connects and legitimately returns zero tools', async () => {
+    const emptyServer = await startToggleable({ offline: false, tools: [] });
+    openServers.push(emptyServer);
+    const { warner, logger } = makeWarner({
+      alwaysLoad: ['empty:missing'],
+      hints: { empty: 'Empty server hint' },
+    });
+    const { gateway, reported } = makeGateway(
+      [
+        httpConfig(emptyServer.url, {
+          id: 'empty',
+          prefix: 'empty',
+          allowTools: undefined,
+          readOnlyTools: [],
+        }),
+      ],
+      warner,
+      () => 1_000,
+    );
+
+    expect(await gateway.list(ctx, signal())).toEqual([]);
+    expect(reported).toEqual([{ toolIds: [], failedPrefixes: [] }]);
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'aiChat.toolLoading.alwaysLoad pattern "empty:missing" did not match any known tool',
+    );
+    expect(logger.warn).toHaveBeenCalledWith(
+      'aiChat.toolLoading.hints key "empty" did not match any known tool or source',
+    );
   });
 });

@@ -17,7 +17,11 @@
 export { AuditedToolGateway } from './AuditedToolGateway';
 export { OwnerOrShareAccessControl } from './OwnerOrShareAccessControl';
 export { ToolsetScope, usableToolsets } from './ToolsetScope';
-export { bindAttachments, toAttachmentRef } from './attachments/attachments';
+export {
+  bindAttachments,
+  resolveSessionImagesEnabled,
+  toAttachmentRef,
+} from './attachments/attachments';
 export type { ImageSettings } from './attachments/attachments';
 export { createAfterRun } from './run/afterRun';
 export { buildRunRequest } from './run/buildRunRequest';

@@ -26,8 +26,11 @@ import {
   type AttachmentMeta,
   type Principal,
 } from '../../domain';
-import { assertRuntimeSupportsImages, type ImageSettings } from './attachments';
-import { DEFAULT_MODEL_ID, type ModelCatalog } from '../models/ModelCatalog';
+import {
+  resolveSessionImagesEnabled,
+  type ImageSettings,
+} from './attachments';
+import type { ModelCatalog } from '../models/ModelCatalog';
 import { assertOwnerCanRead } from '../session/sessionRead';
 import type {
   AccessControl,
@@ -61,19 +64,11 @@ export class UploadAttachment {
     sessionId: string;
     mediaType: string;
   }): Promise<{ maxBytes: number }> {
-    const { sessions, images, models } = this.deps;
+    const { sessions, images } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    let imagesEnabled = images.enabled;
-    if (
-      models &&
-      session.modelId !== undefined &&
-      session.modelId !== DEFAULT_MODEL_ID
-    ) {
-      imagesEnabled = models.info(session.modelId)?.images ?? false;
-    }
+    const imagesEnabled = await resolveSessionImagesEnabled(this.deps, session);
     if (!imagesEnabled) throw new ImagesNotSupported();
-    await assertRuntimeSupportsImages(this.deps, session.agentId);
     if (!isImageMediaType(input.mediaType)) {
       throw new UnsupportedAttachmentType(input.mediaType);
     }

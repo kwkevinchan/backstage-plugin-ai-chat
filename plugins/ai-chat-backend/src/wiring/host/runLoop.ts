@@ -29,6 +29,7 @@ import {
   StartNextQueued,
   type AfterRun,
   type DelegationService,
+  type ImageSettings,
   type ModelCatalog,
   type RunSettings,
   type RunTelemetry,
@@ -41,6 +42,7 @@ import type { HostPorts } from '../../host';
 type RunLoopDeps = {
   ports: HostPorts;
   settings: RunSettings;
+  images: ImageSettings;
   models: ModelCatalog;
   telemetry: RunTelemetry;
   notify: ActivityNotifier;
@@ -52,7 +54,7 @@ export type RunLoop = ReturnType<typeof createRunLoop>;
 
 /** The supervisor, with what it runs and what happens after a run. */
 export function createRunLoop(deps: RunLoopDeps) {
-  const { ports, settings, models, telemetry, notify } = deps;
+  const { ports, settings, images, models, telemetry, notify } = deps;
   const { items, sessions, runs, queue, agents, audit, clock, logger, access } =
     ports;
   const afterRun: { current?: AfterRun } = {};
@@ -104,6 +106,8 @@ export function createRunLoop(deps: RunLoopDeps) {
     supervisor,
     agents,
     models,
+    images,
+    runtimes: ports.agentRuntimes,
     audit,
     clock,
     settings,
