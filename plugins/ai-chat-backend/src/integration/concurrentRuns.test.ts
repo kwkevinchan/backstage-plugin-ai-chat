@@ -21,7 +21,7 @@ import {
 } from '@kwkevinchan/ai-chat-harness/testing';
 import type { ItemLog } from '@kwkevinchan/ai-chat-harness';
 import { BackendBusy } from '../domain';
-import type { RunSlot } from '../application/RunSupervisor';
+import type { RunSlot } from '../application/run/runSlots';
 import {
   createWorld,
   drain,

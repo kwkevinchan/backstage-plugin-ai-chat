@@ -17,7 +17,7 @@
 import type { ActionsServiceAction } from '@backstage/backend-plugin-api/alpha';
 import { callTool, say } from '@kwkevinchan/ai-chat-harness/testing';
 import type { JsonObject, ModelInput } from '@kwkevinchan/ai-chat-harness';
-import { temporalAsyncTaskPreset } from '../asyncTasksConfig';
+import { temporalAsyncTaskPreset } from '../config/asyncTaskPresets';
 import type { Principal } from '../domain';
 import { createWorld, drain, jane } from './__testUtils__';
 

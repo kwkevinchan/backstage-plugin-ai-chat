@@ -17,41 +17,41 @@
 export { AuditedToolGateway } from './AuditedToolGateway';
 export { OwnerOrShareAccessControl } from './OwnerOrShareAccessControl';
 export { ToolsetScope, usableToolsets } from './ToolsetScope';
-export { bindAttachments, toAttachmentRef } from './attachments';
-export type { ImageSettings } from './attachments';
-export { createAfterRun } from './afterRun';
-export { buildRunRequest } from './buildRunRequest';
+export { bindAttachments, toAttachmentRef } from './attachments/attachments';
+export type { ImageSettings } from './attachments/attachments';
+export { createAfterRun } from './run/afterRun';
+export { buildRunRequest } from './run/buildRunRequest';
 export {
   BUILT_IN_CONTEXT_PROVIDER_IDS,
   entityContextProvider,
   readableEntityRef,
   userContextProvider,
-} from './entityContext';
-export type { RunSettings } from './buildRunRequest';
+} from './page/entityContext';
+export type { RunSettings } from './run/buildRunRequest';
 export {
   DEFAULT_PAGE_CONTEXT_SETTINGS,
   resolvePageContextForMessage,
   type PageContextSettings,
   type ResolvePageContextDeps,
-} from './pageContext';
-export { resolveReferences } from './references';
-export type { ReferenceInput, ReferenceSettings } from './references';
+} from './page/pageContext';
+export { resolveReferences } from './page/references';
+export type { ReferenceInput, ReferenceSettings } from './page/references';
 export {
   DEFAULT_MODEL_ID,
-  HostModelClient,
   ModelCatalog,
   type ModelMetadata,
-} from './models';
-export type { AfterRun, HostEvent, QueueState } from './hostEvents';
+} from './models/ModelCatalog';
+export { HostModelClient } from './models/HostModelClient';
+export type { AfterRun, HostEvent, QueueState } from './run/hostEvents';
 export {
   createNotifyExpired,
   DEFAULT_NOTIFICATION_LINK_PATH,
-} from './notifyExpired';
-export type { NotifyExpired } from './notifyExpired';
-export { createRunEnded, RUN_END_HOOK_TIMEOUT_MS } from './runEnded';
-export type { RunEnded } from './runEnded';
-export { RunSupervisor } from './RunSupervisor';
-export type { ShareView } from './shareChanges';
+} from './run/notifyExpired';
+export type { NotifyExpired } from './run/notifyExpired';
+export { createRunEnded, RUN_END_HOOK_TIMEOUT_MS } from './run/runEnded';
+export type { RunEnded } from './run/runEnded';
+export { RunSupervisor } from './run/RunSupervisor';
+export type { ShareView } from './share/shareChanges';
 export { RunTelemetry } from './RunTelemetry';
 export type {
   ModelRequestOutcome,
@@ -60,74 +60,65 @@ export type {
   RunEndRecord,
   TitleCallRecord,
 } from './RunTelemetry';
-export { errorStatusOf, modelErrorFields } from './modelErrors';
+export { errorStatusOf, modelErrorFields } from './models/modelErrors';
 export type {
   LaunchRequest,
   RunHandle,
   RunSupervisorDeps,
-} from './RunSupervisor';
-export { CancelRun } from './usecases/CancelRun';
-export { CreateSession } from './usecases/CreateSession';
-export { DecideApproval } from './usecases/DecideApproval';
-export type { DecisionResult } from './usecases/DecideApproval';
-export { DeleteAttachment } from './usecases/DeleteAttachment';
-export { DeleteSession } from './usecases/DeleteSession';
-export { ExpireStaleRuns } from './usecases/ExpireStaleRuns';
-export { FollowSession } from './usecases/FollowSession';
-export type { FollowHandle } from './usecases/FollowSession';
-export { ForkExpiredSession } from './usecases/ForkExpiredSession';
-export { ForkSession } from './usecases/ForkSession';
-export { GetExpiredSession } from './usecases/GetExpiredSession';
-export { GetSession } from './usecases/GetSession';
-export type { SessionView } from './usecases/GetSession';
-export { InsertMessage } from './usecases/InsertMessage';
-export { ListExpiredSessions } from './usecases/ListExpiredSessions';
-export type { ExpiredSessionList } from './usecases/ListExpiredSessions';
-export { ListModelInputs } from './usecases/ListModelInputs';
-export type { StepModelInputView } from './usecases/ListModelInputs';
-export { ListSessions } from './usecases/ListSessions';
-export type { ListedSession } from './usecases/ListSessions';
+} from './run/RunSupervisor';
+export { CancelRun } from './run/CancelRun';
+export { CreateSession } from './session/CreateSession';
+export { DecideApproval } from './run/DecideApproval';
+export type { DecisionResult } from './run/DecideApproval';
+export { DeleteAttachment } from './attachments/DeleteAttachment';
+export { DeleteSession } from './session/DeleteSession';
+export { ExpireStaleRuns } from './run/ExpireStaleRuns';
+export { FollowSession } from './run/FollowSession';
+export type { FollowHandle } from './run/FollowSession';
+export { ForkExpiredSession } from './share/ForkExpiredSession';
+export { ForkSession } from './share/ForkSession';
+export { GetExpiredSession } from './session/GetExpiredSession';
+export { GetSession } from './session/GetSession';
+export type { SessionView } from './session/GetSession';
+export { InsertMessage } from './run/InsertMessage';
+export { ListExpiredSessions } from './session/ListExpiredSessions';
+export type { ExpiredSessionList } from './session/ListExpiredSessions';
+export { ListModelInputs } from './session/ListModelInputs';
+export type { StepModelInputView } from './session/ListModelInputs';
+export { ListSessions } from './session/ListSessions';
+export type { ListedSession } from './session/ListSessions';
 export {
   NameSession,
   TITLE_PROMPT_MARK,
   TITLE_TIMEOUT_MS,
-} from './usecases/NameSession';
-export { ListSessionTools } from './usecases/ListSessionTools';
-export type { SessionTool } from './usecases/ListSessionTools';
-export { ListToolsets } from './usecases/ListToolsets';
-export { PurgeExpiredSessions } from './usecases/PurgeExpiredSessions';
-export { PurgeUnusedAttachments } from './usecases/PurgeUnusedAttachments';
-export { QueueService, queueViewOf } from './usecases/QueueService';
-export type { QueueServiceDeps, QueueView } from './usecases/QueueService';
-export { ReadAsyncTask } from './usecases/ReadAsyncTask';
-export { ReauthAsyncTask } from './usecases/ReauthAsyncTask';
-export { ReadAttachment, etagOf } from './usecases/ReadAttachment';
-export { ResumeRun } from './usecases/ResumeRun';
-export { RetryRun } from './usecases/RetryRun';
-export { SendMessage } from './usecases/SendMessage';
-export { StartAsyncTask } from './usecases/StartAsyncTask';
-export type { StartAsyncTaskResult } from './usecases/StartAsyncTask';
-export { RevokeShare, ShareService } from './usecases/ShareService';
-export type { ShareServiceDeps } from './usecases/ShareService';
-export { StartNextQueued } from './usecases/StartNextQueued';
-export { UploadAttachment } from './usecases/UploadAttachment';
-export { UpdateSession } from './usecases/UpdateSession';
+} from './session/NameSession';
+export { ListSessionTools } from './session/ListSessionTools';
+export type { SessionTool } from './session/ListSessionTools';
+export { ListToolsets } from './session/ListToolsets';
+export { PurgeExpiredSessions } from './session/PurgeExpiredSessions';
+export { PurgeUnusedAttachments } from './attachments/PurgeUnusedAttachments';
+export { QueueService, queueViewOf } from './queue/QueueService';
+export type { QueueServiceDeps, QueueView } from './queue/QueueService';
+export { ReadAsyncTask } from './asyncTasks/ReadAsyncTask';
+export { ReauthAsyncTask } from './asyncTasks/ReauthAsyncTask';
+export { ReadAttachment, etagOf } from './attachments/ReadAttachment';
+export { ResumeRun } from './run/ResumeRun';
+export { RetryRun } from './run/RetryRun';
+export { SendMessage } from './run/SendMessage';
+export { StartAsyncTask } from './asyncTasks/StartAsyncTask';
+export type { StartAsyncTaskResult } from './asyncTasks/StartAsyncTask';
+export { RevokeShare, ShareService } from './share/ShareService';
+export type { ShareServiceDeps } from './share/ShareService';
+export { StartNextQueued } from './run/StartNextQueued';
+export { UploadAttachment } from './attachments/UploadAttachment';
+export { UpdateSession } from './session/UpdateSession';
 export {
-  buildDraftModelInput,
-  computeOfflineScopes,
-  DEFAULT_DRAFT_EXPIRY_SECONDS,
-  DEFAULT_OAUTH_STATE_TTL_SECONDS,
   DEFAULT_PLAN_DRAFT_TIMEOUT_MS,
-  DELIVER_DELEGATION_RESULT_ACTION_ID,
   DelegationService,
   DraftExecutionPlan,
   type DraftExecutionPlanOptions,
-  formatDelegationReport,
-  parseRawExecutionPlanDraft,
   PROPOSE_DELEGATION_TOOL_ID,
   ProposeDelegationToolGateway,
-  type CompleteOfflineAuthResult,
-  type DelegationServiceOptions,
   type DeliverDelegationResultInput,
   type DraftItemReader,
 } from './delegation';

@@ -15,10 +15,10 @@
  */
 
 import type { ItemBody } from '../domain';
-import { approve, call } from '../domain/fixtures';
+import { approve, call } from '../domain/__testUtils__/items';
 import { callTool, say } from '../testing';
-import { kit } from '../testing/fixture';
-import { readTool, writeTool } from '../testing/toolFixtures';
+import { kit } from './__testUtils__/kit';
+import { readTool, writeTool } from './__testUtils__/tools';
 
 const approval = (callId: string, decision: 'allow' | 'deny' = 'allow') =>
   approve(callId, decision) as ItemBody;

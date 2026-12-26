@@ -29,6 +29,7 @@ export type {
   ToolAuditEvent,
 } from './AuditLog';
 export type {
+  ClaimedDraft,
   DelegationDraftRecord,
   DelegationOAuthStateRecord,
   DelegationStore,

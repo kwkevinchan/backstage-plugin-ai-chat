@@ -76,7 +76,7 @@ An A2A conversation is connected by `contextId`, and a task by `taskId`. The run
    - **Why**: A dispatch makes the remote side do work, so it needs approval. A status read changes nothing, so the card can refresh automatically.
    - **Where**:
      - `plugins/ai-chat-backend-module-a2a/src/actions.ts#registerA2AActions`
-     - `plugins/ai-chat-backend/src/asyncTasksConfig.ts#a2aAsyncTaskPreset`
+     - `plugins/ai-chat-backend/src/config/asyncTaskPresets.ts#a2aAsyncTaskPreset`
 
 ## Rules
 

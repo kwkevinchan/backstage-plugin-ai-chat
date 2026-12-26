@@ -38,9 +38,9 @@ import {
 import {
   TOOL_DIRECTORY_MAX_TOKENS,
   buildToolDirectory,
-} from './steps/toolLoading';
+} from './toolLoading/directory';
 import { callTool, say, type FakeTool } from '../testing';
-import { kit } from '../testing/fixture';
+import { kit } from './__testUtils__/kit';
 
 function matchGlob(pattern: string, value: string): boolean {
   if (pattern === '*') return true;

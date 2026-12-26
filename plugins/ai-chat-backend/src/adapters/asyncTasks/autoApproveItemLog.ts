@@ -27,7 +27,7 @@ import {
   type RunFence,
   type ToolCallItem,
 } from '@kwkevinchan/ai-chat-harness';
-import type { AsyncTaskSourceConfig } from '../../asyncTasksConfig';
+import type { AsyncTaskSourceConfig } from '../../config/asyncTaskSource';
 import type { Logger, SessionRepository } from '../../application/ports';
 import { callsAwaitingDecision } from '../../domain';
 import { matchesActionPattern } from '../../domain/toolset';

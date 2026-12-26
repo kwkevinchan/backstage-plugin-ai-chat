@@ -15,6 +15,7 @@
  */
 
 import type { AiChatToolResultStatus } from '@kwkevinchan/backstage-plugin-ai-chat-react';
+import { PROPOSE_DELEGATION_TOOL } from './delegationResult';
 import { UPDATE_PLAN_TOOL } from './plan';
 import type { ToolStatus } from './toolView';
 
@@ -28,7 +29,7 @@ export const BUILT_IN_TOOLS: ReadonlySet<string> = new Set([
   'load_tools',
   'describe_portal',
   'read_current_page',
-  'propose_delegation',
+  PROPOSE_DELEGATION_TOOL,
 ]);
 
 export function isBuiltInTool(toolId: string): boolean {

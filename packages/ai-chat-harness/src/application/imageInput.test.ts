@@ -16,7 +16,7 @@
 
 import type { ItemBody } from '../domain';
 import { say } from '../testing';
-import { kit, sessionId } from '../testing/fixture';
+import { kit, sessionId } from './__testUtils__/kit';
 
 const withImage: ItemBody = {
   kind: 'user_message',

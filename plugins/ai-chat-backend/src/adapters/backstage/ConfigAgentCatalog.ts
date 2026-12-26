@@ -26,7 +26,7 @@ import {
   type PolicySettings,
   type PromptOverrides,
 } from '@kwkevinchan/ai-chat-harness';
-import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { isExternalAgent } from '../../application/externalRuntime/externalAgent';
 import type { AgentCatalog } from '../../application/ports/AgentCatalog';
 import { AgentNotFound } from '../../domain/errors';
 import { buildSystemPrompt } from '../../domain/systemPrompt';
@@ -57,10 +57,6 @@ type ResolvedAgent = {
   definition: AgentDefinition;
   source: SystemPromptSource;
 };
-
-function isExternalRuntime(agent: AgentDefinition): boolean {
-  return agent.runtime !== undefined && agent.runtime !== DEFAULT_AGENT_RUNTIME;
-}
 
 /**
  * The toolsets, the policy and the agents from the `aiChat` section of the
@@ -174,7 +170,7 @@ export class ConfigAgentCatalog implements AgentCatalog {
     }
 
     for (const agent of this.agents.values()) {
-      if (isExternalRuntime(agent)) continue;
+      if (isExternalAgent(agent)) continue;
       const source = resolvedSources.get(agent.id) ?? 'built-in';
       logger.info(
         `AI chat agent "${agent.id}" system prompt: source=${source}, chars=${agent.systemPrompt.length}`,

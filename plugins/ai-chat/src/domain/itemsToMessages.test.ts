@@ -16,13 +16,8 @@
 
 import { messageIdOfRun } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { answer, call, detail, inserted, items, run, user } from '../testData';
-import {
-  decisionsOf,
-  lastRunInterrupted,
-  lastUserDraft,
-  lastUserText,
-  itemsToMessages,
-} from './itemsToMessages';
+import { itemsToMessages } from './itemsToMessages';
+import { decisionsOf, lastRunInterrupted, lastUserDraft } from './sessionState';
 
 const text = (t: string) => ({ kind: 'agent_message' as const, text: t });
 
@@ -532,8 +527,10 @@ describe('decisionsOf', () => {
 
 describe('lastUserText', () => {
   it('is the text of the last user message', () => {
-    expect(lastUserText(items(user('a'), text('x'), user('b')))).toBe('b');
-    expect(lastUserText([])).toBeUndefined();
+    expect(lastUserDraft(items(user('a'), text('x'), user('b')))?.text).toBe(
+      'b',
+    );
+    expect(lastUserDraft([])?.text).toBeUndefined();
   });
 });
 
@@ -692,11 +689,13 @@ describe('inserted messages', () => {
 describe('the first message of the run (resend rules)', () => {
   it('lastUserText skips inserted messages', () => {
     expect(
-      lastUserText(
+      lastUserDraft(
         items(user('first'), answer('x', 1), inserted('b', 'unread')),
-      ),
+      )?.text,
     ).toBe('first');
-    expect(lastUserText(items(inserted('only', 'unread')))).toBeUndefined();
+    expect(
+      lastUserDraft(items(inserted('only', 'unread')))?.text,
+    ).toBeUndefined();
   });
 
   it('lastRunInterrupted is false when the run ended with its answer and an unread message follows', () => {

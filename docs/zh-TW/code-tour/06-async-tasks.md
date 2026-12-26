@@ -7,8 +7,8 @@
   - `plugins/ai-chat-backend/src/adapters/asyncTasks/envelope.ts`
   - `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts`
   - `plugins/ai-chat-backend/src/adapters/asyncTasks/syncSessionTasks.ts`
-  - `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.ts`
-  - `plugins/ai-chat-backend/src/asyncTasksConfig.ts`
+  - `plugins/ai-chat-backend/src/application/asyncTasks/ReadAsyncTask.ts`
+  - `plugins/ai-chat-backend/src/config/asyncTasks.ts`
   - `plugins/ai-chat-common/src/asyncTask.ts`
   - `plugins/ai-chat-common/src/asyncTaskGrant.ts`
   - `plugins/ai-chat-react/src/ui/AsyncTaskResult.tsx`
@@ -39,9 +39,9 @@
    - **做什麼**：`readAsyncTasks` 讀出每個來源的派工 action、狀態 action 和 JSON pointer。`preset: temporal` 和 `preset: a2a` 填好常用的 pointer。
    - **為什麼**：外掛不知道每個流程引擎的輸入形狀。pointer 只接受名稱組成的路徑，不會被當成程式執行。
    - **在哪裡**：
-     - `plugins/ai-chat-backend/src/asyncTasksConfig.ts#readAsyncTasks`
-     - `plugins/ai-chat-backend/src/asyncTasksConfig.ts#a2aAsyncTaskPreset`
-     - `plugins/ai-chat-backend/src/adapters/asyncTasks/pointer.ts#writePointer`
+     - `plugins/ai-chat-backend/src/config/asyncTasks.ts#readAsyncTasks`
+     - `plugins/ai-chat-backend/src/config/asyncTaskPresets.ts#a2aAsyncTaskPreset`
+     - `plugins/ai-chat-backend/src/domain/jsonPointer.ts#writePointer`
 2. **檢查模型給的輸入。**
    - **做什麼**：`validate` 和 `execute` 都先找憑證形狀的字串：使用者的權杖、`Bearer ...`、JWT 形狀的字串。找到就拒絕。接著刪掉模型寫在信封和 grant 位置的值。
    - **為什麼**：模型可能把它看到的權杖抄進輸入。信封和 grant 必須由後端寫，模型給的值不能留下。
@@ -57,6 +57,7 @@
    - **為什麼**：worker 之後要知道是誰核准的。grant 不是 OAuth，worker 用 `verifyAsyncTaskGrant` 檢查，再用自己的服務帳號做事。grant 不存進對話、稽核、模型輸入和 log，只存它的 id、到期時間和指紋。
    - **在哪裡**：
      - `plugins/ai-chat-backend/src/adapters/asyncTasks/envelope.ts#TaskEnvelope`
+     - `plugins/ai-chat-backend/src/adapters/asyncTasks/mintGrant.ts#mintGrant`
      - `plugins/ai-chat-common/src/asyncTaskGrant.ts#mintAsyncTaskGrant`
      - `plugins/ai-chat-common/src/asyncTaskGrant.ts#verifyAsyncTaskGrant`
 5. **呼叫派工 action，馬上回傳快照。**
@@ -75,14 +76,14 @@
    - **做什麼**：`ReadAsyncTask` 檢查讀取權限，只找這個對話裡看得到的派工結果。`MemoryAsyncTaskPollLimit` 限制每位使用者每個來源每分鐘的讀取次數。狀態 action 必須唯讀且政策是 `allow`，否則略過。來源失敗或太慢時，回傳存好的快照。
    - **為什麼**：讀取次數上限只在一個後端裡算，N 台後端時一位使用者最多可以讀 N 倍。快照分享只回存好的快照，不讀即時狀態。
    - **在哪裡**：
-     - `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.ts#ReadAsyncTask`
+     - `plugins/ai-chat-backend/src/application/asyncTasks/ReadAsyncTask.ts#ReadAsyncTask`
      - `plugins/ai-chat-backend/src/adapters/asyncTasks/MemoryAsyncTaskPollLimit.ts#MemoryAsyncTaskPollLimit`
 8. **模型也知道進度。**
    - **做什麼**：`asyncTaskContextProvider` 在模型輸入組好之前，讀這個對話中沒完成的任務，問狀態 action。狀態變了，就寫一筆 `note` 紀錄，再把結果加在動態 context 的最後面。
    - **為什麼**：使用者問「剛剛那個流程好了沒」時，模型要有答案。`note` 讓 `latestAsyncTask` 之後讀得到最新的狀態。
    - **在哪裡**：
      - `plugins/ai-chat-backend/src/adapters/asyncTasks/syncSessionTasks.ts#asyncTaskContextProvider`
-     - `plugins/ai-chat-backend/src/application/asyncTaskNotes.ts#latestAsyncTask`
+     - `plugins/ai-chat-backend/src/application/asyncTasks/asyncTaskNotes.ts#latestAsyncTask`
 
 ## 規則表
 
@@ -91,7 +92,7 @@
 | 輸入裡有憑證形狀的字串就拒絕；巢狀太深也當成憑證               | `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.property.test.ts` |
 | 派工馬上回傳快照；信封由後端寫，模型給的值被刪掉               | `plugins/ai-chat-backend/src/adapters/asyncTasks/asyncTasks.test.ts`          |
 | grant 的簽章、到期、綁定和最長 300 秒                          | `plugins/ai-chat-common/src/asyncTaskGrant.test.ts`                           |
-| 讀狀態要有讀取權限；快照分享不讀即時狀態；來源失敗回存好的快照 | `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.test.ts`      |
+| 讀狀態要有讀取權限；快照分享不讀即時狀態；來源失敗回存好的快照 | `plugins/ai-chat-backend/src/application/asyncTasks/ReadAsyncTask.test.ts`    |
 | 每個 Step 前同步沒完成的任務，變化寫成 `note`                  | `plugins/ai-chat-backend/src/adapters/asyncTasks/syncSessionTasks.test.ts`    |
 | A2A preset 的 pointer                                          | `plugins/ai-chat-backend/src/adapters/asyncTasks/a2aPreset.test.ts`           |
 | 卡片的退避、`Retry-After` 和終態                               | `plugins/ai-chat-react/src/ui/AsyncTaskResult.test.tsx`                       |

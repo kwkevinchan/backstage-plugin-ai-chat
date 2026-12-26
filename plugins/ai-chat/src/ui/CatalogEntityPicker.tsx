@@ -19,7 +19,7 @@ import { stringifyEntityRef, type Entity } from '@backstage/catalog-model';
 import { configApiRef, useApi, useApiHolder } from '@backstage/core-plugin-api';
 import { catalogApiRef } from '@backstage/plugin-catalog-react';
 import type { AiChatReferenceSourceProps } from '@kwkevinchan/backstage-plugin-ai-chat-react';
-import { describeError } from '../adapters/describeError';
+import { describeError } from '../application/describeError';
 import { cx } from './styles';
 
 /** How long the picker waits after the last key before it searches. */

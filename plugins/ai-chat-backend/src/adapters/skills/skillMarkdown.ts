@@ -16,11 +16,8 @@
 
 import { InputError } from '@backstage/errors';
 import { parse } from 'yaml';
-import { assertExtensionId } from '../backstage/agentShape';
-import {
-  normalizeSkillDescription,
-  normalizeSkillTools,
-} from '../backstage/skillShape';
+import { assertExtensionId } from '../extensionId';
+import { normalizeSkillDescription, normalizeSkillTools } from './skillShape';
 
 /** Maximum size in bytes allowed for a single `SKILL.md` file. */
 export const MAX_SKILL_FILE_BYTES = 256 * 1024;

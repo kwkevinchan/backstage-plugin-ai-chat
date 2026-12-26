@@ -27,7 +27,10 @@ import type {
   CreateChatMemoryRequest,
   UpdateChatMemoryRequest,
 } from '../api';
-import { describeError } from '../adapters/describeError';
+import { describeError } from './describeError';
+
+/** The longest text that the backend takes for a memory. */
+export const MEMORY_CONTENT_MAX_LENGTH = 500;
 
 export interface PersonalMemoriesUsage {
   limit?: number;

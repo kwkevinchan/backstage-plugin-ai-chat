@@ -20,6 +20,7 @@ import type {
   ExecutionPlanStep,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { formatBudgetLimit } from './formatBudgetLimit';
+import { formatTime } from './formatTime';
 import { cx } from './styles';
 
 export interface DelegationPlanCardProps {
@@ -28,11 +29,6 @@ export interface DelegationPlanCardProps {
   error?: string;
   onConfirm(draftId: string): void;
   onReject(draftId: string): void;
-}
-
-function formatExpiry(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
 }
 
 function formatDuration(seconds: number): string {
@@ -140,7 +136,7 @@ export function DelegationPlanCard(props: DelegationPlanCardProps) {
           Confirm delegated execution plan
         </h3>
         <span className={cx('delegation-card-expiry')}>
-          Expires {formatExpiry(expiresAt)}
+          Expires {formatTime(expiresAt)}
         </span>
       </div>
 

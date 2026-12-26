@@ -40,7 +40,7 @@ import {
  * the item), the model call failed or gave no text (`failed`, nothing is
  * written), or the signal aborted (`aborted`, nothing is written).
  */
-export type SummarizeResult =
+type SummarizeResult =
   | { status: 'written'; item: Item }
   | { status: 'failed' }
   | { status: 'aborted' };
@@ -49,7 +49,7 @@ export type SummarizeResult =
  * The longest summary that is written, in characters. A model that does not
  * keep to the length would otherwise make every step need a new summary.
  */
-export const SUMMARY_MAX_CHARS = 4000;
+const SUMMARY_MAX_CHARS = 4000;
 
 /**
  * Makes the summary of the old steps in `plan` with a model call (H-09) and

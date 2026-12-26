@@ -21,6 +21,7 @@ import type {
   ChatDelegationSummary,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { formatBudgetLimit } from './formatBudgetLimit';
+import { formatTime } from './formatTime';
 import { cx } from './styles';
 
 export interface DelegationsPanelProps {
@@ -74,11 +75,6 @@ function buildWorkflowUiUrl(
   const trimmed = baseUrl.replace(/\/+$/, '');
   const base = `${trimmed}/workflows/${encodeURIComponent(workflowId)}`;
   return runId ? `${base}/${encodeURIComponent(runId)}` : base;
-}
-
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
 }
 
 /**

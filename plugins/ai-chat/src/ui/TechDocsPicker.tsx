@@ -18,7 +18,7 @@ import { useEffect, useState } from 'react';
 import { useApi } from '@backstage/core-plugin-api';
 import { searchApiRef } from '@backstage/plugin-search-react';
 import type { AiChatReferenceSourceProps } from '@kwkevinchan/backstage-plugin-ai-chat-react';
-import { describeError } from '../adapters/describeError';
+import { describeError } from '../application/describeError';
 import { cx } from './styles';
 
 /** How long the picker waits after the last key before searching TechDocs. */

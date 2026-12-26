@@ -16,7 +16,7 @@
 
 import { createDecipheriv } from 'node:crypto';
 import { verifyAsyncTaskGrant } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { DELIVER_DELEGATION_RESULT_ACTION_ID } from '../application/delegation/DelegationService';
+import { DELIVER_DELEGATION_RESULT_ACTION_ID } from '../application/delegation/startDelegation';
 import {
   DelegationIdpTokenRequired,
   DelegationOAuthStateInvalid,

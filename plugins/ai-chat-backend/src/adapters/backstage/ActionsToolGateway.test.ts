@@ -29,16 +29,13 @@ import {
 } from '@kwkevinchan/ai-chat-harness';
 import catalogInput from '../../domain/schemaForModelFixtures/catalog-input.json';
 import { schemaForModel } from '../../domain/schemaForModel';
-import { schemaHashOf } from '../tools/toolGuard';
+import { schemaHashOf } from '../tools/schemaHash';
+import { REDACTION_FAILED_MESSAGE, limitToolResult } from '../tools/toolGuard';
 import type { AgentCatalog } from '../../application/ports/AgentCatalog';
 import type { WriteQuota } from '../../application/ports/WriteQuota';
 import type { ToolOutputRule } from '../../domain/toolOutput';
 import type { Toolset } from '../../domain/toolset';
-import {
-  ActionsToolGateway,
-  REDACTION_FAILED_MESSAGE,
-  limitToolResult,
-} from './ActionsToolGateway';
+import { ActionsToolGateway } from './ActionsToolGateway';
 
 const credentials = mockCredentials.user('user:default/alice');
 const ctx: CallContext = {

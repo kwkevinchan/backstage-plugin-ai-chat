@@ -3,7 +3,7 @@
 # 從你的外掛提供頁面上下文
 
 - **主要介面**：`useAiChatPageContext`、`aiChatPageContextApiRef`、`PageContextContribution`、`PageContextProvider`（`@kwkevinchan/backstage-plugin-ai-chat-react`）
-- **程式位置**：`plugins/ai-chat-react/src/pageContext.ts#aiChatPageContextApiRef`、`plugins/ai-chat-react/src/application/useAiChatPageContext.ts#useAiChatPageContext`、`plugins/ai-chat/src/application/pageContextStore.ts#createAiChatPageContextStore`、`plugins/ai-chat/src/application/prepareMessagePage.ts#buildMessagePageContext`、`plugins/ai-chat-backend/src/application/pageContext.ts#resolvePageContextForMessage`
+- **程式位置**：`plugins/ai-chat-react/src/pageContext.ts#aiChatPageContextApiRef`、`plugins/ai-chat-react/src/application/useAiChatPageContext.ts#useAiChatPageContext`、`plugins/ai-chat/src/application/pageContextStore.ts#createAiChatPageContextStore`、`plugins/ai-chat/src/application/prepareMessagePage.ts#buildMessagePageContext`、`plugins/ai-chat-backend/src/application/page/pageContext.ts#resolvePageContextForMessage`
 
 當使用者在 AI Chat 側邊面板發問時，AI Chat 會自動附上目前路由的基本資訊，也能透過 `aiChat.pageContext.routes` 產生輕量頁面卡。如果你的外掛頁面有 DOM 抓不到的記憶體狀態（例如尚未儲存的表單草稿、套用中的篩選條件、圖表摘要），或是想直接在 React 元件宣告這個頁面專屬的工具，可以在頁面元件內呼叫 `useAiChatPageContext`。
 

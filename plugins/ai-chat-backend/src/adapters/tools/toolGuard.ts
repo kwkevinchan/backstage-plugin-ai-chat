@@ -14,14 +14,8 @@
  * limitations under the License.
  */
 
-import { createHash } from 'node:crypto';
 import type { LoggerService } from '@backstage/backend-plugin-api';
 import {
-  DESCRIBE_PORTAL_TOOL_ID,
-  LOAD_SKILL_TOOL_ID,
-  LOAD_TOOLS_TOOL_ID,
-  READ_CURRENT_PAGE_TOOL_ID,
-  UPDATE_PLAN_TOOL_ID,
   decidePolicy,
   needsApproval,
   type Clock,
@@ -34,6 +28,7 @@ import {
   type ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
 import Ajv, { type ValidateFunction } from 'ajv';
+import { abortable, throwIfAborted } from '../../application/abort';
 import type { AgentCatalog } from '../../application/ports/AgentCatalog';
 import type { WriteQuota } from '../../application/ports/WriteQuota';
 import {
@@ -49,6 +44,7 @@ import {
   wrapUntrustedOutput,
 } from './untrustedBoundary';
 import {
+  BUILT_IN_TOOL_IDS,
   defaultToolsetIds,
   enabledTools,
   unsafeAllows,
@@ -279,58 +275,8 @@ export function normalizeInputSchema(schema: unknown): JsonObject {
   return rest;
 }
 
-/** SHA-256 of the schema with object keys in order, so equal schemas match. */
-export function schemaHashOf(value: JsonValue): string {
-  return createHash('sha256').update(stableStringify(value)).digest('hex');
-}
-
-/** JSON with the keys of every object in order, so equal values hash equal. */
-export function stableStringify(value: JsonValue | undefined): string {
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
-  if (typeof value === 'object' && value !== null) {
-    const entries = Object.keys(value)
-      .sort()
-      .filter(key => value[key] !== undefined)
-      .map(key => `${JSON.stringify(key)}:${stableStringify(value[key])}`);
-    return `{${entries.join(',')}}`;
-  }
-  return JSON.stringify(value) ?? 'null';
-}
-
 export function toolError(message: string): ToolOutput {
   return { status: 'error', message: cut(message) };
-}
-
-export function throwIfAborted(signal?: AbortSignal): void {
-  if (signal?.aborted) {
-    throw signal.reason instanceof Error
-      ? signal.reason
-      : new Error('The call was aborted.');
-  }
-}
-
-/** Settles with `promise`, or rejects as soon as the signal aborts. */
-export function abortable<T>(
-  promise: Promise<T>,
-  signal: AbortSignal,
-): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = () => {
-      try {
-        throwIfAborted(signal);
-      } catch (error) {
-        reject(error);
-      }
-    };
-    if (signal.aborted) {
-      onAbort();
-    } else {
-      signal.addEventListener('abort', onAbort, { once: true });
-    }
-    promise.then(resolve, reject).finally(() => {
-      signal.removeEventListener('abort', onAbort);
-    });
-  });
 }
 
 /**
@@ -342,15 +288,7 @@ export function toolOutputLimitsOf(
   rules: readonly ToolOutputRule[],
   maxChars: number,
 ): ToolOutputLimits {
-  if (
-    toolId === UPDATE_PLAN_TOOL_ID ||
-    toolId === LOAD_SKILL_TOOL_ID ||
-    toolId === LOAD_TOOLS_TOOL_ID ||
-    toolId === DESCRIBE_PORTAL_TOOL_ID ||
-    toolId === READ_CURRENT_PAGE_TOOL_ID
-  ) {
-    return { maxChars, redact: [] };
-  }
+  if (BUILT_IN_TOOL_IDS.includes(toolId)) return { maxChars, redact: [] };
   return toolOutputLimits(toolId, rules, maxChars);
 }
 

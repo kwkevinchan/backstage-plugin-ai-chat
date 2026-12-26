@@ -18,12 +18,13 @@ import type { AgentDefinition } from '../agent';
 import { withoutLostInserts, withoutRetried } from '../inputs';
 import type { Item } from '../item';
 import { layoutOf } from './layout';
-import { attachPage, type Segment } from './messages';
 import { EARLIER_OMITTED, STEPS_OMITTED } from './notices';
+import { attachPage } from './pageContext';
 import { rangesOf, runsOf } from './ranges';
 import { trailingContent } from './system';
 import { estimateTokens, tokensOfMessage, tokensPerImageOf } from './tokens';
 import {
+  copySegments,
   leaveOutImages,
   shortenOutputs,
   sumTokens,
@@ -41,7 +42,12 @@ import type {
 
 /**
  * Works out what to send to the model from the log (A-05). The log is not
- * changed.
+ * changed. `trimmed` says what the input left out to stay within the budget,
+ * so the screen can say so: `earlier` is true when older steps (before the
+ * newest user message) are left out, `steps` when steps of the current answer
+ * (after it) are. A summary covers what it covers without being "left out";
+ * what the budget still removes after it counts. `size` is the size of the
+ * input (O-01), and `layout` is what the budget decided (D-34).
  *
  * - `user_message` becomes a `user` message.
  * - An `agent_message` and the `tool_call` items of the same step become one
@@ -71,7 +77,7 @@ import type {
  *   not sent: the user is told it was not read and may send it again.
  *
  * The input stays within `budget.tokenBudget` (H-09, sizes by
- * {@link estimateTokens}) when it can, in this order: the outputs of the old
+ * `estimateTokens`) when it can, in this order: the outputs of the old
  * tool calls become one line, oldest first; then the oldest steps are left
  * out; when that happens and there is no summary, the first message says
  * that the earlier part was left out. Steps of the current answer (after the
@@ -82,41 +88,6 @@ import type {
  * cut whole: a tool call and its answer stay together. {@link planSummary}
  * says when the old steps should become a `summary` instead of being left
  * out.
- *
- * @public
- */
-export function buildModelInput(
-  items: readonly Item[],
-  agent: AgentDefinition,
-  extra: ModelInputExtra,
-  budget: ContextBudget,
-): ModelInput {
-  return assemble(items, agent, extra, budget).input;
-}
-
-/**
- * What {@link buildModelInput} left out of the input to stay within the
- * budget, so the screen can say so: `earlier` is true when older steps (before
- * the newest user message) are left out, `steps` when steps of the current
- * answer (after it) are. Both are false when nothing is left out. A summary
- * covers what it covers without being "left out"; what the budget still
- * removes after it counts.
- *
- * @public
- */
-export function trimmedPartsOf(
-  items: readonly Item[],
-  agent: AgentDefinition,
-  extra: ModelInputExtra,
-  budget: ContextBudget,
-): { earlier: boolean; steps: boolean } {
-  const { earlier, steps } = assemble(items, agent, extra, budget);
-  return { earlier, steps };
-}
-
-/**
- * Builds the model input and reports what was trimmed in one pass, with the
- * size of the input (O-01) and what the budget decided (`layout`, D-34).
  *
  * @public
  */
@@ -237,16 +208,10 @@ function assemble(
     budget,
   );
   const perImage = tokensPerImageOf(budget);
-  const copy = (segments: Segment[]) =>
-    segments.map(segment => ({
-      ...segment,
-      messages: [...segment.messages],
-      ...(segment.page ? { page: { ...segment.page } } : {}),
-    }));
-  const old = copy(layout.old);
-  const pinned = copy(layout.pinned);
-  const mid = copy(layout.mid);
-  const recent = copy(layout.recent);
+  const old = copySegments(layout.old);
+  const pinned = copySegments(layout.pinned);
+  const mid = copySegments(layout.mid);
+  const recent = copySegments(layout.recent);
   let total =
     layout.fixedTokens +
     sumTokens(old, perImage) +

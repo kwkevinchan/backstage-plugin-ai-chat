@@ -20,7 +20,7 @@ import {
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { Item, ItemLog, StepContext } from '@kwkevinchan/ai-chat-harness';
-import { temporalAsyncTaskPreset } from '../../asyncTasksConfig';
+import { temporalAsyncTaskPreset } from '../../config/asyncTaskPresets';
 import type { RunRepository } from '../../application/ports/RunRepository';
 import { asyncTaskContextProvider } from './syncSessionTasks';
 import type { AsyncTaskToolGateway } from './AsyncTaskToolGateway';

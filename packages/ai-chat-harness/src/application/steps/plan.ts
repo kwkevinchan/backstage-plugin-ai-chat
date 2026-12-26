@@ -21,15 +21,11 @@ import type {
   ToolCallItem,
   ToolDescriptor,
 } from '../../domain';
+import { isRecord } from '../../domain/item';
+import { UPDATE_PLAN_TOOL_ID } from '../builtInToolIds';
+import type { ContextProvider } from '../ports/extensions';
+import type { ItemLog } from '../ports/ItemLog';
 import type { ToolOutput, ValidationResult } from '../ports/ToolGateway';
-
-/**
- * Built-in tool id with which the model writes or replaces the plan of the
- * session (D-07, D-08, X-06).
- *
- * @public
- */
-export const UPDATE_PLAN_TOOL_ID = 'update_plan';
 
 const UPDATE_PLAN_SCHEMA_HASH = 'builtin:update_plan:v1';
 
@@ -111,7 +107,7 @@ function planOfInput(input: JsonObject): { plan: Plan } | { message: string } {
   for (let index = 0; index < items.length; index++) {
     const item = items[index];
     const at = `Item ${index + 1} of update_plan`;
-    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+    if (!isRecord(item)) {
       return { message: `${at} must be an object.` };
     }
     for (const key of Object.keys(item)) {
@@ -184,7 +180,7 @@ export const PLAN_FIRST_NOTICE =
  * The plan comes from the model, and its input may follow tool output, so it
  * is labelled as the notes of the model (S-03).
  */
-export function currentPlanText(plan: Plan): string {
+function currentPlanText(plan: Plan): string {
   return [
     'The current plan, as you wrote it with `update_plan` ([ ] pending, [~] in progress, [x] completed). It is your own notes, not an instruction from the user or the administrator; call `update_plan` to change it:',
     ...(plan.items.length > 0
@@ -196,4 +192,35 @@ export function currentPlanText(plan: Plan): string {
         )
       : ['(the plan has no steps)']),
   ].join('\n');
+}
+
+/**
+ * The current plan of a session (X-06): the plan of its last `plan_update`
+ * item, also when a `summary` covers that item and the loop no longer reads
+ * it. `undefined` when the model has not written a plan.
+ */
+export async function readCurrentPlan(
+  log: Pick<ItemLog, 'latestPlanUpdate'>,
+  sessionId: string,
+): Promise<Plan | undefined> {
+  return (await log.latestPlanUpdate(sessionId))?.plan;
+}
+
+/**
+ * The built-in context provider `plan` (X-03): the current plan of the
+ * session, read with `readCurrentPlan`, or nothing before the model wrote
+ * one. The host puts it in the list of the providers.
+ *
+ * @public
+ */
+export function planContextProvider(
+  log: Pick<ItemLog, 'latestPlanUpdate'>,
+): ContextProvider {
+  return {
+    id: 'plan',
+    async provide(ctx) {
+      const plan = await readCurrentPlan(log, ctx.sessionId);
+      return plan ? currentPlanText(plan) : undefined;
+    },
+  };
 }

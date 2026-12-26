@@ -41,8 +41,8 @@
 
 - `packages/ai-chat-harness/src/domain/policy.ts#needsApproval`
 - `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`
-- `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval`
-- `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`
+- `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`
+- `plugins/ai-chat-backend/src/application/run/ExpireStaleRuns.ts#ExpireStaleRuns`
 
 **不防止：** 使用者核准了不該核准的呼叫。核准畫面顯示工具和輸入，判斷由使用者負責。
 
@@ -161,7 +161,7 @@
   3. **獨立聊天頁防護**：使用者在 `/ai-chat` 頁面按下 Allow 時，前端不擷取 AI Chat 自己的 DOM，工具回傳中性訊息說明目前不在目標頁面、無新畫面內容可讀取。
   4. **多卡隔離、密鑰遮蔽與 nonce 邊界**：每次核准上傳的畫面快照都會先經 `sanitizePageContext` 遮蔽與裁切，再嚴格綁定存入該 `callId` 的 `approval` 紀錄，多張核准卡並行互不覆蓋；送給模型時，該 `tool_result` 的頁面內容同樣包在該 Run 的 `boundaryNonce` 邊界標籤內。
 
-程式：`packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`、`packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`、`packages/ai-chat-harness/src/domain/modelInput/messages.ts#toSegments`、`plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`、`plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval`、`plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`。
+程式：`packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`、`packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`、`packages/ai-chat-harness/src/domain/modelInput/segments.ts#toSegments`、`plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`、`plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`、`plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`。
 
 ## SSRF
 
@@ -210,7 +210,7 @@
 - 取消分享後，被分享的人從下一個請求起讀不到對話。
 - 分享不延續到過期對話。
 
-程式：`plugins/ai-chat-backend/src/domain/visibility.ts#visibleItems`、`plugins/ai-chat-backend/src/domain/visibility.ts#effectiveShare`、`plugins/ai-chat-backend/src/application/sessionRead.ts#authorizeRead`。
+程式：`plugins/ai-chat-backend/src/domain/visibility.ts#visibleItems`、`plugins/ai-chat-backend/src/domain/visibility.ts#effectiveShare`、`plugins/ai-chat-backend/src/application/session/sessionRead.ts#authorizeRead`。
 
 **不防止：** 被分享的人複製或轉貼看得到的內容。被分享的人可以用 `POST /sessions/{id}/fork` 把看得到的紀錄複製成自己的對話。
 
@@ -222,7 +222,7 @@
 - 租約過期、被別的後端接手時，舊後端的寫入被拒絕。HTTP 回 409 `ConflictError`，訊息是 `The run changed in the meantime. Try again.`。
 - 每 30 秒，後端結束租約過期的 Run 和等待核准逾時的 Run。
 
-程式：`packages/ai-chat-harness/src/application/AdvanceRun.ts#AdvanceRun`、`plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`。
+程式：`packages/ai-chat-harness/src/application/AdvanceRun.ts#AdvanceRun`、`plugins/ai-chat-backend/src/application/run/ExpireStaleRuns.ts#ExpireStaleRuns`。
 
 ## 錯誤和日誌
 
@@ -261,7 +261,7 @@
 | `plugins/ai-chat-backend/src/domain/visibility.property.test.ts`              | 分享範圍的邊界；`reasoning` 不給被分享的人          |
 | `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.property.test.ts` | 憑證的拒絕和遮蔽                                    |
 | `plugins/ai-chat-backend/src/integration/collectPage.property.test.ts`        | 分頁 cursor 的編碼和解碼                            |
-| `plugins/ai-chat-backend/src/application/RunSupervisor.model.test.ts`         | `concurrentRunsLimit` 的名額不多也不少              |
+| `plugins/ai-chat-backend/src/application/run/RunSupervisor.model.test.ts`     | `concurrentRunsLimit` 的名額不多也不少              |
 
 ## 部署時的檢查清單
 

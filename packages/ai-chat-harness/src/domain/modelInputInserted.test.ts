@@ -16,7 +16,6 @@
 
 import type { Item, ItemBody } from './item';
 import {
-  buildModelInput,
   buildSummaryInput,
   type ModelMessage,
   planSummary,
@@ -31,8 +30,14 @@ import {
   started,
   tool,
   user,
-} from './fixtures';
-import { build, roles, expectPaired, content } from './modelInputFixtures';
+} from './__testUtils__/items';
+import {
+  buildModelInput,
+  build,
+  roles,
+  expectPaired,
+  content,
+} from './__testUtils__/modelInput';
 
 describe('buildModelInput: messages inserted into the run (IN-10)', () => {
   const extra = { context: [], tools: [tool()] };

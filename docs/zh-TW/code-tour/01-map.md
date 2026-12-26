@@ -21,7 +21,7 @@
 
 ## 敘述
 
-用 web MVC 對照：`adapters/http/` 的路由和 controller 是 controller 層，`application/usecases/` 是 service 層，`adapters/persistence/` 的 `Knex*` 類別是 model 層。差別在於 service 層不直接用 Knex，它只認得 `application/ports/` 裡的介面。`createHost()` 在啟動時把實作接到這些介面上。
+用 web MVC 對照：`adapters/http/` 的路由和 controller 是 controller 層，`application/` 的 use case 是 service 層，`adapters/persistence/` 的 `Knex*` 類別是 model 層。差別在於 service 層不直接用 Knex，它只認得 `application/ports/` 裡的介面。`createHost()` 在啟動時把實作接到這些介面上。
 
 核心的迴圈不知道 Backstage 存在。它透過 port 讀寫紀錄、呼叫模型、執行工具。所以後端模組可以加 Agent 和 AgentRuntime，而不碰後端外掛本身。後端模組只依賴 `ai-chat-node`，`ai-chat-node` 再依賴核心。
 
@@ -52,7 +52,7 @@
    - **做什麼**：`domain/` 放對話、Run、分享的純規則。`application/` 放 use case、`RunSupervisor` 和後端自己的 port。`adapters/` 放 HTTP、Knex、Backstage 服務、MCP、S3 和模型的實作。
    - **為什麼**：use case 不 import `express`、`knex` 或任何 `@backstage/*` 套件，換掉資料庫或框架時只改 `adapters/`。
    - **在哪裡**：
-     - `plugins/ai-chat-backend/src/application/usecases/SendMessage.ts#SendMessage`
+     - `plugins/ai-chat-backend/src/application/run/SendMessage.ts#SendMessage`
      - `plugins/ai-chat-backend/src/application/ports/RunRepository.ts#RunRepository`
      - `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.ts#KnexRunRepository`
 4. **組裝的地方。**

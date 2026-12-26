@@ -15,12 +15,14 @@
  */
 
 import type { JsonObject, ToolCallItem } from '../../domain';
+import { isRecord } from '../../domain/item';
 import type {
   Extensions,
   StepContext,
   ToolCall,
   ToolResult,
 } from '../ports/extensions';
+import { settle } from './abortable';
 import { copyStepContext } from './stepContext';
 
 const HOOK_DENY_REASON = 'Denied by hook.';
@@ -49,7 +51,7 @@ export function toolCallFromParts(parts: {
   };
 }
 
-export function toolCallFromItem(call: ToolCallItem): ToolCall {
+function toolCallFromItem(call: ToolCallItem): ToolCall {
   return toolCallFromParts({
     callId: call.callId,
     toolId: call.toolId,
@@ -72,68 +74,14 @@ function cloneToolResult(result: ToolResult): ToolResult {
 }
 
 function isValidToolResult(value: unknown): value is ToolResult {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return false;
-  }
-  const candidate = value as Record<string, unknown>;
-  if (
-    typeof candidate.status !== 'string' ||
-    !VALID_RESULT_STATUSES.has(candidate.status)
-  ) {
-    return false;
-  }
-  if (
-    candidate.truncated !== undefined &&
-    typeof candidate.truncated !== 'boolean'
-  ) {
-    return false;
-  }
-  if (
-    candidate.message !== undefined &&
-    typeof candidate.message !== 'string'
-  ) {
-    return false;
-  }
-  return true;
-}
-
-export type Settled<T> =
-  | { aborted: true }
-  | { aborted: false; ok: true; value: T }
-  | { aborted: false; ok: false; error: unknown };
-
-/**
- * Calls the hook (or another extension, such as the `load` of a skill) and
- * waits for it, or for the signal, whichever comes first. A call that never
- * answers must not keep the run (and its lease) going after
- * a stop or a timeout. The call itself may still finish; what it returns then
- * is ignored.
- */
-export function settle<T>(
-  call: () => T | Promise<T>,
-  signal: AbortSignal,
-): Promise<Settled<T>> {
-  if (signal.aborted) return Promise.resolve({ aborted: true });
-  return new Promise<Settled<T>>(resolve => {
-    const onAbort = () => resolve({ aborted: true });
-    signal.addEventListener('abort', onAbort, { once: true });
-    new Promise<T>(inner => inner(call()))
-      .then(
-        value =>
-          resolve(
-            signal.aborted
-              ? { aborted: true }
-              : { aborted: false, ok: true, value },
-          ),
-        error =>
-          resolve(
-            signal.aborted
-              ? { aborted: true }
-              : { aborted: false, ok: false, error },
-          ),
-      )
-      .finally(() => signal.removeEventListener('abort', onAbort));
-  });
+  if (!isRecord(value)) return false;
+  const { status, truncated, message } = value;
+  return (
+    typeof status === 'string' &&
+    VALID_RESULT_STATUSES.has(status) &&
+    (truncated === undefined || typeof truncated === 'boolean') &&
+    (message === undefined || typeof message === 'string')
+  );
 }
 
 /**

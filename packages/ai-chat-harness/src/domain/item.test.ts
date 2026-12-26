@@ -24,7 +24,7 @@ import {
   started,
   summary,
   user,
-} from './fixtures';
+} from './__testUtils__/items';
 
 describe('dedupeKeyOf (T-07, D-25)', () => {
   it.each([

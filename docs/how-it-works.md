@@ -22,8 +22,8 @@ The backend uses clean architecture layers. Compared with web MVC: the routes ar
 | ---------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | Frontend   | Sends the message to the backend and reads the response stream                              | `plugins/ai-chat/src/adapters/AiChatTransport.ts#AiChatTransport`                         |
 | Router     | Identifies the user, parses the request, and maps errors to HTTP statuses                   | `plugins/ai-chat-backend/src/adapters/http/router.ts#createRouter`                        |
-| Use case   | Checks the owner and the permissions, creates the Run, writes the first record              | `plugins/ai-chat-backend/src/application/usecases/SendMessage.ts#SendMessage`             |
-| Supervisor | Runs the loop of a Run in this backend, renews the lease, handles stop and shutdown         | `plugins/ai-chat-backend/src/application/RunSupervisor.ts#RunSupervisor`                  |
+| Use case   | Checks the owner and the permissions, creates the Run, writes the first record              | `plugins/ai-chat-backend/src/application/run/SendMessage.ts#SendMessage`                  |
+| Supervisor | Runs the loop of a Run in this backend, renews the lease, handles stop and shutdown         | `plugins/ai-chat-backend/src/application/run/RunSupervisor.ts#RunSupervisor`              |
 | Core loop  | In each round, reads the records, decides the next action, and calls the model or the tools | `packages/ai-chat-harness/src/application/AdvanceRun.ts#AdvanceRun`                       |
 | Database   | Sessions, Runs, records, leases                                                             | `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.ts#KnexRunRepository` |
 
@@ -34,7 +34,7 @@ The core loop keeps no state. Each round reads the records from the database. Th
 ### 1. Send
 
 1. `AiChatTransport.sendMessages` in the frontend sends only the last user message, not the full history. The backend has the history.
-2. The request is `POST /api/ai-chat/sessions/:id/runs`. If the backend returns 503, the frontend waits for `Retry-After` and sends again. It sends again at most 3 times (`plugins/ai-chat/src/adapters/busyRetry.ts#retryWhenBusy`).
+2. The request is `POST /api/ai-chat/sessions/:id/runs`. If the backend returns 503, the frontend waits for `Retry-After` and sends again. It sends again at most 3 times (`plugins/ai-chat/src/application/busyRetry.ts#retryWhenBusy`).
 
 ### 2. Route and checks
 
@@ -51,7 +51,7 @@ The core loop keeps no state. Each round reads the records from the database. Th
 
 1. `SendMessage` writes the audit event `run-start`.
 2. The Session binds to the entity of the page if all of these are true: the Session is not bound to an entity, this is the first message, the request has an entity page, and the user can read that entity.
-3. `plugins/ai-chat-backend/src/application/buildRunRequest.ts#buildRunRequest` collects what this Run needs: the Agent, the model, the tool policy and the limits. The working time limit ends 30 seconds before the token of the user expires (`plugins/ai-chat-backend/src/domain/runLimits.ts#runLimits`).
+3. `plugins/ai-chat-backend/src/application/run/buildRunRequest.ts#buildRunRequest` collects what this Run needs: the Agent, the model, the tool policy and the limits. The working time limit ends 30 seconds before the token of the user expires (`plugins/ai-chat-backend/src/domain/runLimits.ts#runLimits`).
 4. The user message goes into the records as `user_message`. This write has the fence of the Run.
 5. `RunSupervisor.launch` starts the loop in the background and gives the events of the Run to this HTTP response.
 
@@ -96,7 +96,7 @@ In the next round, `decideNextAction` finds a call without a result. It gives th
 1. The next round calls the model again. The model reads the tool result and answers "payments is running".
 2. In the round after that, `decideNextAction` finds that the last record is a model reply, and the Run ends.
 3. `RunSupervisor` writes the Run as `completed` and frees the slot.
-4. If the queue has messages and the Run ended normally, the backend sends the first queued message and starts the next Run (`plugins/ai-chat-backend/src/application/afterRun.ts#createAfterRun`).
+4. If the queue has messages and the Run ended normally, the backend sends the first queued message and starts the next Run (`plugins/ai-chat-backend/src/application/run/afterRun.ts#createAfterRun`).
 5. The page gets the event that the Run ended, and the stream ends.
 6. If this is the first Run of the Session that ended normally, and the Session has no title, the backend calls the model one more time for a title. This is not a Step.
 
@@ -120,11 +120,11 @@ In the next round, `decideNextAction` finds a call without a result. It gives th
 ### 2. The user decides
 
 1. The page sends `POST /api/ai-chat/sessions/:id/tool-calls/:callId/decision`.
-2. `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval` does these things in this order:
+2. `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval` does these things in this order:
    1. It checks that the user is the owner and that `ai-chat.session.read` allows the user.
    2. It checks that this call needs approval, that it has no result, and that the Run is in `waiting_approval`. If not, the response is 409.
    3. It writes the audit event `tool-call-approve` or `tool-call-deny`, and then writes one `approval` record. If two requests decide the same call at the same time, the decision that is written first applies.
-3. `plugins/ai-chat-backend/src/application/resumeIfDecided.ts#resumeIfDecided` checks whether all calls of this Step that need approval have a decision.
+3. `plugins/ai-chat-backend/src/application/run/resumeIfDecided.ts#resumeIfDecided` checks whether all calls of this Step that need approval have a decision.
    - If a call still waits, the response is JSON, and the Run continues to wait.
    - If all calls have a decision, the request tries to get the lease of the Run. The request that gets it starts the loop. Its response is the stream of the Run.
 
@@ -139,13 +139,13 @@ In the next round, `decideNextAction` finds a call without a result. It gives th
 
 ### The request stops after the decision
 
-If the request stops after the decision is written and before the loop starts, the Run stays in `waiting_approval`, but all calls have a decision. The page sends `POST /api/ai-chat/sessions/:id/resume`. `plugins/ai-chat-backend/src/application/usecases/ResumeRun.ts#ResumeRun` continues with the same `resumeIfDecided`.
+If the request stops after the decision is written and before the loop starts, the Run stays in `waiting_approval`, but all calls have a decision. The page sends `POST /api/ai-chat/sessions/:id/resume`. `plugins/ai-chat-backend/src/application/run/ResumeRun.ts#ResumeRun` continues with the same `resumeIfDecided`.
 
 ## Disconnect and reconnect
 
 1. A disconnect of the page does not stop the Run. The loop does not need a reader.
 2. While the Run is running, the frontend waits and then connects again. The first wait is 1 second. Each wait is two times longer, at most 15 seconds. The frontend tries at most 5 times (`plugins/ai-chat/src/application/useStreamReconnect.ts#useStreamReconnect`).
-3. The reconnect uses `GET /api/ai-chat/sessions/:id/stream`. `plugins/ai-chat-backend/src/application/usecases/FollowSession.ts#FollowSession` handles it:
+3. The reconnect uses `GET /api/ai-chat/sessions/:id/stream`. `plugins/ai-chat-backend/src/application/run/FollowSession.ts#FollowSession` handles it:
    - If the Run runs on this backend, it first subscribes to the events, and then reads the records. It also sends the model text that is in progress.
    - If the Run runs on another backend, it first replays the stored records. Then it reads the records every second and sends only complete records.
    - If there is no Run, the Run has ended, or the Run waits for approval, the response is 204.
@@ -157,7 +157,7 @@ If the request stops after the decision is written and before the loop starts, t
 ### The user stops the Run
 
 1. The page sends `POST /api/ai-chat/sessions/:id/runs/:runId/cancel`. The response is 202. If the Run has already ended, the response is 409.
-2. `plugins/ai-chat-backend/src/application/usecases/CancelRun.ts#CancelRun` first checks that the user can read this Session. Then it checks `ai-chat.run.cancel`. If a check fails, the response is 404.
+2. `plugins/ai-chat-backend/src/application/run/CancelRun.ts#CancelRun` first checks that the user can read this Session. Then it checks `ai-chat.run.cancel`. If a check fails, the response is 404.
 3. It writes the audit event `run-cancel` and records a stop request on the Run in the database.
 4. If the loop runs on this backend, it stops at once.
 5. If the loop runs on another backend: with PostgreSQL, `plugins/ai-chat-backend/src/adapters/persistence/PgRunCancelSignal.ts#PgRunCancelSignal` tells that backend with `LISTEN` / `NOTIFY`. With SQLite, that backend reads the request at its next `heartbeat`.
@@ -188,7 +188,7 @@ These rules apply when many backends share one database.
 
 ### A backend stops
 
-1. Every 30 seconds, Backstage's scheduler runs `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns` on one replica at a time (`scheduler.scheduleTask`). It marks as `expired` each Run that is still `running` and whose lease has expired, or that has waited for approval past `aiChat.approvalTimeoutSeconds`.
+1. Every 30 seconds, Backstage's scheduler runs `plugins/ai-chat-backend/src/application/run/ExpireStaleRuns.ts#ExpireStaleRuns` on one replica at a time (`scheduler.scheduleTask`). It marks as `expired` each Run that is still `running` and whose lease has expired, or that has waited for approval past `aiChat.approvalTimeoutSeconds`.
 2. No other backend continues this Run. The Session can start a new Run.
 3. If the Notifications module is installed, the owner gets a notification. The link goes to `aiChat.notifications.linkPath` (default `/ai-chat`) and the Session id.
 
@@ -210,6 +210,6 @@ These rules apply when many backends share one database.
 
 ## Runs of an external AgentRuntime
 
-If an Agent sets `runtime`, `plugins/ai-chat-backend/src/application/AgentRuntimeDispatcher.ts#AgentRuntimeDispatcher` gives the Run to `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.ts#ExternalRuntimeRunner` instead of the built-in loop. The route, the owner check, the Run, the lease, the stream and the stop are the same as before. The external platform decides how it calls tools.
+If an Agent sets `runtime`, `plugins/ai-chat-backend/src/application/externalRuntime/AgentRuntimeDispatcher.ts#AgentRuntimeDispatcher` gives the Run to `plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts#ExternalRuntimeRunner` instead of the built-in loop. The route, the owner check, the Run, the lease, the stream and the stop are the same as before. The external platform decides how it calls tools.
 
 Back to the [documentation index](README.md), or continue with the [concepts map](concepts-to-plugin.md).

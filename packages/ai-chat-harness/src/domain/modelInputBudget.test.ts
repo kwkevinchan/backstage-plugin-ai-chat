@@ -15,12 +15,7 @@
  */
 
 import type { ItemBody } from './item';
-import {
-  buildModelInput,
-  trimmedPartsOf,
-  estimateTokens,
-  planSummary,
-} from './modelInput';
+import { estimateTokens, planSummary } from './modelInput';
 import {
   agent,
   agentSays,
@@ -32,8 +27,10 @@ import {
   started,
   tool,
   user,
-} from './fixtures';
+} from './__testUtils__/items';
 import {
+  buildModelInput,
+  trimmedPartsOf,
   expectPaired,
   content,
   longLog,
@@ -41,7 +38,7 @@ import {
   sizeOf,
   buildWith,
   callIds,
-} from './modelInputFixtures';
+} from './__testUtils__/modelInput';
 
 describe('estimateTokens (V-04)', () => {
   it('counts a quarter for ASCII and one for any other character, rounded up', () => {

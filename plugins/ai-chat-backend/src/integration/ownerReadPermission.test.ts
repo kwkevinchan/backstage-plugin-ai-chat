@@ -22,7 +22,7 @@ import express from 'express';
 import request from 'supertest';
 import { createRouter } from '../adapters/http';
 import { OwnerOrShareAccessControl } from '../application/OwnerOrShareAccessControl';
-import { StartNextQueued } from '../application/usecases/StartNextQueued';
+import { StartNextQueued } from '../application/run/StartNextQueued';
 import { IMAGES } from '../__testUtils__/images';
 import { NotSessionOwner, type Principal } from '../domain';
 import { createWorld, testInputConfig, until } from './__testUtils__';
