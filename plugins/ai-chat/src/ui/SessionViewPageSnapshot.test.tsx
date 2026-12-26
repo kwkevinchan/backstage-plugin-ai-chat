@@ -232,4 +232,143 @@ describe('SessionView current page snapshot capture', () => {
     const [, sent] = (api.sendMessage as jest.Mock).mock.calls[0];
     expect(sent.page).toBeUndefined();
   });
+
+  it('skips full DOM scan and forwards only whitelisted queryParams when a matched route action is available in session tools', async () => {
+    document.title = 'Acme Deploy 42';
+    const api = mockApi({
+      getInputConfig: jest.fn(async () => ({
+        images: {
+          enabled: false,
+          mediaTypes: [],
+          maxPerMessage: 4,
+          maxBytes: 5_000_000,
+          maxBytesPerInput: 20_000_000,
+          maxPendingPerSession: 12,
+        },
+        insertMaxPerRun: 5,
+        queueMaxMessages: 5,
+        references: { maxPerMessage: 5, maxTextLength: 4000 },
+        pageSnapshot: { enabled: true, maxChars: 6000 },
+        pageContext: {
+          routes: [
+            {
+              path: '/acme/deploys/:id',
+              label: 'Deploy :id',
+              queryParams: ['env', 'tab'],
+              actions: ['acme:get-deploy'],
+            },
+          ],
+        },
+      })),
+      listSessionTools: jest.fn(async () => [
+        {
+          id: 'acme:get-deploy',
+          description: 'Inspect an Acme deployment',
+          readOnly: true,
+        },
+      ]),
+      sendMessage: jest.fn(async () => replyStream('Investigating deploy 42')),
+    });
+
+    await renderInTestApp(
+      <div>
+        <main>
+          <h1>Deploy 42</h1>
+          <div role="alert">Rollout failed: CrashLoopBackOff</div>
+          <p>
+            Large main body content that should be skipped in lightweight mode
+          </p>
+        </main>
+        <div role="dialog">Error details dialog</div>
+        <aside data-ai-chat-root="true">
+          <SessionView
+            api={api}
+            detail={detail()}
+            toolsets={[]}
+            page={{ path: '/acme/deploys/42' }}
+          />
+        </aside>
+      </div>,
+      { routeEntries: ['/acme/deploys/42?env=prod&tab=logs&token=secret123'] },
+    );
+
+    await waitFor(() => {
+      expect(api.getInputConfig).toHaveBeenCalled();
+      expect(api.listSessionTools).toHaveBeenCalled();
+    });
+
+    await userEvent.type(screen.getByLabelText('Message'), 'Why did it crash?');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
+    const [, sent] = (api.sendMessage as jest.Mock).mock.calls[0];
+    expect(sent.page).toEqual({
+      path: '/acme/deploys/42',
+      title: 'Acme Deploy 42',
+      params: { env: 'prod', tab: 'logs' },
+      alerts: ['Rollout failed: CrashLoopBackOff'],
+      dialogs: ['Error details dialog'],
+    });
+    expect(sent.page.snapshot).toBeUndefined();
+    expect(sent.page.params).not.toHaveProperty('token');
+  });
+
+  it('falls back to full DOM snapshot when none of the matched route actions are available in session tools', async () => {
+    document.title = 'Payments — Catalog';
+    const api = mockApi({
+      getInputConfig: jest.fn(async () => ({
+        images: {
+          enabled: false,
+          mediaTypes: [],
+          maxPerMessage: 4,
+          maxBytes: 5_000_000,
+          maxBytesPerInput: 20_000_000,
+          maxPendingPerSession: 12,
+        },
+        insertMaxPerRun: 5,
+        queueMaxMessages: 5,
+        references: { maxPerMessage: 5, maxTextLength: 4000 },
+        pageSnapshot: { enabled: true, maxChars: 6000 },
+      })),
+      listSessionTools: jest.fn(async () => []),
+      sendMessage: jest.fn(async () => replyStream('Read from snapshot')),
+    });
+
+    await renderInTestApp(
+      <div>
+        <main>
+          <h1>Payments Service</h1>
+          <p>Fallback paragraph text</p>
+        </main>
+        <aside data-ai-chat-root="true">
+          <SessionView
+            api={api}
+            detail={detail()}
+            toolsets={[]}
+            page={{
+              path: '/catalog/default/component/payments',
+              entityRef: 'component:default/payments',
+            }}
+          />
+        </aside>
+      </div>,
+      { routeEntries: ['/catalog/default/component/payments'] },
+    );
+
+    await waitFor(() => {
+      expect(api.getInputConfig).toHaveBeenCalled();
+      expect(api.listSessionTools).toHaveBeenCalled();
+    });
+
+    await userEvent.type(
+      screen.getByLabelText('Message'),
+      'What is this page?',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
+    const [, sent] = (api.sendMessage as jest.Mock).mock.calls[0];
+    expect(sent.page.snapshot).toContain('Fallback paragraph text');
+    expect(sent.page.alerts).toBeUndefined();
+  });
 });

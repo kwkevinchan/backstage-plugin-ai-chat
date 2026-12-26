@@ -20,6 +20,13 @@ import {
   isPagePath,
   isReferenceUrl,
   MAX_MESSAGE_LENGTH,
+  MAX_PAGE_ALERT_LENGTH,
+  MAX_PAGE_ALERTS,
+  MAX_PAGE_DIALOG_LENGTH,
+  MAX_PAGE_DIALOGS,
+  MAX_PAGE_PARAM_KEY_LENGTH,
+  MAX_PAGE_PARAM_VALUE_LENGTH,
+  MAX_PAGE_PARAMS,
   MAX_PAGE_SNAPSHOT_LENGTH,
   MAX_PAGE_TITLE_LENGTH,
   MAX_REFERENCE_TEXT_LENGTH,
@@ -104,6 +111,16 @@ const pageLimit = z.coerce.number().int().min(1).max(200);
  * `[kind:][namespace/]name`, each part with the characters and the length that
  * Backstage allows.
  */
+const pageParams = z
+  .record(
+    noNulString(MAX_PAGE_PARAM_KEY_LENGTH, { min: 1 }),
+    noNulString(MAX_PAGE_PARAM_VALUE_LENGTH),
+  )
+  .refine(
+    record => Object.keys(record).length <= MAX_PAGE_PARAMS,
+    `must have at most ${MAX_PAGE_PARAMS} entries`,
+  );
+
 const page = z.object({
   path: z
     .string()
@@ -116,6 +133,15 @@ const page = z.object({
   entityRef: entityRefField.optional(),
   title: noNulString(MAX_PAGE_TITLE_LENGTH).optional(),
   snapshot: noNulString(MAX_PAGE_SNAPSHOT_LENGTH).optional(),
+  params: pageParams.optional(),
+  alerts: z
+    .array(noNulString(MAX_PAGE_ALERT_LENGTH))
+    .max(MAX_PAGE_ALERTS)
+    .optional(),
+  dialogs: z
+    .array(noNulString(MAX_PAGE_DIALOG_LENGTH))
+    .max(MAX_PAGE_DIALOGS)
+    .optional(),
 });
 
 const reasoningEffort = z.enum(['low', 'medium', 'high']);

@@ -61,6 +61,18 @@ export type PageContext = {
   title?: string;
   /** Structured visible content outline of the page, treated as untrusted data. */
   snapshot?: string;
+  /** Optional human-readable label for the page (from a route rule or hook). */
+  label?: string;
+  /** Extracted path parameters and whitelisted query parameters for the page. */
+  params?: Record<string, string>;
+  /** Server-filtered tool ids available to inspect this page. */
+  actions?: string[];
+  /** Brief visible alert/error banner summaries captured from the page. */
+  alerts?: string[];
+  /** Brief visible open dialog/drawer excerpts captured from the page. */
+  dialogs?: string[];
+  /** Optional untrusted structured data contributed by a page context hook. */
+  data?: JsonValue;
 };
 
 /**

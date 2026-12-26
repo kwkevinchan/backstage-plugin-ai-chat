@@ -29,6 +29,10 @@ import {
   type TokenExchangeConfig,
 } from './tokenExchangeConfig';
 import {
+  readPageContextSettings,
+  type PageContextSettings,
+} from './pageContextConfig';
+import {
   readModelToolLoadingOverride,
   readToolLoadingSettings,
   type ToolLoadingOverride,
@@ -249,6 +253,8 @@ export interface AiChatConfig {
   titlePrompt?: string;
   /** Progressive tool loading settings (`aiChat.toolLoading`). */
   toolLoading: ToolLoadingSettings;
+  /** Lightweight current-page context route rules (`aiChat.pageContext`). */
+  pageContext: PageContextSettings;
   /** The model call that names a session (`aiChat.title`). */
   title: {
     timeoutSeconds: number;
@@ -1280,6 +1286,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     ...(delegationDraftPrompt !== undefined && { delegationDraftPrompt }),
     ...(titlePrompt !== undefined && { titlePrompt }),
     toolLoading: readToolLoadingSettings(config),
+    pageContext: readPageContextSettings(config),
     title: readTitle(config),
   };
 }

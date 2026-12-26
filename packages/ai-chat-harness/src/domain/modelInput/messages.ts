@@ -26,6 +26,7 @@ import type {
   UserMessageBody,
 } from '../item';
 import {
+  PAGE_CARD_GUIDANCE,
   PAGE_SNAPSHOT_NOTICE,
   REFERENCES_NOTICE,
   SHORTENED_OUTPUT,
@@ -109,6 +110,7 @@ export function toSegments(
   lookup: Lookup,
   currentTurnAfterSeq?: number,
   prompts?: PromptOverrides,
+  boundaryNonce?: string,
 ): Segment[] {
   const segments: Segment[] = [];
   // Kept in an object: the helpers below change it, which the compiler does
@@ -193,7 +195,7 @@ export function toSegments(
           if (attached) lastPageKey = key;
           page = {
             key,
-            line: pageLine(item.page, prompts),
+            line: pageLine(item.page, prompts, boundaryNonce),
             hasReferences: Boolean(
               item.references && item.references.length > 0,
             ),
@@ -212,7 +214,12 @@ export function toSegments(
           messages: [
             {
               role: 'user',
-              content: userContent(item, prompts, page?.attached ?? false),
+              content: userContent(
+                item,
+                prompts,
+                page?.attached ?? false,
+                boundaryNonce,
+              ),
               ...(item.attachments && item.attachments.length > 0
                 ? {
                     images: item.attachments.map(ref => ({
@@ -273,7 +280,9 @@ export function toSegments(
 
 /** Deduplication key for a page context within the live model-input window. */
 export function pageDedupKey(page: PageContext): string {
-  return page.path;
+  const entries = sortedParamEntries(page.params);
+  if (entries.length === 0) return page.path;
+  return `${page.path}?${JSON.stringify(entries)}`;
 }
 
 /**
@@ -323,9 +332,12 @@ function userContent(
   item: UserMessageBody,
   prompts?: PromptOverrides,
   includePage = true,
+  boundaryNonce?: string,
 ): string {
   const before = [
-    ...(includePage && item.page ? [pageLine(item.page, prompts)] : []),
+    ...(includePage && item.page
+      ? [pageLine(item.page, prompts, boundaryNonce)]
+      : []),
     ...(item.references && item.references.length > 0
       ? [referencesBlock(item.references, prompts)]
       : []),
@@ -333,13 +345,38 @@ function userContent(
   return before.length > 0 ? `${before.join('\n')}\n\n${item.text}` : item.text;
 }
 
-const SNAPSHOT_TAG = /<\/?current_page_snapshot>/gi;
+const PAGE_BOUNDARY_TAG = /<\/?current_page_(?:snapshot|card|data)\b[^>]*>/gi;
 
 function neutralizeSnapshotTags(text: string): string {
-  return text.replace(SNAPSHOT_TAG, match => match.replace(/</g, '< '));
+  return text.replace(PAGE_BOUNDARY_TAG, match => match.replace(/</g, '< '));
 }
 
-function pageLine(page: PageContext, prompts?: PromptOverrides): string {
+function boundaryOpenTag(name: string, nonce?: string): string {
+  return nonce && nonce.length > 0 ? `<${name} nonce="${nonce}">` : `<${name}>`;
+}
+
+function boundaryCloseTag(name: string, nonce?: string): string {
+  return nonce && nonce.length > 0
+    ? `</${name} nonce="${nonce}">`
+    : `</${name}>`;
+}
+
+function sortedParamEntries(
+  params?: Readonly<Record<string, string>>,
+): [string, string][] {
+  if (!params) return [];
+  return Object.entries(params).sort(([a], [b]) => {
+    if (a < b) return -1;
+    if (a > b) return 1;
+    return 0;
+  });
+}
+
+function pageLine(
+  page: PageContext,
+  prompts?: PromptOverrides,
+  boundaryNonce?: string,
+): string {
   const path = JSON.stringify(page.path);
   const where = page.entityRef
     ? `the page of ${JSON.stringify(page.entityRef)} (${path})`
@@ -348,18 +385,74 @@ function pageLine(page: PageContext, prompts?: PromptOverrides): string {
   if (page.title !== undefined && page.title.length > 0) {
     lines.push(`Page title: ${JSON.stringify(page.title)}`);
   }
+
+  const pageNotice =
+    prompts?.pageNotice === false
+      ? undefined
+      : prompts?.pageNotice ?? PAGE_SNAPSHOT_NOTICE;
+  const paramEntries = sortedParamEntries(page.params);
+
   if (page.snapshot) {
-    const pageNotice =
-      prompts?.pageNotice === false
-        ? undefined
-        : prompts?.pageNotice ?? PAGE_SNAPSHOT_NOTICE;
+    if (page.label !== undefined && page.label.length > 0) {
+      lines.push(`Page label: ${JSON.stringify(page.label)}`);
+    }
+    if (paramEntries.length > 0) {
+      lines.push(
+        `Page parameters: ${JSON.stringify(Object.fromEntries(paramEntries))}`,
+      );
+    }
     lines.push(
       ...(pageNotice !== undefined ? [pageNotice] : []),
-      '<current_page_snapshot>',
+      boundaryOpenTag('current_page_snapshot', boundaryNonce),
       neutralizeSnapshotTags(page.snapshot),
-      '</current_page_snapshot>',
+      boundaryCloseTag('current_page_snapshot', boundaryNonce),
+    );
+    return lines.join('\n');
+  }
+
+  const cardLines: string[] = [];
+  if (page.label !== undefined && page.label.length > 0) {
+    cardLines.push(`Label: ${JSON.stringify(page.label)}`);
+  }
+  if (paramEntries.length > 0) {
+    cardLines.push(
+      `Parameters: ${JSON.stringify(Object.fromEntries(paramEntries))}`,
     );
   }
+  if (page.alerts && page.alerts.length > 0) {
+    cardLines.push('Visible alerts/errors:');
+    for (const alert of page.alerts) {
+      cardLines.push(`- ${alert}`);
+    }
+  }
+  if (page.dialogs && page.dialogs.length > 0) {
+    cardLines.push('Visible open dialogs:');
+    for (const dialog of page.dialogs) {
+      cardLines.push(`- ${dialog}`);
+    }
+  }
+  if (page.data !== undefined) {
+    const serializedData =
+      typeof page.data === 'string'
+        ? page.data
+        : JSON.stringify(page.data, null, 2);
+    cardLines.push(`Page data:\n${serializedData}`);
+  }
+
+  if (cardLines.length > 0) {
+    lines.push(
+      ...(pageNotice !== undefined ? [pageNotice] : []),
+      boundaryOpenTag('current_page_card', boundaryNonce),
+      neutralizeSnapshotTags(cardLines.join('\n')),
+      boundaryCloseTag('current_page_card', boundaryNonce),
+    );
+  }
+
+  if (page.actions && page.actions.length > 0) {
+    lines.push(`Available tools for this page: ${page.actions.join(', ')}`);
+    lines.push(PAGE_CARD_GUIDANCE);
+  }
+
   return lines.join('\n');
 }
 

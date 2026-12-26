@@ -107,6 +107,14 @@ Let users attach images to their messages, and decide whether the bytes of the i
        pageSnapshot:
          enabled: true
          maxChars: 6000
+     pageContext:
+       routes:
+         - path: '/acme/deploys/:id'
+           label: 'Acme deployment :id'
+           queryParams: ['env', 'tab']
+           actions:
+             - 'acme:get-deploy'
+             - 'acme:get-deploy-logs'
    ```
 
    - `references.maxPerMessage`: the most references in one message, an integer from 1 to 5. Images are not references. A reference is a catalog entity or a text snippet.
@@ -114,10 +122,11 @@ Let users attach images to their messages, and decide whether the bytes of the i
    - `queue.maxMessages`: the most messages in the queue of one Session. A positive integer.
    - `pageSnapshot.enabled`: whether a message that is sent, inserted, or queued outside AI Chat's own routes carries a visible outline of the current page. The default is `true`. `false` sends only the path and `entityRef`.
    - `pageSnapshot.maxChars`: the most characters of that outline. The default is `6000`. The allowed range is in the configuration reference.
+   - `pageContext.routes`: optional route rules that map Backstage paths to lightweight page cards and page-scoped tools (`path`, optional `label` with `:param` placeholders, optional `queryParams` whitelist of up to 10 names, and non-empty `actions` of up to 20 tool IDs). Built-in rules for Catalog (`/catalog/:namespace/:kind/:name`) and TechDocs (`/docs/:namespace/:kind/:name`) are active by default and can be overridden by declaring a rule with the same normalized `path`.
 
 5. Restart the backend. The backend reads the attachment settings only at startup.
 
-6. Make sure that the settings work. Call `GET /api/ai-chat/input-config`. The response tells whether images are on, the image limits, the limits of inserted messages and of the queue, the reference limit, and `pageSnapshot`. The page also uses this response to decide whether to show **Attach** and whether to capture a page outline.
+6. Make sure that the settings work. Call `GET /api/ai-chat/input-config`. The response tells whether images are on, the image limits, the limits of inserted messages and of the queue, the reference limit, `pageSnapshot`, and effective `pageContext.routes`. The page also uses this response to decide whether to show **Attach**, whether to skip scanning `<main>` when a matched page tool is available, and whether to capture a page outline.
 
 ## Result
 
@@ -127,8 +136,8 @@ Let users attach images to their messages, and decide whether the bytes of the i
 - When a user copies a Session, the backend also copies its images. In S3, the backend copies the objects with `CopyObject`.
 - The backend reads a referenced catalog entity as the user. If the user cannot read the entity, the backend does not return an error, and the record has `readable: false`. The content of the references goes to the model server with the message. Text references longer than 4,000 characters are cut in the input box and marked as truncated.
 - While a Run waits for approval, the user cannot insert a message, but can queue it. The queued messages go out automatically after the Run ends. If the Run does not end normally, the queue pauses.
-- When `pageSnapshot.enabled` is `true`, a current-page reference sent outside AI Chat's own routes includes the captured visible outline (open dialogs and side drawers, alerts, headings, tables, logs/code, and main content — including open Shadow DOM such as TechDocs), with per-section budgets that roll over unused space, safe relative and `http(s)` link URLs, and error/tail-priority truncation for long logs, cut at `maxChars`. On the chat page the outline is not captured. When the page has no title or content to capture, the message still carries only the path and the entity reference. Standard Catalog (`/catalog/<namespace>/<kind>/<name>`) and TechDocs (`/docs/<namespace>/<kind>/<name>`) routes automatically recognize the entity reference (`<kind>:<namespace>/<name>`) from the path when `?entityRef=` is absent.
-- Consecutive messages sent from the same page path do not re-send the page details or outline to the model. When you navigate to another page, or when earlier messages are summarized or trimmed out of the context window, the first remaining message on that page carries the page details again.
+- When `pageSnapshot.enabled` is `true` and the current page matches a built-in or configured `pageContext.routes` rule whose `actions` include at least one tool offered to this Session (permitted, enabled, and not denied by policy), AI Chat sends a **lightweight page card** instead of a full DOM outline: the frontend skips scanning `<main>` and uploads only the title, visible alerts/errors, open dialogs, and whitelisted `queryParams`. With progressive tool loading active, the backend also promotes those page-scoped actions into the current step's native `tools` automatically (write tools still require user approval). When no listed tool is available, AI Chat falls back to the captured visible outline (open dialogs and side drawers, alerts, headings, tables, logs/code, and main content — including open Shadow DOM such as TechDocs), with per-section budgets that roll over unused space, safe relative and `http(s)` link URLs, and error/tail-priority truncation for long logs, cut at `maxChars`. On the chat page the outline is not captured. Captured page content is wrapped in a per-run randomized boundary nonce so prompt injection cannot close the boundary tag. Standard Catalog (`/catalog/<namespace>/<kind>/<name>`) and TechDocs (`/docs/<namespace>/<kind>/<name>`) routes automatically recognize the entity reference (`<kind>:<namespace>/<name>`) from the path when `?entityRef=` is absent.
+- Consecutive messages sent from the same page path (and identical whitelisted `queryParams`) do not re-send the page card or outline to the model. When you navigate to another page, change a whitelisted query parameter, or when earlier messages are summarized or trimmed out of the context window, the first remaining message on that page carries the page details again.
 
 When a limit is reached, the backend answers this way:
 
@@ -166,6 +175,7 @@ Keys in this guide:
 | `input.queue.maxMessages`           | `5`                               | The most messages in the queue of one Session                                     |
 | `input.pageSnapshot.enabled`        | `true`                            | Capture a visible outline of the current page outside AI Chat's own routes        |
 | `input.pageSnapshot.maxChars`       | `6000`                            | The most characters of that outline                                               |
+| `pageContext.routes`                | Built-in Catalog & TechDocs       | Route rules mapping Backstage paths to lightweight page cards and page tools      |
 
 For all keys, see the [Configuration Reference](../reference/configuration.md#model-input-and-user-input). For the details of the upload route, see the [HTTP API Reference](../reference/http-api.md). For the steps on the page, see [15 — Use the Chat](15-use-chat.md).
 

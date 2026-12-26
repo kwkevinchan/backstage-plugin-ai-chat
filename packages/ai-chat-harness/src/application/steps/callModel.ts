@@ -75,6 +75,7 @@ import {
   computeToolLoadingRecord,
   loadToolsDescriptor,
   partitionToolsForLoading,
+  resolvePagePromotedTools,
   resolveRevealedTools,
   validateLoadToolsInput,
 } from './toolLoading';
@@ -316,10 +317,19 @@ export async function* callModel(
           req.toolLoading,
         )
       : undefined;
+  const pagePromotedTools =
+    progressiveActive && onDemandById
+      ? resolvePagePromotedTools(
+          items,
+          onDemandById,
+          revealedResult?.revealed ?? [],
+        )
+      : [];
   const nativeTools = progressiveActive
     ? [
         ...sortToolsById([...partition.alwaysNative, loadToolsTool]),
         ...(revealedResult?.revealed ?? []),
+        ...pagePromotedTools,
       ]
     : offered;
   const nativeToolIds = new Set(nativeTools.map(tool => tool.id));
@@ -364,6 +374,9 @@ export async function* callModel(
     ...(progressiveActive && { preserveToolOrder: true }),
     images: req.model.capabilities.images,
     ...(deps.prompts !== undefined && { prompts: deps.prompts }),
+    ...(req.boundaryNonce !== undefined && {
+      boundaryNonce: req.boundaryNonce,
+    }),
   };
 
   let current = items;

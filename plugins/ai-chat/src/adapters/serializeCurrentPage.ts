@@ -16,6 +16,10 @@
 
 import {
   DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
+  MAX_PAGE_ALERT_LENGTH,
+  MAX_PAGE_ALERTS,
+  MAX_PAGE_DIALOG_LENGTH,
+  MAX_PAGE_DIALOGS,
   MAX_PAGE_SNAPSHOT_LENGTH,
   MAX_PAGE_TITLE_LENGTH,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -23,6 +27,8 @@ import {
 export interface SerializedPageSnapshot {
   title?: string;
   snapshot?: string;
+  alerts?: string[];
+  dialogs?: string[];
 }
 
 export interface SerializeCurrentPageOptions {
@@ -30,6 +36,12 @@ export interface SerializeCurrentPageOptions {
   maxChars?: number;
   /** Document to inspect; defaults to global `document`. */
   doc?: Document;
+  /**
+   * `'full'` (default) captures all 6 structured sections into `snapshot`.
+   * `'lightweight'` skips scanning headings, tables, logs, and `<main>`
+   * content, returning only `title`, `alerts`, and `dialogs`.
+   */
+  mode?: 'full' | 'lightweight';
 }
 
 const TRUNCATED_SUFFIX = '\n[truncated]';
@@ -547,6 +559,26 @@ function isNavigationDrawer(el: Element): boolean {
   );
 }
 
+function dedupeAndCap(
+  items: readonly string[],
+  maxItems: number,
+  maxItemChars: number,
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of items) {
+    if (out.length >= maxItems) break;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const capped =
+      trimmed.length > maxItemChars ? trimmed.slice(0, maxItemChars) : trimmed;
+    if (seen.has(capped)) continue;
+    seen.add(capped);
+    out.push(capped);
+  }
+  return out;
+}
+
 /**
  * Extracts a structured visible text outline from the current Backstage page
  * at send/insert/queue time. Strictly excludes AI Chat's own containers
@@ -592,13 +624,36 @@ export function serializeCurrentPage(
 
   // 2. Visible alerts and error banners.
   const alertEntries: string[] = [];
+  const rawAlerts: string[] = [];
   for (const el of queryAllAcrossShadow(doc.body, ALERT_SELECTOR)) {
     if (isExcludedByAncestor(el) || isInsideCaptured(el, captured)) continue;
     const text = visibleTextOf(el);
     if (text) {
-      alertEntries.push(`- ${text.replace(/\n+/g, ' ')}`);
-      captured.add(el);
+      const singleLine = text.replace(/\n+/g, ' ').trim();
+      if (singleLine) {
+        rawAlerts.push(singleLine);
+        alertEntries.push(`- ${singleLine}`);
+        captured.add(el);
+      }
     }
+  }
+
+  if (options.mode === 'lightweight') {
+    const dialogs = dedupeAndCap(
+      dialogEntries,
+      MAX_PAGE_DIALOGS,
+      MAX_PAGE_DIALOG_LENGTH,
+    );
+    const alerts = dedupeAndCap(
+      rawAlerts,
+      MAX_PAGE_ALERTS,
+      MAX_PAGE_ALERT_LENGTH,
+    );
+    return {
+      ...(title ? { title } : {}),
+      ...(alerts.length > 0 ? { alerts } : {}),
+      ...(dialogs.length > 0 ? { dialogs } : {}),
+    };
   }
 
   // 3. Page headings outline (h1-h3).

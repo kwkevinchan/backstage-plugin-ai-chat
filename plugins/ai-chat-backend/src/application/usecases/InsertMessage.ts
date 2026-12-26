@@ -19,6 +19,7 @@ import {
   type Item,
   type ItemLog,
   type PageContext,
+  type ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
 import {
   DEFAULT_AGENT_RUNTIME,
@@ -28,7 +29,6 @@ import {
   AgentNotFound,
   InsertNotSupported,
   RunNotRunning,
-  sanitizePageContext,
   type PageSnapshotSettings,
   type Principal,
 } from '../../domain';
@@ -37,6 +37,10 @@ import {
   toAttachmentRef,
   type ImageSettings,
 } from '../attachments';
+import {
+  resolvePageContextForMessage,
+  type PageContextSettings,
+} from '../pageContext';
 import {
   resolveReferences,
   type ReferenceInput,
@@ -72,7 +76,9 @@ export class InsertMessage {
       entities: EntityReader;
       references: ReferenceSettings;
       pageSnapshot?: PageSnapshotSettings;
-      agents?: Pick<AgentCatalog, 'agent'>;
+      pageContext?: PageContextSettings;
+      tools?: Pick<ToolGateway, 'list'>;
+      agents?: Pick<AgentCatalog, 'agent' | 'policy'>;
       runtimes?: ReadonlyMap<string, AgentRuntime>;
       logger?: Logger;
     },
@@ -125,7 +131,11 @@ export class InsertMessage {
       input.principal,
       input.references,
     );
-    const page = sanitizePageContext(input.page, this.deps.pageSnapshot);
+    const page = await resolvePageContextForMessage(this.deps, {
+      session,
+      principal: input.principal,
+      page: input.page,
+    });
     try {
       // The owner of the lease is not checked: the host writes for the user,
       // and does not hold the lease of the run.

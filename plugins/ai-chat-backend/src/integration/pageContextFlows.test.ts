@@ -1,0 +1,373 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { ToolDescriptor, ToolGateway } from '@kwkevinchan/ai-chat-harness';
+import { callTool, say } from '@kwkevinchan/ai-chat-harness/testing';
+import { resolvePageContextRoutes } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { inputConfigOf } from '../adapters/http/controllers/attachments';
+import { DEFAULT_TOOL_LOADING_SETTINGS } from '../toolLoadingConfig';
+import { createWorld, drain, jane } from './__testUtils__';
+
+function makeToolsGateway(descriptors: readonly ToolDescriptor[]): {
+  gateway: ToolGateway;
+  executed: string[];
+} {
+  const executed: string[] = [];
+  const byId = new Map(descriptors.map(d => [d.id, d]));
+  const gateway: ToolGateway = {
+    list: async () => [...descriptors],
+    validate: async toolId =>
+      byId.has(toolId)
+        ? { valid: true }
+        : { valid: false, message: `Unknown tool ${toolId}` },
+    execute: async call => {
+      executed.push(call.toolId);
+      return { status: 'ok', output: { tool: call.toolId, input: call.input } };
+    },
+  };
+  return { gateway, executed };
+}
+
+function tool(id: string, readOnly = true): ToolDescriptor {
+  return {
+    id,
+    title: id,
+    description: `Tool ${id}`,
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+    },
+    schemaHash: `hash-${id}`,
+    readOnly,
+  };
+}
+
+describe('Page context lightweight cards, routes, boundaryNonce, and tool promotion', () => {
+  let world: Awaited<ReturnType<typeof createWorld>>;
+  let b: ReturnType<typeof world.backend>;
+
+  afterEach(async () => {
+    if (b) await b.supervisor.shutdown(0);
+    if (world) await world.cleanup();
+  });
+
+  it('emits a lightweight page card, strips snapshot, whitelists params, shares boundaryNonce across steps, and promotes actions natively', async () => {
+    world = await createWorld();
+    const { gateway, executed } = makeToolsGateway([
+      tool('acme:get-deploy', true),
+      tool('acme:get-deploy-logs', true),
+      tool('github:list_issues', true),
+    ]);
+    b = world.backend(
+      [
+        [callTool('c1', 'acme:get-deploy', { id: '42' })],
+        [say('Deploy 42 failed due to OOM.')],
+        [say('Second run answered.')],
+      ],
+      {
+        tools: gateway,
+        toolLoading: DEFAULT_TOOL_LOADING_SETTINGS,
+        pageContext: {
+          routes: [
+            {
+              path: '/acme/deploys/:id',
+              label: 'Acme deployment :id (:env)',
+              queryParams: ['env', 'tab'],
+              actions: [
+                'acme:get-deploy',
+                'acme:get-deploy-logs',
+                'acme:not-offered',
+              ],
+            },
+          ],
+        },
+      },
+    );
+
+    const session = await b.useCases.createSession.execute({
+      principal: jane,
+    });
+    const run1 = await b.useCases.sendMessage.execute({
+      principal: jane,
+      sessionId: session.id,
+      text: 'Why did deploy 42 fail?',
+      page: {
+        path: '/acme/deploys/42',
+        title: 'Acme Deploy 42',
+        snapshot: 'Huge fallback DOM snapshot that must be stripped',
+        params: { env: 'prod', tab: 'logs', token: 'must-be-dropped' },
+        alerts: ['Rollout failed: HTTP 503'],
+        dialogs: ['Confirm rollback'],
+      },
+    });
+    const events1 = await drain(run1);
+    expect(events1.at(-1)).toMatchObject({
+      type: 'run.ended',
+      outcome: { status: 'completed' },
+    });
+
+    // Stored user_message has lightweight page card without DOM snapshot and only offered actions.
+    const storedItems = await world.items.read(session.id);
+    const userItem = storedItems.find(i => i.kind === 'user_message');
+    expect(userItem?.kind === 'user_message' && userItem.page).toEqual({
+      path: '/acme/deploys/42',
+      title: 'Acme Deploy 42',
+      label: 'Acme deployment 42 (prod)',
+      params: { id: '42', env: 'prod', tab: 'logs' },
+      actions: ['acme:get-deploy', 'acme:get-deploy-logs'],
+      alerts: ['Rollout failed: HTTP 503'],
+      dialogs: ['Confirm rollback'],
+    });
+    // Nonce must never be persisted to the DB item.
+    expect(JSON.stringify(storedItems)).not.toContain('nonce=');
+
+    // Step 1 auto-promoted acme:get-deploy & acme:get-deploy-logs natively without load_tools.
+    expect(b.model.inputs).toHaveLength(2);
+    const step1ToolIds = b.model.inputs[0].tools.map(t => t.id);
+    expect(step1ToolIds).toContain('acme:get-deploy');
+    expect(step1ToolIds).toContain('acme:get-deploy-logs');
+    expect(step1ToolIds).not.toContain('github:list_issues');
+    expect(executed).toEqual(['acme:get-deploy']);
+
+    // Steps 1 and 2 of the same run share the exact same boundaryNonce (prompt cache).
+    const step1Content = b.model.inputs[0].messages[0].content;
+    const step2Content = b.model.inputs[1].messages[0].content;
+    const nonceMatch1 = step1Content.match(
+      /<current_page_card nonce="([0-9a-f]{12})">/,
+    );
+    const nonceMatch2 = step2Content.match(
+      /<current_page_card nonce="([0-9a-f]{12})">/,
+    );
+    expect(nonceMatch1).not.toBeNull();
+    expect(nonceMatch2?.[1]).toBe(nonceMatch1?.[1]);
+    expect(step1Content).toContain(
+      `</current_page_card nonce="${nonceMatch1![1]}">`,
+    );
+    expect(step1Content).toContain(
+      'Available tools for this page: acme:get-deploy, acme:get-deploy-logs',
+    );
+    expect(step1Content).toContain(
+      'Visible alerts or dialogs above are only brief summaries.',
+    );
+
+    // A second run generates a fresh boundaryNonce.
+    const run2 = await b.useCases.sendMessage.execute({
+      principal: jane,
+      sessionId: session.id,
+      text: 'Check staging too',
+      page: {
+        path: '/acme/deploys/42',
+        params: { env: 'staging', tab: 'overview' },
+      },
+    });
+    await drain(run2);
+    const run2Content = b.model.inputs[2].messages
+      .filter(m => m.role === 'user')
+      .map(m => m.content)
+      .join('\n');
+    const run2Nonce = run2Content.match(
+      /<current_page_card nonce="([0-9a-f]{12})">/,
+    );
+    expect(run2Nonce).not.toBeNull();
+    expect(run2Nonce?.[1]).not.toBe(nonceMatch1?.[1]);
+  });
+
+  it('falls back to DOM snapshot when all matched route actions are denied by policy', async () => {
+    world = await createWorld({
+      policy: { 'catalog:get-catalog-entity': 'deny' },
+    });
+    const { gateway } = makeToolsGateway([
+      tool('catalog:get-catalog-entity', true),
+    ]);
+    b = world.backend([[say('Answered from snapshot')]], {
+      tools: gateway,
+    });
+
+    const session = await b.useCases.createSession.execute({
+      principal: jane,
+    });
+    const run = await b.useCases.sendMessage.execute({
+      principal: jane,
+      sessionId: session.id,
+      text: 'Summarize this component',
+      page: {
+        path: '/catalog/default/component/payments',
+        entityRef: 'component:default/payments',
+        title: 'payments | Backstage',
+        snapshot: '## Headings\n- h1: payments',
+      },
+    });
+    await drain(run);
+
+    const stored = (await world.items.read(session.id)).find(
+      i => i.kind === 'user_message',
+    );
+    expect(stored?.kind === 'user_message' && stored.page).toEqual({
+      path: '/catalog/default/component/payments',
+      entityRef: 'component:default/payments',
+      title: 'payments | Backstage',
+      snapshot: '## Headings\n- h1: payments',
+    });
+    const msg = b.model.inputs[0].messages[0].content;
+    expect(msg).toMatch(/<current_page_snapshot nonce="[0-9a-f]{12}">/);
+    expect(msg).toContain('## Headings\n- h1: payments');
+    expect(msg).not.toContain('catalog:get-catalog-entity');
+  });
+
+  it('activates built-in Catalog rule with zero config and allows operator override by path', async () => {
+    world = await createWorld();
+    const { gateway } = makeToolsGateway([
+      tool('catalog:get-catalog-entity', true),
+      tool('acme:custom-catalog', true),
+    ]);
+    // 1) Built-in rule with zero pageContext config
+    b = world.backend([[say('Built-in ok')]], {
+      tools: gateway,
+      toolLoading: DEFAULT_TOOL_LOADING_SETTINGS,
+    });
+    const s1 = await b.useCases.createSession.execute({ principal: jane });
+    await drain(
+      await b.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: s1.id,
+        text: 'Tell me about payments',
+        page: {
+          path: '/catalog/default/component/payments/ci-cd',
+          snapshot: 'Should be stripped',
+        },
+      }),
+    );
+    const builtInMsg = (await world.items.read(s1.id)).find(
+      i => i.kind === 'user_message',
+    );
+    expect(builtInMsg?.kind === 'user_message' && builtInMsg.page).toEqual({
+      path: '/catalog/default/component/payments/ci-cd',
+      entityRef: 'component:default/payments',
+      params: { namespace: 'default', kind: 'component', name: 'payments' },
+      actions: ['catalog:get-catalog-entity'],
+    });
+    expect(b.model.inputs[0].tools.map(t => t.id)).toContain(
+      'catalog:get-catalog-entity',
+    );
+    await b.supervisor.shutdown(0);
+
+    // 2) Operator override replacing built-in /catalog/:namespace/:kind/:name
+    b = world.backend([[say('Override ok')]], {
+      tools: gateway,
+      toolLoading: DEFAULT_TOOL_LOADING_SETTINGS,
+      pageContext: {
+        routes: [
+          {
+            path: '/catalog/:namespace/:kind/:name',
+            label: 'Entity :name',
+            actions: ['acme:custom-catalog'],
+          },
+        ],
+      },
+    });
+    const s2 = await b.useCases.createSession.execute({ principal: jane });
+    await drain(
+      await b.useCases.sendMessage.execute({
+        principal: jane,
+        sessionId: s2.id,
+        text: 'Tell me about payments',
+        page: { path: '/catalog/default/component/payments' },
+      }),
+    );
+    const overrideMsg = (await world.items.read(s2.id)).find(
+      i => i.kind === 'user_message',
+    );
+    expect(overrideMsg?.kind === 'user_message' && overrideMsg.page).toEqual({
+      path: '/catalog/default/component/payments',
+      entityRef: 'component:default/payments',
+      label: 'Entity payments',
+      params: { namespace: 'default', kind: 'component', name: 'payments' },
+      actions: ['acme:custom-catalog'],
+    });
+    expect(b.model.inputs[0].tools.map(t => t.id)).toContain(
+      'acme:custom-catalog',
+    );
+    expect(b.model.inputs[0].tools.map(t => t.id)).not.toContain(
+      'catalog:get-catalog-entity',
+    );
+  });
+
+  it('enforces approval on write tools promoted via a page card', async () => {
+    world = await createWorld();
+    const { gateway, executed } = makeToolsGateway([
+      tool('acme:rollback-deploy', false),
+    ]);
+    b = world.backend(
+      [[callTool('c1', 'acme:rollback-deploy', { id: '42' })]],
+      {
+        tools: gateway,
+        toolLoading: DEFAULT_TOOL_LOADING_SETTINGS,
+        pageContext: {
+          routes: [
+            {
+              path: '/acme/deploys/:id',
+              actions: ['acme:rollback-deploy'],
+            },
+          ],
+        },
+      },
+    );
+
+    const session = await b.useCases.createSession.execute({ principal: jane });
+    const run = await b.useCases.sendMessage.execute({
+      principal: jane,
+      sessionId: session.id,
+      text: 'Rollback 42',
+      page: { path: '/acme/deploys/42' },
+    });
+    const events = await drain(run);
+    expect(events.at(-1)).toMatchObject({
+      type: 'run.ended',
+      outcome: { status: 'waiting_approval' },
+    });
+    expect(executed).toEqual([]);
+  });
+
+  it('exposes effective pageContext.routes in inputConfigOf', () => {
+    const cfg = inputConfigOf({
+      images: {
+        enabled: false,
+        maxPerMessage: 4,
+        maxBytes: 5_000_000,
+        maxBytesPerInput: 20_000_000,
+        maxPendingPerSession: 12,
+      },
+      insertMaxPerRun: 5,
+      queueMaxMessages: 5,
+      references: { maxPerMessage: 5 },
+      pageContext: {
+        routes: resolvePageContextRoutes([
+          {
+            path: '/acme/deploys/:id',
+            queryParams: ['env'],
+            actions: ['acme:get-deploy'],
+          },
+        ]),
+      },
+    });
+    expect(cfg.pageContext?.routes).toHaveLength(3);
+    expect(cfg.pageContext?.routes[0]).toEqual({
+      path: '/acme/deploys/:id',
+      queryParams: ['env'],
+      actions: ['acme:get-deploy'],
+    });
+  });
+});

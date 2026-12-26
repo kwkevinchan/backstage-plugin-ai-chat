@@ -25,10 +25,10 @@ import {
   type ItemLog,
   type PageContext,
   type ReasoningEffort,
+  type ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
-  sanitizePageContext,
   type PageSnapshotSettings,
   type Principal,
   type Session,
@@ -36,6 +36,10 @@ import {
 import { abandonRun } from '../abandonRun';
 import { buildRunRequest, type RunSettings } from '../buildRunRequest';
 import { readableEntityRef } from '../entityContext';
+import {
+  resolvePageContextForMessage,
+  type PageContextSettings,
+} from '../pageContext';
 import {
   resolveReferences,
   type ReferenceInput,
@@ -84,6 +88,8 @@ export class SendMessage {
       entities: EntityReader;
       references: ReferenceSettings;
       pageSnapshot?: PageSnapshotSettings;
+      pageContext?: PageContextSettings;
+      tools?: Pick<ToolGateway, 'list'>;
       audit: AuditLog;
       runtimes?: ReadonlyMap<string, AgentRuntime>;
       notify?: ActivityNotifier;
@@ -169,7 +175,11 @@ export class SendMessage {
       input.principal,
       input.references,
     );
-    const page = sanitizePageContext(input.page, this.deps.pageSnapshot);
+    const page = await resolvePageContextForMessage(this.deps, {
+      session,
+      principal: input.principal,
+      page: input.page,
+    });
 
     const run = await runs.start(
       session.id,
@@ -192,7 +202,10 @@ export class SendMessage {
         sessionId: session.id,
         runId: run.id,
       });
-      const bound = await this.bindToPage(session, input);
+      const bound = await this.bindToPage(session, {
+        principal: input.principal,
+        page,
+      });
       const request = await buildRunRequest(
         { agents, models, clock, settings },
         {

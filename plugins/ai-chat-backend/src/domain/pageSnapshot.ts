@@ -14,9 +14,18 @@
  * limitations under the License.
  */
 
-import type { PageContext } from '@kwkevinchan/ai-chat-harness';
+import type { JsonValue, PageContext } from '@kwkevinchan/ai-chat-harness';
 import {
   DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
+  MAX_PAGE_ACTIONS,
+  MAX_PAGE_ALERT_LENGTH,
+  MAX_PAGE_ALERTS,
+  MAX_PAGE_DIALOG_LENGTH,
+  MAX_PAGE_DIALOGS,
+  MAX_PAGE_LABEL_LENGTH,
+  MAX_PAGE_PARAM_KEY_LENGTH,
+  MAX_PAGE_PARAM_VALUE_LENGTH,
+  MAX_PAGE_PARAMS,
   MAX_PAGE_SNAPSHOT_LENGTH,
   MAX_PAGE_TITLE_LENGTH,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -34,6 +43,10 @@ export const DEFAULT_PAGE_SNAPSHOT_SETTINGS: PageSnapshotSettings = {
 };
 
 const TRUNCATED_SUFFIX = '\n[truncated]';
+const MAX_DATA_DEPTH = 6;
+const MAX_DATA_ARRAY_ITEMS = 50;
+const MAX_DATA_OBJECT_KEYS = 50;
+const MAX_ACTION_ID_LENGTH = 200;
 
 const PEM_PRIVATE_KEY =
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
@@ -81,12 +94,129 @@ function clampText(
     .trimEnd()}${TRUNCATED_SUFFIX}`;
 }
 
+function sanitizeStringList(
+  values: readonly string[] | undefined,
+  maxItems: number,
+  maxItemChars: number,
+  secrets: readonly string[],
+): string[] | undefined {
+  if (!values || values.length === 0) return undefined;
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of values) {
+    if (out.length >= maxItems) break;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const cleaned = clampText(
+      redactPageText(trimmed, secrets),
+      maxItemChars,
+      false,
+    );
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function sanitizeParams(
+  params: Readonly<Record<string, string>> | undefined,
+  secrets: readonly string[],
+): Record<string, string> | undefined {
+  if (!params) return undefined;
+  const out: Record<string, string> = {};
+  let count = 0;
+  for (const [rawKey, rawValue] of Object.entries(params)) {
+    if (count >= MAX_PAGE_PARAMS) break;
+    const key = rawKey.trim().slice(0, MAX_PAGE_PARAM_KEY_LENGTH);
+    if (!key) continue;
+    const value = clampText(
+      redactPageText(rawValue.trim(), secrets),
+      MAX_PAGE_PARAM_VALUE_LENGTH,
+      false,
+    );
+    if (!value) continue;
+    out[key] = value;
+    count += 1;
+  }
+  return count > 0 ? out : undefined;
+}
+
+function sanitizeActions(
+  actions: readonly string[] | undefined,
+): string[] | undefined {
+  if (!actions || actions.length === 0) return undefined;
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of actions) {
+    if (out.length >= MAX_PAGE_ACTIONS) break;
+    const trimmed = raw.trim();
+    if (
+      !trimmed ||
+      trimmed.length > MAX_ACTION_ID_LENGTH ||
+      seen.has(trimmed)
+    ) {
+      continue;
+    }
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function redactJsonValue(
+  value: JsonValue,
+  secrets: readonly string[],
+  depth: number,
+): JsonValue {
+  if (typeof value === 'string') {
+    return redactPageText(value, secrets);
+  }
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  if (depth >= MAX_DATA_DEPTH) {
+    return '[truncated]';
+  }
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, MAX_DATA_ARRAY_ITEMS)
+      .map(item => redactJsonValue(item, secrets, depth + 1));
+  }
+  const out: Record<string, JsonValue> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(value)) {
+    if (count >= MAX_DATA_OBJECT_KEYS) break;
+    out[k] = redactJsonValue(v, secrets, depth + 1);
+    count += 1;
+  }
+  return out;
+}
+
+function sanitizeData(
+  data: JsonValue | undefined,
+  maxChars: number,
+  secrets: readonly string[],
+): JsonValue | undefined {
+  if (data === undefined) return undefined;
+  const redacted = redactJsonValue(data, secrets, 0);
+  if (typeof redacted === 'string') {
+    const trimmed = redacted.trim();
+    return trimmed ? clampText(trimmed, maxChars, true) : undefined;
+  }
+  const serialized = JSON.stringify(redacted);
+  if (serialized.length <= maxChars) {
+    return redacted;
+  }
+  return clampText(serialized, maxChars, true);
+}
+
 /**
  * Sanitizes client-supplied `PageContext` according to administrator settings:
- * - When `settings.enabled` is false, strips `title` and `snapshot`, keeping
- *   only `path` and `entityRef`.
+ * - When `settings.enabled` is false, strips captured DOM content (`title`,
+ *   `snapshot`, `alerts`, `dialogs`, `data`), keeping `path` and `entityRef`.
  * - When enabled, redacts secrets/credentials and enforces `settings.maxChars`
- *   (hard-capped at `MAX_PAGE_SNAPSHOT_LENGTH`).
+ *   (hard-capped at `MAX_PAGE_SNAPSHOT_LENGTH`) as well as per-field limits.
  */
 export function sanitizePageContext(
   page: PageContext | undefined,
@@ -114,10 +244,35 @@ export function sanitizePageContext(
   const snapshot = rawSnapshot
     ? clampText(redactPageText(rawSnapshot, secrets), maxChars, true)
     : undefined;
+  const rawLabel = page.label?.trim();
+  const label = rawLabel
+    ? clampText(redactPageText(rawLabel, secrets), MAX_PAGE_LABEL_LENGTH, false)
+    : undefined;
+  const params = sanitizeParams(page.params, secrets);
+  const actions = sanitizeActions(page.actions);
+  const alerts = sanitizeStringList(
+    page.alerts,
+    MAX_PAGE_ALERTS,
+    MAX_PAGE_ALERT_LENGTH,
+    secrets,
+  );
+  const dialogs = sanitizeStringList(
+    page.dialogs,
+    MAX_PAGE_DIALOGS,
+    MAX_PAGE_DIALOG_LENGTH,
+    secrets,
+  );
+  const data = sanitizeData(page.data, maxChars, secrets);
 
   return {
     ...base,
     ...(title ? { title } : {}),
     ...(snapshot ? { snapshot } : {}),
+    ...(label ? { label } : {}),
+    ...(params ? { params } : {}),
+    ...(actions ? { actions } : {}),
+    ...(alerts ? { alerts } : {}),
+    ...(dialogs ? { dialogs } : {}),
+    ...(data !== undefined ? { data } : {}),
   };
 }

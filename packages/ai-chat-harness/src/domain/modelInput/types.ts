@@ -107,6 +107,10 @@ export type PromptOverrides = {
  * - `images`: whether the model reads images (false when not set). When it
  *   does not, the images of a message are not sent and a line says so.
  * - `prompts`: optional overrides for built-in notices and prompts.
+ * - `boundaryNonce`: optional per-run random nonce added to untrusted page
+ *   boundary tags (`<current_page_snapshot nonce="...">` and
+ *   `<current_page_card nonce="...">`). Kept pure by passing it in from the
+ *   host so all steps of one run share the same tags.
  *
  * @public
  */
@@ -117,6 +121,7 @@ export type ModelInputExtra = {
   images?: boolean;
   instructions?: string[];
   prompts?: PromptOverrides;
+  boundaryNonce?: string;
 };
 
 /**

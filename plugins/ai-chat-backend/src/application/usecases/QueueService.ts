@@ -14,7 +14,11 @@
  * limitations under the License.
  */
 
-import type { Item, PageContext } from '@kwkevinchan/ai-chat-harness';
+import type {
+  Item,
+  PageContext,
+  ToolGateway,
+} from '@kwkevinchan/ai-chat-harness';
 import {
   DEFAULT_AGENT_RUNTIME,
   type AgentRuntime,
@@ -24,12 +28,15 @@ import {
   EmptyMessage,
   InsertNotSupported,
   QueuedMessageNotFound,
-  sanitizePageContext,
   type PageSnapshotSettings,
   type Principal,
   type QueuedMessage,
 } from '../../domain';
 import { bindAttachments, type ImageSettings } from '../attachments';
+import {
+  resolvePageContextForMessage,
+  type PageContextSettings,
+} from '../pageContext';
 import type {
   AccessControl,
   AgentCatalog,
@@ -100,7 +107,9 @@ export interface QueueServiceDeps {
   entities: EntityReader;
   references: ReferenceSettings;
   pageSnapshot?: PageSnapshotSettings;
-  agents?: Pick<AgentCatalog, 'agent'>;
+  pageContext?: PageContextSettings;
+  tools?: Pick<ToolGateway, 'list'>;
+  agents?: Pick<AgentCatalog, 'agent' | 'policy'>;
   runtimes?: ReadonlyMap<string, AgentRuntime>;
   startNext: Pick<StartNextQueued, 'execute'>;
   logger?: Logger;
@@ -153,7 +162,11 @@ export class QueueService {
       input.principal,
       input.references,
     );
-    const page = sanitizePageContext(input.page, this.deps.pageSnapshot);
+    const page = await resolvePageContextForMessage(this.deps, {
+      session,
+      principal: input.principal,
+      page: input.page,
+    });
     return queue.add(
       session.id,
       {
@@ -237,7 +250,11 @@ export class QueueService {
         page:
           page === null
             ? null
-            : sanitizePageContext(page, this.deps.pageSnapshot),
+            : await resolvePageContextForMessage(this.deps, {
+                session,
+                principal: input.principal,
+                page,
+              }),
       }),
       ...(references !== undefined && {
         references: await resolveReferences(

@@ -384,4 +384,28 @@ describe('serializeCurrentPage', () => {
     expect(result.snapshot).toContain('fatal_final_error_detail');
     expect(result.snapshot).not.toContain('startup_first_line');
   });
+
+  it('captures only title, alerts, and open dialogs in lightweight mode without scanning main content', () => {
+    document.title = 'Payments — Catalog';
+    document.body.innerHTML = `
+      <main>
+        <h1>Payments Service</h1>
+        <div role="alert">Deployment degraded in us-east-1</div>
+        <div role="alert">Deployment degraded in us-east-1</div>
+        <table><tr><th>Key</th><td>Secret table body</td></tr></table>
+        <pre>Long log output that must not be serialized</pre>
+        <p>Detailed paragraph content that lightweight mode skips.</p>
+      </main>
+      <div role="dialog">Confirm restart modal</div>
+      <aside data-ai-chat-root="true">
+        <div role="alert">Chat panel internal warning</div>
+      </aside>
+    `;
+
+    const result = serializeCurrentPage({ mode: 'lightweight' });
+    expect(result.title).toBe('Payments — Catalog');
+    expect(result.snapshot).toBeUndefined();
+    expect(result.alerts).toEqual(['Deployment degraded in us-east-1']);
+    expect(result.dialogs).toEqual(['Confirm restart modal']);
+  });
 });

@@ -346,6 +346,20 @@ aiChat:
       'acme:op_17': '重啟指定環境的服務'
     # 同時保留在原生 tools 中的動態揭露工具上限（超出依 LRU 淘汰）。1 到 200 的整數。預設：40。
     maxLoadedTools: 40
+  # 輕量頁面卡路由規則。
+  # 內建 /catalog/:namespace/:kind/:name 與 /docs/:namespace/:kind/:name 規則，設定同路徑規則可覆蓋。
+  pageContext:
+    routes:
+      - # 以 / 開頭的路徑樣式（支援 :param 參數段）。
+        path: '/acme/deploys/:id'
+        # 選填：頁面顯示標籤（最多 200 字元），支援 :param 插值。
+        label: 'Acme deployment :id'
+        # 選填：URL 查詢參數白名單（1 到 10 個名稱）；未列出的查詢參數一律忽略。
+        queryParams: ['env', 'tab']
+        # 必填：此頁建議使用的工具 ID 非空陣列（1 到 20 個），會依當下對話權限與政策過濾。
+        actions:
+          - 'acme:get-deploy'
+          - 'acme:get-deploy-logs'
   # 第一個 Run 結束後，替 Session 取標題的那次模型呼叫。
   title:
     # 時間上限，單位是秒。1 到 120 的整數。預設：8。
@@ -359,6 +373,7 @@ aiChat:
 - `aiChat.quickPrompts` 有設定時透過 `GET /input-config` 提供給前端。未設定或為空時，空白對話頁不顯示快捷卡片。
 - `aiChat.prompts` 底下的七個安全提醒（`summaryNotice`、`referencesNotice`、`pageNotice`、`toolResultNotice`、`contextProvidersNotice`、`skillToolNotice`、`toolDirectoryNotice`）皆接受 `true`（內建文字）、自訂字串（1 到 4000 字）或 `false`（關閉）。內建原文見[內建 Prompt 原文參考](built-in-prompts.md)。
 - `aiChat.toolLoading` 只決定工具 schema 何時送出，絕不開放權限或略過工具集、工具政策與核准規則。見[20 — 接很多工具與 Skill 綁定工具](../user-guide/20-manage-many-tools.md)。
+- `aiChat.pageContext.routes` 將頁面路徑對應至輕量頁面卡與頁面工具。內建規則涵蓋 Catalog（`/catalog/:namespace/:kind/:name` → `catalog:get-catalog-entity`）與 TechDocs（`/docs/:namespace/:kind/:name` → `ai-chat:knowledge.search`、`ai-chat:knowledge.read_section`）。只有當下對話具權限、已啟用且未被政策拒絕的工具會出現在卡片上；無可用工具時自動回退至頁面可見大綱（`aiChat.input.pageSnapshot`）。見[09 — 設定圖片附件與訊息輸入的上限](../user-guide/09-attachments-and-input.md)。
 - 自訂的 `aiChat.prompts.delegationDraft` 必須讓模型只回覆一個 JSON 物件，欄位和內建提示詞的相同。回覆裡沒有 `goal` 或 `steps` 時，AI Chat 不會提出計畫。內建提示詞另外說明了選填欄位 `taskInstructions` 和 `missing`，以及選填資料 `conversation` 和 `workflows`。不論用哪一份提示詞，拒絕清單和 `upperBound` 都會套用到計畫上。
 
 ## 工具集與工具政策

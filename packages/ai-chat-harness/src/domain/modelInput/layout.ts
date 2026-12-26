@@ -98,6 +98,7 @@ export function layoutOf(
     lookupOf(live),
     latestDirectUserSeq(items),
     extra.prompts,
+    extra.boundaryNonce,
   );
   if (extra.images !== true) {
     for (const segment of segments) {

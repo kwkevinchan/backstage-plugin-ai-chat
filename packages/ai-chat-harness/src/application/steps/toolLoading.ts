@@ -25,6 +25,7 @@ import {
   type ToolCallItem,
   type ToolDescriptor,
 } from '../../domain';
+import { withoutLostInserts } from '../../domain/inputs';
 import {
   TOOL_DIRECTORY_NOTICE,
   TOOL_DIRECTORY_USAGE,
@@ -585,6 +586,62 @@ export function resolveRevealedTools(
     revealed,
     evictedCount: Math.max(0, everActivated.size - revealed.length),
   };
+}
+
+/**
+ * Promotes page-scoped `actions` from the latest user message carrying page
+ * context in the live window (after the latest summary, excluding lost inserts
+ * and retried items) into native model tools for the current step.
+ *
+ * Only tools present in `onDemandById` (already filtered by permissions,
+ * enabled toolsets, and policy) and not already in `alreadyRevealed` are
+ * returned, sorted by `id` for deterministic prompt-cache ordering.
+ */
+export function resolvePagePromotedTools(
+  items: readonly Item[],
+  onDemandById: ReadonlyMap<string, ToolDescriptor>,
+  alreadyRevealed: readonly ToolDescriptor[],
+): ToolDescriptor[] {
+  if (onDemandById.size === 0 || items.length === 0) {
+    return [];
+  }
+  let newestSummarySeq = 0;
+  for (const item of items) {
+    if (item.kind === 'summary' && item.coversUpToSeq > newestSummarySeq) {
+      newestSummarySeq = item.coversUpToSeq;
+    }
+  }
+  const afterSummary = items.filter(
+    item => item.kind !== 'summary' && item.seq > newestSummarySeq,
+  );
+  const live = [...withoutRetried(withoutLostInserts(afterSummary))].sort(
+    (a, b) => a.seq - b.seq,
+  );
+
+  let latestPageActions: readonly string[] | undefined;
+  for (let i = live.length - 1; i >= 0; i--) {
+    const item = live[i];
+    if (item.kind === 'user_message' && item.page !== undefined) {
+      latestPageActions = item.page.actions;
+      break;
+    }
+  }
+  if (!latestPageActions || latestPageActions.length === 0) {
+    return [];
+  }
+
+  const revealedIds = new Set(alreadyRevealed.map(tool => tool.id));
+  const promotedIds = new Set<string>();
+  const promoted: ToolDescriptor[] = [];
+  for (const actionId of latestPageActions) {
+    if (revealedIds.has(actionId) || promotedIds.has(actionId)) continue;
+    const descriptor = onDemandById.get(actionId);
+    if (descriptor) {
+      promotedIds.add(actionId);
+      promoted.push(descriptor);
+    }
+  }
+  return sortToolsById(promoted);
 }
 
 function extractActivatedToolIds(toolId: string, output: unknown): string[] {
