@@ -46,12 +46,12 @@ export function useExpiredSessions(api: AiChatApi): ExpiredSessions {
   // way does not get that page added to it.
   const generation = useRef(0);
   const mounted = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
       mounted.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
   const read = useCallback(
     (append: boolean) => {
       const mine = ++generation.current;

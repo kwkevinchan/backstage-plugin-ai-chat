@@ -153,6 +153,12 @@ export function buildApprovalPageContext(
   if (!current || !canCapture(options, current)) return undefined;
   const page = describePage(options, current);
   // The call reads the page itself, so it offers no other actions for it.
+  // When a full snapshot was captured, it already includes alerts and dialogs;
+  // omit the duplicate arrays so approval and tool_result payloads stay compact.
   const { actions: _actions, ...added } = capturePage(options, page, 'full');
+  if (added.snapshot) {
+    delete added.alerts;
+    delete added.dialogs;
+  }
   return { ...current, ...added };
 }

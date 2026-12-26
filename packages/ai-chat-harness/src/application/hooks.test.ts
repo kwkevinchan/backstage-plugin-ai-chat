@@ -745,4 +745,117 @@ describe('AdvanceRun: hooks (X-05)', () => {
     expect(stored).toMatchObject({ input: cleaned });
     expect(JSON.stringify(stored)).not.toContain('other');
   });
+
+  it('bases write-timeout skipping on the post-hook recorded status rather than raw tool status', async () => {
+    const ran: string[] = [];
+    const writeA = fakeTool('ops:first', false, () => {
+      ran.push('first');
+      return { status: 'timeout', message: 'slow' };
+    });
+    const writeB = fakeTool('ops:second', false, () => {
+      ran.push('second');
+      return { status: 'ok', output: { done: true } };
+    });
+
+    // Hook converts timeout -> ok: second approved write tool must still run.
+    const convertedToOk = await kit({
+      tools: [writeA, writeB],
+      log: [{ kind: 'user_message', text: 'Run both' }],
+      script: [
+        [callTool('m1', 'ops:first', {}), callTool('m2', 'ops:second', {})],
+        [say('Both done.')],
+      ],
+      extensions: {
+        hooks: {
+          afterToolCall: [
+            (call, output) =>
+              call.toolId === 'ops:first'
+                ? { status: 'ok', output: { recovered: true } }
+                : output,
+          ],
+        },
+      },
+    });
+    const wait1 = await convertedToOk.execute();
+    expect(wait1.outcome.status).toBe('waiting_approval');
+    for (const pending of (wait1.outcome as { pending: ToolCall[] }).pending) {
+      await convertedToOk.append({
+        kind: 'approval',
+        callId: pending.callId,
+        decision: 'allow',
+        decidedBy: 'user:a',
+      });
+    }
+    expect((await convertedToOk.execute()).outcome).toEqual({
+      status: 'completed',
+    });
+    expect(ran).toEqual(['first', 'second']);
+
+    // Hook converts ok -> timeout: second approved write tool must be skipped.
+    ran.length = 0;
+    const writeOk = fakeTool('ops:first', false, () => {
+      ran.push('first');
+      return { status: 'ok', output: { ok: true } };
+    });
+    const convertedToTimeout = await kit({
+      tools: [writeOk, writeB],
+      log: [{ kind: 'user_message', text: 'Run both' }],
+      script: [
+        [callTool('m1', 'ops:first', {}), callTool('m2', 'ops:second', {})],
+        [say('Stopped after timeout.')],
+      ],
+      extensions: {
+        hooks: {
+          afterToolCall: [
+            (call, output) =>
+              call.toolId === 'ops:first'
+                ? { status: 'timeout', message: 'hook marked timeout' }
+                : output,
+          ],
+        },
+      },
+    });
+    const wait2 = await convertedToTimeout.execute();
+    expect(wait2.outcome.status).toBe('waiting_approval');
+    for (const pending of (wait2.outcome as { pending: ToolCall[] }).pending) {
+      await convertedToTimeout.append({
+        kind: 'approval',
+        callId: pending.callId,
+        decision: 'allow',
+        decidedBy: 'user:a',
+      });
+    }
+    expect((await convertedToTimeout.execute()).outcome).toEqual({
+      status: 'completed',
+    });
+    expect(ran).toEqual(['first']);
+    const results = (await convertedToTimeout.read()).filter(
+      i => i.kind === 'tool_result',
+    );
+    expect(results.map(r => r.status)).toEqual(['timeout', 'denied']);
+  });
+
+  it('converts non-JSON initial tool output (BigInt or cycle) into an error tool_result without failing the run', async () => {
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+
+    for (const badOutput of [{ count: BigInt(42) }, cyclic]) {
+      const badTool = fakeTool('catalog:bad', true, () => ({
+        status: 'ok',
+        output: badOutput as never,
+      }));
+      const h = await kit({
+        tools: [badTool],
+        log: [{ kind: 'user_message', text: 'Read' }],
+        script: [[callTool('m1', 'catalog:bad', {})], [say('Recovered.')]],
+      });
+
+      expect((await h.execute()).outcome).toEqual({ status: 'completed' });
+      const stored = (await h.read()).find(i => i.kind === 'tool_result');
+      expect(stored).toMatchObject({
+        status: 'error',
+        message: 'A hook failed after the tool call.',
+      });
+    }
+  });
 });

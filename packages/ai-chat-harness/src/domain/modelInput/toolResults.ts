@@ -86,9 +86,12 @@ function currentPageOutput(
     return pageText(output.page, prompts, boundaryNonce);
   }
   if (isUnavailablePage(output)) return output;
+  if (output === undefined) return undefined;
+  const text = typeof output === 'string' ? output : JSON.stringify(output);
+  if (text === undefined) return undefined;
   return untrustedPageLines(
     'current_page_snapshot',
-    typeof output === 'string' ? output : JSON.stringify(output),
+    text,
     prompts,
     boundaryNonce,
   ).join('\n');

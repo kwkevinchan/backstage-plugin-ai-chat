@@ -128,6 +128,7 @@ export async function settleCall(
           : []),
         resultOf(call, output),
       ],
+      ...(output.status === 'timeout' && { timedOut: true as const }),
     };
   }
   if (call.toolId === READ_CURRENT_PAGE_TOOL_ID) {
@@ -144,6 +145,7 @@ export async function settleCall(
     return {
       kind: 'write',
       drafts: [resultOf(call, output)],
+      ...(output.status === 'timeout' && { timedOut: true as const }),
     };
   }
   const ran = await runInTime(deps, req, items, call);
@@ -154,7 +156,7 @@ export async function settleCall(
   return {
     kind: 'write',
     drafts: [resultOf(call, output)],
-    ...(raw.status === 'timeout' && { timedOut: true as const }),
+    ...(output.status === 'timeout' && { timedOut: true as const }),
   };
 }
 

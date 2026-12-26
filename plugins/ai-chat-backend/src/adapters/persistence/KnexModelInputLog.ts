@@ -107,6 +107,10 @@ export class KnexModelInputLog implements ModelInputRepository {
         )
         .onConflict(['session_id', 'hash'])
         .ignore();
+      const persistedLayout: ModelInputLayout & { boundaryNonce?: string } =
+        input.boundaryNonce !== undefined
+          ? { ...input.layout, boundaryNonce: input.boundaryNonce }
+          : input.layout;
       await trx('model_inputs')
         .insert({
           session_id: sessionId,
@@ -116,7 +120,7 @@ export class KnexModelInputLog implements ModelInputRepository {
           instructions_hash: hashes[1],
           tools_hash: hashes[2],
           provided: input.provided ?? null,
-          layout: JSON.stringify(input.layout),
+          layout: JSON.stringify(persistedLayout),
           created_at: now,
         })
         .onConflict(['run_id', 'step'])
@@ -154,14 +158,20 @@ export class KnexModelInputLog implements ModelInputRepository {
         'i.content as instructions',
         't.content as tools',
       );
-    return rows.map(row => ({
-      step: row.step,
-      system: row.system,
-      instructions: JSON.parse(row.instructions) as string[],
-      ...(row.provided !== null && { provided: row.provided }),
-      tools: JSON.parse(row.tools) as ToolDescriptor[],
-      layout: JSON.parse(row.layout) as ModelInputLayout,
-      createdAt: row.created_at,
-    }));
+    return rows.map(row => {
+      const { boundaryNonce, ...layout } = JSON.parse(
+        row.layout,
+      ) as ModelInputLayout & { boundaryNonce?: string };
+      return {
+        step: row.step,
+        system: row.system,
+        instructions: JSON.parse(row.instructions) as string[],
+        ...(row.provided !== null && { provided: row.provided }),
+        ...(typeof boundaryNonce === 'string' && { boundaryNonce }),
+        tools: JSON.parse(row.tools) as ToolDescriptor[],
+        layout,
+        createdAt: row.created_at,
+      };
+    });
   }
 }

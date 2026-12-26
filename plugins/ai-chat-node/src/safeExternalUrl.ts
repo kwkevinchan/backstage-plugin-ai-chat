@@ -306,6 +306,14 @@ export async function assertSafeExternalUrl(
   return parsed;
 }
 
+const REDIRECT_DROP_BODY_HEADERS = [
+  'content-length',
+  'content-type',
+  'content-encoding',
+  'content-language',
+  'content-location',
+];
+
 /**
  * Executes a single `fetch` call with per-hop SSRF validation and static
  * authentication headers. Redirects are followed manually so every hop is
@@ -323,9 +331,10 @@ export async function safeExternalFetch(
   const maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
   let currentUrl = (await assertSafeExternalUrl(rawUrl, options)).toString();
   const initialOrigin = new URL(currentUrl).origin;
+  let currentInit: RequestInit = { ...init };
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
-    const headers = new Headers(init.headers);
+    const headers = new Headers(currentInit.headers);
     const sameOrigin = new URL(currentUrl).origin === initialOrigin;
     if (sameOrigin && options.authHeaders) {
       for (const [key, value] of Object.entries(options.authHeaders)) {
@@ -336,7 +345,7 @@ export async function safeExternalFetch(
     }
 
     const response = await baseFetch(currentUrl, {
-      ...init,
+      ...currentInit,
       headers,
       redirect: 'manual',
     });
@@ -352,6 +361,19 @@ export async function safeExternalFetch(
       const location = response.headers.get('location')!;
       const resolved = new URL(location, currentUrl).toString();
       currentUrl = (await assertSafeExternalUrl(resolved, options)).toString();
+      if (response.status === 303) {
+        const currentMethod = (currentInit.method ?? 'GET').toUpperCase();
+        const nextHeaders = new Headers(currentInit.headers);
+        for (const header of REDIRECT_DROP_BODY_HEADERS) {
+          nextHeaders.delete(header);
+        }
+        const { body: _droppedBody, ...restInit } = currentInit;
+        currentInit = {
+          ...restInit,
+          method: currentMethod === 'HEAD' ? 'HEAD' : 'GET',
+          headers: nextHeaders,
+        };
+      }
       continue;
     }
 
@@ -386,6 +408,24 @@ export function createSafeExternalFetch(
     const headers = new Headers(
       init?.headers ?? (input instanceof Request ? input.headers : undefined),
     );
+    if (input instanceof Request) {
+      const method = init?.method ?? input.method;
+      const upperMethod = method.toUpperCase();
+      const shouldCopyBody =
+        input.body !== null &&
+        init?.body === undefined &&
+        upperMethod !== 'GET' &&
+        upperMethod !== 'HEAD';
+      const mergedInit: RequestInit = {
+        method,
+        signal: input.signal,
+        ...(shouldCopyBody ? { body: await input.arrayBuffer() } : {}),
+        ...init,
+        headers,
+      };
+      return safeExternalFetch(baseFetch, initialUrl, mergedInit, options);
+    }
+
     return safeExternalFetch(
       baseFetch,
       initialUrl,

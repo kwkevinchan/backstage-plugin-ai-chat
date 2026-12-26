@@ -164,7 +164,13 @@ export async function runAfterToolCall(
   signal: AbortSignal,
 ): Promise<ToolResult> {
   const list = extensions.hooks?.afterToolCall ?? [];
-  let current = cloneToolResult(initial);
+  let current: ToolResult;
+  try {
+    current = cloneToolResult(initial);
+  } catch {
+    // An output that is no JSON (a BigInt, a cycle) cannot be stored.
+    return { status: 'error', message: AFTER_HOOK_ERROR_MESSAGE };
+  }
   for (const hook of list) {
     const input = current;
     const settled = await settle(

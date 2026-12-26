@@ -297,4 +297,104 @@ describe('built-in read_current_page tool', () => {
       message: READ_CURRENT_PAGE_UNAVAILABLE_MESSAGE,
     });
   });
+
+  it('does not throw TypeError when an afterToolCall hook removes output from an ok read_current_page result', async () => {
+    const t = await kit({
+      script: [
+        [callTool('m1', READ_CURRENT_PAGE_TOOL_ID, {})],
+        [say('handled missing output')],
+      ],
+      extensions: {
+        hooks: {
+          afterToolCall: [() => ({ status: 'ok' })],
+        },
+      },
+    });
+    const first = await executeLoop(t, { readCurrentPageEnabled: true });
+    expect(first.status).toBe('waiting_approval');
+    const callId = (await t.read()).find(i => i.kind === 'tool_call')!.callId;
+
+    await t.append({
+      kind: 'approval',
+      callId,
+      decision: 'allow',
+      decidedBy: 'user:default/jane',
+      page: { path: '/docs/page', snapshot: 'Some snapshot' },
+    });
+
+    const second = await executeLoop(t, {
+      readCurrentPageEnabled: true,
+      boundaryNonce: 'aabbccdd',
+    });
+    expect(second.status).toBe('completed');
+    const toolMsg = t.model.inputs[1].messages.find(m => m.role === 'tool')!;
+    expect(JSON.parse(toolMsg.content)).toEqual({ status: 'ok' });
+  });
+
+  it('omits duplicate alerts and dialogs from stored tool_result when snapshot is present, and preserves them when snapshot is absent', async () => {
+    const withSnapshot = await kit({
+      script: [[callTool('m1', READ_CURRENT_PAGE_TOOL_ID, {})], [say('done')]],
+    });
+    await executeLoop(withSnapshot, { readCurrentPageEnabled: true });
+    const callId1 = (await withSnapshot.read()).find(
+      i => i.kind === 'tool_call',
+    )!.callId;
+    await withSnapshot.append({
+      kind: 'approval',
+      callId: callId1,
+      decision: 'allow',
+      decidedBy: 'user:default/jane',
+      page: {
+        path: '/deploys/1',
+        snapshot:
+          '## Alerts\n- Canary failed\n## Open dialogs\n- Confirm rollback',
+        alerts: ['Canary failed'],
+        dialogs: ['Confirm rollback'],
+      },
+    });
+    await executeLoop(withSnapshot, { readCurrentPageEnabled: true });
+    const result1 = (await withSnapshot.read()).find(
+      i => i.kind === 'tool_result',
+    )!;
+    expect(result1.status).toBe('ok');
+    expect(result1.output).toEqual({
+      captured: true,
+      page: {
+        path: '/deploys/1',
+        snapshot:
+          '## Alerts\n- Canary failed\n## Open dialogs\n- Confirm rollback',
+      },
+    });
+
+    const withoutSnapshot = await kit({
+      script: [[callTool('m1', READ_CURRENT_PAGE_TOOL_ID, {})], [say('done')]],
+    });
+    await executeLoop(withoutSnapshot, { readCurrentPageEnabled: true });
+    const callId2 = (await withoutSnapshot.read()).find(
+      i => i.kind === 'tool_call',
+    )!.callId;
+    await withoutSnapshot.append({
+      kind: 'approval',
+      callId: callId2,
+      decision: 'allow',
+      decidedBy: 'user:default/jane',
+      page: {
+        path: '/deploys/2',
+        alerts: ['Alert without snapshot'],
+        dialogs: ['Dialog without snapshot'],
+      },
+    });
+    await executeLoop(withoutSnapshot, { readCurrentPageEnabled: true });
+    const result2 = (await withoutSnapshot.read()).find(
+      i => i.kind === 'tool_result',
+    )!;
+    expect(result2.output).toEqual({
+      captured: true,
+      page: {
+        path: '/deploys/2',
+        alerts: ['Alert without snapshot'],
+        dialogs: ['Dialog without snapshot'],
+      },
+    });
+  });
 });

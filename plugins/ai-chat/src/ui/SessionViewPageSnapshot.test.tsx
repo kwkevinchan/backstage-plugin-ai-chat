@@ -662,6 +662,8 @@ describe('SessionView current page snapshot capture', () => {
       }),
     );
     expect(req.page.snapshot).toContain('Canary error rate spiked to 5%');
+    expect(req.page.alerts).toBeUndefined();
+    expect(req.page.dialogs).toBeUndefined();
     targetView.unmount();
 
     // Guardrail 3: on /ai-chat route, clicking Allow omits page and never captures AI Chat DOM.

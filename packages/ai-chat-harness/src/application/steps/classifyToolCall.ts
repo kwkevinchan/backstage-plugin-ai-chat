@@ -137,11 +137,14 @@ function classifyCutOffCall(
   descriptor: ToolDescriptor | undefined,
   at: CallPosition,
 ): ClassifiedCall {
-  return refuse(
-    bodyOf(req, call, descriptor, at),
-    'invalid',
-    CUT_OFF_TOOL_MESSAGE,
-  );
+  return {
+    ...refuse(
+      bodyOf(req, call, descriptor, at),
+      'invalid',
+      CUT_OFF_TOOL_MESSAGE,
+    ),
+    ...(!descriptor && { measure: { unknownTool: true } }),
+  };
 }
 
 /**

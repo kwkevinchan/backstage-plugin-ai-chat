@@ -129,4 +129,105 @@ describe('safeExternalUrl', () => {
     expect(redacted).toContain('Bearer [REDACTED]');
     expect(redacted).toContain('[REDACTED]');
   });
+
+  it('preserves method, body, headers, and signal when createSafeExternalFetch receives a Request', async () => {
+    const controller = new AbortController();
+    let capturedMethod: string | undefined;
+    let capturedBody: string | undefined;
+    let capturedContentType: string | null = null;
+    let capturedSignal: AbortSignal | null | undefined;
+    let capturedAuth: string | null = null;
+
+    const baseFetch: typeof fetch = async (_input, init) => {
+      capturedMethod = init?.method;
+      capturedBody =
+        init?.body !== undefined && init?.body !== null
+          ? await new Response(init.body).text()
+          : undefined;
+      const h = new Headers(init?.headers);
+      capturedContentType = h.get('content-type');
+      capturedAuth = h.get('authorization');
+      capturedSignal = init?.signal;
+      return new Response('created', { status: 201 });
+    };
+
+    const safeFetch = createSafeExternalFetch(baseFetch, {
+      dnsLookup: publicDns,
+      authHeaders: { Authorization: 'Bearer tok' },
+    });
+
+    const request = new Request('https://agent.example.com/v1/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task: 'deploy' }),
+      signal: controller.signal,
+    });
+    const response = await safeFetch(request);
+    expect(response.status).toBe(201);
+    expect(capturedMethod).toBe('POST');
+    expect(capturedBody).toBe('{"task":"deploy"}');
+    expect(capturedContentType).toBe('application/json');
+    expect(capturedAuth).toBe('Bearer tok');
+    expect(capturedSignal).toBe(request.signal);
+  });
+
+  it('switches POST to GET and drops body and content headers on HTTP 303 See Other', async () => {
+    const calls: Array<{
+      url: string;
+      method: string | undefined;
+      body: unknown;
+      contentType: string | null;
+      contentLength: string | null;
+    }> = [];
+
+    const baseFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const h = new Headers(init?.headers);
+      calls.push({
+        url,
+        method: init?.method,
+        body: init?.body,
+        contentType: h.get('content-type'),
+        contentLength: h.get('content-length'),
+      });
+      if (url === 'https://agent.example.com/submit') {
+        return new Response(null, {
+          status: 303,
+          headers: { location: '/result/42' },
+        });
+      }
+      return new Response('done', { status: 200 });
+    };
+
+    const safeFetch = createSafeExternalFetch(baseFetch, {
+      dnsLookup: publicDns,
+    });
+
+    const response = await safeFetch('https://agent.example.com/submit', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': '15',
+      },
+      body: '{"hello":"303"}',
+    });
+
+    expect(await response.text()).toBe('done');
+    expect(calls).toEqual([
+      {
+        url: 'https://agent.example.com/submit',
+        method: 'POST',
+        body: '{"hello":"303"}',
+        contentType: 'application/json',
+        contentLength: '15',
+      },
+      {
+        url: 'https://agent.example.com/result/42',
+        method: 'GET',
+        body: undefined,
+        contentType: null,
+        contentLength: null,
+      },
+    ]);
+  });
 });

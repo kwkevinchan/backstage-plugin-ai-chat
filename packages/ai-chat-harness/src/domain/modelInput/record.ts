@@ -50,6 +50,7 @@ export function modelInputOfRecord(
     inCausalOrder(live),
     latestDirectUserSeq(live),
     prompts,
+    record.boundaryNonce,
   );
   const callSeqs = new Map<string, number>();
   for (const item of live) {

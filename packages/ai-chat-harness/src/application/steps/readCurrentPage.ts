@@ -110,7 +110,13 @@ export function executeReadCurrentPage(
       item.decision === 'allow',
   );
   const page = approval?.kind === 'approval' ? approval.page : undefined;
-  return page
-    ? { status: 'ok', output: { captured: true, page } }
-    : PAGE_UNAVAILABLE_OUTPUT;
+  if (!page) return PAGE_UNAVAILABLE_OUTPUT;
+  if (
+    page.snapshot &&
+    (page.alerts !== undefined || page.dialogs !== undefined)
+  ) {
+    const { alerts: _alerts, dialogs: _dialogs, ...compact } = page;
+    return { status: 'ok', output: { captured: true, page: compact } };
+  }
+  return { status: 'ok', output: { captured: true, page } };
 }
