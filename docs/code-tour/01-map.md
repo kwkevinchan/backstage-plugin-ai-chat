@@ -82,7 +82,7 @@ The frontend also has four layers. A lint rule guards `domain/` and `application
      - `plugins/ai-chat-react/src/api.ts#aiChatPanelApiRef`
      - `plugins/ai-chat-react/src/ui/AiChatLauncher.tsx#AiChatLauncher`
 8. **What checks the dependency directions.**
-   - **What**: `yarn constraints` reads `yarn.config.cjs` and checks the dependencies between packages. Three `.eslintrc.js` files check the imports of `domain/` and `application/`.
+   - **What**: `yarn constraints` reads `yarn.config.cjs` and checks the dependencies between packages. Five `.eslintrc.js` files check the imports between the layers.
    - **Why**: If the direction turns around, Backstage gets tied into the core. Rules written as checks do not depend on the memory of a reviewer.
    - **Where**:
      - `scripts/workspace-deps.cjs#workspaceDependencyError`

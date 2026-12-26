@@ -40,19 +40,3 @@ export function sessionRetentionCutoff(
   }
   return new Date(now.getTime() - days * MS_PER_DAY);
 }
-
-/**
- * Whether a session is past its retention. Only `updatedAt` counts: pinning
- * and archiving do not exempt a session, and they do not matter here. `days`
- * of 0 keeps it.
- */
-export function isSessionExpired(
-  updatedAt: string,
-  now: Date,
-  days: number,
-): boolean {
-  const cutoff = sessionRetentionCutoff(now, days);
-  if (!cutoff) return false;
-  const updated = Date.parse(updatedAt);
-  return Number.isFinite(updated) && updated < cutoff.getTime();
-}

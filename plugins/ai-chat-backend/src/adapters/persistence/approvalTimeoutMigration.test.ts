@@ -17,7 +17,7 @@
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import type { Knex } from 'knex';
 import { createDb } from '../../__testUtils__';
-import { rollbackPast } from './migrationTestUtils';
+import { rollbackPast } from './__testUtils__/migrationTestUtils';
 
 const config = {
   directory: resolvePackagePath(

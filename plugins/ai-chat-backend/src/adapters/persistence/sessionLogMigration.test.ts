@@ -17,7 +17,7 @@
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { createMigratedDb } from '../../__testUtils__';
 import { CONSTRAINT_ERROR, databaseErrorOf } from './__testUtils__';
-import { rollbackPast } from './migrationTestUtils';
+import { rollbackPast } from './__testUtils__/migrationTestUtils';
 
 const NOW = '2026-01-01T00:00:00.000Z';
 

@@ -107,7 +107,7 @@ export { RetryRun } from './run/RetryRun';
 export { SendMessage } from './run/SendMessage';
 export { StartAsyncTask } from './asyncTasks/StartAsyncTask';
 export type { StartAsyncTaskResult } from './asyncTasks/StartAsyncTask';
-export { RevokeShare, ShareService } from './share/ShareService';
+export { ShareService } from './share/ShareService';
 export type { ShareServiceDeps } from './share/ShareService';
 export { StartNextQueued } from './run/StartNextQueued';
 export { UploadAttachment } from './attachments/UploadAttachment';
