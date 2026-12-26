@@ -318,7 +318,7 @@ export interface KnowledgeStore {
 export class KnowledgeSyncer {
   constructor(deps: KnowledgeSyncerDeps);
   // (undocumented)
-  syncOnce(): Promise<SyncResult>;
+  syncOnce(signal?: AbortSignal): Promise<SyncResult>;
 }
 
 // @public

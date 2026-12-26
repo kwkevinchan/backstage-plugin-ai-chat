@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { createHash } from 'node:crypto';
 import { InputError } from '@backstage/errors';
 
 /**
@@ -120,15 +121,31 @@ function resolveTechDocsBasePrefix(techdocsRef?: string): string {
   return `${rel}/`;
 }
 
+const NON_ASCII_WORD_RE = /[^\x00-\x7f]/;
+
 function slugifyTitle(title: string): string {
-  const ascii = title
+  const normalized = title.normalize('NFC').trim();
+  const ascii = normalized
     .toLowerCase()
-    .trim()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, 64);
-  return ascii || 'entry';
+
+  const hasNonAscii = NON_ASCII_WORD_RE.test(normalized);
+  if (ascii && !hasNonAscii) {
+    return ascii;
+  }
+
+  const shortHash = createHash('sha256')
+    .update(normalized.toLowerCase(), 'utf8')
+    .digest('hex')
+    .slice(0, 8);
+
+  if (ascii) {
+    return `${ascii.slice(0, 55).replace(/-+$/, '')}-${shortHash}`;
+  }
+  return `entry-${shortHash}`;
 }
 
 function isoDateUtc(override?: string): string {
@@ -150,7 +167,7 @@ function fenceBlock(lang: string, body: string): string {
 /**
  * Drafts an organizational ADR or postmortem Markdown document targeting a
  * TechDocs repository, including optional `Superseded by` instructions for a
- * conflicting ADR and a ready-to-dispatch coding-agent MR spec.
+ * conflicting document and a ready-to-dispatch coding-agent MR spec.
  *
  * Never writes to git directly: changes are always proposed via PR/MR and
  * reviewed by the entity's Catalog owner / repository CODEOWNERS.
@@ -204,6 +221,9 @@ export function draftOrgDocument(input: DraftOrgDocInput): DraftedOrgDoc {
     lines.push(`- **Date**: ${date}`);
     lines.push(`- **Entity**: \`${entityRef}\``);
     if (owner) lines.push(`- **Owner / Reviewer**: \`${owner}\``);
+    if (supersedesDocRef) {
+      lines.push(`- **Supersedes**: \`${supersedesDocRef}\``);
+    }
     lines.push('', '## Summary & Impact', '', input.context.trim());
     lines.push('', '## Root Cause', '', input.decisionOrSummary.trim());
     lines.push(
@@ -216,13 +236,12 @@ export function draftOrgDocument(input: DraftOrgDocInput): DraftedOrgDoc {
 
   const markdown = `${lines.join('\n')}\n`;
 
-  const supersededUpdate: SupersededAdrUpdate | undefined =
-    input.kind === 'adr' && supersedesDocRef
-      ? {
-          targetDocRef: supersedesDocRef,
-          statusBanner: `Status: Superseded by [${title}](./${fileName})`,
-        }
-      : undefined;
+  const supersededUpdate: SupersededAdrUpdate | undefined = supersedesDocRef
+    ? {
+        targetDocRef: supersedesDocRef,
+        statusBanner: `Status: Superseded by [${title}](./${fileName})`,
+      }
+    : undefined;
 
   const metadataBlock = [
     `kind: ${input.kind}`,
@@ -251,10 +270,18 @@ export function draftOrgDocument(input: DraftOrgDocInput): DraftedOrgDoc {
   ];
 
   if (supersededUpdate) {
+    const supersededHeading =
+      input.kind === 'adr'
+        ? '### Superseded ADR Status Banner (data)'
+        : '### Superseded Document Status Banner (data)';
+    const supersededNote =
+      input.kind === 'adr'
+        ? 'Update the status header of the superseded ADR referenced in Target Metadata to the exact line below:'
+        : 'Update the status header of the superseded document referenced in Target Metadata to the exact line below:';
     specLines.push(
       '',
-      '### Superseded ADR Status Banner (data)',
-      'Update the status header of the superseded ADR referenced in Target Metadata to the exact line below:',
+      supersededHeading,
+      supersededNote,
       fenceBlock('text', supersededUpdate.statusBanner),
     );
   }

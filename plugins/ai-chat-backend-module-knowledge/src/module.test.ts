@@ -203,6 +203,16 @@ describe('aiChatKnowledgeModule configuration', () => {
     expect(input.safeParse({ ...page, limit: 12_001 }).success).toBe(false);
   });
 
+  it('forwards scheduler AbortSignal to syncOnce so an aborted task returns immediately', async () => {
+    const db = emptyPostgres();
+    const rawSpy = jest.spyOn(db, 'raw');
+    const { syncTask } = await startModule({}, db);
+    const controller = new AbortController();
+    controller.abort();
+    await syncTask.fn(controller.signal);
+    expect(rawSpy).not.toHaveBeenCalled();
+  });
+
   it('uses syncIntervalSeconds and maxSectionChars, with a sync timeout of at least 60 seconds', async () => {
     const { actions, syncTask } = await startModule({
       knowledge: { syncIntervalSeconds: 10, maxSectionChars: 50 },

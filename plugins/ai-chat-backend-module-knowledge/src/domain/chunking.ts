@@ -25,6 +25,9 @@ import type { KnowledgeChunk, KnowledgeSourceType } from './knowledge';
 export const DEFAULT_CHUNK_TOKEN_LIMIT = 256;
 
 const CJK_CHAR_RE = /[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g;
+const SINGLE_CJK_RE = /[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/;
+const CJK_BREAK_RE = /[。！？；，、]/;
+const MAX_CHUNK_ID_LENGTH = 512;
 
 /**
  * Estimates token count using a CJK-aware heuristic: each CJK character
@@ -49,6 +52,39 @@ export function hashContent(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
+/**
+ * Computes the incremental-sync hash for chunked content, incorporating
+ * `chunkTokenLimit` so changing the chunking budget triggers re-chunking.
+ */
+export function hashChunkContent(
+  text: string,
+  chunkTokenLimit: number = DEFAULT_CHUNK_TOKEN_LIMIT,
+): string {
+  return hashContent(`chunkTokenLimit=${chunkTokenLimit}\n${text}`);
+}
+
+/**
+ * Builds a deterministic chunk primary key that always fits within the
+ * `ai_chat_knowledge_chunks.id` `varchar(512)` column.
+ */
+function buildChunkId(
+  docRef: string,
+  sectionId: string,
+  chunkIndex: number,
+): string {
+  const raw = `${docRef}#${sectionId}#${chunkIndex}`;
+  if (raw.length <= MAX_CHUNK_ID_LENGTH) {
+    return raw;
+  }
+  const digest = createHash('sha256')
+    .update(raw, 'utf8')
+    .digest('hex')
+    .slice(0, 32);
+  const suffix = `~${digest}#${chunkIndex}`;
+  const prefixBudget = Math.max(0, MAX_CHUNK_ID_LENGTH - suffix.length);
+  return `${raw.slice(0, prefixBudget)}${suffix}`;
+}
+
 function slugifyHeading(text: string): string {
   const slug = text
     .toLowerCase()
@@ -61,13 +97,21 @@ function slugifyHeading(text: string): string {
 }
 
 /**
- * Returns `baseId`, or `baseId-2`, `baseId-3`, ... when the document already
- * used it, and counts the use in `usedIds`.
+ * Returns `baseId`, or the first unused `baseId-2`, `baseId-3`, ... when the
+ * document already issued it, recording the issued id in `usedIds`.
  */
-function nextSectionId(usedIds: Map<string, number>, baseId: string): string {
-  const seen = usedIds.get(baseId) ?? 0;
-  usedIds.set(baseId, seen + 1);
-  return seen === 0 ? baseId : `${baseId}-${seen + 1}`;
+function nextSectionId(usedIds: Set<string>, baseId: string): string {
+  if (!usedIds.has(baseId)) {
+    usedIds.add(baseId);
+    return baseId;
+  }
+  let suffix = 2;
+  while (usedIds.has(`${baseId}-${suffix}`)) {
+    suffix += 1;
+  }
+  const candidate = `${baseId}-${suffix}`;
+  usedIds.add(candidate);
+  return candidate;
 }
 
 interface ParsedSection {
@@ -85,7 +129,7 @@ function splitMarkdownSections(
   const lines = markdown.split(/\r?\n/);
   const stack: Array<{ level: number; heading: string }> = [];
   const sections: ParsedSection[] = [];
-  const usedIds = new Map<string, number>();
+  const usedIds = new Set<string>();
 
   let currentHeadingPath = title;
   let currentLevel = 1;
@@ -158,6 +202,69 @@ function splitMarkdownSections(
   return sections;
 }
 
+function splitOversizedParagraph(para: string, maxTokens: number): string[] {
+  const slices: string[] = [];
+  let cursor = 0;
+
+  while (cursor < para.length) {
+    while (cursor < para.length && /\s/.test(para[cursor])) {
+      cursor += 1;
+    }
+    if (cursor >= para.length) break;
+
+    let end = cursor;
+    let cjk = 0;
+    let nonCjk = 0;
+    while (end < para.length) {
+      const ch = para[end];
+      const isCjk = SINGLE_CJK_RE.test(ch);
+      const nextCjk = cjk + (isCjk ? 1 : 0);
+      const nextNonCjk = nonCjk + (isCjk ? 0 : 1);
+      const nextTokens = nextCjk + Math.ceil(nextNonCjk / 4);
+      if (nextTokens > maxTokens && end > cursor) {
+        break;
+      }
+      cjk = nextCjk;
+      nonCjk = nextNonCjk;
+      end += 1;
+    }
+
+    // Avoid splitting a UTF-16 surrogate pair in half.
+    if (end < para.length && end > cursor + 1) {
+      const lastCode = para.charCodeAt(end - 1);
+      if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+        end -= 1;
+      }
+    }
+
+    if (end < para.length) {
+      const minBreak = cursor + Math.floor((end - cursor) / 2);
+      let breakAt = -1;
+      for (let i = end - 1; i >= minBreak; i -= 1) {
+        if (para[i] === ' ' || para[i] === '\n') {
+          breakAt = i;
+          break;
+        }
+        if (CJK_BREAK_RE.test(para[i])) {
+          breakAt = i + 1;
+          break;
+        }
+      }
+      if (breakAt > cursor) {
+        end = breakAt;
+      }
+    }
+
+    const slice = para.slice(cursor, end).trim();
+    if (slice) {
+      slices.push(slice);
+    }
+    cursor = end;
+  }
+
+  return slices;
+}
+
 function splitBodyIntoChunks(
   headingPath: string,
   body: string,
@@ -199,23 +306,10 @@ function splitBodyIntoChunks(
     }
 
     // Paragraph exceeds availableTokens: flush existing buffer and split by
-    // lines/sentences or character slices so every chunk respects the budget.
+    // token-aware slices so CJK and ASCII chunks both respect the budget.
     flushBuffer();
-    const maxChars = Math.max(80, availableTokens * 2);
-    let cursor = 0;
-    while (cursor < para.length) {
-      let end = Math.min(para.length, cursor + maxChars);
-      if (end < para.length) {
-        const spaceIdx = para.lastIndexOf(' ', end);
-        if (spaceIdx > cursor + Math.floor(maxChars / 2)) {
-          end = spaceIdx;
-        }
-      }
-      const slice = para.slice(cursor, end).trim();
-      if (slice) {
-        chunks.push(`${prefix}${slice}`);
-      }
-      cursor = end;
+    for (const slice of splitOversizedParagraph(para, availableTokens)) {
+      chunks.push(`${prefix}${slice}`);
     }
   }
 
@@ -249,7 +343,8 @@ export function chunkMarkdownDocument(
   input: ChunkMarkdownInput,
 ): KnowledgeChunk[] {
   const chunkTokenLimit = input.chunkTokenLimit ?? DEFAULT_CHUNK_TOKEN_LIMIT;
-  const contentHash = input.contentHash ?? hashContent(input.markdown);
+  const contentHash =
+    input.contentHash ?? hashChunkContent(input.markdown, chunkTokenLimit);
   const sections = splitMarkdownSections(input.title, input.markdown);
 
   const chunks: KnowledgeChunk[] = [];
@@ -261,7 +356,7 @@ export function chunkMarkdownDocument(
     );
     for (let i = 0; i < smallChunks.length; i++) {
       chunks.push({
-        id: `${input.docRef}#${section.sectionId}#${i}`,
+        id: buildChunkId(input.docRef, section.sectionId, i),
         docRef: input.docRef,
         entityRef: input.entityRef,
         sourceType: input.sourceType,
@@ -334,8 +429,8 @@ export function chunkTechDocsSearchIndex(
     const rawPageText = pageEntries
       .map(e => `${e.location}\n${e.title}\n${e.text}`)
       .join('\n\n');
-    const contentHash = hashContent(rawPageText);
-    const usedIds = new Map<string, number>();
+    const contentHash = hashChunkContent(rawPageText, chunkTokenLimit);
+    const usedIds = new Set<string>();
 
     for (let idx = 0; idx < pageEntries.length; idx++) {
       const entry = pageEntries[idx];
@@ -357,7 +452,7 @@ export function chunkTechDocsSearchIndex(
 
       for (let i = 0; i < smallChunks.length; i++) {
         allChunks.push({
-          id: `${docRef}#${sectionId}#${i}`,
+          id: buildChunkId(docRef, sectionId, i),
           docRef,
           entityRef: input.entityRef,
           sourceType: 'techdocs',

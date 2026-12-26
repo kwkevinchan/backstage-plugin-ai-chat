@@ -104,4 +104,83 @@ describe('draftOrgDocument', () => {
     expect(draft.markdown).toContain('## Root Cause');
     expect(draft.supersededUpdate).toBeUndefined();
   });
+
+  it('generates distinct ASCII-safe slugs for pure CJK and mixed non-ASCII titles', () => {
+    const cjkA = draftOrgDocument({
+      kind: 'adr',
+      entityRef: 'component:default/payments',
+      title: '資料庫連線池架構調整',
+      context: 'ctx',
+      decisionOrSummary: 'dec',
+      date: '2026-12-15',
+    });
+    const cjkB = draftOrgDocument({
+      kind: 'adr',
+      entityRef: 'component:default/payments',
+      title: '快取雪崩防護方案',
+      context: 'ctx',
+      decisionOrSummary: 'dec',
+      date: '2026-12-15',
+    });
+
+    expect(cjkA.suggestedPath).toMatch(
+      /^docs\/adr\/ADR-20261215-entry-[0-9a-f]{8}\.md$/,
+    );
+    expect(cjkB.suggestedPath).toMatch(
+      /^docs\/adr\/ADR-20261215-entry-[0-9a-f]{8}\.md$/,
+    );
+    expect(cjkA.suggestedPath).not.toBe(cjkB.suggestedPath);
+
+    const mixedA = draftOrgDocument({
+      kind: 'adr',
+      entityRef: 'component:default/payments',
+      title: '付款服務改用 Kafka',
+      context: 'ctx',
+      decisionOrSummary: 'dec',
+      date: '2026-12-15',
+    });
+    const mixedB = draftOrgDocument({
+      kind: 'adr',
+      entityRef: 'component:default/payments',
+      title: '訂單服務改用 Kafka',
+      context: 'ctx',
+      decisionOrSummary: 'dec',
+      date: '2026-12-15',
+    });
+
+    expect(mixedA.suggestedPath).toMatch(
+      /^docs\/adr\/ADR-20261215-kafka-[0-9a-f]{8}\.md$/,
+    );
+    expect(mixedB.suggestedPath).toMatch(
+      /^docs\/adr\/ADR-20261215-kafka-[0-9a-f]{8}\.md$/,
+    );
+    expect(mixedA.suggestedPath).not.toBe(mixedB.suggestedPath);
+  });
+
+  it('includes supersedesDocRef and supersededUpdate in postmortem drafts', () => {
+    const draft = draftOrgDocument({
+      kind: 'postmortem',
+      entityRef: 'component:default/payments',
+      title: 'Checkout Latency Spike Revised',
+      context: 'Updated impact analysis after log recovery.',
+      decisionOrSummary: 'Misconfigured connection timeout.',
+      supersedesDocRef:
+        'techdocs:component:default/payments/postmortems/2026-12-14-draft',
+      date: '2026-12-15',
+    });
+
+    expect(draft.markdown).toContain(
+      '**Supersedes**: `techdocs:component:default/payments/postmortems/2026-12-14-draft`',
+    );
+    expect(draft.supersededUpdate).toEqual({
+      targetDocRef:
+        'techdocs:component:default/payments/postmortems/2026-12-14-draft',
+      statusBanner:
+        'Status: Superseded by [Checkout Latency Spike Revised](./2026-12-15-checkout-latency-spike-revised.md)',
+    });
+    expect(draft.codeAgentSpec).toContain(
+      'supersedesDocRef: techdocs:component:default/payments/postmortems/2026-12-14-draft',
+    );
+    expect(draft.codeAgentSpec).toContain('Superseded by');
+  });
 });

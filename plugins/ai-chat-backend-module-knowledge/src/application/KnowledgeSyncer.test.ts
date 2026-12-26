@@ -254,4 +254,228 @@ describe('KnowledgeSyncer', () => {
       true,
     );
   });
+
+  it('isolates per-page TechDocs index failures so remaining pages of the same entity still index', async () => {
+    const baseStore = new MemoryKnowledgeStore();
+    const entities: Entity[] = [
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'Component',
+        metadata: {
+          name: 'payments',
+          namespace: 'default',
+          annotations: { 'backstage.io/techdocs-ref': 'dir:.' },
+        },
+      },
+    ];
+
+    const fetchMock = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        docs: [
+          {
+            location: 'broken-page/',
+            title: 'Broken',
+            text: 'Page that fails to write.',
+          },
+          {
+            location: 'healthy-page/',
+            title: 'Healthy',
+            text: 'Healthy failover instructions.',
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch;
+
+    const failingStore: typeof baseStore = Object.assign(
+      Object.create(Object.getPrototypeOf(baseStore)),
+      baseStore,
+      {
+        async index(chunks: Parameters<typeof baseStore.index>[0]) {
+          if (chunks[0]?.docRef.endsWith('/broken-page')) {
+            throw new Error('simulated single-page db error');
+          }
+          return baseStore.index(chunks);
+        },
+      },
+    );
+
+    const syncer = new KnowledgeSyncer({
+      store: failingStore,
+      catalog: { getEntities: async () => ({ items: entities }) },
+      auth: {
+        getOwnServiceCredentials: async () => mockCredentials.service(),
+        getPluginRequestToken: async () => ({ token: 'techdocs-token' }),
+      },
+      discovery: {
+        getBaseUrl: async () => 'http://techdocs.local/api/techdocs',
+      },
+      logger: mockServices.logger.mock(),
+      fetchImpl: fetchMock,
+    });
+
+    const result = await syncer.syncOnce();
+    // 1 catalog entity + 1 healthy TechDocs page succeeded; broken-page logged & skipped.
+    expect(result).toEqual({ indexedDocs: 2, skippedDocs: 0, deletedDocs: 0 });
+    const hits = await baseStore.search('Healthy failover');
+    expect(hits).toHaveLength(1);
+    expect(hits[0].docRef).toBe(
+      'techdocs:component:default/payments/healthy-page',
+    );
+  });
+
+  it('re-chunks Catalog and TechDocs documents when chunkTokenLimit changes', async () => {
+    const store = new MemoryKnowledgeStore();
+    const entities: Entity[] = [
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'Component',
+        metadata: {
+          name: 'payments',
+          namespace: 'default',
+          description: 'Payments service documentation.',
+          annotations: { 'backstage.io/techdocs-ref': 'dir:.' },
+        },
+      },
+    ];
+    const fetchMock = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        docs: [
+          {
+            location: 'guide/',
+            title: 'Guide',
+            text: 'Static TechDocs page body.',
+          },
+        ],
+      }),
+    })) as unknown as typeof fetch;
+
+    const makeSyncer = (chunkTokenLimit: number) =>
+      new KnowledgeSyncer({
+        store,
+        catalog: { getEntities: async () => ({ items: entities }) },
+        auth: {
+          getOwnServiceCredentials: async () => mockCredentials.service(),
+          getPluginRequestToken: async () => ({ token: 'techdocs-token' }),
+        },
+        discovery: {
+          getBaseUrl: async () => 'http://techdocs.local/api/techdocs',
+        },
+        logger: mockServices.logger.mock(),
+        fetchImpl: fetchMock,
+        chunkTokenLimit,
+      });
+
+    expect(await makeSyncer(256).syncOnce()).toEqual({
+      indexedDocs: 2,
+      skippedDocs: 0,
+      deletedDocs: 0,
+    });
+    expect(await makeSyncer(256).syncOnce()).toEqual({
+      indexedDocs: 0,
+      skippedDocs: 2,
+      deletedDocs: 0,
+    });
+    // Changing chunkTokenLimit invalidates both Catalog and TechDocs hashes.
+    expect(await makeSyncer(128).syncOnce()).toEqual({
+      indexedDocs: 2,
+      skippedDocs: 0,
+      deletedDocs: 0,
+    });
+  });
+
+  it('honors AbortSignal by stopping early, forwarding signal to fetch, and skipping deletion on abort', async () => {
+    const store = new MemoryKnowledgeStore();
+    const entities: Entity[] = [
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'Component',
+        metadata: {
+          name: 'alpha',
+          namespace: 'default',
+          description: 'Alpha service.',
+          annotations: { 'backstage.io/techdocs-ref': 'dir:.' },
+        },
+      },
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'Component',
+        metadata: {
+          name: 'beta',
+          namespace: 'default',
+          description: 'Beta service.',
+        },
+      },
+    ];
+
+    let capturedSignal: AbortSignal | undefined;
+    const controller = new AbortController();
+    const fetchMock = jest.fn(async (_url: unknown, init?: RequestInit) => {
+      capturedSignal = init?.signal ?? undefined;
+      controller.abort();
+      throw new Error('aborted');
+    }) as unknown as typeof fetch;
+
+    const deleteSpy = jest.spyOn(store, 'deleteDocument');
+
+    // Seed store first so an aborted run must NOT delete existing docs.
+    const seedSyncer = new KnowledgeSyncer({
+      store,
+      catalog: { getEntities: async () => ({ items: entities }) },
+      auth: {
+        getOwnServiceCredentials: async () => mockCredentials.service(),
+        getPluginRequestToken: async () => ({ token: 'techdocs-token' }),
+      },
+      discovery: {
+        getBaseUrl: async () => 'http://techdocs.local/api/techdocs',
+      },
+      logger: mockServices.logger.mock(),
+      fetchImpl: jest.fn(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          docs: [{ location: 'index/', title: 'Alpha', text: 'Alpha docs.' }],
+        }),
+      })) as unknown as typeof fetch,
+    });
+    await seedSyncer.syncOnce();
+
+    // Already-aborted signal returns immediately without touching catalog or store.
+    const preAborted = new AbortController();
+    preAborted.abort();
+    const getEntitiesSpy = jest.fn(async () => ({ items: entities }));
+    const abortedSyncer = new KnowledgeSyncer({
+      store,
+      catalog: { getEntities: getEntitiesSpy },
+      auth: {
+        getOwnServiceCredentials: async () => mockCredentials.service(),
+        getPluginRequestToken: async () => ({ token: 'techdocs-token' }),
+      },
+      discovery: {
+        getBaseUrl: async () => 'http://techdocs.local/api/techdocs',
+      },
+      logger: mockServices.logger.mock(),
+      fetchImpl: fetchMock,
+    });
+
+    expect(await abortedSyncer.syncOnce(preAborted.signal)).toEqual({
+      indexedDocs: 0,
+      skippedDocs: 0,
+      deletedDocs: 0,
+    });
+    expect(getEntitiesSpy).not.toHaveBeenCalled();
+
+    // Mid-sync abort forwards signal to fetch and skips deleteMissingDocuments.
+    await abortedSyncer.syncOnce(controller.signal);
+    expect(capturedSignal).toBe(controller.signal);
+    expect(deleteSpy).not.toHaveBeenCalled();
+    const preservedHashes = await store.getDocumentHashes();
+    expect(preservedHashes.size).toBe(3);
+    expect(preservedHashes.has('techdocs:component:default/alpha/index')).toBe(
+      true,
+    );
+  });
 });

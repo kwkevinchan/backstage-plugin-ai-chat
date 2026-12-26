@@ -690,6 +690,52 @@ if (POSTGRES_URL) {
         await db.destroy();
       }
     });
+
+    it('indexes duplicate-heading documents and >512-char docRef/sectionId chunks without primary key or varchar(512) errors', async () => {
+      const db: Knex = await pgVectorDbs.init('POSTGRES_16');
+      try {
+        await db.migrate.latest({
+          directory: resolvePackagePath(
+            '@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge',
+            'migrations',
+          ),
+          tableName: KNOWLEDGE_MIGRATIONS_TABLE,
+        });
+
+        const store = new PgKnowledgeStore({ db });
+        const longDocRef = `techdocs:component:default/${'deep-service-'.repeat(
+          30,
+        )}runbook`;
+        const longHeading = `Procedure ${'step-'.repeat(60)}summary`;
+        const { chunkMarkdownDocument } = await import('../../domain/chunking');
+        const chunks = chunkMarkdownDocument({
+          docRef: longDocRef,
+          entityRef: 'component:default/deep-service',
+          sourceType: 'techdocs',
+          title: 'Deep Runbook',
+          markdown: [
+            `# ${longHeading}`,
+            'Primary long section body.',
+            '',
+            '## Example',
+            'First example body.',
+            '',
+            '## Example',
+            'Second example body.',
+            '',
+            '## Example 2',
+            'Third example body.',
+          ].join('\n'),
+        });
+
+        await store.index(chunks);
+        const outline = await store.getOutline(longDocRef);
+        expect(outline?.sections).toHaveLength(4);
+        expect(new Set(outline?.sections.map(s => s.sectionId)).size).toBe(4);
+      } finally {
+        await db.destroy();
+      }
+    });
   });
 }
 
