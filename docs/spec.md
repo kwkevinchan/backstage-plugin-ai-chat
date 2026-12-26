@@ -155,10 +155,10 @@ In each round, the loop renews the lease, reads whether there is a stop request,
 - A Session with an active Run, or with an active delegation, cannot be deleted. Deleting a Session deletes its Runs, records, queue, shares, and images. Archiving a Session cancels a Run that waits for approval.
 - A Session that did not change for `retention.days` is deleted. Pinning and archiving count as a change. With an object store, the Session is written there first. If that write fails, the Session stays.
 - A snapshot share shows the records up to a point. A live share shows new records until it expires, and stays readable up to that point after that.
-- A reader with a share never sees reasoning, the queue, model inputs, or calls that wait for approval. Tool results out of scope show only their status. A reader cannot send or decide.
+- A reader with a share never sees reasoning, the queue, model inputs, or calls that wait for approval. Past the share's output boundary (`includeToolOutputs: false`, or after a live share's `outputsUpToSeq`), tool results show only their status, summaries and async-task notes are omitted, and user messages have their captured `page` context stripped, entity references downgraded to `readable: false` (without the entity snapshot), and text references omitted. A reader cannot send or decide.
 - When several shares apply to a reader, the reader sees the union of them.
 - An ALLOW of the permission policy does not open Sessions that are not shared. A DENY closes a Session even for its owner.
-- A fork has a new owner. It has the user messages, answers, plans, and images that the caller can see. It does not have tool calls, approvals, summaries, reasoning, the queue, or shares. Auto-approval is off in a fork. A fork of an expired Session has no images.
+- A fork has a new owner. It has the user messages, answers, plans, and images that the caller can see. It does not have tool calls, approvals, summaries, reasoning, the queue, or shares. When a non-owner forks a shared Session, every copied user message's entity references and entity-bound `page` context are re-checked against the caller's own Catalog read permissions: unreadable entity references are downgraded to `readable: false` without the entity snapshot, and pages bound to unreadable entities are stripped. Auto-approval is off in a fork. A fork of an expired Session has no images.
 
 ## 8. Message content: images, references, and pages
 

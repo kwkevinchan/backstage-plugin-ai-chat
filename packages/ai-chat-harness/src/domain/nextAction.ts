@@ -108,8 +108,9 @@ export function decideNextAction(
   }
   const open = calls.filter(call => !withResult.has(call.callId));
 
+  const currentRunId = currentRunIdOf(items);
   if (
-    lastFlowItem(items)?.kind === 'agent_message' &&
+    lastFlowItem(items, currentRunId)?.kind === 'agent_message' &&
     open.length === 0 &&
     unreadInserted(items).length === 0
   ) {
@@ -160,21 +161,47 @@ export function decisionOf(
 }
 
 /**
+ * The `runId` of the latest run start (`isRunStart`), or `undefined` when the
+ * log has no run start or the start carries no `runId` (legacy/unit inputs).
+ */
+function currentRunIdOf(items: readonly Item[]): string | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (isRunStart(items[i])) {
+      return items[i].runId;
+    }
+  }
+  return undefined;
+}
+
+/**
  * The last item of the conversation: a message of the user or the model, a
  * tool call or a tool result. Approvals, starts, plans, notes, summaries and
  * reasoning are written beside the conversation and do not change what comes
- * next.
+ * next. When `currentRunId` is known, an `agent_message` from another run (or
+ * without a `runId`, such as a background delegation report) does not end the
+ * foreground run.
  */
-function lastFlowItem(items: readonly Item[]): Item | undefined {
+function lastFlowItem(
+  items: readonly Item[],
+  currentRunId: string | undefined,
+): Item | undefined {
   for (let i = items.length - 1; i >= 0; i--) {
-    const kind = items[i].kind;
+    const item = items[i];
+    const kind = item.kind;
+    if (
+      kind === 'agent_message' &&
+      currentRunId !== undefined &&
+      item.runId !== currentRunId
+    ) {
+      continue;
+    }
     if (
       kind === 'user_message' ||
       kind === 'agent_message' ||
       kind === 'tool_call' ||
       kind === 'tool_result'
     ) {
-      return items[i];
+      return item;
     }
   }
   return undefined;

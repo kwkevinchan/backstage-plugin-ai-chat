@@ -15,10 +15,13 @@
  */
 
 import type {
+  AgentDefinition,
   Clock,
   ContextBudget,
   Limits,
+  ReasoningEffort,
 } from '@kwkevinchan/ai-chat-harness';
+import { isExternalAgent } from '../externalRuntime/externalAgent';
 import {
   portalSummaryOf,
   runLimits,
@@ -47,6 +50,60 @@ export type RunSettings = {
   /** Whether `aiChat.input.pageSnapshot.enabled` is true (gates `read_current_page`). */
   pageSnapshotEnabled?: boolean;
 };
+
+/**
+ * Strips a message's `page` context down to `{ path, entityRef }` for the run
+ * context payload. Full snapshots live on the `user_message` item in the log.
+ */
+export function minimalRunPage(page?: {
+  path: string;
+  entityRef?: string;
+}): { path: string; entityRef?: string } | undefined {
+  if (page === undefined) return undefined;
+  return {
+    path: page.path,
+    ...(page.entityRef !== undefined && { entityRef: page.entityRef }),
+  };
+}
+
+/**
+ * Resolves the effective model and reasoning effort for a new run from the
+ * session defaults and any per-message overrides, returning both the catalog
+ * resolution and the row fields to persist on `runs` (omitted for external
+ * runtime agents).
+ */
+export function resolveRunModel(
+  models: ModelCatalog,
+  agent: Pick<AgentDefinition, 'id' | 'model' | 'allowedModels' | 'runtime'>,
+  session: Pick<Session, 'modelId' | 'reasoningEffort'>,
+  input?: { modelId?: string; reasoningEffort?: ReasoningEffort },
+): {
+  resolved: ReturnType<ModelCatalog['resolveForAgent']>;
+  runModel?: { modelId: string; reasoningEffort?: ReasoningEffort };
+} {
+  const requestedModelId = input?.modelId ?? session.modelId;
+  const sameModelAsSession =
+    input?.modelId === undefined || input.modelId === session.modelId;
+  const inheritedReasoning = sameModelAsSession
+    ? session.reasoningEffort
+    : undefined;
+  const requestedReasoningEffort = input?.reasoningEffort ?? inheritedReasoning;
+  const resolved = models.resolveForAgent(agent, {
+    ...(requestedModelId !== undefined && { modelId: requestedModelId }),
+    ...(requestedReasoningEffort !== undefined && {
+      reasoningEffort: requestedReasoningEffort,
+    }),
+  });
+  const runModel = isExternalAgent(agent)
+    ? undefined
+    : {
+        modelId: resolved.modelId,
+        ...(resolved.reasoningEffort !== undefined && {
+          reasoningEffort: resolved.reasoningEffort,
+        }),
+      };
+  return { resolved, runModel };
+}
 
 /**
  * What the loop needs to run `run` of `session` for `principal`: the agent,

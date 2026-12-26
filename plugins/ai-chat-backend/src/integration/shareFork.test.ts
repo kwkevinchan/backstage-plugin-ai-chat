@@ -22,7 +22,11 @@ import request from 'supertest';
 import { createRouter } from '../adapters/http';
 import { IMAGES } from '../__testUtils__/images';
 import type { Principal } from '../domain';
-import { createWorld, testInputConfig } from './__testUtils__';
+import {
+  createWorld,
+  FakeEntityReader,
+  testInputConfig,
+} from './__testUtils__';
 
 type World = Awaited<ReturnType<typeof createWorld>>;
 type Backend = ReturnType<World['backend']> & { app: express.Express };
@@ -554,6 +558,230 @@ describe('forking a shared session and shared view metadata (P2-05)', () => {
     ).body;
     expect(bobDetail.items.map((i: { text?: string }) => i.text)).not.toContain(
       'Question four after snapshot',
+    );
+  });
+
+  it('masks user_message page and references past outputsUpToSeq over GET and live SSE, and re-checks Catalog permissions on non-owner fork', async () => {
+    const entities = new FakeEntityReader([
+      {
+        ref: 'component:default/public-svc',
+        facts: {
+          title: 'Public Service',
+          description: 'Publicly readable catalog description',
+        },
+      },
+      {
+        ref: 'component:default/secret-svc',
+        facts: {
+          title: 'Secret Service',
+          description: 'Owner-only secret catalog description',
+        },
+        readers: ['user:default/jane'],
+      },
+    ]);
+
+    let releaseTurn2!: () => void;
+    let turn2StartedResolve!: () => void;
+    const turn2Started = new Promise<void>(resolve => {
+      turn2StartedResolve = resolve;
+    });
+    const turn2Gate = new Promise<void>(resolve => {
+      releaseTurn2 = resolve;
+    });
+
+    const b = await start(
+      [[say('Turn 1 answer')], read('secret-tool-arg'), [say('Turn 2 answer')]],
+      { entities },
+    );
+    const originalInvoke = world.actions.invoke;
+    world.actions.invoke = async options => {
+      if (options.id === 'demo:read') {
+        turn2StartedResolve();
+        await turn2Gate;
+        return { output: { secretToolData: 'never-shared-over-sse' } };
+      }
+      return originalInvoke(options);
+    };
+    const id = await newSession(b);
+
+    // Turn 1: full page (snapshot, data, alerts, dialogs, entityRef) + entity & text references.
+    await send(b, id, 'Turn 1 question', {
+      page: {
+        path: '/catalog/default/component/secret-svc',
+        entityRef: 'component:default/secret-svc',
+        title: 'Secret Service',
+        alerts: ['Turn 1 secret alert'],
+        dialogs: ['Turn 1 secret dialog'],
+        snapshot: 'Turn 1 secret page snapshot',
+        data: { token: 'turn1-secret-data' },
+      },
+      references: [
+        { kind: 'entity', entityRef: 'component:default/public-svc' },
+        { kind: 'entity', entityRef: 'component:default/secret-svc' },
+        { kind: 'text', text: 'Turn 1 pasted confidential snippet' },
+      ],
+    });
+
+    // Share A: snapshot with includeToolOutputs: false for cara -> Turn 1 is past outputsUpToSeq (0).
+    await as('jane', request(b.app).post(`/sessions/${id}/shares`))
+      .send({
+        subjectRef: 'user:default/cara',
+        mode: 'snapshot',
+        includeToolOutputs: false,
+      })
+      .expect(201);
+
+    const caraGet = (
+      await as('cara', request(b.app).get(`/sessions/${id}`)).expect(200)
+    ).body;
+    const caraTurn1 = caraGet.items.find(
+      (i: { kind: string; text?: string }) =>
+        i.kind === 'user_message' && i.text === 'Turn 1 question',
+    );
+    expect(caraTurn1).toBeDefined();
+    expect(caraTurn1.page).toBeUndefined();
+    expect(caraTurn1.references).toEqual([
+      {
+        kind: 'entity',
+        entityRef: 'component:default/public-svc',
+        readable: false,
+      },
+      {
+        kind: 'entity',
+        entityRef: 'component:default/secret-svc',
+        readable: false,
+      },
+    ]);
+    const caraJson = JSON.stringify(caraGet);
+    expect(caraJson).not.toContain('Turn 1 secret page snapshot');
+    expect(caraJson).not.toContain('turn1-secret-data');
+    expect(caraJson).not.toContain('Turn 1 secret alert');
+    expect(caraJson).not.toContain('Turn 1 secret dialog');
+    expect(caraJson).not.toContain('Owner-only secret catalog description');
+    expect(caraJson).not.toContain('Turn 1 pasted confidential snippet');
+
+    // Share B: live share for bob (outputsUpToSeq = Turn 1 end; Turn 2 is after cutoff).
+    await as('jane', request(b.app).post(`/sessions/${id}/shares`))
+      .send({
+        subjectRef: 'user:default/bob',
+        mode: 'live',
+        includeToolOutputs: true,
+        includeLaterToolOutputs: false,
+      })
+      .expect(201);
+
+    // Start Turn 2 with sensitive page (snapshot + alerts + dialogs) + references after the live share cutoff.
+    const turn2Done = new Promise<void>((resolve, reject) => {
+      as('jane', request(b.app).post(`/sessions/${id}/runs`))
+        .send({
+          text: 'Turn 2 question',
+          page: {
+            path: '/catalog/default/component/secret-svc',
+            entityRef: 'component:default/secret-svc',
+            alerts: ['Turn 2 secret alert'],
+            dialogs: ['Turn 2 secret dialog'],
+            snapshot: 'Turn 2 secret page snapshot',
+          },
+          references: [
+            { kind: 'entity', entityRef: 'component:default/secret-svc' },
+            { kind: 'text', text: 'Turn 2 pasted confidential snippet' },
+          ],
+        })
+        .expect(200)
+        .end(err => (err ? reject(err) : resolve()));
+    });
+    await turn2Started;
+
+    // Bob follows Turn 2 over SSE while it runs, then Turn 2 completes.
+    const bobSsePromise = new Promise<request.Response>((resolve, reject) => {
+      as('bob', request(b.app).get(`/sessions/${id}/stream`))
+        .expect(200)
+        .end((err, res) => (err ? reject(err) : resolve(res)));
+    });
+    // Wait briefly for SSE to subscribe and perform its initial poll before releasing Turn 2.
+    await new Promise(r => setTimeout(r, 30));
+    releaseTurn2();
+    await turn2Done;
+    const bobSse = await bobSsePromise;
+
+    // SSE stream must NOT leak Turn 2's page content, entity snapshot, text reference, or tool output.
+    expect(bobSse.text).toContain('Turn 2 answer');
+    expect(bobSse.text).not.toContain('Turn 2 secret page snapshot');
+    expect(bobSse.text).not.toContain('Turn 2 secret alert');
+    expect(bobSse.text).not.toContain('Turn 2 secret dialog');
+    expect(bobSse.text).not.toContain('Owner-only secret catalog description');
+    expect(bobSse.text).not.toContain('Turn 2 pasted confidential snippet');
+    expect(bobSse.text).not.toContain('never-shared-over-sse');
+
+    // GET as bob: Turn 1 (before cutoff) keeps its data, Turn 2 (after cutoff) is redacted.
+    const bobGet = (
+      await as('bob', request(b.app).get(`/sessions/${id}`)).expect(200)
+    ).body;
+    const bobTurn1 = bobGet.items.find(
+      (i: { kind: string; text?: string }) =>
+        i.kind === 'user_message' && i.text === 'Turn 1 question',
+    );
+    const bobTurn2 = bobGet.items.find(
+      (i: { kind: string; text?: string }) =>
+        i.kind === 'user_message' && i.text === 'Turn 2 question',
+    );
+    expect(bobTurn1.page?.data).toEqual({ token: 'turn1-secret-data' });
+    expect(bobTurn1.page?.alerts).toEqual(['Turn 1 secret alert']);
+    expect(bobTurn1.page?.dialogs).toEqual(['Turn 1 secret dialog']);
+    expect(bobTurn2.page).toBeUndefined();
+    expect(bobTurn2.references).toEqual([
+      {
+        kind: 'entity',
+        entityRef: 'component:default/secret-svc',
+        readable: false,
+      },
+    ]);
+    expect(JSON.stringify(bobTurn2)).not.toContain(
+      'Turn 2 secret page snapshot',
+    );
+    expect(JSON.stringify(bobTurn2)).not.toContain(
+      'Turn 2 pasted confidential snippet',
+    );
+
+    // Non-owner fork by bob from the includeToolOutputs: true Turn 1 scope:
+    // bob can read public-svc (kept with entity snapshot) but NOT secret-svc
+    // (downgraded to readable: false and secret-svc page stripped).
+    const bobFork = (
+      await as('bob', request(b.app).post(`/sessions/${id}/fork`)).expect(201)
+    ).body;
+    const bobForkDetail = (
+      await as('bob', request(b.app).get(`/sessions/${bobFork.id}`)).expect(200)
+    ).body;
+    const forkedTurn1 = bobForkDetail.items.find(
+      (i: { kind: string; text?: string }) =>
+        i.kind === 'user_message' && i.text === 'Turn 1 question',
+    );
+    expect(forkedTurn1).toBeDefined();
+    expect(forkedTurn1.page).toBeUndefined();
+    expect(forkedTurn1.references).toEqual([
+      expect.objectContaining({
+        kind: 'entity',
+        entityRef: 'component:default/public-svc',
+        readable: true,
+        entity: expect.objectContaining({
+          description: 'Publicly readable catalog description',
+        }),
+      }),
+      {
+        kind: 'entity',
+        entityRef: 'component:default/secret-svc',
+        readable: false,
+      },
+      {
+        kind: 'text',
+        text: 'Turn 1 pasted confidential snippet',
+      },
+    ]);
+    expect(JSON.stringify(forkedTurn1)).not.toContain(
+      'Owner-only secret catalog description',
+    );
+    expect(JSON.stringify(forkedTurn1)).not.toContain(
+      'Turn 1 secret page snapshot',
     );
   });
 });

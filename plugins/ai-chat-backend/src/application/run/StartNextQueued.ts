@@ -16,7 +16,12 @@
 
 import type { ModelCatalog } from '../models/ModelCatalog';
 import type { Principal, QueuedMessage, Session } from '../../domain';
-import { buildRunRequest, type RunSettings } from './buildRunRequest';
+import {
+  buildRunRequest,
+  minimalRunPage,
+  resolveRunModel,
+  type RunSettings,
+} from './buildRunRequest';
 import type { ActivityNotifier } from './notifyActivity';
 import { launchRun } from './launchRun';
 import type { RunSlot } from './runSlots';
@@ -91,7 +96,10 @@ export class StartNextQueued {
     slot: RunSlot,
   ): Promise<{ run: RunHandle; message: QueuedMessage } | undefined> {
     const { queue, agents, models, clock, settings } = this.deps;
-    const started = await queue.startNext(session.id);
+    if ((await queue.list(session.id)).length === 0) return undefined;
+    const agent = await agents.agent(session.agentId);
+    const { runModel } = resolveRunModel(models, agent, session);
+    const started = await queue.startNext(session.id, runModel);
     if (!started) return undefined;
     const { run, message } = started;
     const handle = await launchRun(
@@ -99,13 +107,14 @@ export class StartNextQueued {
       run,
       slot,
       async recordStart => {
+        const page = minimalRunPage(message.page);
         const request = await buildRunRequest(
           { agents, models, clock, settings },
           {
             session,
             run,
             principal,
-            ...(message.page && { page: message.page }),
+            ...(page !== undefined && { page }),
           },
         );
         // No request of the user starts this run, so the event says whose

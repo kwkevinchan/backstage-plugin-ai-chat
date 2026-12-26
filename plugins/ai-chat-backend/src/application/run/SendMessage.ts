@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-import { isExternalAgent } from '../externalRuntime/externalAgent';
 import { DEFAULT_MODEL_ID, type ModelCatalog } from '../models/ModelCatalog';
 import {
   CONTEXT_PROVIDER_TIMEOUT_MS,
@@ -30,7 +29,12 @@ import {
   type Principal,
   type Session,
 } from '../../domain';
-import { buildRunRequest, type RunSettings } from './buildRunRequest';
+import {
+  buildRunRequest,
+  minimalRunPage,
+  resolveRunModel,
+  type RunSettings,
+} from './buildRunRequest';
 import { readableEntityRef } from '../page/entityContext';
 import {
   resolvePageContextForMessage,
@@ -140,20 +144,12 @@ export class SendMessage {
   ): Promise<RunHandle> {
     const { runs, items, agents, models, clock, settings } = this.deps;
     const agent = await agents.agent(session.agentId);
-    const requestedModelId = input.modelId ?? session.modelId;
-    const sameModelAsSession =
-      input.modelId === undefined || input.modelId === session.modelId;
-    const inheritedReasoning = sameModelAsSession
-      ? session.reasoningEffort
-      : undefined;
-    const requestedReasoningEffort =
-      input.reasoningEffort ?? inheritedReasoning;
-    const resolved = models.resolveForAgent(agent, {
-      ...(requestedModelId !== undefined && { modelId: requestedModelId }),
-      ...(requestedReasoningEffort !== undefined && {
-        reasoningEffort: requestedReasoningEffort,
-      }),
-    });
+    const { resolved, runModel } = resolveRunModel(
+      models,
+      agent,
+      session,
+      input,
+    );
     const imagesEnabled =
       resolved.modelId !== DEFAULT_MODEL_ID
         ? resolved.metadata.images
@@ -176,17 +172,7 @@ export class SendMessage {
       page: input.page,
     });
 
-    const run = await runs.start(
-      session.id,
-      isExternalAgent(agent)
-        ? undefined
-        : {
-            modelId: resolved.modelId,
-            ...(resolved.reasoningEffort !== undefined && {
-              reasoningEffort: resolved.reasoningEffort,
-            }),
-          },
-    );
+    const run = await runs.start(session.id, runModel);
     return launchRun(this.deps, run, slot, async recordStart => {
       await recordStart({
         eventId: 'run-start',
@@ -198,6 +184,7 @@ export class SendMessage {
         principal: input.principal,
         page,
       });
+      const runPage = minimalRunPage(page);
       const request = await buildRunRequest(
         { agents, models, clock, settings },
         {
@@ -205,7 +192,7 @@ export class SendMessage {
             bound === undefined ? session : { ...session, entityRef: bound },
           run,
           principal: input.principal,
-          page,
+          ...(runPage !== undefined && { page: runPage }),
           portal: input.portal,
         },
       );

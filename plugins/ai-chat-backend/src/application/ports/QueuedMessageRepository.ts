@@ -18,6 +18,7 @@ import type {
   Item,
   MessageReference,
   PageContext,
+  ReasoningEffort,
 } from '@kwkevinchan/ai-chat-harness';
 import type { LeasedRun, QueuedMessage } from '../../domain';
 
@@ -84,6 +85,7 @@ export interface QueuedMessageRepository {
    */
   startNext(
     sessionId: string,
+    opts?: { modelId?: string; reasoningEffort?: ReasoningEffort },
   ): Promise<{ run: LeasedRun; message: QueuedMessage } | undefined>;
 
   /**

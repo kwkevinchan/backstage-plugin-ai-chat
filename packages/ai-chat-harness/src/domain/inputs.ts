@@ -17,6 +17,8 @@
 import type { Item } from './item';
 
 type Range = {
+  /** The `runId` of the first message of the run, if present. */
+  runId?: string;
   /** The inserted messages of the run, in the order of `seq`. */
   inserted: Item[];
   /** The largest `readUpToSeq` of the model output of the run, or 0. */
@@ -36,6 +38,17 @@ function isInserted(item: Item): boolean {
 }
 
 /**
+ * When the run's opening `user_message` carries a `runId`, only outputs with
+ * the same `runId` count as reads of that run's inserted messages (a
+ * background delegation report written with `runId: undefined` must not mark
+ * pending foreground inserts as read). Legacy/unit records without a `runId`
+ * on the run start stay backwards compatible.
+ */
+function belongsToRun(item: Item, rangeRunId: string | undefined): boolean {
+  return rangeRunId === undefined || item.runId === rangeRunId;
+}
+
+/**
  * Cuts the log into runs by the messages that are not inserted: each such
  * message is the first message of a run (so the cut needs no `runId`), and the
  * messages inserted after it belong to the same run.
@@ -45,10 +58,13 @@ function rangesOf(items: readonly Item[]): Range[] {
   for (const item of items) {
     const range = ranges[ranges.length - 1];
     if (isRunStart(item)) {
-      ranges.push({ inserted: [], readUpTo: 0 });
+      ranges.push({ runId: item.runId, inserted: [], readUpTo: 0 });
     } else if (isInserted(item)) {
       range.inserted.push(item);
-    } else if (item.kind === 'agent_message' || item.kind === 'tool_call') {
+    } else if (
+      (item.kind === 'agent_message' || item.kind === 'tool_call') &&
+      belongsToRun(item, range.runId)
+    ) {
       // An item with no mark (P1) counts as having read up to its own seq.
       range.readUpTo = Math.max(range.readUpTo, item.readUpToSeq ?? item.seq);
     }
@@ -191,12 +207,15 @@ export function inCausalOrder(items: readonly Item[]): readonly Item[] {
 function placeInserted(run: Item[]): Item[] {
   const inserted = run.filter(isInserted);
   if (inserted.length === 0) return run;
+  const rangeRunId =
+    run.length > 0 && isRunStart(run[0]) ? run[0].runId : undefined;
   const before = new Map<number, Item[]>();
   const unread: Item[] = [];
   for (const message of inserted) {
     const at = run.findIndex(
       item =>
         (item.kind === 'agent_message' || item.kind === 'tool_call') &&
+        belongsToRun(item, rangeRunId) &&
         (item.readUpToSeq ?? item.seq) >= message.seq,
     );
     if (at < 0) unread.push(message);

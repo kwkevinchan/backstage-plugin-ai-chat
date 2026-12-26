@@ -14,7 +14,12 @@
  * limitations under the License.
  */
 
-import type { Item, ToolResultBody } from '@kwkevinchan/ai-chat-harness';
+import type {
+  Item,
+  MessageReference,
+  ToolResultBody,
+  UserMessageBody,
+} from '@kwkevinchan/ai-chat-harness';
 import type { Share } from './share';
 
 /**
@@ -107,9 +112,11 @@ export function effectiveShare(
  * The items `viewer` may see at `now` (SH-08, SH-09, SH-11). The owner sees
  * every item. Anyone else sees the items of `share`: seq at most the limit
  * from {@link visibleSeqLimit}, tool results past `outputsUpToSeq` reduced to
- * a status, and summaries and notes past that bound left out whole. A `reasoning`
- * item is never shown to anyone else (D-33): no share includes it. The input
- * is not changed.
+ * a status, summaries and notes past that bound left out whole, and
+ * `user_message` items past that bound stripped of `page` context and with
+ * `references` downgraded (entity snapshots removed, text snippets omitted).
+ * A `reasoning` item is never shown to anyone else (D-33): no share includes
+ * it. The input is not changed.
  */
 export function visibleItems(
   items: readonly Item[],
@@ -150,6 +157,14 @@ export function visibleItems(
       visible.push(redactedResult(item));
       continue;
     }
+    if (
+      item.kind === 'user_message' &&
+      outputLimit !== undefined &&
+      item.seq > outputLimit
+    ) {
+      visible.push(redactedUserMessage(item));
+      continue;
+    }
     if (item.kind === 'approval') {
       const { page: _ignored, ...rest } = item;
       visible.push(rest);
@@ -158,6 +173,29 @@ export function visibleItems(
     visible.push({ ...item });
   }
   return visible;
+}
+
+/**
+ * Strips owner-captured `page` context and downgrades `references` on a
+ * `user_message` past `outputsUpToSeq`: entity references lose their Catalog
+ * snapshot (`readable: false`) and text snippet references are omitted.
+ */
+function redactedUserMessage(item: Item & UserMessageBody): Item {
+  const { page: _ignoredPage, references, ...rest } = item;
+  if (!references || references.length === 0) {
+    return rest;
+  }
+  const redactedRefs: MessageReference[] = [];
+  for (const ref of references) {
+    if (ref.kind === 'entity') {
+      redactedRefs.push({
+        kind: 'entity',
+        entityRef: ref.entityRef,
+        readable: false,
+      });
+    }
+  }
+  return redactedRefs.length > 0 ? { ...rest, references: redactedRefs } : rest;
 }
 
 /** Status and fixed denial code only. `message` and `truncated` would carry the output too. */

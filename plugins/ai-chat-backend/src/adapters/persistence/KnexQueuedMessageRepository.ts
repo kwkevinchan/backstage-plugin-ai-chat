@@ -21,6 +21,7 @@ import type {
   ItemDraft,
   MessageReference,
   PageContext,
+  ReasoningEffort,
   RunStatus,
 } from '@kwkevinchan/ai-chat-harness';
 import type { Knex } from 'knex';
@@ -259,6 +260,7 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
 
   async startNext(
     sessionId: string,
+    opts?: { modelId?: string; reasoningEffort?: ReasoningEffort },
   ): Promise<{ run: LeasedRun; message: QueuedMessage } | undefined> {
     try {
       return await this.knex.transaction(async trx => {
@@ -273,6 +275,8 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
             leaseSeconds: this.leaseSeconds,
           },
           sessionId,
+          undefined,
+          opts,
         );
         // An empty queue has nothing to start, whatever the runs of the user:
         // it answers `undefined` before the limit is counted. It takes no lock;
