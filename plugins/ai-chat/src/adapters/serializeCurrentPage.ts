@@ -237,13 +237,15 @@ function visibleTextOf(
     for (let child = container.firstChild; child; child = child.nextSibling) {
       if (child.nodeType === 1 && (child as Element).tagName === 'SLOT') {
         const slot = child as HTMLSlotElement;
-        const assigned =
-          typeof slot.assignedNodes === 'function'
-            ? slot.assignedNodes({ flatten: true })
-            : [];
-        if (assigned.length > 0) {
-          for (const node of assigned) walk(node);
+        if (skipRoots?.has(slot) || isHiddenElement(slot)) {
+          continue;
+        }
+        if (typeof slot.assignedNodes === 'function') {
+          for (const node of slot.assignedNodes({ flatten: true })) {
+            walk(node);
+          }
         } else if (
+          !slot.getAttribute('name') &&
           hostLightFallback &&
           hostLightFallback.childNodes.length > 0
         ) {
@@ -396,8 +398,8 @@ function truncateLogText(text: string, maxChars: number): string {
     return false;
   };
 
-  // Reserve room for error-keyword lines (newest first) up to ~60% of budget
-  // so tail lines still get space below them.
+  // Reserve room for error-keyword lines (newest first), leaving at least
+  // min(40%, 200) chars for tail lines below them.
   const errorBudget = Math.max(Math.floor(maxChars * 0.6), maxChars - 200);
   for (let i = lines.length - 1; i >= 0; i--) {
     if (LOG_ERROR_PATTERN.test(lines[i])) {
@@ -406,17 +408,33 @@ function truncateLogText(text: string, maxChars: number): string {
   }
 
   // Fill remaining budget from the tail backwards (keeps final stack traces/output).
+  // Stop after a few consecutive lines fail to fit so large logs do not scan back
+  // to unrelated short lines near the top.
+  let tailMisses = 0;
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!kept.has(i)) {
-      if (!tryAdd(i, maxChars)) {
-        // If one single tail line is unusually long, skip it and see if shorter tail lines fit.
-        if (renderIndices(kept).length >= maxChars - 20) break;
+      if (tryAdd(i, maxChars)) {
+        tailMisses = 0;
+      } else {
+        tailMisses += 1;
+        if (tailMisses >= 3 || renderIndices(kept).length >= maxChars - 20) {
+          break;
+        }
       }
     }
   }
 
   if (kept.size === 0) {
-    return clampText(text, maxChars);
+    let targetLine = lines[lines.length - 1];
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (LOG_ERROR_PATTERN.test(lines[i])) {
+        targetLine = lines[i];
+        break;
+      }
+    }
+    const keepLen = maxChars - LOG_OMITTED_MARKER.length - 1;
+    if (keepLen <= 0) return clampText(targetLine, maxChars);
+    return `${LOG_OMITTED_MARKER}\n${targetLine.slice(-keepLen)}`;
   }
   const rendered = renderIndices(kept);
   return rendered.length <= maxChars ? rendered : clampText(rendered, maxChars);

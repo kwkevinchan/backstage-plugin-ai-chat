@@ -315,4 +315,73 @@ describe('serializeCurrentPage', () => {
     expect(result.snapshot).toContain('[... omitted ...]');
     expect(result.snapshot).not.toContain('processing batch step 0');
   });
+
+  it('does not leak unslotted light DOM into empty named slots and respects hidden/ignored slots', () => {
+    document.body.innerHTML = `<main><div id="shadow-slot-host"></div></main>`;
+    const host = document.getElementById('shadow-slot-host')!;
+    host.innerHTML = `
+      <span slot="visible">Assigned visible text</span>
+      <span slot="ignored">Secret inside ignored slot</span>
+      <span slot="hidden">Secret inside hidden slot</span>
+      <span class="unslotted">Unslotted invisible light DOM</span>
+    `;
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `
+      <section>
+        <h2>Shadow Slot Card</h2>
+        <p><slot name="visible"></slot></p>
+        <p><slot name="empty-badge"></slot></p>
+        <p><slot name="ignored" data-ai-chat-ignore="true"></slot></p>
+        <p><slot name="hidden" hidden></slot></p>
+      </section>
+    `;
+
+    const result = serializeCurrentPage({ maxChars: 2000 });
+    expect(result.snapshot).toBeDefined();
+    expect(result.snapshot).toContain('Shadow Slot Card');
+    expect(result.snapshot).toContain('Assigned visible text');
+    // Assigned visible text must appear once, not duplicated by empty-badge slot.
+    expect(result.snapshot!.split('Assigned visible text').length - 1).toBe(1);
+    // Unslotted light DOM and hidden/ignored slot contents must not leak.
+    expect(result.snapshot).not.toContain('Unslotted invisible light DOM');
+    expect(result.snapshot).not.toContain('Secret inside ignored slot');
+    expect(result.snapshot).not.toContain('Secret inside hidden slot');
+  });
+
+  it('stops scanning tail log lines early instead of pulling unrelated short top lines into the tail', () => {
+    const lines = [
+      'TOP_SHORT',
+      ...Array.from(
+        { length: 400 },
+        (_, i) =>
+          `2026-12-25T10:00:00Z [INFO] worker heartbeat tick=${String(
+            i,
+          ).padStart(4, '0')} ok=true`,
+      ),
+    ];
+    document.body.innerHTML = `<main><pre>${lines.join('\n')}</pre></main>`;
+
+    const result = serializeCurrentPage({ maxChars: 500 });
+    expect(result.snapshot).toBeDefined();
+    expect(result.snapshot!.length).toBeLessThanOrEqual(500);
+    expect(result.snapshot).toContain('tick=0399');
+    expect(result.snapshot).not.toContain('TOP_SHORT');
+  });
+
+  it('preserves the tail of the latest error line when every single log line exceeds the log budget', () => {
+    const pad = 'x'.repeat(550);
+    const lines = [
+      `{"level":"INFO","msg":"startup_first_line","pad":"${pad}"}`,
+      `{"level":"INFO","msg":"middle_line","pad":"${pad}"}`,
+      `{"level":"ERROR","pad":"${pad}","msg":"fatal_final_error_detail"}`,
+    ];
+    document.body.innerHTML = `<main><pre>${lines.join('\n')}</pre></main>`;
+
+    const result = serializeCurrentPage({ maxChars: 420 });
+    expect(result.snapshot).toBeDefined();
+    expect(result.snapshot!.length).toBeLessThanOrEqual(420);
+    expect(result.snapshot).toContain('[... omitted ...]');
+    expect(result.snapshot).toContain('fatal_final_error_detail');
+    expect(result.snapshot).not.toContain('startup_first_line');
+  });
 });
