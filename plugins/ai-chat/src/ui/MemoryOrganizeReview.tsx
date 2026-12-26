@@ -113,7 +113,7 @@ function SuggestedChange({
             <span className={cx('chat-memories-organize-label')}>
               {change.type === 'merge' ? 'Merged result' : 'Rewritten result'}
             </span>
-            {change.type === 'merge' && <MemoryBadges memory={change.result} />}
+            <MemoryBadges memory={change.result} />
           </div>
           <textarea
             className={cx('chat-memories-textarea')}

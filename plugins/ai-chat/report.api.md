@@ -258,6 +258,8 @@ export interface ChatMemory {
   // (undocumented)
   lastUsedAt: string;
   // (undocumented)
+  pinned?: boolean;
+  // (undocumented)
   source: ChatMemorySource;
   // (undocumented)
   sourceRunId?: string;
@@ -273,6 +275,10 @@ export type ChatMemoryKind = 'short_term' | 'long_term';
 // @public
 export interface ChatMemoryListResponse {
   // (undocumented)
+  coreMaxChars?: number;
+  // (undocumented)
+  coreUsedChars?: number;
+  // (undocumented)
   limit?: number;
   // (undocumented)
   longTermCount?: number;
@@ -282,6 +288,8 @@ export interface ChatMemoryListResponse {
   memories: ChatMemory[];
   // (undocumented)
   organizeEnabled?: boolean;
+  // (undocumented)
+  pinnedCount?: number;
 }
 
 // @public
@@ -328,6 +336,7 @@ export type ChatMemoryOrganizePreviewChange =
       result: {
         source: ChatMemorySource;
         kind: ChatMemoryKind;
+        pinned?: boolean;
       };
       sources: ChatMemoryOrganizeSource[];
     }
@@ -338,6 +347,7 @@ export type ChatMemoryOrganizePreviewChange =
       result: {
         source: ChatMemorySource;
         kind: ChatMemoryKind;
+        pinned?: boolean;
       };
       sources: ChatMemoryOrganizeSource[];
     }
@@ -355,6 +365,8 @@ export interface ChatMemoryOrganizeSource {
   id: string;
   // (undocumented)
   kind: ChatMemoryKind;
+  // (undocumented)
+  pinned?: boolean;
   // (undocumented)
   revision: string;
   // (undocumented)
@@ -380,6 +392,8 @@ export interface CreateChatMemoryRequest {
   content: string;
   // (undocumented)
   kind?: ChatMemoryKind;
+  // (undocumented)
+  pinned?: boolean;
 }
 
 // @public
@@ -391,5 +405,7 @@ export interface UpdateChatMemoryRequest {
   content?: string;
   // (undocumented)
   kind?: ChatMemoryKind;
+  // (undocumented)
+  pinned?: boolean;
 }
 ```

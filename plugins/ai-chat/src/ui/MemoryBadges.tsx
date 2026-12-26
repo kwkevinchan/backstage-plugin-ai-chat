@@ -25,14 +25,21 @@ function sourceLabel(source: ChatMemorySource): string {
   return source === 'stated' ? 'Stated' : 'Inferred';
 }
 
-/** How long a memory is kept, and where it is from. */
+/** How long a memory is kept, whether it is pinned in core, and where it is from. */
 export function MemoryBadges({
   memory,
 }: {
-  memory: { kind: ChatMemoryKind; source: ChatMemorySource };
+  memory: { kind: ChatMemoryKind; source: ChatMemorySource; pinned?: boolean };
 }) {
   return (
     <div className={cx('chat-memories-badges')}>
+      {memory.kind === 'long_term' && memory.pinned && (
+        <span
+          className={cx('chat-memories-badge', 'chat-memories-badge-pinned')}
+        >
+          Pinned
+        </span>
+      )}
       <span
         className={cx(
           'chat-memories-badge',

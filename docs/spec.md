@@ -224,7 +224,9 @@ In each round, the loop renews the lease, reads whether there is a stop request,
 
 - Memories belong to one user. No route, action, or administrator reads the memories of another user.
 - Only text that the user typed, with a matching quote, becomes a `stated` long-term memory. Everything else is `inferred` and short-term.
-- A short-term memory expires. Each use extends it, and use in enough different Runs makes it long-term.
+- A short-term memory expires. Each use extends it, and use in enough different Runs makes it long-term (unpinned by default).
+- Only long-term memories can be pinned. Pinned memories fill the stable Core prefix block (up to `coreMaxChars`) without incrementing usage; unpinned long-term memories, overflowing pinned memories, and short-term memories are retrieved by per-Run weighted recall (optionally fused with vector similarity via RRF and falling back to full-text search).
+- Recall results stay snapshotted within a Run and refresh only when a new inserted user message arrives.
 - When the limit is reached, similar short-term memories are merged first. Long-term memories are never merged or deleted automatically.
 - Extraction runs in the background after a Run. It is tried at most 3 times for each Run.
 - Organizing shows a preview first. Applying it is one transaction, and it stops when a source memory changed.

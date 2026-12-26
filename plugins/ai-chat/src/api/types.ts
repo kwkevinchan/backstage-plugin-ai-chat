@@ -336,6 +336,7 @@ export interface ChatMemory {
   content: string;
   source: ChatMemorySource;
   kind: ChatMemoryKind;
+  pinned?: boolean;
   createdAt: string;
   lastUsedAt: string;
   expiresAt?: string;
@@ -352,6 +353,7 @@ export interface ChatMemory {
 export interface CreateChatMemoryRequest {
   content: string;
   kind?: ChatMemoryKind;
+  pinned?: boolean;
 }
 
 /**
@@ -362,6 +364,7 @@ export interface CreateChatMemoryRequest {
 export interface UpdateChatMemoryRequest {
   content?: string;
   kind?: ChatMemoryKind;
+  pinned?: boolean;
 }
 
 /**
@@ -377,6 +380,9 @@ export interface ChatMemoryListResponse {
   limit?: number;
   longTermCount?: number;
   longTermInjectedCount?: number;
+  pinnedCount?: number;
+  coreUsedChars?: number;
+  coreMaxChars?: number;
   organizeEnabled?: boolean;
 }
 
@@ -391,6 +397,7 @@ export interface ChatMemoryOrganizeSource {
   content: string;
   source: ChatMemorySource;
   kind: ChatMemoryKind;
+  pinned?: boolean;
 }
 
 /**
@@ -404,14 +411,22 @@ export type ChatMemoryOrganizePreviewChange =
       type: 'merge';
       content: string;
       reason: string;
-      result: { source: ChatMemorySource; kind: ChatMemoryKind };
+      result: {
+        source: ChatMemorySource;
+        kind: ChatMemoryKind;
+        pinned?: boolean;
+      };
       sources: ChatMemoryOrganizeSource[];
     }
   | {
       type: 'rewrite';
       content: string;
       reason: string;
-      result: { source: ChatMemorySource; kind: ChatMemoryKind };
+      result: {
+        source: ChatMemorySource;
+        kind: ChatMemoryKind;
+        pinned?: boolean;
+      };
       sources: ChatMemoryOrganizeSource[];
     }
   | {

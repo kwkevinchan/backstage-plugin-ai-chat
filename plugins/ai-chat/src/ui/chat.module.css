@@ -2944,6 +2944,10 @@
   line-height: 1.4;
   white-space: nowrap;
 }
+.chat-memories-badge-pinned {
+  background: var(--bui-bg-success);
+  color: var(--bui-fg-success-on-bg);
+}
 .chat-memories-badge-long {
   background: var(--bui-bg-info);
   color: var(--bui-fg-info-on-bg);
@@ -2960,6 +2964,15 @@
   border: 1px solid var(--bui-border-2);
   background: var(--bui-bg-app);
   color: var(--bui-fg-secondary);
+}
+.chat-memories-pin-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bui-space-1);
+  color: var(--bui-fg-secondary);
+  font-size: var(--bui-font-size-2);
+  cursor: pointer;
+  user-select: none;
 }
 .chat-memories-item-bottom {
   display: flex;
@@ -3007,7 +3020,8 @@
 }
 .chat-memories-full-banner {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--bui-space-2);
   padding: var(--bui-space-3);
   border: 1px solid var(--bui-border-warning);
@@ -3016,6 +3030,9 @@
   color: var(--bui-fg-warning-on-bg);
   font-size: var(--bui-font-size-2);
   line-height: 1.5;
+}
+.chat-memories-full-text {
+  flex: 1 1 200px;
 }
 .chat-memories-full-icon {
   flex-shrink: 0;

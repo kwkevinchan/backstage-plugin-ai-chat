@@ -22,6 +22,8 @@ import {
   RiCheckLine,
   RiDeleteBinLine,
   RiPencilLine,
+  RiPushpinLine,
+  RiUnpinLine,
 } from '@remixicon/react';
 import type { ChatMemory, ChatMemoryKind } from '../api';
 import type { MemoryList } from '../application/useMemoryList';
@@ -43,6 +45,8 @@ export function MemoryForm({
     setDraftContent,
     draftKind,
     setDraftKind,
+    draftPinned,
+    setDraftPinned,
     draftTooLong,
     creating,
     canCreate,
@@ -50,6 +54,7 @@ export function MemoryForm({
   } = list;
   const contentInputId = useId();
   const kindSelectId = useId();
+  const pinCheckboxId = useId();
   return (
     <form
       className={cx('chat-memories-form')}
@@ -96,6 +101,21 @@ export function MemoryForm({
             <option value="long_term">Long-term</option>
             <option value="short_term">Short-term</option>
           </select>
+          {draftKind === 'long_term' && (
+            <label
+              htmlFor={pinCheckboxId}
+              className={cx('chat-memories-pin-toggle')}
+            >
+              <input
+                id={pinCheckboxId}
+                type="checkbox"
+                checked={draftPinned}
+                disabled={creating}
+                onChange={event => setDraftPinned(event.target.checked)}
+              />
+              <span>Pin as core memory</span>
+            </label>
+          )}
           <span
             className={cx(
               'chat-memories-char-count',
@@ -126,7 +146,16 @@ function MemoryEditForm({
   item: ChatMemory;
   list: MemoryList;
 }) {
-  const { editContent, setEditContent, editKind, setEditKind, busyId } = list;
+  const {
+    editContent,
+    setEditContent,
+    editKind,
+    setEditKind,
+    editPinned,
+    setEditPinned,
+    busyId,
+  } = list;
+  const editPinCheckboxId = useId();
   const isBusy = busyId === item.id;
   const editTooLong = editContent.length > MEMORY_CONTENT_MAX_LENGTH;
   const canSaveEdit = Boolean(editContent.trim()) && !editTooLong && !isBusy;
@@ -159,6 +188,21 @@ function MemoryEditForm({
             <option value="long_term">Long-term</option>
             <option value="short_term">Short-term</option>
           </select>
+          {editKind === 'long_term' && (
+            <label
+              htmlFor={editPinCheckboxId}
+              className={cx('chat-memories-pin-toggle')}
+            >
+              <input
+                id={editPinCheckboxId}
+                type="checkbox"
+                checked={editPinned}
+                disabled={isBusy}
+                onChange={event => setEditPinned(event.target.checked)}
+              />
+              <span>Pin as core memory</span>
+            </label>
+          )}
           <span
             className={cx(
               'chat-memories-char-count',
@@ -213,6 +257,26 @@ function MemoryView({ item, list }: { item: ChatMemory; list: MemoryList }) {
           )}
         </div>
         <div className={cx('chat-memories-item-actions')}>
+          {item.kind === 'long_term' && (
+            <Button
+              variant="secondary"
+              size="small"
+              iconStart={
+                item.pinned ? (
+                  <RiUnpinLine size="1em" />
+                ) : (
+                  <RiPushpinLine size="1em" />
+                )
+              }
+              aria-label={
+                item.pinned ? 'Unpin core memory' : 'Pin as core memory'
+              }
+              isDisabled={isBusy}
+              onPress={() => void list.togglePin(item)}
+            >
+              {item.pinned ? 'Unpin' : 'Pin'}
+            </Button>
+          )}
           {item.kind === 'short_term' && (
             <Button
               variant="secondary"
@@ -275,6 +339,7 @@ export function MemoryListView({
           {(
             [
               ['all', `All (${counts.all})`],
+              ['pinned', `Pinned (${counts.pinned})`],
               ['long_term', `Long-term (${counts.long_term})`],
               ['short_term', `Short-term (${counts.short_term})`],
             ] as const
