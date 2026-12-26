@@ -2,20 +2,137 @@
 
 # 架構說明
 
-Backstage AI Chat 將純領域邏輯、Backstage 後端整合、前端狀態與選用外部 `AgentRuntime` 模組拆分為十四個公開套件。
+Backstage AI Chat 有十四個公開套件。裡面有實質規則的套件，都用同樣幾層：`domain`、`application`、`adapters`，啟動時用普通函式接起來。依賴只往內走。軟體做什麼，請看[行為規格](spec.md)。
 
-## 套件分層圖
+## 套件
 
-![套件分層圖](images/package-map.excalidraw.svg)
+![公開套件與依賴關係](images/package-map.excalidraw.svg)
 
-## 各層職責
+- 前端和後端只共用型別、路徑和權限（`ai-chat-common`），彼此用 HTTP 和 SSE 溝通。
+- 後端模組依賴 `ai-chat-node`，不依賴後端外掛或 harness。
+- `ai-chat-harness` 不依賴任何 Backstage 套件。
+- 其他前端外掛依賴 `ai-chat-react`，不依賴 `ai-chat`。
+- `yarn constraints` 會檢查這些方向。
 
-- **純領域引擎（`packages/ai-chat-harness`）**：執行確定性步驟迴圈（`packages/ai-chat-harness/src/application/AdvanceRun.ts#AdvanceRun`）、檢查工具核准規則並依預算組裝模型輸入，不依賴 Backstage 執行時期。
-- **共用契約層（`plugins/ai-chat-common`、`plugins/ai-chat-node`）**：定義 HTTP DTO、Backstage 權限、`plugins/ai-chat-node/src/extensionPoint.ts#aiChatHarnessExtensionPoint`、`AgentRuntime` 介面與共用 SSRF 防護（`plugins/ai-chat-node/src/safeExternalUrl.ts#isBlockedIpAddress`）。
-- **核心後端（`plugins/ai-chat-backend`）**：提供與共用 DTO 及 OpenAPI 1:1 繫結的 Express 路由（`plugins/ai-chat-backend/src/adapters/http/requestSchemas.ts#REQUEST_BODY_CONTRACTS`）、帶 fence 租約的 Knex／PostgreSQL 儲存層（`plugins/ai-chat-backend/src/application/RunSupervisor.ts#RunSupervisor`）、收斂後的領域服務（`plugins/ai-chat-backend/src/application/usecases/ShareService.ts#ShareService`、`plugins/ai-chat-backend/src/application/usecases/QueueService.ts#QueueService`）、SSE 續接（`plugins/ai-chat-backend/src/application/usecases/FollowSession.ts#FollowSession`）、MCP 用戶端與 `AsyncTask` 輪詢。
-- **前端層（`plugins/ai-chat-react`、`plugins/ai-chat`）**：將對話狀態拆解為單一職責的內部 Hooks（`plugins/ai-chat/src/application/useStreamReconnect.ts#useStreamReconnect`、`plugins/ai-chat/src/application/useCrossTabSync.ts#useCrossTabSync`、`plugins/ai-chat/src/application/useQueueActions.ts#useQueueActions`），渲染核准與 AsyncTask 卡片，並提供 `AiChatPage`、`AiChatFloatingPanel` 與 `EntityAiChatContent`。
-- **選用外部執行時期模組（`module-a2a`、`module-workflow`、`module-dify`）**：僅依賴 `ai-chat-node`，透過 `aiChatHarnessExtensionPoint` 註冊外部執行時期。
-- **選用的知識、記憶、委派與閘道模組**：`module-knowledge` 與 `module-memory` 提供檢索和個人記憶。`module-temporal-delegation` 把委派計畫接到 Temporal。`auth-backend-module-keycloak-bearer-provider` 把 Keycloak access token 換成 Backstage 使用者 token。`backend-module-action-scope-gateway` 檢查 Backstage actions 與 MCP actions 上的 OAuth scope。
+## 分層
+
+![分層與依賴方向](images/architecture-layers.excalidraw.svg)
+
+| 層            | 放什麼                                                          | 可以依賴                |
+| ------------- | --------------------------------------------------------------- | ----------------------- |
+| `domain`      | 型別和純規則，沒有 I/O                                          | `domain`                |
+| `application` | use case、它需要的 port，以及前端的 hook                        | `domain`、`application` |
+| `adapters`    | HTTP、資料庫、Backstage 服務、模型、MCP、物件儲存、assistant-ui | `application`、`domain` |
+| 組裝          | 讀設定、建立 adapter，再交給 use case                           | 同一個套件的每一層      |
+
+和 web MVC 對照：`adapters/http` 是 controller 層，`application` 是 service 層，`adapters/persistence` 是 model 層。差別是 use case 只認得 port，不認得 Knex 和 Express。
+
+有分層的套件都照這些規則：
+
+- 一個檔案一個職責。共用同一份狀態的狀態機留在同一個檔案，長一點也不拆。
+- 一條規則或一個常數只放一個地方，其他檔案從那裡 import。
+- 新的 interface 要有真正的邊界：通往外部的 port，或由別的套件實作的契約。不用 DI 容器、command bus，也不加一層 mapper。
+- 公開匯出都經過套件的 `index.ts`（和 `alpha.tsx`）。後面的檔案可以搬動。
+
+ESLint（`import/no-restricted-paths`）檢查 `domain` 和 `application` 的方向。harness 和後端的這兩個資料夾，還禁止 import 框架、Node.js 內建模組和網路。
+
+## 主要流程
+
+![從送出訊息到回覆完成，包含核准](images/architecture-message-flow.excalidraw.svg)
+
+1. 路由認出使用者，把請求交給 use case。
+2. use case 檢查擁有者、保留執行位置、準備內容、建立 Run，並存下訊息。
+3. supervisor 在背景執行 harness 的迴圈。HTTP 回應只是事件的其中一個讀者。
+4. 每一輪都讀紀錄，再決定下一步：呼叫模型、執行工具、等核准，或結束。
+5. 遇到需要核准的呼叫，這一輪就停。Run 放掉租約和執行位置。擁有者決定之後，任何一台後端都能重新開始迴圈。
+6. Run 結束後，後端處理佇列、通知讀者，並在對話沒有標題時取名。
+
+每一步的細節在[一則訊息怎麼跑完](how-it-works.md)。
+
+## 各套件的資料夾
+
+### `packages/ai-chat-harness`
+
+Agent 的迴圈，不碰 Backstage，也沒有 I/O。
+
+| 資料夾                         | 職責                                                               |
+| ------------------------------ | ------------------------------------------------------------------ |
+| `src/domain/`                  | 紀錄、下一步、工具策略、計畫、錯誤                                 |
+| `src/domain/modelInput/`       | 把紀錄變成模型訊息：分段、頁面文字、工具結果、引用、裁切、固定文字 |
+| `src/application/`             | `AdvanceRun`、事件、內建工具的 id                                  |
+| `src/application/ports/`       | 迴圈需要外部提供的東西：紀錄、模型、工具、時鐘、擴充               |
+| `src/application/steps/`       | 一個 Step：提供哪些工具、讀模型串流、分類工具呼叫、執行單一呼叫    |
+| `src/application/toolLoading/` | `load_tools`、工具目錄、已啟用的工具                               |
+| `src/testing/`                 | 公開的測試替身，以及紀錄的契約測試                                 |
+
+### `plugins/ai-chat-backend`
+
+| 資料夾或檔案                       | 職責                                                                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `src/plugin.ts`                    | 登記外掛和擴充點，依序呼叫接線函式                                                                                     |
+| `src/host.ts`                      | `createHost()`：把 port、迴圈和 use case 接起來。測試用假的 adapter 呼叫它                                             |
+| `src/wiring/`                      | 普通函式，建立模型、工具、委派、排程和 use case                                                                        |
+| `src/config/`                      | 讀取並檢查 `aiChat.*`，一段設定一個檔案                                                                                |
+| `src/domain/`                      | 對話、Run、佇列、分享、工具集、頁面的純規則。`delegation/` 和 `errors/` 各是一個資料夾                                 |
+| `src/application/ports/`           | 通往資料庫、Backstage 和其他服務的介面                                                                                 |
+| `src/application/run/`             | supervisor、開始與接續 Run、跟隨 Run、核准                                                                             |
+| `src/application/delegation/`      | 委派的起草、授權、啟動、同步與操作                                                                                     |
+| `src/application/externalRuntime/` | 外部 `AgentRuntime` 的 Run                                                                                             |
+| `src/application/asyncTasks/`      | 長任務的啟動、讀取與重新登入                                                                                           |
+| `src/application/<功能>/`          | `session`、`queue`、`share`、`attachments`、`page`、`models`                                                           |
+| `src/adapters/http/`               | `routes/`、`schemas/`、`controllers/`、`presenters/`、SSE 輸出、錯誤對映                                               |
+| `src/adapters/persistence/`        | Knex 實作，以及交易共用的步驟。migration 在套件的 `migrations/`                                                        |
+| `src/adapters/<服務>/`             | `backstage`、`model`、`mcp`、`tools`、`skills`、`asyncTasks`、`tokenExchange`、`delegation`、`objectStorage`、`system` |
+| `src/schema/openapi.yaml`          | HTTP 契約                                                                                                              |
+
+`adapters/http` 和 `adapters/persistence` 互不 import。
+
+### `plugins/ai-chat`
+
+| 資料夾或檔案                     | 職責                                                                        |
+| -------------------------------- | --------------------------------------------------------------------------- |
+| `src/plugin.ts`、`src/alpha.tsx` | 舊前端系統和新前端系統的進入點                                              |
+| `src/api/`                       | 外掛公開的 API 契約，也就是前端的 port                                      |
+| `src/ui/`                        | 元件。只接 hook 和畫畫面，不放規則                                          |
+| `src/application/`               | hook 和 store：一個對話的聊天、佇列、委派、分享、設定、草稿、記憶、頁面情境 |
+| `src/domain/`                    | 純函式：紀錄轉訊息、對話狀態、工具呼叫的文字                                |
+| `src/adapters/`                  | HTTP client、串流 transport、從 DOM 擷取頁面、圖表排版                      |
+| `src/adapters/assistantUi/`      | 接上 assistant-ui。只有這個資料夾和 `ui/` 會 import 它                      |
+
+前端的 `application` 可以 import `src/api/` 和 `src/routes.ts`。方向只有一個例外：聊天的 hook 自己建立串流 transport。
+
+### 契約套件
+
+| 套件                     | 職責                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `plugins/ai-chat-common` | 依主題分檔的 HTTP 與串流型別（`src/types/`）、路徑、權限、頁面比對、長任務快照與授權 |
+| `plugins/ai-chat-node`   | 擴充點、`AgentRuntime` 與 provider 契約、provider 驗證、外部網址檢查                 |
+| `plugins/ai-chat-react`  | 面板 API、頁面 hook、結果元件與引用來源的型別、長任務卡片                            |
+
+### 選用模組
+
+| 套件                                                   | 結構                                                                                                                 |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `plugins/ai-chat-backend-module-memory`                | 有分層。`domain`：保存期限、信任邊界、整理。`application`：抽取、預覽、注入。`adapters`：資料庫、模型、HTTP、actions |
+| `plugins/ai-chat-backend-module-knowledge`             | 有分層。`domain`：切塊、排序、草稿。`application`：同步。`adapters`：資料庫、embedding、actions                      |
+| `plugins/ai-chat-backend-module-a2a`                   | 平放的檔案：runtime、actions，以及共用的 client                                                                      |
+| `plugins/ai-chat-backend-module-dify`、`-workflow`     | 平放的檔案：一個 runtime 和它的設定                                                                                  |
+| `plugins/ai-chat-backend-module-temporal-delegation`   | 平放的檔案：委派用的 Temporal client                                                                                 |
+| `plugins/auth-backend-module-keycloak-bearer-provider` | 把 Keycloak access token 換成 Backstage 使用者 token                                                                 |
+| `plugins/backend-module-action-scope-gateway`          | 檢查 Backstage actions 與 MCP actions 的 OAuth scope                                                                 |
+
+小套件維持平放。有值得脫離外部單獨測試的規則時，才分層。
+
+## 改東西從哪裡下手
+
+| 要改的                           | 從這裡開始                                             |
+| -------------------------------- | ------------------------------------------------------ |
+| 不需要 I/O 的規則                | 該套件的 `domain`                                      |
+| 使用者的新操作                   | `application` 的 use case，再加 `adapters/http` 的路由 |
+| 換資料庫或服務                   | 在 `adapters` 寫一個 class，實作現有的 port            |
+| 新的設定鍵                       | `src/config/`、`config.d.ts`、設定參考                 |
+| 新的模型 provider 或外部執行環境 | 用 `ai-chat-node` 寫後端模組，不改後端外掛             |
+| 新的畫面狀態                     | 計算放 `domain`，hook 放 `application`，畫面放 `ui`    |
 
 ## 致謝與設計參考
 
@@ -37,5 +154,6 @@ Backstage AI Chat 為獨立實作，在架構與設計方向上借鑒自以下�
 
 ## 延伸閱讀
 
+- [行為規格](spec.md)
 - [公開介面契約](public-interfaces.md)
 - [程式碼導覽](code-tour/README.md)

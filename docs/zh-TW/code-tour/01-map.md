@@ -21,11 +21,11 @@
 
 ## 敘述
 
-用 web MVC 對照：`adapters/http/` 的路由和 controller 是 controller 層，`application/usecases/` 是 service 層，`adapters/persistence/` 的 `Knex*` 類別是 model 層。差別在於 service 層不直接用 Knex，它只認得 `application/ports/` 裡的介面。`createHost()` 在啟動時把實作接到這些介面上。
+用 web MVC 對照：`adapters/http/` 的路由和 controller 是 controller 層，`application/` 的 use case 是 service 層，`adapters/persistence/` 的 `Knex*` 類別是 model 層。差別在於 service 層不直接用 Knex，它只認得 `application/ports/` 裡的介面。`createHost()` 在啟動時把實作接到這些介面上。
 
 核心的迴圈不知道 Backstage 存在。它透過 port 讀寫紀錄、呼叫模型、執行工具。所以後端模組可以加 Agent 和 AgentRuntime，而不碰後端外掛本身。後端模組只依賴 `ai-chat-node`，`ai-chat-node` 再依賴核心。
 
-前端也分成四層，但沒有 lint 規則守著，只靠慣例：`domain/` 是純函式，`application/` 是 React hook，`adapters/` 包住 HTTP 和 assistant-ui，`ui/` 是元件。其他前端外掛只依賴 `ai-chat-react`，用它打開對話面板。
+前端也分成四層。lint 規則守住 `domain/` 和 `application/`，另外兩層只靠慣例：`domain/` 是純函式，`application/` 是 React hook，`adapters/` 包住 HTTP 和 assistant-ui，`ui/` 是元件。其他前端外掛只依賴 `ai-chat-react`，用它打開對話面板。
 
 ## 流程圖
 
@@ -52,7 +52,7 @@
    - **做什麼**：`domain/` 放對話、Run、分享的純規則。`application/` 放 use case、`RunSupervisor` 和後端自己的 port。`adapters/` 放 HTTP、Knex、Backstage 服務、MCP、S3 和模型的實作。
    - **為什麼**：use case 不 import `express`、`knex` 或任何 `@backstage/*` 套件，換掉資料庫或框架時只改 `adapters/`。
    - **在哪裡**：
-     - `plugins/ai-chat-backend/src/application/usecases/SendMessage.ts#SendMessage`
+     - `plugins/ai-chat-backend/src/application/run/SendMessage.ts#SendMessage`
      - `plugins/ai-chat-backend/src/application/ports/RunRepository.ts#RunRepository`
      - `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.ts#KnexRunRepository`
 4. **組裝的地方。**
@@ -82,12 +82,13 @@
      - `plugins/ai-chat-react/src/api.ts#aiChatPanelApiRef`
      - `plugins/ai-chat-react/src/ui/AiChatLauncher.tsx#AiChatLauncher`
 8. **誰檢查依賴方向。**
-   - **做什麼**：`yarn constraints` 讀 `yarn.config.cjs`，檢查套件之間的依賴。兩份 `.eslintrc.js` 檢查 `domain/` 和 `application/` 的 import。
+   - **做什麼**：`yarn constraints` 讀 `yarn.config.cjs`，檢查套件之間的依賴。五份 `.eslintrc.js` 檢查分層之間的 import。
    - **為什麼**：方向一旦反過來，核心就會被 Backstage 綁住。規則寫成檢查，就不靠審查的人記得。
    - **在哪裡**：
      - `scripts/workspace-deps.cjs#workspaceDependencyError`
      - `packages/ai-chat-harness/.eslintrc.js`
      - `plugins/ai-chat-backend/.eslintrc.js`
+     - `plugins/ai-chat/.eslintrc.js`
 
 ## 規則表
 

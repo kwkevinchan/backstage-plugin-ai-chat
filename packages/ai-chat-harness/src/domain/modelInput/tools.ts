@@ -23,9 +23,12 @@ import type { ToolDescriptor } from '../tool';
 export function sortToolsById(
   tools: readonly ToolDescriptor[],
 ): ToolDescriptor[] {
-  return [...tools].sort((a, b) => {
-    if (a.id < b.id) return -1;
-    if (a.id > b.id) return 1;
-    return 0;
-  });
+  return [...tools].sort((a, b) => compareStrings(a.id, b.id));
+}
+
+/** Compares two strings the same way in every locale. */
+export function compareStrings(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
 }

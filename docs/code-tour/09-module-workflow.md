@@ -68,7 +68,7 @@ When the wait is longer than `syncWaitSeconds`, the backend aborts this HTTP req
    - **What**: This module has no status action, and reads no status URL. When `ReadAsyncTask` refreshes, it looks for the async task source whose id is the `sourceId` of the snapshot. If it does not find one, it returns the snapshot that was stored at the handoff.
    - **Why**: A read-only Backstage action must read the status, so that the permissions, the policy and the read limit apply. The administrator wraps the status query of the workflow as an action, and sets it as `aiChat.asyncTasks.<source>`.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.ts#ReadAsyncTask`
+     - `plugins/ai-chat-backend/src/application/asyncTasks/ReadAsyncTask.ts#ReadAsyncTask`
      - `plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway`
 
 ## Rules

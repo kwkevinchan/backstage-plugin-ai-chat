@@ -28,7 +28,8 @@ import type {
 import { etagOf } from '../../../application';
 import { IMAGE_MEDIA_TYPES, type Principal } from '../../../domain';
 import { mediaTypeOf, readLimited } from '../rawBody';
-import { parse, uploadAttachmentQuery } from '../requestSchemas';
+import { parse } from '../schemas/parse';
+import { uploadAttachmentQuery } from '../schemas/attachments';
 
 export type AttachmentUseCases = {
   uploadAttachment: Pick<UploadAttachment, 'authorize' | 'execute'>;

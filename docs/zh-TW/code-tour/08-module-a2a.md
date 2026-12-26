@@ -5,6 +5,8 @@
 - **涵蓋路徑**：
   - `plugins/ai-chat-backend-module-a2a/src/module.ts`
   - `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts`
+  - `plugins/ai-chat-backend-module-a2a/src/a2aClient.ts`
+  - `plugins/ai-chat-backend-module-a2a/src/a2aEvents.ts`
   - `plugins/ai-chat-backend-module-a2a/src/actions.ts`
   - `plugins/ai-chat-backend-module-a2a/src/config.ts`
   - `plugins/ai-chat-backend-module-a2a/src/ssrf.ts`
@@ -48,7 +50,7 @@ A2A 的對話靠 `contextId` 串起來，任務靠 `taskId`。runtime 把兩者�
    - **做什麼**：先檢查 `agentCardUrl`，再用 SDK 的 `DefaultAgentCardResolver` 讀 Agent Card。Card 沒宣告任何介面就失敗。Card 裡每個介面的網址都再檢查一次。Card 依網址快取 `cardCacheTtlSeconds` 秒。`ClientFactory` 用 JSON-RPC 和 REST 兩種 transport，兩者都走同一個安全的 fetch。
    - **為什麼**：Card 是遠端給的資料，裡面的網址可能指向內部服務。`legacyCompat` 讓同一份程式讀得懂 v0.3 的 Card。
    - **在哪裡**：
-     - `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts#createA2AAgentRuntime`
+     - `plugins/ai-chat-backend-module-a2a/src/a2aClient.ts#createA2AClientResolver`
      - `plugins/ai-chat-backend-module-a2a/src/ssrf.ts#assertSafeA2AUrl`
      - `plugins/ai-chat-backend-module-a2a/src/ssrf.ts#createSafeFetch`
 4. **組出訊息。**
@@ -59,12 +61,12 @@ A2A 的對話靠 `contextId` 串起來，任務靠 `taskId`。runtime 把兩者�
    - **做什麼**：選項 `streaming` 是 true 而且 Card 宣告了串流，就用 `sendMessageStream`，`mapStreamChunk` 處理 `message`、`statusUpdate`、`artifactUpdate`、`task` 四種片段。否則用 `sendMessage`，結果是任務時交給 `mapTaskSnapshot`。
    - **為什麼**：串流讓文字邊產生邊顯示。同一個產出物可能在串流和最後的任務裡各出現一次，所以依 `artifactId` 只寫一次。
    - **在哪裡**：
-     - `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts#mapStreamChunk`
-     - `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts#mapTaskSnapshot`
+     - `plugins/ai-chat-backend-module-a2a/src/a2aEvents.ts#mapStreamChunk`
+     - `plugins/ai-chat-backend-module-a2a/src/a2aEvents.ts#mapTaskSnapshot`
 6. **任務狀態對應到外部對話指標。**
    - **做什麼**：每個狀態都送一個 `thread.state`：`contextId`、還沒結束時的 `taskId`，以及是否 `input-required`。狀態是 `failed` 或 `rejected` 時丟出錯誤，Run 以 `failed` 結束。
    - **為什麼**：任務到終態後清掉 `taskId`，下一則訊息就不會接回已結束的任務。
-   - **在哪裡**：`plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts#mapTaskSnapshot`
+   - **在哪裡**：`plugins/ai-chat-backend-module-a2a/src/a2aEvents.ts#mapTaskSnapshot`
 7. **停止和錯誤。**
    - **做什麼**：`capabilities.cancel` 是 true。Run 被停止時，`cancel` 用存下的 `taskId` 呼叫 `cancelTask`，失敗只寫警告。`runTurn` 的錯誤先經 `sanitizeErrorForLog` 拿掉密鑰再寫 log，再丟出固定的 `A2A upstream request failed`。
    - **為什麼**：遠端的錯誤訊息可能帶有認證資訊或內部位址。
@@ -74,7 +76,7 @@ A2A 的對話靠 `contextId` 串起來，任務靠 `taskId`。runtime 把兩者�
    - **為什麼**：派工會讓遠端做事，所以要核准。讀狀態不改任何東西，卡片才能自動刷新。
    - **在哪裡**：
      - `plugins/ai-chat-backend-module-a2a/src/actions.ts#registerA2AActions`
-     - `plugins/ai-chat-backend/src/asyncTasksConfig.ts#a2aAsyncTaskPreset`
+     - `plugins/ai-chat-backend/src/config/asyncTaskPresets.ts#a2aAsyncTaskPreset`
 
 ## 規則表
 

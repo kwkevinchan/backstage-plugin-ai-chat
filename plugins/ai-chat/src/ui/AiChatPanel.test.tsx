@@ -727,6 +727,61 @@ describe('AiChatPanel', () => {
     );
   });
 
+  it('stores the model chosen after an image had created the draft session', async () => {
+    const api = mockApi();
+    const inputConfig = await api.getInputConfig();
+    api.getInputConfig.mockResolvedValue({
+      ...inputConfig,
+      images: { ...inputConfig.images, enabled: true },
+      models: [
+        { id: 'small', title: 'Small', images: true, reasoning: true },
+        { id: 'large', title: 'Large', images: true, reasoning: false },
+      ],
+      agentModels: {
+        default: {
+          defaultModelId: 'small',
+          allowedModelIds: ['small', 'large'],
+        },
+      },
+    });
+    api.uploadAttachment.mockResolvedValue({
+      id: 'att-1',
+      mediaType: 'image/png',
+      name: 'a.png',
+      size: 4,
+    });
+    Object.assign(URL, {
+      createObjectURL: jest.fn(() => 'blob:1'),
+      revokeObjectURL: jest.fn(),
+    });
+    await renderPanel(api);
+    await userEvent.click(screen.getByRole('button', { name: 'Open AI chat' }));
+    const aside = screen.getByRole('complementary', { name: 'AI chat' });
+    await within(aside).findByRole('button', { name: 'Attach' });
+
+    fireEvent.paste(within(aside).getByLabelText('Message'), {
+      clipboardData: {
+        files: [new File([new Uint8Array(4)], 'a.png', { type: 'image/png' })],
+        getData: () => '',
+      },
+    });
+    await waitFor(() => expect(api.uploadAttachment).toHaveBeenCalledTimes(1));
+    expect(api.createSession).toHaveBeenCalledTimes(1);
+
+    await userEvent.selectOptions(
+      within(aside).getByLabelText('Model'),
+      'large',
+    );
+
+    await waitFor(() =>
+      expect(api.updateSession.mock.calls).toEqual([
+        ['s-1', { modelId: 'large', reasoningEffort: null }],
+      ]),
+    );
+    expect(within(aside).getByLabelText('Model')).toHaveValue('large');
+    expect(api.createSession).toHaveBeenCalledTimes(1);
+  });
+
   it('omits Attach in the panel when the model cannot read images', async () => {
     const api = mockApi();
     api.getInputConfig.mockResolvedValue({

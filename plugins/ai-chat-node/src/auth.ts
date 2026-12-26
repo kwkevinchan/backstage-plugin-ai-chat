@@ -42,17 +42,6 @@ export interface OAuth2ClientCredentialsAuthConfig {
  */
 export type ProviderAuthConfig = OAuth2ClientCredentialsAuthConfig;
 
-interface BearerTokenProvider {
-  readonly supportsRefresh: boolean;
-  /** Returns a Bearer token without the `Bearer ` prefix. */
-  getToken(): Promise<string>;
-  /**
-   * Clears the cached token when it matches `failedToken` (or unconditionally
-   * when `failedToken` is omitted).
-   */
-  invalidate(failedToken?: string): void;
-}
-
 /**
  * Options for {@link createOAuth2ClientCredentialsFetch}.
  *
@@ -129,10 +118,7 @@ function isRetryableBody(body: BodyInit | null | undefined): boolean {
  * to half the TTL for short-lived tokens), and sanitized errors that never
  * echo `clientSecret` or access tokens.
  */
-export class OAuth2ClientCredentialsTokenProvider
-  implements BearerTokenProvider
-{
-  readonly supportsRefresh = true;
+export class OAuth2ClientCredentialsTokenProvider {
   private cached?: CachedToken;
   private inflight?: Promise<string>;
   private readonly fetchImpl: typeof fetch;
@@ -170,6 +156,7 @@ export class OAuth2ClientCredentialsTokenProvider
     this.timeoutMs = options.timeoutMs ?? DEFAULT_OAUTH2_TOKEN_TIMEOUT_MS;
   }
 
+  /** Returns a Bearer token without the `Bearer ` prefix. */
   async getToken(): Promise<string> {
     if (this.cached && this.now() < this.cached.refreshAt) {
       return this.cached.token;
@@ -186,6 +173,10 @@ export class OAuth2ClientCredentialsTokenProvider
     return pending;
   }
 
+  /**
+   * Clears the cached token when it matches `failedToken` (or unconditionally
+   * when `failedToken` is omitted).
+   */
   invalidate(failedToken?: string): void {
     if (!this.cached) return;
     if (failedToken === undefined || this.cached.token === failedToken) {
@@ -296,7 +287,7 @@ export class OAuth2ClientCredentialsTokenProvider
 }
 
 function createBearerAuthFetch(
-  tokenProvider: BearerTokenProvider,
+  tokenProvider: OAuth2ClientCredentialsTokenProvider,
   baseFetch: typeof fetch = fetch,
 ): typeof fetch {
   const withBearer = (
@@ -323,7 +314,6 @@ function createBearerAuthFetch(
     const response = await baseFetch(reqInput, reqInit);
     if (
       response.status === 401 &&
-      tokenProvider.supportsRefresh &&
       !(input instanceof Request) &&
       isRetryableBody(init?.body)
     ) {

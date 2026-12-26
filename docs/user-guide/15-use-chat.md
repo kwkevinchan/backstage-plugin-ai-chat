@@ -58,6 +58,7 @@ The model can call tools. Each tool call is a card in the Session.
    | **Denied**               | You denied the call                                    |
    | **Blocked**              | The system stopped the call. The card gives the reason |
    | **Result unknown**       | The tool may have run, but its result was not stored   |
+   | **More info needed**     | A delegation plan needs more information from you      |
    | **Did not run**          | The Run ended before the call ran                      |
 
 2. A card is closed by default. If a tool plugin has its own result view, the Session shows it under the card, for example a table.
@@ -202,12 +203,12 @@ Pinning and archiving do not extend the retention period of a Session. See [16 â
 
    ![The AI chat tab button on the right edge of an entity page.](../images/chat-22-panel-closed.png)
 
-2. The panel has one Session and no Session list. Typing, approval, stop, queue, toolsets and references work as on the chat page.
+2. The panel shows one Session at a time. **Switch conversation** lists your 20 most recent Sessions. **New chat** starts a new Session, and **Open in full page** opens the Session on the chat page. Typing, approval, stop, queue, toolsets and references work as on the chat page.
 3. The messages of the panel carry the page that you are on.
 
    ![The floating panel on an entity page: the reply, the result table, and the message box with the entity page tag.](../images/chat-23-floating-panel.png)
 
-4. Select **Close** or press Esc to close the panel. The Session and the active Run continue.
+4. Select **Close** or press Esc to close the panel. The Session and the active Run continue. If the panel is not pinned (**Pin AI chat panel**), it also closes when you click outside it.
 
 ### Use the entity tab
 

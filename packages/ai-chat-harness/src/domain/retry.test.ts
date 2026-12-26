@@ -24,7 +24,7 @@ import {
   planSummary,
   type ContextBudget,
 } from './modelInput';
-import { agent, budget } from './fixtures';
+import { agent, budget } from './__testUtils__/items';
 
 const wideBudget: ContextBudget = {
   ...budget,

@@ -14,25 +14,21 @@
  * limitations under the License.
  */
 
-import { isSessionExpired, sessionRetentionCutoff } from './retention';
+import { sessionRetentionCutoff } from './retention';
 
 describe('session retention (SE-05)', () => {
   // 2026 is not a leap year: 1 January plus 90 days is 1 April.
   const now = new Date('2026-04-01T00:00:00.000Z');
   const days = 90;
 
-  it('treats a session as expired only when its last change is before the cutoff', () => {
+  it('puts the cutoff the retention days before now', () => {
     expect(sessionRetentionCutoff(now, days)?.toISOString()).toBe(
       '2026-01-01T00:00:00.000Z',
     );
-    expect(isSessionExpired('2025-12-31T23:59:59.999Z', now, days)).toBe(true);
-    expect(isSessionExpired('2026-01-01T00:00:00.000Z', now, days)).toBe(false);
-    expect(isSessionExpired('2026-03-31T00:00:00.000Z', now, days)).toBe(false);
   });
 
   it('keeps every session when the retention is 0 days', () => {
     expect(sessionRetentionCutoff(now, 0)).toBeUndefined();
-    expect(isSessionExpired('2020-01-01T00:00:00.000Z', now, 0)).toBe(false);
   });
 
   it('refuses a retention that is not an integer of at least 0', () => {
@@ -40,9 +36,6 @@ describe('session retention (SE-05)', () => {
       /integer of at least 0/,
     );
     expect(() => sessionRetentionCutoff(now, 1.5)).toThrow(
-      /integer of at least 0/,
-    );
-    expect(() => isSessionExpired('2020-01-01T00:00:00.000Z', now, -1)).toThrow(
       /integer of at least 0/,
     );
   });

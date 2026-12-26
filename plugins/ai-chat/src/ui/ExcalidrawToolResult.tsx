@@ -28,13 +28,15 @@ import {
   loadExcalidraw,
   loadExcalidrawEditor,
 } from '../adapters/diagramLoaders';
-import { layoutExcalidrawDiagramWithElk } from '../adapters/excalidrawLayout';
+import { layoutExcalidrawDiagram } from '../adapters/excalidrawLayout';
 import {
   buildExcalidrawElements,
+  type ExcalidrawElementRecord,
+} from '../domain/excalidrawElements';
+import {
   excalidrawFilename,
   parseExcalidrawSpec,
-  type ExcalidrawElementRecord,
-} from '../domain/excalidrawDiagram';
+} from '../domain/excalidrawSpec';
 import { DiagramZoomViewer } from './DiagramZoomViewer';
 import { cx } from './styles';
 import { useThemeMode, type ThemeMode } from './useThemeMode';
@@ -136,7 +138,7 @@ export function ExcalidrawToolResult(props: AiChatToolResultProps) {
     const run = async () => {
       const elements =
         customElements ??
-        buildExcalidrawElements(await layoutExcalidrawDiagramWithElk(spec));
+        buildExcalidrawElements(await layoutExcalidrawDiagram(spec));
       const svgMarkup = await renderElementsToSvg(elements, themeMode);
       if (!cancelled) {
         setState({ status: 'ready', svgMarkup, elements });

@@ -408,4 +408,19 @@ describe('serializeCurrentPage', () => {
     expect(result.alerts).toEqual(['Deployment degraded in us-east-1']);
     expect(result.dialogs).toEqual(['Confirm restart modal']);
   });
+
+  it('returns the alerts and the open dialogs next to the snapshot in full mode', () => {
+    document.body.innerHTML = `
+      <main>
+        <div role="alert">Deployment degraded in us-east-1</div>
+      </main>
+      <div role="dialog">Confirm restart modal</div>
+    `;
+
+    const result = serializeCurrentPage();
+
+    expect(result.snapshot).toContain('Deployment degraded in us-east-1');
+    expect(result.alerts).toEqual(['Deployment degraded in us-east-1']);
+    expect(result.dialogs).toEqual(['Confirm restart modal']);
+  });
 });

@@ -27,8 +27,6 @@ export interface ResolvedModelSelection {
   showReasoningSelector: boolean;
   /** Ordered list of allowed models for the agent. */
   models: ChatModelInfo[];
-  /** Metadata of the currently effective model, when known. */
-  selectedModel?: ChatModelInfo;
   /** Effective model id for the next message, when known. */
   effectiveModelId?: string;
   /** Effective reasoning effort (cleared when the selected model does not support reasoning). */
@@ -37,6 +35,32 @@ export interface ResolvedModelSelection {
   imagesEnabled: boolean;
   /** Effective context token budget for the Context Gauge. */
   tokenBudget?: number;
+}
+
+/**
+ * The reasoning effort that stays when the user changes the model: none when
+ * the next model does not reason.
+ */
+export function reasoningEffortFor(
+  models: readonly ChatModelInfo[],
+  nextModelId: string,
+  effort: ChatReasoningEffort | undefined,
+): ChatReasoningEffort | undefined {
+  const next = models.find(model => model.id === nextModelId);
+  return next?.reasoning ? effort : undefined;
+}
+
+/** The model and the reasoning effort that go with a request. */
+export function modelOptionsOf(
+  selection: ResolvedModelSelection,
+  selectedModelId: string | undefined,
+): { modelId?: string; reasoningEffort?: ChatReasoningEffort } {
+  return {
+    modelId: selection.showModelSelector
+      ? selection.effectiveModelId
+      : selectedModelId,
+    reasoningEffort: selection.effectiveReasoningEffort,
+  };
 }
 
 /**
@@ -99,7 +123,6 @@ export function resolveModelSelection(
     showModelSelector,
     showReasoningSelector,
     models,
-    selectedModel,
     effectiveModelId,
     effectiveReasoningEffort,
     imagesEnabled: selectedModel ? selectedModel.images : defaultImages,

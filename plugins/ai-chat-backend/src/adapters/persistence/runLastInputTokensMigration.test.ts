@@ -16,7 +16,7 @@
 
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { createDb } from '../../__testUtils__';
-import { rollbackPast } from './migrationTestUtils';
+import { rollbackPast } from './__testUtils__/migrationTestUtils';
 
 describe('the migration of last_input_tokens on runs', () => {
   const config = {

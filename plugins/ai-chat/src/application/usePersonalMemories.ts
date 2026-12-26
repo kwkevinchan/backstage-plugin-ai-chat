@@ -27,7 +27,10 @@ import type {
   CreateChatMemoryRequest,
   UpdateChatMemoryRequest,
 } from '../api';
-import { describeError } from '../adapters/describeError';
+import { describeError } from './describeError';
+
+/** The longest text that the backend takes for a memory. */
+export const MEMORY_CONTENT_MAX_LENGTH = 500;
 
 export interface PersonalMemoriesUsage {
   limit?: number;
@@ -103,6 +106,9 @@ export function usePersonalMemories(
   const mounted = useRef(true);
   const supportedRef = useRef(false);
   const generation = useRef(0);
+  // `loading` follows the reloads alone: a mutation that replaces the list
+  // while a reload is out must not leave it on.
+  const reloads = useRef(0);
 
   const explicitlyDisabled = inputConfig?.memories?.enabled === false;
   const readyToProbe = inputConfig !== undefined && !explicitlyDisabled;
@@ -157,6 +163,7 @@ export function usePersonalMemories(
       return;
     }
     const mine = ++generation.current;
+    const myReload = ++reloads.current;
     if (mounted.current) {
       setLoading(true);
       setError(undefined);
@@ -186,7 +193,7 @@ export function usePersonalMemories(
         setError(describeError(cause));
       }
     } finally {
-      if (mounted.current && mine === generation.current) {
+      if (mounted.current && myReload === reloads.current) {
         setLoading(false);
       }
     }

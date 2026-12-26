@@ -25,7 +25,7 @@ import {
   AI_CHAT_SIGNAL_CHANNEL,
   signalApiRef,
   type SignalApi,
-} from '../adapters/signals';
+} from '../application/signals';
 import { rootRouteRef } from '../routes';
 import { mockApi, session } from '../testData';
 import { EntityAiChatContentView } from './EntityAiChatContent';

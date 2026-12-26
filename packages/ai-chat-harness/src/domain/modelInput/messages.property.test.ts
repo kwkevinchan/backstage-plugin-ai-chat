@@ -17,7 +17,7 @@
 import fc from 'fast-check';
 import type { AgentDefinition } from '../agent';
 import type { Item } from '../item';
-import { buildModelInput } from './budget';
+import { buildModelInput } from '../__testUtils__/modelInput';
 
 const SEED = 20261209;
 const NOW = '2026-01-01T00:00:00.000Z';

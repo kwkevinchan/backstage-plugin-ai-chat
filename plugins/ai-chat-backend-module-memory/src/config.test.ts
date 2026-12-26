@@ -216,4 +216,91 @@ describe('readMemoryModuleConfig', () => {
       ).toThrow(/organizeTimeoutSeconds/);
     }
   });
+
+  describe('extractionModel', () => {
+    const read = (extractionModel: ConfigData) =>
+      readMemoryModuleConfig(
+        makeConfig({ aiChat: { memory: { extractionModel } } }),
+      ).extractionModel;
+
+    it('reads an inline endpoint with its authentication and timeout', () => {
+      expect(
+        read({ baseUrl: ' https://llm.example/v1 ', model: ' small ' }),
+      ).toEqual({
+        kind: 'inline',
+        baseUrl: 'https://llm.example/v1',
+        model: 'small',
+        timeoutSeconds: 30,
+      });
+      expect(
+        read({
+          baseUrl: 'https://llm.example/v1',
+          model: 'small',
+          apiKey: 'key',
+          timeoutSeconds: 5,
+        }),
+      ).toEqual({
+        kind: 'inline',
+        baseUrl: 'https://llm.example/v1',
+        model: 'small',
+        apiKey: 'key',
+        timeoutSeconds: 5,
+      });
+      expect(
+        read({
+          baseUrl: 'https://llm.example/v1',
+          model: 'small',
+          auth: {
+            type: 'oauth2-client-credentials',
+            tokenUrl: 'https://idp.example/token',
+            clientId: 'memory',
+            clientSecret: 'secret',
+          },
+        }),
+      ).toMatchObject({
+        kind: 'inline',
+        auth: {
+          tokenUrl: 'https://idp.example/token',
+          clientId: 'memory',
+          clientSecret: 'secret',
+        },
+      });
+    });
+
+    it('uses the default managed model for an empty block', () => {
+      expect(read({})).toEqual({ kind: 'managed', timeoutSeconds: 30 });
+    });
+
+    it.each([
+      ['no baseUrl', { model: 'small' }, /extractionModel\.baseUrl/],
+      [
+        'a baseUrl that is not http',
+        { baseUrl: 'llm.example', model: 'small' },
+        /extractionModel\.baseUrl/,
+      ],
+      [
+        'no model',
+        { baseUrl: 'https://llm.example' },
+        /extractionModel\.model:/,
+      ],
+      ['a blank modelId', { modelId: ' ' }, /extractionModel\.modelId/],
+      [
+        'a modelId with an inline endpoint',
+        { modelId: 'fast', baseUrl: 'https://llm.example', model: 'small' },
+        /cannot set both modelId and inline/,
+      ],
+      [
+        'a modelId with an apiKey',
+        { modelId: 'fast', apiKey: 'key' },
+        /cannot set both modelId and inline/,
+      ],
+      [
+        'a timeout that is not a positive integer',
+        { modelId: 'fast', timeoutSeconds: 0 },
+        /extractionModel\.timeoutSeconds/,
+      ],
+    ])('rejects %s', (_name, block, message) => {
+      expect(() => read(block)).toThrow(message);
+    });
+  });
 });

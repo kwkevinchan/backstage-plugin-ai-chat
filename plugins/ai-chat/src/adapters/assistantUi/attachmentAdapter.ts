@@ -23,7 +23,7 @@ import type {
 } from '@assistant-ui/react';
 import type { ChatAttachment } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { OutgoingMessage } from '../../domain/types';
-import { describeError } from '../describeError';
+import { describeError } from '../../application/describeError';
 
 /** What the screen checks before it uploads an image (from `GET /input-config`). */
 export interface ImageLimits {

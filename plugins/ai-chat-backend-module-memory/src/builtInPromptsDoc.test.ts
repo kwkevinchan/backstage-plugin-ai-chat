@@ -16,12 +16,12 @@
 
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import { DEFAULT_PERSONAL_MEMORY_HEADER } from './context/memoryContextProvider';
+import { DEFAULT_PERSONAL_MEMORY_HEADER } from './application/personalMemoryContext';
 import {
   EXTRACTION_SYSTEM_PROMPT,
   EXTRACTION_USER_RULES,
-} from './extraction/MemoryExtractor';
-import { DEFAULT_REPOSITORY_MEMORY_HEADER_TEMPLATE } from './repo/repoMemoryProvider';
+} from './application/extraction/prompt';
+import { DEFAULT_REPOSITORY_MEMORY_HEADER_TEMPLATE } from './adapters/backstage/repoMemoryContext';
 
 const REPO_ROOT = resolve(__dirname, '../../..');
 

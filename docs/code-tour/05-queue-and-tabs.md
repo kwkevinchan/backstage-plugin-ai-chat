@@ -3,9 +3,9 @@ English | [繁體中文](../zh-TW/code-tour/05-queue-and-tabs.md)
 # 05 — Queue, Inserted Messages and Tabs
 
 - **Covered paths**:
-  - `plugins/ai-chat-backend/src/application/usecases/InsertMessage.ts`
-  - `plugins/ai-chat-backend/src/application/usecases/QueueService.ts`
-  - `plugins/ai-chat-backend/src/application/afterRun.ts`
+  - `plugins/ai-chat-backend/src/application/run/InsertMessage.ts`
+  - `plugins/ai-chat-backend/src/application/queue/QueueService.ts`
+  - `plugins/ai-chat-backend/src/application/run/afterRun.ts`
   - `plugins/ai-chat-backend/src/adapters/persistence/KnexItemLog.ts`
   - `packages/ai-chat-harness/src/domain/inputs.ts`
   - `plugins/ai-chat-backend/src/adapters/backstage/SignalsNotifier.ts`
@@ -38,7 +38,7 @@ The queue means "after this Run ends". When the Run fails, is stopped, or is cut
 1. **Insert a message.**
    - **What**: `POST /sessions/:id/runs/:runId/messages` goes to `InsertMessage`. It checks the owner and the read permission. If an external AgentRuntime does not declare `insertMessage`, it throws `InsertNotSupported`. Then it writes a `user_message` with `delivery: 'inserted'`.
    - **Why**: This request only writes. It does not need the backend that runs the loop.
-   - **Where**: `plugins/ai-chat-backend/src/application/usecases/InsertMessage.ts#InsertMessage`
+   - **Where**: `plugins/ai-chat-backend/src/application/run/InsertMessage.ts#InsertMessage`
 2. **The database guards the conditions of an insert.**
    - **What**: In one transaction, `KnexItemLog.append` makes sure that the Run is `running` and that the lease did not expire. Then it checks that the number of inserts of this Run is not more than `maxInsertsPerRun`.
    - **Why**: The check comes after the UPDATE of `next_seq`, so two inserts at the same time cannot both pass the limit.
@@ -59,15 +59,15 @@ The queue means "after this Run ends". When the Run fails, is stopped, or is cut
    - **What**: `QueueService` handles list, add, edit, delete, reorder and continue. The queue holds at most `aiChat.input.queue.maxMessages` messages (default 5). `QueueService.insert` changes a queued message into an inserted message.
    - **Why**: The queue is in its own table, not in the log. The user can edit or delete a message before it is sent.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/usecases/QueueService.ts#QueueService`
+     - `plugins/ai-chat-backend/src/application/queue/QueueService.ts#QueueService`
      - `plugins/ai-chat-backend/src/domain/queue.ts#DEFAULT_QUEUE_MAX_MESSAGES`
 6. **After the Run ends, decide what to do with the queue.**
-   - **What**: `createAfterRun` checks in order. If the Run waits for approval, do nothing. If the queue is empty, do nothing. If the Run did not end normally, pause. If the token cannot last through the next Run, pause. If the backend shuts down, pause. In all other cases, send the first message with the identity of the Run that just ended. The result goes to the subscribers as a `queue.state` event.
+   - **What**: `createAfterRun` checks in order. If the Run waits for approval, do nothing. If the queue is empty, do nothing. If the Run had delegated credentials, pause. If the Run did not end normally, pause. If the token cannot last through the next Run, pause. If the backend shuts down, pause. In all other cases, send the first message with the identity of the Run that just ended. The result goes to the subscribers as a `queue.state` event.
    - **Why**: No user watches a Run that starts automatically. If the token cannot last for a full Run, the tools fail partway.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/afterRun.ts#createAfterRun`
+     - `plugins/ai-chat-backend/src/application/run/afterRun.ts#createAfterRun`
      - `plugins/ai-chat-backend/src/domain/queue.ts#canAutoStart`
-     - `plugins/ai-chat-backend/src/application/usecases/StartNextQueued.ts#StartNextQueued`
+     - `plugins/ai-chat-backend/src/application/run/StartNextQueued.ts#StartNextQueued`
 7. **The queue in the frontend.**
    - **What**: `useQueueActions` calls the queue routes. `createQueueAdapter` connects the queue and the unread inserted messages to the two queues of assistant-ui, and keeps no state itself.
    - **Why**: The content of both queues comes from the backend. A queue that another tab changed is the same after the next read.
@@ -78,7 +78,7 @@ The queue means "after this Run ends". When the Run fails, is stopped, or is cut
    - **What**: `RunSupervisor` calls `notifyActivity` when a Run starts, waits for approval, finishes a reply, and ends. `SignalsNotifier` sends to the owner on the `ai-chat` channel. The activity is `running`, `waiting_approval`, `replied` or `idle`.
    - **Why**: If Signals is not installed or a send fails, the Run must not fail because of it. Thus a failure only writes a log.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/notifyActivity.ts#notifyActivity`
+     - `plugins/ai-chat-backend/src/application/run/notifyActivity.ts#notifyActivity`
      - `plugins/ai-chat-backend/src/adapters/backstage/SignalsNotifier.ts#SignalsNotifier`
      - `plugins/ai-chat-common/src/signals.ts#AI_CHAT_SIGNAL_CHANNEL`
 9. **Keep the tabs the same.**
@@ -93,9 +93,9 @@ The queue means "after this Run ends". When the Run fails, is stopped, or is cut
 | Rule                                                                                                                                   | Test that guards it                                                                                                                                  |
 | -------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `readUpToSeq` gives the unread inserted messages, and each goes before the output that read it                                         | `packages/ai-chat-harness/src/domain/inputs.test.ts`, `packages/ai-chat-harness/src/application/insertedMessages.test.ts`                            |
-| When an inserted message is unread, the Run runs again with the same lease                                                             | `plugins/ai-chat-backend/src/application/RunSupervisor.test.ts`                                                                                      |
+| When an inserted message is unread, the Run runs again with the same lease                                                             | `plugins/ai-chat-backend/src/application/run/RunSupervisor.queue.test.ts`                                                                            |
 | The insert limit and the queue limit hold, also for requests at the same time                                                          | `plugins/ai-chat-backend/src/integration/inputFlows.test.ts`, `plugins/ai-chat-backend/src/adapters/persistence/KnexQueuedMessageRepository.test.ts` |
-| The queue sends automatically only after a normal end; in other cases it pauses                                                        | `plugins/ai-chat-backend/src/application/afterRun.test.ts`                                                                                           |
+| The queue sends automatically only after a normal end; in other cases it pauses                                                        | `plugins/ai-chat-backend/src/application/run/afterRun.test.ts`                                                                                       |
 | Across backends: the backend that continues the Run reads the inserted message; the queue sends with the identity of the last approver | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                                                        |
 | A failed Signals send does not affect the Run                                                                                          | `plugins/ai-chat-backend/src/adapters/backstage/SignalsNotifier.test.ts`                                                                             |
 | The list poll makes the interval longer after a failure, and pauses while the tab is hidden                                            | `plugins/ai-chat/src/adapters/assistantUi/useThreadListLiveUpdates.test.tsx`                                                                         |

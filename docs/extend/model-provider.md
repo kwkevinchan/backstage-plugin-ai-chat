@@ -3,7 +3,7 @@ English | [繁體中文](../zh-TW/extend/model-provider.md)
 # Connect a Model Provider That Is Not Built In
 
 - **Main interfaces**: `AiChatModelProviders`, `ModelProviderFactory` (`@kwkevinchan/backstage-plugin-ai-chat-node`)
-- **Code location**: `plugins/ai-chat-node/src/modelProvider.ts#ModelProviderFactory`, `plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.ts#addModelProvider`, `plugins/ai-chat-backend/src/plugin.ts#asLanguageModel`
+- **Code location**: `plugins/ai-chat-node/src/modelProvider.ts#ModelProviderFactory`, `plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.ts#addModelProvider`, `plugins/ai-chat-backend/src/wiring/models.ts#asLanguageModel`
 
 The AI Chat backend ships with five built-in model providers: `openai-compatible` (default), `openai`, `anthropic`, `azure`, and `google`. This page writes a backend module that registers another model provider (such as Amazon Bedrock or a custom gateway). A model in the configuration names it in `provider`.
 

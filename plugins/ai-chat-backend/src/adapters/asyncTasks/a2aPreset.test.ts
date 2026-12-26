@@ -28,7 +28,7 @@ import {
   ASYNC_TASK_KIND,
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { a2aAsyncTaskPreset } from '../../asyncTasksConfig';
+import { a2aAsyncTaskPreset } from '../../config/asyncTaskPresets';
 import { AsyncTaskToolGateway } from './AsyncTaskToolGateway';
 
 const NOW = '2026-01-01T00:00:00.000Z';

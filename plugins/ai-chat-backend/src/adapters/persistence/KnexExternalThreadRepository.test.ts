@@ -16,13 +16,13 @@
 
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { createDb } from '../../__testUtils__';
-import { ForkSession } from '../../application/usecases/ForkSession';
+import { ForkSession } from '../../application/share/ForkSession';
 import { KnexAttachmentStore } from './KnexAttachmentStore';
 import { KnexExternalThreadRepository } from './KnexExternalThreadRepository';
 import { KnexItemLog } from './KnexItemLog';
 import { KnexSessionRepository } from './KnexSessionRepository';
 import { KnexShareRepository } from './KnexShareRepository';
-import { rollbackPast } from './migrationTestUtils';
+import { rollbackPast } from './__testUtils__/migrationTestUtils';
 
 describe('KnexExternalThreadRepository and external_threads migration', () => {
   const migrationConfig = {

@@ -833,6 +833,10 @@
 | 400  | `ImagesNotSupported`                | 模型不讀圖片，或執行環境不支援圖片                                                                                                 |
 | 400  | `TooManyImageBytes`                 | 一次模型輸入的圖片位元組太多                                                                                                       |
 | 400  | `EmptyMessage`                      | 改過的佇列訊息沒有文字也沒有圖片                                                                                                   |
+| 400  | `RetryNotSupported`                 | 對話的 Agent 用外部 runtime，不能重試                                                                                              |
+| 400  | `ModelNotAllowed`                   | Agent 不允許這個模型                                                                                                               |
+| 400  | `ReasoningNotSupported`             | 模型不支援推理強度                                                                                                                 |
+| 400  | `ModelSelectionNotSupported`        | Agent 用外部 runtime，不能選擇模型或推理強度                                                                                       |
 | 400  | `AttachmentNotFound`                | 訊息指定的圖片不存在，或不在這個對話                                                                                               |
 | 401  | `AuthenticationError`               | 沒有憑證                                                                                                                           |
 | 403  | `NotAllowedError`                   | 不是使用者的憑證                                                                                                                   |
@@ -843,6 +847,7 @@
 | 404  | `AttachmentNotFound`                | 圖片不存在，或呼叫者讀不到                                                                                                         |
 | 409  | `ConflictError`                     | 對話有還沒結束的 Run；呼叫或 Run 不在等待；Run 已經結束；Run 在處理中改變了（訊息：`The run changed in the meantime. Try again.`） |
 | 409  | `RunNotRunning`                     | Run 不能接收插入訊息                                                                                                               |
+| 409  | `RunNotLast`                        | 要重試的 Run 不是對話的最後一個 Run                                                                                                |
 | 409  | `InsertLimitReached`                | Run 的插入訊息已到上限                                                                                                             |
 | 409  | `InsertNotSupported`                | 執行環境不支援插入訊息                                                                                                             |
 | 409  | `NoActiveRun`                       | 沒有還沒結束的 Run 可以排佇列                                                                                                      |

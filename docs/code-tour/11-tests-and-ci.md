@@ -51,7 +51,7 @@ Smoke uses only what the development backend installs: the backend plugin, the e
      - `plugins/ai-chat-backend/src/__testUtils__/index.ts#createDb`
      - `plugins/ai-chat-backend/src/__testUtils__/index.ts#createMigratedDb`
 4. **The backend integration tests.**
-   - **What**: `createWorld` uses `createHost()` to make a full backend, with fake external services. `http.test.ts` goes through each route, and reads the stream back with the AI SDK parser. `twoBackends.test.ts` lets two backends share one database.
+   - **What**: `createWorld` uses `createHost()` to make a full backend, with fake external services. `http.test.ts`, `streamRoutes.test.ts`, `sessionRoutes.test.ts`, `approvalRoutes.test.ts` goes through each route, and reads the stream back with the AI SDK parser. `twoBackends.test.ts` lets two backends share one database.
    - **Why**: A rule often crosses many layers. For example, "the original error text does not appear in the response" must be tested from the model adapter to SSE.
    - **Where**: `plugins/ai-chat-backend/src/integration/__testUtils__/index.ts#createWorld`
 5. **Rules written as tests.**
@@ -80,15 +80,15 @@ Smoke uses only what the development backend installs: the backend plugin, the e
 
 ## Rules
 
-| Rule                                                                                                      | Test or check that guards it                                                       |
-| --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| The status code and stream content of each route, no error leaks, users read only their own conversations | `plugins/ai-chat-backend/src/integration/http.test.ts`                             |
-| An approval runs the stored input, runs it only one time, and only the owner can decide                   | `plugins/ai-chat-backend/src/integration/hostFlows.test.ts`                        |
-| Two backends share one database                                                                           | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                      |
-| Writes at the same time on PostgreSQL                                                                     | `plugins/ai-chat-backend/src/integration/postgresConcurrency.test.ts`              |
-| The screen flows of read, approve, deny, reload and stop                                                  | `e2e-tests/chat.test.ts`                                                           |
-| The bilingual mirror, links, `path#symbol` references and configuration samples of the documentation      | `scripts/check-docs.test.mjs`, `yarn check:docs`                                   |
-| Commits and files have no local paths, private keys or tokens                                             | `scripts/check-boundaries.test.mjs`, `node scripts/check-boundaries.mjs --tracked` |
+| Rule                                                                                                      | Test or check that guards it                                                                                                                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The status code and stream content of each route, no error leaks, users read only their own conversations | `plugins/ai-chat-backend/src/integration/http.test.ts`, `plugins/ai-chat-backend/src/integration/streamRoutes.test.ts`, `plugins/ai-chat-backend/src/integration/sessionRoutes.test.ts`, `plugins/ai-chat-backend/src/integration/approvalRoutes.test.ts` |
+| An approval runs the stored input, runs it only one time, and only the owner can decide                   | `plugins/ai-chat-backend/src/integration/hostFlows.test.ts`                                                                                                                                                                                               |
+| Two backends share one database                                                                           | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                                                                                                                                                             |
+| Writes at the same time on PostgreSQL                                                                     | `plugins/ai-chat-backend/src/integration/postgresConcurrency.test.ts`                                                                                                                                                                                     |
+| The screen flows of read, approve, deny, reload and stop                                                  | `e2e-tests/chat.test.ts`                                                                                                                                                                                                                                  |
+| The bilingual mirror, links, `path#symbol` references and configuration samples of the documentation      | `scripts/check-docs.test.mjs`, `yarn check:docs`                                                                                                                                                                                                          |
+| Commits and files have no local paths, private keys or tokens                                             | `scripts/check-boundaries.test.mjs`, `node scripts/check-boundaries.mjs --tracked`                                                                                                                                                                        |
 
 ## Related
 

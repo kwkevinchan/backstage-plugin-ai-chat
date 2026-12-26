@@ -21,11 +21,11 @@ This repository publishes 14 packages. The core (`ai-chat-harness`) is the Agent
 
 ## Narrative
 
-Compared with web MVC: the routes and controllers in `adapters/http/` are the controller layer, `application/usecases/` is the service layer, and the `Knex*` classes in `adapters/persistence/` are the model layer. The difference is that the service layer does not use Knex directly. It knows only the interfaces in `application/ports/`. At startup, `createHost()` connects the implementations to these interfaces.
+Compared with web MVC: the routes and controllers in `adapters/http/` are the controller layer, the use cases in `application/` are the service layer, and the `Knex*` classes in `adapters/persistence/` are the model layer. The difference is that the service layer does not use Knex directly. It knows only the interfaces in `application/ports/`. At startup, `createHost()` connects the implementations to these interfaces.
 
 The core loop does not know that Backstage exists. It reads and writes items, calls the model and runs tools through ports. Thus a backend module can add Agents and AgentRuntimes without changes to the backend plugin. A backend module depends only on `ai-chat-node`, and `ai-chat-node` depends on the core.
 
-The frontend also has four layers, but no lint rule guards them. Only the convention keeps them: `domain/` holds pure functions, `application/` holds React hooks, `adapters/` wraps HTTP and assistant-ui, and `ui/` holds the components. Other frontend plugins depend only on `ai-chat-react`, and use it to open the chat panel.
+The frontend also has four layers. A lint rule guards `domain/` and `application/`; only the convention keeps the other two: `domain/` holds pure functions, `application/` holds React hooks, `adapters/` wraps HTTP and assistant-ui, and `ui/` holds the components. Other frontend plugins depend only on `ai-chat-react`, and use it to open the chat panel.
 
 ## Diagram
 
@@ -52,7 +52,7 @@ The frontend also has four layers, but no lint rule guards them. Only the conven
    - **What**: `domain/` holds the pure rules of Sessions, Runs and shares. `application/` holds the use cases, `RunSupervisor` and the ports of the backend. `adapters/` holds the implementations for HTTP, Knex, Backstage services, MCP, S3 and the model.
    - **Why**: The use cases do not import `express`, `knex` or any `@backstage/*` package. A change of database or framework changes only `adapters/`.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/usecases/SendMessage.ts#SendMessage`
+     - `plugins/ai-chat-backend/src/application/run/SendMessage.ts#SendMessage`
      - `plugins/ai-chat-backend/src/application/ports/RunRepository.ts#RunRepository`
      - `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.ts#KnexRunRepository`
 4. **Where the parts are connected.**
@@ -82,12 +82,13 @@ The frontend also has four layers, but no lint rule guards them. Only the conven
      - `plugins/ai-chat-react/src/api.ts#aiChatPanelApiRef`
      - `plugins/ai-chat-react/src/ui/AiChatLauncher.tsx#AiChatLauncher`
 8. **What checks the dependency directions.**
-   - **What**: `yarn constraints` reads `yarn.config.cjs` and checks the dependencies between packages. Two `.eslintrc.js` files check the imports of `domain/` and `application/`.
+   - **What**: `yarn constraints` reads `yarn.config.cjs` and checks the dependencies between packages. Five `.eslintrc.js` files check the imports between the layers.
    - **Why**: If the direction turns around, Backstage gets tied into the core. Rules written as checks do not depend on the memory of a reviewer.
    - **Where**:
      - `scripts/workspace-deps.cjs#workspaceDependencyError`
      - `packages/ai-chat-harness/.eslintrc.js`
      - `plugins/ai-chat-backend/.eslintrc.js`
+     - `plugins/ai-chat/.eslintrc.js`
 
 ## Rules
 

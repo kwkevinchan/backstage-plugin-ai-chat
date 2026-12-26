@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatExpiredSessionSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
-import { describeError } from '../adapters/describeError';
+import { describeError } from './describeError';
 
 export type ExpiredSessions = {
   /** The backend keeps expired sessions; false until the list has answered. */

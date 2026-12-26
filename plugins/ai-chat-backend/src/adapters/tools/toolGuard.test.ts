@@ -19,10 +19,10 @@ import {
   LOAD_TOOLS_TOOL_ID,
   type ToolDescriptor,
 } from '@kwkevinchan/ai-chat-harness';
+import { schemaHashOf } from './schemaHash';
 import {
   SchemaChecker,
   limitToolResult,
-  schemaHashOf,
   toolOutputLimitsOf,
   warnUnsafeAllows,
 } from './toolGuard';

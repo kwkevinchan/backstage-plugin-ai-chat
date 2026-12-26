@@ -60,7 +60,7 @@ import { createAiChatPageContextStore } from './application/pageContextStore';
 import { createAiChatPanelStore } from './application/panelStore';
 import { createAiChatReferenceSourcesApi } from './application/referenceSourcesApi';
 import { createAiChatToolResultsApi } from './application/toolResultsApi';
-import { EXCALIDRAW_ACTION_IDS } from './domain/excalidrawDiagram';
+import { EXCALIDRAW_ACTION_IDS } from './domain/excalidrawSpec';
 import { rootRouteRef } from './routes';
 import { AiChatPanel } from './ui/AiChatPanel';
 import { ExcalidrawToolResult } from './ui/ExcalidrawToolResult';

@@ -33,8 +33,8 @@ import {
   QUEUE_CHANGED_TEXT,
   QUEUE_FULL_TEXT,
   QUEUED_GONE_TEXT,
-  useSessionChat,
-} from './useSessionChat';
+} from './sessionChatHelpers';
+import { useSessionChat } from './useSessionChat';
 
 const page = { path: '/ai-chat/s-1' };
 

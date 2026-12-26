@@ -15,7 +15,6 @@
  */
 
 import {
-  decideNextAction,
   insertStatesOf,
   type Item,
   type ItemBody,
@@ -26,15 +25,13 @@ import {
   agentSays,
   approve,
   call,
-  limits,
   result,
   tool,
-  usage,
   user,
-} from '../domain/fixtures';
+} from '../domain/__testUtils__/items';
 import { callTool, say } from '../testing';
 import type { FakeTool } from '../testing';
-import { kit, fence, sessionId } from '../testing/fixture';
+import { kit, fence, sessionId } from './__testUtils__/kit';
 
 type Kit = Awaited<ReturnType<typeof kit>>;
 
@@ -94,26 +91,6 @@ describe('AdvanceRun: a message inserted while the model answers (IN-10, IN-11)'
       'first answer',
       'also check the owner',
     ]);
-  });
-
-  it('decides call_model, not complete, on the log with the first answer only', async () => {
-    const holder: { t?: Kit } = {};
-    const t = await kit({
-      script: [
-        () => {
-          insert(holder.t!, 'also check the owner');
-          return [say('first answer')];
-        },
-        [say('second answer')],
-      ],
-    });
-    holder.t = t;
-    await t.execute();
-    const afterFirst = (await t.read()).slice(0, 3);
-    expect(
-      decideNextAction(afterFirst, usage({ stepsUsed: 1 }), limits),
-    ).toEqual({ type: 'call_model' });
-    expect(insertStatesOf(afterFirst).get(2)).toBe('unread');
   });
 
   it('counts the call that reads the message as a step, and the message as no step', async () => {

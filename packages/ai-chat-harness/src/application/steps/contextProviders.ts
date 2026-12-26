@@ -15,13 +15,14 @@
  */
 
 import type { PromptOverrides } from '../../domain';
+import { noticeOf } from '../../domain/modelInput/notices';
 import type {
   ContextProvider,
   Extensions,
   StepContext,
 } from '../ports/extensions';
 import type { ContextProviderRecord } from '../ports/RunObserver';
-import { settle } from './hooks';
+import { settleWithin } from './abortable';
 import { copyStepContext } from './stepContext';
 
 /**
@@ -34,16 +35,12 @@ export const CONTEXT_PROVIDER_TIMEOUT_MS = 5000;
 /**
  * The most characters of the text of one context provider (X-03), after line
  * breaks are normalized and control characters are removed.
- *
- * @public
  */
 export const CONTEXT_PROVIDER_MAX_CHARS = 8000;
 
 /**
  * The most characters of the texts of all context providers of a step
  * together (X-03). The providers earlier in the list get their share first.
- *
- * @public
  */
 export const CONTEXT_PROVIDERS_MAX_CHARS = 16000;
 
@@ -67,26 +64,18 @@ async function callProvider(
   provider: ContextProvider,
   ctx: StepContext,
 ): Promise<Provided> {
-  const timeout = new AbortController();
-  const timer = setTimeout(() => timeout.abort(), CONTEXT_PROVIDER_TIMEOUT_MS);
-  // The timer alone must not keep the process alive.
-  timer.unref?.();
-  try {
-    const signal = AbortSignal.any([ctx.signal, timeout.signal]);
-    const settled = await settle(
-      () => provider.provide({ ...copyStepContext(ctx), signal }),
-      signal,
-    );
-    if (ctx.signal.aborted) return { aborted: true };
-    if (settled.aborted) return { failed: 'timeout' };
-    if (!settled.ok) return { failed: 'failed' };
-    const { value } = settled;
-    if (value === undefined) return {};
-    if (typeof value !== 'string') return { failed: 'failed' };
-    return { text: value };
-  } finally {
-    clearTimeout(timer);
-  }
+  const settled = await settleWithin(
+    signal => provider.provide({ ...copyStepContext(ctx), signal }),
+    ctx.signal,
+    CONTEXT_PROVIDER_TIMEOUT_MS,
+  );
+  if (ctx.signal.aborted) return { aborted: true };
+  if (settled.aborted) return { failed: 'timeout' };
+  if (!settled.ok) return { failed: 'failed' };
+  const { value } = settled;
+  if (value === undefined) return {};
+  if (typeof value !== 'string') return { failed: 'failed' };
+  return { text: value };
 }
 
 /**
@@ -94,7 +83,7 @@ async function callProvider(
  * U+2028 and U+2029), no control character but the line break and the tab, no
  * blank at the ends.
  */
-export function normalizeProvidedText(text: string): string {
+function normalizeProvidedText(text: string): string {
   return (
     text
       .replace(/\r\n?/g, '\n')
@@ -202,10 +191,7 @@ export async function runContextProviders(
     );
   }
   if (blocks.length === 0) return { providers: records };
-  const notice =
-    prompts?.contextProvidersNotice === false
-      ? undefined
-      : prompts?.contextProvidersNotice ?? CONTEXT_NOTICE;
+  const notice = noticeOf(prompts?.contextProvidersNotice, CONTEXT_NOTICE);
   return {
     text: [...(notice !== undefined ? [notice] : []), ...blocks].join('\n\n'),
     providers: records,

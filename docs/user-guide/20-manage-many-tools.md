@@ -20,7 +20,7 @@ Keep prompt token usage low and tool parameter accuracy high when AI Chat connec
 
 By default (`aiChat.toolLoading.alwaysLoad: []`), AI Chat splits offered tools into three layers:
 
-1. **Always-loaded native tools**: fixed built-ins (`update_plan`, `load_skill` when skills are available, `propose_delegation` when delegation is active, `load_tools` when the directory is non-empty) plus any offered tools matching `aiChat.toolLoading.alwaysLoad`.
+1. **Always-loaded native tools**: fixed built-ins (`update_plan`, `load_skill` when skills are available, `propose_delegation` when delegation is active, `read_current_page` when page snapshots are enabled, `load_tools` when the directory is non-empty) plus any offered tools matching `aiChat.toolLoading.alwaysLoad`.
 2. **Skill-bound domain tools (recommended for recurring workflows)**: a Skill can declare `tools` patterns (in `SKILL.md` frontmatter, Catalog `AiResource` `spec.tools`, or `addSkill()`). Calling `load_skill` returns the procedure and reveals all matching offered tools directly in native `tools` on the next step (up to `maxLoadedTools`). Any source whose on-demand tools are completely covered by active skills collapses into a single `prefer load_skill(...)` line in the tool directory.
 3. **On-demand tool directory (`load_tools`)**: all remaining offered tools appear in a compact directory in the system prefix (capped at 2,000 tokens with automatic 3-level degradation). Calling `load_tools({ ids })` activates exact tool IDs, unique short names, or small sources (`<= 10` tools) directly into native `tools`; large sources (`> 10` tools) return a listing so the model can pick only the tools it needs.
 

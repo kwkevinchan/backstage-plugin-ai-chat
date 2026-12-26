@@ -20,7 +20,7 @@ import type {
   AiChatToolResult,
   AiChatToolResultsApi,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react';
-import { EXCALIDRAW_ACTION_IDS } from '../domain/excalidrawDiagram';
+import { EXCALIDRAW_ACTION_IDS } from '../domain/excalidrawSpec';
 import { isBuiltInTool, resultStatusOf } from '../domain/toolResults';
 import type { ToolStatus } from '../domain/toolView';
 import { ExcalidrawToolResult } from './ExcalidrawToolResult';

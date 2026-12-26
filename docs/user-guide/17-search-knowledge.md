@@ -94,7 +94,7 @@ Let the model search TechDocs and Catalog documents that the signed-in user can 
 ## Result
 
 - The scheduler runs an incremental sync every `syncIntervalSeconds`. A document whose SHA-256 did not change is skipped. A document removed from the Catalog, or a TechDocs page that returns 404, is removed from the index. A transient non-404 error keeps the TechDocs page that is already indexed.
-- Full-text search uses ASCII tokens and CJK bigrams. When the ratio of the first full-text score to the second reaches `strongSignalRatio`, the module returns the full-text result and does not run RRF. Otherwise, when vectors exist, it fuses the channels with RRF. The constant k is 60. k and the batch size of 64 are not config keys.
+- Full-text search uses ASCII tokens and CJK bigrams. When the ratio of the first full-text score to the second reaches `strongSignalRatio`, or when only one candidate matches, the module returns the full-text result and does not run RRF. Otherwise, when vectors exist, it fuses the channels with RRF. The constant k is 60. k and the batch size of 64 are not config keys.
 - An entity the user cannot read does not appear in `knowledge.search`. Outline, section read, and draft return NotFound for a document the user cannot read or that does not exist, and they do not reveal whether the document exists.
 - `knowledge.read_section` pages by `maxSectionChars`.
 - `knowledge.draft_org_doc` returns Markdown and a fenced `codeAgentSpec`. It does not hold Git credentials, and it does not start a delegation or a long task.

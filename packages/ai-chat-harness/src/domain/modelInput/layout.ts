@@ -19,20 +19,18 @@ import { inCausalOrder } from '../inputs';
 import type { Item } from '../item';
 import {
   latestDirectUserSeq,
-  lookupOf,
   replaceImages,
+  runStartOf,
   toSegments,
   type Segment,
-} from './messages';
-import { SUMMARY_LABEL, SUMMARY_NOTICE } from './notices';
-import { systemPromptOf, trailingContent } from './system';
+} from './segments';
+import { summaryMessage, systemPromptOf, trailingContent } from './system';
 import { estimateTokens, tokensOfMessage } from './tokens';
-import { sortToolsById } from './tools';
 import { limitImageBytes } from './trim';
 import type { ContextBudget, ModelInputExtra, ModelMessage } from './types';
 
 /** The messages, cut by the budget, before they are put in order. */
-export type Layout = {
+type Layout = {
   system: string;
   /** The items the segments are made from. */
   live: Item[];
@@ -77,6 +75,10 @@ export type Layout = {
   boundarySeq: number;
 };
 
+/**
+ * Makes the segments of the log after the newest summary, and says which of
+ * them the budget may cut.
+ */
 export function layoutOf(
   items: readonly Item[],
   agent: AgentDefinition,
@@ -95,7 +97,6 @@ export function layoutOf(
   );
   const segments = toSegments(
     inCausalOrder(live),
-    lookupOf(live),
     latestDirectUserSeq(items),
     extra.prompts,
     extra.boundaryNonce,
@@ -107,25 +108,13 @@ export function layoutOf(
   }
 
   const system = systemPromptOf(agent, extra.instructions ?? [], extra.prompts);
-  const summaryNotice =
-    extra.prompts?.summaryNotice === false
-      ? SUMMARY_LABEL
-      : extra.prompts?.summaryNotice ?? SUMMARY_NOTICE;
-  const summaryMessages: ModelMessage[] = newest
-    ? [
-        {
-          role: 'user',
-          content: `${summaryNotice}\n${newest.text}`,
-        },
-      ]
+  const summaryMessages = newest
+    ? [summaryMessage(newest.text, extra.prompts)]
     : [];
-  const orderedTools = extra.preserveToolOrder
-    ? [...extra.tools]
-    : sortToolsById(extra.tools);
   const fixedTokens =
     estimateTokens(system) +
     estimateTokens(trailingContent(extra.context)) +
-    estimateTokens(JSON.stringify(orderedTools)) +
+    estimateTokens(JSON.stringify(extra.tools)) +
     summaryMessages.reduce((sum, m) => sum + tokensOfMessage(m, 0), 0);
 
   const imagesLeftOut = limitImageBytes(segments, budget);
@@ -146,13 +135,7 @@ export function layoutOf(
   // The first message of the run stays as the user wrote it: the question of
   // the run. When the steps after it are more than `keep`, it is kept apart.
   // The messages inserted after it stay too, where they are (`mid`).
-  let newestUser = -1;
-  for (let i = segments.length - 1; i >= 0; i--) {
-    if (segments[i].role === 'user' && !segments[i].inserted) {
-      newestUser = i;
-      break;
-    }
-  }
+  const newestUser = runStartOf(segments);
   const pinnedApart = newestUser >= 0 && newestUser < from;
   // A summary covers the old part by `seq`. A message inserted while a call
   // ran comes after the answers to that call, which have a greater `seq`, so

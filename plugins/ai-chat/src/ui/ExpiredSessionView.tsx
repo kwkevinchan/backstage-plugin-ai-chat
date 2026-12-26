@@ -21,17 +21,14 @@ import { Button } from '@backstage/ui';
 import { aiChatToolResultsApiRef } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import type { ChatExpiredSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { useSessionRuntime } from '../adapters/assistantUi/sessionRuntime';
-import { describeError } from '../adapters/describeError';
-import { decisionsOf, itemsToMessages } from '../domain/itemsToMessages';
+import { describeError } from '../application/describeError';
+import { itemsToMessages } from '../domain/itemsToMessages';
+import { decisionsOf } from '../domain/sessionState';
 import { runUsageByMessage } from '../domain/runUsage';
 import { AttachmentLoaderContext } from './Attachments';
 import { MessageList } from './MessageList';
+import { formatTime } from './formatTime';
 import { cx } from './styles';
-
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
-}
 
 /** The bytes of the images are not kept with an expired session. */
 const noImage = () =>

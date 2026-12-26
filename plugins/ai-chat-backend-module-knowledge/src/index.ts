@@ -22,7 +22,7 @@ export {
   DEFAULT_MAX_SECTION_CHARS,
   registerKnowledgeActions,
   type RegisterKnowledgeActionsDeps,
-} from './actions';
+} from './adapters/backstage/actions';
 export {
   DEFAULT_CHUNK_TOKEN_LIMIT,
   chunkMarkdownDocument,
@@ -32,14 +32,14 @@ export {
   type ChunkMarkdownInput,
   type ChunkTechDocsInput,
   type TechDocsSearchIndexEntry,
-} from './chunking/markdownChunker';
+} from './domain/chunking';
 export {
   DeferredBackendEmbeddingClient,
   OpenAiCompatibleEmbeddingClient,
   type DeferredBackendEmbeddingClientOptions,
-  type EmbeddingClient,
   type OpenAiCompatibleEmbeddingClientOptions,
-} from './embedding/EmbeddingClient';
+} from './adapters/model/embeddingClients';
+export type { EmbeddingClient } from './application/ports';
 export type {
   KnowledgeChunk,
   KnowledgeOutline,
@@ -48,36 +48,40 @@ export type {
   KnowledgeSearchResult,
   KnowledgeSection,
   KnowledgeSourceType,
-  KnowledgeStore,
   ReadSectionOptions,
-} from './store/KnowledgeStore';
+} from './domain/knowledge';
+export type { KnowledgeStore } from './application/ports';
 export {
   MemoryKnowledgeStore,
   type MemoryKnowledgeStoreOptions,
-} from './store/MemoryKnowledgeStore';
+} from './adapters/inMemory/MemoryKnowledgeStore';
 export {
   KNOWLEDGE_MIGRATIONS_TABLE,
   PgKnowledgeStore,
   applyKnowledgeFilters,
-  assertPgVectorReady,
   assertPostgresDatabase,
+  type PgKnowledgeStoreOptions,
+} from './adapters/persistence/PgKnowledgeStore';
+export {
+  assertPgVectorReady,
   ensurePgVectorSchema,
   isPgVectorReady,
-  type PgKnowledgeStoreOptions,
-} from './store/PgKnowledgeStore';
+} from './adapters/persistence/pgVectorSchema';
 export {
   DEFAULT_RRF_K,
   DEFAULT_STRONG_SIGNAL_RATIO,
-  buildSearchTokenText,
-  buildTsQueryText,
   computeRrfScores,
   cosineSimilarity,
-  formatPgVector,
   hasStrongSignal,
-  tokenizeForSearch,
   type RankedItem,
   type RrfScoredItem,
-} from './store/rrf';
+} from './domain/ranking';
+export {
+  buildSearchTokenText,
+  buildTsQueryText,
+  formatPgVector,
+  tokenizeForSearch,
+} from './domain/searchTokens';
 export {
   MAX_ORG_DOC_TITLE_CHARS,
   draftOrgDocument,
@@ -85,9 +89,9 @@ export {
   type DraftedOrgDoc,
   type OrgDocKind,
   type SupersededAdrUpdate,
-} from './orgMemory/draftOrgDoc';
+} from './domain/orgDocDraft';
 export {
   KnowledgeSyncer,
   type KnowledgeSyncerDeps,
   type SyncResult,
-} from './sync/KnowledgeSyncer';
+} from './application/KnowledgeSyncer';

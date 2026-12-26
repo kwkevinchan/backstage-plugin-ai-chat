@@ -39,7 +39,7 @@ import {
   asyncTaskToolResultBlueprints,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react/alpha';
 import { aiChatApiRef } from './api';
-import { signalApiRef } from './adapters/signals';
+import { signalApiRef } from './application/signals';
 import aiChatPlugin from './alpha';
 import { mockApi } from './testData';
 

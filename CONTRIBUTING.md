@@ -115,9 +115,11 @@ they import no `@backstage/*`, `express`, `knex` or Node.js module, and
 | Folder / file             | Holds                                                                                                                                                                                   |
 | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `domain/`                 | Sessions, runs, principals and pure rules of the host; no I/O, no `async`                                                                                                               |
-| `application/`            | The use cases, `RunSupervisor` and the ports of the host (`application/ports/`)                                                                                                         |
+| `application/`            | The use cases, by feature (`run/`: starting, continuing, following and ending a run), and the ports of the host (`application/ports/`)                                                  |
+| `config/`                 | Reads and checks `aiChat.*`, one file for each section                                                                                                                                  |
+| `wiring/`                 | Plain functions that `plugin.ts` and `host.ts` call at startup to build the models, the stores, the tools, delegation, the schedules and the use cases                                  |
 | `host.ts`                 | `createHost()`: wires the loop, the supervisor and the use cases on the ports                                                                                                           |
-| `adapters/http/`          | The router, the controllers, `presenters/uiMessageStream.ts` (the only place that knows the stream protocol), `sse.ts`, the request schemas and `errorMapping.ts`                       |
+| `adapters/http/`          | The router, `routes/` and `schemas/` by resource, the controllers, `presenters/uiMessageStream.ts` (the only place that knows the stream protocol), `sse.ts` and `errorMapping.ts`      |
 | `adapters/persistence/`   | `Knex*` implementations of the ports, on the tables of `migrations/`                                                                                                                    |
 | `adapters/backstage/`     | Actions Registry tools, agent catalog (configuration and extension registrations), auditor, `principalFromRequest`                                                                      |
 | `adapters/mcp/`           | MCP servers configured in `aiChat.mcpServers`: the client, the tool list and the calls                                                                                                  |
@@ -128,7 +130,8 @@ they import no `@backstage/*`, `express`, `knex` or Node.js module, and
 | `migrations/`             | Knex migrations (a folder of the package, not of `src`)                                                                                                                                 |
 
 The tests that matter most for the security rules are in
-`integration/http.test.ts` (every route: status codes, the content of the
+`integration/http.test.ts`,
+`streamRoutes.test.ts`, `sessionRoutes.test.ts`, `approvalRoutes.test.ts` (every route: status codes, the content of the
 streams read back with the parser of the AI SDK, nothing of the system prompt
 or of an error of the model server in a response, a user reads only their own
 sessions) and `integration/hostFlows.test.ts` (approval runs the stored input,

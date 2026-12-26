@@ -66,6 +66,7 @@ Run the example app with a fake model server. This flow needs no API key and no 
 - [Reference](docs/reference/README.md)
 - [Glossary](docs/glossary.md)
 - [Public Interfaces](docs/public-interfaces.md)
+- [Behavior Specification](docs/spec.md)
 - [Architecture](docs/architecture.md)
 - [Observability](docs/observability.md)
 - [Code Tour](docs/code-tour/README.md)

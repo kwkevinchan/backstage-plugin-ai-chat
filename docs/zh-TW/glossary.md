@@ -65,7 +65,7 @@
 | ------------------------------------------------------------------------- | -------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | 模型呼叫某個工具時，直接執行、先問使用者，還是不准                        | 工具政策 | 管理者，寫在設定檔       | `aiChat.policy`；`packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`                                                                |
 | Backstage 權限框架裡的一個權限，由權限政策回答 ALLOW、DENY 或 CONDITIONAL | 權限     | 管理者，寫在權限政策程式 | `ai-chat.session.read`、`ai-chat.run.cancel`、`ai-chat.toolset.use`；`plugins/ai-chat-common/src/permissions.ts#aiChatSessionReadPermission` |
-| 使用者對一個等待中的工具呼叫按允許或拒絕                                  | 核准     | 對話的擁有者，在畫面上   | `POST /sessions/:id/tool-calls/:callId/decision`；`plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval`        |
+| 使用者對一個等待中的工具呼叫按允許或拒絕                                  | 核准     | 對話的擁有者，在畫面上   | `POST /sessions/:id/tool-calls/:callId/decision`；`plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`             |
 | Backstage 的 `PermissionPolicy`                                           | 權限政策 | 管理者                   | Backstage 的權限框架                                                                                                                         |
 
 - `aiChat.policy` 的鍵是完整的工具 id，值是 `allow`、`ask` 或 `deny`。鍵不能有 `*`。
@@ -74,12 +74,12 @@
 
 ### 分享、複製
 
-| 意思                                             | 寫法     | 結果                                              | 程式碼位置                                                                                                   |
-| ------------------------------------------------ | -------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| 讓另一位使用者或一個群組唯讀地看一個對話         | 分享     | 對話還是原擁有者的；被分享的人不能送訊息          | `POST /sessions/:id/shares`；`plugins/ai-chat-backend/src/application/usecases/ShareService.ts#ShareService` |
-| 只分享建立當下為止的紀錄                         | 快照分享 | 分享有 `upToSeq`                                  | `plugins/ai-chat-backend/src/domain/share.ts#shareScope`                                                     |
-| 分享會跟著對話更新，直到 `expiresAt`             | 即時分享 | 分享沒有 `upToSeq`；受 `aiChat.sharing.live` 限制 | `plugins/ai-chat-backend/src/domain/share.ts#shareModeOf`                                                    |
-| 把看得到的對話複製成一個新對話，擁有者是複製的人 | 複製     | 只複製使用者訊息、模型回覆和計畫                  | `POST /sessions/:id/fork`；`plugins/ai-chat-backend/src/application/fork.ts#forkedItems`                     |
+| 意思                                             | 寫法     | 結果                                              | 程式碼位置                                                                                                |
+| ------------------------------------------------ | -------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| 讓另一位使用者或一個群組唯讀地看一個對話         | 分享     | 對話還是原擁有者的；被分享的人不能送訊息          | `POST /sessions/:id/shares`；`plugins/ai-chat-backend/src/application/share/ShareService.ts#ShareService` |
+| 只分享建立當下為止的紀錄                         | 快照分享 | 分享有 `upToSeq`                                  | `plugins/ai-chat-backend/src/domain/share.ts#shareScope`                                                  |
+| 分享會跟著對話更新，直到 `expiresAt`             | 即時分享 | 分享沒有 `upToSeq`；受 `aiChat.sharing.live` 限制 | `plugins/ai-chat-backend/src/domain/share.ts#shareModeOf`                                                 |
+| 把看得到的對話複製成一個新對話，擁有者是複製的人 | 複製     | 只複製使用者訊息、模型回覆和計畫                  | `POST /sessions/:id/fork`；`plugins/ai-chat-backend/src/application/share/fork.ts#forkedItems`            |
 
 - 複製不帶走工具呼叫、工具結果、核准、摘要、推理內容、佇列和分享。
 - 被分享的人也可以複製。複製出來的對話屬於他自己。
@@ -89,11 +89,11 @@
 
 「過期」有三個意思。文件裡寫完整的詞，不單獨寫「過期」。
 
-| 意思                                                                                                                   | 寫法                 | 程式碼位置                                                                                      |
-| ---------------------------------------------------------------------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------- |
-| Run 的狀態 `expired`：執行它的後端停了（租約沒有續）、後端關機時還沒跑完，或等核准超過 `aiChat.approvalTimeoutSeconds` | Run 被標成 `expired` | `plugins/ai-chat-backend/src/application/usecases/ExpireStaleRuns.ts#ExpireStaleRuns`           |
-| 對話超過 `aiChat.retention.days` 沒有變動，被保存期限刪除；設了 `retention.expired.store: s3` 時，刪除前先存進 S3      | 過期對話             | `plugins/ai-chat-backend/src/application/usecases/PurgeExpiredSessions.ts#PurgeExpiredSessions` |
-| 即時分享到了 `expiresAt`，內容停在那一刻，被分享的人還是讀得到                                                         | 即時分享到期         | `plugins/ai-chat-backend/src/domain/share.ts#isShareExpired`                                    |
+| 意思                                                                                                                   | 寫法                 | 程式碼位置                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------- |
+| Run 的狀態 `expired`：執行它的後端停了（租約沒有續）、後端關機時還沒跑完，或等核准超過 `aiChat.approvalTimeoutSeconds` | Run 被標成 `expired` | `plugins/ai-chat-backend/src/application/run/ExpireStaleRuns.ts#ExpireStaleRuns`               |
+| 對話超過 `aiChat.retention.days` 沒有變動，被保存期限刪除；設了 `retention.expired.store: s3` 時，刪除前先存進 S3      | 過期對話             | `plugins/ai-chat-backend/src/application/session/PurgeExpiredSessions.ts#PurgeExpiredSessions` |
+| 即時分享到了 `expiresAt`，內容停在那一刻，被分享的人還是讀得到                                                         | 即時分享到期         | `plugins/ai-chat-backend/src/domain/share.ts#isShareExpired`                                   |
 
 - 過期對話的擁有者可以在 `/expired-sessions` 唯讀地讀它，也可以複製它。
 - 分享到期不會取消分享。取消分享要另外做。
@@ -127,7 +127,7 @@
 | harness           | 核心        | 不依賴 Backstage 的 Agent 迴圈套件                                                        | `packages/ai-chat-harness/src/application/AdvanceRun.ts#AdvanceRun`                                 |
 | item log          | 紀錄        | 對話裡只會往後加的紀錄，每筆有 `seq`                                                      | `packages/ai-chat-harness/src/application/ports/ItemLog.ts#ItemLog`                                 |
 | next action       | 下一步      | 迴圈每一輪只讀紀錄，決定呼叫模型、執行工具、等待核准或結束                                | `packages/ai-chat-harness/src/domain/nextAction.ts#decideNextAction`                                |
-| run supervisor    | 保留英文    | 在一個後端裡跑 Run 的迴圈、續租約、處理停止和關機                                         | `plugins/ai-chat-backend/src/application/RunSupervisor.ts#RunSupervisor`                            |
+| run supervisor    | 保留英文    | 在一個後端裡跑 Run 的迴圈、續租約、處理停止和關機                                         | `plugins/ai-chat-backend/src/application/run/RunSupervisor.ts#RunSupervisor`                        |
 | lease、fence      | 租約、fence | 跑 Run 的後端在資料庫上持有的租約。每次寫入都要帶 fence，別的後端接手後，舊的寫入會被拒絕 | `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.ts#KnexRunRepository`           |
 | heartbeat         | 保留英文    | 續租約，同時讀取停止請求                                                                  | `plugins/ai-chat-backend/src/adapters/persistence/KnexRunRepository.ts#heartbeat`                   |
 | tool gateway      | 保留英文    | 列出工具、檢查輸入、執行工具的介面。action、MCP、長任務各有一個實作                       | `packages/ai-chat-harness/src/application/ports/ToolGateway.ts#ToolGateway`                         |

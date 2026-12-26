@@ -5,6 +5,8 @@ English | [繁體中文](../zh-TW/code-tour/08-module-a2a.md)
 - **Covered paths**:
   - `plugins/ai-chat-backend-module-a2a/src/module.ts`
   - `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts`
+  - `plugins/ai-chat-backend-module-a2a/src/a2aClient.ts`
+  - `plugins/ai-chat-backend-module-a2a/src/a2aEvents.ts`
   - `plugins/ai-chat-backend-module-a2a/src/actions.ts`
   - `plugins/ai-chat-backend-module-a2a/src/config.ts`
   - `plugins/ai-chat-backend-module-a2a/src/ssrf.ts`
@@ -48,7 +50,7 @@ An A2A conversation is connected by `contextId`, and a task by `taskId`. The run
    - **What**: The runtime first checks `agentCardUrl`, then reads the Agent Card with `DefaultAgentCardResolver` of the SDK. If the Card declares no interface, it fails. The URL of each interface in the Card is checked again. The Card is cached by URL for `cardCacheTtlSeconds` seconds. `ClientFactory` uses two transports, JSON-RPC and REST, and both go through the same safe fetch.
    - **Why**: The Card is data from the remote side, and its URLs can point to internal services. `legacyCompat` lets the same code read a v0.3 Card.
    - **Where**:
-     - `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts#createA2AAgentRuntime`
+     - `plugins/ai-chat-backend-module-a2a/src/a2aClient.ts#createA2AClientResolver`
      - `plugins/ai-chat-backend-module-a2a/src/ssrf.ts#assertSafeA2AUrl`
      - `plugins/ai-chat-backend-module-a2a/src/ssrf.ts#createSafeFetch`
 4. **Make the message.**
@@ -59,12 +61,12 @@ An A2A conversation is connected by `contextId`, and a task by `taskId`. The run
    - **What**: If the `streaming` option is true and the Card declares streaming, the runtime uses `sendMessageStream`. `mapStreamChunk` handles four kinds of pieces: `message`, `statusUpdate`, `artifactUpdate` and `task`. If not, it uses `sendMessage`, and gives a task result to `mapTaskSnapshot`.
    - **Why**: Streaming shows the text while it is made. The same artifact can appear one time in the stream and one time in the final task, so it is written only one time for each `artifactId`.
    - **Where**:
-     - `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts#mapStreamChunk`
-     - `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts#mapTaskSnapshot`
+     - `plugins/ai-chat-backend-module-a2a/src/a2aEvents.ts#mapStreamChunk`
+     - `plugins/ai-chat-backend-module-a2a/src/a2aEvents.ts#mapTaskSnapshot`
 6. **The task state maps to the external thread pointer.**
    - **What**: Each state sends one `thread.state`: the `contextId`, the `taskId` while the task has not ended, and whether it is `input-required`. When the state is `failed` or `rejected`, the runtime throws an error, and the Run ends as `failed`.
    - **Why**: When the task gets to a terminal state, the `taskId` is cleared. Thus the next message does not go back to a task that ended.
-   - **Where**: `plugins/ai-chat-backend-module-a2a/src/a2aRuntime.ts#mapTaskSnapshot`
+   - **Where**: `plugins/ai-chat-backend-module-a2a/src/a2aEvents.ts#mapTaskSnapshot`
 7. **Stop and errors.**
    - **What**: `capabilities.cancel` is true. When the Run is stopped, `cancel` calls `cancelTask` with the stored `taskId`. A failure only writes a warning. An error of `runTurn` first goes through `sanitizeErrorForLog`, which removes secrets, and is then written to the log. Then the runtime throws the fixed `A2A upstream request failed`.
    - **Why**: The error messages of the remote side can carry authentication data or internal addresses.
@@ -74,7 +76,7 @@ An A2A conversation is connected by `contextId`, and a task by `taskId`. The run
    - **Why**: A dispatch makes the remote side do work, so it needs approval. A status read changes nothing, so the card can refresh automatically.
    - **Where**:
      - `plugins/ai-chat-backend-module-a2a/src/actions.ts#registerA2AActions`
-     - `plugins/ai-chat-backend/src/asyncTasksConfig.ts#a2aAsyncTaskPreset`
+     - `plugins/ai-chat-backend/src/config/asyncTaskPresets.ts#a2aAsyncTaskPreset`
 
 ## Rules
 
