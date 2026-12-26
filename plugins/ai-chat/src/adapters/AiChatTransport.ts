@@ -28,32 +28,9 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import { referenceInputOf } from '../domain/references';
-import { retryWhenBusy } from './busyRetry';
-import type { ChatUiMessage } from '../domain/types';
-
-/**
- * What the screen asks of `sendMessages` besides a new message, in the `body`
- * of the request options.
- *
- * - `callId` and `approved`: store this decision. The transport does not look
- *   at the parts of the messages to find the decision: after a reload, the
- *   decisions that are stored already are `approval-responded` as well.
- * - `resume`: carry on a run whose decisions are all stored.
- * - `resumeQueue`: send the first queued message as a new run.
- */
-export type ChatRequestBody = {
-  callId?: string;
-  approved?: boolean;
-  /**
-   * Optional per-decision page override for `read_current_page` approvals:
-   * a freshly captured `ChatPageContext`, or `null` to explicitly omit `page`
-   * (for example on `/ai-chat`).
-   */
-  page?: ChatPageContext | null;
-  resume?: boolean;
-  resumeQueue?: boolean;
-  retryRunId?: string;
-};
+import { retryWhenBusy } from '../application/busyRetry';
+import { withPortal } from '../application/sessionChatHelpers';
+import type { ChatRequestBody, ChatUiMessage } from '../domain/types';
 
 export interface AiChatTransportOptions {
   api: AiChatApi;
@@ -162,11 +139,6 @@ function lastUserSend(messages: ChatUiMessage[]): {
 /** `{ page }`, or nothing while the user leaves the page out. */
 function withPage(page: ChatPageContext | undefined) {
   return page ? { page } : {};
-}
-
-/** `{ portal }`, or nothing when the app has none to give. */
-export function withPortal(portal: PortalSummary | undefined) {
-  return portal ? { portal } : {};
 }
 
 /**

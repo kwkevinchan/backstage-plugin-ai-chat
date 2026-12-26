@@ -53,11 +53,12 @@ import {
   putBackIntoBox,
   useSessionRuntime,
 } from '../adapters/assistantUi/sessionRuntime';
-import { describeError } from '../adapters/describeError';
+import { describeError } from '../application/describeError';
 import {
   describePortalFromAppTree,
   describePortalFromSidebarDom,
 } from '../adapters/describePortal';
+import { serializeCurrentPage } from '../adapters/serializeCurrentPage';
 import {
   buildApprovalPageContext,
   buildMessagePageContext,
@@ -131,8 +132,6 @@ export interface SessionViewProps {
   onChanged?(): void;
   /** Called after a sharee copies this session into their own new session (SH-04). */
   onForked?(session: ChatSession): void;
-  /** Navigates to a related session (such as a parent or delegated sub-session). */
-  onOpenSession?(sessionId: string): void;
 }
 
 /** One session: its messages, the toolsets, the input box. Keyed by the session. */
@@ -194,6 +193,7 @@ export function SessionView(props: SessionViewProps) {
         inputConfig,
         tools,
         getHookContribution: () => pageContextApi?.getCurrent(),
+        serialize: serializeCurrentPage,
       }),
     [chatRootPath, inputConfig, location.search, pageContextApi, tools],
   );
@@ -205,6 +205,7 @@ export function SessionView(props: SessionViewProps) {
         chatRootPath,
         inputConfig,
         getHookContribution: () => pageContextApi?.getCurrent(),
+        serialize: serializeCurrentPage,
       }),
     [chatRootPath, inputConfig, location.search, page, pageContextApi],
   );
@@ -1044,7 +1045,6 @@ export function SessionView(props: SessionViewProps) {
               }
               onForkFromSeq={readOnly ? undefined : forkFromSeq}
               forking={forking}
-              onOpenSession={props.onOpenSession}
               runUsage={chat.runUsage}
               loadModelInputs={shared ? undefined : loadModelInputs}
             />

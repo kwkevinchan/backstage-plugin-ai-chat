@@ -18,6 +18,7 @@ import type { UIMessage } from 'ai';
 import type {
   ChatAttachment,
   ChatDataParts,
+  ChatPageContext,
   ChatReferenceInput,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ShownReference } from './references';
@@ -84,6 +85,38 @@ export interface OutgoingMessage {
   text: string;
   attachments?: ChatAttachment[];
   references?: ChatReferenceInput[];
+}
+
+/**
+ * What the screen asks of the transport (`sendMessages`) besides a new message, in the `body`
+ * of the request options.
+ *
+ * - `callId` and `approved`: store this decision. The transport does not look
+ *   at the parts of the messages to find the decision: after a reload, the
+ *   decisions that are stored already are `approval-responded` as well.
+ * - `resume`: carry on a run whose decisions are all stored.
+ * - `resumeQueue`: send the first queued message as a new run.
+ */
+export type ChatRequestBody = {
+  callId?: string;
+  approved?: boolean;
+  /**
+   * Optional per-decision page override for `read_current_page` approvals:
+   * a freshly captured `ChatPageContext`, or `null` to explicitly omit `page`
+   * (for example on `/ai-chat`).
+   */
+  page?: ChatPageContext | null;
+  resume?: boolean;
+  resumeQueue?: boolean;
+  retryRunId?: string;
+};
+
+/** What the page snapshot has of the page that the user is on. */
+export interface SerializedPageSnapshot {
+  title?: string;
+  snapshot?: string;
+  alerts?: string[];
+  dialogs?: string[];
 }
 
 /** A message of the screen: a message of the AI SDK with the data parts of the chat. */

@@ -69,8 +69,8 @@ import {
 } from '../adapters/assistantUi/threadListAdapter';
 import { useSessionListPaging } from '../adapters/assistantUi/useSessionListPaging';
 import { useThreadListLiveUpdates } from '../adapters/assistantUi/useThreadListLiveUpdates';
-import { describeError } from '../adapters/describeError';
-import { useBindIdpToken } from '../application/useBindIdpToken';
+import { describeError } from '../application/describeError';
+import { useBindIdpToken } from '../adapters/useBindIdpToken';
 import {
   getOptionalAiChatPanelStore,
   readStoredActiveSessionId,
@@ -269,9 +269,6 @@ function OpenSession({
       pageKey={page ? chatPageKey(basePath, page.entityRef) : undefined}
       liveActivity={liveActivity}
       onChanged={onChanged}
-      onOpenSession={targetId => {
-        navigate(`${basePath}/${encodeURIComponent(targetId)}`);
-      }}
       onForked={forked => {
         onActiveSessionChange(forked.id);
         onChanged();

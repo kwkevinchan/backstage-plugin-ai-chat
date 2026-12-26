@@ -46,8 +46,8 @@ import {
 } from '@remixicon/react';
 import type { ChatExpiredSessionSummary } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { readThreadCustom } from '../adapters/assistantUi/threadListAdapter';
-import type { SessionSignalActivity } from '../adapters/signals';
-import { describeError } from '../adapters/describeError';
+import type { SessionSignalActivity } from '../application/signals';
+import { describeError } from '../application/describeError';
 import { cx } from './styles';
 
 type PendingConfirm =

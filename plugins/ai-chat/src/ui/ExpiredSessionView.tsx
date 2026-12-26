@@ -21,7 +21,7 @@ import { Button } from '@backstage/ui';
 import { aiChatToolResultsApiRef } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import type { ChatExpiredSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { useSessionRuntime } from '../adapters/assistantUi/sessionRuntime';
-import { describeError } from '../adapters/describeError';
+import { describeError } from '../application/describeError';
 import { decisionsOf, itemsToMessages } from '../domain/itemsToMessages';
 import { runUsageByMessage } from '../domain/runUsage';
 import { AttachmentLoaderContext } from './Attachments';

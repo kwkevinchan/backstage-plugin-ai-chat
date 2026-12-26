@@ -573,11 +573,6 @@ export function lastUserDraft(
   return undefined;
 }
 
-/** The text of {@link lastUserDraft}. */
-export function lastUserText(items: readonly ChatItem[]): string | undefined {
-  return lastUserDraft(items)?.text;
-}
-
 /** Metadata for a persisted user message: its item seq, plus any images or references. */
 function messageMetadata(item: {
   seq: number;

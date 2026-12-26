@@ -55,8 +55,8 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { aiChatApiRef } from '../api';
 import type { AttachmentSource } from '../adapters/assistantUi/attachmentAdapter';
-import { describeError } from '../adapters/describeError';
-import { useBindIdpToken } from '../application/useBindIdpToken';
+import { describeError } from '../application/describeError';
+import { useBindIdpToken } from '../adapters/useBindIdpToken';
 import {
   getAiChatPanelStore,
   type AiChatPanelStore,

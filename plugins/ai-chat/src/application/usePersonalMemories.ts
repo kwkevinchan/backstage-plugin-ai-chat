@@ -27,7 +27,7 @@ import type {
   CreateChatMemoryRequest,
   UpdateChatMemoryRequest,
 } from '../api';
-import { describeError } from '../adapters/describeError';
+import { describeError } from './describeError';
 
 export interface PersonalMemoriesUsage {
   limit?: number;

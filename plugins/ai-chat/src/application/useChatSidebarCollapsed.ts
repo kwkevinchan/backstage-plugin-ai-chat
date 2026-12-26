@@ -121,18 +121,6 @@ export function useChatSidebarCollapsed() {
     writeStoredChatSidebarCollapsed(false);
   }, [isNarrow]);
 
-  const toggle = useCallback(() => {
-    if (isNarrow) {
-      setNarrowOpen(prev => !prev);
-      return;
-    }
-    setWideCollapsed(prev => {
-      const next = !prev;
-      writeStoredChatSidebarCollapsed(next);
-      return next;
-    });
-  }, [isNarrow]);
-
   const closeIfNarrow = useCallback(() => {
     setNarrowOpen(prev => (prev ? false : prev));
   }, []);
@@ -146,7 +134,6 @@ export function useChatSidebarCollapsed() {
     isDrawerOpen,
     collapse,
     expand,
-    toggle,
     closeIfNarrow,
   };
 }

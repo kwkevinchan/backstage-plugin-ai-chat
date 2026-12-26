@@ -29,7 +29,7 @@ import {
   type ChatInputConfig,
   type ChatPageContext,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { serializeCurrentPage } from '../adapters/serializeCurrentPage';
+import type { SerializedPageSnapshot } from '../domain/types';
 import { isOnChatRootPath } from './useChatRootPath';
 
 type PageDataValue = Exclude<ChatPageContext['data'], undefined>;
@@ -166,6 +166,12 @@ function mergeParams(
   return Object.fromEntries(entries.slice(0, MAX_PAGE_PARAMS));
 }
 
+/** Reads the page that the user is on (`serializeCurrentPage`). */
+export type SerializePage = (options: {
+  mode: 'full' | 'lightweight';
+  maxChars: number;
+}) => SerializedPageSnapshot;
+
 export interface BuildMessagePageContextOptions {
   current: ChatPageContext;
   search: string;
@@ -173,7 +179,7 @@ export interface BuildMessagePageContextOptions {
   inputConfig?: ChatInputConfig;
   tools: Readonly<Record<string, unknown>>;
   getHookContribution?: () => PageContextContribution | undefined;
-  serialize?: typeof serializeCurrentPage;
+  serialize: SerializePage;
 }
 
 /**
@@ -192,7 +198,7 @@ export function buildMessagePageContext(
     inputConfig,
     tools,
     getHookContribution,
-    serialize = serializeCurrentPage,
+    serialize,
   } = options;
 
   if (inputConfig?.pageSnapshot?.enabled !== true) {
@@ -290,7 +296,7 @@ export interface BuildApprovalPageContextOptions {
   chatRootPath: string;
   inputConfig?: ChatInputConfig;
   getHookContribution?: () => PageContextContribution | undefined;
-  serialize?: typeof serializeCurrentPage;
+  serialize: SerializePage;
 }
 
 /**
@@ -310,7 +316,7 @@ export function buildApprovalPageContext(
     chatRootPath,
     inputConfig,
     getHookContribution,
-    serialize = serializeCurrentPage,
+    serialize,
   } = options;
 
   if (!current || inputConfig?.pageSnapshot?.enabled !== true) {

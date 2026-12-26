@@ -22,7 +22,7 @@ import {
   getOptionalSignalApi,
   subscribeOptionalSignal,
   type SessionSignalActivity,
-} from '../signals';
+} from '../../application/signals';
 import {
   readThreadCustom,
   type SessionListActivity,

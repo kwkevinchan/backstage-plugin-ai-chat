@@ -27,8 +27,6 @@ export interface ResolvedModelSelection {
   showReasoningSelector: boolean;
   /** Ordered list of allowed models for the agent. */
   models: ChatModelInfo[];
-  /** Metadata of the currently effective model, when known. */
-  selectedModel?: ChatModelInfo;
   /** Effective model id for the next message, when known. */
   effectiveModelId?: string;
   /** Effective reasoning effort (cleared when the selected model does not support reasoning). */
@@ -99,7 +97,6 @@ export function resolveModelSelection(
     showModelSelector,
     showReasoningSelector,
     models,
-    selectedModel,
     effectiveModelId,
     effectiveReasoningEffort,
     imagesEnabled: selectedModel ? selectedModel.images : defaultImages,

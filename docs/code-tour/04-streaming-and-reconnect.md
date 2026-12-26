@@ -38,7 +38,7 @@ This stream does not use the SSE `id:` field, and it does not read `Last-Event-I
    - **Why**: The history is in the backend log, so the frontend does not send it again. A 503 means that all slots of this backend are in use. A new request can go to another backend.
    - **Where**:
      - `plugins/ai-chat/src/adapters/AiChatTransport.ts#AiChatTransport`
-     - `plugins/ai-chat/src/adapters/busyRetry.ts#retryWhenBusy`
+     - `plugins/ai-chat/src/application/busyRetry.ts#retryWhenBusy`
 2. **One Run has many subscribers.**
    - **What**: `RunSupervisor` uses `push` to put each event into the `EventChannel` of each subscriber. `push` does not wait. The reader takes the events out in order with `for await`. When the reader stops, the channel discards the remaining events.
    - **Why**: A slow reader must not make the loop slow. The first subscriber is the HTTP response of the request that started the Run. A page that connects again is a subscriber that joins later.
@@ -91,7 +91,7 @@ This stream does not use the SSE `id:` field, and it does not read `Last-Event-I
 | No `running` Run means no stream; the two ways to follow, on this backend and on another backend      | `plugins/ai-chat-backend/src/application/usecases/FollowSession.test.ts`       |
 | The stream of a Run on another backend sends no text pieces                                           | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                  |
 | When the reader stops, the channel closes only one time and discards the remaining events             | `plugins/ai-chat-backend/src/application/EventChannel.test.ts`                 |
-| A 503 is sent again after `Retry-After`, at most 3 times                                              | `plugins/ai-chat/src/adapters/busyRetry.test.ts`                               |
+| A 503 is sent again after `Retry-After`, at most 3 times                                              | `plugins/ai-chat/src/application/busyRetry.test.ts`                            |
 | The AI SDK parser can read the stream content, and the content does not carry the original error text | `plugins/ai-chat-backend/src/integration/http.test.ts`                         |
 
 ## Related

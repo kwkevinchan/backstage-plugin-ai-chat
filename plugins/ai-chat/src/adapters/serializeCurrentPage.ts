@@ -23,13 +23,7 @@ import {
   MAX_PAGE_SNAPSHOT_LENGTH,
   MAX_PAGE_TITLE_LENGTH,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-
-export interface SerializedPageSnapshot {
-  title?: string;
-  snapshot?: string;
-  alerts?: string[];
-  dialogs?: string[];
-}
+import type { SerializedPageSnapshot } from '../domain/types';
 
 export interface SerializeCurrentPageOptions {
   /** Maximum characters for `snapshot` (clamped to `MAX_PAGE_SNAPSHOT_LENGTH`). */

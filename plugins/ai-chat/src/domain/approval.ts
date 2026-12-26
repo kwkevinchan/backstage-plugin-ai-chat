@@ -51,11 +51,6 @@ export function isLastDecision(
   return awaitingCalls(messages).every(id => id === callId);
 }
 
-/** Whether a response is on its way or a call waits for the user. */
-export function hasWaitingCall(messages: readonly ChatUiMessage[]): boolean {
-  return awaitingCalls(messages).length > 0;
-}
-
 /** The tool id of `callId` in the current message list, if present. */
 export function toolNameOfCall(
   messages: readonly ChatUiMessage[],

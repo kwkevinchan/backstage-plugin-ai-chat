@@ -34,7 +34,7 @@
 ### 1. 送出
 
 1. 前端的 `AiChatTransport.sendMessages` 只送最後一則使用者訊息，不送整段歷史。後端自己有歷史。
-2. 請求是 `POST /api/ai-chat/sessions/:id/runs`。後端回 503 時，前端依 `Retry-After` 等一下再送，最多重送 3 次（`plugins/ai-chat/src/adapters/busyRetry.ts#retryWhenBusy`）。
+2. 請求是 `POST /api/ai-chat/sessions/:id/runs`。後端回 503 時，前端依 `Retry-After` 等一下再送，最多重送 3 次（`plugins/ai-chat/src/application/busyRetry.ts#retryWhenBusy`）。
 
 ### 2. 路由和檢查
 

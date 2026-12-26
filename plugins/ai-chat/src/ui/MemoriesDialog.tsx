@@ -49,7 +49,7 @@ import type {
   CreateChatMemoryRequest,
   UpdateChatMemoryRequest,
 } from '../api';
-import { describeError } from '../adapters/describeError';
+import { describeError } from '../application/describeError';
 import type { PersonalMemoriesUsage } from '../application/usePersonalMemories';
 import { cx } from './styles';
 

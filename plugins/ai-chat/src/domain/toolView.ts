@@ -88,26 +88,3 @@ export function titleOfTool(toolId: string): string {
   const words = name.replace(/[-_]+/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
-
-export function statusOfTool(part: ToolPart): ToolStatus {
-  switch (part.state) {
-    case 'approval-requested':
-      return 'waiting';
-    case 'approval-responded':
-      return part.approval.approved ? 'allowed' : 'rejected';
-    case 'output-available':
-      return isDelegationInformationMissing(part.output)
-        ? 'needs_info'
-        : 'done';
-    case 'output-denied':
-      return isSystemDeniedReason(part.approval?.reason)
-        ? 'blocked'
-        : 'rejected';
-    case 'output-error':
-      if (part.errorText === RESULT_NOT_KNOWN) return 'unknown';
-      if (part.errorText === NOT_RUN) return 'not_run';
-      return 'failed';
-    default:
-      return 'running';
-  }
-}

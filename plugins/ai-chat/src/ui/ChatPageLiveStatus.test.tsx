@@ -20,7 +20,7 @@ import {
   AI_CHAT_SIGNAL_CHANNEL,
   signalApiRef,
   type SignalApi,
-} from '../adapters/signals';
+} from '../application/signals';
 import { detail, mockApi, session, streamResponse } from '../testData';
 import { ACTIVE_SESSION_STORAGE_KEY } from '../application/panelStore';
 import { renderPage, where } from './__testUtils__/chatPage';

@@ -27,7 +27,7 @@ import { useApi, useRouteRef } from '@backstage/core-plugin-api';
 import { useEntity } from '@backstage/plugin-catalog-react';
 import { aiChatApiRef } from '../api';
 import { createThreadListAdapter } from '../adapters/assistantUi/threadListAdapter';
-import { describeError } from '../adapters/describeError';
+import { describeError } from '../application/describeError';
 import { useSessionListPaging } from '../adapters/assistantUi/useSessionListPaging';
 import { useThreadListLiveUpdates } from '../adapters/assistantUi/useThreadListLiveUpdates';
 import { rootRouteRef } from '../routes';

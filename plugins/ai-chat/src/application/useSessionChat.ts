@@ -30,17 +30,9 @@ import {
   type PortalSummary,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
-import {
-  AiChatTransport,
-  withPortal,
-  type ChatRequestBody,
-} from '../adapters/AiChatTransport';
-import { retryWhenBusy } from '../adapters/busyRetry';
-import {
-  describeError,
-  errorNameOf,
-  statusOf,
-} from '../adapters/describeError';
+import { AiChatTransport } from '../adapters/AiChatTransport';
+import { retryWhenBusy } from './busyRetry';
+import { describeError, errorNameOf, statusOf } from './describeError';
 import {
   awaitingCalls,
   decidedCalls,
@@ -58,7 +50,11 @@ import {
   type RunEndNotice,
 } from '../domain/itemsToMessages';
 import { runUsageByMessage } from '../domain/runUsage';
-import type { ChatUiMessage, OutgoingMessage } from '../domain/types';
+import type {
+  ChatRequestBody,
+  ChatUiMessage,
+  OutgoingMessage,
+} from '../domain/types';
 import {
   draftMetadata,
   draftOf,
@@ -69,6 +65,7 @@ import {
   isConnectionDrop,
   messageBody,
   RUN_CANNOT_TAKE_TEXT,
+  withPortal,
 } from './sessionChatHelpers';
 import { useCrossTabSync } from './useCrossTabSync';
 import { useQueueActions } from './useQueueActions';
@@ -363,7 +360,6 @@ export function useSessionChat(options: UseSessionChatOptions) {
     shared: Boolean(initial.detail.shared),
     initialQueue: initial.detail.queue,
     mounted,
-    pageRef,
     getMessagePage,
     activeRunRef,
     readSeqs,

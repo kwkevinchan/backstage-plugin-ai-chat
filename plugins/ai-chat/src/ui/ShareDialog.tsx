@@ -32,7 +32,7 @@ import type {
   ChatShareRecipient,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
-import { describeError } from '../adapters/describeError';
+import { describeError } from '../application/describeError';
 import { cx } from './styles';
 
 /** How long the recipient search waits after the last key before it searches. */
