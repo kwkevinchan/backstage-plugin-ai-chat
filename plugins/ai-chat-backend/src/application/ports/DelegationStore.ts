@@ -21,32 +21,7 @@ import type {
   DelegationBudgetLimit,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { DelegationTargetSpec } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import type { DraftWorkflow } from '../../domain';
-
-/** Human-identity grant signing configuration for starting external delegation workflows. */
-export type DelegationGrantConfig = {
-  secret: string;
-  audience: string;
-  action: string;
-  ttlSeconds: number;
-};
-
-/** OAuth 2.0 Authorization Code + PKCE offline token settings. */
-export type DelegationOfflineAuthConfig = {
-  enabled: boolean;
-  authorizationUrl: string;
-  tokenUrl: string;
-  clientId: string;
-  clientSecret: string;
-  redirectUri: string;
-  /** 32-byte key used for direct JWE (`A256GCM`) ticket sealing. */
-  encryptionKey: Buffer;
-  readScopes: string[];
-  writeScopes: string[];
-  ticketTtlSeconds: number;
-  timeoutMs: number;
-  frontendReturnBaseUrl?: string;
-};
+import type { DelegationOfflineAuthConfig, DraftWorkflow } from '../../domain';
 
 /** Port for cryptographic primitives, PKCE generation, JWE sealing, and OAuth code exchange. */
 export interface DelegationOfflineAuthPort {
@@ -70,16 +45,14 @@ export interface DelegationOfflineAuthPort {
     offlineAuth: DelegationOfflineAuthConfig;
     code: string;
     codeVerifier: string;
-    signal?: AbortSignal;
   }): Promise<{
     accessToken?: string;
     refreshToken?: string;
     idToken?: string;
   }>;
-  revokeRefreshToken?(input: {
+  revokeRefreshToken(input: {
     offlineAuth: DelegationOfflineAuthConfig;
     refreshToken: string;
-    signal?: AbortSignal;
   }): Promise<void>;
 }
 
@@ -99,9 +72,12 @@ export interface DelegationWorkflowTargetResolver {
   }): Promise<DraftWorkflow | undefined>;
 }
 
+/** The status of a draft that can still be confirmed. */
+export type OpenDraftStatus = 'awaiting_confirm' | 'auto_approve_pending';
+
 export type DelegationDraftRecordStatus =
   | DelegationDraftStatus
-  | 'auto_approve_pending';
+  | OpenDraftStatus;
 
 export type DelegationDraftRecord = {
   id: string;
@@ -114,6 +90,12 @@ export type DelegationDraftRecord = {
   expiresAt: string;
   createdAt: string;
   updatedAt: string;
+};
+
+/** A draft that is now confirmed, and its status before that. */
+export type ClaimedDraft = {
+  draft: DelegationDraftRecord;
+  previousStatus: OpenDraftStatus;
 };
 
 export type DelegationOAuthStateRecord = {
@@ -186,7 +168,7 @@ export type DeliverReportIdempotentResult = {
 export interface DelegationStore {
   createDraft(
     draft: Omit<DelegationDraftRecord, 'status' | 'updatedAt'> & {
-      status?: 'awaiting_confirm' | 'auto_approve_pending';
+      status: OpenDraftStatus;
     },
   ): Promise<DelegationDraftRecord>;
 
@@ -203,18 +185,12 @@ export interface DelegationStore {
     rootSessionId: string;
     ownerRef: string;
     nowIso: string;
-  }): Promise<
-    | {
-        draft: DelegationDraftRecord;
-        previousStatus: 'awaiting_confirm' | 'auto_approve_pending';
-      }
-    | undefined
-  >;
+  }): Promise<ClaimedDraft | undefined>;
 
   revertDraftToAwaitingConfirm(input: {
     draftId: string;
     nowIso: string;
-    status?: 'awaiting_confirm' | 'auto_approve_pending';
+    status: OpenDraftStatus;
   }): Promise<void>;
 
   rejectDraft(input: {
@@ -249,7 +225,7 @@ export interface DelegationStore {
   listRecentRecordsByOwner(input: {
     ownerRef: string;
     sinceIso: string;
-    limit?: number;
+    limit: number;
   }): Promise<DelegationWorkflowRecord[]>;
 
   hasActiveRecordForSession(sessionId: string): Promise<boolean>;

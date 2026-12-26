@@ -14,26 +14,15 @@
  * limitations under the License.
  */
 
+export { DelegationService } from './DelegationService';
 export {
-  computeOfflineScopes,
-  DEFAULT_DRAFT_EXPIRY_SECONDS,
-  DEFAULT_OAUTH_STATE_TTL_SECONDS,
-  DELIVER_DELEGATION_RESULT_ACTION_ID,
-  DelegationService,
-  formatDelegationReport,
-  type CompleteOfflineAuthResult,
-  type DelegationServiceOptions,
-  type DeliverDelegationResultInput,
-  type DraftItemReader,
-} from './DelegationService';
-export {
-  buildDraftModelInput,
   DEFAULT_PLAN_DRAFT_TIMEOUT_MS,
   DraftExecutionPlan,
   type DraftExecutionPlanOptions,
-  parseRawExecutionPlanDraft,
 } from './DraftExecutionPlan';
+export type { DraftItemReader } from './options';
 export {
   PROPOSE_DELEGATION_TOOL_ID,
   ProposeDelegationToolGateway,
 } from './ProposeDelegationToolGateway';
+export type { DeliverDelegationResultInput } from './syncDelegation';

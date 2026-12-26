@@ -35,7 +35,7 @@ import { KnexDelegationStore } from '../../adapters/persistence/KnexDelegationSt
 import { KnexItemLog } from '../../adapters/persistence/KnexItemLog';
 import { KnexSessionRepository } from '../../adapters/persistence/KnexSessionRepository';
 import { KnexShareRepository } from '../../adapters/persistence/KnexShareRepository';
-import { DelegationService } from '../../application/delegation/DelegationService';
+import { DelegationService, DraftExecutionPlan } from '../../application';
 import { createCatalogWorkflowTargetResolver } from '../../adapters/backstage/resolveWorkflowTarget';
 import { DefaultDelegationOfflineAuthAdapter } from '../../adapters/delegation/OfflineOAuthAdapter';
 import {
@@ -409,6 +409,8 @@ export async function createHarness(
     clock,
     ids,
     logger,
+    drafter: new DraftExecutionPlan(),
+    notificationLinkPath: '/ai-chat',
     offlineAuthPort: new DefaultDelegationOfflineAuthAdapter(
       options.fetchImpl ?? defaultFetchImpl,
     ),

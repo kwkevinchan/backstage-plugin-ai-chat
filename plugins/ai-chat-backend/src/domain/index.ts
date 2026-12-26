@@ -181,27 +181,7 @@ export {
   toolOutputLimits,
 } from './toolOutput';
 export type { ToolOutputLimits, ToolOutputRule } from './toolOutput';
-export {
-  evaluateAutoApproveEligibility,
-  FORBIDDEN_AUTO_APPROVE_TOOL_CATEGORIES,
-  lowerLimit,
-  matchesAnyToolPattern,
-  matchesEntityDenyList,
-  matchesToolPattern,
-  planHasWorkflowSteps,
-  planRequiresWriteScope,
-  sanitizeAndClampPlan,
-  type AutoApproveEvaluation,
-  type AutoApproveSkippedReason,
-  type DelegationPlanOrigin,
-  type DraftAvailableTool,
-  type DraftConversation,
-  type DraftWorkflow,
-  type ExecutionPlanDraftInput,
-  type PlanAutoApproveTemplate,
-  type PlanUpperBoundTemplate,
-  type RawExecutionPlanDraft,
-} from './delegationPlan';
+export * from './delegation';
 export {
   MAX_TOOL_SUMMARY_LENGTH,
   summarizeTool,

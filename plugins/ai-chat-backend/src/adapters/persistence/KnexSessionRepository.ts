@@ -40,6 +40,7 @@ import {
   type SessionRepository,
 } from '../../application/ports';
 import {
+  ACTIVE_DELEGATION_STATUSES,
   DelegationAlreadyActive,
   RunAlreadyActive,
   SessionNotFound,
@@ -49,12 +50,6 @@ import {
   type Session,
   type SessionPatch,
 } from '../../domain';
-
-const ACTIVE_DELEGATION_RECORD_STATUSES = [
-  'queued',
-  'running',
-  'waiting_approval',
-] as const;
 
 type SessionRow = {
   id: string;
@@ -560,7 +555,7 @@ async function hasActiveDelegation(
   if (sessionIds.length === 0) return false;
   const query = trx('delegation_records')
     .whereIn('session_id', [...sessionIds])
-    .whereIn('status', [...ACTIVE_DELEGATION_RECORD_STATUSES]);
+    .whereIn('status', ACTIVE_DELEGATION_STATUSES);
   if (updatedSince !== undefined) {
     query.andWhere('updated_at', '>=', updatedSince);
   }

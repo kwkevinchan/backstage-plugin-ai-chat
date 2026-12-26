@@ -528,6 +528,8 @@ export async function createWorld(
         ? Object.assign(extra.items(items), {
             firstUserMessageTexts: (sessionIds: readonly string[]) =>
               items.firstUserMessageTexts(sessionIds),
+            latestUserMessage: (sessionId: string) =>
+              items.latestUserMessage(sessionId),
           })
         : items,
       sessions,
