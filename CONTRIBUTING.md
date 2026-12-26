@@ -128,7 +128,8 @@ they import no `@backstage/*`, `express`, `knex` or Node.js module, and
 | `migrations/`             | Knex migrations (a folder of the package, not of `src`)                                                                                                                                 |
 
 The tests that matter most for the security rules are in
-`integration/http.test.ts` (every route: status codes, the content of the
+`integration/http.test.ts`,
+`streamRoutes.test.ts`, `sessionRoutes.test.ts`, `approvalRoutes.test.ts` (every route: status codes, the content of the
 streams read back with the parser of the AI SDK, nothing of the system prompt
 or of an error of the model server in a response, a user reads only their own
 sessions) and `integration/hostFlows.test.ts` (approval runs the stored input,

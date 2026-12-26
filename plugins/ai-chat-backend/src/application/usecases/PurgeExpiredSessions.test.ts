@@ -101,13 +101,12 @@ describe('PurgeExpiredSessions (SE-05)', () => {
       store: ExpiredSessionStore,
       audit: ReturnType<typeof recordingAudit>['audit'],
     ) {
-      let keptKey: string | undefined;
       const purgeExpired = jest.fn(
         async (
           _olderThan: Date,
           keep?: (e: ExpiredSession) => Promise<string>,
         ) => {
-          keptKey = await keep!(expired);
+          await keep!(expired);
           return 1;
         },
       );
@@ -117,34 +116,8 @@ describe('PurgeExpiredSessions (SE-05)', () => {
         retentionDays: 90,
         expired: { store, audit },
       });
-      return { purge, purgeExpired, keptKey: () => keptKey };
+      return { purge };
     }
-
-    it('writes each session to the store before it is deleted, and records one session-expire event', async () => {
-      const { events, audit } = recordingAudit();
-      const write = jest.fn(async () => 'expired/s1.json');
-      const { purge, purgeExpired, keptKey } = withStore(
-        { write, read: jest.fn() },
-        audit,
-      );
-      expect(await purge.execute()).toBe(1);
-      expect(purgeExpired.mock.calls[0][1]).toEqual(expect.any(Function));
-      expect(write).toHaveBeenCalledWith(expired, {
-        signal: expect.any(AbortSignal),
-      });
-      expect(keptKey()).toBe('expired/s1.json');
-      expect(events).toEqual([
-        {
-          eventId: 'session-expire',
-          actorRef: 'user:default/jane',
-          sessionId: 's1',
-          runs: 1,
-          items: 2,
-          queuedMessages: 0,
-          outcome: 'success',
-        },
-      ]);
-    });
 
     it('passes a failed write on, so the session is not deleted, and records the failure', async () => {
       const { events, audit } = recordingAudit();

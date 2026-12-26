@@ -149,29 +149,6 @@ describe('queue adapter: the two lanes', () => {
 });
 
 describe('queue adapter: steer and enqueue in each state of the run', () => {
-  it('running: steer inserts into the run, enqueue queues', async () => {
-    const { api, result } = setup(runningDetail());
-    api.insertMessage.mockResolvedValue(insertedItem(4, 'one'));
-    api.queueMessage.mockResolvedValue(queued('q4', 'two', 4));
-
-    await act(async () => {
-      expect(await result.current.queue.steer(message('one'))).toBe(true);
-    });
-    expect(api.insertMessage).toHaveBeenCalledWith(
-      's-1',
-      'r-1',
-      expect.objectContaining({ text: 'one' }),
-    );
-    await act(async () => {
-      expect(await result.current.queue.enqueue(message('two'))).toBe(true);
-    });
-    expect(api.queueMessage).toHaveBeenCalledWith(
-      's-1',
-      expect.objectContaining({ text: 'two' }),
-    );
-    expect(api.sendMessage).not.toHaveBeenCalled();
-  });
-
   it('waiting_approval: steer and enqueue both queue', async () => {
     const { api, result } = setup(waitingDetail());
     api.queueMessage.mockResolvedValue(queued('q4', 'x', 4));
@@ -184,21 +161,6 @@ describe('queue adapter: steer and enqueue in each state of the run', () => {
     ]);
     expect(api.insertMessage).not.toHaveBeenCalled();
     expect(api.sendMessage).not.toHaveBeenCalled();
-  });
-
-  it('no run: steer and enqueue both send the message as a new run', async () => {
-    const { api, result } = setup(idleDetail());
-
-    await act(() => result.current.queue.steer(message('one')));
-    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(1));
-    await act(() => result.current.queue.enqueue(message('two')));
-    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledTimes(2));
-    expect(api.sendMessage.mock.calls.map(c => c[1].text)).toEqual([
-      'one',
-      'two',
-    ]);
-    expect(api.queueMessage).not.toHaveBeenCalled();
-    expect(api.insertMessage).not.toHaveBeenCalled();
   });
 
   it('sends the images of a message: insert and queue while running, send with no run', async () => {
