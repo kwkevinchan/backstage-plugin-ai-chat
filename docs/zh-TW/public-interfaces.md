@@ -27,13 +27,13 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 138    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 164    |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 86     |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 91     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 27     |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend`                              | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                              | 11     |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`                   | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`                   | 15     |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`                   | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`                   | 19     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`              | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`              | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`                  | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`                  | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`             | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md`             | 57     |
@@ -455,54 +455,59 @@ const path = chatPaths.session('s1');
 
 寫 AI Chat 後端模組用的擴充點和工具函式。
 
-| 匯出                                 | 類型      | 用途                                                                                        |
-| ------------------------------------ | --------- | ------------------------------------------------------------------------------------------- |
-| `aiChatHarnessExtensionPoint`        | const     | 後端模組用的擴充點                                                                          |
-| `aiChatRunItemsExtensionPoint`       | const     | 唯讀的擴充點：讀一個 Run 的 Session Item                                                    |
-| `AiChatRunItemsReader`               | interface | `readRunItems({ runId, userRef })`：該 Run 的 Item，沒有就回 `undefined`                    |
-| `AiChatRunItems`                     | interface | `readRunItems` 回傳的 session id、run id 和 Item                                            |
-| `aiChatModelsExtensionPoint`         | const     | 延遲繫結擴充點，讓後端模組於執行期存取 `ai-chat-backend` 納管的 LLM 與 embedding            |
-| `AiChatModelsExtensionPoint`         | interface | `getModelsHandle()`：取得在 `ai-chat-backend` 啟動後自動連線的延遲 `AiChatModelsHandle`     |
-| `AiChatModelsHandle`                 | interface | 執行期呼叫介面：`generateText(...)` 與 `getEmbeddingClient(embeddingId?)`                   |
-| `AiChatGenerateTextInput`            | interface | `AiChatModelsHandle.generateText` 的輸入（`modelId?`、`system?`、`prompt`、`signal?`）      |
-| `AiChatGenerateTextResult`           | interface | `AiChatModelsHandle.generateText` 回傳的文字結果                                            |
-| `aiChatMcpCredentialsExtensionPoint` | const     | 讓後端模組註冊個人化 MCP 憑證供應者的擴充點                                                 |
-| `AiChatMcpCredentialsExtensionPoint` | interface | `setCredentialsProvider(provider, options?)`：註冊每位使用者的 MCP 憑證供應者               |
-| `McpCredentialsProvider`             | type      | 依 `McpCredentialsContext`（`serverId`、`userRef`、`idpToken?`）解析個人化 MCP 憑證         |
-| `McpCredentialsContext`              | interface | 傳給 `McpCredentialsProvider` 的上下文（`serverId`、`userRef`、`idpToken?`、`signal?`）     |
-| `McpCredentialExtras`                | interface | 注入單次 MCP 伺服器呼叫的個人化 `headers` 與 `env` 覆寫                                     |
-| `McpCredentialsProviderOptions`      | interface | 選項（`personalServers?`），指定採嚴格 Fail-Closed 個人模式的 MCP 伺服器                    |
-| `AiChatBackendExtensionPoint`        | type      | 擴充點的型別：harness 註冊、模型／embedding 供應者、自訂 fetch、外部執行環境                |
-| `AiChatModelProviders`               | interface | `addModelProvider`：註冊有名稱的模型供應者                                                  |
-| `ModelProviderFactory`               | type      | 為 Vercel AI SDK 的 `streamText` 建立模型                                                   |
-| `ModelProviderSettings`              | type      | 傳給模型供應者的設定（含選填 `auth` 與 `fetch`）                                            |
-| `DEFAULT_MODEL_PROVIDER`             | const     | 沒寫 `provider` 時用的內建供應者 id                                                         |
-| `AiChatModelFetch`                   | interface | `setModelFetch`：註冊選填的自訂 `fetch`，套用於 LLM、embedding 與 OAuth 2.0 權杖請求        |
-| `AiChatEmbeddingProviders`           | interface | `addEmbeddingProvider`：註冊有名稱的 embedding 供應者                                       |
-| `AiChatEmbeddingClient`              | interface | `getEmbeddingClient` 或自訂工廠回傳的 embedding 客戶端（`dimensions`、`embed(texts)`）      |
-| `EmbeddingProviderFactory`           | type      | 為 `aiChat.embedding`／`aiChat.embeddings` 建立 AI SDK `EmbeddingModel` 或 embedding 客戶端 |
-| `EmbeddingProviderSettings`          | type      | 傳給 embedding 供應者的設定（含 `dimensions`、選填 `auth` 與 `fetch`）                      |
-| `ProviderAuthConfig`                 | type      | 供應商動態認證設定（目前為 `OAuth2ClientCredentialsAuthConfig`）                            |
-| `OAuth2ClientCredentialsAuthConfig`  | interface | OAuth 2.0 `client_credentials` 取得存取權杖的設定                                           |
-| `OAuth2ClientCredentialsOptions`     | interface | `createOAuth2ClientCredentialsFetch` 的執行期選項（`fetchImpl`、`timeoutMs`、`now`）        |
-| `createOAuth2ClientCredentialsFetch` | function  | 建立具備快取、single-flight、提前刷新與 401 重試一次的 OAuth 2.0 `client_credentials` fetch |
-| `readProviderAuthConfig`             | function  | 從 Backstage `Config` 讀取並驗證 `auth`，同時檢查與 `apiKey` 的互斥限制                     |
-| `AiChatAgentRuntimes`                | interface | `addAgentRuntime`：註冊外部執行環境                                                         |
-| `AgentRuntime`                       | interface | 外部的 Agent 或工作流程執行環境                                                             |
-| `AgentRuntimeCapabilities`           | type      | 外部執行環境宣告的能力，例如圖片、插入訊息                                                  |
-| `AgentRuntimeTurnInput`              | type      | 一輪使用者訊息傳給 `runTurn` 的輸入                                                         |
-| `ExternalRuntimeEvent`               | type      | `runTurn` 產生的事件                                                                        |
-| `ExternalRuntimeAsyncTaskStatus`     | type      | 外部執行環境交出的長任務狀態                                                                |
-| `DEFAULT_AGENT_RUNTIME`              | const     | 沒寫 `runtime` 時用的內建執行環境：本機的 harness 迴圈                                      |
-| `assertSafeExternalUrl`              | function  | 檢查對外的 URL 安全，擋下內部網路                                                           |
-| `safeExternalFetch`                  | function  | 每一次重新導向都檢查的 `fetch`                                                              |
-| `createSafeExternalFetch`            | function  | 包裝成每一次重新導向都檢查的 `fetch`                                                        |
-| `SafeExternalUrlOptions`             | type      | URL 檢查的選項                                                                              |
-| `SafeExternalFetchOptions`           | type      | `safeExternalFetch` 的選項                                                                  |
-| `DnsLookupFn`                        | type      | `assertSafeExternalUrl` 用的 DNS 查詢函式                                                   |
-| `isBlockedIpAddress`                 | function  | IP 位址是否屬於 loopback、私有、link-local 或保留的範圍                                     |
-| `urlForLog`                          | function  | 寫日誌前去掉 URL 的帳號密碼、查詢參數和片段                                                 |
-| `sanitizeErrorForLog`                | function  | 寫日誌前遮蔽錯誤裡的密鑰和 Bearer 權杖                                                      |
+| 匯出                                 | 類型      | 用途                                                                                           |
+| ------------------------------------ | --------- | ---------------------------------------------------------------------------------------------- |
+| `aiChatHarnessExtensionPoint`        | const     | 後端模組用的擴充點                                                                             |
+| `aiChatRunItemsExtensionPoint`       | const     | 唯讀的擴充點：讀一個 Run 的 Session Item                                                       |
+| `AiChatRunItemsReader`               | interface | `readRunItems({ runId, userRef })`：該 Run 的 Item，沒有就回 `undefined`                       |
+| `AiChatRunItems`                     | interface | `readRunItems` 回傳的 session id、run id 和 Item                                               |
+| `aiChatModelsExtensionPoint`         | const     | 延遲繫結擴充點，讓後端模組於執行期存取 `ai-chat-backend` 納管的 LLM 與 embedding               |
+| `AiChatModelsExtensionPoint`         | interface | `getModelsHandle()`：取得在 `ai-chat-backend` 啟動後自動連線的延遲 `AiChatModelsHandle`        |
+| `AiChatModelsHandle`                 | interface | 執行期呼叫介面：`generateText(...)` 與 `getEmbeddingClient(embeddingId?)`                      |
+| `AiChatGenerateTextInput`            | interface | `AiChatModelsHandle.generateText` 的輸入（`modelId?`、`system?`、`prompt`、`signal?`）         |
+| `AiChatGenerateTextResult`           | interface | `AiChatModelsHandle.generateText` 回傳的文字結果                                               |
+| `aiChatMcpCredentialsExtensionPoint` | const     | 讓後端模組註冊個人化 MCP 憑證供應者的擴充點                                                    |
+| `AiChatMcpCredentialsExtensionPoint` | interface | `setCredentialsProvider(provider, options?)`：註冊每位使用者的 MCP 憑證供應者                  |
+| `McpCredentialsProvider`             | type      | 依 `McpCredentialsContext`（`serverId`、`userRef`、`idpToken?`）解析個人化 MCP 憑證            |
+| `McpCredentialsContext`              | interface | 傳給 `McpCredentialsProvider` 的上下文（`serverId`、`userRef`、`idpToken?`、`signal?`）        |
+| `McpCredentialExtras`                | interface | 注入單次 MCP 伺服器呼叫的個人化 `headers` 與 `env` 覆寫                                        |
+| `McpCredentialsProviderOptions`      | interface | 選項（`personalServers?`），指定採嚴格 Fail-Closed 個人模式的 MCP 伺服器                       |
+| `aiChatTokenExchangeExtensionPoint`  | const     | 延遲繫結擴充點，讓後端模組使用 `aiChat.tokenExchange` 執行 RFC 8693 OAuth 2.0 權杖交換         |
+| `AiChatTokenExchangeExtensionPoint`  | interface | `getTokenExchangeHandle()`：取得由 `ai-chat-backend` 繫結的延遲 `AiChatTokenExchangeHandle`    |
+| `AiChatTokenExchangeHandle`          | interface | `exchange(request)`：以使用者的 IdP subject token 換取指定受眾的下游存取權杖                   |
+| `AiChatTokenExchangeRequest`         | interface | `AiChatTokenExchangeHandle.exchange` 的輸入（`subjectToken`、`audience`、選填覆寫與 `signal`） |
+| `AiChatTokenExchangeResult`          | interface | `AiChatTokenExchangeHandle.exchange` 回傳結果（`accessToken`、`expiresIn?`、`scope?`）         |
+| `AiChatBackendExtensionPoint`        | type      | 擴充點的型別：harness 註冊、模型／embedding 供應者、自訂 fetch、外部執行環境                   |
+| `AiChatModelProviders`               | interface | `addModelProvider`：註冊有名稱的模型供應者                                                     |
+| `ModelProviderFactory`               | type      | 為 Vercel AI SDK 的 `streamText` 建立模型                                                      |
+| `ModelProviderSettings`              | type      | 傳給模型供應者的設定（含選填 `auth` 與 `fetch`）                                               |
+| `DEFAULT_MODEL_PROVIDER`             | const     | 沒寫 `provider` 時用的內建供應者 id                                                            |
+| `AiChatModelFetch`                   | interface | `setModelFetch`：註冊選填的自訂 `fetch`，套用於 LLM、embedding 與 OAuth 2.0 權杖請求           |
+| `AiChatEmbeddingProviders`           | interface | `addEmbeddingProvider`：註冊有名稱的 embedding 供應者                                          |
+| `AiChatEmbeddingClient`              | interface | `getEmbeddingClient` 或自訂工廠回傳的 embedding 客戶端（`dimensions`、`embed(texts)`）         |
+| `EmbeddingProviderFactory`           | type      | 為 `aiChat.embedding`／`aiChat.embeddings` 建立 AI SDK `EmbeddingModel` 或 embedding 客戶端    |
+| `EmbeddingProviderSettings`          | type      | 傳給 embedding 供應者的設定（含 `dimensions`、選填 `auth` 與 `fetch`）                         |
+| `ProviderAuthConfig`                 | type      | 供應商動態認證設定（目前為 `OAuth2ClientCredentialsAuthConfig`）                               |
+| `OAuth2ClientCredentialsAuthConfig`  | interface | OAuth 2.0 `client_credentials` 取得存取權杖的設定                                              |
+| `OAuth2ClientCredentialsOptions`     | interface | `createOAuth2ClientCredentialsFetch` 的執行期選項（`fetchImpl`、`timeoutMs`、`now`）           |
+| `createOAuth2ClientCredentialsFetch` | function  | 建立具備快取、single-flight、提前刷新與 401 重試一次的 OAuth 2.0 `client_credentials` fetch    |
+| `readProviderAuthConfig`             | function  | 從 Backstage `Config` 讀取並驗證 `auth`，同時檢查與 `apiKey` 的互斥限制                        |
+| `AiChatAgentRuntimes`                | interface | `addAgentRuntime`：註冊外部執行環境                                                            |
+| `AgentRuntime`                       | interface | 外部的 Agent 或工作流程執行環境                                                                |
+| `AgentRuntimeCapabilities`           | type      | 外部執行環境宣告的能力，例如圖片、插入訊息                                                     |
+| `AgentRuntimeTurnInput`              | type      | 一輪使用者訊息傳給 `runTurn` 的輸入                                                            |
+| `ExternalRuntimeEvent`               | type      | `runTurn` 產生的事件                                                                           |
+| `ExternalRuntimeAsyncTaskStatus`     | type      | 外部執行環境交出的長任務狀態                                                                   |
+| `DEFAULT_AGENT_RUNTIME`              | const     | 沒寫 `runtime` 時用的內建執行環境：本機的 harness 迴圈                                         |
+| `assertSafeExternalUrl`              | function  | 檢查對外的 URL 安全，擋下內部網路                                                              |
+| `safeExternalFetch`                  | function  | 每一次重新導向都檢查的 `fetch`                                                                 |
+| `createSafeExternalFetch`            | function  | 包裝成每一次重新導向都檢查的 `fetch`                                                           |
+| `SafeExternalUrlOptions`             | type      | URL 檢查的選項                                                                                 |
+| `SafeExternalFetchOptions`           | type      | `safeExternalFetch` 的選項                                                                     |
+| `DnsLookupFn`                        | type      | `assertSafeExternalUrl` 用的 DNS 查詢函式                                                      |
+| `isBlockedIpAddress`                 | function  | IP 位址是否屬於 loopback、私有、link-local 或保留的範圍                                        |
+| `urlForLog`                          | function  | 寫日誌前去掉 URL 的帳號密碼、查詢參數和片段                                                    |
+| `sanitizeErrorForLog`                | function  | 寫日誌前遮蔽錯誤裡的密鑰和 Bearer 權杖                                                         |
 
 下列 25 個匯出從 `@kwkevinchan/ai-chat-harness` 轉出，用途見 harness 的表：`AgentDefinition`、`AiChatHarnessExtensionPoint`、`BeforeToolCallDecision`、`ContextProvider`、`HookName`、`Hooks`、`Item`、`ModelChunk`、`ModelClient`、`ModelFailureReason`、`ModelFinishReason`、`ModelImage`、`ModelImageData`、`ModelInput`、`ModelMessage`、`ModelStreamOptions`、`ModelToolCall`、`PlanningMode`、`RunSummary`、`Skill`、`SkillProvider`、`StepContext`、`ToolCall`、`ToolDescriptor`、`ToolResult`。
 
@@ -712,23 +717,27 @@ backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
 
 註冊外部執行環境 `a2a`。設了 `aiChat.a2a.targets` 時，也註冊 action `a2a:send-message` 和 `a2a:get-task`。
 
-| 匯出                       | 類型           | 用途                                                     |
-| -------------------------- | -------------- | -------------------------------------------------------- |
-| `default`                  | BackendFeature | 後端模組 `ai-chat` / `a2a`                               |
-| `aiChatA2AModule`          | BackendFeature | 同 `default`                                             |
-| `A2A_RUNTIME_ID`           | const          | 執行環境的 id：`a2a`                                     |
-| `createA2AAgentRuntime`    | function       | 建立 A2A 的 `AgentRuntime`                               |
-| `A2AAgentRuntimeDeps`      | type           | `createA2AAgentRuntime` 的選用依賴                       |
-| `parseA2ARuntimeOptions`   | function       | 解析並檢查 A2A 的 `runtimeOptions`                       |
-| `A2ARuntimeOptions`        | type           | 解析後的 `runtimeOptions`                                |
-| `A2AAuthOptions`           | type           | A2A 端點的固定認證設定                                   |
-| `readA2ATargetsFromConfig` | function       | 讀 `aiChat.a2a.targets.<id>`                             |
-| `A2AActionTarget`          | type           | 一個允許的 A2A 目標                                      |
-| `registerA2AActions`       | function       | 註冊 `a2a:send-message`（寫入）和 `a2a:get-task`（唯讀） |
-| `RegisterA2AActionsDeps`   | type           | `registerA2AActions` 的依賴                              |
-| `assertSafeA2AUrl`         | function       | 檢查 A2A 的 URL 安全                                     |
-| `SafeUrlOptions`           | type           | URL 檢查的選項                                           |
-| `DnsLookupFn`              | type           | 從 `ai-chat-node` 轉出                                   |
+| 匯出                          | 類型           | 用途                                                                                                          |
+| ----------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------- |
+| `default`                     | BackendFeature | 後端模組 `ai-chat` / `a2a`                                                                                    |
+| `aiChatA2AModule`             | BackendFeature | 同 `default`                                                                                                  |
+| `A2A_RUNTIME_ID`              | const          | 執行環境的 id：`a2a`                                                                                          |
+| `createA2AAgentRuntime`       | function       | 建立 A2A 的 `AgentRuntime`                                                                                    |
+| `A2AAgentRuntimeDeps`         | type           | `createA2AAgentRuntime` 的選用依賴                                                                            |
+| `parseA2ARuntimeOptions`      | function       | 解析並檢查 A2A 的 `runtimeOptions`                                                                            |
+| `A2ARuntimeOptions`           | type           | 解析後的 `runtimeOptions`                                                                                     |
+| `A2AAuthOptions`              | type           | A2A 端點的認證設定（`bearer`、`apiKey`、`oauth2-client-credentials`、`oauth2-token-exchange`、`oauth2-user`） |
+| `A2ATokenExchangeAuthOptions` | type           | A2A 目標的 RFC 8693 權杖交換認證設定                                                                          |
+| `A2AOAuthUserAuthOptions`     | type           | A2A 目標的個人 OAuth 2.1 Authorization Code + PKCE 認證設定                                                   |
+| `A2AOAuthGlobalConfig`        | type           | 全域個人 A2A OAuth 設定（`encryptionKey`、`redirectUri`、`frontendReturnBaseUrl`）                            |
+| `A2AAuthRequiredError`        | class          | 當 `oauth2-user` A2A 目標需要使用者互動授權時拋出的錯誤                                                       |
+| `readA2ATargetsFromConfig`    | function       | 讀 `aiChat.a2a.targets.<id>`                                                                                  |
+| `A2AActionTarget`             | type           | 一個允許的 A2A 目標                                                                                           |
+| `registerA2AActions`          | function       | 註冊 `a2a:send-message`（寫入）、`a2a:get-task`（唯讀）與 `a2a:cancel-task`（寫入）                           |
+| `RegisterA2AActionsDeps`      | type           | `registerA2AActions` 的依賴                                                                                   |
+| `assertSafeA2AUrl`            | function       | 檢查 A2A 的 URL 安全                                                                                          |
+| `SafeUrlOptions`              | type           | URL 檢查的選項                                                                                                |
+| `DnsLookupFn`                 | type           | 從 `ai-chat-node` 轉出                                                                                        |
 
 ```ts
 backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a'));
@@ -873,6 +882,13 @@ backend.add(
 - `DELETE /api/ai-chat/memories/:id`：刪除呼叫者自己的一筆個人記憶（回 `204`；不存在或屬他人回 `404`）。
 - `POST /api/ai-chat/memories/organize/preview`：以模型為呼叫者的個人記憶產生合併、改寫與刪除的建議清單，不改動資料庫（回 `200`；未啟用或模型失敗／輸出無效回 `503`）。
 - `POST /api/ai-chat/memories/organize/apply`：於單一交易內核對內容 `revision` 並一次套用使用者核准的整理項目（回 `200` 並附最新完整清單與用量；格式無效回 `400`；來源有變動或不存在回 `409` 並附 `conflictIndices`；未啟用回 `503`）。
+
+安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` 且設定 `aiChat.a2a.oauth.encryptionKey` 時，會在 `/api/ai-chat` 下掛載以下 A2A OAuth 2.1 路由（定義於 `plugins/ai-chat-backend-module-a2a/src/schema/openapi.yaml`，不包含在核心 OpenAPI 規格內）：
+
+- `GET /api/ai-chat/a2a/targets`：列出採 `oauth2-user` 的 A2A 目標與呼叫者的個人連線狀態（`connected`、`disconnected`、`reauth_required`）。
+- `POST /api/ai-chat/a2a/targets/:targetId/oauth/start`：為單一使用者與 A2A 目標啟動 OAuth 2.1 Authorization Code + PKCE 授權流程（選填 `redirectAfter`、`externalTaskId`）。
+- `GET /api/ai-chat/a2a/oauth/callback`：免 Backstage token 的 OAuth 回呼路由，原子消耗 `state`、驗證 RFC 9207 `iss`、靜態加密保存權杖，並以 `?a2aAuthConnected=` 或 `?a2aAuthError=` 導回前端。
+- `DELETE /api/ai-chat/a2a/targets/:targetId/oauth`：對指定目標盡力執行 RFC 7009 撤銷並刪除呼叫者儲存的權杖（`204`）。
 
 ## 權限和設定鍵
 

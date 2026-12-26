@@ -174,6 +174,7 @@ function createAdvance(deps: RunLoopDeps) {
       externalThreads: ports.externalThreads,
       attachments: ports.attachments,
       entities: ports.entities,
+      dispatchAuth,
       ...(rateLimits && {
         modelLimiter: {
           limiter: rateLimits.limiter,

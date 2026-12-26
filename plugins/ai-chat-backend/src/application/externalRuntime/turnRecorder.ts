@@ -125,6 +125,10 @@ export class TurnRecorder {
           events: [],
           errorMessage: this.sanitizeErrorMessage(event.message),
         };
+      case 'auth.required':
+        return {
+          events: await this.authRequired(event),
+        };
       default:
         return { events: [] };
     }
@@ -308,6 +312,59 @@ export class TurnRecorder {
           callId,
           status: 'ok',
           output: snapshot as unknown as JsonValue,
+        },
+      ],
+      this.turn.fence,
+    );
+    this.readMarked = true;
+    out.push({ type: 'item.started', draftId: callId, kind: 'tool_call' });
+    out.push({ type: 'item.completed', draftId: callId, item: callItem });
+    out.push({ type: 'item.completed', item: resultItem });
+    return out;
+  }
+
+  /**
+   * Records a structured authorization-required prompt so the frontend can
+   * render an OAuth authorization card while keeping `externalTaskId`.
+   */
+  private async authRequired(
+    event: EventOf<'auth.required'>,
+  ): Promise<HarnessEvent[]> {
+    const out: HarnessEvent[] = [];
+    const callId = this.deps.ids.next();
+    const toolId = `${this.turn.runtimeId}:auth-required`;
+    const safeMessage = event.message
+      ? this.sanitizeErrorMessage(event.message)
+      : undefined;
+    const externalTaskId = this.thread.current?.externalTaskId;
+    const payload: Record<string, JsonValue> = {
+      version: 1,
+      kind: 'ai-chat.auth-required',
+      targetId: event.targetId,
+      ...(event.authUrl ? { authUrl: event.authUrl } : {}),
+      ...(safeMessage ? { message: safeMessage } : {}),
+      ...(externalTaskId ? { externalTaskId } : {}),
+    };
+    const [callItem, resultItem] = await this.deps.items.append(
+      this.turn.sessionId,
+      [
+        {
+          kind: 'tool_call',
+          callId,
+          toolId,
+          input: { targetId: event.targetId },
+          schemaHash: '',
+          readOnly: true,
+          policy: 'allow',
+          step: 1,
+          position: this.nextToolPosition(),
+          readUpToSeq: this.turn.readUpToSeq,
+        },
+        {
+          kind: 'tool_result',
+          callId,
+          status: 'ok',
+          output: payload,
         },
       ],
       this.turn.fence,

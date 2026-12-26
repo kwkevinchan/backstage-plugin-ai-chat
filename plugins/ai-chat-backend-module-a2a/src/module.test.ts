@@ -19,6 +19,7 @@ import { actionsRegistryServiceRef } from '@backstage/backend-plugin-api/alpha';
 import { mockServices, startTestBackend } from '@backstage/backend-test-utils';
 import {
   aiChatHarnessExtensionPoint,
+  aiChatTokenExchangeExtensionPoint,
   type AgentRuntime,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { aiChatA2AModule } from './module';
@@ -38,6 +39,11 @@ describe('aiChatA2AModule', () => {
         registered.push(runtime);
       }),
     };
+    const tokenExchangeExtensionPoint = {
+      getTokenExchangeHandle: () => ({
+        exchange: jest.fn(async () => ({ accessToken: 'tok-ex' })),
+      }),
+    };
 
     const actionsRegistryFactory = createServiceFactory({
       service: actionsRegistryServiceRef,
@@ -50,7 +56,10 @@ describe('aiChatA2AModule', () => {
     });
 
     await startTestBackend({
-      extensionPoints: [[aiChatHarnessExtensionPoint, extensionPoint]],
+      extensionPoints: [
+        [aiChatHarnessExtensionPoint, extensionPoint],
+        [aiChatTokenExchangeExtensionPoint, tokenExchangeExtensionPoint],
+      ],
       features: [
         actionsRegistryFactory,
         mockServices.rootConfig.factory({

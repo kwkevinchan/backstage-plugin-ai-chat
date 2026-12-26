@@ -5,9 +5,11 @@
 ```ts
 import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import type { AiChatTokenExchangeHandle } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { BackendFeature } from '@backstage/backend-plugin-api';
 import { DnsLookupFn } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { LoggerService } from '@backstage/backend-plugin-api';
+import type { OAuth2ClientCredentialsAuthConfig } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { RootConfigService } from '@backstage/backend-plugin-api';
 
 // @public
@@ -25,6 +27,7 @@ export type A2AAgentRuntimeDeps = {
   dnsLookup?: DnsLookupFn;
   now?: () => number;
   targets?: Readonly<Record<string, A2AActionTarget>>;
+  tokenExchange?: AiChatTokenExchangeHandle;
 };
 
 // @public
@@ -37,7 +40,38 @@ export type A2AAuthOptions =
       type: 'apiKey';
       headerName?: string;
       apiKey: string;
-    };
+    }
+  | OAuth2ClientCredentialsAuthConfig
+  | A2ATokenExchangeAuthOptions
+  | A2AOAuthUserAuthOptions;
+
+// @public
+export class A2AAuthRequiredError extends Error {
+  constructor(targetId: string, message?: string);
+  // (undocumented)
+  readonly targetId: string;
+}
+
+// @public
+export type A2AOAuthGlobalConfig = {
+  encryptionKey: Buffer;
+  redirectUri: string;
+  frontendReturnBaseUrl: string;
+};
+
+// @public
+export type A2AOAuthUserAuthOptions = {
+  type: 'oauth2-user';
+  clientId: string;
+  clientSecret?: string;
+  expectedIssuer?: string;
+  scopes?: string[];
+  authorizationUrl?: string;
+  tokenUrl?: string;
+  revocationUrl?: string;
+  allowHttp: boolean;
+  allowPrivateNetwork: boolean;
+};
 
 // @public
 export type A2ARuntimeOptions = {
@@ -53,6 +87,16 @@ export type A2ARuntimeOptions = {
   images?: boolean;
   allowHttp: boolean;
   allowPrivateNetwork: boolean;
+};
+
+// @public
+export type A2ATokenExchangeAuthOptions = {
+  type: 'oauth2-token-exchange';
+  audience: string;
+  tokenUrl?: string;
+  clientId?: string;
+  clientSecret?: string;
+  scope?: string;
 };
 
 // @public
@@ -92,6 +136,7 @@ export type RegisterA2AActionsDeps = {
   fetchImpl?: typeof fetch;
   dnsLookup?: DnsLookupFn;
   now?: () => number;
+  tokenExchange?: AiChatTokenExchangeHandle;
 };
 
 // @public

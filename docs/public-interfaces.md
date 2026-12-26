@@ -27,13 +27,13 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 138     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 164     |
-| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 86      |
+| `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 91      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
 | `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 27      |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1       |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend`                              | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                              | 11      |
-| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`                   | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`                   | 15      |
+| `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`                   | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`                   | 19      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow`              | backend-plugin-module | `plugins/ai-chat-backend-module-workflow/report.api.md`              | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-dify`                  | backend-plugin-module | `plugins/ai-chat-backend-module-dify/report.api.md`                  | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge`             | backend-plugin-module | `plugins/ai-chat-backend-module-knowledge/report.api.md`             | 57      |
@@ -472,6 +472,11 @@ Extension point and helper functions for writing AI Chat backend modules.
 | `McpCredentialsContext`              | interface | Context passed to `McpCredentialsProvider` (`serverId`, `userRef`, `idpToken?`, `signal?`)                  |
 | `McpCredentialExtras`                | interface | Per-user `headers` and `env` overrides injected into an MCP server call                                     |
 | `McpCredentialsProviderOptions`      | interface | Options (`personalServers?`) marking MCP servers as strict fail-closed personal mode                        |
+| `aiChatTokenExchangeExtensionPoint`  | const     | Lazy extension point giving backend modules RFC 8693 OAuth 2.0 Token Exchange using `aiChat.tokenExchange`  |
+| `AiChatTokenExchangeExtensionPoint`  | interface | `getTokenExchangeHandle()`: returns a lazy `AiChatTokenExchangeHandle` wired by `ai-chat-backend`           |
+| `AiChatTokenExchangeHandle`          | interface | `exchange(request)`: exchanges a user's IdP subject token for an audience-scoped downstream access token    |
+| `AiChatTokenExchangeRequest`         | interface | Input to `AiChatTokenExchangeHandle.exchange` (`subjectToken`, `audience`, optional overrides and `signal`) |
+| `AiChatTokenExchangeResult`          | interface | Result returned by `AiChatTokenExchangeHandle.exchange` (`accessToken`, `expiresIn?`, `scope?`)             |
 | `AiChatBackendExtensionPoint`        | type      | Extension point type: harness registrations, model/embedding providers, model fetch, external runtimes      |
 | `AiChatModelProviders`               | interface | `addModelProvider`: registers a named model provider                                                        |
 | `ModelProviderFactory`               | type      | Creates a model for Vercel AI SDK `streamText`                                                              |
@@ -712,23 +717,27 @@ backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend'));
 
 Registers external runtime `a2a`. When `aiChat.a2a.targets` is set, also registers actions `a2a:send-message` and `a2a:get-task`.
 
-| Export                     | Kind           | Purpose                                                             |
-| -------------------------- | -------------- | ------------------------------------------------------------------- |
-| `default`                  | BackendFeature | Backend module `ai-chat` / `a2a`                                    |
-| `aiChatA2AModule`          | BackendFeature | Same as `default`                                                   |
-| `A2A_RUNTIME_ID`           | const          | Runtime id: `a2a`                                                   |
-| `createA2AAgentRuntime`    | function       | Creates the A2A `AgentRuntime`                                      |
-| `A2AAgentRuntimeDeps`      | type           | Optional dependencies of `createA2AAgentRuntime`                    |
-| `parseA2ARuntimeOptions`   | function       | Parses and validates A2A `runtimeOptions`                           |
-| `A2ARuntimeOptions`        | type           | Parsed `runtimeOptions`                                             |
-| `A2AAuthOptions`           | type           | Static auth settings for A2A endpoints                              |
-| `readA2ATargetsFromConfig` | function       | Reads `aiChat.a2a.targets.<id>`                                     |
-| `A2AActionTarget`          | type           | One allowed A2A target                                              |
-| `registerA2AActions`       | function       | Registers `a2a:send-message` (write) and `a2a:get-task` (read-only) |
-| `RegisterA2AActionsDeps`   | type           | Dependencies of `registerA2AActions`                                |
-| `assertSafeA2AUrl`         | function       | Checks A2A URL safety                                               |
-| `SafeUrlOptions`           | type           | Options for URL safety checks                                       |
-| `DnsLookupFn`              | type           | Re-exported from `ai-chat-node`                                     |
+| Export                        | Kind           | Purpose                                                                                                                   |
+| ----------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `default`                     | BackendFeature | Backend module `ai-chat` / `a2a`                                                                                          |
+| `aiChatA2AModule`             | BackendFeature | Same as `default`                                                                                                         |
+| `A2A_RUNTIME_ID`              | const          | Runtime id: `a2a`                                                                                                         |
+| `createA2AAgentRuntime`       | function       | Creates the A2A `AgentRuntime`                                                                                            |
+| `A2AAgentRuntimeDeps`         | type           | Optional dependencies of `createA2AAgentRuntime`                                                                          |
+| `parseA2ARuntimeOptions`      | function       | Parses and validates A2A `runtimeOptions`                                                                                 |
+| `A2ARuntimeOptions`           | type           | Parsed `runtimeOptions`                                                                                                   |
+| `A2AAuthOptions`              | type           | Auth settings for A2A endpoints (`bearer`, `apiKey`, `oauth2-client-credentials`, `oauth2-token-exchange`, `oauth2-user`) |
+| `A2ATokenExchangeAuthOptions` | type           | RFC 8693 token exchange auth settings for an A2A target                                                                   |
+| `A2AOAuthUserAuthOptions`     | type           | Per-user OAuth 2.1 Authorization Code + PKCE auth settings for an A2A target                                              |
+| `A2AOAuthGlobalConfig`        | type           | Global per-user A2A OAuth settings (`encryptionKey`, `redirectUri`, `frontendReturnBaseUrl`)                              |
+| `A2AAuthRequiredError`        | class          | Error raised when an `oauth2-user` A2A target requires interactive user authorization                                     |
+| `readA2ATargetsFromConfig`    | function       | Reads `aiChat.a2a.targets.<id>`                                                                                           |
+| `A2AActionTarget`             | type           | One allowed A2A target                                                                                                    |
+| `registerA2AActions`          | function       | Registers `a2a:send-message` (write), `a2a:get-task` (read-only), and `a2a:cancel-task` (write)                           |
+| `RegisterA2AActionsDeps`      | type           | Dependencies of `registerA2AActions`                                                                                      |
+| `assertSafeA2AUrl`            | function       | Checks A2A URL safety                                                                                                     |
+| `SafeUrlOptions`              | type           | Options for URL safety checks                                                                                             |
+| `DnsLookupFn`                 | type           | Re-exported from `ai-chat-node`                                                                                           |
 
 ```ts
 backend.add(import('@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a'));
@@ -873,6 +882,13 @@ When `@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory` is installed,
 - `DELETE /api/ai-chat/memories/:id`: Delete one of the caller's own memories (`204`, returns `404` when missing or owned by another user).
 - `POST /api/ai-chat/memories/organize/preview`: Propose merges, rewrites, and deletions for the caller's personal memories without modifying storage (`200`, returns `503` when unavailable or model output is invalid).
 - `POST /api/ai-chat/memories/organize/apply`: Atomically validate content revisions and apply user-approved organization changes (`200` with the updated list and usage metadata, `400` on invalid input, `409` with `conflictIndices` when any source memory changed or disappeared, `503` when unavailable).
+
+When `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` is installed with `aiChat.a2a.oauth.encryptionKey`, it mounts the following A2A OAuth 2.1 routes under `/api/ai-chat` (defined in `plugins/ai-chat-backend-module-a2a/src/schema/openapi.yaml`, outside the core OpenAPI spec):
+
+- `GET /api/ai-chat/a2a/targets`: List `oauth2-user` A2A targets and the caller's personal connection state (`connected`, `disconnected`, `reauth_required`).
+- `POST /api/ai-chat/a2a/targets/:targetId/oauth/start`: Start the OAuth 2.1 Authorization Code + PKCE flow for one user and A2A target (optional `redirectAfter`, `externalTaskId`).
+- `GET /api/ai-chat/a2a/oauth/callback`: Unauthenticated OAuth callback route that atomically consumes `state`, verifies RFC 9207 `iss`, encrypts tokens at rest, and redirects back with `?a2aAuthConnected=` or `?a2aAuthError=`.
+- `DELETE /api/ai-chat/a2a/targets/:targetId/oauth`: Best-effort RFC 7009 token revocation and deletion of the caller's stored tokens for one target (`204`).
 
 ## Permissions and Config Keys
 

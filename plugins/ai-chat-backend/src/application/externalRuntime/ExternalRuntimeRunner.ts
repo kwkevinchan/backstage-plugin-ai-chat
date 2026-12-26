@@ -46,6 +46,7 @@ export type ExternalRuntimeRunnerDeps = {
   externalThreads: ExternalThreadRepository;
   attachments?: AttachmentStore;
   entities?: EntityReader;
+  dispatchAuth?: { current(): { idpToken?: string } | undefined };
   modelLimiter?: {
     limiter: ModelCallLimiter;
     requestsPerMinute?: number;

@@ -1123,6 +1123,16 @@ This section applies only when `@kwkevinchan/backstage-plugin-ai-chat-backend-mo
 ```yaml
 aiChat:
   a2a:
+    # Global settings for per-user A2A OAuth 2.1 (`auth.type: oauth2-user`).
+    # Required whenever any A2A target or A2A agent enables `oauth2-user`.
+    oauth:
+      # 32-byte encryption key (base64 or 64-char hex) for AES-256-GCM token storage at rest. Secret field.
+      encryptionKey: ${A2A_OAUTH_ENCRYPTION_KEY}
+      # OAuth callback redirect URI registered with the authorization server.
+      # Default: <backend.baseUrl>/api/ai-chat/a2a/oauth/callback.
+      redirectUri: https://backstage.example.com/api/ai-chat/a2a/oauth/callback
+      # Frontend base URL used when redirecting back after OAuth callback. Default: app.baseUrl.
+      frontendReturnBaseUrl: https://backstage.example.com
     targets:
       # Key is the target id. The module reads and validates every target at startup.
       billing-agent:
@@ -1132,9 +1142,9 @@ aiChat:
         # Agent Card path when agentCardUrl is a base URL.
         # Default: A2A SDK default path .well-known/agent-card.json.
         agentCardPath: .well-known/agent-card.json
-        # Static credentials sent to the agent. Backstage user tokens are never forwarded. Default: none.
+        # Credentials sent to the agent. Backstage user tokens are never forwarded directly. Default: none.
         auth:
-          # bearer or apiKey. Required when auth is set.
+          # bearer, apiKey, oauth2-client-credentials, oauth2-token-exchange, or oauth2-user. Required when auth is set.
           type: apiKey
           # Required when type is bearer; sent as Authorization: Bearer <token>. Secret field.
           token: ${A2A_TOKEN}
@@ -1142,12 +1152,44 @@ aiChat:
           apiKey: ${A2A_API_KEY}
           # Header carrying the API key when type is apiKey. Default: X-API-Key.
           headerName: X-API-Key
+          # OAuth 2.0 token endpoint URL. Required for oauth2-client-credentials; optional override for oauth2-token-exchange and oauth2-user.
+          tokenUrl: https://idp.example.com/realms/main/protocol/openid-connect/token
+          # OAuth 2.0 authorization endpoint override for oauth2-user (split-horizon or static setups).
+          authorizationUrl: https://idp.example.com/realms/main/protocol/openid-connect/auth
+          # Optional RFC 7009 token revocation endpoint override for oauth2-user.
+          revocationUrl: https://idp.example.com/realms/main/protocol/openid-connect/revoke
+          # OAuth client id. Required for oauth2-client-credentials and oauth2-user; optional override for oauth2-token-exchange.
+          clientId: backstage-a2a
+          # OAuth client secret. Required for oauth2-client-credentials; optional for oauth2-token-exchange and oauth2-user. Secret field.
+          clientSecret: ${A2A_CLIENT_SECRET}
+          # Target audience for oauth2-token-exchange (required) or oauth2-client-credentials (optional).
+          audience: billing-a2a
+          # Space-separated OAuth scope string for oauth2-client-credentials or oauth2-token-exchange.
+          scope: a2a:invoke
+          # Scope list requested during oauth2-user authorization (e.g. Keycloak Client Scopes with Audience Mappers).
+          scopes:
+            - openid
+            - billing-a2a
+          # Expected OAuth issuer URL verified against discovery metadata and RFC 9207 callback iss in oauth2-user mode.
+          expectedIssuer: https://idp.example.com/realms/main
+          # Seconds before expiry to proactively refresh oauth2-client-credentials tokens. Default: 60.
+          refreshSkewSeconds: 60
+          # Allow http: OAuth endpoints for oauth2-user (development only). Default: false.
+          allowHttp: false
+          # Allow loopback/private network OAuth endpoints for oauth2-user (controlled dev/internal only). Default: false.
+          allowPrivateNetwork: false
         # When false, uses synchronous SendMessage even if the Agent Card advertises streaming. Default: true.
         streaming: true
         # Agent Card cache TTL in seconds; non-negative number. Default: 300.
         cardCacheTtlSeconds: 300
         # Per-request timeout in seconds for a2a:send-message, a2a:get-task, and a2a:cancel-task. Default: 30.
         timeoutSeconds: 30
+        # Total synchronous wait budget in seconds before handing off a WORKING/SUBMITTED task. Default: 60.
+        syncWaitSeconds: 60
+        # Optional async task source id used when handing off a long-running task.
+        asyncTaskSource: a2a-billing
+        # When true, forwards image attachments if the Agent Card declares image/* in defaultInputModes. Default: false.
+        images: false
         # When true, allows http: in addition to https:. Default: false.
         allowHttp: false
         # When true, allows loopback and private network addresses. Default: false.
@@ -1160,6 +1202,7 @@ aiChat:
 
 - Outbound requests go through SSRF checks. See the [Security Reference](security.md#ssrf).
 - Credentials are attached only to requests to the initial origin. Redirects to another origin omit credentials.
+- Both `runtime: a2a` (`runtimeOptions`) and `a2a:*` Actions (`aiChat.a2a.targets.<id>`) share the same five `auth.type` modes (`bearer`, `apiKey`, `oauth2-client-credentials`, `oauth2-token-exchange`, and `oauth2-user`). Personal `oauth2-user` and `oauth2-token-exchange` targets fail closed and never fall back to static or anonymous credentials.
 
 ## Knowledge Retrieval (`aiChat.knowledge`)
 

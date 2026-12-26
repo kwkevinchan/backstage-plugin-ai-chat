@@ -666,6 +666,11 @@ describe('createA2AAgentRuntime', () => {
         type: 'text.delta',
         text: 'Please authenticate with GitHub first.',
       },
+      {
+        type: 'auth.required',
+        targetId: 'ext-a2a',
+        message: 'Please authenticate with GitHub first.',
+      },
     ]);
   });
 

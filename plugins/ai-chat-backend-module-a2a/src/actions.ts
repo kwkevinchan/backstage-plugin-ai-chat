@@ -16,10 +16,12 @@
 
 import { randomUUID } from 'node:crypto';
 import type {
+  BackstageCredentials,
   LoggerService,
   RootConfigService,
 } from '@backstage/backend-plugin-api';
 import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha';
+import type { AiChatTokenExchangeHandle } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   Role,
   TaskState,
@@ -27,6 +29,7 @@ import {
   type Message,
   type SendMessageRequest,
 } from '@a2a-js/sdk';
+import { A2AAuthRequiredError, A2AAuthResolver } from './A2AAuthResolver';
 import { createA2AClientResolver, isTaskResult } from './a2aClient';
 import {
   collectSecrets,
@@ -62,6 +65,11 @@ export type RegisterA2AActionsDeps = {
   fetchImpl?: typeof fetch;
   dnsLookup?: DnsLookupFn;
   now?: () => number;
+  /**
+   * Optional RFC 8693 token exchange handle used when an A2A target enables
+   * `auth.type: 'oauth2-token-exchange'`.
+   */
+  tokenExchange?: AiChatTokenExchangeHandle;
 };
 
 type NormalizedA2AStatus =
@@ -211,16 +219,51 @@ function createActionTimeout(
   };
 }
 
+function userRefFromCredentials(
+  credentials: BackstageCredentials | undefined,
+): string | undefined {
+  const principal = credentials?.principal as
+    | { type?: string; userEntityRef?: string }
+    | undefined;
+  if (
+    principal?.type === 'user' &&
+    typeof principal.userEntityRef === 'string' &&
+    principal.userEntityRef.trim().length > 0
+  ) {
+    return principal.userEntityRef.trim();
+  }
+  return undefined;
+}
+
 /**
  * Registers the `a2a:send-message` (write), `a2a:get-task` (read-only), and
  * `a2a:cancel-task` (write) Backstage Actions backed by `@a2a-js/sdk` with
- * target allowlisting, SSRF protection, per-target timeouts, Agent Card
- * caching, and O-01 error redaction.
+ * target allowlisting, SSRF protection, unified enterprise authentication,
+ * per-target timeouts, Agent Card caching, and O-01 error redaction.
  *
  * @public
  */
 export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
-  const resolveCardAndClient = createA2AClientResolver(deps);
+  const authResolver = new A2AAuthResolver({
+    fetchImpl: deps.fetchImpl,
+    dnsLookup: deps.dnsLookup,
+    now: deps.now,
+    tokenExchange: deps.tokenExchange,
+  });
+  registerA2AActionsWithAuth(deps, authResolver);
+}
+
+/** Package-internal factory sharing a single {@link A2AAuthResolver} with the A2A runtime. */
+export function registerA2AActionsWithAuth(
+  deps: RegisterA2AActionsDeps,
+  authResolver: A2AAuthResolver,
+): void {
+  const resolveCardAndClient = createA2AClientResolver({
+    fetchImpl: deps.fetchImpl,
+    dnsLookup: deps.dnsLookup,
+    now: deps.now,
+    authResolver,
+  });
 
   function resolveTarget(targetId: string): A2AActionTarget {
     if (!Object.prototype.hasOwnProperty.call(deps.targets, targetId)) {
@@ -288,13 +331,18 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
       const target = resolveTarget(input.target);
       const secrets = collectSecrets(target.auth);
       const callerSignal = (ctx as { signal?: AbortSignal }).signal;
+      const userRef = userRefFromCredentials(ctx.credentials);
       const { signal, cleanup } = createActionTimeout(
         target.timeoutSeconds ?? 30,
         callerSignal,
       );
 
       try {
-        const { client } = await resolveCardAndClient(target);
+        const { client } = await resolveCardAndClient(target, {
+          targetId: input.target,
+          userRef,
+          signal,
+        });
         const envelope = input.aiChat as Record<string, unknown> | undefined;
         const metadata: Record<string, unknown> = {
           ...(input.metadata ?? {}),
@@ -374,6 +422,9 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
           },
         };
       } catch (err) {
+        if (err instanceof A2AAuthRequiredError) {
+          throw err;
+        }
         deps.logger?.error('A2A send-message action failed', {
           target: input.target,
           endpoint: urlForLog(target.agentCardUrl),
@@ -431,13 +482,18 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
       const target = resolveTarget(input.target);
       const secrets = collectSecrets(target.auth);
       const callerSignal = (ctx as { signal?: AbortSignal }).signal;
+      const userRef = userRefFromCredentials(ctx.credentials);
       const { signal, cleanup } = createActionTimeout(
         target.timeoutSeconds ?? 30,
         callerSignal,
       );
 
       try {
-        const { client } = await resolveCardAndClient(target);
+        const { client } = await resolveCardAndClient(target, {
+          targetId: input.target,
+          userRef,
+          signal,
+        });
         const task = await client.getTask(
           {
             tenant: '',
@@ -468,6 +524,9 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
           },
         };
       } catch (err) {
+        if (err instanceof A2AAuthRequiredError) {
+          throw err;
+        }
         deps.logger?.error('A2A get-task action failed', {
           target: input.target,
           taskId: input.taskId,
@@ -514,13 +573,18 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
       const target = resolveTarget(input.target);
       const secrets = collectSecrets(target.auth);
       const callerSignal = (ctx as { signal?: AbortSignal }).signal;
+      const userRef = userRefFromCredentials(ctx.credentials);
       const { signal, cleanup } = createActionTimeout(
         target.timeoutSeconds ?? 30,
         callerSignal,
       );
 
       try {
-        const { client } = await resolveCardAndClient(target);
+        const { client } = await resolveCardAndClient(target, {
+          targetId: input.target,
+          userRef,
+          signal,
+        });
         const task = await client.cancelTask(
           {
             tenant: '',
@@ -545,6 +609,9 @@ export function registerA2AActions(deps: RegisterA2AActionsDeps): void {
           },
         };
       } catch (err) {
+        if (err instanceof A2AAuthRequiredError) {
+          throw err;
+        }
         deps.logger?.error('A2A cancel-task action failed', {
           target: input.target,
           taskId: input.taskId,

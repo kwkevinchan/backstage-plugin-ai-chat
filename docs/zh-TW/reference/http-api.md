@@ -882,6 +882,49 @@
   - 401 `AuthenticationError`、403 `NotAllowedError`。
   - 404 `NotFoundError`：`serverId` 不存在或未設定 `auth.mode: oauth`。
 
+## A2A OAuth（`module-a2a`，選裝模組）
+
+當安裝 `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` 且設定 `aiChat.a2a.oauth.encryptionKey` 時，會掛載於 `/api/ai-chat` 底下。
+
+### `GET /a2a/targets`
+
+列出已設定 `auth.type: oauth2-user` 的 A2A 目標及目前登入使用者的個人連線狀態。絕不回傳密鑰、token 或內部目標網址。
+
+- 誰可以呼叫：任何已登入使用者。
+- 回應 200：`{ targets: Array<{ id, status, expiresAt?, updatedAt? }> }`，`status` 為 `connected`、`disconnected` 或 `reauth_required`。
+- 錯誤：401 `AuthenticationError`、403 `NotAllowedError`。
+
+### `POST /a2a/targets/{targetId}/oauth/start`
+
+為單一使用者與 A2A 目標啟動 OAuth 2.1 Authorization Code + PKCE 授權流程。從 Agent Card `securitySchemes.oauth2SecurityScheme`／`oauth2MetadataUrl` 探索（或套用靜態端點覆寫）、驗證 `expectedIssuer` 與 SSRF 防護、儲存單次 256-bit `state`（可選填綁定 `externalTaskId`），並回傳授權網址。
+
+- 誰可以呼叫：任何已登入使用者。
+- 請求本文可省略。有本文時：
+
+| 欄位             | 型別   | 限制                              |
+| ---------------- | ------ | --------------------------------- |
+| `redirectAfter`  | string | 可省略。1 到 512 字元，不得含 NUL |
+| `externalTaskId` | string | 可省略。1 到 256 字元，不得含 NUL |
+
+- 回應 200：`{ authorizationUrl: string }`。
+- 錯誤：400 `InputError`、401 `AuthenticationError`、403 `NotAllowedError`、404 `NotFoundError`。
+
+### `GET /a2a/oauth/callback`
+
+完成 A2A OAuth 2.1 Authorization Code + PKCE 回呼。原子消耗單次 `state`、驗證 RFC 9207 `iss` 與 `expectedIssuer`、交換授權碼並將加密後的 token 綁定 `(user_ref, target_id, issuer)` 寫入資料庫，然後以 302 導回前端。
+
+- 誰可以呼叫：授權伺服器導回的瀏覽器，不需要 Backstage 使用者 token。
+- 查詢參數：`state`、`code`、`iss`、`error`（皆為選填）。
+- 回應 302：導回 `redirectAfter`（或 `/`），若有設定 `aiChat.a2a.oauth.frontendReturnBaseUrl` 則加上前綴。成功時附加 `?a2aAuthConnected=<targetId>`（有綁定任務時一併附帶 `&externalTaskId=<id>`），失敗時附加 `?a2aAuthError=<code>`。
+
+### `DELETE /a2a/targets/{targetId}/oauth`
+
+中斷目前使用者與指定 `oauth2-user` A2A 目標的個人連線：若授權伺服器提供撤銷端點則盡力呼叫 RFC 7009 撤銷，並刪除資料庫內的 token。
+
+- 誰可以呼叫：任何已登入使用者。
+- 回應 204：沒有本文。
+- 錯誤：401 `AuthenticationError`、403 `NotAllowedError`、404 `NotFoundError`。
+
 ## 錯誤名稱
 
 `error.name` 和狀態碼的對應。實作在 `plugins/ai-chat-backend/src/adapters/http/errorMapping.ts`。

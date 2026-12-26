@@ -22,12 +22,20 @@ import {
   RestTransportFactory,
   type Client,
 } from '@a2a-js/sdk/client';
-import { buildAuthHeaders, type A2ARuntimeOptions } from './config';
-import { assertSafeA2AUrl, createSafeFetch, type DnsLookupFn } from './ssrf';
+import { A2AAuthResolver } from './A2AAuthResolver';
+import type { A2ARuntimeOptions } from './config';
+import { assertSafeA2AUrl, type DnsLookupFn } from './ssrf';
 
 type CachedCard = {
   card: AgentCard;
   expiresAt: number;
+};
+
+export type A2AClientAuthContext = {
+  targetId?: string;
+  userRef?: string;
+  idpToken?: string;
+  signal?: AbortSignal;
 };
 
 /** Tells a task from a direct message in the answer of `SendMessage`. */
@@ -50,25 +58,28 @@ function resolveCardFetchArgs(options: A2ARuntimeOptions): {
 }
 
 /**
- * Creates the function that gets the Agent Card of an endpoint and builds its
- * client. The endpoint and every interface of the card go through the SSRF
- * checks. Each resolver has its own card cache.
+ * Creates a reusable Agent Card + authenticated A2A `Client` resolver shared
+ * by `runtime: a2a`, `a2a:*` Actions, and `A2AOAuthManager`. Every endpoint
+ * and card interface goes through SSRF validation, and all auth modes go
+ * through {@link A2AAuthResolver}.
  */
 export function createA2AClientResolver(deps: {
   fetchImpl?: typeof fetch;
   dnsLookup?: DnsLookupFn;
   now?: () => number;
+  authResolver?: A2AAuthResolver;
 }) {
   const cardCache = new Map<string, CachedCard>();
   const now = deps.now ?? (() => Date.now());
-  const baseFetch = deps.fetchImpl ?? globalThis.fetch;
+  const authResolver =
+    deps.authResolver ??
+    new A2AAuthResolver({
+      fetchImpl: deps.fetchImpl,
+      dnsLookup: deps.dnsLookup,
+      now: deps.now,
+    });
 
-  return async function resolveCardAndClient(
-    options: A2ARuntimeOptions,
-  ): Promise<{
-    card: AgentCard;
-    client: Client;
-  }> {
+  async function resolveCard(options: A2ARuntimeOptions): Promise<AgentCard> {
     const urlOptions = {
       allowHttp: options.allowHttp,
       allowPrivateNetwork: options.allowPrivateNetwork,
@@ -77,52 +88,71 @@ export function createA2AClientResolver(deps: {
 
     await assertSafeA2AUrl(options.agentCardUrl, urlOptions);
 
-    const safeFetch = createSafeFetch(baseFetch, {
-      ...urlOptions,
-      authHeaders: buildAuthHeaders(options.auth),
-    });
+    const cacheKey = `${options.agentCardUrl}|${options.agentCardPath ?? ''}`;
+    const cached = cardCache.get(cacheKey);
+    if (cached && cached.expiresAt > now()) {
+      return cached.card;
+    }
 
+    const cardFetch = authResolver.createCardFetch(options);
     const cardResolver = new DefaultAgentCardResolver({
-      fetchImpl: safeFetch,
+      fetchImpl: cardFetch,
       legacyCompat: { enabled: true },
     });
 
-    const cacheKey = `${options.agentCardUrl}|${options.agentCardPath ?? ''}`;
-    const cached = cardCache.get(cacheKey);
-    let card: AgentCard;
+    const { baseUrl, path } = resolveCardFetchArgs(options);
+    const card = await cardResolver.resolve(baseUrl, path);
 
-    if (cached && cached.expiresAt > now()) {
-      card = cached.card;
-    } else {
-      const { baseUrl, path } = resolveCardFetchArgs(options);
-      card = await cardResolver.resolve(baseUrl, path);
-
-      if (!card.supportedInterfaces || card.supportedInterfaces.length === 0) {
-        throw new Error(
-          'A2A Agent Card does not declare any supported interface',
-        );
-      }
-
-      for (const iface of card.supportedInterfaces) {
-        await assertSafeA2AUrl(iface.url, urlOptions);
-      }
-
-      if (options.cardCacheTtlSeconds > 0) {
-        cardCache.set(cacheKey, {
-          card,
-          expiresAt: now() + options.cardCacheTtlSeconds * 1000,
-        });
-      }
+    if (!card.supportedInterfaces || card.supportedInterfaces.length === 0) {
+      throw new Error(
+        'A2A Agent Card does not declare any supported interface',
+      );
     }
+
+    for (const iface of card.supportedInterfaces) {
+      await assertSafeA2AUrl(iface.url, urlOptions);
+    }
+
+    if (options.cardCacheTtlSeconds > 0) {
+      cardCache.set(cacheKey, {
+        card,
+        expiresAt: now() + options.cardCacheTtlSeconds * 1000,
+      });
+    }
+
+    return card;
+  }
+
+  async function resolveCardAndClient(
+    options: A2ARuntimeOptions,
+    authCtx: A2AClientAuthContext = {},
+  ): Promise<{
+    card: AgentCard;
+    client: Client;
+  }> {
+    const card = await resolveCard(options);
+    const authorizedFetch = await authResolver.createAuthorizedFetch({
+      targetId: authCtx.targetId ?? options.agentCardUrl,
+      options,
+      card,
+      userRef: authCtx.userRef,
+      idpToken: authCtx.idpToken,
+      signal: authCtx.signal,
+    });
+
+    const cardResolver = new DefaultAgentCardResolver({
+      fetchImpl: authorizedFetch,
+      legacyCompat: { enabled: true },
+    });
 
     const factory = new ClientFactory({
       transports: [
         new JsonRpcTransportFactory({
-          fetchImpl: safeFetch,
+          fetchImpl: authorizedFetch,
           legacyCompat: { enabled: true },
         }),
         new RestTransportFactory({
-          fetchImpl: safeFetch,
+          fetchImpl: authorizedFetch,
           legacyCompat: { enabled: true },
         }),
       ],
@@ -131,5 +161,8 @@ export function createA2AClientResolver(deps: {
 
     const client = await factory.createFromAgentCard(card);
     return { card, client };
-  };
+  }
+
+  resolveCardAndClient.resolveCard = resolveCard;
+  return resolveCardAndClient;
 }

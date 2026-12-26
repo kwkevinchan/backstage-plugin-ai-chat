@@ -67,7 +67,7 @@ jobs:
           printf '%s\n' "$NON_DOCS" | head -n 20
 
           # Frontend-only, e2e-only, scripts-only, or unmounted optional module PRs skip PostgreSQL backend tests.
-          NO_PG_RE='^(plugins/ai-chat/|plugins/ai-chat-react/|packages/app/|packages/app-next/|e2e-tests/|scripts/|plugins/ai-chat-backend-module-(a2a|workflow|dify)/)'
+          NO_PG_RE='^(plugins/ai-chat/|plugins/ai-chat-react/|packages/app/|packages/app-next/|e2e-tests/|scripts/|plugins/ai-chat-backend-module-(workflow|dify)/)'
           NEEDS_PG="$(printf '%s\n' "$NON_DOCS" | grep -Ev "$NO_PG_RE" || true)"
           if [ -z "$NEEDS_PG" ]; then
             echo "run_postgres=false" >> "$GITHUB_OUTPUT"
@@ -287,6 +287,9 @@ jobs:
 
       - name: Test the memory backend module on PostgreSQL
         run: yarn workspace @kwkevinchan/backstage-plugin-ai-chat-backend-module-memory test --maxWorkers=2
+
+      - name: Test the A2A backend module on PostgreSQL
+        run: yarn workspace @kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a test --maxWorkers=2
 
   e2e:
     name: Smoke (${{ matrix.app }}, ${{ matrix.shard }}/2)

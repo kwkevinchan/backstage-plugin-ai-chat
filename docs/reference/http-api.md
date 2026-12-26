@@ -882,6 +882,49 @@ Disconnects the signed-in user from one OAuth MCP server: performs best-effort R
   - 401 `AuthenticationError`, 403 `NotAllowedError`.
   - 404 `NotFoundError`: `serverId` is unknown or not configured with `auth.mode: oauth`.
 
+## A2A OAuth (`module-a2a`, Optional)
+
+Mounted under `/api/ai-chat` when `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a` is installed and `aiChat.a2a.oauth.encryptionKey` is configured.
+
+### `GET /a2a/targets`
+
+Lists configured A2A targets with `auth.type: oauth2-user` and the signed-in user's personal connection state. Never returns secrets, tokens, or internal agent URLs.
+
+- Who can call: any signed-in user.
+- Response 200: `{ targets: Array<{ id, status, expiresAt?, updatedAt? }> }`, where `status` is `connected`, `disconnected`, or `reauth_required`.
+- Errors: 401 `AuthenticationError`, 403 `NotAllowedError`.
+
+### `POST /a2a/targets/{targetId}/oauth/start`
+
+Starts the A2A OAuth 2.1 Authorization Code + PKCE flow for one user and A2A target. Discovers endpoints from the Agent Card `securitySchemes.oauth2SecurityScheme` / `oauth2MetadataUrl` (or static overrides), validates `expectedIssuer` and SSRF rules, persists a single-use 256-bit `state` (optionally binding `externalTaskId`), and returns the authorization URL.
+
+- Who can call: any signed-in user.
+- The request body is optional. When present:
+
+| Field            | Type   | Constraints                           |
+| ---------------- | ------ | ------------------------------------- |
+| `redirectAfter`  | string | Optional. 1 to 512 characters, no NUL |
+| `externalTaskId` | string | Optional. 1 to 256 characters, no NUL |
+
+- Response 200: `{ authorizationUrl: string }`.
+- Errors: 400 `InputError`, 401 `AuthenticationError`, 403 `NotAllowedError`, 404 `NotFoundError`.
+
+### `GET /a2a/oauth/callback`
+
+Completes the A2A OAuth 2.1 Authorization Code + PKCE callback. Atomically consumes the single-use `state`, validates RFC 9207 `iss` and `expectedIssuer`, exchanges the code for tokens, encrypts and stores them bound to `(user_ref, target_id, issuer)`, and redirects the browser back.
+
+- Who can call: the browser redirected by the authorization server. No Backstage user token is required.
+- Query parameters: `state`, `code`, `iss`, and `error`. All are optional.
+- Response 302: redirects to `redirectAfter` (or `/`), prefixed by `aiChat.a2a.oauth.frontendReturnBaseUrl` when configured. Appends `?a2aAuthConnected=<targetId>` (and `&externalTaskId=<id>` when bound) on success, or `?a2aAuthError=<code>` on failure.
+
+### `DELETE /a2a/targets/{targetId}/oauth`
+
+Disconnects the signed-in user from one `oauth2-user` A2A target: performs best-effort RFC 7009 token revocation when a revocation endpoint is advertised and deletes stored tokens from the database.
+
+- Who can call: any signed-in user.
+- Response 204: no body.
+- Errors: 401 `AuthenticationError`, 403 `NotAllowedError`, 404 `NotFoundError`.
+
 ## Error Names
 
 Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-backend/src/adapters/http/errorMapping.ts`.

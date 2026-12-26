@@ -64,6 +64,13 @@ export {
   type McpCredentialsProvider,
   type McpCredentialsProviderOptions,
 } from './mcpCredentials';
+export {
+  aiChatTokenExchangeExtensionPoint,
+  type AiChatTokenExchangeExtensionPoint,
+  type AiChatTokenExchangeHandle,
+  type AiChatTokenExchangeRequest,
+  type AiChatTokenExchangeResult,
+} from './tokenExchange';
 export type { Item } from '@kwkevinchan/ai-chat-harness';
 export type { AiChatBackendExtensionPoint } from './extensionPoint';
 export {
