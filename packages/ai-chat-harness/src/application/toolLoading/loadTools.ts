@@ -17,6 +17,7 @@
 import {
   decidePolicy,
   type ContextBudget,
+  type Item,
   type JsonObject,
   type PolicySettings,
   type ToolCallItem,
@@ -27,6 +28,11 @@ import { FIXED_BUILT_IN_TOOL_IDS, LOAD_TOOLS_TOOL_ID } from '../builtInToolIds';
 import type { Skill } from '../ports/extensions';
 import type { ToolOutput, ValidationResult } from '../ports/ToolGateway';
 import type { ToolLoadingOptions } from '../types';
+import {
+  partitionToolsForLoading,
+  planRevealedToolActivation,
+} from './revealedTools';
+import { searchTools } from './toolSearch';
 import {
   cleanHint,
   MAX_SUMMARY_CHARS,
@@ -45,7 +51,14 @@ const SMALL_SOURCE_AUTO_ACTIVATE_LIMIT = 10;
 /** Maximum number of ids accepted in one `load_tools` call. */
 const MAX_LOAD_TOOLS_IDS = 10;
 
-const LOAD_TOOLS_SCHEMA_HASH = 'builtin:load_tools:v1';
+/** Maximum trimmed query length for keyword tool search. */
+const MAX_SEARCH_QUERY_CHARS = 200;
+
+/** Default and maximum result count for keyword tool search. */
+const DEFAULT_SEARCH_LIMIT = 5;
+const MAX_SEARCH_LIMIT = 10;
+
+const LOAD_TOOLS_SCHEMA_HASH = 'builtin:load_tools:v2';
 const MAX_SUGGESTIONS = 5;
 
 /**
@@ -59,7 +72,7 @@ export function loadToolsDescriptor(): ToolDescriptor {
     id: LOAD_TOOLS_TOOL_ID,
     title: 'Load tools',
     description:
-      'Inspect available tool sources or activate on-demand tools into your native tools by exact tool id, unique short name, source prefix, or "*".',
+      'Search available tools by keyword (query) without activating them, inspect available tool sources ("*"), or activate on-demand tools into your native tools by exact tool id, unique short name, or source prefix (ids). Provide ids, query, or both.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -71,8 +84,21 @@ export function loadToolsDescriptor(): ToolDescriptor {
           description:
             'Tool ids, unique short names, source prefixes, or "*" to list all available sources.',
         },
+        query: {
+          type: 'string',
+          minLength: 1,
+          maxLength: MAX_SEARCH_QUERY_CHARS,
+          description:
+            'Keyword search across tool ids, titles, descriptions, and parameters. Returns matching tool summaries without activating them.',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: MAX_SEARCH_LIMIT,
+          description:
+            'Maximum number of search matches to return for "query" (1 to 10, default 5).',
+        },
       },
-      required: ['ids'],
       additionalProperties: false,
     },
     schemaHash: LOAD_TOOLS_SCHEMA_HASH,
@@ -80,32 +106,70 @@ export function loadToolsDescriptor(): ToolDescriptor {
   };
 }
 
-/** Validates `{ ids }` input for `load_tools`. */
+/** Validates `{ ids?, query?, limit? }` input for `load_tools`. */
 export function validateLoadToolsInput(input: JsonObject): ValidationResult {
   for (const key of Object.keys(input)) {
-    if (key !== 'ids') {
+    if (key !== 'ids' && key !== 'query' && key !== 'limit') {
       return {
         valid: false,
         message: `Unexpected property '${key}' in load_tools input.`,
       };
     }
   }
-  const { ids } = input;
-  if (
-    !Array.isArray(ids) ||
-    ids.length < 1 ||
-    ids.length > MAX_LOAD_TOOLS_IDS
-  ) {
+  const { ids, query, limit } = input;
+  if (ids === undefined && query === undefined) {
     return {
       valid: false,
-      message: `load_tools requires "ids" to be an array of 1 to ${MAX_LOAD_TOOLS_IDS} non-empty strings.`,
+      message:
+        'load_tools requires at least one of "ids" or "query" to be provided.',
     };
   }
-  for (const entry of ids) {
-    if (typeof entry !== 'string' || entry.trim().length === 0) {
+  if (ids !== undefined) {
+    if (
+      !Array.isArray(ids) ||
+      ids.length < 1 ||
+      ids.length > MAX_LOAD_TOOLS_IDS
+    ) {
       return {
         valid: false,
-        message: 'Every entry in load_tools "ids" must be a non-empty string.',
+        message: `load_tools requires "ids" to be an array of 1 to ${MAX_LOAD_TOOLS_IDS} non-empty strings.`,
+      };
+    }
+    for (const entry of ids) {
+      if (typeof entry !== 'string' || entry.trim().length === 0) {
+        return {
+          valid: false,
+          message:
+            'Every entry in load_tools "ids" must be a non-empty string.',
+        };
+      }
+    }
+  }
+  if (query !== undefined) {
+    if (typeof query !== 'string') {
+      return {
+        valid: false,
+        message: `load_tools "query" must be a non-empty string of 1 to ${MAX_SEARCH_QUERY_CHARS} characters.`,
+      };
+    }
+    const trimmed = query.trim();
+    if (trimmed.length < 1 || trimmed.length > MAX_SEARCH_QUERY_CHARS) {
+      return {
+        valid: false,
+        message: `load_tools "query" must be a non-empty string of 1 to ${MAX_SEARCH_QUERY_CHARS} characters.`,
+      };
+    }
+  }
+  if (limit !== undefined) {
+    if (
+      typeof limit !== 'number' ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > MAX_SEARCH_LIMIT
+    ) {
+      return {
+        valid: false,
+        message: `load_tools "limit" must be an integer between 1 and ${MAX_SEARCH_LIMIT}.`,
       };
     }
   }
@@ -144,6 +208,7 @@ export function executeLoadTools(
     policy: PolicySettings;
     budget: ContextBudget;
     toolLoading?: ToolLoadingOptions;
+    items?: readonly Item[];
   },
 ): ToolOutput {
   const validation = validateLoadToolsInput(call.input);
@@ -151,17 +216,91 @@ export function executeLoadTools(
     return { status: 'error', message: validation.message };
   }
   const { offered, activeSkills, policy, budget, toolLoading } = options;
+  const items = options.items ?? [];
   const index = indexTools(offered);
-  const found = findTools(call.input.ids as string[], index);
+  const rawIds = Array.isArray(call.input.ids)
+    ? (call.input.ids as string[])
+    : [];
+  const found =
+    rawIds.length > 0
+      ? findTools(rawIds, index)
+      : {
+          activated: [],
+          listed: {},
+          notFound: [],
+          suggestions: {},
+          includeSources: false,
+        };
+
+  const partition = partitionToolsForLoading(offered, toolLoading);
+  const onDemandById = new Map(partition.onDemand.map(tool => [tool.id, tool]));
+
+  const alwaysNativeRequested = found.activated.filter(
+    tool => !onDemandById.has(tool.id),
+  );
+  const onDemandRequestedIds = found.activated
+    .filter(tool => onDemandById.has(tool.id))
+    .map(tool => tool.id);
+
+  const plan = planRevealedToolActivation({
+    items,
+    onDemandById,
+    requestedIds: onDemandRequestedIds,
+    budget,
+    toolLoading,
+  });
+
+  const acceptedOnDemand = plan.acceptedIds
+    .map(id => onDemandById.get(id))
+    .filter((tool): tool is ToolDescriptor => tool !== undefined);
+  const finalActivated = sortToolsById([
+    ...alwaysNativeRequested,
+    ...acceptedOnDemand,
+  ]);
 
   const payload: JsonObject = {
-    activated: found.activated.map(tool => tool.id),
+    activated: finalActivated.map(tool => tool.id),
   };
-  if (found.activated.length > 0) {
-    payload.tools = found.activated.map(tool =>
+  if (finalActivated.length > 0) {
+    payload.tools = finalActivated.map(tool =>
       activatedToolOf(tool, policy, toolLoading),
     );
   }
+  if (plan.overflowIds.length > 0) {
+    payload.overflowTools = plan.overflowIds;
+  }
+
+  const notes: string[] = [];
+  if (plan.overflowIds.length > 0) {
+    notes.push(
+      `${plan.overflowIds.length} requested tool(s) could not be activated because of the loaded-tools count or schema token limit and were placed in \`overflowTools\`.`,
+    );
+  }
+  if (plan.evictedIds.length > 0) {
+    notes.push(
+      `Evicted ${
+        plan.evictedIds.length
+      } least-recently-used tool(s) to stay within the loaded-tools limit: ${plan.evictedIds.join(
+        ', ',
+      )}.`,
+    );
+  }
+
+  if (typeof call.input.query === 'string') {
+    const searchLimit =
+      typeof call.input.limit === 'number'
+        ? call.input.limit
+        : DEFAULT_SEARCH_LIMIT;
+    const matched = searchTools(call.input.query, index.tools, searchLimit);
+    const availableIds = new Set([
+      ...plan.alreadyRevealedIds,
+      ...plan.acceptedIds,
+    ]);
+    payload.matches = matched.map(tool =>
+      searchMatchOf(tool, policy, toolLoading, availableIds),
+    );
+  }
+
   if (found.includeSources) {
     payload.sources = sourcesOf(index, activeSkills, toolLoading);
   }
@@ -177,14 +316,19 @@ export function executeLoadTools(
       payload.suggestions = found.suggestions;
     }
   }
-  if (listedSources.length > 0) {
-    shortenListings(
-      payload,
-      listedSources,
-      found.listed,
-      outputCharCapOf(budget, toolLoading),
-    );
+
+  if (notes.length > 0) {
+    payload.note = notes.join(' ');
   }
+
+  const maxChars = outputCharCapOf(budget, toolLoading);
+  if (listedSources.length > 0) {
+    shortenListings(payload, listedSources, found.listed, maxChars);
+  }
+  if (Array.isArray(payload.matches)) {
+    shortenMatches(payload, maxChars);
+  }
+
   return { status: 'ok', output: payload };
 }
 
@@ -293,6 +437,30 @@ function activatedToolOf(
   };
 }
 
+function searchMatchOf(
+  tool: ToolDescriptor,
+  policy: PolicySettings,
+  toolLoading: ToolLoadingOptions | undefined,
+  alreadyRevealedIds: ReadonlySet<string>,
+): JsonObject {
+  const alreadyAvailable =
+    !toolLoading ||
+    toolLoading.isAlwaysLoaded(tool.id) ||
+    alreadyRevealedIds.has(tool.id);
+  return {
+    id: tool.id,
+    ...(tool.title !== undefined && tool.title.trim().length > 0
+      ? { title: normalizeInline(tool.title) }
+      : {}),
+    description: truncateInline(
+      tool.summary ?? tool.description,
+      MAX_SUMMARY_CHARS,
+    ),
+    ...(decidePolicy(tool, policy) === 'ask' ? { needsApproval: true } : {}),
+    ...(alreadyAvailable ? { alreadyAvailable: true } : {}),
+  };
+}
+
 /** Every source with its number of tools, its hint and the skills that use it. */
 function sourcesOf(
   index: ToolIndex,
@@ -320,6 +488,13 @@ function sourcesOf(
         ...(matchingSkills.length > 0 ? { skills: matchingSkills } : {}),
       };
     });
+}
+
+function appendNote(payload: JsonObject, extra: string): void {
+  payload.note =
+    typeof payload.note === 'string' && payload.note.length > 0
+      ? `${payload.note} ${extra}`
+      : extra;
 }
 
 /**
@@ -368,8 +543,25 @@ function shortenListings(
     payload.listedTruncated = truncated;
   }
   if (Object.keys(truncated).length > 0) {
-    payload.note =
-      'Some source listings were truncated to fit the output limit. Call `load_tools` with specific tool ids to activate them.';
+    appendNote(
+      payload,
+      'Some source listings were truncated to fit the output limit. Call `load_tools` with specific tool ids to activate them.',
+    );
+  }
+}
+
+/**
+ * Trims `payload.matches` from the tail while the serialized output exceeds
+ * `maxChars`, marking `payload.matchesTruncated = true` when any match is cut.
+ */
+function shortenMatches(payload: JsonObject, maxChars: number): void {
+  const matches = payload.matches;
+  if (!Array.isArray(matches)) return;
+  if (JSON.stringify(payload).length <= maxChars) return;
+
+  payload.matchesTruncated = true;
+  while (matches.length > 0 && JSON.stringify(payload).length > maxChars) {
+    matches.pop();
   }
 }
 
@@ -395,67 +587,5 @@ function suggestToolIds(
       .slice(0, MAX_SUGGESTIONS)
       .map(tool => tool.id);
   }
-  const q = query.toLowerCase();
-  const qTokens = tokenize(q);
-  const scored: { id: string; score: number; distance: number }[] = [];
-
-  for (const tool of offered) {
-    const idLower = tool.id.toLowerCase();
-    const shortLower = shortNameOfToolId(tool.id).toLowerCase();
-    let score = 5;
-    const distance = Math.min(
-      levenshtein(q, idLower),
-      levenshtein(q, shortLower),
-    );
-    if (idLower === q || shortLower === q) {
-      score = 0;
-    } else if (
-      idLower.includes(q) ||
-      shortLower.includes(q) ||
-      q.includes(shortLower)
-    ) {
-      score = 1;
-    } else {
-      const toolTokens = tokenize(idLower);
-      const overlap = qTokens.filter(token =>
-        toolTokens.includes(token),
-      ).length;
-      if (overlap > 0) {
-        score = 2 - Math.min(0.9, overlap * 0.2);
-      } else if (distance <= Math.max(3, Math.ceil(q.length * 0.5))) {
-        score = 3;
-      } else {
-        continue;
-      }
-    }
-    scored.push({ id: tool.id, score, distance });
-  }
-
-  scored.sort((a, b) => {
-    if (a.score !== b.score) return a.score - b.score;
-    if (a.distance !== b.distance) return a.distance - b.distance;
-    return compareStrings(a.id, b.id);
-  });
-  return scored.slice(0, MAX_SUGGESTIONS).map(entry => entry.id);
-}
-
-function tokenize(value: string): string[] {
-  return value.split(/[^a-z0-9]+/).filter(token => token.length > 0);
-}
-
-function levenshtein(a: string, b: string): number {
-  if (a === b) return 0;
-  if (a.length === 0) return b.length;
-  if (b.length === 0) return a.length;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  let curr = new Array<number>(b.length + 1);
-  for (let i = 1; i <= a.length; i++) {
-    curr[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
-    }
-    [prev, curr] = [curr, prev];
-  }
-  return prev[b.length];
+  return searchTools(query, offered, MAX_SUGGESTIONS).map(tool => tool.id);
 }

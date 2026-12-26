@@ -88,8 +88,8 @@ In each round, the loop renews the lease, reads whether there is a stop request,
 ### Which tools the model gets
 
 - A tool is offered when its toolset is on in the Session, the Agent lists the toolset, the user has `ai-chat.toolset.use` for it, and its policy is not `deny`. The backend checks this again in each Step.
-- Tools beyond the always-loaded set are in a directory. The model reveals them with `load_tools`, with a Skill that binds them, or through the actions of the current page. When `load_tools` is denied, all tools are sent natively.
-- Revealed tools stay for the rest of the Session. `maxLoadedTools` and 30% of the token budget limit them; the least recently used go first. A fork starts with none.
+- Tools beyond the always-loaded set are in a directory. The model searches them by keyword (`load_tools({ query })`, returning summaries without activating them) or reveals them with `load_tools({ ids })`, with a Skill that binds them, or through the actions of the current page. When `load_tools` is denied, all tools are sent natively.
+- Revealed tools stay for the rest of the Session. `maxLoadedTools` and 30% of the token budget limit them; the least recently used go first, and `load_tools` reports overflow or evicted tools in its output. A fork starts with none.
 
 ### Policy
 
