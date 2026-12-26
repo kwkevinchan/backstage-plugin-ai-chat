@@ -14,13 +14,8 @@
  * limitations under the License.
  */
 
-import { emptyExtensions, type JsonObject } from '@kwkevinchan/ai-chat-harness';
-import {
-  stripEnvelopeKeys,
-  stripGrantKey,
-  stripTicketKey,
-  ticketKeyOf,
-} from '../../adapters/asyncTasks/envelope';
+import { emptyExtensions } from '@kwkevinchan/ai-chat-harness';
+import { withoutChatFields } from '../../adapters/asyncTasks/dispatchInput';
 import { dispatchAuth } from '../../adapters/tokenExchange/context';
 import { encryptTicket } from '../../adapters/tokenExchange/jwe';
 import {
@@ -61,8 +56,7 @@ import {
   type RunSettings,
   type RunTelemetry,
 } from '../../application';
-import type { ActivityNotifier } from '../../application/notifyActivity';
-import type { AsyncTaskSourceConfig } from '../../config/asyncTaskSource';
+import type { ActivityNotifier } from '../../application/run/notifyActivity';
 import {
   DEFAULT_INSERT_MAX_PER_RUN,
   DEFAULT_LIVE_SHARE_LIMITS,
@@ -429,30 +423,4 @@ function asyncTaskUseCases({ ports, loop, settings }: UseCaseDeps) {
       refreshTimeoutMs: asyncTasks?.refreshTimeoutMs,
     }),
   };
-}
-
-/** `input` without the envelope, the grant and the ticket, which only the chat writes. */
-function withoutChatFields(
-  source: Pick<
-    AsyncTaskSourceConfig,
-    'envelopeKey' | 'grantKey' | 'argumentsPointer'
-  >,
-  input: JsonObject,
-): JsonObject {
-  const { envelopeKey, grantKey, argumentsPointer } = source;
-  const withoutEnvelope = stripEnvelopeKeys(
-    input,
-    envelopeKey,
-    argumentsPointer,
-  );
-  const withoutGrant = stripGrantKey(
-    withoutEnvelope,
-    grantKey,
-    argumentsPointer,
-  );
-  return stripTicketKey(
-    withoutGrant,
-    ticketKeyOf(envelopeKey),
-    argumentsPointer,
-  );
 }

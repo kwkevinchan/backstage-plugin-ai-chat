@@ -3,7 +3,7 @@
 # 寫一個外部 AgentRuntime 模組
 
 - **主要介面**：`aiChatHarnessExtensionPoint`、`AgentRuntime`（`@kwkevinchan/backstage-plugin-ai-chat-node`）
-- **程式位置**：`plugins/ai-chat-node/src/agentRuntime.ts#AgentRuntime`、`plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
+- **程式位置**：`plugins/ai-chat-node/src/agentRuntime.ts#AgentRuntime`、`plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
 - **參考模組**：`plugins/ai-chat-backend-module-example/src/module.ts#aiChatExampleModule`
 
 這一篇寫一個後端模組，註冊一個新的 AgentRuntime。範例的 runtime 叫 `helpdesk`：它把每則使用者訊息送到一個客服系統的 HTTP API，再把答案放回對話。

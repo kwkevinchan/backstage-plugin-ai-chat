@@ -26,7 +26,7 @@ import {
   type AsyncTaskStatus,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AsyncTaskSourceConfig } from '../../config/asyncTaskSource';
-import { readPointer } from './pointer';
+import { readPointer } from '../../domain/jsonPointer';
 
 const RUNNING_NAMES = new Set(['Running', 'working', 'submitted']);
 

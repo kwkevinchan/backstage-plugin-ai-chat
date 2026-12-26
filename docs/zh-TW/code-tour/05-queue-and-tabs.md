@@ -3,9 +3,9 @@
 # 05 — 佇列、插入訊息和多分頁
 
 - **涵蓋路徑**：
-  - `plugins/ai-chat-backend/src/application/usecases/InsertMessage.ts`
+  - `plugins/ai-chat-backend/src/application/run/InsertMessage.ts`
   - `plugins/ai-chat-backend/src/application/usecases/QueueService.ts`
-  - `plugins/ai-chat-backend/src/application/afterRun.ts`
+  - `plugins/ai-chat-backend/src/application/run/afterRun.ts`
   - `plugins/ai-chat-backend/src/adapters/persistence/KnexItemLog.ts`
   - `packages/ai-chat-harness/src/domain/inputs.ts`
   - `plugins/ai-chat-backend/src/adapters/backstage/SignalsNotifier.ts`
@@ -38,7 +38,7 @@ Run 進行中的新訊息有兩條路。插入訊息直接寫成一筆 `delivery
 1. **插入一則訊息。**
    - **做什麼**：`POST /sessions/:id/runs/:runId/messages` 進到 `InsertMessage`。它確認擁有者和讀取權限，外部 AgentRuntime 沒宣告 `insertMessage` 時丟 `InsertNotSupported`，再寫一筆 `delivery: 'inserted'` 的 `user_message`。
    - **為什麼**：這個請求只寫入，不需要跑迴圈的那台後端。
-   - **在哪裡**：`plugins/ai-chat-backend/src/application/usecases/InsertMessage.ts#InsertMessage`
+   - **在哪裡**：`plugins/ai-chat-backend/src/application/run/InsertMessage.ts#InsertMessage`
 2. **資料庫守住插入的條件。**
    - **做什麼**：`KnexItemLog.append` 在同一個交易裡確認 Run 是 `running`、租約沒過期，再檢查這個 Run 的插入數量沒超過 `maxInsertsPerRun`。
    - **為什麼**：檢查放在 `next_seq` 的 UPDATE 之後，兩個同時的插入不會都通過上限。
@@ -65,9 +65,9 @@ Run 進行中的新訊息有兩條路。插入訊息直接寫成一筆 `delivery
    - **做什麼**：`createAfterRun` 依序判斷：等核准就不動；佇列空了就不動；Run 用的是委派憑證就暫停；不是正常結束就暫停；權杖撐不過下一個 Run 就暫停；後端關機中就暫停；其他情形用剛結束的 Run 的身分送出第一則。結果以 `queue.state` 事件送給訂閱者。
    - **為什麼**：自動送出的 Run 沒有使用者在旁邊看。權杖不夠撐完一個 Run，工具會在中途失敗。
    - **在哪裡**：
-     - `plugins/ai-chat-backend/src/application/afterRun.ts#createAfterRun`
+     - `plugins/ai-chat-backend/src/application/run/afterRun.ts#createAfterRun`
      - `plugins/ai-chat-backend/src/domain/queue.ts#canAutoStart`
-     - `plugins/ai-chat-backend/src/application/usecases/StartNextQueued.ts#StartNextQueued`
+     - `plugins/ai-chat-backend/src/application/run/StartNextQueued.ts#StartNextQueued`
 7. **前端的佇列。**
    - **做什麼**：`useQueueActions` 呼叫佇列的路由。`createQueueAdapter` 把佇列和未讀的插入訊息接成 assistant-ui 的兩條佇列，自己不存狀態。
    - **為什麼**：兩條佇列的內容都以後端為準，另一個分頁改過的佇列重新讀取就一致。
@@ -78,7 +78,7 @@ Run 進行中的新訊息有兩條路。插入訊息直接寫成一筆 `delivery
    - **做什麼**：`RunSupervisor` 在 Run 開始、等核准、回覆完成、結束時呼叫 `notifyActivity`。`SignalsNotifier` 在 `ai-chat` 頻道發送給擁有者，活動是 `running`、`waiting_approval`、`replied` 或 `idle`。
    - **為什麼**：Signals 沒裝或發送失敗時，Run 不能因此失敗，所以失敗只寫 log。
    - **在哪裡**：
-     - `plugins/ai-chat-backend/src/application/notifyActivity.ts#notifyActivity`
+     - `plugins/ai-chat-backend/src/application/run/notifyActivity.ts#notifyActivity`
      - `plugins/ai-chat-backend/src/adapters/backstage/SignalsNotifier.ts#SignalsNotifier`
      - `plugins/ai-chat-common/src/signals.ts#AI_CHAT_SIGNAL_CHANNEL`
 9. **分頁之間保持一致。**
@@ -93,9 +93,9 @@ Run 進行中的新訊息有兩條路。插入訊息直接寫成一筆 `delivery
 | 規則                                                             | 守住它的測試                                                                                                                                         |
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 未讀的插入訊息由 `readUpToSeq` 算出，並排到讀到它的輸出之前      | `packages/ai-chat-harness/src/domain/inputs.test.ts`、`packages/ai-chat-harness/src/application/insertedMessages.test.ts`                            |
-| 有未讀的插入訊息時，Run 以同一個租約再跑一次                     | `plugins/ai-chat-backend/src/application/RunSupervisor.queue.test.ts`                                                                                |
+| 有未讀的插入訊息時，Run 以同一個租約再跑一次                     | `plugins/ai-chat-backend/src/application/run/RunSupervisor.queue.test.ts`                                                                            |
 | 插入上限和佇列上限，同時的請求也不會超過                         | `plugins/ai-chat-backend/src/integration/inputFlows.test.ts`、`plugins/ai-chat-backend/src/adapters/persistence/KnexQueuedMessageRepository.test.ts` |
-| 佇列只在正常結束後自動送出，其他情形暫停                         | `plugins/ai-chat-backend/src/application/afterRun.test.ts`                                                                                           |
+| 佇列只在正常結束後自動送出，其他情形暫停                         | `plugins/ai-chat-backend/src/application/run/afterRun.test.ts`                                                                                       |
 | 跨後端：插入訊息被接手的後端讀到；佇列用最後一個核准者的身分送出 | `plugins/ai-chat-backend/src/integration/twoBackends.test.ts`                                                                                        |
 | Signals 發送失敗不影響 Run                                       | `plugins/ai-chat-backend/src/adapters/backstage/SignalsNotifier.test.ts`                                                                             |
 | 列表輪詢在失敗時延長間隔，分頁隱藏時暫停                         | `plugins/ai-chat/src/adapters/assistantUi/useThreadListLiveUpdates.test.tsx`                                                                         |

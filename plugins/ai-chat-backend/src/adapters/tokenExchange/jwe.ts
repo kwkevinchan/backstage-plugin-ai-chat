@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, randomBytes } from 'node:crypto';
 import type {
   DispatchTrigger,
   TicketClaims,
@@ -22,19 +22,13 @@ import type {
 
 export type { TicketClaims };
 
-type TicketHeader = {
+export type TicketHeader = {
   alg: 'dir';
   enc: 'A256GCM';
   workflowId: string;
   requestedBy: string;
   exp: number;
   trigger: DispatchTrigger;
-};
-
-export type DecryptedTicket = {
-  header: TicketHeader;
-  accessToken: string;
-  refreshToken?: string;
 };
 
 /**
@@ -52,47 +46,10 @@ export function encryptTicket(claims: TicketClaims, key: Buffer): string {
   );
 }
 
-/** Decrypts a ticket. A wrong key or a changed header fails the auth tag. */
-export function decryptTicket(compact: string, key: Buffer): DecryptedTicket {
-  assertKey(key);
-  const parts = compact.split('.');
-  if (parts.length !== 5 || parts[1] !== '') {
-    throw new Error('The ticket is not a direct JWE');
-  }
-  const [protectedHeader, , ivPart, ciphertextPart, tagPart] = parts;
-  const iv = Buffer.from(ivPart, 'base64url');
-  const ciphertext = Buffer.from(ciphertextPart, 'base64url');
-  const tag = Buffer.from(tagPart, 'base64url');
-  const decipher = createDecipheriv('aes-256-gcm', key, iv);
-  decipher.setAAD(Buffer.from(protectedHeader, 'ascii'));
-  decipher.setAuthTag(tag);
-  const json = Buffer.concat([
-    decipher.update(ciphertext),
-    decipher.final(),
-  ]).toString('utf8');
-  const header = JSON.parse(
-    Buffer.from(protectedHeader, 'base64url').toString('utf8'),
-  ) as TicketHeader;
-  const payload = JSON.parse(json) as {
-    accessToken?: unknown;
-    refreshToken?: unknown;
-  };
-  if (typeof payload.accessToken !== 'string') {
-    throw new Error('The ticket has no access token');
-  }
-  return {
-    header,
-    accessToken: payload.accessToken,
-    ...(typeof payload.refreshToken === 'string'
-      ? { refreshToken: payload.refreshToken }
-      : {}),
-  };
-}
-
 /**
  * Seals an offline refresh token into a compact JWE (`alg: dir`, `enc: A256GCM`)
  * bound to `(workflowId, requestedBy, exp, trigger)` in the authenticated
- * protected header. Plaintext token material never leaves this function.
+ * protected header. Plaintext token material never leaves this file.
  */
 export function sealOfflineRefreshTicket(
   claims: {
@@ -107,6 +64,7 @@ export function sealOfflineRefreshTicket(
   return seal(claims, { refreshToken: claims.refreshToken }, key);
 }
 
+/** `tokens` encrypted under a protected header with the binding of `claims`. */
 function seal(
   binding: Omit<TicketHeader, 'alg' | 'enc'>,
   tokens: { accessToken?: string; refreshToken?: string },

@@ -44,7 +44,7 @@ import {
 } from '../model/builtInEmbeddingProviders';
 import { isBuiltInModelProvider } from '../model/builtInProviders';
 import { limitSkillContent } from '../skills/limitSkillContent';
-import { limitToolResult, toolOutputLimitsOf } from './ActionsToolGateway';
+import { limitToolResult, toolOutputLimitsOf } from '../tools/toolGuard';
 import { assertExtensionId, readExtensionAgent } from './agentShape';
 import { readExtensionContextProvider } from './contextProviderShape';
 import { readExtensionSkill, readExtensionSkillProvider } from './skillShape';

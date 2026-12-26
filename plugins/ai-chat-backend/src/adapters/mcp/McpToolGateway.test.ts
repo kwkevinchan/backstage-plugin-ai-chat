@@ -60,10 +60,10 @@ import {
 import {
   ENDPOINT_IDLE_MS,
   MAX_ENDPOINTS,
-  MAX_RESULT_CHARS,
   McpServerConnection,
-  safeMcpError,
-} from './mcpSession';
+} from './McpServerConnection';
+import { MAX_RESULT_CHARS } from './mcpResult';
+import { safeMcpError } from './safeMcpError';
 import { hashMcpTool } from './mcpToolIntegrity';
 
 jest.setTimeout(20000);

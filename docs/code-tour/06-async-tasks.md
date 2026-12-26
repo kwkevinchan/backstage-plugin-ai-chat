@@ -7,7 +7,7 @@ English | [繁體中文](../zh-TW/code-tour/06-async-tasks.md)
   - `plugins/ai-chat-backend/src/adapters/asyncTasks/envelope.ts`
   - `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts`
   - `plugins/ai-chat-backend/src/adapters/asyncTasks/syncSessionTasks.ts`
-  - `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.ts`
+  - `plugins/ai-chat-backend/src/application/asyncTasks/ReadAsyncTask.ts`
   - `plugins/ai-chat-backend/src/config/asyncTasks.ts`
   - `plugins/ai-chat-common/src/asyncTask.ts`
   - `plugins/ai-chat-common/src/asyncTaskGrant.ts`
@@ -41,7 +41,7 @@ The task snapshot has the shape of the A2A `Task`. Each string in the snapshot i
    - **Where**:
      - `plugins/ai-chat-backend/src/config/asyncTasks.ts#readAsyncTasks`
      - `plugins/ai-chat-backend/src/config/asyncTaskPresets.ts#a2aAsyncTaskPreset`
-     - `plugins/ai-chat-backend/src/adapters/asyncTasks/pointer.ts#writePointer`
+     - `plugins/ai-chat-backend/src/domain/jsonPointer.ts#writePointer`
 2. **Check the input from the model.**
    - **What**: Both `validate` and `execute` first look for strings that have the shape of a credential: the user token, `Bearer ...`, and strings with the shape of a JWT. If they find one, they refuse. Then they delete the values that the model wrote at the positions of the envelope and the grant.
    - **Why**: The model can copy a token that it saw into the input. The backend must write the envelope and the grant, and no value from the model can stay there.
@@ -57,6 +57,7 @@ The task snapshot has the shape of the A2A `Task`. Each string in the snapshot i
    - **Why**: The worker must know later who approved. The grant is not OAuth. The worker checks it with `verifyAsyncTaskGrant`, and then does the work with its own service account. The grant is not stored in the conversation, the audit, the model input or the logs. Only its id, expiry time and fingerprint are stored.
    - **Where**:
      - `plugins/ai-chat-backend/src/adapters/asyncTasks/envelope.ts#TaskEnvelope`
+     - `plugins/ai-chat-backend/src/adapters/asyncTasks/mintGrant.ts#mintGrant`
      - `plugins/ai-chat-common/src/asyncTaskGrant.ts#mintAsyncTaskGrant`
      - `plugins/ai-chat-common/src/asyncTaskGrant.ts#verifyAsyncTaskGrant`
 5. **Call the dispatch action, and return the snapshot immediately.**
@@ -75,14 +76,14 @@ The task snapshot has the shape of the A2A `Task`. Each string in the snapshot i
    - **What**: `ReadAsyncTask` checks the read permission, and looks only for dispatch results that are visible in this conversation. `MemoryAsyncTaskPollLimit` limits the reads for each user, for each source, per minute. The status action must be read-only and its policy must be `allow`. If not, it is skipped. When the source fails or is too slow, it returns the stored snapshot.
    - **Why**: The read limit is counted in one backend only. With N backends, one user can read at most N times as much. A snapshot share returns only the stored snapshot, and does not read the live status.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.ts#ReadAsyncTask`
+     - `plugins/ai-chat-backend/src/application/asyncTasks/ReadAsyncTask.ts#ReadAsyncTask`
      - `plugins/ai-chat-backend/src/adapters/asyncTasks/MemoryAsyncTaskPollLimit.ts#MemoryAsyncTaskPollLimit`
 8. **The model also knows the progress.**
    - **What**: Before the model input is complete, `asyncTaskContextProvider` reads the tasks of this conversation that are not finished, and asks the status action. If the status changed, it writes a `note` item, and then adds the result at the end of the dynamic context.
    - **Why**: When the user asks "is that workflow done yet", the model must have the answer. The `note` lets `latestAsyncTask` read the latest status later.
    - **Where**:
      - `plugins/ai-chat-backend/src/adapters/asyncTasks/syncSessionTasks.ts#asyncTaskContextProvider`
-     - `plugins/ai-chat-backend/src/application/asyncTaskNotes.ts#latestAsyncTask`
+     - `plugins/ai-chat-backend/src/application/asyncTasks/asyncTaskNotes.ts#latestAsyncTask`
 
 ## Rules
 
@@ -91,7 +92,7 @@ The task snapshot has the shape of the A2A `Task`. Each string in the snapshot i
 | An input that has a string with the shape of a credential is refused; nesting that is too deep is also treated as a credential       | `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.property.test.ts` |
 | A dispatch returns a snapshot immediately; the backend writes the envelope, and values from the model are deleted                    | `plugins/ai-chat-backend/src/adapters/asyncTasks/asyncTasks.test.ts`          |
 | The signature, expiry, binding and maximum of 300 seconds of a grant                                                                 | `plugins/ai-chat-common/src/asyncTaskGrant.test.ts`                           |
-| A status read needs the read permission; a snapshot share does not read the live status; a failed source returns the stored snapshot | `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.test.ts`      |
+| A status read needs the read permission; a snapshot share does not read the live status; a failed source returns the stored snapshot | `plugins/ai-chat-backend/src/application/asyncTasks/ReadAsyncTask.test.ts`    |
 | Before each Step, the tasks that are not finished are synchronized, and changes are written as `note`                                | `plugins/ai-chat-backend/src/adapters/asyncTasks/syncSessionTasks.test.ts`    |
 | The pointers of the A2A preset                                                                                                       | `plugins/ai-chat-backend/src/adapters/asyncTasks/a2aPreset.test.ts`           |
 | The backoff, `Retry-After` and terminal states of the card                                                                           | `plugins/ai-chat-react/src/ui/AsyncTaskResult.test.tsx`                       |

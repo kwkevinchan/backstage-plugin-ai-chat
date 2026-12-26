@@ -15,7 +15,8 @@
  */
 
 import { KeycloakTokenExchange, TokenExchangeError } from './exchange';
-import { decryptTicket, encryptTicket } from './jwe';
+import { encryptTicket } from './jwe';
+import { decryptTicket } from './__testUtils__/decryptTicket';
 
 const KEY = Buffer.from('0123456789abcdef0123456789abcdef');
 

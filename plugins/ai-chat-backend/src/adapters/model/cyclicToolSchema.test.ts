@@ -31,7 +31,7 @@ import type { StepModelInputView } from '../../application';
 import { sseBody, startLlmServer, type LlmServer } from '../../__testUtils__';
 import { toChatModelInputList } from '../http/presenters/modelInputs';
 import { McpToolGateway } from '../mcp/McpToolGateway';
-import { schemaHashOf } from '../tools/toolGuard';
+import { schemaHashOf } from '../tools/schemaHash';
 import catalogInput from '../../domain/schemaForModelFixtures/catalog-input.json';
 import catalogOutput from '../../domain/schemaForModelFixtures/catalog-output.json';
 import searchInput from '../../domain/schemaForModelFixtures/search-input.json';

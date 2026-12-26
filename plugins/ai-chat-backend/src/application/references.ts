@@ -26,7 +26,7 @@ import {
   type Principal,
 } from '../domain';
 import type { EntityReader, Logger } from './ports';
-import { withTimeout } from './withTimeout';
+import { withTimeout } from './abort';
 
 /** A reference as the request gives it (B-04). */
 export type ReferenceInput =

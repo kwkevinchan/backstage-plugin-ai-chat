@@ -15,7 +15,11 @@
  */
 
 import type { JsonObject } from '@kwkevinchan/ai-chat-harness';
-import { deletePointer, readPointer, writePointer } from './pointer';
+import {
+  deletePointer,
+  readPointer,
+  writePointer,
+} from '../../domain/jsonPointer';
 
 export type TaskEnvelope = {
   requestedBy: string;

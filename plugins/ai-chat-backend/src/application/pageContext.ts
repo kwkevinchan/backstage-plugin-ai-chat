@@ -27,9 +27,7 @@ import {
   type ChatPageContextRoute,
   type MatchedPageContextRoute,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
-  AgentNotFound,
   BUILT_IN_TOOL_IDS,
   DEFAULT_PAGE_SNAPSHOT_SETTINGS,
   sanitizePageContext,
@@ -37,6 +35,10 @@ import {
   type Principal,
   type Session,
 } from '../domain';
+import {
+  agentOrUndefined,
+  isExternalAgent,
+} from './externalRuntime/externalAgent';
 import type { AgentCatalog, Logger } from './ports';
 
 /** Settings parsed from `aiChat.pageContext`. */
@@ -221,15 +223,8 @@ async function listOfferedToolIds(
   if (!deps.tools) return new Set();
   try {
     if (deps.agents) {
-      let agent;
-      try {
-        agent = await deps.agents.agent(input.session.agentId);
-      } catch (error) {
-        if (!(error instanceof AgentNotFound)) throw error;
-      }
-      if (agent?.runtime && agent.runtime !== DEFAULT_AGENT_RUNTIME) {
-        return new Set();
-      }
+      const agent = await agentOrUndefined(deps.agents, input.session.agentId);
+      if (agent && isExternalAgent(agent)) return new Set();
     }
     const policy: PolicySettings = deps.agents
       ? await deps.agents.policy()

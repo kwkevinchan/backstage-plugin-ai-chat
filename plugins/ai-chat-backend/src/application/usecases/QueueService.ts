@@ -19,20 +19,16 @@ import type {
   PageContext,
   ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
+import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
-  DEFAULT_AGENT_RUNTIME,
-  type AgentRuntime,
-} from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import {
-  AgentNotFound,
   EmptyMessage,
-  InsertNotSupported,
   QueuedMessageNotFound,
   type PageSnapshotSettings,
   type Principal,
   type QueuedMessage,
 } from '../../domain';
 import { bindAttachments, type ImageSettings } from '../attachments';
+import { assertInsertSupported } from '../externalRuntime/externalAgent';
 import {
   resolvePageContextForMessage,
   type PageContextSettings,
@@ -53,9 +49,9 @@ import {
   type ReferenceInput,
   type ReferenceSettings,
 } from '../references';
-import type { RunHandle } from '../RunSupervisor';
+import type { RunHandle } from '../run/RunSupervisor';
 import { assertOwnerCanRead, authorizeOwnerRead } from '../sessionRead';
-import type { StartNextQueued } from './StartNextQueued';
+import type { StartNextQueued } from '../run/StartNextQueued';
 
 /** The queue of a session, and whether it waits for the user. */
 export type QueueView = { items: QueuedMessage[]; paused: boolean };
@@ -194,20 +190,7 @@ export class QueueService {
       this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    if (this.deps.agents && this.deps.runtimes) {
-      let agent;
-      try {
-        agent = await this.deps.agents.agent(session.agentId);
-      } catch (error) {
-        if (!(error instanceof AgentNotFound)) throw error;
-      }
-      if (agent?.runtime && agent.runtime !== DEFAULT_AGENT_RUNTIME) {
-        const runtime = this.deps.runtimes.get(agent.runtime);
-        if (runtime?.capabilities?.insertMessage !== true) {
-          throw new InsertNotSupported();
-        }
-      }
-    }
+    await assertInsertSupported(this.deps, session.agentId);
     return queue.insert(session.id, input.queuedId, input.runId, {
       maxInsertsPerRun,
       maxImageBytesPerInput,

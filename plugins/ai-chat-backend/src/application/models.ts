@@ -29,7 +29,6 @@ import type {
   ChatAgentModels,
   ChatModelInfo,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   AttachmentNotFound,
   ModelNotAllowed,
@@ -51,7 +50,8 @@ import {
 } from './modelRetry';
 import type { AttachmentStore, ModelCallLimiter } from './ports';
 import type { ModelRequestRecord, RunTelemetry } from './RunTelemetry';
-import { abortableSleep } from './sleep';
+import { abortableSleep } from './abort';
+import { isExternalAgent } from './externalRuntime/externalAgent';
 import type { ToolLoadingOverride } from './toolLoading';
 
 /** The id of the model of `aiChat.llm`, which an agent without `model` uses. */
@@ -316,12 +316,6 @@ export class HostModelClient implements ModelClient {
       throw error;
     }
   }
-}
-
-export function isExternalAgent(
-  agent: Pick<AgentDefinition, 'runtime'>,
-): boolean {
-  return agent.runtime !== undefined && agent.runtime !== DEFAULT_AGENT_RUNTIME;
 }
 
 /** The model clients of the installation by id, `default` among them. */

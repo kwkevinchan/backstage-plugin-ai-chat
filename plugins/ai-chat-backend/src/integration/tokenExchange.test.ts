@@ -33,7 +33,7 @@ import {
 } from '../adapters/http/__testUtils__/uiMessageStream';
 import type { TokenExchanger } from '../adapters/tokenExchange/exchange';
 import { TokenExchangeError } from '../adapters/tokenExchange/exchange';
-import { decryptTicket } from '../adapters/tokenExchange/jwe';
+import { decryptTicket } from '../adapters/tokenExchange/__testUtils__/decryptTicket';
 import type { WorkflowSignaler } from '../adapters/tokenExchange/signal';
 import type { TokenExchangeConfig } from '../config/tokenExchange';
 import { createWorld, testInputConfig, until } from './__testUtils__';
