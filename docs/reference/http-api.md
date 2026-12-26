@@ -405,7 +405,7 @@ Lists administrator-defined toolsets usable by the caller.
 
 Reads what a message may include. Clients use it to validate images before uploading.
 
-- Response 200: `ChatInputConfig`. Contains image limits, whether the model reads images, inserted message and queue limits, reference limits, optional starter `quickPrompts`, `context.tokenBudget` (`aiChat.context.tokenBudget`), `pageSnapshot` capture settings (`aiChat.input.pageSnapshot`), sanitized model availability (`models`, `agentModels`, `defaultAgentId`; never includes `apiKey`, `baseUrl`, or provider internals), and `sharing.signedInUsers` (`aiChat.sharing.signedInUsers.enabled`). When `sharing` is absent, treat every sharing option as off.
+- Response 200: `ChatInputConfig`. Contains image limits, whether the model reads images, inserted message and queue limits, reference limits, optional starter `quickPrompts`, `context.tokenBudget` (`aiChat.context.tokenBudget`), `pageSnapshot` capture settings (`aiChat.input.pageSnapshot`), effective `pageContext.routes` (configured `aiChat.pageContext.routes` merged with built-in Catalog and TechDocs rules), sanitized model availability (`models`, `agentModels`, `defaultAgentId`; never includes `apiKey`, `baseUrl`, or provider internals), and `sharing.signedInUsers` (`aiChat.sharing.signedInUsers.enabled`). When `sharing` is absent, treat every sharing option as off.
 - Errors: only the common 401 and 403.
 
 ## Images

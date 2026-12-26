@@ -26,7 +26,7 @@ The export count is the number of lines starting with `export` in each API repor
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 136     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 149     |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 164     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
@@ -330,7 +330,9 @@ Types, permissions, constants, and functions shared between frontend and backend
 | `ChatDelivery`              | type      | How a user message entered a Run: `direct`, `inserted`, `queued`                               |
 | `ChatInsertState`           | type      | Whether the model read an inserted message: `read`, `pending`, `unread`                        |
 | `ChatAttachment`            | interface | One image on a message                                                                         |
-| `ChatPageContext`           | interface | Page the user was on                                                                           |
+| `ChatPageContext`           | interface | Page the user was on (lightweight card or captured visible outline)                            |
+| `ChatPageContextRoute`      | interface | Route rule mapping a Backstage path to page tools and whitelisted query parameters             |
+| `MatchedPageContextRoute`   | interface | Result of matching a page path against route rules                                             |
 | `ChatReferenceInput`        | type      | Reference attached to a message                                                                |
 | `ChatMessageReference`      | type      | Reference stored on a message                                                                  |
 | `ChatReferencedEntity`      | interface | Referenced entity read by the backend                                                          |
@@ -399,28 +401,41 @@ Types, permissions, constants, and functions shared between frontend and backend
 
 ### Validation and Limits
 
-| Export                            | Kind     | Purpose                                                      |
-| --------------------------------- | -------- | ------------------------------------------------------------ |
-| `isEntityRef`                     | function | Whether text is a catalog entity ref                         |
-| `isHttpUrl`                       | function | Whether a value is an absolute `http:` or `https:` URL       |
-| `isPagePath`                      | function | Whether text is a page path                                  |
-| `isReferenceUrl`                  | function | Whether text is valid as a text snippet source link          |
-| `stripStackTrace`                 | function | Removes lines that look like stack frames                    |
-| `MAX_MESSAGE_LENGTH`              | const    | Maximum 8000 characters per message                          |
-| `MAX_TITLE_LENGTH`                | const    | Maximum 200 characters for a Session title                   |
-| `MAX_REFERENCES_PER_MESSAGE`      | const    | Maximum 5 references per message                             |
-| `MAX_REFERENCE_TEXT_LENGTH`       | const    | Maximum 4000 characters per text snippet                     |
-| `MAX_REFERENCE_TITLE_LENGTH`      | const    | Maximum 200 characters for a text snippet title              |
-| `MAX_REFERENCE_URL_LENGTH`        | const    | Maximum 2000 characters for a text snippet link              |
-| `MAX_PAGE_TITLE_LENGTH`           | const    | Maximum 300 characters for a captured page title             |
-| `MAX_PAGE_SNAPSHOT_LENGTH`        | const    | Hard maximum 8000 characters for a captured page snapshot    |
-| `MAX_PORTAL_PLUGINS`              | const    | At most 100 plugins                                          |
-| `MAX_PORTAL_PAGES`                | const    | At most 100 pages                                            |
-| `MAX_PORTAL_ENTITY_TABS`          | const    | At most 50 entity tabs                                       |
-| `MAX_PORTAL_NAME_LENGTH`          | const    | At most 100 characters for an id or a title                  |
-| `MAX_PORTAL_PATH_LENGTH`          | const    | At most 200 characters for a path                            |
-| `MAX_PORTAL_BYTES`                | const    | At most 8 KB for the answer of `describe_portal`             |
-| `DEFAULT_PAGE_SNAPSHOT_MAX_CHARS` | const    | Default maximum 6000 characters for a captured page snapshot |
+| Export                            | Kind     | Purpose                                                                 |
+| --------------------------------- | -------- | ----------------------------------------------------------------------- |
+| `isEntityRef`                     | function | Whether text is a catalog entity ref                                    |
+| `isHttpUrl`                       | function | Whether a value is an absolute `http:` or `https:` URL                  |
+| `isPagePath`                      | function | Whether text is a page path                                             |
+| `isReferenceUrl`                  | function | Whether text is valid as a text snippet source link                     |
+| `matchPageContextRoute`           | function | Matches a page path against route rules and whitelists query parameters |
+| `resolvePageContextRoutes`        | function | Merges operator route rules with built-in Catalog and TechDocs routes   |
+| `stripStackTrace`                 | function | Removes lines that look like stack frames                               |
+| `BUILT_IN_PAGE_CONTEXT_ROUTES`    | const    | Built-in Catalog and TechDocs page-context route rules                  |
+| `MAX_MESSAGE_LENGTH`              | const    | Maximum 8000 characters per message                                     |
+| `MAX_TITLE_LENGTH`                | const    | Maximum 200 characters for a Session title                              |
+| `MAX_REFERENCES_PER_MESSAGE`      | const    | Maximum 5 references per message                                        |
+| `MAX_REFERENCE_TEXT_LENGTH`       | const    | Maximum 4000 characters per text snippet                                |
+| `MAX_REFERENCE_TITLE_LENGTH`      | const    | Maximum 200 characters for a text snippet title                         |
+| `MAX_REFERENCE_URL_LENGTH`        | const    | Maximum 2000 characters for a text snippet link                         |
+| `MAX_PAGE_TITLE_LENGTH`           | const    | Maximum 300 characters for a captured page title                        |
+| `MAX_PAGE_SNAPSHOT_LENGTH`        | const    | Hard maximum 8000 characters for a captured page snapshot               |
+| `MAX_PAGE_LABEL_LENGTH`           | const    | Maximum 200 characters for `ChatPageContext.label`                      |
+| `MAX_PAGE_PARAMS`                 | const    | Maximum 20 entries in `ChatPageContext.params`                          |
+| `MAX_PAGE_PARAM_KEY_LENGTH`       | const    | Maximum 64 characters for a key in `ChatPageContext.params`             |
+| `MAX_PAGE_PARAM_VALUE_LENGTH`     | const    | Maximum 300 characters for a value in `ChatPageContext.params`          |
+| `MAX_PAGE_ACTIONS`                | const    | Maximum 20 action ids in `ChatPageContext.actions`                      |
+| `MAX_PAGE_ALERTS`                 | const    | Maximum 10 visible alerts in `ChatPageContext.alerts`                   |
+| `MAX_PAGE_ALERT_LENGTH`           | const    | Maximum 500 characters per alert in `ChatPageContext.alerts`            |
+| `MAX_PAGE_DIALOGS`                | const    | Maximum 5 visible dialogs in `ChatPageContext.dialogs`                  |
+| `MAX_PAGE_DIALOG_LENGTH`          | const    | Maximum 800 characters per dialog in `ChatPageContext.dialogs`          |
+| `MAX_PAGE_ROUTE_QUERY_PARAMS`     | const    | Maximum 10 whitelisted query parameters in one route rule               |
+| `MAX_PORTAL_PLUGINS`              | const    | At most 100 plugins                                                     |
+| `MAX_PORTAL_PAGES`                | const    | At most 100 pages                                                       |
+| `MAX_PORTAL_ENTITY_TABS`          | const    | At most 50 entity tabs                                                  |
+| `MAX_PORTAL_NAME_LENGTH`          | const    | At most 100 characters for an id or a title                             |
+| `MAX_PORTAL_PATH_LENGTH`          | const    | At most 200 characters for a path                                       |
+| `MAX_PORTAL_BYTES`                | const    | At most 8 KB for the answer of `describe_portal`                        |
+| `DEFAULT_PAGE_SNAPSHOT_MAX_CHARS` | const    | Default maximum 6000 characters for a captured page snapshot            |
 
 ```ts
 import {

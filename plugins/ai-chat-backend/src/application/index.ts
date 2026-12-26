@@ -28,6 +28,12 @@ export {
   userContextProvider,
 } from './entityContext';
 export type { RunSettings } from './buildRunRequest';
+export {
+  DEFAULT_PAGE_CONTEXT_SETTINGS,
+  resolvePageContextForMessage,
+  type PageContextSettings,
+  type ResolvePageContextDeps,
+} from './pageContext';
 export { resolveReferences } from './references';
 export type { ReferenceInput, ReferenceSettings } from './references';
 export {

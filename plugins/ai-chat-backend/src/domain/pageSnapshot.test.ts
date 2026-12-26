@@ -91,4 +91,57 @@ describe('pageSnapshot domain sanitization', () => {
     expect(sanitized!.snapshot!.length).toBeLessThanOrEqual(50);
     expect(sanitized!.snapshot!.endsWith('\n[truncated]')).toBe(true);
   });
+
+  it('redacts secrets and caps alerts, dialogs, params, label, and data', () => {
+    const token = ['sk', '1234567890abcdefghijklmnop'].join('-');
+    const sanitized = sanitizePageContext(
+      {
+        path: '/acme/deploys/42',
+        label: `Deploy with ${token}`,
+        params: { env: 'prod', note: `api_key=super_secret_12345` },
+        actions: ['acme:get-deploy', 'acme:get-deploy', 'acme:get-logs'],
+        alerts: [
+          `Failed with ${token}`,
+          `Failed with ${token}`,
+          ...Array.from({ length: 15 }, (_, i) => `Alert ${i}`),
+        ],
+        dialogs: [
+          `Confirm password="my-secret-password"`,
+          ...Array.from({ length: 8 }, (_, i) => `Dialog ${i}`),
+        ],
+        data: { nested: { secret: token }, ok: true },
+      },
+      { enabled: true, maxChars: 6000 },
+    );
+
+    expect(sanitized?.label).toBe(`Deploy with ${REDACTED}`);
+    expect(sanitized?.params?.env).toBe('prod');
+    expect(sanitized?.params?.note).toContain(REDACTED);
+    expect(sanitized?.params?.note).not.toContain('super_secret_12345');
+    expect(sanitized?.actions).toEqual(['acme:get-deploy', 'acme:get-logs']);
+    expect(sanitized?.alerts?.length).toBe(10);
+    expect(sanitized?.alerts?.[0]).toBe(`Failed with ${REDACTED}`);
+    expect(sanitized?.dialogs?.length).toBe(5);
+    expect(sanitized?.dialogs?.[0]).toContain(REDACTED);
+    expect(sanitized?.dialogs?.[0]).not.toContain('my-secret-password');
+    expect(sanitized?.data).toEqual({
+      nested: { secret: REDACTED },
+      ok: true,
+    });
+  });
+
+  it('strips alerts, dialogs, and data when pageSnapshot is disabled', () => {
+    const sanitized = sanitizePageContext(
+      {
+        path: '/acme/deploys/42',
+        title: 'Deploy 42',
+        alerts: ['Error banner'],
+        dialogs: ['Confirm modal'],
+        data: { draft: 'secret' },
+      },
+      { enabled: false, maxChars: 6000 },
+    );
+
+    expect(sanitized).toEqual({ path: '/acme/deploys/42' });
+  });
 });

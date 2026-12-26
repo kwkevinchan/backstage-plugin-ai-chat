@@ -431,6 +431,8 @@ export async function createWorld(
       toolLoading?: HostPorts['settings']['toolLoading'];
       maxToolOutputChars?: number;
       tools?: HostPorts['tools'];
+      pageSnapshot?: HostPorts['pageSnapshot'];
+      pageContext?: HostPorts['pageContext'];
     } = {},
   ) {
     const model = new ScriptedModel(script, { images: images.enabled });
@@ -541,6 +543,8 @@ export async function createWorld(
       ...(options.maxReferences !== undefined && {
         references: { maxPerMessage: options.maxReferences },
       }),
+      ...(extra.pageSnapshot && { pageSnapshot: extra.pageSnapshot }),
+      ...(extra.pageContext && { pageContext: extra.pageContext }),
       agents: catalog,
       tools: extra.tools ?? asyncTools ?? actionsGateway,
       model: extra.model ?? modelForHost,

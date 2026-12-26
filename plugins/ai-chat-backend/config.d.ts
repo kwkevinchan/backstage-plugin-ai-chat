@@ -1781,6 +1781,43 @@ export interface Config {
        */
       maxLoadedTools?: number;
     };
+    /**
+     * Route rules for lightweight current-page context cards
+     * (`aiChat.pageContext`).
+     */
+    pageContext?: {
+      /**
+       * Route patterns mapping Backstage paths to suggested tool ids and
+       * whitelisted query parameters. Built-in rules for Catalog
+       * (`/catalog/:namespace/:kind/:name`) and TechDocs
+       * (`/docs/:namespace/:kind/:name`) are active by default and can be
+       * overridden by declaring a rule with the same normalized `path`.
+       */
+      routes?: Array<{
+        /**
+         * Path pattern starting with `/` (for example `/acme/deploys/:id`).
+         * `:param` segments capture path parameters.
+         */
+        path: string;
+        /**
+         * Optional human-readable label for the page (at most 200 characters).
+         * Supports `:param` placeholders interpolated from captured path or
+         * whitelisted query parameters.
+         */
+        label?: string;
+        /**
+         * Optional whitelist of query parameter names to extract from the URL
+         * (1 to 10 non-empty strings). Unlisted query parameters are ignored.
+         */
+        queryParams?: string[];
+        /**
+         * Non-empty list of tool ids offered on this page (1 to 20 entries).
+         * Only tools permitted and enabled for the current session are exposed
+         * to the model.
+         */
+        actions: string[];
+      }>;
+    };
     /** The model call that names a session after its first run. */
     title?: {
       /**

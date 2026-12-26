@@ -309,6 +309,15 @@ components:
               maximum: 8000
               description: Maximum characters captured per page snapshot.
           required: [enabled, maxChars]
+        pageContext:
+          type: object
+          description: Effective lightweight current-page context route rules (operator `aiChat.pageContext.routes` merged with built-in Catalog and TechDocs defaults).
+          properties:
+            routes:
+              type: array
+              items:
+                $ref: '#/components/schemas/ChatPageContextRoute'
+          required: [routes]
         tokenExchange:
           type: object
           description: Whether the backend exchanges an identity-provider token for async task dispatch. Absent means off. No secrets are included.
@@ -361,6 +370,33 @@ components:
               description: Whether a share may target every signed-in user (`aiChat.sharing.signedInUsers.enabled`).
           required: [signedInUsers]
       required: [images, insertMaxPerRun, queueMaxMessages, references]
+    ChatPageContextRoute:
+      type: object
+      description: Route pattern rule mapping a Backstage path to suggested page tools and whitelisted query parameters.
+      properties:
+        path:
+          type: string
+          description: Path pattern starting with `/`, supporting `:param` segments.
+        label:
+          type: string
+          maxLength: 200
+          description: Optional human-readable page label supporting `:param` interpolation.
+        queryParams:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 64
+          description: Optional whitelist of query parameter names extracted from the URL.
+        actions:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 200
+          description: Tool ids suggested on pages matching this route.
+      required: [path, actions]
     ChatQuickPrompt:
       type: object
       description: A starter prompt card shown on the empty chat page (`aiChat.quickPrompts`).
@@ -384,7 +420,7 @@ components:
       required: [title, description, prompt]
     ChatPageContext:
       type: object
-      description: The page the user is on, as the client says it. The model gets it as one line before the text of the message, and the log keeps it with the message; `snapshot` is treated strictly as untrusted data.
+      description: The page the user is on, as the client says it. The model gets it before the text of the message, and the log keeps it with the message; captured page fields are treated strictly as untrusted data.
       properties:
         path:
           type: string
@@ -406,6 +442,40 @@ components:
           type: string
           maxLength: 8000
           description: Structured visible content outline of the current page, sanitized and treated as untrusted data.
+        label:
+          type: string
+          maxLength: 200
+          description: Optional human-readable label for the page derived from a matched route rule or hook.
+        params:
+          type: object
+          maxProperties: 20
+          additionalProperties:
+            type: string
+            maxLength: 300
+          description: Extracted path parameters and whitelisted query parameters for the page.
+        actions:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 200
+          description: Server-filtered tool ids available to inspect this page.
+        alerts:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 500
+          description: Brief visible alert or error banner summaries captured from the page.
+        dialogs:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            maxLength: 800
+          description: Brief visible open dialog or drawer excerpts captured from the page.
+        data:
+          description: Optional sanitized structured data contributed for the page.
       required: [path]
     PortalPage:
       type: object

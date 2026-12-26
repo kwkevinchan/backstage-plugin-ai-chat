@@ -289,6 +289,10 @@ export interface ChatInputConfig {
     /** Maximum characters captured per page snapshot (default `6000`, max `8000`). */
     maxChars: number;
   };
+  /** Configured and built-in page context route rules (`aiChat.pageContext.routes`). */
+  pageContext?: {
+    routes: ChatPageContextRoute[];
+  };
   /** Whether delegated runs (Temporal delegation workflows) are active on this backend. */
   delegation?: {
     enabled: boolean;
@@ -553,6 +557,23 @@ export interface ChatQueue {
   paused: boolean;
 }
 
+/**
+ * One page-context route rule mapping a Backstage path pattern to tools the
+ * assistant can call for that page (`aiChat.pageContext.routes`).
+ *
+ * @public
+ */
+export interface ChatPageContextRoute {
+  /** Path pattern starting with `/` (for example `/acme/deploys/:id`). */
+  path: string;
+  /** Optional display label; `:param` placeholders are interpolated from matched params. */
+  label?: string;
+  /** Optional whitelist of query parameter names to include from the page URL. */
+  queryParams?: string[];
+  /** Tool ids the assistant can call to inspect this page. */
+  actions: string[];
+}
+
 /** The page the user is on; the model gets it with the message. @public */
 export interface ChatPageContext {
   path: string;
@@ -561,6 +582,18 @@ export interface ChatPageContext {
   title?: string;
   /** Structured visible content outline of the page, capped at `MAX_PAGE_SNAPSHOT_LENGTH`. */
   snapshot?: string;
+  /** Human-readable page label resolved from a route rule or page context hook. */
+  label?: string;
+  /** Extracted path parameters and whitelisted query parameters for the page. */
+  params?: Record<string, string>;
+  /** Server-filtered tool ids available to inspect this page. */
+  actions?: string[];
+  /** Brief visible alert/error banner summaries captured from the page. */
+  alerts?: string[];
+  /** Brief visible open dialog/drawer excerpts captured from the page. */
+  dialogs?: string[];
+  /** Optional untrusted structured data contributed by a page context hook. */
+  data?: JsonValue;
 }
 
 /**

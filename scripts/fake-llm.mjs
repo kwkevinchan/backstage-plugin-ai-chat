@@ -118,16 +118,16 @@ function splitContext(content) {
     return { context: undefined, references: undefined, text: content };
   }
   let searchFrom = 0;
-  const openTag = '\n<current_page_snapshot>\n';
-  const closeTag = '\n</current_page_snapshot>';
-  const snapshotStart = content.indexOf(openTag);
-  if (snapshotStart !== -1 && snapshotStart < firstBlank) {
-    const snapshotEnd = content.indexOf(
+  const tagMatch =
+    /\n<(current_page_(?:snapshot|card))( nonce="[^"]+")?>\n/.exec(content);
+  if (tagMatch && tagMatch.index < firstBlank) {
+    const closeTag = `\n</${tagMatch[1]}${tagMatch[2] ?? ''}>`;
+    const blockEnd = content.indexOf(
       closeTag,
-      snapshotStart + openTag.length,
+      tagMatch.index + tagMatch[0].length,
     );
-    if (snapshotEnd !== -1) {
-      searchFrom = snapshotEnd + closeTag.length;
+    if (blockEnd !== -1) {
+      searchFrom = blockEnd + closeTag.length;
     }
   }
   const end = content.indexOf('\n\n', searchFrom);

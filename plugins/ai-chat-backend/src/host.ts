@@ -91,6 +91,7 @@ import {
   type DraftExecutionPlanOptions,
   type ImageSettings,
   type ModelMetadata,
+  type PageContextSettings,
   type ReferenceSettings,
   type RunSettings,
 } from './application';
@@ -217,6 +218,7 @@ export type HostPorts = {
   images?: ImageSettings;
   references?: ReferenceSettings;
   pageSnapshot?: PageSnapshotSettings;
+  pageContext?: PageContextSettings;
   heartbeatMs?: number;
   cancelSignal?: RunCancelSignal;
   concurrentRunsLimit?: number;
@@ -509,6 +511,8 @@ export function createHost(ports: HostPorts) {
     entities,
     references,
     pageSnapshot,
+    pageContext: ports.pageContext,
+    tools: ports.tools,
     agents,
     runtimes: ports.agentRuntimes,
     startNext,
@@ -704,6 +708,8 @@ export function createHost(ports: HostPorts) {
         entities,
         references,
         pageSnapshot,
+        pageContext: ports.pageContext,
+        tools: ports.tools,
         audit,
         runtimes: ports.agentRuntimes,
         notify,
@@ -774,6 +780,8 @@ export function createHost(ports: HostPorts) {
         entities,
         references,
         pageSnapshot,
+        pageContext: ports.pageContext,
+        tools: ports.tools,
         agents,
         runtimes: ports.agentRuntimes,
         logger,

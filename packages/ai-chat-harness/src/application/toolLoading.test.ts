@@ -1292,5 +1292,94 @@ describe('progressive tool loading', () => {
         'github:create_issue',
       );
     });
+
+    it('auto-promotes page card actions into native tools on step 1 without load_tools', async () => {
+      const run = await kit({
+        script: [
+          [callTool('mc-1', 'acme:get-deploy', { name: '42' })],
+          [say('Deploy 42 failed due to OOM.')],
+        ],
+        log: [
+          {
+            kind: 'user_message',
+            text: 'Why did this fail?',
+            page: {
+              path: '/acme/deploys/42',
+              actions: ['acme:get-deploy', 'acme:denied-tool', 'acme:missing'],
+            },
+          },
+        ],
+        tools: [
+          fakeTool('acme:get-deploy'),
+          fakeTool('acme:denied-tool'),
+          fakeTool('github:list_issues'),
+        ],
+        policy: { byTool: { 'acme:denied-tool': 'deny' } },
+        toolLoading: makeLoading(),
+      });
+      const result = await run.execute();
+
+      expect(result.outcome).toEqual({ status: 'completed' });
+      const step1Tools = run.model.inputs[0].tools.map(t => t.id);
+      expect(step1Tools).toContain('acme:get-deploy');
+      expect(step1Tools).not.toContain('acme:denied-tool');
+      expect(step1Tools).not.toContain('github:list_issues');
+      // Promoted tools are appended after always-native tools.
+      expect(step1Tools[step1Tools.length - 1]).toBe('acme:get-deploy');
+    });
+
+    it('still requires approval for a write tool promoted via page card and drops old page actions after navigation', async () => {
+      const writeExec = jest.fn(async () => ({
+        status: 'ok' as const,
+        output: { rolledBack: true },
+      }));
+      const runWrite = await kit({
+        script: [[callTool('mc-1', 'acme:rollback', { name: '42' })]],
+        log: [
+          {
+            kind: 'user_message',
+            text: 'Roll it back',
+            page: {
+              path: '/acme/deploys/42',
+              actions: ['acme:rollback'],
+            },
+          },
+        ],
+        tools: [
+          fakeTool('acme:rollback', { readOnly: false, execute: writeExec }),
+        ],
+        toolLoading: makeLoading(),
+      });
+      const writeResult = await runWrite.execute();
+      expect(writeResult.outcome.status).toBe('waiting_approval');
+      expect(writeExec).not.toHaveBeenCalled();
+
+      // Navigating to another page without actions drops the earlier page's promoted tools.
+      const runNavigated = await kit({
+        script: [[say('On another page')]],
+        log: [
+          {
+            kind: 'user_message',
+            text: 'First turn',
+            page: {
+              path: '/acme/deploys/42',
+              actions: ['acme:get-deploy'],
+            },
+          },
+          { kind: 'agent_message', text: 'Checked deploy 42.' },
+          {
+            kind: 'user_message',
+            text: 'Now on settings',
+            page: { path: '/settings' },
+          },
+        ],
+        tools: [fakeTool('acme:get-deploy'), fakeTool('github:list_issues')],
+        toolLoading: makeLoading(),
+      });
+      await runNavigated.execute();
+      expect(runNavigated.model.inputs[0].tools.map(t => t.id)).not.toContain(
+        'acme:get-deploy',
+      );
+    });
   });
 });

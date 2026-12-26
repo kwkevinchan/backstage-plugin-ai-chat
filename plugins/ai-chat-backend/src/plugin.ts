@@ -29,7 +29,10 @@ import type { LanguageModel } from 'ai';
 import type { ModelClient } from '@kwkevinchan/ai-chat-harness';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
-import { aiChatDelegationAutoApprovePermission } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import {
+  aiChatDelegationAutoApprovePermission,
+  resolvePageContextRoutes,
+} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   aiChatDelegationExtensionPoint,
   aiChatHarnessExtensionPoint,
@@ -676,6 +679,7 @@ export const aiChatPlugin = createBackendPlugin({
           images: { ...aiChat.input.images, enabled: aiChat.llm.images },
           references: aiChat.input.references,
           pageSnapshot: aiChat.input.pageSnapshot,
+          pageContext: aiChat.pageContext,
           dispatch: {
             sources: asyncSources,
             tokenExchange,
@@ -925,6 +929,9 @@ export const aiChatPlugin = createBackendPlugin({
               agentModels: host.models.agentModelsOf(configuredAgents),
               defaultAgentId: catalog.defaultAgentId(),
               pageSnapshot: aiChat.input.pageSnapshot,
+              pageContext: {
+                routes: resolvePageContextRoutes(aiChat.pageContext.routes),
+              },
               tokenExchange: { enabled: tokenExchange.enabled },
               allowAutoApproveTasks: asyncSources.some(
                 source => source.allowAutoApprove === true,

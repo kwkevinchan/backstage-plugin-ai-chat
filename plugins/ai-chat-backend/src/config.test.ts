@@ -140,6 +140,7 @@ describe('readAiChatConfig', () => {
         hints: {},
         maxLoadedTools: 40,
       },
+      pageContext: { routes: [] },
       title: { timeoutSeconds: 8 },
     });
   });

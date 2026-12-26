@@ -26,7 +26,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
 | `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 136    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
-| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 149    |
+| `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 164    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
@@ -330,7 +330,9 @@ const clock = new FakeClock();
 | `ChatDelivery`              | type      | 使用者訊息怎麼進入 Run：`direct`、`inserted`、`queued`                          |
 | `ChatInsertState`           | type      | 模型是否讀過插入訊息：`read`、`pending`、`unread`                               |
 | `ChatAttachment`            | interface | 訊息的一張圖片                                                                  |
-| `ChatPageContext`           | interface | 使用者所在的頁面                                                                |
+| `ChatPageContext`           | interface | 使用者所在的頁面（輕量頁面卡或擷取到的可見大綱）                                |
+| `ChatPageContextRoute`      | interface | 將 Backstage 路徑對應至頁面工具與查詢參數白名單的路由規則                       |
+| `MatchedPageContextRoute`   | interface | 頁面路徑比對路由規則後的結果                                                    |
 | `ChatReferenceInput`        | type      | 使用者附在訊息上的引用                                                          |
 | `ChatMessageReference`      | type      | 訊息保存的引用                                                                  |
 | `ChatReferencedEntity`      | interface | 後端讀到的被引用實體                                                            |
@@ -399,28 +401,41 @@ const clock = new FakeClock();
 
 ### 檢查和上限
 
-| 匯出                              | 類型     | 用途                                   |
-| --------------------------------- | -------- | -------------------------------------- |
-| `isEntityRef`                     | function | 文字是不是 catalog 格式的實體 ref      |
-| `isHttpUrl`                       | function | 值是不是絕對的 `http:` 或 `https:` URL |
-| `isPagePath`                      | function | 文字是不是頁面路徑                     |
-| `isReferenceUrl`                  | function | 文字能不能當文字片段的來源連結         |
-| `stripStackTrace`                 | function | 去掉看起來像 stack frame 的行          |
-| `MAX_MESSAGE_LENGTH`              | const    | 一則訊息最多 8000 字元                 |
-| `MAX_TITLE_LENGTH`                | const    | 對話標題最多 200 字元                  |
-| `MAX_REFERENCES_PER_MESSAGE`      | const    | 一則訊息最多 5 個引用                  |
-| `MAX_REFERENCE_TEXT_LENGTH`       | const    | 一個文字片段最多 4000 字元             |
-| `MAX_REFERENCE_TITLE_LENGTH`      | const    | 文字片段的標題最多 200 字元            |
-| `MAX_REFERENCE_URL_LENGTH`        | const    | 文字片段的連結最多 2000 字元           |
-| `MAX_PAGE_TITLE_LENGTH`           | const    | 擷取的頁面標題最多 300 字元            |
-| `MAX_PAGE_SNAPSHOT_LENGTH`        | const    | 擷取的頁面快照硬上限 8000 字元         |
-| `MAX_PORTAL_PLUGINS`              | const    | 最多 100 個外掛                        |
-| `MAX_PORTAL_PAGES`                | const    | 最多 100 個頁面                        |
-| `MAX_PORTAL_ENTITY_TABS`          | const    | 最多 50 個實體分頁                     |
-| `MAX_PORTAL_NAME_LENGTH`          | const    | id 或標題最多 100 字元                 |
-| `MAX_PORTAL_PATH_LENGTH`          | const    | 路徑最多 200 字元                      |
-| `MAX_PORTAL_BYTES`                | const    | `describe_portal` 的回答最多 8 KB      |
-| `DEFAULT_PAGE_SNAPSHOT_MAX_CHARS` | const    | 擷取的頁面快照預設上限 6000 字元       |
+| 匯出                              | 類型     | 用途                                            |
+| --------------------------------- | -------- | ----------------------------------------------- |
+| `isEntityRef`                     | function | 文字是不是 catalog 格式的實體 ref               |
+| `isHttpUrl`                       | function | 值是不是絕對的 `http:` 或 `https:` URL          |
+| `isPagePath`                      | function | 文字是不是頁面路徑                              |
+| `isReferenceUrl`                  | function | 文字能不能當文字片段的來源連結                  |
+| `matchPageContextRoute`           | function | 比對頁面路徑與路由規則並套用查詢參數白名單      |
+| `resolvePageContextRoutes`        | function | 合併管理員路由規則與內建 Catalog、TechDocs 規則 |
+| `stripStackTrace`                 | function | 去掉看起來像 stack frame 的行                   |
+| `BUILT_IN_PAGE_CONTEXT_ROUTES`    | const    | 內建 Catalog 與 TechDocs 頁面上下文路由規則     |
+| `MAX_MESSAGE_LENGTH`              | const    | 一則訊息最多 8000 字元                          |
+| `MAX_TITLE_LENGTH`                | const    | 對話標題最多 200 字元                           |
+| `MAX_REFERENCES_PER_MESSAGE`      | const    | 一則訊息最多 5 個引用                           |
+| `MAX_REFERENCE_TEXT_LENGTH`       | const    | 一個文字片段最多 4000 字元                      |
+| `MAX_REFERENCE_TITLE_LENGTH`      | const    | 文字片段的標題最多 200 字元                     |
+| `MAX_REFERENCE_URL_LENGTH`        | const    | 文字片段的連結最多 2000 字元                    |
+| `MAX_PAGE_TITLE_LENGTH`           | const    | 擷取的頁面標題最多 300 字元                     |
+| `MAX_PAGE_SNAPSHOT_LENGTH`        | const    | 擷取的頁面快照硬上限 8000 字元                  |
+| `MAX_PAGE_LABEL_LENGTH`           | const    | `ChatPageContext.label` 最多 200 字元           |
+| `MAX_PAGE_PARAMS`                 | const    | `ChatPageContext.params` 最多 20 個項目         |
+| `MAX_PAGE_PARAM_KEY_LENGTH`       | const    | `ChatPageContext.params` 鍵名最多 64 字元       |
+| `MAX_PAGE_PARAM_VALUE_LENGTH`     | const    | `ChatPageContext.params` 鍵值最多 300 字元      |
+| `MAX_PAGE_ACTIONS`                | const    | `ChatPageContext.actions` 最多 20 個工具 ID     |
+| `MAX_PAGE_ALERTS`                 | const    | `ChatPageContext.alerts` 最多 10 則可見警告     |
+| `MAX_PAGE_ALERT_LENGTH`           | const    | `ChatPageContext.alerts` 單則最多 500 字元      |
+| `MAX_PAGE_DIALOGS`                | const    | `ChatPageContext.dialogs` 最多 5 個可見對話框   |
+| `MAX_PAGE_DIALOG_LENGTH`          | const    | `ChatPageContext.dialogs` 單個最多 800 字元     |
+| `MAX_PAGE_ROUTE_QUERY_PARAMS`     | const    | 單條路由規則的白名單查詢參數最多 10 個          |
+| `MAX_PORTAL_PLUGINS`              | const    | 最多 100 個外掛                                 |
+| `MAX_PORTAL_PAGES`                | const    | 最多 100 個頁面                                 |
+| `MAX_PORTAL_ENTITY_TABS`          | const    | 最多 50 個實體分頁                              |
+| `MAX_PORTAL_NAME_LENGTH`          | const    | id 或標題最多 100 字元                          |
+| `MAX_PORTAL_PATH_LENGTH`          | const    | 路徑最多 200 字元                               |
+| `MAX_PORTAL_BYTES`                | const    | `describe_portal` 的回答最多 8 KB               |
+| `DEFAULT_PAGE_SNAPSHOT_MAX_CHARS` | const    | 擷取的頁面快照預設上限 6000 字元                |
 
 ```ts
 import {

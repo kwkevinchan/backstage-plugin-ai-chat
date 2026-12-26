@@ -354,6 +354,20 @@ aiChat:
       'acme:op_17': 'Restart a service in the target environment'
     # Maximum dynamically revealed tools kept in native tools before LRU eviction. Integer 1-200. Default: 40.
     maxLoadedTools: 40
+  # Route rules for lightweight current-page context cards.
+  # Built-in rules for /catalog/:namespace/:kind/:name and /docs/:namespace/:kind/:name are active by default and can be overridden by matching the same normalized path.
+  pageContext:
+    routes:
+      - # Path pattern starting with / (supports :param segments).
+        path: '/acme/deploys/:id'
+        # Optional human-readable label (<= 200 chars); interpolates :param placeholders.
+        label: 'Acme deployment :id'
+        # Optional whitelist of URL query parameters to forward (1-10 names). Unlisted parameters are ignored.
+        queryParams: ['env', 'tab']
+        # Required non-empty list of tool IDs offered on this page (1-20 entries). Filtered by session permissions and policy.
+        actions:
+          - 'acme:get-deploy'
+          - 'acme:get-deploy-logs'
   # The model call that names a Session after its first Run.
   title:
     # Time limit in seconds. Integer from 1 to 120. Default: 8.
@@ -367,6 +381,7 @@ aiChat:
 - `aiChat.quickPrompts` is exposed through `GET /input-config` when non-empty. When omitted or empty, the empty chat page shows no starter cards.
 - The seven notice switches under `aiChat.prompts` (`summaryNotice`, `referencesNotice`, `pageNotice`, `toolResultNotice`, `contextProvidersNotice`, `skillToolNotice`, `toolDirectoryNotice`) accept `true` (built-in), a custom string (1–4000 chars), or `false` (disabled). Verbatim built-in texts are listed in [Built-in Prompts Reference](built-in-prompts.md).
 - `aiChat.toolLoading` controls only when tool schemas are sent natively; it never grants permissions or bypasses toolsets, policy, or approvals. See [20 — Manage Many Tools and Bind Tools to Skills](../user-guide/20-manage-many-tools.md).
+- `aiChat.pageContext.routes` maps page paths to lightweight page cards and page-scoped tools. Built-in rules cover Catalog (`/catalog/:namespace/:kind/:name` -> `catalog:get-catalog-entity`) and TechDocs (`/docs/:namespace/:kind/:name` -> `ai-chat:knowledge.search`, `ai-chat:knowledge.read_section`). Only tools permitted, enabled, and not denied for the current session appear on the card; when no listed tool is available, the backend falls back to the captured DOM outline (`aiChat.input.pageSnapshot`). See [09 — Set Image Attachments and Message Input Limits](../user-guide/09-attachments-and-input.md).
 - A custom `aiChat.prompts.delegationDraft` must make the model answer with one JSON object that has the fields of the built-in prompt. If the answer has no `goal` or no `steps`, AI Chat proposes no plan. The built-in prompt also explains the optional fields `taskInstructions` and `missing`, and the optional data `conversation` and `workflows`. The deny lists and `upperBound` always apply to the plan, with any prompt.
 
 ## Toolsets and Tool Policy

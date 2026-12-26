@@ -190,6 +190,9 @@ export interface AuthorizeDelegationDraftResponse {
 }
 
 // @public
+export const BUILT_IN_PAGE_CONTEXT_ROUTES: readonly ChatPageContextRoute[];
+
+// @public
 export interface ChatAgentModels {
   allowedModelIds: string[];
   defaultModelId: string;
@@ -386,6 +389,9 @@ export interface ChatInputConfig {
     enabled: boolean;
   };
   models?: ChatModelInfo[];
+  pageContext?: {
+    routes: ChatPageContextRoute[];
+  };
   pageSnapshot?: {
     enabled: boolean;
     maxChars: number;
@@ -578,12 +584,26 @@ export interface ChatNoticeData {
 
 // @public
 export interface ChatPageContext {
+  actions?: string[];
+  alerts?: string[];
+  data?: JsonValue;
+  dialogs?: string[];
   // (undocumented)
   entityRef?: string;
+  label?: string;
+  params?: Record<string, string>;
   // (undocumented)
   path: string;
   snapshot?: string;
   title?: string;
+}
+
+// @public
+export interface ChatPageContextRoute {
+  actions: string[];
+  label?: string;
+  path: string;
+  queryParams?: string[];
 }
 
 // @public
@@ -1197,7 +1217,52 @@ export function isReferenceUrl(value: string): boolean;
 export function isTerminalAsyncTaskStatus(status: string): boolean;
 
 // @public
+export interface MatchedPageContextRoute {
+  label?: string;
+  params: Record<string, string>;
+  // (undocumented)
+  route: ChatPageContextRoute;
+}
+
+// @public
+export function matchPageContextRoute(
+  path: string,
+  routes: readonly ChatPageContextRoute[],
+  searchOrParams?: string | Readonly<Record<string, string>>,
+): MatchedPageContextRoute | undefined;
+
+// @public
 export const MAX_MESSAGE_LENGTH = 8000;
+
+// @public
+export const MAX_PAGE_ACTIONS = 20;
+
+// @public
+export const MAX_PAGE_ALERT_LENGTH = 500;
+
+// @public
+export const MAX_PAGE_ALERTS = 10;
+
+// @public
+export const MAX_PAGE_DIALOG_LENGTH = 800;
+
+// @public
+export const MAX_PAGE_DIALOGS = 5;
+
+// @public
+export const MAX_PAGE_LABEL_LENGTH = 200;
+
+// @public
+export const MAX_PAGE_PARAM_KEY_LENGTH = 64;
+
+// @public
+export const MAX_PAGE_PARAM_VALUE_LENGTH = 300;
+
+// @public
+export const MAX_PAGE_PARAMS = 20;
+
+// @public
+export const MAX_PAGE_ROUTE_QUERY_PARAMS = 10;
 
 // @public
 export const MAX_PAGE_SNAPSHOT_LENGTH = 8000;
@@ -1323,6 +1388,11 @@ export interface ReorderQueueRequest {
   // (undocumented)
   ids: string[];
 }
+
+// @public
+export function resolvePageContextRoutes(
+  configured?: readonly ChatPageContextRoute[],
+): ChatPageContextRoute[];
 
 // @public
 export interface ResumeChatRunRequest {

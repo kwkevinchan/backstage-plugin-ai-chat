@@ -38,6 +38,7 @@ export type AdvanceRunRequest = {
   usage: RunUsage;
   toolLoading?: ToolLoadingOptions;
   describePortal?: () => JsonObject;
+  boundaryNonce?: string;
 };
 
 // @public
@@ -549,6 +550,7 @@ export type ModelInputExtra = {
   images?: boolean;
   instructions?: string[];
   prompts?: PromptOverrides;
+  boundaryNonce?: string;
 };
 
 // @public
@@ -705,6 +707,12 @@ export type PageContext = {
   entityRef?: string;
   title?: string;
   snapshot?: string;
+  label?: string;
+  params?: Record<string, string>;
+  actions?: string[];
+  alerts?: string[];
+  dialogs?: string[];
+  data?: JsonValue;
 };
 
 // @public

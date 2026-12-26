@@ -144,6 +144,7 @@ export function inputConfigOf(settings: {
   agentModels?: ChatInputConfig['agentModels'];
   defaultAgentId?: ChatInputConfig['defaultAgentId'];
   pageSnapshot?: ChatInputConfig['pageSnapshot'];
+  pageContext?: ChatInputConfig['pageContext'];
   tokenExchange?: ChatInputConfig['tokenExchange'];
   allowAutoApproveTasks?: boolean;
   directStarts?: ChatInputConfig['directStarts'];
@@ -173,6 +174,7 @@ export function inputConfigOf(settings: {
       ? { defaultAgentId: settings.defaultAgentId }
       : {}),
     ...(settings.pageSnapshot ? { pageSnapshot: settings.pageSnapshot } : {}),
+    ...(settings.pageContext ? { pageContext: settings.pageContext } : {}),
     ...(settings.tokenExchange
       ? { tokenExchange: settings.tokenExchange }
       : {}),

@@ -14,7 +14,13 @@
  * limitations under the License.
  */
 
-import { isEntityRef, isPagePath } from './page';
+import {
+  BUILT_IN_PAGE_CONTEXT_ROUTES,
+  isEntityRef,
+  isPagePath,
+  matchPageContextRoute,
+  resolvePageContextRoutes,
+} from './page';
 
 describe('isEntityRef', () => {
   it.each([
@@ -66,5 +72,92 @@ describe('isPagePath', () => {
     `/${'a'.repeat(2000)}`,
   ])('refuses %j', value => {
     expect(isPagePath(value)).toBe(false);
+  });
+});
+
+describe('resolvePageContextRoutes', () => {
+  it('returns built-in Catalog and TechDocs rules when no operator routes are configured', () => {
+    expect(resolvePageContextRoutes()).toEqual(BUILT_IN_PAGE_CONTEXT_ROUTES);
+    expect(resolvePageContextRoutes([])).toEqual(BUILT_IN_PAGE_CONTEXT_ROUTES);
+  });
+
+  it('overrides built-in rules by normalized path and preserves custom order first', () => {
+    const routes = resolvePageContextRoutes([
+      {
+        path: '/catalog/:namespace/:kind/:name/',
+        label: 'Custom catalog :name',
+        actions: ['acme:custom-entity'],
+      },
+      {
+        path: '/acme/deploys/:id',
+        actions: ['acme:get-deploy'],
+      },
+    ]);
+    expect(routes).toHaveLength(3);
+    expect(routes[0].actions).toEqual(['acme:custom-entity']);
+    expect(routes[1].path).toBe('/acme/deploys/:id');
+    expect(routes[2].path).toBe('/docs/:namespace/:kind/:name');
+  });
+});
+
+describe('matchPageContextRoute', () => {
+  const routes = resolvePageContextRoutes([
+    {
+      path: '/acme/deploys/:id',
+      label: 'Acme deployment :id (:env)',
+      queryParams: ['env', 'tab'],
+      actions: ['acme:get-deploy'],
+    },
+    {
+      path: '/acme/deploys/:id/logs',
+      label: 'Logs for :id',
+      actions: ['acme:get-deploy-logs'],
+    },
+  ]);
+
+  it('matches sub-pages and decodes URI path parameters', () => {
+    const matched = matchPageContextRoute(
+      '/catalog/default/component/my%20service/ci-cd',
+      routes,
+    );
+    expect(matched?.route.path).toBe('/catalog/:namespace/:kind/:name');
+    expect(matched?.params).toEqual({
+      namespace: 'default',
+      kind: 'component',
+      name: 'my service',
+    });
+  });
+
+  it('prefers the route with more segments over shorter prefix routes', () => {
+    const matched = matchPageContextRoute('/acme/deploys/42/logs', routes);
+    expect(matched?.route.path).toBe('/acme/deploys/:id/logs');
+    expect(matched?.label).toBe('Logs for 42');
+  });
+
+  it('whitelists only declared queryParams and interpolates label placeholders', () => {
+    const fromSearch = matchPageContextRoute(
+      '/acme/deploys/42',
+      routes,
+      '?env=prod&tab=overview&token=secret-value&id=spoofed',
+    );
+    expect(fromSearch?.params).toEqual({
+      id: '42',
+      env: 'prod',
+      tab: 'overview',
+    });
+    expect(fromSearch?.params).not.toHaveProperty('token');
+    expect(fromSearch?.label).toBe('Acme deployment 42 (prod)');
+
+    const fromRecord = matchPageContextRoute('/acme/deploys/42', routes, {
+      env: 'staging',
+      token: 'secret-value',
+      id: 'spoofed',
+    });
+    expect(fromRecord?.params).toEqual({ id: '42', env: 'staging' });
+    expect(fromRecord?.label).toBe('Acme deployment 42 (staging)');
+  });
+
+  it('returns undefined when no route matches', () => {
+    expect(matchPageContextRoute('/settings/profile', routes)).toBeUndefined();
   });
 });

@@ -15,6 +15,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { AssistantRuntimeProvider, ThreadPrimitive } from '@assistant-ui/react';
 import {
   configApiRef,
@@ -30,7 +31,10 @@ import {
   AsyncTaskActionsProvider,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import {
+  BUILT_IN_PAGE_CONTEXT_ROUTES,
   DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
+  matchPageContextRoute,
+  MAX_PAGE_PARAM_VALUE_LENGTH,
   type ChatAttachment,
   type ChatDelegationSummary,
   type ChatInputConfig,
@@ -169,6 +173,19 @@ export function SessionView(props: SessionViewProps) {
       ),
     [detail.session.agentId, inputConfig, selectedModelId, selectedReasoning],
   );
+  const location = useLocation();
+  const [enabled, setEnabled] = useState(detail.session.enabledToolsets);
+  const [committedModelId, setCommittedModelId] = useState(
+    detail.session.modelId,
+  );
+  useEffect(() => {
+    setCommittedModelId(detail.session.modelId);
+  }, [detail.session.id, detail.session.modelId]);
+  const tools = useSessionTools(
+    api,
+    detail.session.id,
+    `${enabled.join(',')}|${committedModelId ?? ''}`,
+  );
   const prepareMessagePage = useCallback(
     (current: ChatPageContext): ChatPageContext => {
       if (inputConfig?.pageSnapshot?.enabled !== true) {
@@ -177,24 +194,63 @@ export function SessionView(props: SessionViewProps) {
       if (isOnChatRootPath(current.path, chatRootPath)) {
         return current;
       }
+      const routes =
+        inputConfig?.pageContext?.routes ?? BUILT_IN_PAGE_CONTEXT_ROUTES;
+      const matched = matchPageContextRoute(
+        current.path,
+        routes,
+        location.search,
+      );
+      let whitelistedQueryParams: Record<string, string> | undefined;
+      if (matched?.route.queryParams && matched.route.queryParams.length > 0) {
+        const sp = new URLSearchParams(location.search);
+        const picked: Record<string, string> = {};
+        for (const key of matched.route.queryParams) {
+          const value = sp.get(key)?.trim();
+          if (value && !value.includes('\u0000')) {
+            picked[key] = value.slice(0, MAX_PAGE_PARAM_VALUE_LENGTH);
+          }
+        }
+        if (Object.keys(picked).length > 0) {
+          whitelistedQueryParams = picked;
+        }
+      }
+      const hasAvailableAction = Boolean(
+        matched?.route.actions.some(actionId =>
+          Object.prototype.hasOwnProperty.call(tools, actionId),
+        ),
+      );
       const captured = serializeCurrentPage({
+        mode: hasAvailableAction ? 'lightweight' : 'full',
         maxChars:
           inputConfig?.pageSnapshot?.maxChars ??
           DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
       });
-      if (!captured.title && !captured.snapshot) {
+      if (
+        !captured.title &&
+        !captured.snapshot &&
+        !captured.alerts?.length &&
+        !captured.dialogs?.length &&
+        !whitelistedQueryParams
+      ) {
         return current;
       }
       return {
         ...current,
         ...(captured.title ? { title: captured.title } : {}),
         ...(captured.snapshot ? { snapshot: captured.snapshot } : {}),
+        ...(whitelistedQueryParams ? { params: whitelistedQueryParams } : {}),
+        ...(captured.alerts?.length ? { alerts: captured.alerts } : {}),
+        ...(captured.dialogs?.length ? { dialogs: captured.dialogs } : {}),
       };
     },
     [
       chatRootPath,
+      inputConfig?.pageContext?.routes,
       inputConfig?.pageSnapshot?.enabled,
       inputConfig?.pageSnapshot?.maxChars,
+      location.search,
+      tools,
     ],
   );
   const apis = useApiHolder();
@@ -235,7 +291,6 @@ export function SessionView(props: SessionViewProps) {
     liveActivity: props.liveActivity,
     onChanged: props.onChanged,
   });
-  const [enabled, setEnabled] = useState(detail.session.enabledToolsets);
   const [autoApprove, setAutoApprove] = useState(
     detail.session.autoApproveTasks === true,
   );
@@ -255,17 +310,6 @@ export function SessionView(props: SessionViewProps) {
       cancelled = true;
     };
   }, [identityApi]);
-  const [committedModelId, setCommittedModelId] = useState(
-    detail.session.modelId,
-  );
-  useEffect(() => {
-    setCommittedModelId(detail.session.modelId);
-  }, [detail.session.id, detail.session.modelId]);
-  const tools = useSessionTools(
-    api,
-    detail.session.id,
-    `${enabled.join(',')}|${committedModelId ?? ''}`,
-  );
   const onDemandToolCount = Object.values(tools).filter(
     tool => tool.onDemand === true,
   ).length;
