@@ -20,13 +20,7 @@ import type {
   PlanningMode,
 } from '@kwkevinchan/ai-chat-harness';
 import { isExternalAgent } from '../../application/externalRuntime/externalAgent';
-
-/**
- * The same shape as a toolset id: a letter, then letters, digits, and `-` or
- * `_` between those parts. Agents, skills, models and context providers share
- * it (X-01).
- */
-const EXTENSION_ID = /^[a-z][a-z0-9]*(?:[-_][a-z0-9]+)*$/i;
+import { assertExtensionId } from '../extensionId';
 
 const AGENT_FIELDS = new Set([
   'id',
@@ -70,15 +64,6 @@ export function assertAgentId(id: string, path: string): void {
   if (id.length > MAX_AGENT_ID_LENGTH) {
     throw new InputError(
       `${path}: the id of an agent may have at most ${MAX_AGENT_ID_LENGTH} characters`,
-    );
-  }
-}
-
-/** `path` is where the id is written, so the error can name it. */
-export function assertExtensionId(id: string, path: string): void {
-  if (!EXTENSION_ID.test(id)) {
-    throw new InputError(
-      `${path}: the id must start with a letter and may only have letters, digits, - and _ between them`,
     );
   }
 }

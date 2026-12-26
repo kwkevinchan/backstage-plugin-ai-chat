@@ -48,6 +48,16 @@ import {
   type DelegationUseCases,
 } from './controllers/delegations';
 import { toHttpError } from './errorMapping';
+import { addAsyncTaskRoutes } from './routes/asyncTasks';
+import { addAttachmentRoutes } from './routes/attachments';
+import { addDelegationRoutes } from './routes/delegations';
+import { addExpiredSessionRoutes } from './routes/expiredSessions';
+import { addInputOptionRoutes } from './routes/inputOptions';
+import { addQueueRoutes } from './routes/queue';
+import { addRunRoutes, addStreamRoute } from './routes/runs';
+import { addSessionRoutes } from './routes/sessions';
+import { addShareRoutes } from './routes/shares';
+import type { RouteHandler } from './routes/types';
 import {
   dispatchAuth,
   readIdpToken,
@@ -123,13 +133,7 @@ export function createRouter(options: RouterOptions): express.Router {
 
   /** Gives a route the principal and turns the errors of the use cases. */
   const route =
-    (
-      handler: (
-        principal: Principal,
-        req: express.Request,
-        res: express.Response,
-      ) => Promise<void>,
-    ) =>
+    (handler: RouteHandler) =>
     async (req: express.Request, res: express.Response) => {
       const user = await principal(req);
       try {
@@ -153,14 +157,7 @@ export function createRouter(options: RouterOptions): express.Router {
    * Keeps the identity-provider token of this request in memory for the run
    * the request starts or carries on. The token is not stored.
    */
-  const withDispatch = (
-    trigger: DispatchTrigger,
-    handler: (
-      principal: Principal,
-      req: express.Request,
-      res: express.Response,
-    ) => Promise<void>,
-  ) =>
+  const withDispatch = (trigger: DispatchTrigger, handler: RouteHandler) =>
     route(async (user, req, res) => {
       const idpToken = readIdpToken(req, logger);
       await dispatchAuth.run({ idpToken, trigger }, () =>
@@ -168,378 +165,18 @@ export function createRouter(options: RouterOptions): express.Router {
       );
     });
 
-  router.get(
-    '/sessions',
-    route(async (user, req, res) => {
-      res.json(await sessions.list(user, req.query));
-    }),
-  );
-  router.post(
-    '/sessions',
-    route(async (user, req, res) => {
-      res.status(201).json(await sessions.create(user, req.body));
-    }),
-  );
-  router.get(
-    '/sessions/:id',
-    route(async (user, req, res) => {
-      res.json(await sessions.get(user, req.params.id, req.query));
-    }),
-  );
-  router.patch(
-    '/sessions/:id',
-    route(async (user, req, res) => {
-      res.json(await sessions.update(user, req.params.id, req.body));
-    }),
-  );
-  router.delete(
-    '/sessions/:id',
-    route(async (user, req, res) => {
-      await sessions.delete(user, req.params.id);
-      res.status(204).end();
-    }),
-  );
-  router.get(
-    '/sessions/:id/tools',
-    route(async (user, req, res) => {
-      res.json(await sessions.tools(user, req.params.id));
-    }),
-  );
-  router.post(
-    '/sessions/:id/async-tasks',
-    withDispatch('user', async (user, req, res) => {
-      res
-        .status(201)
-        .json(await asyncTasks.start(user, req.params.id, req.body));
-    }),
-  );
-  router.get(
-    '/sessions/:id/async-tasks/:taskId',
-    route(async (user, req, res) => {
-      res.json(await asyncTasks.get(user, req.params.id, req.params.taskId));
-    }),
-  );
-  router.post(
-    '/sessions/:id/async-tasks/:taskId/reauth',
-    withDispatch('model', async (user, req, res) => {
-      await asyncTasks.reauth(user, req.params.id, req.params.taskId);
-      res.status(202).json({});
-    }),
-  );
-  router.get(
-    '/share-recipients',
-    route(async (user, req, res) => {
-      res.json(await shares.search(user, req.query));
-    }),
-  );
-  router.get(
-    '/sessions/:id/shares',
-    route(async (user, req, res) => {
-      res.json(await shares.list(user, req.params.id));
-    }),
-  );
-  router.post(
-    '/sessions/:id/shares',
-    route(async (user, req, res) => {
-      res.status(201).json(await shares.create(user, req.params.id, req.body));
-    }),
-  );
-  router.patch(
-    '/sessions/:id/shares/:shareId',
-    route(async (user, req, res) => {
-      res.json(
-        await shares.update(user, req.params.id, req.params.shareId, req.body),
-      );
-    }),
-  );
-  router.delete(
-    '/sessions/:id/shares/:shareId',
-    route(async (user, req, res) => {
-      await shares.revoke(user, req.params.id, req.params.shareId);
-      res.status(204).end();
-    }),
-  );
-  router.post(
-    '/sessions/:id/fork',
-    route(async (user, req, res) => {
-      res.status(201).json(await shares.fork(user, req.params.id, req.body));
-    }),
-  );
-  router.get(
-    '/expired-sessions',
-    route(async (user, req, res) => {
-      res.json(await expired.list(user, req.query));
-    }),
-  );
-  router.get(
-    '/expired-sessions/:id',
-    route(async (user, req, res) => {
-      res.json(await expired.get(user, req.params.id));
-    }),
-  );
-  router.post(
-    '/expired-sessions/:id/fork',
-    route(async (user, req, res) => {
-      res.status(201).json(await expired.fork(user, req.params.id));
-    }),
-  );
-  router.get(
-    '/toolsets',
-    route(async (user, _req, res) => {
-      res.json(await sessions.toolsets(user));
-    }),
-  );
-
-  router.get(
-    '/input-config',
-    route(async (_user, _req, res) => {
-      res.json(inputConfig);
-    }),
-  );
-  router.post(
-    '/sessions/:id/attachments',
-    route(async (user, req, res) => {
-      res
-        .status(201)
-        .json(await attachments.upload(user, req.params.id, req, res));
-    }),
-  );
-  router.get(
-    '/sessions/:id/attachments/:attachmentId',
-    route(async (user, req, res) => {
-      await attachments.read(
-        user,
-        req.params.id,
-        req.params.attachmentId,
-        req,
-        res,
-      );
-    }),
-  );
-  router.delete(
-    '/sessions/:id/attachments/:attachmentId',
-    route(async (user, req, res) => {
-      await attachments.delete(user, req.params.id, req.params.attachmentId);
-      res.status(204).end();
-    }),
-  );
-  router.post(
-    '/sessions/:id/runs',
-    withDispatch('model', async (user, req, res) => {
-      await runs.send(user, req.params.id, req.body, res);
-    }),
-  );
-  router.post(
-    '/sessions/:id/runs/:runId/messages',
-    route(async (user, req, res) => {
-      res
-        .status(201)
-        .json(
-          await runs.insert(user, req.params.id, req.params.runId, req.body),
-        );
-    }),
-  );
-  router.get(
-    '/sessions/:id/runs/:runId/model-inputs',
-    route(async (user, req, res) => {
-      res.json(await runs.modelInputs(user, req.params.id, req.params.runId));
-    }),
-  );
-  router.post(
-    '/sessions/:id/runs/:runId/retry',
-    withDispatch('model', async (user, req, res) => {
-      await runs.retry(user, req.params.id, req.params.runId, res);
-    }),
-  );
-  router.post(
-    '/sessions/:id/runs/:runId/cancel',
-    route(async (user, req, res) => {
-      await runs.cancel(user, req.params.id, req.params.runId);
-      res.status(202).json({});
-    }),
-  );
-  router.post(
-    '/sessions/:id/tool-calls/:callId/decision',
-    withDispatch('model', async (user, req, res) => {
-      const answer = await runs.decide(
-        user,
-        req.params.id,
-        req.params.callId,
-        req.body,
-        res,
-      );
-      if (answer) res.json(answer);
-    }),
-  );
-  router.post(
-    '/sessions/:id/resume',
-    withDispatch('model', async (user, req, res) => {
-      if (!(await runs.resume(user, req.params.id, req.body, res))) {
-        res.status(204).end();
-      }
-    }),
-  );
-  router.get(
-    '/sessions/:id/queue',
-    route(async (user, req, res) => {
-      res.json(await queue.list(user, req.params.id));
-    }),
-  );
-  router.post(
-    '/sessions/:id/queue',
-    route(async (user, req, res) => {
-      res.status(201).json(await queue.add(user, req.params.id, req.body));
-    }),
-  );
-  router.put(
-    '/sessions/:id/queue/order',
-    route(async (user, req, res) => {
-      res.json(await queue.reorder(user, req.params.id, req.body));
-    }),
-  );
-  router.post(
-    '/sessions/:id/queue/resume',
-    withDispatch('model', async (user, req, res) => {
-      if (!(await runs.resumeQueue(user, req.params.id, res))) {
-        res.status(204).end();
-      }
-    }),
-  );
-  router.patch(
-    '/sessions/:id/queue/:queuedId',
-    route(async (user, req, res) => {
-      res.json(
-        await queue.update(user, req.params.id, req.params.queuedId, req.body),
-      );
-    }),
-  );
-  router.delete(
-    '/sessions/:id/queue/:queuedId',
-    route(async (user, req, res) => {
-      await queue.remove(user, req.params.id, req.params.queuedId);
-      res.status(204).end();
-    }),
-  );
-  router.post(
-    '/sessions/:id/queue/:queuedId/insert',
-    route(async (user, req, res) => {
-      res
-        .status(201)
-        .json(
-          await queue.insert(
-            user,
-            req.params.id,
-            req.params.queuedId,
-            req.body,
-          ),
-        );
-    }),
-  );
-  router.get(
-    '/sessions/:id/stream',
-    route(async (user, req, res) => {
-      if (!(await runs.follow(user, req.params.id, req.query, res))) {
-        res.status(204).end();
-      }
-    }),
-  );
-  router.post(
-    '/sessions/:id/delegations/draft',
-    route(async (user, req, res) => {
-      res.status(201).json(await delegations.proposePlan(user, req.params.id));
-    }),
-  );
-  router.get(
-    '/sessions/:id/delegations/drafts',
-    route(async (user, req, res) => {
-      res.json(await delegations.listDrafts(user, req.params.id));
-    }),
-  );
-  router.post(
-    '/sessions/:id/delegations/drafts/:draftId/authorize',
-    route(async (user, req, res) => {
-      res.json(
-        await delegations.authorizeDraft(
-          user,
-          req.params.id,
-          req.params.draftId,
-          req.body,
-        ),
-      );
-    }),
-  );
-  router.get('/delegations/oauth/callback', async (req, res) => {
-    try {
-      const result = await delegations.completeOAuthCallback({
-        state: req.query.state,
-        code: req.query.code,
-        error: req.query.error,
-      });
-      res.redirect(302, result.redirectUrl);
-    } catch (error) {
-      throw toHttpError(error);
-    }
-  });
-  router.post(
-    '/sessions/:id/delegations/drafts/:draftId/confirm',
-    route(async (user, req, res) => {
-      res.json(
-        await delegations.confirmDraft(user, req.params.id, req.params.draftId),
-      );
-    }),
-  );
-  router.post(
-    '/sessions/:id/delegations/drafts/:draftId/reject',
-    route(async (user, req, res) => {
-      await delegations.rejectDraft(user, req.params.id, req.params.draftId);
-      res.status(204).end();
-    }),
-  );
-  router.get(
-    '/sessions/:id/delegations',
-    route(async (user, req, res) => {
-      res.json(await delegations.listDelegations(user, req.params.id));
-    }),
-  );
-  router.post(
-    '/sessions/:id/delegations/:delegationId/approve-step',
-    route(async (user, req, res) => {
-      res.json(
-        await delegations.approveStep(
-          user,
-          req.params.id,
-          req.params.delegationId,
-          req.body,
-        ),
-      );
-    }),
-  );
-  router.post(
-    '/sessions/:id/delegations/:delegationId/messages',
-    route(async (user, req, res) => {
-      res.json(
-        await delegations.appendMessage(
-          user,
-          req.params.id,
-          req.params.delegationId,
-          req.body,
-        ),
-      );
-    }),
-  );
-  router.post(
-    '/sessions/:id/delegations/:delegationId/stop',
-    route(async (user, req, res) => {
-      res.json(
-        await delegations.stopDelegation(
-          user,
-          req.params.id,
-          req.params.delegationId,
-          req.body,
-        ),
-      );
-    }),
-  );
+  // The first route that matches answers, so the order matters.
+  const wrappers = { route, withDispatch };
+  addSessionRoutes(router, wrappers, sessions);
+  addAsyncTaskRoutes(router, wrappers, asyncTasks);
+  addShareRoutes(router, wrappers, shares);
+  addExpiredSessionRoutes(router, wrappers, expired);
+  addInputOptionRoutes(router, wrappers, sessions, inputConfig);
+  addAttachmentRoutes(router, wrappers, attachments);
+  addRunRoutes(router, wrappers, runs);
+  addQueueRoutes(router, wrappers, queue, runs);
+  addStreamRoute(router, wrappers, runs);
+  addDelegationRoutes(router, wrappers, delegations);
 
   return router;
 }

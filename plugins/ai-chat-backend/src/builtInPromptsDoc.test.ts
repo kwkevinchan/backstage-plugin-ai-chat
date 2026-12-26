@@ -17,7 +17,7 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { DRAFT_SYSTEM_PROMPT } from './application/delegation/DraftExecutionPlan';
-import { TITLE_SYSTEM_PROMPT } from './application/usecases/NameSession';
+import { TITLE_SYSTEM_PROMPT } from './application/session/NameSession';
 import { BUILT_IN_PROMPT } from './domain/systemPrompt';
 
 const REPO_ROOT = resolve(__dirname, '../../..');

@@ -42,9 +42,9 @@ import type {
   ModelCallLimiter,
 } from '../ports';
 import { InsertMessage } from '../run/InsertMessage';
-import { ListSessionTools } from '../usecases/ListSessionTools';
-import { QueueService } from '../usecases/QueueService';
-import { UploadAttachment } from '../usecases/UploadAttachment';
+import { ListSessionTools } from '../session/ListSessionTools';
+import { QueueService } from '../queue/QueueService';
+import { UploadAttachment } from '../attachments/UploadAttachment';
 
 const jane: Principal = {
   userRef: 'user:default/jane',

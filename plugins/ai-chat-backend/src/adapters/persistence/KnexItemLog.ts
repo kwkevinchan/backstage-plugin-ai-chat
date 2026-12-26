@@ -33,12 +33,12 @@ import { DEFAULT_IMAGE_LIMITS, DEFAULT_INSERT_MAX_PER_RUN } from '../../domain';
 import {
   checkImageBytes,
   checkInsertLimit,
-  markAttachmentsUsed,
   reserveSeq,
   toItem,
   writeItems,
   type ItemRow,
-} from './transactions';
+} from './itemRows';
+import { markAttachmentsUsed } from './attachmentRows';
 import { isUniqueViolation } from './uniqueViolation';
 
 /**

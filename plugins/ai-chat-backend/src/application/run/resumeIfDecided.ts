@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { ModelCatalog } from '../models';
+import type { ModelCatalog } from '../models/ModelCatalog';
 import type { Clock, ItemLog } from '@kwkevinchan/ai-chat-harness';
 import {
   callsAwaitingDecision,

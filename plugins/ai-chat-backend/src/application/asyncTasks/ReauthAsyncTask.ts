@@ -22,7 +22,7 @@ import {
   type Principal,
 } from '../../domain';
 import { latestAsyncTask } from './asyncTaskNotes';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertOwnerCanRead } from '../session/sessionRead';
 import type { AccessControl, Logger, SessionRepository } from '../ports';
 import type {
   DispatchAuthStore,

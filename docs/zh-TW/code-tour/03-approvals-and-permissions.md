@@ -63,7 +63,7 @@
    - **為什麼**：被分享的人能讀對話，但不能核准。兩個請求同時決定同一個呼叫時，紀錄的唯一索引讓先寫入的決定成立。
    - **在哪裡**：
      - `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`
-     - `plugins/ai-chat-backend/src/application/sessionRead.ts#assertOwnerCanRead`
+     - `plugins/ai-chat-backend/src/application/session/sessionRead.ts#assertOwnerCanRead`
 6. **全部有決定之後接著跑。**
    - **做什麼**：`resumeIfDecided` 確認這個 Step 沒有還在等的呼叫，保留名額，再呼叫 `acquireLease`。拿到租約的請求啟動迴圈，它的回應就是 Run 的串流。
    - **為什麼**：任何後端都可能收到最後一個決定。`acquireLease` 是一個帶條件的 UPDATE，由資料庫決定誰拿到。

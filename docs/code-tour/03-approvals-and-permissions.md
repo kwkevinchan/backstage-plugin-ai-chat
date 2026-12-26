@@ -63,7 +63,7 @@ While the Run waits for approval, its state is `waiting_approval`. No backend ho
    - **Why**: A person who has a share can read the conversation but cannot approve. When two requests decide the same call at the same time, the unique index on the items lets the decision that is written first apply.
    - **Where**:
      - `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`
-     - `plugins/ai-chat-backend/src/application/sessionRead.ts#assertOwnerCanRead`
+     - `plugins/ai-chat-backend/src/application/session/sessionRead.ts#assertOwnerCanRead`
 6. **Continue after all calls have a decision.**
    - **What**: `resumeIfDecided` makes sure that no call of this Step still waits, reserves a slot, and then calls `acquireLease`. The request that gets the lease starts the loop, and its response is the stream of the Run.
    - **Why**: Any backend can receive the last decision. `acquireLease` is a conditional UPDATE, so the database decides which request gets it.

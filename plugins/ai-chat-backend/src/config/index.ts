@@ -25,7 +25,7 @@ import {
   DEFAULT_NOTIFICATION_LINK_PATH,
   TITLE_TIMEOUT_MS,
 } from '../application';
-import type { PageContextSettings } from '../application/pageContext';
+import type { PageContextSettings } from '../application/page/pageContext';
 import type { ToolLoadingSettings } from '../application/toolLoading';
 import { DEFAULT_RETENTION_DAYS, type ToolOutputRule } from '../domain';
 import { readAsyncTasks } from './asyncTasks';

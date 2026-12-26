@@ -33,7 +33,7 @@ import type {
   SessionRepository,
   ShareRepository,
 } from '../ports';
-import { authorizeRead, shareeView } from '../sessionRead';
+import { authorizeRead, shareeView } from '../session/sessionRead';
 
 const DEFAULT_REFRESH_TIMEOUT_MS = 1500;
 

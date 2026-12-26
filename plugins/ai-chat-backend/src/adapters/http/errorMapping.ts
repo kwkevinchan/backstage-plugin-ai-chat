@@ -101,6 +101,90 @@ class NamedHttpError extends CustomErrorBase {
   }
 }
 
+type ErrorClass = abstract new (...args: never[]) => Error;
+
+/** The answer keeps the name of the domain error in `error.name`. */
+const named = (status: number) => (error: Error) =>
+  new NamedHttpError(error.name, status, error.message);
+
+/** The answer of each kind of error. A domain error that is not here is a 500. */
+const ANSWERS: readonly [(error: Error) => Error, readonly ErrorClass[]][] = [
+  [
+    error => new NotFoundError(error.message),
+    [SessionNotFound, RunNotFound, ToolCallNotFound, AsyncTaskNotFound],
+  ],
+  [
+    error => new ConflictError(error.message),
+    [RunAlreadyActive, RunNotWaiting, ToolCallNotWaiting],
+  ],
+  [
+    error => new InputError(error.message),
+    [UnknownToolset, AgentNotFound, UnknownEntity],
+  ],
+  [error => new ServiceUnavailableError(error.message), [ShuttingDown]],
+  [
+    () => new ConflictError('The run changed in the meantime. Try again.'),
+    [LeaseLost, InvalidRunTransition],
+  ],
+  [
+    named(400),
+    [
+      RetryNotSupported,
+      DelegationIdpTokenRequired,
+      DelegationDraftUserMessageMissing,
+      DelegationDraftInformationMissing,
+      DelegationDraftInputInvalid,
+      DelegationEntityDenied,
+      DelegationOAuthStateInvalid,
+      InvalidShare,
+      LiveSharingDisabled,
+      SignedInSharingDisabled,
+      InvalidAttachment,
+      TooManyAttachments,
+      TooManyReferences,
+      ImagesNotSupported,
+      TooManyImageBytes,
+      EmptyMessage,
+      ModelNotAllowed,
+      ReasoningNotSupported,
+      ModelSelectionNotSupported,
+    ],
+  ],
+  [named(403), [DelegatedApprovalForbidden, NotTaskRequester]],
+  [
+    named(404),
+    [
+      DelegationDisabled,
+      DelegationNotFound,
+      DelegationDraftNotFound,
+      ExpiredSessionNotFound,
+      ShareNotFound,
+      QueuedMessageNotFound,
+      AttachmentNotFound,
+    ],
+  ],
+  [
+    named(409),
+    [
+      RunNotRunning,
+      RunNotLast,
+      InsertLimitReached,
+      NoActiveRun,
+      QueueFull,
+      QueueChanged,
+      DelegationAlreadyActive,
+      DelegationDraftConflict,
+      TooManyPendingAttachments,
+      AttachmentInUse,
+      InsertNotSupported,
+    ],
+  ],
+  [named(413), [AttachmentTooLarge]],
+  [named(415), [UnsupportedAttachmentType]],
+  [named(429), [TooManyActiveRuns, AsyncTaskPollLimited]],
+  [named(503), [BackendBusy]],
+];
+
 /**
  * The error of a use case as the error that Backstage answers with.
  *
@@ -135,148 +219,19 @@ export function toHttpError(error: unknown): unknown {
   if (error instanceof NotSessionOwner) {
     return new NotFoundError(new SessionNotFound(error.sessionId).message);
   }
-  if (
-    error instanceof SessionNotFound ||
-    error instanceof RunNotFound ||
-    error instanceof ToolCallNotFound
-  ) {
-    return new NotFoundError(error.message);
+  if (error instanceof UnknownAttachment) {
+    return new NamedHttpError('AttachmentNotFound', 400, error.message);
   }
   if (
-    error instanceof RunAlreadyActive ||
-    error instanceof RunNotWaiting ||
-    error instanceof ToolCallNotWaiting
-  ) {
-    return new ConflictError(error.message);
-  }
-  if (
-    error instanceof RunNotRunning ||
-    error instanceof RunNotLast ||
-    error instanceof InsertLimitReached
-  ) {
-    return new NamedHttpError(error.name, 409, error.message);
-  }
-  if (error instanceof RetryNotSupported) {
-    return new NamedHttpError(error.name, 400, error.message);
-  }
-  if (
-    error instanceof NoActiveRun ||
-    error instanceof QueueFull ||
-    error instanceof QueueChanged
-  ) {
-    return new NamedHttpError(error.name, 409, error.message);
-  }
-  if (error instanceof TooManyActiveRuns) {
-    return new NamedHttpError(error.name, 429, error.message);
-  }
-  if (error instanceof AsyncTaskPollLimited) {
-    return new NamedHttpError(error.name, 429, error.message);
-  }
-  if (error instanceof AsyncTaskNotFound) {
-    return new NotFoundError(error.message);
-  }
-  if (
-    error instanceof DelegationDisabled ||
-    error instanceof DelegationNotFound ||
-    error instanceof DelegationDraftNotFound
-  ) {
-    return new NamedHttpError(error.name, 404, error.message);
-  }
-  if (
-    error instanceof DelegationAlreadyActive ||
-    error instanceof DelegationDraftConflict
-  ) {
-    return new NamedHttpError(error.name, 409, error.message);
-  }
-  if (error instanceof DelegatedApprovalForbidden) {
-    return new NamedHttpError(error.name, 403, error.message);
-  }
-  if (
-    error instanceof DelegationIdpTokenRequired ||
-    error instanceof DelegationDraftUserMessageMissing ||
-    error instanceof DelegationDraftInformationMissing ||
-    error instanceof DelegationDraftInputInvalid ||
-    error instanceof DelegationEntityDenied ||
-    error instanceof DelegationOAuthStateInvalid
-  ) {
-    return new NamedHttpError(error.name, 400, error.message);
-  }
-  if (error instanceof DelegationWorkflowError) {
-    return new NamedHttpError(error.name, error.statusCode, error.message);
-  }
-  if (error instanceof NotTaskRequester) {
-    return new NamedHttpError(error.name, 403, error.message);
-  }
-  if (
+    error instanceof DelegationWorkflowError ||
     error instanceof DirectStartRejected ||
     error instanceof AsyncTaskReauthFailed
   ) {
     return new NamedHttpError(error.name, error.statusCode, error.message);
   }
-  if (error instanceof ExpiredSessionNotFound) {
-    return new NamedHttpError(error.name, 404, error.message);
-  }
-  if (error instanceof ShareNotFound) {
-    return new NamedHttpError(error.name, 404, error.message);
-  }
-  if (
-    error instanceof InvalidShare ||
-    error instanceof LiveSharingDisabled ||
-    error instanceof SignedInSharingDisabled
-  ) {
-    return new NamedHttpError(error.name, 400, error.message);
-  }
-  if (error instanceof QueuedMessageNotFound) {
-    return new NamedHttpError(error.name, 404, error.message);
-  }
-  if (error instanceof UnsupportedAttachmentType) {
-    return new NamedHttpError(error.name, 415, error.message);
-  }
-  if (error instanceof AttachmentTooLarge) {
-    return new NamedHttpError(error.name, 413, error.message);
-  }
-  if (
-    error instanceof InvalidAttachment ||
-    error instanceof TooManyAttachments ||
-    error instanceof TooManyReferences ||
-    error instanceof ImagesNotSupported ||
-    error instanceof TooManyImageBytes ||
-    error instanceof EmptyMessage ||
-    error instanceof ModelNotAllowed ||
-    error instanceof ReasoningNotSupported ||
-    error instanceof ModelSelectionNotSupported
-  ) {
-    return new NamedHttpError(error.name, 400, error.message);
-  }
-  if (error instanceof UnknownAttachment) {
-    return new NamedHttpError('AttachmentNotFound', 400, error.message);
-  }
-  if (error instanceof AttachmentNotFound) {
-    return new NamedHttpError(error.name, 404, error.message);
-  }
-  if (
-    error instanceof TooManyPendingAttachments ||
-    error instanceof AttachmentInUse ||
-    error instanceof InsertNotSupported
-  ) {
-    return new NamedHttpError(error.name, 409, error.message);
-  }
-  if (
-    error instanceof UnknownToolset ||
-    error instanceof AgentNotFound ||
-    error instanceof UnknownEntity
-  ) {
-    return new InputError(error.message);
-  }
-  if (error instanceof BackendBusy) {
-    return new NamedHttpError(error.name, 503, error.message);
-  }
-  if (error instanceof ShuttingDown) {
-    return new ServiceUnavailableError(error.message);
-  }
-  if (error instanceof LeaseLost || error instanceof InvalidRunTransition) {
-    return new ConflictError('The run changed in the meantime. Try again.');
-  }
-  if (error instanceof CustomErrorBase) return error;
-  return error;
+  if (!(error instanceof Error)) return error;
+  const answer = ANSWERS.find(([, classes]) =>
+    classes.some(errorClass => error instanceof errorClass),
+  );
+  return answer ? answer[0](error) : error;
 }

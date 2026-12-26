@@ -30,9 +30,9 @@ import {
   appendDelegationMessageBody,
   approveDelegationStepBody,
   authorizeDelegationDraftBody,
-  parse,
   stopDelegationBody,
-} from '../requestSchemas';
+} from '../schemas/delegations';
+import { parse } from '../schemas/parse';
 
 export type DelegationUseCases = {
   delegations?: Pick<

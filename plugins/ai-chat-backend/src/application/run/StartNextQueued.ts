@@ -14,14 +14,14 @@
  * limitations under the License.
  */
 
-import type { ModelCatalog } from '../models';
+import type { ModelCatalog } from '../models/ModelCatalog';
 import type { Principal, QueuedMessage, Session } from '../../domain';
 import { buildRunRequest, type RunSettings } from './buildRunRequest';
 import type { ActivityNotifier } from './notifyActivity';
 import { launchRun } from './launchRun';
 import type { RunSlot } from './runSlots';
 import type { RunHandle, RunSupervisor } from './RunSupervisor';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertOwnerCanRead } from '../session/sessionRead';
 import type {
   AccessControl,
   AgentCatalog,

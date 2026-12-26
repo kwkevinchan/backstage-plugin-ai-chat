@@ -31,7 +31,8 @@ import {
   toChatExpiredSessionSummary,
   toChatSession,
 } from '../presenters/session';
-import { expiredListQuery, parse } from '../requestSchemas';
+import { expiredListQuery } from '../schemas/expiredSessions';
+import { parse } from '../schemas/parse';
 
 export type ExpiredSessionUseCases = {
   listExpiredSessions: Pick<ListExpiredSessions, 'execute'>;

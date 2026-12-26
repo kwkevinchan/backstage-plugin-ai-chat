@@ -24,11 +24,11 @@ import type { Principal } from '../../../domain';
 import { toChatQueue, toChatQueuedMessage } from '../presenters/session';
 import {
   insertQueuedMessageBody,
-  parse,
   queueMessageBody,
   reorderQueueBody,
   updateQueuedMessageBody,
-} from '../requestSchemas';
+} from '../schemas/queue';
+import { parse } from '../schemas/parse';
 
 export type QueueUseCases = {
   listQueue: { execute: QueueService['list'] };

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { ModelCatalog } from '../models';
+import type { ModelCatalog } from '../models/ModelCatalog';
 import {
   DuplicateItem,
   LeaseLost,
@@ -41,7 +41,7 @@ import type { ActivityNotifier } from './notifyActivity';
 import { resumeIfDecided } from './resumeIfDecided';
 import type { RunEnded } from './runEnded';
 import type { RunHandle, RunSupervisor } from './RunSupervisor';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertOwnerCanRead } from '../session/sessionRead';
 import type {
   AccessControl,
   AgentCatalog,

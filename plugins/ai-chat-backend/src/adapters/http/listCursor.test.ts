@@ -20,7 +20,8 @@ import {
   encodeExpiredSessionCursor,
   encodeSessionCursor,
 } from './listCursor';
-import { expiredListQuery, listQuery } from './requestSchemas';
+import { expiredListQuery } from './schemas/expiredSessions';
+import { listQuery } from './schemas/sessions';
 
 describe('the cursor of a list', () => {
   const sessionCursor = {

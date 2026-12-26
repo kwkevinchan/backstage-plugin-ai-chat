@@ -80,7 +80,7 @@
 9. **被分享的人一律讀資料庫。**
    - **做什麼**：被分享的人只能跟隨即時分享。即使迴圈在這台後端，也用每秒讀取，而且每次讀取都重新讀分享。
    - **為什麼**：迴圈的事件帶有分享範圍外的工具輸出和文字片段。分享被取消或到期時，串流在一個間隔內結束。
-   - **在哪裡**：`plugins/ai-chat-backend/src/application/sessionRead.ts#shareeView`
+   - **在哪裡**：`plugins/ai-chat-backend/src/application/session/sessionRead.ts#shareeView`
 
 ## 規則表
 

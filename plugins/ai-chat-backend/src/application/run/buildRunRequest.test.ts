@@ -17,7 +17,7 @@
 import { FakeClock } from '@kwkevinchan/ai-chat-harness/testing';
 import type { LeasedRun, Principal, Session } from '../../domain';
 import { buildRunRequest } from './buildRunRequest';
-import { DEFAULT_MODEL_ID, ModelCatalog } from '../models';
+import { DEFAULT_MODEL_ID, ModelCatalog } from '../models/ModelCatalog';
 import type { AgentCatalog } from '../ports';
 
 const agents = {

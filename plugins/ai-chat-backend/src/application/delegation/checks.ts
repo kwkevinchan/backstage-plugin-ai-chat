@@ -24,7 +24,7 @@ import {
   type Principal,
   type Session,
 } from '../../domain';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertOwnerCanRead } from '../session/sessionRead';
 import type {
   DelegationDraftRecord,
   DelegationWorkflowRecord,

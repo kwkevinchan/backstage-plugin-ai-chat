@@ -27,7 +27,7 @@ import {
 import {
   DEFAULT_PAGE_CONTEXT_SETTINGS,
   type PageContextSettings,
-} from '../application/pageContext';
+} from '../application/page/pageContext';
 import { isPlainObject, rejectUnknownKeys, trimmedText } from './readers';
 
 const ROUTE_PARAM_NAME = /^[A-Za-z_][A-Za-z0-9_-]*$/;

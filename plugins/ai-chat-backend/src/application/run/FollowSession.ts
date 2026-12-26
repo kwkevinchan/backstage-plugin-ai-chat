@@ -41,7 +41,7 @@ import type {
   SessionRepository,
   ShareRepository,
 } from '../ports';
-import { authorizeRead, shareeView } from '../sessionRead';
+import { authorizeRead, shareeView } from '../session/sessionRead';
 
 /** How often a run on another backend is read. The spec says one second. */
 const DEFAULT_POLL_MS = 1000;

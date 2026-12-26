@@ -32,7 +32,7 @@ import { DirectStartRejected, type Principal } from '../../domain';
 import { readPointer, writePointer } from '../../domain/jsonPointer';
 import type { RunSupervisor } from '../run/RunSupervisor';
 import type { DispatchAuthStore } from '../dispatchContext';
-import { assertOwnerCanRead } from '../sessionRead';
+import { assertOwnerCanRead } from '../session/sessionRead';
 import type { RunSettings } from '../run/buildRunRequest';
 import type {
   AccessControl,
