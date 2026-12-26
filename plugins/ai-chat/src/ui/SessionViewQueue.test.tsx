@@ -38,7 +38,7 @@ import {
 import {
   INSERT_LIMIT_TEXT,
   RUN_NOT_RUNNING_TEXT,
-} from '../application/useSessionChat';
+} from '../application/sessionChatHelpers';
 import { UNREAD_TEXT } from './MessageList';
 import {
   queued,

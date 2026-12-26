@@ -15,36 +15,22 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
 import { AssistantRuntimeProvider, ThreadPrimitive } from '@assistant-ui/react';
-import {
-  configApiRef,
-  identityApiRef,
-  useApiHolder,
-} from '@backstage/core-plugin-api';
-import { appTreeApiRef } from '@backstage/frontend-plugin-api';
+import { useApiHolder } from '@backstage/core-plugin-api';
 import type { JsonObject } from '@backstage/types';
-import { Button } from '@backstage/ui';
-import { RiGitBranchLine, RiShareForwardLine } from '@remixicon/react';
 import {
-  aiChatPageContextApiRef,
   aiChatToolResultsApiRef,
   AsyncTaskActionsProvider,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react';
-import {
-  type ChatAttachment,
-  type ChatDelegationSummary,
-  type ChatInputConfig,
-  type ChatPageContext,
-  type ChatReasoningEffort,
-  type ChatReferenceInput,
-  type ChatSession,
-  type ChatSessionDetail,
-  type ChatShare,
-  type ChatToolset,
-  type DelegationDraft,
-  type PortalSummary,
-  type SessionSignalActivity,
+import type {
+  ChatAttachment,
+  ChatInputConfig,
+  ChatPageContext,
+  ChatReferenceInput,
+  ChatSession,
+  ChatSessionDetail,
+  ChatToolset,
+  SessionSignalActivity,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import type { AttachmentSource } from '../adapters/assistantUi/attachmentAdapter';
@@ -53,46 +39,63 @@ import {
   putBackIntoBox,
   useSessionRuntime,
 } from '../adapters/assistantUi/sessionRuntime';
-import { describeError } from '../application/describeError';
-import {
-  describePortalFromAppTree,
-  describePortalFromSidebarDom,
-} from '../adapters/describePortal';
-import { serializeCurrentPage } from '../adapters/serializeCurrentPage';
-import {
-  buildApprovalPageContext,
-  buildMessagePageContext,
-} from '../application/prepareMessagePage';
+import { usePageCapture } from '../adapters/usePageCapture';
 import {
   createSendContentsStore,
   useSendContents,
   type SendContentsStore,
 } from '../application/sendContents';
-import { useSessionChat } from '../application/useSessionChat';
-import { useSessionTools } from '../application/useSessionTools';
+import { useChatRootPath } from '../application/useChatRootPath';
+import { useDelegations } from '../application/useDelegations';
 import { useInputConfig } from '../application/useInputConfig';
 import { usePageContext } from '../application/usePageContext';
-import { useChatRootPath } from '../application/useChatRootPath';
+import { useReportActivity } from '../application/useReportActivity';
+import { useSessionChat } from '../application/useSessionChat';
+import { useSessionSettings } from '../application/useSessionSettings';
+import { useSessionShares } from '../application/useSessionShares';
+import { useSessionTools } from '../application/useSessionTools';
+import { useViewerRef } from '../application/useViewerRef';
+import { latestContextInputTokens } from '../domain/contextGauge';
+import type { OutgoingMessage } from '../domain/types';
 import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
 import { Composer } from './Composer';
 import { ComposerQueue, DRAFT_RECOVERED_TEXT } from './ComposerQueue';
-import { DelegationPlanCard } from './DelegationPlanCard';
-import { DelegationsPanel } from './DelegationsPanel';
-import { latestContextInputTokens } from '../domain/contextGauge';
-import { resolveModelSelection } from '../domain/modelSelector';
-import type { OutgoingMessage } from '../domain/types';
+import { DelegationRegion } from './DelegationRegion';
 import { MessageList } from './MessageList';
-import {
-  ShareDialog,
-  ShareRecipientLabel,
-  shareRecipientText,
-} from './ShareDialog';
-import { formatTime } from './formatTime';
+import { LiveShareBanner, SharedConversationBanner } from './SessionBanners';
+import { SessionToolbar } from './SessionToolbar';
+import { ShareDialog } from './ShareDialog';
 import { cx } from './styles';
-import { ToolsetPanel } from './ToolsetPanel';
 
 /** The limit of the queue until the input config has answered (the default of the backend). */
 const DEFAULT_QUEUE_MAX = 5;
+
+/**
+ * What the box says it does with a message. While a run goes on Enter inserts
+ * and Ctrl or Cmd with Enter queues; a run that waits for a decision only
+ * queues.
+ */
+function composerTexts(state: {
+  waiting: boolean;
+  running: boolean;
+  queuePaused: boolean;
+}): { hint?: string; placeholder?: string } {
+  if (state.waiting) {
+    return {
+      hint: 'An action waits for your decision. New messages can only be queued; they are sent when the run ends.',
+      placeholder: 'Write a message to queue (Enter or Ctrl/Cmd+Enter queues)',
+    };
+  }
+  if (state.running) {
+    return {
+      placeholder:
+        'Write a message (Enter adds it to the run, Ctrl/Cmd+Enter queues it, Shift+Enter starts a new line)',
+    };
+  }
+  return state.queuePaused
+    ? { hint: 'After you send, the queue continues when this run ends.' }
+    : {};
+}
 
 export interface SessionViewProps {
   api: AiChatApi;
@@ -149,83 +152,12 @@ export function SessionView(props: SessionViewProps) {
     inputConfig,
   });
   const sessionId = detail.session.id;
-  const [selectedModelId, setSelectedModelId] = useState<string | undefined>(
-    detail.session.modelId,
+  const settings = useSessionSettings({ api, detail, inputConfig });
+  const { modelSelection } = settings;
+  const tools = useSessionTools(api, sessionId, settings.toolsKey);
+  const { prepareMessagePage, prepareApprovalPage, getPortal } = usePageCapture(
+    { page, chatRootPath, inputConfig, tools },
   );
-  const [selectedReasoning, setSelectedReasoning] = useState<
-    ChatReasoningEffort | undefined
-  >(detail.session.reasoningEffort);
-  const modelSelection = useMemo(
-    () =>
-      resolveModelSelection(
-        inputConfig,
-        detail.session.agentId,
-        selectedModelId,
-        selectedReasoning,
-      ),
-    [detail.session.agentId, inputConfig, selectedModelId, selectedReasoning],
-  );
-  const location = useLocation();
-  const [enabled, setEnabled] = useState(detail.session.enabledToolsets);
-  const [committedModelId, setCommittedModelId] = useState(
-    detail.session.modelId,
-  );
-  useEffect(() => {
-    setCommittedModelId(detail.session.modelId);
-  }, [detail.session.id, detail.session.modelId]);
-  const tools = useSessionTools(
-    api,
-    detail.session.id,
-    `${enabled.join(',')}|${committedModelId ?? ''}`,
-  );
-  const apis = useApiHolder();
-  const pageContextApi = apis.get(aiChatPageContextApiRef);
-  const prepareMessagePage = useCallback(
-    (current: ChatPageContext): ChatPageContext =>
-      buildMessagePageContext({
-        current,
-        search: location.search,
-        chatRootPath,
-        inputConfig,
-        tools,
-        getHookContribution: () => pageContextApi?.getCurrent(),
-        serialize: serializeCurrentPage,
-      }),
-    [chatRootPath, inputConfig, location.search, pageContextApi, tools],
-  );
-  const prepareApprovalPage = useCallback(
-    (): ChatPageContext | undefined =>
-      buildApprovalPageContext({
-        current: page,
-        search: location.search,
-        chatRootPath,
-        inputConfig,
-        getHookContribution: () => pageContextApi?.getCurrent(),
-        serialize: serializeCurrentPage,
-      }),
-    [chatRootPath, inputConfig, location.search, page, pageContextApi],
-  );
-  const appTree = apis.get(appTreeApiRef);
-  const config = apis.get(configApiRef);
-  // Read at the first send and kept: at the first render the sidebar of a
-  // legacy app may not be in the document yet.
-  const getPortal = useMemo(() => {
-    let portal: PortalSummary | undefined;
-    return () => {
-      if (portal) return portal;
-      try {
-        const title = config?.getOptionalString('app.title');
-        const read = appTree
-          ? describePortalFromAppTree(appTree.getTree().tree, { title })
-          : describePortalFromSidebarDom(document, { title });
-        // A list with no page says nothing: the backend has its own default.
-        if (read.pages.length > 0) portal = read;
-      } catch {
-        // The message goes without the list.
-      }
-      return portal;
-    };
-  }, [appTree, config]);
   const chat = useSessionChat({
     api,
     detail,
@@ -233,105 +165,16 @@ export function SessionView(props: SessionViewProps) {
     getPortal,
     prepareMessagePage,
     prepareApprovalPage,
-    modelId: modelSelection.showModelSelector
-      ? modelSelection.effectiveModelId
-      : selectedModelId,
-    reasoningEffort: modelSelection.effectiveReasoningEffort,
+    ...settings.modelOptions,
     firstMessage: props.firstMessage,
     firstAttachments: props.firstAttachments,
     firstReferences: props.firstReferences,
     liveActivity: props.liveActivity,
     onChanged: props.onChanged,
   });
-  const [autoApprove, setAutoApprove] = useState(
-    detail.session.autoApproveTasks === true,
-  );
   const [directStartError, setDirectStartError] = useState<string>();
-  const identityApi = useApiHolder().get(identityApiRef);
-  const [viewerRef, setViewerRef] = useState<string>();
-  useEffect(() => {
-    if (!identityApi) return undefined;
-    let cancelled = false;
-    identityApi.getBackstageIdentity().then(
-      identity => {
-        if (!cancelled) setViewerRef(identity.userEntityRef);
-      },
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [identityApi]);
-  const onDemandToolCount = Object.values(tools).filter(
-    tool => tool.onDemand === true,
-  ).length;
+  const viewerRef = useViewerRef();
   const toolResults = useApiHolder().get(aiChatToolResultsApiRef);
-  const [toolsetError, setToolsetError] = useState<string>();
-
-  const changeModel = useCallback(
-    async (nextModelId: string) => {
-      const beforeModel = selectedModelId;
-      const beforeReasoning = selectedReasoning;
-      const nextInfo = modelSelection.models.find(m => m.id === nextModelId);
-      const nextReasoning = nextInfo?.reasoning ? beforeReasoning : undefined;
-      setSelectedModelId(nextModelId);
-      setSelectedReasoning(nextReasoning);
-      try {
-        const updated = await api.updateSession(sessionId, {
-          modelId: nextModelId,
-          ...(!nextInfo?.reasoning && beforeReasoning !== undefined
-            ? { reasoningEffort: null }
-            : {}),
-        });
-        const resolvedModelId = updated.modelId ?? nextModelId;
-        setSelectedModelId(resolvedModelId);
-        setCommittedModelId(resolvedModelId);
-        setSelectedReasoning(updated.reasoningEffort);
-        setToolsetError(undefined);
-      } catch (error) {
-        setSelectedModelId(beforeModel);
-        setSelectedReasoning(beforeReasoning);
-        setToolsetError(describeError(error));
-      }
-    },
-    [api, modelSelection.models, selectedModelId, selectedReasoning, sessionId],
-  );
-
-  const changeReasoning = useCallback(
-    async (nextEffort: ChatReasoningEffort | undefined) => {
-      const beforeReasoning = selectedReasoning;
-      setSelectedReasoning(nextEffort);
-      try {
-        const updated = await api.updateSession(sessionId, {
-          reasoningEffort: nextEffort ?? null,
-        });
-        setSelectedReasoning(updated.reasoningEffort);
-        setToolsetError(undefined);
-      } catch (error) {
-        setSelectedReasoning(beforeReasoning);
-        setToolsetError(describeError(error));
-      }
-    },
-    [api, selectedReasoning, sessionId],
-  );
-
-  const changeAutoApprove = useCallback(
-    async (next: boolean) => {
-      const before = autoApprove;
-      setAutoApprove(next);
-      try {
-        const updated = await api.updateSession(sessionId, {
-          autoApproveTasks: next,
-        });
-        setAutoApprove(updated.autoApproveTasks === true);
-        setToolsetError(undefined);
-      } catch (error) {
-        setAutoApprove(before);
-        setToolsetError(describeError(error));
-      }
-    },
-    [api, autoApprove, sessionId],
-  );
 
   const startTask = useCallback(
     async (sourceId: string, input: JsonObject) => {
@@ -343,60 +186,18 @@ export function SessionView(props: SessionViewProps) {
     [api, chat, sessionId],
   );
 
-  const changeToolsets = useCallback(
-    async (next: string[]) => {
-      const before = enabled;
-      setEnabled(next);
-      try {
-        const session = await api.updateSession(detail.session.id, {
-          enabledToolsets: next,
-        });
-        setEnabled(session.enabledToolsets);
-        setToolsetError(undefined);
-      } catch (error) {
-        setEnabled(before);
-        setToolsetError(describeError(error));
-      }
-    },
-    [api, detail.session.id, enabled],
-  );
-
   const running = Boolean(chat.activeRun);
   const waiting = chat.activeRun?.status === 'waiting_approval';
   // A run that goes on, or a response on its way before the run is known.
   const inRun = running || chat.busy;
-  const onActivityChangeRef = useRef(props.onActivityChange);
-  onActivityChangeRef.current = props.onActivityChange;
-  const wasActiveRef = useRef(false);
-  const hasAssistantReply = chat.messages.some(m => m.role === 'assistant');
-
-  useEffect(() => {
-    const waitingApproval = waiting || chat.awaiting.length > 0;
-    if (waitingApproval) {
-      wasActiveRef.current = true;
-      onActivityChangeRef.current?.('waiting_approval');
-      return;
-    }
-    if (inRun) {
-      wasActiveRef.current = true;
-      onActivityChangeRef.current?.('running');
-      return;
-    }
-    if (wasActiveRef.current) {
-      wasActiveRef.current = false;
-      onActivityChangeRef.current?.(
-        !chat.error && hasAssistantReply ? 'replied' : 'idle',
-      );
-      return;
-    }
-    onActivityChangeRef.current?.('idle');
-  }, [chat.awaiting.length, chat.error, hasAssistantReply, inRun, waiting]);
-
-  useEffect(() => {
-    return () => {
-      onActivityChangeRef.current?.('idle');
-    };
-  }, []);
+  useReportActivity({
+    waitingApproval: waiting || chat.awaiting.length > 0,
+    inRun,
+    replied:
+      !chat.error &&
+      chat.messages.some(message => message.role === 'assistant'),
+    onActivityChange: props.onActivityChange,
+  });
   const queueMax = inputConfig?.queueMaxMessages ?? DEFAULT_QUEUE_MAX;
   const rejections = useMemo(() => new RejectionNotes(), []);
   const images = inputConfig?.images;
@@ -426,10 +227,13 @@ export function SessionView(props: SessionViewProps) {
   // the box once that message was taken.
   const { take } = contents;
   const { send: chatSend, queueMessage: chatQueueMessage } = chat;
-  const send = useCallback(
-    async (draft: OutgoingMessage) => {
+  const sendWithReferences = useCallback(
+    async (
+      draft: OutgoingMessage,
+      deliver: (message: OutgoingMessage) => Promise<boolean>,
+    ) => {
       const box = take();
-      const sent = await chatSend(
+      const sent = await deliver(
         box.references.length > 0
           ? { ...draft, references: box.references }
           : draft,
@@ -437,20 +241,15 @@ export function SessionView(props: SessionViewProps) {
       if (sent) box.sent();
       return sent;
     },
-    [chatSend, take],
+    [take],
+  );
+  const send = useCallback(
+    (draft: OutgoingMessage) => sendWithReferences(draft, chatSend),
+    [chatSend, sendWithReferences],
   );
   const queueMessage = useCallback(
-    async (draft: OutgoingMessage) => {
-      const box = take();
-      const sent = await chatQueueMessage(
-        box.references.length > 0
-          ? { ...draft, references: box.references }
-          : draft,
-      );
-      if (sent) box.sent();
-      return sent;
-    },
-    [chatQueueMessage, take],
+    (draft: OutgoingMessage) => sendWithReferences(draft, chatQueueMessage),
+    [chatQueueMessage, sendWithReferences],
   );
   const queue = useQueueAdapter({
     queued: chat.queue,
@@ -486,110 +285,15 @@ export function SessionView(props: SessionViewProps) {
     if (!putBackIntoBox(runtime, firstNotSent)) return;
     if (firstNotSent.references) addReferences(firstNotSent.references);
   }, [addReferences, firstNotSent, runtime]);
-  // While a run goes on the box takes messages: Enter inserts, Ctrl or Cmd
-  // with Enter queues, and a run that waits for a decision only queues.
-  let hint: string | undefined;
-  let placeholder: string | undefined;
-  if (waiting) {
-    hint =
-      'An action waits for your decision. New messages can only be queued; they are sent when the run ends.';
-    placeholder = 'Write a message to queue (Enter or Ctrl/Cmd+Enter queues)';
-  } else if (running) {
-    placeholder =
-      'Write a message (Enter adds it to the run, Ctrl/Cmd+Enter queues it, Shift+Enter starts a new line)';
-  } else if (chat.queuePaused) {
-    hint = 'After you send, the queue continues when this run ends.';
-  }
-
   const shared = detail.shared;
   const readOnly = Boolean(shared);
-  const [shares, setShares] = useState<ChatShare[]>([]);
-  const [shareOpen, setShareOpen] = useState(false);
-  const [shareError, setShareError] = useState<string>();
-  const [sharesStatus, setSharesStatus] = useState<
-    'loading' | 'loaded' | 'error'
-  >('loading');
-  const [sharesLoadError, setSharesLoadError] = useState<string>();
-  const [forking, setForking] = useState(false);
-
-  useEffect(() => {
-    if (readOnly) return () => undefined;
-    let cancelled = false;
-    setSharesStatus('loading');
-    api
-      .listShares(sessionId)
-      .then(list => {
-        if (cancelled) return;
-        setShares(list);
-        setSharesStatus('loaded');
-        setSharesLoadError(undefined);
-      })
-      .catch(cause => {
-        // Shown in the share dialog, so the owner knows why Copy link is
-        // missing and which shares exist.
-        if (cancelled) return;
-        setSharesStatus('error');
-        setSharesLoadError(describeError(cause));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [api, sessionId, readOnly]);
-
-  const openShareDialog = () => {
-    const opening = !shareOpen;
-    setShareOpen(opening);
-    // When the list failed to load, opening the dialog tries again.
-    if (!opening || sharesStatus !== 'error' || readOnly) return;
-    setSharesStatus('loading');
-    api.listShares(sessionId).then(
-      list => {
-        setShares(list);
-        setSharesStatus('loaded');
-        setSharesLoadError(undefined);
-      },
-      cause => {
-        setSharesStatus('error');
-        setSharesLoadError(describeError(cause));
-      },
-    );
-  };
-
-  const activeLiveShares = shares.filter(s => s.mode === 'live' && !s.expired);
-
-  const stopLiveShare = async (shareId: string) => {
-    setShareError(undefined);
-    try {
-      await api.revokeShare(sessionId, shareId);
-      setShares(prev => prev.filter(s => s.id !== shareId));
-    } catch (cause) {
-      setShareError(describeError(cause));
-    }
-  };
-
-  const forkingRef = useRef(false);
-  const onForked = props.onForked;
-  const fork = useCallback(
-    async (upToSeq?: number) => {
-      if (forkingRef.current) return;
-      forkingRef.current = true;
-      setForking(true);
-      setShareError(undefined);
-      try {
-        const created =
-          upToSeq !== undefined
-            ? await api.forkSession(sessionId, { upToSeq })
-            : await api.forkSession(sessionId);
-        onForked?.(created);
-      } catch (cause) {
-        setShareError(describeError(cause));
-      } finally {
-        forkingRef.current = false;
-        setForking(false);
-      }
-    },
-    [api, sessionId, onForked],
-  );
+  const sharing = useSessionShares({
+    api,
+    sessionId,
+    readOnly,
+    onForked: props.onForked,
+  });
+  const { fork, forking } = sharing;
   const forkFromSeq = useCallback(
     (seq: number) => {
       void fork(seq);
@@ -611,278 +315,14 @@ export function SessionView(props: SessionViewProps) {
 
   const delegationEnabled =
     !readOnly && inputConfig?.delegation?.enabled === true;
-  const [delegationDrafts, setDelegationDrafts] = useState<DelegationDraft[]>(
-    [],
-  );
-  const [delegations, setDelegations] = useState<ChatDelegationSummary[]>([]);
-  const [busyDelegationId, setBusyDelegationId] = useState<string>();
-  const [delegationBusyDraftId, setDelegationBusyDraftId] = useState<string>();
-  const [delegationError, setDelegationError] = useState<string>();
-  const [delegationDraftsError, setDelegationDraftsError] = useState<string>();
-  // Updated during render so an in-flight refresh can see a session change
-  // before its effect cleanup runs.
-  const delegationSessionRef = useRef(sessionId);
-  delegationSessionRef.current = sessionId;
-  const chatReloadRef = useRef(chat.reload);
-  chatReloadRef.current = chat.reload;
-  const deliveredDelegationIdsRef = useRef<Set<string>>(new Set());
-  const deliveredSeededSessionRef = useRef<string | undefined>(undefined);
-
-  useEffect(() => {
-    deliveredDelegationIdsRef.current = new Set();
-    deliveredSeededSessionRef.current = undefined;
-    setDelegationDraftsError(undefined);
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const authErr = params.get('delegationAuthError');
-    if (authErr) {
-      setDelegationError(`Delegation authorization failed: ${authErr}`);
-    }
-  }, [sessionId]);
-
-  const applyDelegationsList = useCallback(
-    (
-      requestedSessionId: string,
-      items: ChatDelegationSummary[],
-      allowReload: boolean,
-      freshSinceMs?: number,
-    ) => {
-      if (delegationSessionRef.current !== requestedSessionId) return;
-      const isSeeded = deliveredSeededSessionRef.current === requestedSessionId;
-      let hasNewDelivery = false;
-      for (const item of items) {
-        if (item.reportDeliveredAt) {
-          const unseen = !deliveredDelegationIdsRef.current.has(item.id);
-          const deliveredAtMs = Date.parse(item.reportDeliveredAt);
-          const isFresh =
-            freshSinceMs !== undefined &&
-            Number.isFinite(deliveredAtMs) &&
-            deliveredAtMs >= freshSinceMs;
-          if (unseen && ((allowReload && isSeeded) || isFresh)) {
-            hasNewDelivery = true;
-          }
-          deliveredDelegationIdsRef.current.add(item.id);
-        }
-      }
-      deliveredSeededSessionRef.current = requestedSessionId;
-      setDelegations(items);
-      if (hasNewDelivery) {
-        void chatReloadRef.current();
-      }
-    },
-    [],
-  );
-
-  const loadDelegationState = useCallback(
-    async (
-      requestedSessionId: string,
-      allowReload: boolean,
-      freshSinceMs?: number,
-      isCancelled?: () => boolean,
-    ) => {
-      if (!delegationEnabled) return;
-      const [draftsResult, delegationsResult] = await Promise.allSettled([
-        api.listDelegationDrafts
-          ? api.listDelegationDrafts(requestedSessionId)
-          : Promise.resolve([]),
-        api.listDelegations
-          ? api.listDelegations(requestedSessionId)
-          : Promise.resolve([]),
-      ]);
-      if (
-        isCancelled?.() ||
-        delegationSessionRef.current !== requestedSessionId
-      ) {
-        return;
-      }
-      if (draftsResult.status === 'fulfilled') {
-        setDelegationDrafts(draftsResult.value);
-        setDelegationDraftsError(undefined);
-      } else {
-        setDelegationDraftsError(describeError(draftsResult.reason));
-      }
-      if (delegationsResult.status === 'fulfilled') {
-        applyDelegationsList(
-          requestedSessionId,
-          delegationsResult.value,
-          allowReload,
-          freshSinceMs,
-        );
-      }
-    },
-    [api, applyDelegationsList, delegationEnabled],
-  );
-
-  const refreshDelegations = useCallback(async () => {
-    await loadDelegationState(sessionId, true);
-  }, [loadDelegationState, sessionId]);
-
-  useEffect(() => {
-    if (!delegationEnabled) return undefined;
-    let cancelled = false;
-    const requestedSessionId = sessionId;
-    const freshSinceMs = Date.now() - 5_000;
-    void loadDelegationState(
-      requestedSessionId,
-      false,
-      freshSinceMs,
-      () => cancelled,
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    delegationEnabled,
-    loadDelegationState,
+  const delegation = useDelegations({
+    api,
     sessionId,
+    enabled: delegationEnabled,
     inRun,
-    chat.settledCount,
-  ]);
-
-  const hasActiveDelegation = delegations.some(
-    d =>
-      d.status === 'running' ||
-      (d.status === 'completed' && !d.reportDeliveredAt),
-  );
-
-  useEffect(() => {
-    if (!delegationEnabled || !hasActiveDelegation) return undefined;
-    const DELEGATION_POLL_MS = 5_000;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const start = () => {
-      if (timer !== undefined) return;
-      timer = setInterval(() => {
-        void refreshDelegations();
-      }, DELEGATION_POLL_MS);
-    };
-    const stop = () => {
-      if (timer === undefined) return;
-      clearInterval(timer);
-      timer = undefined;
-    };
-    const isHidden = () =>
-      typeof document !== 'undefined' && document.visibilityState === 'hidden';
-    if (!isHidden()) {
-      start();
-    }
-    const onVisibilityChange = () => {
-      if (isHidden()) {
-        stop();
-      } else {
-        void refreshDelegations();
-        start();
-      }
-    };
-    if (typeof document !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibilityChange);
-    }
-    return () => {
-      stop();
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', onVisibilityChange);
-      }
-    };
-  }, [delegationEnabled, hasActiveDelegation, refreshDelegations]);
-
-  const confirmDelegationDraft = useCallback(
-    async (draftId: string) => {
-      if (!api.authorizeDelegationDraft) return;
-      setDelegationBusyDraftId(draftId);
-      setDelegationError(undefined);
-      try {
-        const redirectAfter =
-          typeof window !== 'undefined'
-            ? `${window.location.pathname}${window.location.search}`
-            : undefined;
-        const res = await api.authorizeDelegationDraft(sessionId, draftId, {
-          ...(redirectAfter ? { redirectAfter } : {}),
-        });
-        if (typeof window !== 'undefined') {
-          window.location.assign(res.authorizationUrl);
-        }
-      } catch (error) {
-        setDelegationError(describeError(error));
-      } finally {
-        setDelegationBusyDraftId(undefined);
-      }
-    },
-    [api, sessionId],
-  );
-
-  const rejectDelegationDraft = useCallback(
-    async (draftId: string) => {
-      if (!api.rejectDelegationDraft) return;
-      setDelegationBusyDraftId(draftId);
-      setDelegationError(undefined);
-      try {
-        await api.rejectDelegationDraft(sessionId, draftId);
-        setDelegationDrafts(prev => prev.filter(d => d.id !== draftId));
-      } catch (error) {
-        setDelegationError(describeError(error));
-      } finally {
-        setDelegationBusyDraftId(undefined);
-      }
-    },
-    [api, sessionId],
-  );
-
-  const approveDelegationStep = useCallback(
-    async (
-      delegationId: string,
-      stepId: string,
-      decision: 'approve' | 'reject',
-    ) => {
-      if (!api.approveDelegationStep) return;
-      setBusyDelegationId(delegationId);
-      setDelegationError(undefined);
-      try {
-        await api.approveDelegationStep(sessionId, delegationId, {
-          stepId,
-          decision,
-        });
-        await refreshDelegations();
-      } catch (error) {
-        setDelegationError(describeError(error));
-      } finally {
-        setBusyDelegationId(undefined);
-      }
-    },
-    [api, refreshDelegations, sessionId],
-  );
-
-  const appendDelegationMessage = useCallback(
-    async (delegationId: string, message: string) => {
-      if (!api.appendDelegationMessage) return;
-      setBusyDelegationId(delegationId);
-      setDelegationError(undefined);
-      try {
-        await api.appendDelegationMessage(sessionId, delegationId, { message });
-        await refreshDelegations();
-      } catch (error) {
-        setDelegationError(describeError(error));
-      } finally {
-        setBusyDelegationId(undefined);
-      }
-    },
-    [api, refreshDelegations, sessionId],
-  );
-
-  const stopDelegation = useCallback(
-    async (delegationId: string) => {
-      if (!api.stopDelegation) return;
-      setBusyDelegationId(delegationId);
-      setDelegationError(undefined);
-      try {
-        await api.stopDelegation(sessionId, delegationId);
-        await refreshDelegations();
-      } catch (error) {
-        setDelegationError(describeError(error));
-      } finally {
-        setBusyDelegationId(undefined);
-      }
-    },
-    [api, refreshDelegations, sessionId],
-  );
+    settledCount: chat.settledCount,
+    onReportDelivered: chat.reload,
+  });
 
   const taskActions = {
     tokenExchangeEnabled: inputConfig?.tokenExchange?.enabled === true,
@@ -898,113 +338,54 @@ export function SessionView(props: SessionViewProps) {
       <AssistantRuntimeProvider runtime={runtime}>
         <AttachmentLoaderContext.Provider value={loadAttachment}>
           <ThreadPrimitive.Root className={cx('chat-main')}>
-            {!readOnly && activeLiveShares.length > 0 && (
-              <div
-                className={cx('share-live-banner')}
-                role="status"
-                aria-label="Live sharing"
-              >
-                <span>Live sharing with:</span>
-                {activeLiveShares.map(share => (
-                  <span key={share.id} className={cx('share-live-recipient')}>
-                    <ShareRecipientLabel share={share} />
-                    <Button
-                      variant="tertiary"
-                      size="small"
-                      onPress={() => stopLiveShare(share.id)}
-                      aria-label={`Stop live sharing with ${shareRecipientText(
-                        share,
-                      )}`}
-                    >
-                      Stop
-                    </Button>
-                  </span>
-                ))}
-              </div>
+            {!readOnly && (
+              <LiveShareBanner
+                shares={sharing.shares}
+                onStop={sharing.stopLiveShare}
+              />
             )}
             {shared && (
-              <div
-                className={cx('share-readonly-banner')}
-                role="status"
-                aria-label="Shared conversation"
-              >
-                <span>
-                  {shared.mode === 'snapshot'
-                    ? `Shared snapshot${
-                        shared.snapshotAt
-                          ? ` (${formatTime(shared.snapshotAt)})`
-                          : ''
-                      } — read-only`
-                    : `Shared live conversation${
-                        shared.expiresAt
-                          ? ` (expires ${formatTime(shared.expiresAt)})`
-                          : ''
-                      } — read-only`}
-                </span>
-                <Button
-                  variant="secondary"
-                  size="small"
-                  isDisabled={forking}
-                  onPress={() => void fork()}
-                >
-                  {forking ? 'Copying…' : 'Copy to my sessions'}
-                </Button>
-              </div>
+              <SharedConversationBanner
+                shared={shared}
+                forking={forking}
+                onFork={() => void fork()}
+              />
             )}
             {!readOnly && (
-              <div className={cx('session-toolbar')}>
-                <ToolsetPanel
-                  toolsets={toolsets}
-                  enabled={enabled}
-                  disabled={running}
-                  onDemandCount={onDemandToolCount}
-                  onChange={changeToolsets}
-                />
-                <div className={cx('session-toolbar-actions')}>
-                  <Button
-                    variant="tertiary"
-                    size="small"
-                    iconStart={<RiGitBranchLine size="1em" />}
-                    isDisabled={forking}
-                    onPress={() => void fork()}
-                  >
-                    {forking ? 'Forking…' : 'Fork'}
-                  </Button>
-                  <Button
-                    className={cx('session-toolbar-share')}
-                    variant="tertiary"
-                    size="small"
-                    iconStart={<RiShareForwardLine size="1em" />}
-                    onPress={openShareDialog}
-                  >
-                    Share
-                  </Button>
-                </div>
-              </div>
+              <SessionToolbar
+                toolsets={toolsets}
+                enabledToolsets={settings.enabledToolsets}
+                running={running}
+                tools={tools}
+                onToolsetsChange={settings.changeToolsets}
+                forking={forking}
+                onFork={() => void fork()}
+                onShare={sharing.toggleDialog}
+              />
             )}
-            {!readOnly && shareOpen && (
+            {!readOnly && sharing.dialogOpen && (
               <ShareDialog
                 api={api}
                 sessionId={sessionId}
                 shareUrl={`${
                   typeof window !== 'undefined' ? window.location.origin : ''
                 }${chatRootPath}/${encodeURIComponent(sessionId)}`}
-                shares={shares}
-                sharesStatus={sharesStatus}
-                sharesLoadError={sharesLoadError}
-                onSharesChange={setShares}
-                onClose={() => setShareOpen(false)}
+                shares={sharing.shares}
+                sharesStatus={sharing.status}
+                sharesLoadError={sharing.loadError}
+                onSharesChange={sharing.setShares}
+                onClose={sharing.closeDialog}
               />
             )}
-            {(toolsetError ||
-              shareError ||
+            {(settings.error ||
+              sharing.error ||
               directStartError ||
-              (sharesLoadError && !shareOpen)) && (
+              (sharing.loadError && !sharing.dialogOpen)) && (
               <div className={cx('chat-error')} role="alert">
-                {toolsetError ??
-                  shareError ??
+                {settings.error ??
+                  sharing.error ??
                   directStartError ??
-                  `Could not load the shares: ${sharesLoadError}`}
+                  `Could not load the shares: ${sharing.loadError}`}
               </div>
             )}
             <MessageList
@@ -1044,69 +425,12 @@ export function SessionView(props: SessionViewProps) {
               runUsage={chat.runUsage}
               loadModelInputs={shared ? undefined : loadModelInputs}
             />
-            {delegationEnabled &&
-              (delegations.length > 0 ||
-                delegationDrafts.length > 0 ||
-                delegationError ||
-                delegationDraftsError) && (
-                <div className={cx('delegation-region')}>
-                  <DelegationsPanel
-                    delegations={delegations}
-                    workflowUiBaseUrl={
-                      inputConfig?.delegation?.workflowUiBaseUrl
-                    }
-                    busyDelegationId={busyDelegationId}
-                    error={
-                      delegationDrafts.length === 0
-                        ? delegationError
-                        : undefined
-                    }
-                    onApproveStep={(id, stepId, decision) =>
-                      void approveDelegationStep(id, stepId, decision)
-                    }
-                    onAppendMessage={(id, msg) =>
-                      appendDelegationMessage(id, msg)
-                    }
-                    onStop={id => void stopDelegation(id)}
-                  />
-                  {delegationDraftsError && (
-                    <div
-                      className={cx('delegation-load-error')}
-                      role="alert"
-                      data-testid="delegation-drafts-error"
-                    >
-                      <span>
-                        Could not load delegation drafts:{' '}
-                        {delegationDraftsError}
-                      </span>
-                      <Button
-                        variant="secondary"
-                        size="small"
-                        onPress={() => void refreshDelegations()}
-                      >
-                        Retry
-                      </Button>
-                    </div>
-                  )}
-                  {delegationDrafts.map(draft => (
-                    <DelegationPlanCard
-                      key={draft.id}
-                      draft={draft}
-                      busy={delegationBusyDraftId === draft.id}
-                      error={delegationError}
-                      onConfirm={id => void confirmDelegationDraft(id)}
-                      onReject={id => void rejectDelegationDraft(id)}
-                    />
-                  ))}
-                  {delegations.length === 0 &&
-                    delegationDrafts.length === 0 &&
-                    delegationError && (
-                      <div className={cx('chat-error')} role="alert">
-                        {delegationError}
-                      </div>
-                    )}
-                </div>
-              )}
+            {delegationEnabled && (
+              <DelegationRegion
+                delegation={delegation}
+                workflowUiBaseUrl={inputConfig?.delegation?.workflowUiBaseUrl}
+              />
+            )}
             {!readOnly && (
               <div className={cx('chat-composer-dock')}>
                 <ComposerQueue
@@ -1128,8 +452,11 @@ export function SessionView(props: SessionViewProps) {
                   onRecoverDraft={recoverQueueDraft}
                 />
                 <Composer
-                  hint={hint}
-                  placeholder={placeholder}
+                  {...composerTexts({
+                    waiting,
+                    running,
+                    queuePaused: chat.queuePaused,
+                  })}
                   sendLabel={waiting ? 'Queue' : undefined}
                   canQueue={running && !waiting}
                   canStop={running}
@@ -1147,17 +474,17 @@ export function SessionView(props: SessionViewProps) {
                     modelId: modelSelection.effectiveModelId,
                     reasoningEffort: modelSelection.effectiveReasoningEffort,
                     disabled: inRun,
-                    onModelChange: changeModel,
-                    onReasoningChange: changeReasoning,
+                    onModelChange: settings.changeModel,
+                    onReasoningChange: settings.changeReasoning,
                   }}
                   directStarts={inputConfig?.directStarts}
                   onDirectStart={startTask}
                   autoApprove={
                     inputConfig?.allowAutoApproveTasks
                       ? {
-                          enabled: autoApprove,
+                          enabled: settings.autoApprove,
                           disabled: inRun,
-                          onChange: changeAutoApprove,
+                          onChange: settings.changeAutoApprove,
                         }
                       : undefined
                   }

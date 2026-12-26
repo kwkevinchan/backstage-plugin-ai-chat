@@ -34,8 +34,8 @@ import {
   INSERT_LIMIT_TEXT,
   QUEUED_GONE_TEXT,
   RUN_NOT_RUNNING_TEXT,
-  useSessionChat,
-} from '../../application/useSessionChat';
+} from '../../application/sessionChatHelpers';
+import { useSessionChat } from '../../application/useSessionChat';
 import { toCompleteAttachment } from './attachmentAdapter';
 import { insertedItemId, useQueueAdapter } from './queueAdapter';
 

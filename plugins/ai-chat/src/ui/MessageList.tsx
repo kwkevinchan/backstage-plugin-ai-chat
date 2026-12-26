@@ -42,7 +42,6 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { useCopyToClipboard } from '../application/useCopyToClipboard';
-import type { DecisionInfo, RunEndNotice } from '../domain/itemsToMessages';
 import { runIdOfMessage } from '../domain/modelInputs';
 import { referenceInputOf, type ShownReference } from '../domain/references';
 import { UPDATE_PLAN_TOOL } from '../domain/plan';
@@ -52,6 +51,11 @@ import type {
   ChatUnreadData,
   OutgoingMessage,
 } from '../domain/types';
+import {
+  RUN_STOPPED_TEXT,
+  type DecisionInfo,
+  type RunEndNotice,
+} from '../domain/sessionState';
 import {
   partitionWorkSteps,
   workStepsSummary,
@@ -770,8 +774,7 @@ export function MessageList(props: MessageListProps) {
                       )}
                       {hasBottomNotice && !props.busy && (
                         <div className={cx('chat-notice')} role="status">
-                          {props.runEndNotice?.text ??
-                            'The last run stopped before it gave an answer.'}
+                          {props.runEndNotice?.text ?? RUN_STOPPED_TEXT}
                           {props.onRetry ? (
                             <>
                               {' '}

@@ -16,12 +16,8 @@
 
 import { messageIdOfRun } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { answer, call, detail, inserted, items, run, user } from '../testData';
-import {
-  decisionsOf,
-  lastRunInterrupted,
-  lastUserDraft,
-  itemsToMessages,
-} from './itemsToMessages';
+import { itemsToMessages } from './itemsToMessages';
+import { decisionsOf, lastRunInterrupted, lastUserDraft } from './sessionState';
 
 const text = (t: string) => ({ kind: 'agent_message' as const, text: t });
 

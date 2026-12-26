@@ -22,7 +22,8 @@ import { aiChatToolResultsApiRef } from '@kwkevinchan/backstage-plugin-ai-chat-r
 import type { ChatExpiredSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { useSessionRuntime } from '../adapters/assistantUi/sessionRuntime';
 import { describeError } from '../application/describeError';
-import { decisionsOf, itemsToMessages } from '../domain/itemsToMessages';
+import { itemsToMessages } from '../domain/itemsToMessages';
+import { decisionsOf } from '../domain/sessionState';
 import { runUsageByMessage } from '../domain/runUsage';
 import { AttachmentLoaderContext } from './Attachments';
 import { MessageList } from './MessageList';

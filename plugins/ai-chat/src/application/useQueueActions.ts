@@ -29,7 +29,7 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
 import { describeError, errorNameOf } from './describeError';
-import type { pendingInserts } from '../domain/itemsToMessages';
+import type { pendingInserts } from '../domain/sessionState';
 import type {
   ChatRequestBody,
   ChatUiMessage,

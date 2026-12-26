@@ -27,7 +27,7 @@ import {
 } from '@remixicon/react';
 import type { ChatTool } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatToolResultsApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
-import type { DecisionInfo } from '../domain/itemsToMessages';
+import type { DecisionInfo } from '../domain/sessionState';
 import {
   deniedReasonText,
   isDelegationInformationMissing,

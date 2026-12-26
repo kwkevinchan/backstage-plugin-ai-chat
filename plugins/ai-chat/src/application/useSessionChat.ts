@@ -18,7 +18,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useChat } from '@ai-sdk/react';
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai';
 import {
-  modelEndReasonMessage,
   type ChatAttachment,
   type ChatNoticeData,
   type ChatPageContext,
@@ -39,17 +38,19 @@ import {
   isLastDecision,
   toolNameOfCall,
 } from '../domain/approval';
+import { itemsToMessages } from '../domain/itemsToMessages';
+import {
+  attachPersistedSeq,
+  collapseLastAnswer,
+} from '../domain/retryMessages';
+import { runUsageByMessage } from '../domain/runUsage';
 import {
   decisionsOf,
-  itemsToMessages,
-  lastRetryableRunId,
-  lastRunInterrupted,
   lastUserDraft,
   pendingInserts,
-  runEndNoticeOf,
-  type RunEndNotice,
-} from '../domain/itemsToMessages';
-import { runUsageByMessage } from '../domain/runUsage';
+  runEndNoticeOfStream,
+  runEndStateOf,
+} from '../domain/sessionState';
 import type {
   ChatRequestBody,
   ChatUiMessage,
@@ -70,18 +71,6 @@ import {
 import { useCrossTabSync } from './useCrossTabSync';
 import { useQueueActions } from './useQueueActions';
 import { useStreamReconnect } from './useStreamReconnect';
-
-export {
-  INSERT_LIMIT_TEXT,
-  MAX_STREAM_RECONNECTS,
-  QUEUE_CHANGED_TEXT,
-  QUEUE_FULL_TEXT,
-  QUEUED_GONE_TEXT,
-  RECONNECT_FIRST_WAIT_MS,
-  RECONNECT_MAX_WAIT_MS,
-  RUN_CANNOT_TAKE_TEXT,
-  RUN_NOT_RUNNING_TEXT,
-} from './sessionChatHelpers';
 
 export interface UseSessionChatOptions {
   api: AiChatApi;
@@ -143,49 +132,6 @@ export interface UseSessionChatOptions {
  *   decisions are all stored. After a decision made here nothing carries on by
  *   itself: the response of that decision does it.
  */
-/** Collapses the trailing answer text of the last assistant message into a `Previous answer` part. */
-function collapseLastAnswer(messages: ChatUiMessage[]): ChatUiMessage[] {
-  // Unread inserted messages can follow the answer; they are skipped. A normal
-  // user message or a `Retried` divider stops the search, so the answer of the
-  // previous question is never collapsed.
-  let index = messages.length - 1;
-  while (
-    index >= 0 &&
-    messages[index].parts.some(part => part.type === 'data-unread')
-  ) {
-    index -= 1;
-  }
-  const last = messages[index];
-  if (!last || last.role !== 'assistant') return messages;
-  let lastToolIdx = -1;
-  for (let i = last.parts.length - 1; i >= 0; i -= 1) {
-    if ('toolCallId' in last.parts[i]) {
-      lastToolIdx = i;
-      break;
-    }
-  }
-  let textIdx = -1;
-  for (let i = last.parts.length - 1; i > lastToolIdx; i -= 1) {
-    if (last.parts[i].type === 'text') {
-      textIdx = i;
-      break;
-    }
-  }
-  if (textIdx < 0) return messages;
-  const textPart = last.parts[textIdx] as { type: 'text'; text: string };
-  const nextParts = [...last.parts];
-  nextParts[textIdx] = {
-    type: 'data-previous-answer',
-    id: `previous-answer-${last.id}-${textIdx}`,
-    data: { text: textPart.text },
-  };
-  return [
-    ...messages.slice(0, index),
-    { ...last, parts: nextParts },
-    ...messages.slice(index + 1),
-  ];
-}
-
 export function useSessionChat(options: UseSessionChatOptions) {
   const { api, onChanged } = options;
   const onChangedRef = useRef(onChanged);
@@ -194,6 +140,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
   const [initial] = useState(() => ({
     detail: options.detail,
     messages: itemsToMessages(options.detail),
+    runEnd: runEndStateOf(options.detail),
   }));
   const pageRef = useRef(options.page);
   pageRef.current = options.page;
@@ -240,15 +187,17 @@ export function useSessionChat(options: UseSessionChatOptions) {
   const [runs, setRuns] = useState(initial.detail.runs);
   /** The stream said its run completed: its usage is in the stored session. */
   const completedRun = useRef(false);
-  const [interrupted, setInterrupted] = useState(() =>
-    lastRunInterrupted(initial.detail),
-  );
-  const [runEndNotice, setRunEndNotice] = useState<RunEndNotice | undefined>(
-    () => runEndNoticeOf(initial.detail),
-  );
-  const [retryRunId, setRetryRunId] = useState<string | undefined>(() =>
-    lastRetryableRunId(initial.detail),
-  );
+  const [interrupted, setInterrupted] = useState(initial.runEnd.interrupted);
+  const [runEndNotice, setRunEndNotice] = useState(initial.runEnd.runEndNotice);
+  const [retryRunId, setRetryRunId] = useState(initial.runEnd.retryRunId);
+  /** Shows the runs of a session that was read again, and how the last one ended. */
+  const showRuns = useCallback((detail: ChatSessionDetail) => {
+    const end = runEndStateOf(detail);
+    setRuns(detail.runs);
+    setInterrupted(end.interrupted);
+    setRunEndNotice(end.runEndNotice);
+    setRetryRunId(end.retryRunId);
+  }, []);
   const [resendDraft, setResendDraft] = useState(() =>
     lastUserDraft(initial.detail.items),
   );
@@ -438,24 +387,9 @@ export function useSessionChat(options: UseSessionChatOptions) {
         } else if (status !== 'waiting_approval') {
           if (!initial.detail.shared) {
             setRetryRunId(runId);
-            const reasonMessage = endReason
-              ? modelEndReasonMessage(endReason)
-              : undefined;
-            if (reasonMessage !== undefined) {
-              runEndedWithNotice.current = true;
-              setRunEndNotice({
-                text: reasonMessage,
-                kind: status === 'completed' ? 'truncated' : 'failed',
-              });
-            } else if (status !== 'completed') {
-              runEndedWithNotice.current = true;
-              setRunEndNotice({
-                text: 'The last run stopped before it gave an answer.',
-                kind: 'failed',
-              });
-            } else {
-              setRunEndNotice(undefined);
-            }
+            const endNotice = runEndNoticeOfStream(status, endReason);
+            if (endNotice) runEndedWithNotice.current = true;
+            setRunEndNotice(endNotice);
           }
         }
         // The run is over: the next drop of a connection starts a new count.
@@ -525,10 +459,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         api.getSession(sessionId).then(
           detail => {
             if (!mounted.current) return;
-            setRuns(detail.runs);
-            setRunEndNotice(runEndNoticeOf(detail));
-            setRetryRunId(lastRetryableRunId(detail));
-            setInterrupted(lastRunInterrupted(detail));
+            showRuns(detail);
             if (detail.items.length > 0) {
               const persisted = itemsToMessages(detail);
               chatRef.current?.setMessages(current =>
@@ -567,12 +498,9 @@ export function useSessionChat(options: UseSessionChatOptions) {
         if (!mounted.current) return;
         chatRef.current?.setMessages(itemsToMessages(detail));
         setActiveRun(detail.run);
-        setRuns(detail.runs);
+        showRuns(detail);
         applyQueue(detail.queue, true);
         setPending(pendingInserts(detail));
-        setInterrupted(lastRunInterrupted(detail));
-        setRunEndNotice(runEndNoticeOf(detail));
-        setRetryRunId(lastRetryableRunId(detail));
         setResendDraft(lastUserDraft(detail.items));
         setDecisions(decisionsOf(detail.items));
         if (opts?.carryOn && detail.resumable && !carryOnTried.current) {
@@ -587,7 +515,7 @@ export function useSessionChat(options: UseSessionChatOptions) {
         if (mounted.current) setFailure(describeError(error));
       }
     },
-    [api, applyQueue, scheduleReconnect, sessionId],
+    [api, applyQueue, scheduleReconnect, sessionId, showRuns],
   );
   reloadRef.current = reload;
 
@@ -1046,34 +974,4 @@ export function useSessionChat(options: UseSessionChatOptions) {
     decide,
     stop,
   };
-}
-
-/**
- * Copies persisted item sequence numbers from a fresh session snapshot onto
- * matching live messages when their count and roles align, without replacing
- * message ids or parts.
- */
-function attachPersistedSeq(
-  current: ChatUiMessage[],
-  persisted: readonly ChatUiMessage[],
-): ChatUiMessage[] {
-  if (current.length === 0 || current.length !== persisted.length) {
-    return current;
-  }
-  let changed = false;
-  const next = current.map((message, index) => {
-    const stored = persisted[index];
-    if (message.role !== stored.role) return message;
-    const seq = stored.metadata?.seq;
-    if (seq === undefined || message.metadata?.seq === seq) return message;
-    changed = true;
-    return {
-      ...message,
-      metadata: {
-        ...message.metadata,
-        seq,
-      },
-    };
-  });
-  return changed ? next : current;
 }
