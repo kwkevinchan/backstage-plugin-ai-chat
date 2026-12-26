@@ -30,7 +30,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
-| `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 15     |
+| `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 23     |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend`                              | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                              | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`                   | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`                   | 15     |
@@ -604,23 +604,31 @@ export const createIssueResult = AiChatToolResultBlueprint.make({
 
 前端外掛：聊天頁面、側邊面板、實體頁的分頁。
 
-| 匯出                              | 類型      | 用途                                                   |
-| --------------------------------- | --------- | ------------------------------------------------------ |
-| `aiChatPlugin`                    | const     | 舊前端系統的外掛                                       |
-| `AiChatPage`                      | const     | 聊天頁面：對話清單、目前的對話和輸入框                 |
-| `AiChatPanel`                     | function  | 側邊面板                                               |
-| `EntityAiChatContent`             | const     | 實體頁的分頁：列出綁定這個實體的對話                   |
-| `AiChatApi`                       | interface | 後端的用戶端 API                                       |
-| `aiChatApiRef`                    | const     | 後端用戶端的 API ref                                   |
-| `aiChatIdpTokenApiRef`            | const     | 應用綁到自己的 OIDC API 的 ref。方法：`getAccessToken` |
-| `AiChatIdpTokenApi`               | interface | 身份提供者 token 的來源。可省略，聊天沒有它也能啟動    |
-| `createAiChatToolResultsApi`      | function  | 用各外掛的結果元件建立結果元件 API（舊前端系統）       |
-| `createAiChatReferenceSourcesApi` | function  | 建立「加入引用」選單的來源 API（舊前端系統）           |
-| `ChatMemory`                      | interface | `/api/ai-chat/memories` 回傳的個人記憶紀錄             |
-| `ChatMemoryKind`                  | type      | 個人記憶保存類型（`'short_term' \| 'long_term'`）      |
-| `ChatMemorySource`                | type      | 個人記憶來源（`'stated' \| 'inferred'`）               |
-| `CreateChatMemoryRequest`         | interface | 新增個人記憶的請求內容                                 |
-| `UpdateChatMemoryRequest`         | interface | 更新個人記憶的請求內容                                 |
+| 匯出                                 | 類型      | 用途                                                               |
+| ------------------------------------ | --------- | ------------------------------------------------------------------ |
+| `aiChatPlugin`                       | const     | 舊前端系統的外掛                                                   |
+| `AiChatPage`                         | const     | 聊天頁面：對話清單、目前的對話和輸入框                             |
+| `AiChatPanel`                        | function  | 側邊面板                                                           |
+| `EntityAiChatContent`                | const     | 實體頁的分頁：列出綁定這個實體的對話                               |
+| `AiChatApi`                          | interface | 後端的用戶端 API                                                   |
+| `aiChatApiRef`                       | const     | 後端用戶端的 API ref                                               |
+| `aiChatIdpTokenApiRef`               | const     | 應用綁到自己的 OIDC API 的 ref。方法：`getAccessToken`             |
+| `AiChatIdpTokenApi`                  | interface | 身份提供者 token 的來源。可省略，聊天沒有它也能啟動                |
+| `createAiChatToolResultsApi`         | function  | 用各外掛的結果元件建立結果元件 API（舊前端系統）                   |
+| `createAiChatReferenceSourcesApi`    | function  | 建立「加入引用」選單的來源 API（舊前端系統）                       |
+| `ChatMemory`                         | interface | `/api/ai-chat/memories` 回傳的個人記憶紀錄                         |
+| `ChatMemoryKind`                     | type      | 個人記憶保存類型（`'short_term' \| 'long_term'`）                  |
+| `ChatMemorySource`                   | type      | 個人記憶來源（`'stated' \| 'inferred'`）                           |
+| `CreateChatMemoryRequest`            | interface | 新增個人記憶的請求內容                                             |
+| `UpdateChatMemoryRequest`            | interface | 更新個人記憶的請求內容                                             |
+| `ChatMemoryListResponse`             | interface | `GET /api/ai-chat/memories` 回傳的記憶清單與選填用量／整理能力欄位 |
+| `ChatMemoryOrganizeSource`           | interface | 記憶整理預覽項目中的來源記憶快照                                   |
+| `ChatMemoryOrganizePreviewChange`    | type      | 記憶整理預覽回傳的單筆合併、改寫或刪除建議                         |
+| `ChatMemoryOrganizePreview`          | interface | `POST /api/ai-chat/memories/organize/preview` 的預覽結果           |
+| `ChatMemoryOrganizeApplySource`      | interface | 套用記憶整理時送出的來源 `{ id, revision }` 參照                   |
+| `ChatMemoryOrganizeApplyChange`      | type      | 送給 `POST /api/ai-chat/memories/organize/apply` 的單筆核准變更    |
+| `ApplyChatMemoryOrganizationRequest` | interface | `POST /api/ai-chat/memories/organize/apply` 的請求內容             |
+| `ApplyChatMemoryOrganizationResult`  | type      | 套用後的最新清單與用量，或 409 衝突結果（含 `conflictIndices`）    |
 
 ```tsx
 import { Route } from 'react-router-dom';

@@ -58,6 +58,9 @@ export interface AiChatApi {
     delegationId: string,
     request: AppendDelegationMessageRequest,
   ): Promise<AppendDelegationMessageResponse>;
+  applyMemoryOrganization?(
+    request: ApplyChatMemoryOrganizationRequest,
+  ): Promise<ApplyChatMemoryOrganizationResult>;
   approveDelegationStep?(
     id: string,
     delegationId: string,
@@ -115,6 +118,7 @@ export interface AiChatApi {
     cursor?: string;
   }): Promise<ChatExpiredSessionList>;
   listMemories?(): Promise<ChatMemory[] | undefined>;
+  listMemoriesWithUsage?(): Promise<ChatMemoryListResponse | undefined>;
   listModelInputs(id: string, runId: string): Promise<ChatModelInputList>;
   listSessionPage(options?: {
     query?: string;
@@ -133,6 +137,9 @@ export interface AiChatApi {
   listShares(id: string): Promise<ChatShare[]>;
   // (undocumented)
   listToolsets(): Promise<ChatToolset[]>;
+  previewMemoryOrganization?(
+    signal?: AbortSignal,
+  ): Promise<ChatMemoryOrganizePreview>;
   proposeDelegationPlan?(id: string): Promise<ProposeDelegationPlanResponse>;
   queueMessage(
     id: string,
@@ -220,6 +227,23 @@ export const aiChatPlugin: BackstagePlugin<
 >;
 
 // @public
+export interface ApplyChatMemoryOrganizationRequest {
+  // (undocumented)
+  changes: ChatMemoryOrganizeApplyChange[];
+}
+
+// @public
+export type ApplyChatMemoryOrganizationResult =
+  | ({
+      status: 'applied';
+    } & ChatMemoryListResponse)
+  | {
+      status: 'conflict';
+      conflictIndices: number[];
+      message?: string;
+    };
+
+// @public
 export interface ChatMemory {
   // (undocumented)
   content: string;
@@ -245,6 +269,97 @@ export interface ChatMemory {
 
 // @public
 export type ChatMemoryKind = 'short_term' | 'long_term';
+
+// @public
+export interface ChatMemoryListResponse {
+  // (undocumented)
+  limit?: number;
+  // (undocumented)
+  longTermCount?: number;
+  // (undocumented)
+  longTermInjectedCount?: number;
+  // (undocumented)
+  memories: ChatMemory[];
+  // (undocumented)
+  organizeEnabled?: boolean;
+}
+
+// @public
+export type ChatMemoryOrganizeApplyChange =
+  | {
+      type: 'merge';
+      content: string;
+      sources: ChatMemoryOrganizeApplySource[];
+    }
+  | {
+      type: 'rewrite';
+      content: string;
+      sources: ChatMemoryOrganizeApplySource[];
+    }
+  | {
+      type: 'delete';
+      sources: ChatMemoryOrganizeApplySource[];
+    };
+
+// @public
+export interface ChatMemoryOrganizeApplySource {
+  // (undocumented)
+  id: string;
+  // (undocumented)
+  revision: string;
+}
+
+// @public
+export interface ChatMemoryOrganizePreview {
+  // (undocumented)
+  changes: ChatMemoryOrganizePreviewChange[];
+  // (undocumented)
+  considered: number;
+  // (undocumented)
+  total: number;
+}
+
+// @public
+export type ChatMemoryOrganizePreviewChange =
+  | {
+      type: 'merge';
+      content: string;
+      reason: string;
+      result: {
+        source: ChatMemorySource;
+        kind: ChatMemoryKind;
+      };
+      sources: ChatMemoryOrganizeSource[];
+    }
+  | {
+      type: 'rewrite';
+      content: string;
+      reason: string;
+      result: {
+        source: ChatMemorySource;
+        kind: ChatMemoryKind;
+      };
+      sources: ChatMemoryOrganizeSource[];
+    }
+  | {
+      type: 'delete';
+      reason: string;
+      sources: ChatMemoryOrganizeSource[];
+    };
+
+// @public
+export interface ChatMemoryOrganizeSource {
+  // (undocumented)
+  content: string;
+  // (undocumented)
+  id: string;
+  // (undocumented)
+  kind: ChatMemoryKind;
+  // (undocumented)
+  revision: string;
+  // (undocumented)
+  source: ChatMemorySource;
+}
 
 // @public
 export type ChatMemorySource = 'stated' | 'inferred';

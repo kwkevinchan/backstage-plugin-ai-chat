@@ -559,6 +559,7 @@ describe('AiChatClient', () => {
   it('returns undefined from listMemories on 404 and throws on server errors', async () => {
     const missing = setup(new Response('Not Found', { status: 404 }));
     expect(await missing.client.listMemories()).toBeUndefined();
+    expect(await missing.client.listMemoriesWithUsage()).toBeUndefined();
 
     const failing = setup(
       json({ error: { name: 'InternalError', message: 'boom' } }, 500),
@@ -566,6 +567,132 @@ describe('AiChatClient', () => {
     await expect(failing.client.listMemories()).rejects.toBeInstanceOf(
       ResponseError,
     );
+  });
+
+  it('parses usage metadata and handles preview, apply, and 409 conflict for memory organization', async () => {
+    const sample = {
+      id: 'mem-1',
+      content: 'Prefer concise answers',
+      source: 'stated' as const,
+      kind: 'long_term' as const,
+      createdAt: '2026-12-15T10:00:00.000Z',
+      lastUsedAt: '2026-12-16T08:00:00.000Z',
+      useCount: 2,
+    };
+
+    const withUsage = setup(() =>
+      json({
+        memories: [sample],
+        limit: 200,
+        longTermCount: 160,
+        longTermInjectedCount: 96,
+        organizeEnabled: true,
+      }),
+    );
+    expect(await withUsage.client.listMemoriesWithUsage()).toEqual({
+      memories: [sample],
+      limit: 200,
+      longTermCount: 160,
+      longTermInjectedCount: 96,
+      organizeEnabled: true,
+    });
+    // listMemories preserves its array return shape.
+    expect(await withUsage.client.listMemories()).toEqual([sample]);
+
+    // Older backend returning only { memories } omits usage/organize fields.
+    const oldBackend = setup(() => json({ memories: [sample] }));
+    expect(await oldBackend.client.listMemoriesWithUsage()).toEqual({
+      memories: [sample],
+    });
+
+    // Preview forwards AbortSignal and posts to /memories/organize/preview.
+    const previewPayload = {
+      considered: 150,
+      total: 200,
+      changes: [
+        {
+          type: 'delete' as const,
+          reason: 'Duplicate of stated memory',
+          sources: [
+            {
+              id: 'mem-1',
+              revision: 'rev-1',
+              content: 'Prefer concise answers',
+              source: 'inferred' as const,
+              kind: 'short_term' as const,
+            },
+          ],
+        },
+      ],
+    };
+    const previewSetup = setup(() => json(previewPayload));
+    const controller = new AbortController();
+    expect(
+      await previewSetup.client.previewMemoryOrganization(controller.signal),
+    ).toEqual(previewPayload);
+    expect(urls(previewSetup.fetch)).toEqual([
+      ['POST', 'http://backend/api/ai-chat/memories/organize/preview'],
+    ]);
+    expect(previewSetup.fetch.mock.calls[0][1]?.signal).toBe(controller.signal);
+
+    // Apply 200 returns status: 'applied' with updated memories and usage.
+    const applyOk = setup(() =>
+      json({
+        memories: [sample],
+        limit: 200,
+        longTermCount: 1,
+        longTermInjectedCount: 1,
+        organizeEnabled: true,
+      }),
+    );
+    const applyBody = {
+      changes: [
+        {
+          type: 'delete' as const,
+          sources: [{ id: 'mem-2', revision: 'rev-2' }],
+        },
+      ],
+    };
+    expect(await applyOk.client.applyMemoryOrganization(applyBody)).toEqual({
+      status: 'applied',
+      memories: [sample],
+      limit: 200,
+      longTermCount: 1,
+      longTermInjectedCount: 1,
+      organizeEnabled: true,
+    });
+    expect(urls(applyOk.fetch)).toEqual([
+      ['POST', 'http://backend/api/ai-chat/memories/organize/apply'],
+    ]);
+    expect(JSON.parse(String(applyOk.fetch.mock.calls[0][1]?.body))).toEqual(
+      applyBody,
+    );
+
+    // Apply 409 returns status: 'conflict' with parsed conflictIndices.
+    const applyConflict = setup(() =>
+      json(
+        {
+          error: 'Some memories changed since preview.',
+          conflictIndices: [1],
+        },
+        409,
+      ),
+    );
+    expect(
+      await applyConflict.client.applyMemoryOrganization(applyBody),
+    ).toEqual({
+      status: 'conflict',
+      conflictIndices: [1],
+      message: 'Some memories changed since preview.',
+    });
+
+    // Apply 503 throws ResponseError.
+    const applyUnavailable = setup(() =>
+      json({ error: 'Memory organization is not available.' }, 503),
+    );
+    await expect(
+      applyUnavailable.client.applyMemoryOrganization(applyBody),
+    ).rejects.toBeInstanceOf(ResponseError);
   });
 
   it('calls Temporal delegation draft and workflow control routes and attaches IdP token only on draft/confirm', async () => {

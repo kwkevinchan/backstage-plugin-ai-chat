@@ -19,7 +19,11 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ResponseError } from '@backstage/errors';
 import { renderInTestApp, TestApiProvider } from '@backstage/test-utils';
-import { aiChatApiRef, type ChatMemory } from '../api';
+import {
+  aiChatApiRef,
+  type ChatMemory,
+  type ChatMemoryOrganizePreview,
+} from '../api';
 import { mockApi } from '../testData';
 import { ChatPageContent } from './ChatPage';
 
@@ -373,6 +377,670 @@ describe('Personal memories management panel', () => {
     const alert = await within(dialog).findByRole('alert');
     expect(alert).toHaveTextContent(/Personal memory limit reached/i);
 
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('dialog', { name: /Personal memories/i }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it('hides the Organize button when talking to an older backend without organizeEnabled', async () => {
+    const user = userEvent.setup();
+    const api = mockApi({
+      listMemoriesWithUsage: jest.fn().mockResolvedValue({
+        memories: [LONG_MEMORY, SHORT_MEMORY],
+      }),
+    });
+
+    await renderChatPage(api);
+    await user.click(
+      await screen.findByRole('button', { name: /Personal memories/i }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: /Personal memories/i,
+    });
+
+    expect(
+      within(dialog).queryByRole('button', { name: /^Organize$/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        'Preferences and context remembered across your conversations.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('shows usage counts, injected count only when truncated, full banner only when all long-term at limit, and disables Organize under 2 memories', async () => {
+    const user = userEvent.setup();
+    const secondLong: ChatMemory = {
+      ...LONG_MEMORY,
+      id: 'mem-3',
+      content: 'Owns payments and billing services',
+    };
+
+    // Case 1: full (2 of 2, all long_term) + truncated injection (1 of 2 read)
+    let serverMemories = [LONG_MEMORY, secondLong];
+    let serverInjected = 1;
+    const listMemoriesWithUsage = jest.fn(async () => ({
+      memories: [...serverMemories],
+      limit: 2,
+      longTermCount: serverMemories.filter(m => m.kind === 'long_term').length,
+      longTermInjectedCount: serverInjected,
+      organizeEnabled: true,
+    }));
+    const api = mockApi({
+      listMemoriesWithUsage,
+      deleteMemory: jest.fn(async id => {
+        serverMemories = serverMemories.filter(m => m.id !== id);
+        serverInjected = serverMemories.length;
+      }),
+    });
+
+    await renderChatPage(api);
+    await user.click(
+      await screen.findByRole('button', { name: /Personal memories/i }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: /Personal memories/i,
+    });
+
+    expect(await within(dialog).findByText('2 of 2 saved')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('The assistant reads 1 of 2 long-term memories'),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        'Memory is full. New memories are not saved until you organize or delete some.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('button', { name: /^Organize$/i }),
+    ).toBeEnabled();
+
+    const callsBeforeDelete = listMemoriesWithUsage.mock.calls.length;
+
+    // Delete one memory manually -> usage refreshes from GET /memories,
+    // full banner and truncated-injection line disappear, and Organize disables (< 2).
+    const deleteButtons = within(dialog).getAllByRole('button', {
+      name: /Delete memory/i,
+    });
+    await user.click(deleteButtons[1]);
+
+    await waitFor(() =>
+      expect(within(dialog).getByText('1 of 2 saved')).toBeInTheDocument(),
+    );
+    expect(listMemoriesWithUsage.mock.calls.length).toBeGreaterThan(
+      callsBeforeDelete,
+    );
+    expect(
+      within(dialog).queryByText(/The assistant reads/i),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/Memory is full/i),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('button', { name: /^Organize$/i }),
+    ).toBeDisabled();
+  });
+
+  it('does not show the full banner when at limit but a short-term memory exists', async () => {
+    const user = userEvent.setup();
+    const api = mockApi({
+      listMemoriesWithUsage: jest.fn().mockResolvedValue({
+        memories: [LONG_MEMORY, SHORT_MEMORY],
+        limit: 2,
+        longTermCount: 1,
+        longTermInjectedCount: 1,
+        organizeEnabled: true,
+      }),
+    });
+
+    await renderChatPage(api);
+    await user.click(
+      await screen.findByRole('button', { name: /Personal memories/i }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: /Personal memories/i,
+    });
+
+    expect(within(dialog).getByText('2 of 2 saved')).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/Memory is full/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it('renders Nothing to organize and partial coverage notice when preview returns zero changes', async () => {
+    const user = userEvent.setup();
+    const api = mockApi({
+      listMemoriesWithUsage: jest.fn().mockResolvedValue({
+        memories: [LONG_MEMORY, SHORT_MEMORY],
+        limit: 200,
+        longTermCount: 1,
+        longTermInjectedCount: 1,
+        organizeEnabled: true,
+      }),
+      previewMemoryOrganization: jest.fn().mockResolvedValue({
+        considered: 150,
+        total: 200,
+        changes: [],
+      }),
+    });
+
+    await renderChatPage(api);
+    await user.click(
+      await screen.findByRole('button', { name: /Personal memories/i }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: /Personal memories/i,
+    });
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /^Organize$/i }),
+    );
+
+    expect(
+      await within(dialog).findByText('Nothing to organize.'),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Looked at 150 of 200 memories.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('omits unchecked items and sends edited merge/rewrite text when applying organization changes', async () => {
+    const user = userEvent.setup();
+    const preview: ChatMemoryOrganizePreview = {
+      considered: 3,
+      total: 3,
+      changes: [
+        {
+          type: 'merge',
+          content: 'Owns payments and billing services',
+          reason: 'Both describe team ownership',
+          result: { source: 'inferred', kind: 'long_term' },
+          sources: [
+            {
+              id: 'mem-1',
+              revision: 'rev-1',
+              content: 'Owns payments',
+              source: 'stated',
+              kind: 'long_term',
+            },
+            {
+              id: 'mem-2',
+              revision: 'rev-2',
+              content: 'Owns billing',
+              source: 'inferred',
+              kind: 'short_term',
+            },
+          ],
+        },
+        {
+          type: 'rewrite',
+          content: 'Prefers concise bullet replies',
+          reason: 'Shorter phrasing',
+          result: { source: 'stated', kind: 'long_term' },
+          sources: [
+            {
+              id: 'mem-3',
+              revision: 'rev-3',
+              content: 'Always answer with very concise bullet points please',
+              source: 'stated',
+              kind: 'long_term',
+            },
+          ],
+        },
+        {
+          type: 'delete',
+          reason: 'Superseded by newer memory',
+          sources: [
+            {
+              id: 'mem-4',
+              revision: 'rev-4',
+              content: 'Old temporary task',
+              source: 'inferred',
+              kind: 'short_term',
+            },
+          ],
+        },
+      ],
+    };
+
+    const mergedResult: ChatMemory = {
+      ...LONG_MEMORY,
+      id: 'mem-1',
+      content: 'Owns payments, billing, and invoices',
+      source: 'inferred',
+      kind: 'long_term',
+    };
+    const applyMock = jest.fn().mockResolvedValue({
+      status: 'applied',
+      memories: [mergedResult],
+      limit: 200,
+      longTermCount: 1,
+      longTermInjectedCount: 1,
+      organizeEnabled: true,
+    });
+
+    const api = mockApi({
+      listMemoriesWithUsage: jest.fn().mockResolvedValue({
+        memories: [LONG_MEMORY, SHORT_MEMORY],
+        limit: 200,
+        longTermCount: 1,
+        longTermInjectedCount: 1,
+        organizeEnabled: true,
+      }),
+      previewMemoryOrganization: jest.fn().mockResolvedValue(preview),
+      applyMemoryOrganization: applyMock,
+    });
+
+    await renderChatPage(api);
+    await user.click(
+      await screen.findByRole('button', { name: /Personal memories/i }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: /Personal memories/i,
+    });
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /^Organize$/i }),
+    );
+
+    const changeList = await within(dialog).findByRole('list', {
+      name: /Suggested memory changes/i,
+    });
+    const cards = changeList.querySelectorAll(':scope > li');
+    expect(cards).toHaveLength(3);
+
+    // Merge card shows both original sources and resulting kind/source badges.
+    expect(
+      within(cards[0] as HTMLElement).getByText('Owns payments'),
+    ).toBeInTheDocument();
+    expect(
+      within(cards[0] as HTMLElement).getByText('Owns billing'),
+    ).toBeInTheDocument();
+    expect(
+      within(cards[0] as HTMLElement).getByText('Both describe team ownership'),
+    ).toBeInTheDocument();
+    expect(
+      within(cards[0] as HTMLElement).getAllByText('Long-term').length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      within(cards[0] as HTMLElement).getAllByText('Inferred').length,
+    ).toBeGreaterThanOrEqual(2);
+
+    // Edit merge text and uncheck the rewrite change (index 1).
+    const mergeInput = within(dialog).getByLabelText(
+      'Result for merge change 1',
+    );
+    await user.clear(mergeInput);
+    await user.type(mergeInput, 'Owns payments, billing, and invoices');
+
+    const rewriteCheckbox = within(dialog).getByRole('checkbox', {
+      name: 'Select rewrite change 2',
+    });
+    await user.click(rewriteCheckbox);
+    expect(rewriteCheckbox).not.toBeChecked();
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /Apply 2 changes/i }),
+    );
+
+    await waitFor(() =>
+      expect(applyMock).toHaveBeenCalledWith({
+        changes: [
+          {
+            type: 'merge',
+            content: 'Owns payments, billing, and invoices',
+            sources: [
+              { id: 'mem-1', revision: 'rev-1' },
+              { id: 'mem-2', revision: 'rev-2' },
+            ],
+          },
+          {
+            type: 'delete',
+            sources: [{ id: 'mem-4', revision: 'rev-4' }],
+          },
+        ],
+      }),
+    );
+
+    // Returns to memories list with updated content from apply response.
+    expect(
+      await within(dialog).findByText('Owns payments, billing, and invoices'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText('1 of 200 saved')).toBeInTheDocument();
+  });
+
+  it('unchecks and highlights only the conflicted item on 409 so re-applying sends only the remaining checked items', async () => {
+    const user = userEvent.setup();
+    const preview: ChatMemoryOrganizePreview = {
+      considered: 3,
+      total: 3,
+      changes: [
+        {
+          type: 'delete',
+          reason: 'Keep unchecked',
+          sources: [
+            {
+              id: 'mem-0',
+              revision: 'rev-0',
+              content: 'Unchecked item',
+              source: 'inferred',
+              kind: 'short_term',
+            },
+          ],
+        },
+        {
+          type: 'rewrite',
+          content: 'Concise rewrite A',
+          reason: 'Clearer',
+          result: { source: 'stated', kind: 'long_term' },
+          sources: [
+            {
+              id: 'mem-1',
+              revision: 'rev-1',
+              content: 'Verbose original A',
+              source: 'stated',
+              kind: 'long_term',
+            },
+          ],
+        },
+        {
+          type: 'delete',
+          reason: 'Stale item B',
+          sources: [
+            {
+              id: 'mem-2',
+              revision: 'rev-2',
+              content: 'Original B changed elsewhere',
+              source: 'inferred',
+              kind: 'short_term',
+            },
+          ],
+        },
+      ],
+    };
+
+    const applyMock = jest
+      .fn()
+      // Submitted indices: 0 -> reviewIndex 1 (rewrite), 1 -> reviewIndex 2 (delete).
+      // Conflict at submitted index 1 must uncheck reviewIndex 2 only!
+      .mockResolvedValueOnce({
+        status: 'conflict',
+        conflictIndices: [1],
+        message: 'Some memories changed since preview.',
+      })
+      .mockResolvedValueOnce({
+        status: 'applied',
+        memories: [LONG_MEMORY],
+        limit: 200,
+        longTermCount: 1,
+        longTermInjectedCount: 1,
+        organizeEnabled: true,
+      });
+
+    const api = mockApi({
+      listMemoriesWithUsage: jest.fn().mockResolvedValue({
+        memories: [LONG_MEMORY, SHORT_MEMORY],
+        limit: 200,
+        longTermCount: 1,
+        longTermInjectedCount: 1,
+        organizeEnabled: true,
+      }),
+      previewMemoryOrganization: jest.fn().mockResolvedValue(preview),
+      applyMemoryOrganization: applyMock,
+    });
+
+    await renderChatPage(api);
+    await user.click(
+      await screen.findByRole('button', { name: /Personal memories/i }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: /Personal memories/i,
+    });
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /^Organize$/i }),
+    );
+    await within(dialog).findByRole('list', {
+      name: /Suggested memory changes/i,
+    });
+
+    // Uncheck item 1 (index 0) before applying to verify submitted->review index mapping.
+    await user.click(
+      within(dialog).getByRole('checkbox', { name: 'Select delete change 1' }),
+    );
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /Apply 2 changes/i }),
+    );
+
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent(/Some memories changed since preview/i);
+
+    const cb1 = within(dialog).getByRole('checkbox', {
+      name: 'Select delete change 1',
+    });
+    const cb2 = within(dialog).getByRole('checkbox', {
+      name: 'Select rewrite change 2',
+    });
+    const cb3 = within(dialog).getByRole('checkbox', {
+      name: 'Select delete change 3',
+    });
+    expect(cb1).not.toBeChecked();
+    expect(cb2).toBeChecked();
+    expect(cb3).not.toBeChecked();
+    expect(within(dialog).getAllByText('Changed since preview')).toHaveLength(
+      1,
+    );
+
+    // Click Apply again -> only the remaining checked rewrite change is sent.
+    await user.click(
+      within(dialog).getByRole('button', { name: /Apply 1 change/i }),
+    );
+
+    await waitFor(() => expect(applyMock).toHaveBeenCalledTimes(2));
+    expect(applyMock).toHaveBeenNthCalledWith(2, {
+      changes: [
+        {
+          type: 'rewrite',
+          content: 'Concise rewrite A',
+          sources: [{ id: 'mem-1', revision: 'rev-1' }],
+        },
+      ],
+    });
+    expect(
+      await within(dialog).findByRole('list', {
+        name: /Personal memories list/i,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the exact 503 message on preview failure and allows Try again', async () => {
+    const user = userEvent.setup();
+    const unavailable = await ResponseError.fromResponse(
+      new Response(JSON.stringify({ error: 'Model timed out' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const previewMock = jest
+      .fn()
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValueOnce({
+        considered: 2,
+        total: 2,
+        changes: [],
+      });
+
+    const api = mockApi({
+      listMemoriesWithUsage: jest.fn().mockResolvedValue({
+        memories: [LONG_MEMORY, SHORT_MEMORY],
+        limit: 200,
+        longTermCount: 1,
+        longTermInjectedCount: 1,
+        organizeEnabled: true,
+      }),
+      previewMemoryOrganization: previewMock,
+    });
+
+    await renderChatPage(api);
+    await user.click(
+      await screen.findByRole('button', { name: /Personal memories/i }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: /Personal memories/i,
+    });
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /^Organize$/i }),
+    );
+
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'The model could not organize your memories. Nothing was changed.',
+    );
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /Try again/i }),
+    );
+
+    expect(
+      await within(dialog).findByText('Nothing to organize.'),
+    ).toBeInTheDocument();
+    expect(previewMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('aborts preview and ignores late responses when closing the dialog mid-organize', async () => {
+    const user = userEvent.setup();
+    let capturedSignal: AbortSignal | undefined;
+    let resolvePreview:
+      | ((value: ChatMemoryOrganizePreview) => void)
+      | undefined;
+
+    const previewMock = jest.fn(
+      (signal?: AbortSignal) =>
+        new Promise<ChatMemoryOrganizePreview>(resolve => {
+          capturedSignal = signal;
+          resolvePreview = resolve;
+        }),
+    );
+
+    const api = mockApi({
+      listMemoriesWithUsage: jest.fn().mockResolvedValue({
+        memories: [LONG_MEMORY, SHORT_MEMORY],
+        limit: 200,
+        longTermCount: 1,
+        longTermInjectedCount: 1,
+        organizeEnabled: true,
+      }),
+      previewMemoryOrganization: previewMock,
+    });
+
+    await renderChatPage(api);
+    await user.click(
+      await screen.findByRole('button', { name: /Personal memories/i }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: /Personal memories/i,
+    });
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /^Organize$/i }),
+    );
+    expect(
+      await within(dialog).findByText(/Organizing your memories/i),
+    ).toBeInTheDocument();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    // Close dialog while preview is still pending.
+    await user.click(
+      within(dialog).getByRole('button', { name: /Close personal memories/i }),
+    );
+    expect(
+      screen.queryByRole('dialog', { name: /Personal memories/i }),
+    ).not.toBeInTheDocument();
+    expect(capturedSignal?.aborted).toBe(true);
+
+    // Late response arrives after close; reopening starts cleanly on the list view.
+    resolvePreview?.({
+      considered: 2,
+      total: 2,
+      changes: [
+        {
+          type: 'delete',
+          reason: 'Late response item',
+          sources: [
+            {
+              id: 'mem-2',
+              revision: 'rev-2',
+              content: SHORT_MEMORY.content,
+              source: 'inferred',
+              kind: 'short_term',
+            },
+          ],
+        },
+      ],
+    });
+    await Promise.resolve();
+
+    await user.click(
+      screen.getByRole('button', { name: /Personal memories/i }),
+    );
+    const reopened = await screen.findByRole('dialog', {
+      name: /Personal memories/i,
+    });
+    expect(
+      within(reopened).getByRole('list', { name: /Personal memories list/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(reopened).queryByText('Late response item'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('handles two-layer Escape from organize view back to memories list before closing dialog', async () => {
+    const user = userEvent.setup();
+    const api = mockApi({
+      listMemoriesWithUsage: jest.fn().mockResolvedValue({
+        memories: [LONG_MEMORY, SHORT_MEMORY],
+        limit: 200,
+        longTermCount: 1,
+        longTermInjectedCount: 1,
+        organizeEnabled: true,
+      }),
+      previewMemoryOrganization: jest.fn().mockResolvedValue({
+        considered: 2,
+        total: 2,
+        changes: [],
+      }),
+    });
+
+    await renderChatPage(api);
+    await user.click(
+      await screen.findByRole('button', { name: /Personal memories/i }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: /Personal memories/i,
+    });
+
+    await user.click(
+      within(dialog).getByRole('button', { name: /^Organize$/i }),
+    );
+    expect(
+      await within(dialog).findByText('Nothing to organize.'),
+    ).toBeInTheDocument();
+
+    // First Escape returns from organize review to the memories list (dialog stays open).
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(
+      await within(dialog).findByRole('list', {
+        name: /Personal memories list/i,
+      }),
+    ).toBeInTheDocument();
+
+    // Second Escape closes the dialog.
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() =>
       expect(

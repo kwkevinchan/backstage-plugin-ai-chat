@@ -63,7 +63,11 @@ import {
 import type {
   AiChatApi,
   AiChatIdpTokenApi,
+  ApplyChatMemoryOrganizationRequest,
+  ApplyChatMemoryOrganizationResult,
   ChatMemory,
+  ChatMemoryListResponse,
+  ChatMemoryOrganizePreview,
   CreateChatMemoryRequest,
   UpdateChatMemoryRequest,
 } from '../api';
@@ -465,13 +469,38 @@ export class AiChatClient implements AiChatApi {
     });
   }
 
-  async listMemories(): Promise<ChatMemory[] | undefined> {
+  private parseMemoryListPayload(body: unknown): ChatMemoryListResponse {
+    const obj =
+      body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+    const memories = Array.isArray(obj.memories)
+      ? (obj.memories as ChatMemory[])
+      : [];
+    return {
+      memories,
+      ...(typeof obj.limit === 'number' ? { limit: obj.limit } : {}),
+      ...(typeof obj.longTermCount === 'number'
+        ? { longTermCount: obj.longTermCount }
+        : {}),
+      ...(typeof obj.longTermInjectedCount === 'number'
+        ? { longTermInjectedCount: obj.longTermInjectedCount }
+        : {}),
+      ...(typeof obj.organizeEnabled === 'boolean'
+        ? { organizeEnabled: obj.organizeEnabled }
+        : {}),
+    };
+  }
+
+  async listMemoriesWithUsage(): Promise<ChatMemoryListResponse | undefined> {
     const baseUrl = await this.discoveryApi.getBaseUrl('ai-chat');
     const response = await this.fetchApi.fetch(`${baseUrl}/memories`);
     if (response.status === 404) return undefined;
     if (!response.ok) throw await ResponseError.fromResponse(response);
-    const body = (await response.json()) as { memories?: ChatMemory[] };
-    return Array.isArray(body?.memories) ? body.memories : [];
+    return this.parseMemoryListPayload(await response.json());
+  }
+
+  async listMemories(): Promise<ChatMemory[] | undefined> {
+    const result = await this.listMemoriesWithUsage();
+    return result?.memories;
   }
 
   async createMemory(request: CreateChatMemoryRequest): Promise<ChatMemory> {
@@ -497,6 +526,52 @@ export class AiChatClient implements AiChatApi {
     await this.request(`/memories/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
+  }
+
+  async previewMemoryOrganization(
+    signal?: AbortSignal,
+  ): Promise<ChatMemoryOrganizePreview> {
+    const response = await this.request('/memories/organize/preview', {
+      method: 'POST',
+      signal,
+    });
+    return (await response.json()) as ChatMemoryOrganizePreview;
+  }
+
+  async applyMemoryOrganization(
+    request: ApplyChatMemoryOrganizationRequest,
+  ): Promise<ApplyChatMemoryOrganizationResult> {
+    const baseUrl = await this.discoveryApi.getBaseUrl('ai-chat');
+    const response = await this.fetchApi.fetch(
+      `${baseUrl}/memories/organize/apply`,
+      {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(request),
+      },
+    );
+    if (response.status === 409) {
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: unknown;
+        conflictIndices?: unknown;
+      };
+      const conflictIndices = Array.isArray(body?.conflictIndices)
+        ? body.conflictIndices.filter(
+            (idx): idx is number =>
+              typeof idx === 'number' && Number.isInteger(idx) && idx >= 0,
+          )
+        : [];
+      return {
+        status: 'conflict',
+        conflictIndices,
+        ...(typeof body?.error === 'string' ? { message: body.error } : {}),
+      };
+    }
+    if (!response.ok) throw await ResponseError.fromResponse(response);
+    return {
+      status: 'applied',
+      ...this.parseMemoryListPayload(await response.json()),
+    };
   }
 
   async proposeDelegationPlan(
