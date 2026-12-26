@@ -26,10 +26,7 @@ import {
   type AttachmentMeta,
   type Principal,
 } from '../../domain';
-import {
-  resolveSessionImagesEnabled,
-  type ImageSettings,
-} from './attachments';
+import { resolveSessionImagesEnabled, type ImageSettings } from './attachments';
 import type { ModelCatalog } from '../models/ModelCatalog';
 import { assertOwnerCanRead } from '../session/sessionRead';
 import type {

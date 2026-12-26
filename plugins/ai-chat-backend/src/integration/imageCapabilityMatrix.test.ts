@@ -219,7 +219,8 @@ describe('image capability single-source matrix across all entry points', () => 
       sessionBody: { agentId: 'default', modelId: 'text-only' },
     },
     {
-      label: 'agent.model override to text-only (global images=true, session.modelId unset)',
+      label:
+        'agent.model override to text-only (global images=true, session.modelId unset)',
       globalImages: true,
       sessionBody: { agentId: 'agent-text-override' },
     },

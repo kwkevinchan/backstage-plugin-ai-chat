@@ -71,9 +71,7 @@ export type RawMcpTool = {
  * a server that is closed, failed to connect, in backoff, or failed during
  * listing (`{ ok: false }`).
  */
-export type ListToolsResult =
-  | { ok: true; tools: RawMcpTool[] }
-  | { ok: false };
+export type ListToolsResult = { ok: true; tools: RawMcpTool[] } | { ok: false };
 
 /**
  * One connection to an MCP server, with its tool list and its backoff. A
