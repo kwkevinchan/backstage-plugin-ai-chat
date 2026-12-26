@@ -18,7 +18,7 @@ import type { AiChatModelsHandle } from '@kwkevinchan/backstage-plugin-ai-chat-n
 import {
   DeferredBackendEmbeddingClient,
   OpenAiCompatibleEmbeddingClient,
-} from './EmbeddingClient';
+} from './embeddingClients';
 
 describe('OpenAiCompatibleEmbeddingClient', () => {
   it('batches requests, attaches bearer token, and sorts vectors by response index', async () => {

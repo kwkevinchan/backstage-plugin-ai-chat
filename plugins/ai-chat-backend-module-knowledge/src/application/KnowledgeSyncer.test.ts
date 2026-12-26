@@ -16,7 +16,7 @@
 
 import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import type { Entity } from '@backstage/catalog-model';
-import { MemoryKnowledgeStore } from '../store/MemoryKnowledgeStore';
+import { MemoryKnowledgeStore } from '../adapters/inMemory/MemoryKnowledgeStore';
 import { KnowledgeSyncer } from './KnowledgeSyncer';
 
 describe('KnowledgeSyncer', () => {

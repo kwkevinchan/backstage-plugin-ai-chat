@@ -19,16 +19,7 @@ import {
   type AiChatModelsHandle,
   type ProviderAuthConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-
-/**
- * Client interface for generating dense text embeddings.
- *
- * @public
- */
-export interface EmbeddingClient {
-  readonly dimensions: number;
-  embed(texts: readonly string[]): Promise<number[][]>;
-}
+import type { EmbeddingClient } from '../../application/ports';
 
 /**
  * Options for {@link OpenAiCompatibleEmbeddingClient}.
@@ -48,6 +39,7 @@ export interface OpenAiCompatibleEmbeddingClientOptions {
 }
 
 const DEFAULT_TIMEOUT_SECONDS = 30;
+
 const DEFAULT_BATCH_SIZE = 64;
 
 /**

@@ -14,25 +14,27 @@
  * limitations under the License.
  */
 
-import type { EmbeddingClient } from '../embedding/EmbeddingClient';
-import {
-  DEFAULT_RRF_K,
-  DEFAULT_STRONG_SIGNAL_RATIO,
-  computeRrfScores,
-  cosineSimilarity,
-  hasStrongSignal,
-  tokenizeForSearch,
-} from './rrf';
+import type { EmbeddingClient, KnowledgeStore } from '../../application/ports';
 import type {
   KnowledgeChunk,
   KnowledgeOutline,
-  KnowledgeOutlineSection,
   KnowledgeSearchFilter,
   KnowledgeSearchResult,
   KnowledgeSection,
-  KnowledgeStore,
   ReadSectionOptions,
-} from './KnowledgeStore';
+} from '../../domain/knowledge';
+import { buildOutline } from '../../domain/outline';
+import {
+  cosineSimilarity,
+  DEFAULT_RRF_K,
+  DEFAULT_STRONG_SIGNAL_RATIO,
+  fuseChunkRankings,
+  hasStrongSignal,
+  toSectionResults,
+  type ScoredChunk,
+} from '../../domain/ranking';
+import { tokenizeForSearch } from '../../domain/searchTokens';
+import { paginateSection } from '../../domain/sectionPage';
 
 /**
  * Options for {@link MemoryKnowledgeStore}.
@@ -45,35 +47,6 @@ export interface MemoryKnowledgeStoreOptions {
   defaultLimit?: number;
   rrfK?: number;
   embeddingClient?: EmbeddingClient;
-}
-
-function paginateSection(
-  chunk: KnowledgeChunk,
-  options?: ReadSectionOptions,
-): KnowledgeSection {
-  const full = chunk.parentContent;
-  const totalChars = full.length;
-  const offset = Math.max(0, Math.floor(options?.offset ?? 0));
-  const limit =
-    options?.limit !== undefined && options.limit > 0
-      ? Math.floor(options.limit)
-      : totalChars;
-  const slice = full.slice(offset, offset + limit);
-  const nextOffset = offset + slice.length;
-  const hasMore = nextOffset < totalChars;
-
-  return {
-    docRef: chunk.docRef,
-    entityRef: chunk.entityRef,
-    title: chunk.title,
-    sectionId: chunk.sectionId,
-    headingPath: chunk.headingPath,
-    content: slice,
-    totalChars,
-    offset,
-    hasMore,
-    ...(hasMore ? { nextOffset } : {}),
-  };
 }
 
 /**
@@ -191,7 +164,7 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
     }
 
     // 1. Full-text ranking (topN).
-    const ftsScored: Array<{ chunk: KnowledgeChunk; score: number }> = [];
+    const ftsScored: ScoredChunk[] = [];
     if (queryTokens.length > 0) {
       for (const chunk of eligible) {
         const chunkTokens = tokenizeForSearch(
@@ -235,7 +208,7 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
     // 2. If no embedding client is configured, or FTS has a strong signal,
     // return full-text results directly without RRF fusion.
     if (!this.embeddingClient || strong) {
-      return this.dedupeSections(ftsCandidates, limit, strong);
+      return toSectionResults(ftsCandidates, limit, strong);
     }
 
     // 3. Vector ranking (topN) + RRF fusion; fall back to FTS on embed errors.
@@ -243,9 +216,9 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
     try {
       [queryVector] = await this.embeddingClient.embed([query]);
     } catch {
-      return this.dedupeSections(ftsCandidates, limit, false);
+      return toSectionResults(ftsCandidates, limit, false);
     }
-    const vecScored: Array<{ chunk: KnowledgeChunk; score: number }> = [];
+    const vecScored: ScoredChunk[] = [];
     for (const chunk of eligible) {
       if (!chunk.embedding) continue;
       vecScored.push({
@@ -258,60 +231,11 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
     );
     const vecCandidates = vecScored.slice(0, this.topN);
 
-    const chunkById = new Map<string, KnowledgeChunk>();
-    for (const item of ftsCandidates) chunkById.set(item.chunk.id, item.chunk);
-    for (const item of vecCandidates) chunkById.set(item.chunk.id, item.chunk);
-
-    const fused = computeRrfScores(
-      [
-        ftsCandidates.map(c => ({ id: c.chunk.id, score: c.score })),
-        vecCandidates.map(c => ({ id: c.chunk.id, score: c.score })),
-      ],
+    const fusedChunks = fuseChunkRankings(
+      [ftsCandidates, vecCandidates],
       this.rrfK,
     );
-
-    const fusedChunks = fused
-      .map(item => {
-        const chunk = chunkById.get(item.id);
-        return chunk ? { chunk, score: item.score } : undefined;
-      })
-      .filter(
-        (x): x is { chunk: KnowledgeChunk; score: number } => x !== undefined,
-      );
-
-    return this.dedupeSections(fusedChunks, limit, false);
-  }
-
-  private dedupeSections(
-    candidates: ReadonlyArray<{ chunk: KnowledgeChunk; score: number }>,
-    limit: number,
-    strong: boolean,
-  ): KnowledgeSearchResult[] {
-    const seenSections = new Set<string>();
-    const results: KnowledgeSearchResult[] = [];
-
-    for (const { chunk, score } of candidates) {
-      const sectionKey = `${chunk.docRef}\0${chunk.sectionId}`;
-      if (seenSections.has(sectionKey)) continue;
-      seenSections.add(sectionKey);
-
-      results.push({
-        docRef: chunk.docRef,
-        entityRef: chunk.entityRef,
-        sourceType: chunk.sourceType,
-        title: chunk.title,
-        sectionId: chunk.sectionId,
-        headingPath: chunk.headingPath,
-        snippet: chunk.content,
-        sectionContent: chunk.parentContent,
-        score,
-        ...(strong ? { strongSignal: true } : {}),
-      });
-
-      if (results.length >= limit) break;
-    }
-
-    return results;
+    return toSectionResults(fusedChunks, limit, false);
   }
 
   async getOutline(docRef: string): Promise<KnowledgeOutline | undefined> {
@@ -320,33 +244,7 @@ export class MemoryKnowledgeStore implements KnowledgeStore {
       return undefined;
     }
 
-    const bySection = new Map<
-      string,
-      KnowledgeOutlineSection & { order: number }
-    >();
-    for (const chunk of docChunks) {
-      if (bySection.has(chunk.sectionId)) continue;
-      const parts = chunk.headingPath.split(' > ');
-      bySection.set(chunk.sectionId, {
-        sectionId: chunk.sectionId,
-        headingPath: chunk.headingPath,
-        heading: parts[parts.length - 1] || chunk.title,
-        level: chunk.sectionLevel,
-        order: chunk.sectionOrder,
-      });
-    }
-
-    const sections = Array.from(bySection.values())
-      .sort((a, b) => a.order - b.order)
-      .map(({ order: _order, ...rest }) => rest);
-
-    return {
-      docRef,
-      entityRef: docChunks[0].entityRef,
-      sourceType: docChunks[0].sourceType,
-      title: docChunks[0].title,
-      sections,
-    };
+    return buildOutline(docRef, docChunks);
   }
 
   async readSection(

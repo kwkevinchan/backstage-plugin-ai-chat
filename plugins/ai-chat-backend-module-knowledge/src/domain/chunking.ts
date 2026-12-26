@@ -15,10 +15,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import type {
-  KnowledgeChunk,
-  KnowledgeSourceType,
-} from '../store/KnowledgeStore';
+import type { KnowledgeChunk, KnowledgeSourceType } from './knowledge';
 
 /**
  * Default target token budget for each indexed search chunk.
@@ -63,6 +60,16 @@ function slugifyHeading(text: string): string {
   return slug || 'section';
 }
 
+/**
+ * Returns `baseId`, or `baseId-2`, `baseId-3`, ... when the document already
+ * used it, and counts the use in `usedIds`.
+ */
+function nextSectionId(usedIds: Map<string, number>, baseId: string): string {
+  const seen = usedIds.get(baseId) ?? 0;
+  usedIds.set(baseId, seen + 1);
+  return seen === 0 ? baseId : `${baseId}-${seen + 1}`;
+}
+
 interface ParsedSection {
   sectionId: string;
   sectionOrder: number;
@@ -91,13 +98,8 @@ function splitMarkdownSections(
     if (!body && sections.length > 0) return;
     if (!body && currentHeadingPath === title) return;
 
-    const baseId = slugifyHeading(currentHeadingPath);
-    const seen = usedIds.get(baseId) ?? 0;
-    usedIds.set(baseId, seen + 1);
-    const sectionId = seen === 0 ? baseId : `${baseId}-${seen + 1}`;
-
     sections.push({
-      sectionId,
+      sectionId: nextSectionId(usedIds, slugifyHeading(currentHeadingPath)),
       sectionOrder: sections.length,
       sectionLevel: currentLevel,
       headingPath: currentHeadingPath,
@@ -342,10 +344,10 @@ export function chunkTechDocsSearchIndex(
 
       const isRoot = !entry.location.includes('#');
       const headingPath = isRoot ? pageTitle : `${pageTitle} > ${entry.title}`;
-      const baseId = slugifyHeading(entry.title || pagePath);
-      const seen = usedIds.get(baseId) ?? 0;
-      usedIds.set(baseId, seen + 1);
-      const sectionId = seen === 0 ? baseId : `${baseId}-${seen + 1}`;
+      const sectionId = nextSectionId(
+        usedIds,
+        slugifyHeading(entry.title || pagePath),
+      );
       const parentContent = text || entry.title;
       const smallChunks = splitBodyIntoChunks(
         headingPath,

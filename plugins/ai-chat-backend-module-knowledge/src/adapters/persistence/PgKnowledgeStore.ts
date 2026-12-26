@@ -14,31 +14,34 @@
  * limitations under the License.
  */
 
-import type { LoggerService } from '@backstage/backend-plugin-api';
 import type { Knex } from 'knex';
-import type { EmbeddingClient } from '../embedding/EmbeddingClient';
-import {
-  DEFAULT_RRF_K,
-  DEFAULT_STRONG_SIGNAL_RATIO,
-  buildSearchTokenText,
-  buildTsQueryText,
-  computeRrfScores,
-  formatPgVector,
-  hasStrongSignal,
-} from './rrf';
+import type { LoggerService } from '@backstage/backend-plugin-api';
+import type { EmbeddingClient, KnowledgeStore } from '../../application/ports';
 import type {
   KnowledgeChunk,
   KnowledgeOutline,
-  KnowledgeOutlineSection,
   KnowledgeSearchFilter,
   KnowledgeSearchResult,
   KnowledgeSection,
   KnowledgeSourceType,
-  KnowledgeStore,
   ReadSectionOptions,
-} from './KnowledgeStore';
-
-const TABLE = 'ai_chat_knowledge_chunks';
+} from '../../domain/knowledge';
+import { buildOutline } from '../../domain/outline';
+import {
+  DEFAULT_RRF_K,
+  DEFAULT_STRONG_SIGNAL_RATIO,
+  fuseChunkRankings,
+  hasStrongSignal,
+  toSectionResults,
+  type ScoredChunk,
+} from '../../domain/ranking';
+import {
+  buildSearchTokenText,
+  buildTsQueryText,
+  formatPgVector,
+} from '../../domain/searchTokens';
+import { paginateSection } from '../../domain/sectionPage';
+import { TABLE } from './pgVectorSchema';
 
 /**
  * Migration history table dedicated to the knowledge module so it never
@@ -61,110 +64,6 @@ export function assertPostgresDatabase(db: Knex): void {
       `Knowledge module requires PostgreSQL (tsvector full-text search is not supported on SQLite client "${client}").`,
     );
   }
-}
-
-/**
- * Returns `true` when the `pgvector` extension is installed in the current
- * database and the `embedding` column exists on `ai_chat_knowledge_chunks`.
- *
- * @public
- */
-export async function isPgVectorReady(db: Knex): Promise<boolean> {
-  const extRes = await db.raw(
-    "SELECT 1 FROM pg_extension WHERE extname = 'vector'",
-  );
-  if (!extRes.rows || extRes.rows.length === 0) {
-    return false;
-  }
-  const colRes = await db.raw(
-    `SELECT 1 FROM information_schema.columns
-     WHERE table_schema = current_schema()
-       AND table_name = ?
-       AND column_name = 'embedding'`,
-    [TABLE],
-  );
-  return Boolean(colRes.rows && colRes.rows.length > 0);
-}
-
-/**
- * Fails fast when `aiChat.knowledge.embedding` is configured on a PostgreSQL
- * instance that does not have the `pgvector` extension and `embedding` column.
- *
- * @public
- */
-export async function assertPgVectorReady(db: Knex): Promise<void> {
-  const ready = await isPgVectorReady(db);
-  if (!ready) {
-    throw new Error(
-      'aiChat.knowledge.embedding is configured, but the PostgreSQL pgvector extension (or embedding column) is not installed. Ask a database administrator to run `CREATE EXTENSION IF NOT EXISTS vector`, or omit aiChat.knowledge.embedding to run in full-text-only mode.',
-    );
-  }
-}
-
-/**
- * Ensures the `pgvector` extension and typed `embedding vector(N)` column exist
- * on `ai_chat_knowledge_chunks`. Called during module initialization only when
- * `aiChat.knowledge.embedding` is configured, so full-text-only deployments
- * never require `pgvector` or extension-creation privileges.
- *
- * Throws a clear error if `pgvector` cannot be enabled or if an existing
- * `embedding` column has a different vector dimension than `dimensions`.
- *
- * @public
- */
-export async function ensurePgVectorSchema(
-  db: Knex,
-  dimensions: number,
-): Promise<void> {
-  if (!Number.isInteger(dimensions) || dimensions <= 0) {
-    throw new Error(
-      `Invalid pgvector dimensions: expected a positive integer, got ${dimensions}`,
-    );
-  }
-
-  const extRes = await db.raw(
-    "SELECT 1 FROM pg_extension WHERE extname = 'vector'",
-  );
-  if (!extRes.rows || extRes.rows.length === 0) {
-    try {
-      await db.raw('CREATE EXTENSION IF NOT EXISTS vector');
-    } catch (err) {
-      throw new Error(
-        `Failed to enable PostgreSQL pgvector extension (${String(
-          err,
-        )}). Ask a database administrator to run \`CREATE EXTENSION IF NOT EXISTS vector\`, or omit aiChat.knowledge.embedding to run in full-text-only mode.`,
-      );
-    }
-  }
-
-  const colRes = await db.raw(
-    `SELECT format_type(a.atttypid, a.atttypmod) AS col_type
-     FROM pg_attribute a
-     JOIN pg_class c ON a.attrelid = c.oid
-     JOIN pg_namespace n ON c.relnamespace = n.oid
-     WHERE c.relname = ?
-       AND a.attname = 'embedding'
-       AND a.attnum > 0
-       AND NOT a.attisdropped
-       AND n.nspname = current_schema()`,
-    [TABLE],
-  );
-
-  if (!colRes.rows || colRes.rows.length === 0) {
-    await db.raw(
-      `ALTER TABLE ${TABLE} ADD COLUMN IF NOT EXISTS embedding vector(${dimensions})`,
-    );
-  } else {
-    const colType = String(colRes.rows[0]?.col_type ?? '');
-    const dimMatch = colType.match(/^vector\((\d+)\)$/);
-    if (dimMatch && Number(dimMatch[1]) !== dimensions) {
-      throw new Error(
-        `Existing ${TABLE}.embedding column has type ${colType}, which does not match configured aiChat.knowledge.embedding.dimensions=${dimensions}. Alter or drop the column and re-index to change dimensions.`,
-      );
-    }
-  }
-
-  await assertPgVectorReady(db);
 }
 
 /**
@@ -215,6 +114,27 @@ interface ChunkRow {
   parent_content: string;
   content_hash: string;
   score?: number;
+}
+
+function rowToChunk(row: ChunkRow): KnowledgeChunk {
+  return {
+    id: row.id,
+    docRef: row.doc_ref,
+    entityRef: row.entity_ref,
+    sourceType: row.source_type,
+    title: row.title,
+    sectionId: row.section_id,
+    sectionOrder: row.section_order,
+    sectionLevel: row.section_level,
+    headingPath: row.heading_path,
+    content: row.content,
+    parentContent: row.parent_content,
+    contentHash: row.content_hash,
+  };
+}
+
+function rowToScoredChunk(row: ChunkRow): ScoredChunk {
+  return { chunk: rowToChunk(row), score: Number(row.score ?? 0) };
 }
 
 const SELECT_COLUMNS = [
@@ -384,21 +304,16 @@ export class PgKnowledgeStore implements KnowledgeStore {
 
     // 1. Run full-text search first so strong-signal hits bypass embedding
     //    requests altogether and embedding outages fall back cleanly to FTS.
-    const ftsRows = tsQueryText
+    const ftsCandidates = tsQueryText
       ? await this.queryFullText(tsQueryText, filter)
       : [];
-    const ftsRanked = ftsRows.map(r => ({
-      id: r.id,
-      score: Number(r.score ?? 0),
-    }));
-    const strong = hasStrongSignal(ftsRanked, this.strongSignalRatio);
+    const strong = hasStrongSignal(
+      ftsCandidates.map(({ chunk, score }) => ({ id: chunk.id, score })),
+      this.strongSignalRatio,
+    );
 
     if (!this.embeddingClient || strong) {
-      return this.dedupeRows(
-        ftsRows.map(row => ({ row, score: Number(row.score ?? 0) })),
-        limit,
-        strong,
-      );
+      return toSectionResults(ftsCandidates, limit, strong);
     }
 
     // 2. Try embedding the query and running vector retrieval; fall back to
@@ -413,40 +328,18 @@ export class PgKnowledgeStore implements KnowledgeStore {
           err,
         )}`,
       );
-      return this.dedupeRows(
-        ftsRows.map(row => ({ row, score: Number(row.score ?? 0) })),
-        limit,
-        false,
-      );
+      return toSectionResults(ftsCandidates, limit, false);
     }
 
-    const vecRows = await this.queryVector(vectorLiteral, filter);
-    const vecRanked = vecRows.map(r => ({
-      id: r.id,
-      score: Number(r.score ?? 0),
-    }));
-
-    const rowById = new Map<string, ChunkRow>();
-    for (const r of ftsRows) rowById.set(r.id, r);
-    for (const r of vecRows) {
-      if (!rowById.has(r.id)) rowById.set(r.id, r);
-    }
-
-    const fused = computeRrfScores([ftsRanked, vecRanked], this.rrfK);
-    const fusedRows = fused
-      .map(item => {
-        const row = rowById.get(item.id);
-        return row ? { row, score: item.score } : undefined;
-      })
-      .filter((x): x is { row: ChunkRow; score: number } => x !== undefined);
-
-    return this.dedupeRows(fusedRows, limit, false);
+    const vecCandidates = await this.queryVector(vectorLiteral, filter);
+    const fused = fuseChunkRankings([ftsCandidates, vecCandidates], this.rrfK);
+    return toSectionResults(fused, limit, false);
   }
 
   private async queryFullText(
     tsQueryText: string,
     filter: KnowledgeSearchFilter | undefined,
-  ): Promise<ChunkRow[]> {
+  ): Promise<ScoredChunk[]> {
     const qb = this.db(TABLE)
       .select<ChunkRow[]>(
         ...SELECT_COLUMNS,
@@ -459,13 +352,17 @@ export class PgKnowledgeStore implements KnowledgeStore {
 
     applyKnowledgeFilters(qb, filter);
 
-    return qb.orderBy('score', 'desc').orderBy('id', 'asc').limit(this.topN);
+    const rows: ChunkRow[] = await qb
+      .orderBy('score', 'desc')
+      .orderBy('id', 'asc')
+      .limit(this.topN);
+    return rows.map(rowToScoredChunk);
   }
 
   private async queryVector(
     vectorLiteral: string,
     filter: KnowledgeSearchFilter | undefined,
-  ): Promise<ChunkRow[]> {
+  ): Promise<ScoredChunk[]> {
     const qb = this.db(TABLE)
       .select<ChunkRow[]>(
         ...SELECT_COLUMNS,
@@ -478,42 +375,11 @@ export class PgKnowledgeStore implements KnowledgeStore {
 
     applyKnowledgeFilters(qb, filter);
 
-    return qb
+    const rows: ChunkRow[] = await qb
       .orderByRaw('embedding <=> ?::vector ASC', [vectorLiteral])
       .orderBy('id', 'asc')
       .limit(this.topN);
-  }
-
-  private dedupeRows(
-    candidates: ReadonlyArray<{ row: ChunkRow; score: number }>,
-    limit: number,
-    strong: boolean,
-  ): KnowledgeSearchResult[] {
-    const seenSections = new Set<string>();
-    const results: KnowledgeSearchResult[] = [];
-
-    for (const { row, score } of candidates) {
-      const sectionKey = `${row.doc_ref}\0${row.section_id}`;
-      if (seenSections.has(sectionKey)) continue;
-      seenSections.add(sectionKey);
-
-      results.push({
-        docRef: row.doc_ref,
-        entityRef: row.entity_ref,
-        sourceType: row.source_type,
-        title: row.title,
-        sectionId: row.section_id,
-        headingPath: row.heading_path,
-        snippet: row.content,
-        sectionContent: row.parent_content,
-        score,
-        ...(strong ? { strongSignal: true } : {}),
-      });
-
-      if (results.length >= limit) break;
-    }
-
-    return results;
+    return rows.map(rowToScoredChunk);
   }
 
   async getOutline(docRef: string): Promise<KnowledgeOutline | undefined> {
@@ -533,25 +399,7 @@ export class PgKnowledgeStore implements KnowledgeStore {
 
     if (rows.length === 0) return undefined;
 
-    const bySection = new Map<string, KnowledgeOutlineSection>();
-    for (const row of rows) {
-      if (bySection.has(row.section_id)) continue;
-      const parts = row.heading_path.split(' > ');
-      bySection.set(row.section_id, {
-        sectionId: row.section_id,
-        headingPath: row.heading_path,
-        heading: parts[parts.length - 1] || row.title,
-        level: row.section_level,
-      });
-    }
-
-    return {
-      docRef,
-      entityRef: rows[0].entity_ref,
-      sourceType: rows[0].source_type,
-      title: rows[0].title,
-      sections: Array.from(bySection.values()),
-    };
+    return buildOutline(docRef, rows.map(rowToChunk));
   }
 
   async readSection(
@@ -571,29 +419,6 @@ export class PgKnowledgeStore implements KnowledgeStore {
       );
 
     if (!row) return undefined;
-
-    const full = row.parent_content;
-    const totalChars = full.length;
-    const offset = Math.max(0, Math.floor(options?.offset ?? 0));
-    const limit =
-      options?.limit !== undefined && options.limit > 0
-        ? Math.floor(options.limit)
-        : totalChars;
-    const slice = full.slice(offset, offset + limit);
-    const nextOffset = offset + slice.length;
-    const hasMore = nextOffset < totalChars;
-
-    return {
-      docRef: row.doc_ref,
-      entityRef: row.entity_ref,
-      title: row.title,
-      sectionId: row.section_id,
-      headingPath: row.heading_path,
-      content: slice,
-      totalChars,
-      offset,
-      hasMore,
-      ...(hasMore ? { nextOffset } : {}),
-    };
+    return paginateSection(rowToChunk(row), options);
   }
 }

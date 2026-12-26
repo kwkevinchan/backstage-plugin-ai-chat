@@ -24,8 +24,8 @@ import type { Entity } from '@backstage/catalog-model';
 import { NotFoundError } from '@backstage/errors';
 import { z } from 'zod';
 import { registerKnowledgeActions } from './actions';
-import { chunkMarkdownDocument } from './chunking/markdownChunker';
-import { MemoryKnowledgeStore } from './store/MemoryKnowledgeStore';
+import { chunkMarkdownDocument } from '../../domain/chunking';
+import { MemoryKnowledgeStore } from '../inMemory/MemoryKnowledgeStore';
 
 describe('registerKnowledgeActions', () => {
   const aliceCreds = mockCredentials.user('user:default/alice');

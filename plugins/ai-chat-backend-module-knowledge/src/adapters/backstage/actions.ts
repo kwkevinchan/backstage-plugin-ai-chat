@@ -19,11 +19,11 @@ import type { ActionsRegistryService } from '@backstage/backend-plugin-api/alpha
 import { stringifyEntityRef } from '@backstage/catalog-model';
 import { InputError, NotFoundError } from '@backstage/errors';
 import type { CatalogService } from '@backstage/plugin-catalog-node';
+import type { KnowledgeStore } from '../../application/ports';
 import {
   MAX_ORG_DOC_TITLE_CHARS,
   draftOrgDocument,
-} from './orgMemory/draftOrgDoc';
-import type { KnowledgeStore } from './store/KnowledgeStore';
+} from '../../domain/orgDocDraft';
 
 /**
  * Default maximum characters returned by `knowledge.read_section` when

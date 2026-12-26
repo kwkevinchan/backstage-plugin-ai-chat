@@ -18,7 +18,7 @@ import {
   chunkMarkdownDocument,
   chunkTechDocsSearchIndex,
   estimateTokens,
-} from './markdownChunker';
+} from './chunking';
 
 describe('markdownChunker', () => {
   it('builds heading paths, ignores fenced code headings, and splits large sections into ~256-token chunks while keeping parentContent', () => {

@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+import type { KnowledgeChunk, KnowledgeSearchResult } from './knowledge';
+
 /**
  * Default RRF smoothing constant (`k = 60`).
  *
@@ -93,84 +95,6 @@ export function hasStrongSignal(
   return ranked[0].score >= ratio * ranked[1].score;
 }
 
-const CJK_RUN_RE = /[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]+/g;
-const ASCII_TOKEN_RE = /[a-z0-9]+(?:[._-][a-z0-9]+)*/g;
-
-/**
- * Tokenizes text into normalized lowercase ASCII words and CJK character
- * bigrams (plus single characters for 1-char CJK runs) so PostgreSQL
- * `tsvector('simple', ...)` and in-memory search handle both English and CJK
- * queries consistently.
- *
- * @public
- */
-export function tokenizeForSearch(text: string): string[] {
-  const lower = text.toLowerCase();
-  const tokens: string[] = [];
-
-  const asciiMatches = lower.match(ASCII_TOKEN_RE);
-  if (asciiMatches) {
-    for (const word of asciiMatches) {
-      tokens.push(word);
-    }
-  }
-
-  const cjkMatches = lower.match(CJK_RUN_RE);
-  if (cjkMatches) {
-    for (const run of cjkMatches) {
-      if (run.length === 1) {
-        tokens.push(run);
-        continue;
-      }
-      for (let i = 0; i < run.length - 1; i++) {
-        tokens.push(run.slice(i, i + 2));
-      }
-    }
-  }
-
-  return tokens;
-}
-
-/**
- * Formats {@link tokenizeForSearch} output into a space-separated string ready
- * for `to_tsvector('simple', ...)`.
- *
- * @public
- */
-export function buildSearchTokenText(text: string): string {
-  return tokenizeForSearch(text).join(' ');
-}
-
-/**
- * Builds a `tsquery` expression string (tokens joined by `|`) from a user
- * query, returning `undefined` if the query yields no searchable tokens.
- *
- * @public
- */
-export function buildTsQueryText(query: string): string | undefined {
-  const tokens = Array.from(new Set(tokenizeForSearch(query)));
-  if (tokens.length === 0) return undefined;
-  return tokens.map(t => `'${t.replace(/'/g, "''")}'`).join(' | ');
-}
-
-/**
- * Formats a numeric vector as a PostgreSQL `pgvector` literal (`[v1,v2,...]`),
- * rejecting empty vectors or non-finite values.
- *
- * @public
- */
-export function formatPgVector(vector: readonly number[]): string {
-  if (vector.length === 0) {
-    throw new Error('Embedding vector must not be empty');
-  }
-  for (let i = 0; i < vector.length; i++) {
-    if (!Number.isFinite(vector[i])) {
-      throw new Error(`Embedding vector contains non-finite value at ${i}`);
-    }
-  }
-  return `[${vector.join(',')}]`;
-}
-
 /**
  * Computes cosine similarity in `[-1, 1]` between two equal-length vectors,
  * returning `0` when either vector has zero norm or lengths differ.
@@ -192,4 +116,55 @@ export function cosineSimilarity(
   }
   const denom = Math.sqrt(normA) * Math.sqrt(normB);
   return denom > 0 ? dot / denom : 0;
+}
+
+/** A chunk with its full-text, vector, or fused score. */
+export type ScoredChunk = { chunk: KnowledgeChunk; score: number };
+
+/** Fuses the full-text and the vector ranking of chunks with RRF. */
+export function fuseChunkRankings(
+  rankings: readonly (readonly ScoredChunk[])[],
+  k: number,
+): ScoredChunk[] {
+  const chunkById = new Map<string, KnowledgeChunk>();
+  for (const { chunk } of rankings.flat()) chunkById.set(chunk.id, chunk);
+  return computeRrfScores(
+    rankings.map(list =>
+      list.map(({ chunk, score }) => ({ id: chunk.id, score })),
+    ),
+    k,
+  ).map(({ id, score }) => ({ chunk: chunkById.get(id)!, score }));
+}
+
+/** Keeps the best chunk of each section, up to `limit` sections. */
+export function toSectionResults(
+  candidates: readonly ScoredChunk[],
+  limit: number,
+  strong: boolean,
+): KnowledgeSearchResult[] {
+  const seenSections = new Set<string>();
+  const results: KnowledgeSearchResult[] = [];
+
+  for (const { chunk, score } of candidates) {
+    const sectionKey = `${chunk.docRef}\0${chunk.sectionId}`;
+    if (seenSections.has(sectionKey)) continue;
+    seenSections.add(sectionKey);
+
+    results.push({
+      docRef: chunk.docRef,
+      entityRef: chunk.entityRef,
+      sourceType: chunk.sourceType,
+      title: chunk.title,
+      sectionId: chunk.sectionId,
+      headingPath: chunk.headingPath,
+      snippet: chunk.content,
+      sectionContent: chunk.parentContent,
+      score,
+      ...(strong ? { strongSignal: true } : {}),
+    });
+
+    if (results.length >= limit) break;
+  }
+
+  return results;
 }

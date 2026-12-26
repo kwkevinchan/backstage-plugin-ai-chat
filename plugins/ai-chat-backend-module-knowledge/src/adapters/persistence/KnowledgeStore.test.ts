@@ -17,22 +17,22 @@
 import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { TestDatabases } from '@backstage/backend-test-utils';
 import type { Knex } from 'knex';
-import type { EmbeddingClient } from '../embedding/EmbeddingClient';
-import { MemoryKnowledgeStore } from './MemoryKnowledgeStore';
+import type { EmbeddingClient } from '../../application/ports';
+import { MemoryKnowledgeStore } from '../inMemory/MemoryKnowledgeStore';
 import {
   KNOWLEDGE_MIGRATIONS_TABLE,
   PgKnowledgeStore,
   assertPostgresDatabase,
-  ensurePgVectorSchema,
 } from './PgKnowledgeStore';
+import { ensurePgVectorSchema } from './pgVectorSchema';
 import {
   computeRrfScores,
   cosineSimilarity,
-  formatPgVector,
   hasStrongSignal,
-  tokenizeForSearch,
-} from './rrf';
-import type { KnowledgeChunk, KnowledgeStore } from './KnowledgeStore';
+} from '../../domain/ranking';
+import { formatPgVector, tokenizeForSearch } from '../../domain/searchTokens';
+import type { KnowledgeChunk } from '../../domain/knowledge';
+import type { KnowledgeStore } from '../../application/ports';
 
 function makeChunks(): KnowledgeChunk[] {
   return [

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { draftOrgDocument } from './draftOrgDoc';
+import { draftOrgDocument } from './orgDocDraft';
 
 describe('draftOrgDocument', () => {
   it('drafts an ADR with Superseded by instructions and PR/MR spec', () => {
