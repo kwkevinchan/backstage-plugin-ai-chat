@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { isToolUIPart } from 'ai';
+import { getToolName, isToolUIPart } from 'ai';
 import type { ChatUiMessage, ToolPart } from './types';
 
 function lastAssistant(messages: readonly ChatUiMessage[]) {
@@ -54,6 +54,21 @@ export function isLastDecision(
 /** Whether a response is on its way or a call waits for the user. */
 export function hasWaitingCall(messages: readonly ChatUiMessage[]): boolean {
   return awaitingCalls(messages).length > 0;
+}
+
+/** The tool id of `callId` in the current message list, if present. */
+export function toolNameOfCall(
+  messages: readonly ChatUiMessage[],
+  callId: string,
+): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    for (const part of messages[i].parts) {
+      if (isToolUIPart(part) && part.toolCallId === callId) {
+        return getToolName(part);
+      }
+    }
+  }
+  return undefined;
 }
 
 /** The ids of the calls that have a decision, in any step of any message. */

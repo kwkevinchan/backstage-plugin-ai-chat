@@ -148,6 +148,21 @@
 
 程式：`plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#containsCredential`、`plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#redactCredentials`、`plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway`。
 
+## 頁面上下文與 `read_current_page`
+
+**防止：** 來自不可信任頁面 DOM 或外掛 hook 狀態的提示注入、可見畫面或表單草稿中的密鑰外洩，以及未經核准就重讀使用者瀏覽器畫面。
+
+- 所有客戶端送來的頁面上下文欄位（`title`、`snapshot`、`label`、`params`、`alerts`、`dialogs`、`data`）一律視為不可信任資料。寫入資料庫與送給模型前，`sanitizePageContext` 會遮蔽常見憑證樣式（PEM 私鑰、JWT、Bearer 權杖、常見 API 金鑰前綴、行內密鑰賦值）以及敏感欄位名（`password`、`passwd`、`secret`、`apiKey`、`accessToken`、`refreshToken`、`authToken`、`clientSecret`、`authorization` 與底線／連字號變體）底下的值，以 `Object.fromEntries` 安全建構物件，並套用各欄位與 `maxChars` 長度上限。
+- 組裝模型輸入時，頁面卡（`<current_page_card nonce="...">`）與頁面大綱（`<current_page_snapshot nonce="...">`）會包在每次 Run 獨立產生的 12 碼隨機 hex `boundaryNonce` 邊界內，內嵌的邊界標籤會被中和並附上不可信任資料提示語。
+- 相符的 `aiChat.pageContext.routes` 對查詢參數套用明確的 `queryParams` 白名單；外掛 hook 與路由規則的 `actions` 一律與當下對話實際提供的工具取交集（遵循權限、已啟用工具組與 `policy: deny`），寫入工具照舊需要使用者核准。
+- 內建工具 `read_current_page` 讓模型申請重讀目前畫面，並固定執行 4 條護欄：
+  1. **強制 `ask`**：`read_current_page` 絕不自動執行。若設定 `aiChat.policy.read_current_page: allow`，啟動時寫入警告並忽略（維持 `ask`）；設為 `deny` 則正常停用且不提供。
+  2. **遵循 `pageSnapshot.enabled`**：當 `aiChat.input.pageSnapshot.enabled` 為 `false` 時，不提供給模型，也不列於 `ListSessionTools`。
+  3. **獨立聊天頁防護**：使用者在 `/ai-chat` 頁面按下 Allow 時，前端不擷取 AI Chat 自己的 DOM，工具回傳中性訊息說明目前不在目標頁面、無新畫面內容可讀取。
+  4. **多卡隔離、密鑰遮蔽與 nonce 邊界**：每次核准上傳的畫面快照都會先經 `sanitizePageContext` 遮蔽與裁切，再嚴格綁定存入該 `callId` 的 `approval` 紀錄，多張核准卡並行互不覆蓋；送給模型時，該 `tool_result` 的頁面內容同樣包在該 Run 的 `boundaryNonce` 邊界標籤內。
+
+程式：`packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`、`packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`、`packages/ai-chat-harness/src/domain/modelInput/messages.ts#toSegments`、`plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`、`plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval`、`plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`。
+
 ## SSRF
 
 **防止：** 外部執行環境（A2A、workflow webhook、Dify）的設定或回應讓後端連到內部網路。

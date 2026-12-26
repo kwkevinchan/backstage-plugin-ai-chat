@@ -58,7 +58,10 @@ import {
   describePortalFromAppTree,
   describePortalFromSidebarDom,
 } from '../adapters/describePortal';
-import { buildMessagePageContext } from '../application/prepareMessagePage';
+import {
+  buildApprovalPageContext,
+  buildMessagePageContext,
+} from '../application/prepareMessagePage';
 import {
   createSendContentsStore,
   useSendContents,
@@ -194,6 +197,17 @@ export function SessionView(props: SessionViewProps) {
       }),
     [chatRootPath, inputConfig, location.search, pageContextApi, tools],
   );
+  const prepareApprovalPage = useCallback(
+    (): ChatPageContext | undefined =>
+      buildApprovalPageContext({
+        current: page,
+        search: location.search,
+        chatRootPath,
+        inputConfig,
+        getHookContribution: () => pageContextApi?.getCurrent(),
+      }),
+    [chatRootPath, inputConfig, location.search, page, pageContextApi],
+  );
   const appTree = apis.get(appTreeApiRef);
   const config = apis.get(configApiRef);
   // Read at the first send and kept: at the first render the sidebar of a
@@ -221,6 +235,7 @@ export function SessionView(props: SessionViewProps) {
     page: contents.sentPage,
     getPortal,
     prepareMessagePage,
+    prepareApprovalPage,
     modelId: modelSelection.showModelSelector
       ? modelSelection.effectiveModelId
       : selectedModelId,

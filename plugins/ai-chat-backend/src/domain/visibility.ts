@@ -150,6 +150,11 @@ export function visibleItems(
       visible.push(redactedResult(item));
       continue;
     }
+    if (item.kind === 'approval') {
+      const { page: _ignored, ...rest } = item;
+      visible.push(rest);
+      continue;
+    }
     visible.push({ ...item });
   }
   return visible;

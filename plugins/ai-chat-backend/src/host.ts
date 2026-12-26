@@ -298,7 +298,6 @@ export function createHost(ports: HostPorts) {
     audit,
     clock,
     logger,
-    settings,
     attachments,
     shares,
     access,
@@ -313,6 +312,10 @@ export function createHost(ports: HostPorts) {
   };
   const pageSnapshot: PageSnapshotSettings =
     ports.pageSnapshot ?? DEFAULT_PAGE_SNAPSHOT_SETTINGS;
+  const settings: RunSettings = {
+    ...ports.settings,
+    pageSnapshotEnabled: pageSnapshot.enabled,
+  };
   const extensions = ports.extensions ?? emptyExtensions();
   const live = ports.liveShares ?? DEFAULT_LIVE_SHARE_LIMITS;
   if (ports.models?.has(DEFAULT_MODEL_ID)) {
@@ -740,6 +743,7 @@ export function createHost(ports: HostPorts) {
         audit,
         clock,
         settings,
+        pageSnapshot,
         notify,
         logger,
         runEnded,
@@ -847,6 +851,7 @@ export function createHost(ports: HostPorts) {
         ...(ports.settings.toolLoading !== undefined && {
           toolLoading: ports.settings.toolLoading,
         }),
+        pageSnapshot,
         skills: extensions.skills,
         skillProviders: extensions.skillProviders,
       }),

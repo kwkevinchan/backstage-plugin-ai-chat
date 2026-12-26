@@ -18,17 +18,22 @@ import type { ModelCatalog } from '../models';
 import {
   DuplicateItem,
   LeaseLost,
+  READ_CURRENT_PAGE_TOOL_ID,
   decisionOf,
   needsApproval,
   type Clock,
   type ItemLog,
+  type PageContext,
 } from '@kwkevinchan/ai-chat-harness';
 import {
+  DEFAULT_PAGE_SNAPSHOT_SETTINGS,
   findToolCall,
   hasResult,
   RunNotWaiting,
+  sanitizePageContext,
   ToolCallNotFound,
   ToolCallNotWaiting,
+  type PageSnapshotSettings,
   type Principal,
 } from '../../domain';
 import type { RunSettings } from '../buildRunRequest';
@@ -80,6 +85,7 @@ export class DecideApproval {
       audit: AuditLog;
       clock: Clock;
       settings: RunSettings;
+      pageSnapshot?: PageSnapshotSettings;
       notify?: ActivityNotifier;
       logger?: Logger;
       runEnded?: RunEnded;
@@ -95,7 +101,7 @@ export class DecideApproval {
     sessionId: string;
     callId: string;
     decision: 'allow' | 'deny';
-    page?: { path: string; entityRef?: string };
+    page?: PageContext;
   }): Promise<DecisionResult> {
     const { sessions, runs, items } = this.deps;
     const session = await sessions.get(input.sessionId);
@@ -126,7 +132,15 @@ export class DecideApproval {
       session,
       run,
       principal: input.principal,
-      page: input.page,
+      page:
+        input.page !== undefined
+          ? {
+              path: input.page.path,
+              ...(input.page.entityRef !== undefined && {
+                entityRef: input.page.entityRef,
+              }),
+            }
+          : undefined,
     });
     return { decision, ...(resumed && { run: resumed }) };
   }
@@ -138,11 +152,27 @@ export class DecideApproval {
       sessionId: string;
       callId: string;
       decision: 'allow' | 'deny';
+      page?: PageContext;
     },
     call: { toolId: string; readOnly: boolean },
     runId: string,
   ): Promise<'allow' | 'deny'> {
     const { items, audit } = this.deps;
+    const snapshotSettings =
+      this.deps.pageSnapshot ?? DEFAULT_PAGE_SNAPSHOT_SETTINGS;
+    let approvalPage: PageContext | undefined;
+    if (
+      call.toolId === READ_CURRENT_PAGE_TOOL_ID &&
+      input.decision === 'allow' &&
+      snapshotSettings.enabled &&
+      input.page !== undefined
+    ) {
+      const sanitized = sanitizePageContext(input.page, snapshotSettings);
+      if (sanitized !== undefined) {
+        const { actions: _ignored, ...withoutActions } = sanitized;
+        approvalPage = withoutActions;
+      }
+    }
     const span = await audit.begin({
       eventId:
         input.decision === 'allow' ? 'tool-call-approve' : 'tool-call-deny',
@@ -163,6 +193,7 @@ export class DecideApproval {
             callId: input.callId,
             decision: input.decision,
             decidedBy: input.principal.userRef,
+            ...(approvalPage !== undefined && { page: approvalPage }),
           },
         ],
         { runId, leaseOwner: '' },

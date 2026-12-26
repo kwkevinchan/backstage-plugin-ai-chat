@@ -437,6 +437,7 @@ aiChat:
 - Tools not in any enabled toolset are never offered to the model.
 - An action is read-only only when it marks itself `readOnly: true`. An MCP tool is read-only only when it matches `aiChat.mcpServers.<id>.readOnlyTools`.
 - Users can toggle toolsets in their Sessions only within the resolved toolsets and only for toolsets allowed by `ai-chat.toolset.use`. See the [Permissions Reference](permissions.md).
+- The built-in `read_current_page` tool always asks the user before capturing a fresh page snapshot: setting `aiChat.policy.read_current_page: allow` is ignored with a warning, while `deny` (or `aiChat.input.pageSnapshot.enabled: false`) hides it from the model.
 - For policy evaluation rules, see `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`.
 
 ## Tool Output

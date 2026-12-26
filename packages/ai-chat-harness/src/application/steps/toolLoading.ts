@@ -37,6 +37,7 @@ import type { ToolLoadingRecord } from '../ports/RunObserver';
 import type { ToolOutput, ValidationResult } from '../ports/ToolGateway';
 import type { ToolLoadingOptions } from '../types';
 import { UPDATE_PLAN_TOOL_ID } from './plan';
+import { READ_CURRENT_PAGE_TOOL_ID } from './readCurrentPage';
 import { LOAD_SKILL_TOOL_ID } from './skills';
 
 /**
@@ -72,6 +73,7 @@ export const FIXED_BUILT_IN_TOOL_IDS: ReadonlySet<string> = new Set([
   LOAD_SKILL_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
   LOAD_TOOLS_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
 ]);
 
 /** Returns the source prefix before the first `:`, or the whole id when none is present. */

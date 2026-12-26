@@ -18,12 +18,14 @@ import {
   DESCRIBE_PORTAL_TOOL_ID,
   LOAD_SKILL_TOOL_ID,
   LOAD_TOOLS_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
   decidePolicy,
   describePortalDescriptor,
   loadSkillDescriptor,
   loadToolsDescriptor,
   partitionToolsForLoading,
+  readCurrentPageDescriptor,
   resolveStepSkills,
   updatePlanDescriptor,
   type PolicySettings,
@@ -37,6 +39,7 @@ import {
   AgentNotFound,
   ModelNotAllowed,
   ModelSelectionNotSupported,
+  type PageSnapshotSettings,
   type Principal,
 } from '../../domain';
 import {
@@ -78,6 +81,7 @@ export class ListSessionTools {
       agents?: Pick<AgentCatalog, 'agent' | 'policy'>;
       models?: Pick<ModelCatalog, 'resolveForAgent'>;
       toolLoading?: ToolLoadingSettings;
+      pageSnapshot?: PageSnapshotSettings;
       skills?: readonly Skill[];
       skillProviders?: readonly SkillProvider[];
     },
@@ -100,6 +104,7 @@ export class ListSessionTools {
       agents,
       models,
       toolLoading,
+      pageSnapshot,
       skills,
       skillProviders,
     } = this.deps;
@@ -125,6 +130,7 @@ export class ListSessionTools {
         tool.id !== DESCRIBE_PORTAL_TOOL_ID &&
         tool.id !== LOAD_SKILL_TOOL_ID &&
         tool.id !== LOAD_TOOLS_TOOL_ID &&
+        tool.id !== READ_CURRENT_PAGE_TOOL_ID &&
         tool.id !== UPDATE_PLAN_TOOL_ID &&
         decidePolicy(tool, policy) !== 'deny',
     );
@@ -194,6 +200,9 @@ export class ListSessionTools {
       builtIn(loadToolsDescriptor());
     }
     builtIn(describePortal);
+    if (pageSnapshot?.enabled === true) {
+      builtIn(readCurrentPageDescriptor());
+    }
     // Every agent may write a plan (D-07), in the order the model gets it.
     builtIn(updatePlanDescriptor());
 

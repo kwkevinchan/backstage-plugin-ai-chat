@@ -24,7 +24,7 @@ The export count is the number of lines starting with `export` in each API repor
 
 | Entrypoint                                                                   | Role                  | API Report                                                           | Exports |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------- |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 136     |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 138     |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16      |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 164     |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80      |
@@ -147,28 +147,30 @@ The Agent loop itself. It does not depend on Backstage. The backend plugin uses 
 
 ### Tools and Policy
 
-| Export                     | Kind     | Purpose                                                                                            |
-| -------------------------- | -------- | -------------------------------------------------------------------------------------------------- |
-| `ToolDescriptor`           | type     | Tool as seen by the loop                                                                           |
-| `ToolOutput`               | type     | Result returned by a tool                                                                          |
-| `ValidationResult`         | type     | Result of validating tool input                                                                    |
-| `decidePolicy`             | function | Decides `allow`, `ask`, or `deny` from tool and tool policy                                        |
-| `needsApproval`            | function | Whether a call must wait for user approval                                                         |
-| `PolicyName`               | type     | `allow`, `ask`, `deny`                                                                             |
-| `PolicySettings`           | type     | Administrator tool policy                                                                          |
-| `LOAD_SKILL_TOOL_ID`       | const    | Id of the built-in read-only tool `load_skill`                                                     |
-| `DESCRIBE_PORTAL_TOOL_ID`  | const    | Id of the built-in read-only tool `describe_portal`                                                |
-| `describePortalDescriptor` | function | `ToolDescriptor` of `describe_portal`                                                              |
-| `loadSkillDescriptor`      | function | `ToolDescriptor` of `load_skill`                                                                   |
-| `LOAD_TOOLS_TOOL_ID`       | const    | Id of the built-in read-only tool `load_tools`                                                     |
-| `loadToolsDescriptor`      | function | `ToolDescriptor` of `load_tools`                                                                   |
-| `ToolLoadingOptions`       | type     | Progressive tool loading options on `AdvanceRunRequest`                                            |
-| `ToolLoadingPartition`     | type     | Result of splitting offered tools into always-native and on-demand sets                            |
-| `partitionToolsForLoading` | function | Pure partitioner splitting offered tools into always-native and on-demand sets                     |
-| `RevealedToolsResult`      | type     | Dynamically revealed tools and eviction count derived from the item log                            |
-| `resolveRevealedTools`     | function | Derives the active revealed tool set from the item log with count and schema token budget LRU caps |
-| `UPDATE_PLAN_TOOL_ID`      | const    | Id of the built-in tool `update_plan`                                                              |
-| `updatePlanDescriptor`     | function | `ToolDescriptor` of `update_plan`                                                                  |
+| Export                      | Kind     | Purpose                                                                                            |
+| --------------------------- | -------- | -------------------------------------------------------------------------------------------------- |
+| `ToolDescriptor`            | type     | Tool as seen by the loop                                                                           |
+| `ToolOutput`                | type     | Result returned by a tool                                                                          |
+| `ValidationResult`          | type     | Result of validating tool input                                                                    |
+| `decidePolicy`              | function | Decides `allow`, `ask`, or `deny` from tool and tool policy                                        |
+| `needsApproval`             | function | Whether a call must wait for user approval                                                         |
+| `PolicyName`                | type     | `allow`, `ask`, `deny`                                                                             |
+| `PolicySettings`            | type     | Administrator tool policy                                                                          |
+| `LOAD_SKILL_TOOL_ID`        | const    | Id of the built-in read-only tool `load_skill`                                                     |
+| `DESCRIBE_PORTAL_TOOL_ID`   | const    | Id of the built-in read-only tool `describe_portal`                                                |
+| `describePortalDescriptor`  | function | `ToolDescriptor` of `describe_portal`                                                              |
+| `READ_CURRENT_PAGE_TOOL_ID` | const    | Id of the built-in approval-gated tool `read_current_page`                                         |
+| `readCurrentPageDescriptor` | function | `ToolDescriptor` of `read_current_page`                                                            |
+| `loadSkillDescriptor`       | function | `ToolDescriptor` of `load_skill`                                                                   |
+| `LOAD_TOOLS_TOOL_ID`        | const    | Id of the built-in read-only tool `load_tools`                                                     |
+| `loadToolsDescriptor`       | function | `ToolDescriptor` of `load_tools`                                                                   |
+| `ToolLoadingOptions`        | type     | Progressive tool loading options on `AdvanceRunRequest`                                            |
+| `ToolLoadingPartition`      | type     | Result of splitting offered tools into always-native and on-demand sets                            |
+| `partitionToolsForLoading`  | function | Pure partitioner splitting offered tools into always-native and on-demand sets                     |
+| `RevealedToolsResult`       | type     | Dynamically revealed tools and eviction count derived from the item log                            |
+| `resolveRevealedTools`      | function | Derives the active revealed tool set from the item log with count and schema token budget LRU caps |
+| `UPDATE_PLAN_TOOL_ID`       | const    | Id of the built-in tool `update_plan`                                                              |
+| `updatePlanDescriptor`      | function | `ToolDescriptor` of `update_plan`                                                                  |
 
 ### Extensions
 

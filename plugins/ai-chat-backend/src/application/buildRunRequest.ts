@@ -44,6 +44,8 @@ export type RunSettings = {
   toolLoading?: ToolLoadingSettings;
   /** Global `aiChat.maxToolOutputChars` cap for `load_tools` output. */
   maxToolOutputChars?: number;
+  /** Whether `aiChat.input.pageSnapshot.enabled` is true (gates `read_current_page`). */
+  pageSnapshotEnabled?: boolean;
 };
 
 /**
@@ -130,6 +132,9 @@ export async function buildRunRequest(
     usage: run.usage,
     ...(toolLoading !== undefined && { toolLoading }),
     boundaryNonce: generateBoundaryNonce(),
+    ...(deps.settings.pageSnapshotEnabled === true && {
+      readCurrentPageEnabled: true,
+    }),
     describePortal: () => portalSummaryOf(input.portal, deps.settings.appTitle),
   };
 }

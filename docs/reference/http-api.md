@@ -534,7 +534,7 @@ Requests a Run to stop. The backend responds immediately. The Run stops at the n
 Approves or denies a pending tool call. When this is the last pending call, continues the Run.
 
 - Who can call: owner only. Others receive 404.
-- Request body: `approved` (required boolean), `page` (optional).
+- Request body: `approved` (required boolean), `page` (optional; when approving `read_current_page`, carries a freshly captured page context that is sanitized and bound to this `callId`, and omitted from `ApprovalItem` responses).
 - The backend saves the decision immediately. The action runs with the stored input and this request's user credentials.
 - Response 200, two forms:
   - JSON `{ approved }`: the Run still has other pending calls, or another request already resumed the Run.

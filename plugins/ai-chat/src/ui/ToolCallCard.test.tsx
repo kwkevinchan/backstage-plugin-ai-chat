@@ -585,4 +585,24 @@ describe('ToolCallRow', () => {
     rerender(<ToolCallRow call={plainSkillCall} />);
     expect(screen.queryByText(/\(\+\d+ tool/)).toBeNull();
   });
+
+  it('shows read_current_page approval explanation and reason text', () => {
+    const rcp = callOf({
+      type: 'tool-read_current_page',
+      toolCallId: 'rcp-1',
+      input: { reason: 'Inspect newly opened error modal' },
+      state: 'approval-requested',
+      approval: { id: 'rcp-1' },
+    } as unknown as ToolPart);
+
+    render(<ApprovalCard call={rcp} />);
+    expect(
+      screen.getByText(
+        'Allow AI to read the content of the page you are currently viewing.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Reason: Inspect newly opened error modal'),
+    ).toBeInTheDocument();
+  });
 });

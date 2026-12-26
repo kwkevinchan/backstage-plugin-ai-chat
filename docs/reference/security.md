@@ -152,6 +152,21 @@ Code: `plugins/ai-chat-backend/src/adapters/mcp/mcpToolIntegrity.ts#hashMcpTool`
 
 Code: `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#containsCredential`, `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#redactCredentials`, `plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway`.
 
+## Page Context and `read_current_page`
+
+**Prevents:** Prompt injection from untrusted page DOM or plugin hook state, secret leakage from visible pages or form drafts, and unapproved re-reads of the user's browser screen.
+
+- All client-supplied page context fields (`title`, `snapshot`, `label`, `params`, `alerts`, `dialogs`, `data`) are treated strictly as untrusted data. Before persistence or model submission, `sanitizePageContext` redacts known credential patterns (PEM private keys, JWTs, Bearer tokens, common API key prefixes, inline secret assignments) and values stored under sensitive field names (`password`, `passwd`, `secret`, `apiKey`, `accessToken`, `refreshToken`, `authToken`, `clientSecret`, `authorization`, plus snake/kebab variants), constructs objects safely with `Object.fromEntries`, and enforces per-field and `maxChars` bounds.
+- When assembling model input, captured page cards (`<current_page_card nonce="...">`) and DOM outlines (`<current_page_snapshot nonce="...">`) are wrapped in a per-run randomized 12-hex `boundaryNonce` with embedded boundary tags neutralized and an untrusted-data notice prepended.
+- Matched `aiChat.pageContext.routes` enforce an explicit `queryParams` whitelist on query string values; plugin hook `actions` and route `actions` are always intersected with tools currently offered to the Session (respecting permissions, enabled toolsets, and `policy: deny`), and write tools still require user approval.
+- The built-in `read_current_page` tool lets the model request a fresh page capture and enforces four fixed guardrails:
+  1. **Forced `ask`**: `read_current_page` never auto-runs. Setting `aiChat.policy.read_current_page: allow` logs a warning at startup and is ignored (remaining `ask`). Setting `deny` disables and hides the tool.
+  2. **Follows `pageSnapshot.enabled`**: when `aiChat.input.pageSnapshot.enabled` is `false`, `read_current_page` is not offered to the model or listed by `ListSessionTools`.
+  3. **Chat-root protection**: when the user approves `read_current_page` while viewing `/ai-chat`, the frontend does not capture AI Chat's own DOM and the tool returns a neutral message stating no target page content is available.
+  4. **Per-call isolation, redaction, and nonce boundary**: each approved capture is sanitized by `sanitizePageContext` and stored on that `callId`'s `approval` item so concurrent approval cards cannot overwrite each other; when sent to the model as a `tool_result`, its page content is wrapped in the active Run's `boundaryNonce`.
+
+Code: `packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`, `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`, `packages/ai-chat-harness/src/domain/modelInput/messages.ts#toSegments`, `plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`, `plugins/ai-chat-backend/src/application/usecases/DecideApproval.ts#DecideApproval`, `plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`.
+
 ## SSRF
 
 **Prevents:** External runtime (A2A, workflow webhook, Dify) configuration or responses making the backend connect to internal networks.

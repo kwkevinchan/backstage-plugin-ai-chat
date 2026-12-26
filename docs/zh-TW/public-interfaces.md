@@ -24,7 +24,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 
 | 入口                                                                         | 角色                  | API 報告                                                             | 匯出數 |
 | ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------------------------------- | ------ |
-| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 136    |
+| `@kwkevinchan/ai-chat-harness`                                               | node-library          | `packages/ai-chat-harness/report.api.md`                             | 138    |
 | `@kwkevinchan/ai-chat-harness/testing`                                       | node-library          | `packages/ai-chat-harness/report-testing.api.md`                     | 16     |
 | `@kwkevinchan/backstage-plugin-ai-chat-common`                               | common-library        | `plugins/ai-chat-common/report.api.md`                               | 164    |
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80     |
@@ -147,28 +147,30 @@ Agent 迴圈本身。它不依賴 Backstage。後端外掛用它推進 Run；寫
 
 ### 工具和政策
 
-| 匯出                       | 類型     | 用途                                                                      |
-| -------------------------- | -------- | ------------------------------------------------------------------------- |
-| `ToolDescriptor`           | type     | 迴圈看到的工具                                                            |
-| `ToolOutput`               | type     | 工具回傳的結果                                                            |
-| `ValidationResult`         | type     | 檢查工具輸入的結果                                                        |
-| `decidePolicy`             | function | 依工具和工具政策決定 `allow`、`ask` 或 `deny`                             |
-| `needsApproval`            | function | 一次呼叫是否要等使用者決定                                                |
-| `PolicyName`               | type     | `allow`、`ask`、`deny`                                                    |
-| `PolicySettings`           | type     | 管理者的工具政策                                                          |
-| `LOAD_SKILL_TOOL_ID`       | const    | 內建唯讀工具 `load_skill` 的 id                                           |
-| `DESCRIBE_PORTAL_TOOL_ID`  | const    | 內建唯讀工具 `describe_portal` 的 id                                      |
-| `describePortalDescriptor` | function | `describe_portal` 的 `ToolDescriptor`                                     |
-| `loadSkillDescriptor`      | function | `load_skill` 的 `ToolDescriptor`                                          |
-| `LOAD_TOOLS_TOOL_ID`       | const    | 內建唯讀工具 `load_tools` 的 id                                           |
-| `loadToolsDescriptor`      | function | `load_tools` 的 `ToolDescriptor`                                          |
-| `ToolLoadingOptions`       | type     | `AdvanceRunRequest` 的漸進式工具載入設定                                  |
-| `ToolLoadingPartition`     | type     | 將提供工具分為常駐原生與隨需目錄兩組的結果                                |
-| `partitionToolsForLoading` | function | 將提供工具分為常駐原生與隨需目錄兩組的純函式                              |
-| `RevealedToolsResult`      | type     | 從對話紀錄推導出的動態揭露工具與淘汰數量                                  |
-| `resolveRevealedTools`     | function | 從對話紀錄推導動態揭露工具集合，套用數量與 schema token 預算雙重 LRU 上限 |
-| `UPDATE_PLAN_TOOL_ID`      | const    | 內建工具 `update_plan` 的 id                                              |
-| `updatePlanDescriptor`     | function | `update_plan` 的 `ToolDescriptor`                                         |
+| 匯出                        | 類型     | 用途                                                                      |
+| --------------------------- | -------- | ------------------------------------------------------------------------- |
+| `ToolDescriptor`            | type     | 迴圈看到的工具                                                            |
+| `ToolOutput`                | type     | 工具回傳的結果                                                            |
+| `ValidationResult`          | type     | 檢查工具輸入的結果                                                        |
+| `decidePolicy`              | function | 依工具和工具政策決定 `allow`、`ask` 或 `deny`                             |
+| `needsApproval`             | function | 一次呼叫是否要等使用者決定                                                |
+| `PolicyName`                | type     | `allow`、`ask`、`deny`                                                    |
+| `PolicySettings`            | type     | 管理者的工具政策                                                          |
+| `LOAD_SKILL_TOOL_ID`        | const    | 內建唯讀工具 `load_skill` 的 id                                           |
+| `DESCRIBE_PORTAL_TOOL_ID`   | const    | 內建唯讀工具 `describe_portal` 的 id                                      |
+| `describePortalDescriptor`  | function | `describe_portal` 的 `ToolDescriptor`                                     |
+| `READ_CURRENT_PAGE_TOOL_ID` | const    | 內建需核准工具 `read_current_page` 的 id                                  |
+| `readCurrentPageDescriptor` | function | `read_current_page` 的 `ToolDescriptor`                                   |
+| `loadSkillDescriptor`       | function | `load_skill` 的 `ToolDescriptor`                                          |
+| `LOAD_TOOLS_TOOL_ID`        | const    | 內建唯讀工具 `load_tools` 的 id                                           |
+| `loadToolsDescriptor`       | function | `load_tools` 的 `ToolDescriptor`                                          |
+| `ToolLoadingOptions`        | type     | `AdvanceRunRequest` 的漸進式工具載入設定                                  |
+| `ToolLoadingPartition`      | type     | 將提供工具分為常駐原生與隨需目錄兩組的結果                                |
+| `partitionToolsForLoading`  | function | 將提供工具分為常駐原生與隨需目錄兩組的純函式                              |
+| `RevealedToolsResult`       | type     | 從對話紀錄推導出的動態揭露工具與淘汰數量                                  |
+| `resolveRevealedTools`      | function | 從對話紀錄推導動態揭露工具集合，套用數量與 schema token 預算雙重 LRU 上限 |
+| `UPDATE_PLAN_TOOL_ID`       | const    | 內建工具 `update_plan` 的 id                                              |
+| `updatePlanDescriptor`      | function | `update_plan` 的 `ToolDescriptor`                                         |
 
 ### 擴充
 

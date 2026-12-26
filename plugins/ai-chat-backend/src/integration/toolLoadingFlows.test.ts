@@ -19,6 +19,7 @@ import type { Entity } from '@backstage/catalog-model';
 import {
   LOAD_SKILL_TOOL_ID,
   LOAD_TOOLS_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
   type ToolDescriptor,
   type ToolGateway,
@@ -107,6 +108,7 @@ describe('Progressive tool loading integration flows', () => {
     const step1 = b.model.inputs[0];
     expect(step1.tools.map(t => t.id)).toEqual([
       LOAD_TOOLS_TOOL_ID,
+      READ_CURRENT_PAGE_TOOL_ID,
       UPDATE_PLAN_TOOL_ID,
     ]);
     expect(step1.system).toContain('Tools you can use on demand.');

@@ -69,6 +69,11 @@ import {
   validateDescribePortalInput,
 } from './portal';
 import {
+  READ_CURRENT_PAGE_TOOL_ID,
+  readCurrentPageDescriptor,
+  validateReadCurrentPageInput,
+} from './readCurrentPage';
+import {
   LOAD_TOOLS_TOOL_ID,
   buildToolDirectory,
   collectAllToolIds,
@@ -233,9 +238,14 @@ export async function* callModel(
   const portalTool = req.describePortal
     ? describePortalDescriptor()
     : undefined;
+  const readCurrentPageTool =
+    req.readCurrentPageEnabled === true
+      ? readCurrentPageDescriptor()
+      : undefined;
   const externalTools = listed.value.filter(
     tool =>
       tool.id !== portalTool?.id &&
+      tool.id !== READ_CURRENT_PAGE_TOOL_ID &&
       tool.id !== LOAD_SKILL_TOOL_ID &&
       tool.id !== UPDATE_PLAN_TOOL_ID &&
       tool.id !== LOAD_TOOLS_TOOL_ID,
@@ -255,6 +265,7 @@ export async function* callModel(
         ...externalTools,
         ...(loadSkillTool ? [loadSkillTool] : []),
         ...(portalTool ? [portalTool] : []),
+        ...(readCurrentPageTool ? [readCurrentPageTool] : []),
         planTool,
       ];
   // A tool the policy denies is not offered to the model.
@@ -951,6 +962,11 @@ async function classify(
       validation = validateUpdatePlanInput(fields.input);
     } else if (call.toolId === DESCRIBE_PORTAL_TOOL_ID && req.describePortal) {
       validation = validateDescribePortalInput(fields.input);
+    } else if (
+      call.toolId === READ_CURRENT_PAGE_TOOL_ID &&
+      req.readCurrentPageEnabled === true
+    ) {
+      validation = validateReadCurrentPageInput(fields.input);
     } else if (call.toolId === LOAD_TOOLS_TOOL_ID) {
       validation = validateLoadToolsInput(fields.input);
     } else {

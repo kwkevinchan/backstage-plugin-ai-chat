@@ -27,6 +27,7 @@ export const BUILT_IN_TOOLS: ReadonlySet<string> = new Set([
   'load_skill',
   'load_tools',
   'describe_portal',
+  'read_current_page',
   'propose_delegation',
 ]);
 

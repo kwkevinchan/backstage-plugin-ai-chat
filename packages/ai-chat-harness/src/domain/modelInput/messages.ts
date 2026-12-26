@@ -150,9 +150,12 @@ export function toSegments(
         role: 'tool',
         callId: call.callId,
         content: toolContent(
+          call.toolId,
           lookup.results.get(call.callId),
           lookup.decisions.get(call.callId) === 'deny',
           lookup.started.has(call.callId),
+          prompts,
+          boundaryNonce,
         ),
       });
     }
@@ -432,6 +435,13 @@ function pageLine(
       );
     }
     snapshotLines.push(page.snapshot);
+    if (page.data !== undefined) {
+      const serializedData =
+        typeof page.data === 'string'
+          ? page.data
+          : JSON.stringify(page.data, null, 2);
+      snapshotLines.push(`Page data:\n${serializedData}`);
+    }
     lines.push(
       ...(pageNotice !== undefined ? [pageNotice] : []),
       boundaryOpenTag('current_page_snapshot', boundaryNonce),
@@ -558,14 +568,75 @@ export function replaceImages(segment: Segment, reason: string): void {
 
 type ModelResultStatus = ToolResultStatus | 'not_run';
 
+function isCapturedPageOutput(
+  output: unknown,
+): output is { captured: true; page: PageContext } {
+  if (typeof output !== 'object' || output === null || Array.isArray(output)) {
+    return false;
+  }
+  const record = output as Record<string, unknown>;
+  if (record.captured !== true) return false;
+  const page = record.page;
+  return (
+    typeof page === 'object' &&
+    page !== null &&
+    !Array.isArray(page) &&
+    typeof (page as Record<string, unknown>).path === 'string'
+  );
+}
+
+function isUnavailablePageOutput(
+  output: unknown,
+): output is { captured: false; message: string } {
+  if (typeof output !== 'object' || output === null || Array.isArray(output)) {
+    return false;
+  }
+  const record = output as Record<string, unknown>;
+  return record.captured === false && typeof record.message === 'string';
+}
+
+function frameReadCurrentPageFallback(
+  output: unknown,
+  prompts?: PromptOverrides,
+  boundaryNonce?: string,
+): string {
+  const pageNotice =
+    prompts?.pageNotice === false
+      ? undefined
+      : prompts?.pageNotice ?? PAGE_SNAPSHOT_NOTICE;
+  const serialized =
+    typeof output === 'string' ? output : JSON.stringify(output);
+  return [
+    ...(pageNotice !== undefined ? [pageNotice] : []),
+    boundaryOpenTag('current_page_snapshot', boundaryNonce),
+    neutralizeSnapshotTags(serialized),
+    boundaryCloseTag('current_page_snapshot', boundaryNonce),
+  ].join('\n');
+}
+
 function toolContent(
+  toolId: string,
   result: ToolResultBody | undefined,
   denied: boolean,
   started: boolean,
+  prompts?: PromptOverrides,
+  boundaryNonce?: string,
 ): string {
   if (result) {
+    let output = result.output;
+    if (toolId === 'read_current_page' && result.status === 'ok') {
+      if (isCapturedPageOutput(result.output)) {
+        output = pageLine(result.output.page, prompts, boundaryNonce);
+      } else if (!isUnavailablePageOutput(result.output)) {
+        output = frameReadCurrentPageFallback(
+          result.output,
+          prompts,
+          boundaryNonce,
+        );
+      }
+    }
     return render(result.status, {
-      output: result.output,
+      output,
       truncated: result.truncated,
       message: result.message,
     });

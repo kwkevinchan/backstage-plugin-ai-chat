@@ -24,7 +24,15 @@ import {
   type PageContextContribution,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import { createAiChatPageContextStore } from '../application/pageContextStore';
-import { detail, mockApi, streamResponse } from '../testData';
+import {
+  call,
+  detail,
+  items,
+  mockApi,
+  run,
+  streamResponse,
+  user,
+} from '../testData';
 import { SessionView } from './SessionView';
 
 const replyStream = (text: string) =>
@@ -565,5 +573,127 @@ describe('SessionView current page snapshot capture', () => {
     expect(sent.page.params).toEqual({ view: 'diff' });
     expect(sent.page.actions).toEqual(['acme:unavailable-tool']);
     expect(sent.page.snapshot).toContain('Fallback inspector details');
+  });
+
+  it('captures fresh DOM and plugin hook context when approving read_current_page on a target page, and omits page on /ai-chat', async () => {
+    document.title = 'Live Deploy Status';
+    const pageContextStore = createAiChatPageContextStore();
+
+    function StatusHost() {
+      useAiChatPageContext(() => ({
+        label: 'Live Deploy 99',
+        data: { phase: 'canary', progress: 80 },
+      }));
+      return (
+        <main>
+          <h1>Deploy 99</h1>
+          <div role="alert">Canary error rate spiked to 5%</div>
+        </main>
+      );
+    }
+
+    const waitingDetail = detail({
+      run: run('waiting_approval'),
+      awaitingDecision: ['rcp-1'],
+      items: items(
+        user('Did the deploy recover?'),
+        call('rcp-1', 'read_current_page', {
+          reason: 'Check updated canary metrics',
+        }),
+      ),
+    });
+
+    const apiTarget = mockApi({
+      getInputConfig: jest.fn(async () => ({
+        images: {
+          enabled: false,
+          mediaTypes: [],
+          maxPerMessage: 4,
+          maxBytes: 5_000_000,
+          maxBytesPerInput: 20_000_000,
+          maxPendingPerSession: 12,
+        },
+        insertMaxPerRun: 5,
+        queueMaxMessages: 5,
+        references: { maxPerMessage: 5, maxTextLength: 4000 },
+        pageSnapshot: { enabled: true, maxChars: 6000 },
+      })),
+      decide: jest.fn(async () => replyStream('Saw canary 5% alert')),
+    });
+
+    const targetView = await renderInTestApp(
+      <TestApiProvider apis={[[aiChatPageContextApiRef, pageContextStore]]}>
+        <div>
+          <StatusHost />
+          <aside data-ai-chat-root="true">
+            <SessionView
+              api={apiTarget}
+              detail={waitingDetail}
+              toolsets={[]}
+              page={{ path: '/acme/deploys/99' }}
+            />
+          </aside>
+        </div>
+      </TestApiProvider>,
+      { routeEntries: ['/acme/deploys/99'] },
+    );
+
+    await waitFor(() => expect(apiTarget.getInputConfig).toHaveBeenCalled());
+    expect(
+      screen.getByText(
+        'Allow AI to read the content of the page you are currently viewing.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Reason: Check updated canary metrics'),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
+    await waitFor(() => expect(apiTarget.decide).toHaveBeenCalledTimes(1));
+    const [, callId, req] = (apiTarget.decide as jest.Mock).mock.calls[0];
+    expect(callId).toBe('rcp-1');
+    expect(req.approved).toBe(true);
+    expect(req.page).toEqual(
+      expect.objectContaining({
+        path: '/acme/deploys/99',
+        title: 'Live Deploy Status',
+        label: 'Live Deploy 99',
+        data: { phase: 'canary', progress: 80 },
+      }),
+    );
+    expect(req.page.snapshot).toContain('Canary error rate spiked to 5%');
+    targetView.unmount();
+
+    // Guardrail 3: on /ai-chat route, clicking Allow omits page and never captures AI Chat DOM.
+    const apiChatRoot = mockApi({
+      getInputConfig: jest.fn(async () => ({
+        images: {
+          enabled: false,
+          mediaTypes: [],
+          maxPerMessage: 4,
+          maxBytes: 5_000_000,
+          maxBytesPerInput: 20_000_000,
+          maxPendingPerSession: 12,
+        },
+        insertMaxPerRun: 5,
+        queueMaxMessages: 5,
+        references: { maxPerMessage: 5, maxTextLength: 4000 },
+        pageSnapshot: { enabled: true, maxChars: 6000 },
+      })),
+      decide: jest.fn(async () => replyStream('Not on a target page')),
+    });
+
+    await renderInTestApp(
+      <div data-ai-chat-root="true">
+        <SessionView api={apiChatRoot} detail={waitingDetail} toolsets={[]} />
+      </div>,
+      { routeEntries: ['/ai-chat/s-1'] },
+    );
+
+    await waitFor(() => expect(apiChatRoot.getInputConfig).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole('button', { name: 'Allow' }));
+    await waitFor(() => expect(apiChatRoot.decide).toHaveBeenCalledTimes(1));
+    const [, , chatRootReq] = (apiChatRoot.decide as jest.Mock).mock.calls[0];
+    expect(chatRootReq).toEqual({ approved: true });
   });
 });

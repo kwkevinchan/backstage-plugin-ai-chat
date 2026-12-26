@@ -232,6 +232,11 @@ export type ApprovalBody = {
   callId: string;
   decision: 'allow' | 'deny';
   decidedBy: string;
+  /**
+   * Optional sanitized page snapshot captured when the user approved a
+   * `read_current_page` call, bound strictly to this `callId`.
+   */
+  page?: PageContext;
 };
 
 /**

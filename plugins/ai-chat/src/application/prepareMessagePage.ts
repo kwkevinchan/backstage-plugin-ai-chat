@@ -283,3 +283,100 @@ export function buildMessagePageContext(
     ...(hookData !== undefined ? { data: hookData } : {}),
   };
 }
+
+export interface BuildApprovalPageContextOptions {
+  current?: ChatPageContext;
+  search: string;
+  chatRootPath: string;
+  inputConfig?: ChatInputConfig;
+  getHookContribution?: () => PageContextContribution | undefined;
+  serialize?: typeof serializeCurrentPage;
+}
+
+/**
+ * Captures a fresh full DOM snapshot plus active plugin hook state right when
+ * the user approves a `read_current_page` tool call.
+ *
+ * Returns `undefined` when `pageSnapshot.enabled` is not true or when the user
+ * is on the standalone AI Chat route (`isOnChatRootPath`), so AI Chat DOM is
+ * never captured.
+ */
+export function buildApprovalPageContext(
+  options: BuildApprovalPageContextOptions,
+): ChatPageContext | undefined {
+  const {
+    current,
+    search,
+    chatRootPath,
+    inputConfig,
+    getHookContribution,
+    serialize = serializeCurrentPage,
+  } = options;
+
+  if (!current || inputConfig?.pageSnapshot?.enabled !== true) {
+    return undefined;
+  }
+  if (isOnChatRootPath(current.path, chatRootPath)) {
+    return undefined;
+  }
+
+  let hookContribution: PageContextContribution | undefined;
+  try {
+    hookContribution = getHookContribution?.();
+  } catch {
+    hookContribution = undefined;
+  }
+
+  const routes =
+    inputConfig?.pageContext?.routes ?? BUILT_IN_PAGE_CONTEXT_ROUTES;
+  const matched = matchPageContextRoute(current.path, routes, search);
+
+  let whitelistedQueryParams: Record<string, string> | undefined;
+  if (matched?.route.queryParams && matched.route.queryParams.length > 0) {
+    const sp = new URLSearchParams(search);
+    const picked: Record<string, string> = {};
+    for (const key of matched.route.queryParams) {
+      const value = sp.get(key)?.trim();
+      if (value && !value.includes('\u0000')) {
+        picked[key] = value.slice(0, MAX_PAGE_PARAM_VALUE_LENGTH);
+      }
+    }
+    if (Object.keys(picked).length > 0) {
+      whitelistedQueryParams = picked;
+    }
+  }
+
+  const rawHookEntityRef = normalizeHookString(
+    hookContribution?.entityRef,
+    255,
+  );
+  const hookEntityRef =
+    rawHookEntityRef && isEntityRef(rawHookEntityRef)
+      ? rawHookEntityRef
+      : undefined;
+  const hookLabel = normalizeHookString(
+    hookContribution?.label,
+    MAX_PAGE_LABEL_LENGTH,
+  );
+  const hookParams = normalizeHookParams(hookContribution?.params);
+  const hookData = normalizeHookData(hookContribution?.data);
+
+  const mergedParams = mergeParams(whitelistedQueryParams, hookParams);
+  const captured = serialize({
+    mode: 'full',
+    maxChars:
+      inputConfig?.pageSnapshot?.maxChars ?? DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
+  });
+
+  return {
+    ...current,
+    ...(hookEntityRef ? { entityRef: hookEntityRef } : {}),
+    ...(captured.title ? { title: captured.title } : {}),
+    ...(captured.snapshot ? { snapshot: captured.snapshot } : {}),
+    ...(hookLabel ? { label: hookLabel } : {}),
+    ...(mergedParams ? { params: mergedParams } : {}),
+    ...(captured.alerts?.length ? { alerts: captured.alerts } : {}),
+    ...(captured.dialogs?.length ? { dialogs: captured.dialogs } : {}),
+    ...(hookData !== undefined ? { data: hookData } : {}),
+  };
+}

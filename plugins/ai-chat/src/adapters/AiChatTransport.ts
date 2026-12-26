@@ -44,6 +44,12 @@ import type { ChatUiMessage } from '../domain/types';
 export type ChatRequestBody = {
   callId?: string;
   approved?: boolean;
+  /**
+   * Optional per-decision page override for `read_current_page` approvals:
+   * a freshly captured `ChatPageContext`, or `null` to explicitly omit `page`
+   * (for example on `/ai-chat`).
+   */
+  page?: ChatPageContext | null;
   resume?: boolean;
   resumeQueue?: boolean;
   retryRunId?: string;
@@ -191,11 +197,13 @@ export class AiChatTransport implements ChatTransport<ChatUiMessage> {
     if (body.callId !== undefined && body.approved !== undefined) {
       this.options.onDecisionTaken?.();
       const { callId, approved } = body;
+      const decisionPage =
+        body.page === undefined ? page : body.page ?? undefined;
       const response = await retried(() =>
         api.decide(
           sessionId,
           callId,
-          { approved, ...withPage(page) },
+          { approved, ...withPage(decisionPage) },
           request.abortSignal,
         ),
       );
