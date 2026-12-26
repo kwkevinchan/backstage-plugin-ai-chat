@@ -22,6 +22,8 @@ import type {
 } from '@assistant-ui/react';
 import type {
   ChatAttachment,
+  ChatMessageReference,
+  ChatPageContext,
   ChatQueuedMessage,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { OutgoingMessage } from '../../domain/types';
@@ -35,6 +37,8 @@ export interface InsertedMessage {
   seq: number;
   text: string;
   attachments?: ChatAttachment[];
+  page?: ChatPageContext;
+  references?: ChatMessageReference[];
 }
 
 /** What the queue of assistant-ui is made of: the state and the actions of `useSessionChat`. */
@@ -47,7 +51,11 @@ export interface SessionQueueSource {
   send(message: OutgoingMessage): Promise<boolean>;
   /** Queues while a run goes on, or sends with no run. */
   queueMessage(message: OutgoingMessage): Promise<boolean>;
-  editQueued(id: string, text: string): Promise<boolean>;
+  editQueued(
+    id: string,
+    text: string,
+    opts?: { clearPage?: boolean },
+  ): Promise<boolean>;
   removeQueued(id: string): Promise<void>;
   /** Moves a queued message by `offset` places. */
   moveQueued(id: string, offset: number): Promise<void>;
@@ -67,15 +75,24 @@ export interface SessionQueueAdapter extends ExternalThreadQueueAdapter {
   edit(queueItemId: string, message: AppendMessage): Promise<boolean>;
   remove(queueItemId: string): Promise<void>;
   move(queueItemId: string, placement: QueuePlacement): Promise<void>;
-  /** Changes the text of a queued message. */
-  editText(queueItemId: string, text: string): Promise<boolean>;
+  /** Changes the text (and optionally clears the locked page) of a queued message. */
+  editText(
+    queueItemId: string,
+    text: string,
+    opts?: { clearPage?: boolean },
+  ): Promise<boolean>;
   /** The lane of an item; inserted messages are in `steer`. */
   laneOf(queueItemId: string): 'queue' | 'steer' | undefined;
   /** The images of an item. */
   attachmentsOf(queueItemId: string): readonly ChatAttachment[];
+  /** The locked page context captured when the item was queued or inserted. */
+  pageOf(queueItemId: string): ChatPageContext | undefined;
+  /** The locked references captured when the item was queued or inserted. */
+  referencesOf(queueItemId: string): readonly ChatMessageReference[];
 }
 
 const NO_IMAGES: readonly ChatAttachment[] = [];
+const NO_REFERENCES: readonly ChatMessageReference[] = [];
 
 /** The id of an inserted message in the steer lane; queued messages keep the id of the backend. */
 export const insertedItemId = (seq: number) => `inserted-${seq}`;
@@ -121,21 +138,39 @@ export function createQueueAdapter(
     ),
     ...source.queued.map(m => [m.id, m.attachments ?? NO_IMAGES] as const),
   ]);
+  const pages = new Map<string, ChatPageContext | undefined>([
+    ...source.inserted.map(m => [insertedItemId(m.seq), m.page] as const),
+    ...source.queued.map(m => [m.id, m.page] as const),
+  ]);
+  const references = new Map<string, readonly ChatMessageReference[]>([
+    ...source.inserted.map(
+      m => [insertedItemId(m.seq), m.references ?? NO_REFERENCES] as const,
+    ),
+    ...source.queued.map(m => [m.id, m.references ?? NO_REFERENCES] as const),
+  ]);
   const laneOf = (id: string) => {
     if (steerItems.some(item => item.id === id)) return 'steer' as const;
     if (items.some(item => item.id === id)) return 'queue' as const;
     return undefined;
   };
-  const editText = async (id: string, text: string) => {
+  const editText = async (
+    id: string,
+    text: string,
+    opts?: { clearPage?: boolean },
+  ) => {
     const trimmed = text.trim();
     if (laneOf(id) !== 'queue' || !trimmed) return false;
-    return source.editQueued(id, trimmed);
+    return opts?.clearPage
+      ? source.editQueued(id, trimmed, { clearPage: true })
+      : source.editQueued(id, trimmed);
   };
   return {
     items,
     steerItems,
     laneOf,
     attachmentsOf: id => images.get(id) ?? NO_IMAGES,
+    pageOf: id => pages.get(id),
+    referencesOf: id => references.get(id) ?? NO_REFERENCES,
     // Enter while a run goes on.
     steer: async message => {
       const outgoing = outgoingOf(message);

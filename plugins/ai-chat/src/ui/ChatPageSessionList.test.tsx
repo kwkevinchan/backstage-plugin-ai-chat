@@ -666,4 +666,42 @@ describe('session list controls and live status', () => {
       expect(screen.queryByText('Beta chat')).toBeNull();
     });
   });
+
+  it('shows an explicit error when archiving is blocked by an active background delegation (409 DelegationAlreadyActive)', async () => {
+    const { ResponseError } = await import('@backstage/errors');
+    const conflict = await ResponseError.fromResponse(
+      new Response(
+        JSON.stringify({
+          error: {
+            name: 'DelegationAlreadyActive',
+            message:
+              'Session s-1 still has an active delegation; stop it or wait for it to finish before archiving the session',
+          },
+          response: { statusCode: 409 },
+        }),
+        { status: 409, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+    const api = mockApi({
+      listSessions: jest
+        .fn()
+        .mockResolvedValue([
+          { ...session, id: 's-1', title: 'Delegated chat' },
+        ]),
+      updateSession: jest.fn().mockRejectedValue(conflict),
+    });
+
+    await renderPage(api);
+    expect(await screen.findByText('Delegated chat')).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Archive conversation Delegated chat',
+      }),
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/active background delegation/i);
+    expect(alert).toHaveTextContent(/stop it or wait for it to finish/i);
+  });
 });

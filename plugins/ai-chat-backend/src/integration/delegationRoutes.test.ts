@@ -176,6 +176,20 @@ describe('aiChatPlugin Temporal delegation HTTP routes', () => {
       expect(listRes.body.items).toHaveLength(1);
       expect(listRes.body.items[0].waitingForApproval.stepId).toBe('step-1');
 
+      // Archiving while delegation is waiting_approval must fail with 409 DelegationAlreadyActive without archiving.
+      const archiveWaiting = await request(backend.server)
+        .patch(`/api/ai-chat/sessions/${sessionId}`)
+        .set('Authorization', alice)
+        .send({ archived: true })
+        .expect(409);
+      expect(archiveWaiting.body.error?.name).toBe('DelegationAlreadyActive');
+
+      const sessionAfterWaitingReject = await request(backend.server)
+        .get(`/api/ai-chat/sessions/${sessionId}`)
+        .set('Authorization', alice)
+        .expect(200);
+      expect(sessionAfterWaitingReject.body.session.archivedAt).toBeUndefined();
+
       await request(backend.server)
         .post(
           `/api/ai-chat/sessions/${sessionId}/delegations/del-http-1/approve-step`,
@@ -184,6 +198,19 @@ describe('aiChatPlugin Temporal delegation HTTP routes', () => {
         .send({ stepId: 'step-1', decision: 'approve', reason: 'ok' })
         .expect(200);
       expect(wf.approvals).toHaveLength(1);
+
+      // Archiving while delegation is running must also fail with 409 DelegationAlreadyActive.
+      wf.statuses.set('delegation-del-http-1', {
+        ...wf.statuses.get('delegation-del-http-1')!,
+        status: 'running',
+        waitingForApproval: undefined,
+      });
+      const archiveRunning = await request(backend.server)
+        .patch(`/api/ai-chat/sessions/${sessionId}`)
+        .set('Authorization', alice)
+        .send({ archived: true })
+        .expect(409);
+      expect(archiveRunning.body.error?.name).toBe('DelegationAlreadyActive');
 
       await request(backend.server)
         .post(
@@ -230,6 +257,21 @@ describe('aiChatPlugin Temporal delegation HTTP routes', () => {
           }),
         ]),
       );
+
+      // After delegation completes, archiving and unarchiving both succeed.
+      const archived = await request(backend.server)
+        .patch(`/api/ai-chat/sessions/${sessionId}`)
+        .set('Authorization', alice)
+        .send({ archived: true })
+        .expect(200);
+      expect(archived.body.archivedAt).toBeDefined();
+
+      const unarchived = await request(backend.server)
+        .patch(`/api/ai-chat/sessions/${sessionId}`)
+        .set('Authorization', alice)
+        .send({ archived: false })
+        .expect(200);
+      expect(unarchived.body.archivedAt).toBeUndefined();
     } finally {
       await backend.stop();
       await db.destroy();

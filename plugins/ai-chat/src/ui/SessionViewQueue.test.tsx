@@ -476,4 +476,112 @@ describe('a message that the run did not read', () => {
     expect(screen.getByText(UNREAD_TEXT)).toBeInTheDocument();
     expect(unreadButtons()).toHaveLength(0);
   });
+
+  it('displays locked page and reference chips on queued and inserted items and supports removing the locked page in edit mode', async () => {
+    const api = mockApi();
+    const lockedPage = {
+      path: '/catalog/default/component/orders',
+      entityRef: 'component:default/orders',
+    };
+    const lockedRefs = [
+      {
+        kind: 'entity' as const,
+        entityRef: 'component:default/payments',
+        readable: true as const,
+        entity: {
+          kind: 'Component',
+          namespace: 'default',
+          name: 'payments',
+          title: 'payments',
+        },
+      },
+      {
+        kind: 'text' as const,
+        title: 'Deploy notes',
+        text: 'Roll out step by step',
+      },
+    ];
+    const updatedWithoutPage = {
+      ...queued('q1', 'check orders'),
+      references: lockedRefs,
+    };
+    api.updateQueuedMessage.mockResolvedValue(updatedWithoutPage);
+
+    await open(
+      api,
+      detail({
+        run: run('running'),
+        items: items(user('start the work'), {
+          kind: 'user_message',
+          text: 'look at payments',
+          delivery: 'inserted',
+          insertState: 'pending',
+          runId: 'r-1',
+          page: { path: '/catalog/default/component/billing' },
+          references: [
+            {
+              kind: 'entity',
+              entityRef: 'component:default/billing',
+              readable: true,
+              entity: {
+                kind: 'Component',
+                namespace: 'default',
+                name: 'billing',
+                title: 'billing',
+              },
+            },
+          ],
+        }),
+        queue: {
+          items: [
+            {
+              ...queued('q1', 'check orders'),
+              page: lockedPage,
+              references: lockedRefs,
+            },
+          ],
+          paused: false,
+        },
+      }),
+    );
+
+    // Inserted row shows its locked page and reference chips.
+    const waitingList = screen.getByRole('list', {
+      name: 'Waiting to be read',
+    });
+    expect(within(waitingList).getByText('Page')).toBeInTheDocument();
+    expect(within(waitingList).getByText('billing')).toBeInTheDocument();
+
+    // Queued row shows its locked page and reference chips.
+    const queueRegion = screen.getByRole('region', { name: 'Queue' });
+    expect(within(queueRegion).getByText('Page')).toBeInTheDocument();
+    expect(within(queueRegion).getByText('orders')).toBeInTheDocument();
+    expect(within(queueRegion).getByText('payments')).toBeInTheDocument();
+    expect(within(queueRegion).getByText('Deploy notes')).toBeInTheDocument();
+
+    // Enter edit mode, remove the locked page chip, and save without changing text.
+    await userEvent.click(
+      within(queueRegion).getByRole('button', { name: 'Edit' }),
+    );
+    await userEvent.click(
+      within(queueRegion).getByRole('button', {
+        name: 'Remove page from queued message',
+      }),
+    );
+    await userEvent.click(
+      within(queueRegion).getByRole('button', { name: 'Save' }),
+    );
+
+    await waitFor(() =>
+      expect(api.updateQueuedMessage).toHaveBeenCalledWith('s-1', 'q1', {
+        text: 'check orders',
+        page: null,
+      }),
+    );
+    await waitFor(() =>
+      expect(within(queueRegion).queryByText('orders')).toBeNull(),
+    );
+    // References remain visible after clearing the page.
+    expect(within(queueRegion).getByText('payments')).toBeInTheDocument();
+  });
 });

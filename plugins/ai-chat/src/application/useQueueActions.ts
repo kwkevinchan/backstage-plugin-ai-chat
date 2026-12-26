@@ -188,10 +188,17 @@ export function useQueueActions(options: UseQueueActionsOptions) {
   );
 
   const editQueued = useCallback(
-    async (id: string, text: string): Promise<boolean> => {
+    async (
+      id: string,
+      text: string,
+      opts?: { clearPage?: boolean },
+    ): Promise<boolean> => {
       setQueueNotice(undefined);
       try {
-        const item = await api.updateQueuedMessage(sessionId, id, { text });
+        const item = await api.updateQueuedMessage(sessionId, id, {
+          text,
+          ...(opts?.clearPage ? { page: null } : {}),
+        });
         setQueue(current => ({
           ...current,
           items: current.items.map(m => (m.id === id ? item : m)),

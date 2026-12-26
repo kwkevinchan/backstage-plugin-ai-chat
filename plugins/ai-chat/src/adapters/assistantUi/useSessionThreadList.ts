@@ -21,13 +21,15 @@ import {
   type ThreadMessage,
 } from '@assistant-ui/react';
 import type { AiChatApi } from '../../api';
-import { describeError } from '../../application/describeError';
+import { describeError, errorNameOf } from '../../application/describeError';
 import { createThreadListAdapter } from './threadListAdapter';
 import { useSessionListPaging } from './useSessionListPaging';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const EMPTY_MESSAGES: readonly ThreadMessage[] = [];
 const NOOP_ON_NEW = async () => {};
+const ACTIVE_DELEGATION_ARCHIVE_OR_DELETE_ERROR =
+  'This conversation still has an active background delegation. Stop it or wait for it to finish before archiving or deleting.';
 
 /**
  * Minimal thread runtime hosted by `useRemoteThreadListRuntime`. The active
@@ -82,6 +84,10 @@ export function useSessionThreadList(options: {
   }, []);
 
   const reportActionError = useCallback((error: unknown) => {
+    if (errorNameOf(error) === 'DelegationAlreadyActive') {
+      setActionError(ACTIVE_DELEGATION_ARCHIVE_OR_DELETE_ERROR);
+      return;
+    }
     setActionError(describeError(error));
   }, []);
 

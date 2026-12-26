@@ -16,6 +16,7 @@
 
 import {
   DelegatedApprovalForbidden,
+  DelegationAlreadyActive,
   DelegationDisabled,
   UnknownToolset,
   type Principal,
@@ -39,9 +40,10 @@ import { usableToolsets } from '../ToolsetScope';
 /**
  * Renames, pins or archives a session, or switches its toolsets (SE-03, T-11).
  *
- * Archiving cancels a run of the session that waits for an approval
- * (`end_reason` `archived`), so that it no longer counts against the runs per
- * user (P-05). A running run goes on.
+ * Archiving is refused (`DelegationAlreadyActive`) while the session has an
+ * active delegation workflow. Otherwise, archiving cancels a run of the
+ * session that waits for an approval (`end_reason` `archived`), so that it no
+ * longer counts against the runs per user (P-05). A running run goes on.
  */
 export class UpdateSession {
   constructor(
@@ -55,6 +57,7 @@ export class UpdateSession {
       logger?: Logger;
       runEnded?: RunEnded;
       delegationEnabled?: boolean;
+      hasActiveDelegation?: (sessionId: string) => Promise<boolean>;
     },
   ) {}
 
@@ -73,6 +76,14 @@ export class UpdateSession {
       if (input.principal.delegated) {
         throw new DelegatedApprovalForbidden();
       }
+    }
+    if (
+      input.patch.archived === true &&
+      !session.archivedAt &&
+      this.deps.hasActiveDelegation &&
+      (await this.deps.hasActiveDelegation(session.id))
+    ) {
+      throw new DelegationAlreadyActive(session.id, 'archive');
     }
     if (input.patch.enabledToolsets !== undefined) {
       // The user chooses among the toolsets the administrator defined, no more.

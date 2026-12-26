@@ -90,7 +90,7 @@ class SourceBoundary extends Component<
 }
 
 /** The tag of one reference: its name and kind, or its title and first words. */
-function ReferenceTagContent(props: {
+export function ReferenceTagContent(props: {
   reference: ShownReference;
   truncated?: boolean;
 }) {

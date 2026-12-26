@@ -152,7 +152,7 @@ In each round, the loop renews the lease, reads whether there is a stop request,
 ## 7. Sessions, shares, and forks
 
 - A Session belongs to one user. Its Agent and its entity do not change after it is created. The first message binds the Session to the entity of the page when it has none and the user can read that entity.
-- A Session with an active Run, or with an active delegation, cannot be deleted. Deleting a Session deletes its Runs, records, queue, shares, and images. Archiving a Session cancels a Run that waits for approval.
+- A Session with an active Run, or with an active delegation, cannot be deleted; a Session with an active delegation also cannot be archived. Deleting a Session deletes its Runs, records, queue, shares, and images. Archiving a Session cancels a Run that waits for approval.
 - A Session that did not change for `retention.days` is deleted. Pinning and archiving count as a change. With an object store, the Session is written there first. If that write fails, the Session stays.
 - A snapshot share shows the records up to a point. A live share shows new records until it expires, and stays readable up to that point after that.
 - A reader with a share never sees reasoning, the queue, model inputs, or calls that wait for approval. Past the share's output boundary (`includeToolOutputs: false`, or after a live share's `outputsUpToSeq`), tool results show only their status, summaries and async-task notes are omitted, and user messages have their captured `page` context stripped, entity references downgraded to `readable: false` (without the entity snapshot), and text references omitted. A reader cannot send or decide.

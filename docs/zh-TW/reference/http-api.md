@@ -235,13 +235,14 @@
   - 400 `ReasoningNotSupported`：選用模型不支援 `reasoningEffort`。
   - 400 `ModelSelectionNotSupported`：Agent 使用外部執行環境，不能指定 `modelId` 或 `reasoningEffort`。
   - 404。
+  - 409 `DelegationAlreadyActive`：對尚未封存且仍有進行中（`running` 或 `waiting_approval`）背景委派的對話送出 `archived: true`。請先停止或等待委派完成再封存。
 
 ### `DELETE /sessions/{id}`
 
 刪除對話和它的 Run、紀錄。
 
 - 回應 204。
-- 錯誤：404；409 `ConflictError`（對話有還沒結束的 Run）。
+- 錯誤：404；409 `ConflictError`（對話有還沒結束的 Run）；409 `DelegationAlreadyActive`（對話有進行中的背景委派）。
 
 ### `GET /sessions/{id}/tools`
 
@@ -879,7 +880,7 @@
 | 404  | `DelegationDisabled`                | 委派執行已關閉或未啟動                                                                                                             |
 | 404  | `DelegationNotFound`                | 這個對話沒有這個委派                                                                                                               |
 | 404  | `DelegationDraftNotFound`           | 這個對話沒有這個草稿                                                                                                               |
-| 409  | `DelegationAlreadyActive`           | 對話還有進行中的委派。刪除對話前要先停止它                                                                                         |
+| 409  | `DelegationAlreadyActive`           | 對話還有進行中的委派。刪除或封存對話前要先停止或等待它完成                                                                         |
 | 409  | `DelegationDraftConflict`           | 草稿已不是等待確認                                                                                                                 |
 | 403  | `DelegatedApprovalForbidden`        | 委派憑證不能起草、授權、確認、拒絕、核准步驟、補訊息或停止                                                                         |
 | 400  | `DelegationIdpTokenRequired`        | 直接確認已停用。請改走 authorize 與 OAuth 回呼                                                                                     |

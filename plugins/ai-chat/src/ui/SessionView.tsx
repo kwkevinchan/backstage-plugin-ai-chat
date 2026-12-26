@@ -15,6 +15,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { AssistantRuntimeProvider, ThreadPrimitive } from '@assistant-ui/react';
 import { useApiHolder } from '@backstage/core-plugin-api';
 import type { JsonObject } from '@backstage/types';
@@ -45,7 +46,10 @@ import {
   useSendContents,
   type SendContentsStore,
 } from '../application/sendContents';
-import { useChatRootPath } from '../application/useChatRootPath';
+import {
+  isOnChatRootPath,
+  useChatRootPath,
+} from '../application/useChatRootPath';
 import { useDelegations } from '../application/useDelegations';
 import { useInputConfig } from '../application/useInputConfig';
 import { usePageContext } from '../application/usePageContext';
@@ -136,9 +140,14 @@ export interface SessionViewProps {
 /** One session: its messages, the toolsets, the input box. Keyed by the session. */
 export function SessionView(props: SessionViewProps) {
   const { api, detail, toolsets } = props;
+  const location = useLocation();
   const routePage = usePageContext();
   const chatRootPath = useChatRootPath();
   const page = props.page ?? routePage;
+  const onChatRootPath = isOnChatRootPath(
+    props.page?.path ?? location.pathname,
+    chatRootPath,
+  );
   const hasExternalInputConfig = 'inputConfig' in props;
   const fetchedInputConfig = useInputConfig(api, !hasExternalInputConfig);
   const inputConfig = hasExternalInputConfig
@@ -397,6 +406,7 @@ export function SessionView(props: SessionViewProps) {
               decisions={chat.decisions}
               toolResults={toolResults}
               toolResultsReadOnly={readOnly}
+              onChatRootPath={onChatRootPath}
               error={chat.error}
               interrupted={!readOnly && chat.interrupted && chat.canResend}
               runEndNotice={readOnly ? undefined : chat.runEndNotice}

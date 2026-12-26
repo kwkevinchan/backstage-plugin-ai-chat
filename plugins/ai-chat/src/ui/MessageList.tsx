@@ -68,6 +68,8 @@ export interface MessageListProps {
   toolResults?: AiChatToolResultsApi;
   /** The screen cannot change anything: an expired or a shared session. */
   toolResultsReadOnly?: boolean;
+  /** True when the user is viewing the standalone AI Chat route. */
+  onChatRootPath?: boolean;
   error?: string;
   /** The last run stopped before it gave an answer. */
   interrupted?: boolean;
@@ -119,6 +121,7 @@ export function MessageList(props: MessageListProps) {
           disabled: props.disabled || props.busy,
           toolResults: props.toolResults,
           toolResultsReadOnly: props.toolResultsReadOnly,
+          onChatRootPath: props.onChatRootPath,
         }}
       >
         <SendTextAgainContext.Provider value={props.onSendTextAgain}>

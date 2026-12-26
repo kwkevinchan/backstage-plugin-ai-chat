@@ -235,13 +235,14 @@ Updates the title, pinned state, archived state, enabled toolsets, model selecti
   - 400 `ReasoningNotSupported`: `reasoningEffort` is set for a model that does not support reasoning effort.
   - 400 `ModelSelectionNotSupported`: `modelId` or `reasoningEffort` is set on an Agent that uses an external runtime.
   - 404.
+  - 409 `DelegationAlreadyActive`: `archived: true` was requested on an unarchived Session that still has an active (`running` or `waiting_approval`) background delegation. Stop or wait for the delegation to finish before archiving.
 
 ### `DELETE /sessions/{id}`
 
 Deletes a Session along with its Runs and records.
 
 - Response 204.
-- Errors: 404; 409 `ConflictError` (Session has an active Run).
+- Errors: 404; 409 `ConflictError` (Session has an active Run); 409 `DelegationAlreadyActive` (Session has an active delegation).
 
 ### `GET /sessions/{id}/tools`
 
@@ -884,7 +885,7 @@ Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-ba
 | 404    | `DelegationDisabled`                | Delegated runs are disabled or inactive                                                                                                                     |
 | 404    | `DelegationNotFound`                | This Session has no delegation with this id                                                                                                                 |
 | 404    | `DelegationDraftNotFound`           | This Session has no draft with this id                                                                                                                      |
-| 409    | `DelegationAlreadyActive`           | The Session still has an active delegation. Stop it before deleting the Session                                                                             |
+| 409    | `DelegationAlreadyActive`           | The Session still has an active delegation. Stop or wait for it to finish before deleting or archiving the Session                                          |
 | 409    | `DelegationDraftConflict`           | The draft is no longer awaiting confirmation                                                                                                                |
 | 403    | `DelegatedApprovalForbidden`        | Delegated credentials cannot draft, authorize, confirm, reject, approve a step, append a message, or stop                                                   |
 | 400    | `DelegationIdpTokenRequired`        | Direct confirmation is disabled. Use authorize and the OAuth callback                                                                                       |

@@ -24,10 +24,14 @@ import {
 import { Button } from '@backstage/ui';
 import {
   MAX_MESSAGE_LENGTH,
+  type ChatMessageReference,
+  type ChatPageContext,
   type ChatQueuePausedReason,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { SessionQueueAdapter } from '../adapters/assistantUi/queueAdapter';
+import { pageLabel, referenceTag } from '../domain/references';
 import { ChatImages } from './Attachments';
+import { ReferenceTagContent } from './SendContents';
 import { cx } from './styles';
 
 /** Why the queue is paused, for the screen. The reason is not known after a reload. */
@@ -65,12 +69,65 @@ export interface ComposerQueueProps {
   onRecoverDraft?(draft: string): void;
 }
 
+/** Locked page and reference chips captured when a queued or inserted message was created. */
+function QueueContextChips(props: {
+  page?: ChatPageContext;
+  references: readonly ChatMessageReference[];
+  onRemovePage?(): void;
+}) {
+  const { page, references, onRemovePage } = props;
+  if (!page && references.length === 0) return null;
+  return (
+    <ul
+      className={cx('chat-ref-tags', 'chat-queue-refs')}
+      aria-label="Locked context of queued message"
+    >
+      {page && (
+        <li>
+          <span
+            className={cx('chat-ref-tag', 'chat-ref-page')}
+            title={page.entityRef ?? page.path}
+          >
+            <span className={cx('chat-ref-detail')}>Page</span>
+            <span className={cx('chat-ref-label')}>{pageLabel(page)}</span>
+            {onRemovePage && (
+              <button
+                type="button"
+                className={cx('chat-ref-remove')}
+                aria-label="Remove page from queued message"
+                onClick={onRemovePage}
+              >
+                ×
+              </button>
+            )}
+          </span>
+        </li>
+      )}
+      {references.map((reference, index) => (
+        <li
+          // References of a queued/inserted message preserve their submission order.
+          // eslint-disable-next-line react/no-array-index-key
+          key={index}
+          className={cx('chat-ref-tag')}
+          title={referenceTag(reference).description}
+        >
+          <ReferenceTagContent reference={reference} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** A message inserted into the run: no Delete and no Send now, it is in the run already. */
 function InsertedRow({ queue }: { queue: SessionQueueAdapter }) {
   const id = useAuiState(s => s.queueItem.id);
   return (
     <li className={cx('chat-pending-item')}>
       <QueueItemPrimitive.Text className={cx('chat-pending-text')} />
+      <QueueContextChips
+        page={queue.pageOf(id)}
+        references={queue.referencesOf(id)}
+      />
       <ChatImages
         attachments={queue.attachmentsOf(id)}
         className="chat-queue-images"
@@ -94,7 +151,10 @@ function QueuedRow(props: {
       .map(part => (part.type === 'text' ? part.text : ''))
       .join(''),
   );
+  const lockedPage = queue.pageOf(id);
+  const lockedReferences = queue.referencesOf(id);
   const [draft, setDraft] = useState<string>();
+  const [clearPage, setClearPage] = useState(false);
   const draftRef = useRef<string | undefined>(undefined);
   draftRef.current = draft;
   const originalRef = useRef(text);
@@ -123,27 +183,36 @@ function QueuedRow(props: {
 
   if (draft !== undefined) {
     const overLimit = draft.length > MAX_MESSAGE_LENGTH;
+    const effectiveClearPage = clearPage && Boolean(lockedPage);
     const save = async () => {
       if (!draft.trim() || overLimit) return;
-      if (draft.trim() === text) {
+      if (draft.trim() === text && !effectiveClearPage) {
         draftRef.current = undefined;
         setDraft(undefined);
+        setClearPage(false);
         return;
       }
-      const saved = await queue.editText(id, draft);
+      const saved = await queue.editText(
+        id,
+        draft,
+        effectiveClearPage ? { clearPage: true } : undefined,
+      );
       if (saved) {
         draftRef.current = undefined;
         setDraft(undefined);
+        setClearPage(false);
       } else {
         const failedDraft = draft;
         draftRef.current = undefined;
         setDraft(undefined);
+        setClearPage(false);
         recoverRef.current?.(failedDraft);
       }
     };
     const cancel = () => {
       draftRef.current = undefined;
       setDraft(undefined);
+      setClearPage(false);
     };
     return (
       <li className={cx('chat-queue-item', 'chat-queue-item-editing')}>
@@ -155,6 +224,15 @@ function QueuedRow(props: {
             rows={2}
             value={draft}
             onChange={event => setDraft(event.target.value)}
+          />
+          <QueueContextChips
+            page={effectiveClearPage ? undefined : lockedPage}
+            references={lockedReferences}
+            onRemovePage={
+              lockedPage && !effectiveClearPage
+                ? () => setClearPage(true)
+                : undefined
+            }
           />
           {overLimit && (
             <div
@@ -187,7 +265,13 @@ function QueuedRow(props: {
   }
   return (
     <li className={cx('chat-queue-item')}>
-      <QueueItemPrimitive.Text className={cx('chat-queue-text')} title={text} />
+      <div className={cx('chat-queue-item-body')}>
+        <QueueItemPrimitive.Text
+          className={cx('chat-queue-text')}
+          title={text}
+        />
+        <QueueContextChips page={lockedPage} references={lockedReferences} />
+      </div>
       <ChatImages
         attachments={queue.attachmentsOf(id)}
         className="chat-queue-images"
@@ -213,7 +297,14 @@ function QueuedRow(props: {
         >
           Down
         </button>
-        <button type="button" aria-label="Edit" onClick={() => setDraft(text)}>
+        <button
+          type="button"
+          aria-label="Edit"
+          onClick={() => {
+            setClearPage(false);
+            setDraft(text);
+          }}
+        >
           Edit
         </button>
         <QueueItemPrimitive.Remove aria-label="Delete">
