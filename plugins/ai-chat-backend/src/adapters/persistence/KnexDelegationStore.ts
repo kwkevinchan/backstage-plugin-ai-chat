@@ -22,6 +22,7 @@ import type {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { Knex } from 'knex';
 import type {
+  ClaimedDraft,
   DelegationDraftRecord,
   DelegationDraftRecordStatus,
   DelegationOAuthStateRecord,
@@ -29,7 +30,9 @@ import type {
   DelegationWorkflowRecord,
   DeliverReportIdempotentInput,
   DeliverReportIdempotentResult,
+  OpenDraftStatus,
 } from '../../application/ports/DelegationStore';
+import { ACTIVE_DELEGATION_STATUSES } from '../../domain';
 import { reserveSeq, writeItems } from './transactions';
 import { isUniqueViolation } from './uniqueViolation';
 
@@ -97,12 +100,6 @@ type RecordRow = {
   created_at: string;
   updated_at: string;
 };
-
-const ACTIVE_STATUSES: ChatDelegationStatus[] = [
-  'queued',
-  'running',
-  'waiting_approval',
-];
 
 function toDraft(row: DraftRow): DelegationDraftRecord {
   return {
@@ -184,7 +181,7 @@ export class KnexDelegationStore implements DelegationStore {
 
   async createDraft(
     draft: Omit<DelegationDraftRecord, 'status' | 'updatedAt'> & {
-      status?: 'awaiting_confirm' | 'auto_approve_pending';
+      status: OpenDraftStatus;
     },
   ): Promise<DelegationDraftRecord> {
     const row: DraftRow = {
@@ -194,7 +191,7 @@ export class KnexDelegationStore implements DelegationStore {
       origin: draft.origin,
       plan_json: draft.planJson,
       plan_hash: draft.planHash,
-      status: draft.status ?? 'awaiting_confirm',
+      status: draft.status,
       expires_at: draft.expiresAt,
       created_at: draft.createdAt,
       updated_at: draft.createdAt,
@@ -240,13 +237,7 @@ export class KnexDelegationStore implements DelegationStore {
     rootSessionId: string;
     ownerRef: string;
     nowIso: string;
-  }): Promise<
-    | {
-        draft: DelegationDraftRecord;
-        previousStatus: 'awaiting_confirm' | 'auto_approve_pending';
-      }
-    | undefined
-  > {
+  }): Promise<ClaimedDraft | undefined> {
     return this.knex.transaction(async trx => {
       const existing = await trx<DraftRow>('delegation_drafts')
         .where({
@@ -258,9 +249,7 @@ export class KnexDelegationStore implements DelegationStore {
         .andWhere('expires_at', '>', input.nowIso)
         .first();
       if (!existing) return undefined;
-      const previousStatus = existing.status as
-        | 'awaiting_confirm'
-        | 'auto_approve_pending';
+      const previousStatus = existing.status as OpenDraftStatus;
       const updated = await trx<DraftRow>('delegation_drafts')
         .where({
           id: input.draftId,
@@ -281,12 +270,12 @@ export class KnexDelegationStore implements DelegationStore {
   async revertDraftToAwaitingConfirm(input: {
     draftId: string;
     nowIso: string;
-    status?: 'awaiting_confirm' | 'auto_approve_pending';
+    status: OpenDraftStatus;
   }): Promise<void> {
     await this.knex<DraftRow>('delegation_drafts')
       .where({ id: input.draftId, status: 'confirmed' })
       .update({
-        status: input.status ?? 'awaiting_confirm',
+        status: input.status,
         updated_at: input.nowIso,
       });
   }
@@ -402,7 +391,7 @@ export class KnexDelegationStore implements DelegationStore {
   ): Promise<DelegationWorkflowRecord[]> {
     const rows = await this.knex<RecordRow>('delegation_records')
       .where({ session_id: sessionId })
-      .whereIn('status', ACTIVE_STATUSES)
+      .whereIn('status', ACTIVE_DELEGATION_STATUSES)
       .orderBy('created_at', 'desc');
     return rows.map(toRecord);
   }
@@ -410,23 +399,20 @@ export class KnexDelegationStore implements DelegationStore {
   async listRecentRecordsByOwner(input: {
     ownerRef: string;
     sinceIso: string;
-    limit?: number;
+    limit: number;
   }): Promise<DelegationWorkflowRecord[]> {
-    const query = this.knex<RecordRow>('delegation_records')
+    const rows = await this.knex<RecordRow>('delegation_records')
       .where({ owner_ref: input.ownerRef })
       .andWhere('created_at', '>=', input.sinceIso)
-      .orderBy('created_at', 'desc');
-    if (input.limit !== undefined) {
-      query.limit(input.limit);
-    }
-    const rows = await query;
+      .orderBy('created_at', 'desc')
+      .limit(input.limit);
     return rows.map(toRecord);
   }
 
   async hasActiveRecordForSession(sessionId: string): Promise<boolean> {
     const row = await this.knex<RecordRow>('delegation_records')
       .where({ session_id: sessionId })
-      .whereIn('status', ACTIVE_STATUSES)
+      .whereIn('status', ACTIVE_DELEGATION_STATUSES)
       .first('id');
     return Boolean(row);
   }

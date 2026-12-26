@@ -5,6 +5,7 @@
 - **涵蓋路徑**：
   - `packages/ai-chat-harness/src/domain/policy.ts`
   - `packages/ai-chat-harness/src/application/steps/callModel.ts`
+  - `packages/ai-chat-harness/src/application/steps/classifyToolCall.ts`
   - `packages/ai-chat-harness/src/application/steps/executeTools.ts`
   - `plugins/ai-chat-backend/src/application/run/DecideApproval.ts`
   - `plugins/ai-chat-backend/src/application/run/resumeIfDecided.ts`
@@ -50,7 +51,7 @@
 3. **不能執行的呼叫當場關掉。**
    - **做什麼**：工具不存在、輸入不符合 schema，結果是 `invalid`。政策是 `deny`，或超過工具呼叫上限，結果是 `denied`。這些結果和呼叫寫在同一次 append。
    - **為什麼**：這種呼叫不需要問使用者。一次寫入讓紀錄裡沒有「有呼叫但永遠不會有結果」的中間狀態。
-   - **在哪裡**：`packages/ai-chat-harness/src/application/steps/callModel.ts#classify`
+   - **在哪裡**：`packages/ai-chat-harness/src/application/steps/classifyToolCall.ts#classifyToolCall`
 4. **停下來等核准。**
    - **做什麼**：`needsApproval` 對 `policy` 是 `ask`、或不是唯讀的呼叫回傳 true。`decideNextAction` 找到沒有決定的這種呼叫，就回傳 `wait_approval`。`RunSupervisor` 把 Run 寫成 `waiting_approval`，清掉租約，釋放名額。
    - **為什麼**：同一個 Step 的呼叫要等全部有決定才執行，避免只跑了一半的寫入。

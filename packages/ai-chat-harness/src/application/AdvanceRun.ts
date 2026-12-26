@@ -16,6 +16,7 @@
 
 import { decideNextAction, type Item, type RunUsage } from '../domain';
 import type { HarnessEvent, RunOutcome } from './events';
+import { MAX_TIMER_MS } from './steps/abortable';
 import { callModel } from './steps/callModel';
 import { executeTools } from './steps/executeTools';
 import { deadlineReason } from './steps/observe';
@@ -172,9 +173,6 @@ function lastStepOf(items: readonly Item[], req: AdvanceRunRequest): number {
   }
   return last;
 }
-
-/** The largest delay `setTimeout` takes. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 
 type Deadline = {
   /** Aborts when the caller aborts or the working time of the run is used up. */

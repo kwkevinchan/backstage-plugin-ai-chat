@@ -165,7 +165,7 @@ Code: `plugins/ai-chat-backend/src/adapters/asyncTasks/tokenGuard.ts#containsCre
   3. **Chat-root protection**: when the user approves `read_current_page` while viewing `/ai-chat`, the frontend does not capture AI Chat's own DOM and the tool returns a neutral message stating no target page content is available.
   4. **Per-call isolation, redaction, and nonce boundary**: each approved capture is sanitized by `sanitizePageContext` and stored on that `callId`'s `approval` item so concurrent approval cards cannot overwrite each other; when sent to the model as a `tool_result`, its page content is wrapped in the active Run's `boundaryNonce`.
 
-Code: `packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`, `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`, `packages/ai-chat-harness/src/domain/modelInput/messages.ts#toSegments`, `plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`, `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`, `plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`.
+Code: `packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`, `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`, `packages/ai-chat-harness/src/domain/modelInput/segments.ts#toSegments`, `plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`, `plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`, `plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`.
 
 ## SSRF
 

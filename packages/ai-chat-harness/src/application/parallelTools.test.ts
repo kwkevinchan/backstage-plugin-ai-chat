@@ -20,7 +20,7 @@ import type { ToolResultItem } from '../domain/item';
 import type { HarnessEvent } from './events';
 import type { Extensions } from './ports/extensions';
 import type { ToolOutput } from './ports/ToolGateway';
-import { kit } from '../testing/fixture';
+import { kit } from './__testUtils__/kit';
 import type { FakeTool } from '../testing/FakeToolGateway';
 import { callTool, say } from '../testing/ScriptedModel';
 

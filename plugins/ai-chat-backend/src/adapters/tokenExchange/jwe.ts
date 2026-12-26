@@ -66,7 +66,7 @@ export function sealOfflineRefreshTicket(
 
 /** `tokens` encrypted under a protected header with the binding of `claims`. */
 function seal(
-  claims: Pick<TicketClaims, 'workflowId' | 'requestedBy' | 'exp' | 'trigger'>,
+  binding: Omit<TicketHeader, 'alg' | 'enc'>,
   tokens: { accessToken?: string; refreshToken?: string },
   key: Buffer,
 ): string {
@@ -74,29 +74,27 @@ function seal(
   const header: TicketHeader = {
     alg: 'dir',
     enc: 'A256GCM',
-    workflowId: claims.workflowId,
-    requestedBy: claims.requestedBy,
-    exp: claims.exp,
-    trigger: claims.trigger,
+    workflowId: binding.workflowId,
+    requestedBy: binding.requestedBy,
+    exp: binding.exp,
+    trigger: binding.trigger,
   };
   const protectedHeader = Buffer.from(JSON.stringify(header), 'utf8').toString(
     'base64url',
   );
   const iv = randomBytes(12);
-  const payload = JSON.stringify(tokens);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(Buffer.from(protectedHeader, 'ascii'));
   const ciphertext = Buffer.concat([
-    cipher.update(payload, 'utf8'),
+    cipher.update(JSON.stringify(tokens), 'utf8'),
     cipher.final(),
   ]);
-  const tag = cipher.getAuthTag();
   return [
     protectedHeader,
     '',
     iv.toString('base64url'),
     ciphertext.toString('base64url'),
-    tag.toString('base64url'),
+    cipher.getAuthTag().toString('base64url'),
   ].join('.');
 }
 

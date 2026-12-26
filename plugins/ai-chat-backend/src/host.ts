@@ -39,6 +39,7 @@ import {
   RunTelemetry,
   type DelegationService,
   type DraftExecutionPlanOptions,
+  type DraftItemReader,
   type ImageSettings,
   type ModelMetadata,
   type PageContextSettings,
@@ -73,15 +74,13 @@ import {
   type ShareRecipients,
   type ShareRepository,
 } from './application/ports';
-import type {
-  DelegationGrantConfig,
-  DelegationOfflineAuthConfig,
-} from './application/ports/DelegationStore';
 import type { AsyncTaskSourceConfig } from './config/asyncTaskSource';
 import type { TokenExchangeConfig } from './config/tokenExchange';
 import {
   DEFAULT_IMAGE_LIMITS,
   DEFAULT_PAGE_SNAPSHOT_SETTINGS,
+  type DelegationGrantConfig,
+  type DelegationOfflineAuthConfig,
   type LiveShareLimits,
   type PageSnapshotSettings,
   type PlanAutoApproveTemplate,
@@ -95,7 +94,7 @@ import { createUseCases } from './wiring/host/useCases';
 
 /** The ports of the host: what the use cases and the supervisor run on. */
 export type HostPorts = {
-  items: ItemLog & SessionPreviewReader;
+  items: ItemLog & SessionPreviewReader & DraftItemReader;
   sessions: SessionRepository;
   runs: RunRepository;
   queue: QueuedMessageRepository;

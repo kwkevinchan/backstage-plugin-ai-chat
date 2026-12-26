@@ -30,25 +30,26 @@ import { z as zod } from 'zod';
 import type {
   DelegationService,
   DeliverDelegationResultInput,
-} from '../../application/delegation/DelegationService';
-import { DelegationNotFound, DelegationWorkflowError } from '../../domain';
+} from '../../application';
+import {
+  DelegationNotFound,
+  DelegationWorkflowError,
+  ENDED_DELEGATION_STATUSES,
+} from '../../domain';
 
 /** Action name registered on the `ai-chat` plugin (full id `ai-chat:deliver-delegation-result`). */
 export const DELIVER_DELEGATION_RESULT_ACTION_NAME =
   'deliver-delegation-result';
 
+/**
+ * Checks the payload once it is unwrapped. The schema of the action repeats
+ * the fields, because the registry gives it another major version of zod.
+ */
 const payloadValidator = zod.object({
   delegationId: zod.string().min(1),
   owner: zod.string().min(1),
   conversationId: zod.string().min(1),
-  status: zod.enum([
-    'completed',
-    'failed',
-    'stopped',
-    'cancelled',
-    'timed_out',
-    'expired',
-  ]),
+  status: zod.enum(ENDED_DELEGATION_STATUSES),
   summary: zod.string(),
   reason: zod.string().optional(),
   workspaceId: zod.string().optional(),
@@ -111,54 +112,27 @@ export function registerDeliverDelegationResultAction(deps: {
           summary: z.string().optional(),
           error: z.string().optional(),
         });
-        const innerSchema = z.object({
-          delegationId: z.string().min(1),
-          owner: z.string().min(1),
-          conversationId: z.string().min(1),
-          status: z.enum([
-            'completed',
-            'failed',
-            'stopped',
-            'cancelled',
-            'timed_out',
-            'expired',
-          ]),
-          summary: z.string(),
-          reason: z.string().optional(),
-          workspaceId: z.string().optional(),
-          usedTokens: z.number().optional(),
-          toolCalls: z.number().optional(),
-          executionMs: z.number().optional(),
-          circuitBreakerTripped: z.boolean().optional(),
-          lostWorktreeStepId: z.string().optional(),
-          steps: z.array(stepSchema).optional(),
-        });
+        const payloadSchema = () =>
+          z.object({
+            delegationId: z.string().min(1),
+            owner: z.string().min(1),
+            conversationId: z.string().min(1),
+            status: z.enum(ENDED_DELEGATION_STATUSES),
+            summary: z.string(),
+            reason: z.string().optional(),
+            workspaceId: z.string().optional(),
+            usedTokens: z.number().optional(),
+            toolCalls: z.number().optional(),
+            executionMs: z.number().optional(),
+            circuitBreakerTripped: z.boolean().optional(),
+            lostWorktreeStepId: z.string().optional(),
+            steps: z.array(stepSchema).optional(),
+          });
         // Accept both standard unwrapped v1/v2 inputs and `{ input: { ... } }`
         // wrappers while keeping the top-level schema a ZodObject.
         return z.object({
-          input: innerSchema.optional(),
-          delegationId: z.string().min(1).optional(),
-          owner: z.string().min(1).optional(),
-          conversationId: z.string().min(1).optional(),
-          status: z
-            .enum([
-              'completed',
-              'failed',
-              'stopped',
-              'cancelled',
-              'timed_out',
-              'expired',
-            ])
-            .optional(),
-          summary: z.string().optional(),
-          reason: z.string().optional(),
-          workspaceId: z.string().optional(),
-          usedTokens: z.number().optional(),
-          toolCalls: z.number().optional(),
-          executionMs: z.number().optional(),
-          circuitBreakerTripped: z.boolean().optional(),
-          lostWorktreeStepId: z.string().optional(),
-          steps: z.array(stepSchema).optional(),
+          input: payloadSchema().optional(),
+          ...payloadSchema().partial().shape,
         });
       },
       output: z =>

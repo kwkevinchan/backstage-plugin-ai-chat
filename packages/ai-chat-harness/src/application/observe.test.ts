@@ -16,10 +16,16 @@
 
 import type { ItemBody } from '../domain';
 import type { ToolResultItem } from '../domain/item';
-import { agentSays, call, result, tool, user } from '../domain/fixtures';
+import {
+  agentSays,
+  call,
+  result,
+  tool,
+  user,
+} from '../domain/__testUtils__/items';
 import { callTool, say, usedTokens, waitForAbort } from '../testing';
 import type { FakeTool } from '../testing';
-import { kit, RecordingObserver } from '../testing/fixture';
+import { kit, RecordingObserver } from './__testUtils__/kit';
 import type { ContextProvider, Extensions } from './ports/extensions';
 import type { RunObserver, ToolCallRecord } from './ports/RunObserver';
 import { CONTEXT_PROVIDER_TIMEOUT_MS } from './steps/contextProviders';

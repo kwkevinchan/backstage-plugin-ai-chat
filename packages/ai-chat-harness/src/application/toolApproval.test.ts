@@ -15,10 +15,10 @@
  */
 
 import type { ItemBody } from '../domain';
-import { approve, call, started, tool } from '../domain/fixtures';
+import { approve, call, started, tool } from '../domain/__testUtils__/items';
 import { callTool, say, type FakeTool } from '../testing';
-import { kit } from '../testing/fixture';
-import { readTool, writeTool, toolMessages } from '../testing/toolFixtures';
+import { kit } from './__testUtils__/kit';
+import { readTool, writeTool, toolMessages } from './__testUtils__/tools';
 import type { HarnessEvent } from './events';
 import { emptyExtensions } from './ports/extensions';
 import { executeTools } from './steps/executeTools';

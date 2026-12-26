@@ -39,32 +39,30 @@ export {
   type ToolCall,
   type ToolResult,
 } from './ports/extensions';
-export { planContextProvider } from './plan';
 export { CONTEXT_PROVIDER_TIMEOUT_MS } from './steps/contextProviders';
-export { UPDATE_PLAN_TOOL_ID, updatePlanDescriptor } from './steps/plan';
 export {
   DESCRIBE_PORTAL_TOOL_ID,
-  describePortalDescriptor,
-} from './steps/portal';
-export {
-  READ_CURRENT_PAGE_TOOL_ID,
-  readCurrentPageDescriptor,
-} from './steps/readCurrentPage';
-export {
   LOAD_SKILL_TOOL_ID,
+  LOAD_TOOLS_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
+  UPDATE_PLAN_TOOL_ID,
+} from './builtInToolIds';
+export { planContextProvider, updatePlanDescriptor } from './steps/plan';
+export { describePortalDescriptor } from './steps/portal';
+export { readCurrentPageDescriptor } from './steps/readCurrentPage';
+export {
   SKILL_PROVIDER_TIMEOUT_MS,
   loadSkillDescriptor,
   resolveAgentSkills,
   resolveStepSkills,
 } from './steps/skills';
+export { loadToolsDescriptor } from './toolLoading/loadTools';
 export {
-  LOAD_TOOLS_TOOL_ID,
-  loadToolsDescriptor,
   partitionToolsForLoading,
   resolveRevealedTools,
   type RevealedToolsResult,
   type ToolLoadingPartition,
-} from './steps/toolLoading';
+} from './toolLoading/revealedTools';
 export type { IdGenerator } from './ports/IdGenerator';
 export type { ItemDraft, ItemLog, RunFence } from './ports/ItemLog';
 export type {

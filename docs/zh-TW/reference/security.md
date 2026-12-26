@@ -161,7 +161,7 @@
   3. **獨立聊天頁防護**：使用者在 `/ai-chat` 頁面按下 Allow 時，前端不擷取 AI Chat 自己的 DOM，工具回傳中性訊息說明目前不在目標頁面、無新畫面內容可讀取。
   4. **多卡隔離、密鑰遮蔽與 nonce 邊界**：每次核准上傳的畫面快照都會先經 `sanitizePageContext` 遮蔽與裁切，再嚴格綁定存入該 `callId` 的 `approval` 紀錄，多張核准卡並行互不覆蓋；送給模型時，該 `tool_result` 的頁面內容同樣包在該 Run 的 `boundaryNonce` 邊界標籤內。
 
-程式：`packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`、`packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`、`packages/ai-chat-harness/src/domain/modelInput/messages.ts#toSegments`、`plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`、`plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`、`plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`。
+程式：`packages/ai-chat-harness/src/application/steps/readCurrentPage.ts#readCurrentPageDescriptor`、`packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`、`packages/ai-chat-harness/src/domain/modelInput/segments.ts#toSegments`、`plugins/ai-chat-backend/src/domain/pageSnapshot.ts#sanitizePageContext`、`plugins/ai-chat-backend/src/application/run/DecideApproval.ts#DecideApproval`、`plugins/ai-chat/src/application/prepareMessagePage.ts#buildApprovalPageContext`。
 
 ## SSRF
 

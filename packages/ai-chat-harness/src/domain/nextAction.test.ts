@@ -33,7 +33,7 @@ import {
   summary,
   usage,
   user,
-} from './fixtures';
+} from './__testUtils__/items';
 
 // The call ids of an action, so a row can say what it expects in a line.
 function shape(action: NextAction) {

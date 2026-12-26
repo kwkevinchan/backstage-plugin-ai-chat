@@ -15,8 +15,8 @@
  */
 
 import type { ItemBody } from './item';
-import { agentSays, user } from './fixtures';
-import { build } from './modelInputFixtures';
+import { agentSays, user } from './__testUtils__/items';
+import { build } from './__testUtils__/modelInput';
 
 describe('buildModelInput', () => {
   describe('references of the message (B-04)', () => {

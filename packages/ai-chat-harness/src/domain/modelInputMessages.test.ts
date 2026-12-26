@@ -17,7 +17,6 @@
 import type { Item, ItemBody } from './item';
 import {
   baseSystemPromptOf,
-  buildModelInput,
   estimateTokens,
   modelInputOf,
   modelInputOfRecord,
@@ -37,8 +36,14 @@ import {
   summary,
   tool,
   user,
-} from './fixtures';
-import { build, roles, expectPaired, content } from './modelInputFixtures';
+} from './__testUtils__/items';
+import {
+  buildModelInput,
+  build,
+  roles,
+  expectPaired,
+  content,
+} from './__testUtils__/modelInput';
 
 describe('buildModelInput', () => {
   describe('system and tools', () => {

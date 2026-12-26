@@ -16,11 +16,11 @@
 
 // Builders for the tests of this circle. Not exported from the package.
 
-import type { AgentDefinition, Limits } from './agent';
-import type { Item, ItemBody, JsonObject, ToolResultStatus } from './item';
-import type { ContextBudget } from './modelInput';
-import type { RunUsage } from './run';
-import type { ToolDescriptor } from './tool';
+import type { AgentDefinition, Limits } from '../agent';
+import type { Item, ItemBody, JsonObject, ToolResultStatus } from '../item';
+import type { ContextBudget } from '../modelInput';
+import type { RunUsage } from '../run';
+import type { ToolDescriptor } from '../tool';
 
 /** Gives each body the next sequence number of one session. */
 export function log(...bodies: ItemBody[]): Item[] {

@@ -17,6 +17,14 @@
 import type { JsonObject } from './item';
 
 /**
+ * Built-in tool id with which the model requests explicit user approval to
+ * capture a fresh snapshot of the page the user is currently viewing.
+ *
+ * @public
+ */
+export const READ_CURRENT_PAGE_TOOL_ID = 'read_current_page';
+
+/**
  * A tool as the loop sees it. The host builds it from an action of the
  * actions registry and the settings of the toolset.
  *

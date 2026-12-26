@@ -14,9 +14,19 @@
  * limitations under the License.
  */
 
-import { oneLine, replaceImages, type Segment } from './messages';
+import { replaceImages, runStartOf, type Segment } from './segments';
 import { estimateTokens, tokensOfMessage, tokensPerImageOf } from './tokens';
+import { oneLine } from './toolResults';
 import type { ContextBudget } from './types';
+
+/** A copy of `segments` that the functions below can change. */
+export function copySegments(segments: readonly Segment[]): Segment[] {
+  return segments.map(segment => ({
+    ...segment,
+    messages: [...segment.messages],
+    ...(segment.page ? { page: { ...segment.page } } : {}),
+  }));
+}
 
 /**
  * Replaces the outputs of the tool calls in `segments` by one line, oldest
@@ -87,13 +97,7 @@ export function limitImageBytes(
   const leftOut: number[] = [];
   const limit = budget.maxImageBytesPerInput;
   if (limit === undefined) return leftOut;
-  let runStart = -1;
-  for (let i = segments.length - 1; i >= 0; i--) {
-    if (segments[i].role === 'user' && !segments[i].inserted) {
-      runStart = i;
-      break;
-    }
-  }
+  const runStart = runStartOf(segments);
   let bytes = segments.reduce((sum, segment) => sum + bytesOf(segment), 0);
   for (const segment of segments.slice(0, Math.max(runStart, 0))) {
     if (bytes <= limit) return leftOut;

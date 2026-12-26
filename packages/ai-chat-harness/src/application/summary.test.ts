@@ -21,12 +21,18 @@ import {
   type ModelInput,
 } from '../domain';
 import { estimateTokens, SUMMARY_PROMPT } from '../domain/modelInput';
-import { agentSays, call, result, tool, user } from '../domain/fixtures';
+import {
+  agentSays,
+  call,
+  result,
+  tool,
+  user,
+} from '../domain/__testUtils__/items';
 import { callTool, say, waitForAbort } from '../testing';
-import { kit as baseKit } from '../testing/fixture';
+import { kit as baseKit } from './__testUtils__/kit';
 import type { FakeTool } from '../testing';
 import type { HarnessEvent } from './events';
-import { UPDATE_PLAN_TOOL_ID } from './steps/plan';
+import { UPDATE_PLAN_TOOL_ID } from './builtInToolIds';
 
 // The budgets of these tests are sized for the tools each test gives. The
 // built-in `update_plan` is denied, so that it is not offered and not counted.

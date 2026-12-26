@@ -19,14 +19,12 @@ import { InputError } from '@backstage/errors';
 import type { ReasoningEffort } from '@kwkevinchan/ai-chat-harness';
 import type { DelegationBudgetLimit } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { DEFAULT_PLAN_DRAFT_TIMEOUT_MS } from '../application';
-import type {
-  DelegationGrantConfig,
-  DelegationOfflineAuthConfig,
-} from '../application/ports/DelegationStore';
 import {
   MAX_TOOL_SUMMARY_LENGTH,
   normalizeEntityRef,
   toOneLine,
+  type DelegationGrantConfig,
+  type DelegationOfflineAuthConfig,
   type PlanAutoApproveTemplate,
   type PlanUpperBoundTemplate,
 } from '../domain';

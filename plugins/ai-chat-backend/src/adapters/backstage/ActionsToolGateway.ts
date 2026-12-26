@@ -33,7 +33,7 @@ import type {
   ToolOutput,
   ValidationResult,
 } from '@kwkevinchan/ai-chat-harness';
-import { DELIVER_DELEGATION_RESULT_ACTION_ID } from '../../application';
+import { DELIVER_DELEGATION_RESULT_ACTION_ID } from '../../application/delegation/startDelegation';
 import type { AgentCatalog } from '../../application/ports/AgentCatalog';
 import type { WriteQuota } from '../../application/ports/WriteQuota';
 import type { ToolOutputRule } from '../../domain/toolOutput';

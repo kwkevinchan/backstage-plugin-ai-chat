@@ -14,12 +14,12 @@
  * limitations under the License.
  */
 
-import { agentSays, reasons, tool, user } from '../domain/fixtures';
+import { agentSays, reasons, tool, user } from '../domain/__testUtils__/items';
 import { callTool, say, think } from '../testing';
 import type { FakeTool } from '../testing';
 import type { ModelInput } from '../domain';
-import { kit as baseKit } from '../testing/fixture';
-import { UPDATE_PLAN_TOOL_ID } from './steps/plan';
+import { kit as baseKit } from './__testUtils__/kit';
+import { UPDATE_PLAN_TOOL_ID } from './builtInToolIds';
 
 const kit = (options: Parameters<typeof baseKit>[0]) =>
   baseKit({

@@ -28,10 +28,10 @@ import {
   result,
   tool,
   user,
-} from '../domain/fixtures';
+} from '../domain/__testUtils__/items';
 import { callTool, say } from '../testing';
 import type { FakeTool } from '../testing';
-import { kit, fence, sessionId } from '../testing/fixture';
+import { kit, fence, sessionId } from './__testUtils__/kit';
 
 type Kit = Awaited<ReturnType<typeof kit>>;
 

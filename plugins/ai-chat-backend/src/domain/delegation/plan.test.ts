@@ -24,8 +24,8 @@ import {
   type DraftAvailableTool,
   type PlanAutoApproveTemplate,
   type PlanUpperBoundTemplate,
-} from './delegationPlan';
-import { DelegationEntityDenied } from './errors';
+} from '.';
+import { DelegationEntityDenied } from '../errors';
 
 const UPPER_BOUND: PlanUpperBoundTemplate = {
   allowedTools: ['catalog:*', 'jira:add-comment', 'github:create-pr'],
