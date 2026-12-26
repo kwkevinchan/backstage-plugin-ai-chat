@@ -25,7 +25,7 @@ import {
   AsyncTaskPollLimited,
   type Principal,
 } from '../../domain';
-import { latestAsyncTask } from '../asyncTaskNotes';
+import { latestAsyncTask } from './asyncTaskNotes';
 import type {
   AccessControl,
   AsyncTaskPollLimiter,

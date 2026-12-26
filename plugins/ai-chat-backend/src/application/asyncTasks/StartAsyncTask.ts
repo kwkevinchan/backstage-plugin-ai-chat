@@ -29,6 +29,7 @@ import {
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { DirectStartRejected, type Principal } from '../../domain';
+import { readPointer, writePointer } from '../../domain/jsonPointer';
 import type { RunSupervisor } from '../run/RunSupervisor';
 import type { DispatchAuthStore } from '../dispatchContext';
 import { assertOwnerCanRead } from '../sessionRead';
@@ -170,11 +171,7 @@ export class StartAsyncTask {
     }
     const callId = this.deps.ids.next();
     try {
-      const tool = await this.toolOf(
-        { ...input, sessionId: input.sessionId },
-        actionId,
-        run.id,
-      );
+      const tool = await this.toolOf(input, actionId, run.id);
       const [stored] = await this.deps.items.append(
         input.sessionId,
         [
@@ -341,6 +338,7 @@ function withGeneratedTaskId(
   const current = readPointer(input, taskIdPath);
   if (typeof current === 'string' && current.trim().length > 0) return input;
   if (current !== undefined && typeof current !== 'string') return input;
+  if (!canHoldGeneratedId(input, taskIdPath)) return input;
   const written = writePointer(
     input,
     taskIdPath,
@@ -349,63 +347,21 @@ function withGeneratedTaskId(
   return written.ok ? (written.value as JsonObject) : input;
 }
 
+/** A generated id is never put into a list, nor under `__proto__`. */
+function canHoldGeneratedId(input: JsonObject, taskIdPath: string): boolean {
+  const segments = taskIdPath.split('/').slice(1);
+  return segments.every((segment, index) => {
+    const parent = readPointer(input, `/${segments.slice(0, index).join('/')}`);
+    return segment !== '__proto__' && !Array.isArray(parent);
+  });
+}
+
 /** The exact action a direct start uses, when the source offers one. */
 function directStartActionId(source: DirectStartSource): string | undefined {
   const direct = source.directStart;
   if (!direct) return undefined;
   if (direct.dispatchAction) return direct.dispatchAction;
   return source.dispatchActions.find(action => !action.includes('*'));
-}
-
-function pointerSegments(pointer: string): string[] {
-  return pointer
-    .split('/')
-    .slice(1)
-    .map(segment => segment.replace(/~1/g, '/').replace(/~0/g, '~'));
-}
-
-/** Reads a JSON pointer. The application layer does not import adapters. */
-function readPointer(value: unknown, pointer: string): unknown {
-  let current = value;
-  for (const segment of pointerSegments(pointer)) {
-    if (typeof current !== 'object' || current === null) return undefined;
-    current = (current as Record<string, unknown>)[segment];
-  }
-  return current;
-}
-
-type PointerWrite = { ok: true; value: unknown } | { ok: false };
-
-/**
- * A deep copy of an object with a string at a JSON pointer. A missing object
- * along the path is created; a value of another shape is an error.
- */
-function writePointer(
-  root: JsonObject,
-  pointer: string,
-  value: string,
-): PointerWrite {
-  const segments = pointerSegments(pointer);
-  if (segments.length === 0 || segments.some(s => s === '__proto__')) {
-    return { ok: false };
-  }
-  const clone = JSON.parse(JSON.stringify(root)) as Record<string, unknown>;
-  let parent = clone;
-  for (const segment of segments.slice(0, -1)) {
-    const next = parent[segment];
-    if (next === undefined) {
-      parent[segment] = {};
-    } else if (
-      typeof next !== 'object' ||
-      next === null ||
-      Array.isArray(next)
-    ) {
-      return { ok: false };
-    }
-    parent = parent[segment] as Record<string, unknown>;
-  }
-  parent[segments[segments.length - 1]] = value;
-  return { ok: true, value: clone };
 }
 
 function mergeDefaults(

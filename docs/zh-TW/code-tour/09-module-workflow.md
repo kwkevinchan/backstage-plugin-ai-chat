@@ -68,7 +68,7 @@
    - **做什麼**：這個模組沒有狀態 action，也不讀任何狀態網址。`ReadAsyncTask` 刷新時找 id 等於快照 `sourceId` 的長任務來源；找不到，就回傳交接時存下的快照。
    - **為什麼**：狀態要由一個唯讀的 Backstage action 讀，才會套用權限、政策和讀取次數上限。管理者把流程的狀態查詢包成 action，設成 `aiChat.asyncTasks.<source>`。
    - **在哪裡**：
-     - `plugins/ai-chat-backend/src/application/usecases/ReadAsyncTask.ts#ReadAsyncTask`
+     - `plugins/ai-chat-backend/src/application/asyncTasks/ReadAsyncTask.ts#ReadAsyncTask`
      - `plugins/ai-chat-backend/src/adapters/asyncTasks/AsyncTaskToolGateway.ts#AsyncTaskToolGateway`
 
 ## 規則表

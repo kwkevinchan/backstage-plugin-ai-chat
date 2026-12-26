@@ -21,7 +21,7 @@ import {
   NotTaskRequester,
   type Principal,
 } from '../../domain';
-import { latestAsyncTask } from '../asyncTaskNotes';
+import { latestAsyncTask } from './asyncTaskNotes';
 import { assertOwnerCanRead } from '../sessionRead';
 import type { AccessControl, Logger, SessionRepository } from '../ports';
 import type {

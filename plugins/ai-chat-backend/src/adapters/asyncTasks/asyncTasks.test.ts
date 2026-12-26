@@ -28,14 +28,14 @@ import type {
 import { temporalAsyncTaskPreset } from '../../config/asyncTaskPresets';
 import type { AsyncTaskSourceConfig } from '../../config/asyncTaskSource';
 import type { AuditEvent, AuditLog, Logger } from '../../application/ports';
-import { DISPATCHED_WITHOUT_USER_AUTHORIZATION } from './AsyncTaskToolGateway';
+import { DISPATCHED_WITHOUT_USER_AUTHORIZATION } from './issueTicket';
 import { AsyncTaskToolGateway } from './AsyncTaskToolGateway';
 import { dispatchAuth } from '../tokenExchange/context';
 import type { TokenExchanger } from '../tokenExchange/exchange';
-import { decryptTicket } from '../tokenExchange/jwe';
+import { decryptTicket } from '../tokenExchange/__testUtils__/decryptTicket';
 import type { TokenExchangeConfig } from '../../config/tokenExchange';
 import { mapStartOutput, mapStatusOutput } from './mapTask';
-import { writePointer } from './pointer';
+import { writePointer } from '../../domain/jsonPointer';
 import {
   collectSecrets,
   containsCredential,

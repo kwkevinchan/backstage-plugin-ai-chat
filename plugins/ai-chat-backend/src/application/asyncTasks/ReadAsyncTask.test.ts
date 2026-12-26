@@ -20,7 +20,7 @@ import {
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { Clock, Item, ItemLog } from '@kwkevinchan/ai-chat-harness';
-import { encodeAsyncTaskNote } from '../asyncTaskNotes';
+import { encodeAsyncTaskNote } from './asyncTaskNotes';
 import { OwnerOrShareAccessControl } from '../OwnerOrShareAccessControl';
 import {
   AsyncTaskNotFound,
