@@ -23,7 +23,7 @@ import type {
 } from '../api';
 import { MEMORY_CONTENT_MAX_LENGTH } from './usePersonalMemories';
 
-type KindFilter = 'all' | ChatMemoryKind;
+type KindFilter = 'all' | 'pinned' | ChatMemoryKind;
 
 /**
  * The list of the memories as the user works on it: the filter, the memory
@@ -44,28 +44,58 @@ export function useMemoryList(options: {
   const [search, setSearch] = useState('');
 
   const [draftContent, setDraftContent] = useState('');
-  const [draftKind, setDraftKind] = useState<ChatMemoryKind>('long_term');
+  const [draftKind, setDraftKindState] = useState<ChatMemoryKind>('long_term');
+  const [draftPinned, setDraftPinned] = useState(false);
   const [creating, setCreating] = useState(false);
 
   const [editingId, setEditingId] = useState<string>();
   const [editContent, setEditContent] = useState('');
-  const [editKind, setEditKind] = useState<ChatMemoryKind>('long_term');
+  const [editKind, setEditKindState] = useState<ChatMemoryKind>('long_term');
+  const [editPinned, setEditPinned] = useState(false);
   const [busyId, setBusyId] = useState<string>();
 
+  const setDraftKind = useCallback((kind: ChatMemoryKind) => {
+    setDraftKindState(kind);
+    if (kind !== 'long_term') {
+      setDraftPinned(false);
+    }
+  }, []);
+
+  const setEditKind = useCallback((kind: ChatMemoryKind) => {
+    setEditKindState(kind);
+    if (kind !== 'long_term') {
+      setEditPinned(false);
+    }
+  }, []);
+
   const counts = useMemo(() => {
+    let pinned = 0;
     let longTerm = 0;
     let shortTerm = 0;
     for (const item of items) {
-      if (item.kind === 'long_term') longTerm += 1;
-      else shortTerm += 1;
+      if (item.kind === 'long_term') {
+        longTerm += 1;
+        if (item.pinned) pinned += 1;
+      } else {
+        shortTerm += 1;
+      }
     }
-    return { all: items.length, long_term: longTerm, short_term: shortTerm };
+    return {
+      all: items.length,
+      pinned,
+      long_term: longTerm,
+      short_term: shortTerm,
+    };
   }, [items]);
 
   const filteredItems = useMemo(() => {
     const query = search.trim().toLowerCase();
     return items.filter(item => {
-      if (filterKind !== 'all' && item.kind !== filterKind) return false;
+      if (filterKind === 'pinned') {
+        if (!(item.kind === 'long_term' && item.pinned)) return false;
+      } else if (filterKind !== 'all' && item.kind !== filterKind) {
+        return false;
+      }
       if (query && !item.content.toLowerCase().includes(query)) return false;
       return true;
     });
@@ -83,10 +113,12 @@ export function useMemoryList(options: {
       const created = await onCreate({
         content: trimmedDraft,
         kind: draftKind,
+        ...(draftKind === 'long_term' && draftPinned ? { pinned: true } : {}),
       });
       if (created) {
         setDraftContent('');
-        setDraftKind('long_term');
+        setDraftKindState('long_term');
+        setDraftPinned(false);
       }
     } finally {
       setCreating(false);
@@ -97,7 +129,8 @@ export function useMemoryList(options: {
     onClearError();
     setEditingId(item.id);
     setEditContent(item.content);
-    setEditKind(item.kind);
+    setEditKindState(item.kind);
+    setEditPinned(item.kind === 'long_term' && item.pinned === true);
   };
 
   const cancelEdit = useCallback(() => {
@@ -110,9 +143,13 @@ export function useMemoryList(options: {
     if (!trimmed || editContent.length > MEMORY_CONTENT_MAX_LENGTH) return;
     setBusyId(item.id);
     try {
+      const nextPinned = editKind === 'long_term' ? editPinned : false;
+      const pinnedChanged =
+        editKind === 'long_term' && nextPinned !== Boolean(item.pinned);
       const updated = await onUpdate(item.id, {
         content: trimmed,
         kind: editKind,
+        ...(pinnedChanged ? { pinned: nextPinned } : {}),
       });
       if (updated) {
         setEditingId(undefined);
@@ -126,6 +163,16 @@ export function useMemoryList(options: {
     setBusyId(item.id);
     try {
       await onUpdate(item.id, { kind: 'long_term' });
+    } finally {
+      setBusyId(undefined);
+    }
+  };
+
+  const togglePin = async (item: ChatMemory) => {
+    if (item.kind !== 'long_term') return;
+    setBusyId(item.id);
+    try {
+      await onUpdate(item.id, { pinned: !item.pinned });
     } finally {
       setBusyId(undefined);
     }
@@ -154,6 +201,8 @@ export function useMemoryList(options: {
     setDraftContent,
     draftKind,
     setDraftKind,
+    draftPinned,
+    setDraftPinned,
     draftTooLong,
     creating,
     canCreate,
@@ -163,11 +212,14 @@ export function useMemoryList(options: {
     setEditContent,
     editKind,
     setEditKind,
+    editPinned,
+    setEditPinned,
     busyId,
     startEdit,
     cancelEdit,
     saveEdit,
     promote,
+    togglePin,
     remove,
   };
 }

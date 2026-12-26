@@ -36,6 +36,9 @@ export interface PersonalMemoriesUsage {
   limit?: number;
   longTermCount?: number;
   longTermInjectedCount?: number;
+  pinnedCount?: number;
+  coreUsedChars?: number;
+  coreMaxChars?: number;
   organizeEnabled: boolean;
 }
 
@@ -75,6 +78,15 @@ function extractUsage(payload: ChatMemoryListResponse): PersonalMemoriesUsage {
       : {}),
     ...(typeof payload.longTermInjectedCount === 'number'
       ? { longTermInjectedCount: payload.longTermInjectedCount }
+      : {}),
+    ...(typeof payload.pinnedCount === 'number'
+      ? { pinnedCount: payload.pinnedCount }
+      : {}),
+    ...(typeof payload.coreUsedChars === 'number'
+      ? { coreUsedChars: payload.coreUsedChars }
+      : {}),
+    ...(typeof payload.coreMaxChars === 'number'
+      ? { coreMaxChars: payload.coreMaxChars }
       : {}),
     organizeEnabled: payload.organizeEnabled === true,
   };

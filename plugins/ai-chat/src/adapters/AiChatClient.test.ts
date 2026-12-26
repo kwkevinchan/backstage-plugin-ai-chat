@@ -586,6 +586,9 @@ describe('AiChatClient', () => {
         limit: 200,
         longTermCount: 160,
         longTermInjectedCount: 96,
+        pinnedCount: 12,
+        coreUsedChars: 840,
+        coreMaxChars: 4000,
         organizeEnabled: true,
       }),
     );
@@ -594,6 +597,9 @@ describe('AiChatClient', () => {
       limit: 200,
       longTermCount: 160,
       longTermInjectedCount: 96,
+      pinnedCount: 12,
+      coreUsedChars: 840,
+      coreMaxChars: 4000,
       organizeEnabled: true,
     });
     // listMemories preserves its array return shape.

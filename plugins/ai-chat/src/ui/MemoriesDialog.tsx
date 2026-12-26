@@ -132,7 +132,18 @@ export function MemoriesDialog(props: MemoriesDialogProps) {
     items.length >= usage.limit &&
     items.every(item => item.kind === 'long_term');
 
-  const showInjectedLine =
+  const hasCoreUsage =
+    usage?.pinnedCount !== undefined &&
+    usage.coreUsedChars !== undefined &&
+    usage.coreMaxChars !== undefined;
+
+  const showCoreOverflow =
+    hasCoreUsage &&
+    usage.longTermInjectedCount !== undefined &&
+    usage.longTermInjectedCount < (usage.pinnedCount ?? 0);
+
+  const showLegacyInjectedLine =
+    !hasCoreUsage &&
     usage?.longTermCount !== undefined &&
     usage.longTermInjectedCount !== undefined &&
     usage.longTermInjectedCount < usage.longTermCount;
@@ -175,7 +186,20 @@ export function MemoriesDialog(props: MemoriesDialogProps) {
                   <span>
                     {items.length} of {usage.limit} saved
                   </span>
-                  {showInjectedLine && (
+                  {hasCoreUsage && (
+                    <span>
+                      {usage.pinnedCount} pinned (
+                      {usage.coreUsedChars?.toLocaleString()} /{' '}
+                      {usage.coreMaxChars?.toLocaleString()} core chars)
+                    </span>
+                  )}
+                  {showCoreOverflow && (
+                    <span>
+                      Core loads {usage.longTermInjectedCount} of{' '}
+                      {usage.pinnedCount} pinned; others remain searchable
+                    </span>
+                  )}
+                  {showLegacyInjectedLine && (
                     <span>
                       The assistant reads {usage.longTermInjectedCount} of{' '}
                       {usage.longTermCount} long-term memories
@@ -236,10 +260,20 @@ export function MemoriesDialog(props: MemoriesDialogProps) {
                     className={cx('chat-memories-full-icon')}
                     aria-hidden="true"
                   />
-                  <span>
+                  <span className={cx('chat-memories-full-text')}>
                     Memory is full. New memories are not saved until you
                     organize or delete some.
                   </span>
+                  {usage?.organizeEnabled && items.length >= 2 && (
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      isDisabled={loading}
+                      onPress={startOrganize}
+                    >
+                      Organize now
+                    </Button>
+                  )}
                 </div>
               )}
 

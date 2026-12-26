@@ -484,6 +484,15 @@ export class AiChatClient implements AiChatApi {
       ...(typeof obj.longTermInjectedCount === 'number'
         ? { longTermInjectedCount: obj.longTermInjectedCount }
         : {}),
+      ...(typeof obj.pinnedCount === 'number'
+        ? { pinnedCount: obj.pinnedCount }
+        : {}),
+      ...(typeof obj.coreUsedChars === 'number'
+        ? { coreUsedChars: obj.coreUsedChars }
+        : {}),
+      ...(typeof obj.coreMaxChars === 'number'
+        ? { coreMaxChars: obj.coreMaxChars }
+        : {}),
       ...(typeof obj.organizeEnabled === 'boolean'
         ? { organizeEnabled: obj.organizeEnabled }
         : {}),

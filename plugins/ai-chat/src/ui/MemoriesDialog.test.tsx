@@ -1048,4 +1048,243 @@ describe('Personal memories management panel', () => {
       ).not.toBeInTheDocument(),
     );
   });
+
+  it('supports Pinned badge, Pinned filter tab, single-click Pin/Unpin, pin-on-create/edit, core char usage, and Organize review pinned badges', async () => {
+    const user = userEvent.setup();
+    const pinnedLong: ChatMemory = {
+      ...LONG_MEMORY,
+      id: 'mem-pinned',
+      content: 'Always use TypeScript strict mode',
+      pinned: true,
+    };
+    const unpinnedLong: ChatMemory = {
+      ...LONG_MEMORY,
+      id: 'mem-unpinned',
+      content: 'Owns checkout-service deployments',
+      pinned: false,
+    };
+    let serverMemories: ChatMemory[] = [pinnedLong, unpinnedLong, SHORT_MEMORY];
+    const buildPayload = () => ({
+      memories: [...serverMemories],
+      limit: 200,
+      longTermCount: serverMemories.filter(m => m.kind === 'long_term').length,
+      longTermInjectedCount: 1,
+      pinnedCount: serverMemories.filter(
+        m => m.kind === 'long_term' && m.pinned,
+      ).length,
+      coreUsedChars: 42,
+      coreMaxChars: 4000,
+      organizeEnabled: true,
+    });
+
+    const createMemory = jest.fn(async req => {
+      const created: ChatMemory = {
+        id: 'mem-created',
+        content: req.content,
+        source: 'stated',
+        kind: req.kind ?? 'long_term',
+        pinned: Boolean(req.pinned),
+        createdAt: '2026-12-26T10:00:00.000Z',
+        lastUsedAt: '2026-12-26T10:00:00.000Z',
+        useCount: 0,
+      };
+      serverMemories = [created, ...serverMemories];
+      return created;
+    });
+    const updateMemory = jest.fn(async (id, patch) => {
+      serverMemories = serverMemories.map(item =>
+        item.id === id
+          ? {
+              ...item,
+              ...(patch.content !== undefined
+                ? { content: patch.content }
+                : {}),
+              ...(patch.kind !== undefined ? { kind: patch.kind } : {}),
+              ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
+            }
+          : item,
+      );
+      return serverMemories.find(item => item.id === id)!;
+    });
+    const previewMemoryOrganization = jest.fn().mockResolvedValue({
+      considered: 2,
+      total: 2,
+      changes: [
+        {
+          type: 'merge',
+          content: 'Always use TypeScript strict mode for checkout-service',
+          reason: 'Combines coding and service preferences',
+          result: { source: 'stated', kind: 'long_term', pinned: true },
+          sources: [
+            {
+              id: 'mem-pinned',
+              revision: 'rev-1',
+              content: pinnedLong.content,
+              source: 'stated',
+              kind: 'long_term',
+              pinned: true,
+            },
+            {
+              id: 'mem-unpinned',
+              revision: 'rev-2',
+              content: unpinnedLong.content,
+              source: 'stated',
+              kind: 'long_term',
+              pinned: false,
+            },
+          ],
+        },
+      ],
+    } satisfies ChatMemoryOrganizePreview);
+
+    const api = mockApi({
+      listMemoriesWithUsage: jest.fn(async () => buildPayload()),
+      createMemory,
+      updateMemory,
+      previewMemoryOrganization,
+    });
+
+    await renderChatPage(api);
+    await user.click(
+      await screen.findByRole('button', { name: /Personal memories/i }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: /Personal memories/i,
+    });
+
+    // Header shows pinned count and core char budget.
+    expect(
+      await within(dialog).findByText(/1 pinned \(42 \/ 4,000 core chars\)/i),
+    ).toBeInTheDocument();
+
+    // Pinned badge appears only on pinned long_term item, and Pin/Unpin buttons only appear on long_term items.
+    const list = within(dialog).getByRole('list', {
+      name: /Personal memories list/i,
+    });
+    const rows = within(list).getAllByRole('listitem');
+    expect(within(rows[0]).getByText('Pinned')).toBeInTheDocument();
+    expect(
+      within(rows[0]).getByRole('button', { name: /Unpin core memory/i }),
+    ).toBeInTheDocument();
+    expect(within(rows[1]).queryByText('Pinned')).not.toBeInTheDocument();
+    expect(
+      within(rows[1]).getByRole('button', { name: /Pin as core memory/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(rows[2]).queryByRole('button', { name: /Pin|Unpin/i }),
+    ).not.toBeInTheDocument();
+
+    // Pinned filter tab filters to pinned items only.
+    await user.click(
+      within(dialog).getByRole('tab', { name: /Pinned \(1\)/i }),
+    );
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(
+      within(list).getByText('Always use TypeScript strict mode'),
+    ).toBeInTheDocument();
+
+    // Switch back to All and single-click Pin on unpinned long_term memory.
+    await user.click(within(dialog).getByRole('tab', { name: /All \(3\)/i }));
+    await user.click(
+      within(dialog).getByRole('button', { name: /Pin as core memory/i }),
+    );
+    await waitFor(() =>
+      expect(updateMemory).toHaveBeenCalledWith('mem-unpinned', {
+        pinned: true,
+      }),
+    );
+    // Overflow notice appears when pinnedCount (2) > longTermInjectedCount (1).
+    expect(
+      await within(dialog).findByText(
+        /Core loads 1 of 2 pinned; others remain searchable/i,
+      ),
+    ).toBeInTheDocument();
+
+    // Create form: Pin as core memory checkbox hides for short_term and sends pinned: true for long_term.
+    const kindSelect = within(dialog).getByLabelText(/Memory kind/i);
+    const pinCheckbox = within(dialog).getByLabelText(/Pin as core memory/i);
+    await user.click(pinCheckbox);
+    expect(pinCheckbox).toBeChecked();
+
+    await user.selectOptions(kindSelect, 'short_term');
+    expect(
+      within(dialog).queryByLabelText(/Pin as core memory/i),
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(kindSelect, 'long_term');
+    const reopenedPinCheckbox =
+      within(dialog).getByLabelText(/Pin as core memory/i);
+    expect(reopenedPinCheckbox).not.toBeChecked();
+    await user.click(reopenedPinCheckbox);
+    await user.type(
+      within(dialog).getByLabelText(/Add a memory/i),
+      'Prefer concise diff summaries',
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: /Add memory/i }),
+    );
+    await waitFor(() =>
+      expect(createMemory).toHaveBeenCalledWith({
+        content: 'Prefer concise diff summaries',
+        kind: 'long_term',
+        pinned: true,
+      }),
+    );
+
+    // Organize review displays Pinned badge on pinned source and merged result.
+    await user.click(
+      within(dialog).getByRole('button', { name: /^Organize$/i }),
+    );
+    const changeList = await within(dialog).findByRole('list', {
+      name: /Suggested memory changes/i,
+    });
+    expect(
+      within(changeList).getAllByText('Pinned').length,
+    ).toBeGreaterThanOrEqual(2);
+  });
+
+  it('triggers Organize directly from the full-memory banner shortcut', async () => {
+    const user = userEvent.setup();
+    const secondLong: ChatMemory = {
+      ...LONG_MEMORY,
+      id: 'mem-3',
+      content: 'Owns billing services',
+    };
+    const previewMemoryOrganization = jest.fn().mockResolvedValue({
+      considered: 2,
+      total: 2,
+      changes: [],
+    });
+    const api = mockApi({
+      listMemoriesWithUsage: jest.fn().mockResolvedValue({
+        memories: [LONG_MEMORY, secondLong],
+        limit: 2,
+        longTermCount: 2,
+        longTermInjectedCount: 2,
+        pinnedCount: 2,
+        coreUsedChars: 90,
+        coreMaxChars: 4000,
+        organizeEnabled: true,
+      }),
+      previewMemoryOrganization,
+    });
+
+    await renderChatPage(api);
+    await user.click(
+      await screen.findByRole('button', { name: /Personal memories/i }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: /Personal memories/i,
+    });
+
+    await user.click(
+      await within(dialog).findByRole('button', { name: /Organize now/i }),
+    );
+    await waitFor(() =>
+      expect(previewMemoryOrganization).toHaveBeenCalledTimes(1),
+    );
+    expect(
+      await within(dialog).findByText('Nothing to organize.'),
+    ).toBeInTheDocument();
+  });
 });
