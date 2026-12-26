@@ -106,7 +106,7 @@
 - 每位使用者最多 `maxMemoriesPerUser` 條（短期加長期）。長期記憶把名額占滿時，模型會被告知要等使用者刪掉不用的記憶。
 - 每次呼叫注入的長期記憶不超過 `coreMaxChars`。每個 Step 最多再取 `shortTermSearchLimit` 條相關短期記憶。
 - 背景抽取依 `extractionIntervalSeconds` 執行。不設 `extractionModel` 時，用本地抽取器處理明白的偏好。
-- 內容相近的記憶會合併。相似度門檻是 0.7，沒有對應的設定鍵。
+- 只有在記憶總數達到 `maxMemoriesPerUser` 上限時，才會自動合併內容相近的短期記憶（相似度門檻是 0.7，沒有對應的設定鍵）。長期記憶不會自動合併或刪除；使用者可以透過 `/api/ai-chat/memories/organize/preview` 與 `/api/ai-chat/memories/organize/apply` 預覽並一次套用合併、改寫或刪除（有設 `extractionModel` 時用它，否則用 `aiChat.llm`，逾時為 `organizeTimeoutSeconds`）。
 - 儲存庫記憶由 UrlReader 以使用者的身分讀取。`last_verified` 比今天（UTC）早超過 180 天時標成過期；剛好 180 天不算過期。一次注入最多 4000 個字元，讀取快取 300 秒。這三個數字都不是設定鍵。
 - 刪除對話、分享對話或對話到期，都不會刪除個人記憶。
 
@@ -120,6 +120,7 @@
 | `aiChat.memory.coreMaxChars`                   | `4000` | 每次呼叫注入的長期記憶字元上限                             |
 | `aiChat.memory.shortTermSearchLimit`           | `5`    | 每個 Step 取回的短期記憶條數                               |
 | `aiChat.memory.extractionIntervalSeconds`      | `60`   | 背景抽取的間隔秒數                                         |
+| `aiChat.memory.organizeTimeoutSeconds`         | `60`   | 記憶整理預覽呼叫模型的逾時秒數                             |
 | `aiChat.memory.personalNotice`                 | `true` | 個人記憶提醒：內建、`false` 關閉或自訂字串（1–500 字元）   |
 | `aiChat.memory.repositoryNotice`               | `true` | 儲存庫記憶提醒：內建、`false` 關閉或自訂字串（1–500 字元） |
 | `aiChat.memory.extractionInstructions`         | 不設   | 附加在內建抽取 prompt 後面的額外指引（1–4000 字元）        |

@@ -1153,6 +1153,8 @@ aiChat:
     shortTermSearchLimit: 5
     # Interval in seconds between background memory extraction runs. Positive integer. Default: 60.
     extractionIntervalSeconds: 60
+    # Timeout in seconds for user-triggered memory organization preview model calls. Positive integer. Default: 60.
+    organizeTimeoutSeconds: 60
     # Notice shown with injected personal memories. Omit or true = built-in header, string (1–500 chars) = custom notice line, false = neutral header only.
     personalNotice: true
     # Notice shown with injected repository memories. Omit or true = built-in header, string (1–500 chars) = custom notice line, false = neutral header only.

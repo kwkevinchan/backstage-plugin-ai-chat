@@ -15,12 +15,15 @@
  */
 
 import {
-  createOAuth2ClientCredentialsFetch,
   type AiChatModelsHandle,
   type Item,
   type ProviderAuthConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { tokenizeForMemory, type MemorySource } from '../store/MemoryStore';
+import {
+  AiChatModelTextGenerator,
+  OpenAiCompatibleTextGenerator,
+} from './textGenerator';
 
 /**
  * Candidate personal memory produced by a {@link MemoryExtractor}.
@@ -529,13 +532,9 @@ function parseExtractionJson(
  * @public
  */
 export class OpenAiCompatibleMemoryExtractor implements MemoryExtractor {
-  private readonly endpointUrl: string;
-  private readonly model: string;
-  private readonly apiKey?: string;
-  private readonly timeoutMs: number;
+  private readonly textGenerator: OpenAiCompatibleTextGenerator;
   private readonly extractionInstructions?: string;
   private readonly extractionPrompt?: string;
-  private readonly fetchImpl: typeof fetch;
 
   constructor(options: OpenAiCompatibleMemoryExtractorOptions) {
     if (options.apiKey && options.auth) {
@@ -543,14 +542,6 @@ export class OpenAiCompatibleMemoryExtractor implements MemoryExtractor {
         'OpenAiCompatibleMemoryExtractor cannot use both apiKey and auth',
       );
     }
-    this.endpointUrl = `${options.baseUrl.replace(
-      /\/+$/,
-      '',
-    )}/chat/completions`;
-    this.model = options.model;
-    this.apiKey = options.apiKey;
-    this.timeoutMs =
-      (options.timeoutSeconds ?? DEFAULT_EXTRACTION_TIMEOUT_SECONDS) * 1000;
     this.extractionInstructions = normalizeExtractionInstructions(
       options.extractionInstructions,
       'extractionInstructions',
@@ -567,12 +558,15 @@ export class OpenAiCompatibleMemoryExtractor implements MemoryExtractor {
         'OpenAiCompatibleMemoryExtractor cannot use both extractionPrompt and extractionInstructions',
       );
     }
-    const baseFetch = options.fetchImpl ?? fetch;
-    this.fetchImpl = options.auth
-      ? createOAuth2ClientCredentialsFetch(options.auth, {
-          fetchImpl: baseFetch,
-        })
-      : baseFetch;
+    this.textGenerator = new OpenAiCompatibleTextGenerator({
+      baseUrl: options.baseUrl,
+      model: options.model,
+      apiKey: options.apiKey,
+      auth: options.auth,
+      timeoutSeconds:
+        options.timeoutSeconds ?? DEFAULT_EXTRACTION_TIMEOUT_SECONDS,
+      fetchImpl: options.fetchImpl,
+    });
   }
 
   async extract(
@@ -582,57 +576,17 @@ export class OpenAiCompatibleMemoryExtractor implements MemoryExtractor {
       return [];
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-
-    try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (this.apiKey) {
-        headers.Authorization = `Bearer ${this.apiKey}`;
-      }
-
-      const systemPrompt = this.extractionPrompt ?? EXTRACTION_SYSTEM_PROMPT;
-      const userPrompt = buildExtractionUserPrompt(
+    const raw = await this.textGenerator.generateText({
+      system: this.extractionPrompt ?? EXTRACTION_SYSTEM_PROMPT,
+      prompt: buildExtractionUserPrompt(
         input,
         this.extractionInstructions,
         this.extractionPrompt,
-      );
+      ),
+    });
+    if (!raw) return [];
 
-      const res = await this.fetchImpl(this.endpointUrl, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: this.model,
-          temperature: 0,
-          messages: [
-            {
-              role: 'system',
-              content: systemPrompt,
-            },
-            { role: 'user', content: userPrompt },
-          ],
-        }),
-        signal: controller.signal,
-      });
-
-      if (!res.ok) {
-        throw new Error(
-          `Memory extraction request failed with HTTP ${res.status}`,
-        );
-      }
-
-      const body = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      };
-      const raw = body?.choices?.[0]?.message?.content;
-      if (typeof raw !== 'string') return [];
-
-      return parseExtractionJson(raw, input.userTexts);
-    } finally {
-      clearTimeout(timer);
-    }
+    return parseExtractionJson(raw, input.userTexts);
   }
 }
 
@@ -672,17 +626,11 @@ export interface AiChatModelMemoryExtractorOptions {
  * @public
  */
 export class AiChatModelMemoryExtractor implements MemoryExtractor {
-  private readonly models: AiChatModelsHandle;
-  private readonly modelId?: string;
-  private readonly timeoutMs: number;
+  private readonly textGenerator: AiChatModelTextGenerator;
   private readonly extractionInstructions?: string;
   private readonly extractionPrompt?: string;
 
   constructor(options: AiChatModelMemoryExtractorOptions) {
-    this.models = options.models;
-    this.modelId = options.modelId;
-    this.timeoutMs =
-      (options.timeoutSeconds ?? DEFAULT_EXTRACTION_TIMEOUT_SECONDS) * 1000;
     this.extractionInstructions = normalizeExtractionInstructions(
       options.extractionInstructions,
       'extractionInstructions',
@@ -699,6 +647,12 @@ export class AiChatModelMemoryExtractor implements MemoryExtractor {
         'AiChatModelMemoryExtractor cannot use both extractionPrompt and extractionInstructions',
       );
     }
+    this.textGenerator = new AiChatModelTextGenerator({
+      models: options.models,
+      modelId: options.modelId,
+      timeoutSeconds:
+        options.timeoutSeconds ?? DEFAULT_EXTRACTION_TIMEOUT_SECONDS,
+    });
   }
 
   async extract(
@@ -708,22 +662,14 @@ export class AiChatModelMemoryExtractor implements MemoryExtractor {
       return [];
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    try {
-      const { text } = await this.models.generateText({
-        ...(this.modelId !== undefined && { modelId: this.modelId }),
-        system: this.extractionPrompt ?? EXTRACTION_SYSTEM_PROMPT,
-        prompt: buildExtractionUserPrompt(
-          input,
-          this.extractionInstructions,
-          this.extractionPrompt,
-        ),
-        signal: controller.signal,
-      });
-      return parseExtractionJson(text, input.userTexts);
-    } finally {
-      clearTimeout(timer);
-    }
+    const text = await this.textGenerator.generateText({
+      system: this.extractionPrompt ?? EXTRACTION_SYSTEM_PROMPT,
+      prompt: buildExtractionUserPrompt(
+        input,
+        this.extractionInstructions,
+        this.extractionPrompt,
+      ),
+    });
+    return parseExtractionJson(text, input.userTexts);
   }
 }

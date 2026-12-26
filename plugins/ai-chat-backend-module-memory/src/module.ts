@@ -41,6 +41,12 @@ import {
   OpenAiCompatibleMemoryExtractor,
   type MemoryExtractor,
 } from './extraction/MemoryExtractor';
+import {
+  AiChatModelTextGenerator,
+  OpenAiCompatibleTextGenerator,
+  type MemoryTextGenerator,
+} from './extraction/textGenerator';
+import { LlmMemoryOrganizer } from './organize/MemoryOrganizer';
 import { createMemoryRouter } from './router';
 import {
   MEMORY_MIGRATIONS_TABLE,
@@ -109,6 +115,7 @@ export const aiChatMemoryModule = createBackendModule({
           coreMaxChars,
           shortTermSearchLimit,
           extractionIntervalSeconds,
+          organizeTimeoutSeconds,
           personalNotice,
           repositoryNotice,
           extractionInstructions,
@@ -117,11 +124,21 @@ export const aiChatMemoryModule = createBackendModule({
         } = parsedConfig;
 
         let extractor: MemoryExtractor = new HeuristicMemoryExtractor();
+        // Organize uses `extractionModel` when configured, otherwise falls back
+        // to the default `aiChat.llm` managed model without changing background
+        // extraction's local heuristic default.
+        let organizeTextGenerator: MemoryTextGenerator =
+          new AiChatModelTextGenerator({
+            models: models.getModelsHandle(),
+            timeoutSeconds: organizeTimeoutSeconds,
+          });
+
         if (extractionModel) {
           if (extractionModel.kind === 'managed') {
             // Delegate through ai-chat-backend's lazy models handle (default aiChat.llm or named modelId).
+            const modelsHandle = models.getModelsHandle();
             extractor = new AiChatModelMemoryExtractor({
-              models: models.getModelsHandle(),
+              models: modelsHandle,
               ...(extractionModel.modelId !== undefined && {
                 modelId: extractionModel.modelId,
               }),
@@ -132,6 +149,13 @@ export const aiChatMemoryModule = createBackendModule({
                 extractionPrompt,
               }),
               timeoutSeconds: extractionModel.timeoutSeconds,
+            });
+            organizeTextGenerator = new AiChatModelTextGenerator({
+              models: modelsHandle,
+              ...(extractionModel.modelId !== undefined && {
+                modelId: extractionModel.modelId,
+              }),
+              timeoutSeconds: organizeTimeoutSeconds,
             });
           } else {
             extractor = new OpenAiCompatibleMemoryExtractor({
@@ -149,8 +173,22 @@ export const aiChatMemoryModule = createBackendModule({
               }),
               timeoutSeconds: extractionModel.timeoutSeconds,
             });
+            organizeTextGenerator = new OpenAiCompatibleTextGenerator({
+              baseUrl: extractionModel.baseUrl,
+              model: extractionModel.model,
+              apiKey: extractionModel.apiKey,
+              ...(extractionModel.auth !== undefined && {
+                auth: extractionModel.auth,
+              }),
+              timeoutSeconds: organizeTimeoutSeconds,
+            });
           }
         }
+
+        const organizer = new LlmMemoryOrganizer({
+          textGenerator: organizeTextGenerator,
+          timeoutSeconds: organizeTimeoutSeconds,
+        });
 
         const store = new PgMemoryStore({
           db,
@@ -211,7 +249,16 @@ export const aiChatMemoryModule = createBackendModule({
         );
 
         const mount = express.Router();
-        mount.use('/memories', createMemoryRouter({ store, httpAuth }));
+        mount.use(
+          '/memories',
+          createMemoryRouter({
+            store,
+            httpAuth,
+            organizer,
+            maxMemoriesPerUser,
+            coreMaxChars,
+          }),
+        );
         httpRouter.use(mount);
 
         registerMemoryActions({ actionsRegistry, store });

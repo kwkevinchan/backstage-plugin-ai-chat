@@ -27,8 +27,12 @@ import {
   assertUserRef,
   buildMemorySearchTokens,
   buildMemoryTsQuery,
+  computeMemoryRevision,
+  computeMergedMemoryFields,
   jaccardSimilarity,
   normalizeMemoryContent,
+  validateOrganizationChanges,
+  type ApplyOrganizationResult,
   type MemoryClock,
   type MemoryKind,
   type MemoryRecord,
@@ -36,6 +40,7 @@ import {
   type MemorySource,
   type MemoryStore,
   type MemoryStoreCapabilities,
+  type OrganizeChangeInput,
   type UpdateMemoryPatch,
   type UpsertMemoryInput,
   type UpsertMemoryResult,
@@ -170,24 +175,28 @@ export class PgMemoryStore implements MemoryStore {
     const now = this.clock.now();
     await this.expire(user);
 
-    let existingRow = input.id
-      ? await this.db<MemoryRow>(TABLE)
-          .where({ user_ref: user, id: input.id })
-          .first()
-      : undefined;
-
-    if (!existingRow && !input.id) {
-      existingRow = await this.db<MemoryRow>(TABLE)
-        .where('user_ref', user)
-        .whereRaw('LOWER(TRIM(content)) = ?', [content.toLowerCase()])
-        .first();
-    }
-
-    const id = existingRow?.id ?? input.id ?? randomUUID();
-
     const searchTokens = buildMemorySearchTokens(content);
 
-    if (existingRow) {
+    const updatedExisting = await this.db.transaction(async trx => {
+      let existingRow = input.id
+        ? await trx<MemoryRow>(TABLE)
+            .where({ user_ref: user, id: input.id })
+            .forUpdate()
+            .first()
+        : undefined;
+
+      if (!existingRow && !input.id) {
+        existingRow = await trx<MemoryRow>(TABLE)
+          .where('user_ref', user)
+          .whereRaw('LOWER(TRIM(content)) = ?', [content.toLowerCase()])
+          .orderBy('id', 'asc')
+          .forUpdate()
+          .first();
+      }
+
+      if (!existingRow) return undefined;
+
+      const existingId = existingRow.id;
       const kind: MemoryKind =
         requestedKind ??
         (input.source === 'stated' || existingRow.kind === 'long_term'
@@ -200,8 +209,8 @@ export class PgMemoryStore implements MemoryStore {
       const expiresAt =
         kind === 'long_term' ? null : addDays(now, this.shortTermTtlDays);
 
-      await this.db(TABLE)
-        .where({ user_ref: user, id })
+      await trx(TABLE)
+        .where({ user_ref: user, id: existingId })
         .update({
           content,
           source,
@@ -212,14 +221,20 @@ export class PgMemoryStore implements MemoryStore {
             input.sourceSessionId ?? existingRow.source_session_id,
           source_run_id: input.sourceRunId ?? existingRow.source_run_id,
           search_tokens: searchTokens,
-          search_tsv: this.db.raw("to_tsvector('simple', ?)", [searchTokens]),
+          search_tsv: trx.raw("to_tsvector('simple', ?)", [searchTokens]),
         });
 
-      const updated = await this.db<MemoryRow>(TABLE)
-        .where({ user_ref: user, id })
+      const updated = await trx<MemoryRow>(TABLE)
+        .where({ user_ref: user, id: existingId })
         .first();
-      return { status: 'stored', memory: rowToRecord(updated!) };
+      return rowToRecord(updated!);
+    });
+
+    if (updatedExisting) {
+      return { status: 'stored', memory: updatedExisting };
     }
+
+    const id = input.id ?? randomUUID();
 
     const countRes = await this.db(TABLE)
       .where({ user_ref: user })
@@ -289,39 +304,42 @@ export class PgMemoryStore implements MemoryStore {
     const nextKindInput = assertOptionalMemoryKind(patch.kind);
 
     const now = this.clock.now();
-    const existing = await this.db<MemoryRow>(TABLE)
-      .where({ user_ref: user, id: trimmedId })
-      .first();
-    if (!existing) return undefined;
-    if (
-      existing.kind === 'short_term' &&
-      existing.expires_at &&
-      new Date(existing.expires_at).getTime() <= now.getTime()
-    ) {
-      return undefined;
-    }
+    return this.db.transaction(async trx => {
+      const existing = await trx<MemoryRow>(TABLE)
+        .where({ user_ref: user, id: trimmedId })
+        .forUpdate()
+        .first();
+      if (!existing) return undefined;
+      if (
+        existing.kind === 'short_term' &&
+        existing.expires_at &&
+        new Date(existing.expires_at).getTime() <= now.getTime()
+      ) {
+        return undefined;
+      }
 
-    const content = nextContentInput ?? existing.content;
-    const kind: MemoryKind = nextKindInput ?? existing.kind;
-    const expiresAt =
-      kind === 'long_term' ? null : addDays(now, this.shortTermTtlDays);
-    const searchTokens = buildMemorySearchTokens(content);
+      const content = nextContentInput ?? existing.content;
+      const kind: MemoryKind = nextKindInput ?? existing.kind;
+      const expiresAt =
+        kind === 'long_term' ? null : addDays(now, this.shortTermTtlDays);
+      const searchTokens = buildMemorySearchTokens(content);
 
-    await this.db(TABLE)
-      .where({ user_ref: user, id: trimmedId })
-      .update({
-        content,
-        kind,
-        last_used_at: now,
-        expires_at: expiresAt,
-        search_tokens: searchTokens,
-        search_tsv: this.db.raw("to_tsvector('simple', ?)", [searchTokens]),
-      });
+      await trx(TABLE)
+        .where({ user_ref: user, id: trimmedId })
+        .update({
+          content,
+          kind,
+          last_used_at: now,
+          expires_at: expiresAt,
+          search_tokens: searchTokens,
+          search_tsv: trx.raw("to_tsvector('simple', ?)", [searchTokens]),
+        });
 
-    const updated = await this.db<MemoryRow>(TABLE)
-      .where({ user_ref: user, id: trimmedId })
-      .first();
-    return updated ? rowToRecord(updated) : undefined;
+      const updated = await trx<MemoryRow>(TABLE)
+        .where({ user_ref: user, id: trimmedId })
+        .first();
+      return updated ? rowToRecord(updated) : undefined;
+    });
   }
 
   async list(userRef: string): Promise<MemoryRecord[]> {
@@ -408,14 +426,18 @@ export class PgMemoryStore implements MemoryStore {
 
   async recordUsage(userRef: string, ids: readonly string[]): Promise<void> {
     const user = assertUserRef(userRef);
-    const uniqueIds = Array.from(new Set(ids));
+    const uniqueIds = Array.from(new Set(ids)).sort((a, b) =>
+      a.localeCompare(b),
+    );
     if (uniqueIds.length === 0) return;
 
     const now = this.clock.now();
     await this.db.transaction(async trx => {
       const rows = await trx<MemoryRow>(TABLE)
         .where('user_ref', user)
-        .whereIn('id', uniqueIds);
+        .whereIn('id', uniqueIds)
+        .orderBy('id', 'asc')
+        .forUpdate();
 
       for (const row of rows) {
         if (
@@ -461,102 +483,212 @@ export class PgMemoryStore implements MemoryStore {
       .delete();
   }
 
-  async compact(userRef: string): Promise<{ evicted: number; merged: number }> {
-    const user = assertUserRef(userRef);
-    await this.expire(user);
-
+  private async compactInTrx(
+    trx: Knex.Transaction,
+    user: string,
+    targetMax: number = this.maxMemoriesPerUser,
+  ): Promise<{ evicted: number; merged: number }> {
     let evicted = 0;
     let merged = 0;
 
-    await this.db.transaction(async trx => {
-      const shortTermRows = await trx<MemoryRow>(TABLE)
-        .where({ user_ref: user, kind: 'short_term' })
-        .orderBy('last_used_at', 'desc')
-        .orderBy('id', 'asc');
+    // Lock candidate short-term rows once in deterministic `id` order to
+    // prevent deadlocks, then sort in memory into the existing processing order.
+    const lockedShortTermRows = await trx<MemoryRow>(TABLE)
+      .where({ user_ref: user, kind: 'short_term' })
+      .orderBy('id', 'asc')
+      .forUpdate();
 
-      const removed = new Set<string>();
-      for (let i = 0; i < shortTermRows.length; i++) {
-        const keeper = shortTermRows[i];
-        if (removed.has(keeper.id)) continue;
-        let keeperMerged = parseMergedIds(keeper.merged_from_ids);
-        let keeperUseCount = Number(keeper.use_count ?? 0);
-        let dirty = false;
+    const shortTermRows = [...lockedShortTermRows].sort(
+      (a, b) =>
+        new Date(b.last_used_at).getTime() -
+          new Date(a.last_used_at).getTime() || a.id.localeCompare(b.id),
+    );
 
-        for (let j = i + 1; j < shortTermRows.length; j++) {
-          const dup = shortTermRows[j];
-          if (removed.has(dup.id)) continue;
-          if (
-            jaccardSimilarity(keeper.content, dup.content) >=
-            this.mergeSimilarityThreshold
-          ) {
-            keeperMerged = Array.from(
-              new Set([
-                ...keeperMerged,
-                dup.id,
-                ...parseMergedIds(dup.merged_from_ids),
-              ]),
-            );
-            keeperUseCount = Math.max(
-              keeperUseCount,
-              Number(dup.use_count ?? 0),
-            );
-            await trx(TABLE).where({ user_ref: user, id: dup.id }).delete();
-            removed.add(dup.id);
-            merged += 1;
-            dirty = true;
-          }
-        }
+    const removed = new Set<string>();
+    for (let i = 0; i < shortTermRows.length; i++) {
+      const keeper = shortTermRows[i];
+      if (removed.has(keeper.id)) continue;
+      let keeperMerged = parseMergedIds(keeper.merged_from_ids);
+      let keeperUseCount = Number(keeper.use_count ?? 0);
+      let dirty = false;
 
-        if (dirty) {
-          await trx(TABLE)
-            .where({ user_ref: user, id: keeper.id })
-            .update({
-              merged_from_ids: JSON.stringify(keeperMerged),
-              use_count: keeperUseCount,
-            });
+      for (let j = i + 1; j < shortTermRows.length; j++) {
+        const dup = shortTermRows[j];
+        if (removed.has(dup.id)) continue;
+        if (
+          jaccardSimilarity(keeper.content, dup.content) >=
+          this.mergeSimilarityThreshold
+        ) {
+          keeperMerged = Array.from(
+            new Set([
+              ...keeperMerged,
+              dup.id,
+              ...parseMergedIds(dup.merged_from_ids),
+            ]),
+          );
+          keeperUseCount = Math.max(keeperUseCount, Number(dup.use_count ?? 0));
+          await trx(TABLE).where({ user_ref: user, id: dup.id }).delete();
+          removed.add(dup.id);
+          merged += 1;
+          dirty = true;
         }
       }
 
-      const countRes = await trx(TABLE)
-        .where({ user_ref: user })
-        .count<{ count: string }[]>('* as count')
-        .first();
-      let total = Number(countRes?.count ?? 0);
-
-      if (total > this.maxMemoriesPerUser) {
-        const lruRows = await trx<MemoryRow>(TABLE)
-          .where({ user_ref: user, kind: 'short_term' })
-          .orderBy('last_used_at', 'asc')
-          .orderBy('id', 'asc');
-        for (const candidate of lruRows) {
-          if (total <= this.maxMemoriesPerUser) break;
-          await trx(TABLE).where({ user_ref: user, id: candidate.id }).delete();
-          total -= 1;
-          evicted += 1;
-        }
+      if (dirty) {
+        await trx(TABLE)
+          .where({ user_ref: user, id: keeper.id })
+          .update({
+            merged_from_ids: JSON.stringify(keeperMerged),
+            use_count: keeperUseCount,
+          });
       }
-    });
+    }
+
+    const countRes = await trx(TABLE)
+      .where({ user_ref: user })
+      .count<{ count: string }[]>('* as count')
+      .first();
+    let total = Number(countRes?.count ?? 0);
+
+    if (total > targetMax) {
+      const lruRows = shortTermRows
+        .filter(row => !removed.has(row.id))
+        .sort(
+          (a, b) =>
+            new Date(a.last_used_at).getTime() -
+              new Date(b.last_used_at).getTime() || a.id.localeCompare(b.id),
+        );
+      for (const candidate of lruRows) {
+        if (total <= targetMax) break;
+        await trx(TABLE).where({ user_ref: user, id: candidate.id }).delete();
+        removed.add(candidate.id);
+        total -= 1;
+        evicted += 1;
+      }
+    }
 
     return { evicted, merged };
   }
 
-  private async compactForSlot(userRef: string): Promise<void> {
-    await this.compact(userRef);
-    const countRes = await this.db(TABLE)
-      .where({ user_ref: userRef })
-      .count<{ count: string }[]>('* as count')
-      .first();
-    if (Number(countRes?.count ?? 0) >= this.maxMemoriesPerUser) {
-      const oldest = await this.db<MemoryRow>(TABLE)
-        .where({ user_ref: userRef, kind: 'short_term' })
-        .orderBy('last_used_at', 'asc')
-        .orderBy('id', 'asc')
-        .first();
-      if (oldest) {
-        await this.db(TABLE)
-          .where({ user_ref: userRef, id: oldest.id })
-          .delete();
-      }
+  async compact(userRef: string): Promise<{ evicted: number; merged: number }> {
+    const user = assertUserRef(userRef);
+    await this.expire(user);
+
+    return this.db.transaction(trx =>
+      this.compactInTrx(trx, user, this.maxMemoriesPerUser),
+    );
+  }
+
+  async applyOrganization(
+    userRef: string,
+    rawChanges: readonly OrganizeChangeInput[],
+  ): Promise<ApplyOrganizationResult> {
+    const user = assertUserRef(userRef);
+    const changes = validateOrganizationChanges(rawChanges);
+    if (changes.length === 0) {
+      return { status: 'applied' };
     }
+
+    const allIds = Array.from(
+      new Set(changes.flatMap(c => c.sources.map(s => s.id))),
+    ).sort((a, b) => a.localeCompare(b));
+    const now = this.clock.now();
+
+    return this.db.transaction(async trx => {
+      const lockedRows = await trx<MemoryRow>(TABLE)
+        .where('user_ref', user)
+        .whereIn('id', allIds)
+        .orderBy('id', 'asc')
+        .forUpdate();
+
+      const byId = new Map<string, MemoryRecord>();
+      for (const row of lockedRows) {
+        byId.set(row.id, rowToRecord(row));
+      }
+
+      const conflictIndices: number[] = [];
+      for (let i = 0; i < changes.length; i++) {
+        const change = changes[i];
+        let hasConflict = false;
+        for (const src of change.sources) {
+          const rec = byId.get(src.id);
+          const isExpired =
+            rec !== undefined &&
+            rec.kind === 'short_term' &&
+            rec.expiresAt !== undefined &&
+            rec.expiresAt.getTime() <= now.getTime();
+          if (
+            !rec ||
+            isExpired ||
+            computeMemoryRevision(rec.content) !== src.revision
+          ) {
+            hasConflict = true;
+            break;
+          }
+        }
+        if (hasConflict) {
+          conflictIndices.push(i);
+        }
+      }
+
+      if (conflictIndices.length > 0) {
+        return { status: 'conflict', conflictIndices };
+      }
+
+      for (const change of changes) {
+        if (change.type === 'merge') {
+          const sourceRecords = change.sources.map(src => byId.get(src.id)!);
+          const { keeperId, absorbedIds, merged } = computeMergedMemoryFields(
+            sourceRecords,
+            change.content,
+          );
+          const searchTokens = buildMemorySearchTokens(merged.content);
+
+          // Delete absorbed rows directly inside the transaction instead of
+          // calling delete(), which cascades through merged_from_ids.
+          if (absorbedIds.length > 0) {
+            await trx(TABLE)
+              .where('user_ref', user)
+              .whereIn('id', absorbedIds)
+              .delete();
+          }
+
+          await trx(TABLE)
+            .where({ user_ref: user, id: keeperId })
+            .update({
+              content: merged.content,
+              source: merged.source,
+              kind: merged.kind,
+              last_used_at: merged.lastUsedAt,
+              expires_at: merged.expiresAt ?? null,
+              use_count: merged.useCount,
+              merged_from_ids: JSON.stringify(merged.mergedFromIds),
+              search_tokens: searchTokens,
+              search_tsv: trx.raw("to_tsvector('simple', ?)", [searchTokens]),
+            });
+        } else if (change.type === 'rewrite') {
+          const targetId = change.sources[0].id;
+          const searchTokens = buildMemorySearchTokens(change.content);
+          await trx(TABLE)
+            .where({ user_ref: user, id: targetId })
+            .update({
+              content: change.content,
+              search_tokens: searchTokens,
+              search_tsv: trx.raw("to_tsvector('simple', ?)", [searchTokens]),
+            });
+        } else {
+          const targetId = change.sources[0].id;
+          await trx(TABLE).where({ user_ref: user, id: targetId }).delete();
+        }
+      }
+
+      return { status: 'applied' };
+    });
+  }
+
+  private async compactForSlot(userRef: string): Promise<void> {
+    await this.db.transaction(async trx => {
+      await this.compactInTrx(trx, userRef, this.maxMemoriesPerUser - 1);
+    });
   }
 }

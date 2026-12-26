@@ -18,7 +18,12 @@ import { resolvePackagePath } from '@backstage/backend-plugin-api';
 import { TestDatabases } from '@backstage/backend-test-utils';
 import type { Knex } from 'knex';
 import { MemoryMemoryStore } from './MemoryMemoryStore';
-import { addDays, type MemoryClock, type MemoryStore } from './MemoryStore';
+import {
+  addDays,
+  computeMemoryRevision,
+  type MemoryClock,
+  type MemoryStore,
+} from './MemoryStore';
 import {
   MEMORY_MIGRATIONS_TABLE,
   PgMemoryStore,
@@ -308,6 +313,383 @@ function runMemoryStoreContractSuite(
         if (cleanup) await cleanup();
       }
     });
+
+    it('applyOrganization enforces merge/rewrite/delete rules, chained merges, survival after apply, and conflict semantics', async () => {
+      const clock = new FakeClock('2026-01-01T00:00:00.000Z');
+      const { store, cleanup } = await createStore({ clock });
+      try {
+        if (!store.applyOrganization) {
+          throw new Error('expected applyOrganization on store');
+        }
+
+        // 1. Create memories across different timestamps, sources, kinds, sessions, runs.
+        const m1 = await store.upsert(alice, {
+          id: 'org-1',
+          content: 'Prefers TypeScript',
+          source: 'stated',
+          kind: 'long_term',
+          sourceSessionId: 'sess-early',
+          sourceRunId: 'run-early',
+        });
+        clock.advanceDays(2);
+        const m2 = await store.upsert(alice, {
+          id: 'org-2',
+          content: 'Also prefers strict TS',
+          source: 'inferred',
+          kind: 'short_term',
+          sourceSessionId: 'sess-later',
+          sourceRunId: 'run-later',
+        });
+        clock.advanceDays(3);
+        // Bump usage on org-2 so it has higher useCount and later lastUsedAt than org-1.
+        await store.recordUsage(alice, ['org-2']);
+        await store.recordUsage(alice, ['org-2']);
+
+        // Short-term pair to verify short_term + short_term keeps latest expiresAt.
+        clock.advanceDays(1);
+        const s1 = await store.upsert(alice, {
+          id: 'st-merge-1',
+          content: 'Debugging checkout API',
+          source: 'inferred',
+          kind: 'short_term',
+        });
+        clock.advanceDays(5);
+        const s2 = await store.upsert(alice, {
+          id: 'st-merge-2',
+          content: 'Debugging checkout API latency',
+          source: 'inferred',
+          kind: 'short_term',
+        });
+
+        // Stated + stated pair -> stays stated.
+        const p1 = await store.upsert(alice, {
+          id: 'stated-1',
+          content: 'Uses dark theme',
+          source: 'stated',
+          kind: 'long_term',
+        });
+        clock.advanceDays(1);
+        const p2 = await store.upsert(alice, {
+          id: 'stated-2',
+          content: 'Prefers high contrast dark theme',
+          source: 'stated',
+          kind: 'long_term',
+        });
+
+        // Rewrite & delete targets.
+        const rw = await store.upsert(alice, {
+          id: 'rw-1',
+          content: 'Very verbose note about PostgreSQL migrations and backups',
+          source: 'stated',
+          kind: 'long_term',
+          sourceSessionId: 'sess-rw',
+          sourceRunId: 'run-rw',
+        });
+        const del = await store.upsert(alice, {
+          id: 'del-1',
+          content: 'Obsolete temporary note',
+          source: 'inferred',
+          kind: 'short_term',
+        });
+
+        if (
+          m1.status !== 'stored' ||
+          m2.status !== 'stored' ||
+          s1.status !== 'stored' ||
+          s2.status !== 'stored' ||
+          p1.status !== 'stored' ||
+          p2.status !== 'stored' ||
+          rw.status !== 'stored' ||
+          del.status !== 'stored'
+        ) {
+          throw new Error('expected all memories stored');
+        }
+
+        // Advance clock so `now` differs from all existing lastUsedAt timestamps.
+        const org2Before = (await store.list(alice)).find(
+          x => x.id === 'org-2',
+        )!;
+        const rwBefore = (await store.list(alice)).find(x => x.id === 'rw-1')!;
+        clock.advanceDays(4);
+
+        const applyRes = await store.applyOrganization(alice, [
+          {
+            type: 'merge',
+            content: 'Prefers strict TypeScript',
+            sources: [
+              {
+                id: 'org-2',
+                revision: computeMemoryRevision(m2.memory.content),
+              },
+              {
+                id: 'org-1',
+                revision: computeMemoryRevision(m1.memory.content),
+              },
+            ],
+          },
+          {
+            type: 'merge',
+            content: 'Debugging checkout API latency issues',
+            sources: [
+              {
+                id: 'st-merge-1',
+                revision: computeMemoryRevision(s1.memory.content),
+              },
+              {
+                id: 'st-merge-2',
+                revision: computeMemoryRevision(s2.memory.content),
+              },
+            ],
+          },
+          {
+            type: 'merge',
+            content: 'Prefers high-contrast dark theme',
+            sources: [
+              {
+                id: 'stated-1',
+                revision: computeMemoryRevision(p1.memory.content),
+              },
+              {
+                id: 'stated-2',
+                revision: computeMemoryRevision(p2.memory.content),
+              },
+            ],
+          },
+          {
+            type: 'rewrite',
+            content: 'Handles PostgreSQL migrations',
+            sources: [
+              {
+                id: 'rw-1',
+                revision: computeMemoryRevision(rw.memory.content),
+              },
+            ],
+          },
+          {
+            type: 'delete',
+            sources: [
+              {
+                id: 'del-1',
+                revision: computeMemoryRevision(del.memory.content),
+              },
+            ],
+          },
+        ]);
+        expect(applyRes).toEqual({ status: 'applied' });
+
+        const after = await store.list(alice);
+        const byId = new Map(after.map(x => [x.id, x]));
+
+        // Merged result survives apply (no accidental cascade delete) & absorbed row removed.
+        const mergedMixed = byId.get('org-1')!;
+        expect(mergedMixed).toBeDefined();
+        expect(byId.has('org-2')).toBe(false);
+        expect(mergedMixed.content).toBe('Prefers strict TypeScript');
+        expect(mergedMixed.createdAt.toISOString()).toBe(
+          m1.memory.createdAt.toISOString(),
+        );
+        expect(mergedMixed.sourceSessionId).toBe('sess-early');
+        expect(mergedMixed.sourceRunId).toBe('run-early');
+        // stated + inferred -> inferred; long_term + short_term -> long_term (expiresAt undefined)
+        expect(mergedMixed.source).toBe('inferred');
+        expect(mergedMixed.kind).toBe('long_term');
+        expect(mergedMixed.expiresAt).toBeUndefined();
+        expect(mergedMixed.mergedFromIds).toEqual(['org-2']);
+        expect(mergedMixed.useCount).toBe(org2Before.useCount);
+        // lastUsedAt takes max of sources, NOT current clock!
+        expect(mergedMixed.lastUsedAt.toISOString()).toBe(
+          org2Before.lastUsedAt.toISOString(),
+        );
+
+        // short_term + short_term stays short_term with latest expiresAt.
+        const mergedShort = byId.get('st-merge-1')!;
+        expect(mergedShort).toBeDefined();
+        expect(mergedShort.kind).toBe('short_term');
+        expect(mergedShort.expiresAt?.toISOString()).toBe(
+          s2.memory.expiresAt?.toISOString(),
+        );
+
+        // stated + stated stays stated.
+        const mergedStated = byId.get('stated-1')!;
+        expect(mergedStated).toBeDefined();
+        expect(mergedStated.source).toBe('stated');
+
+        // Rewrite updates ONLY content + search index; all other fields preserved!
+        const rewritten = byId.get('rw-1')!;
+        expect(rewritten.content).toBe('Handles PostgreSQL migrations');
+        expect(rewritten.lastUsedAt.toISOString()).toBe(
+          rwBefore.lastUsedAt.toISOString(),
+        );
+        expect(rewritten.useCount).toBe(rwBefore.useCount);
+        expect(rewritten.kind).toBe(rwBefore.kind);
+        expect(rewritten.source).toBe(rwBefore.source);
+        expect(rewritten.sourceSessionId).toBe('sess-rw');
+        expect(rewritten.sourceRunId).toBe('run-rw');
+        expect(await store.search(alice, 'backups')).toHaveLength(0);
+        expect(await store.search(alice, 'migrations')).toHaveLength(1);
+
+        // Delete removed del-1.
+        expect(byId.has('del-1')).toBe(false);
+
+        // 2. Chained merges accumulate mergedFromIds; deleting an absorbed original cascades.
+        const third = await store.upsert(alice, {
+          id: 'org-3',
+          content: 'Prefers TypeScript 5',
+          source: 'stated',
+          kind: 'long_term',
+        });
+        if (third.status !== 'stored') throw new Error('expected stored');
+        const chainRes = await store.applyOrganization(alice, [
+          {
+            type: 'merge',
+            content: 'Prefers strict TypeScript 5',
+            sources: [
+              {
+                id: 'org-1',
+                revision: computeMemoryRevision(mergedMixed.content),
+              },
+              {
+                id: 'org-3',
+                revision: computeMemoryRevision(third.memory.content),
+              },
+            ],
+          },
+        ]);
+        expect(chainRes).toEqual({ status: 'applied' });
+        const chained = (await store.list(alice)).find(x => x.id === 'org-1')!;
+        expect(chained.mergedFromIds.sort()).toEqual(['org-2', 'org-3']);
+        // Deleting previously absorbed org-2 still cascades to remove chained result!
+        expect(await store.delete(alice, 'org-2')).toBe(true);
+        expect((await store.list(alice)).some(x => x.id === 'org-1')).toBe(
+          false,
+        );
+
+        // 3. Only useCount / lastUsedAt / kind changed -> NOT a conflict!
+        const usageMem = await store.upsert(alice, {
+          id: 'usage-ok',
+          content: 'Uses Kubernetes daily',
+          source: 'inferred',
+          kind: 'short_term',
+        });
+        if (usageMem.status !== 'stored') throw new Error('expected stored');
+        const usageRev = computeMemoryRevision(usageMem.memory.content);
+        clock.advanceDays(1);
+        await store.recordUsage(alice, ['usage-ok']);
+        await store.recordUsage(alice, ['usage-ok']);
+        await store.recordUsage(alice, ['usage-ok']); // promotes to long_term!
+        const usageApply = await store.applyOrganization(alice, [
+          {
+            type: 'rewrite',
+            content: 'Uses Kubernetes every day',
+            sources: [{ id: 'usage-ok', revision: usageRev }],
+          },
+        ]);
+        expect(usageApply).toEqual({ status: 'applied' });
+        const afterUsageApply = (await store.list(alice)).find(
+          x => x.id === 'usage-ok',
+        )!;
+        expect(afterUsageApply.kind).toBe('long_term');
+        expect(afterUsageApply.useCount).toBe(3);
+
+        // Re-submitting the already-applied change returns conflict (never double-applies).
+        const replayRes = await store.applyOrganization(alice, [
+          {
+            type: 'rewrite',
+            content: 'Uses Kubernetes every day',
+            sources: [{ id: 'usage-ok', revision: usageRev }],
+          },
+        ]);
+        expect(replayRes).toEqual({ status: 'conflict', conflictIndices: [0] });
+
+        // 4. One conflict in a batch rolls back ALL changes (nothing mutated).
+        const c1 = await store.upsert(alice, {
+          id: 'atomic-1',
+          content: 'Atomic item one',
+          source: 'stated',
+        });
+        const c2 = await store.upsert(alice, {
+          id: 'atomic-2',
+          content: 'Atomic item two',
+          source: 'stated',
+        });
+        if (c1.status !== 'stored' || c2.status !== 'stored') {
+          throw new Error('expected stored');
+        }
+        const staleRev = computeMemoryRevision(c2.memory.content);
+        await store.update(alice, 'atomic-2', {
+          content: 'Atomic item two edited elsewhere',
+        });
+        const conflictRes = await store.applyOrganization(alice, [
+          {
+            type: 'delete',
+            sources: [
+              {
+                id: 'atomic-1',
+                revision: computeMemoryRevision(c1.memory.content),
+              },
+            ],
+          },
+          {
+            type: 'rewrite',
+            content: 'Should conflict',
+            sources: [{ id: 'atomic-2', revision: staleRev }],
+          },
+        ]);
+        expect(conflictRes).toEqual({
+          status: 'conflict',
+          conflictIndices: [1],
+        });
+        // atomic-1 was NOT deleted!
+        expect((await store.list(alice)).some(x => x.id === 'atomic-1')).toBe(
+          true,
+        );
+
+        // 5. Expired short-term memory counts as a conflict.
+        const exp = await store.upsert(alice, {
+          id: 'exp-1',
+          content: 'Short-lived note',
+          source: 'inferred',
+          kind: 'short_term',
+        });
+        if (exp.status !== 'stored') throw new Error('expected stored');
+        const expRev = computeMemoryRevision(exp.memory.content);
+        clock.advanceDays(35);
+        expect(
+          await store.applyOrganization(alice, [
+            {
+              type: 'delete',
+              sources: [{ id: 'exp-1', revision: expRev }],
+            },
+          ]),
+        ).toEqual({ status: 'conflict', conflictIndices: [0] });
+
+        // 6. Another user's memory id cannot be touched (returns conflict, untouched).
+        const bobMem = await store.upsert(bob, {
+          id: 'bob-secret-1',
+          content: 'Bob private preference',
+          source: 'stated',
+        });
+        if (bobMem.status !== 'stored') throw new Error('expected stored');
+        expect(
+          await store.applyOrganization(alice, [
+            {
+              type: 'delete',
+              sources: [
+                {
+                  id: 'bob-secret-1',
+                  revision: computeMemoryRevision(bobMem.memory.content),
+                },
+              ],
+            },
+          ]),
+        ).toEqual({ status: 'conflict', conflictIndices: [0] });
+        expect((await store.list(bob)).map(x => x.id)).toContain(
+          'bob-secret-1',
+        );
+      } finally {
+        if (cleanup) await cleanup();
+      }
+    });
   });
 }
 
@@ -335,6 +717,209 @@ if (POSTGRES_URL) {
         await db.destroy();
       },
     };
+  });
+
+  describe('PgMemoryStore FOR UPDATE row-locking guarantees', () => {
+    const alice = 'user:default/alice';
+
+    async function initPgStore(options?: {
+      maxMemoriesPerUser?: number;
+      clock?: MemoryClock;
+    }) {
+      const db: Knex = await databases.init('POSTGRES_16');
+      await db.migrate.latest({
+        directory: resolvePackagePath(
+          '@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory',
+          'migrations',
+        ),
+        tableName: MEMORY_MIGRATIONS_TABLE,
+      });
+      return {
+        db,
+        store: new PgMemoryStore({ db, ...options }),
+      };
+    }
+
+    it('recordUsage blocks on FOR UPDATE and preserves concurrent promotion to long_term', async () => {
+      const clock = new FakeClock('2026-01-01T00:00:00.000Z');
+      const { db, store } = await initPgStore({ clock });
+      try {
+        const res = await store.upsert(alice, {
+          id: 'pg-lock-usage-1',
+          content: 'Short-term memory being promoted concurrently',
+          source: 'inferred',
+          kind: 'short_term',
+        });
+        expect(res.status).toBe('stored');
+
+        // Hold an exclusive row lock on a separate connection and promote to long_term without committing yet.
+        const trx = await db.transaction();
+        try {
+          await trx('ai_chat_user_memories')
+            .where({ user_ref: alice, id: 'pg-lock-usage-1' })
+            .forUpdate()
+            .first();
+          await trx('ai_chat_user_memories')
+            .where({ user_ref: alice, id: 'pg-lock-usage-1' })
+            .update({ kind: 'long_term', expires_at: null });
+
+          let settled = false;
+          const usagePromise = store
+            .recordUsage(alice, ['pg-lock-usage-1'])
+            .then(() => {
+              settled = true;
+            });
+
+          await new Promise(resolve => setTimeout(resolve, 150));
+          expect(settled).toBe(false);
+
+          await trx.commit();
+          await usagePromise;
+          expect(settled).toBe(true);
+        } catch (err) {
+          await trx.rollback();
+          throw err;
+        }
+
+        const updated = (await store.list(alice)).find(
+          m => m.id === 'pg-lock-usage-1',
+        );
+        expect(updated).toBeDefined();
+        expect(updated!.kind).toBe('long_term');
+        expect(updated!.expiresAt).toBeUndefined();
+        expect(updated!.useCount).toBe(1);
+      } finally {
+        await db.destroy();
+      }
+    });
+
+    it('compactForSlot blocks on FOR UPDATE and does not evict a row concurrently promoted to long_term', async () => {
+      const clock = new FakeClock('2026-01-01T00:00:00.000Z');
+      const { db, store } = await initPgStore({
+        clock,
+        maxMemoriesPerUser: 1,
+      });
+      try {
+        const res = await store.upsert(alice, {
+          id: 'pg-lock-slot-1',
+          content: 'Only slot memory being promoted concurrently',
+          source: 'inferred',
+          kind: 'short_term',
+        });
+        expect(res.status).toBe('stored');
+
+        // Hold an exclusive row lock on a separate connection and promote to long_term without committing yet.
+        const trx = await db.transaction();
+        try {
+          await trx('ai_chat_user_memories')
+            .where({ user_ref: alice, id: 'pg-lock-slot-1' })
+            .forUpdate()
+            .first();
+          await trx('ai_chat_user_memories')
+            .where({ user_ref: alice, id: 'pg-lock-slot-1' })
+            .update({ kind: 'long_term', expires_at: null });
+
+          let settled = false;
+          const upsertPromise = store
+            .upsert(alice, {
+              content: 'Competing memory triggering compactForSlot',
+              source: 'stated',
+            })
+            .then(result => {
+              settled = true;
+              return result;
+            });
+
+          await new Promise(resolve => setTimeout(resolve, 150));
+          expect(settled).toBe(false);
+
+          await trx.commit();
+          const upsertResult = await upsertPromise;
+          expect(settled).toBe(true);
+          expect(upsertResult.status).toBe('rejected_full');
+        } catch (err) {
+          await trx.rollback();
+          throw err;
+        }
+
+        const remaining = await store.list(alice);
+        expect(remaining).toHaveLength(1);
+        expect(remaining[0].id).toBe('pg-lock-slot-1');
+        expect(remaining[0].kind).toBe('long_term');
+        expect(remaining[0].expiresAt).toBeUndefined();
+      } finally {
+        await db.destroy();
+      }
+    });
+
+    it('applyOrganization rolls back the entire transaction if a database error occurs mid-batch', async () => {
+      const clock = new FakeClock('2026-01-01T00:00:00.000Z');
+      const { db, store } = await initPgStore({ clock });
+      try {
+        const m1 = await store.upsert(alice, {
+          id: 'pg-rb-1',
+          content: 'First item to delete',
+          source: 'stated',
+        });
+        const m2 = await store.upsert(alice, {
+          id: 'pg-rb-2',
+          content: 'Second item that will trigger error',
+          source: 'stated',
+        });
+        if (m1.status !== 'stored' || m2.status !== 'stored') {
+          throw new Error('expected stored');
+        }
+
+        await db.raw(`
+          CREATE OR REPLACE FUNCTION fail_on_pg_rb_2_update() RETURNS trigger AS $$
+          BEGIN
+            IF NEW.id = 'pg-rb-2' THEN
+              RAISE EXCEPTION 'simulated database failure';
+            END IF;
+            RETURN NEW;
+          END;
+          $$ LANGUAGE plpgsql;
+        `);
+        await db.raw(`
+          CREATE TRIGGER trg_fail_pg_rb_2
+          BEFORE UPDATE ON ai_chat_user_memories
+          FOR EACH ROW EXECUTE FUNCTION fail_on_pg_rb_2_update();
+        `);
+
+        await expect(
+          store.applyOrganization(alice, [
+            {
+              type: 'delete',
+              sources: [
+                {
+                  id: 'pg-rb-1',
+                  revision: computeMemoryRevision(m1.memory.content),
+                },
+              ],
+            },
+            {
+              type: 'rewrite',
+              content: 'Updated second item',
+              sources: [
+                {
+                  id: 'pg-rb-2',
+                  revision: computeMemoryRevision(m2.memory.content),
+                },
+              ],
+            },
+          ]),
+        ).rejects.toThrow(/simulated database failure/);
+
+        // Neither row was mutated because the transaction rolled back.
+        const remaining = await store.list(alice);
+        expect(remaining.map(m => m.id).sort()).toEqual(['pg-rb-1', 'pg-rb-2']);
+        expect(remaining.find(m => m.id === 'pg-rb-2')?.content).toBe(
+          'Second item that will trigger error',
+        );
+      } finally {
+        await db.destroy();
+      }
+    });
   });
 }
 

@@ -106,7 +106,7 @@ Let the model remember preferences the signed-in user stated, and read `.ai-chat
 - Each user can store at most `maxMemoriesPerUser` memories (short-term plus long-term). When long-term memories fill the cap, the model is told that new memories wait until the user deletes some.
 - Each call injects at most `coreMaxChars` of long-term memory. Each Step retrieves at most `shortTermSearchLimit` related short-term memories.
 - Background extraction runs every `extractionIntervalSeconds`. With `extractionModel` omitted, the local extractor handles explicit preferences.
-- Similar memories are merged. The similarity threshold is 0.7 and has no config key.
+- Near-duplicate short-term memories are merged automatically only when the user's memory count reaches `maxMemoriesPerUser` (the similarity threshold is 0.7 and has no config key). Long-term memories are never merged or deleted automatically; users can preview and apply merges, rewrites, or deletions via `/api/ai-chat/memories/organize/preview` and `/api/ai-chat/memories/organize/apply` (using `extractionModel` when set, or `aiChat.llm` otherwise, with timeout `organizeTimeoutSeconds`).
 - Repository memory is read through UrlReader as the user. A file is stale when `last_verified` is strictly more than 180 days before today (UTC). Exactly 180 days is not stale. One injection keeps at most 4000 characters, and the read cache lasts 300 seconds. Those three numbers are not config keys.
 - Deleting a Session, sharing a Session, or letting a Session expire does not delete personal memories.
 
@@ -120,6 +120,7 @@ The keys on this page:
 | `aiChat.memory.coreMaxChars`                   | `4000`  | Maximum characters of long-term memory injected on one call                           |
 | `aiChat.memory.shortTermSearchLimit`           | `5`     | Short-term memories retrieved on one Step                                             |
 | `aiChat.memory.extractionIntervalSeconds`      | `60`    | Seconds between background extraction runs                                            |
+| `aiChat.memory.organizeTimeoutSeconds`         | `60`    | Timeout in seconds for memory organization preview model calls                        |
 | `aiChat.memory.personalNotice`                 | `true`  | Built-in personal memory notice, custom string (1–500 chars), or `false` to disable   |
 | `aiChat.memory.repositoryNotice`               | `true`  | Built-in repository memory notice, custom string (1–500 chars), or `false` to disable |
 | `aiChat.memory.extractionInstructions`         | Unset   | Extra instructions appended to the built-in extraction prompt (1–4000 chars)          |

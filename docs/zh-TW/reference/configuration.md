@@ -1136,6 +1136,8 @@ aiChat:
     shortTermSearchLimit: 5
     # 背景記憶抽取排程的間隔秒數。正整數。預設：60。
     extractionIntervalSeconds: 60
+    # 使用者觸發記憶整理預覽（POST /api/ai-chat/memories/organize/preview）的模型逾時秒數。正整數。預設：60。
+    organizeTimeoutSeconds: 60
     # 注入個人記憶時附帶的提醒。省略或 true = 內建標題，字串（1–500 字元）= 自訂提醒行，false = 只留中性標題。
     personalNotice: true
     # 注入儲存庫記憶時附帶的提醒。省略或 true = 內建標題，字串（1–500 字元）= 自訂提醒行，false = 只留中性標題。

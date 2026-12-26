@@ -29,6 +29,7 @@ import {
   normalizeMemoryNotice,
 } from './context/memoryContextProvider';
 import { normalizeExtractionInstructions } from './extraction/MemoryExtractor';
+import { DEFAULT_ORGANIZE_TIMEOUT_SECONDS } from './organize/MemoryOrganizer';
 import {
   DEFAULT_MAX_MEMORIES_PER_USER,
   DEFAULT_PROMOTION_THRESHOLD,
@@ -60,6 +61,7 @@ export interface MemoryModuleConfig {
   coreMaxChars: number;
   shortTermSearchLimit: number;
   extractionIntervalSeconds: number;
+  organizeTimeoutSeconds: number;
   personalNotice?: string | false;
   repositoryNotice?: string | false;
   extractionInstructions?: string;
@@ -137,6 +139,11 @@ export function readMemoryModuleConfig(
     memConfig?.getOptionalNumber('extractionIntervalSeconds'),
     DEFAULT_EXTRACTION_INTERVAL_SECONDS,
     'aiChat.memory.extractionIntervalSeconds',
+  );
+  const organizeTimeoutSeconds = readPositiveInt(
+    memConfig?.getOptionalNumber('organizeTimeoutSeconds'),
+    DEFAULT_ORGANIZE_TIMEOUT_SECONDS,
+    'aiChat.memory.organizeTimeoutSeconds',
   );
 
   const personalNotice = readNoticeOption(memConfig, 'personalNotice');
@@ -259,6 +266,7 @@ export function readMemoryModuleConfig(
     coreMaxChars,
     shortTermSearchLimit,
     extractionIntervalSeconds,
+    organizeTimeoutSeconds,
     ...(personalNotice !== undefined && { personalNotice }),
     ...(repositoryNotice !== undefined && { repositoryNotice }),
     ...(extractionInstructions !== undefined && { extractionInstructions }),

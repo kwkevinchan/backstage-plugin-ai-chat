@@ -186,4 +186,34 @@ describe('readMemoryModuleConfig', () => {
       timeoutSeconds: 30,
     });
   });
+
+  it('parses organizeTimeoutSeconds default, custom positive integer, and rejects non-positive values', () => {
+    const empty = readMemoryModuleConfig(makeConfig({}));
+    expect(empty.organizeTimeoutSeconds).toBe(60);
+
+    const custom = readMemoryModuleConfig(
+      makeConfig({
+        aiChat: {
+          memory: {
+            organizeTimeoutSeconds: 120,
+          },
+        },
+      }),
+    );
+    expect(custom.organizeTimeoutSeconds).toBe(120);
+
+    for (const bad of [0, -10, 1.5]) {
+      expect(() =>
+        readMemoryModuleConfig(
+          makeConfig({
+            aiChat: {
+              memory: {
+                organizeTimeoutSeconds: bad,
+              },
+            },
+          }),
+        ),
+      ).toThrow(/organizeTimeoutSeconds/);
+    }
+  });
 });

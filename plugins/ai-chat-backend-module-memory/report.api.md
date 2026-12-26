@@ -39,10 +39,40 @@ export interface AiChatModelMemoryExtractorOptions {
 }
 
 // @public
+export class AiChatModelTextGenerator implements MemoryTextGenerator {
+  constructor(options: AiChatModelTextGeneratorOptions);
+  // (undocumented)
+  generateText(input: MemoryTextGenerationInput): Promise<string>;
+}
+
+// @public
+export interface AiChatModelTextGeneratorOptions {
+  // (undocumented)
+  modelId?: string;
+  // (undocumented)
+  models: AiChatModelsHandle;
+  // (undocumented)
+  timeoutSeconds?: number;
+}
+
+// @public
+export type ApplyOrganizationResult =
+  | {
+      status: 'applied';
+    }
+  | {
+      status: 'conflict';
+      conflictIndices: number[];
+    };
+
+// @public
 export function assertPostgresMemoryDatabase(db: Knex): void;
 
 // @public
 export function assertUserRef(userRef: string): string;
+
+// @public
+export function computeMemoryRevision(content: string): string;
 
 // @public
 export function createMemoryContextProvider(
@@ -57,7 +87,13 @@ export function createMemoryRouter(
 // @public
 export interface CreateMemoryRouterDeps {
   // (undocumented)
+  coreMaxChars?: number;
+  // (undocumented)
   httpAuth: Pick<HttpAuthService, 'credentials'>;
+  // (undocumented)
+  maxMemoriesPerUser?: number;
+  // (undocumented)
+  organizer?: MemoryOrganizer;
   // (undocumented)
   store: MemoryStore;
 }
@@ -75,6 +111,9 @@ export const DEFAULT_MAX_MEMORIES_PER_USER = 200;
 
 // @public (undocumented)
 export const DEFAULT_MERGE_SIMILARITY_THRESHOLD = 0.7;
+
+// @public
+export const DEFAULT_ORGANIZE_TIMEOUT_SECONDS = 60;
 
 // @public (undocumented)
 export const DEFAULT_PROMOTION_THRESHOLD = 3;
@@ -146,6 +185,28 @@ export class InMemoryExtractionQueue implements MemoryExtractionQueue {
 export function isRepoMemoryStale(lastVerified: string, today?: Date): boolean;
 
 // @public
+export class LlmMemoryOrganizer implements MemoryOrganizer {
+  constructor(options: LlmMemoryOrganizerOptions);
+  // (undocumented)
+  preview(
+    memories: readonly MemoryRecord[],
+    options?: {
+      signal?: AbortSignal;
+    },
+  ): Promise<MemoryOrganizePreview>;
+}
+
+// @public
+export interface LlmMemoryOrganizerOptions {
+  // (undocumented)
+  maxPromptChars?: number;
+  // (undocumented)
+  textGenerator: MemoryTextGenerator;
+  // (undocumented)
+  timeoutSeconds?: number;
+}
+
+// @public
 export function matchesRepoMemoryGlob(
   pattern: string,
   candidatePath: string,
@@ -153,6 +214,9 @@ export function matchesRepoMemoryGlob(
 
 // @public
 export const MAX_MEMORY_CONTENT_CHARS = 500;
+
+// @public
+export const MAX_ORGANIZE_PROMPT_CHARS = 30000;
 
 // @public
 export const MEMORY_MIGRATIONS_TABLE = 'knex_migrations_memory';
@@ -243,6 +307,11 @@ export type MemoryKind = 'short_term' | 'long_term';
 export class MemoryMemoryStore implements MemoryStore {
   constructor(options?: MemoryMemoryStoreOptions);
   // (undocumented)
+  applyOrganization(
+    userRef: string,
+    rawChanges: readonly OrganizeChangeInput[],
+  ): Promise<ApplyOrganizationResult>;
+  // (undocumented)
   readonly capabilities: MemoryStoreCapabilities;
   // (undocumented)
   compact(userRef: string): Promise<{
@@ -293,6 +362,74 @@ export interface MemoryMemoryStoreOptions {
 }
 
 // @public
+export interface MemoryOrganizePreview {
+  // (undocumented)
+  changes: MemoryOrganizePreviewChange[];
+  // (undocumented)
+  considered: number;
+  // (undocumented)
+  total: number;
+}
+
+// @public
+export type MemoryOrganizePreviewChange =
+  | {
+      type: 'merge';
+      content: string;
+      reason: string;
+      result: {
+        source: MemorySource;
+        kind: MemoryKind;
+      };
+      sources: MemoryOrganizeSource[];
+    }
+  | {
+      type: 'rewrite';
+      content: string;
+      reason: string;
+      result: {
+        source: MemorySource;
+        kind: MemoryKind;
+      };
+      sources: MemoryOrganizeSource[];
+    }
+  | {
+      type: 'delete';
+      reason: string;
+      sources: MemoryOrganizeSource[];
+    };
+
+// @public
+export interface MemoryOrganizer {
+  // (undocumented)
+  preview(
+    memories: readonly MemoryRecord[],
+    options?: {
+      signal?: AbortSignal;
+    },
+  ): Promise<MemoryOrganizePreview>;
+}
+
+// @public
+export interface MemoryOrganizeSource {
+  // (undocumented)
+  content: string;
+  // (undocumented)
+  id: string;
+  // (undocumented)
+  kind: MemoryKind;
+  // (undocumented)
+  revision: string;
+  // (undocumented)
+  source: MemorySource;
+}
+
+// @public
+export class MemoryOrganizeUnavailableError extends Error {
+  constructor(message?: string);
+}
+
+// @public
 export interface MemoryRecord {
   // (undocumented)
   content: string;
@@ -332,7 +469,20 @@ export interface MemorySearchOptions {
 export type MemorySource = 'stated' | 'inferred';
 
 // @public
+export interface MemorySourceRef {
+  // (undocumented)
+  id: string;
+  // (undocumented)
+  revision: string;
+}
+
+// @public
 export interface MemoryStore {
+  // (undocumented)
+  applyOrganization?(
+    userRef: string,
+    changes: readonly OrganizeChangeInput[],
+  ): Promise<ApplyOrganizationResult>;
   // (undocumented)
   readonly capabilities: MemoryStoreCapabilities;
   // (undocumented)
@@ -375,6 +525,24 @@ export interface MemoryStoreCapabilities {
 }
 
 // @public
+export interface MemoryTextGenerationInput {
+  // (undocumented)
+  prompt: string;
+  // (undocumented)
+  signal?: AbortSignal;
+  // (undocumented)
+  system: string;
+  // (undocumented)
+  timeoutSeconds?: number;
+}
+
+// @public
+export interface MemoryTextGenerator {
+  // (undocumented)
+  generateText(input: MemoryTextGenerationInput): Promise<string>;
+}
+
+// @public
 export class OpenAiCompatibleMemoryExtractor implements MemoryExtractor {
   constructor(options: OpenAiCompatibleMemoryExtractorOptions);
   // (undocumented)
@@ -398,6 +566,46 @@ export interface OpenAiCompatibleMemoryExtractorOptions {
   // (undocumented)
   timeoutSeconds?: number;
 }
+
+// @public
+export class OpenAiCompatibleTextGenerator implements MemoryTextGenerator {
+  constructor(options: OpenAiCompatibleTextGeneratorOptions);
+  // (undocumented)
+  generateText(input: MemoryTextGenerationInput): Promise<string>;
+}
+
+// @public
+export interface OpenAiCompatibleTextGeneratorOptions {
+  // (undocumented)
+  apiKey?: string;
+  // (undocumented)
+  auth?: ProviderAuthConfig;
+  // (undocumented)
+  baseUrl: string;
+  // (undocumented)
+  fetchImpl?: typeof fetch;
+  // (undocumented)
+  model: string;
+  // (undocumented)
+  timeoutSeconds?: number;
+}
+
+// @public
+export type OrganizeChangeInput =
+  | {
+      type: 'merge';
+      content: string;
+      sources: readonly MemorySourceRef[];
+    }
+  | {
+      type: 'rewrite';
+      content: string;
+      sources: readonly MemorySourceRef[];
+    }
+  | {
+      type: 'delete';
+      sources: readonly MemorySourceRef[];
+    };
 
 // @public
 export interface ParsedRepoMemoryFile {
@@ -449,6 +657,11 @@ export class PgExtractionQueue implements MemoryExtractionQueue {
 // @public
 export class PgMemoryStore implements MemoryStore {
   constructor(options: PgMemoryStoreOptions);
+  // (undocumented)
+  applyOrganization(
+    userRef: string,
+    rawChanges: readonly OrganizeChangeInput[],
+  ): Promise<ApplyOrganizationResult>;
   // (undocumented)
   readonly capabilities: MemoryStoreCapabilities;
   // (undocumented)
@@ -533,6 +746,12 @@ export interface RepoMemoryContextProviderDeps {
   // (undocumented)
   urlReader: Pick<UrlReaderService, 'search'>;
 }
+
+// @public
+export function selectCoreMemories(
+  longTerm: readonly MemoryRecord[],
+  maxChars: number,
+): MemoryRecord[];
 
 // @public
 export interface UpdateMemoryPatch {
