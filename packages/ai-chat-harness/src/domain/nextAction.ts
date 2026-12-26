@@ -16,7 +16,7 @@
 
 import type { Item, ToolCallItem } from './item';
 import type { Limits } from './agent';
-import { unreadInserted } from './inputs';
+import { isRunStart, unreadInserted } from './inputs';
 import { needsApproval } from './policy';
 import type { RunUsage } from './run';
 
@@ -194,8 +194,7 @@ function lastFlowItem(items: readonly Item[]): Item | undefined {
 function callsOfLastStep(items: readonly Item[]): ToolCallItem[] {
   let start = 0;
   for (let i = items.length - 1; i >= 0; i--) {
-    const item = items[i];
-    if (item.kind === 'user_message' && item.delivery !== 'inserted') {
+    if (isRunStart(items[i])) {
       start = i + 1;
       break;
     }

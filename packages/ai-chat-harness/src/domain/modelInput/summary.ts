@@ -17,12 +17,17 @@
 import type { AgentDefinition } from '../agent';
 import { inCausalOrder, withoutLostInserts, withoutRetried } from '../inputs';
 import type { Item } from '../item';
-import { lookupOf, toSegments, type Segment } from './messages';
 import { layoutOf } from './layout';
-import { leaveOutImages, shortenOutputs, sumTokens } from './trim';
+import { SUMMARY_PROMPT } from './notices';
+import { toSegments } from './segments';
 import { estimateTokens, tokensPerImageOf } from './tokens';
 import {
-  SUMMARY_PROMPT,
+  copySegments,
+  leaveOutImages,
+  shortenOutputs,
+  sumTokens,
+} from './trim';
+import {
   SUMMARY_RESERVE_TOKENS,
   type ContextBudget,
   type ModelInput,
@@ -42,7 +47,7 @@ import {
  * is covered whole or not at all: when a message was inserted while a call
  * ran, the answers to the call come after it by `seq`, and the summary ends
  * before the step of the call. The arguments are the ones of
- * `buildModelInput`.
+ * `modelInputOf`.
  *
  * @public
  */
@@ -70,10 +75,8 @@ export function planSummary(
     Math.min(SUMMARY_RESERVE_TOKENS, Math.ceil(budget.tokenBudget / 10));
   if (kept > budget.tokenBudget) return undefined;
 
-  const copy = (segments: Segment[]) =>
-    segments.map(segment => ({ ...segment, messages: [...segment.messages] }));
-  const old = copy(layout.old);
-  const mid = copy(layout.mid);
+  const old = copySegments(layout.old);
+  const mid = copySegments(layout.mid);
   let total =
     layout.fixedTokens +
     sumTokens(old, perImage) +
@@ -119,12 +122,10 @@ export function buildSummaryInput(
   prompts?: PromptOverrides,
 ): ModelInput {
   const summaryPrompt = prompts?.summary ?? SUMMARY_PROMPT;
-  const lookup = lookupOf(plan.items);
   const lines: string[] = [];
   const toolOf = new Map<string, string>();
   for (const segment of toSegments(
     inCausalOrder(plan.items),
-    lookup,
     undefined,
     prompts,
   )) {

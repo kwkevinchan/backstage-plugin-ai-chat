@@ -16,15 +16,20 @@
 
 import type { Item } from './item';
 
-/** Whether the model has read an inserted message (IN-12). @public */
-export type ReadState = 'read' | 'unread';
-
 type Range = {
   /** The inserted messages of the run, in the order of `seq`. */
   inserted: Item[];
   /** The largest `readUpToSeq` of the model output of the run, or 0. */
   readUpTo: number;
 };
+
+/**
+ * Whether `item` is the first message of a run: a message of the user that is
+ * not inserted.
+ */
+export function isRunStart(item: Item): boolean {
+  return item.kind === 'user_message' && item.delivery !== 'inserted';
+}
 
 function isInserted(item: Item): boolean {
   return item.kind === 'user_message' && item.delivery === 'inserted';
@@ -39,9 +44,10 @@ function rangesOf(items: readonly Item[]): Range[] {
   const ranges: Range[] = [{ inserted: [], readUpTo: 0 }];
   for (const item of items) {
     const range = ranges[ranges.length - 1];
-    if (item.kind === 'user_message') {
-      if (isInserted(item)) range.inserted.push(item);
-      else ranges.push({ inserted: [], readUpTo: 0 });
+    if (isRunStart(item)) {
+      ranges.push({ inserted: [], readUpTo: 0 });
+    } else if (isInserted(item)) {
+      range.inserted.push(item);
     } else if (item.kind === 'agent_message' || item.kind === 'tool_call') {
       // An item with no mark (P1) counts as having read up to its own seq.
       range.readUpTo = Math.max(range.readUpTo, item.readUpToSeq ?? item.seq);
@@ -172,7 +178,7 @@ export function inCausalOrder(items: readonly Item[]): readonly Item[] {
   const ordered: Item[] = [];
   let run: Item[] = [];
   for (const item of items) {
-    if (item.kind === 'user_message' && !isInserted(item)) {
+    if (isRunStart(item)) {
       ordered.push(...placeInserted(run));
       run = [];
     }

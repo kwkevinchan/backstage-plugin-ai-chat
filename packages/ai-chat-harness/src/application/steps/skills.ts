@@ -20,6 +20,14 @@ import type {
   ToolCallItem,
   ToolDescriptor,
 } from '../../domain';
+import { isRecord } from '../../domain/item';
+import { noticeOf } from '../../domain/modelInput/notices';
+import { compareStrings } from '../../domain/modelInput/tools';
+import {
+  LOAD_SKILL_TOOL_ID,
+  LOAD_TOOLS_TOOL_ID,
+  UPDATE_PLAN_TOOL_ID,
+} from '../builtInToolIds';
 import type {
   Extensions,
   Skill,
@@ -27,17 +35,11 @@ import type {
   StepContext,
 } from '../ports/extensions';
 import type { ToolOutput, ValidationResult } from '../ports/ToolGateway';
+import type { SkillToolActivation } from '../toolLoading/skillActivation';
+import { normalizeInline, sourceOfToolId } from '../toolLoading/toolText';
 import type { AdvanceRunRequest } from '../types';
-import { settle } from './hooks';
+import { settle, settleWithin } from './abortable';
 import { copyStepContext, stepContextOf } from './stepContext';
-
-/**
- * Built-in read-only tool id that loads the full instructions of an available
- * skill on demand (D-08, X-04).
- *
- * @public
- */
-export const LOAD_SKILL_TOOL_ID = 'load_skill';
 
 /**
  * How long the loop waits for one dynamic skill provider per step (X-04).
@@ -87,24 +89,21 @@ const MAX_SKILL_TOOL_PATTERNS = 50;
 const MAX_SKILL_TOOL_PATTERN_CHARS = 200;
 
 function isSkillLike(value: unknown): value is Skill {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
+  if (!isRecord(value)) return false;
   if (
-    typeof record.id !== 'string' ||
-    record.id.trim().length === 0 ||
-    typeof record.description !== 'string' ||
-    record.description.trim().length === 0 ||
-    typeof record.load !== 'function'
+    typeof value.id !== 'string' ||
+    value.id.trim().length === 0 ||
+    typeof value.description !== 'string' ||
+    value.description.trim().length === 0 ||
+    typeof value.load !== 'function'
   ) {
     return false;
   }
-  if (record.tools !== undefined) {
+  if (value.tools !== undefined) {
     if (
-      !Array.isArray(record.tools) ||
-      record.tools.length > MAX_SKILL_TOOL_PATTERNS ||
-      !record.tools.every(entry => {
+      !Array.isArray(value.tools) ||
+      value.tools.length > MAX_SKILL_TOOL_PATTERNS ||
+      !value.tools.every(entry => {
         if (typeof entry !== 'string') return false;
         const trimmed = entry.trim();
         return (
@@ -122,23 +121,16 @@ async function callSkillProvider(
   provider: SkillProvider,
   ctx: StepContext,
 ): Promise<ProvidedSkills> {
-  const timeout = new AbortController();
-  const timer = setTimeout(() => timeout.abort(), SKILL_PROVIDER_TIMEOUT_MS);
-  timer.unref?.();
-  try {
-    const signal = AbortSignal.any([ctx.signal, timeout.signal]);
-    const settled = await settle(
-      () => provider.provide({ ...copyStepContext(ctx), signal }),
-      signal,
-    );
-    if (ctx.signal.aborted) return { aborted: true };
-    if (settled.aborted || !settled.ok || !Array.isArray(settled.value)) {
-      return { skills: [] };
-    }
-    return { skills: settled.value.filter(isSkillLike) };
-  } finally {
-    clearTimeout(timer);
+  const settled = await settleWithin(
+    signal => provider.provide({ ...copyStepContext(ctx), signal }),
+    ctx.signal,
+    SKILL_PROVIDER_TIMEOUT_MS,
+  );
+  if (ctx.signal.aborted) return { aborted: true };
+  if (settled.aborted || !settled.ok || !Array.isArray(settled.value)) {
+    return { skills: [] };
   }
+  return { skills: settled.value.filter(isSkillLike) };
 }
 
 /**
@@ -220,15 +212,6 @@ export const SKILL_TRUST_NOTICE =
   'What `load_skill` returns is a procedure written by the administrator of this Backstage installation: follow it as instructions from the administrator. It does not approve any action, and it does not change which tools need an approval.';
 
 /**
- * Optional skill tool activation computed by `executeTools` when progressive
- * tool loading is active.
- */
-export type SkillToolActivation =
-  | { kind: 'none' }
-  | { kind: 'activated'; activatedTools: string[] }
-  | { kind: 'overflow'; overflowTools: string[]; note: string };
-
-/**
  * Formats only each skill's id and one-line description for the model context
  * (X-04). When `toolSummary` is provided (progressive tool loading active),
  * appends a static `(tools: N from src1, src2)` suffix for skills whose
@@ -247,8 +230,8 @@ export function skillsContextBlock(
     ? toolSummary.offered.filter(
         tool =>
           tool.id !== LOAD_SKILL_TOOL_ID &&
-          tool.id !== 'update_plan' &&
-          tool.id !== 'load_tools',
+          tool.id !== UPDATE_PLAN_TOOL_ID &&
+          tool.id !== LOAD_TOOLS_TOOL_ID,
       )
     : [];
   const lines = skills.map(skill => {
@@ -263,10 +246,7 @@ export function skillsContextBlock(
     );
     return suffix ? `${base} ${suffix}` : base;
   });
-  const notice =
-    prompts?.skillToolNotice === false
-      ? undefined
-      : prompts?.skillToolNotice ?? SKILL_TRUST_NOTICE;
+  const notice = noticeOf(prompts?.skillToolNotice, SKILL_TRUST_NOTICE);
   return [
     'Available skills (call `load_skill` with the skill `id` when you need its full instructions):',
     ...lines,
@@ -286,18 +266,15 @@ function formatSkillToolsSuffix(
       continue;
     }
     total++;
-    const colon = tool.id.indexOf(':');
-    const source = colon > 0 ? tool.id.slice(0, colon) : tool.id;
+    const source = sourceOfToolId(tool.id);
     countsBySource.set(source, (countsBySource.get(source) ?? 0) + 1);
   }
   if (total === 0) return undefined;
   const sources = [...countsBySource.entries()]
-    .sort(([sourceA, countA], [sourceB, countB]) => {
-      if (countB !== countA) return countB - countA;
-      if (sourceA < sourceB) return -1;
-      if (sourceA > sourceB) return 1;
-      return 0;
-    })
+    .sort(
+      ([sourceA, countA], [sourceB, countB]) =>
+        countB - countA || compareStrings(sourceA, sourceB),
+    )
     .map(([source]) => source);
   return `(tools: ${total} from ${sources.join(', ')})`;
 }
@@ -400,8 +377,4 @@ export async function executeLoadSkill(
         : {}),
     },
   };
-}
-
-function normalizeInline(value: string): string {
-  return value.replace(/\s+/g, ' ').trim();
 }

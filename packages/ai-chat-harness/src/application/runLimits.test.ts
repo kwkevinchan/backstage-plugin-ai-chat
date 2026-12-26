@@ -15,10 +15,10 @@
  */
 
 import type { ItemBody } from '../domain';
-import { call, result } from '../domain/fixtures';
+import { call, result } from '../domain/__testUtils__/items';
 import { callTool, say, waitForAbort } from '../testing';
-import { kit, sessionId } from '../testing/fixture';
-import { readTool } from '../testing/toolFixtures';
+import { kit, sessionId } from './__testUtils__/kit';
+import { readTool } from './__testUtils__/tools';
 import { AdvanceRun } from './AdvanceRun';
 import { emptyExtensions } from './ports/extensions';
 

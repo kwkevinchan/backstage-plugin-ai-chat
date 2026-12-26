@@ -15,11 +15,11 @@
  */
 
 import { decidePolicy } from '../domain';
-import { tool } from '../domain/fixtures';
+import { tool } from '../domain/__testUtils__/items';
 import { callTool, say, type FakeTool } from '../testing';
-import { kit } from '../testing/fixture';
+import { kit } from './__testUtils__/kit';
+import { READ_CURRENT_PAGE_TOOL_ID } from './builtInToolIds';
 import {
-  READ_CURRENT_PAGE_TOOL_ID,
   READ_CURRENT_PAGE_UNAVAILABLE_MESSAGE,
   readCurrentPageDescriptor,
 } from './steps/readCurrentPage';

@@ -15,10 +15,10 @@
  */
 
 import { LeaseLost, type ItemBody } from '../domain';
-import { approve, call, result, started } from '../domain/fixtures';
+import { approve, call, result, started } from '../domain/__testUtils__/items';
 import { say } from '../testing';
-import { kit, fence, sessionId } from '../testing/fixture';
-import { writeTool, toolMessages } from '../testing/toolFixtures';
+import { kit, fence, sessionId } from './__testUtils__/kit';
+import { writeTool, toolMessages } from './__testUtils__/tools';
 
 const approval = (callId: string, decision: 'allow' | 'deny' = 'allow') =>
   approve(callId, decision) as ItemBody;

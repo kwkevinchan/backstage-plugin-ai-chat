@@ -107,6 +107,19 @@ const testFiles = [
   '!src/**',
 ];
 
+const testFilesOf = folder => [
+  `${folder}/**/*.test.*`,
+  `${folder}/**/__testUtils__/**`,
+];
+
+const importsRule = (paths, patterns) => [
+  'error',
+  {
+    paths: [...noFrameworkPaths, ...paths],
+    patterns: [noBackstage, ...noFrameworkPatterns, ...patterns],
+  },
+];
+
 const pathsRule = (allowedForTests = false) => [
   'error',
   {
@@ -157,17 +170,10 @@ module.exports = require('@backstage/cli/config/eslint-factory')(__dirname, {
     {
       files: ['src/domain/**', 'src/application/**'],
       rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            paths: [...noFrameworkPaths, ...noExecutionAll],
-            patterns: [
-              ...baseRestrictedPatterns,
-              noBackstage,
-              ...noFrameworkPatterns,
-            ],
-          },
-        ],
+        'no-restricted-imports': importsRule(
+          noExecutionAll,
+          baseRestrictedPatterns,
+        ),
         'no-restricted-globals': ['error', fetchGlobal],
         'no-eval': 'error',
         'no-implied-eval': 'error',
@@ -188,18 +194,10 @@ module.exports = require('@backstage/cli/config/eslint-factory')(__dirname, {
       // Pure code: no I/O and nothing asynchronous.
       files: ['src/domain/**'],
       rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            paths: [...noFrameworkPaths, ...noNodePaths],
-            patterns: [
-              ...baseRestrictedPatterns,
-              noBackstage,
-              ...noFrameworkPatterns,
-              ...noNodePatterns,
-            ],
-          },
-        ],
+        'no-restricted-imports': importsRule(noNodePaths, [
+          ...baseRestrictedPatterns,
+          ...noNodePatterns,
+        ]),
         'no-restricted-syntax': [
           'error',
           ...noModuleSyntax,
@@ -216,6 +214,18 @@ module.exports = require('@backstage/cli/config/eslint-factory')(__dirname, {
             message: 'The domain circle has no Promise.',
           },
         ],
+      },
+    },
+    {
+      // Test files may use the helpers in `__testUtils__`; the other limits of
+      // their circle stay.
+      files: testFilesOf('src/application'),
+      rules: { 'no-restricted-imports': importsRule(noExecutionAll, []) },
+    },
+    {
+      files: testFilesOf('src/domain'),
+      rules: {
+        'no-restricted-imports': importsRule(noNodePaths, noNodePatterns),
       },
     },
   ],

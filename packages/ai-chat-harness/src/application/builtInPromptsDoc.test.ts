@@ -23,13 +23,11 @@ import {
   REFERENCES_NOTICE,
   SUMMARY_LABEL,
   SUMMARY_NOTICE,
+  SUMMARY_PROMPT,
   TOOL_DIRECTORY_NOTICE,
   TOOL_DIRECTORY_USAGE,
-} from '../domain/modelInput/notices';
-import {
-  SUMMARY_PROMPT,
   UNTRUSTED_OUTPUT_NOTICE,
-} from '../domain/modelInput/types';
+} from '../domain/modelInput/notices';
 import { CONTEXT_NOTICE } from './steps/contextProviders';
 import { SKILL_TRUST_NOTICE } from './steps/skills';
 

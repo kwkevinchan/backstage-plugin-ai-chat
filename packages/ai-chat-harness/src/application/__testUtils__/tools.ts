@@ -16,8 +16,8 @@
 
 // The tools of the tests of the loop. Not exported from the package.
 
-import { tool } from '../domain/fixtures';
-import type { FakeTool } from './FakeToolGateway';
+import { tool } from '../../domain/__testUtils__/items';
+import type { FakeTool } from '../../testing';
 
 export const readTool: FakeTool = {
   descriptor: tool({ id: 'catalog:get-entity', readOnly: true }),

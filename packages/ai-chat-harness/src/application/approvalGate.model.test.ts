@@ -15,10 +15,10 @@
  */
 
 import fc from 'fast-check';
-import { approve, tool } from '../domain/fixtures';
+import { approve, tool } from '../domain/__testUtils__/items';
 import type { ItemBody } from '../domain';
 import { callTool, say, type FakeTool } from '../testing';
-import { fence, kit, sessionId } from '../testing/fixture';
+import { fence, kit, sessionId } from './__testUtils__/kit';
 
 const SEED = 20261209;
 

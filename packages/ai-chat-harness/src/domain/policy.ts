@@ -15,7 +15,7 @@
  */
 
 import type { ToolCallBody } from './item';
-import type { ToolDescriptor } from './tool';
+import { READ_CURRENT_PAGE_TOOL_ID, type ToolDescriptor } from './tool';
 
 /** @public */
 export type PolicyName = 'allow' | 'ask' | 'deny';
@@ -49,7 +49,7 @@ export function decidePolicy(
     return 'deny';
   }
   if (
-    tool.id === 'read_current_page' ||
+    tool.id === READ_CURRENT_PAGE_TOOL_ID ||
     tool.readOnly !== true ||
     tool.egress === true
   ) {
