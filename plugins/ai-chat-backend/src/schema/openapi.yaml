@@ -37,6 +37,8 @@ tags:
     description: Sessions that the retention removed and the backend kept in an object store (`aiChat.retention.expired`). Only the owner reads them, read-only; a share does not carry over. Another user's expired session answers 404, like one that does not exist.
   - name: Delegations
     description: Delegated-run execution plan drafts and pending actions awaiting owner confirmation or approval (`aiChat.delegation`). Returns 404 (`DelegationDisabled`) when delegation is disabled or inactive.
+  - name: MCP
+    description: 'Per-user OAuth 2.1 authorization lifecycle for MCP servers configured with `auth.mode: oauth`.'
 security:
   - JWT: []
 components:
