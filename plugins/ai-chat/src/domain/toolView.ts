@@ -18,6 +18,7 @@ import {
   TOOL_RESULT_NOT_KNOWN,
   type ChatToolDeniedReason,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import { parseInformationMissingDelegationResult } from './delegationResult';
 import type { ToolPart } from './types';
 
 /** The text of a call whose result was never stored although it may have run. */
@@ -65,16 +66,6 @@ export type ToolStatus =
   | 'unknown' // may have run; the result was not stored
   | 'not_run'; // did not run, because the run ended first
 
-/** Whether a tool output indicates delegation drafting stopped for missing information. */
-export function isDelegationInformationMissing(value: unknown): boolean {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    (value as Record<string, unknown>).mode === 'information_missing'
-  );
-}
-
 /** The id of the action of a tool part: the name that follows `tool-`. */
 export function toolIdOf(part: ToolPart): string {
   return part.type.startsWith('tool-')
@@ -87,4 +78,40 @@ export function titleOfTool(toolId: string): string {
   const name = toolId.split(/[:.]/).pop() || toolId;
   const words = name.replace(/[-_]+/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** What the screen reads of a call, from the props of a tool component. */
+export type ToolCallState = {
+  readonly result?: unknown;
+  readonly isError?: boolean;
+  readonly approval?: { readonly approved?: boolean; readonly reason?: string };
+};
+
+/**
+ * How the screen shows a call. A failed call carries its error text as the
+ * result, so a call whose result is not known and a call that did not run
+ * are told apart from a failure by that text.
+ */
+export function statusOfCall(call: ToolCallState): ToolStatus {
+  if (call.isError) {
+    if (call.result === RESULT_NOT_KNOWN) return 'unknown';
+    if (call.result === NOT_RUN) return 'not_run';
+    return 'failed';
+  }
+  if (call.result !== undefined) {
+    return parseInformationMissingDelegationResult(call.result)
+      ? 'needs_info'
+      : 'done';
+  }
+  if (call.approval) {
+    if (call.approval.approved === undefined) return 'waiting';
+    if (isSystemDeniedReason(call.approval.reason)) return 'blocked';
+    return call.approval.approved ? 'allowed' : 'rejected';
+  }
+  return 'running';
+}
+
+/** Whether a call shows as a card: it waited for a decision, or got one. */
+export function needsCard(call: Pick<ToolCallState, 'approval'>): boolean {
+  return Boolean(call.approval);
 }

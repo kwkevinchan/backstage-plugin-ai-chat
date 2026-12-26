@@ -17,10 +17,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ChatUiMessage } from '../domain/types';
 import {
-  DelegationAutoApproveCard,
   parseAutoApproveDelegationResult,
   PROPOSE_DELEGATION_TOOL,
-} from './DelegationAutoApproveCard';
+} from '../domain/delegationResult';
+import { DelegationAutoApproveCard } from './DelegationAutoApproveCard';
 import { renderThread } from './__testUtils__/renderThread';
 
 function proposeDelegationPart(

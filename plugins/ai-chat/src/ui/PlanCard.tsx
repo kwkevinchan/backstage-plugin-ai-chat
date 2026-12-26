@@ -20,8 +20,9 @@ import type {
   ChatPlanItemStatus,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { completedCount, planOfInput } from '../domain/plan';
+import { statusOfCall } from '../domain/toolView';
 import { cx } from './styles';
-import { statusOfCall, ToolCall } from './ToolCallCard';
+import { ToolCall } from './ToolCallCard';
 
 const STEP: Record<
   ChatPlanItemStatus,

@@ -18,15 +18,11 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toToolCall } from '../adapters/assistantUi/toThreadMessage';
 import type { ToolPart } from '../domain/types';
-import {
-  ApprovalCard,
-  formatJson,
-  hasInvisibleCharacters,
-  needsCard,
-  statusOfCall,
-  ToolCallRow,
-  type ToolCallProps,
-} from './ToolCallCard';
+import { formatJson, hasInvisibleCharacters } from '../domain/toolCallText';
+import { needsCard, statusOfCall } from '../domain/toolView';
+import { ApprovalCard } from './ApprovalCard';
+import { ToolCallRow } from './ToolCallCard';
+import type { ToolCallProps } from './ToolCallDetails';
 
 const base = {
   type: 'tool-dev-actions:restart-service',
