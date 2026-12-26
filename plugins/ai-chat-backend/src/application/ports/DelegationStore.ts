@@ -193,6 +193,15 @@ export interface DelegationStore {
     status: OpenDraftStatus;
   }): Promise<void>;
 
+  /**
+   * Downgrades a draft still in `auto_approve_pending` to `awaiting_confirm`
+   * when unexpired, or marks it `expired` when `expires_at <= nowIso`.
+   */
+  demoteAutoApprovePendingDraft(input: {
+    draftId: string;
+    nowIso: string;
+  }): Promise<void>;
+
   rejectDraft(input: {
     draftId: string;
     rootSessionId: string;

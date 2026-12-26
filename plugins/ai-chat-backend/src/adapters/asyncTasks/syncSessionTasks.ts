@@ -49,6 +49,7 @@ type TaskView = {
   snapshot: AsyncTaskSnapshot;
   note?: AsyncTaskNote;
   seq: number;
+  noteSeq: number;
   current: AsyncTaskSnapshot;
 };
 
@@ -109,7 +110,11 @@ async function syncAsyncTasks(
     due.map(async view => {
       const source = sourceOf(deps.sources, view.current.sourceId);
       if (!source) return;
-      const key = refreshKey(ctx.sessionId, view.current.taskId);
+      const key = refreshKey(
+        ctx.sessionId,
+        view.current.sourceId,
+        view.current.taskId,
+      );
       refreshedAt.set(key, nowMs);
       const timeout = AbortSignal.timeout(source.refresh.timeoutMs);
       const signal = AbortSignal.any([ctx.signal, timeout]);
@@ -127,15 +132,18 @@ async function syncAsyncTasks(
 }
 
 /**
- * The tasks of the session. A tool result counts only when the call it
- * answers is a dispatch action of the source the result names, so a result of
- * another tool that has the shape of a task is not taken for one.
+ * The tasks of the session, keyed by `(sourceId, taskId)`. A tool result
+ * counts only when the call it answers is a dispatch action of the source the
+ * result names, so a result of another tool that has the shape of a task is
+ * not taken for one. Notes only apply when `note.sourceId === view.snapshot.sourceId`
+ * and `item.seq > view.seq`, tracking `noteSeq` so out-of-order notes never
+ * overwrite newer state.
  */
 function collect(
   items: readonly Item[],
   sources: readonly AsyncTaskSourceConfig[],
 ): TaskView[] {
-  const byId = new Map<string, TaskView>();
+  const byKey = new Map<string, TaskView>();
   const dispatched = new Map<string, string>();
   for (const item of items) {
     if (item.kind === 'tool_call') dispatched.set(item.callId, item.toolId);
@@ -148,32 +156,39 @@ function collect(
         sources,
         item.output.sourceId,
         dispatched.get(item.callId),
-      ) &&
-      item.seq >= (byId.get(item.output.taskId)?.seq ?? -1)
+      )
     ) {
-      const previous = byId.get(item.output.taskId);
-      byId.set(item.output.taskId, {
-        snapshot: item.output,
-        note: previous?.note,
-        seq: item.seq,
-        current: item.output,
-      });
+      const key = taskKey(item.output.sourceId, item.output.taskId);
+      if (item.seq >= (byKey.get(key)?.seq ?? -1)) {
+        byKey.set(key, {
+          snapshot: item.output,
+          note: undefined,
+          seq: item.seq,
+          noteSeq: -1,
+          current: item.output,
+        });
+      }
     }
   }
   for (const item of items) {
     if (item.kind !== 'note') continue;
     const note = decodeAsyncTaskNote(item.text);
     if (!note) continue;
-    const view = byId.get(note.taskId);
-    if (!view || item.seq < view.seq) continue;
+    const view = byKey.get(taskKey(note.sourceId, note.taskId));
+    if (!view || item.seq <= view.seq || item.seq <= view.noteSeq) continue;
     view.note = note;
+    view.noteSeq = item.seq;
   }
-  for (const view of byId.values()) {
+  for (const view of byKey.values()) {
     view.current = view.note
       ? applyAsyncTaskNote(view.snapshot, view.note)
       : view.snapshot;
   }
-  return [...byId.values()];
+  return [...byKey.values()];
+}
+
+function taskKey(sourceId: string, taskId: string): string {
+  return `${sourceId}\0${taskId}`;
 }
 
 function isDispatchResult(
@@ -222,7 +237,11 @@ function shouldRefresh(
   const source = sourceOf(sources, view.current.sourceId);
   if (!source) return false;
   if (ctx.step === 1) return true;
-  const key = refreshKey(ctx.sessionId, view.current.taskId);
+  const key = refreshKey(
+    ctx.sessionId,
+    view.current.sourceId,
+    view.current.taskId,
+  );
   const noted = view.note ? Date.parse(view.note.at) : 0;
   const last = refreshedAt.get(key) ?? (Number.isFinite(noted) ? noted : 0);
   return nowMs - last >= source.refresh.minIntervalSeconds * 1000;
@@ -366,6 +385,10 @@ function pruneRefreshedAt(
   }
 }
 
-function refreshKey(sessionId: string, taskId: string): string {
-  return `${sessionId}\0${taskId}`;
+function refreshKey(
+  sessionId: string,
+  sourceId: string,
+  taskId: string,
+): string {
+  return `${sessionId}\0${sourceId}\0${taskId}`;
 }

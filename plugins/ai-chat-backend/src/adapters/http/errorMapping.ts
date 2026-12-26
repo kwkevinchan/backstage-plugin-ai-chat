@@ -32,9 +32,12 @@ import {
   DelegationAlreadyActive,
   DelegationDisabled,
   DelegationDraftConflict,
+  DelegationDraftEmptySteps,
+  DelegationDraftFormatInvalid,
   DelegationDraftNotFound,
   DelegationDraftInformationMissing,
   DelegationDraftInputInvalid,
+  DelegationDraftTimeout,
   DelegationDraftUserMessageMissing,
   DelegationEntityDenied,
   DelegationIdpTokenRequired,
@@ -182,7 +185,9 @@ const ANSWERS: readonly [(error: Error) => Error, readonly ErrorClass[]][] = [
   [named(413), [AttachmentTooLarge]],
   [named(415), [UnsupportedAttachmentType]],
   [named(429), [TooManyActiveRuns, AsyncTaskPollLimited]],
+  [named(502), [DelegationDraftFormatInvalid, DelegationDraftEmptySteps]],
   [named(503), [BackendBusy]],
+  [named(504), [DelegationDraftTimeout]],
 ];
 
 /**

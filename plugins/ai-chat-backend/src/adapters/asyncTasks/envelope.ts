@@ -17,9 +17,21 @@
 import type { JsonObject } from '@kwkevinchan/ai-chat-harness';
 import {
   deletePointer,
+  exceedsJsonDepth,
   readPointer,
   writePointer,
 } from '../../domain/jsonPointer';
+
+/** Maximum allowed JSON object/array nesting depth for async task dispatch arguments. */
+export const MAX_TASK_INPUT_DEPTH = 64;
+
+/** Returns true when `value` exceeds the allowed nesting depth for async task inputs. */
+export function hasExcessiveNesting(
+  value: unknown,
+  maxDepth: number = MAX_TASK_INPUT_DEPTH,
+): boolean {
+  return exceedsJsonDepth(value, maxDepth);
+}
 
 export type TaskEnvelope = {
   requestedBy: string;
@@ -109,6 +121,7 @@ export function normalizeTaskArguments(
     grantKey?: string;
   },
 ): JsonObject {
+  if (hasExcessiveNesting(input)) return input;
   let out = input;
   if (options.argumentsPointer) {
     out = normalizeArgumentContainer(out, options.argumentsPointer, true);

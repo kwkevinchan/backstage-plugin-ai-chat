@@ -683,6 +683,9 @@
   - 400 `DelegationEntityDenied`：步驟指向的 Catalog 實體被 `aiChat.delegation.denyEntities` 封鎖。
   - 403 `DelegatedApprovalForbidden`。
   - 404 `DelegationDisabled`，或對話不存在、呼叫者不是擁有者。
+  - 502 `DelegationDraftFormatInvalid`：起草模型沒有回傳有效的執行計畫 JSON 物件。
+  - 502 `DelegationDraftEmptySteps`：起草的執行計畫經清理後沒有任何有效步驟。
+  - 504 `DelegationDraftTimeout`：起草模型呼叫超過設定的逾時上限。
 - 權限：詢問 `ai-chat.session.read`。沒通過時回 404。決定計畫能不能自動核准時，也詢問 `ai-chat.delegation.auto-approve`。
 
 ### `GET /sessions/{id}/delegations/drafts`
@@ -883,6 +886,9 @@
 | 400  | `DelegationDraftUserMessageMissing` | 對話沒有自己的使用者訊息可以起草計畫                                                                                               |
 | 400  | `DelegationDraftInformationMissing` | 計畫還缺使用者沒給的資訊                                                                                                           |
 | 400  | `DelegationDraftInputInvalid`       | 工作流步驟的輸入不符合該工作流的契約                                                                                               |
+| 502  | `DelegationDraftFormatInvalid`      | 起草模型沒有回傳有效的執行計畫 JSON 物件                                                                                           |
+| 502  | `DelegationDraftEmptySteps`         | 起草的執行計畫經清理後沒有任何有效步驟                                                                                             |
+| 504  | `DelegationDraftTimeout`            | 起草模型呼叫超過設定的逾時上限                                                                                                     |
 | 400  | `DelegationEntityDenied`            | 起草的步驟指向被 `aiChat.delegation.denyEntities` 封鎖的實體                                                                       |
 | 400  | `DelegationOAuthStateInvalid`       | OAuth `state` 缺少、過期、已使用、登入的人不是擁有者，或離線授權未啟用                                                             |
 | 400  | `DelegationWorkflowError`           | 工作流目標不能用，或離線授權未啟用。這個名稱的 HTTP 狀態來自錯誤上的 `statusCode`                                                  |

@@ -89,4 +89,12 @@ export type DelegationServiceOptions = {
   autoApproveCooldownHours: number;
   /** The page of a session, without its id, for the way back after sign-in. */
   notificationLinkPath: string;
+  /** Per-query timeout (ms) for status queries against Temporal. */
+  statusQueryTimeoutMs?: number;
+  /** Total wall-clock latency budget (ms) for batch fallback reconciliation. */
+  reconcileBudgetMs?: number;
+  /** Max concurrent status queries during fallback reconciliation. */
+  reconcileConcurrency?: number;
+  /** Timeout (ms) for compensating `stopDelegation` when `createRecord` fails. */
+  compensationStopTimeoutMs?: number;
 };

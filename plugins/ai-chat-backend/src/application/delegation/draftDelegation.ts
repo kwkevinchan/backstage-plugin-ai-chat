@@ -31,6 +31,7 @@ import {
   type DraftWorkflow,
   type Session,
 } from '../../domain';
+import { withTimeout } from '../abort';
 import { createAuthorizationUrl } from './authorizeDelegation';
 import {
   assertNotDelegated,
@@ -44,6 +45,10 @@ import { toPublicDraft } from './delegationViews';
 import { readConversation, readLatestUserMessage } from './draftConversation';
 import type { DelegationServiceOptions } from './options';
 import { buildWorkflowSteps } from './startDelegation';
+import {
+  DEFAULT_RECONCILE_BUDGET_MS,
+  DEFAULT_STATUS_QUERY_TIMEOUT_MS,
+} from './syncDelegation';
 
 /** How long a draft waits for the confirmation (30 minutes). */
 const DRAFT_EXPIRY_SECONDS = 1800;
@@ -132,14 +137,28 @@ export async function proposePlan(
       autoApproveSkippedReasons: skippedReasons,
     };
   }
-  const { authorizationUrl } = await createAuthorizationUrl(deps, offlineAuth, {
-    draftId: draft.id,
-    sessionId: session.id,
-    ownerRef: session.ownerRef,
-    plan,
-    now,
-  });
-  return { mode: 'auto_approved', plan, authorizationUrl };
+  try {
+    const { authorizationUrl } = await createAuthorizationUrl(
+      deps,
+      offlineAuth,
+      {
+        draftId: draft.id,
+        sessionId: session.id,
+        ownerRef: session.ownerRef,
+        plan,
+        now,
+      },
+    );
+    return { mode: 'auto_approved', plan, authorizationUrl };
+  } catch (error) {
+    await deps.store
+      .demoteAutoApprovePendingDraft({
+        draftId: draft.id,
+        nowIso: deps.clock.now().toISOString(),
+      })
+      .catch(() => {});
+    throw error;
+  }
 }
 
 export async function listDrafts(
@@ -334,6 +353,11 @@ async function hasRecentCircuitBreakerTrip(
     limit: MAX_RECENT_DELEGATIONS,
   });
 
+  const queryTimeoutMs =
+    deps.statusQueryTimeoutMs ?? DEFAULT_STATUS_QUERY_TIMEOUT_MS;
+  const budgetMs = deps.reconcileBudgetMs ?? DEFAULT_RECONCILE_BUDGET_MS;
+  const deadline = Date.now() + budgetMs;
+
   for (const record of recent) {
     if (
       record.circuitBreakerTripped &&
@@ -343,10 +367,15 @@ async function hasRecentCircuitBreakerTrip(
       return true;
     }
     if (hasDelegationEnded(record.status)) continue;
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) break;
     try {
-      const live = await deps.workflowClient.getStatus({
-        workflowId: record.workflowId,
-      });
+      const live = await withTimeout(
+        deps.workflowClient.getStatus({
+          workflowId: record.workflowId,
+        }),
+        Math.max(1, Math.min(queryTimeoutMs, remainingMs)),
+      );
       if (
         live?.circuitBreakerTripped &&
         (live.circuitBreakerTrippedAt ?? now.getTime()) >= cutoffMs
@@ -354,7 +383,7 @@ async function hasRecentCircuitBreakerTrip(
         return true;
       }
     } catch {
-      // Do not fail drafting on a transient status query; keep checking other records.
+      // Do not fail drafting on a transient or timed-out status query; keep checking other records.
     }
   }
   return false;

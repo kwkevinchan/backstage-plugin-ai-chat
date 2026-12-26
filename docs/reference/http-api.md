@@ -683,6 +683,9 @@ Drafts an execution plan from the latest user message the owner wrote in this Se
   - 400 `DelegationEntityDenied`: a step targets a Catalog entity blocked by `aiChat.delegation.denyEntities`.
   - 403 `DelegatedApprovalForbidden`.
   - 404 `DelegationDisabled`, or the Session does not exist, or the caller is not the owner.
+  - 502 `DelegationDraftFormatInvalid`: the drafting model did not return a valid execution plan JSON object.
+  - 502 `DelegationDraftEmptySteps`: the drafted execution plan contained no valid steps after sanitization.
+  - 504 `DelegationDraftTimeout`: the drafting model call exceeded the configured draft timeout.
 - Permissions: queries `ai-chat.session.read`. A denial returns 404. While deciding whether the plan can be approved automatically, it also queries `ai-chat.delegation.auto-approve`.
 
 ### `GET /sessions/{id}/delegations/drafts`
@@ -888,6 +891,9 @@ Mapping of `error.name` to HTTP status codes. Implemented in `plugins/ai-chat-ba
 | 400    | `DelegationDraftUserMessageMissing` | The Session has no user message of its own to draft a plan from                                                                                             |
 | 400    | `DelegationDraftInformationMissing` | The plan still needs information the user has not given                                                                                                     |
 | 400    | `DelegationDraftInputInvalid`       | A workflow step's input does not match that workflow's contract                                                                                             |
+| 502    | `DelegationDraftFormatInvalid`      | The drafting model did not return a valid execution plan JSON object                                                                                        |
+| 502    | `DelegationDraftEmptySteps`         | The drafted execution plan contained no valid steps after sanitization                                                                                      |
+| 504    | `DelegationDraftTimeout`            | The drafting model call exceeded the configured draft timeout                                                                                               |
 | 400    | `DelegationEntityDenied`            | A drafted step targets an entity blocked by `aiChat.delegation.denyEntities`                                                                                |
 | 400    | `DelegationOAuthStateInvalid`       | OAuth `state` is missing, expired, or already used, the signed-in user is not the owner, or offline authorization is not enabled                            |
 | 400    | `DelegationWorkflowError`           | A workflow target cannot be used, or offline authorization is not enabled. The HTTP status is the error's `statusCode`                                      |

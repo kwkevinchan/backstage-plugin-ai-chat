@@ -19,6 +19,7 @@ import { withoutChatFields } from '../../adapters/asyncTasks/dispatchInput';
 import { dispatchAuth } from '../../adapters/tokenExchange/context';
 import { encryptTicket } from '../../adapters/tokenExchange/jwe';
 import {
+  AuditedToolGateway,
   CancelRun,
   CreateSession,
   DecideApproval,
@@ -389,7 +390,7 @@ function asyncTaskUseCases({ ports, loop, settings }: UseCaseDeps) {
       access,
       runs: ports.runs,
       items,
-      tools: ports.tools,
+      tools: new AuditedToolGateway(ports.tools, ports.audit, logger),
       agents: ports.agents,
       sources: dispatch?.sources ?? [],
       dispatchAuth,
@@ -399,6 +400,9 @@ function asyncTaskUseCases({ ports, loop, settings }: UseCaseDeps) {
       logger,
       settings,
       supervisor: loop.supervisor,
+      ...(ports.heartbeatMs !== undefined && {
+        heartbeatMs: ports.heartbeatMs,
+      }),
     }),
     reauthAsyncTask: new ReauthAsyncTask({
       sessions,

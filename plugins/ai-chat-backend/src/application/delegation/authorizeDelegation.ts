@@ -38,7 +38,11 @@ import {
 } from './checks';
 import { parseStoredPlan } from './delegationViews';
 import type { DelegationServiceOptions } from './options';
-import { buildWorkflowSteps, startWorkflowForPlan } from './startDelegation';
+import {
+  buildWorkflowSteps,
+  DelegationCompensationFailedError,
+  startWorkflowForPlan,
+} from './startDelegation';
 import { assertTokenOfOwner } from './verifyTokenOwner';
 
 /** How long the user has to come back from the sign-in page (10 minutes). */
@@ -161,6 +165,7 @@ export async function completeOfflineAuthCallback(
 
   const returnUrl = sessionReturnUrl(deps, offlineAuth, stored);
   if (input.error) {
+    await demotePendingDraft(deps, stored.draftId);
     return {
       sessionId: stored.sessionId,
       redirectUrl: withAuthError(returnUrl, offlineAuth, input.error),
@@ -168,16 +173,28 @@ export async function completeOfflineAuthCallback(
   }
   const code = input.code?.trim();
   if (!code) {
+    await demotePendingDraft(deps, stored.draftId);
     throw new DelegationOAuthStateInvalid('Missing OAuth authorization code');
   }
 
-  const tokens = await deps.offlineAuthPort.exchangeAuthorizationCode({
-    offlineAuth,
-    code,
-    codeVerifier: stored.codeVerifier,
-  });
+  let tokens: Awaited<
+    ReturnType<
+      DelegationServiceOptions['offlineAuthPort']['exchangeAuthorizationCode']
+    >
+  >;
+  try {
+    tokens = await deps.offlineAuthPort.exchangeAuthorizationCode({
+      offlineAuth,
+      code,
+      codeVerifier: stored.codeVerifier,
+    });
+  } catch (error) {
+    await demotePendingDraft(deps, stored.draftId);
+    throw error;
+  }
   const { refreshToken } = tokens;
   if (!refreshToken) {
+    await demotePendingDraft(deps, stored.draftId);
     throw new DelegationWorkflowError(
       'Identity provider did not issue an offline refresh token',
       502,
@@ -212,14 +229,42 @@ export async function completeOfflineAuthCallback(
     };
   } catch (error) {
     await revokeUnusedToken(deps, offlineAuth, refreshToken);
+    if (error instanceof DelegationCompensationFailedError) {
+      // Compensation stop failed: keep the draft claimed so the user cannot
+      // trigger a duplicate workflow alongside the running orphan.
+      throw error;
+    }
     if (claim) {
+      // Always downgrade to `awaiting_confirm` (never back to
+      // `auto_approve_pending`) so the user can manually approve or reject.
       await deps.store.revertDraftToAwaitingConfirm({
         draftId: claim.draft.id,
-        status: claim.previousStatus,
+        status: 'awaiting_confirm',
         nowIso: deps.clock.now().toISOString(),
       });
+    } else {
+      await demotePendingDraft(deps, stored.draftId);
     }
     throw error;
+  }
+}
+
+/** Downgrades an `auto_approve_pending` draft to `awaiting_confirm` (or `expired`). */
+async function demotePendingDraft(
+  deps: DelegationServiceOptions,
+  draftId: string,
+): Promise<void> {
+  try {
+    await deps.store.demoteAutoApprovePendingDraft({
+      draftId,
+      nowIso: deps.clock.now().toISOString(),
+    });
+  } catch (error) {
+    deps.logger.warn(
+      `Could not downgrade pending auto-approve draft ${draftId}: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
   }
 }
 
