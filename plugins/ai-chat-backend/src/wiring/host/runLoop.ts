@@ -33,8 +33,8 @@ import {
   type RunSettings,
   type RunTelemetry,
 } from '../../application';
-import { AgentRuntimeDispatcher } from '../../application/AgentRuntimeDispatcher';
-import { ExternalRuntimeRunner } from '../../application/ExternalRuntimeRunner';
+import { AgentRuntimeDispatcher } from '../../application/externalRuntime/AgentRuntimeDispatcher';
+import { ExternalRuntimeRunner } from '../../application/externalRuntime/ExternalRuntimeRunner';
 import type { ActivityNotifier } from '../../application/run/notifyActivity';
 import type { HostPorts } from '../../host';
 

@@ -20,7 +20,7 @@ import type {
   HarnessEvent,
   RunOutcome,
 } from '@kwkevinchan/ai-chat-harness';
-import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { isExternalAgent } from './externalAgent';
 import type { ExternalRuntimeRunner } from './ExternalRuntimeRunner';
 
 /**
@@ -40,9 +40,8 @@ export class AgentRuntimeDispatcher implements Pick<AdvanceRun, 'execute'> {
   execute(
     req: AdvanceRunRequest,
   ): AsyncGenerator<HarnessEvent, RunOutcome, void> {
-    if (!req.agent.runtime || req.agent.runtime === DEFAULT_AGENT_RUNTIME) {
-      return this.deps.harness.execute(req);
-    }
-    return this.deps.external.execute(req);
+    return isExternalAgent(req.agent)
+      ? this.deps.external.execute(req)
+      : this.deps.harness.execute(req);
   }
 }

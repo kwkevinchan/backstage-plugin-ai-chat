@@ -8,8 +8,8 @@ English | [繁體中文](../zh-TW/code-tour/07-modules.md)
   - `plugins/ai-chat-node/src/safeExternalUrl.ts`
   - `plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.ts`
   - `plugins/ai-chat-backend/src/adapters/backstage/agentShape.ts`
-  - `plugins/ai-chat-backend/src/application/AgentRuntimeDispatcher.ts`
-  - `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.ts`
+  - `plugins/ai-chat-backend/src/application/externalRuntime/AgentRuntimeDispatcher.ts`
+  - `plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts`
   - `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.ts`
 - **Reference commit**: `0cd9dd1`
 - **Reading depth**: External modules (overview)
@@ -50,17 +50,17 @@ The external platform decides itself whether to call tools and how. This plugin 
 3. **Dispatch.**
    - **What**: `AgentRuntimeDispatcher.execute` looks at `agent.runtime`. If it is not set or is `harness`, it gives the Run to `AdvanceRun`. In other cases, it gives the Run to `ExternalRuntimeRunner`.
    - **Why**: `RunSupervisor` sees only one `execute`. The slots, the lease renewal, the stop and the shutdown do not need two versions.
-   - **Where**: `plugins/ai-chat-backend/src/application/AgentRuntimeDispatcher.ts#AgentRuntimeDispatcher`
+   - **Where**: `plugins/ai-chat-backend/src/application/externalRuntime/AgentRuntimeDispatcher.ts#AgentRuntimeDispatcher`
 4. **Collect the input of one turn.**
    - **What**: `ExternalRuntimeRunner` reads the stored external thread pointer, applies `requestsPerMinute` (the key is `runtime:<id>`), and finds the latest user message. It reads the bound entities with the identity of the user to make a summary, and then adds the references and the attachments. The content of an attachment is read only when `bytes()` is called.
    - **Why**: The external platform does not get the Backstage token of the user. It gets only `userEntityRef` and content that passed the permission checks.
    - **Where**:
-     - `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
+     - `plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
      - `plugins/ai-chat-backend/src/adapters/persistence/KnexExternalThreadRepository.ts#KnexExternalThreadRepository`
 5. **Write the events as items.**
    - **What**: `text.delta` and `reasoning.delta` go to the page first. At the end, one `agent_message` and one `reasoning` item are written. `tool.progress` is written as a read-only `tool_call` with `allow` and a `tool_result`. The output first goes through the `toolOutput` rules, and is then cut to length. `artifact` is written as a `note`. `thread.state` updates the external thread pointer, which is stored when `runTurn` finishes.
    - **Why**: Because the items are the same as those of the built-in loop, the screen, shares and forks do not need to know the source of the Run.
-   - **Where**: `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
+   - **Where**: `plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
 6. **Async task handoff.**
    - **What**: An `async.task` event is written as a pair of `tool_call` and `tool_result`. The tool id is `<runtime id>:dispatch-task`, and the result is an `AsyncTaskSnapshot`. After the write, the runner stops reading `runTurn`, and the Run ends as `completed`.
    - **Why**: After the handoff, the Run does not need to hold a slot and wait for the external platform. The card and the status refresh use the path of [06 — Async Tasks](06-async-tasks.md).
@@ -68,7 +68,7 @@ The external platform decides itself whether to call tools and how. This plugin 
 7. **Stop and errors.**
    - **What**: When the signal of the Run aborts, `ExternalRuntimeRunner` calls `runtime.cancel` with the current external thread id and task id. A failure only writes a log. When `runTurn` throws an error, the Run ends as `failed`, and the page sees only a fixed text.
    - **Why**: The remote cancel is best effort, and the Run does not get stuck because of it. The original error text can carry internal information of the external platform.
-   - **Where**: `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
+   - **Where**: `plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
 8. **The capability checks.**
    - **What**: For a runtime that does not declare `images`, a message with images is refused. For a runtime that does not declare `insertMessage`, `POST /sessions/:id/runs/:runId/messages` returns 409 `InsertNotSupported`.
    - **Why**: All three modules declare `images: false` and `insertMessage: false`. The user must know first that the message cannot go in.
@@ -86,7 +86,7 @@ The external platform decides itself whether to call tools and how. This plugin 
 
 | Rule                                                                                                                              | Test that guards it                                                                                             |
 | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Events map to items; tool progress is a read-only call; reading of `runTurn` stops after a handoff; errors show only a fixed text | `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.test.ts`                                         |
+| Events map to items; tool progress is a read-only call; reading of `runTurn` stops after a handoff; errors show only a fixed text | `plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.test.ts`                         |
 | Through `RunSupervisor`, external runtimes advance `readUpToSeq`, run once per message, drain queued turns, and reject inserts    | `plugins/ai-chat-backend/src/integration/externalRuntimeFlows.test.ts`                                          |
 | Registration refuses `harness`, duplicate ids and objects without `runTurn`                                                       | `plugins/ai-chat-backend/src/adapters/backstage/AiChatHarnessRegistry.test.ts`                                  |
 | An Agent with an external runtime cannot set `toolsets`, `skills`, `model` or `planning`                                          | `plugins/ai-chat-backend/src/integration/externalRuntimeConfig.test.ts`                                         |

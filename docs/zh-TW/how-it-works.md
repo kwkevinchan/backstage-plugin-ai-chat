@@ -210,6 +210,6 @@
 
 ## 外部 AgentRuntime 的 Run
 
-Agent 設了 `runtime` 時，`plugins/ai-chat-backend/src/application/AgentRuntimeDispatcher.ts#AgentRuntimeDispatcher` 把 Run 交給 `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`，不走內建迴圈。前面的路由、擁有者檢查、Run、租約、串流和停止都一樣。外部平台怎麼呼叫工具，由它自己決定。
+Agent 設了 `runtime` 時，`plugins/ai-chat-backend/src/application/externalRuntime/AgentRuntimeDispatcher.ts#AgentRuntimeDispatcher` 把 Run 交給 `plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`，不走內建迴圈。前面的路由、擁有者檢查、Run、租約、串流和停止都一樣。外部平台怎麼呼叫工具，由它自己決定。
 
 回到[文件索引](README.md)，或繼續讀[概念對照表](concepts-to-plugin.md)。

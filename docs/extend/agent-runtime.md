@@ -3,7 +3,7 @@ English | [繁體中文](../zh-TW/extend/agent-runtime.md)
 # Write an External AgentRuntime Module
 
 - **Main interfaces**: `aiChatHarnessExtensionPoint`, `AgentRuntime` (`@kwkevinchan/backstage-plugin-ai-chat-node`)
-- **Code location**: `plugins/ai-chat-node/src/agentRuntime.ts#AgentRuntime`, `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
+- **Code location**: `plugins/ai-chat-node/src/agentRuntime.ts#AgentRuntime`, `plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts#ExternalRuntimeRunner`
 - **Reference module**: `plugins/ai-chat-backend-module-example/src/module.ts#aiChatExampleModule`
 
 This page writes a backend module that registers a new AgentRuntime. The example runtime is `helpdesk`. It sends each user message to the HTTP API of a helpdesk system, and puts the answer back into the Session.

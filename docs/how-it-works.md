@@ -210,6 +210,6 @@ These rules apply when many backends share one database.
 
 ## Runs of an external AgentRuntime
 
-If an Agent sets `runtime`, `plugins/ai-chat-backend/src/application/AgentRuntimeDispatcher.ts#AgentRuntimeDispatcher` gives the Run to `plugins/ai-chat-backend/src/application/ExternalRuntimeRunner.ts#ExternalRuntimeRunner` instead of the built-in loop. The route, the owner check, the Run, the lease, the stream and the stop are the same as before. The external platform decides how it calls tools.
+If an Agent sets `runtime`, `plugins/ai-chat-backend/src/application/externalRuntime/AgentRuntimeDispatcher.ts#AgentRuntimeDispatcher` gives the Run to `plugins/ai-chat-backend/src/application/externalRuntime/ExternalRuntimeRunner.ts#ExternalRuntimeRunner` instead of the built-in loop. The route, the owner check, the Run, the lease, the stream and the stop are the same as before. The external platform decides how it calls tools.
 
 Back to the [documentation index](README.md), or continue with the [concepts map](concepts-to-plugin.md).

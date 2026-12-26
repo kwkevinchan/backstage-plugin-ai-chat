@@ -32,7 +32,7 @@ import {
   InsertNotSupported,
   type Principal,
   type Session,
-} from '../domain';
+} from '../../domain';
 import { AgentRuntimeDispatcher } from './AgentRuntimeDispatcher';
 import { ExternalRuntimeRunner } from './ExternalRuntimeRunner';
 import type {
@@ -40,11 +40,11 @@ import type {
   ExternalThreadRepository,
   Logger,
   ModelCallLimiter,
-} from './ports';
-import { InsertMessage } from './run/InsertMessage';
-import { ListSessionTools } from './usecases/ListSessionTools';
-import { QueueService } from './usecases/QueueService';
-import { UploadAttachment } from './usecases/UploadAttachment';
+} from '../ports';
+import { InsertMessage } from '../run/InsertMessage';
+import { ListSessionTools } from '../usecases/ListSessionTools';
+import { QueueService } from '../usecases/QueueService';
+import { UploadAttachment } from '../usecases/UploadAttachment';
 
 const jane: Principal = {
   userRef: 'user:default/jane',
