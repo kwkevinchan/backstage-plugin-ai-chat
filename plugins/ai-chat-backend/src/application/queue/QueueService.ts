@@ -22,15 +22,19 @@ import type {
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   EmptyMessage,
+  ImagesNotSupported,
   QueuedMessageNotFound,
+  RunNotFound,
   type PageSnapshotSettings,
   type Principal,
   type QueuedMessage,
 } from '../../domain';
 import {
   bindAttachments,
+  resolveSessionImagesEnabled,
   type ImageSettings,
 } from '../attachments/attachments';
+import type { ModelCatalog } from '../models/ModelCatalog';
 import { assertInsertSupported } from '../externalRuntime/externalAgent';
 import {
   resolvePageContextForMessage,
@@ -109,6 +113,7 @@ export interface QueueServiceDeps {
   pageContext?: PageContextSettings;
   tools?: Pick<ToolGateway, 'list'>;
   agents?: Pick<AgentCatalog, 'agent' | 'policy'>;
+  models?: ModelCatalog;
   runtimes?: ReadonlyMap<string, AgentRuntime>;
   startNext: Pick<StartNextQueued, 'execute'>;
   logger?: Logger;
@@ -155,7 +160,7 @@ export class QueueService {
     const { sessions, queue, maxMessages } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
-    await bindAttachments(this.deps, session.id, input.attachmentIds);
+    await bindAttachments(this.deps, session, input.attachmentIds);
     const references = await resolveReferences(
       this.deps,
       input.principal,
@@ -180,8 +185,9 @@ export class QueueService {
 
   /**
    * Moves a queued message into a running run as an inserted message (IN-20).
-   * Throws `NotSessionOwner`, `InsertNotSupported`, `RunNotRunning`,
-   * `QueuedMessageNotFound`, `InsertLimitReached`, or `TooManyImageBytes`.
+   * Throws `NotSessionOwner`, `InsertNotSupported`, `ImagesNotSupported`,
+   * `RunNotRunning`, `QueuedMessageNotFound`, `InsertLimitReached`, or
+   * `TooManyImageBytes`.
    */
   async insert(input: {
     principal: Principal;
@@ -194,6 +200,30 @@ export class QueueService {
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
     await assertInsertSupported(this.deps, session.agentId);
+    if (typeof queue.list === 'function') {
+      const queued = (await queue.list(session.id)).find(
+        message => message.id === input.queuedId,
+      );
+      if (queued && queued.attachments.length > 0) {
+        let runModelId: string | undefined;
+        if (typeof this.deps.runs?.get === 'function') {
+          try {
+            const run = await this.deps.runs.get(input.runId);
+            if (run.sessionId === session.id) {
+              runModelId = run.modelId;
+            }
+          } catch (error) {
+            if (!(error instanceof RunNotFound)) throw error;
+          }
+        }
+        const imagesEnabled = await resolveSessionImagesEnabled(
+          this.deps,
+          session,
+          runModelId !== undefined ? { modelId: runModelId } : undefined,
+        );
+        if (!imagesEnabled) throw new ImagesNotSupported();
+      }
+    }
     return queue.insert(session.id, input.queuedId, input.runId, {
       maxInsertsPerRun,
       maxImageBytesPerInput,
@@ -228,7 +258,7 @@ export class QueueService {
     if (next.text.length === 0 && next.attachmentIds.length === 0) {
       throw new EmptyMessage();
     }
-    await bindAttachments(this.deps, session.id, input.patch.attachmentIds);
+    await bindAttachments(this.deps, session, input.patch.attachmentIds);
     const { references, page, ...patch } = input.patch;
     return queue.update(session.id, input.queuedId, {
       ...patch,

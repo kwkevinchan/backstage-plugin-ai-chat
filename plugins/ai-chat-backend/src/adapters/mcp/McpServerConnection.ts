@@ -21,7 +21,7 @@ import type { McpServerConfig } from '../../config/mcp';
 import { stableStringify } from '../tools/schemaHash';
 import { toolError } from '../tools/toolGuard';
 import type { McpCredentialExtras } from './mcpCredentials';
-import { McpEndpoint, type RawMcpTool } from './McpEndpoint';
+import { McpEndpoint, type ListToolsResult } from './McpEndpoint';
 import type { McpToolIntegrityEvent } from './mcpToolIntegrity';
 
 /** Most connections one server keeps for different sets of extra credentials. */
@@ -66,8 +66,8 @@ export class McpServerConnection {
   listTools(
     extras: McpCredentialExtras | undefined,
     signal?: AbortSignal,
-  ): Promise<RawMcpTool[]> {
-    if (this.closed) return Promise.resolve([]);
+  ): Promise<ListToolsResult> {
+    if (this.closed) return Promise.resolve({ ok: false });
     return this.using(extras, endpoint => endpoint.listTools(signal));
   }
 

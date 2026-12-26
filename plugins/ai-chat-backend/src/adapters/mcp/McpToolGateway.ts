@@ -191,8 +191,12 @@ export class McpToolGateway implements ToolGateway {
       this.connections.map(async connection => {
         try {
           const extras = await this.extrasFor(connection.server.id, ctx);
-          const raw = await connection.listTools(extras, signal);
-          return raw
+          const listed = await connection.listTools(extras, signal);
+          if (!listed.ok) {
+            failedPrefixes.add(connection.server.prefix);
+            return [];
+          }
+          return listed.tools
             .filter(tool => isMcpToolOffered(connection.server, tool.name))
             .map(tool => this.describe(connection.server, tool, toolsets));
         } catch (error) {

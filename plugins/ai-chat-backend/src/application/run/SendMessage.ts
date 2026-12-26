@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { DEFAULT_MODEL_ID, type ModelCatalog } from '../models/ModelCatalog';
+import type { ModelCatalog } from '../models/ModelCatalog';
 import {
   CONTEXT_PROVIDER_TIMEOUT_MS,
   type Clock,
@@ -150,16 +150,11 @@ export class SendMessage {
       session,
       input,
     );
-    const imagesEnabled =
-      resolved.modelId !== DEFAULT_MODEL_ID
-        ? resolved.metadata.images
-        : this.deps.images.enabled;
     const attachments = await bindAttachments(
       this.deps,
-      session.id,
+      session,
       input.attachmentIds,
-      session.agentId,
-      { imagesEnabled },
+      { agent, resolved },
     );
     const references = await resolveReferences(
       this.deps,

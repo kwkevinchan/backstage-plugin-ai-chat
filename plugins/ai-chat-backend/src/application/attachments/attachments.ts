@@ -14,7 +14,10 @@
  * limitations under the License.
  */
 
-import type { AttachmentRef } from '@kwkevinchan/ai-chat-harness';
+import type {
+  AgentDefinition,
+  AttachmentRef,
+} from '@kwkevinchan/ai-chat-harness';
 import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
   AttachmentNotFound,
@@ -23,11 +26,13 @@ import {
   UnknownAttachment,
   type AttachmentMeta,
   type ImageLimits,
+  type Session,
 } from '../../domain';
 import {
   agentOrUndefined,
   isExternalAgent,
 } from '../externalRuntime/externalAgent';
+import { DEFAULT_MODEL_ID, type ModelCatalog } from '../models/ModelCatalog';
 import type { AgentCatalog, AttachmentStore } from '../ports';
 
 /**
@@ -56,20 +61,88 @@ export async function assertRuntimeSupportsImages(
     runtimes?: ReadonlyMap<string, AgentRuntime>;
   },
   agentId: string,
+  agent?: Pick<AgentDefinition, 'id' | 'model' | 'allowedModels' | 'runtime'>,
 ): Promise<void> {
-  if (!deps.agents || !deps.runtimes) return;
-  const agent = await agentOrUndefined(deps.agents, agentId);
-  if (!agent || !isExternalAgent(agent)) return;
-  const runtime = deps.runtimes.get(agent.runtime);
+  if (!deps.runtimes) return;
+  const resolvedAgent =
+    agent ??
+    (deps.agents ? await agentOrUndefined(deps.agents, agentId) : undefined);
+  if (!resolvedAgent || !isExternalAgent(resolvedAgent)) return;
+  const runtime = deps.runtimes.get(resolvedAgent.runtime);
   if (runtime?.capabilities?.images !== true) {
     throw new ImagesNotSupported();
   }
 }
 
 /**
+ * Single source of truth for whether a session accepts image attachments.
+ *
+ * Precedence:
+ * 1. External runtime `capabilities.images` when the agent uses an external
+ *    runtime and runtimes are wired.
+ * 2. Resolved model `metadata.images` from explicit `modelId` -> `session.modelId`
+ *    -> agent default model (`models.defaultModelIdFor`), falling back to
+ *    global `images.enabled` for `DEFAULT_MODEL_ID` or when `models` is absent.
+ */
+export async function resolveSessionImagesEnabled(
+  deps: {
+    images: Pick<ImageSettings, 'enabled'>;
+    agents?: Pick<AgentCatalog, 'agent'>;
+    models?: ModelCatalog;
+    runtimes?: ReadonlyMap<string, AgentRuntime>;
+  },
+  session: Pick<Session, 'agentId' | 'modelId'>,
+  opts?: {
+    agent?: Pick<AgentDefinition, 'id' | 'model' | 'allowedModels' | 'runtime'>;
+    modelId?: string;
+    resolved?: { modelId: string; metadata: { images: boolean } };
+  },
+): Promise<boolean> {
+  const agent =
+    opts?.agent ??
+    (deps.agents
+      ? await agentOrUndefined(deps.agents, session.agentId)
+      : undefined);
+
+  if (agent && isExternalAgent(agent)) {
+    if (deps.runtimes) {
+      try {
+        await assertRuntimeSupportsImages(deps, session.agentId, agent);
+        return true;
+      } catch (error) {
+        if (error instanceof ImagesNotSupported) return false;
+        throw error;
+      }
+    }
+    return deps.images.enabled;
+  }
+
+  if (opts?.resolved) {
+    return opts.resolved.modelId !== DEFAULT_MODEL_ID
+      ? opts.resolved.metadata.images
+      : deps.images.enabled;
+  }
+
+  if (deps.models) {
+    const requestedModelId =
+      opts?.modelId ??
+      session.modelId ??
+      (agent ? deps.models.defaultModelIdFor(agent) : undefined);
+    if (
+      requestedModelId !== undefined &&
+      requestedModelId !== DEFAULT_MODEL_ID
+    ) {
+      return deps.models.info(requestedModelId)?.images ?? false;
+    }
+  }
+
+  return deps.images.enabled;
+}
+
+/**
  * Checks the images a message names before anything is written: the model
- * reads images (`ImagesNotSupported`), there are at most `maxPerMessage`
- * (`TooManyAttachments`), and each one is in the session
+ * or external runtime reads images (`ImagesNotSupported`), there are at most
+ * `maxPerMessage` (`TooManyAttachments`), and each one is in the session
  * (`UnknownAttachment`). The write checks the last point again, in its own
  * transaction. Returns the meta in the order of `ids`.
  */
@@ -78,25 +151,26 @@ export async function bindAttachments(
     attachments: AttachmentStore;
     images: ImageSettings;
     agents?: Pick<AgentCatalog, 'agent'>;
+    models?: ModelCatalog;
     runtimes?: ReadonlyMap<string, AgentRuntime>;
   },
-  sessionId: string,
+  session: Pick<Session, 'id' | 'agentId' | 'modelId'>,
   ids: string[] | undefined,
-  agentId?: string,
-  opts?: { imagesEnabled?: boolean },
+  opts?: {
+    agent?: Pick<AgentDefinition, 'id' | 'model' | 'allowedModels' | 'runtime'>;
+    modelId?: string;
+    resolved?: { modelId: string; metadata: { images: boolean } };
+  },
 ): Promise<AttachmentMeta[]> {
   if (!ids || ids.length === 0) return [];
   const { attachments, images } = deps;
-  const enabled = opts?.imagesEnabled ?? images.enabled;
+  const enabled = await resolveSessionImagesEnabled(deps, session, opts);
   if (!enabled) throw new ImagesNotSupported();
-  if (agentId !== undefined) {
-    await assertRuntimeSupportsImages(deps, agentId);
-  }
   if (ids.length > images.maxPerMessage) {
     throw new TooManyAttachments(images.maxPerMessage);
   }
   try {
-    return await attachments.describe(sessionId, ids);
+    return await attachments.describe(session.id, ids);
   } catch (error) {
     if (error instanceof AttachmentNotFound) {
       throw new UnknownAttachment(error.message.replace(/^.* attachment /, ''));

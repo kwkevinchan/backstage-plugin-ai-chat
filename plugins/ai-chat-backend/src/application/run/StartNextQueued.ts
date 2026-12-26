@@ -14,8 +14,18 @@
  * limitations under the License.
  */
 
+import type { AgentRuntime } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import {
+  resolveSessionImagesEnabled,
+  type ImageSettings,
+} from '../attachments/attachments';
 import type { ModelCatalog } from '../models/ModelCatalog';
-import type { Principal, QueuedMessage, Session } from '../../domain';
+import {
+  ImagesNotSupported,
+  type Principal,
+  type QueuedMessage,
+  type Session,
+} from '../../domain';
 import {
   buildRunRequest,
   minimalRunPage,
@@ -53,6 +63,8 @@ export class StartNextQueued {
       supervisor: RunSupervisor;
       agents: AgentCatalog;
       models: ModelCatalog;
+      images?: Pick<ImageSettings, 'enabled'>;
+      runtimes?: ReadonlyMap<string, AgentRuntime>;
       audit: AuditLog;
       clock: Clock;
       settings: RunSettings;
@@ -65,7 +77,9 @@ export class StartNextQueued {
    * The run runs with the credentials of `principal`. Returns `undefined`
    * when there is nothing to start: the queue is empty, or the session has a
    * run that has not ended (another start, or a message the user sent).
-   * Throws `NotSessionOwner`, `ShuttingDown` when this backend takes no new
+   * Throws `NotSessionOwner`, `ImagesNotSupported` when the head queued
+   * message has images and the session's current model or external runtime no
+   * longer supports images, `ShuttingDown` when this backend takes no new
    * loop, or `BackendBusy` when it runs as many runs as it may; the queue is
    * not changed then.
    *
@@ -96,9 +110,25 @@ export class StartNextQueued {
     slot: RunSlot,
   ): Promise<{ run: RunHandle; message: QueuedMessage } | undefined> {
     const { queue, agents, models, clock, settings } = this.deps;
-    if ((await queue.list(session.id)).length === 0) return undefined;
+    const queued = await queue.list(session.id);
+    if (queued.length === 0) return undefined;
     const agent = await agents.agent(session.agentId);
-    const { runModel } = resolveRunModel(models, agent, session);
+    const { resolved, runModel } = resolveRunModel(models, agent, session);
+    if (queued[0].attachments.length > 0) {
+      const imagesEnabled = await resolveSessionImagesEnabled(
+        {
+          images: this.deps.images ?? { enabled: true },
+          agents,
+          models,
+          runtimes: this.deps.runtimes,
+        },
+        session,
+        { agent, resolved },
+      );
+      if (!imagesEnabled) {
+        throw new ImagesNotSupported();
+      }
+    }
     const started = await queue.startNext(session.id, runModel);
     if (!started) return undefined;
     const { run, message } = started;

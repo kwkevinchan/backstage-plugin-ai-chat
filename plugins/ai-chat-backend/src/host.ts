@@ -257,6 +257,7 @@ export function createHost(ports: HostPorts) {
   const loop = createRunLoop({
     ports,
     settings,
+    images,
     models,
     telemetry,
     notify,

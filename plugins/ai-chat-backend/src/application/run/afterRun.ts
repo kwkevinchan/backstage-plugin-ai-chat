@@ -18,6 +18,7 @@ import type { RunOutcome } from '@kwkevinchan/ai-chat-harness';
 import {
   BackendBusy,
   canAutoStart,
+  ImagesNotSupported,
   isNormalEnd,
   ShuttingDown,
   TooManyActiveRuns,
@@ -44,9 +45,10 @@ import type { StartNextQueued } from './StartNextQueued';
  * 6. The first message starts a run with the credentials of the run that
  *    ended. When the queue was emptied or the user started a run first,
  *    nothing starts.
- * 7. The user has as many runs going on as `runsPerUser` allows, or this
- *    backend runs as many runs as `concurrentRunsLimit` allows: paused, with
- *    no reason and nothing logged.
+ * 7. The user has as many runs going on as `runsPerUser` allows, this backend
+ *    runs as many runs as `concurrentRunsLimit` allows, or the next queued
+ *    message has images that the current model/runtime no longer accepts:
+ *    paused, with no reason and nothing logged as an error.
  * 8. An error is logged and counts as a pause. The run that ended is not
  *    affected.
  */
@@ -92,7 +94,11 @@ export function createAfterRun(deps: {
       if (
         error instanceof TooManyActiveRuns ||
         // This backend is full; the user can continue on any backend later.
-        error instanceof BackendBusy
+        error instanceof BackendBusy ||
+        // The head message carries images that the current model or runtime
+        // does not support; leave it intact in the paused queue so the user
+        // can remove the image or switch models before resuming.
+        error instanceof ImagesNotSupported
       ) {
         return { items, paused: true };
       }

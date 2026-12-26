@@ -180,7 +180,7 @@ function sessionUseCases(deps: UseCaseDeps) {
 
 /** What a message of the user goes through before it is in the session. */
 function messageDeps(deps: UseCaseDeps) {
-  const { ports, images, references, pageSnapshot } = deps;
+  const { ports, models, images, references, pageSnapshot } = deps;
   return {
     attachments: ports.attachments,
     images,
@@ -190,6 +190,7 @@ function messageDeps(deps: UseCaseDeps) {
     pageContext: ports.pageContext,
     tools: ports.tools,
     agents: ports.agents,
+    models,
     runtimes: ports.agentRuntimes,
   };
 }
