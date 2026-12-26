@@ -20,7 +20,7 @@ import type {
   AiChatRunItems,
   AiChatRunItemsReader,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import { toItem, type ItemRow } from './transactions';
+import { toItem, type ItemRow } from './itemRows';
 
 /**
  * Reads the items of one run from the database, only when the session of the

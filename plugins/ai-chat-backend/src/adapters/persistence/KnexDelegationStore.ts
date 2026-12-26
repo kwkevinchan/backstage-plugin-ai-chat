@@ -33,7 +33,7 @@ import type {
   OpenDraftStatus,
 } from '../../application/ports/DelegationStore';
 import { ACTIVE_DELEGATION_STATUSES } from '../../domain';
-import { reserveSeq, writeItems } from './transactions';
+import { reserveSeq, writeItems } from './itemRows';
 import { isUniqueViolation } from './uniqueViolation';
 
 /** The integer columns store `unlimited` as -1. */

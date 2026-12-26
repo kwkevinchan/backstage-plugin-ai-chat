@@ -33,7 +33,7 @@ import {
   releaseAttachmentObjects,
   toAttachmentMeta,
   type AttachmentRow,
-} from './transactions';
+} from './attachmentRows';
 
 /**
  * The most released objects one call of `deleteReleased` deletes, and the
