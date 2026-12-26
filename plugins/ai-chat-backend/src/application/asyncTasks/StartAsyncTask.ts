@@ -28,7 +28,11 @@ import {
   isAsyncTaskSnapshot,
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { DirectStartRejected, type Principal } from '../../domain';
+import {
+  DirectStartRejected,
+  normalizeTitleText,
+  type Principal,
+} from '../../domain';
 import { readPointer, writePointer } from '../../domain/jsonPointer';
 import type { RunSupervisor } from '../run/RunSupervisor';
 import type { DispatchAuthStore } from '../dispatchContext';
@@ -240,6 +244,19 @@ export class StartAsyncTask {
       await this.deps.runs.transition(run.id, 'completed', {
         leaseOwner: run.fence.leaseOwner,
       });
+      if (output.status === 'ok' && session.title === undefined) {
+        const title = normalizeTitleText(source.directStart.title ?? source.id);
+        if (title !== undefined) {
+          try {
+            await this.deps.sessions.setTitleIfAbsent(session.id, title);
+          } catch {
+            this.deps.logger.warn('direct start could not set session title', {
+              sessionId: session.id,
+              runId: run.id,
+            });
+          }
+        }
+      }
       const task =
         output.status === 'ok' && isAsyncTaskSnapshot(output.output)
           ? output.output

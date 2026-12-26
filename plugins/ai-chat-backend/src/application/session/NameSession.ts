@@ -26,11 +26,13 @@ import type {
 import {
   AgentNotFound,
   conversationForTitle,
+  firstUserMessageTitle,
   isNormalEnd,
   shouldAutoTitle,
   titleFromModelAnswer,
   type Run,
 } from '../../domain';
+import { isExternalAgent } from '../externalRuntime/externalAgent';
 import { modelErrorFields } from '../models/modelErrors';
 import {
   DEFAULT_MODEL_ID,
@@ -66,6 +68,8 @@ export const TITLE_SYSTEM_PROMPT = `${TITLE_PROMPT_MARK} below. Reply with the t
 export class NameSession {
   private readonly timeoutMs: number;
   private readonly systemPrompt: string;
+  private readonly model?: string;
+  private readonly externalRuntime: 'truncate' | 'llm';
 
   constructor(
     private readonly deps: {
@@ -73,13 +77,17 @@ export class NameSession {
       runs: Pick<RunRepository, 'hasOtherNormalEnd'>;
       items: Pick<ItemLog, 'read'>;
       agents: Pick<AgentCatalog, 'agent'>;
-      models: Pick<ModelCatalog, 'forAgent'>;
+      models: Pick<ModelCatalog, 'forId' | 'defaultModelIdFor' | 'info'>;
       logger: Logger;
       timeoutMs?: number;
       /** Replaces `TITLE_SYSTEM_PROMPT` when set. */
       systemPrompt?: string;
       /** Sent only to a model that supports reasoning effort. */
       reasoningEffort?: ReasoningEffort;
+      /** Dedicated model id for session naming, if configured. */
+      model?: string;
+      /** Naming strategy for external runtime agents. Defaults to `'truncate'`. */
+      externalRuntime?: 'truncate' | 'llm';
       /** With `telemetry`: measures the call of the model (O-01). */
       clock?: Clock;
       telemetry?: Pick<RunTelemetry, 'titleCall'>;
@@ -87,6 +95,11 @@ export class NameSession {
   ) {
     this.timeoutMs = deps.timeoutMs ?? TITLE_TIMEOUT_MS;
     this.systemPrompt = deps.systemPrompt ?? TITLE_SYSTEM_PROMPT;
+    this.model = deps.model;
+    this.externalRuntime = deps.externalRuntime ?? 'truncate';
+    if (this.model !== undefined && !deps.models.info(this.model)) {
+      throw new Error(`aiChat.title.model: unknown model ${this.model}`);
+    }
   }
 
   async execute(input: {
@@ -110,23 +123,45 @@ export class NameSession {
     ) {
       return;
     }
-    const source = conversationForTitle(
-      await items.read(session.id),
-      input.run.id,
-    );
-    if (source === undefined) return;
-    // The title is made by the model of the agent, which the conversation was
-    // already sent to. An agent that is gone has no model to send it to.
-    let model: ModelClient;
-    let modelId: string;
+
+    let agent;
     try {
-      const agent = await agents.agent(session.agentId);
-      model = models.forAgent(agent);
-      modelId = agent.model ?? DEFAULT_MODEL_ID;
+      agent = await agents.agent(session.agentId);
     } catch (error) {
       if (error instanceof AgentNotFound) return;
       throw error;
     }
+
+    const log = await items.read(session.id);
+
+    if (isExternalAgent(agent) && this.externalRuntime === 'truncate') {
+      const title = firstUserMessageTitle(log, input.run.id);
+      if (title !== undefined) {
+        await sessions.setTitleIfAbsent(session.id, title);
+      }
+      return;
+    }
+
+    const source = conversationForTitle(log, input.run.id);
+    if (source === undefined) return;
+
+    let modelId: string;
+    if (isExternalAgent(agent)) {
+      modelId = this.model ?? DEFAULT_MODEL_ID;
+    } else if (this.model !== undefined) {
+      modelId = this.model;
+    } else {
+      const fallbackId = models.defaultModelIdFor(agent);
+      const preferred = input.run.modelId ?? session.modelId ?? fallbackId;
+      if (models.info(preferred)) {
+        modelId = preferred;
+      } else if (models.info(fallbackId)) {
+        modelId = fallbackId;
+      } else {
+        modelId = DEFAULT_MODEL_ID;
+      }
+    }
+    const model: ModelClient = models.forId(modelId);
 
     const modelInput: ModelInput = {
       system: this.systemPrompt,

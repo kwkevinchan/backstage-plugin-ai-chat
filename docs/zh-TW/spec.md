@@ -75,7 +75,7 @@
 - `running` 而租約到期的 Run 變成 `expired`。沒有後端會接著跑它。租約 30 秒，迴圈每 10 秒續一次，檢查每 30 秒跑一次。
 - 等核准超過 `approvalTimeoutSeconds` 的 Run 變成 `expired`，原因是 `approval_timeout`。
 - 關機時，後端拒絕新的 Run、最多等 20 秒，再把自己還沒結束的 Run 標成 `expired`，原因是 `shutdown`。
-- 對話裡第一個正常結束的 Run 之後，沒有標題的對話由模型取一個。使用者自己設的標題不會被蓋掉。失敗時，對話保持沒有標題。
+- 對話裡第一個正常結束的對話 Run 之後，沒有標題的對話會自動命名：內建 Agent 優先使用 `aiChat.title.model`，未設時跟隨該次 Run 實際使用的模型；外部 runtime Agent 預設從首則使用者訊息截字（`aiChat.title.externalRuntime: truncate`），不呼叫 `aiChat.llm`，除非管理員明示設為 `llm`。直接啟動（direct start）Run 成功時，改以來源標題寫入確定性標題而不呼叫模型；直接啟動失敗時不阻擋後續首則對話自動命名。使用者自己設的標題不會被蓋掉。命名失敗時，對話保持沒有標題。
 
 ### 重試
 

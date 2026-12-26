@@ -75,7 +75,7 @@ In each round, the loop renews the lease, reads whether there is a stop request,
 - A Run that is `running` with an expired lease becomes `expired`. No backend continues it. The lease lasts 30 seconds, the loop renews it every 10 seconds, and the check runs every 30 seconds.
 - A Run that waits for approval longer than `approvalTimeoutSeconds` becomes `expired` with the reason `approval_timeout`.
 - At shutdown, a backend refuses new Runs, waits at most 20 seconds, and marks its own remaining Runs `expired` with the reason `shutdown`.
-- After the first Run of a Session that ends normally, a Session without a title gets one from the model. A title that the user set is never replaced. A failure leaves the Session without a title.
+- After the first conversation Run of a Session that ends normally, a Session without a title is named automatically: built-in Agents call `aiChat.title.model` when configured, or else the model that ran the turn; external runtime Agents truncate the first user message by default (`aiChat.title.externalRuntime: truncate`) without calling `aiChat.llm`, unless `llm` is opted in. A successful direct-start Run sets a deterministic title from the source title without calling a model, and a failed direct-start Run does not block later auto-titling. A title that the user set is never replaced. A failure leaves the Session without a title.
 
 ### Retry
 

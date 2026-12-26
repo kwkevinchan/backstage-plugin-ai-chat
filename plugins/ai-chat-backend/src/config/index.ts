@@ -141,11 +141,15 @@ export type AiChatConfig = RunLimitSettings & {
   toolLoading: ToolLoadingSettings;
   /** Lightweight current-page context route rules (`aiChat.pageContext`). */
   pageContext: PageContextSettings;
-  /** The model call that names a session (`aiChat.title`). */
+  /** The call that names a session (`aiChat.title`). */
   title: {
     timeoutSeconds: number;
     /** The default of the model when unset. */
     reasoningEffort?: ReasoningEffort;
+    /** Dedicated model id for session naming, if configured. */
+    model?: string;
+    /** Naming strategy for external runtime agents. Defaults to `'truncate'`. */
+    externalRuntime: 'truncate' | 'llm';
   };
 };
 
@@ -169,10 +173,37 @@ function readNotifications(config: Config): AiChatConfig['notifications'] {
   return { linkPath: value.replace(/\/+$/, '') };
 }
 
-function readTitle(config: Config): AiChatConfig['title'] {
+function readTitle(
+  config: Config,
+  models: ReadonlyMap<string, unknown>,
+): AiChatConfig['title'] {
   const block = config.getOptionalConfig('title');
   const reasoningEffort =
     block && readReasoningEffort(block, 'reasoningEffort', 'aiChat.title');
+  const rawModel = block?.getOptionalString('model');
+  let model: string | undefined;
+  if (rawModel !== undefined) {
+    const trimmed = rawModel.trim();
+    if (trimmed.length === 0) {
+      throw new InputError('aiChat.title.model must be a non-empty string');
+    }
+    if (trimmed !== 'default' && !models.has(trimmed)) {
+      throw new InputError(`aiChat.title.model: unknown model ${trimmed}`);
+    }
+    model = trimmed;
+  }
+  const rawExternal = block?.getOptionalString('externalRuntime');
+  let externalRuntime: 'truncate' | 'llm' = 'truncate';
+  if (rawExternal !== undefined) {
+    if (rawExternal !== 'truncate' && rawExternal !== 'llm') {
+      throw new InputError(
+        `aiChat.title.externalRuntime must be one of truncate, llm, got ${JSON.stringify(
+          rawExternal,
+        )}`,
+      );
+    }
+    externalRuntime = rawExternal;
+  }
   return {
     timeoutSeconds: positiveInt(
       config,
@@ -182,12 +213,15 @@ function readTitle(config: Config): AiChatConfig['title'] {
       MAX_TITLE_TIMEOUT_SECONDS,
     ),
     ...(reasoningEffort && { reasoningEffort }),
+    ...(model !== undefined && { model }),
+    externalRuntime,
   };
 }
 
 /** Reads and checks the `aiChat` section of the configuration. */
 export function readAiChatConfig(root: Config): AiChatConfig {
   const config = root.getConfig('aiChat');
+  const models = readModels(config);
   const runTimeoutSeconds = readRunTimeoutSeconds(config);
   const maxToolOutputChars = readMaxToolOutputChars(config);
   const embedding = config.getOptionalConfig('embedding')
@@ -201,7 +235,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
   const tokenExchange = readTokenExchange(root);
   return {
     llm: readModel(config, 'llm'),
-    models: readModels(config),
+    models,
     ...(embedding !== undefined && { embedding }),
     embeddings: readEmbeddings(config),
     runTimeoutSeconds,
@@ -235,6 +269,6 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     ...(titlePrompt !== undefined && { titlePrompt }),
     toolLoading: readToolLoadingSettings(config),
     pageContext: readPageContextSettings(config),
-    title: readTitle(config),
+    title: readTitle(config, models),
   };
 }

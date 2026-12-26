@@ -360,12 +360,17 @@ aiChat:
         actions:
           - 'acme:get-deploy'
           - 'acme:get-deploy-logs'
-  # 第一個 Run 結束後，替 Session 取標題的那次模型呼叫。
+  # 第一個 Run 結束後，替 Session 取標題的設定。
   title:
     # 時間上限，單位是秒。1 到 120 的整數。預設：8。
     timeoutSeconds: 8
     # low、medium 或 high。只會送給 reasoning: true 的模型。預設：不送，由模型用自己的預設值。
     reasoningEffort: low
+    # 選填：專用於自動命名的模型 id（default 或 aiChat.models 內的鍵）。
+    # 無效值會讓後端停止啟動。預設：未設（內建 Agent 跟隨該次 Run 實際使用的模型）。
+    model: default
+    # 外部 runtime Agent 的命名策略：truncate（預設，從首則使用者訊息截字，不呼叫 aiChat.llm）或 llm（明示啟用命名模型）。
+    externalRuntime: truncate
 ```
 
 - 沒有用在任何訊息裡的圖片，在上傳 24 小時後被刪除。後端每小時刪一次。

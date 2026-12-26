@@ -138,6 +138,8 @@ export type HostPorts = {
     timeoutMs?: number;
     reasoningEffort?: ReasoningEffort;
     systemPrompt?: string;
+    model?: string;
+    externalRuntime?: 'truncate' | 'llm';
   };
   queueMaxMessages?: number;
   insertMaxPerRun?: number;

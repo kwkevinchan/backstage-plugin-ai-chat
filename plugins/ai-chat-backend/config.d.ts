@@ -1818,7 +1818,7 @@ export interface Config {
         actions: string[];
       }>;
     };
-    /** The model call that names a session after its first run. */
+    /** The call that names a session after its first run. */
     title?: {
       /**
        * How long the call may take, in seconds. Integer from 1 to 120.
@@ -1830,6 +1830,19 @@ export interface Config {
        * `reasoning: true`. Defaults to none, so the model uses its own default.
        */
       reasoningEffort?: 'low' | 'medium' | 'high';
+      /**
+       * Optional model id dedicated to automatic session naming (`default` or a
+       * key in `aiChat.models`). When omitted, built-in agents use the model
+       * that ran the first turn.
+       */
+      model?: string;
+      /**
+       * Automatic naming strategy for agents backed by an external runtime.
+       * `'truncate'` (default) derives the title from the first user message
+       * without calling `aiChat.llm`. `'llm'` opts into calling the naming
+       * model (`aiChat.title.model` or `default`).
+       */
+      externalRuntime?: 'truncate' | 'llm';
     };
   };
 }

@@ -56,19 +56,13 @@ export function shouldAutoTitle(input: {
 }
 
 /**
- * The title to store from the text the model returned, or nothing when the
- * answer has no usable line. The first line, with one pair of wrapping quotes
- * removed, and no longer than {@link GENERATED_TITLE_MAX_CHARS}.
+ * Normalizes a single line of text into a session title: collapses whitespace,
+ * strips NUL characters and one pair of outer quotes, and truncates to
+ * {@link GENERATED_TITLE_MAX_CHARS}. Returns `undefined` when empty.
  */
-export function titleFromModelAnswer(raw: string): string | undefined {
-  const line = raw
-    .split('\u0000')
-    .join('')
-    .split(/\r?\n/)
-    .map(part => part.trim())
-    .find(part => part.length > 0);
-  if (line === undefined) return undefined;
-  let text = line.replace(/\s+/g, ' ').trim();
+export function normalizeTitleText(raw: string): string | undefined {
+  let text = raw.split('\u0000').join('').replace(/\s+/g, ' ').trim();
+  if (text.length === 0) return undefined;
   const pairs: ReadonlyArray<readonly [string, string]> = [
     ['"', '"'],
     ["'", "'"],
@@ -87,6 +81,38 @@ export function titleFromModelAnswer(raw: string): string | undefined {
   }
   text = truncateText(text, GENERATED_TITLE_MAX_CHARS).trim();
   return text.length > 0 ? text : undefined;
+}
+
+/**
+ * The title to store from the text the model returned, or nothing when the
+ * answer has no usable line. The first line, with one pair of wrapping quotes
+ * removed, and no longer than {@link GENERATED_TITLE_MAX_CHARS}.
+ */
+export function titleFromModelAnswer(raw: string): string | undefined {
+  const line = raw
+    .split('\u0000')
+    .join('')
+    .split(/\r?\n/)
+    .map(part => part.trim())
+    .find(part => part.length > 0);
+  if (line === undefined) return undefined;
+  return normalizeTitleText(line);
+}
+
+/**
+ * Deterministic title derived from the first `user_message` of `runId`,
+ * normalized to a single line and truncated to {@link GENERATED_TITLE_MAX_CHARS}.
+ */
+export function firstUserMessageTitle(
+  items: readonly Item[],
+  runId: string,
+): string | undefined {
+  for (const item of items) {
+    if (item.runId === runId && item.kind === 'user_message') {
+      return normalizeTitleText(item.text);
+    }
+  }
+  return undefined;
 }
 
 /**
