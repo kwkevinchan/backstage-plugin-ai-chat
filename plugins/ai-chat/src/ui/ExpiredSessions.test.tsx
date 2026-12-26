@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { StrictMode } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -267,5 +268,21 @@ describe('expired sessions on the chat page (SE-07)', () => {
     await userEvent.click(await screen.findByRole('tab', { name: 'Expired' }));
     expect(await screen.findByText('Old deploy notes')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it('loads expired sessions under React StrictMode remounting', async () => {
+    const api = withExpired();
+    await renderInTestApp(
+      <StrictMode>
+        <TestApiProvider apis={[[aiChatApiRef, api]] as never}>
+          <Routes>
+            <Route path="/ai-chat/*" element={<ChatPageContent />} />
+          </Routes>
+        </TestApiProvider>
+      </StrictMode>,
+      { routeEntries: ['/ai-chat'] },
+    );
+    await userEvent.click(await screen.findByRole('tab', { name: 'Expired' }));
+    expect(await screen.findByText('Old deploy notes')).toBeInTheDocument();
   });
 });

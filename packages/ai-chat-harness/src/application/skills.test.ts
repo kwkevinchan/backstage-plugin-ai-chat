@@ -20,6 +20,9 @@ import type {
   PolicySettings,
   RunUsage,
 } from '../domain';
+import { tool as makeToolDescriptor } from '../domain/__testUtils__/items';
+import { readCurrentPageDescriptor } from './steps/readCurrentPage';
+import { skillsContextBlock } from './steps/skills';
 import {
   AdvanceRun,
   LOAD_SKILL_TOOL_ID,
@@ -790,5 +793,32 @@ describe('AdvanceRun: skills and load_skill (X-04)', () => {
     const { outcome } = await h.execute();
     expect(outcome).toEqual({ status: 'cancelled' });
     expect(h.model.inputs).toHaveLength(0);
+  });
+
+  it('excludes read_current_page from skill tool summary hints', () => {
+    const block = skillsContextBlock(
+      [
+        {
+          id: 'inspect',
+          description: 'Inspect catalog services',
+          tools: ['*'],
+          load: () => 'Check catalog',
+        },
+      ],
+      undefined,
+      {
+        offered: [
+          readCurrentPageDescriptor(),
+          makeToolDescriptor({ id: 'catalog:list', readOnly: true }),
+          makeToolDescriptor({ id: 'catalog:get', readOnly: true }),
+        ],
+        matchToolPattern: () => true,
+      },
+    );
+
+    expect(block).toContain(
+      '- inspect: Inspect catalog services (tools: 2 from catalog)',
+    );
+    expect(block).not.toContain('read_current_page');
   });
 });

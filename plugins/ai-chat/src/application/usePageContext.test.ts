@@ -137,4 +137,21 @@ describe('pageContextForRoute', () => {
       entityRef: 'component:default/example',
     });
   });
+
+  it('treats / and /<sessionId> as chat routes when AI Chat is mounted at /', () => {
+    for (const rootPath of ['/', '']) {
+      expect(pageContextForRoute('/', rootPath)).toBeUndefined();
+      expect(pageContextForRoute('/s-1', rootPath)).toBeUndefined();
+      expect(
+        pageContextForRoute('/550e8400-e29b-41d4-a716-446655440000', rootPath),
+      ).toBeUndefined();
+      expect(pageContextForRoute('/expired/s-1', rootPath)).toBeUndefined();
+      expect(
+        pageContextForRoute('/catalog/default/component/example', rootPath),
+      ).toEqual({
+        path: '/catalog/default/component/example',
+        entityRef: 'component:default/example',
+      });
+    }
+  });
 });

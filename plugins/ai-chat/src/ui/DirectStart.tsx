@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { Button } from '@backstage/ui';
 import type { JsonObject } from '@backstage/types';
 import type { ChatDirectStart } from '@kwkevinchan/backstage-plugin-ai-chat-common';
@@ -38,14 +38,25 @@ function FieldControl(props: {
   field: FormField;
   value: string | number | boolean | undefined;
   onChange: (value: string | boolean) => void;
+  onEnter: () => void;
 }) {
-  const { field, value, onChange } = props;
+  const { field, value, onChange, onEnter } = props;
+  const handleKeyDown = (
+    event: KeyboardEvent<HTMLInputElement | HTMLSelectElement>,
+  ) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      onEnter();
+    }
+  };
   if (field.kind === 'boolean') {
     return (
       <input
         type="checkbox"
         checked={value === true}
         onChange={event => onChange(event.target.checked)}
+        onKeyDown={handleKeyDown}
       />
     );
   }
@@ -56,6 +67,7 @@ function FieldControl(props: {
         required={field.required}
         value={textValue(value)}
         onChange={event => onChange(event.target.value)}
+        onKeyDown={handleKeyDown}
       >
         <option value="">Select</option>
         {field.enumValues?.map(option => (
@@ -75,6 +87,7 @@ function FieldControl(props: {
       step={field.kind === 'integer' ? 1 : 'any'}
       value={textValue(value)}
       onChange={event => onChange(event.target.value)}
+      onKeyDown={handleKeyDown}
     />
   );
 }
@@ -205,13 +218,10 @@ export function DirectStart(props: DirectStartProps) {
         </Button>
       ))}
       {open && (
-        <form
+        <div
+          role="form"
           className={cx('chat-direct-start')}
           aria-label={open.title}
-          onSubmit={event => {
-            event.preventDefault();
-            void submit();
-          }}
         >
           {directStartFields(open.inputSchema).map(field => (
             <label key={field.name} className={cx('chat-direct-start-field')}>
@@ -225,6 +235,11 @@ export function DirectStart(props: DirectStartProps) {
                 onChange={next =>
                   setValues(current => ({ ...current, [field.name]: next }))
                 }
+                onEnter={() => {
+                  if (!props.disabled && !sending) {
+                    void submit();
+                  }
+                }}
               />
             </label>
           ))}
@@ -236,12 +251,15 @@ export function DirectStart(props: DirectStartProps) {
           <Button
             variant="primary"
             size="small"
-            type="submit"
+            type="button"
             isDisabled={props.disabled || sending}
+            onPress={() => {
+              void submit();
+            }}
           >
             {sending ? 'Starting…' : 'Start'}
           </Button>
-        </form>
+        </div>
       )}
     </>
   );

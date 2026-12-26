@@ -205,6 +205,9 @@ export async function* callModel(
       system: baseSystemPromptOf(req.agent, deps.prompts),
       instructions: [...instructions, ...planNotice],
       ...(provided.text !== undefined && { provided: provided.text }),
+      ...(extra.boundaryNonce !== undefined && {
+        boundaryNonce: extra.boundaryNonce,
+      }),
       tools: input.tools,
       layout:
         planNotice.length > 0

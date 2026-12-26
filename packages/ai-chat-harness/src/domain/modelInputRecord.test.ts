@@ -246,4 +246,52 @@ describe('modelInputOfRecord (D-34)', () => {
     const plain = roundTrip([user('Q'), ...step(1, 10)]).sent;
     expect(tokens(sent.messages)).toBe(tokens(plain.messages));
   });
+
+  it('reconstructs page snapshot boundaryNonce identically and stays compatible with legacy records lacking boundaryNonce', () => {
+    const bodies: ItemBody[] = [
+      {
+        kind: 'user_message',
+        text: 'Explain this page',
+        page: {
+          path: '/catalog/default/component/payments',
+          snapshot: '# Payments\nHealthy',
+        },
+      },
+    ];
+    const items = log(...bodies);
+    const built = modelInputOf(
+      items,
+      agent,
+      {
+        instructions: [],
+        context: [],
+        tools: [tool()],
+        boundaryNonce: 'abc123def456',
+      },
+      budget,
+    );
+    const withNonce = modelInputOfRecord(items, {
+      system: baseSystemPromptOf(agent),
+      instructions: [],
+      tools: [tool()],
+      layout: built.layout,
+      boundaryNonce: 'abc123def456',
+    });
+    expect(withNonce).toEqual(built.input);
+    expect(withNonce.messages[0].content).toContain(
+      '<current_page_snapshot nonce="abc123def456">',
+    );
+    expect(withNonce.messages[0].content).toContain(
+      '</current_page_snapshot nonce="abc123def456">',
+    );
+
+    const legacy = modelInputOfRecord(items, {
+      system: baseSystemPromptOf(agent),
+      instructions: [],
+      tools: [tool()],
+      layout: built.layout,
+    });
+    expect(legacy.messages[0].content).toContain('<current_page_snapshot>');
+    expect(legacy.messages[0].content).not.toContain('nonce=');
+  });
 });

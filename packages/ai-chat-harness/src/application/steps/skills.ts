@@ -23,11 +23,7 @@ import type {
 import { isRecord } from '../../domain/item';
 import { noticeOf } from '../../domain/modelInput/notices';
 import { compareStrings } from '../../domain/modelInput/tools';
-import {
-  LOAD_SKILL_TOOL_ID,
-  LOAD_TOOLS_TOOL_ID,
-  UPDATE_PLAN_TOOL_ID,
-} from '../builtInToolIds';
+import { FIXED_BUILT_IN_TOOL_IDS, LOAD_SKILL_TOOL_ID } from '../builtInToolIds';
 import type {
   Extensions,
   Skill,
@@ -227,12 +223,7 @@ export function skillsContextBlock(
 ): string {
   if (skills.length === 0) return '';
   const nonBuiltInOffered = toolSummary
-    ? toolSummary.offered.filter(
-        tool =>
-          tool.id !== LOAD_SKILL_TOOL_ID &&
-          tool.id !== UPDATE_PLAN_TOOL_ID &&
-          tool.id !== LOAD_TOOLS_TOOL_ID,
-      )
+    ? toolSummary.offered.filter(tool => !FIXED_BUILT_IN_TOOL_IDS.has(tool.id))
     : [];
   const lines = skills.map(skill => {
     const base = `- ${skill.id}: ${normalizeInline(skill.description)}`;

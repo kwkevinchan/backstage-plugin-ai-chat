@@ -69,6 +69,44 @@ describe('DirectStart', () => {
       size: 'm',
     });
   });
+
+  it('does not render a nested <form> inside an outer form and submits without triggering outer form submit', async () => {
+    const onStart = jest.fn().mockResolvedValue(undefined);
+    const outerSubmit = jest.fn(event => event.preventDefault());
+    const { container } = render(
+      <form onSubmit={outerSubmit}>
+        <DirectStart sources={[source]} onStart={onStart} />
+      </form>,
+    );
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Start coding task' }),
+    );
+    expect(container.querySelectorAll('form')).toHaveLength(1);
+
+    const repoInput = screen.getByRole('textbox', { name: 'Repository' });
+    await userEvent.type(repoInput, 'billing{Enter}');
+    expect(onStart).toHaveBeenCalledWith('coding', {
+      repo: 'billing',
+      dryRun: false,
+    });
+    expect(outerSubmit).not.toHaveBeenCalled();
+
+    // Open again and submit via Start button; outer form still must not submit.
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Start coding task' }),
+    );
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Repository' }),
+      'orders',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(onStart).toHaveBeenLastCalledWith('coding', {
+      repo: 'orders',
+      dryRun: false,
+    });
+    expect(outerSubmit).not.toHaveBeenCalled();
+  });
 });
 
 describe('AutoApproveToggle', () => {

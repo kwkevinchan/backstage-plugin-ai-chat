@@ -36,6 +36,13 @@ export function useChatRootPath(): string {
 /** Whether `pathname` is on the chat page mounted at `rootPath`. */
 export function isOnChatRootPath(pathname: string, rootPath: string): boolean {
   const base = rootPath.replace(/\/+$/, '');
-  if (!base) return pathname === '/';
+  if (!base) {
+    if (!pathname.startsWith('/')) return false;
+    const segments = pathname.split('/').filter(Boolean);
+    return (
+      segments.length <= 1 ||
+      (segments.length === 2 && segments[0] === 'expired')
+    );
+  }
   return pathname === base || pathname.startsWith(`${base}/`);
 }

@@ -295,6 +295,8 @@ export type ModelInputRecord = {
   provided?: string;
   tools: ToolDescriptor[];
   layout: ModelInputLayout;
+  /** Random boundary nonce applied to page snapshot/card tags for this step, if any. */
+  boundaryNonce?: string;
 };
 
 /**

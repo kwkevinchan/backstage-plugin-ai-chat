@@ -192,4 +192,21 @@ describe('KnexModelInputLog', () => {
       await p.modelInputs.listOfRun(kept.session.id, kept.run.id),
     ).toHaveLength(1);
   });
+
+  it('persists and restores optional boundaryNonce while keeping records without it compatible', async () => {
+    const { session, run, fence } = await running();
+    await p.modelInputs.record(
+      session.id,
+      input(1, { boundaryNonce: 'nonce-1234' }),
+      fence,
+    );
+    await p.modelInputs.record(session.id, input(2), fence);
+
+    const stored = await p.modelInputs.listOfRun(session.id, run.id);
+    expect(stored).toHaveLength(2);
+    expect(stored[0].boundaryNonce).toBe('nonce-1234');
+    expect(stored[0].layout).not.toHaveProperty('boundaryNonce');
+    expect(stored[1].boundaryNonce).toBeUndefined();
+    expect(stored[1]).not.toHaveProperty('boundaryNonce');
+  });
 });

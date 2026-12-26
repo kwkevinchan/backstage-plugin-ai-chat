@@ -833,4 +833,24 @@ describe('RunObserver: the run stays the same', () => {
       process.off('unhandledRejection', onUnhandled);
     }
   });
+
+  it('records toolId as unknown when a cut-off answer calls a non-existent tool', async () => {
+    const t = await kit({
+      tools: [fakeTool('x:read', true)],
+      script: [
+        [
+          callTool('m1', 'hallucinated:secret-name', { a: 1 }),
+          { type: 'finish', reason: 'length' },
+        ],
+      ],
+    });
+
+    const { outcome } = await t.execute();
+    expect(outcome).toEqual({ status: 'completed', endReason: 'output_limit' });
+    expect(t.observed.toolCalls).toHaveLength(1);
+    expect(t.observed.toolCalls[0]).toMatchObject({
+      toolId: 'unknown',
+      status: 'invalid',
+    });
+  });
 });

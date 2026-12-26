@@ -607,6 +607,7 @@ export type ModelInputRecord = {
   provided?: string;
   tools: ToolDescriptor[];
   layout: ModelInputLayout;
+  boundaryNonce?: string;
 };
 
 // @public
