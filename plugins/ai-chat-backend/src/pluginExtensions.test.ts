@@ -774,7 +774,7 @@ describe('aiChatPlugin', () => {
       const res = await request(backend.server)
         .post(`/api/ai-chat/sessions/${created.body.id}/runs`)
         .set('Authorization', alice)
-        .set('AI-Chat-IdP-Token', 'idp-jwt-secret-123')
+        .set('AI-Chat-IdP-Token', 'test-token')
         .send({ text: 'Check corp tools' })
         .expect(200);
       const uiMessage = await readMessage(await parseSse(res.text));
@@ -784,10 +784,10 @@ describe('aiChatPlugin', () => {
       expect(observedContexts[0]).toMatchObject({
         serverId: 'corp',
         userRef: 'user:default/alice',
-        idpToken: 'idp-jwt-secret-123',
+        idpToken: 'test-token',
       });
       expect(seenAuthHeaders).toContain(
-        'Bearer exchanged:user:default/alice:idp-jwt-secret-123',
+        'Bearer exchanged:user:default/alice:test-token',
       );
     } finally {
       await backend?.stop();
