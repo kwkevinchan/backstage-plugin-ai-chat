@@ -26,6 +26,10 @@ import {
   type Principal,
   type Session,
 } from '../domain';
+import {
+  resolveToolLoadingOptions,
+  type ToolLoadingSettings,
+} from './toolLoading';
 import type { ModelCatalog } from './models';
 import type { LaunchRequest } from './RunSupervisor';
 import type { AgentCatalog } from './ports';
@@ -36,6 +40,10 @@ export type RunSettings = {
   budget: ContextBudget;
   /** `app.title` of the configuration, for `describe_portal`. */
   appTitle?: string;
+  /** Progressive tool loading settings (`aiChat.toolLoading`). */
+  toolLoading?: ToolLoadingSettings;
+  /** Global `aiChat.maxToolOutputChars` cap for `load_tools` output. */
+  maxToolOutputChars?: number;
 };
 
 /**
@@ -85,6 +93,16 @@ export async function buildRunRequest(
       reasoningEffort: requestedReasoningEffort,
     }),
   });
+  const policy = await deps.agents.policy();
+  const toolLoading =
+    deps.settings.toolLoading !== undefined
+      ? resolveToolLoadingOptions({
+          global: deps.settings.toolLoading,
+          modelOverride: resolved.metadata.toolLoading,
+          policy,
+          maxToolOutputChars: deps.settings.maxToolOutputChars,
+        })
+      : undefined;
   return {
     agent,
     model: resolved.client,
@@ -99,7 +117,7 @@ export async function buildRunRequest(
       deps.clock.now(),
     ),
     budget: deps.settings.budget,
-    policy: await deps.agents.policy(),
+    policy,
     ctx: {
       sessionId: session.id,
       runId: run.id,
@@ -110,6 +128,7 @@ export async function buildRunRequest(
       }),
     },
     usage: run.usage,
+    ...(toolLoading !== undefined && { toolLoading }),
     describePortal: () => portalSummaryOf(input.portal, deps.settings.appTitle),
   };
 }

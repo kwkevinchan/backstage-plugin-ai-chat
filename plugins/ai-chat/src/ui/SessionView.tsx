@@ -255,7 +255,20 @@ export function SessionView(props: SessionViewProps) {
       cancelled = true;
     };
   }, [identityApi]);
-  const tools = useSessionTools(api, detail.session.id, enabled.join(','));
+  const [committedModelId, setCommittedModelId] = useState(
+    detail.session.modelId,
+  );
+  useEffect(() => {
+    setCommittedModelId(detail.session.modelId);
+  }, [detail.session.id, detail.session.modelId]);
+  const tools = useSessionTools(
+    api,
+    detail.session.id,
+    `${enabled.join(',')}|${committedModelId ?? ''}`,
+  );
+  const onDemandToolCount = Object.values(tools).filter(
+    tool => tool.onDemand === true,
+  ).length;
   const toolResults = useApiHolder().get(aiChatToolResultsApiRef);
   const [toolsetError, setToolsetError] = useState<string>();
 
@@ -274,7 +287,9 @@ export function SessionView(props: SessionViewProps) {
             ? { reasoningEffort: null }
             : {}),
         });
-        setSelectedModelId(updated.modelId ?? nextModelId);
+        const resolvedModelId = updated.modelId ?? nextModelId;
+        setSelectedModelId(resolvedModelId);
+        setCommittedModelId(resolvedModelId);
         setSelectedReasoning(updated.reasoningEffort);
         setToolsetError(undefined);
       } catch (error) {
@@ -946,6 +961,7 @@ export function SessionView(props: SessionViewProps) {
                   toolsets={toolsets}
                   enabled={enabled}
                   disabled={running}
+                  onDemandCount={onDemandToolCount}
                   onChange={changeToolsets}
                 />
                 <div className={cx('session-toolbar-actions')}>

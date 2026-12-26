@@ -36,6 +36,7 @@ describe('isBuiltInTool', () => {
   it('knows the tools of the core', () => {
     expect(isBuiltInTool('update_plan')).toBe(true);
     expect(isBuiltInTool('load_skill')).toBe(true);
+    expect(isBuiltInTool('load_tools')).toBe(true);
     expect(isBuiltInTool('dev-actions:list-services')).toBe(false);
   });
 });

@@ -189,11 +189,16 @@ function findTool(tools, suffix) {
  * ends with `suffix`. Handles level-1 (`- source:name: ...`) and level-2
  * (`source: name1, name2 (hint)`) directory lines.
  */
+const TOOL_DIRECTORY_HEADER = 'Tools you can use on demand.';
+
 function findDirectoryToolId(systemText, suffix) {
   if (!systemText) return undefined;
-  const lines = systemText.split('\n');
+  const dirStart = systemText.indexOf(TOOL_DIRECTORY_HEADER);
+  if (dirStart < 0) return undefined;
+  const lines = systemText.slice(dirStart).split('\n');
   for (const raw of lines) {
     const line = raw.trim();
+    if (line.startsWith('Available skills')) break;
     const bullet = /^- ([^\s:]+(?::[^\s:]+)*?)(?::\s|$)/.exec(line);
     if (bullet && bullet[1].endsWith(suffix)) {
       return bullet[1];
@@ -427,11 +432,16 @@ export function scriptedReply(body) {
     const lastUserParsed = splitContext(contentText(lastUser?.content));
     const isOkResult = content.includes('"status":"ok"');
     if (isOkResult && asked?.some(name => name?.endsWith('load_tools'))) {
+      const alreadyLoadedSkill = messages.some(
+        m =>
+          m.role === 'assistant' &&
+          m.tool_calls?.some(c => c.function?.name?.endsWith('load_skill')),
+      );
       return dispatchUserText(lastUserParsed.text, {
         ...lastUserParsed,
         images: [],
         allowLoadTools: false,
-        afterSkill: false,
+        afterSkill: alreadyLoadedSkill,
       });
     }
     if (isOkResult && asked?.some(name => name?.endsWith('load_skill'))) {

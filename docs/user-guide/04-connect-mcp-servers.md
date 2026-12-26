@@ -128,6 +128,7 @@ Add tools from external MCP servers to AI Chat alongside Backstage actions. Cont
 - Outputs are wrapped in boundary markers by default (`untrustedResults: true`). Built-in Backstage actions are not wrapped.
 - External content is capped. Tool descriptions are trimmed to 2,000 characters (titles to 200) before reaching the model. Tool results are read up to 1,000,000 characters before `maxToolOutputChars` applies.
 - Extra-credential connections for a server are closed after 15 minutes of inactivity, and each server keeps at most 32 such connections (closing the least recently used when full); the shared connection stays open.
+- MCP tools enter the on-demand tool directory by default so connecting servers with many tools does not send every schema on every step. Use `aiChat.toolLoading.hints` to add short source descriptions, bind domain tools in Skills (`tools`), or pin frequently used tools in `aiChat.toolLoading.alwaysLoad`. See [20 — Manage Many Tools and Bind Tools to Skills](20-manage-many-tools.md).
 
 Keys used in this guide:
 

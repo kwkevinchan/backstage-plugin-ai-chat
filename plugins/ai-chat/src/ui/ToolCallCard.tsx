@@ -200,15 +200,96 @@ export function ToolCallDetails({ call }: { call: ToolCallProps }) {
   );
 }
 
+function formatLoadToolsTitle(
+  call: ToolCallProps,
+  tools?: Record<string, ChatTool>,
+  fallbackTitle?: string,
+): string {
+  if (
+    call.isError ||
+    !call.result ||
+    typeof call.result !== 'object' ||
+    Array.isArray(call.result)
+  ) {
+    return fallbackTitle ?? titleOfTool(call.toolName);
+  }
+  const out = call.result as Record<string, unknown>;
+  const activated = Array.isArray(out.activated)
+    ? out.activated.filter((x): x is string => typeof x === 'string')
+    : [];
+  const toolsMeta = Array.isArray(out.tools)
+    ? (out.tools as Array<{ id?: unknown; title?: unknown }>)
+    : [];
+  const metaTitleById = new Map<string, string>();
+  for (const entry of toolsMeta) {
+    if (
+      entry &&
+      typeof entry.id === 'string' &&
+      typeof entry.title === 'string' &&
+      entry.title.trim().length > 0
+    ) {
+      metaTitleById.set(entry.id, entry.title.trim());
+    }
+  }
+  if (activated.length > 0) {
+    const names = activated.map(
+      id => metaTitleById.get(id) ?? tools?.[id]?.title ?? titleOfTool(id),
+    );
+    const shown =
+      names.length <= 4
+        ? names.join(', ')
+        : `${names.slice(0, 3).join(', ')}, +${names.length - 3} more`;
+    return `Loaded ${activated.length} ${
+      activated.length === 1 ? 'tool' : 'tools'
+    }: ${shown}`;
+  }
+  if (
+    out.listed &&
+    typeof out.listed === 'object' &&
+    !Array.isArray(out.listed)
+  ) {
+    const sources = Object.keys(out.listed as Record<string, unknown>);
+    if (sources.length > 0) {
+      return `Listed tools of ${sources.join(', ')}`;
+    }
+  }
+  if (Array.isArray(out.sources) && out.sources.length > 0) {
+    return 'Listed available tool sources';
+  }
+  return fallbackTitle ?? titleOfTool(call.toolName);
+}
+
+function loadSkillActivatedCount(call: ToolCallProps): number {
+  if (
+    call.toolName !== 'load_skill' ||
+    call.isError ||
+    !call.result ||
+    typeof call.result !== 'object' ||
+    Array.isArray(call.result)
+  ) {
+    return 0;
+  }
+  const activatedTools = (call.result as Record<string, unknown>)
+    .activatedTools;
+  return Array.isArray(activatedTools) ? activatedTools.length : 0;
+}
+
 /** A compact row of a call that needed no decision, with its details folded. */
 export function ToolCallRow({
   call,
   tool,
+  tools,
 }: {
   call: ToolCallProps;
   tool?: ChatTool;
+  tools?: Record<string, ChatTool>;
 }) {
   const toolId = call.toolName;
+  const title =
+    toolId === 'load_tools'
+      ? formatLoadToolsTitle(call, tools, tool?.title)
+      : tool?.title ?? titleOfTool(toolId);
+  const skillToolsCount = loadSkillActivatedCount(call);
   return (
     <details className={cx('chat-tool')}>
       <summary>
@@ -218,9 +299,12 @@ export function ToolCallRow({
           aria-hidden="true"
         />
         <StatusBadge status={statusOfCall(call)} />
-        <span className={cx('chat-tool-title')}>
-          {tool?.title ?? titleOfTool(toolId)}
-        </span>
+        <span className={cx('chat-tool-title')}>{title}</span>
+        {skillToolsCount > 0 && (
+          <span className={cx('chat-id')}>
+            (+{skillToolsCount} {skillToolsCount === 1 ? 'tool' : 'tools'})
+          </span>
+        )}
         <span className={cx('chat-id')}>{toolId}</span>
       </summary>
       <div className={cx('chat-tool-body')}>
@@ -454,7 +538,7 @@ export function ToolCall(props: ToolCallMessagePartProps) {
           disabled={view.disabled}
         />
       ) : (
-        <ToolCallRow call={props} tool={tool} />
+        <ToolCallRow call={props} tool={tool} tools={view.tools} />
       )}
       <ToolResult
         call={props}
@@ -486,7 +570,7 @@ export function WorkStepToolCall(props: ToolCallMessagePartProps) {
           disabled={view.disabled}
         />
       ) : (
-        <ToolCallRow call={props} tool={tool} />
+        <ToolCallRow call={props} tool={tool} tools={view.tools} />
       )}
       {!pinned && (
         <ToolResult

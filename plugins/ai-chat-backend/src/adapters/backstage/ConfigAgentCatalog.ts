@@ -18,6 +18,7 @@ import type { Config } from '@backstage/config';
 import { InputError } from '@backstage/errors';
 import type { LoggerService } from '@backstage/backend-plugin-api';
 import {
+  LOAD_TOOLS_TOOL_ID,
   baseSystemPromptOf,
   type AgentDefinition,
   type PolicyName,
@@ -116,7 +117,7 @@ export class ConfigAgentCatalog implements AgentCatalog {
       autoExclude,
       logger,
     );
-    this.policySettings = readPolicy(config?.getOptional('policy'));
+    this.policySettings = readPolicy(config?.getOptional('policy'), logger);
 
     const knownToolsets = new Set(this.toolsetList.map(toolset => toolset.id));
     const globalPrompt = config?.getOptionalString('systemPrompt');
@@ -368,7 +369,10 @@ function resolveToolsets(
 }
 
 /** The flat `{toolId: allow|ask|deny}` of the configuration, as `byTool`. */
-function readPolicy(value: unknown): PolicySettings {
+function readPolicy(
+  value: unknown,
+  logger?: Pick<LoggerService, 'warn'>,
+): PolicySettings {
   if (value === undefined) return {};
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new InputError(
@@ -386,6 +390,12 @@ function readPolicy(value: unknown): PolicySettings {
       throw new InputError(
         `aiChat.policy.${toolId}: policy takes only a complete action id, not a pattern`,
       );
+    }
+    if (toolId === LOAD_TOOLS_TOOL_ID && name === 'ask') {
+      logger?.warn(
+        'aiChat.policy.load_tools: "ask" is ignored because load_tools is a read-only discovery tool',
+      );
+      continue;
     }
     byTool[toolId] = name as PolicyName;
   }

@@ -295,9 +295,26 @@ export async function* callModel(
   const onDemandById = progressiveActive
     ? new Map(partition.onDemand.map(tool => [tool.id, tool]))
     : undefined;
+  let revealedSourceItems = items;
+  if (
+    progressiveActive &&
+    onDemandById &&
+    items.some(item => item.kind === 'summary')
+  ) {
+    // `items` was read with `fromLatestSummary: true`, which omits earlier
+    // `load_tools` / `load_skill` results covered by the summary. Read the
+    // full log only when a summary is present so revealed tools survive
+    // summaries across subsequent turns and retries.
+    revealedSourceItems = await deps.items.read(req.ctx.sessionId);
+  }
   const revealedResult =
     progressiveActive && onDemandById
-      ? resolveRevealedTools(items, onDemandById, req.budget, req.toolLoading)
+      ? resolveRevealedTools(
+          revealedSourceItems,
+          onDemandById,
+          req.budget,
+          req.toolLoading,
+        )
       : undefined;
   const nativeTools = progressiveActive
     ? [

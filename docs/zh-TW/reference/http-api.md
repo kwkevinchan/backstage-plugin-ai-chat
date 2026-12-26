@@ -239,7 +239,7 @@
 
 列出對話提供給模型的工具。後端用目前使用者的憑證，從對話開著的工具集列出工具。
 
-- 回應 200：`{ items: ChatTool[], externalRuntime }`。
+- 回應 200：`{ items: ChatTool[], externalRuntime }`。當對話目前使用的模型啟用漸進式工具載入時，放入隨需目錄的工具會帶有 `onDemand: true`，且 `items` 包含內建工具 `load_tools`。
 - 錯誤：404。
 
 ### `GET /sessions/{id}/async-tasks/{taskId}`

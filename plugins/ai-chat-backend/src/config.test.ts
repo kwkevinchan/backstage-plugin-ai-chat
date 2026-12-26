@@ -135,6 +135,11 @@ describe('readAiChatConfig', () => {
         },
       },
       quickPrompts: [],
+      toolLoading: {
+        alwaysLoad: [],
+        hints: {},
+        maxLoadedTools: 40,
+      },
       title: { timeoutSeconds: 8 },
     });
   });

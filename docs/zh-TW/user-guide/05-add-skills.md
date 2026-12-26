@@ -93,10 +93,11 @@
    - `agents`：只留下 `spec.agents` 含有其中一個值的實體。不設就不依 Agent 過濾。
    - `lifecycle`：只留下 `spec.lifecycle` 是其中一個值的實體。不設就不依 lifecycle 過濾。
    - `cacheTtlSeconds`：讀到的內文在記憶體裡保留幾秒。預設 `300`。`0` 關閉快取。允許的範圍見設定參考。
+   - `spec.tools`：選填，宣告此 Skill 綁定的工具 ID 樣式清單（最多 50 條，語法同 `toolsets.actions`）。因為 catalog 的 Skill 在呼叫 `load_skill` 時才延遲讀取 `SKILL.md`，必須把工具樣式寫在 `AiResource` 實體的 `spec.tools`，才能在載入前顯示於可用技能清單與工具目錄。本地目錄 Skill 則直接寫在 `SKILL.md` frontmatter 的 `tools:`；後端模組註冊則傳給 `addSkill()`。見[20 — 接很多工具與 Skill 綁定工具](20-manage-many-tools.md)。
 
    目錄或後端模組已有相同 id 的 Skill 時，用那一份，catalog 的略過。catalog 的 Skill id 不合法、id 重複，或沒有可讀的網址時，後端略過並寫記錄。查詢 catalog 失敗時，記錄寫 `Failed to query catalog for AiResource skills`，這個 Run 沒有 catalog Skill。catalog 開啟時，Agent 的 `skills` 清單不在啟動時對照已知 id，因為 catalog Skill 是每個 Run 才查的。清單裡沒有任何來源提供的 id，對話裡就沒有它。
 
-6. 重新啟動後端。後端在啟動時讀取所有 `SKILL.md` 的 `name` 和 `description`。記錄會出現這一行，其中的 skill 數量包含後端模組註冊的 Skill：
+6. 重新啟動後端。後端在啟動時讀取所有 `SKILL.md` 的 `name`、`description` 與選填的 `tools`。記錄會出現這一行，其中的 skill 數量包含後端模組註冊的 Skill：
 
    ```text
    AI chat extensions: 1 agent(s), 0 runtime(s), 0 hook(s), 2 skill(s), 1 model client(s), 1 context provider(s)
@@ -104,7 +105,7 @@
 
 7. 開始一個對話，確認模型拿得到 Skill。`GET /api/ai-chat/sessions/<對話 id>/tools` 的清單會有 `load_skill`。Agent 沒有任何 Skill 時（`skills: []`），清單沒有它。
 
-8. 請模型做 Skill 涵蓋的事。模型呼叫 `load_skill`，工具輸入是 `{ "id": "restart-runbook" }`。工具結果是 `{ id, description, content }`，`content` 是 `SKILL.md` 的內文。catalog 的 Skill 也是同一個工具。
+8. 請模型做 Skill 涵蓋的事。模型呼叫 `load_skill`，工具輸入是 `{ "id": "restart-runbook" }`。工具結果是 `{ id, description, content }`（若該 Skill 綁定了隨需工具會一併回傳 `activatedTools`，超出 `maxLoadedTools` 則改回 `overflowTools`），`content` 是 `SKILL.md` 的內文。catalog 的 Skill 也是同一個工具。
 
 ## 結果
 

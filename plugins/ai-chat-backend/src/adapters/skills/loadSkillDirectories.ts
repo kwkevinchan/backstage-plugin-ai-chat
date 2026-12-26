@@ -26,9 +26,9 @@ const SKILL_FILENAME = 'SKILL.md';
 /**
  * Scans configured `aiChat.skills.directories` at startup (X-04, D-22).
  *
- * Only metadata (`id` and `description`) is retained after startup validation;
- * the Markdown body is read lazily from disk when `load()` is called via
- * `load_skill`.
+ * Only metadata (`id`, `description`, and optional `tools` patterns) is
+ * retained after startup validation; the Markdown body is read lazily from
+ * disk when `load()` is called via `load_skill`.
  *
  * A relative directory is resolved against the working directory of the
  * backend. Symbolic links are followed, but a skill directory or `SKILL.md`

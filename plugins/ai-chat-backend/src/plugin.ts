@@ -41,6 +41,10 @@ import {
   type ProviderAuthConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import { createToolGateway } from './createToolGateway';
+import {
+  ToolLoadingMissWarner,
+  type ToolLoadingOverride,
+} from './toolLoadingConfig';
 import { AsyncTaskToolGateway } from './adapters/asyncTasks/AsyncTaskToolGateway';
 import { KeycloakTokenExchange } from './adapters/tokenExchange/exchange';
 import { TemporalWorkflowSignaler } from './adapters/tokenExchange/signal';
@@ -512,18 +516,34 @@ export const aiChatPlugin = createBackendPlugin({
               ...(settings.contextWindow !== undefined && {
                 contextWindow: settings.contextWindow,
               }),
+              ...(settings.toolLoading !== undefined && {
+                toolLoading: settings.toolLoading,
+              }),
             },
           ]),
         );
         const requestsPerMinute = new Map<string, number>();
         const maxRetries = new Map<string, number>();
+        const modelToolLoadingOverrides = new Map<
+          string,
+          ToolLoadingOverride
+        >();
         for (const [id, settings] of configuredModels) {
           if (settings.requestsPerMinute !== undefined) {
             requestsPerMinute.set(id, settings.requestsPerMinute);
           }
           // Module clients are not in this map, so the host does not retry them.
           maxRetries.set(id, settings.maxRetries);
+          if (settings.toolLoading !== undefined) {
+            modelToolLoadingOverrides.set(id, settings.toolLoading);
+          }
         }
+        const toolLoadingWarner = new ToolLoadingMissWarner({
+          global: aiChat.toolLoading,
+          modelOverrides: modelToolLoadingOverrides,
+          expectMcp: mcp.servers.length > 0,
+          logger,
+        });
         const audit = new AuditorAuditLog(auditor);
         const writeQuota =
           aiChat.writesPerMinute !== undefined
@@ -551,6 +571,7 @@ export const aiChatPlugin = createBackendPlugin({
           }),
           mcp,
           audit,
+          toolLoadingWarner,
         });
         const runs = new KnexRunRepository(db, clock, ids, {
           runsPerUser: aiChat.runsPerUser,
@@ -663,6 +684,8 @@ export const aiChatPlugin = createBackendPlugin({
           },
           settings: {
             appTitle: config.getOptionalString('app.title'),
+            toolLoading: aiChat.toolLoading,
+            maxToolOutputChars: aiChat.maxToolOutputChars,
             limits: {
               maxSteps: aiChat.maxSteps,
               maxToolCallsPerRun: aiChat.maxToolCallsPerRun,

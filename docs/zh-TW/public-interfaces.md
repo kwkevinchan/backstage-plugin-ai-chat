@@ -344,7 +344,7 @@ const clock = new FakeClock();
 | `ChatShareMode`             | type      | `snapshot` 或 `live`                                                            |
 | `ChatStepModelInput`        | interface | 一個 Step 給模型的輸入                                                          |
 | `ChatModelMessage`          | type      | 模型輸入的一則訊息                                                              |
-| `ChatTool`                  | interface | 對話提供給模型的工具                                                            |
+| `ChatTool`                  | interface | 對話提供給模型的工具（放入隨需目錄時附帶選填 `onDemand`）                       |
 | `ChatToolset`               | interface | 使用者可以在對話開關的工具集                                                    |
 | `ChatToolResultStatus`      | type      | 工具結果的狀態                                                                  |
 | `ChatToolDeniedReason`      | type      | 工具呼叫被拒的原因                                                              |

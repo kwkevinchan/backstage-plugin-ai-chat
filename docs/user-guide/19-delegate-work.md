@@ -253,4 +253,4 @@ For the full rules, see [Delegated runs](../reference/configuration.md#delegated
 
 ---
 
-Previous: [18 — Remember Users and Repositories](18-remember-users.md) | Back to [User Guide](README.md)
+Previous: [18 — Remember Users and Repositories](18-remember-users.md) | Next: [20 — Manage Many Tools and Bind Tools to Skills](20-manage-many-tools.md) | Back to [User Guide](README.md)

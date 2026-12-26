@@ -426,6 +426,11 @@ export async function createWorld(
         exchange?: TokenExchanger;
         signaler?: WorkflowSignaler;
       };
+      modelMetadata?: HostPorts['modelMetadata'];
+      prompts?: HostPorts['prompts'];
+      toolLoading?: HostPorts['settings']['toolLoading'];
+      maxToolOutputChars?: number;
+      tools?: HostPorts['tools'];
     } = {},
   ) {
     const model = new ScriptedModel(script, { images: images.enabled });
@@ -537,9 +542,10 @@ export async function createWorld(
         references: { maxPerMessage: options.maxReferences },
       }),
       agents: catalog,
-      tools: asyncTools ?? actionsGateway,
+      tools: extra.tools ?? asyncTools ?? actionsGateway,
       model: extra.model ?? modelForHost,
       ...(extra.models && { models: extra.models }),
+      ...(extra.modelMetadata && { modelMetadata: extra.modelMetadata }),
       ...(extra.rateLimits && { rateLimits: extra.rateLimits }),
       ...(extra.maxRetries && { maxRetries: extra.maxRetries }),
       audit,
@@ -554,6 +560,7 @@ export async function createWorld(
         notificationLinkPath: extra.notificationLinkPath,
       }),
       ...(extensions && { extensions }),
+      ...(extra.prompts && { prompts: extra.prompts }),
       ...(asyncTools && {
         asyncTasks: {
           refresher: {
@@ -589,6 +596,10 @@ export async function createWorld(
       settings: {
         limits,
         budget: options.budget ?? { tokenBudget: 100000, keepRecentSteps: 6 },
+        ...(extra.toolLoading && { toolLoading: extra.toolLoading }),
+        ...(extra.maxToolOutputChars !== undefined && {
+          maxToolOutputChars: extra.maxToolOutputChars,
+        }),
       },
       ...(extra.asyncTasks && {
         dispatch: {

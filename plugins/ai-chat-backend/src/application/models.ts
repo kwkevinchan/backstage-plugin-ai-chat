@@ -52,6 +52,7 @@ import {
 import type { AttachmentStore, ModelCallLimiter } from './ports';
 import type { ModelRequestRecord, RunTelemetry } from './RunTelemetry';
 import { abortableSleep } from './sleep';
+import type { ToolLoadingOverride } from './toolLoading';
 
 /** The id of the model of `aiChat.llm`, which an agent without `model` uses. */
 export const DEFAULT_MODEL_ID = 'default';
@@ -83,6 +84,7 @@ export type ModelMetadata = {
   images: boolean;
   reasoning: boolean;
   contextWindow?: number;
+  toolLoading?: ToolLoadingOverride;
 };
 
 /**
@@ -344,6 +346,9 @@ export class ModelCatalog {
           explicit?.reasoning ?? client.capabilities.reasoning ?? false,
         ...(explicit?.contextWindow !== undefined && {
           contextWindow: explicit.contextWindow,
+        }),
+        ...(explicit?.toolLoading !== undefined && {
+          toolLoading: explicit.toolLoading,
         }),
       });
     }

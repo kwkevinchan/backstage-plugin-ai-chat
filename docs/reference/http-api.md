@@ -239,7 +239,7 @@ Deletes a Session along with its Runs and records.
 
 Lists tools offered to the model in this Session. The backend uses the caller's credentials to list tools from the Session's enabled toolsets.
 
-- Response 200: `{ items: ChatTool[], externalRuntime }`.
+- Response 200: `{ items: ChatTool[], externalRuntime }`. When progressive tool loading is active for the Session's active model, deferred tools carry `onDemand: true` and `items` includes the built-in `load_tools` tool.
 - Errors: 404.
 
 ### `GET /sessions/{id}/async-tasks/{taskId}`

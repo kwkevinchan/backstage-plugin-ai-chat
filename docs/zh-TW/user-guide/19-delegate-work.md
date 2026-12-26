@@ -253,4 +253,4 @@
 
 ---
 
-上一篇：[18 — 記住使用者與儲存庫](18-remember-users.md) ｜ 回到[使用手冊索引](README.md)
+上一篇：[18 — 記住使用者與儲存庫](18-remember-users.md) ｜ 下一篇：[20 — 接很多工具與 Skill 綁定工具](20-manage-many-tools.md) ｜ 回到[使用手冊索引](README.md)

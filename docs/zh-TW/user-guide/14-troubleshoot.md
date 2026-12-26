@@ -91,6 +91,8 @@
    7. MCP 工具：server 有沒有連上，工具有沒有被 `denyTools` 擋掉，`toolHashes` 有沒有列它。見 [04 — 連接 MCP server](04-connect-mcp-servers.md)。
    8. 清單是空的，而且回應有 `externalRuntime: true`：這個對話的 Agent 用外部 runtime，工具由外部平台決定。見 [11 — 連接外部 AgentRuntime](11-external-runtimes.md)。
 
+   若工具出現在 `GET /api/ai-chat/sessions/<對話 id>/tools` 且帶有 `onDemand: true`，表示它位於隨需工具目錄中，第一輪不會直接作為原生工具送出；模型會透過 `load_tools` 或綁定 `tools` 的 Skill 載入它。見 [20 — 接很多工具與 Skill 綁定工具](20-manage-many-tools.md)。
+
    工具出現了，但每次都要核准：不是唯讀的工具一律要核准；`egress: true` 的工具集裡的工具也一律要核准。工具政策寫 `allow` 也一樣。見 [03 — 把 Backstage action 做成工具集](03-add-backstage-actions.md)。
 
 ## 結果
@@ -101,14 +103,16 @@
 
 ## 出問題時
 
-| 情況                                                           | 原因與處理方式                                                                                                                                                                                                                         |
-| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 別的使用者說看得到對話，你卻收到 404                           | 對話屬於建立它的使用者。別人分享給你的對話，只能用分享相關的路由讀。見 [16 — 分享與複製對話](16-share-and-fork.md)                                                                                                                     |
-| 每個請求都是 403                                               | 呼叫端用的是服務 token，或 Backstage 的認證設定沒有發使用者 token                                                                                                                                                                      |
-| 429 `TooManyActiveRuns` 之後一直送不出去                       | 使用者在其他對話留了等待核准的 Run。決定它們，或等它們在 `approvalTimeoutSeconds` 後被標成 `expired`                                                                                                                                   |
-| 重新部署後，部分 Run 被標成 `expired`，結束原因 `shutdown`     | 舊的後端關機時，Run 在 20 秒內沒有跑完。見 [12 — 資料庫、保存期限與多個 replica](12-storage-retention-and-replicas.md)                                                                                                                 |
-| 升級後，AI 不再用使用者的語言回答，或 Markdown／程式碼格式變了 | `aiChat.systemPrompt`、`aiChat.agents.<id>.systemPrompt` 與模組註冊 Agent 的 `systemPrompt` 現在會整包取代內建規則，不再加在後面。要保留內建規則，請從[內建 Prompt 原文參考](../reference/built-in-prompts.md)複製原文放在自訂文字前面 |
-| 本篇沒有列出的錯誤                                             | 用 `error.name` 查 [HTTP API 參考](../reference/http-api.md#錯誤名稱)。後端記錄的警告和錯誤見[可觀測性](../observability.md)                                                                                                           |
+| 情況                                                                                     | 原因與處理方式                                                                                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 別的使用者說看得到對話，你卻收到 404                                                     | 對話屬於建立它的使用者。別人分享給你的對話，只能用分享相關的路由讀。見 [16 — 分享與複製對話](16-share-and-fork.md)                                                                                                                     |
+| 每個請求都是 403                                                                         | 呼叫端用的是服務 token，或 Backstage 的認證設定沒有發使用者 token                                                                                                                                                                      |
+| 429 `TooManyActiveRuns` 之後一直送不出去                                                 | 使用者在其他對話留了等待核准的 Run。決定它們，或等它們在 `approvalTimeoutSeconds` 後被標成 `expired`                                                                                                                                   |
+| 重新部署後，部分 Run 被標成 `expired`，結束原因 `shutdown`                               | 舊的後端關機時，Run 在 20 秒內沒有跑完。見 [12 — 資料庫、保存期限與多個 replica](12-storage-retention-and-replicas.md)                                                                                                                 |
+| 升級後，AI 不再用使用者的語言回答，或 Markdown／程式碼格式變了                           | `aiChat.systemPrompt`、`aiChat.agents.<id>.systemPrompt` 與模組註冊 Agent 的 `systemPrompt` 現在會整包取代內建規則，不再加在後面。要保留內建規則，請從[內建 Prompt 原文參考](../reference/built-in-prompts.md)複製原文放在自訂文字前面 |
+| 模型使用常用工具前先呼叫 `load_tools`，或希望恢復成每步全送所有工具                      | 非內建工具預設隨需載入。可把高頻工具加進 `aiChat.toolLoading.alwaysLoad`、在 Skill 的 `tools` 綁定領域工具，或設 `aiChat.toolLoading.alwaysLoad: ['*']` 回到每步全送。見 [20 — 接很多工具與 Skill 綁定工具](20-manage-many-tools.md)   |
+| 後端記錄警告 `aiChat.toolLoading.alwaysLoad` 或 `hints` 沒命中，或忽略 `load_tools: ask` | 對照 `GET /api/ai-chat/sessions/<對話 id>/tools` 檢查樣式拼寫，並確認對應的 action 外掛或 MCP server 已設定。`aiChat.policy` 對 `load_tools` 只接受 `allow` 或 `deny`；`ask` 會被忽略（`deny` 則退回每步全送所有工具）                 |
+| 本篇沒有列出的錯誤                                                                       | 用 `error.name` 查 [HTTP API 參考](../reference/http-api.md#錯誤名稱)。後端記錄的警告和錯誤見[可觀測性](../observability.md)                                                                                                           |
 
 ---
 

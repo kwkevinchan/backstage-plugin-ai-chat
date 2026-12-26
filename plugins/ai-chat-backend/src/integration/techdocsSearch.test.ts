@@ -330,8 +330,17 @@ describe('TechDocs search through the search:query action (X-08)', () => {
       .set('Authorization', auth)
       .expect(200);
     expect(tools.body.items).toEqual([
-      expect.objectContaining({ id: 'search:query', readOnly: true }),
-      expect.objectContaining({ id: 'describe_portal', readOnly: true }),
+      expect.objectContaining({
+        id: 'search:query',
+        readOnly: true,
+        onDemand: true,
+      }),
+      expect.objectContaining({ id: 'load_tools', readOnly: true }),
+      expect.objectContaining({
+        id: 'describe_portal',
+        readOnly: true,
+        onDemand: true,
+      }),
       expect.objectContaining({ id: 'update_plan', readOnly: true }),
     ]);
 
@@ -487,12 +496,18 @@ describe('TechDocs search through the search:query action (X-08)', () => {
         .get(`/api/ai-chat/sessions/${sessionId}`)
         .set('Authorization', auth)
         .expect(200);
+      const expectedMessage = `${message} Call \`load_tools\` with ["search:query"] to load its input schema before retrying.`;
       // The chat checks the input against the schema of the action and stores
       // `invalid`; the action registry is never asked (it would answer 400).
       expect(
         session.body.items.filter((item: any) => item.kind === 'tool_result'),
-      ).toEqual([expect.objectContaining({ status: 'invalid', message })]);
-      expect(part.errorText).toBe(message);
+      ).toEqual([
+        expect.objectContaining({
+          status: 'invalid',
+          message: expectedMessage,
+        }),
+      ]);
+      expect(part.errorText).toBe(expectedMessage);
       expect(stream).toContain('Here is what the docs say.');
     },
   );

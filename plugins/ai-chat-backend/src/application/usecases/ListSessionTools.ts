@@ -17,10 +17,13 @@
 import {
   DESCRIBE_PORTAL_TOOL_ID,
   LOAD_SKILL_TOOL_ID,
+  LOAD_TOOLS_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
   decidePolicy,
   describePortalDescriptor,
   loadSkillDescriptor,
+  loadToolsDescriptor,
+  partitionToolsForLoading,
   resolveStepSkills,
   updatePlanDescriptor,
   type PolicySettings,
@@ -30,7 +33,18 @@ import {
   type ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
 import { DEFAULT_AGENT_RUNTIME } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import { AgentNotFound, type Principal } from '../../domain';
+import {
+  AgentNotFound,
+  ModelNotAllowed,
+  ModelSelectionNotSupported,
+  type Principal,
+} from '../../domain';
+import {
+  resolveToolLoadingOptions,
+  type ToolLoadingOverride,
+  type ToolLoadingSettings,
+} from '../toolLoading';
+import type { ModelCatalog } from '../models';
 import { assertOwnerCanRead } from '../sessionRead';
 import type { AccessControl, AgentCatalog, SessionRepository } from '../ports';
 
@@ -41,6 +55,7 @@ export type SessionTool = {
   description: string;
   summary?: string;
   readOnly: boolean;
+  onDemand?: boolean;
 };
 
 /** Tool list plus metadata for `GET /sessions/:id/tools`. */
@@ -61,6 +76,8 @@ export class ListSessionTools {
       access: Pick<AccessControl, 'canReadSession'>;
       tools: ToolGateway;
       agents?: Pick<AgentCatalog, 'agent' | 'policy'>;
+      models?: Pick<ModelCatalog, 'resolveForAgent'>;
+      toolLoading?: ToolLoadingSettings;
       skills?: readonly Skill[];
       skillProviders?: readonly SkillProvider[];
     },
@@ -77,7 +94,15 @@ export class ListSessionTools {
     principal: Principal;
     sessionId: string;
   }): Promise<SessionToolList> {
-    const { sessions, tools, agents, skills, skillProviders } = this.deps;
+    const {
+      sessions,
+      tools,
+      agents,
+      models,
+      toolLoading,
+      skills,
+      skillProviders,
+    } = this.deps;
     const session = await sessions.get(input.sessionId);
     await assertOwnerCanRead(this.deps, session, input.principal);
     const agent = agents
@@ -99,28 +124,47 @@ export class ListSessionTools {
       tool =>
         tool.id !== DESCRIBE_PORTAL_TOOL_ID &&
         tool.id !== LOAD_SKILL_TOOL_ID &&
+        tool.id !== LOAD_TOOLS_TOOL_ID &&
         tool.id !== UPDATE_PLAN_TOOL_ID &&
         decidePolicy(tool, policy) !== 'deny',
     );
-    const result: SessionTool[] = listed.map(tool => ({
-      id: tool.id,
-      ...(tool.title !== undefined && { title: tool.title }),
-      description: withoutTitle(tool.description, tool.title),
-      ...(tool.summary !== undefined && { summary: tool.summary }),
-      readOnly: tool.readOnly === true,
-    }));
+
+    const describePortal = describePortalDescriptor();
+    const describePortalOffered =
+      decidePolicy(describePortal, policy) !== 'deny';
+    const partitionCandidates = describePortalOffered
+      ? [...listed, describePortal]
+      : listed;
+
+    const modelOverride = resolveModelOverride(models, agent, session.modelId);
+    const loadingOptions =
+      toolLoading !== undefined
+        ? resolveToolLoadingOptions({
+            global: toolLoading,
+            modelOverride,
+            policy,
+          })
+        : undefined;
+    const partition = partitionToolsForLoading(
+      partitionCandidates,
+      loadingOptions,
+    );
+    const onDemandIds = new Set(partition.onDemand.map(tool => tool.id));
+
+    const toSessionTool = (descriptor: ToolDescriptor): SessionTool => ({
+      id: descriptor.id,
+      ...(descriptor.title !== undefined && { title: descriptor.title }),
+      description: withoutTitle(descriptor.description, descriptor.title),
+      ...(descriptor.summary !== undefined && { summary: descriptor.summary }),
+      readOnly: descriptor.readOnly === true,
+      ...(onDemandIds.has(descriptor.id) && { onDemand: true }),
+    });
+
+    const result: SessionTool[] = listed.map(toSessionTool);
 
     const builtIn = (descriptor: ToolDescriptor) => {
       if (decidePolicy(descriptor, policy) === 'deny') return;
-      result.push({
-        id: descriptor.id,
-        ...(descriptor.title !== undefined && { title: descriptor.title }),
-        description: withoutTitle(descriptor.description, descriptor.title),
-        ...(descriptor.summary !== undefined && {
-          summary: descriptor.summary,
-        }),
-        readOnly: descriptor.readOnly === true,
-      });
+      result.push(toSessionTool(descriptor));
     };
 
     const hasAnySkills =
@@ -146,11 +190,35 @@ export class ListSessionTools {
         builtIn(loadSkillDescriptor(activeSkills));
       }
     }
-    builtIn(describePortalDescriptor());
+    if (partition.active) {
+      builtIn(loadToolsDescriptor());
+    }
+    builtIn(describePortal);
     // Every agent may write a plan (D-07), in the order the model gets it.
     builtIn(updatePlanDescriptor());
 
     return { items: result };
+  }
+}
+
+function resolveModelOverride(
+  models: Pick<ModelCatalog, 'resolveForAgent'> | undefined,
+  agent: Awaited<ReturnType<AgentCatalog['agent']>> | undefined,
+  sessionModelId: string | undefined,
+): ToolLoadingOverride | undefined {
+  if (!models || !agent) return undefined;
+  try {
+    return models.resolveForAgent(agent, {
+      ...(sessionModelId !== undefined && { modelId: sessionModelId }),
+    }).metadata.toolLoading;
+  } catch (error) {
+    if (
+      error instanceof ModelNotAllowed ||
+      error instanceof ModelSelectionNotSupported
+    ) {
+      return undefined;
+    }
+    throw error;
   }
 }
 

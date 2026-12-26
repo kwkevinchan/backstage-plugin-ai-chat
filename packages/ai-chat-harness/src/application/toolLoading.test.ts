@@ -1240,5 +1240,57 @@ describe('progressive tool loading', () => {
       expect(system).not.toContain('- too-many:');
       expect(system).not.toContain('- too-long:');
     });
+
+    it('preserves revealed tools across runs even when an existing summary covers earlier load_tools items', async () => {
+      const priorLog: ItemBody[] = [
+        { kind: 'user_message', text: 'Earlier turn' },
+        {
+          kind: 'tool_call',
+          callId: 'lt-1',
+          toolId: LOAD_TOOLS_TOOL_ID,
+          input: { ids: ['github:list_issues'] },
+          schemaHash: 'h',
+          policy: 'allow',
+          readOnly: true,
+          step: 1,
+          position: 0,
+        },
+        {
+          kind: 'tool_result',
+          callId: 'lt-1',
+          status: 'ok',
+          output: {
+            activated: ['github:list_issues'],
+            alreadyActive: [],
+            notFound: [],
+            hint: '',
+          },
+        },
+        { kind: 'agent_message', text: 'Loaded earlier.' },
+        {
+          kind: 'summary',
+          coversUpToSeq: 4,
+          text: 'Summary of earlier turn.',
+        },
+        { kind: 'user_message', text: 'Next turn after summary' },
+      ];
+      const run = await kit({
+        script: [[say('Still have github:list_issues!')]],
+        log: priorLog,
+        tools: [
+          fakeTool('github:list_issues'),
+          fakeTool('github:create_issue'),
+        ],
+        toolLoading: makeLoading(),
+      });
+      await run.execute();
+
+      expect(run.model.inputs[0].tools.map(t => t.id)).toContain(
+        'github:list_issues',
+      );
+      expect(run.model.inputs[0].tools.map(t => t.id)).not.toContain(
+        'github:create_issue',
+      );
+    });
   });
 });

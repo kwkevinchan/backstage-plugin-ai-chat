@@ -93,10 +93,11 @@ Write team procedures as `SKILL.md` files in a directory readable by the backend
    - `agents`: keep an entity only when `spec.agents` contains one of these values. Omit it and entities are not filtered by agent.
    - `lifecycle`: keep an entity only when `spec.lifecycle` is one of these values. Omit it and entities are not filtered by lifecycle.
    - `cacheTtlSeconds`: how many seconds a fetched body stays in memory. The default is `300`. `0` turns the cache off. The allowed range is in the configuration reference.
+   - `spec.tools`: optional list of tool ID patterns (up to 50 patterns, same glob syntax as `toolsets.actions`) bound to the Skill. Because catalog Skills load `SKILL.md` lazily, declare `spec.tools` on the `AiResource` entity rather than only in `SKILL.md` frontmatter so the available-skills summary and tool directory can show the binding before `load_skill` runs. Directory Skills declare `tools:` directly in `SKILL.md` frontmatter; module Skills pass `tools` to `addSkill()`. See [20 — Manage Many Tools and Bind Tools to Skills](20-manage-many-tools.md).
 
    A directory Skill or a Skill registered by a backend module with the same id is the one the model can load, and the catalog copy is skipped. A catalog Skill with an invalid id, a duplicate id, or no readable URL is skipped and logged. A failed catalog query logs `Failed to query catalog for AiResource skills`, and that Run has no catalog Skills. While the catalog is enabled, an Agent's `skills` list is not checked against known ids at startup, because catalog Skills are resolved on each Run. An id that no source provides is simply absent from the Session.
 
-6. Restart the backend. At startup, the backend reads `name` and `description` from every `SKILL.md`. The logs print a summary line whose skill count includes Skills registered by backend modules:
+6. Restart the backend. At startup, the backend reads `name`, `description`, and optional `tools` from every `SKILL.md`. The logs print a summary line whose skill count includes Skills registered by backend modules:
 
    ```text
    AI chat extensions: 1 agent(s), 0 runtime(s), 0 hook(s), 2 skill(s), 1 model client(s), 1 context provider(s)
@@ -104,7 +105,7 @@ Write team procedures as `SKILL.md` files in a directory readable by the backend
 
 7. Start a Session and check that the model can load Skills. `GET /api/ai-chat/sessions/<session id>/tools` includes `load_skill`. If the Agent has no Skills (`skills: []`), `load_skill` is absent.
 
-8. Ask the model to perform a task covered by the Skill. The model calls `load_skill` with input `{ "id": "restart-runbook" }`. The tool result is `{ id, description, content }`, where `content` is the body of `SKILL.md`. A catalog Skill uses the same tool.
+8. Ask the model to perform a task covered by the Skill. The model calls `load_skill` with input `{ "id": "restart-runbook" }`. The tool result is `{ id, description, content }` (plus `activatedTools` when the Skill binds on-demand tools, or `overflowTools` if the matched tools exceed `maxLoadedTools`), where `content` is the body of `SKILL.md`. A catalog Skill uses the same tool.
 
 ## Result
 
