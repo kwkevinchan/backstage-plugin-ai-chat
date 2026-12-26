@@ -146,7 +146,7 @@ export async function settleCall(
       drafts: [resultOf(call, output)],
     };
   }
-  const ran = await runInTime(deps, req, call);
+  const ran = await runInTime(deps, req, items, call);
   if (!ran) return { kind: 'aborted' };
   const { output: raw, durationMs } = ran;
   measures.set(call.callId, { durationMs });
@@ -165,16 +165,18 @@ export async function settleCall(
 async function runInTime(
   deps: AdvanceRunDeps,
   req: AdvanceRunRequest,
+  items: readonly Item[],
   call: ToolCallItem,
 ): Promise<{ output: ToolOutput; durationMs: number } | undefined> {
   const startedAt = deps.clock.now().getTime();
-  const output = await runWithTimeout(deps, req, call);
+  const output = await runWithTimeout(deps, req, items, call);
   return output && { output, durationMs: msSince(deps, startedAt) };
 }
 
 async function runWithTimeout(
   deps: AdvanceRunDeps,
   req: AdvanceRunRequest,
+  items: readonly Item[],
   call: ToolCallItem,
 ): Promise<ToolOutput | undefined> {
   const seconds = req.limits.toolTimeoutSeconds;
@@ -189,7 +191,7 @@ async function runWithTimeout(
   try {
     // A tool that ignores the signal must not hold up the step.
     const settled = await settle(
-      () => executeCall(deps, { ...req, signal }, call),
+      () => executeCall(deps, { ...req, signal }, items, call),
       signal,
     );
     if (!settled.aborted && settled.ok && settled.value) return settled.value;
@@ -214,13 +216,14 @@ async function runWithTimeout(
 async function executeCall(
   deps: AdvanceRunDeps,
   req: AdvanceRunRequest,
+  items: readonly Item[],
   call: ToolCallItem,
 ): Promise<ToolOutput | undefined> {
   switch (call.toolId) {
     case LOAD_SKILL_TOOL_ID:
       return loadSkill(deps, req, call);
     case LOAD_TOOLS_TOOL_ID:
-      return loadTools(deps, req, call);
+      return loadTools(deps, req, items, call);
     default:
       return executeOtherTool(deps, req, call);
   }
@@ -266,6 +269,7 @@ async function loadSkill(
 async function loadTools(
   deps: AdvanceRunDeps,
   req: AdvanceRunRequest,
+  items: readonly Item[],
   call: ToolCallItem,
 ): Promise<ToolOutput | undefined> {
   const skills = await resolveStepSkills(
@@ -284,6 +288,7 @@ async function loadTools(
       policy: req.policy,
       budget: req.budget,
       toolLoading: req.toolLoading,
+      items,
     });
   } catch (error) {
     return failureOf(req, error);

@@ -22,9 +22,9 @@
 
 1. **固定常駐原生工具**：核心內建工具（`update_plan`、有 Skill 時的 `load_skill`、開啟委派時的 `propose_delegation`、開啟頁面大綱時的 `read_current_page`、目錄非空時的 `load_tools`）加上命中 `aiChat.toolLoading.alwaysLoad` 的工具。
 2. **Skill 綁定領域工具（建議主力做法）**：Skill 可在 `SKILL.md` frontmatter、Catalog `AiResource` 的 `spec.tools` 或後端 `addSkill()` 宣告 `tools` 樣式。模型呼叫 `load_skill` 取得 SOP 時，符合樣式且經權限與工具集過濾後的工具會在下一步直接進入原生 `tools`（受 `maxLoadedTools` 上限保護）。若某個來源的所有隨需工具都已被可用 Skill 涵蓋，目錄會直接壓成單行 `prefer load_skill(...)` 指標。
-3. **隨需工具目錄（`load_tools`）**：其餘工具壓成系統前綴裡的精簡目錄（上限 2,000 token，依來源自動三級壓縮）。模型呼叫 `load_tools({ ids })` 可依完整工具 id、唯一短名或小型來源（`<= 10` 個工具）直接啟用進入原生 `tools`；大型來源（`> 10` 個工具）會先回傳清單（超長自動降級為純 id 陣列），再讓模型挑選需要的工具。
+3. **隨需工具目錄與關鍵字搜尋（`load_tools`）**：其餘工具壓成系統前綴裡的精簡目錄（上限 2,000 token，依來源自動三級壓縮）。模型呼叫 `load_tools({ query, limit })` 可在記憶體內以加權 BM25 搜尋工具 id、標題、說明與參數（支援英文切詞與中日韓查詢），只回傳符合清單（`matches`）而不自動啟用；呼叫 `load_tools({ ids })` 則可依完整工具 id、唯一短名或小型來源（`<= 10` 個工具）直接啟用進入原生 `tools`，大型來源（`> 10` 個工具）會先回傳清單（超長自動降級為純 id 陣列），再讓模型挑選需要的工具。
 
-動態揭露的工具會保留在整個對話中（包含對話摘要與 Retry），並受 `maxLoadedTools`（預設 `40`）與 30% schema token 占比上限以 LRU 淘汰保護；Fork 複製新對話時則重置為乾淨狀態。
+動態揭露的工具會保留在整個對話中（包含對話摘要與 Retry），並受 `maxLoadedTools`（預設 `40`）與 30% schema token 占比上限以 LRU 淘汰保護（觸及上限或發生淘汰時，會在回應中透過 `overflowTools` 與 `note` 誠實回報）；Fork 複製新對話時則重置為乾淨狀態。
 
 ## 步驟
 
@@ -115,7 +115,7 @@ aiChat:
 ## 結果
 
 - 在 **Toolsets** 面板裡會多出一行提示（`N tools. The assistant loads a tool only when it needs it.`），切換工具集或模型時自動更新。
-- 對話時間軸裡，`load_tools` 會以內建工具列顯示（例如 `Loaded 2 tools: Create issue, List issues` 或 `Listed tools of k8s`）；`load_skill` 若一併解鎖了工具，會附註 `(+N tools)`。
+- 對話時間軸裡，`load_tools` 會以內建工具列顯示（例如 `Loaded 2 tools: Create issue, List issues`、`Listed tools of k8s` 或 `Searched tools (3 matches)`）；`load_skill` 若一併解鎖了工具，會附註 `(+N tools)`。
 - 核准卡、寫入配額、稽核紀錄、自訂工具結果元件與 **What the model saw** 維持原有行為不變。
 
 ---

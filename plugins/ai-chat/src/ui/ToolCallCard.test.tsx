@@ -556,6 +556,29 @@ describe('ToolCallRow', () => {
     expect(
       screen.getByText('Listed available tool sources'),
     ).toBeInTheDocument();
+
+    rerender(
+      <ToolCallRow
+        call={makeCall('load_tools', {
+          activated: [],
+          matches: [
+            { id: 'k8s:rollback_deploy', description: 'Rollback deployment' },
+            { id: 'k8s:get_deploy', description: 'Get deployment' },
+          ],
+        })}
+      />,
+    );
+    expect(screen.getByText('Searched tools (2 matches)')).toBeInTheDocument();
+
+    rerender(
+      <ToolCallRow
+        call={makeCall('load_tools', {
+          activated: [],
+          matches: [{ id: 'k8s:get_deploy', description: 'Get deployment' }],
+        })}
+      />,
+    );
+    expect(screen.getByText('Searched tools (1 match)')).toBeInTheDocument();
   });
 
   it('shows (+N tools) alongside load_skill when activatedTools is present', () => {

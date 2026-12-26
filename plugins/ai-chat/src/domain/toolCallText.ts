@@ -138,6 +138,10 @@ function loadToolsTitle(
   if (Array.isArray(out.sources) && out.sources.length > 0) {
     return 'Listed available tool sources';
   }
+  if (Array.isArray(out.matches)) {
+    const count = out.matches.length;
+    return `Searched tools (${count} ${count === 1 ? 'match' : 'matches'})`;
+  }
   return fallbackTitle ?? titleOfTool(call.toolName);
 }
 

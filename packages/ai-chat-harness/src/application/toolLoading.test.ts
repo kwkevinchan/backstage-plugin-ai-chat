@@ -638,6 +638,240 @@ describe('progressive tool loading', () => {
         UPDATE_PLAN_TOOL_ID,
       ]);
     });
+
+    it('supports keyword search via { query, limit } without auto-activating, and supports hybrid { ids, query } calls', async () => {
+      const tools = [
+        fakeTool('k8s:rollback_deploy', {
+          title: 'Rollback deployment',
+          description: 'Rolls back a Kubernetes deployment.',
+          readOnly: false,
+        }),
+        fakeTool('k8s:get_deploy', {
+          title: 'Get deployment',
+          description: 'Reads Kubernetes deployment status.',
+        }),
+        fakeTool('github:list_issues', {
+          title: 'List issues',
+          description: 'Lists repository issues.',
+        }),
+      ];
+
+      const run = await kit({
+        script: [
+          [
+            callTool('mc-search', LOAD_TOOLS_TOOL_ID, {
+              query: 'rollback kubernetes',
+              limit: 2,
+            }),
+          ],
+          [
+            callTool('mc-hybrid', LOAD_TOOLS_TOOL_ID, {
+              ids: ['k8s:rollback_deploy'],
+              query: 'issues',
+            }),
+          ],
+          [say('done')],
+        ],
+        tools,
+        toolLoading: makeLoading(),
+      });
+      await run.execute();
+
+      const results = (await run.read()).filter(i => i.kind === 'tool_result');
+      const searchOut = (
+        results[0].kind === 'tool_result' ? results[0].output : undefined
+      ) as JsonObject;
+      expect(searchOut.activated).toEqual([]);
+      expect(searchOut.matches).toEqual([
+        {
+          id: 'k8s:rollback_deploy',
+          title: 'Rollback deployment',
+          description: 'Rolls back a Kubernetes deployment.',
+          needsApproval: true,
+        },
+        {
+          id: 'k8s:get_deploy',
+          title: 'Get deployment',
+          description: 'Reads Kubernetes deployment status.',
+        },
+      ]);
+      // Query alone MUST NOT activate matched tools on step 2.
+      expect(run.model.inputs[1].tools.map(t => t.id)).toEqual([
+        LOAD_TOOLS_TOOL_ID,
+        UPDATE_PLAN_TOOL_ID,
+      ]);
+
+      // Hybrid call activates ids AND returns search matches without activating matches.
+      const hybridOut = (
+        results[1].kind === 'tool_result' ? results[1].output : undefined
+      ) as JsonObject;
+      expect(hybridOut.activated).toEqual(['k8s:rollback_deploy']);
+      expect((hybridOut.matches as JsonObject[]).map(m => m.id)).toEqual([
+        'github:list_issues',
+      ]);
+      expect(run.model.inputs[2].tools.map(t => t.id)).toEqual([
+        LOAD_TOOLS_TOOL_ID,
+        UPDATE_PLAN_TOOL_ID,
+        'k8s:rollback_deploy',
+      ]);
+    });
+
+    it('truncates search matches when output exceeds maxLoadToolsOutputChars and avoids Levenshtein noise in suggestions', async () => {
+      const tools = Array.from({ length: 8 }, (_, idx) =>
+        fakeTool(`ops:deploy_region_${idx}`, {
+          title: `Deploy region ${idx}`,
+          description: `Deploys service to region ${idx} with full verification.`,
+        }),
+      );
+
+      const run = await kit({
+        script: [
+          [
+            callTool('mc-1', LOAD_TOOLS_TOOL_ID, {
+              query: 'deploy region',
+              limit: 8,
+            }),
+          ],
+          [
+            callTool('mc-2', LOAD_TOOLS_TOOL_ID, {
+              ids: ['zzzz_unrelated'],
+            }),
+          ],
+          [say('done')],
+        ],
+        tools,
+        toolLoading: makeLoading({ maxLoadToolsOutputChars: 350 }),
+      });
+      await run.execute();
+
+      const results = (await run.read()).filter(i => i.kind === 'tool_result');
+      const searchOut = (
+        results[0].kind === 'tool_result' ? results[0].output : undefined
+      ) as JsonObject;
+      expect(searchOut.matchesTruncated).toBe(true);
+      expect((searchOut.matches as unknown[]).length).toBeLessThan(8);
+
+      const unknownOut = (
+        results[1].kind === 'tool_result' ? results[1].output : undefined
+      ) as JsonObject;
+      expect(unknownOut.notFound).toEqual(['zzzz_unrelated']);
+      expect(unknownOut.suggestions).toBeUndefined();
+    });
+
+    it('rejects invalid load_tools inputs (missing ids & query, out-of-range limit, blank query)', async () => {
+      const run = await kit({
+        script: [
+          [
+            callTool('mc-empty', LOAD_TOOLS_TOOL_ID, {}),
+            callTool('mc-blank-q', LOAD_TOOLS_TOOL_ID, { query: '   ' }),
+            callTool('mc-bad-limit', LOAD_TOOLS_TOOL_ID, {
+              query: 'deploy',
+              limit: 11,
+            }),
+            callTool('mc-float-limit', LOAD_TOOLS_TOOL_ID, {
+              query: 'deploy',
+              limit: 2.5,
+            }),
+          ],
+          [say('done')],
+        ],
+        tools: [fakeTool('ops:deploy')],
+        toolLoading: makeLoading(),
+      });
+      await run.execute();
+
+      const results = (await run.read()).filter(i => i.kind === 'tool_result');
+      expect(results).toHaveLength(4);
+      for (const item of results) {
+        expect(item.kind === 'tool_result' && item.status).toBe('invalid');
+      }
+    });
+
+    it('honestly reports overflowTools on maxLoadedTools, 30% token cap, singleToolCap, and notes LRU evictions', async () => {
+      // 1. maxLoadedTools = 2 while requesting a small source with 4 tools.
+      const fourTools = ['src:a', 'src:b', 'src:c', 'src:d'].map(id =>
+        fakeTool(id, { description: `Tool ${id}` }),
+      );
+      const runCountCap = await kit({
+        script: [
+          [callTool('mc-1', LOAD_TOOLS_TOOL_ID, { ids: ['src'] })],
+          [callTool('mc-2', LOAD_TOOLS_TOOL_ID, { ids: ['src:c'] })],
+          [say('done')],
+        ],
+        tools: fourTools,
+        toolLoading: makeLoading({ maxLoadedTools: 2 }),
+      });
+      await runCountCap.execute();
+
+      const countResults = (await runCountCap.read()).filter(
+        i => i.kind === 'tool_result',
+      );
+      const firstOut = (
+        countResults[0].kind === 'tool_result'
+          ? countResults[0].output
+          : undefined
+      ) as JsonObject;
+      expect(firstOut.activated).toEqual(['src:a', 'src:b']);
+      expect(firstOut.overflowTools).toEqual(['src:c', 'src:d']);
+      expect(firstOut.note).toContain('overflowTools');
+      // Next step native tools match activated verbatim.
+      expect(
+        runCountCap.model.inputs[1].tools
+          .map(t => t.id)
+          .filter(id => id.startsWith('src:')),
+      ).toEqual(['src:a', 'src:b']);
+
+      // Loading src:c evicts LRU src:a and reports it in note.
+      const secondOut = (
+        countResults[1].kind === 'tool_result'
+          ? countResults[1].output
+          : undefined
+      ) as JsonObject;
+      expect(secondOut.activated).toEqual(['src:c']);
+      expect(secondOut.note).toContain('Evicted 1');
+      expect(secondOut.note).toContain('src:a');
+      expect(
+        runCountCap.model.inputs[2].tools
+          .map(t => t.id)
+          .filter(id => id.startsWith('src:')),
+      ).toEqual(['src:b', 'src:c']);
+
+      // 2. Single tool exceeding 50% singleToolCap is placed in overflowTools, not activated.
+      const hugeTool = fakeTool('big:huge', {
+        description: 'X'.repeat(6000),
+      });
+      const normalTool = fakeTool('big:ok', { description: 'Small tool' });
+      const runSingleCap = await kit({
+        script: [
+          [
+            callTool('mc-huge', LOAD_TOOLS_TOOL_ID, {
+              ids: ['big:huge', 'big:ok'],
+            }),
+          ],
+          [say('done')],
+        ],
+        tools: [hugeTool, normalTool],
+        budget: { tokenBudget: 2000, keepRecentSteps: 6 },
+        toolLoading: makeLoading(),
+      });
+      await runSingleCap.execute();
+
+      const singleResults = (await runSingleCap.read()).filter(
+        i => i.kind === 'tool_result',
+      );
+      const hugeOut = (
+        singleResults[0].kind === 'tool_result'
+          ? singleResults[0].output
+          : undefined
+      ) as JsonObject;
+      expect(hugeOut.activated).toEqual(['big:ok']);
+      expect(hugeOut.overflowTools).toEqual(['big:huge']);
+      expect(
+        runSingleCap.model.inputs[1].tools
+          .map(t => t.id)
+          .filter(id => id.startsWith('big:')),
+      ).toEqual(['big:ok']);
+    });
   });
 
   describe('load_skill tool activation, overflow protection, and hooks', () => {

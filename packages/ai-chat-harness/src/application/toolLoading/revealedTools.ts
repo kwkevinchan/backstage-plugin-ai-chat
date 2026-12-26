@@ -118,33 +118,25 @@ export type RevealedToolsResult = {
 };
 
 /**
- * Reconstructs the active set of dynamically revealed tools from the session's
- * full `ItemLog` (ignoring summary `coversUpToSeq` so summaries never drop
- * revealed tools, while respecting `withoutRetried`).
- *
- * - Trusts only `tool_result` items with `status === 'ok'` for `load_skill`
- *   (`output.activatedTools`) and `load_tools` (`output.activated`).
- * - Updates LRU recency when a revealed tool is re-activated or invoked without
- *   reordering the array until eviction is required.
- * - Enforces both `maxLoadedTools` (default 40) and a 30% schema token budget
- *   (`floor(budget.tokenBudget * 0.3)`), keeping at least the single most
- *   recently used tool when its schema is at most 50% of `tokenBudget`.
- * - Intersects against `onDemandById`, dropping removed, denied, or already
- *   always-loaded tools immediately.
- *
- * @public
+ * Reconstructs the LRU state of dynamically revealed tools from the session's
+ * `ItemLog` and applies the shared `maxCount` / `tokenCap` / `singleToolCap`
+ * eviction policy.
  */
-export function resolveRevealedTools(
+function buildActiveRevealedState(
   items: readonly Item[],
   onDemandById: ReadonlyMap<string, ToolDescriptor>,
   budget: ContextBudget,
   options?: Pick<ToolLoadingOptions, 'maxLoadedTools'>,
-): RevealedToolsResult {
-  if (onDemandById.size === 0 || items.length === 0) {
-    return { revealed: [], evictedCount: 0 };
-  }
-
-  const { maxCount, tokenCap, singleToolCap } = revealLimitsOf(budget, options);
+): {
+  active: Map<string, { lastUsedOrder: number }>;
+  everActivated: Set<string>;
+  tick: number;
+  tokensOf(toolId: string): number;
+  enforceLimits(): string[];
+  limits: { maxCount: number; tokenCap: number; singleToolCap: number };
+} {
+  const limits = revealLimitsOf(budget, options);
+  const { maxCount, tokenCap, singleToolCap } = limits;
   const tokenCache = new Map<string, number>();
   const tokensOf = (toolId: string): number => {
     const cached = tokenCache.get(toolId);
@@ -164,7 +156,8 @@ export function resolveRevealedTools(
   const everActivated = new Set<string>();
   let tick = 0;
 
-  const enforceLimits = () => {
+  const enforceLimits = (): string[] => {
+    const evicted: string[] = [];
     let totalTokens = 0;
     for (const id of active.keys()) {
       totalTokens += tokensOf(id);
@@ -187,8 +180,10 @@ export function resolveRevealedTools(
       }
       if (victimId === undefined) break;
       active.delete(victimId);
+      evicted.push(victimId);
       totalTokens -= tokensOf(victimId);
     }
+    return evicted;
   };
 
   for (const item of live) {
@@ -226,6 +221,43 @@ export function resolveRevealedTools(
     enforceLimits();
   }
 
+  return { active, everActivated, tick, tokensOf, enforceLimits, limits };
+}
+
+/**
+ * Reconstructs the active set of dynamically revealed tools from the session's
+ * full `ItemLog` (ignoring summary `coversUpToSeq` so summaries never drop
+ * revealed tools, while respecting `withoutRetried`).
+ *
+ * - Trusts only `tool_result` items with `status === 'ok'` for `load_skill`
+ *   (`output.activatedTools`) and `load_tools` (`output.activated`).
+ * - Updates LRU recency when a revealed tool is re-activated or invoked without
+ *   reordering the array until eviction is required.
+ * - Enforces both `maxLoadedTools` (default 40) and a 30% schema token budget
+ *   (`floor(budget.tokenBudget * 0.3)`), keeping at least the single most
+ *   recently used tool when its schema is at most 50% of `tokenBudget`.
+ * - Intersects against `onDemandById`, dropping removed, denied, or already
+ *   always-loaded tools immediately.
+ *
+ * @public
+ */
+export function resolveRevealedTools(
+  items: readonly Item[],
+  onDemandById: ReadonlyMap<string, ToolDescriptor>,
+  budget: ContextBudget,
+  options?: Pick<ToolLoadingOptions, 'maxLoadedTools'>,
+): RevealedToolsResult {
+  if (onDemandById.size === 0 || items.length === 0) {
+    return { revealed: [], evictedCount: 0 };
+  }
+
+  const { active, everActivated } = buildActiveRevealedState(
+    items,
+    onDemandById,
+    budget,
+    options,
+  );
+
   const revealed: ToolDescriptor[] = [];
   for (const id of active.keys()) {
     const descriptor = onDemandById.get(id);
@@ -234,6 +266,101 @@ export function resolveRevealedTools(
   return {
     revealed,
     evictedCount: Math.max(0, everActivated.size - revealed.length),
+  };
+}
+
+/**
+ * Plans which on-demand tools from a `load_tools` call can actually stay
+ * revealed under the shared `maxLoadedTools`, 30% schema token budget, and
+ * 50% single-tool cap, and reports any previously revealed tools that will be
+ * evicted by LRU.
+ */
+export function planRevealedToolActivation(options: {
+  items: readonly Item[];
+  onDemandById: ReadonlyMap<string, ToolDescriptor>;
+  requestedIds: readonly string[];
+  budget: ContextBudget;
+  toolLoading?: Pick<ToolLoadingOptions, 'maxLoadedTools'>;
+}): {
+  alreadyRevealedIds: ReadonlySet<string>;
+  acceptedIds: string[];
+  overflowIds: string[];
+  evictedIds: string[];
+} {
+  const { items, onDemandById, requestedIds, budget, toolLoading } = options;
+  const state = buildActiveRevealedState(
+    items,
+    onDemandById,
+    budget,
+    toolLoading,
+  );
+  const alreadyRevealedIds = new Set(state.active.keys());
+
+  const validRequested = [...new Set(requestedIds)]
+    .filter(id => onDemandById.has(id))
+    .sort(compareStrings);
+
+  if (validRequested.length === 0) {
+    return {
+      alreadyRevealedIds,
+      acceptedIds: [],
+      overflowIds: [],
+      evictedIds: [],
+    };
+  }
+
+  const { maxCount, tokenCap, singleToolCap } = state.limits;
+  const acceptedIds: string[] = [];
+  const overflowIds: string[] = [];
+  let batchTokens = 0;
+
+  for (const id of validRequested) {
+    const tokens = state.tokensOf(id);
+    if (tokens > singleToolCap) {
+      overflowIds.push(id);
+      continue;
+    }
+    const nextCount = acceptedIds.length + 1;
+    const nextTokens = batchTokens + tokens;
+    const fitsBatch =
+      nextCount <= maxCount &&
+      (nextTokens <= tokenCap ||
+        (nextCount === 1 && nextTokens <= singleToolCap));
+    if (fitsBatch) {
+      acceptedIds.push(id);
+      batchTokens = nextTokens;
+    } else {
+      overflowIds.push(id);
+    }
+  }
+
+  if (acceptedIds.length === 0) {
+    return {
+      alreadyRevealedIds,
+      acceptedIds,
+      overflowIds,
+      evictedIds: [],
+    };
+  }
+
+  const beforeIds = new Set(state.active.keys());
+  let tick = state.tick;
+  for (const id of acceptedIds) {
+    const existing = state.active.get(id);
+    if (existing) {
+      existing.lastUsedOrder = ++tick;
+    } else {
+      state.active.set(id, { lastUsedOrder: ++tick });
+    }
+  }
+  const allEvicted = state.enforceLimits();
+  const evictedIds = allEvicted.filter(id => beforeIds.has(id));
+
+  return {
+    alreadyRevealedIds,
+    acceptedIds,
+    overflowIds,
+    evictedIds,
   };
 }
 
