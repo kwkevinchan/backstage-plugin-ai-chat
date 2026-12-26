@@ -18,13 +18,13 @@ import type { ToolGateway } from '@kwkevinchan/ai-chat-harness';
 import {
   ActionsToolGateway,
   type ActionsToolGatewayDeps,
-} from './adapters/backstage/ActionsToolGateway';
-import type { AuditLog } from './application/ports';
-import type { McpCredentialsProvider } from './adapters/mcp/mcpCredentials';
-import { McpToolGateway } from './adapters/mcp/McpToolGateway';
-import { CompositeToolGateway } from './adapters/tools/CompositeToolGateway';
-import type { McpConfig } from './config/mcp';
-import type { ToolLoadingMissWarner } from './adapters/tools/ToolLoadingMissWarner';
+} from '../adapters/backstage/ActionsToolGateway';
+import type { AuditLog } from '../application/ports';
+import type { McpCredentialsProvider } from '../adapters/mcp/mcpCredentials';
+import { McpToolGateway } from '../adapters/mcp/McpToolGateway';
+import { CompositeToolGateway } from '../adapters/tools/CompositeToolGateway';
+import type { McpConfig } from '../config/mcp';
+import type { ToolLoadingMissWarner } from '../adapters/tools/ToolLoadingMissWarner';
 
 export type ToolGatewayHandle = {
   gateway: ToolGateway;

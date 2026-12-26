@@ -274,6 +274,9 @@ export type HostPorts = {
   };
 };
 
+/** What `createHost()` returns. */
+export type Host = ReturnType<typeof createHost>;
+
 /**
  * Wires the loop of the core, the supervisor and the use cases of the host
  * on the ports. Every tool that is not read-only is audited when it runs

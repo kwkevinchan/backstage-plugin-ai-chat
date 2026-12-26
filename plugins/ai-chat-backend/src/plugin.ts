@@ -17,130 +17,95 @@
 import {
   coreServices,
   createBackendPlugin,
-  resolvePackagePath,
 } from '@backstage/backend-plugin-api';
 import {
   actionsRegistryServiceRef,
   actionsServiceRef,
   metricsServiceRef,
 } from '@backstage/backend-plugin-api/alpha';
-import { InputError } from '@backstage/errors';
-import type { LanguageModel } from 'ai';
-import type { ModelClient } from '@kwkevinchan/ai-chat-harness';
 import { catalogServiceRef } from '@backstage/plugin-catalog-node';
 import { planContextProvider } from '@kwkevinchan/ai-chat-harness';
-import {
-  aiChatDelegationAutoApprovePermission,
-  resolvePageContextRoutes,
-} from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import {
   aiChatDelegationExtensionPoint,
   aiChatHarnessExtensionPoint,
   aiChatModelsExtensionPoint,
   aiChatRunItemsExtensionPoint,
-  createOAuth2ClientCredentialsFetch,
-  type AiChatEmbeddingClient,
   type DelegationWorkflowClient,
-  type ProviderAuthConfig,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import { createToolGateway } from './createToolGateway';
-import { ToolLoadingMissWarner } from './adapters/tools/ToolLoadingMissWarner';
-import type { ToolLoadingOverride } from './application/toolLoading';
-import { AsyncTaskToolGateway } from './adapters/asyncTasks/AsyncTaskToolGateway';
-import { KeycloakTokenExchange } from './adapters/tokenExchange/exchange';
-import { TemporalWorkflowSignaler } from './adapters/tokenExchange/signal';
-import { MemoryAsyncTaskPollLimit } from './adapters/asyncTasks/MemoryAsyncTaskPollLimit';
 import { asyncTaskContextProvider } from './adapters/asyncTasks/syncSessionTasks';
 import { AiChatHarnessRegistry } from './adapters/backstage/AiChatHarnessRegistry';
 import { AuditorAuditLog } from './adapters/backstage/AuditorAuditLog';
 import { BackstageMetrics } from './adapters/backstage/BackstageMetrics';
 import { CatalogEntityReader } from './adapters/backstage/CatalogEntityReader';
 import { CatalogShareRecipients } from './adapters/backstage/CatalogShareRecipients';
-import { ConfigAgentCatalog } from './adapters/backstage/ConfigAgentCatalog';
 import { registerDeliverDelegationResultAction } from './adapters/backstage/deliverDelegationResultAction';
 import { registerExcalidrawAction } from './adapters/backstage/excalidrawAction';
-import { PermissionAccessControl } from './adapters/backstage/PermissionAccessControl';
 import {
   guestUserRefFromConfig,
   principalFromRequest,
 } from './adapters/backstage/principalFromRequest';
-import { registerSessionAccess } from './adapters/backstage/sessionAccess';
-import { registerToolsetAccess } from './adapters/backstage/toolsetAccess';
 import { createRouter } from './adapters/http';
-import { inputConfigOf } from './adapters/http/controllers/attachments';
-import { wrapEmbeddingProviderResult } from './adapters/model/AiSdkEmbeddingClient';
-import { AiSdkModelClient } from './adapters/model/AiSdkModelClient';
-import { builtInEmbeddingProviders } from './adapters/model/builtInEmbeddingProviders';
-import { builtInModelProviders } from './adapters/model/builtInProviders';
 import {
-  DeferredModelsHandle,
   createManagedModelsHandle,
+  DeferredModelsHandle,
 } from './adapters/model/DeferredModelsHandle';
 import {
-  S3AttachmentObjects,
-  S3ExpiredSessionStore,
-} from './adapters/objectStorage';
-import { createCatalogSkillProvider } from './adapters/skills/catalogSkillProvider';
-import { limitSkillContent } from './adapters/skills/limitSkillContent';
-import {
-  loadSkillsFromDirectories,
-  mergeSkills,
-} from './adapters/skills/loadSkillDirectories';
-import {
-  assertSingleSqliteConnection,
-  KnexAttachmentStore,
-  KnexDelegationStore,
-  KnexExpiredSessionRepository,
-  KnexItemLog,
+  DeferredRunItemsReader,
+  isPostgres,
+  KnexExternalThreadRepository,
   KnexModelCallLimiter,
   KnexModelInputLog,
   KnexQueuedMessageRepository,
+  KnexRunItemsReader,
   KnexRunRepository,
-  KnexSessionRepository,
-  KnexShareRepository,
   KnexWriteQuota,
   PgRunCancelSignal,
-  KnexExternalThreadRepository,
-  isPostgres,
-  DeferredRunItemsReader,
-  KnexRunItemsReader,
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
-import { readAiChatConfig } from './config';
-import type { EmbeddingSettings } from './config/embeddings';
-import type { ModelSettings } from './config/models';
-import { disabledPromptNotices } from './config/prompts';
-import { readMcpConfig } from './config/mcp';
+import { ToolLoadingMissWarner } from './adapters/tools/ToolLoadingMissWarner';
 import {
   DEFAULT_MODEL_ID,
+  entityContextProvider,
   RunTelemetry,
   ToolsetScope,
-  entityContextProvider,
   userContextProvider,
 } from './application';
-import type { Principal } from './domain';
 import {
   DelegatingExpiredRunNotifier,
   DelegatingNotifier,
   NoopRunCancelSignal,
 } from './application/ports';
-import { createHost } from './host';
+import { readAiChatConfig } from './config';
+import { readMcpConfig } from './config/mcp';
+import { urlForLog } from './config/safeUrl';
+import type { Principal } from './domain';
+import { createHost, type Host } from './host';
 import { aiChatNotificationsExtensionPoint } from './notifications';
-import { urlForLog } from './safeUrl';
 import { aiChatSignalsExtensionPoint } from './signalsExtensionPoint';
-
-/** How often the runs whose lease expired are marked `expired`. */
-const EXPIRE_STALE_RUNS_EVERY = { seconds: 30 };
-
-/** How often the images that no message uses are deleted (IN-04). */
-const PURGE_ATTACHMENTS_EVERY = { hours: 1 };
-
-/**
- * How often sessions past `aiChat.retention.days` are deleted (SE-05), and
- * kept in `aiChat.retention.expired` first when it is set (SE-07).
- * The same hour as the unused images: a day is the unit of the retention.
- */
-const PURGE_EXPIRED_SESSIONS_EVERY = { hours: 1 };
+import { wireAccess } from './wiring/access';
+import { wireAgentCatalog } from './wiring/agents';
+import {
+  asyncTaskPollingPorts,
+  wireAsyncTaskTools,
+  wireDispatch,
+} from './wiring/asyncTasks';
+import { wireDelegation } from './wiring/delegation';
+import { wireEmbeddingClients } from './wiring/embeddings';
+import { wireInputConfig } from './wiring/inputConfig';
+import {
+  modelSettingsOf,
+  modelTables,
+  wireModelClients,
+} from './wiring/models';
+import { scheduleTasks } from './wiring/schedules';
+import { hostSettings } from './wiring/settings';
+import { wireSkills } from './wiring/skills';
+import {
+  openDatabase,
+  wireExpiredSessions,
+  wireStores,
+} from './wiring/storage';
+import { createToolGateway } from './wiring/tools';
 
 /**
  * Backend plugin of the AI chat. Serves the routes under `/api/ai-chat`: the
@@ -224,7 +189,7 @@ export const aiChatPlugin = createBackendPlugin({
         permissions,
         permissionsRegistry,
       }) {
-        const hostRef: { current?: ReturnType<typeof createHost> } = {};
+        const hostRef: { current?: Host } = {};
         registerExcalidrawAction(actionsRegistry);
         registerDeliverDelegationResultAction({
           actionsRegistry,
@@ -235,322 +200,71 @@ export const aiChatPlugin = createBackendPlugin({
 
         const aiChat = readAiChatConfig(config);
         const mcp = readMcpConfig(config);
-        const directorySkills = await loadSkillsFromDirectories(
-          aiChat.skills.directories,
+        const skills = await wireSkills({
+          aiChat,
+          extensions: harnessExtensions,
+          catalogService,
+          urlReader,
           logger,
-        );
-        const skills = mergeSkills(
-          directorySkills,
-          harnessExtensions.skills(),
-        ).map(skill => limitSkillContent(skill, aiChat.maxToolOutputChars));
-        const staticSkillIds = new Set(skills.map(skill => skill.id));
-        const builtInSkillProviders = aiChat.skills.catalog.enabled
-          ? [
-              createCatalogSkillProvider({
-                catalog: catalogService,
-                urlReader,
-                logger,
-                agents: aiChat.skills.catalog.agents,
-                lifecycle: aiChat.skills.catalog.lifecycle,
-                cacheTtlSeconds: aiChat.skills.catalog.cacheTtlSeconds,
-              }),
-            ]
-          : [];
-        const hasDynamicSkillProviders =
-          builtInSkillProviders.length > 0 ||
-          harnessExtensions.skillProviderCount() > 0;
-        const knownSkills = hasDynamicSkillProviders
-          ? undefined
-          : staticSkillIds;
-        const configuredModels = new Map<string, ModelSettings>([
-          [DEFAULT_MODEL_ID, aiChat.llm],
-          ...aiChat.models,
-        ]);
-        const moduleModels = harnessExtensions.modelClients();
-        for (const id of moduleModels.keys()) {
-          if (configuredModels.has(id)) {
-            throw new InputError(
-              `model client ${id} is already defined in the configuration`,
-            );
-          }
-        }
-        const knownModels = new Set([
-          ...configuredModels.keys(),
-          ...moduleModels.keys(),
-        ]);
-        const agentRuntimes = harnessExtensions.agentRuntimes();
-        const knownRuntimes = new Set(agentRuntimes.keys());
-        const catalog = new ConfigAgentCatalog(
+        });
+        const configuredModels = modelSettingsOf(aiChat, harnessExtensions);
+        const catalog = await wireAgentCatalog({
           config,
+          aiChat,
+          extensions: harnessExtensions,
+          skills,
+          modelIds: new Set([
+            ...configuredModels.keys(),
+            ...harnessExtensions.modelClients().keys(),
+          ]),
           logger,
-          harnessExtensions.agents(),
-          knownSkills,
-          knownModels,
-          knownRuntimes,
-          aiChat.prompts,
-        );
-        const disabledNotices = disabledPromptNotices(aiChat.prompts);
-        if (disabledNotices.length > 0) {
-          logger.info(
-            `AI chat disabled prompt notices: ${disabledNotices.join(', ')}`,
-            { disabledNotices },
-          );
-        }
-        logger.info(
-          `AI chat extensions: ${harnessExtensions.agents().length} agent(s), ${
-            agentRuntimes.size
-          } runtime(s), ${harnessExtensions.hookCount()} hook(s), ${
-            skills.length
-          } skill(s), ${
-            harnessExtensions.skillProviderCount() +
-            builtInSkillProviders.length
-          } skill provider(s), ${
-            moduleModels.size
-          } model client(s), ${harnessExtensions.contextProviderCount()} context provider(s)`,
-        );
-        const toolsets = await catalog.toolsets();
-        logger.info(
-          `AI chat toolsets: ${toolsets.map(t => t.id).join(', ') || 'none'}`,
-        );
-        const db = await database.getClient();
-        assertSingleSqliteConnection(db);
-        if (!database.migrations?.skip) {
-          await db.migrate.latest({
-            directory: resolvePackagePath(
-              '@kwkevinchan/backstage-plugin-ai-chat-backend',
-              'migrations',
-            ),
-          });
-        }
-        runItems.connect(new KnexRunItemsReader(db));
+        });
 
+        const db = await openDatabase(database);
+        runItems.connect(new KnexRunItemsReader(db));
         const clock = new SystemClock();
         const ids = new UuidGenerator();
         const telemetry = new RunTelemetry(
           new BackstageMetrics(metrics),
           logger,
         );
-        const recordS3 = (
-          op: 'put' | 'get' | 'delete' | 'copy',
-          result: 'ok' | 'failed',
-        ) => telemetry.storageOperation('s3', op, result);
-        const items = new KnexItemLog(db, clock, {
-          maxInsertsPerRun: aiChat.input.insertMaxPerRun,
-          maxImageBytesPerInput: aiChat.input.images.maxBytesPerInput,
-        });
-        const attachments = new KnexAttachmentStore(
+        const { items, attachments, sessions, shares } = wireStores({
           db,
+          aiChat,
           clock,
           ids,
-          aiChat.attachments.store === 's3'
-            ? {
-                objects: S3AttachmentObjects.create(
-                  aiChat.attachments.s3,
-                  recordS3,
-                ),
-                logger,
-              }
-            : undefined,
-        );
-        const entities = new CatalogEntityReader(catalogService);
-        const sessions = new KnexSessionRepository(
-          db,
-          clock,
-          ids,
+          telemetry,
           logger,
-          attachments,
-        );
-        const shares = new KnexShareRepository(db, clock, ids);
-        const modelInputs = new KnexModelInputLog(db, clock);
-        if (aiChat.delegation.enabled) {
-          permissionsRegistry.addPermissions([
-            aiChatDelegationAutoApprovePermission,
-          ]);
-        }
-        const authorizer = registerSessionAccess(permissionsRegistry, {
+        });
+        const entities = new CatalogEntityReader(catalogService);
+        const access = wireAccess({
+          config,
+          aiChat,
+          permissions,
+          permissionsRegistry,
           sessions,
           shares,
+          agents: catalog,
         });
-        const access = new PermissionAccessControl({
-          permissions,
-          authorizer,
-          toolsetAuthorizer: registerToolsetAccess(permissionsRegistry, {
-            agents: catalog,
+
+        const { model, models } = wireModelClients(
+          configuredModels,
+          harnessExtensions,
+        );
+        modelsHandle.connect(
+          createManagedModelsHandle({
+            models: new Map([[DEFAULT_MODEL_ID, model], ...models]),
+            embeddings: wireEmbeddingClients(aiChat, harnessExtensions),
           }),
-          permissionsEnabled:
-            config.getOptionalBoolean('permission.enabled') ?? false,
-        });
+        );
+        const modelTable = modelTables(configuredModels);
+
+        const audit = new AuditorAuditLog(auditor);
         const toolsetScope = new ToolsetScope({
           sessions,
           agents: catalog,
           access,
         });
-        const baseFetch = harnessExtensions.modelFetch();
-        const resolveFetch = (
-          providerAuth?: ProviderAuthConfig,
-        ): typeof fetch | undefined => {
-          if (providerAuth) {
-            return createOAuth2ClientCredentialsFetch(
-              providerAuth,
-              baseFetch ? { fetchImpl: baseFetch } : {},
-            );
-          }
-          return baseFetch;
-        };
-        const factories = builtInModelProviders();
-        for (const [name, factory] of harnessExtensions.modelProviders()) {
-          if (factories.has(name)) {
-            throw new InputError(
-              `model provider ${name} is already registered`,
-            );
-          }
-          factories.set(name, factory);
-        }
-        for (const [id, settings] of configuredModels) {
-          if (!factories.has(settings.provider)) {
-            throw new InputError(
-              `model ${id}: unknown provider ${settings.provider}`,
-            );
-          }
-        }
-        const clientOf = (settings: ModelSettings): ModelClient => {
-          const factory = factories.get(settings.provider);
-          if (!factory) {
-            throw new InputError(
-              `model provider ${settings.provider} is not registered`,
-            );
-          }
-          const fetchImpl = resolveFetch(settings.auth);
-          return new AiSdkModelClient(
-            asLanguageModel(
-              factory({
-                ...settings,
-                ...(fetchImpl !== undefined && { fetch: fetchImpl }),
-              }),
-              settings.provider,
-            ),
-            {
-              provider: settings.provider,
-              images: settings.images,
-              reasoning: settings.reasoning,
-              parallelToolCalls: settings.parallelToolCalls,
-              timeoutMs: settings.timeoutMs,
-              reportUsage: settings.reportUsage,
-            },
-          );
-        };
-        const defaultModelClient = clientOf(aiChat.llm);
-        const extraModelClients = new Map<string, ModelClient>([
-          ...[...aiChat.models].map(
-            ([id, settings]) => [id, clientOf(settings)] as const,
-          ),
-          ...moduleModels,
-        ]);
-        const allModelClients = new Map<string, ModelClient>([
-          [DEFAULT_MODEL_ID, defaultModelClient],
-          ...extraModelClients,
-        ]);
-
-        const embeddingFactories = builtInEmbeddingProviders();
-        for (const [name, factory] of harnessExtensions.embeddingProviders()) {
-          if (embeddingFactories.has(name)) {
-            throw new InputError(
-              `embedding provider ${name} is already registered`,
-            );
-          }
-          embeddingFactories.set(name, factory);
-        }
-        const configuredEmbeddings = new Map<string, EmbeddingSettings>([
-          ...(aiChat.embedding
-            ? ([[DEFAULT_MODEL_ID, aiChat.embedding]] as const)
-            : []),
-          ...aiChat.embeddings,
-        ]);
-        for (const [id, settings] of configuredEmbeddings) {
-          if (!embeddingFactories.has(settings.provider)) {
-            throw new InputError(
-              `embedding ${id}: unknown provider ${settings.provider}`,
-            );
-          }
-        }
-        const resolvedEmbeddings = new Map<string, AiChatEmbeddingClient>();
-        for (const [id, settings] of configuredEmbeddings) {
-          const factory = embeddingFactories.get(settings.provider)!;
-          const fetchImpl = resolveFetch(settings.auth);
-          const providerSettings = {
-            model: settings.model,
-            dimensions: settings.dimensions,
-            sendDimensions: settings.sendDimensions,
-            ...(settings.apiKey !== undefined && { apiKey: settings.apiKey }),
-            ...(settings.baseUrl !== undefined && {
-              baseUrl: settings.baseUrl,
-            }),
-            timeoutMs: settings.timeoutMs,
-            ...(settings.auth !== undefined && { auth: settings.auth }),
-            ...(fetchImpl !== undefined && { fetch: fetchImpl }),
-          };
-          resolvedEmbeddings.set(
-            id,
-            wrapEmbeddingProviderResult(
-              factory(providerSettings),
-              { ...providerSettings, batchSize: settings.batchSize },
-              settings.provider,
-            ),
-          );
-        }
-        modelsHandle.connect(
-          createManagedModelsHandle({
-            models: allModelClients,
-            embeddings: resolvedEmbeddings,
-          }),
-        );
-        const modelMetadata = new Map(
-          [...configuredModels].map(([id, settings]) => [
-            id,
-            {
-              id,
-              ...(settings.title !== undefined && { title: settings.title }),
-              images: settings.images,
-              reasoning: settings.reasoning,
-              ...(settings.contextWindow !== undefined && {
-                contextWindow: settings.contextWindow,
-              }),
-              ...(settings.toolLoading !== undefined && {
-                toolLoading: settings.toolLoading,
-              }),
-            },
-          ]),
-        );
-        const requestsPerMinute = new Map<string, number>();
-        const maxRetries = new Map<string, number>();
-        const modelToolLoadingOverrides = new Map<
-          string,
-          ToolLoadingOverride
-        >();
-        for (const [id, settings] of configuredModels) {
-          if (settings.requestsPerMinute !== undefined) {
-            requestsPerMinute.set(id, settings.requestsPerMinute);
-          }
-          // Module clients are not in this map, so the host does not retry them.
-          maxRetries.set(id, settings.maxRetries);
-          if (settings.toolLoading !== undefined) {
-            modelToolLoadingOverrides.set(id, settings.toolLoading);
-          }
-        }
-        const toolLoadingWarner = new ToolLoadingMissWarner({
-          global: aiChat.toolLoading,
-          modelOverrides: modelToolLoadingOverrides,
-          expectMcp: mcp.servers.length > 0,
-          logger,
-        });
-        const audit = new AuditorAuditLog(auditor);
-        const writeQuota =
-          aiChat.writesPerMinute !== undefined
-            ? {
-                quota: new KnexWriteQuota(db),
-                perMinute: aiChat.writesPerMinute,
-              }
-            : undefined;
         const toolGateway = createToolGateway({
           actions,
           catalog,
@@ -562,81 +276,51 @@ export const aiChatPlugin = createBackendPlugin({
             }),
           maxOutputChars: aiChat.maxToolOutputChars,
           toolOutput: aiChat.toolOutput,
-          ...(writeQuota && {
+          ...(aiChat.writesPerMinute !== undefined && {
             writeQuota: {
-              ...writeQuota,
+              quota: new KnexWriteQuota(db),
+              perMinute: aiChat.writesPerMinute,
               clock,
             },
           }),
           mcp,
           audit,
-          toolLoadingWarner,
+          toolLoadingWarner: new ToolLoadingMissWarner({
+            global: aiChat.toolLoading,
+            modelOverrides: modelTable.toolLoading,
+            expectMcp: mcp.servers.length > 0,
+            logger,
+          }),
         });
         const runs = new KnexRunRepository(db, clock, ids, {
           runsPerUser: aiChat.runsPerUser,
           approvalTimeoutSeconds: aiChat.approvalTimeoutSeconds,
         });
-        const asyncSources = aiChat.asyncTasks.sources;
-        const tokenExchange = aiChat.tokenExchange;
-        const exchanger =
-          tokenExchange.enabled &&
-          tokenExchange.tokenUrl &&
-          tokenExchange.clientId &&
-          tokenExchange.clientSecret &&
-          tokenExchange.audience &&
-          tokenExchange.encryptionKey
-            ? new KeycloakTokenExchange({
-                tokenUrl: tokenExchange.tokenUrl,
-                clientId: tokenExchange.clientId,
-                clientSecret: tokenExchange.clientSecret,
-                audience: tokenExchange.audience,
-                timeoutMs: tokenExchange.timeoutMs,
-              })
-            : undefined;
-        const signaler = new TemporalWorkflowSignaler({
-          discovery,
-          auth,
-          pluginId: tokenExchange.temporalPluginId,
-          signalName: tokenExchange.reauthSignal,
+        const dispatch = wireDispatch({ aiChat, discovery, auth, logger });
+        const asyncTools = wireAsyncTaskTools({
+          inner: toolGateway.gateway,
+          dispatch,
+          items,
+          audit,
+          clock,
+          agents: catalog,
           logger,
         });
-        const asyncTools =
-          asyncSources.length > 0
-            ? new AsyncTaskToolGateway({
-                inner: toolGateway.gateway,
-                sources: asyncSources,
-                items,
-                audit,
-                clock,
-                logger,
-                policy: () => catalog.policy(),
-                tokenExchange,
-                exchange: exchanger,
-              })
-            : undefined;
         const cancelSignal = isPostgres(db)
           ? new PgRunCancelSignal(db, logger)
           : new NoopRunCancelSignal();
-
-        const delegationActive =
-          aiChat.delegation.active && delegationWorkflowClient !== undefined;
-        if (aiChat.delegation.enabled && !delegationActive) {
-          logger.warn(
-            aiChat.delegation.disabledReason ??
-              'aiChat.delegation.enabled is true, but no DelegationWorkflowClient module is installed; delegation will remain inactive',
-          );
-        }
-
-        if (
-          delegationActive &&
-          aiChat.delegation.draftTimeoutSeconds >= aiChat.toolTimeoutSeconds
-        ) {
-          logger.warn(
-            'aiChat.delegation.draftTimeoutSeconds is not less than aiChat.toolTimeoutSeconds, so the tool stops a slow plan draft first',
-          );
-        }
+        const delegation = wireDelegation({
+          aiChat,
+          workflowClient: delegationWorkflowClient,
+          db,
+          clock,
+          catalogService,
+          auth,
+          logger,
+        });
 
         const host = createHost({
+          ...hostSettings(config, aiChat),
           items,
           sessions,
           runs,
@@ -644,84 +328,29 @@ export const aiChatPlugin = createBackendPlugin({
             runsPerUser: aiChat.runsPerUser,
           }),
           shares,
-          modelInputs,
+          modelInputs: new KnexModelInputLog(db, clock),
           externalThreads: new KnexExternalThreadRepository(db),
-          agentRuntimes,
-          toolOutput: {
-            rules: aiChat.toolOutput,
-            maxChars: aiChat.maxToolOutputChars,
-          },
+          agentRuntimes: harnessExtensions.agentRuntimes(),
           access,
           attachments,
           entities,
           agents: catalog,
           tools: asyncTools ?? toolGateway.gateway,
-          model: defaultModelClient,
-          models: extraModelClients,
-          modelMetadata,
+          model,
+          models,
+          modelMetadata: modelTable.metadata,
           rateLimits: {
             limiter: new KnexModelCallLimiter(db),
-            requestsPerMinute,
+            requestsPerMinute: modelTable.requestsPerMinute,
           },
-          maxRetries,
+          maxRetries: modelTable.maxRetries,
           audit,
           clock,
           ids,
           logger,
           telemetry,
-          concurrentRunsLimit: aiChat.concurrentRunsLimit,
-          queueMaxMessages: aiChat.input.queueMaxMessages,
-          insertMaxPerRun: aiChat.input.insertMaxPerRun,
-          images: { ...aiChat.input.images, enabled: aiChat.llm.images },
-          references: aiChat.input.references,
-          pageSnapshot: aiChat.input.pageSnapshot,
-          pageContext: aiChat.pageContext,
-          dispatch: {
-            sources: asyncSources,
-            tokenExchange,
-            exchange: exchanger,
-            signaler,
-          },
-          settings: {
-            appTitle: config.getOptionalString('app.title'),
-            toolLoading: aiChat.toolLoading,
-            maxToolOutputChars: aiChat.maxToolOutputChars,
-            limits: {
-              maxSteps: aiChat.maxSteps,
-              maxToolCallsPerRun: aiChat.maxToolCallsPerRun,
-              runTimeoutSeconds: aiChat.runTimeoutSeconds,
-              maxToolCallsPerStep: aiChat.maxToolCallsPerStep,
-              readConcurrency: aiChat.readConcurrency,
-              toolTimeoutSeconds: aiChat.toolTimeoutSeconds,
-            },
-            budget: {
-              ...aiChat.context,
-              tokensPerImage: aiChat.input.images.tokensPerImage,
-              maxImageBytesPerInput: aiChat.input.images.maxBytesPerInput,
-            },
-          },
-          ...(aiChat.prompts !== undefined && { prompts: aiChat.prompts }),
-          title: {
-            timeoutMs: aiChat.title.timeoutSeconds * 1000,
-            ...(aiChat.title.reasoningEffort && {
-              reasoningEffort: aiChat.title.reasoningEffort,
-            }),
-            ...(aiChat.titlePrompt !== undefined && {
-              systemPrompt: aiChat.titlePrompt,
-            }),
-          },
-          retentionDays: aiChat.retentionDays,
-          ...(aiChat.expiredSessions.store === 's3' && {
-            expiredSessions: {
-              sessions: new KnexExpiredSessionRepository(db),
-              store: S3ExpiredSessionStore.create(
-                aiChat.expiredSessions.s3,
-                recordS3,
-              ),
-            },
-          }),
-          liveShares: aiChat.sharing.live,
-          signedInUsers: aiChat.sharing.signedInUsers,
+          dispatch,
+          expiredSessions: wireExpiredSessions(db, aiChat, telemetry),
           recipients: new CatalogShareRecipients(
             catalogService,
             aiChat.sharing.recipients,
@@ -740,102 +369,29 @@ export const aiChatPlugin = createBackendPlugin({
                         gateway: asyncTools,
                         items,
                         runs,
-                        sources: asyncSources,
+                        sources: dispatch.sources,
                         logger,
                         now: () => clock.now(),
                       }),
                     ]
                   : []),
               ],
-              builtInSkillProviders,
-              staticSkillIds,
+              builtInSkillProviders: skills.providers,
+              staticSkillIds: skills.staticIds,
               toolOutput: aiChat.toolOutput,
             }),
-            skills,
+            skills: skills.skills,
           },
           notifier,
           expiredRunNotifier,
-          notificationLinkPath: aiChat.notifications.linkPath,
           cancelSignal,
-          ...(delegationActive &&
-            delegationWorkflowClient && {
-              delegation: {
-                store: new KnexDelegationStore(db, clock),
-                workflowClient: delegationWorkflowClient,
-                catalog: {
-                  getEntityByRef: async (entityRef, options) => {
-                    const credentials =
-                      options?.credentials ??
-                      (await auth.getOwnServiceCredentials());
-                    return catalogService.getEntityByRef(entityRef, {
-                      credentials,
-                    });
-                  },
-                },
-                ...(aiChat.delegation.grant && {
-                  grant: aiChat.delegation.grant,
-                }),
-                ...(aiChat.delegation.offlineAuth && {
-                  offlineAuth: aiChat.delegation.offlineAuth,
-                }),
-                maxChainsPerUser: aiChat.delegation.maxChainsPerUser,
-                maxStepsPerChain: aiChat.delegation.maxStepsPerChain,
-                defaultPlanTtlSeconds:
-                  aiChat.delegation.defaults.planTtlSeconds,
-                approvalTimeoutSeconds:
-                  aiChat.delegation.defaults.approvalTimeoutSeconds,
-                toolCategories: aiChat.delegation.toolCategories,
-                toolSummaries: aiChat.delegation.toolSummaries,
-                deny: aiChat.delegation.deny,
-                denyEntities: aiChat.delegation.denyEntities,
-                workflows: aiChat.delegation.workflows,
-                upperBound: aiChat.delegation.upperBound,
-                autoApprove: aiChat.delegation.autoApprove,
-                circuitBreaker: aiChat.delegation.circuitBreaker,
-                draft: {
-                  timeoutMs: aiChat.delegation.draftTimeoutSeconds * 1000,
-                  ...(aiChat.delegationDraftPrompt !== undefined && {
-                    systemPrompt: aiChat.delegationDraftPrompt,
-                  }),
-                  ...(aiChat.delegation.draftReasoningEffort && {
-                    reasoningEffort: aiChat.delegation.draftReasoningEffort,
-                  }),
-                },
-              },
-            }),
+          delegation,
           ...(asyncTools && {
-            asyncTasks: {
-              refresher: {
-                refresh: args =>
-                  asyncTools.refresh({
-                    snapshot: args.snapshot,
-                    signal: args.signal,
-                    ctx: {
-                      sessionId: args.sessionId,
-                      runId: 'async-task-poll',
-                      principal: args.principal,
-                    },
-                  }),
-              },
-              limiter: new MemoryAsyncTaskPollLimit(
-                new Map(
-                  asyncSources.map(source => [
-                    source.id,
-                    source.polling.maxPerMinute,
-                  ]),
-                ),
-                () => clock.now().getTime(),
-              ),
-              refreshTimeoutMs: (() => {
-                const bySource = new Map(
-                  asyncSources.map(source => [
-                    source.id,
-                    source.refresh.timeoutMs,
-                  ]),
-                );
-                return (sourceId: string) => bySource.get(sourceId);
-              })(),
-            },
+            asyncTasks: asyncTaskPollingPorts(
+              asyncTools,
+              dispatch.sources,
+              clock,
+            ),
           }),
         });
         hostRef.current = host;
@@ -845,46 +401,11 @@ export const aiChatPlugin = createBackendPlugin({
           await host.supervisor.shutdown();
         });
         rootLifecycle.addShutdownHook(() => toolGateway.close());
-        await scheduler.scheduleTask({
-          id: 'ai-chat-expire-stale-runs',
-          frequency: EXPIRE_STALE_RUNS_EVERY,
-          timeout: { seconds: 30 },
-          fn: async () => {
-            await host.useCases.expireStaleRuns.execute();
-          },
-        });
-
-        await scheduler.scheduleTask({
-          id: 'ai-chat-purge-unused-attachments',
-          frequency: PURGE_ATTACHMENTS_EVERY,
-          timeout: { minutes: 5 },
-          fn: async () => {
-            const deleted =
-              await host.useCases.purgeUnusedAttachments.execute();
-            if (deleted > 0) {
-              logger.info(`AI chat deleted ${deleted} unused images`);
-            }
-          },
-        });
-
-        await scheduler.scheduleTask({
-          id: 'ai-chat-purge-expired-sessions',
-          frequency: PURGE_EXPIRED_SESSIONS_EVERY,
-          timeout: { minutes: 5 },
-          fn: async () => {
-            const deleted = await host.useCases.purgeExpiredSessions.execute();
-            if (deleted > 0) {
-              logger.info(
-                `AI chat deleted ${deleted} session(s) past the retention of ${
-                  aiChat.retentionDays
-                } day(s)${
-                  aiChat.expiredSessions.store === 's3'
-                    ? ', each kept in the object store first'
-                    : ''
-                }`,
-              );
-            }
-          },
+        await scheduleTasks({
+          scheduler,
+          useCases: host.useCases,
+          aiChat,
+          logger,
         });
 
         const configuredAgents = await catalog.listAgents();
@@ -908,59 +429,13 @@ export const aiChatPlugin = createBackendPlugin({
                 { requireOwnershipClaim, guestUserRef },
               ),
             useCases: host.useCases,
-            inputConfig: inputConfigOf({
-              images: {
-                enabled: aiChat.llm.images,
-                maxPerMessage: aiChat.input.images.maxPerMessage,
-                maxBytes: aiChat.input.images.maxBytes,
-                maxBytesPerInput: aiChat.input.images.maxBytesPerInput,
-                maxPendingPerSession: aiChat.input.images.maxPendingPerSession,
-              },
-              insertMaxPerRun: aiChat.input.insertMaxPerRun,
-              queueMaxMessages: aiChat.input.queueMaxMessages,
-              references: aiChat.input.references,
-              quickPrompts: aiChat.quickPrompts,
-              context: { tokenBudget: aiChat.context.tokenBudget },
-              models: host.models.list(),
-              agentModels: host.models.agentModelsOf(configuredAgents),
+            inputConfig: wireInputConfig({
+              aiChat,
+              models: host.models,
+              agents: configuredAgents,
               defaultAgentId: catalog.defaultAgentId(),
-              pageSnapshot: aiChat.input.pageSnapshot,
-              pageContext: {
-                routes: resolvePageContextRoutes(aiChat.pageContext.routes),
-              },
-              tokenExchange: { enabled: tokenExchange.enabled },
-              allowAutoApproveTasks: asyncSources.some(
-                source => source.allowAutoApprove === true,
-              ),
-              directStarts: asyncSources.flatMap(source =>
-                source.directStart
-                  ? [
-                      {
-                        sourceId: source.id,
-                        title: source.directStart.title,
-                        inputSchema: source.directStart.inputSchema,
-                      },
-                    ]
-                  : [],
-              ),
-              memories: {
-                enabled:
-                  harnessExtensions.hasContextProvider('personal-memory'),
-              },
-              sharing: {
-                signedInUsers: aiChat.sharing.signedInUsers.enabled,
-              },
-              ...(delegationActive && {
-                delegation: {
-                  enabled: true,
-                  ...(aiChat.delegation.offlineAuth?.enabled
-                    ? { offlineAuthEnabled: true }
-                    : {}),
-                  ...(aiChat.delegation.workflowUiBaseUrl
-                    ? { workflowUiBaseUrl: aiChat.delegation.workflowUiBaseUrl }
-                    : {}),
-                },
-              }),
+              extensions: harnessExtensions,
+              delegationActive: delegation !== undefined,
             }),
             logger,
           }),
@@ -975,16 +450,3 @@ export const aiChatPlugin = createBackendPlugin({
     });
   },
 });
-
-function asLanguageModel(value: unknown, provider: string): LanguageModel {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    typeof (value as { doStream?: unknown }).doStream !== 'function'
-  ) {
-    throw new InputError(
-      `model provider ${provider} must return an AI SDK language model`,
-    );
-  }
-  return value as LanguageModel;
-}
