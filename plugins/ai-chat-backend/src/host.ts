@@ -39,6 +39,7 @@ import {
   RunTelemetry,
   type DelegationService,
   type DraftExecutionPlanOptions,
+  type DraftItemReader,
   type ImageSettings,
   type ModelMetadata,
   type PageContextSettings,
@@ -93,7 +94,7 @@ import { createUseCases } from './wiring/host/useCases';
 
 /** The ports of the host: what the use cases and the supervisor run on. */
 export type HostPorts = {
-  items: ItemLog & SessionPreviewReader;
+  items: ItemLog & SessionPreviewReader & DraftItemReader;
   sessions: SessionRepository;
   runs: RunRepository;
   queue: QueuedMessageRepository;

@@ -276,7 +276,6 @@ type DraftArgs = {
   model: ModelClient;
   sessionId: string;
   delegationDeny: readonly string[];
-  denyEntities?: readonly string[];
   policyDeniedToolIds: ReadonlySet<string>;
   brief?: ExecutionPlanBrief;
   /** Without it, the input of workflow steps is not checked. */
@@ -394,7 +393,7 @@ function toPlan(text: string, args: DraftArgs): ExecutionPlan {
     upperBound: args.input.upperBound,
     availableTools: args.input.availableTools,
     delegationDeny: args.delegationDeny,
-    denyEntities: args.denyEntities ?? args.input.denyEntities,
+    denyEntities: args.input.denyEntities,
     policyDeniedToolIds: args.policyDeniedToolIds,
     maxStepsPerChain: args.input.maxStepsPerChain,
     defaultPlanTtlSeconds: args.input.defaultPlanTtlSeconds,

@@ -30,7 +30,7 @@ import { z as zod } from 'zod';
 import type {
   DelegationService,
   DeliverDelegationResultInput,
-} from '../../application/delegation/DelegationService';
+} from '../../application';
 import { DelegationNotFound, DelegationWorkflowError } from '../../domain';
 
 /** Action name registered on the `ai-chat` plugin (full id `ai-chat:deliver-delegation-result`). */
