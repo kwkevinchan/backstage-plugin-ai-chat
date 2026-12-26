@@ -27,14 +27,11 @@ import type { JsonObject } from '@backstage/types';
 import { Button } from '@backstage/ui';
 import { RiGitBranchLine, RiShareForwardLine } from '@remixicon/react';
 import {
+  aiChatPageContextApiRef,
   aiChatToolResultsApiRef,
   AsyncTaskActionsProvider,
 } from '@kwkevinchan/backstage-plugin-ai-chat-react';
 import {
-  BUILT_IN_PAGE_CONTEXT_ROUTES,
-  DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
-  matchPageContextRoute,
-  MAX_PAGE_PARAM_VALUE_LENGTH,
   type ChatAttachment,
   type ChatDelegationSummary,
   type ChatInputConfig,
@@ -61,7 +58,7 @@ import {
   describePortalFromAppTree,
   describePortalFromSidebarDom,
 } from '../adapters/describePortal';
-import { serializeCurrentPage } from '../adapters/serializeCurrentPage';
+import { buildMessagePageContext } from '../application/prepareMessagePage';
 import {
   createSendContentsStore,
   useSendContents,
@@ -71,10 +68,7 @@ import { useSessionChat } from '../application/useSessionChat';
 import { useSessionTools } from '../application/useSessionTools';
 import { useInputConfig } from '../application/useInputConfig';
 import { usePageContext } from '../application/usePageContext';
-import {
-  isOnChatRootPath,
-  useChatRootPath,
-} from '../application/useChatRootPath';
+import { useChatRootPath } from '../application/useChatRootPath';
 import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
 import { Composer } from './Composer';
 import { ComposerQueue, DRAFT_RECOVERED_TEXT } from './ComposerQueue';
@@ -186,74 +180,20 @@ export function SessionView(props: SessionViewProps) {
     detail.session.id,
     `${enabled.join(',')}|${committedModelId ?? ''}`,
   );
-  const prepareMessagePage = useCallback(
-    (current: ChatPageContext): ChatPageContext => {
-      if (inputConfig?.pageSnapshot?.enabled !== true) {
-        return current;
-      }
-      if (isOnChatRootPath(current.path, chatRootPath)) {
-        return current;
-      }
-      const routes =
-        inputConfig?.pageContext?.routes ?? BUILT_IN_PAGE_CONTEXT_ROUTES;
-      const matched = matchPageContextRoute(
-        current.path,
-        routes,
-        location.search,
-      );
-      let whitelistedQueryParams: Record<string, string> | undefined;
-      if (matched?.route.queryParams && matched.route.queryParams.length > 0) {
-        const sp = new URLSearchParams(location.search);
-        const picked: Record<string, string> = {};
-        for (const key of matched.route.queryParams) {
-          const value = sp.get(key)?.trim();
-          if (value && !value.includes('\u0000')) {
-            picked[key] = value.slice(0, MAX_PAGE_PARAM_VALUE_LENGTH);
-          }
-        }
-        if (Object.keys(picked).length > 0) {
-          whitelistedQueryParams = picked;
-        }
-      }
-      const hasAvailableAction = Boolean(
-        matched?.route.actions.some(actionId =>
-          Object.prototype.hasOwnProperty.call(tools, actionId),
-        ),
-      );
-      const captured = serializeCurrentPage({
-        mode: hasAvailableAction ? 'lightweight' : 'full',
-        maxChars:
-          inputConfig?.pageSnapshot?.maxChars ??
-          DEFAULT_PAGE_SNAPSHOT_MAX_CHARS,
-      });
-      if (
-        !captured.title &&
-        !captured.snapshot &&
-        !captured.alerts?.length &&
-        !captured.dialogs?.length &&
-        !whitelistedQueryParams
-      ) {
-        return current;
-      }
-      return {
-        ...current,
-        ...(captured.title ? { title: captured.title } : {}),
-        ...(captured.snapshot ? { snapshot: captured.snapshot } : {}),
-        ...(whitelistedQueryParams ? { params: whitelistedQueryParams } : {}),
-        ...(captured.alerts?.length ? { alerts: captured.alerts } : {}),
-        ...(captured.dialogs?.length ? { dialogs: captured.dialogs } : {}),
-      };
-    },
-    [
-      chatRootPath,
-      inputConfig?.pageContext?.routes,
-      inputConfig?.pageSnapshot?.enabled,
-      inputConfig?.pageSnapshot?.maxChars,
-      location.search,
-      tools,
-    ],
-  );
   const apis = useApiHolder();
+  const pageContextApi = apis.get(aiChatPageContextApiRef);
+  const prepareMessagePage = useCallback(
+    (current: ChatPageContext): ChatPageContext =>
+      buildMessagePageContext({
+        current,
+        search: location.search,
+        chatRootPath,
+        inputConfig,
+        tools,
+        getHookContribution: () => pageContextApi?.getCurrent(),
+      }),
+    [chatRootPath, inputConfig, location.search, pageContextApi, tools],
+  );
   const appTree = apis.get(appTreeApiRef);
   const config = apis.get(configApiRef);
   // Read at the first send and kept: at the first render the sidebar of a

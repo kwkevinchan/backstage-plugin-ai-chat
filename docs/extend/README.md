@@ -21,6 +21,7 @@ The user guide tells how to configure and use the plugin. These documents tell h
 | [Draw a Custom Card for a Tool Result](tool-result-views.md)                     | Show the output of an action with the screens of your plugin                        | `AiChatToolResultBlueprint`, `createAiChatToolResultsApi` |
 | [Let Users Reference Your Data in a Message](reference-sources.md)               | Add a source to the "add reference" menu                                            | `AiChatReferenceSourceBlueprint`                          |
 | [Open the Side Panel from Your Plugin with a Prompt](launch-from-your-plugin.md) | Add buttons to your pages that open the chat with a prompt, an entity or references | `useAiChatPanel`, `AiChatLauncher`                        |
+| [Contribute Page Context from Your Plugin](page-context.md)                      | Share structured page state and page-scoped tools lazily from mounted components    | `useAiChatPageContext`, `aiChatPageContextApiRef`         |
 
 ## Structure of Each Document
 

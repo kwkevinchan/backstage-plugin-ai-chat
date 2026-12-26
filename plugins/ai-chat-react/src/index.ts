@@ -55,4 +55,11 @@ export {
   type AiChatReferenceSourceProps,
   type AiChatReferenceSourcesApi,
 } from './references';
+export {
+  aiChatPageContextApiRef,
+  type AiChatPageContextApi,
+  type PageContextContribution,
+  type PageContextProvider,
+} from './pageContext';
+export { useAiChatPageContext } from './application/useAiChatPageContext';
 export { AiChatSafeLink, type AiChatSafeLinkProps } from './ui/AiChatSafeLink';

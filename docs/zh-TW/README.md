@@ -62,6 +62,7 @@
 - [為工具結果畫一張自訂卡片](extend/tool-result-views.md)
 - [讓使用者在訊息裡引用你的資料](extend/reference-sources.md)
 - [從你的外掛打開側邊面板並帶入提示](extend/launch-from-your-plugin.md)
+- [從你的外掛提供頁面上下文](extend/page-context.md)
 - [讓外部 worker 驗證授權並回報進度](extend/async-task-worker.md)
 
 ## 參考與契約文件

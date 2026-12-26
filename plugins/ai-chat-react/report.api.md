@@ -4,6 +4,7 @@
 
 ```ts
 import { ApiRef } from '@backstage/frontend-plugin-api';
+import type { ChatPageContext } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ChatReferenceInput } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ComponentType } from 'react';
 import { Context } from 'react';
@@ -27,6 +28,15 @@ export interface AiChatLaunchRequest {
   prompt?: string;
   references?: ChatReferenceInput[];
 }
+
+// @public
+export interface AiChatPageContextApi {
+  getCurrent(): PageContextContribution | undefined;
+  register(provider: () => PageContextContribution | undefined): () => void;
+}
+
+// @public
+export const aiChatPageContextApiRef: ApiRef<AiChatPageContextApi>;
 
 // @public
 export interface AiChatPanelApi {
@@ -128,6 +138,25 @@ export function AsyncTaskResult(props: AiChatToolResultProps): JSX.Element;
 export function asyncTaskToolResults(
   actionIds: readonly string[],
 ): AiChatToolResult[];
+
+// @public
+export interface PageContextContribution {
+  actions?: readonly string[];
+  data?: ChatPageContext['data'];
+  entityRef?: string;
+  label?: string;
+  params?: Record<string, string>;
+}
+
+// @public
+export type PageContextProvider =
+  | PageContextContribution
+  | (() => PageContextContribution | undefined);
+
+// @public
+export function useAiChatPageContext(
+  contribution: PageContextProvider | undefined,
+): void;
 
 // @public
 export function useAiChatPanel(): {

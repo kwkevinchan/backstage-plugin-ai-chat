@@ -20,10 +20,12 @@ import {
   isPagePath,
   isReferenceUrl,
   MAX_MESSAGE_LENGTH,
+  MAX_PAGE_ACTIONS,
   MAX_PAGE_ALERT_LENGTH,
   MAX_PAGE_ALERTS,
   MAX_PAGE_DIALOG_LENGTH,
   MAX_PAGE_DIALOGS,
+  MAX_PAGE_LABEL_LENGTH,
   MAX_PAGE_PARAM_KEY_LENGTH,
   MAX_PAGE_PARAM_VALUE_LENGTH,
   MAX_PAGE_PARAMS,
@@ -50,6 +52,7 @@ import {
   type UpdateChatShareRequest,
   type UpdateQueuedMessageRequest,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
+import type { JsonValue } from '@kwkevinchan/ai-chat-harness';
 import type { JsonObject } from '@backstage/types';
 import { z } from 'zod';
 import { normalizeEntityRef } from '../../domain';
@@ -62,6 +65,32 @@ import {
 // PostgreSQL cannot store a NUL character in a text column.
 const noNul = (text: string) => !text.includes('\u0000');
 const NUL_MESSAGE = 'must not contain a NUL character';
+
+const MAX_PAGE_DATA_DEPTH = 10;
+const MAX_PAGE_DATA_SERIALIZED_LENGTH = MAX_PAGE_SNAPSHOT_LENGTH * 2;
+
+function isValidPageDataNode(value: unknown, depth: number): boolean {
+  if (depth > MAX_PAGE_DATA_DEPTH) return false;
+  if (value === null || typeof value === 'boolean') return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (typeof value === 'string') return noNul(value);
+  if (typeof value !== 'object') return false;
+  if (Array.isArray(value)) {
+    return value.every(item => isValidPageDataNode(item, depth + 1));
+  }
+  return Object.entries(value).every(
+    ([key, item]) => noNul(key) && isValidPageDataNode(item, depth + 1),
+  );
+}
+
+function isValidPageData(value: unknown): value is JsonValue {
+  if (!isValidPageDataNode(value, 0)) return false;
+  try {
+    return JSON.stringify(value).length <= MAX_PAGE_DATA_SERIALIZED_LENGTH;
+  } catch {
+    return false;
+  }
+}
 
 /** Reusable bounded string primitive that rejects PostgreSQL-illegal NUL bytes. */
 function noNulString(max: number, options?: { min?: number; trim?: boolean }) {
@@ -121,6 +150,11 @@ const pageParams = z
     `must have at most ${MAX_PAGE_PARAMS} entries`,
   );
 
+const pageData = z.custom<JsonValue>(
+  isValidPageData,
+  `must be valid JSON without NUL characters, nested at most ${MAX_PAGE_DATA_DEPTH} levels deep and at most ${MAX_PAGE_DATA_SERIALIZED_LENGTH} characters serialized`,
+);
+
 const page = z.object({
   path: z
     .string()
@@ -133,7 +167,12 @@ const page = z.object({
   entityRef: entityRefField.optional(),
   title: noNulString(MAX_PAGE_TITLE_LENGTH).optional(),
   snapshot: noNulString(MAX_PAGE_SNAPSHOT_LENGTH).optional(),
+  label: noNulString(MAX_PAGE_LABEL_LENGTH).optional(),
   params: pageParams.optional(),
+  actions: z
+    .array(noNulString(200, { min: 1 }))
+    .max(MAX_PAGE_ACTIONS)
+    .optional(),
   alerts: z
     .array(noNulString(MAX_PAGE_ALERT_LENGTH))
     .max(MAX_PAGE_ALERTS)
@@ -142,6 +181,7 @@ const page = z.object({
     .array(noNulString(MAX_PAGE_DIALOG_LENGTH))
     .max(MAX_PAGE_DIALOGS)
     .optional(),
+  data: pageData.optional(),
 });
 
 const reasoningEffort = z.enum(['low', 'medium', 'high']);

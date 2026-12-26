@@ -42,10 +42,12 @@ describe('ai-chat-react package', () => {
       'AsyncTaskActionsContext',
       'AsyncTaskActionsProvider',
       'AsyncTaskResult',
+      'aiChatPageContextApiRef',
       'aiChatPanelApiRef',
       'aiChatReferenceSourcesApiRef',
       'aiChatToolResultsApiRef',
       'asyncTaskToolResults',
+      'useAiChatPageContext',
       'useAiChatPanel',
       'useAsyncTaskActions',
     ]);
@@ -53,6 +55,9 @@ describe('ai-chat-react package', () => {
       'plugin.ai-chat.tool-results',
     );
     expect(published.aiChatPanelApiRef.id).toBe('plugin.ai-chat.panel');
+    expect(published.aiChatPageContextApiRef.id).toBe(
+      'plugin.ai-chat.page-context',
+    );
     expect(published.aiChatReferenceSourcesApiRef.id).toBe(
       'plugin.ai-chat.reference-sources',
     );
@@ -61,6 +66,7 @@ describe('ai-chat-react package', () => {
     expect(typeof published.AiChatLauncher).toBe('function');
     expect(typeof published.AsyncTaskResult).toBe('function');
     expect(typeof published.asyncTaskToolResults).toBe('function');
+    expect(typeof published.useAiChatPageContext).toBe('function');
     expect(typeof published.useAiChatPanel).toBe('function');
     expect('AiChatPanelProvider' in published).toBe(false);
     expect('createAiChatPanelStore' in published).toBe(false);

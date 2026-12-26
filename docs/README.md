@@ -62,6 +62,7 @@ This index organizes all public documentation for Backstage AI Chat by reader an
 - [Draw a Custom Card for a Tool Result](extend/tool-result-views.md)
 - [Let Users Reference Your Data in a Message](extend/reference-sources.md)
 - [Open the Side Panel from Your Plugin with a Prompt](extend/launch-from-your-plugin.md)
+- [Contribute Page Context from Your Plugin](extend/page-context.md)
 - [Let an External Worker Verify the Grant and Report Progress](extend/async-task-worker.md)
 
 ## Reference and Contracts
