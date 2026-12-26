@@ -121,7 +121,12 @@ function resolveTechDocsBasePrefix(techdocsRef?: string): string {
   return `${rel}/`;
 }
 
-const NON_ASCII_WORD_RE = /[^\x00-\x7f]/;
+function hasNonAsciiChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) > 0x7f) return true;
+  }
+  return false;
+}
 
 function slugifyTitle(title: string): string {
   const normalized = title.normalize('NFC').trim();
@@ -132,8 +137,7 @@ function slugifyTitle(title: string): string {
     .replace(/^-|-$/g, '')
     .slice(0, 64);
 
-  const hasNonAscii = NON_ASCII_WORD_RE.test(normalized);
-  if (ascii && !hasNonAscii) {
+  if (ascii && !hasNonAsciiChar(normalized)) {
     return ascii;
   }
 
