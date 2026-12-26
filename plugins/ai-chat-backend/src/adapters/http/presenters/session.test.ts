@@ -62,4 +62,45 @@ describe('toChatSessionDetail', () => {
     expect(JSON.stringify(detail)).not.toContain('secret-sig');
     expect(JSON.stringify(detail)).not.toContain('providerMetadata');
   });
+
+  it('strips approval.page from approval items in HTTP responses', () => {
+    const item = {
+      kind: 'approval',
+      callId: 'c1',
+      decision: 'allow',
+      decidedBy: 'user:default/jane',
+      page: {
+        path: '/catalog/default/component/payments',
+        snapshot: 'Sensitive page snapshot',
+        data: { step: 2 },
+      },
+      sessionId: 's1',
+      seq: 3,
+      runId: 'r1',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    } as Item;
+    const view = {
+      session,
+      items: [item],
+      insertStates: new Map(),
+      awaitingDecision: [],
+      resumable: false,
+      queue: { items: [], paused: false },
+    } as unknown as SessionView;
+    const detail = toChatSessionDetail(view);
+    expect(detail.items).toEqual([
+      {
+        kind: 'approval',
+        callId: 'c1',
+        decision: 'allow',
+        decidedBy: 'user:default/jane',
+        sessionId: 's1',
+        seq: 3,
+        runId: 'r1',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    ]);
+    expect(JSON.stringify(detail)).not.toContain('Sensitive page snapshot');
+    expect(detail.items[0]).not.toHaveProperty('page');
+  });
 });

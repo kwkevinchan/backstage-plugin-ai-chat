@@ -427,6 +427,7 @@ aiChat:
 - 不在任何開著的工具集裡的工具，不會給模型。
 - action 只有自己標 `readOnly: true` 時才是唯讀。MCP 工具只有符合 `aiChat.mcpServers.<id>.readOnlyTools` 時才是唯讀。
 - 使用者在自己的對話裡開關工具集，只能在設定解析後的工具集範圍內，而且只能開權限 `ai-chat.toolset.use` 允許的工具集。見[權限參考](permissions.md)。
+- 內建的 `read_current_page` 工具一律先徵詢使用者同意才會重新擷取目前頁面：設成 `aiChat.policy.read_current_page: allow` 會記錄警告並忽略；設成 `deny`（或 `aiChat.input.pageSnapshot.enabled: false`）則不會提供給模型。
 - 判斷規則見 `packages/ai-chat-harness/src/domain/policy.ts#decidePolicy`。
 
 ## 工具輸出

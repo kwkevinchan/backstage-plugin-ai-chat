@@ -251,6 +251,27 @@ describe('visibleItems', () => {
     );
   });
 
+  it('strips approval.page for share viewers so page snapshots do not leak past includeToolOutputs=false', () => {
+    const approvalWithPage = item(3, {
+      kind: 'approval',
+      callId: 'c1',
+      decision: 'allow',
+      decidedBy: 'user:default/jane',
+      page: {
+        path: '/catalog/default/component/payments',
+        snapshot: 'Private page snapshot',
+        data: { secret: 'hidden' },
+      },
+    });
+    const seen = see(
+      [approvalWithPage],
+      share({ upToSeq: 5, outputsUpToSeq: 0 }),
+    );
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).not.toHaveProperty('page');
+    expect(JSON.stringify(seen)).not.toContain('Private page snapshot');
+  });
+
   it('a note past outputs_up_to_seq is left out whole, and one at or before it stays', () => {
     const task = (seq: number) =>
       item(seq, {

@@ -17,6 +17,7 @@
 import {
   DuplicateItem,
   LeaseLost,
+  READ_CURRENT_PAGE_TOOL_ID,
   decidePolicy,
   type Item,
   type ItemDraft,
@@ -127,6 +128,7 @@ export class AutoApproveItemLog implements ItemLog {
   }
 
   private eligibleSource(call: ToolCallItem): boolean {
+    if (call.toolId === READ_CURRENT_PAGE_TOOL_ID) return false;
     return this.deps.sources.some(
       source =>
         source.allowAutoApprove === true &&

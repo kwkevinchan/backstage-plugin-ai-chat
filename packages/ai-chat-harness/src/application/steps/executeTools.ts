@@ -33,6 +33,7 @@ import { UPDATE_PLAN_TOOL_ID, executeUpdatePlan } from './plan';
 import { DESCRIBE_PORTAL_TOOL_ID, describePortalDescriptor } from './portal';
 import {
   READ_CURRENT_PAGE_TOOL_ID,
+  READ_CURRENT_PAGE_UNAVAILABLE_MESSAGE,
   executeReadCurrentPage,
 } from './readCurrentPage';
 import {
@@ -380,7 +381,16 @@ async function settleCall(
     };
   }
   if (call.toolId === READ_CURRENT_PAGE_TOOL_ID) {
-    const raw = executeReadCurrentPage(items, call.callId);
+    const raw: ToolOutput =
+      req.readCurrentPageEnabled === true
+        ? executeReadCurrentPage(items, call.callId)
+        : {
+            status: 'ok',
+            output: {
+              captured: false,
+              message: READ_CURRENT_PAGE_UNAVAILABLE_MESSAGE,
+            },
+          };
     const output = await runAfterToolCall(
       deps.extensions,
       call,

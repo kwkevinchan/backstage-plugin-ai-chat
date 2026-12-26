@@ -359,7 +359,6 @@ export function buildApprovalPageContext(
     MAX_PAGE_LABEL_LENGTH,
   );
   const hookParams = normalizeHookParams(hookContribution?.params);
-  const hookActions = normalizeHookActions(hookContribution?.actions);
   const hookData = normalizeHookData(hookContribution?.data);
 
   const mergedParams = mergeParams(whitelistedQueryParams, hookParams);
@@ -376,7 +375,6 @@ export function buildApprovalPageContext(
     ...(captured.snapshot ? { snapshot: captured.snapshot } : {}),
     ...(hookLabel ? { label: hookLabel } : {}),
     ...(mergedParams ? { params: mergedParams } : {}),
-    ...(hookActions ? { actions: hookActions } : {}),
     ...(captured.alerts?.length ? { alerts: captured.alerts } : {}),
     ...(captured.dialogs?.length ? { dialogs: captured.dialogs } : {}),
     ...(hookData !== undefined ? { data: hookData } : {}),

@@ -54,9 +54,15 @@ import {
  * browser (D-33).
  */
 function toChatItem(item: Item): ChatItem {
-  if (item.kind !== 'reasoning' && item.kind !== 'tool_call') return item;
-  const { providerMetadata: _ignored, ...rest } = item;
-  return rest;
+  if (item.kind === 'reasoning' || item.kind === 'tool_call') {
+    const { providerMetadata: _ignored, ...rest } = item;
+    return rest;
+  }
+  if (item.kind === 'approval') {
+    const { page: _ignored, ...rest } = item;
+    return rest;
+  }
+  return item;
 }
 
 export function toChatSession(

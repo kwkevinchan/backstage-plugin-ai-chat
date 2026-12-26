@@ -132,7 +132,15 @@ export class DecideApproval {
       session,
       run,
       principal: input.principal,
-      page: input.page,
+      page:
+        input.page !== undefined
+          ? {
+              path: input.page.path,
+              ...(input.page.entityRef !== undefined && {
+                entityRef: input.page.entityRef,
+              }),
+            }
+          : undefined,
     });
     return { decision, ...(resumed && { run: resumed }) };
   }
@@ -152,13 +160,19 @@ export class DecideApproval {
     const { items, audit } = this.deps;
     const snapshotSettings =
       this.deps.pageSnapshot ?? DEFAULT_PAGE_SNAPSHOT_SETTINGS;
-    const approvalPage =
+    let approvalPage: PageContext | undefined;
+    if (
       call.toolId === READ_CURRENT_PAGE_TOOL_ID &&
       input.decision === 'allow' &&
       snapshotSettings.enabled &&
       input.page !== undefined
-        ? sanitizePageContext(input.page, snapshotSettings)
-        : undefined;
+    ) {
+      const sanitized = sanitizePageContext(input.page, snapshotSettings);
+      if (sanitized !== undefined) {
+        const { actions: _ignored, ...withoutActions } = sanitized;
+        approvalPage = withoutActions;
+      }
+    }
     const span = await audit.begin({
       eventId:
         input.decision === 'allow' ? 'tool-call-approve' : 'tool-call-deny',

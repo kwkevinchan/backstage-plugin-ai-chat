@@ -435,6 +435,13 @@ function pageLine(
       );
     }
     snapshotLines.push(page.snapshot);
+    if (page.data !== undefined) {
+      const serializedData =
+        typeof page.data === 'string'
+          ? page.data
+          : JSON.stringify(page.data, null, 2);
+      snapshotLines.push(`Page data:\n${serializedData}`);
+    }
     lines.push(
       ...(pageNotice !== undefined ? [pageNotice] : []),
       boundaryOpenTag('current_page_snapshot', boundaryNonce),
@@ -578,6 +585,35 @@ function isCapturedPageOutput(
   );
 }
 
+function isUnavailablePageOutput(
+  output: unknown,
+): output is { captured: false; message: string } {
+  if (typeof output !== 'object' || output === null || Array.isArray(output)) {
+    return false;
+  }
+  const record = output as Record<string, unknown>;
+  return record.captured === false && typeof record.message === 'string';
+}
+
+function frameReadCurrentPageFallback(
+  output: unknown,
+  prompts?: PromptOverrides,
+  boundaryNonce?: string,
+): string {
+  const pageNotice =
+    prompts?.pageNotice === false
+      ? undefined
+      : prompts?.pageNotice ?? PAGE_SNAPSHOT_NOTICE;
+  const serialized =
+    typeof output === 'string' ? output : JSON.stringify(output);
+  return [
+    ...(pageNotice !== undefined ? [pageNotice] : []),
+    boundaryOpenTag('current_page_snapshot', boundaryNonce),
+    neutralizeSnapshotTags(serialized),
+    boundaryCloseTag('current_page_snapshot', boundaryNonce),
+  ].join('\n');
+}
+
 function toolContent(
   toolId: string,
   result: ToolResultBody | undefined,
@@ -587,12 +623,18 @@ function toolContent(
   boundaryNonce?: string,
 ): string {
   if (result) {
-    const output =
-      toolId === 'read_current_page' &&
-      result.status === 'ok' &&
-      isCapturedPageOutput(result.output)
-        ? pageLine(result.output.page, prompts, boundaryNonce)
-        : result.output;
+    let output = result.output;
+    if (toolId === 'read_current_page' && result.status === 'ok') {
+      if (isCapturedPageOutput(result.output)) {
+        output = pageLine(result.output.page, prompts, boundaryNonce);
+      } else if (!isUnavailablePageOutput(result.output)) {
+        output = frameReadCurrentPageFallback(
+          result.output,
+          prompts,
+          boundaryNonce,
+        );
+      }
+    }
     return render(result.status, {
       output,
       truncated: result.truncated,
