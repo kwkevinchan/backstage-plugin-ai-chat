@@ -344,7 +344,7 @@ Types, permissions, constants, and functions shared between frontend and backend
 | `ChatShareMode`             | type      | `snapshot` or `live`                                                                           |
 | `ChatStepModelInput`        | interface | Model input for one Step                                                                       |
 | `ChatModelMessage`          | type      | One message in model input                                                                     |
-| `ChatTool`                  | interface | Tool offered to the model in a Session                                                         |
+| `ChatTool`                  | interface | Tool offered to the model in a Session (includes optional `onDemand` when deferred)            |
 | `ChatToolset`               | interface | Toolset the user can toggle on a Session                                                       |
 | `ChatToolResultStatus`      | type      | Tool result status                                                                             |
 | `ChatToolDeniedReason`      | type      | Reason a tool call was denied                                                                  |

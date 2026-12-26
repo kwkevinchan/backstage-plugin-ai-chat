@@ -203,7 +203,7 @@ test('two approvals: one decision survives a reload and is not sent again', asyn
     page.getByText('Here is the result of the action'),
   ).toBeVisible();
   const stepsToggle = page.getByRole('button', {
-    name: 'Worked for 2 tool calls',
+    name: 'Worked for 3 tool calls',
   });
   await expect(stepsToggle).toHaveAttribute('aria-expanded', 'false');
   await stepsToggle.click();
@@ -467,7 +467,7 @@ test('what the model saw in each step is closed under the usage line, and opens 
 
   await say(page, 'think list');
   const usage = page.getByLabel('Usage of this answer');
-  await expect(usage).toContainText('2 steps');
+  await expect(usage).toContainText('3 steps');
   const block = page.locator('details', { hasText: 'What the model saw' });
   await expect(block).toHaveCount(1);
   await expect(block).not.toHaveAttribute('open', '');
@@ -475,25 +475,29 @@ test('what the model saw in each step is closed under the usage line, and opens 
 
   await block.locator('summary').first().click();
   const steps = block.locator('details');
-  await expect(steps).toHaveCount(2);
+  await expect(steps).toHaveCount(3);
   await expect(steps.nth(0).locator('summary')).toContainText('Step 1');
   await expect(steps.nth(1).locator('summary')).toContainText('Step 2');
-  await steps.nth(1).locator('summary').click();
-  const second = steps.nth(1);
+  await expect(steps.nth(2).locator('summary')).toContainText('Step 3');
+  await steps.nth(2).locator('summary').click();
+  const third = steps.nth(2);
   await expect(
-    second.getByText('The system prompt of the agent', { exact: false }),
+    third.getByText('The system prompt of the agent', { exact: false }),
   ).toBeVisible();
-  // The second step got the question, the call and its result.
+  // The third step got the question, the calls and their results.
   await expect(
-    second.getByText('think list', { exact: false }).first(),
+    third.getByText('think list', { exact: false }).first(),
   ).toBeVisible();
-  await expect(second.getByText('Result of', { exact: false })).toBeVisible();
+  await expect(
+    third.getByText('Result of', { exact: false }).first(),
+  ).toBeVisible();
   // The reasoning is never sent to the model again (D-33).
   await expect(
-    second.getByText('how I think before I answer', { exact: false }),
+    third.getByText('how I think before I answer', { exact: false }),
   ).toHaveCount(0);
-  await second
+  await third
     .getByText('Result of', { exact: false })
+    .first()
     .scrollIntoViewIfNeeded();
   await shot('28b-model-input-open');
 });

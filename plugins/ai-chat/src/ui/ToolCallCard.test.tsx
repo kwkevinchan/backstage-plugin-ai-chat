@@ -505,4 +505,84 @@ describe('ToolCallRow', () => {
     expect(pre?.className).toContain('chat-approval-input');
     expect(pre?.textContent).toContain('; rm -rf /');
   });
+
+  it('formats load_tools row titles for activated tools, listed sources, and wildcard listing', () => {
+    const makeCall = (toolId: string, output: unknown): ToolCallProps =>
+      callOf({
+        type: `tool-${toolId}`,
+        toolCallId: 'lt-1',
+        input: { ids: ['github:create_issue', 'github:list_issues'] },
+        state: 'output-available',
+        output,
+      } as unknown as ToolPart);
+
+    const { rerender } = render(
+      <ToolCallRow
+        call={makeCall('load_tools', {
+          activated: ['github:create_issue', 'github:list_issues'],
+          tools: [
+            { id: 'github:create_issue', title: 'Create issue' },
+            { id: 'github:list_issues', title: 'List issues' },
+          ],
+        })}
+      />,
+    );
+    expect(
+      screen.getByText('Loaded 2 tools: Create issue, List issues'),
+    ).toBeInTheDocument();
+
+    rerender(
+      <ToolCallRow
+        call={makeCall('load_tools', {
+          activated: [],
+          listed: { k8s: [{ id: 'k8s:list_pods', description: 'List pods' }] },
+        })}
+      />,
+    );
+    expect(screen.getByText('Listed tools of k8s')).toBeInTheDocument();
+
+    rerender(
+      <ToolCallRow
+        call={makeCall('load_tools', {
+          activated: [],
+          sources: [{ source: 'k8s', count: 12 }],
+        })}
+      />,
+    );
+    expect(
+      screen.getByText('Listed available tool sources'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows (+N tools) alongside load_skill when activatedTools is present', () => {
+    const skillCall = callOf({
+      type: 'tool-load_skill',
+      toolCallId: 'sk-1',
+      input: { id: 'k8s-ops' },
+      state: 'output-available',
+      output: {
+        id: 'k8s-ops',
+        description: 'K8s ops',
+        content: '# SOP',
+        activatedTools: Array.from({ length: 12 }, (_, i) => `k8s:tool_${i}`),
+      },
+    } as unknown as ToolPart);
+
+    const { rerender } = render(<ToolCallRow call={skillCall} />);
+    expect(screen.getByText('(+12 tools)')).toBeInTheDocument();
+
+    const plainSkillCall = callOf({
+      type: 'tool-load_skill',
+      toolCallId: 'sk-2',
+      input: { id: 'plain' },
+      state: 'output-available',
+      output: {
+        id: 'plain',
+        description: 'Plain SOP',
+        content: '# SOP',
+      },
+    } as unknown as ToolPart);
+    rerender(<ToolCallRow call={plainSkillCall} />);
+    expect(screen.queryByText(/\(\+\d+ tool/)).toBeNull();
+  });
 });

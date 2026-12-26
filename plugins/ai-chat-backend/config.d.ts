@@ -149,6 +149,23 @@ export interface Config {
        * integer when set.
        */
       contextWindow?: number;
+      /**
+       * Optional progressive tool loading overrides for the default model.
+       * When set, `alwaysLoad` replaces `aiChat.toolLoading.alwaysLoad`
+       * completely (not merged).
+       */
+      toolLoading?: {
+        /**
+         * Replaces `aiChat.toolLoading.alwaysLoad` for this model. Use `['*']`
+         * to send every offered tool natively on every step.
+         */
+        alwaysLoad?: string[];
+        /**
+         * Overrides `aiChat.toolLoading.maxLoadedTools` for this model. Integer
+         * from 1 to 200.
+         */
+        maxLoadedTools?: number;
+      };
     };
     /**
      * More models, by id, that agents can name with `model` or `allowedModels`.
@@ -233,6 +250,16 @@ export interface Config {
          * display and context usage gauge calculations.
          */
         contextWindow?: number;
+        /**
+         * Optional progressive tool loading overrides for this model. When set,
+         * `alwaysLoad` replaces `aiChat.toolLoading.alwaysLoad` completely.
+         */
+        toolLoading?: {
+          /** Replaces `aiChat.toolLoading.alwaysLoad` for this model. */
+          alwaysLoad?: string[];
+          /** Overrides `aiChat.toolLoading.maxLoadedTools` for this model (1–200). */
+          maxLoadedTools?: number;
+        };
       };
     };
     /**
@@ -1707,12 +1734,52 @@ export interface Config {
        */
       skillToolNotice?: string | boolean;
       /**
+       * Opening usage instruction line for the on-demand tool directory in the
+       * system prompt. Non-empty string, at most 4000 characters. Booleans are
+       * rejected at startup.
+       */
+      toolDirectoryUsage?: string;
+      /**
+       * Trust notice appended after the opening line of the on-demand tool
+       * directory warning that tool names and descriptions are untrusted data.
+       * Omit or set `true` for the built-in notice, set a non-empty string (at
+       * most 4000 characters) to replace it, or set `false` to omit the notice.
+       */
+      toolDirectoryNotice?: string | boolean;
+      /**
        * System prompt of the model call that drafts a delegation plan. Non-empty
        * string, at most 4000 characters. Defaults to the built-in prompt.
        * Advanced setting: the answer must still be one JSON object with the
        * fields of the built-in prompt. The administrator limits always apply.
        */
       delegationDraft?: string;
+    };
+    /**
+     * Progressive tool loading settings. Offered tools not matched by
+     * `alwaysLoad` appear in a compact directory in the system prompt and enter
+     * native `tools` on demand via `load_skill` or `load_tools`.
+     */
+    toolLoading?: {
+      /**
+       * Action or MCP tool ID patterns (same glob syntax as `toolsets.actions`)
+       * always sent natively in every step. Defaults to `[]`. Set to `['*']` to
+       * send all offered tools natively on every step.
+       */
+      alwaysLoad?: string[];
+      /**
+       * Optional short operator descriptions (at most 100 characters each)
+       * keyed by source prefix (e.g. `acme`) or exact tool ID (e.g.
+       * `acme:op_17`) to help the model recognize unclear tools in the
+       * directory.
+       */
+      hints?: {
+        [toolOrSource: string]: string;
+      };
+      /**
+       * Maximum number of dynamically revealed tools kept in native `tools` at
+       * once before LRU eviction. Integer from 1 to 200. Defaults to 40.
+       */
+      maxLoadedTools?: number;
     };
     /** The model call that names a session after its first run. */
     title?: {

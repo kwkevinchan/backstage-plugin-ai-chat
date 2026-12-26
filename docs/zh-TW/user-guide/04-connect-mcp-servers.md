@@ -128,6 +128,7 @@
 - 輸出預設用標記包起來（`untrustedResults: true`）。內建的 Backstage action 的輸出不包。
 - 從外部來的內容有上限。工具描述送給模型前最多留 2,000 個字元（標題 200）。工具結果最多讀 1,000,000 個字元，超過的部分被截掉，之後才套用 `maxToolOutputChars`。
 - 為額外憑證建立的連線閒置 15 分鐘後關閉，每個 server 最多保留 32 條這類連線（超過時關閉最久未使用的連線）；共用的預設連線會保持開啟。
+- MCP 工具預設進入隨需工具目錄，接上工具數量多的 server 時不會每一步都送出全部 schema。可用 `aiChat.toolLoading.hints` 為來源補上簡短說明、在 Skill 的 `tools` 綁定領域工具，或將常用工具加入 `aiChat.toolLoading.alwaysLoad`。見 [20 — 接很多工具與 Skill 綁定工具](20-manage-many-tools.md)。
 
 這一篇用到的鍵：
 

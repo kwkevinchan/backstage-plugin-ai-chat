@@ -24,3 +24,4 @@ Each guide covers one task. Follow the guides in order to install, configure, an
 18. [17 — Search Catalog Knowledge](17-search-knowledge.md)
 19. [18 — Remember Users and Repositories](18-remember-users.md)
 20. [19 — Delegate Work to a Code Agent](19-delegate-work.md)
+21. [20 — Manage Many Tools and Bind Tools to Skills](20-manage-many-tools.md)

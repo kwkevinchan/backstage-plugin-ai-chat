@@ -28,6 +28,12 @@ import {
   readTokenExchange,
   type TokenExchangeConfig,
 } from './tokenExchangeConfig';
+import {
+  readModelToolLoadingOverride,
+  readToolLoadingSettings,
+  type ToolLoadingOverride,
+  type ToolLoadingSettings,
+} from './toolLoadingConfig';
 import { readReasoningEffort } from './reasoningEffortConfig';
 import { InputError } from '@backstage/errors';
 import {
@@ -97,6 +103,8 @@ export interface ModelSettings {
   reasoning: boolean;
   /** Optional context window size in tokens. */
   contextWindow?: number;
+  /** Optional progressive tool loading overrides for this model. */
+  toolLoading?: ToolLoadingOverride;
 }
 
 /** One embedding server: `aiChat.embedding`, or an entry of `aiChat.embeddings`. */
@@ -239,6 +247,8 @@ export interface AiChatConfig {
    * (`aiChat.prompts.title`).
    */
   titlePrompt?: string;
+  /** Progressive tool loading settings (`aiChat.toolLoading`). */
+  toolLoading: ToolLoadingSettings;
   /** The model call that names a session (`aiChat.title`). */
   title: {
     timeoutSeconds: number;
@@ -697,6 +707,7 @@ function readModel(config: Config, key: string): ModelSettings {
     }
   }
   const contextWindowKey = `${key}.contextWindow`;
+  const toolLoading = readModelToolLoadingOverride(config, key);
   return {
     provider,
     ...(baseUrl !== undefined && { baseUrl }),
@@ -719,6 +730,7 @@ function readModel(config: Config, key: string): ModelSettings {
     ...(config.getOptional(rateKey) !== undefined && {
       requestsPerMinute: positiveInt(config, rateKey, 1),
     }),
+    ...(toolLoading !== undefined && { toolLoading }),
   };
 }
 
@@ -1027,6 +1039,7 @@ const PROMPT_NOTICE_KEYS = [
   'toolResultNotice',
   'contextProvidersNotice',
   'skillToolNotice',
+  'toolDirectoryNotice',
 ] as const satisfies readonly (keyof PromptOverrides)[];
 
 /** Lists the `prompts.<key>` names explicitly disabled with `false`. */
@@ -1051,6 +1064,11 @@ function readPrompts(config: Config): PromptOverrides | undefined {
   const summary = readPrompt(section, 'summary');
   if (summary !== undefined) {
     out.summary = summary;
+    hasAny = true;
+  }
+  const toolDirectoryUsage = readPrompt(section, 'toolDirectoryUsage');
+  if (toolDirectoryUsage !== undefined) {
+    out.toolDirectoryUsage = toolDirectoryUsage;
     hasAny = true;
   }
   for (const key of PROMPT_NOTICE_KEYS) {
@@ -1261,6 +1279,7 @@ export function readAiChatConfig(root: Config): AiChatConfig {
     ...(prompts !== undefined && { prompts }),
     ...(delegationDraftPrompt !== undefined && { delegationDraftPrompt }),
     ...(titlePrompt !== undefined && { titlePrompt }),
+    toolLoading: readToolLoadingSettings(config),
     title: readTitle(config),
   };
 }

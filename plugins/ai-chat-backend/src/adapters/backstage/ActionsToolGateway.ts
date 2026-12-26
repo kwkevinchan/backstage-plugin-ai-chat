@@ -70,6 +70,8 @@ export type ActionsToolGatewayDeps = {
   toolOutput?: readonly ToolOutputRule[];
   /** The changes one user may make per minute (T-10). No limit when absent. */
   writeQuota?: { quota: WriteQuota; perMinute: number; clock: Clock };
+  /** Called with raw action ids before toolset and policy filtering. */
+  onRawToolsListed?: (toolIds: readonly string[]) => void;
 };
 
 const EXCLUDED_CHAT_ACTION_IDS = new Set(['ai-chat:deliver-delegation-result']);
@@ -169,16 +171,16 @@ export class ActionsToolGateway implements ToolGateway {
     const { actions } = await this.deps.actions.list({
       credentials: credentialsOf(ctx.principal),
     });
-    return (
-      actions
-        // An action that wants secrets or is internal to delegation delivery
-        // cannot be called from a chat.
-        .filter(
-          action =>
-            !action.schema.secrets && !EXCLUDED_CHAT_ACTION_IDS.has(action.id),
-        )
-        .map(action => describe(action, isEgress(action.id, toolsets)))
-    );
+    const descriptors = actions
+      // An action that wants secrets or is internal to delegation delivery
+      // cannot be called from a chat.
+      .filter(
+        action =>
+          !action.schema.secrets && !EXCLUDED_CHAT_ACTION_IDS.has(action.id),
+      )
+      .map(action => describe(action, isEgress(action.id, toolsets)));
+    this.deps.onRawToolsListed?.(descriptors.map(d => d.id));
+    return descriptors;
   }
 }
 

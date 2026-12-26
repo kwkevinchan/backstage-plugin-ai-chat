@@ -22,12 +22,13 @@ export interface ToolsetPanelProps {
   toolsets: ChatToolset[];
   enabled: string[];
   disabled?: boolean;
+  onDemandCount?: number;
   onChange(enabled: string[]): void;
 }
 
 /** The toolsets of a session, each with a switch. */
 export function ToolsetPanel(props: ToolsetPanelProps) {
-  const { toolsets, enabled } = props;
+  const { toolsets, enabled, onDemandCount } = props;
   if (toolsets.length === 0) return null;
   const toggle = (id: string, on: boolean) =>
     props.onChange(
@@ -65,6 +66,12 @@ export function ToolsetPanel(props: ToolsetPanelProps) {
           </label>
         ))}
       </div>
+      {onDemandCount !== undefined && onDemandCount > 0 && (
+        <p className={cx('chat-toolsets-ondemand')}>
+          {onDemandCount} {onDemandCount === 1 ? 'tool' : 'tools'}. The
+          assistant loads a tool only when it needs it.
+        </p>
+      )}
     </details>
   );
 }

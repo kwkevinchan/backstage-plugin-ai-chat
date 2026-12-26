@@ -1759,3 +1759,123 @@ describe('SessionView delegation polling', () => {
     expect(card).toHaveTextContent('Inspect repository and open PR');
   });
 });
+
+describe('progressive tool loading in SessionView', () => {
+  it('reloads session tools and updates the on-demand hint after switching models', async () => {
+    const listSessionTools = jest
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          id: 'load_tools',
+          title: 'Load tools',
+          description: 'Load tools on demand',
+          readOnly: true,
+        },
+        {
+          id: 'k8s:get-pods',
+          title: 'Get pods',
+          description: 'Get pods',
+          readOnly: true,
+          onDemand: true,
+        },
+        {
+          id: 'k8s:get-logs',
+          title: 'Get logs',
+          description: 'Get logs',
+          readOnly: true,
+          onDemand: true,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'k8s:get-pods',
+          title: 'Get pods',
+          description: 'Get pods',
+          readOnly: true,
+        },
+      ]);
+    const updateSession = jest.fn().mockResolvedValue({
+      ...session,
+      modelId: 'full-model',
+      enabledToolsets: ['k8s'],
+    });
+    const api = mockApi({ listSessionTools, updateSession });
+
+    await renderInTestApp(
+      <SessionView
+        api={api}
+        detail={detail({
+          session: {
+            ...session,
+            modelId: 'default-model',
+            enabledToolsets: ['k8s'],
+          },
+          items: items(user('hi'), answer('ok')),
+        })}
+        toolsets={[
+          { id: 'k8s', title: 'Kubernetes', default: true, egress: false },
+        ]}
+        inputConfig={{
+          insertMaxPerRun: 5,
+          queueMaxMessages: 5,
+          images: {
+            enabled: false,
+            mediaTypes: [],
+            maxPerMessage: 0,
+            maxBytes: 0,
+            maxBytesPerInput: 0,
+            maxPendingPerSession: 0,
+          },
+          references: { maxPerMessage: 0, maxTextLength: 0 },
+          models: [
+            {
+              id: 'default-model',
+              title: 'Default model',
+              images: false,
+              reasoning: false,
+            },
+            {
+              id: 'full-model',
+              title: 'Full tools model',
+              images: false,
+              reasoning: false,
+            },
+          ],
+          agentModels: {
+            default: {
+              defaultModelId: 'default-model',
+              allowedModelIds: ['default-model', 'full-model'],
+            },
+          },
+        }}
+      />,
+      { routeEntries: ['/ai-chat/s-1'] },
+    );
+
+    await waitFor(() => expect(listSessionTools).toHaveBeenCalledTimes(1));
+
+    await userEvent.click(screen.getByText(/Toolsets \(1 of 1 on\)/));
+    expect(
+      await screen.findByText(
+        '2 tools. The assistant loads a tool only when it needs it.',
+      ),
+    ).toBeInTheDocument();
+
+    const modelSelect = screen.getByLabelText('Model');
+    await userEvent.selectOptions(modelSelect, 'full-model');
+
+    await waitFor(() =>
+      expect(updateSession).toHaveBeenCalledWith('s-1', {
+        modelId: 'full-model',
+      }),
+    );
+    await waitFor(() => expect(listSessionTools).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          /The assistant loads a tool only when it needs it\./,
+        ),
+      ).not.toBeInTheDocument(),
+    );
+  });
+});

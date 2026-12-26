@@ -103,7 +103,7 @@ Summary of the earlier part of the conversation:
 
 ### `aiChat.prompts.toolDirectoryNotice`
 
-Placed at the top of the on-demand tool directory in the system prefix when progressive tool loading is active (not enabled by default yet; currently configured via the harness API). Omitted when set to `false`.
+Placed at the top of the on-demand tool directory in the system prefix when progressive tool loading is active. Omitted when set to `false`.
 
 <!-- prompt:toolDirectoryNotice -->
 
@@ -117,7 +117,7 @@ These keys accept a custom string (1 to 4000 characters) and do not accept boole
 
 ### `aiChat.prompts.toolDirectoryUsage`
 
-Opening instruction at the top of the on-demand tool directory in the system prefix when progressive tool loading is active (not enabled by default yet; currently configured via the harness API).
+Opening instruction at the top of the on-demand tool directory in the system prefix when progressive tool loading is active.
 
 <!-- prompt:toolDirectoryUsage -->
 

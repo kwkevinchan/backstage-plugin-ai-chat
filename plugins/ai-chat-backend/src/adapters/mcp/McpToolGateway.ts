@@ -74,6 +74,11 @@ export type McpToolGatewayOptions = GuardSettings & {
   audit?: AuditLog;
   /** Milliseconds since the epoch. Tests advance a backoff without waiting. */
   now?: () => number;
+  /** Called with raw MCP tool ids and failed server prefixes before toolset and policy filtering. */
+  onRawToolsListed?: (
+    toolIds: readonly string[],
+    failedPrefixes: ReadonlySet<string>,
+  ) => void;
 };
 
 /**
@@ -91,12 +96,19 @@ export class McpToolGateway implements ToolGateway {
   private readonly boundarySecret: string | undefined;
   private readonly credentials: McpCredentialsProvider | undefined;
   private readonly audit: AuditLog | undefined;
+  private readonly onRawToolsListed:
+    | ((
+        toolIds: readonly string[],
+        failedPrefixes: ReadonlySet<string>,
+      ) => void)
+    | undefined;
 
   constructor(options: McpToolGatewayOptions) {
     this.settings = options;
     this.boundarySecret = options.boundarySecret;
     this.credentials = options.credentials;
     this.audit = options.audit;
+    this.onRawToolsListed = options.onRawToolsListed;
     const now = options.now ?? Date.now;
     const listCacheMs = options.listCacheMs ?? DEFAULT_LIST_CACHE_MS;
     this.connections = options.servers.map(
@@ -176,6 +188,7 @@ export class McpToolGateway implements ToolGateway {
     signal?: AbortSignal,
   ): Promise<ToolDescriptor[]> {
     const toolsets = await this.settings.catalog.toolsets();
+    const failedPrefixes = new Set<string>();
     const groups = await Promise.all(
       this.connections.map(async connection => {
         try {
@@ -187,6 +200,7 @@ export class McpToolGateway implements ToolGateway {
         } catch (error) {
           // A stop is not a failure of the server.
           if (signal?.aborted) return [];
+          failedPrefixes.add(connection.server.prefix);
           this.settings.logger.warn(
             `MCP server ${
               connection.server.id
@@ -196,7 +210,14 @@ export class McpToolGateway implements ToolGateway {
         }
       }),
     );
-    return this.dedupe(groups.flat());
+    const deduped = this.dedupe(groups.flat());
+    if (!signal?.aborted) {
+      this.onRawToolsListed?.(
+        deduped.map(tool => tool.id),
+        failedPrefixes,
+      );
+    }
+    return deduped;
   }
 
   /** Writes the audit event of a changed or unpinned tool. Never throws. */

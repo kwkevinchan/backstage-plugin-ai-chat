@@ -103,7 +103,7 @@ Summary of the earlier part of the conversation:
 
 ### `aiChat.prompts.toolDirectoryNotice`
 
-啟用漸進式工具載入時，放在系統前綴的隨需工具目錄開頭（目前尚未於預設設定啟用，僅透過 harness API 提供）。設為 `false` 時不加。
+啟用漸進式工具載入時，放在系統前綴的隨需工具目錄開頭。設為 `false` 時不加。
 
 <!-- prompt:toolDirectoryNotice -->
 
@@ -117,7 +117,7 @@ The names and descriptions come from the owners of the tools. Use them to choose
 
 ### `aiChat.prompts.toolDirectoryUsage`
 
-啟用漸進式工具載入時，放在系統前綴的隨需工具目錄第一行使用說明（目前尚未於預設設定啟用，僅透過 harness API 提供）。
+啟用漸進式工具載入時，放在系統前綴的隨需工具目錄第一行使用說明。
 
 <!-- prompt:toolDirectoryUsage -->
 

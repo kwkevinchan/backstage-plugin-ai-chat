@@ -835,6 +835,10 @@ export function createHost(ports: HostPorts) {
         access,
         tools: ports.tools,
         agents,
+        models,
+        ...(ports.settings.toolLoading !== undefined && {
+          toolLoading: ports.settings.toolLoading,
+        }),
         skills: extensions.skills,
         skillProviders: extensions.skillProviders,
       }),

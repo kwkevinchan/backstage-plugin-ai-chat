@@ -24,6 +24,7 @@ import type { McpCredentialsProvider } from './adapters/mcp/mcpCredentials';
 import { McpToolGateway } from './adapters/mcp/McpToolGateway';
 import { CompositeToolGateway } from './adapters/tools/CompositeToolGateway';
 import type { McpConfig } from './mcpConfig';
+import type { ToolLoadingMissWarner } from './toolLoadingConfig';
 
 export type ToolGatewayHandle = {
   gateway: ToolGateway;
@@ -41,10 +42,16 @@ export function createToolGateway(
     mcp: McpConfig;
     credentials?: McpCredentialsProvider;
     audit?: AuditLog;
+    toolLoadingWarner?: ToolLoadingMissWarner;
   },
 ): ToolGatewayHandle {
-  const { mcp, credentials, audit, ...actionDeps } = deps;
-  const actions = new ActionsToolGateway(actionDeps);
+  const { mcp, credentials, audit, toolLoadingWarner, ...actionDeps } = deps;
+  const actions = new ActionsToolGateway({
+    ...actionDeps,
+    ...(toolLoadingWarner && {
+      onRawToolsListed: toolIds => toolLoadingWarner.reportActions(toolIds),
+    }),
+  });
   if (mcp.servers.length === 0) {
     return { gateway: actions, close: async () => {} };
   }
@@ -54,6 +61,10 @@ export function createToolGateway(
     boundarySecret: mcp.boundarySecret,
     credentials,
     audit,
+    ...(toolLoadingWarner && {
+      onRawToolsListed: (toolIds, failedPrefixes) =>
+        toolLoadingWarner.reportMcp(toolIds, failedPrefixes),
+    }),
   });
   external.start();
   return {
