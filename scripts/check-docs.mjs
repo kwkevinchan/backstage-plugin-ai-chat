@@ -167,8 +167,7 @@ export function countApiReportExports(reportText) {
   return reportText.split('\n').filter(line => /^export /.test(line)).length;
 }
 
-function checkBilingualMirrors(rootDir, errors, options = {}) {
-  const unmirrored = new Set(options.unmirrored ?? []);
+function checkBilingualMirrors(rootDir, errors) {
   const docsRoot = path.join(rootDir, 'docs');
   const zhRoot = path.join(docsRoot, 'zh-TW');
 
@@ -185,7 +184,7 @@ function checkBilingualMirrors(rootDir, errors, options = {}) {
   const zhSet = new Set(zhFiles);
 
   for (const rel of enFiles) {
-    if (!zhSet.has(rel) && !unmirrored.has(rel)) {
+    if (!zhSet.has(rel)) {
       errors.push(
         `Missing zh-TW mirror for docs/${rel}: expected docs/zh-TW/${rel}`,
       );
@@ -220,7 +219,7 @@ function checkBilingualMirrors(rootDir, errors, options = {}) {
   }
 }
 
-function checkNoMermaidAndLinks(rootDir, errors, options = {}) {
+function checkNoMermaidAndLinks(rootDir, errors) {
   const mdFiles = [];
   for (const fixed of ['README.md', 'README.zh-TW.md']) {
     const full = path.join(rootDir, fixed);
@@ -264,15 +263,13 @@ function checkNoMermaidAndLinks(rootDir, errors, options = {}) {
       const targetPath = rawTarget.split('#')[0];
       if (!targetPath) continue;
       const resolved = path.resolve(path.dirname(file), targetPath);
-      if (!options.skipTargets && !fs.existsSync(resolved)) {
+      if (!fs.existsSync(resolved)) {
         errors.push(`${relFile}: broken relative link "${rawTarget}"`);
       }
     }
 
     // Check backticked path#symbol references
-    if (!options.skipTargets) {
-      checkCodeRefsInText(rootDir, relFile, text, errors);
-    }
+    checkCodeRefsInText(rootDir, relFile, text, errors);
   }
 }
 
@@ -303,7 +300,7 @@ function checkCodeRefsInText(rootDir, relFile, text, errors) {
   }
 }
 
-function checkExcalidrawSvgs(rootDir, errors, options = {}) {
+function checkExcalidrawSvgs(rootDir, errors) {
   const svgDirs = [
     path.join(rootDir, 'docs/images'),
     path.join(rootDir, 'docs/zh-TW/images'),
@@ -324,7 +321,6 @@ function checkExcalidrawSvgs(rootDir, errors, options = {}) {
         errors.push(`${relFile}: missing embedded Excalidraw scene metadata`);
       }
       // Also validate any path#symbol labels inside SVG <text> nodes
-      if (options.skipTargets) continue;
       const textOnly = text.replace(
         /<!-- payload-start -->[\s\S]*?<!-- payload-end -->/g,
         '',
@@ -1097,11 +1093,11 @@ export function checkConfigReferenceHandbookLinks(rootDir) {
   return errors;
 }
 
-export function checkDocs(rootDir, options = {}) {
+export function checkDocs(rootDir) {
   const errors = [];
-  checkBilingualMirrors(rootDir, errors, options);
-  checkNoMermaidAndLinks(rootDir, errors, options);
-  checkExcalidrawSvgs(rootDir, errors, options);
+  checkBilingualMirrors(rootDir, errors);
+  checkNoMermaidAndLinks(rootDir, errors);
+  checkExcalidrawSvgs(rootDir, errors);
   checkPackageReadmes(rootDir, errors);
   checkPublicInterfacesAlignment(rootDir, errors);
   checkHttpApiAlignment(rootDir, errors);
@@ -1120,13 +1116,7 @@ if (isMain) {
     path.dirname(fileURLToPath(import.meta.url)),
     '..',
   );
-  // TODO: remove these options before the `refactor` branch merges into
-  // `main`. While files move, paths and symbols named in the docs do not
-  // resolve, and `docs/spec.md` has no translation yet.
-  const errors = checkDocs(rootDir, {
-    skipTargets: true,
-    unmirrored: ['spec.md'],
-  });
+  const errors = checkDocs(rootDir);
   const schema = await loadAiChatSchema(rootDir);
   errors.push(...checkConfigExamples(rootDir, schema));
   for (const report of checkConfigKeyCoverage(rootDir, schema)) {
