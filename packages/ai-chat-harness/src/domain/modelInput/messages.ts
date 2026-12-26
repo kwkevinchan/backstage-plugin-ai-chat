@@ -150,9 +150,12 @@ export function toSegments(
         role: 'tool',
         callId: call.callId,
         content: toolContent(
+          call.toolId,
           lookup.results.get(call.callId),
           lookup.decisions.get(call.callId) === 'deny',
           lookup.started.has(call.callId),
+          prompts,
+          boundaryNonce,
         ),
       });
     }
@@ -558,14 +561,40 @@ export function replaceImages(segment: Segment, reason: string): void {
 
 type ModelResultStatus = ToolResultStatus | 'not_run';
 
+function isCapturedPageOutput(
+  output: unknown,
+): output is { captured: true; page: PageContext } {
+  if (typeof output !== 'object' || output === null || Array.isArray(output)) {
+    return false;
+  }
+  const record = output as Record<string, unknown>;
+  if (record.captured !== true) return false;
+  const page = record.page;
+  return (
+    typeof page === 'object' &&
+    page !== null &&
+    !Array.isArray(page) &&
+    typeof (page as Record<string, unknown>).path === 'string'
+  );
+}
+
 function toolContent(
+  toolId: string,
   result: ToolResultBody | undefined,
   denied: boolean,
   started: boolean,
+  prompts?: PromptOverrides,
+  boundaryNonce?: string,
 ): string {
   if (result) {
+    const output =
+      toolId === 'read_current_page' &&
+      result.status === 'ok' &&
+      isCapturedPageOutput(result.output)
+        ? pageLine(result.output.page, prompts, boundaryNonce)
+        : result.output;
     return render(result.status, {
-      output: result.output,
+      output,
       truncated: result.truncated,
       message: result.message,
     });

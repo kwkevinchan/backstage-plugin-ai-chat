@@ -20,6 +20,7 @@ import {
   DESCRIBE_PORTAL_TOOL_ID,
   LOAD_SKILL_TOOL_ID,
   LOAD_TOOLS_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
   decidePolicy,
   needsApproval,
@@ -345,7 +346,8 @@ export function toolOutputLimitsOf(
     toolId === UPDATE_PLAN_TOOL_ID ||
     toolId === LOAD_SKILL_TOOL_ID ||
     toolId === LOAD_TOOLS_TOOL_ID ||
-    toolId === DESCRIBE_PORTAL_TOOL_ID
+    toolId === DESCRIBE_PORTAL_TOOL_ID ||
+    toolId === READ_CURRENT_PAGE_TOOL_ID
   ) {
     return { maxChars, redact: [] };
   }

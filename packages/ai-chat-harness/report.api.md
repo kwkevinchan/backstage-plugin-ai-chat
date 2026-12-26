@@ -39,6 +39,7 @@ export type AdvanceRunRequest = {
   toolLoading?: ToolLoadingOptions;
   describePortal?: () => JsonObject;
   boundaryNonce?: string;
+  readCurrentPageEnabled?: boolean;
 };
 
 // @public
@@ -80,6 +81,7 @@ export type ApprovalBody = {
   callId: string;
   decision: 'allow' | 'deny';
   decidedBy: string;
+  page?: PageContext;
 };
 
 // @public
@@ -780,6 +782,12 @@ export type PromptOverrides = {
   toolDirectoryUsage?: string;
   toolDirectoryNotice?: string | false;
 };
+
+// @public
+export const READ_CURRENT_PAGE_TOOL_ID = 'read_current_page';
+
+// @public
+export function readCurrentPageDescriptor(): ToolDescriptor;
 
 // @public
 export type ReasoningBody = {

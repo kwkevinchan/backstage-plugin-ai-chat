@@ -48,7 +48,11 @@ export function decidePolicy(
   if (configured === 'deny') {
     return 'deny';
   }
-  if (tool.readOnly !== true || tool.egress === true) {
+  if (
+    tool.id === 'read_current_page' ||
+    tool.readOnly !== true ||
+    tool.egress === true
+  ) {
     return 'ask';
   }
   return configured === undefined || configured === 'allow' ? 'allow' : 'ask';

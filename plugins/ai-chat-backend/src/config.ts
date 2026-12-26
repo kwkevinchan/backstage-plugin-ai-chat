@@ -51,6 +51,7 @@ import {
   DESCRIBE_PORTAL_TOOL_ID,
   LOAD_SKILL_TOOL_ID,
   LOAD_TOOLS_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
   type PromptOverrides,
   type ReasoningEffort,
@@ -345,6 +346,7 @@ const BUILT_IN_TOOL_IDS = [
   LOAD_SKILL_TOOL_ID,
   LOAD_TOOLS_TOOL_ID,
   DESCRIBE_PORTAL_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
 ];
 
 function positiveInt(

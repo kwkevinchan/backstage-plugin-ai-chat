@@ -99,6 +99,20 @@ describe('ConfigAgentCatalog', () => {
     );
   });
 
+  it('warns and ignores aiChat.policy.read_current_page set to allow while honoring deny', async () => {
+    const allowed = catalogFor({ policy: { read_current_page: 'allow' } });
+    expect(await allowed.catalog.policy()).toEqual({ byTool: {} });
+    expect(allowed.logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('aiChat.policy.read_current_page'),
+    );
+
+    const denied = catalogFor({ policy: { read_current_page: 'deny' } });
+    expect(await denied.catalog.policy()).toEqual({
+      byTool: { read_current_page: 'deny' },
+    });
+    expect(denied.logger.warn).not.toHaveBeenCalled();
+  });
+
   it('rejects a toolset without actions or with a bad id', () => {
     expect(() => catalogFor({ toolsets: { a: { actions: [] } } })).toThrow(
       'aiChat.toolsets.a.actions must not be empty',

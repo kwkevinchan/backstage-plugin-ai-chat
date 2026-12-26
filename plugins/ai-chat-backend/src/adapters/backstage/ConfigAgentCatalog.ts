@@ -19,6 +19,7 @@ import { InputError } from '@backstage/errors';
 import type { LoggerService } from '@backstage/backend-plugin-api';
 import {
   LOAD_TOOLS_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
   baseSystemPromptOf,
   type AgentDefinition,
   type PolicyName,
@@ -394,6 +395,12 @@ function readPolicy(
     if (toolId === LOAD_TOOLS_TOOL_ID && name === 'ask') {
       logger?.warn(
         'aiChat.policy.load_tools: "ask" is ignored because load_tools is a read-only discovery tool',
+      );
+      continue;
+    }
+    if (toolId === READ_CURRENT_PAGE_TOOL_ID && name === 'allow') {
+      logger?.warn(
+        'aiChat.policy.read_current_page: "allow" is ignored because read_current_page always requires user approval',
       );
       continue;
     }

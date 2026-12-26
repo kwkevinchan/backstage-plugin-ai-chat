@@ -374,11 +374,24 @@ function decisionText(
 }
 
 /** Why the call asks, when the tool is known. */
-function whyAsks(tool?: ChatTool): string | undefined {
+function whyAsks(toolId: string, tool?: ChatTool): string | undefined {
+  if (toolId === 'read_current_page') {
+    return 'Allow AI to read the content of the page you are currently viewing.';
+  }
   if (!tool) return undefined;
   return tool.readOnly
     ? 'The policy of your administrator asks for your approval before this action runs.'
     : 'This action changes something. It runs only after you approve it.';
+}
+
+function readCurrentPageReason(args: unknown): string | undefined {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) {
+    return undefined;
+  }
+  const raw = (args as Record<string, unknown>).reason;
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 }
 
 function ApprovalIcon({ status }: { status: ToolStatus }) {
@@ -416,6 +429,11 @@ export function ApprovalCard(props: ApprovalCardProps) {
   const title = props.tool?.title ?? titleOfTool(toolId);
   const waiting = status === 'waiting';
   const decision = decisionText(call, status, props.decision);
+  const reasonText =
+    toolId === 'read_current_page'
+      ? readCurrentPageReason(call.args)
+      : undefined;
+  const asksText = whyAsks(toolId, props.tool);
   // A decision that the runtime refuses (the call is decided already) leaves
   // the card as the next state of the messages shows it.
   const decide = (approved: boolean) =>
@@ -446,8 +464,11 @@ export function ApprovalCard(props: ApprovalCardProps) {
           {props.tool.description}
         </p>
       )}
-      {waiting && whyAsks(props.tool) && (
-        <p className={cx('chat-approval-description')}>{whyAsks(props.tool)}</p>
+      {waiting && asksText && (
+        <p className={cx('chat-approval-description')}>{asksText}</p>
+      )}
+      {waiting && reasonText && (
+        <p className={cx('chat-approval-description')}>Reason: {reasonText}</p>
       )}
       {waiting ? (
         <div className={cx('chat-approval-payload')}>

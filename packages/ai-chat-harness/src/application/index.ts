@@ -47,6 +47,10 @@ export {
   describePortalDescriptor,
 } from './steps/portal';
 export {
+  READ_CURRENT_PAGE_TOOL_ID,
+  readCurrentPageDescriptor,
+} from './steps/readCurrentPage';
+export {
   LOAD_SKILL_TOOL_ID,
   SKILL_PROVIDER_TIMEOUT_MS,
   loadSkillDescriptor,

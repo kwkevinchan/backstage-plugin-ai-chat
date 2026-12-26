@@ -20,6 +20,7 @@ import {
   DESCRIBE_PORTAL_TOOL_ID,
   LOAD_SKILL_TOOL_ID,
   LOAD_TOOLS_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
 } from '@kwkevinchan/ai-chat-harness';
 import { PROPOSE_DELEGATION_TOOL_ID } from './application/delegation/ProposeDelegationToolGateway';
@@ -203,6 +204,7 @@ const BUILT_IN_MATCHABLE_TOOL_IDS: readonly string[] = [
   DESCRIBE_PORTAL_TOOL_ID,
   LOAD_SKILL_TOOL_ID,
   LOAD_TOOLS_TOOL_ID,
+  READ_CURRENT_PAGE_TOOL_ID,
   UPDATE_PLAN_TOOL_ID,
   PROPOSE_DELEGATION_TOOL_ID,
 ];

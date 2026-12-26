@@ -32,6 +32,10 @@ import { msSince, observeResults, type ResultMeasure } from './observe';
 import { UPDATE_PLAN_TOOL_ID, executeUpdatePlan } from './plan';
 import { DESCRIBE_PORTAL_TOOL_ID, describePortalDescriptor } from './portal';
 import {
+  READ_CURRENT_PAGE_TOOL_ID,
+  executeReadCurrentPage,
+} from './readCurrentPage';
+import {
   LOAD_SKILL_TOOL_ID,
   executeLoadSkill,
   loadSkillDescriptor,
@@ -193,7 +197,14 @@ export async function* executeTools(
       yield* write({ kind: 'tool_started', callId: call.callId });
       if (req.signal.aborted) return undefined;
     }
-    const outcome = await settleCall(deps, req, call, decision, measures);
+    const outcome = await settleCall(
+      deps,
+      req,
+      items,
+      call,
+      decision,
+      measures,
+    );
     if (outcome.kind === 'aborted') return undefined;
     if (outcome.kind === 'write') {
       if (outcome.timedOut) writeTimedOut = true;
@@ -282,6 +293,7 @@ async function* runConcurrently(
         const task: Promise<void> = settleCall(
           deps,
           callReq,
+          items,
           calls[index],
           decisions[index],
           measures,
@@ -324,6 +336,7 @@ function decisionFor(
 async function settleCall(
   deps: AdvanceRunDeps,
   req: AdvanceRunRequest,
+  items: readonly Item[],
   call: ToolCallItem,
   decision: 'allow' | 'deny' | undefined,
   measures: Map<string, ResultMeasure>,
@@ -364,6 +377,19 @@ async function settleCall(
           : []),
         resultOf(call, output),
       ],
+    };
+  }
+  if (call.toolId === READ_CURRENT_PAGE_TOOL_ID) {
+    const raw = executeReadCurrentPage(items, call.callId);
+    const output = await runAfterToolCall(
+      deps.extensions,
+      call,
+      raw,
+      req.signal,
+    );
+    return {
+      kind: 'write',
+      drafts: [resultOf(call, output)],
     };
   }
   const ran = await runInTime(deps, req, call);

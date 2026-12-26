@@ -45,6 +45,7 @@ import {
   awaitingCalls,
   decidedCalls,
   isLastDecision,
+  toolNameOfCall,
 } from '../domain/approval';
 import {
   decisionsOf,
@@ -102,6 +103,12 @@ export interface UseSessionChatOptions {
    * attaching a live DOM snapshot of the current page). Never called while typing.
    */
   prepareMessagePage?(page: ChatPageContext): ChatPageContext;
+  /**
+   * Optional fresh page capture invoked only when the user approves a
+   * `read_current_page` tool call. Returns `undefined` when on `/ai-chat` or
+   * when page snapshot capture is disabled.
+   */
+  prepareApprovalPage?(): ChatPageContext | undefined;
   /** What the portal has; sent with a new or an inserted message. */
   getPortal?(): PortalSummary | undefined;
   /** A message to send when the screen opens (the first message of a new session). */
@@ -206,6 +213,8 @@ export function useSessionChat(options: UseSessionChatOptions) {
   };
   const prepareMessagePageRef = useRef(options.prepareMessagePage);
   prepareMessagePageRef.current = options.prepareMessagePage;
+  const prepareApprovalPageRef = useRef(options.prepareApprovalPage);
+  prepareApprovalPageRef.current = options.prepareApprovalPage;
   const getMessagePage = useCallback((): ChatPageContext | undefined => {
     const current = pageRef.current;
     if (!current) return undefined;
@@ -908,16 +917,30 @@ export function useSessionChat(options: UseSessionChatOptions) {
       setDeciding(true);
       setFailure(undefined);
       try {
-        if (isLastDecision(chatRef.current?.messages ?? [], callId)) {
+        const messages = chatRef.current?.messages ?? [];
+        const isReadCurrentPageApproval =
+          approved && toolNameOfCall(messages, callId) === 'read_current_page';
+        const approvalPage = isReadCurrentPageApproval
+          ? prepareApprovalPageRef.current?.()
+          : undefined;
+        if (isLastDecision(messages, callId)) {
           pendingDecision.current = { callId, approved };
-          const body: ChatRequestBody = { callId, approved };
+          const body: ChatRequestBody = {
+            callId,
+            approved,
+            ...(isReadCurrentPageApproval && {
+              page: approvalPage ?? null,
+            }),
+          };
           await chatRef.current?.addToolApprovalResponse({
             id: callId,
             approved,
             options: { body },
           });
         } else {
-          const page = pageRef.current;
+          const page = isReadCurrentPageApproval
+            ? approvalPage
+            : pageRef.current;
           const response = await retryWhenBusy(
             () =>
               api.decide(sessionId, callId, {
