@@ -15,6 +15,7 @@
  */
 
 import type {
+  AgentDefinition,
   Item,
   ItemLog,
   ModelClient,
@@ -23,6 +24,7 @@ import type {
   RunOutcome,
 } from '@kwkevinchan/ai-chat-harness';
 import type { Run, Session } from '../../domain';
+import { ModelCatalog } from '../models/ModelCatalog';
 import type { Logger, RunRepository, SessionRepository } from '../ports';
 import { FakeClock } from '@kwkevinchan/ai-chat-harness/testing';
 import type { TitleCallRecord } from '../RunTelemetry';
@@ -72,6 +74,7 @@ const log: Item[] = [
 function setup(
   over: {
     title?: string;
+    sessionModelId?: string;
     earlier?: boolean;
     reply?: string | Error | 'hang' | 'fail-late';
     timeoutMs?: number;
@@ -84,15 +87,24 @@ function setup(
     usage?: { inputTokens: number; outputTokens: number };
     /** Seconds the fake clock moves while the model answers. */
     takes?: number;
+    agent?: Partial<AgentDefinition>;
+    titleModel?: string;
+    externalRuntime?: 'truncate' | 'llm';
+    extraModels?: Record<string, string>;
+    items?: Item[];
   } = {},
 ) {
   const clock = new FakeClock();
   const titleCalls: TitleCallRecord[] = [];
   let stored = over.title;
   const sessions = {
-    get: jest.fn(async () =>
-      stored === undefined ? session : { ...session, title: stored },
-    ),
+    get: jest.fn(async () => ({
+      ...session,
+      ...(over.sessionModelId !== undefined && {
+        modelId: over.sessionModelId,
+      }),
+      ...(stored !== undefined && { title: stored }),
+    })),
     setTitleIfAbsent: jest.fn(async (_id: string, title: string) => {
       if (stored !== undefined) return false;
       stored = title;
@@ -105,18 +117,20 @@ function setup(
     hasOtherNormalEnd: jest.fn(async () => over.earlier ?? false),
   } as unknown as Pick<RunRepository, 'hasOtherNormalEnd'>;
   const items = {
-    read: jest.fn(async () => log),
+    read: jest.fn(async () => over.items ?? log),
   } as unknown as Pick<ItemLog, 'read'>;
   const inputs: ModelInput[] = [];
+  const calledModels: string[] = [];
   const signals: AbortSignal[] = [];
   const efforts: (ReasoningEffort | undefined)[] = [];
-  const model: ModelClient = {
+  const makeClient = (id: string, replyOverride?: string): ModelClient => ({
     capabilities: {
       parallelToolCalls: false,
       images: false,
       ...(over.reasoning && { reasoning: true }),
     },
     async *stream(input, opts) {
+      calledModels.push(id);
       inputs.push(input);
       signals.push(opts.signal);
       efforts.push(opts.reasoningEffort);
@@ -140,10 +154,20 @@ function setup(
       }
       if (over.takes) clock.advance(over.takes);
       if (over.reply instanceof Error) throw over.reply;
-      yield { type: 'text', text: over.reply ?? '"Build is red"' };
+      yield {
+        type: 'text',
+        text: replyOverride ?? over.reply ?? '"Build is red"',
+      };
       if (over.usage) yield { type: 'usage', ...over.usage };
     },
-  };
+  });
+  const clients = new Map<string, ModelClient>([
+    ['default', makeClient('default')],
+  ]);
+  for (const [id, replyText] of Object.entries(over.extraModels ?? {})) {
+    clients.set(id, makeClient(id, replyText));
+  }
+  const models = new ModelCatalog(clients);
   const logger: Logger = {
     info: jest.fn(),
     warn: jest.fn(),
@@ -153,18 +177,29 @@ function setup(
     sessions,
     runs,
     items,
-    agents: { agent: async agentId => ({ id: agentId, systemPrompt: '' }) },
-    models: { forAgent: () => model },
+    agents: {
+      agent: async agentId => ({
+        id: agentId,
+        systemPrompt: '',
+        ...over.agent,
+      }),
+    },
+    models,
     logger,
     ...(over.timeoutMs !== undefined && { timeoutMs: over.timeoutMs }),
     ...(over.systemPrompt !== undefined && { systemPrompt: over.systemPrompt }),
     ...(over.reasoningEffort && { reasoningEffort: over.reasoningEffort }),
+    ...(over.titleModel !== undefined && { model: over.titleModel }),
+    ...(over.externalRuntime !== undefined && {
+      externalRuntime: over.externalRuntime,
+    }),
     clock,
     telemetry: { titleCall: record => void titleCalls.push(record) },
   });
   return {
     name,
     titleCalls,
+    calledModels,
     sessions,
     inputs,
     logger,
@@ -365,5 +400,134 @@ describe('NameSession', () => {
     expect(custom.inputs).toHaveLength(1);
     expect(custom.inputs[0].system).toBe('Custom title instructions only.');
     expect(custom.title()).toBe('Custom title');
+  });
+
+  it('truncates first user message for external runtime agents by default without calling any ModelClient', async () => {
+    const longPrompt = `"Check deployment status\nacross ${'eu-west-1 '.repeat(
+      12,
+    )}clusters"`;
+    const t = setup({
+      agent: { runtime: 'a2a' },
+      items: [
+        {
+          kind: 'user_message',
+          text: longPrompt,
+          sessionId: 's1',
+          seq: 1,
+          runId: 'r1',
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          kind: 'agent_message',
+          text: 'External reply.',
+          sessionId: 's1',
+          seq: 2,
+          runId: 'r1',
+          createdAt: '2026-01-01T00:00:01.000Z',
+        },
+      ],
+    });
+    await t.name.execute({ run, outcome: normal });
+    expect(t.calledModels).toEqual([]);
+    expect(t.titleCalls).toEqual([]);
+    expect(t.title()).toBeDefined();
+    expect(t.title()!.length).toBeLessThanOrEqual(80);
+    expect(t.title()!.startsWith('Check deployment status across ')).toBe(true);
+    expect(t.title()).not.toContain('\n');
+
+    const emptyUser = setup({
+      agent: { runtime: 'a2a' },
+      items: [
+        {
+          kind: 'user_message',
+          text: '   \n  ',
+          sessionId: 's1',
+          seq: 1,
+          runId: 'r1',
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    });
+    await emptyUser.name.execute({ run, outcome: normal });
+    expect(emptyUser.calledModels).toEqual([]);
+    expect(emptyUser.title()).toBeUndefined();
+  });
+
+  it('calls aiChat.title.model or default for external runtime agents when externalRuntime is llm', async () => {
+    const withDefault = setup({
+      agent: { runtime: 'a2a' },
+      externalRuntime: 'llm',
+    });
+    await withDefault.name.execute({ run, outcome: normal });
+    expect(withDefault.calledModels).toEqual(['default']);
+    expect(withDefault.titleCalls[0].modelId).toBe('default');
+    expect(withDefault.title()).toBe('Build is red');
+
+    const withDedicated = setup({
+      agent: { runtime: 'a2a' },
+      externalRuntime: 'llm',
+      titleModel: 'fast',
+      extraModels: { fast: 'Fast External Title' },
+    });
+    await withDedicated.name.execute({ run, outcome: normal });
+    expect(withDedicated.calledModels).toEqual(['fast']);
+    expect(withDedicated.titleCalls[0].modelId).toBe('fast');
+    expect(withDedicated.title()).toBe('Fast External Title');
+  });
+
+  it('uses aiChat.title.model for built-in agents when set and rejects unknown title model at construction', async () => {
+    const dedicated = setup({
+      titleModel: 'fast',
+      extraModels: { fast: 'Fast Title', pro: 'Pro Title' },
+      sessionModelId: 'pro',
+    });
+    await dedicated.name.execute({
+      run: { ...run, modelId: 'pro' },
+      outcome: normal,
+    });
+    expect(dedicated.calledModels).toEqual(['fast']);
+    expect(dedicated.titleCalls[0].modelId).toBe('fast');
+    expect(dedicated.title()).toBe('Fast Title');
+
+    expect(() => setup({ titleModel: 'nonexistent' })).toThrow(
+      'aiChat.title.model: unknown model nonexistent',
+    );
+  });
+
+  it('follows run.modelId, session.modelId, and allowedModels default with accurate telemetry modelId and graceful fallback', async () => {
+    // 1. User switched model on this run.
+    const switched = setup({
+      extraModels: { pro: 'Pro Run Title' },
+    });
+    await switched.name.execute({
+      run: { ...run, modelId: 'pro' },
+      outcome: normal,
+    });
+    expect(switched.calledModels).toEqual(['pro']);
+    expect(switched.titleCalls[0].modelId).toBe('pro');
+    expect(switched.title()).toBe('Pro Run Title');
+
+    // 2. Agent defines allowedModels without agent.model (first allowed model wins).
+    const allowedOnly = setup({
+      agent: { allowedModels: ['fast', 'pro'] },
+      extraModels: { fast: 'Allowed Fast Title', pro: 'Pro Title' },
+    });
+    await allowedOnly.name.execute({ run, outcome: normal });
+    expect(allowedOnly.calledModels).toEqual(['fast']);
+    expect(allowedOnly.titleCalls[0].modelId).toBe('fast');
+    expect(allowedOnly.title()).toBe('Allowed Fast Title');
+
+    // 3. Run model was removed from config after execution -> falls back gracefully to agent default.
+    const removedModel = setup({
+      agent: { model: 'fast' },
+      extraModels: { fast: 'Fallback Fast Title' },
+    });
+    await removedModel.name.execute({
+      run: { ...run, modelId: 'removed-model' },
+      outcome: normal,
+    });
+    expect(removedModel.calledModels).toEqual(['fast']);
+    expect(removedModel.titleCalls[0].modelId).toBe('fast');
+    expect(removedModel.title()).toBe('Fallback Fast Title');
   });
 });

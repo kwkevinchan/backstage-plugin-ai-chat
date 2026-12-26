@@ -56,6 +56,10 @@ export function hostSettings(config: Config, aiChat: AiChatConfig) {
       ...(aiChat.title.reasoningEffort && {
         reasoningEffort: aiChat.title.reasoningEffort,
       }),
+      ...(aiChat.title.model !== undefined && {
+        model: aiChat.title.model,
+      }),
+      externalRuntime: aiChat.title.externalRuntime,
       ...(aiChat.titlePrompt !== undefined && {
         systemPrompt: aiChat.titlePrompt,
       }),

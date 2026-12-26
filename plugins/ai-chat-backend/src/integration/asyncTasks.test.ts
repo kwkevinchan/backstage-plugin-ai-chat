@@ -417,6 +417,85 @@ describe('async tasks on a real database', () => {
       }),
     );
   });
+
+  it('sets a deterministic title on successful direct start without overwriting user titles, and does not block later auto-titling on failed direct start', async () => {
+    const principal = bearerPrincipal();
+    let failDispatch = false;
+    world.actions.invoke = async () => {
+      if (failDispatch) {
+        throw new Error('temporal unavailable');
+      }
+      return {
+        output: {
+          workflowId: 'wf-direct-1',
+          runId: 'run-direct-1',
+          namespace: 'default',
+          workflowUrl: 'https://temporal.example/wf-direct-1',
+        },
+      };
+    };
+    const a = backend([[say('Hello from chat')], [say('Chat Title')]], {
+      asyncTasks: {
+        sources: [
+          {
+            ...demoSource(),
+            directStart: {
+              title: 'Run coding workflow',
+              inputSchema: { type: 'object', properties: {} },
+            },
+          },
+        ],
+      },
+    });
+
+    // 1. Successful direct start sets deterministic title without calling the model.
+    const untitled = await world.newSession(principal);
+    const res1 = await a.useCases.startAsyncTask.execute({
+      principal,
+      sessionId: untitled.id,
+      sourceId: 'demo',
+      input: {},
+    });
+    expect(res1.task?.taskId).toBe('wf-direct-1');
+    expect((await world.sessions.get(untitled.id)).title).toBe(
+      'Run coding workflow',
+    );
+    expect(a.model.inputs).toHaveLength(0);
+
+    // 2. Successful direct start does not overwrite an existing user-set title.
+    const named = await world.newSession(principal);
+    await world.sessions.update(named.id, { title: 'My custom title' });
+    await a.useCases.startAsyncTask.execute({
+      principal,
+      sessionId: named.id,
+      sourceId: 'demo',
+      input: {},
+    });
+    expect((await world.sessions.get(named.id)).title).toBe('My custom title');
+
+    // 3. Failed direct start leaves session untitled and does NOT block first-turn auto-titling.
+    failDispatch = true;
+    const afterFailed = await world.newSession(principal);
+    const failedRes = await a.useCases.startAsyncTask.execute({
+      principal,
+      sessionId: afterFailed.id,
+      sourceId: 'demo',
+      input: {},
+    });
+    expect(failedRes.error).toBeDefined();
+    expect((await world.sessions.get(afterFailed.id)).title).toBeUndefined();
+
+    const chatRun = await a.useCases.sendMessage.execute({
+      principal,
+      sessionId: afterFailed.id,
+      text: 'Why did the workflow fail?',
+    });
+    await drain(chatRun);
+    await a.supervisor.shutdown();
+    expect((await world.sessions.get(afterFailed.id)).title).toBe(
+      'Generated title',
+    );
+  });
 });
 
 function count(text: string, part: string): number {

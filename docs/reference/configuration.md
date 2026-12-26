@@ -368,12 +368,17 @@ aiChat:
         actions:
           - 'acme:get-deploy'
           - 'acme:get-deploy-logs'
-  # The model call that names a Session after its first Run.
+  # The call that names a Session after its first Run.
   title:
     # Time limit in seconds. Integer from 1 to 120. Default: 8.
     timeoutSeconds: 8
     # low, medium, or high. Sent only to a model with reasoning: true. Default: not sent, so the model uses its own default.
     reasoningEffort: low
+    # Optional model id dedicated to automatic session naming (`default` or a key in `aiChat.models`).
+    # Invalid ids stop startup. Default: unset (built-in agents use the model that ran the first turn).
+    model: default
+    # Naming strategy for external runtime agents: `truncate` (default, truncates the first user message without calling `aiChat.llm`) or `llm` (opt-in to call the naming model).
+    externalRuntime: truncate
 ```
 
 - Images not attached to any message are deleted 24 hours after upload. A cleanup task runs every hour.

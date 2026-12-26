@@ -142,7 +142,7 @@ describe('readAiChatConfig', () => {
         maxLoadedTools: 40,
       },
       pageContext: { routes: [] },
-      title: { timeoutSeconds: 8 },
+      title: { timeoutSeconds: 8, externalRuntime: 'truncate' },
     });
   });
 
@@ -1407,32 +1407,58 @@ describe('aiChat.prompts', () => {
 });
 
 describe('aiChat.title', () => {
-  const read = (title: unknown) =>
+  const read = (title: unknown, extraModels?: Record<string, unknown>) =>
     readAiChatConfig(
       mockServices.rootConfig({
         data: {
           aiChat: {
             llm: { baseUrl: 'http://127.0.0.1:4000/v1', model: 'demo' },
+            ...(extraModels && { models: extraModels }),
             title,
           } as any,
         },
       }),
     ).title;
 
-  it('reads the timeout and the reasoning effort', () => {
+  it('reads timeout, reasoningEffort, model, and externalRuntime with truncate default', () => {
     expect(read({ timeoutSeconds: 30, reasoningEffort: 'low' })).toEqual({
       timeoutSeconds: 30,
       reasoningEffort: 'low',
+      externalRuntime: 'truncate',
+    });
+    expect(
+      read(
+        { model: 'fast', externalRuntime: 'llm' },
+        { fast: { baseUrl: 'http://127.0.0.1:4000/v1', model: 'fast-model' } },
+      ),
+    ).toEqual({
+      timeoutSeconds: 8,
+      model: 'fast',
+      externalRuntime: 'llm',
+    });
+    expect(read({ model: 'default', externalRuntime: 'truncate' })).toEqual({
+      timeoutSeconds: 8,
+      model: 'default',
+      externalRuntime: 'truncate',
     });
   });
 
-  it('rejects values out of range', () => {
+  it('rejects values out of range, unknown title.model, and invalid externalRuntime', () => {
     expect(() => read({ timeoutSeconds: 0 })).toThrow(
       /aiChat\.title\.timeoutSeconds must be a positive integer/,
     );
     expect(() => read({ timeoutSeconds: 121 })).toThrow(/at most 120/);
     expect(() => read({ reasoningEffort: 'huge' })).toThrow(
       /aiChat\.title\.reasoningEffort must be one of low, medium, high/,
+    );
+    expect(() => read({ model: '   ' })).toThrow(
+      /aiChat\.title\.model must be a non-empty string/,
+    );
+    expect(() => read({ model: 'missing' })).toThrow(
+      /aiChat\.title\.model: unknown model missing/,
+    );
+    expect(() => read({ externalRuntime: 'auto' })).toThrow(
+      /aiChat\.title\.externalRuntime must be one of truncate, llm/,
     );
   });
 });

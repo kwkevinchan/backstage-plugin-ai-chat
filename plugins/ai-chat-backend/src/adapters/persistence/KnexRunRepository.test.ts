@@ -489,17 +489,60 @@ describe('KnexRunRepository', () => {
   });
 
   describe('hasOtherNormalEnd', () => {
-    it('is true only for another run that completed with no end reason', async () => {
+    it('is true only for another conversation run that completed with no end reason, ignoring tool-only runs', async () => {
       const failed = await p.runs.start(sessionId);
+      await p.items.append(
+        sessionId,
+        [{ kind: 'user_message', text: 'failed turn' }],
+        failed.fence,
+      );
       await p.runs.transition(failed.id, 'failed', { endReason: 'error' });
       expect(await p.runs.hasOtherNormalEnd(sessionId, 'later')).toBe(false);
 
+      // Tool-only direct-start run that completed without user_message / agent_message.
+      const directStart = await p.runs.start(sessionId);
+      await p.items.append(
+        sessionId,
+        [
+          {
+            kind: 'tool_call',
+            callId: 'c1',
+            toolId: 'demo:start',
+            input: {},
+            schemaHash: 'h1',
+            policy: 'ask',
+            readOnly: false,
+            step: 0,
+            position: 0,
+          },
+          {
+            kind: 'tool_result',
+            callId: 'c1',
+            status: 'error',
+            message: 'dispatch failed',
+          },
+        ],
+        directStart.fence,
+      );
+      await p.runs.transition(directStart.id, 'completed');
+      expect(await p.runs.hasOtherNormalEnd(sessionId, 'later')).toBe(false);
+
       const normal = await p.runs.start(sessionId);
+      await p.items.append(
+        sessionId,
+        [{ kind: 'user_message', text: 'hello' }],
+        normal.fence,
+      );
       await p.runs.transition(normal.id, 'completed');
       expect(await p.runs.hasOtherNormalEnd(sessionId, normal.id)).toBe(false);
       expect(await p.runs.hasOtherNormalEnd(sessionId, 'later')).toBe(true);
 
       const limited = await p.runs.start(sessionId);
+      await p.items.append(
+        sessionId,
+        [{ kind: 'user_message', text: 'limited' }],
+        limited.fence,
+      );
       await p.runs.transition(limited.id, 'completed', {
         endReason: 'max_steps',
       });

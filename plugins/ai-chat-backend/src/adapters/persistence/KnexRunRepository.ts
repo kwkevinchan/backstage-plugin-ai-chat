@@ -156,6 +156,13 @@ export class KnexRunRepository implements RunRepository {
       .where({ session_id: sessionId, status: 'completed' })
       .whereNull('end_reason')
       .whereNot({ id: runId })
+      .whereExists(function hasConversationItem() {
+        this.select(1)
+          .from('items')
+          .where('items.session_id', sessionId)
+          .whereRaw('items.run_id = runs.id')
+          .whereIn('items.kind', ['user_message', 'agent_message']);
+      })
       .first('id');
     return row !== undefined;
   }
