@@ -106,7 +106,8 @@
 - 每位使用者最多 `maxMemoriesPerUser` 條（短期加長期）。長期記憶把名額占滿時，模型會被告知要等使用者刪掉不用的記憶。
 - 每次呼叫注入的長期記憶不超過 `coreMaxChars`。每個 Step 最多再取 `shortTermSearchLimit` 條相關短期記憶。
 - 背景抽取依 `extractionIntervalSeconds` 執行。不設 `extractionModel` 時，用本地抽取器處理明白的偏好。
-- 只有在記憶總數達到 `maxMemoriesPerUser` 上限時，才會自動合併內容相近的短期記憶（相似度門檻是 0.7，沒有對應的設定鍵）。長期記憶不會自動合併或刪除；使用者可以透過 `/api/ai-chat/memories/organize/preview` 與 `/api/ai-chat/memories/organize/apply` 預覽並一次套用合併、改寫或刪除（有設 `extractionModel` 時用它，否則用 `aiChat.llm`，逾時為 `organizeTimeoutSeconds`）。
+- 只有在記憶總數達到 `maxMemoriesPerUser` 上限時，才會自動合併內容相近的短期記憶（相似度門檻是 0.7，沒有對應的設定鍵）。長期記憶不會自動合併或刪除。
+- 要在聊天介面整理記憶，請開啟側邊欄的 **Personal memories**。視窗標題下方會顯示目前已存筆數與上限；當長期記憶超過 `coreMaxChars` 而無法全部注入時，會額外顯示模型實際讀取的長期記憶筆數。全部名額都被長期記憶占滿時，頂端會出現已滿提醒。記憶有 2 筆以上時可點選 **Organize**，讓模型產生合併、改寫與刪除的建議清單（有設 `extractionModel` 時用它，否則用 `aiChat.llm`，逾時為 `organizeTimeoutSeconds`）。你可以逐筆檢視原文與原因、取消勾選不想動的項目、編輯合併或改寫後的文字（上限 500 字元），再按 **Apply N changes** 在同一個交易裡一次套用；按下套用前資料庫不會有任何改動。若檢視期間某筆記憶在其他分頁被改動或刪除，只會標出並取消勾選受影響的那幾項，其餘項目可直接再按一次套用。
 - 儲存庫記憶由 UrlReader 以使用者的身分讀取。`last_verified` 比今天（UTC）早超過 180 天時標成過期；剛好 180 天不算過期。一次注入最多 4000 個字元，讀取快取 300 秒。這三個數字都不是設定鍵。
 - 刪除對話、分享對話或對話到期，都不會刪除個人記憶。
 
@@ -135,7 +136,7 @@
 | 情況                                               | 原因與處理方式                                                                                                        |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | 啟動失敗，訊息寫 memory module requires PostgreSQL | 資料庫用戶端是 SQLite。改用 PostgreSQL                                                                                |
-| 模型說記憶已滿，存不進去                           | 長期記憶已達 `maxMemoriesPerUser`。請使用者刪掉不用的記憶                                                             |
+| 模型說記憶已滿，存不進去                           | 長期記憶已達 `maxMemoriesPerUser`。開啟 **Personal memories** 整理或刪掉不用的記憶                                    |
 | 使用者說的話沒有變成長期記憶                       | 抽取器沒有拿到使用者原文的逐字引用，或內容的詞沒有全部出現在引用裡。這時只會留下短期的 `inferred` 記憶                |
 | 背景抽取記錄缺少 `memories` 陣列的警告             | 自訂 `extractionPrompt` 未要求模型回傳 `{"memories":[...]}`。請在 `extractionPrompt` 裡保留要求的 JSON 格式           |
 | 對話刪了，偏好還在                                 | 個人記憶不跟著對話刪除。用 `memory.delete` 或 `DELETE /api/ai-chat/memories` 刪除                                     |

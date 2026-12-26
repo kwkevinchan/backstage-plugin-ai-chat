@@ -975,12 +975,15 @@ function ChatPageBody(props: ChatPageBodyProps) {
       {memoriesOpen && memories.supported && (
         <MemoriesDialog
           items={memories.items}
+          usage={memories.usage}
           loading={memories.loading}
           error={memories.error}
           onReload={memories.reload}
           onCreate={memories.create}
           onUpdate={memories.update}
           onDelete={memories.remove}
+          onPreviewOrganize={memories.previewOrganize}
+          onApplyOrganize={memories.applyOrganize}
           onClearError={memories.clearError}
           onClose={() => setMemoriesOpen(false)}
         />

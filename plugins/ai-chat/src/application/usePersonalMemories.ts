@@ -19,11 +19,22 @@ import { ResponseError } from '@backstage/errors';
 import type { ChatInputConfig } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type {
   AiChatApi,
+  ApplyChatMemoryOrganizationRequest,
+  ApplyChatMemoryOrganizationResult,
   ChatMemory,
+  ChatMemoryListResponse,
+  ChatMemoryOrganizePreview,
   CreateChatMemoryRequest,
   UpdateChatMemoryRequest,
 } from '../api';
 import { describeError } from '../adapters/describeError';
+
+export interface PersonalMemoriesUsage {
+  limit?: number;
+  longTermCount?: number;
+  longTermInjectedCount?: number;
+  organizeEnabled: boolean;
+}
 
 export interface PersonalMemoriesState {
   /**
@@ -34,6 +45,7 @@ export interface PersonalMemoriesState {
    */
   supported: boolean;
   items: ChatMemory[];
+  usage: PersonalMemoriesUsage;
   loading: boolean;
   error?: string;
   reload(): Promise<void>;
@@ -43,7 +55,26 @@ export interface PersonalMemoriesState {
     request: UpdateChatMemoryRequest,
   ): Promise<ChatMemory | undefined>;
   remove(id: string): Promise<boolean>;
+  previewOrganize(signal?: AbortSignal): Promise<ChatMemoryOrganizePreview>;
+  applyOrganize(
+    request: ApplyChatMemoryOrganizationRequest,
+  ): Promise<ApplyChatMemoryOrganizationResult>;
   clearError(): void;
+}
+
+const EMPTY_USAGE: PersonalMemoriesUsage = { organizeEnabled: false };
+
+function extractUsage(payload: ChatMemoryListResponse): PersonalMemoriesUsage {
+  return {
+    ...(typeof payload.limit === 'number' ? { limit: payload.limit } : {}),
+    ...(typeof payload.longTermCount === 'number'
+      ? { longTermCount: payload.longTermCount }
+      : {}),
+    ...(typeof payload.longTermInjectedCount === 'number'
+      ? { longTermInjectedCount: payload.longTermInjectedCount }
+      : {}),
+    organizeEnabled: payload.organizeEnabled === true,
+  };
 }
 
 function isUnsupportedError(error: unknown): boolean {
@@ -65,6 +96,7 @@ export function usePersonalMemories(
 ): PersonalMemoriesState {
   const [supported, setSupported] = useState(false);
   const [items, setItems] = useState<ChatMemory[]>([]);
+  const [usage, setUsage] = useState<PersonalMemoriesUsage>(EMPTY_USAGE);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -82,12 +114,44 @@ export function usePersonalMemories(
     };
   }, []);
 
+  const fetchMemoryPayload = useCallback(async (): Promise<
+    ChatMemoryListResponse | undefined
+  > => {
+    if (api.listMemoriesWithUsage) {
+      return api.listMemoriesWithUsage();
+    }
+    if (api.listMemories) {
+      const list = await api.listMemories();
+      return list === undefined ? undefined : { memories: list };
+    }
+    return undefined;
+  }, [api]);
+
+  const refreshUsageSilently = useCallback(async () => {
+    if (!api.listMemoriesWithUsage) return;
+    const mine = ++generation.current;
+    try {
+      const payload = await api.listMemoriesWithUsage();
+      if (!mounted.current || mine !== generation.current || !payload) return;
+      supportedRef.current = true;
+      setSupported(true);
+      setItems(payload.memories);
+      setUsage(extractUsage(payload));
+    } catch {
+      // Keep the optimistic mutation result if the follow-up usage read fails.
+    }
+  }, [api]);
+
   const reload = useCallback(async () => {
-    if (!api.listMemories || explicitlyDisabled) {
+    if (
+      (!api.listMemoriesWithUsage && !api.listMemories) ||
+      explicitlyDisabled
+    ) {
       if (mounted.current) {
         supportedRef.current = false;
         setSupported(false);
         setItems([]);
+        setUsage(EMPTY_USAGE);
         setLoading(false);
       }
       return;
@@ -98,16 +162,18 @@ export function usePersonalMemories(
       setError(undefined);
     }
     try {
-      const list = await api.listMemories();
+      const payload = await fetchMemoryPayload();
       if (!mounted.current || mine !== generation.current) return;
-      if (list === undefined) {
+      if (payload === undefined) {
         supportedRef.current = false;
         setSupported(false);
         setItems([]);
+        setUsage(EMPTY_USAGE);
       } else {
         supportedRef.current = true;
         setSupported(true);
-        setItems(list);
+        setItems(payload.memories);
+        setUsage(extractUsage(payload));
       }
     } catch (cause) {
       if (!mounted.current || mine !== generation.current) return;
@@ -115,6 +181,7 @@ export function usePersonalMemories(
         supportedRef.current = false;
         setSupported(false);
         setItems([]);
+        setUsage(EMPTY_USAGE);
       } else {
         setError(describeError(cause));
       }
@@ -123,7 +190,7 @@ export function usePersonalMemories(
         setLoading(false);
       }
     }
-  }, [api, explicitlyDisabled]);
+  }, [api, explicitlyDisabled, fetchMemoryPayload]);
 
   useEffect(() => {
     if (!readyToProbe) {
@@ -131,6 +198,7 @@ export function usePersonalMemories(
         supportedRef.current = false;
         setSupported(false);
         setItems([]);
+        setUsage(EMPTY_USAGE);
         setLoading(false);
       }
       return;
@@ -152,13 +220,14 @@ export function usePersonalMemories(
             ...prev.filter(item => item.id !== created.id),
           ]);
         }
+        await refreshUsageSilently();
         return created;
       } catch (cause) {
         if (mounted.current) setError(describeError(cause));
         return undefined;
       }
     },
-    [api],
+    [api, refreshUsageSilently],
   );
 
   const update = useCallback(
@@ -173,13 +242,14 @@ export function usePersonalMemories(
         if (mounted.current) {
           setItems(prev => prev.map(item => (item.id === id ? updated : item)));
         }
+        await refreshUsageSilently();
         return updated;
       } catch (cause) {
         if (mounted.current) setError(describeError(cause));
         return undefined;
       }
     },
-    [api],
+    [api, refreshUsageSilently],
   );
 
   const remove = useCallback(
@@ -191,13 +261,53 @@ export function usePersonalMemories(
         if (mounted.current) {
           setItems(prev => prev.filter(item => item.id !== id));
         }
+        await refreshUsageSilently();
         return true;
       } catch (cause) {
         if (mounted.current) setError(describeError(cause));
         return false;
       }
     },
+    [api, refreshUsageSilently],
+  );
+
+  const previewOrganize = useCallback(
+    async (signal?: AbortSignal): Promise<ChatMemoryOrganizePreview> => {
+      if (!api.previewMemoryOrganization) {
+        throw new Error('Memory organization is not supported.');
+      }
+      return api.previewMemoryOrganization(signal);
+    },
     [api],
+  );
+
+  const applyOrganize = useCallback(
+    async (
+      request: ApplyChatMemoryOrganizationRequest,
+    ): Promise<ApplyChatMemoryOrganizationResult> => {
+      if (!api.applyMemoryOrganization) {
+        throw new Error('Memory organization is not supported.');
+      }
+      try {
+        const result = await api.applyMemoryOrganization(request);
+        if (result.status === 'applied') {
+          const mine = ++generation.current;
+          if (mounted.current && mine === generation.current) {
+            supportedRef.current = true;
+            setSupported(true);
+            setItems(result.memories);
+            setUsage(extractUsage(result));
+          }
+        }
+        return result;
+      } catch (cause) {
+        // Re-read the list in case the server committed before the response
+        // reached the browser, then rethrow so the dialog can surface the error.
+        void refreshUsageSilently();
+        throw cause;
+      }
+    },
+    [api, refreshUsageSilently],
   );
 
   const clearError = useCallback(() => setError(undefined), []);
@@ -205,12 +315,15 @@ export function usePersonalMemories(
   return {
     supported,
     items,
+    usage,
     loading,
     error,
     reload,
     create,
     update,
     remove,
+    previewOrganize,
+    applyOrganize,
     clearError,
   };
 }

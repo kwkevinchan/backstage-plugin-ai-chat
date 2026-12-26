@@ -30,7 +30,7 @@ The export count is the number of lines starting with `export` in each API repor
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 80      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8       |
-| `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 15      |
+| `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 23      |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1       |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend`                              | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                              | 11      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`                   | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`                   | 15      |
@@ -604,23 +604,31 @@ export const createIssueResult = AiChatToolResultBlueprint.make({
 
 Frontend plugin: chat page, side panel, and entity page tab.
 
-| Export                            | Kind      | Purpose                                                                          |
-| --------------------------------- | --------- | -------------------------------------------------------------------------------- |
-| `aiChatPlugin`                    | const     | Plugin for the legacy frontend system                                            |
-| `AiChatPage`                      | const     | Chat page: Session list, active Session, and composer                            |
-| `AiChatPanel`                     | function  | Side panel                                                                       |
-| `EntityAiChatContent`             | const     | Entity page tab: lists Sessions bound to the entity                              |
-| `AiChatApi`                       | interface | Client API for the backend                                                       |
-| `aiChatApiRef`                    | const     | API ref for the backend client                                                   |
-| `aiChatIdpTokenApiRef`            | const     | API ref the app binds to its own OIDC auth API. One method: `getAccessToken`     |
-| `AiChatIdpTokenApi`               | interface | Identity-provider token source. Optional; the chat starts without it             |
-| `createAiChatToolResultsApi`      | function  | Builds the result components API from plugin components (legacy frontend system) |
-| `createAiChatReferenceSourcesApi` | function  | Builds the Add Reference menu sources API (legacy frontend system)               |
-| `ChatMemory`                      | interface | Personal memory record returned by `/api/ai-chat/memories`                       |
-| `ChatMemoryKind`                  | type      | Personal memory retention tier (`'short_term' \| 'long_term'`)                   |
-| `ChatMemorySource`                | type      | Origin of a personal memory (`'stated' \| 'inferred'`)                           |
-| `CreateChatMemoryRequest`         | interface | Request body for creating a personal memory                                      |
-| `UpdateChatMemoryRequest`         | interface | Request body for updating a personal memory                                      |
+| Export                               | Kind      | Purpose                                                                               |
+| ------------------------------------ | --------- | ------------------------------------------------------------------------------------- |
+| `aiChatPlugin`                       | const     | Plugin for the legacy frontend system                                                 |
+| `AiChatPage`                         | const     | Chat page: Session list, active Session, and composer                                 |
+| `AiChatPanel`                        | function  | Side panel                                                                            |
+| `EntityAiChatContent`                | const     | Entity page tab: lists Sessions bound to the entity                                   |
+| `AiChatApi`                          | interface | Client API for the backend                                                            |
+| `aiChatApiRef`                       | const     | API ref for the backend client                                                        |
+| `aiChatIdpTokenApiRef`               | const     | API ref the app binds to its own OIDC auth API. One method: `getAccessToken`          |
+| `AiChatIdpTokenApi`                  | interface | Identity-provider token source. Optional; the chat starts without it                  |
+| `createAiChatToolResultsApi`         | function  | Builds the result components API from plugin components (legacy frontend system)      |
+| `createAiChatReferenceSourcesApi`    | function  | Builds the Add Reference menu sources API (legacy frontend system)                    |
+| `ChatMemory`                         | interface | Personal memory record returned by `/api/ai-chat/memories`                            |
+| `ChatMemoryKind`                     | type      | Personal memory retention tier (`'short_term' \| 'long_term'`)                        |
+| `ChatMemorySource`                   | type      | Origin of a personal memory (`'stated' \| 'inferred'`)                                |
+| `CreateChatMemoryRequest`            | interface | Request body for creating a personal memory                                           |
+| `UpdateChatMemoryRequest`            | interface | Request body for updating a personal memory                                           |
+| `ChatMemoryListResponse`             | interface | Response from `GET /api/ai-chat/memories` with optional usage and capability metadata |
+| `ChatMemoryOrganizeSource`           | interface | Source memory snapshot returned in a memory organization preview item                 |
+| `ChatMemoryOrganizePreviewChange`    | type      | Single proposed merge, rewrite, or delete change from organization preview            |
+| `ChatMemoryOrganizePreview`          | interface | Preview payload returned by `POST /api/ai-chat/memories/organize/preview`             |
+| `ChatMemoryOrganizeApplySource`      | interface | Source `{ id, revision }` reference submitted to organization apply                   |
+| `ChatMemoryOrganizeApplyChange`      | type      | Single approved change submitted to `POST /api/ai-chat/memories/organize/apply`       |
+| `ApplyChatMemoryOrganizationRequest` | interface | Request body for `POST /api/ai-chat/memories/organize/apply`                          |
+| `ApplyChatMemoryOrganizationResult`  | type      | Applied memory list with usage or 409 conflict result with `conflictIndices`          |
 
 ```tsx
 import { Route } from 'react-router-dom';

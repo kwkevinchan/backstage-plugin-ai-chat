@@ -246,6 +246,13 @@ export interface AiChatApi {
    * module installed (HTTP 404).
    */
   listMemories?(): Promise<ChatMemory[] | undefined>;
+  /**
+   * Lists the signed-in user's personal memories along with optional usage and
+   * capability metadata (`limit`, `longTermCount`, `longTermInjectedCount`,
+   * `organizeEnabled`). Returns `undefined` when the optional memory module is
+   * not installed (HTTP 404).
+   */
+  listMemoriesWithUsage?(): Promise<ChatMemoryListResponse | undefined>;
   /** Creates a stated personal memory for the signed-in user. */
   createMemory?(request: CreateChatMemoryRequest): Promise<ChatMemory>;
   /** Updates `content` and/or `kind` on one of the signed-in user's memories. */
@@ -255,6 +262,21 @@ export interface AiChatApi {
   ): Promise<ChatMemory>;
   /** Deletes one of the signed-in user's personal memories. */
   deleteMemory?(id: string): Promise<void>;
+  /**
+   * Requests a non-mutating organization preview from
+   * `POST /api/ai-chat/memories/organize/preview`.
+   */
+  previewMemoryOrganization?(
+    signal?: AbortSignal,
+  ): Promise<ChatMemoryOrganizePreview>;
+  /**
+   * Applies user-approved memory organization changes via
+   * `POST /api/ai-chat/memories/organize/apply`. Returns `{ status: 'conflict' }`
+   * on HTTP 409 with the affected indices in `request.changes`.
+   */
+  applyMemoryOrganization?(
+    request: ApplyChatMemoryOrganizationRequest,
+  ): Promise<ApplyChatMemoryOrganizationResult>;
   /** Drafts an isolated delegated execution plan from the session's latest user message. */
   proposeDelegationPlan?(id: string): Promise<ProposeDelegationPlanResponse>;
   /** Lists awaiting-confirmation delegation drafts of this session. */
@@ -341,6 +363,127 @@ export interface UpdateChatMemoryRequest {
   content?: string;
   kind?: ChatMemoryKind;
 }
+
+/**
+ * Response payload from `GET /api/ai-chat/memories` and successful
+ * `POST /api/ai-chat/memories/organize/apply` calls. Usage and capability
+ * fields are optional so older backends that return only `{ memories }` remain
+ * compatible.
+ *
+ * @public
+ */
+export interface ChatMemoryListResponse {
+  memories: ChatMemory[];
+  limit?: number;
+  longTermCount?: number;
+  longTermInjectedCount?: number;
+  organizeEnabled?: boolean;
+}
+
+/**
+ * Source memory snapshot returned in a memory organization preview item.
+ *
+ * @public
+ */
+export interface ChatMemoryOrganizeSource {
+  id: string;
+  revision: string;
+  content: string;
+  source: ChatMemorySource;
+  kind: ChatMemoryKind;
+}
+
+/**
+ * Single proposed change returned by
+ * `POST /api/ai-chat/memories/organize/preview`.
+ *
+ * @public
+ */
+export type ChatMemoryOrganizePreviewChange =
+  | {
+      type: 'merge';
+      content: string;
+      reason: string;
+      result: { source: ChatMemorySource; kind: ChatMemoryKind };
+      sources: ChatMemoryOrganizeSource[];
+    }
+  | {
+      type: 'rewrite';
+      content: string;
+      reason: string;
+      result: { source: ChatMemorySource; kind: ChatMemoryKind };
+      sources: ChatMemoryOrganizeSource[];
+    }
+  | {
+      type: 'delete';
+      reason: string;
+      sources: ChatMemoryOrganizeSource[];
+    };
+
+/**
+ * Preview result returned by `POST /api/ai-chat/memories/organize/preview`.
+ *
+ * @public
+ */
+export interface ChatMemoryOrganizePreview {
+  considered: number;
+  total: number;
+  changes: ChatMemoryOrganizePreviewChange[];
+}
+
+/**
+ * Source reference submitted in `POST /api/ai-chat/memories/organize/apply`.
+ *
+ * @public
+ */
+export interface ChatMemoryOrganizeApplySource {
+  id: string;
+  revision: string;
+}
+
+/**
+ * Single user-approved change submitted to
+ * `POST /api/ai-chat/memories/organize/apply`.
+ *
+ * @public
+ */
+export type ChatMemoryOrganizeApplyChange =
+  | {
+      type: 'merge';
+      content: string;
+      sources: ChatMemoryOrganizeApplySource[];
+    }
+  | {
+      type: 'rewrite';
+      content: string;
+      sources: ChatMemoryOrganizeApplySource[];
+    }
+  | {
+      type: 'delete';
+      sources: ChatMemoryOrganizeApplySource[];
+    };
+
+/**
+ * Request body for `POST /api/ai-chat/memories/organize/apply`.
+ *
+ * @public
+ */
+export interface ApplyChatMemoryOrganizationRequest {
+  changes: ChatMemoryOrganizeApplyChange[];
+}
+
+/**
+ * Result of {@link AiChatApi.applyMemoryOrganization}.
+ *
+ * @public
+ */
+export type ApplyChatMemoryOrganizationResult =
+  | ({ status: 'applied' } & ChatMemoryListResponse)
+  | {
+      status: 'conflict';
+      conflictIndices: number[];
+      message?: string;
+    };
 
 /**
  * The API reference of the chat backend client.
