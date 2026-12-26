@@ -638,22 +638,25 @@ export function serializeCurrentPage(
     }
   }
 
+  // Sent in both modes: the backend may replace the snapshot with a page card,
+  // which carries the alerts and the dialogs on their own.
+  const dialogs = dedupeAndCap(
+    dialogEntries,
+    MAX_PAGE_DIALOGS,
+    MAX_PAGE_DIALOG_LENGTH,
+  );
+  const alerts = dedupeAndCap(
+    rawAlerts,
+    MAX_PAGE_ALERTS,
+    MAX_PAGE_ALERT_LENGTH,
+  );
+  const notices = {
+    ...(alerts.length > 0 ? { alerts } : {}),
+    ...(dialogs.length > 0 ? { dialogs } : {}),
+  };
+
   if (options.mode === 'lightweight') {
-    const dialogs = dedupeAndCap(
-      dialogEntries,
-      MAX_PAGE_DIALOGS,
-      MAX_PAGE_DIALOG_LENGTH,
-    );
-    const alerts = dedupeAndCap(
-      rawAlerts,
-      MAX_PAGE_ALERTS,
-      MAX_PAGE_ALERT_LENGTH,
-    );
-    return {
-      ...(title ? { title } : {}),
-      ...(alerts.length > 0 ? { alerts } : {}),
-      ...(dialogs.length > 0 ? { dialogs } : {}),
-    };
+    return { ...(title ? { title } : {}), ...notices };
   }
 
   // 3. Page headings outline (h1-h3).
@@ -771,5 +774,6 @@ export function serializeCurrentPage(
   return {
     ...(title ? { title } : {}),
     ...(snapshot ? { snapshot } : {}),
+    ...notices,
   };
 }

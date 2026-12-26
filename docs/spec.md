@@ -165,7 +165,7 @@ In each round, the loop renews the lease, reads whether there is a stop request,
 - An image is uploaded before it is sent. An image that no message uses is deleted after 24 hours.
 - Whether a message can have images depends on the path: an upload looks at the model that the Session chose, or the default model; a sent message looks at the model that will answer it; and a queued or inserted message at the default model. An external runtime must declare the `images` capability to take an upload or a sent message with images.
 - The backend reads a referenced entity as the user. If it cannot, the message is still sent, and the reference is stored as not readable.
-- Outside the chat pages, a message carries the current page unless the user removes it. When the page matches a route rule and one of its actions is offered, the page is a light card; otherwise, it has an outline of the visible content.
+- Outside the chat pages, a message carries the current page unless the user removes it. When the page matches a route rule and one of its actions is offered, the page is a light card; otherwise, it has an outline of the visible content. The alerts and open dialogs of the page reach the model in both cases.
 - The backend cleans all page fields from the browser before it stores them: known credential patterns and sensitive field names are removed, and each field has a length limit.
 - Consecutive messages from the same page send the page text to the model one time.
 - `portal` is not stored. Only `describe_portal` gives it to the model.
