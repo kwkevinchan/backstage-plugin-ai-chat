@@ -57,13 +57,13 @@ const MIN_COOLDOWN_HOURS = 1;
 const MAX_COOLDOWN_HOURS = 720;
 
 /** Circuit-breaker threshold and auto-approve cooldown window. */
-export type DelegationCircuitBreakerConfig = {
+type DelegationCircuitBreakerConfig = {
   maxBlockedCalls: number;
   autoApproveCooldownHours: number;
 };
 
 /** Default settings for drafted plans. */
-export type DelegationDefaultsConfig = {
+type DelegationDefaultsConfig = {
   planTtlSeconds: number;
   approvalTimeoutSeconds: number;
 };

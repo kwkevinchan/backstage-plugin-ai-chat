@@ -26,7 +26,7 @@ import { isHttpUrl } from './readers';
 const MAX_OBJECT_PREFIX_LENGTH = 512;
 
 /** A bucket of S3 or of an S3-compatible store. */
-export type ObjectStoreS3Settings = {
+type ObjectStoreS3Settings = {
   bucket: string;
   prefix: string;
   endpoint?: string;

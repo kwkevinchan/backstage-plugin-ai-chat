@@ -26,7 +26,7 @@ import { CompositeToolGateway } from '../adapters/tools/CompositeToolGateway';
 import type { McpConfig } from '../config/mcp';
 import type { ToolLoadingMissWarner } from '../adapters/tools/ToolLoadingMissWarner';
 
-export type ToolGatewayHandle = {
+type ToolGatewayHandle = {
   gateway: ToolGateway;
   /** Closes MCP clients. Does nothing when no MCP server is configured. */
   close: () => Promise<void>;

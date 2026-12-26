@@ -14,17 +14,15 @@
  * limitations under the License.
  */
 
-import {
-  AdvanceRun,
-  emptyExtensions,
-  type Clock,
-  type Extensions,
-  type IdGenerator,
-  type ItemLog,
-  type ModelClient,
-  type PromptOverrides,
-  type ReasoningEffort,
-  type ToolGateway,
+import type {
+  Clock,
+  Extensions,
+  IdGenerator,
+  ItemLog,
+  ModelClient,
+  PromptOverrides,
+  ReasoningEffort,
+  ToolGateway,
 } from '@kwkevinchan/ai-chat-harness';
 import type {
   AgentRuntime,
@@ -34,60 +32,12 @@ import {
   MAX_REFERENCES_PER_MESSAGE,
   type DelegationBudgetLimit,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { AgentRuntimeDispatcher } from './application/AgentRuntimeDispatcher';
-import { ExternalRuntimeRunner } from './application/ExternalRuntimeRunner';
-import type {
-  ExternalThreadRepository,
-  ShareRecipients,
-} from './application/ports';
-import type { ToolOutputRule } from './domain';
+import type { CatalogWorkflowLookup } from './adapters/backstage/resolveWorkflowTarget';
+import type { TokenExchanger } from './adapters/tokenExchange/exchange';
+import type { WorkflowSignaler } from './adapters/tokenExchange/signal';
 import {
-  AuditedToolGateway,
-  CancelRun,
-  CreateSession,
-  DecideApproval,
-  DelegationService,
-  DeleteAttachment,
-  DeleteSession,
-  DraftExecutionPlan,
-  ExpireStaleRuns,
-  FollowSession,
-  ForkExpiredSession,
-  ForkSession,
-  GetExpiredSession,
-  GetSession,
-  InsertMessage,
-  ListExpiredSessions,
-  ListModelInputs,
-  ListSessions,
-  ListSessionTools,
-  ListToolsets,
-  NameSession,
-  ProposeDelegationToolGateway,
-  PurgeExpiredSessions,
-  PurgeUnusedAttachments,
-  QueueService,
-  ReadAsyncTask,
-  ReadAttachment,
-  ReauthAsyncTask,
-  ResumeRun,
-  RetryRun,
-  RunSupervisor,
   RunTelemetry,
-  SendMessage,
-  ShareService,
-  StartAsyncTask,
-  StartNextQueued,
-  UpdateSession,
-  UploadAttachment,
-  createAfterRun,
-  createNotifyExpired,
-  createRunEnded,
-  DEFAULT_MODEL_ID,
-  DEFAULT_NOTIFICATION_LINK_PATH,
-  HostModelClient,
-  ModelCatalog,
-  type AfterRun,
+  type DelegationService,
   type DraftExecutionPlanOptions,
   type ImageSettings,
   type ModelMetadata,
@@ -95,29 +45,6 @@ import {
   type ReferenceSettings,
   type RunSettings,
 } from './application';
-import {
-  createCatalogWorkflowTargetResolver,
-  type CatalogWorkflowLookup,
-} from './adapters/backstage/resolveWorkflowTarget';
-import { DefaultDelegationOfflineAuthAdapter } from './adapters/delegation/OfflineOAuthAdapter';
-import {
-  stripEnvelopeKeys,
-  stripGrantKey,
-  stripTicketKey,
-  ticketKeyOf,
-} from './adapters/asyncTasks/envelope';
-import { AutoApproveItemLog } from './adapters/asyncTasks/autoApproveItemLog';
-import { dispatchAuth } from './adapters/tokenExchange/context';
-import type { TokenExchanger } from './adapters/tokenExchange/exchange';
-import { encryptTicket } from './adapters/tokenExchange/jwe';
-import type { WorkflowSignaler } from './adapters/tokenExchange/signal';
-import type { AsyncTaskSourceConfig } from './config/asyncTaskSource';
-import { delegationDefaults } from './config/delegation';
-import type {
-  DelegationGrantConfig,
-  DelegationOfflineAuthConfig,
-} from './application/ports/DelegationStore';
-import type { TokenExchangeConfig } from './config/tokenExchange';
 import {
   NoopMetrics,
   NoopNotifier,
@@ -132,6 +59,7 @@ import {
   type ExpiredRunNotifier,
   type ExpiredSessionRepository,
   type ExpiredSessionStore,
+  type ExternalThreadRepository,
   type Logger,
   type Metrics,
   type ModelCallLimiter,
@@ -142,20 +70,28 @@ import {
   type RunRepository,
   type SessionPreviewReader,
   type SessionRepository,
+  type ShareRecipients,
   type ShareRepository,
 } from './application/ports';
+import type {
+  DelegationGrantConfig,
+  DelegationOfflineAuthConfig,
+} from './application/ports/DelegationStore';
+import type { AsyncTaskSourceConfig } from './config/asyncTaskSource';
+import type { TokenExchangeConfig } from './config/tokenExchange';
 import {
   DEFAULT_IMAGE_LIMITS,
-  DEFAULT_INSERT_MAX_PER_RUN,
-  DEFAULT_LIVE_SHARE_LIMITS,
   DEFAULT_PAGE_SNAPSHOT_SETTINGS,
-  DEFAULT_QUEUE_MAX_MESSAGES,
-  DEFAULT_RETENTION_DAYS,
   type LiveShareLimits,
   type PageSnapshotSettings,
   type PlanAutoApproveTemplate,
   type PlanUpperBoundTemplate,
+  type ToolOutputRule,
 } from './domain';
+import { createDelegationService } from './wiring/host/delegation';
+import { createModelCatalog } from './wiring/host/models';
+import { createRunLoop } from './wiring/host/runLoop';
+import { createUseCases } from './wiring/host/useCases';
 
 /** The ports of the host: what the use cases and the supervisor run on. */
 export type HostPorts = {
@@ -283,20 +219,7 @@ export type Host = ReturnType<typeof createHost>;
  * (O-02). `plugin.ts` makes the adapters and calls this; so do the tests.
  */
 export function createHost(ports: HostPorts) {
-  const {
-    items,
-    sessions,
-    runs,
-    queue,
-    agents,
-    audit,
-    clock,
-    logger,
-    attachments,
-    shares,
-    access,
-    entities,
-  } = ports;
+  const { sessions, logger } = ports;
   const images: ImageSettings = ports.images ?? {
     ...DEFAULT_IMAGE_LIMITS,
     enabled: false,
@@ -310,100 +233,10 @@ export function createHost(ports: HostPorts) {
     ...ports.settings,
     pageSnapshotEnabled: pageSnapshot.enabled,
   };
-  const extensions = ports.extensions ?? emptyExtensions();
-  const live = ports.liveShares ?? DEFAULT_LIVE_SHARE_LIMITS;
-  if (ports.models?.has(DEFAULT_MODEL_ID)) {
-    throw new Error(`The model ${DEFAULT_MODEL_ID} is the one of \`model\``);
-  }
-  const rateLimits = ports.rateLimits;
   const telemetry =
     ports.telemetry ??
     new RunTelemetry(ports.metrics ?? new NoopMetrics(), logger);
-  const models = new ModelCatalog(
-    new Map(
-      [
-        [DEFAULT_MODEL_ID, ports.model] as const,
-        ...(ports.models ?? new Map<string, ModelClient>()),
-      ].map(([modelId, client]) => {
-        const perMinute = rateLimits?.requestsPerMinute.get(modelId);
-        return [
-          modelId,
-          new HostModelClient(client, {
-            modelId,
-            attachments,
-            clock,
-            maxRetries: ports.maxRetries?.get(modelId) ?? 0,
-            ...(rateLimits &&
-              perMinute !== undefined && {
-                rate: { limiter: rateLimits.limiter, perMinute },
-              }),
-            ...(rateLimits?.sleep && { sleep: rateLimits.sleep }),
-            telemetry,
-          }),
-        ];
-      }),
-    ),
-    ports.modelMetadata,
-  );
-  const dispatchSources = ports.dispatch?.sources ?? [];
-  const loopItems = dispatchSources.some(source => source.allowAutoApprove)
-    ? new AutoApproveItemLog({
-        inner: items,
-        sessions,
-        sources: dispatchSources,
-        policy: () => agents.policy(),
-        logger,
-      })
-    : items;
-
-  const delegationServiceRef: { current?: DelegationService } = {};
-  const advanceHarness = new AdvanceRun({
-    items: loopItems,
-    tools: new AuditedToolGateway(
-      ports.delegation
-        ? new ProposeDelegationToolGateway({
-            inner: ports.tools,
-            delegations: () => delegationServiceRef.current,
-            dispatchAuth,
-            logger,
-          })
-        : ports.tools,
-      audit,
-      logger,
-    ),
-    run: runs,
-    clock,
-    ids: ports.ids,
-    extensions,
-    observer: telemetry,
-    modelInputs: ports.modelInputs,
-    ...(ports.prompts !== undefined && { prompts: ports.prompts }),
-  });
-  const advance =
-    ports.agentRuntimes && ports.agentRuntimes.size > 0 && ports.externalThreads
-      ? new AgentRuntimeDispatcher({
-          harness: advanceHarness,
-          external: new ExternalRuntimeRunner({
-            runtimes: ports.agentRuntimes,
-            items,
-            externalThreads: ports.externalThreads,
-            attachments,
-            entities,
-            ...(rateLimits && {
-              modelLimiter: {
-                limiter: rateLimits.limiter,
-                requestsPerMinute:
-                  rateLimits.requestsPerMinute.get(DEFAULT_MODEL_ID),
-              },
-            }),
-            ...(ports.toolOutput && { toolOutput: ports.toolOutput }),
-            clock,
-            ids: ports.ids,
-            logger,
-          }),
-        })
-      : advanceHarness;
-  const afterRun: { current?: AfterRun } = {};
+  const models = createModelCatalog(ports, telemetry);
   const notifier = ports.notifier ?? new NoopNotifier();
   const notify = (
     sessionId: string,
@@ -416,486 +249,35 @@ export function createHost(ports: HostPorts) {
         activity,
       }),
     );
-  const nameSession = new NameSession({
-    sessions,
-    runs,
-    items,
-    agents,
-    models,
-    logger,
-    clock,
-    telemetry,
-    ...ports.title,
-  });
-  const runEnded = createRunEnded({
-    hooks: ports.extensions?.hooks?.onRunEnd ?? [],
-    logger,
-    telemetry,
-  });
-  const notifyExpired =
-    ports.expiredRunNotifier &&
-    createNotifyExpired({
-      notifier: ports.expiredRunNotifier,
-      logger,
-      linkPath: ports.notificationLinkPath,
-      telemetry,
-    });
-  const supervisor = new RunSupervisor({
-    advance,
-    runs,
-    logger,
-    runEnded,
-    heartbeatMs: ports.heartbeatMs,
-    afterRun: info => afterRun.current!(info),
-    notify,
-    nameSession: info => nameSession.execute(info),
-    notifyExpired,
-    sessions,
-    concurrentRunsLimit: ports.concurrentRunsLimit,
-    telemetry,
-    cancelSignal: ports.cancelSignal,
-    dispatchAuth,
-  });
-  const startNext = new StartNextQueued({
-    sessions,
-    access,
-    runs,
-    queue,
-    supervisor,
-    agents,
-    models,
-    audit,
-    clock,
-    settings,
-    notify,
-    logger,
-  });
-  afterRun.current = createAfterRun({
-    queue,
-    startNext,
-    supervisor,
-    clock,
-    settings,
-    logger,
-  });
-  const getExpiredSession = new GetExpiredSession({
-    access,
-    expired: ports.expiredSessions,
-  });
-  const shareService = new ShareService({
-    sessions,
-    access,
-    shares,
-    items,
-    audit,
-    clock,
-    ids: ports.ids,
-    live,
-    signedInUsers: ports.signedInUsers ?? { enabled: true },
-    recipients: ports.recipients,
-  });
-  const queueService = new QueueService({
-    sessions,
-    shares,
-    access,
-    queue,
-    runs,
-    maxMessages: ports.queueMaxMessages ?? DEFAULT_QUEUE_MAX_MESSAGES,
-    maxInsertsPerRun: ports.insertMaxPerRun ?? DEFAULT_INSERT_MAX_PER_RUN,
-    maxImageBytesPerInput: images.maxBytesPerInput,
-    attachments,
-    images,
-    entities,
-    references,
-    pageSnapshot,
-    pageContext: ports.pageContext,
-    tools: ports.tools,
-    agents,
-    runtimes: ports.agentRuntimes,
-    startNext,
-    logger,
-  });
 
-  const delegationLinkPath =
-    ports.notificationLinkPath ?? DEFAULT_NOTIFICATION_LINK_PATH;
-  const delegationService = ports.delegation
-    ? (() => {
-        const cfg = ports.delegation;
-        const defaults = delegationDefaults();
-        const service = new DelegationService({
-          sessions,
-          items,
-          shares,
-          access,
-          agents,
-          models,
-          tools: ports.tools,
-          store: cfg.store,
-          workflowClient: cfg.workflowClient,
-          offlineAuthPort: new DefaultDelegationOfflineAuthAdapter(
-            cfg.fetchImpl,
-          ),
-          ...(cfg.catalog
-            ? {
-                targetResolver: createCatalogWorkflowTargetResolver(
-                  cfg.catalog,
-                ),
-              }
-            : {}),
-          ...(cfg.grant ? { grant: cfg.grant } : {}),
-          ...(cfg.offlineAuth ? { offlineAuth: cfg.offlineAuth } : {}),
-          clock,
-          ids: ports.ids,
-          logger,
-          drafter: new DraftExecutionPlan({ logger, ...cfg.draft }),
-          maxChainsPerUser: cfg.maxChainsPerUser ?? defaults.maxChainsPerUser,
-          maxStepsPerChain: cfg.maxStepsPerChain ?? defaults.maxStepsPerChain,
-          defaultPlanTtlSeconds:
-            cfg.defaultPlanTtlSeconds ?? defaults.defaults.planTtlSeconds,
-          approvalTimeoutSeconds:
-            cfg.approvalTimeoutSeconds ??
-            defaults.defaults.approvalTimeoutSeconds,
-          toolCategories: cfg.toolCategories ?? {},
-          toolSummaries: cfg.toolSummaries,
-          delegationDeny: cfg.deny ?? [],
-          denyEntities: cfg.denyEntities ?? [],
-          workflows: cfg.workflows ?? [],
-          upperBound: cfg.upperBound ?? {
-            ...defaults.upperBound,
-            allowedTools: ['*'],
-          },
-          autoApprove: cfg.autoApprove ?? defaults.autoApprove,
-          circuitBreakerMaxBlockedCalls:
-            cfg.circuitBreaker?.maxBlockedCalls ??
-            defaults.circuitBreaker.maxBlockedCalls,
-          autoApproveCooldownHours:
-            cfg.circuitBreaker?.autoApproveCooldownHours ??
-            defaults.circuitBreaker.autoApproveCooldownHours,
-          notificationLinkPath: delegationLinkPath,
-        });
-        delegationServiceRef.current = service;
-        return service;
-      })()
-    : undefined;
+  // The loop offers a tool of the delegations, and the delegations read the
+  // tools and the models of the loop.
+  const delegationRef: { current?: DelegationService } = {};
+  const loop = createRunLoop({
+    ports,
+    settings,
+    models,
+    telemetry,
+    notify,
+    delegations: () => delegationRef.current,
+  });
+  delegationRef.current = createDelegationService(ports, models);
 
   return {
-    supervisor,
+    supervisor: loop.supervisor,
     models,
-    ...(delegationService && { delegation: delegationService }),
-    useCases: {
-      createSession: new CreateSession({
-        sessions,
-        agents,
-        entities,
-        access,
-        models,
-      }),
-      startAsyncTask: new StartAsyncTask({
-        sessions,
-        access,
-        runs,
-        items,
-        tools: ports.tools,
-        agents,
-        sources: dispatchSources,
-        dispatchAuth,
-        cleanInput: (source, input) =>
-          stripTicketKey(
-            stripGrantKey(
-              stripEnvelopeKeys(
-                input,
-                source.envelopeKey,
-                source.argumentsPointer,
-              ),
-              source.grantKey,
-              source.argumentsPointer,
-            ),
-            ticketKeyOf(source.envelopeKey),
-            source.argumentsPointer,
-          ),
-        clock,
-        ids: ports.ids,
-        logger,
-        settings,
-        supervisor,
-      }),
-      reauthAsyncTask: new ReauthAsyncTask({
-        sessions,
-        access,
-        items,
-        dispatchAuth,
-        tokenExchange: ports.dispatch?.tokenExchange,
-        exchange: ports.dispatch?.exchange,
-        signaler: ports.dispatch?.signaler,
-        encrypt: (claims, key) => encryptTicket(claims, Buffer.from(key)),
-        clock,
-        logger,
-      }),
-      readAsyncTask: new ReadAsyncTask({
-        sessions,
-        shares,
-        access,
-        items,
-        clock,
-        refresher: ports.asyncTasks?.refresher,
-        limiter: ports.asyncTasks?.limiter,
-        refreshTimeoutMs: ports.asyncTasks?.refreshTimeoutMs,
-      }),
-      getSession: new GetSession({
-        sessions,
-        runs,
-        items,
-        queue,
-        shares,
-        access,
-        clock,
-        ...(delegationService && {
-          reconcileDelegationReports: input =>
-            delegationService.reconcileFallbackReports(input),
-        }),
-      }),
-      listSessions: new ListSessions({ sessions, access, runs, items }),
-      updateSession: new UpdateSession({
-        sessions,
-        runs,
-        agents,
-        access,
-        models,
-        notify,
-        logger,
-        runEnded,
-        delegationEnabled: Boolean(delegationService),
-      }),
-      deleteSession: new DeleteSession({
-        sessions,
-        access,
-        runs,
-        ...(delegationService && {
-          hasActiveDelegation: sessionId =>
-            delegationService.hasActiveDelegation(sessionId),
-        }),
-      }),
-      sendMessage: new SendMessage({
-        sessions,
-        access,
-        runs,
-        items,
-        supervisor,
-        agents,
-        models,
-        clock,
-        settings,
-        attachments,
-        images,
-        entities,
-        references,
-        pageSnapshot,
-        pageContext: ports.pageContext,
-        tools: ports.tools,
-        audit,
-        runtimes: ports.agentRuntimes,
-        notify,
-        logger,
-      }),
-      retryRun: new RetryRun({
-        sessions,
-        access,
-        runs,
-        items,
-        supervisor,
-        agents,
-        models,
-        clock,
-        settings,
-        audit,
-        notify,
-        logger,
-      }),
-      decideApproval: new DecideApproval({
-        sessions,
-        access,
-        runs,
-        items,
-        supervisor,
-        agents,
-        models,
-        audit,
-        clock,
-        settings,
-        pageSnapshot,
-        notify,
-        logger,
-        runEnded,
-      }),
-      resumeRun: new ResumeRun({
-        sessions,
-        access,
-        runs,
-        items,
-        supervisor,
-        agents,
-        models,
-        clock,
-        settings,
-        notify,
-        logger,
-        runEnded,
-      }),
-      cancelRun: new CancelRun({
-        sessions,
-        runs,
-        shares,
-        access,
-        supervisor,
-        audit,
-        notify,
-        logger,
-        runEnded,
-        cancelSignal: ports.cancelSignal,
-      }),
-      insertMessage: new InsertMessage({
-        sessions,
-        access,
-        items,
-        runs,
-        attachments,
-        images,
-        entities,
-        references,
-        pageSnapshot,
-        pageContext: ports.pageContext,
-        tools: ports.tools,
-        agents,
-        runtimes: ports.agentRuntimes,
-        logger,
-      }),
-      insertQueuedMessage: {
-        execute: queueService.insert.bind(queueService),
-      },
-      queueMessage: { execute: queueService.queue.bind(queueService) },
-      updateQueuedMessage: {
-        execute: queueService.update.bind(queueService),
-      },
-      deleteQueuedMessage: {
-        execute: queueService.remove.bind(queueService),
-      },
-      reorderQueue: { execute: queueService.reorder.bind(queueService) },
-      listQueue: { execute: queueService.list.bind(queueService) },
-      listModelInputs: new ListModelInputs({
-        sessions,
-        shares,
-        access,
-        runs,
-        items,
-        modelInputs: ports.modelInputs,
-        ...(ports.prompts !== undefined && { prompts: ports.prompts }),
-      }),
-      resumeQueue: { execute: queueService.resume.bind(queueService) },
-      followSession: new FollowSession({
-        sessions,
-        runs,
-        items,
-        supervisor,
-        shares,
-        access,
-        clock,
-        logger,
-      }),
-      listShares: { execute: shareService.list.bind(shareService) },
-      searchShareRecipients: {
-        execute: shareService.searchRecipients.bind(shareService),
-      },
-      shareSession: { execute: shareService.share.bind(shareService) },
-      updateShare: { execute: shareService.update.bind(shareService) },
-      revokeShare: { execute: shareService.revoke.bind(shareService) },
-      forkSession: new ForkSession({
-        sessions,
-        items,
-        attachments,
-        shares,
-        access,
-        agents,
-        entities,
-        audit,
-        clock,
-        ids: ports.ids,
-      }),
-      listToolsets: new ListToolsets({ agents, access }),
-      listSessionTools: new ListSessionTools({
-        sessions,
-        access,
-        tools: ports.tools,
-        agents,
-        models,
-        ...(ports.settings.toolLoading !== undefined && {
-          toolLoading: ports.settings.toolLoading,
-        }),
-        pageSnapshot,
-        skills: extensions.skills,
-        skillProviders: extensions.skillProviders,
-      }),
-      uploadAttachment: new UploadAttachment({
-        sessions,
-        access,
-        attachments,
-        images,
-        agents,
-        models,
-        runtimes: ports.agentRuntimes,
-      }),
-      readAttachment: new ReadAttachment({
-        sessions,
-        attachments,
-        shares,
-        access,
-        items,
-        clock,
-      }),
-      deleteAttachment: new DeleteAttachment({
-        sessions,
-        access,
-        attachments,
-        audit,
-      }),
-      purgeUnusedAttachments: new PurgeUnusedAttachments({
-        attachments,
-        clock,
-      }),
-      purgeExpiredSessions: new PurgeExpiredSessions({
-        sessions,
-        clock,
-        retentionDays: ports.retentionDays ?? DEFAULT_RETENTION_DAYS,
-        ...(ports.expiredSessions && {
-          expired: { store: ports.expiredSessions.store, audit },
-        }),
-        telemetry,
-      }),
-      listExpiredSessions: new ListExpiredSessions({
-        access,
-        expired: ports.expiredSessions,
-      }),
-      getExpiredSession,
-      forkExpiredSession: new ForkExpiredSession({
-        getExpiredSession,
-        sessions,
-        access,
-        agents,
-        entities,
-        audit,
-        ids: ports.ids,
-      }),
-      expireStaleRuns: new ExpireStaleRuns({
-        runs,
-        logger,
-        notify,
-        sessions,
-        runEnded,
-        notifyExpired,
-        audit,
-      }),
-      ...(delegationService && {
-        delegations: delegationService,
-      }),
-    },
+    ...(delegationRef.current && { delegation: delegationRef.current }),
+    useCases: createUseCases({
+      ports,
+      loop,
+      models,
+      settings,
+      images,
+      references,
+      pageSnapshot,
+      telemetry,
+      notify,
+      delegation: delegationRef.current,
+    }),
   };
 }

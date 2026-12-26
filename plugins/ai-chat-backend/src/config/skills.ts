@@ -22,7 +22,7 @@ const DEFAULT_CATALOG_SKILLS_CACHE_TTL_SECONDS = 300;
 const MAX_CATALOG_SKILLS_CACHE_TTL_SECONDS = 86400;
 
 /** Settings for loading `AiResource` (`spec.type: skill`) entities from the Catalog. */
-export interface CatalogSkillsConfig {
+interface CatalogSkillsConfig {
   enabled: boolean;
   agents?: string[];
   lifecycle?: string[];
