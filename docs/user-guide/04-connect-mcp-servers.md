@@ -14,8 +14,12 @@ Add tools from external MCP servers to AI Chat alongside Backstage actions. Cont
 **When not to use**
 
 - The capability is already a Backstage action: see [03 — Add Backstage Actions as Toolsets](03-add-backstage-actions.md).
-- Each user must connect to the MCP server with their own identity: currently only static `headers` in config are supported, shared across all users. AI Chat does not implement OAuth or per-user tokens for MCP servers.
 - You do not trust the operator of the MCP server: the server controls tool descriptions and input schemas sent to the model. Narrow scope with `allowTools` and pin reviewed definitions with `toolHashes`.
+
+**Per-user authentication**
+
+- Shared static credentials (`headers` / `env`) work out of the box when every user can share one service credential.
+- When each user must connect with their own identity, configure `auth.mode: oauth` (standard MCP OAuth 2.1 with Authorization Code + PKCE for internal Keycloak 26.8.2 or external SaaS MCP servers), or install a backend module using `aiChatMcpCredentialsExtensionPoint` from `@kwkevinchan/backstage-plugin-ai-chat-node` for custom Vault or token-exchange flows.
 
 ## Prerequisites
 
@@ -115,54 +119,100 @@ Add tools from external MCP servers to AI Chat alongside Backstage actions. Cont
    - The child process does not inherit the backend's environment. It receives only a minimal default set (such as `PATH`) plus `env`.
    - A stdio server cannot set `headers`. An HTTP server cannot set `args` or `env`.
 
-8. Restart the backend and verify the connection. If connecting fails, logs show `MCP server <id> could not connect: <reason>`. If it succeeds, nothing prints immediately. The first time a Session lists tools (for example when opening a Session), the logs print each tool's hash line (see Step 5).
+8. (Optional) Configure per-user OAuth 2.1 (`auth.mode: oauth`). Use this when each user must authorize with their own account against an internal IdP (such as Keycloak 26.8.2) or an external SaaS MCP server:
 
-   Check the tool list with `GET /api/ai-chat/sessions/<session id>/tools`. Each MCP tool's `readOnly` field reflects `readOnlyTools`.
+   ```yaml
+   aiChat:
+     mcp:
+       boundarySecret: ${MCP_BOUNDARY_SECRET}
+       oauth:
+         encryptionKey: ${MCP_OAUTH_ENCRYPTION_KEY}
+         redirectUri: https://portal.example.com/api/ai-chat/mcp/oauth/callback
+         frontendReturnBaseUrl: https://portal.example.com
+     mcpServers:
+       corp:
+         url: https://mcp.corp.internal/mcp
+         auth:
+           mode: oauth
+           clientId: backstage-mcp
+           clientSecret: ${MCP_CORP_CLIENT_SECRET}
+           expectedIssuer: https://idp.corp.internal/realms/platform
+           scopes: ['openid', 'offline_access', 'mcp-audience']
+   ```
+
+   - Generate a 32-byte base64 `encryptionKey` (for example `openssl rand -base64 32`). Tokens and dynamic client secrets are encrypted at rest with AES-256-GCM; the backend fails fast on startup if any OAuth server is enabled without `encryptionKey`.
+   - Client registration priority: pre-registered static client (`clientId` / `clientSecret`) > Client ID Metadata Document (`clientMetadataUrl`) > Dynamic Client Registration (`allowDynamicRegistration: true`, default `false`).
+   - For Keycloak 26.8.2 (which does not enable RFC 8707 `resource` indicators by default), list the Keycloak Client Scope that carries your Audience Mapper in `scopes`. For Docker or Kubernetes split-horizon setups, override `authorizationUrl` and `tokenUrl` explicitly while keeping `expectedIssuer` locked.
+   - Discovery, token, registration, and revocation URLs enforce HTTPS and block private network addresses by default (`allowHttp: false`, `allowPrivateNetwork: false`). Set them to `true` only for trusted internal or local development networks.
+   - When at least one OAuth MCP server is configured, signed-in users see an **MCP accounts** control in the chat toolbar showing each server's status (`Not connected`, `Connected`, `Reconnect required`) with **Connect**, **Reconnect**, and **Disconnect** actions. Returning from authorization automatically refreshes the session's tool list; failed callbacks display a dismissible error banner (`?mcpAuthError=`). When no OAuth MCP servers are configured, the chat toolbar stays unchanged.
+
+9. Restart the backend and verify the connection. If connecting fails, logs show `MCP server <id> could not connect: <reason>`. Static servers connect on demand or startup; OAuth servers stay fail-closed and never pre-connect without a signed-in user's token. The first time a Session lists tools (for example when opening a Session), the logs print each tool's hash line (see Step 5).
+
+   Check the tool list with `GET /api/ai-chat/sessions/<session id>/tools` and personal OAuth server status with `GET /api/ai-chat/mcp/servers`. Each MCP tool's `readOnly` field reflects `readOnlyTools`.
 
 ## Result
 
 - MCP tools follow the same rules as Backstage actions: toolsets, tool policy, approval, output redaction (`toolOutput`), write limit (`writesPerMinute`), and auditing.
 - Read-only MCP tools run immediately. All other MCP tools pause the Run in `waiting_approval`.
-- A slow, down, or disconnected MCP server only hides its own tools and does not block other tools. The backend retries with backoff from 0.5 seconds up to 30 seconds.
+- A slow, down, or disconnected MCP server only hides its own tools and does not block other tools. Static connections retry with backoff from 0.5 seconds up to 30 seconds; per-user HTTP 401/403 responses are isolated to that user and never trigger global backoff for other users.
 - Tool lists are cached for up to 30 seconds. When the server sends `tools/list_changed`, the backend clears the cache and reloads on the next list call.
 - Outputs are wrapped in boundary markers by default (`untrustedResults: true`). Built-in Backstage actions are not wrapped.
 - External content is capped. Tool descriptions are trimmed to 2,000 characters (titles to 200) before reaching the model. Tool results are read up to 1,000,000 characters before `maxToolOutputChars` applies.
-- Extra-credential connections for a server are closed after 15 minutes of inactivity, and each server keeps at most 32 such connections (closing the least recently used when full); the shared connection stays open.
+- Per-user connections are pooled by user identity (`userRef`), closed after `aiChat.mcp.endpointIdleMs` (default 15 minutes) of inactivity, and capped at `aiChat.mcp.maxEndpoints` (default 32) per server; Streamable HTTP rotates `Authorization` headers without reconnecting, and concurrent 401 token refreshes are serialized per `(serverId, userRef)`.
 - MCP tools enter the on-demand tool directory by default so connecting servers with many tools does not send every schema on every step. Use `aiChat.toolLoading.hints` to add short source descriptions, bind domain tools in Skills (`tools`), or pin frequently used tools in `aiChat.toolLoading.alwaysLoad`. See [20 — Manage Many Tools and Bind Tools to Skills](20-manage-many-tools.md).
 
 Keys used in this guide:
 
-| Key                                | Default   | Description                                                |
-| ---------------------------------- | --------- | ---------------------------------------------------------- |
-| `mcpServers.<id>.url`              | None      | Streamable HTTP URL. Mutually exclusive with `command`     |
-| `mcpServers.<id>.command`          | None      | Command for a stdio server (development only)              |
-| `mcpServers.<id>.headers`          | Empty     | Headers sent on every request; secret values               |
-| `mcpServers.<id>.timeoutSeconds`   | 30        | Integer from 1 to 600                                      |
-| `mcpServers.<id>.prefix`           | Server id | Tool id prefix                                             |
-| `mcpServers.<id>.allowTools`       | All       | Remote tool name patterns to expose; `[]` exposes none     |
-| `mcpServers.<id>.denyTools`        | Empty     | Patterns never exposed; overrides `allowTools`             |
-| `mcpServers.<id>.readOnlyTools`    | Empty     | Patterns treated as read-only; all others require approval |
-| `mcpServers.<id>.untrustedResults` | `true`    | Whether to wrap tool output in boundary markers            |
-| `mcpServers.<id>.toolHashes`       | Unset     | Pinned definition hashes; `{}` exposes none                |
-| `mcpServers.<id>.onToolChange`     | `block`   | Action when a definition changes: `block` or `warn`        |
-| `mcp.boundarySecret`               | Fallback  | Secret used to derive output boundary markers              |
+| Key                                             | Default                                    | Description                                                                          |
+| ----------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `mcpServers.<id>.url`                           | None                                       | Streamable HTTP URL. Mutually exclusive with `command`                               |
+| `mcpServers.<id>.command`                       | None                                       | Command for a stdio server (development only)                                        |
+| `mcpServers.<id>.headers`                       | Empty                                      | Static headers sent on every request; secret values                                  |
+| `mcpServers.<id>.auth.mode`                     | `static`                                   | `static` (shared headers/env) or `oauth` (per-user OAuth 2.1)                        |
+| `mcpServers.<id>.auth.clientId`                 | Unset                                      | Pre-registered static OAuth client id                                                |
+| `mcpServers.<id>.auth.clientSecret`             | Unset                                      | Pre-registered static OAuth client secret                                            |
+| `mcpServers.<id>.auth.clientMetadataUrl`        | Unset                                      | Client ID Metadata Document (CIMD) URL                                               |
+| `mcpServers.<id>.auth.allowDynamicRegistration` | `false`                                    | Allow RFC 7591 Dynamic Client Registration fallback                                  |
+| `mcpServers.<id>.auth.expectedIssuer`           | Unset                                      | Expected OAuth issuer URL verified against discovery metadata and callback `iss`     |
+| `mcpServers.<id>.auth.scopes`                   | Unset                                      | Scopes requested during OAuth authorization (for example Keycloak audience scopes)   |
+| `mcpServers.<id>.auth.authorizationUrl`         | Unset                                      | Optional static override for the authorization endpoint                              |
+| `mcpServers.<id>.auth.tokenUrl`                 | Unset                                      | Optional static override for the token endpoint                                      |
+| `mcpServers.<id>.auth.allowHttp`                | `false`                                    | Allow `http://` OAuth endpoints (development only)                                   |
+| `mcpServers.<id>.auth.allowPrivateNetwork`      | `false`                                    | Allow private/loopback OAuth endpoints (internal/dev networks)                       |
+| `mcpServers.<id>.timeoutSeconds`                | 30                                         | Integer from 1 to 600                                                                |
+| `mcpServers.<id>.prefix`                        | Server id                                  | Tool id prefix                                                                       |
+| `mcpServers.<id>.allowTools`                    | All                                        | Remote tool name patterns to expose; `[]` exposes none                               |
+| `mcpServers.<id>.denyTools`                     | Empty                                      | Patterns never exposed; overrides `allowTools`                                       |
+| `mcpServers.<id>.readOnlyTools`                 | Empty                                      | Patterns treated as read-only; all others require approval                           |
+| `mcpServers.<id>.untrustedResults`              | `true`                                     | Whether to wrap tool output in boundary markers                                      |
+| `mcpServers.<id>.toolHashes`                    | Unset                                      | Pinned definition hashes; `{}` exposes none                                          |
+| `mcpServers.<id>.onToolChange`                  | `block`                                    | Action when a definition changes: `block` or `warn`                                  |
+| `mcp.boundarySecret`                            | Fallback                                   | Secret used to derive output boundary markers                                        |
+| `mcp.maxEndpoints`                              | 32                                         | Maximum cached per-user connections per MCP server                                   |
+| `mcp.endpointIdleMs`                            | 900000                                     | Idle timeout (ms) before closing an inactive per-user connection                     |
+| `mcp.oauth.encryptionKey`                       | Unset                                      | Required 32-byte key (base64 or 64-char hex) when any server uses `auth.mode: oauth` |
+| `mcp.oauth.redirectUri`                         | `<backend>/api/ai-chat/mcp/oauth/callback` | OAuth callback URL registered with the authorization server                          |
+| `mcp.oauth.frontendReturnBaseUrl`               | `app.baseUrl`                              | Base URL used when redirecting users back to Backstage after OAuth callback          |
 
-`aiChat.mcp` has only `boundarySecret`. It does not set timeouts or retries. For all keys, see the [Configuration Reference](../reference/configuration.md).
+For all keys, see the [Configuration Reference](../reference/configuration.md).
 
 ## Troubleshooting
 
-| Symptom                                                                                                                    | Cause and action                                                                                                                                                               |
-| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Backend fails to start with `aiChat.mcpServers.<id> must set url or command`                                               | Neither `url` nor `command` is set. Add one of them                                                                                                                            |
-| Backend fails to start with `aiChat.mcpServers.<id> must set url or command, not both`                                     | Both `url` and `command` are set. Remove one                                                                                                                                   |
-| Backend fails to start with `aiChat.mcpServers.<id>.prefix duplicates <other id>`                                          | Two servers share a `prefix`. Rename one                                                                                                                                       |
-| Backend fails to start with `aiChat.mcpServers.<id> must not set headers on a stdio server`                                | A stdio server cannot set `headers`. Use `env` instead                                                                                                                         |
-| Logs show `MCP server <id> could not connect: ...`                                                                         | Connection failed. Check `url`, network, and `headers` credentials. For a stdio server, `ENOENT` means `command` was not found                                                 |
-| Logs show `MCP server <id> did not accept Streamable HTTP; trying SSE`                                                     | The server rejected Streamable HTTP, so the backend fell back to SSE. If it connects afterward, this is normal                                                                 |
-| The model cannot see an MCP tool                                                                                           | Check in order: the server connected; the tool is not blocked by `denyTools` and is in `allowTools`; it matches a toolset; it is listed in `toolHashes` with a matching hash   |
-| Logs show `MCP server <id> tool <name> changed its description or input schema since it was first seen; it is not offered` | The server changed the tool definition. Review it; if trusted, restart the backend, set `onToolChange: warn`, or update `toolHashes`. Also emits audit event `mcp-tool-change` |
-| A read-only MCP tool still asks for approval                                                                               | Its name does not match `readOnlyTools`, or its toolset has `egress: true`                                                                                                     |
-| Logs show `MCP tool <id> is provided by more than one server; the first one is used`                                       | Two servers expose the same tool id. Change one server's `prefix`                                                                                                              |
+| Symptom                                                                                                                    | Cause and action                                                                                                                                                                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend fails to start with `aiChat.mcpServers.<id> must set url or command`                                               | Neither `url` nor `command` is set. Add one of them                                                                                                                                                                                     |
+| Backend fails to start with `aiChat.mcpServers.<id> must set url or command, not both`                                     | Both `url` and `command` are set. Remove one                                                                                                                                                                                            |
+| Backend fails to start with `aiChat.mcpServers.<id>.prefix duplicates <other id>`                                          | Two servers share a `prefix`. Rename one                                                                                                                                                                                                |
+| Backend fails to start with `aiChat.mcpServers.<id> must not set headers on a stdio server`                                | A stdio server cannot set `headers`. Use `env` instead                                                                                                                                                                                  |
+| Backend fails to start with `aiChat.mcp.oauth.encryptionKey` error                                                         | At least one server uses `auth.mode: oauth`, but `encryptionKey` is missing or not 32 bytes. Provide a 32-byte base64 or hex key via env var                                                                                            |
+| Banner shows `MCP authorization failed issuer verification` (`?mcpAuthError=issuer_mismatch`)                              | Discovery metadata or callback `iss` did not match `expectedIssuer`. Verify `expectedIssuer` matches the authorization server's exact issuer string                                                                                     |
+| MCP account status shows `Reconnect required`                                                                              | The user's refresh token was rejected or revoked. Click **Reconnect** in **MCP accounts** to authorize again                                                                                                                            |
+| Logs show `MCP server <id> could not connect: ...`                                                                         | Connection failed. Check `url`, network, and `headers` credentials. For a stdio server, `ENOENT` means `command` was not found                                                                                                          |
+| Logs show `MCP server <id> did not accept Streamable HTTP; trying SSE`                                                     | The server rejected Streamable HTTP, so the backend fell back to SSE. If it connects afterward, this is normal                                                                                                                          |
+| The model cannot see an MCP tool                                                                                           | Check in order: the server connected (and user connected in **MCP accounts** for OAuth servers); the tool is not blocked by `denyTools` and is in `allowTools`; it matches a toolset; it is listed in `toolHashes` with a matching hash |
+| Logs show `MCP server <id> tool <name> changed its description or input schema since it was first seen; it is not offered` | The server changed the tool definition. Review it; if trusted, restart the backend, set `onToolChange: warn`, or update `toolHashes`. Also emits audit event `mcp-tool-change`                                                          |
+| A read-only MCP tool still asks for approval                                                                               | Its name does not match `readOnlyTools`, or its toolset has `egress: true`                                                                                                                                                              |
+| Logs show `MCP tool <id> is provided by more than one server; the first one is used`                                       | Two servers expose the same tool id. Change one server's `prefix`                                                                                                                                                                       |
 
 ---
 

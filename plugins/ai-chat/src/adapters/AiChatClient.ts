@@ -69,6 +69,9 @@ import type {
   ChatMemoryListResponse,
   ChatMemoryOrganizePreview,
   CreateChatMemoryRequest,
+  McpOAuthServer,
+  StartMcpOAuthRequest,
+  StartMcpOAuthResponse,
   UpdateChatMemoryRequest,
 } from '../api';
 
@@ -655,5 +658,33 @@ export class AiChatClient implements AiChatApi {
       request,
     );
     return (await response.json()) as StopDelegationResponse;
+  }
+
+  async listMcpServers(): Promise<McpOAuthServer[]> {
+    const baseUrl = await this.discoveryApi.getBaseUrl('ai-chat');
+    const response = await this.fetchApi.fetch(`${baseUrl}/mcp/servers`);
+    if (response.status === 404) return [];
+    if (!response.ok) throw await ResponseError.fromResponse(response);
+    const body = (await response.json()) as { servers?: unknown };
+    return Array.isArray(body?.servers)
+      ? (body.servers as McpOAuthServer[])
+      : [];
+  }
+
+  async startMcpOAuth(
+    serverId: string,
+    request: StartMcpOAuthRequest = {},
+  ): Promise<StartMcpOAuthResponse> {
+    const response = await this.post(
+      `/mcp/servers/${encodeURIComponent(serverId)}/oauth/start`,
+      request,
+    );
+    return (await response.json()) as StartMcpOAuthResponse;
+  }
+
+  async disconnectMcpOAuth(serverId: string): Promise<void> {
+    await this.request(`/mcp/servers/${encodeURIComponent(serverId)}/oauth`, {
+      method: 'DELETE',
+    });
   }
 }

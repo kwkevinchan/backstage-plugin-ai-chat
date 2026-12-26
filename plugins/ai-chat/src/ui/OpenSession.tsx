@@ -37,6 +37,7 @@ export function OpenSession({
   api,
   basePath,
   toolsets,
+  mcpServers,
   inputConfig,
   liveActivity,
   onChanged,
@@ -128,6 +129,7 @@ export function OpenSession({
       api={api}
       detail={state.detail}
       toolsets={toolsets}
+      mcpServers={mcpServers}
       inputConfig={inputConfig}
       firstMessage={firstMessage}
       firstAttachments={firstAttachments}

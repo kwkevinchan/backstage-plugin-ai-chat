@@ -1545,6 +1545,99 @@
   font-size: var(--bui-font-size-1);
 }
 
+/* Personal OAuth MCP accounts selector */
+.chat-mcp-accounts {
+  font-size: var(--bui-font-size-2);
+  color: var(--bui-fg-secondary);
+}
+.chat-mcp-accounts > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bui-space-1);
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: var(--bui-space-1) var(--bui-space-2);
+  border-radius: var(--bui-radius-2);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.chat-mcp-accounts > summary::-webkit-details-marker {
+  display: none;
+}
+.chat-mcp-accounts > summary:hover {
+  background: var(--bui-bg-neutral-2);
+  color: var(--bui-fg-primary);
+}
+.chat-mcp-accounts[open] > summary .chat-tool-chevron {
+  transform: rotate(90deg);
+}
+.chat-mcp-accounts-body {
+  padding: var(--bui-space-2) var(--bui-space-2) var(--bui-space-1);
+}
+.chat-mcp-accounts-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bui-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chat-mcp-account-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-space-2);
+}
+.chat-mcp-account-info {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bui-space-2);
+  color: var(--bui-fg-primary);
+}
+.chat-mcp-account-name {
+  font-weight: var(--bui-font-weight-bold);
+}
+.chat-mcp-account-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bui-space-1);
+}
+.chat-mcp-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--bui-space-1_5);
+  border-radius: var(--bui-radius-2);
+  font-size: var(--bui-font-size-1);
+  line-height: 1.4;
+}
+.chat-mcp-status-connected {
+  background: var(--bui-bg-success);
+  color: var(--bui-fg-success-on-bg);
+}
+.chat-mcp-status-disconnected {
+  background: var(--bui-bg-neutral-2);
+  color: var(--bui-fg-secondary);
+}
+.chat-mcp-status-reauth_required {
+  background: var(--bui-bg-warning);
+  color: var(--bui-fg-warning-on-bg);
+}
+.mcp-auth-error-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bui-space-2);
+  padding: var(--bui-space-2) var(--bui-space-4);
+  border-bottom: 1px solid var(--bui-border-danger);
+  background: var(--bui-bg-danger);
+  color: var(--bui-fg-danger-on-bg);
+  font-size: var(--bui-font-size-2);
+}
+
 /* Messages added to a run, and the queue */
 .chat-pending,
 .chat-queue-list {

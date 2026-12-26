@@ -31,6 +31,7 @@ import type { AiChatPanelStore } from '../application/panelStore';
 import { useSendContents } from '../application/sendContents';
 import { useDraftSession } from '../application/useDraftSession';
 import { useInputConfig } from '../application/useInputConfig';
+import { useMcpServers } from '../application/useMcpServers';
 import { usePageContext } from '../application/usePageContext';
 import { useToolsets } from '../application/useToolsets';
 import { panelMessagePage } from '../domain/launch';
@@ -42,6 +43,7 @@ import {
   ConversationLoading,
   EmptyChat,
 } from './ConversationPlaceholders';
+import { McpAccountsPanel, McpAuthErrorBanner } from './McpAccountsPanel';
 import { PanelBar } from './PanelBar';
 import { SessionView } from './SessionView';
 import { cx } from './styles';
@@ -91,6 +93,7 @@ export function PanelConversation(props: {
   const navigate = useNavigate();
   const api = useApi(aiChatApiRef);
   const toolsets = useToolsets(api);
+  const mcpServers = useMcpServers(api);
   const inputConfig = useInputConfig(api);
   const live = usePageContext();
   const page = panelMessagePage(state.launch, live);
@@ -334,6 +337,7 @@ export function PanelConversation(props: {
         api={api}
         detail={active.detail}
         toolsets={toolsets}
+        mcpServers={mcpServers}
         inputConfig={inputConfig}
         firstMessage={active.firstMessage}
         firstAttachments={active.firstAttachments}
@@ -351,6 +355,22 @@ export function PanelConversation(props: {
   } else {
     body = (
       <div className={cx('chat-main')}>
+        <McpAuthErrorBanner
+          message={mcpServers.authError}
+          onDismiss={mcpServers.dismissAuthError}
+        />
+        {mcpServers.servers.length > 0 && (
+          <div className={cx('session-toolbar')}>
+            <McpAccountsPanel
+              servers={mcpServers.servers}
+              busyServerId={mcpServers.busyServerId}
+              error={mcpServers.error}
+              disabled={opening}
+              onConnect={serverId => void mcpServers.connect(serverId)}
+              onDisconnect={serverId => void mcpServers.disconnect(serverId)}
+            />
+          </div>
+        )}
         <div className={cx('chat-timeline')}>
           <div className={cx('chat-timeline-inner')}>
             <EmptyChat />

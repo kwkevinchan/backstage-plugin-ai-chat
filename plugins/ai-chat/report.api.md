@@ -88,6 +88,7 @@ export interface AiChatApi {
   deleteQueuedMessage(id: string, queuedId: string): Promise<void>;
   // (undocumented)
   deleteSession(id: string): Promise<void>;
+  disconnectMcpOAuth?(serverId: string): Promise<void>;
   follow(id: string, signal?: AbortSignal): Promise<Response | undefined>;
   forkExpiredSession(id: string): Promise<ChatSession>;
   forkSession(
@@ -117,6 +118,7 @@ export interface AiChatApi {
     limit?: number;
     cursor?: string;
   }): Promise<ChatExpiredSessionList>;
+  listMcpServers?(): Promise<McpOAuthServer[]>;
   listMemories?(): Promise<ChatMemory[] | undefined>;
   listMemoriesWithUsage?(): Promise<ChatMemoryListResponse | undefined>;
   listModelInputs(id: string, runId: string): Promise<ChatModelInputList>;
@@ -167,6 +169,10 @@ export interface AiChatApi {
     id: string,
     request: StartAsyncTaskRequest,
   ): Promise<StartAsyncTaskResponse>;
+  startMcpOAuth?(
+    serverId: string,
+    request?: StartMcpOAuthRequest,
+  ): Promise<StartMcpOAuthResponse>;
   stopDelegation?(
     id: string,
     delegationId: string,
@@ -398,6 +404,36 @@ export interface CreateChatMemoryRequest {
 
 // @public
 export const EntityAiChatContent: () => JSX.Element;
+
+// @public
+export interface McpOAuthServer {
+  // (undocumented)
+  expiresAt?: string;
+  // (undocumented)
+  id: string;
+  // (undocumented)
+  prefix: string;
+  // (undocumented)
+  status: McpOAuthServerStatus;
+}
+
+// @public
+export type McpOAuthServerStatus =
+  | 'connected'
+  | 'disconnected'
+  | 'reauth_required';
+
+// @public
+export interface StartMcpOAuthRequest {
+  // (undocumented)
+  redirectAfter?: string;
+}
+
+// @public
+export interface StartMcpOAuthResponse {
+  // (undocumented)
+  authorizationUrl: string;
+}
 
 // @public
 export interface UpdateChatMemoryRequest {

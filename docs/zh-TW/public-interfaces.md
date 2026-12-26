@@ -30,7 +30,7 @@ HTTP API、權限和設定鍵沒有自己的標記。它們跟著提供它們的
 | `@kwkevinchan/backstage-plugin-ai-chat-node`                                 | node-library          | `plugins/ai-chat-node/report.api.md`                                 | 86     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react`                                | web-library           | `plugins/ai-chat-react/report.api.md`                                | 28     |
 | `@kwkevinchan/backstage-plugin-ai-chat-react/alpha`                          | web-library           | `plugins/ai-chat-react/report-alpha.api.md`                          | 8      |
-| `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 23     |
+| `@kwkevinchan/backstage-plugin-ai-chat`                                      | frontend-plugin       | `plugins/ai-chat/report.api.md`                                      | 27     |
 | `@kwkevinchan/backstage-plugin-ai-chat/alpha`                                | frontend-plugin       | `plugins/ai-chat/report-alpha.api.md`                                | 1      |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend`                              | backend-plugin        | `plugins/ai-chat-backend/report.api.md`                              | 11     |
 | `@kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a`                   | backend-plugin-module | `plugins/ai-chat-backend-module-a2a/report.api.md`                   | 15     |
@@ -649,6 +649,10 @@ export const createIssueResult = AiChatToolResultBlueprint.make({
 | `ChatMemorySource`                   | type      | 個人記憶來源（`'stated' \| 'inferred'`）                           |
 | `CreateChatMemoryRequest`            | interface | 新增個人記憶的請求內容                                             |
 | `UpdateChatMemoryRequest`            | interface | 更新個人記憶的請求內容                                             |
+| `McpOAuthServerStatus`               | type      | MCP 伺服器的個人 OAuth 連線狀態                                    |
+| `McpOAuthServer`                     | interface | `GET /mcp/servers` 回傳的 OAuth MCP 伺服器項目                     |
+| `StartMcpOAuthRequest`               | interface | `POST /mcp/servers/{serverId}/oauth/start` 的請求內容              |
+| `StartMcpOAuthResponse`              | interface | `POST /mcp/servers/{serverId}/oauth/start` 的回應內容              |
 | `ChatMemoryListResponse`             | interface | `GET /api/ai-chat/memories` 回傳的記憶清單與選填用量／整理能力欄位 |
 | `ChatMemoryOrganizeSource`           | interface | 記憶整理預覽項目中的來源記憶快照                                   |
 | `ChatMemoryOrganizePreviewChange`    | type      | 記憶整理預覽回傳的單筆合併、改寫或刪除建議                         |

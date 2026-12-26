@@ -21,6 +21,10 @@ import type {
   ChatToolset,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { cx } from './styles';
+import {
+  McpAccountsPanel,
+  type McpAccountsPanelProps,
+} from './McpAccountsPanel';
 import { ToolsetPanel } from './ToolsetPanel';
 
 /** The row above the messages: the toolsets, and the buttons to copy and share. */
@@ -32,11 +36,12 @@ export function SessionToolbar(props: {
   /** The tools of the session by id. */
   tools: Record<string, ChatTool>;
   onToolsetsChange(next: string[]): void;
+  mcpAccounts?: Omit<McpAccountsPanelProps, 'disabled'>;
   forking: boolean;
   onFork(): void;
   onShare(): void;
 }) {
-  const { forking } = props;
+  const { forking, mcpAccounts } = props;
   const onDemandToolCount = Object.values(props.tools).filter(
     tool => tool.onDemand === true,
   ).length;
@@ -49,6 +54,9 @@ export function SessionToolbar(props: {
         onDemandCount={onDemandToolCount}
         onChange={props.onToolsetsChange}
       />
+      {mcpAccounts && (
+        <McpAccountsPanel {...mcpAccounts} disabled={props.running} />
+      )}
       <div className={cx('session-toolbar-actions')}>
         <Button
           variant="tertiary"
