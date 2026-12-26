@@ -127,7 +127,7 @@
 - 複製對話時，後端也複製圖片。存在 S3 時，後端用 `CopyObject` 複製物件。
 - 引用的 catalog 實體，後端用使用者的身分讀。讀不到的實體不回錯誤，紀錄寫 `readable: false`。引用的內容隨訊息送到模型伺服器。超過 4,000 字元的文字引用會在輸入框被截斷並標記為已截斷。
 - Run 在等待核准時不能插入訊息，只能排入佇列。佇列裡的訊息在 Run 結束後自動送出。Run 沒有正常結束時，佇列暫停。
-- `pageSnapshot.enabled` 為 `true` 時，在 AI Chat 自己的路由以外，目前頁面的引用帶著擷取到的可見大綱，並在 `maxChars` 截斷。在對話主頁不擷取這份大綱。頁面沒有可擷取的標題或內容時，訊息仍只帶路徑和實體引用。標準 Catalog（`/catalog/<namespace>/<kind>/<name>`）與 TechDocs（`/docs/<namespace>/<kind>/<name>`）頁面在沒有 `?entityRef=` 時，會自動從路徑辨識實體引用（`<kind>:<namespace>/<name>`）。
+- `pageSnapshot.enabled` 為 `true` 時，在 AI Chat 自己的路由以外，目前頁面的引用帶著擷取到的可見大綱（開啟中的對話框與側邊抽屜、警告、標題、表格、日誌與程式碼、主內容，涵蓋 TechDocs 等開放式 Shadow DOM），各區採獨立配額並自動順延未用完字元、保留安全的站內相對與 `http(s)` 連結，長日誌優先保留錯誤關鍵字與尾端行，總長不超過 `maxChars`。在對話主頁不擷取這份大綱。頁面沒有可擷取的標題或內容時，訊息仍只帶路徑和實體引用。標準 Catalog（`/catalog/<namespace>/<kind>/<name>`）與 TechDocs（`/docs/<namespace>/<kind>/<name>`）頁面在沒有 `?entityRef=` 時，會自動從路徑辨識實體引用（`<kind>:<namespace>/<name>`）。
 - 停留在同一個頁面路徑連續送出訊息時，不會把同一頁的資訊與大綱重複送給模型；切換到其他頁面，或是較早的訊息被摘要或依 token 預算裁掉時，視窗內該頁的第一則訊息會重新帶上頁面資訊。
 
 超過上限時，後端這樣回答：
