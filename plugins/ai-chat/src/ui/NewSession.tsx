@@ -29,6 +29,7 @@ import { chatPageKey, type ChatPageBasics } from './chatPageBasics';
 import { DraftComposer } from './Composer';
 import { ConversationLoading, EmptyChat } from './ConversationPlaceholders';
 import { QuickPrompts } from './QuickPrompts';
+import { McpAccountsPanel } from './McpAccountsPanel';
 import { cx } from './styles';
 import { ToolsetPanel } from './ToolsetPanel';
 
@@ -42,6 +43,7 @@ export function NewSession({
   api,
   basePath,
   toolsets,
+  mcpServers,
   inputConfig,
   onChanged,
   contents: contentsStore,
@@ -52,11 +54,12 @@ export function NewSession({
   const navigate = useNavigate();
   const page = usePageContext();
   const routeEntityRef = useRouteEntityRef();
-  const [resumeId] = useState(() =>
-    new URLSearchParams(location.search).has(ENTITY_REF_PARAM)
+  const [resumeId] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    return params.has(ENTITY_REF_PARAM) || params.has('mcpAuthError')
       ? undefined
-      : getActiveSessionId(),
-  );
+      : getActiveSessionId();
+  });
 
   useEffect(() => {
     if (!resumeId) return;
@@ -190,15 +193,26 @@ export function NewSession({
 
   const quickPrompts = inputConfig?.quickPrompts;
   const hasQuickPrompts = Boolean(quickPrompts && quickPrompts.length > 0);
+  const hasMcpAccounts = Boolean(mcpServers && mcpServers.servers.length > 0);
   return (
     <div className={cx('chat-main')}>
-      {toolsets.length > 0 && (
+      {(toolsets.length > 0 || hasMcpAccounts) && (
         <div className={cx('session-toolbar')}>
           <ToolsetPanel
             toolsets={toolsets}
             enabled={chosen}
             onChange={setEnabled}
           />
+          {mcpServers && hasMcpAccounts && (
+            <McpAccountsPanel
+              servers={mcpServers.servers}
+              busyServerId={mcpServers.busyServerId}
+              error={mcpServers.error}
+              disabled={sending}
+              onConnect={serverId => void mcpServers.connect(serverId)}
+              onDisconnect={serverId => void mcpServers.disconnect(serverId)}
+            />
+          )}
         </div>
       )}
       <div

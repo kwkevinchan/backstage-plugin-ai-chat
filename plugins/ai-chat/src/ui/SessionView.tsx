@@ -52,6 +52,10 @@ import {
 } from '../application/useChatRootPath';
 import { useDelegations } from '../application/useDelegations';
 import { useInputConfig } from '../application/useInputConfig';
+import {
+  useMcpServers,
+  type McpServersState,
+} from '../application/useMcpServers';
 import { usePageContext } from '../application/usePageContext';
 import { useReportActivity } from '../application/useReportActivity';
 import { useSessionChat } from '../application/useSessionChat';
@@ -65,6 +69,7 @@ import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
 import { Composer } from './Composer';
 import { ComposerQueue, DRAFT_RECOVERED_TEXT } from './ComposerQueue';
 import { DelegationRegion } from './DelegationRegion';
+import { McpAuthErrorBanner } from './McpAccountsPanel';
 import { MessageList } from './MessageList';
 import { LiveShareBanner, SharedConversationBanner } from './SessionBanners';
 import { SessionToolbar } from './SessionToolbar';
@@ -105,6 +110,11 @@ export interface SessionViewProps {
   api: AiChatApi;
   detail: ChatSessionDetail;
   toolsets: ChatToolset[];
+  /**
+   * Personal OAuth MCP server state already loaded by the host container.
+   * When omitted, `SessionView` loads it via `useMcpServers`.
+   */
+  mcpServers?: McpServersState;
   /**
    * Input configuration already loaded by the host container (e.g. `AiChatPanel`
    * or `ChatPage`). When omitted, `SessionView` fetches it via `useInputConfig`.
@@ -153,6 +163,11 @@ export function SessionView(props: SessionViewProps) {
   const inputConfig = hasExternalInputConfig
     ? props.inputConfig
     : fetchedInputConfig;
+  const hasExternalMcpServers = props.mcpServers !== undefined;
+  const fetchedMcpServers = useMcpServers(api, {
+    enabled: !hasExternalMcpServers,
+  });
+  const mcpServers = props.mcpServers ?? fetchedMcpServers;
   const [ownContents] = useState(createSendContentsStore);
   const contents = useSendContents({
     store: props.contents ?? ownContents,
@@ -163,7 +178,11 @@ export function SessionView(props: SessionViewProps) {
   const sessionId = detail.session.id;
   const settings = useSessionSettings({ api, detail, inputConfig });
   const { modelSelection } = settings;
-  const tools = useSessionTools(api, sessionId, settings.toolsKey);
+  const tools = useSessionTools(
+    api,
+    sessionId,
+    `${settings.toolsKey}#mcp:${mcpServers.toolsRevision}`,
+  );
   const { prepareMessagePage, prepareApprovalPage, getPortal } = usePageCapture(
     { page, chatRootPath, inputConfig, tools },
   );
@@ -347,6 +366,12 @@ export function SessionView(props: SessionViewProps) {
       <AssistantRuntimeProvider runtime={runtime}>
         <AttachmentLoaderContext.Provider value={loadAttachment}>
           <ThreadPrimitive.Root className={cx('chat-main')}>
+            {!readOnly && !hasExternalMcpServers && (
+              <McpAuthErrorBanner
+                message={mcpServers.authError}
+                onDismiss={mcpServers.dismissAuthError}
+              />
+            )}
             {!readOnly && (
               <LiveShareBanner
                 shares={sharing.shares}
@@ -367,6 +392,19 @@ export function SessionView(props: SessionViewProps) {
                 running={running}
                 tools={tools}
                 onToolsetsChange={settings.changeToolsets}
+                mcpAccounts={
+                  mcpServers.servers.length > 0
+                    ? {
+                        servers: mcpServers.servers,
+                        busyServerId: mcpServers.busyServerId,
+                        error: mcpServers.error,
+                        onConnect: serverId =>
+                          void mcpServers.connect(serverId),
+                        onDisconnect: serverId =>
+                          void mcpServers.disconnect(serverId),
+                      }
+                    : undefined
+                }
                 forking={forking}
                 onFork={() => void fork()}
                 onShare={sharing.toggleDialog}

@@ -21,6 +21,7 @@ import type {
 import type { AiChatApi } from '../api';
 import type { SessionListActivity } from '../adapters/assistantUi/threadListAdapter';
 import type { SendContentsStore } from '../application/sendContents';
+import type { McpServersState } from '../application/useMcpServers';
 import { pageContextOf } from '../application/usePageContext';
 import { pageKey } from '../domain/references';
 
@@ -32,6 +33,7 @@ export type ChatPageBasics = {
   api: AiChatApi;
   basePath: string;
   toolsets: ChatToolset[];
+  mcpServers?: McpServersState;
   inputConfig?: ChatInputConfig;
   liveActivity?: SessionListActivity;
   onChanged(): void;

@@ -772,4 +772,52 @@ describe('AiChatClient', () => {
       'AI-Chat-IdP-Token',
     );
   });
+
+  it('lists, starts, and disconnects personal OAuth MCP servers', async () => {
+    const server = {
+      id: 'corp/mcp',
+      prefix: 'corp',
+      status: 'disconnected' as const,
+    };
+    const responses = [
+      json({ servers: [server] }),
+      json({
+        authorizationUrl: 'https://idp.example.com/authorize?state=s1',
+      }),
+      new Response(null, { status: 204 }),
+    ];
+    let index = 0;
+    const { client, fetch } = setup(() => responses[index++]);
+
+    expect(await client.listMcpServers()).toEqual([server]);
+    expect(
+      await client.startMcpOAuth('corp/mcp', {
+        redirectAfter: '/ai-chat/s1',
+      }),
+    ).toEqual({
+      authorizationUrl: 'https://idp.example.com/authorize?state=s1',
+    });
+    await client.disconnectMcpOAuth('corp/mcp');
+
+    expect(urls(fetch)).toEqual([
+      ['GET', 'http://backend/api/ai-chat/mcp/servers'],
+      ['POST', 'http://backend/api/ai-chat/mcp/servers/corp%2Fmcp/oauth/start'],
+      ['DELETE', 'http://backend/api/ai-chat/mcp/servers/corp%2Fmcp/oauth'],
+    ]);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
+      redirectAfter: '/ai-chat/s1',
+    });
+  });
+
+  it('returns an empty list from listMcpServers on 404 and throws on server errors', async () => {
+    const missing = setup(new Response('Not Found', { status: 404 }));
+    expect(await missing.client.listMcpServers()).toEqual([]);
+
+    const failing = setup(
+      json({ error: { name: 'InternalError', message: 'boom' } }, 500),
+    );
+    await expect(failing.client.listMcpServers()).rejects.toBeInstanceOf(
+      ResponseError,
+    );
+  });
 });

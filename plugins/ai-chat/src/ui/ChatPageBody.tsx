@@ -37,8 +37,10 @@ import { createSendContentsStore } from '../application/sendContents';
 import { useChatSidebarCollapsed } from '../application/useChatSidebarCollapsed';
 import type { ExpiredSessions } from '../application/useExpiredSessions';
 import { useInputConfig } from '../application/useInputConfig';
+import { useMcpServers } from '../application/useMcpServers';
 import { usePersonalMemories } from '../application/usePersonalMemories';
 import { EXPIRED_SEGMENT, type ChatPageBasics } from './chatPageBasics';
+import { McpAuthErrorBanner } from './McpAccountsPanel';
 import { MemoriesDialog } from './MemoriesDialog';
 import { NewSession } from './NewSession';
 import { OpenExpiredSession, OpenSession } from './OpenSession';
@@ -114,6 +116,7 @@ export function ChatPageBody(props: ChatPageBodyProps) {
   const { collapse: collapseSidebar, isDrawerOpen } = sidebar;
 
   const inputConfig = useInputConfig(api);
+  const mcpServers = useMcpServers(api);
   const memories = usePersonalMemories(api, inputConfig);
   const { clearError: clearMemoriesError, reload: reloadMemories } = memories;
   const [memoriesOpen, setMemoriesOpen] = useState(false);
@@ -149,6 +152,7 @@ export function ChatPageBody(props: ChatPageBodyProps) {
     api,
     basePath,
     toolsets,
+    mcpServers,
     inputConfig,
     liveActivity,
     onChanged: reloadList,
@@ -270,6 +274,10 @@ export function ChatPageBody(props: ChatPageBodyProps) {
             onPress={toggleFullscreen}
           />
         </div>
+        <McpAuthErrorBanner
+          message={mcpServers.authError}
+          onDismiss={mcpServers.dismissAuthError}
+        />
         <Routes>
           <Route index element={<NewSession {...basics} />} />
           <Route

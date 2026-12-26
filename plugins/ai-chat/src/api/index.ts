@@ -30,5 +30,9 @@ export type {
   ChatMemoryOrganizeSource,
   ChatMemorySource,
   CreateChatMemoryRequest,
+  McpOAuthServer,
+  McpOAuthServerStatus,
+  StartMcpOAuthRequest,
+  StartMcpOAuthResponse,
   UpdateChatMemoryRequest,
 } from './types';

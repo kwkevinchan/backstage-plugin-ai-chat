@@ -309,6 +309,26 @@ export interface AiChatApi {
     delegationId: string,
     request?: StopDelegationRequest,
   ): Promise<StopDelegationResponse>;
+  /**
+   * Lists OAuth-enabled MCP servers and the signed-in user's personal
+   * connection status (`GET /api/ai-chat/mcp/servers`). Returns an empty list
+   * when no OAuth MCP servers are configured or the backend predates MCP OAuth.
+   */
+  listMcpServers?(): Promise<McpOAuthServer[]>;
+  /**
+   * Starts an OAuth 2.1 Authorization Code + PKCE flow for an MCP server
+   * (`POST /api/ai-chat/mcp/servers/:serverId/oauth/start`).
+   */
+  startMcpOAuth?(
+    serverId: string,
+    request?: StartMcpOAuthRequest,
+  ): Promise<StartMcpOAuthResponse>;
+  /**
+   * Disconnects an OAuth-enabled MCP server for the signed-in user, deleting
+   * stored tokens and closing per-user connections
+   * (`DELETE /api/ai-chat/mcp/servers/:serverId/oauth`).
+   */
+  disconnectMcpOAuth?(serverId: string): Promise<void>;
 }
 
 /**
@@ -530,3 +550,43 @@ export interface AiChatIdpTokenApi {
 export const aiChatIdpTokenApiRef = createApiRef<AiChatIdpTokenApi>({
   id: 'plugin.ai-chat.idp-token',
 });
+
+/**
+ * Per-user OAuth connection status for an MCP server.
+ *
+ * @public
+ */
+export type McpOAuthServerStatus =
+  | 'connected'
+  | 'disconnected'
+  | 'reauth_required';
+
+/**
+ * OAuth-enabled MCP server entry returned by `GET /api/ai-chat/mcp/servers`.
+ *
+ * @public
+ */
+export interface McpOAuthServer {
+  id: string;
+  prefix: string;
+  status: McpOAuthServerStatus;
+  expiresAt?: string;
+}
+
+/**
+ * Request body for `POST /api/ai-chat/mcp/servers/:serverId/oauth/start`.
+ *
+ * @public
+ */
+export interface StartMcpOAuthRequest {
+  redirectAfter?: string;
+}
+
+/**
+ * Response body for `POST /api/ai-chat/mcp/servers/:serverId/oauth/start`.
+ *
+ * @public
+ */
+export interface StartMcpOAuthResponse {
+  authorizationUrl: string;
+}
