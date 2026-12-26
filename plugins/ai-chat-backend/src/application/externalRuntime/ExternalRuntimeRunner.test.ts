@@ -744,4 +744,79 @@ describe('ExternalRuntimeRunner cancellation race and remote error events', () =
     expect(msg).toContain('[REDACTED]');
     expect(msg.length).toBeLessThanOrEqual(501);
   });
+
+  it('forwards idpToken ONLY when runtimeOptions.auth.type is oauth2-token-exchange and records auth.required events', async () => {
+    const seenTokens: Array<string | undefined> = [];
+    const runtime: AgentRuntime = {
+      id: 'a2a',
+      async *runTurn(input) {
+        seenTokens.push(input.context.idpToken);
+        yield {
+          type: 'thread.state',
+          externalConversationId: 'ctx-auth',
+          externalTaskId: 'task-auth-1',
+          awaitingInput: true,
+        };
+        yield {
+          type: 'auth.required',
+          targetId: 'corp-a2a',
+          message: 'Please connect your account.',
+        };
+      },
+    };
+
+    const items = makeItemLog();
+    const externalThreads = makeExternalThreads();
+    const runner = new ExternalRuntimeRunner({
+      runtimes: new Map([['a2a', runtime]]),
+      items,
+      externalThreads,
+      dispatchAuth: { current: () => ({ idpToken: 'idp-a' }) },
+      clock,
+      ids: makeIds(),
+      logger: fakeLogger(),
+    });
+
+    // 1. Static / unset auth MUST NOT receive idpToken.
+    await collect(
+      runner.execute(
+        makeRequest({
+          runtime: 'a2a',
+          runtimeOptions: {
+            agentCardUrl: 'https://agent.example.com',
+            auth: { type: 'bearer', token: 'tok-a' },
+          },
+        }),
+      ),
+    );
+    expect(seenTokens[0]).toBeUndefined();
+
+    // 2. Explicit oauth2-token-exchange receives idpToken AND auth.required is persisted with externalTaskId.
+    const events = await collect(
+      runner.execute(
+        makeRequest({
+          runtime: 'a2a',
+          runtimeOptions: {
+            agentCardUrl: 'https://agent.example.com',
+            auth: { type: 'oauth2-token-exchange', audience: 'a2a-bot' },
+          },
+        }),
+      ),
+    );
+    expect(seenTokens[1]).toBe('idp-a');
+    expect(events[events.length - 1]).toEqual({
+      type: 'run.ended',
+      outcome: { status: 'completed' },
+    });
+    const authResult = items.all.find(i => i.kind === 'tool_result') as
+      | (Item & { output?: unknown })
+      | undefined;
+    expect(authResult?.output).toEqual({
+      version: 1,
+      kind: 'ai-chat.auth-required',
+      targetId: 'corp-a2a',
+      message: 'Please connect your account.',
+      externalTaskId: 'task-auth-1',
+    });
+  });
 });

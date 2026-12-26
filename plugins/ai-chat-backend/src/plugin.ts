@@ -31,6 +31,7 @@ import {
   aiChatMcpCredentialsExtensionPoint,
   aiChatModelsExtensionPoint,
   aiChatRunItemsExtensionPoint,
+  aiChatTokenExchangeExtensionPoint,
   type DelegationWorkflowClient,
   type McpCredentialsProvider as NodeMcpCredentialsProvider,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
@@ -67,6 +68,7 @@ import {
 } from './adapters/persistence';
 import { SystemClock, UuidGenerator } from './adapters/system';
 import { dispatchAuth } from './adapters/tokenExchange/context';
+import { DeferredTokenExchangeHandle } from './adapters/tokenExchange/DeferredTokenExchangeHandle';
 import { ToolLoadingMissWarner } from './adapters/tools/ToolLoadingMissWarner';
 import {
   DEFAULT_MODEL_ID,
@@ -164,6 +166,10 @@ export const aiChatPlugin = createBackendPlugin({
             : undefined;
       },
     });
+    const tokenExchangeHandle = new DeferredTokenExchangeHandle();
+    env.registerExtensionPoint(aiChatTokenExchangeExtensionPoint, {
+      getTokenExchangeHandle: () => tokenExchangeHandle,
+    });
     env.registerInit({
       deps: {
         logger: coreServices.logger,
@@ -215,6 +221,7 @@ export const aiChatPlugin = createBackendPlugin({
         });
 
         const aiChat = readAiChatConfig(config);
+        tokenExchangeHandle.setDefaults(aiChat.tokenExchange);
         const mcp = readMcpConfig(config);
         const skills = await wireSkills({
           aiChat,

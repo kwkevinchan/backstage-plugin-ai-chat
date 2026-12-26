@@ -28,8 +28,22 @@ import type { AttachmentStore, EntityReader, ExternalThread } from '../ports';
  * entities as this user may read them, and the thread on the other side. The
  * content of an image is read only when the runtime asks for it.
  */
+function wantsTokenExchangeIdpToken(
+  runtimeOptions: Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  const auth = runtimeOptions?.auth;
+  if (!auth || typeof auth !== 'object' || Array.isArray(auth)) {
+    return false;
+  }
+  return (auth as { type?: unknown }).type === 'oauth2-token-exchange';
+}
+
 export async function buildTurnInput(
-  deps: { attachments?: AttachmentStore; entities?: EntityReader },
+  deps: {
+    attachments?: AttachmentStore;
+    entities?: EntityReader;
+    dispatchAuth?: { current(): { idpToken?: string } | undefined };
+  },
   turn: {
     req: AdvanceRunRequest;
     userMessage: (Item & UserMessageBody) | undefined;
@@ -88,6 +102,10 @@ export async function buildTurnInput(
         }))
       : undefined;
 
+  const idpToken = wantsTokenExchangeIdpToken(req.agent.runtimeOptions)
+    ? deps.dispatchAuth?.current()?.idpToken
+    : undefined;
+
   return {
     sessionId,
     runId,
@@ -103,6 +121,7 @@ export async function buildTurnInput(
       ...(page !== undefined && { page }),
       ...(entitySummary !== undefined && { entitySummary }),
       ...(references && references.length > 0 && { references }),
+      ...(idpToken !== undefined && { idpToken }),
     },
     ...(thread && {
       thread: {

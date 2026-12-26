@@ -1,0 +1,152 @@
+/*
+ * Copyright 2026 The backstage-plugin-ai-chat Authors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import express from 'express';
+import type { HttpAuthService } from '@backstage/backend-plugin-api';
+import {
+  AuthenticationError,
+  InputError,
+  NotAllowedError,
+} from '@backstage/errors';
+import { assertValidTargetId, type A2AOAuthManager } from './A2AOAuthManager';
+
+async function requireUserRef(
+  httpAuth: HttpAuthService,
+  req: express.Request,
+): Promise<string> {
+  const credentials = await httpAuth.credentials(req, {
+    allow: ['user'],
+  });
+  const principal = credentials.principal as {
+    type?: string;
+    userEntityRef?: string;
+  };
+  if (principal.type !== 'user' || !principal.userEntityRef) {
+    throw new NotAllowedError(
+      'A2A OAuth routes require signed-in user credentials',
+    );
+  }
+  return principal.userEntityRef;
+}
+
+function readOptionalString(value: unknown, field: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') {
+    throw new InputError(`${field} must be a string`);
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/**
+ * Mounts the per-user A2A OAuth 2.1 HTTP routes under `/api/ai-chat`:
+ * - `GET /a2a/targets`
+ * - `POST /a2a/targets/:targetId/oauth/start`
+ * - `GET /a2a/oauth/callback` (unauthenticated; validated by single-use PKCE state + `iss`)
+ * - `DELETE /a2a/targets/:targetId/oauth`
+ */
+export function createA2AOAuthRouter(deps: {
+  httpAuth: HttpAuthService;
+  manager: A2AOAuthManager;
+}): express.Router {
+  const router = express.Router();
+  router.use('/a2a', express.json({ limit: '16kb' }));
+
+  router.get('/a2a/targets', async (req, res, next) => {
+    try {
+      const userRef = await requireUserRef(deps.httpAuth, req);
+      const targets = await deps.manager.listTargets(userRef);
+      res.status(200).json({ targets });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post('/a2a/targets/:targetId/oauth/start', async (req, res, next) => {
+    try {
+      const userRef = await requireUserRef(deps.httpAuth, req);
+      const targetId = assertValidTargetId(req.params.targetId);
+      const body =
+        req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+          ? (req.body as Record<string, unknown>)
+          : {};
+      const redirectAfter = readOptionalString(
+        body.redirectAfter,
+        'redirectAfter',
+      );
+      const sessionId = readOptionalString(body.sessionId, 'sessionId');
+      const externalTaskId = readOptionalString(
+        body.externalTaskId,
+        'externalTaskId',
+      );
+      const result = await deps.manager.startAuthorization(targetId, userRef, {
+        ...(redirectAfter ? { redirectAfter } : {}),
+        ...(sessionId ? { sessionId } : {}),
+        ...(externalTaskId ? { externalTaskId } : {}),
+      });
+      res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get('/a2a/oauth/callback', async (req, res, next) => {
+    try {
+      const query = req.query as Record<string, unknown>;
+      const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+      const result = await deps.manager.handleCallback({
+        state: str(query.state),
+        code: str(query.code),
+        iss: str(query.iss),
+        error: str(query.error),
+      });
+      res.redirect(302, result.redirectUrl);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.delete('/a2a/targets/:targetId/oauth', async (req, res, next) => {
+    try {
+      const userRef = await requireUserRef(deps.httpAuth, req);
+      const targetId = assertValidTargetId(req.params.targetId);
+      await deps.manager.disconnect(targetId, userRef);
+      res.status(204).end();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Translate Backstage AuthenticationError cleanly if not handled upstream.
+  router.use(
+    (
+      err: unknown,
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) => {
+      if (err instanceof AuthenticationError) {
+        res.status(401).json({
+          error: { name: err.name, message: err.message },
+        });
+        return;
+      }
+      next(err);
+    },
+  );
+
+  return router;
+}

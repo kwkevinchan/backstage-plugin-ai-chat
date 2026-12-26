@@ -79,6 +79,7 @@ export type AgentRuntimeTurnInput = {
       ref: string;
       summary: string;
     }[];
+    idpToken?: string;
   };
   thread?: {
     externalConversationId?: string;
@@ -204,6 +205,45 @@ export interface AiChatRunItemsReader {
     runId: string;
     userRef: string;
   }): Promise<AiChatRunItems | undefined>;
+}
+
+// @public
+export interface AiChatTokenExchangeExtensionPoint {
+  // (undocumented)
+  getTokenExchangeHandle(): AiChatTokenExchangeHandle;
+}
+
+// @public
+export const aiChatTokenExchangeExtensionPoint: ExtensionPoint<AiChatTokenExchangeExtensionPoint>;
+
+// @public
+export interface AiChatTokenExchangeHandle {
+  // (undocumented)
+  exchange(
+    request: AiChatTokenExchangeRequest,
+  ): Promise<AiChatTokenExchangeResult>;
+}
+
+// @public
+export interface AiChatTokenExchangeRequest {
+  audience: string;
+  clientId?: string;
+  clientSecret?: string;
+  scope?: string;
+  signal?: AbortSignal;
+  subjectToken?: string;
+  timeoutMs?: number;
+  tokenUrl?: string;
+}
+
+// @public
+export interface AiChatTokenExchangeResult {
+  // (undocumented)
+  accessToken: string;
+  // (undocumented)
+  expiresIn?: number;
+  // (undocumented)
+  refreshToken?: string;
 }
 
 // @public
@@ -653,6 +693,12 @@ export type ExternalRuntimeEvent =
   | {
       type: 'error';
       message: string;
+    }
+  | {
+      type: 'auth.required';
+      targetId: string;
+      authUrl?: string;
+      message?: string;
     };
 
 export { HookName };

@@ -22,6 +22,7 @@
  */
 
 export { aiChatA2AModule as default, aiChatA2AModule } from './module';
+export { A2AAuthRequiredError } from './A2AAuthResolver';
 export {
   A2A_RUNTIME_ID,
   createA2AAgentRuntime,
@@ -36,7 +37,10 @@ export {
 export {
   parseA2ARuntimeOptions,
   type A2AAuthOptions,
+  type A2AOAuthGlobalConfig,
+  type A2AOAuthUserAuthOptions,
   type A2ARuntimeOptions,
+  type A2ATokenExchangeAuthOptions,
 } from './config';
 export {
   assertSafeA2AUrl,

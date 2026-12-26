@@ -67,16 +67,19 @@ export type A2AStreamState = {
   lastContextId?: string;
   lastStatusSummary?: string;
   secrets: readonly string[];
+  targetId?: string;
 };
 
 export function createA2AStreamState(
   secrets: readonly string[] = [],
+  targetId?: string,
 ): A2AStreamState {
   return {
     emittedText: false,
     emittedArtifactIds: new Set<string>(),
     pendingArtifacts: new Map<string, BufferedArtifact>(),
     secrets,
+    ...(targetId ? { targetId } : {}),
   };
 }
 
@@ -352,6 +355,7 @@ export function mapTaskSnapshot(
   alreadyEmittedText: boolean,
   emittedArtifactIds: Set<string>,
   secrets: readonly string[] = [],
+  targetId?: string,
 ): ExternalRuntimeEvent[] {
   const events: ExternalRuntimeEvent[] = [];
   const state = task.status?.state ?? TaskState.TASK_STATE_UNSPECIFIED;
@@ -393,11 +397,25 @@ export function mapTaskSnapshot(
       type: 'text.delta',
       text: 'The remote A2A task was canceled.',
     });
-  } else if (state === TaskState.TASK_STATE_AUTH_REQUIRED && !emittedAnyText) {
-    events.push({
-      type: 'text.delta',
-      text: 'Authentication is required by the remote A2A agent to continue this task.',
-    });
+  } else if (state === TaskState.TASK_STATE_AUTH_REQUIRED) {
+    const remoteMsg = extractMessageText(task.status?.message);
+    if (targetId) {
+      events.push({
+        type: 'auth.required',
+        targetId,
+        ...(remoteMsg
+          ? { message: sanitizeErrorForLog(remoteMsg, secrets) }
+          : {
+              message:
+                'Authentication is required by the remote A2A agent to continue this task.',
+            }),
+      });
+    } else if (!emittedAnyText) {
+      events.push({
+        type: 'text.delta',
+        text: 'Authentication is required by the remote A2A agent to continue this task.',
+      });
+    }
   }
 
   for (const artifact of task.artifacts ?? []) {
@@ -476,15 +494,27 @@ export function mapStreamChunk(
           type: 'text.delta',
           text: 'The remote A2A task was canceled.',
         });
-      } else if (
-        state === TaskState.TASK_STATE_AUTH_REQUIRED &&
-        !streamState.emittedText
-      ) {
-        streamState.emittedText = true;
-        events.push({
-          type: 'text.delta',
-          text: 'Authentication is required by the remote A2A agent to continue this task.',
-        });
+      } else if (state === TaskState.TASK_STATE_AUTH_REQUIRED) {
+        if (streamState.targetId) {
+          events.push({
+            type: 'auth.required',
+            targetId: streamState.targetId,
+            ...(statusText
+              ? {
+                  message: sanitizeErrorForLog(statusText, streamState.secrets),
+                }
+              : {
+                  message:
+                    'Authentication is required by the remote A2A agent to continue this task.',
+                }),
+          });
+        } else if (!streamState.emittedText) {
+          streamState.emittedText = true;
+          events.push({
+            type: 'text.delta',
+            text: 'Authentication is required by the remote A2A agent to continue this task.',
+          });
+        }
       }
 
       if (isTerminal) {
@@ -555,6 +585,7 @@ export function mapStreamChunk(
         streamState.emittedText,
         streamState.emittedArtifactIds,
         streamState.secrets,
+        streamState.targetId,
       );
       if (snapshotEvents.some(e => e.type === 'text.delta')) {
         streamState.emittedText = true;

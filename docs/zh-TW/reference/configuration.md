@@ -1104,6 +1104,16 @@ actionScopeGateway:
 ```yaml
 aiChat:
   a2a:
+    # 個人 A2A OAuth 2.1（auth.type: oauth2-user）的全域設定。
+    # 只要有任何 A2A 目標或 A2A Agent 啟用 oauth2-user 即為必填。
+    oauth:
+      # 32 位元組加密金鑰（base64 或 64 字元 hex），以 AES-256-GCM 靜態加密保存個人 A2A OAuth 權杖。密鑰欄位。
+      encryptionKey: ${A2A_OAUTH_ENCRYPTION_KEY}
+      # 向授權伺服器註冊的 OAuth 回呼網址。
+      # 預設：<backend.baseUrl>/api/ai-chat/a2a/oauth/callback。
+      redirectUri: https://backstage.example.com/api/ai-chat/a2a/oauth/callback
+      # OAuth 回呼完成後導回前端的基底網址。預設：app.baseUrl。
+      frontendReturnBaseUrl: https://backstage.example.com
     targets:
       # 鍵是目標 id。模組在啟動時讀取並檢查每個目標。
       billing-agent:
@@ -1113,9 +1123,9 @@ aiChat:
         # agentCardUrl 是 base URL 時，Agent Card 的路徑。
         # 預設：A2A SDK 的預設路徑 .well-known/agent-card.json。
         agentCardPath: .well-known/agent-card.json
-        # 送給 Agent 的固定憑證。Backstage 使用者的 token 永遠不轉送。預設：不送憑證。
+        # 送給 Agent 的認證設定。Backstage 使用者的原始 token 永遠不直接轉送。預設：不送憑證。
         auth:
-          # bearer 或 apiKey。設了 auth 時必填。
+          # bearer、apiKey、oauth2-client-credentials、oauth2-token-exchange 或 oauth2-user。設了 auth 時必填。
           type: apiKey
           # type 是 bearer 時必填，以 Authorization: Bearer <token> 送出。密鑰欄位。
           token: ${A2A_TOKEN}
@@ -1123,12 +1133,44 @@ aiChat:
           apiKey: ${A2A_API_KEY}
           # type 是 apiKey 時，放 API key 的標頭。預設：X-API-Key。
           headerName: X-API-Key
+          # OAuth 2.0 權杖端點網址。oauth2-client-credentials 必填；oauth2-token-exchange 與 oauth2-user 為選填覆寫。
+          tokenUrl: https://idp.example.com/realms/main/protocol/openid-connect/token
+          # oauth2-user 用的授權端點網址覆寫（split-horizon 或靜態設定用）。
+          authorizationUrl: https://idp.example.com/realms/main/protocol/openid-connect/auth
+          # oauth2-user 用的選填 RFC 7009 撤銷端點網址覆寫。
+          revocationUrl: https://idp.example.com/realms/main/protocol/openid-connect/revoke
+          # OAuth client id。oauth2-client-credentials 與 oauth2-user 必填；oauth2-token-exchange 為選填覆寫。
+          clientId: backstage-a2a
+          # OAuth client secret。oauth2-client-credentials 必填；oauth2-token-exchange 與 oauth2-user 選填。密鑰欄位。
+          clientSecret: ${A2A_CLIENT_SECRET}
+          # 目標受眾（audience）。oauth2-token-exchange 必填；oauth2-client-credentials 選填。
+          audience: billing-a2a
+          # 以空白分隔的 OAuth scope 字串，供 oauth2-client-credentials 或 oauth2-token-exchange 使用。
+          scope: a2a:invoke
+          # oauth2-user 授權流程請求的 scope 清單（例如帶 Audience Mapper 的 Keycloak Client Scopes）。
+          scopes:
+            - openid
+            - billing-a2a
+          # oauth2-user 模式下用於核對探索中繼資料與 RFC 9207 回呼 iss 的預期簽發者網址。
+          expectedIssuer: https://idp.example.com/realms/main
+          # oauth2-client-credentials 權杖到期前提前刷新的秒數。預設：60。
+          refreshSkewSeconds: 60
+          # oauth2-user 是否允許 http: 的 OAuth 端點（僅限開發環境）。預設：false。
+          allowHttp: false
+          # oauth2-user 是否允許 loopback／私有網路 OAuth 端點（僅限受控內部／開發環境）。預設：false。
+          allowPrivateNetwork: false
         # false 時，即使 Agent Card 宣告支援串流，也用同步的 SendMessage。預設：true。
         streaming: true
         # Agent Card 的快取秒數，0 或正數。預設：300。
         cardCacheTtlSeconds: 300
         # a2a:send-message、a2a:get-task 與 a2a:cancel-task 的單次請求逾時秒數。預設：30。
         timeoutSeconds: 30
+        # 任務維持 WORKING／SUBMITTED 時轉交長任務前的同步等待總秒數上限。預設：60。
+        syncWaitSeconds: 60
+        # 轉交長任務時選填使用的 asyncTaskSource id。
+        asyncTaskSource: a2a-billing
+        # true 時，若遠端 Agent Card 的 defaultInputModes 宣告 image/*，則轉送圖片附件。預設：false。
+        images: false
         # true 時，除了 https: 也允許 http:。預設：false。
         allowHttp: false
         # true 時，允許 loopback 和私有網路位址。預設：false。
@@ -1141,6 +1183,7 @@ aiChat:
 
 - 對外的請求經過 SSRF 檢查。見[安全參考](security.md#外部呼叫的-ssrf-防護)。
 - 憑證只加在第一個來源（origin）的請求上。重新導向到別的來源時，不帶憑證。
+- `runtime: a2a`（`runtimeOptions`）與 `a2a:*` Actions（`aiChat.a2a.targets.<id>`）共用同一套五種 `auth.type` 模式（`bearer`、`apiKey`、`oauth2-client-credentials`、`oauth2-token-exchange`、`oauth2-user`）。個人模式（`oauth2-user` 與 `oauth2-token-exchange`）採嚴格 Fail-Closed，絕不回退為靜態憑證或匿名請求。
 
 ## 知識檢索（`aiChat.knowledge`）
 

@@ -19,6 +19,7 @@ import type { LoggerService } from '@backstage/backend-plugin-api';
 import type {
   AgentRuntime,
   AgentRuntimeTurnInput,
+  AiChatTokenExchangeHandle,
   ExternalRuntimeEvent,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import {
@@ -29,6 +30,7 @@ import {
   type Part,
   type SendMessageRequest,
 } from '@a2a-js/sdk';
+import { A2AAuthRequiredError, A2AAuthResolver } from './A2AAuthResolver';
 import { createA2AClientResolver, isTaskResult } from './a2aClient';
 import {
   createA2AStreamState,
@@ -72,6 +74,11 @@ export type A2AAgentRuntimeDeps = {
    * hands off to the async task panel.
    */
   targets?: Readonly<Record<string, A2AActionTarget>>;
+  /**
+   * Optional RFC 8693 token exchange handle used when an A2A agent enables
+   * `auth.type: 'oauth2-token-exchange'`.
+   */
+  tokenExchange?: AiChatTokenExchangeHandle;
 };
 
 const MAX_REFERENCES_CHARS = 8_000;
@@ -306,7 +313,26 @@ async function buildSendMessageRequest(
 export function createA2AAgentRuntime(
   deps: A2AAgentRuntimeDeps = {},
 ): AgentRuntime {
-  const resolveCardAndClient = createA2AClientResolver(deps);
+  const authResolver = new A2AAuthResolver({
+    fetchImpl: deps.fetchImpl,
+    dnsLookup: deps.dnsLookup,
+    now: deps.now,
+    tokenExchange: deps.tokenExchange,
+  });
+  return createA2AAgentRuntimeWithAuth(deps, authResolver);
+}
+
+/** Package-internal factory sharing a single {@link A2AAuthResolver} with actions. */
+export function createA2AAgentRuntimeWithAuth(
+  deps: A2AAgentRuntimeDeps,
+  authResolver: A2AAuthResolver,
+): AgentRuntime {
+  const resolveCardAndClient = createA2AClientResolver({
+    fetchImpl: deps.fetchImpl,
+    dnsLookup: deps.dnsLookup,
+    now: deps.now,
+    authResolver,
+  });
 
   return {
     id: A2A_RUNTIME_ID,
@@ -323,13 +349,18 @@ export function createA2AAgentRuntime(
       const secrets = collectSecrets(options.auth);
 
       try {
-        const { card, client } = await resolveCardAndClient(options);
+        const { card, client } = await resolveCardAndClient(options, {
+          targetId: input.agentId,
+          userRef: input.context.userEntityRef,
+          idpToken: input.context.idpToken,
+          signal: input.signal,
+        });
         const request = await buildSendMessageRequest(input, card, options);
         const useStreaming =
           options.streaming && Boolean(card.capabilities?.streaming);
 
         if (useStreaming) {
-          const streamState = createA2AStreamState(secrets);
+          const streamState = createA2AStreamState(secrets, input.agentId);
           const waitController = new AbortController();
           let timedOut = false;
           const onCallerAbort = () => waitController.abort();
@@ -352,6 +383,9 @@ export function createA2AAgentRuntime(
               }
             } catch (streamErr) {
               if (input.signal.aborted) return;
+              if (streamErr instanceof A2AAuthRequiredError) {
+                throw streamErr;
+              }
               if (
                 timedOut ||
                 (streamState.lastState !== undefined &&
@@ -385,6 +419,9 @@ export function createA2AAgentRuntime(
                 }
               } catch (resubErr) {
                 if (input.signal.aborted) return;
+                if (resubErr instanceof A2AAuthRequiredError) {
+                  throw resubErr;
+                }
                 if (!timedOut && !streamEndedEarly) {
                   deps.logger?.warn('A2A resubscribeTask ended early', {
                     agentId: input.agentId,
@@ -435,6 +472,7 @@ export function createA2AAgentRuntime(
             false,
             new Set(),
             secrets,
+            input.agentId,
           );
           let emittedText = false;
           for (const ev of snapshotEvents) {
@@ -463,6 +501,26 @@ export function createA2AAgentRuntime(
         }
       } catch (err) {
         if (input.signal.aborted) {
+          return;
+        }
+        if (err instanceof A2AAuthRequiredError) {
+          yield {
+            type: 'thread.state',
+            ...(input.thread?.externalConversationId
+              ? {
+                  externalConversationId: input.thread.externalConversationId,
+                }
+              : {}),
+            ...(input.thread?.externalTaskId
+              ? { externalTaskId: input.thread.externalTaskId }
+              : {}),
+            awaitingInput: true,
+          };
+          yield {
+            type: 'auth.required',
+            targetId: err.targetId,
+            message: err.message,
+          };
           return;
         }
         deps.logger?.error('A2A runtime turn failed', {

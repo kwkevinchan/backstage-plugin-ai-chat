@@ -106,6 +106,18 @@ export type ExternalRuntimeEvent =
        */
       type: 'error';
       message: string;
+    }
+  | {
+      /**
+       * Signals that the remote agent requires per-user authorization (for
+       * example A2A `TASK_STATE_AUTH_REQUIRED`). When a local OAuth flow or
+       * `authUrl` is available, the host records a structured authorization
+       * prompt while preserving `externalTaskId` for resumption.
+       */
+      type: 'auth.required';
+      targetId: string;
+      authUrl?: string;
+      message?: string;
     };
 
 /**
@@ -135,6 +147,13 @@ export type AgentRuntimeTurnInput = {
     page?: { path: string; entityRef?: string };
     entitySummary?: string;
     references?: readonly { ref: string; summary: string }[];
+    /**
+     * Current user's identity-provider access token, supplied ONLY when the
+     * agent explicitly enables RFC 8693 token exchange
+     * (`auth.type: 'oauth2-token-exchange'`). Omitted for all other agents so
+     * raw user tokens are never exposed by default.
+     */
+    idpToken?: string;
   };
   /** Stored remote thread pointer from earlier turns, if any. */
   thread?: {
