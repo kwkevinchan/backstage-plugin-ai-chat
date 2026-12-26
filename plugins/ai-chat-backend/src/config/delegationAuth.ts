@@ -20,7 +20,7 @@ import { ASYNC_TASK_GRANT_MAX_TTL_SECONDS } from '@kwkevinchan/backstage-plugin-
 import type {
   DelegationGrantConfig,
   DelegationOfflineAuthConfig,
-} from '../application/ports/DelegationStore';
+} from '../domain';
 import {
   assertHttpUrl,
   readEncryptionKey,

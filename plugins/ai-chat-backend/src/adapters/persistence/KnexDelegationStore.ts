@@ -30,6 +30,7 @@ import type {
   DeliverReportIdempotentInput,
   DeliverReportIdempotentResult,
 } from '../../application/ports/DelegationStore';
+import { ACTIVE_DELEGATION_STATUSES } from '../../domain';
 import { reserveSeq, writeItems } from './transactions';
 import { isUniqueViolation } from './uniqueViolation';
 
@@ -97,12 +98,6 @@ type RecordRow = {
   created_at: string;
   updated_at: string;
 };
-
-const ACTIVE_STATUSES: ChatDelegationStatus[] = [
-  'queued',
-  'running',
-  'waiting_approval',
-];
 
 function toDraft(row: DraftRow): DelegationDraftRecord {
   return {
@@ -402,7 +397,7 @@ export class KnexDelegationStore implements DelegationStore {
   ): Promise<DelegationWorkflowRecord[]> {
     const rows = await this.knex<RecordRow>('delegation_records')
       .where({ session_id: sessionId })
-      .whereIn('status', ACTIVE_STATUSES)
+      .whereIn('status', ACTIVE_DELEGATION_STATUSES)
       .orderBy('created_at', 'desc');
     return rows.map(toRecord);
   }
@@ -426,7 +421,7 @@ export class KnexDelegationStore implements DelegationStore {
   async hasActiveRecordForSession(sessionId: string): Promise<boolean> {
     const row = await this.knex<RecordRow>('delegation_records')
       .where({ session_id: sessionId })
-      .whereIn('status', ACTIVE_STATUSES)
+      .whereIn('status', ACTIVE_DELEGATION_STATUSES)
       .first('id');
     return Boolean(row);
   }

@@ -21,32 +21,7 @@ import type {
   DelegationBudgetLimit,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { DelegationTargetSpec } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import type { DraftWorkflow } from '../../domain';
-
-/** Human-identity grant signing configuration for starting external delegation workflows. */
-export type DelegationGrantConfig = {
-  secret: string;
-  audience: string;
-  action: string;
-  ttlSeconds: number;
-};
-
-/** OAuth 2.0 Authorization Code + PKCE offline token settings. */
-export type DelegationOfflineAuthConfig = {
-  enabled: boolean;
-  authorizationUrl: string;
-  tokenUrl: string;
-  clientId: string;
-  clientSecret: string;
-  redirectUri: string;
-  /** 32-byte key used for direct JWE (`A256GCM`) ticket sealing. */
-  encryptionKey: Buffer;
-  readScopes: string[];
-  writeScopes: string[];
-  ticketTtlSeconds: number;
-  timeoutMs: number;
-  frontendReturnBaseUrl?: string;
-};
+import type { DelegationOfflineAuthConfig, DraftWorkflow } from '../../domain';
 
 /** Port for cryptographic primitives, PKCE generation, JWE sealing, and OAuth code exchange. */
 export interface DelegationOfflineAuthPort {

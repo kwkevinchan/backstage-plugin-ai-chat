@@ -15,11 +15,11 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import type {
-  DelegationOfflineAuthConfig,
-  DelegationOfflineAuthPort,
-} from '../../application/ports/DelegationStore';
-import { DelegationWorkflowError } from '../../domain';
+import type { DelegationOfflineAuthPort } from '../../application/ports/DelegationStore';
+import {
+  DelegationWorkflowError,
+  type DelegationOfflineAuthConfig,
+} from '../../domain';
 import { sealOfflineRefreshTicket } from '../tokenExchange/jwe';
 
 /**

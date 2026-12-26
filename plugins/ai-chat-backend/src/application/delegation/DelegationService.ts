@@ -55,10 +55,13 @@ import {
   DelegationOAuthStateInvalid,
   DelegationWorkflowError,
   evaluateAutoApproveEligibility,
+  hasDelegationEnded,
   matchesEntityDenyList,
   planHasWorkflowSteps,
   planRequiresWriteScope,
   type DraftAvailableTool,
+  type DelegationGrantConfig,
+  type DelegationOfflineAuthConfig,
   type DelegationPlanOrigin,
   type DraftConversation,
   type DraftWorkflow,
@@ -77,8 +80,6 @@ import type {
 } from '../ports';
 import type {
   DelegationDraftRecord,
-  DelegationGrantConfig,
-  DelegationOfflineAuthConfig,
   DelegationOfflineAuthPort,
   DelegationStore,
   DelegationWorkflowRecord,
@@ -98,15 +99,6 @@ export const DEFAULT_OAUTH_STATE_TTL_SECONDS = 600;
 /** Full Backstage action id used by the orchestrator to deliver finalized reports. */
 export const DELIVER_DELEGATION_RESULT_ACTION_ID =
   'ai-chat:deliver-delegation-result';
-
-const TERMINAL_STATUSES: ReadonlySet<ChatDelegationStatus> = new Set([
-  'completed',
-  'failed',
-  'stopped',
-  'cancelled',
-  'timed_out',
-  'expired',
-]);
 
 function toWorkspaceKey(raw: string): string {
   const normalized = raw
@@ -1089,7 +1081,7 @@ export class DelegationService {
       ) {
         return true;
       }
-      if (!TERMINAL_STATUSES.has(rec.status)) {
+      if (!hasDelegationEnded(rec.status)) {
         try {
           const live = await this.options.workflowClient.getStatus({
             workflowId: rec.workflowId,
@@ -1311,7 +1303,7 @@ export class DelegationService {
   ): Promise<ChatDelegationSummary> {
     const plan = safeParseStoredPlan(record.planJson);
     const shouldQuery =
-      !TERMINAL_STATUSES.has(record.status) ||
+      !hasDelegationEnded(record.status) ||
       (options.deliverFallbackReport && !record.reportDeliveredAt);
     if (!shouldQuery) {
       return toPublicSummary(record, undefined, plan);
@@ -1333,7 +1325,7 @@ export class DelegationService {
 
     const nowIso = this.options.clock.now().toISOString();
     if (!live) {
-      if (TERMINAL_STATUSES.has(record.status)) {
+      if (hasDelegationEnded(record.status)) {
         return toPublicSummary(record, undefined, plan);
       }
       const terminalStatus: ChatDelegationStatus =
@@ -1387,10 +1379,7 @@ export class DelegationService {
     if (endReason === undefined) {
       if (closedWithoutResult) {
         endReason = 'Delegation workflow closed without finalizing a result';
-      } else if (
-        TERMINAL_STATUSES.has(effectiveStatus) &&
-        !live.resultFinalized
-      ) {
+      } else if (hasDelegationEnded(effectiveStatus) && !live.resultFinalized) {
         endReason =
           record.endReason ??
           'Delegation workflow ended without a finalized result';

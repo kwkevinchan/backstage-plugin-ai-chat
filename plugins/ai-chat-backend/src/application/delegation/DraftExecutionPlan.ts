@@ -35,7 +35,7 @@ import {
   sanitizeAndClampPlan,
   type ExecutionPlanDraftInput,
   type RawExecutionPlanDraft,
-} from '../../domain/delegationPlan';
+} from '../../domain/delegation';
 import { supportedReasoningEffort } from '../models';
 import type { Logger } from '../ports';
 import {
