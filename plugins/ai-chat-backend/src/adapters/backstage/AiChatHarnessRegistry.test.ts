@@ -571,6 +571,28 @@ describe('AiChatHarnessRegistry', () => {
         'pager service',
       );
     });
+
+    it('preserves placement: "prefix" on registered context providers and rejects invalid placement', () => {
+      const registry = new AiChatHarnessRegistry();
+      registry.addContextProvider({
+        id: 'core-mem',
+        placement: 'prefix',
+        provide: () => 'core',
+      });
+      const [wrapped] = registry.extensions({
+        logger,
+        maxToolOutputChars: 100,
+      }).contextProviders!;
+      expect(wrapped.placement).toBe('prefix');
+
+      expect(() =>
+        registry.addContextProvider({
+          id: 'bad-placement',
+          placement: 'system' as never,
+          provide: () => 'nope',
+        }),
+      ).toThrow(/placement must be "prefix" or "trailing"/);
+    });
   });
 
   describe('skill providers', () => {

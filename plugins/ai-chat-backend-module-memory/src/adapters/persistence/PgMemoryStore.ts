@@ -15,14 +15,17 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import type { Knex } from 'knex';
+import type { LoggerService } from '@backstage/backend-plugin-api';
 import { InputError } from '@backstage/errors';
+import type { Knex } from 'knex';
 import type {
   MemoryClock,
+  MemoryEmbeddingClient,
   MemoryStore,
   MemoryStoreCapabilities,
 } from '../../application/ports';
 import {
+  assertOptionalBoolean,
   assertOptionalMemoryKind,
   assertUserRef,
   DEFAULT_MAX_MEMORIES_PER_USER,
@@ -48,12 +51,22 @@ import {
   isExpired,
   kindOfNewMemory,
   pickEvictions,
+  pinnedOfNewMemory,
+  pinnedWhenUpdated,
   planNearDuplicateMerges,
   sourceAndKindWhenStoredAgain,
 } from '../../domain/retention';
+import {
+  DEFAULT_RRF_K,
+  DEFAULT_VECTOR_MIN_SIMILARITY,
+  fuseRrfRelevance,
+  normalizeFtsRank,
+  scoreMemoryCandidate,
+} from '../../domain/scoring';
 import { buildMemoryTsQuery } from '../../domain/searchTokens';
 import {
   contentColumns,
+  formatVectorLiteral,
   parseMergedIds,
   rowToRecord,
   TABLE,
@@ -96,6 +109,12 @@ export interface PgMemoryStoreOptions {
   promotionThreshold?: number;
   mergeSimilarityThreshold?: number;
   clock?: MemoryClock;
+  /** Optional embedding client enabling hybrid pgvector + FTS recall. */
+  embeddingClient?: MemoryEmbeddingClient;
+  /** Minimum cosine similarity for semantic candidates (default 0.35). */
+  vectorMinSimilarity?: number;
+  /** Optional logger for non-fatal embedding degradation diagnostics. */
+  logger?: Pick<LoggerService, 'warn' | 'debug'>;
 }
 
 async function countMemories(db: Knex, user: string): Promise<number> {
@@ -115,10 +134,15 @@ function notExpired(now: Date) {
   };
 }
 
+function errorNameOf(err: unknown): string {
+  return err instanceof Error ? err.name : typeof err;
+}
+
 /**
  * PostgreSQL {@link MemoryStore} implementation with dedicated table, strict
- * per-user scoping, `tsvector` full-text search (ASCII + CJK bigrams), and
- * full lifecycle management.
+ * per-user scoping, `tsvector` full-text search (ASCII + CJK bigrams),
+ * optional pgvector hybrid RRF recall, three-dimensional weighted scoring,
+ * transactional per-user advisory locking, and full lifecycle management.
  *
  * @public
  */
@@ -133,6 +157,9 @@ export class PgMemoryStore implements MemoryStore {
   private readonly promotionThreshold: number;
   private readonly mergeSimilarityThreshold: number;
   private readonly clock: MemoryClock;
+  private readonly embeddingClient?: MemoryEmbeddingClient;
+  private readonly vectorMinSimilarity: number;
+  private readonly logger?: Pick<LoggerService, 'warn' | 'debug'>;
 
   constructor(options: PgMemoryStoreOptions) {
     assertPostgresMemoryDatabase(options.db);
@@ -146,6 +173,34 @@ export class PgMemoryStore implements MemoryStore {
     this.mergeSimilarityThreshold =
       options.mergeSimilarityThreshold ?? DEFAULT_MERGE_SIMILARITY_THRESHOLD;
     this.clock = options.clock ?? { now: () => new Date() };
+    this.embeddingClient = options.embeddingClient;
+    this.vectorMinSimilarity =
+      options.vectorMinSimilarity ?? DEFAULT_VECTOR_MIN_SIMILARITY;
+    this.logger = options.logger;
+  }
+
+  private async embedBestEffort(
+    text: string,
+  ): Promise<readonly number[] | null | undefined> {
+    if (!this.embeddingClient) return undefined;
+    try {
+      const vectors = await this.embeddingClient.embed([text]);
+      const vec = vectors[0];
+      if (
+        Array.isArray(vec) &&
+        vec.length === this.embeddingClient.dimensions
+      ) {
+        return vec;
+      }
+      this.logger?.warn('Memory embedding returned unexpected vector length');
+      return null;
+    } catch (err) {
+      this.logger?.warn(
+        'Memory embedding failed; continuing without semantic vector',
+        { errorName: errorNameOf(err) },
+      );
+      return null;
+    }
   }
 
   async upsert(
@@ -155,11 +210,29 @@ export class PgMemoryStore implements MemoryStore {
     const user = assertUserRef(userRef);
     const content = normalizeMemoryContent(input.content);
     const requestedKind = assertOptionalMemoryKind(input.kind);
+    const requestedPinned = assertOptionalBoolean(input.pinned, 'pinned');
+    if (input.source === 'inferred' && requestedPinned === true) {
+      throw new InputError('Inferred memories cannot be pinned');
+    }
 
+    // Compute optional embedding outside the per-user advisory lock so network
+    // latency never holds database locks.
+    const embedding = await this.embedBestEffort(content);
     const now = this.clock.now();
-    await this.expire(user);
 
-    const updatedExisting = await this.db.transaction(async trx => {
+    return this.db.transaction(async trx => {
+      // Serialize expire -> check -> compact -> insert per user so concurrent
+      // upserts can never exceed `maxMemoriesPerUser`.
+      await trx.raw('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', [
+        `ai-chat-memory:${user}`,
+      ]);
+
+      await trx(TABLE)
+        .where({ user_ref: user, kind: 'short_term' })
+        .whereNotNull('expires_at')
+        .andWhere('expires_at', '<=', now)
+        .delete();
+
       let existingRow = input.id
         ? await trx<MemoryRow>(TABLE)
             .where({ user_ref: user, id: input.id })
@@ -176,71 +249,71 @@ export class PgMemoryStore implements MemoryStore {
           .first();
       }
 
-      if (!existingRow) return undefined;
+      if (existingRow) {
+        const existingId = existingRow.id;
+        const { source, kind, pinned } = sourceAndKindWhenStoredAgain(
+          existingRow,
+          input.source,
+          requestedKind,
+          requestedPinned,
+        );
 
-      const existingId = existingRow.id;
-      const { source, kind } = sourceAndKindWhenStoredAgain(
-        existingRow,
-        input.source,
-        requestedKind,
-      );
+        await trx(TABLE)
+          .where({ user_ref: user, id: existingId })
+          .update({
+            ...contentColumns(trx, content, embedding),
+            source,
+            kind,
+            pinned,
+            last_used_at: now,
+            expires_at: expiryOf(kind, now, this.shortTermTtlDays) ?? null,
+            source_session_id:
+              input.sourceSessionId ?? existingRow.source_session_id,
+            source_run_id: input.sourceRunId ?? existingRow.source_run_id,
+          });
 
-      await trx(TABLE)
-        .where({ user_ref: user, id: existingId })
-        .update({
-          ...contentColumns(trx, content),
-          source,
-          kind,
-          last_used_at: now,
-          expires_at: expiryOf(kind, now, this.shortTermTtlDays) ?? null,
-          source_session_id:
-            input.sourceSessionId ?? existingRow.source_session_id,
-          source_run_id: input.sourceRunId ?? existingRow.source_run_id,
-        });
-
-      const updated = await trx<MemoryRow>(TABLE)
-        .where({ user_ref: user, id: existingId })
-        .first();
-      return rowToRecord(updated!);
-    });
-
-    if (updatedExisting) {
-      return { status: 'stored', memory: updatedExisting };
-    }
-
-    const id = input.id ?? randomUUID();
-
-    if ((await countMemories(this.db, user)) >= this.maxMemoriesPerUser) {
-      await this.compactForSlot(user);
-      if ((await countMemories(this.db, user)) >= this.maxMemoriesPerUser) {
-        return {
-          status: 'rejected_full',
-          reason: `Personal memory limit (${this.maxMemoriesPerUser}) reached and all remaining memories are long-term. Delete unused memories to store new ones.`,
-        };
+        const updated = await trx<MemoryRow>(TABLE)
+          .where({ user_ref: user, id: existingId })
+          .first();
+        return { status: 'stored', memory: rowToRecord(updated!) };
       }
-    }
 
-    const kind = kindOfNewMemory(input.source, requestedKind);
+      const kind = kindOfNewMemory(input.source, requestedKind);
+      const pinned = pinnedOfNewMemory(input.source, kind, requestedPinned);
 
-    await this.db(TABLE).insert({
-      id,
-      user_ref: user,
-      ...contentColumns(this.db, content),
-      source: input.source,
-      kind,
-      created_at: now,
-      last_used_at: now,
-      expires_at: expiryOf(kind, now, this.shortTermTtlDays) ?? null,
-      use_count: 0,
-      source_session_id: input.sourceSessionId ?? null,
-      source_run_id: input.sourceRunId ?? null,
-      merged_from_ids: '[]',
+      if ((await countMemories(trx, user)) >= this.maxMemoriesPerUser) {
+        await this.compactInTrx(trx, user, this.maxMemoriesPerUser - 1);
+        if ((await countMemories(trx, user)) >= this.maxMemoriesPerUser) {
+          return {
+            status: 'rejected_full',
+            reason: `Personal memory limit (${this.maxMemoriesPerUser}) reached and all remaining memories are long-term. Organize or delete unused memories to store new ones.`,
+          };
+        }
+      }
+
+      const id = input.id ?? randomUUID();
+
+      await trx(TABLE).insert({
+        id,
+        user_ref: user,
+        ...contentColumns(trx, content, embedding),
+        source: input.source,
+        kind,
+        pinned,
+        created_at: now,
+        last_used_at: now,
+        expires_at: expiryOf(kind, now, this.shortTermTtlDays) ?? null,
+        use_count: 0,
+        source_session_id: input.sourceSessionId ?? null,
+        source_run_id: input.sourceRunId ?? null,
+        merged_from_ids: '[]',
+      });
+
+      const inserted = await trx<MemoryRow>(TABLE)
+        .where({ user_ref: user, id })
+        .first();
+      return { status: 'stored', memory: rowToRecord(inserted!) };
     });
-
-    const inserted = await this.db<MemoryRow>(TABLE)
-      .where({ user_ref: user, id })
-      .first();
-    return { status: 'stored', memory: rowToRecord(inserted!) };
   }
 
   async update(
@@ -252,14 +325,26 @@ export class PgMemoryStore implements MemoryStore {
     const trimmedId = typeof id === 'string' ? id.trim() : '';
     if (!trimmedId) return undefined;
 
-    if (patch.content === undefined && patch.kind === undefined) {
-      throw new InputError('Update requires at least one of content or kind');
+    if (
+      patch.content === undefined &&
+      patch.kind === undefined &&
+      patch.pinned === undefined
+    ) {
+      throw new InputError(
+        'Update requires at least one of content, kind, or pinned',
+      );
     }
     const nextContentInput =
       patch.content !== undefined
         ? normalizeMemoryContent(patch.content)
         : undefined;
     const nextKindInput = assertOptionalMemoryKind(patch.kind);
+    const nextPinnedInput = assertOptionalBoolean(patch.pinned, 'pinned');
+
+    const embedding =
+      nextContentInput !== undefined
+        ? await this.embedBestEffort(nextContentInput)
+        : undefined;
 
     const now = this.clock.now();
     return this.db.transaction(async trx => {
@@ -269,17 +354,22 @@ export class PgMemoryStore implements MemoryStore {
         .first();
       if (!existing || isExpired(rowToRecord(existing), now)) return undefined;
 
-      const content = nextContentInput ?? existing.content;
       const kind: MemoryKind = nextKindInput ?? existing.kind;
+      const pinned = pinnedWhenUpdated(existing, kind, nextPinnedInput);
+
+      const updateFields: Record<string, unknown> = {
+        kind,
+        pinned,
+        last_used_at: now,
+        expires_at: expiryOf(kind, now, this.shortTermTtlDays) ?? null,
+        ...(nextContentInput !== undefined
+          ? contentColumns(trx, nextContentInput, embedding)
+          : {}),
+      };
 
       await trx(TABLE)
         .where({ user_ref: user, id: trimmedId })
-        .update({
-          ...contentColumns(trx, content),
-          kind,
-          last_used_at: now,
-          expires_at: expiryOf(kind, now, this.shortTermTtlDays) ?? null,
-        });
+        .update(updateFields);
 
       const updated = await trx<MemoryRow>(TABLE)
         .where({ user_ref: user, id: trimmedId })
@@ -331,34 +421,145 @@ export class PgMemoryStore implements MemoryStore {
     options?: MemorySearchOptions,
   ): Promise<MemoryRecord[]> {
     const user = assertUserRef(userRef);
-    const tsQuery = buildMemoryTsQuery(query);
-    if (!tsQuery) return [];
+    const trimmedQuery = typeof query === 'string' ? query.trim() : '';
+    const tsQuery = buildMemoryTsQuery(trimmedQuery);
+    if (!tsQuery && (!this.embeddingClient || !trimmedQuery)) return [];
 
     const now = this.clock.now();
     const limit = options?.limit ?? 10;
+    const candidateLimit = Math.max(limit * 4, 40);
+    const excludeIds = (options?.excludeIds ?? []).filter(Boolean);
 
-    const qb = this.db<MemoryRow>(TABLE)
-      .select(
-        '*',
-        this.db.raw(
-          "ts_rank_cd(search_tsv, to_tsquery('simple', ?))::double precision AS score",
-          [tsQuery],
-        ),
-      )
-      .where('user_ref', user)
-      .whereRaw("search_tsv @@ to_tsquery('simple', ?)", [tsQuery])
-      .andWhere(notExpired(now));
+    type FtsRow = MemoryRow & { fts_score: number };
+    let ftsRows: FtsRow[] = [];
+    if (tsQuery) {
+      const ftsQb = this.db<MemoryRow>(TABLE)
+        .select(
+          '*',
+          this.db.raw(
+            "ts_rank_cd(search_tsv, to_tsquery('simple', ?))::double precision AS fts_score",
+            [tsQuery],
+          ),
+        )
+        .where('user_ref', user)
+        .whereRaw("search_tsv @@ to_tsquery('simple', ?)", [tsQuery])
+        .andWhere(notExpired(now));
 
-    if (options?.kind) {
-      qb.andWhere('kind', options.kind);
+      if (options?.kind) {
+        ftsQb.andWhere('kind', options.kind);
+      }
+      if (excludeIds.length > 0) {
+        ftsQb.whereNotIn('id', excludeIds);
+      }
+
+      ftsRows = (await ftsQb
+        .orderBy('fts_score', 'desc')
+        .orderBy('id', 'asc')
+        .limit(candidateLimit)) as FtsRow[];
     }
 
-    const rows = await qb
-      .orderBy('score', 'desc')
-      .orderBy('id', 'asc')
-      .limit(limit);
+    type VectorRow = MemoryRow & { similarity: number };
+    let vectorRows: VectorRow[] | undefined;
+    if (this.embeddingClient && trimmedQuery) {
+      const queryVector = await this.embedBestEffort(trimmedQuery);
+      if (queryVector) {
+        try {
+          const vecLiteral = formatVectorLiteral(queryVector);
+          const vecQb = this.db<MemoryRow>(TABLE)
+            .select(
+              '*',
+              this.db.raw(
+                '(1 - (embedding <=> ?::vector))::double precision AS similarity',
+                [vecLiteral],
+              ),
+            )
+            .where('user_ref', user)
+            .whereNotNull('embedding')
+            .andWhere(notExpired(now))
+            .whereRaw('(1 - (embedding <=> ?::vector)) >= ?', [
+              vecLiteral,
+              this.vectorMinSimilarity,
+            ]);
 
-    return rows.map(rowToRecord);
+          if (options?.kind) {
+            vecQb.andWhere('kind', options.kind);
+          }
+          if (excludeIds.length > 0) {
+            vecQb.whereNotIn('id', excludeIds);
+          }
+
+          vectorRows = (await vecQb
+            .orderByRaw('embedding <=> ?::vector ASC', [vecLiteral])
+            .orderBy('id', 'asc')
+            .limit(candidateLimit)) as VectorRow[];
+        } catch (err) {
+          this.logger?.warn(
+            'Memory pgvector search failed; falling back to full-text search',
+            { errorName: errorNameOf(err) },
+          );
+          vectorRows = undefined;
+        }
+      }
+    }
+
+    const candidates = new Map<
+      string,
+      {
+        record: MemoryRecord;
+        ftsRawScore?: number;
+        ftsRank?: number;
+        vectorRank?: number;
+      }
+    >();
+
+    ftsRows.forEach((row, index) => {
+      candidates.set(row.id, {
+        record: rowToRecord(row),
+        ftsRawScore: Number(row.fts_score ?? 0),
+        ftsRank: index + 1,
+      });
+    });
+
+    if (vectorRows) {
+      vectorRows.forEach((row, index) => {
+        const existing = candidates.get(row.id);
+        if (existing) {
+          existing.vectorRank = index + 1;
+        } else {
+          candidates.set(row.id, {
+            record: rowToRecord(row),
+            vectorRank: index + 1,
+          });
+        }
+      });
+    }
+
+    if (candidates.size === 0) return [];
+
+    const hybridActive = vectorRows !== undefined;
+    const scored: Array<{ record: MemoryRecord; score: number }> = [];
+    for (const candidate of candidates.values()) {
+      const relevance = hybridActive
+        ? fuseRrfRelevance({
+            ftsRank: candidate.ftsRank,
+            vectorRank: candidate.vectorRank,
+            k: DEFAULT_RRF_K,
+          })
+        : normalizeFtsRank(candidate.ftsRawScore ?? 0);
+      scored.push({
+        record: candidate.record,
+        score: scoreMemoryCandidate({
+          record: candidate.record,
+          relevance,
+          now,
+        }),
+      });
+    }
+
+    scored.sort(
+      (a, b) => b.score - a.score || a.record.id.localeCompare(b.record.id),
+    );
+    return scored.slice(0, limit).map(s => s.record);
   }
 
   async recordUsage(userRef: string, ids: readonly string[]): Promise<void> {
@@ -475,15 +676,21 @@ export class PgMemoryStore implements MemoryStore {
       return { status: 'applied' };
     }
 
+    let embeddingsByIndex: Map<number, readonly number[] | null> | undefined;
+    if (this.embeddingClient) {
+      embeddingsByIndex = new Map();
+      for (let i = 0; i < changes.length; i++) {
+        const change = changes[i];
+        if (change.type === 'merge' || change.type === 'rewrite') {
+          const vec = await this.embedBestEffort(change.content);
+          embeddingsByIndex.set(i, vec ?? null);
+        }
+      }
+    }
+
     const now = this.clock.now();
     return this.db.transaction(trx =>
-      applyOrganizationChanges(trx, user, changes, now),
+      applyOrganizationChanges(trx, user, changes, now, embeddingsByIndex),
     );
-  }
-
-  private async compactForSlot(userRef: string): Promise<void> {
-    await this.db.transaction(async trx => {
-      await this.compactInTrx(trx, userRef, this.maxMemoriesPerUser - 1);
-    });
   }
 }

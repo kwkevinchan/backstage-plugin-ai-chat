@@ -56,28 +56,18 @@ function createLinkedAbortController(
   timeoutMs: number,
   callerSignal?: AbortSignal,
 ): {
-  controller: AbortController;
+  signal: AbortSignal;
   cleanup: () => void;
 } {
-  const controller = new AbortController();
-  const onCallerAbort = () => controller.abort(callerSignal?.reason);
-
-  if (callerSignal) {
-    if (callerSignal.aborted) {
-      controller.abort(callerSignal.reason);
-    } else {
-      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
-    }
-  }
-
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const timeoutController = new AbortController();
+  const timer = setTimeout(() => timeoutController.abort(), timeoutMs);
+  const signal = callerSignal
+    ? AbortSignal.any([timeoutController.signal, callerSignal])
+    : timeoutController.signal;
   return {
-    controller,
+    signal,
     cleanup: () => {
       clearTimeout(timer);
-      if (callerSignal) {
-        callerSignal.removeEventListener('abort', onCallerAbort);
-      }
     },
   };
 }
@@ -122,7 +112,7 @@ export class OpenAiCompatibleTextGenerator implements MemoryTextGenerator {
       input.timeoutSeconds !== undefined
         ? input.timeoutSeconds * 1000
         : this.defaultTimeoutMs;
-    const { controller, cleanup } = createLinkedAbortController(
+    const { signal, cleanup } = createLinkedAbortController(
       timeoutMs,
       input.signal,
     );
@@ -146,7 +136,7 @@ export class OpenAiCompatibleTextGenerator implements MemoryTextGenerator {
             { role: 'user', content: input.prompt },
           ],
         }),
-        signal: controller.signal,
+        signal,
       });
 
       if (!res.ok) {
@@ -187,7 +177,7 @@ export class AiChatModelTextGenerator implements MemoryTextGenerator {
       input.timeoutSeconds !== undefined
         ? input.timeoutSeconds * 1000
         : this.defaultTimeoutMs;
-    const { controller, cleanup } = createLinkedAbortController(
+    const { signal, cleanup } = createLinkedAbortController(
       timeoutMs,
       input.signal,
     );
@@ -197,7 +187,7 @@ export class AiChatModelTextGenerator implements MemoryTextGenerator {
         ...(this.modelId !== undefined && { modelId: this.modelId }),
         system: input.system,
         prompt: input.prompt,
-        signal: controller.signal,
+        signal,
       });
       return text;
     } finally {

@@ -24,7 +24,12 @@ import {
   toSegments,
   type Segment,
 } from './segments';
-import { summaryMessage, systemPromptOf, trailingContent } from './system';
+import {
+  prefixContent,
+  summaryMessage,
+  systemPromptOf,
+  trailingContent,
+} from './system';
 import { estimateTokens, tokensOfMessage } from './tokens';
 import { limitImageBytes } from './trim';
 import type { ContextBudget, ModelInputExtra, ModelMessage } from './types';
@@ -40,15 +45,17 @@ type Layout = {
   summarySeq?: number;
   /** The user messages whose images the byte limit left out, by `seq`. */
   imagesLeftOut: number[];
+  /** Leading untrusted prefix context message, or none. */
+  prefixMessages: ModelMessage[];
   /** The message of the newest summary, or none. */
   summaryMessages: ModelMessage[];
   previousSummary?: string;
   /** The `coversUpToSeq` of the newest summary, or 0. */
   coveredUpTo: number;
   /**
-   * Tokens of the static system prefix, the trailing context, the tools and
-   * the summary message. The trailing context is a fixed cost: the budget
-   * never drops it as old history.
+   * Tokens of the static system prefix, the prefix and trailing context, the
+   * tools and the summary message. Prefix and trailing context are fixed
+   * costs: the budget never drops them as old history.
    */
   fixedTokens: number;
   /** The segments before the newest user message: a summary may cover them. */
@@ -108,11 +115,15 @@ export function layoutOf(
   }
 
   const system = systemPromptOf(agent, extra.instructions ?? [], extra.prompts);
+  const prefixText = prefixContent(extra.prefixContext);
+  const prefixMessages: ModelMessage[] =
+    prefixText.length > 0 ? [{ role: 'user', content: prefixText }] : [];
   const summaryMessages = newest
     ? [summaryMessage(newest.text, extra.prompts)]
     : [];
   const fixedTokens =
     estimateTokens(system) +
+    estimateTokens(prefixText) +
     estimateTokens(trailingContent(extra.context)) +
     estimateTokens(JSON.stringify(extra.tools)) +
     summaryMessages.reduce((sum, m) => sum + tokensOfMessage(m, 0), 0);
@@ -151,6 +162,7 @@ export function layoutOf(
     segments,
     ...(newest ? { summarySeq: newest.seq } : {}),
     imagesLeftOut,
+    prefixMessages,
     summaryMessages,
     ...(newest ? { previousSummary: newest.text } : {}),
     coveredUpTo,

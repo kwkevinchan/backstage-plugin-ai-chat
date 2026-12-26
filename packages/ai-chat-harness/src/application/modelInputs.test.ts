@@ -265,4 +265,33 @@ describe('AdvanceRun: the record of each model input (D-34)', () => {
     );
     expect(modelInputOfRecord(await t.read(), record.input)).toEqual(sent);
   });
+
+  it('records prefixProvided so modelInputOfRecord reproduces the leading prefix context message', async () => {
+    const t = await kit({
+      log: [{ kind: 'user_message', text: 'Hello' }],
+      script: [[say('Hi there.')]],
+      extensions: {
+        contextProviders: [
+          {
+            id: 'core-prefix',
+            placement: 'prefix',
+            provide: () => 'Core pinned fact',
+          },
+          {
+            id: 'trailing-note',
+            provide: () => 'Trailing dynamic fact',
+          },
+        ],
+      },
+    });
+
+    await t.execute();
+
+    const [record] = t.modelInputs.records;
+    const sent = t.model.inputs[0];
+    expect(record.input.prefixProvided).toContain('Core pinned fact');
+    expect(record.input.provided).toContain('Trailing dynamic fact');
+    expect(sent.messages[0].content).toContain('Core pinned fact');
+    expect(modelInputOfRecord(await t.read(), record.input)).toEqual(sent);
+  });
 });

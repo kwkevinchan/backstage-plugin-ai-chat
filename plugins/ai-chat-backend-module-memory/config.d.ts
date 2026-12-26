@@ -159,6 +159,80 @@ export interface Config {
          */
         timeoutSeconds?: number;
       };
+      /**
+       * Optional embedding configuration for hybrid pgvector + full-text
+       * personal memory recall (RRF k=60). Either reference a managed
+       * embedding configured in `aiChat.embedding` / `aiChat.embeddings.<id>`
+       * via `embeddingId` (or set `{}` to reuse `aiChat.embedding`), or
+       * provide an inline OpenAI-compatible embeddings endpoint (`baseUrl`,
+       * `model`, `dimensions`). When omitted, only PostgreSQL full-text search
+       * is used and `pgvector` is not required.
+       */
+      embedding?: {
+        /**
+         * Optional id of a managed embedding provider configured in
+         * `aiChat.embedding` (`default`) or `aiChat.embeddings.<id>`. Cannot
+         * be combined with inline `baseUrl`/`model`/`dimensions`/`apiKey`/`auth`.
+         */
+        embeddingId?: string;
+        /**
+         * Base URL of an inline OpenAI-compatible embeddings endpoint (without
+         * trailing `/embeddings`). Must start with `http://` or `https://`.
+         * Required when configuring an inline endpoint.
+         */
+        baseUrl?: string;
+        /**
+         * Embedding model name sent to the inline embeddings endpoint.
+         * Required when configuring an inline endpoint.
+         */
+        model?: string;
+        /**
+         * Vector dimensionality produced by the inline model (e.g. 1536).
+         * Positive integer. Required when configuring an inline endpoint.
+         */
+        dimensions?: number;
+        /**
+         * Whether to include the `dimensions` parameter in requests to the
+         * inline embeddings endpoint. Default: false.
+         */
+        sendDimensions?: boolean;
+        /**
+         * Optional API key sent as `Authorization: Bearer` for an inline
+         * endpoint. Cannot be combined with `auth`.
+         * @visibility secret
+         */
+        apiKey?: string;
+        /**
+         * Optional OAuth 2.0 `client_credentials` authentication for an inline
+         * endpoint. Mutually exclusive with `apiKey`.
+         */
+        auth?: {
+          /** Authentication grant type. Must be `oauth2-client-credentials`. */
+          type: 'oauth2-client-credentials';
+          /** OAuth 2.0 token endpoint URL (`http://` or `https://`). */
+          tokenUrl: string;
+          /** OAuth 2.0 client identifier. */
+          clientId: string;
+          /**
+           * OAuth 2.0 client secret.
+           * @visibility secret
+           */
+          clientSecret: string;
+          /** Optional space-delimited OAuth 2.0 scopes. */
+          scope?: string;
+          /** Optional OAuth 2.0 `audience` token parameter. */
+          audience?: string;
+          /**
+           * Seconds before token expiry to proactively refresh the cached
+           * access token. Non-negative integer. Defaults to 60.
+           */
+          refreshSkewSeconds?: number;
+        };
+        /**
+         * Request timeout in seconds. Positive integer. Default: 30.
+         */
+        timeoutSeconds?: number;
+      };
     };
   };
 }

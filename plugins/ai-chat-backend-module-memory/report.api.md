@@ -13,7 +13,7 @@ import express from 'express';
 import type { HttpAuthService } from '@backstage/backend-plugin-api';
 import { Item } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { Knex } from 'knex';
-import type { LoggerService } from '@backstage/backend-plugin-api';
+import { LoggerService } from '@backstage/backend-plugin-api';
 import { ProviderAuthConfig } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { UrlReaderService } from '@backstage/backend-plugin-api';
 
@@ -26,7 +26,12 @@ export default aiChatMemoryModule;
 export class AiChatModelMemoryExtractor implements MemoryExtractor {
   constructor(options: AiChatModelMemoryExtractorOptions);
   // (undocumented)
-  extract(input: MemoryExtractionInput): Promise<ExtractedMemoryCandidate[]>;
+  extract(
+    input: MemoryExtractionInput,
+    options?: {
+      signal?: AbortSignal;
+    },
+  ): Promise<ExtractedMemoryCandidate[]>;
 }
 
 // @public
@@ -75,6 +80,18 @@ export function assertUserRef(userRef: string): string;
 export function computeMemoryRevision(content: string): string;
 
 // @public
+export function createAiChatMemoryModule(
+  options?: CreateAiChatMemoryModuleOptions,
+): BackendFeature;
+
+// @public
+export interface CreateAiChatMemoryModuleOptions {
+  createStore?: (
+    context: CreateMemoryStoreContext,
+  ) => MemoryStore | Promise<MemoryStore>;
+}
+
+// @public
 export function createMemoryContextProvider(
   deps: MemoryContextProviderDeps,
 ): ContextProvider;
@@ -91,12 +108,44 @@ export interface CreateMemoryRouterDeps {
   // (undocumented)
   httpAuth: Pick<HttpAuthService, 'credentials'>;
   // (undocumented)
+  logger?: Pick<LoggerService, 'warn'>;
+  // (undocumented)
   maxMemoriesPerUser?: number;
   // (undocumented)
   organizer?: MemoryOrganizer;
   // (undocumented)
   store: MemoryStore;
 }
+
+// @public
+export interface CreateMemoryStoreContext {
+  // (undocumented)
+  config: MemoryModuleConfig;
+  // (undocumented)
+  db: Knex;
+  // (undocumented)
+  embeddingClient?: MemoryEmbeddingClient;
+  // (undocumented)
+  logger: LoggerService;
+}
+
+// @public
+export function createPersonalMemoryContextProviders(
+  deps: MemoryContextProviderDeps,
+): [ContextProvider, ContextProvider];
+
+// @public
+export function createPersonalMemoryCoreProvider(
+  deps: Pick<
+    MemoryContextProviderDeps,
+    'store' | 'coreMaxChars' | 'personalNotice'
+  >,
+): ContextProvider;
+
+// @public
+export function createPersonalMemoryRecallProvider(
+  deps: MemoryContextProviderDeps,
+): ContextProvider;
 
 // @public
 export function createRepoMemoryContextProvider(
@@ -131,10 +180,37 @@ export const DEFAULT_SHORT_TERM_SEARCH_LIMIT = 5;
 export const DEFAULT_SHORT_TERM_TTL_DAYS = 30;
 
 // @public
+export class DeferredBackendMemoryEmbeddingClient
+  implements MemoryEmbeddingClient
+{
+  constructor(options: DeferredBackendMemoryEmbeddingClientOptions);
+  // (undocumented)
+  readonly dimensions: number;
+  // (undocumented)
+  embed(texts: readonly string[]): Promise<number[][]>;
+}
+
+// @public
+export interface DeferredBackendMemoryEmbeddingClientOptions {
+  // (undocumented)
+  dimensions: number;
+  // (undocumented)
+  embeddingId?: string;
+  // (undocumented)
+  models: AiChatModelsHandle;
+}
+
+// @public
 export function enforceSourceTrustBoundary(
   candidates: readonly ExtractedMemoryCandidate[],
   userTexts: readonly string[],
 ): ExtractedMemoryCandidate[];
+
+// @public
+export function ensureMemoryPgVectorSchema(
+  db: Knex,
+  dimensions: number,
+): Promise<void>;
 
 // @public
 export interface ExtractedMemoryCandidate {
@@ -180,6 +256,9 @@ export class InMemoryExtractionQueue implements MemoryExtractionQueue {
   // (undocumented)
   markProcessed(runId: string): Promise<void>;
 }
+
+// @public
+export function isMemoryPgVectorReady(db: Knex): Promise<boolean>;
 
 // @public
 export function isRepoMemoryStale(lastVerified: string, today?: Date): boolean;
@@ -243,12 +322,54 @@ export interface MemoryContextProviderDeps {
 }
 
 // @public
+export interface MemoryEmbeddingClient {
+  // (undocumented)
+  readonly dimensions: number;
+  // (undocumented)
+  embed(texts: readonly string[]): Promise<number[][]>;
+}
+
+// @public (undocumented)
+export type MemoryEmbeddingConfig =
+  | {
+      kind: 'managed';
+      embeddingId?: string;
+      dimensions: number;
+    }
+  | {
+      kind: 'inline';
+      baseUrl: string;
+      model: string;
+      dimensions: number;
+      sendDimensions: boolean;
+      apiKey?: string;
+      auth?: ProviderAuthConfig;
+      timeoutSeconds: number;
+    };
+
+// @public
 export interface MemoryExtractionInput {
   // (undocumented)
   untrustedTexts: readonly string[];
   // (undocumented)
   userTexts: readonly string[];
 }
+
+// @public (undocumented)
+export type MemoryExtractionModelConfig =
+  | {
+      kind: 'managed';
+      modelId?: string;
+      timeoutSeconds: number;
+    }
+  | {
+      kind: 'inline';
+      baseUrl: string;
+      model: string;
+      apiKey?: string;
+      auth?: ProviderAuthConfig;
+      timeoutSeconds: number;
+    };
 
 // @public
 export interface MemoryExtractionQueue {
@@ -297,7 +418,12 @@ export interface MemoryExtractionWorkerDeps {
 // @public
 export interface MemoryExtractor {
   // (undocumented)
-  extract(input: MemoryExtractionInput): Promise<ExtractedMemoryCandidate[]>;
+  extract(
+    input: MemoryExtractionInput,
+    options?: {
+      signal?: AbortSignal;
+    },
+  ): Promise<ExtractedMemoryCandidate[]>;
 }
 
 // @public
@@ -351,6 +477,7 @@ export class MemoryMemoryStore implements MemoryStore {
 export interface MemoryMemoryStoreOptions {
   // (undocumented)
   clock?: MemoryClock;
+  embeddingClient?: MemoryEmbeddingClient;
   // (undocumented)
   maxMemoriesPerUser?: number;
   // (undocumented)
@@ -359,6 +486,37 @@ export interface MemoryMemoryStoreOptions {
   promotionThreshold?: number;
   // (undocumented)
   shortTermTtlDays?: number;
+  vectorMinSimilarity?: number;
+}
+
+// @public (undocumented)
+export interface MemoryModuleConfig {
+  // (undocumented)
+  coreMaxChars: number;
+  // (undocumented)
+  embedding?: MemoryEmbeddingConfig;
+  // (undocumented)
+  extractionInstructions?: string;
+  // (undocumented)
+  extractionIntervalSeconds: number;
+  // (undocumented)
+  extractionModel?: MemoryExtractionModelConfig;
+  // (undocumented)
+  extractionPrompt?: string;
+  // (undocumented)
+  maxMemoriesPerUser: number;
+  // (undocumented)
+  organizeTimeoutSeconds: number;
+  // (undocumented)
+  personalNotice?: string | false;
+  // (undocumented)
+  promotionThreshold: number;
+  // (undocumented)
+  repositoryNotice?: string | false;
+  // (undocumented)
+  shortTermSearchLimit: number;
+  // (undocumented)
+  shortTermTtlDays: number;
 }
 
 // @public
@@ -380,6 +538,7 @@ export type MemoryOrganizePreviewChange =
       result: {
         source: MemorySource;
         kind: MemoryKind;
+        pinned: boolean;
       };
       sources: MemoryOrganizeSource[];
     }
@@ -390,6 +549,7 @@ export type MemoryOrganizePreviewChange =
       result: {
         source: MemorySource;
         kind: MemoryKind;
+        pinned: boolean;
       };
       sources: MemoryOrganizeSource[];
     }
@@ -419,6 +579,8 @@ export interface MemoryOrganizeSource {
   // (undocumented)
   kind: MemoryKind;
   // (undocumented)
+  pinned: boolean;
+  // (undocumented)
   revision: string;
   // (undocumented)
   source: MemorySource;
@@ -426,7 +588,15 @@ export interface MemoryOrganizeSource {
 
 // @public
 export class MemoryOrganizeUnavailableError extends Error {
-  constructor(message?: string);
+  constructor(
+    message?: string,
+    options?: {
+      cause?: unknown;
+      reason?: string;
+    },
+  );
+  // (undocumented)
+  readonly reason?: string;
 }
 
 // @public
@@ -445,6 +615,7 @@ export interface MemoryRecord {
   lastUsedAt: Date;
   // (undocumented)
   mergedFromIds: string[];
+  pinned: boolean;
   // (undocumented)
   source: MemorySource;
   // (undocumented)
@@ -459,6 +630,7 @@ export interface MemoryRecord {
 
 // @public
 export interface MemorySearchOptions {
+  excludeIds?: readonly string[];
   // (undocumented)
   kind?: MemoryKind;
   // (undocumented)
@@ -543,10 +715,48 @@ export interface MemoryTextGenerator {
 }
 
 // @public
+export class OpenAiCompatibleMemoryEmbeddingClient
+  implements MemoryEmbeddingClient
+{
+  constructor(options: OpenAiCompatibleMemoryEmbeddingClientOptions);
+  // (undocumented)
+  readonly dimensions: number;
+  // (undocumented)
+  embed(texts: readonly string[]): Promise<number[][]>;
+}
+
+// @public
+export interface OpenAiCompatibleMemoryEmbeddingClientOptions {
+  // (undocumented)
+  apiKey?: string;
+  // (undocumented)
+  auth?: ProviderAuthConfig;
+  // (undocumented)
+  baseUrl: string;
+  // (undocumented)
+  batchSize?: number;
+  // (undocumented)
+  dimensions: number;
+  // (undocumented)
+  fetchImpl?: typeof fetch;
+  // (undocumented)
+  model: string;
+  // (undocumented)
+  sendDimensions?: boolean;
+  // (undocumented)
+  timeoutSeconds?: number;
+}
+
+// @public
 export class OpenAiCompatibleMemoryExtractor implements MemoryExtractor {
   constructor(options: OpenAiCompatibleMemoryExtractorOptions);
   // (undocumented)
-  extract(input: MemoryExtractionInput): Promise<ExtractedMemoryCandidate[]>;
+  extract(
+    input: MemoryExtractionInput,
+    options?: {
+      signal?: AbortSignal;
+    },
+  ): Promise<ExtractedMemoryCandidate[]>;
 }
 
 // @public
@@ -704,6 +914,8 @@ export interface PgMemoryStoreOptions {
   clock?: MemoryClock;
   // (undocumented)
   db: Knex;
+  embeddingClient?: MemoryEmbeddingClient;
+  logger?: Pick<LoggerService, 'warn' | 'debug'>;
   // (undocumented)
   maxMemoriesPerUser?: number;
   // (undocumented)
@@ -712,6 +924,7 @@ export interface PgMemoryStoreOptions {
   promotionThreshold?: number;
   // (undocumented)
   shortTermTtlDays?: number;
+  vectorMinSimilarity?: number;
 }
 
 // @public
@@ -749,7 +962,7 @@ export interface RepoMemoryContextProviderDeps {
 
 // @public
 export function selectCoreMemories(
-  longTerm: readonly MemoryRecord[],
+  memories: readonly MemoryRecord[],
   maxChars: number,
 ): MemoryRecord[];
 
@@ -759,6 +972,8 @@ export interface UpdateMemoryPatch {
   content?: string;
   // (undocumented)
   kind?: MemoryKind;
+  // (undocumented)
+  pinned?: boolean;
 }
 
 // @public
@@ -768,6 +983,7 @@ export interface UpsertMemoryInput {
   // (undocumented)
   id?: string;
   kind?: MemoryKind;
+  pinned?: boolean;
   // (undocumented)
   source: MemorySource;
   // (undocumented)

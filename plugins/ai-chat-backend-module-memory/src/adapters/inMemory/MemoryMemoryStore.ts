@@ -18,10 +18,12 @@ import { randomUUID } from 'node:crypto';
 import { InputError } from '@backstage/errors';
 import type {
   MemoryClock,
+  MemoryEmbeddingClient,
   MemoryStore,
   MemoryStoreCapabilities,
 } from '../../application/ports';
 import {
+  assertOptionalBoolean,
   assertOptionalMemoryKind,
   assertUserRef,
   DEFAULT_MAX_MEMORIES_PER_USER,
@@ -37,8 +39,8 @@ import {
   type UpsertMemoryResult,
 } from '../../domain/memory';
 import {
-  findOrganizationConflicts,
   computeMergedMemoryFields,
+  findOrganizationConflicts,
   validateOrganizationChanges,
   type ApplyOrganizationResult,
   type OrganizeChangeInput,
@@ -50,9 +52,19 @@ import {
   isExpired,
   kindOfNewMemory,
   pickEvictions,
+  pinnedOfNewMemory,
+  pinnedWhenUpdated,
   planNearDuplicateMerges,
   sourceAndKindWhenStoredAgain,
 } from '../../domain/retention';
+import {
+  cosineSimilarity,
+  DEFAULT_RRF_K,
+  DEFAULT_VECTOR_MIN_SIMILARITY,
+  fuseRrfRelevance,
+  normalizeFtsRank,
+  scoreMemoryCandidate,
+} from '../../domain/scoring';
 import { tokenizeForMemory } from '../../domain/searchTokens';
 
 /**
@@ -66,6 +78,10 @@ export interface MemoryMemoryStoreOptions {
   promotionThreshold?: number;
   mergeSimilarityThreshold?: number;
   clock?: MemoryClock;
+  /** Optional embedding client enabling hybrid semantic + token RRF recall. */
+  embeddingClient?: MemoryEmbeddingClient;
+  /** Minimum cosine similarity for semantic candidates (default 0.35). */
+  vectorMinSimilarity?: number;
 }
 
 function cloneRecord(record: MemoryRecord): MemoryRecord {
@@ -92,11 +108,17 @@ export class MemoryMemoryStore implements MemoryStore {
   };
 
   private readonly byUser = new Map<string, Map<string, MemoryRecord>>();
+  private readonly embeddingsByUser = new Map<
+    string,
+    Map<string, readonly number[]>
+  >();
   private readonly maxMemoriesPerUser: number;
   private readonly shortTermTtlDays: number;
   private readonly promotionThreshold: number;
   private readonly mergeSimilarityThreshold: number;
   private readonly clock: MemoryClock;
+  private readonly embeddingClient?: MemoryEmbeddingClient;
+  private readonly vectorMinSimilarity: number;
 
   constructor(options?: MemoryMemoryStoreOptions) {
     this.maxMemoriesPerUser =
@@ -108,6 +130,9 @@ export class MemoryMemoryStore implements MemoryStore {
     this.mergeSimilarityThreshold =
       options?.mergeSimilarityThreshold ?? DEFAULT_MERGE_SIMILARITY_THRESHOLD;
     this.clock = options?.clock ?? { now: () => new Date() };
+    this.embeddingClient = options?.embeddingClient;
+    this.vectorMinSimilarity =
+      options?.vectorMinSimilarity ?? DEFAULT_VECTOR_MIN_SIMILARITY;
   }
 
   private getUserMap(userRef: string): Map<string, MemoryRecord> {
@@ -119,6 +144,34 @@ export class MemoryMemoryStore implements MemoryStore {
     return map;
   }
 
+  private getUserEmbeddings(userRef: string): Map<string, readonly number[]> {
+    let map = this.embeddingsByUser.get(userRef);
+    if (!map) {
+      map = new Map();
+      this.embeddingsByUser.set(userRef, map);
+    }
+    return map;
+  }
+
+  private async embedBestEffort(
+    text: string,
+  ): Promise<readonly number[] | undefined> {
+    if (!this.embeddingClient) return undefined;
+    try {
+      const vectors = await this.embeddingClient.embed([text]);
+      const vec = vectors[0];
+      if (
+        Array.isArray(vec) &&
+        vec.length === this.embeddingClient.dimensions
+      ) {
+        return vec;
+      }
+      return undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   async upsert(
     userRef: string,
     input: UpsertMemoryInput,
@@ -126,11 +179,17 @@ export class MemoryMemoryStore implements MemoryStore {
     const user = assertUserRef(userRef);
     const content = normalizeMemoryContent(input.content);
     const requestedKind = assertOptionalMemoryKind(input.kind);
+    const requestedPinned = assertOptionalBoolean(input.pinned, 'pinned');
+    if (input.source === 'inferred' && requestedPinned === true) {
+      throw new InputError('Inferred memories cannot be pinned');
+    }
 
+    const embedding = await this.embedBestEffort(content);
     const now = this.clock.now();
     await this.expire(user);
 
     const map = this.getUserMap(user);
+    const embMap = this.getUserEmbeddings(user);
     const normalizedContent = content.toLowerCase();
     let existing = input.id ? map.get(input.id) : undefined;
     if (!existing && !input.id) {
@@ -144,24 +203,31 @@ export class MemoryMemoryStore implements MemoryStore {
     const id = existing?.id ?? input.id ?? randomUUID();
 
     if (existing) {
-      const { source, kind } = sourceAndKindWhenStoredAgain(
+      const { source, kind, pinned } = sourceAndKindWhenStoredAgain(
         existing,
         input.source,
         requestedKind,
+        requestedPinned,
       );
       const updated: MemoryRecord = {
         ...existing,
         content,
         source,
         kind,
+        pinned,
         lastUsedAt: now,
         expiresAt: expiryOf(kind, now, this.shortTermTtlDays),
         sourceSessionId: input.sourceSessionId ?? existing.sourceSessionId,
         sourceRunId: input.sourceRunId ?? existing.sourceRunId,
       };
       map.set(id, updated);
+      if (embedding) embMap.set(id, embedding);
+      else if (this.embeddingClient) embMap.delete(id);
       return { status: 'stored', memory: cloneRecord(updated) };
     }
+
+    const kind = kindOfNewMemory(input.source, requestedKind);
+    const pinned = pinnedOfNewMemory(input.source, kind, requestedPinned);
 
     // Enforce per-user cap: first compact (evict LRU short-term + merge similar),
     // and reject if all slots are occupied by long-term memories.
@@ -170,18 +236,18 @@ export class MemoryMemoryStore implements MemoryStore {
       if (map.size >= this.maxMemoriesPerUser) {
         return {
           status: 'rejected_full',
-          reason: `Personal memory limit (${this.maxMemoriesPerUser}) reached and all remaining memories are long-term. Delete unused memories to store new ones.`,
+          reason: `Personal memory limit (${this.maxMemoriesPerUser}) reached and all remaining memories are long-term. Organize or delete unused memories to store new ones.`,
         };
       }
     }
 
-    const kind = kindOfNewMemory(input.source, requestedKind);
     const record: MemoryRecord = {
       id,
       userRef: user,
       content,
       source: input.source,
       kind,
+      pinned,
       createdAt: now,
       lastUsedAt: now,
       expiresAt: expiryOf(kind, now, this.shortTermTtlDays),
@@ -193,6 +259,7 @@ export class MemoryMemoryStore implements MemoryStore {
       mergedFromIds: [],
     };
     map.set(id, record);
+    if (embedding) embMap.set(id, embedding);
     return { status: 'stored', memory: cloneRecord(record) };
   }
 
@@ -205,14 +272,25 @@ export class MemoryMemoryStore implements MemoryStore {
     const trimmedId = typeof id === 'string' ? id.trim() : '';
     if (!trimmedId) return undefined;
 
-    if (patch.content === undefined && patch.kind === undefined) {
-      throw new InputError('Update requires at least one of content or kind');
+    if (
+      patch.content === undefined &&
+      patch.kind === undefined &&
+      patch.pinned === undefined
+    ) {
+      throw new InputError(
+        'Update requires at least one of content, kind, or pinned',
+      );
     }
     const nextContent =
       patch.content !== undefined
         ? normalizeMemoryContent(patch.content)
         : undefined;
     const nextKindInput = assertOptionalMemoryKind(patch.kind);
+    const nextPinnedInput = assertOptionalBoolean(patch.pinned, 'pinned');
+    const embedding =
+      nextContent !== undefined
+        ? await this.embedBestEffort(nextContent)
+        : undefined;
 
     const now = this.clock.now();
     const map = this.byUser.get(user);
@@ -223,14 +301,21 @@ export class MemoryMemoryStore implements MemoryStore {
     }
 
     const kind: MemoryKind = nextKindInput ?? existing.kind;
+    const pinned = pinnedWhenUpdated(existing, kind, nextPinnedInput);
     const updated: MemoryRecord = {
       ...existing,
       content: nextContent ?? existing.content,
       kind,
+      pinned,
       lastUsedAt: now,
       expiresAt: expiryOf(kind, now, this.shortTermTtlDays),
     };
     map.set(trimmedId, updated);
+    if (nextContent !== undefined && this.embeddingClient) {
+      const embMap = this.getUserEmbeddings(user);
+      if (embedding) embMap.set(trimmedId, embedding);
+      else embMap.delete(trimmedId);
+    }
     return cloneRecord(updated);
   }
 
@@ -249,13 +334,16 @@ export class MemoryMemoryStore implements MemoryStore {
     const user = assertUserRef(userRef);
     const map = this.byUser.get(user);
     if (!map) return false;
+    const embMap = this.embeddingsByUser.get(user);
 
     let deleted = map.delete(id);
+    embMap?.delete(id);
     // Also remove any merged memory that absorbed the deleted id so deleted
     // personal content does not linger under a merged record.
     for (const [otherId, record] of Array.from(map.entries())) {
       if (record.mergedFromIds.includes(id)) {
         map.delete(otherId);
+        embMap?.delete(otherId);
         deleted = true;
       }
     }
@@ -268,35 +356,128 @@ export class MemoryMemoryStore implements MemoryStore {
     options?: MemorySearchOptions,
   ): Promise<MemoryRecord[]> {
     const user = assertUserRef(userRef);
-    const queryTokens = Array.from(new Set(tokenizeForMemory(query)));
-    if (queryTokens.length === 0) return [];
+    const trimmedQuery = typeof query === 'string' ? query.trim() : '';
+    const queryTokens = Array.from(new Set(tokenizeForMemory(trimmedQuery)));
+    if (queryTokens.length === 0 && (!this.embeddingClient || !trimmedQuery)) {
+      return [];
+    }
 
     const now = this.clock.now();
     const map = this.byUser.get(user);
     if (!map) return [];
 
-    const scored: Array<{ record: MemoryRecord; score: number }> = [];
+    const excludeSet = new Set(options?.excludeIds ?? []);
+    const eligible: MemoryRecord[] = [];
     for (const record of map.values()) {
       if (isExpired(record, now)) continue;
       if (options?.kind && record.kind !== options.kind) continue;
+      if (excludeSet.has(record.id)) continue;
+      eligible.push(record);
+    }
+    if (eligible.length === 0) return [];
 
-      const tokens = tokenizeForMemory(record.content);
-      if (tokens.length === 0) continue;
+    // Full-text token channel.
+    const ftsScored: Array<{ record: MemoryRecord; raw: number }> = [];
+    if (queryTokens.length > 0) {
+      for (const record of eligible) {
+        const tokens = tokenizeForMemory(record.content);
+        if (tokens.length === 0) continue;
 
-      const freq = new Map<string, number>();
-      for (const t of tokens) freq.set(t, (freq.get(t) ?? 0) + 1);
+        const freq = new Map<string, number>();
+        for (const t of tokens) freq.set(t, (freq.get(t) ?? 0) + 1);
 
-      let matched = 0;
-      let tf = 0;
-      for (const qt of queryTokens) {
-        const count = freq.get(qt) ?? 0;
-        if (count > 0) {
-          matched += 1;
-          tf += count;
+        let matched = 0;
+        let tf = 0;
+        for (const qt of queryTokens) {
+          const count = freq.get(qt) ?? 0;
+          if (count > 0) {
+            matched += 1;
+            tf += count;
+          }
+        }
+        if (matched === 0) continue;
+        ftsScored.push({ record, raw: (matched / queryTokens.length) * tf });
+      }
+      ftsScored.sort(
+        (a, b) => b.raw - a.raw || a.record.id.localeCompare(b.record.id),
+      );
+    }
+
+    // Optional semantic vector channel.
+    let vectorScored: Array<{ record: MemoryRecord; sim: number }> | undefined;
+    if (this.embeddingClient && trimmedQuery) {
+      const queryVector = await this.embedBestEffort(trimmedQuery);
+      if (queryVector) {
+        const embMap = this.embeddingsByUser.get(user);
+        vectorScored = [];
+        if (embMap) {
+          for (const record of eligible) {
+            const vec = embMap.get(record.id);
+            if (!vec) continue;
+            const sim = cosineSimilarity(queryVector, vec);
+            if (sim >= this.vectorMinSimilarity) {
+              vectorScored.push({ record, sim });
+            }
+          }
+          vectorScored.sort(
+            (a, b) => b.sim - a.sim || a.record.id.localeCompare(b.record.id),
+          );
         }
       }
-      if (matched === 0) continue;
-      scored.push({ record, score: (matched / queryTokens.length) * tf });
+    }
+
+    const candidates = new Map<
+      string,
+      {
+        record: MemoryRecord;
+        ftsRawScore?: number;
+        ftsRank?: number;
+        vectorRank?: number;
+      }
+    >();
+
+    ftsScored.forEach((item, index) => {
+      candidates.set(item.record.id, {
+        record: item.record,
+        ftsRawScore: item.raw,
+        ftsRank: index + 1,
+      });
+    });
+
+    if (vectorScored) {
+      vectorScored.forEach((item, index) => {
+        const existing = candidates.get(item.record.id);
+        if (existing) {
+          existing.vectorRank = index + 1;
+        } else {
+          candidates.set(item.record.id, {
+            record: item.record,
+            vectorRank: index + 1,
+          });
+        }
+      });
+    }
+
+    if (candidates.size === 0) return [];
+
+    const hybridActive = vectorScored !== undefined;
+    const scored: Array<{ record: MemoryRecord; score: number }> = [];
+    for (const candidate of candidates.values()) {
+      const relevance = hybridActive
+        ? fuseRrfRelevance({
+            ftsRank: candidate.ftsRank,
+            vectorRank: candidate.vectorRank,
+            k: DEFAULT_RRF_K,
+          })
+        : normalizeFtsRank(candidate.ftsRawScore ?? 0);
+      scored.push({
+        record: candidate.record,
+        score: scoreMemoryCandidate({
+          record: candidate.record,
+          relevance,
+          now,
+        }),
+      });
     }
 
     scored.sort(
@@ -327,12 +508,14 @@ export class MemoryMemoryStore implements MemoryStore {
     const user = assertUserRef(userRef);
     const map = this.byUser.get(user);
     if (!map) return 0;
+    const embMap = this.embeddingsByUser.get(user);
 
     const now = this.clock.now();
     let count = 0;
     for (const [id, record] of Array.from(map.entries())) {
       if (isExpired(record, now)) {
         map.delete(id);
+        embMap?.delete(id);
         count += 1;
       }
     }
@@ -351,6 +534,7 @@ export class MemoryMemoryStore implements MemoryStore {
     const user = assertUserRef(userRef);
     const map = this.byUser.get(user);
     if (!map) return { evicted: 0, merged: 0 };
+    const embMap = this.embeddingsByUser.get(user);
 
     await this.expire(user);
 
@@ -362,7 +546,10 @@ export class MemoryMemoryStore implements MemoryStore {
     let merged = 0;
     for (const { keeperId, absorbedIds, mergedFromIds, useCount } of merges) {
       Object.assign(map.get(keeperId)!, { mergedFromIds, useCount });
-      for (const id of absorbedIds) map.delete(id);
+      for (const id of absorbedIds) {
+        map.delete(id);
+        embMap?.delete(id);
+      }
       merged += absorbedIds.length;
     }
 
@@ -372,7 +559,10 @@ export class MemoryMemoryStore implements MemoryStore {
       remaining,
       map.size - this.maxMemoriesPerUser,
     );
-    for (const { id } of evictions) map.delete(id);
+    for (const { id } of evictions) {
+      map.delete(id);
+      embMap?.delete(id);
+    }
 
     return { evicted: evictions.length, merged };
   }
@@ -399,6 +589,7 @@ export class MemoryMemoryStore implements MemoryStore {
       return { status: 'conflict', conflictIndices };
     }
 
+    const embMap = this.getUserEmbeddings(user);
     for (const change of changes) {
       if (change.type === 'merge') {
         const sourceRecords = change.sources.map(src => map.get(src.id)!);
@@ -408,16 +599,28 @@ export class MemoryMemoryStore implements MemoryStore {
         );
         for (const absorbedId of absorbedIds) {
           map.delete(absorbedId);
+          embMap.delete(absorbedId);
         }
         map.set(keeperId, merged);
+        if (this.embeddingClient) {
+          const vec = await this.embedBestEffort(merged.content);
+          if (vec) embMap.set(keeperId, vec);
+          else embMap.delete(keeperId);
+        }
       } else if (change.type === 'rewrite') {
         const target = map.get(change.sources[0].id)!;
         map.set(target.id, {
           ...target,
           content: change.content,
         });
+        if (this.embeddingClient) {
+          const vec = await this.embedBestEffort(change.content);
+          if (vec) embMap.set(target.id, vec);
+          else embMap.delete(target.id);
+        }
       } else {
         map.delete(change.sources[0].id);
+        embMap.delete(change.sources[0].id);
       }
     }
 
@@ -433,7 +636,11 @@ export class MemoryMemoryStore implements MemoryStore {
       const shortTerm = Array.from(map.values()).filter(
         r => r.kind === 'short_term',
       );
-      for (const { id } of pickEvictions(shortTerm, 1)) map.delete(id);
+      const embMap = this.embeddingsByUser.get(userRef);
+      for (const { id } of pickEvictions(shortTerm, 1)) {
+        map.delete(id);
+        embMap?.delete(id);
+      }
     }
   }
 }

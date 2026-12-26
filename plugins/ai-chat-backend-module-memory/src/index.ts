@@ -14,7 +14,18 @@
  * limitations under the License.
  */
 
-export { aiChatMemoryModule as default, aiChatMemoryModule } from './module';
+export {
+  aiChatMemoryModule as default,
+  aiChatMemoryModule,
+  createAiChatMemoryModule,
+  type CreateAiChatMemoryModuleOptions,
+  type CreateMemoryStoreContext,
+} from './module';
+export type {
+  MemoryEmbeddingConfig,
+  MemoryExtractionModelConfig,
+  MemoryModuleConfig,
+} from './config';
 export {
   registerMemoryActions,
   type RegisterMemoryActionsDeps,
@@ -26,6 +37,9 @@ export {
 } from './domain/injection';
 export {
   createMemoryContextProvider,
+  createPersonalMemoryContextProviders,
+  createPersonalMemoryCoreProvider,
+  createPersonalMemoryRecallProvider,
   type MemoryContextProviderDeps,
 } from './application/personalMemoryContext';
 export { InMemoryExtractionQueue } from './adapters/inMemory/InMemoryExtractionQueue';
@@ -36,8 +50,15 @@ export {
 export { PgExtractionQueue } from './adapters/persistence/PgExtractionQueue';
 export type {
   ExtractionQueueItem,
+  MemoryEmbeddingClient,
   MemoryExtractionQueue,
 } from './application/ports';
+export {
+  DeferredBackendMemoryEmbeddingClient,
+  OpenAiCompatibleMemoryEmbeddingClient,
+  type DeferredBackendMemoryEmbeddingClientOptions,
+  type OpenAiCompatibleMemoryEmbeddingClientOptions,
+} from './adapters/model/embeddingClients';
 export {
   AiChatModelMemoryExtractor,
   OpenAiCompatibleMemoryExtractor,
@@ -126,3 +147,7 @@ export {
   assertPostgresMemoryDatabase,
   type PgMemoryStoreOptions,
 } from './adapters/persistence/PgMemoryStore';
+export {
+  ensureMemoryPgVectorSchema,
+  isMemoryPgVectorReady,
+} from './adapters/persistence/pgMemoryVectorSchema';

@@ -43,6 +43,19 @@ export function readExtensionContextProvider(value: unknown): ContextProvider {
       `context provider ${record.id}: provide must be a function`,
     );
   }
+  let placement: ContextProvider['placement'];
+  if (record.placement !== undefined) {
+    if (record.placement !== 'prefix' && record.placement !== 'trailing') {
+      throw new InputError(
+        `context provider ${record.id}: placement must be "prefix" or "trailing"`,
+      );
+    }
+    placement = record.placement;
+  }
   const provide = record.provide as ContextProvider['provide'];
-  return { id: record.id, provide: ctx => provide.call(value, ctx) };
+  return {
+    id: record.id,
+    ...(placement !== undefined && { placement }),
+    provide: ctx => provide.call(value, ctx),
+  };
 }

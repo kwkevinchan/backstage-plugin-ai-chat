@@ -21,7 +21,7 @@ import { layoutOf } from './layout';
 import { EARLIER_OMITTED, STEPS_OMITTED } from './notices';
 import { attachPage } from './pageContext';
 import { rangesOf, runsOf } from './ranges';
-import { trailingContent } from './system';
+import { prefixContent, trailingContent } from './system';
 import { estimateTokens, tokensOfMessage, tokensPerImageOf } from './tokens';
 import {
   copySegments,
@@ -102,23 +102,24 @@ export function modelInputOf(
   size: ModelInputSize;
   layout: ModelInputLayout;
 } {
-  const { input, earlier, steps, summaryMessages, layout } = assemble(
-    items,
-    agent,
-    extra,
-    budget,
-  );
+  const { input, earlier, steps, prefixMessages, summaryMessages, layout } =
+    assemble(items, agent, extra, budget);
+  const prefixText = prefixContent(extra.prefixContext);
   const contextText = trailingContent(extra.context);
+  const prefix = prefixMessages.length;
   const summary = summaryMessages.length;
   const size = sizeOf(
-    input.messages.slice(summary, contextText.length > 0 ? -1 : undefined),
+    input.messages.slice(
+      prefix + summary,
+      contextText.length > 0 ? -1 : undefined,
+    ),
     budget,
     {
       system: estimateTokens(input.system),
-      context: estimateTokens(contextText),
+      context: estimateTokens(prefixText) + estimateTokens(contextText),
       tools: estimateTokens(JSON.stringify(input.tools)),
       summary: input.messages
-        .slice(0, summary)
+        .slice(prefix, prefix + summary)
         .reduce((sum, m) => sum + tokensOfMessage(m, 0), 0),
     },
   );
@@ -198,6 +199,7 @@ function assemble(
   input: ModelInput;
   earlier: boolean;
   steps: boolean;
+  prefixMessages: ModelMessage[];
   summaryMessages: ModelMessage[];
   layout: ModelInputLayout;
 } {
@@ -265,7 +267,10 @@ function assemble(
     steps = true;
   }
 
-  const messages: ModelMessage[] = [...layout.summaryMessages];
+  const messages: ModelMessage[] = [
+    ...layout.prefixMessages,
+    ...layout.summaryMessages,
+  ];
   if (earlier && !hasSummary) {
     messages.push({ role: 'user', content: EARLIER_OMITTED });
   }
@@ -294,6 +299,7 @@ function assemble(
     },
     earlier,
     steps,
+    prefixMessages: layout.prefixMessages,
     summaryMessages: layout.summaryMessages,
     layout: {
       items: runsOf(layout.live.map(item => item.seq)),

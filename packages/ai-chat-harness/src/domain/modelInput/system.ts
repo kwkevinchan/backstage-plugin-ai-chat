@@ -54,6 +54,16 @@ export function summaryMessage(
 }
 
 /**
+ * The prefix context message, or `''` when this step has no prefix context.
+ * Placed as the first `user` message before any summary and conversation
+ * history so prompt prefix caching stays valid while keeping untrusted data
+ * outside `system`.
+ */
+export function prefixContent(parts: readonly string[] | undefined): string {
+  return joinParts(parts ?? []);
+}
+
+/**
  * The trailing context message, or `''` when this step adds nothing dynamic.
  * The notice is part of the message, so its tokens count as `context`.
  */

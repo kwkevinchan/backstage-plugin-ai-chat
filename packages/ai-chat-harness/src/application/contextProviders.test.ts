@@ -16,6 +16,7 @@
 
 import type { ItemBody, ModelInput } from '../domain';
 import {
+  modelInputOf,
   SUMMARY_PROMPT,
   TRAILING_CONTEXT_NOTICE,
   UNTRUSTED_OUTPUT_NOTICE,
@@ -656,6 +657,122 @@ describe('AdvanceRun: context providers (X-03)', () => {
       expect(dynamicOf(input)).toContain(
         '> bound to component:default/service-a',
       );
+    });
+  });
+
+  describe('prefix placement for cache-stable context providers', () => {
+    it('places prefix providers as the first user message before summary and history, never in system, while keeping trailing providers at the end', async () => {
+      const t = await kit({
+        log: [
+          {
+            kind: 'summary',
+            text: 'Earlier summary text.',
+            coversUpToSeq: 0,
+          },
+          { kind: 'user_message', text: 'Current question' },
+        ],
+        script: [[say('done')]],
+        extensions: {
+          contextProviders: [
+            {
+              id: 'core-memory',
+              placement: 'prefix',
+              provide: () => 'Pinned user preference: concise answers',
+            },
+            {
+              id: 'recall-memory',
+              placement: 'trailing',
+              provide: () => 'Relevant recall snippet',
+            },
+          ],
+        },
+      });
+      await t.execute();
+      const input = t.model.inputs[0];
+      expect(input.system).not.toContain('Pinned user preference');
+      expect(input.system).not.toContain('Relevant recall snippet');
+
+      expect(input.messages[0].role).toBe('user');
+      expect(input.messages[0].content).toContain(CONTEXT_NOTICE);
+      expect(input.messages[0].content).toContain(
+        'Context from "core-memory":\n> Pinned user preference: concise answers',
+      );
+      expect(input.messages[0].content).not.toContain(
+        'Relevant recall snippet',
+      );
+
+      expect(input.messages[1].content).toContain('Earlier summary text.');
+      expect(input.messages[2].content).toBe('Current question');
+      const last = input.messages[input.messages.length - 1];
+      expect(last.role).toBe('user');
+      expect(last.content).toContain(
+        'Context from "recall-memory":\n> Relevant recall snippet',
+      );
+      expect(last.content).not.toContain('Pinned user preference');
+    });
+
+    it('counts prefix context in fixedTokens / parts.context and never drops it when trimming old history', () => {
+      const prefixText = 'Context from "core":\n> Stable core note';
+      const items = [
+        {
+          sessionId: 's1',
+          seq: 1,
+          runId: 'r0',
+          createdAt: '2026-01-01T00:00:00Z',
+          kind: 'user_message' as const,
+          text: 'Oldest turn question '.repeat(60),
+        },
+        {
+          sessionId: 's1',
+          seq: 2,
+          runId: 'r0',
+          createdAt: '2026-01-01T00:00:01Z',
+          kind: 'agent_message' as const,
+          text: 'Oldest turn answer '.repeat(60),
+          readUpToSeq: 1,
+        },
+        {
+          sessionId: 's1',
+          seq: 3,
+          runId: 'r1',
+          createdAt: '2026-01-01T00:00:02Z',
+          kind: 'user_message' as const,
+          text: 'Second turn question',
+        },
+        {
+          sessionId: 's1',
+          seq: 4,
+          runId: 'r1',
+          createdAt: '2026-01-01T00:00:03Z',
+          kind: 'agent_message' as const,
+          text: 'Second turn answer',
+          readUpToSeq: 3,
+        },
+        {
+          sessionId: 's1',
+          seq: 5,
+          runId: 'r2',
+          createdAt: '2026-01-01T00:00:04Z',
+          kind: 'user_message' as const,
+          text: 'Current short question',
+        },
+      ];
+      const { input, trimmed, size } = modelInputOf(
+        items,
+        { id: 'default', systemPrompt: 'You are helpful.' },
+        {
+          prefixContext: [prefixText],
+          context: ['Dynamic note'],
+          tools: [],
+        },
+        { tokenBudget: 250, keepRecentSteps: 1 },
+      );
+
+      expect(trimmed.earlier).toBe(true);
+      expect(input.messages[0]).toEqual({ role: 'user', content: prefixText });
+      expect(size.parts.context).toBeGreaterThan(0);
+      // Prefix and trailing messages are counted in parts.context, not history messages.
+      expect(size.messages).toBe(input.messages.length - 2);
     });
   });
 });

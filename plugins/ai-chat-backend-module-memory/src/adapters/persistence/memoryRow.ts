@@ -30,6 +30,7 @@ export interface MemoryRow {
   content: string;
   source: MemorySource;
   kind: MemoryKind;
+  pinned: boolean;
   created_at: Date | string;
   last_used_at: Date | string;
   expires_at: Date | string | null;
@@ -58,6 +59,7 @@ export function rowToRecord(row: MemoryRow): MemoryRecord {
     content: row.content,
     source: row.source,
     kind: row.kind,
+    pinned: Boolean(row.pinned),
     createdAt: new Date(row.created_at),
     lastUsedAt: new Date(row.last_used_at),
     ...(row.expires_at ? { expiresAt: new Date(row.expires_at) } : {}),
@@ -70,12 +72,29 @@ export function rowToRecord(row: MemoryRow): MemoryRecord {
   };
 }
 
+/** Formats a numeric embedding vector as a PostgreSQL `vector` literal. */
+export function formatVectorLiteral(vector: readonly number[]): string {
+  return `[${vector.join(',')}]`;
+}
+
 /** The columns that depend on the content of a memory. */
-export function contentColumns(db: Knex, content: string) {
+export function contentColumns(
+  db: Knex,
+  content: string,
+  embedding?: readonly number[] | null,
+) {
   const searchTokens = buildMemorySearchTokens(content);
   return {
     content,
     search_tokens: searchTokens,
     search_tsv: db.raw("to_tsvector('simple', ?)", [searchTokens]),
+    ...(embedding !== undefined
+      ? {
+          embedding:
+            embedding === null
+              ? null
+              : db.raw('?::vector', [formatVectorLiteral(embedding)]),
+        }
+      : {}),
   };
 }

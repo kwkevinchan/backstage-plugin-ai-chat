@@ -204,6 +204,9 @@ export async function* callModel(
       step,
       system: baseSystemPromptOf(req.agent, deps.prompts),
       instructions: [...instructions, ...planNotice],
+      ...(provided.prefixText !== undefined && {
+        prefixProvided: provided.prefixText,
+      }),
       ...(provided.text !== undefined && { provided: provided.text }),
       ...(extra.boundaryNonce !== undefined && {
         boundaryNonce: extra.boundaryNonce,
