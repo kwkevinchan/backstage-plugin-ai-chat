@@ -138,14 +138,22 @@ describe('pageContextForRoute', () => {
     });
   });
 
-  it('treats / and /<sessionId> as chat routes when AI Chat is mounted at /', () => {
+  it('treats /, /<uuid>, and /expired/<uuid> as chat routes when AI Chat is mounted at /', () => {
+    const uuid = '550e8400-e29b-41d4-a716-446655440000';
     for (const rootPath of ['/', '']) {
       expect(pageContextForRoute('/', rootPath)).toBeUndefined();
-      expect(pageContextForRoute('/s-1', rootPath)).toBeUndefined();
-      expect(
-        pageContextForRoute('/550e8400-e29b-41d4-a716-446655440000', rootPath),
-      ).toBeUndefined();
-      expect(pageContextForRoute('/expired/s-1', rootPath)).toBeUndefined();
+      expect(pageContextForRoute(`/${uuid}`, rootPath)).toBeUndefined();
+      expect(pageContextForRoute(`/expired/${uuid}`, rootPath)).toBeUndefined();
+      expect(pageContextForRoute('/catalog', rootPath)).toEqual({
+        path: '/catalog',
+      });
+      expect(pageContextForRoute('/settings', rootPath)).toEqual({
+        path: '/settings',
+      });
+      expect(pageContextForRoute('/s-1', rootPath)).toEqual({ path: '/s-1' });
+      expect(pageContextForRoute('/expired/s-1', rootPath)).toEqual({
+        path: '/expired/s-1',
+      });
       expect(
         pageContextForRoute('/catalog/default/component/example', rootPath),
       ).toEqual({
