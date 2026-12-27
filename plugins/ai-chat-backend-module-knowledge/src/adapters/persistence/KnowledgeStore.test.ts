@@ -705,7 +705,7 @@ if (POSTGRES_URL) {
 
         const store = new PgKnowledgeStore({ db });
         const longDocRef = `techdocs:component:default/${'deep-service-'.repeat(
-          30,
+          40,
         )}runbook`;
         const longHeading = `Procedure ${'step-'.repeat(60)}summary`;
         const chunks = chunkMarkdownDocument({
@@ -727,6 +727,12 @@ if (POSTGRES_URL) {
             'Third example body.',
           ].join('\n'),
         });
+
+        expect(chunks).toHaveLength(4);
+        for (const chunk of chunks) {
+          expect(chunk.id).toContain('~');
+          expect(chunk.id.length).toBeLessThanOrEqual(512);
+        }
 
         await store.index(chunks);
         const outline = await store.getOutline(longDocRef);
