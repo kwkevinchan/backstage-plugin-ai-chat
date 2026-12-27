@@ -819,4 +819,129 @@ describe('ExternalRuntimeRunner cancellation race and remote error events', () =
       externalTaskId: 'task-auth-1',
     });
   });
+
+  it('persists binary artifacts in AttachmentStore without raw base64 in items, coerces active HTML/SVG MIME types, and degrades when AttachmentStore is absent', async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
+    const svgBytes = new Uint8Array([0x3c, 0x73, 0x76, 0x67, 0x3e]);
+
+    const runtime: AgentRuntime = {
+      id: 'a2a',
+      async *runTurn() {
+        yield {
+          type: 'artifact',
+          name: 'report.pdf',
+          mimeType: 'application/pdf',
+          data: { bytes: pdfBytes.byteLength, mediaType: 'application/pdf' },
+          bytes: pdfBytes,
+        };
+        yield {
+          type: 'artifact',
+          name: 'chart.png',
+          mimeType: 'image/png',
+          data: { bytes: pngBytes.byteLength, mediaType: 'image/png' },
+          bytes: pngBytes,
+        };
+        yield {
+          type: 'artifact',
+          name: 'diagram.svg',
+          mimeType: 'image/svg+xml',
+          data: { bytes: svgBytes.byteLength, mediaType: 'image/svg+xml' },
+          bytes: svgBytes,
+        };
+      },
+    };
+
+    let attSeq = 0;
+    const putMock = jest.fn(
+      async (input: {
+        sessionId: string;
+        ownerRef: string;
+        mediaType: string;
+        name: string;
+        bytes: Uint8Array;
+        maxPending: number;
+        usedSeq?: number;
+      }) => {
+        attSeq += 1;
+        return {
+          id: `att-${attSeq}`,
+          sessionId: input.sessionId,
+          mediaType: input.mediaType,
+          name: input.name,
+          size: input.bytes.byteLength,
+          sha256: 'deadbeef',
+        };
+      },
+    );
+
+    const itemsWithStore = makeItemLog();
+    const runnerWithStore = new ExternalRuntimeRunner({
+      runtimes: new Map([['a2a', runtime]]),
+      items: itemsWithStore,
+      externalThreads: makeExternalThreads(),
+      attachments: {
+        put: putMock,
+        get: jest.fn(),
+        describe: jest.fn(),
+        copy: jest.fn(),
+        deletePending: jest.fn(),
+        purgeUnused: jest.fn(),
+      },
+      clock,
+      ids: makeIds(),
+      logger: fakeLogger(),
+    });
+
+    await collect(runnerWithStore.execute(makeRequest({ runtime: 'a2a' })));
+    expect(putMock).toHaveBeenCalledTimes(3);
+    expect(putMock.mock.calls[0][0]).toMatchObject({
+      name: 'report.pdf',
+      mediaType: 'application/pdf',
+      usedSeq: 1,
+    });
+    expect(putMock.mock.calls[1][0]).toMatchObject({
+      name: 'chart.png',
+      mediaType: 'image/png',
+    });
+    // Active SVG MIME type is coerced to application/octet-stream for safety.
+    expect(putMock.mock.calls[2][0]).toMatchObject({
+      name: 'diagram.svg',
+      mediaType: 'application/octet-stream',
+    });
+
+    const toolResults = itemsWithStore.all.filter(
+      i => i.kind === 'tool_result',
+    ) as Array<Item & { output?: unknown }>;
+    expect(toolResults).toHaveLength(3);
+    expect(toolResults[0].output).toEqual({
+      version: 1,
+      kind: 'ai-chat.artifact',
+      sessionId: 's1',
+      attachmentId: 'att-1',
+      name: 'report.pdf',
+      mediaType: 'application/pdf',
+      size: 5,
+    });
+    expect(JSON.stringify(itemsWithStore.all)).not.toContain(
+      Buffer.from(pngBytes).toString('base64'),
+    );
+
+    // Without AttachmentStore: gracefully degrades to summary note (no base64).
+    const itemsNoStore = makeItemLog();
+    const runnerNoStore = new ExternalRuntimeRunner({
+      runtimes: new Map([['a2a', runtime]]),
+      items: itemsNoStore,
+      externalThreads: makeExternalThreads(),
+      clock,
+      ids: makeIds(),
+      logger: fakeLogger(),
+    });
+    await collect(runnerNoStore.execute(makeRequest({ runtime: 'a2a' })));
+    const notes = itemsNoStore.all.filter(i => i.kind === 'note');
+    expect(notes.length).toBe(3);
+    expect(JSON.stringify(itemsNoStore.all)).not.toContain(
+      Buffer.from(pngBytes).toString('base64'),
+    );
+  });
 });

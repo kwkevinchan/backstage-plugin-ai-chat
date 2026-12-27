@@ -23,7 +23,7 @@
 
 - 要用 Backstage action、MCP 工具、工具政策或核准：外部 runtime 的 Agent 不能設 `toolsets`、`skills`、`model`、`planning`。用內建迴圈，見 [02 — 設定 Agent](02-configure-agents.md)。
 - 只要把一件長工作交出去，對話其他部分仍由內建迴圈回答：用長任務，見 [10 — 把長任務交給 Temporal 或 A2A](10-async-tasks.md)。
-- 訊息要帶圖片，或在 Run 進行中插入訊息：三個 runtime 都不支援。
+- 要在 Run 進行中插入訊息（`InsertMessage`）：三個 runtime 都不支援。至於圖片附件，僅 `a2a` 在設定 `runtimeOptions.images: true` 且遠端 Agent Card 的 `defaultInputModes` 宣告 `image/*` 時支援進線圖片。
 
 ## 前提
 
@@ -67,6 +67,10 @@ A2A runtime 用官方的 `@a2a-js/sdk` 連到 A2A Agent。它支援 v0.3（`/.we
 
    ```yaml
    aiChat:
+     a2a:
+       # 僅在任一 A2A Agent 或目標使用 auth.type: oauth2-user 時必填。
+       oauth:
+         encryptionKey: ${A2A_OAUTH_ENCRYPTION_KEY}
      agents:
        default:
          title: Deploy Assistant
@@ -78,30 +82,43 @@ A2A runtime 用官方的 `@a2a-js/sdk` 連到 A2A Agent。它支援 v0.3（`/.we
              token: ${A2A_AGENT_TOKEN}
            streaming: true
            cardCacheTtlSeconds: 300
+           syncWaitSeconds: 60
+           images: false
    ```
 
    - `agentCardUrl` 必填。它是 Agent 的 base URL，或完整的 Agent Card 網址。路徑以 `.json` 結尾時，後端把它當成完整的 Agent Card 網址。
    - `agentCardPath`：`agentCardUrl` 是 base URL 時，Agent Card 的路徑。不設時，用 SDK 的預設路徑。
-   - `auth.type` 是 `bearer` 或 `apiKey`。`bearer` 時必須設 `token`，以 `Authorization: Bearer <token>` 送出。`apiKey` 時必須設 `apiKey`，放在 `headerName` 標頭，預設 `X-API-Key`。
-   - `streaming` 預設 `true`。Agent Card 也宣告支援串流時，才用串流。設 `false` 時，一律用同步的 SendMessage。
-   - `cardCacheTtlSeconds` 是 Agent Card 的快取秒數，0 或正數，預設 300。0 表示不快取。
+   - `auth.type` 支援五種認證模式（`runtime: a2a` 與 `a2a:*` Actions 共用同一套）：
+     - `bearer`：固定 `Authorization: Bearer <token>`。
+     - `apiKey`：固定 API key，放在 `headerName` 標頭（預設 `X-API-Key`）。
+     - `oauth2-client-credentials`：M2M OAuth 2.0 `client_credentials`，具備快取、single-flight 刷新與 401 重試一次。
+     - `oauth2-token-exchange`：RFC 8693 OAuth 2.0 權杖交換，以登入使用者的 IdP token 換取指定 `audience` 的下游存取權杖（可繼承 `aiChat.tokenExchange` 全域設定或於目標個別覆寫）；缺少使用者 IdP token 時嚴格 Fail-Closed。
+     - `oauth2-user`：個人 OAuth 2.1 Authorization Code + PKCE，支援 Agent Card `securitySchemes.oauth2SecurityScheme`／`oauth2MetadataUrl` 自動探索或靜態覆寫、`expectedIssuer` 與 RFC 9207 `iss` 驗證、AES-256-GCM 靜態加密儲存、per-`(targetId, userRef)` single-flight 刷新與 RFC 7009 盡力撤銷；未授權時嚴格 Fail-Closed 並在對話中呈現授權引導卡片。
+   - `streaming` 預設 `true`。Agent Card 也宣告支援串流時，才用串流。設 `false` 時，一律用同步的 `SendMessage`。
+   - `cardCacheTtlSeconds` 是 Agent Card 的快取秒數，0 或正數，預設 300。
+   - `syncWaitSeconds` 限制同步等待總秒數（包含串流結束仍為 `WORKING`／`SUBMITTED` 時的一次 `resubscribeTask` 重連），逾時即交棒給 `async.task` 進度卡片（預設 60）。
+   - `asyncTaskSource` 與 `detailUrlTemplate` 用於自訂長任務交棒卡片的來源與詳情連結。
+   - `images`：設為 `true` 且 Agent Card 的 `defaultInputModes` 宣告 `image/*` 時，會將使用者的圖片附件轉為 A2A `raw` 檔案段落送出。
 
-2. 了解後端送出什麼。每個 Run 送一則使用者訊息。訊息只有一段文字。`metadata` 帶：
+2. 了解後端送出什麼。每個 Run 送出使用者訊息文字（啟用且支援 `images` 時一併附帶圖片 `raw` 段落）。`metadata` 帶：
 
-   - `backstageUserRef`：使用者的實體 ref。使用者的 Backstage token 永遠不轉送。
+   - `backstageUserRef`：使用者的實體 ref。使用者的 Backstage token 永遠不直接轉送（僅 `oauth2-token-exchange` 會以 IdP token 換取指定受眾的下游權杖）。
    - `backstageSessionId`、`backstageAgentId`。
    - `backstageEntityRef`、`backstagePagePath`：對話綁定實體或請求帶著頁面時才有。
    - `backstageEntitySummary`：只在第一則訊息帶，內容是實體的標題和說明。
+   - `backstageReferences`：`@` 引用的目錄實體摘要（同時以有上限的上下文文字併入訊息）。
 
 3. 了解後端怎麼讀回應：
 
    - 文字段落成為 Agent 的回覆。
-   - 資料、網址、位元組段落，以及 artifact，各寫成一筆紀錄，開頭是 `Artifact: <名稱> (<類型>)`。位元組段落只記大小和檔名，不存內容。
-   - artifact 套用 `aiChat.toolOutput` 的規則和 `aiChat.maxToolOutputChars` 的上限。規則用的工具 id 是 `a2a:artifact`。
-   - 後端會把外部執行緒指標（例如 A2A 的 `contextId` 與 `taskId`）依對話存在 `ai_chat_external_threads` 資料表（複製對話時不會複製此表）。同一個對話的下一則訊息帶同一個 `contextId`。
+   - 串流 `artifactUpdate` 分片（`append`／`lastChunk`）會依 `artifactId` 在記憶體上限內緩衝合併後輸出。
+   - 文字／JSON 類 `raw` 段落解碼後套用 `aiChat.toolOutput` 與 `aiChat.maxToolOutputChars` 規則（`a2a:artifact`）。
+   - 圖片／二進位 `raw` 段落（如 PNG／JPEG／WebP／GIF、PDF 等）在大小上限內會寫入主機 `AttachmentStore`（絕不將裸 base64 寫入 `items` 資料表），並以固定外顯的 `a2a:artifact` 卡片呈現：點陣圖片直接顯示安全預覽，所有二進位產物皆可透過帶權限驗證的 `GET /api/ai-chat/sessions/:id/attachments/:attachmentId` 下載（非圖片檔案一律回傳 `Content-Disposition: attachment`、`nosniff` 與 sandbox CSP）。未掛接 `AttachmentStore` 時則降級為 `{ filename, mediaType, bytes }` 摘要紀錄。
+   - 後端會把外部執行緒指標（`contextId` 與 `taskId`）依對話存在 `ai_chat_external_threads` 資料表（複製對話時不會複製此表）。
    - 任務停在 `input-required` 時，下一則使用者訊息帶著那個任務的 `taskId` 送出，接著同一個任務。
+   - 當任務進入 `auth-required`（`TASK_STATE_AUTH_REQUIRED`）或 `oauth2-user` 目標尚未授權時，後端保留 `externalTaskId` 並呈現固定外顯的 **Authorization required** 卡片（`a2a:auth-required`）。點擊 **Authorize & continue** 會帶上 `externalTaskId` 啟動 `/api/ai-chat/a2a/targets/:targetId/oauth/start`，完成 `/api/ai-chat/a2a/oauth/callback` 導回（`?a2aAuthConnected=`）後，前端會清除查詢參數並自動以原本保留的 `externalTaskId` 續跑任務；若回呼失敗（`?a2aAuthError=`）則顯示可關閉的警示列。
    - A2A runtime 呼叫時送出 `returnImmediately: false` 以等待該輪回覆；相對地，用於長任務的 `a2a:send-message` Backstage action（見 [10 — 把長任務交給 Temporal 或 A2A](10-async-tasks.md)）則會帶 `returnImmediately: true` 立即回傳。
-   - 任務以 failed 或 rejected 結束時，Run 結束為 `failed`。
+   - 任務以 `FAILED` 或 `REJECTED` 結束時，遠端原因經遮蔽與 500 字元截斷後會透傳至失敗的 Run 訊息。
 
 4. 停止時，後端對還沒結束的任務送一次 `cancelTask`。對方拒絕也不影響本地：Run 照樣結束為 `cancelled`。
 
@@ -221,30 +238,34 @@ Dify runtime 呼叫一個 Dify App 的 `POST <baseUrl>/v1/chat-messages`。
   - A2A 也檢查 Agent Card 列出的每個介面網址。
 - `runtimeOptions` 的 `allowHttp: true` 允許 `http:`，`allowPrivateNetwork: true` 允許 loopback 和私有網段。兩者預設 `false`。只在受控的開發或測試環境開啟。
 - `GET /api/ai-chat/sessions/<對話 id>/tools` 回空的清單，並帶 `externalRuntime: true`。
-- 訊息帶圖片時回 400 `ImagesNotSupported`。Run 進行中插入訊息（不論直接插入或從佇列插入）都回 409 `InsertNotSupported`。
+- 訊息帶圖片時回 400 `ImagesNotSupported`，除非該 runtime 支援圖片（`a2a` 設定 `images: true` 且 Agent Card 宣告 `image/*`）。Run 進行中插入訊息（不論直接插入或從佇列插入）都回 409 `InsertNotSupported`。
 - 設了 `aiChat.llm.requestsPerMinute` 時，外部 runtime 的 Run 也受它限制。每個 runtime 各算一份。
-- 外部平台失敗時，Run 結束為 `failed`。錯誤的原文只寫在後端記錄，憑證先被遮掉。
+- 外部平台失敗時，Run 結束為 `failed`。非預期錯誤一律呈現固定安全訊息並於後端遮蔽憑證記錄；明確的 A2A `FAILED`／`REJECTED` 原因經遮蔽與 500 字元截斷後透傳。
 
 這一篇用到的 `runtimeOptions` 鍵：
 
-| runtime                   | 鍵                      | 預設值             | 說明                               |
-| ------------------------- | ----------------------- | ------------------ | ---------------------------------- |
-| `a2a`                     | `agentCardUrl`          | 無，必填           | base URL 或完整的 Agent Card 網址  |
-| `a2a`                     | `agentCardPath`         | SDK 的預設路徑     | Agent Card 的路徑                  |
-| `a2a`                     | `streaming`             | `true`             | Agent Card 支援時用串流            |
-| `a2a`                     | `cardCacheTtlSeconds`   | 300                | Agent Card 的快取秒數              |
-| `workflow-webhook`        | `endpoint`              | 無，必填           | 接收 POST 的網址                   |
-| `workflow-webhook`        | `syncWaitSeconds`       | 10                 | 同步等待的秒數                     |
-| `workflow-webhook`        | `source`                | `workflow-webhook` | 進度卡片的來源 id                  |
-| `workflow-webhook`        | `detailUrlTemplate`     | 不設               | 進度卡片連結的樣板                 |
-| `dify`                    | `baseUrl`               | 無，必填           | Dify API 的 base URL               |
-| `dify`                    | `apiKey`                | 無，必填           | Dify App 的 API key，密鑰欄位      |
-| `dify`                    | `responseMode`          | `streaming`        | `streaming` 或 `blocking`          |
-| `dify`                    | `entityContextInputKey` | 不設               | 放背景資料的 `inputs` 變數名稱     |
-| `dify`                    | `defaultInputs`         | 不設               | 第一則訊息併進 `inputs` 的固定鍵值 |
-| `a2a`、`workflow-webhook` | `auth`                  | 不設               | `bearer` 或 `apiKey` 的固定憑證    |
-| 三者                      | `allowHttp`             | `false`            | 允許 `http:`                       |
-| 三者                      | `allowPrivateNetwork`   | `false`            | 允許 loopback 和私有網段           |
+| runtime                   | 鍵                      | 預設值             | 說明                                                                 |
+| ------------------------- | ----------------------- | ------------------ | -------------------------------------------------------------------- |
+| `a2a`                     | `agentCardUrl`          | 無，必填           | base URL 或完整的 Agent Card 網址                                    |
+| `a2a`                     | `agentCardPath`         | SDK 的預設路徑     | Agent Card 的路徑                                                    |
+| `a2a`                     | `streaming`             | `true`             | Agent Card 支援時用串流                                              |
+| `a2a`                     | `cardCacheTtlSeconds`   | 300                | Agent Card 的快取秒數                                                |
+| `a2a`                     | `syncWaitSeconds`       | 60                 | `WORKING`／`SUBMITTED` 任務轉交長任務前的同步等待上限秒數            |
+| `a2a`                     | `asyncTaskSource`       | 不設               | 轉交長任務時使用的選填來源 id                                        |
+| `a2a`                     | `detailUrlTemplate`     | 不設               | 選填任務詳情連結樣板（`{taskId}`）                                   |
+| `a2a`                     | `images`                | `false`            | Agent Card 宣告 `image/*` 時轉送使用者圖片附件                       |
+| `workflow-webhook`        | `endpoint`              | 無，必填           | 接收 POST 的網址                                                     |
+| `workflow-webhook`        | `syncWaitSeconds`       | 10                 | 同步等待的秒數                                                       |
+| `workflow-webhook`        | `source`                | `workflow-webhook` | 進度卡片的來源 id                                                    |
+| `workflow-webhook`        | `detailUrlTemplate`     | 不設               | 進度卡片連結的樣板                                                   |
+| `dify`                    | `baseUrl`               | 無，必填           | Dify API 的 base URL                                                 |
+| `dify`                    | `apiKey`                | 無，必填           | Dify App 的 API key，密鑰欄位                                        |
+| `dify`                    | `responseMode`          | `streaming`        | `streaming` 或 `blocking`                                            |
+| `dify`                    | `entityContextInputKey` | 不設               | 放背景資料的 `inputs` 變數名稱                                       |
+| `dify`                    | `defaultInputs`         | 不設               | 第一則訊息併進 `inputs` 的固定鍵值                                   |
+| `a2a`、`workflow-webhook` | `auth`                  | 不設               | `bearer`／`apiKey`（兩者），`a2a` 另支援 OAuth 2.0／2.1 企業認證模式 |
+| 三者                      | `allowHttp`             | `false`            | 允許 `http:`                                                         |
+| 三者                      | `allowPrivateNetwork`   | `false`            | 允許 loopback 和私有網段                                             |
 
 完整的鍵見[設定參考](../reference/configuration.md#外部-agentruntime-的-runtimeoptions)。
 

@@ -28,6 +28,8 @@ import {
   type AsyncTaskSnapshot,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { ExternalRuntimeEvent } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { cleanAttachmentName, DEFAULT_IMAGE_LIMITS } from '../../domain';
+import type { AttachmentStore } from '../ports';
 import {
   REDACTION_FAILED_MESSAGE,
   sanitizeOutput,
@@ -37,6 +39,26 @@ import {
 import type { ThreadPointer } from './threadPointer';
 
 const MAX_EXTERNAL_ERROR_CHARS = 500;
+const MAX_BINARY_ARTIFACT_BYTES = DEFAULT_IMAGE_LIMITS.maxBytes;
+const UNSAFE_INLINE_MEDIA_TYPES = new Set([
+  'text/html',
+  'application/xhtml+xml',
+  'image/svg+xml',
+  'application/javascript',
+  'text/javascript',
+]);
+
+function safeBinaryMediaType(raw: string | undefined): string {
+  const base = (raw ?? '').split(';')[0].trim().toLowerCase();
+  if (
+    !base ||
+    !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(base) ||
+    UNSAFE_INLINE_MEDIA_TYPES.has(base)
+  ) {
+    return 'application/octet-stream';
+  }
+  return base;
+}
 
 /**
  * Scrubs inline credential patterns (`Bearer ...`, `Basic ...`,
@@ -82,10 +104,12 @@ export class TurnRecorder {
       items: ItemLog;
       ids: IdGenerator;
       clock: Clock;
+      attachments?: AttachmentStore;
       toolOutput?: ExternalOutputSettings;
     },
     private readonly turn: {
       sessionId: string;
+      ownerRef?: string;
       runtimeId: string;
       fence: RunFence;
       readUpToSeq: number;
@@ -232,8 +256,90 @@ export class TurnRecorder {
     return out;
   }
 
-  /** An artifact is a note. The last one answers the message when no text does. */
+  /**
+   * Records an artifact. Binary artifacts with `bytes` within the size cap are
+   * persisted in `AttachmentStore` (never raw base64 in `items`) and exposed as
+   * an `ai-chat.artifact` tool result so the UI can preview or download them
+   * through the permission-checked attachment endpoint. Text/JSON artifacts or
+   * binary artifacts without `AttachmentStore` fall back to a sanitized note.
+   */
   private async artifact(event: EventOf<'artifact'>): Promise<HarnessEvent[]> {
+    if (
+      event.bytes instanceof Uint8Array &&
+      event.bytes.byteLength > 0 &&
+      event.bytes.byteLength <= MAX_BINARY_ARTIFACT_BYTES &&
+      this.deps.attachments
+    ) {
+      const rawName =
+        event.name ??
+        (event.data &&
+        typeof event.data === 'object' &&
+        typeof (event.data as { filename?: unknown }).filename === 'string'
+          ? (event.data as { filename: string }).filename
+          : undefined) ??
+        'artifact';
+      const safeName = cleanAttachmentName(rawName) ?? 'artifact';
+      const safeType = safeBinaryMediaType(event.mimeType);
+      try {
+        const meta = await this.deps.attachments.put({
+          sessionId: this.turn.sessionId,
+          ownerRef: this.turn.ownerRef ?? 'user:default/unknown',
+          mediaType: safeType,
+          name: safeName,
+          bytes: event.bytes,
+          maxPending: 0,
+          usedSeq: Math.max(1, this.turn.readUpToSeq),
+        });
+        const callId = this.deps.ids.next();
+        const toolId = `${this.turn.runtimeId}:artifact`;
+        const payload: Record<string, JsonValue> = {
+          version: 1,
+          kind: 'ai-chat.artifact',
+          sessionId: this.turn.sessionId,
+          attachmentId: meta.id,
+          name: meta.name,
+          mediaType: meta.mediaType,
+          size: meta.size,
+        };
+        const [callItem, resultItem] = await this.deps.items.append(
+          this.turn.sessionId,
+          [
+            {
+              kind: 'tool_call',
+              callId,
+              toolId,
+              input: {
+                name: meta.name,
+                mediaType: meta.mediaType,
+                size: meta.size,
+              },
+              schemaHash: '',
+              readOnly: true,
+              policy: 'allow',
+              step: 1,
+              position: this.nextToolPosition(),
+              readUpToSeq: this.turn.readUpToSeq,
+            },
+            {
+              kind: 'tool_result',
+              callId,
+              status: 'ok',
+              output: payload,
+            },
+          ],
+          this.turn.fence,
+        );
+        this.readMarked = true;
+        return [
+          { type: 'item.started', draftId: callId, kind: 'tool_call' },
+          { type: 'item.completed', draftId: callId, item: callItem },
+          { type: 'item.completed', item: resultItem },
+        ];
+      } catch {
+        // Fall through to summary note when AttachmentStore cannot persist the bytes.
+      }
+    }
+
     const out: HarnessEvent[] = [];
     const sanitized = sanitizeOutput(
       `${this.turn.runtimeId}:artifact`,

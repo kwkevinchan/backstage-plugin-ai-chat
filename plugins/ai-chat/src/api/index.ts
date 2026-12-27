@@ -16,6 +16,8 @@
 
 export { aiChatApiRef, aiChatIdpTokenApiRef } from './types';
 export type {
+  A2AOAuthTarget,
+  A2AOAuthTargetStatus,
   AiChatApi,
   AiChatIdpTokenApi,
   ApplyChatMemoryOrganizationRequest,
@@ -32,6 +34,8 @@ export type {
   CreateChatMemoryRequest,
   McpOAuthServer,
   McpOAuthServerStatus,
+  StartA2AOAuthRequest,
+  StartA2AOAuthResponse,
   StartMcpOAuthRequest,
   StartMcpOAuthResponse,
   UpdateChatMemoryRequest,

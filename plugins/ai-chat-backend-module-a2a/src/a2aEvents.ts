@@ -246,6 +246,10 @@ function mapFilePart(
           mediaType,
           ...(part.filename ? { filename: part.filename } : {}),
         },
+        ...(content.value.byteLength > 0 &&
+        content.value.byteLength <= MAX_BUFFERED_ARTIFACT_BYTES
+          ? { bytes: new Uint8Array(content.value) }
+          : {}),
       };
     }
     default:

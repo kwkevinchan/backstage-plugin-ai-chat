@@ -669,6 +669,7 @@ export type ExternalRuntimeEvent =
       name?: string;
       mimeType?: string;
       data: unknown;
+      bytes?: Uint8Array;
     }
   | {
       type: 'thread.state';

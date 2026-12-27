@@ -52,6 +52,24 @@ import type { UpdateChatShareRequest } from '@kwkevinchan/backstage-plugin-ai-ch
 import type { UpdateQueuedMessageRequest } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 
 // @public
+export interface A2AOAuthTarget {
+  // (undocumented)
+  expiresAt?: string;
+  // (undocumented)
+  id: string;
+  // (undocumented)
+  status: A2AOAuthTargetStatus;
+  // (undocumented)
+  updatedAt?: string;
+}
+
+// @public
+export type A2AOAuthTargetStatus =
+  | 'connected'
+  | 'disconnected'
+  | 'reauth_required';
+
+// @public
 export interface AiChatApi {
   appendDelegationMessage?(
     id: string,
@@ -88,6 +106,7 @@ export interface AiChatApi {
   deleteQueuedMessage(id: string, queuedId: string): Promise<void>;
   // (undocumented)
   deleteSession(id: string): Promise<void>;
+  disconnectA2AOAuth?(targetId: string): Promise<void>;
   disconnectMcpOAuth?(serverId: string): Promise<void>;
   follow(id: string, signal?: AbortSignal): Promise<Response | undefined>;
   forkExpiredSession(id: string): Promise<ChatSession>;
@@ -112,6 +131,7 @@ export interface AiChatApi {
     queuedId: string,
     request: InsertQueuedMessageRequest,
   ): Promise<ChatItem>;
+  listA2ATargets?(): Promise<A2AOAuthTarget[]>;
   listDelegationDrafts?(id: string): Promise<DelegationDraft[]>;
   listDelegations?(id: string): Promise<ChatDelegationSummary[]>;
   listExpiredSessions(options?: {
@@ -165,6 +185,10 @@ export interface AiChatApi {
     request: SendChatMessageRequest,
     signal?: AbortSignal,
   ): Promise<Response>;
+  startA2AOAuth?(
+    targetId: string,
+    request?: StartA2AOAuthRequest,
+  ): Promise<StartA2AOAuthResponse>;
   startAsyncTask(
     id: string,
     request: StartAsyncTaskRequest,
@@ -422,6 +446,20 @@ export type McpOAuthServerStatus =
   | 'connected'
   | 'disconnected'
   | 'reauth_required';
+
+// @public
+export interface StartA2AOAuthRequest {
+  // (undocumented)
+  externalTaskId?: string;
+  // (undocumented)
+  redirectAfter?: string;
+}
+
+// @public
+export interface StartA2AOAuthResponse {
+  // (undocumented)
+  authorizationUrl: string;
+}
 
 // @public
 export interface StartMcpOAuthRequest {

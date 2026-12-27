@@ -36,9 +36,11 @@ import { useThreadListLiveUpdates } from '../adapters/assistantUi/useThreadListL
 import { createSendContentsStore } from '../application/sendContents';
 import { useChatSidebarCollapsed } from '../application/useChatSidebarCollapsed';
 import type { ExpiredSessions } from '../application/useExpiredSessions';
+import { useA2AAuth } from '../application/useA2AAuth';
 import { useInputConfig } from '../application/useInputConfig';
 import { useMcpServers } from '../application/useMcpServers';
 import { usePersonalMemories } from '../application/usePersonalMemories';
+import { A2AAuthErrorBanner } from './A2AAuthRequiredToolResult';
 import { EXPIRED_SEGMENT, type ChatPageBasics } from './chatPageBasics';
 import { McpAuthErrorBanner } from './McpAccountsPanel';
 import { MemoriesDialog } from './MemoriesDialog';
@@ -117,6 +119,7 @@ export function ChatPageBody(props: ChatPageBodyProps) {
 
   const inputConfig = useInputConfig(api);
   const mcpServers = useMcpServers(api);
+  const a2aAuth = useA2AAuth(api);
   const memories = usePersonalMemories(api, inputConfig);
   const { clearError: clearMemoriesError, reload: reloadMemories } = memories;
   const [memoriesOpen, setMemoriesOpen] = useState(false);
@@ -153,6 +156,7 @@ export function ChatPageBody(props: ChatPageBodyProps) {
     basePath,
     toolsets,
     mcpServers,
+    a2aAuth,
     inputConfig,
     liveActivity,
     onChanged: reloadList,
@@ -277,6 +281,10 @@ export function ChatPageBody(props: ChatPageBodyProps) {
         <McpAuthErrorBanner
           message={mcpServers.authError}
           onDismiss={mcpServers.dismissAuthError}
+        />
+        <A2AAuthErrorBanner
+          message={a2aAuth.authError}
+          onDismiss={a2aAuth.dismissAuthError}
         />
         <Routes>
           <Route index element={<NewSession {...basics} />} />

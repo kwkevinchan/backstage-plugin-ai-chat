@@ -23,16 +23,29 @@ import type {
 import { EXCALIDRAW_ACTION_IDS } from '../domain/excalidrawSpec';
 import { isBuiltInTool, resultStatusOf } from '../domain/toolResults';
 import type { ToolStatus } from '../domain/toolView';
+import { A2AAuthRequiredToolResult } from './A2AAuthRequiredToolResult';
+import { BinaryArtifactToolResult } from './BinaryArtifactToolResult';
 import { ExcalidrawToolResult } from './ExcalidrawToolResult';
 import { cx } from './styles';
 
 /** Built-in visual tool result registrations shipped with the chat plugin. */
-export const BUILT_IN_TOOL_RESULT_ENTRIES: readonly AiChatToolResult[] =
-  EXCALIDRAW_ACTION_IDS.map(actionId => ({
+export const BUILT_IN_TOOL_RESULT_ENTRIES: readonly AiChatToolResult[] = [
+  ...EXCALIDRAW_ACTION_IDS.map(actionId => ({
     actionId,
     component: ExcalidrawToolResult,
     pinResultOutsideSteps: true,
-  }));
+  })),
+  {
+    actionId: 'a2a:auth-required',
+    component: A2AAuthRequiredToolResult,
+    pinResultOutsideSteps: true,
+  },
+  {
+    actionId: 'a2a:artifact',
+    component: BinaryArtifactToolResult,
+    pinResultOutsideSteps: true,
+  },
+];
 
 const BUILT_IN_TOOL_RESULTS: Readonly<Record<string, AiChatToolResult>> =
   Object.fromEntries(
@@ -53,7 +66,15 @@ export function resolveToolResult(
   if (registered) return registered;
   const component = toolResults?.getComponent(actionId);
   if (component) return { actionId, component };
-  return BUILT_IN_TOOL_RESULTS[actionId];
+  const exact = BUILT_IN_TOOL_RESULTS[actionId];
+  if (exact) return exact;
+  if (actionId.endsWith(':auth-required')) {
+    return BUILT_IN_TOOL_RESULTS['a2a:auth-required'];
+  }
+  if (actionId.endsWith(':artifact')) {
+    return BUILT_IN_TOOL_RESULTS['a2a:artifact'];
+  }
+  return undefined;
 }
 
 /** Whether the action's result component should stay visible outside collapsed work steps. */

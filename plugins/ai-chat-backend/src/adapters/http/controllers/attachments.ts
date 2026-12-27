@@ -26,7 +26,11 @@ import type {
   UploadAttachment,
 } from '../../../application';
 import { etagOf } from '../../../application';
-import { IMAGE_MEDIA_TYPES, type Principal } from '../../../domain';
+import {
+  IMAGE_MEDIA_TYPES,
+  isImageMediaType,
+  type Principal,
+} from '../../../domain';
 import { mediaTypeOf, readLimited } from '../rawBody';
 import { parse } from '../schemas/parse';
 import { uploadAttachmentQuery } from '../schemas/attachments';
@@ -38,18 +42,27 @@ export type AttachmentUseCases = {
 };
 
 /**
- * What the browser gets with an image. The type is the one that was stored
+ * What the browser gets with an attachment. The type is the one that was stored
  * (checked by its header at upload), never one worked out from a name;
- * `nosniff` and the sandbox mean that an image that is not one is not run.
+ * `nosniff` and the sandbox mean that active content is never executed inline.
  */
-const IMAGE_HEADERS = {
+const BASE_ATTACHMENT_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
-  'Content-Disposition': 'inline',
   'Content-Security-Policy': "default-src 'none'; sandbox",
   'Cache-Control': 'private, no-cache',
 };
 
-/** The routes of the images of a session. */
+function contentDispositionFor(mediaType: string, name: string): string {
+  if (isImageMediaType(mediaType)) {
+    return 'inline';
+  }
+  const asciiFallback =
+    name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_') || 'artifact';
+  const encoded = encodeURIComponent(name);
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
+}
+
+/** The routes of the attachments of a session. */
 export class AttachmentsController {
   constructor(private readonly useCases: AttachmentUseCases) {}
 
@@ -111,7 +124,14 @@ export class AttachmentsController {
         ifNoneMatch: req.headers['if-none-match'],
       }),
     });
-    res.set({ ...IMAGE_HEADERS, ETag: etagOf(result.meta) });
+    res.set({
+      ...BASE_ATTACHMENT_HEADERS,
+      'Content-Disposition': contentDispositionFor(
+        result.meta.mediaType,
+        result.meta.name,
+      ),
+      ETag: etagOf(result.meta),
+    });
     if (result.notModified) {
       res.status(304).end();
       return;

@@ -98,12 +98,17 @@ export class KnexAttachmentStore implements AttachmentStore {
         .forNoKeyUpdate()
         .first('id');
       if (!session) throw new SessionNotFound(input.sessionId);
-      const [{ n }] = await trx('attachments')
-        .where({ session_id: input.sessionId })
-        .whereNull('used_seq')
-        .count({ n: '*' });
-      if (Number(n) >= input.maxPending) {
-        throw new TooManyPendingAttachments(input.sessionId, input.maxPending);
+      if (input.usedSeq === undefined) {
+        const [{ n }] = await trx('attachments')
+          .where({ session_id: input.sessionId })
+          .whereNull('used_seq')
+          .count({ n: '*' });
+        if (Number(n) >= input.maxPending) {
+          throw new TooManyPendingAttachments(
+            input.sessionId,
+            input.maxPending,
+          );
+        }
       }
       const row: AttachmentRow = {
         id: stored?.id ?? this.ids.next(),
@@ -116,7 +121,7 @@ export class KnexAttachmentStore implements AttachmentStore {
         bytes: stored ? null : Buffer.from(input.bytes),
         object_key: stored?.key ?? null,
         created_at: this.clock.now().toISOString(),
-        used_seq: null,
+        used_seq: input.usedSeq ?? null,
         reserved_by: null,
       };
       await trx('attachments').insert(row);

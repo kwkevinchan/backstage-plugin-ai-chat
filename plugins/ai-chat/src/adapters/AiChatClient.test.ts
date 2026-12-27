@@ -820,4 +820,47 @@ describe('AiChatClient', () => {
       ResponseError,
     );
   });
+
+  it('lists, starts (with externalTaskId), and disconnects personal OAuth A2A targets', async () => {
+    const target = {
+      id: 'corp/deploy',
+      status: 'disconnected' as const,
+    };
+    const responses = [
+      json({ targets: [target] }),
+      json({
+        authorizationUrl: 'https://idp.example.com/authorize?state=a2a-s1',
+      }),
+      new Response(null, { status: 204 }),
+    ];
+    let index = 0;
+    const { client, fetch } = setup(() => responses[index++]);
+
+    expect(await client.listA2ATargets()).toEqual([target]);
+    expect(
+      await client.startA2AOAuth('corp/deploy', {
+        redirectAfter: '/ai-chat/s1',
+        externalTaskId: 'task-42',
+      }),
+    ).toEqual({
+      authorizationUrl: 'https://idp.example.com/authorize?state=a2a-s1',
+    });
+    await client.disconnectA2AOAuth('corp/deploy');
+
+    expect(urls(fetch)).toEqual([
+      ['GET', 'http://backend/api/ai-chat/a2a/targets'],
+      [
+        'POST',
+        'http://backend/api/ai-chat/a2a/targets/corp%2Fdeploy/oauth/start',
+      ],
+      ['DELETE', 'http://backend/api/ai-chat/a2a/targets/corp%2Fdeploy/oauth'],
+    ]);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
+      redirectAfter: '/ai-chat/s1',
+      externalTaskId: 'task-42',
+    });
+
+    const missing = setup(new Response('Not Found', { status: 404 }));
+    expect(await missing.client.listA2ATargets()).toEqual([]);
+  });
 });
