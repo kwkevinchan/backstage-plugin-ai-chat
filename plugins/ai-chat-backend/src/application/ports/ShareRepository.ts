@@ -45,13 +45,4 @@ export interface ShareRepository {
 
   /** Every share of the session, cancelled ones included, oldest first. */
   listBySession(sessionId: string): Promise<Share[]>;
-
-  /**
-   * The shares of the session that are not cancelled and whose subject is one
-   * of `subjectRefs`. An empty list matches nothing.
-   */
-  listActiveFor(
-    sessionId: string,
-    subjectRefs: readonly string[],
-  ): Promise<Share[]>;
 }

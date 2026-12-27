@@ -38,7 +38,8 @@ import {
   KnexSessionRepository,
   KnexShareRepository,
 } from '../adapters/persistence';
-import { OwnerOrShareAccessControl, type ModelMetadata } from '../application';
+import { type ModelMetadata } from '../application';
+import { OwnerOrShareAccessControl } from './__testUtils__/OwnerOrShareAccessControl';
 import { readAiChatConfig } from '../config';
 import type { Principal } from '../domain';
 import { createHost } from '../host';

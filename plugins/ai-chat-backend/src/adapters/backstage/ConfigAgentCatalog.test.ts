@@ -783,5 +783,32 @@ describe('ConfigAgentCatalog', () => {
           ),
       ).toThrow('cannot be combined with allowedModels');
     });
+
+    it('warns and ignores aiChat.policy.load_tools set to ask', async () => {
+      const logger = mockServices.logger.mock();
+      const catalog = new ConfigAgentCatalog(
+        mockServices.rootConfig({
+          data: {
+            aiChat: {
+              llm: {
+                baseUrl: 'http://127.0.0.1:4010/v1',
+                model: 'test-model',
+              },
+              policy: {
+                load_tools: 'ask',
+                'demo:write': 'ask',
+              },
+            },
+          },
+        }),
+        logger,
+      );
+      const policy = await catalog.policy();
+      expect(policy.byTool?.load_tools).toBeUndefined();
+      expect(policy.byTool?.['demo:write']).toBe('ask');
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('aiChat.policy.load_tools'),
+      );
+    });
   });
 });

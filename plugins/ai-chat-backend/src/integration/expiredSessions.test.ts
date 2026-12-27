@@ -20,7 +20,7 @@ import { say } from '@kwkevinchan/ai-chat-harness/testing';
 import express from 'express';
 import request from 'supertest';
 import { createRouter } from '../adapters/http';
-import { OwnerOrShareAccessControl } from '../application/OwnerOrShareAccessControl';
+import { OwnerOrShareAccessControl } from './__testUtils__/OwnerOrShareAccessControl';
 import type { AccessControl } from '../application/ports';
 import { S3ExpiredSessionStore } from '../adapters/objectStorage';
 import { FakeS3 } from '../adapters/objectStorage/__testUtils__';

@@ -38,7 +38,7 @@ export const attachmentIds = z
 /**
  * The text of a message. Empty text is allowed: a message with no text is
  * accepted when it has at least one image. Changing a queued message still
- * requires text (`nonEmptyMessageText`).
+ * requires text (`nonEmptyMessageText` in `queue.ts`).
  */
 const messageText = noNulString(MAX_MESSAGE_LENGTH, { trim: true });
 

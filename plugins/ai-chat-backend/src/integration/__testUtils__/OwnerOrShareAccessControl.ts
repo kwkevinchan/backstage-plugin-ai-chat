@@ -14,20 +14,19 @@
  * limitations under the License.
  */
 
+import type { AccessControl } from '../../application/ports';
 import {
   allowsSessionRead,
   isSessionOwner,
   type Principal,
-  type Share,
   type Session,
-} from '../domain';
-import type { AccessControl } from './ports';
+  type Share,
+} from '../../domain';
 
 /**
- * The owner, or someone a share names, reads a session; only the owner stops
- * its run; everyone uses every toolset. The permission framework is not asked.
- * Tests and the integration host use this; the plugin uses
- * `PermissionAccessControl`, which falls back to the same rule.
+ * Test-support `AccessControl`: the owner, or someone a share names, reads a
+ * session; only the owner stops its run; everyone uses every toolset. The
+ * permission framework is not asked. Production uses `PermissionAccessControl`.
  */
 export class OwnerOrShareAccessControl implements AccessControl {
   canReadSession(input: {

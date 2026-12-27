@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-import { screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { renderInTestApp } from '@backstage/test-utils';
 import {
   answer,
   detail,
@@ -31,18 +31,20 @@ import {
 import { itemsToMessages } from '../domain/itemsToMessages';
 import { SessionView } from './SessionView';
 
-async function open(
+function open(
   api: ReturnType<typeof mockApi>,
   d: ReturnType<typeof detail>,
   inputConfig?: Parameters<typeof SessionView>[0]['inputConfig'],
 ) {
-  await renderInTestApp(
-    <SessionView
-      api={api}
-      detail={d}
-      toolsets={[]}
-      inputConfig={inputConfig}
-    />,
+  render(
+    <MemoryRouter>
+      <SessionView
+        api={api}
+        detail={d}
+        toolsets={[]}
+        inputConfig={inputConfig}
+      />
+    </MemoryRouter>,
   );
 }
 
@@ -295,6 +297,7 @@ describe('Retry UI', () => {
     expect(
       await screen.findByText('The model server had an error.'),
     ).toBeInTheDocument();
+    await waitFor(() => expect(api.getSession).toHaveBeenCalled());
 
     api.sendMessage.mockRejectedValueOnce(
       await refusal(409, 'RunAlreadyActive'),
@@ -332,7 +335,7 @@ describe('Retry UI', () => {
         },
       ],
     });
-    api.retryRun.mockRejectedValue(refusal(409, 'RunNotLast'));
+    api.retryRun.mockRejectedValue(await refusal(409, 'RunNotLast'));
 
     await open(api, d);
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -354,6 +357,7 @@ describe('Retry UI', () => {
       id: 'run-1',
       endReason: 'model_server_error',
     };
+    const retriedRun = { ...run('completed'), id: 'run-2' };
     const d = detail({
       runs: [failed],
       items: [
@@ -405,7 +409,31 @@ describe('Retry UI', () => {
         { type: 'finish', finishReason: 'stop' },
       ]),
     );
-    api.getSession.mockResolvedValue(d);
+    api.getSession.mockResolvedValue(
+      detail({
+        runs: [failed, retriedRun],
+        items: [
+          ...d.items,
+          {
+            kind: 'user_message',
+            text: 'Q2',
+            delivery: 'direct',
+            retry: { replacesSeq: 4 },
+            seq: 6,
+            runId: 'run-2',
+            sessionId: 's-1',
+            createdAt: '2026-01-01T00:00:05Z',
+          },
+          {
+            ...answer('NEW_ANSWER', 6),
+            seq: 7,
+            runId: 'run-2',
+            sessionId: 's-1',
+            createdAt: '2026-01-01T00:00:06Z',
+          },
+        ],
+      }),
+    );
 
     await open(api, d);
     const retryButtons = screen.getAllByRole('button', { name: 'Retry' });

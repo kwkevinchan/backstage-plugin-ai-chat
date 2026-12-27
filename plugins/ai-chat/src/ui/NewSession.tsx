@@ -24,6 +24,10 @@ import {
   usePageContext,
   useRouteEntityRef,
 } from '../application/usePageContext';
+import {
+  defaultToolsetIds,
+  defaultToolsetsRequest,
+} from '../domain/sessionDefaults';
 import type { OutgoingMessage } from '../domain/types';
 import { chatPageKey, type ChatPageBasics } from './chatPageBasics';
 import { DraftComposer } from './Composer';
@@ -87,7 +91,7 @@ export function NewSession({
   const [enabled, setEnabled] = useState<string[]>();
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
-  const chosen = enabled ?? toolsets.filter(t => t.default).map(t => t.id);
+  const chosen = enabled ?? defaultToolsetIds(toolsets);
   const latest = useRef({
     chosen,
     toolsets,
@@ -105,10 +109,7 @@ export function NewSession({
   const writing = useRef<Promise<void>>();
 
   const toolsetsOf = () =>
-    // Without a list the backend takes the default toolsets.
-    latest.current.toolsets.length > 0
-      ? { enabledToolsets: latest.current.chosen }
-      : undefined;
+    defaultToolsetsRequest(latest.current.toolsets, latest.current.chosen);
 
   const {
     creating,

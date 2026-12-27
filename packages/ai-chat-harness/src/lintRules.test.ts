@@ -136,6 +136,31 @@ describe('the circles are an allow list', () => {
     expect(messages.map(m => m.rule)).toContain('import/no-restricted-paths');
   });
 
+  it('lets domain and application test files import __testUtils__ but rejects *.test.*', async () => {
+    expect(
+      await lint(
+        'src/domain/example.test.ts',
+        "import {} from './__testUtils__/items';\n\nexport {};\n",
+      ),
+    ).toEqual([]);
+    expect(
+      await lint(
+        'src/application/example.test.ts',
+        "import {} from './__testUtils__/kit';\n\nexport {};\n",
+      ),
+    ).toEqual([]);
+    for (const [file, source] of [
+      ['src/domain/example.test.ts', './item.test'],
+      ['src/application/example.test.ts', './hooks.test'],
+    ]) {
+      const messages = await lint(
+        file,
+        `import {} from '${source}';\n\nexport {};\n`,
+      );
+      expect(messages.map(m => m.rule)).toContain('no-restricted-imports');
+    }
+  });
+
   it.each([['src/domain/example.ts'], ['src/application/example.ts']])(
     '%s does not use fetch',
     async file => {

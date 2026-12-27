@@ -29,6 +29,7 @@ import {
   type PortalSummary,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatApi } from '../api';
+// eslint-disable-next-line import/no-restricted-paths -- single stream transport implementation
 import { AiChatTransport } from '../adapters/AiChatTransport';
 import { retryWhenBusy } from './busyRetry';
 import { describeError, errorNameOf, statusOf } from './describeError';

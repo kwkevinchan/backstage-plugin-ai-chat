@@ -680,6 +680,22 @@ describe('ShareDialog: new recipient menu and Copy link', () => {
       expect(screen.queryByText('Share with')).not.toBeInTheDocument();
     },
   );
+
+  it('does not re-fetch input-config when reopening ShareDialog', async () => {
+    const api = mockApi({ getInputConfig: signedInConfig(true) });
+    view(api);
+
+    await openShareDialog();
+    await screen.findByRole('radio', { name: SIGNED_IN_TEXT });
+    expect(api.getInputConfig).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Close share dialog' }),
+    );
+    await openShareDialog();
+    await screen.findByRole('radio', { name: SIGNED_IN_TEXT });
+    expect(api.getInputConfig).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ShareDialog: review fixes of the recipient menu', () => {

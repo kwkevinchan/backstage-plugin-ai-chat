@@ -85,7 +85,7 @@ The loop of the Agent, without Backstage and without I/O.
 | `src/adapters/<service>/`          | `backstage`, `model`, `mcp`, `tools`, `skills`, `asyncTasks`, `tokenExchange`, `delegation`, `objectStorage`, and `system` |
 | `src/schema/openapi.yaml`          | The HTTP contract                                                                                                          |
 
-`adapters/http` and `adapters/persistence` do not import each other.
+`adapters/http` and `adapters/persistence` do not import each other. `adapters/` may import configuration types and helpers (such as `isMcpToolOffered`) from `config/`; `config/` does not import `adapters/`.
 
 ### `plugins/ai-chat`
 

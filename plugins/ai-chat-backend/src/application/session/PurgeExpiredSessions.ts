@@ -34,9 +34,9 @@ import { auditFailureReason } from '../auditFailure';
 export const EXPIRED_SESSION_WRITE_TIMEOUT_MS = 30_000;
 
 /**
- * Deletes sessions past `retentionDays` (SE-05). `plugin.ts` runs it every
- * hour. A retention of 0 deletes nothing. The audit log is not a session and
- * is not read or written here, except for the event of an expired session.
+ * Deletes sessions past `retentionDays` (SE-05). `wiring/schedules.ts` runs it
+ * every hour. A retention of 0 deletes nothing. The audit log is not a session
+ * and is not read or written here, except for the event of an expired session.
  *
  * With `expired`, each session is written to `expired.store` first and
  * deleted only once it is written (SE-07); one `session-expire` event is

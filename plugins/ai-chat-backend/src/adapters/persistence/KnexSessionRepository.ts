@@ -23,9 +23,10 @@ import {
 } from '@kwkevinchan/ai-chat-harness';
 import type { Knex } from 'knex';
 import { markAttachmentsUsed } from './attachmentRows';
-import { deleteSession, type ReleasedObjects } from './deleteSession';
+import { deleteSession } from './deleteSession';
 import { reserveSeq, writeItems } from './itemRows';
 import { purgeExpiredSessions } from './purgeExpiredSessions';
+import type { ReleasedObjects } from './sessionDeleteSupport';
 import { toSession, type SessionRow } from './sessionRows';
 import {
   type ExpiredSession,

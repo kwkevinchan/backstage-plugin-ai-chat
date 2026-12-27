@@ -16,11 +16,9 @@
 
 import { mockServices } from '@backstage/backend-test-utils';
 import { LOAD_TOOLS_TOOL_ID } from '@kwkevinchan/ai-chat-harness';
-import { ConfigAgentCatalog } from '../adapters/backstage/ConfigAgentCatalog';
 import { PROPOSE_DELEGATION_TOOL_ID } from '../application/delegation/ProposeDelegationToolGateway';
 import { readAiChatConfig } from '.';
 import { disabledPromptNotices } from './prompts';
-import { ToolLoadingMissWarner } from '../adapters/tools/ToolLoadingMissWarner';
 import {
   DEFAULT_MAX_LOAD_TOOLS_OUTPUT_CHARS,
   DEFAULT_MAX_LOADED_TOOLS,
@@ -220,99 +218,5 @@ describe('toolLoadingConfig', () => {
       policy: { byTool: { [LOAD_TOOLS_TOOL_ID]: 'deny' } },
     });
     expect(denied.isAlwaysLoaded('anything:at-all')).toBe(true);
-  });
-
-  it('warns and ignores aiChat.policy.load_tools set to ask', async () => {
-    const logger = mockServices.logger.mock();
-    const catalog = new ConfigAgentCatalog(
-      rootConfig({
-        policy: {
-          [LOAD_TOOLS_TOOL_ID]: 'ask',
-          'demo:write': 'ask',
-        },
-      }),
-      logger,
-    );
-    const policy = await catalog.policy();
-    expect(policy.byTool?.[LOAD_TOOLS_TOOL_ID]).toBeUndefined();
-    expect(policy.byTool?.['demo:write']).toBe('ask');
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('aiChat.policy.load_tools'),
-    );
-  });
-
-  it('warns once per process for unmatched alwaysLoad and hints before filtering, and skips failed MCP prefixes', () => {
-    const logger = mockServices.logger.mock();
-    const warner = new ToolLoadingMissWarner({
-      global: {
-        alwaysLoad: [
-          'catalog:get',
-          'downmcp:*',
-          'downmcp:op',
-          'downmcp:create_*',
-          '*_issue',
-          'missing:tool',
-          'catalog_other*',
-        ],
-        hints: {
-          catalog: 'Catalog source hint',
-          'downmcp:op': 'Down server hint',
-          'ghost:op': 'Missing tool hint',
-        },
-        maxLoadedTools: 40,
-      },
-      expectMcp: true,
-      logger,
-    });
-
-    // Actions alone do not warn yet while MCP has not reported.
-    warner.reportActions(['catalog:get', 'catalog:list']);
-    expect(logger.warn).not.toHaveBeenCalled();
-
-    // MCP reports with downmcp failed: all patterns that could match downmcp
-    // (downmcp:*, exact downmcp:op, partial downmcp:create_*, cross-colon *_issue)
-    // and downmcp hints are skipped; unrelated unmatched entries warn once.
-    warner.reportMcp(['upmcp:ping'], new Set(['downmcp']));
-    expect(logger.warn).toHaveBeenCalledTimes(3);
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('missing:tool'),
-    );
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('catalog_other*'),
-    );
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('ghost:op'),
-    );
-    expect(logger.warn).not.toHaveBeenCalledWith(
-      expect.stringContaining('downmcp'),
-    );
-    expect(logger.warn).not.toHaveBeenCalledWith(
-      expect.stringContaining('*_issue'),
-    );
-
-    // Repeating reports does not duplicate warnings.
-    warner.reportActions(['catalog:get', 'catalog:list']);
-    warner.reportMcp(['upmcp:ping'], new Set(['downmcp']));
-    expect(logger.warn).toHaveBeenCalledTimes(3);
-
-    // Once downmcp recovers without matching tools, all skipped downmcp entries
-    // and *_issue warn once each.
-    warner.reportMcp(['upmcp:ping', 'other:tool'], new Set());
-    expect(logger.warn).toHaveBeenCalledTimes(8);
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('downmcp:*'),
-    );
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('"downmcp:op"'),
-    );
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('downmcp:create_*'),
-    );
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('*_issue'),
-    );
-    expect(logger.warn).toHaveBeenCalledWith(
-      expect.stringContaining('hints key "downmcp:op"'),
-    );
   });
 });

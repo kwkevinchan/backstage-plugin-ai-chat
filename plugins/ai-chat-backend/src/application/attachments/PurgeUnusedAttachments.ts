@@ -20,7 +20,8 @@ import type { AttachmentStore } from '../ports';
 
 /**
  * Deletes the images that no message uses and no queued message holds, once
- * they are older than 24 hours (IN-04). `plugin.ts` runs it every hour.
+ * they are older than 24 hours (IN-04). `wiring/schedules.ts` runs it every
+ * hour.
  */
 export class PurgeUnusedAttachments {
   constructor(

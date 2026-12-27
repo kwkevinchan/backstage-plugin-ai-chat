@@ -110,7 +110,12 @@ type ErrorClass = abstract new (...args: never[]) => Error;
 const named = (status: number) => (error: Error) =>
   new NamedHttpError(error.name, status, error.message);
 
-/** The answer of each kind of error. A domain error that is not here is a 500. */
+/**
+ * The answer of each kind of error. `NotSessionOwner`, `UnknownAttachment`,
+ * `DelegationWorkflowError`, `DirectStartRejected`, and `AsyncTaskReauthFailed`
+ * are mapped before this table in `toHttpError`; any other domain error that is
+ * not here falls through as a 500.
+ */
 const ANSWERS: readonly [(error: Error) => Error, readonly ErrorClass[]][] = [
   [
     error => new NotFoundError(error.message),

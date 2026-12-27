@@ -19,14 +19,23 @@ import {
   type Item,
   type RunOutcome,
 } from '@kwkevinchan/ai-chat-harness';
-import { OwnerOrShareAccessControl } from '../OwnerOrShareAccessControl';
+import { allowsSessionRead, isSessionOwner } from '../../domain';
+import type { AccessControl } from '../ports';
 import { RunSupervisor } from './RunSupervisor';
 import { FollowSession } from './FollowSession';
+
+const ownerOrShareAccess: AccessControl = {
+  canReadSession: async ({ session: target, principal, shares }) =>
+    allowsSessionRead(target, principal, shares),
+  canCancelRun: async ({ session: target, principal }) =>
+    isSessionOwner(target, principal.userRef),
+  usableToolsets: async ({ toolsetIds }) => [...toolsetIds],
+};
 
 /** The session has no share: only its owner reads it. */
 const ownerOnly = {
   shares: { listBySession: async () => [] } as any,
-  access: new OwnerOrShareAccessControl(),
+  access: ownerOrShareAccess,
   clock: { now: () => new Date('2026-01-01T00:00:00.000Z') },
 };
 
@@ -803,7 +812,7 @@ describe('FollowSession for a sharee', () => {
         get: async () => ({ id: 's1', ownerRef: 'user:default/jane' }),
       } as any,
       shares: { listBySession: async () => state.shares } as any,
-      access: new OwnerOrShareAccessControl(),
+      access: ownerOrShareAccess,
       clock: { now: () => new Date(state.now) },
       runs: {
         findActive: async () => ({ id: 'r1', status: 'running' }),

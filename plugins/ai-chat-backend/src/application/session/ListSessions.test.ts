@@ -14,9 +14,17 @@
  * limitations under the License.
  */
 
-import type { Session } from '../../domain';
-import { OwnerOrShareAccessControl } from '../OwnerOrShareAccessControl';
+import { allowsSessionRead, isSessionOwner, type Session } from '../../domain';
+import type { AccessControl } from '../ports';
 import { ListSessions } from './ListSessions';
+
+const ownerOrShareAccess: AccessControl = {
+  canReadSession: async ({ session: target, principal, shares }) =>
+    allowsSessionRead(target, principal, shares),
+  canCancelRun: async ({ session: target, principal }) =>
+    isSessionOwner(target, principal.userRef),
+  usableToolsets: async ({ toolsetIds }) => [...toolsetIds],
+};
 
 const jane = { userRef: 'user:default/jane' } as any;
 
@@ -51,7 +59,7 @@ describe('ListSessions', () => {
       sessions: {
         listByOwner: async () => sessions,
       } as any,
-      access: new OwnerOrShareAccessControl(),
+      access: ownerOrShareAccess,
       runs: { findActiveForSessions } as any,
       items: { firstUserMessageTexts: async () => new Map() },
     });
@@ -84,7 +92,7 @@ describe('ListSessions', () => {
 
     const useCase = new ListSessions({
       sessions: { listByOwner: async () => sessions } as any,
-      access: new OwnerOrShareAccessControl(),
+      access: ownerOrShareAccess,
       runs: { findActiveForSessions: async () => [] } as any,
       items: { firstUserMessageTexts },
     });

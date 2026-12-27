@@ -17,9 +17,11 @@
 import type { Config } from '@backstage/config';
 import { InputError } from '@backstage/errors';
 import type { ProviderAuthConfig } from '@kwkevinchan/backstage-plugin-ai-chat-node';
-import { DEFAULT_EMBEDDING_PROVIDER } from '../adapters/model/builtInEmbeddingProviders';
 import { readNamedEntries, readProvider, readProviderAuth } from './providers';
 import { positiveInt } from './readers';
+
+/** Built-in embedding provider id used when `provider` is omitted. */
+export const DEFAULT_EMBEDDING_PROVIDER = 'openai-compatible';
 
 const DEFAULT_EMBEDDING_TIMEOUT_SECONDS = 30;
 const DEFAULT_EMBEDDING_BATCH_SIZE = 64;

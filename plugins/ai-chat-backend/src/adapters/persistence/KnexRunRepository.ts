@@ -98,12 +98,11 @@ export class KnexRunRepository implements RunRepository {
   async start(
     sessionId: string,
     opts: {
-      parentRunId?: string;
       modelId?: string;
       reasoningEffort?: ReasoningEffort;
     } = {},
   ): Promise<LeasedRun> {
-    const row = newRunRow(this.timing(), sessionId, opts.parentRunId, {
+    const row = newRunRow(this.timing(), sessionId, {
       ...(opts.modelId !== undefined && { modelId: opts.modelId }),
       ...(opts.reasoningEffort !== undefined && {
         reasoningEffort: opts.reasoningEffort,

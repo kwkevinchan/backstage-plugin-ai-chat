@@ -16,6 +16,8 @@ discuss larger changes before sending a pull request.
    yarn prettier:check && yarn lint:openapi && yarn build:api-reports
    ```
 
+   `yarn build:api-reports` runs `yarn tsc:full && yarn build:api-reports:only` so declaration generation honors the workspace `tsconfig.json` exclusions (passing `--tsc` directly to `backstage-repo-tools api-reports` triggers type errors inside upstream `@excalidraw/excalidraw` and `elkjs` declarations).
+
 5. If a published package (`plugins/*`) changes, add a changeset with
    `yarn changeset` and describe the change for users.
 6. Open a pull request against `main`.

@@ -30,10 +30,10 @@ import {
 import type { ChatSession } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import { aiChatApiRef } from '../api';
 import { describeError } from '../application/describeError';
+import { DEFAULT_SESSION_TITLE } from '../domain/sessionDefaults';
 import { cx } from './styles';
 
 const RECENT_SESSIONS_LIMIT = 20;
-const DEFAULT_SESSION_TITLE = 'New conversation';
 const MENU_LOADING = '__loading';
 const MENU_ERROR = '__error';
 const MENU_EMPTY = '__empty';

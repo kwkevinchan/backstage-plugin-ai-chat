@@ -22,6 +22,8 @@
 //    `src/application`. Anything else under `src`, including `src/index.ts`
 //    (what `'..'` resolves to), is refused. The two adapters of the web side
 //    do not import each other: `adapters/http` and `adapters/persistence`.
+//    `adapters/` may import `config/` types and helpers, while `config/` does
+//    not import `adapters/`.
 // 2. `domain/` and `application/` import no `@backstage/*` package, no
 //    `express` or `knex`, and no Node.js built-in module (`fs`, `crypto`,
 //    `node:*` and so on), and do not use `fetch`. The ports are how they
@@ -95,6 +97,11 @@ module.exports = require('@backstage/cli/config/eslint-factory')(__dirname, {
             target: './src/adapters/persistence',
             from: './src/adapters/http',
             message: 'the persistence adapter does not import the http adapter',
+          },
+          {
+            target: './src/config',
+            from: './src/adapters',
+            message: 'config does not import adapters',
           },
         ],
       },

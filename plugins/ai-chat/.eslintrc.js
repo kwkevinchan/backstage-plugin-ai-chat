@@ -2,10 +2,8 @@
 // an allow list: `src/domain` imports only `src/domain`; `src/application`
 // imports only `src/domain`, `src/application`, the API contract in `src/api`
 // and the route references. Test files may also use `src/testData.ts`.
-
-// The hook of the chat creates the stream transport itself. Passing it in would
-// need a factory interface with one implementation.
-const createsTransport = ['src/application/useSessionChat.ts'];
+// `src/application/useSessionChat.ts` disables the rule on the single line that
+// imports `AiChatTransport`.
 
 const pathsRule = (testSupport = []) => [
   'error',
@@ -53,10 +51,6 @@ module.exports = require('@backstage/cli/config/eslint-factory')(__dirname, {
       rules: {
         'import/no-restricted-paths': pathsRule(['./testData.ts']),
       },
-    },
-    {
-      files: createsTransport,
-      rules: { 'import/no-restricted-paths': 'off' },
     },
   ],
 });

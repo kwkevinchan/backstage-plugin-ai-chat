@@ -15,7 +15,6 @@
  */
 
 export { AuditedToolGateway } from './AuditedToolGateway';
-export { OwnerOrShareAccessControl } from './OwnerOrShareAccessControl';
 export { ToolsetScope, usableToolsets } from './ToolsetScope';
 export {
   bindAttachments,

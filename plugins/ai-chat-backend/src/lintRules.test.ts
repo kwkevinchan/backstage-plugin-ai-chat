@@ -105,6 +105,16 @@ describe('dependency rules of the host', () => {
       '../http/presenters/uiMessageStream',
       'import/no-restricted-paths',
     ],
+    [
+      'src/config/example.ts',
+      '../adapters/model/builtInEmbeddingProviders',
+      'import/no-restricted-paths',
+    ],
+    [
+      'src/config/example.test.ts',
+      '../adapters/backstage/ConfigAgentCatalog',
+      'import/no-restricted-paths',
+    ],
   ])('%s rejects an import of %s', async (file, source, rule) => {
     const messages = await lint(
       file,
@@ -118,6 +128,8 @@ describe('dependency rules of the host', () => {
     ['src/adapters/http/example.ts', '../../application/index'],
     ['src/adapters/http/example.ts', '../../domain/index'],
     ['src/adapters/persistence/example.ts', '../../domain/index'],
+    ['src/adapters/model/example.ts', '../../config/embeddings'],
+    ['src/adapters/mcp/example.ts', '../../config/mcp'],
   ])('%s may import %s', async (file, source) => {
     expect(
       await lint(file, `import {} from '${source}';\n\nexport {};\n`),
