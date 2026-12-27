@@ -585,5 +585,117 @@ describe('ForkSession', () => {
         snapshot: 'Public service page snapshot',
       });
     });
+
+    it('strips owner DOM capture fields from pages without entityRef on non-owner fork, while preserving them on owner self-fork', async () => {
+      const nonCatalogPage = {
+        path: '/admin/secrets',
+        label: 'Admin Console',
+        title: 'Internal Admin Console',
+        snapshot: '## API Keys\nprod-secret-token-123',
+        alerts: ['Root key rotation overdue'],
+        dialogs: ['Confirm secret export'],
+        data: { internalFlag: true },
+        actions: ['admin:rotate-key'],
+        params: { tab: 'keys' },
+      };
+      const sourceItems = [
+        {
+          sessionId: 's-src',
+          seq: 1,
+          createdAt: t,
+          kind: 'user_message' as const,
+          text: 'Help with this settings screen',
+          page: nonCatalogPage,
+        },
+        {
+          sessionId: 's-src',
+          seq: 2,
+          createdAt: t,
+          kind: 'user_message' as const,
+          text: 'Also check settings without label',
+          page: {
+            path: '/settings',
+            snapshot: 'Private settings snapshot',
+          },
+        },
+      ];
+      const shareList = [
+        {
+          id: 'sh-1',
+          sessionId: sourceSession.id,
+          subjectRef: carol.userRef,
+          upToSeq: 2,
+          createdBy: bob.userRef,
+          createdAt: t,
+        },
+      ];
+
+      let nonOwnerSeeded: ItemBody[] = [];
+      const nonOwnerHarness = makeHarness({
+        shares: shareList,
+        sourceItems,
+        seedItems: jest.fn(async (_id: string, bodies: ItemBody[]) => {
+          nonOwnerSeeded = bodies;
+          return [];
+        }),
+      });
+      await nonOwnerHarness.usecase.execute({
+        principal: carol,
+        sessionId: sourceSession.id,
+      });
+
+      expect(nonOwnerSeeded).toHaveLength(2);
+      const nonOwnerFirst = nonOwnerSeeded[0] as Extract<
+        ItemBody,
+        { kind: 'user_message' }
+      >;
+      expect(nonOwnerFirst.page).toEqual({
+        path: '/admin/secrets',
+        label: 'Admin Console',
+      });
+      expect(JSON.stringify(nonOwnerFirst)).not.toContain('prod-secret-token');
+      expect(JSON.stringify(nonOwnerFirst)).not.toContain('Root key rotation');
+      expect(JSON.stringify(nonOwnerFirst)).not.toContain('Confirm secret');
+      expect(JSON.stringify(nonOwnerFirst)).not.toContain('internalFlag');
+
+      const nonOwnerSecond = nonOwnerSeeded[1] as Extract<
+        ItemBody,
+        { kind: 'user_message' }
+      >;
+      expect(nonOwnerSecond.page).toEqual({ path: '/settings' });
+      expect(JSON.stringify(nonOwnerSecond)).not.toContain(
+        'Private settings snapshot',
+      );
+
+      // Owner self-fork keeps all page fields intact.
+      let ownerSeeded: ItemBody[] = [];
+      const ownerHarness = makeHarness({
+        shares: shareList,
+        sourceItems,
+        seedItems: jest.fn(async (_id: string, bodies: ItemBody[]) => {
+          ownerSeeded = bodies;
+          return [];
+        }),
+      });
+      await ownerHarness.usecase.execute({
+        principal: bob,
+        sessionId: sourceSession.id,
+      });
+
+      expect(ownerSeeded).toHaveLength(2);
+      const ownerFirst = ownerSeeded[0] as Extract<
+        ItemBody,
+        { kind: 'user_message' }
+      >;
+      expect(ownerFirst.page).toEqual(nonCatalogPage);
+      const ownerSecond = ownerSeeded[1] as Extract<
+        ItemBody,
+        { kind: 'user_message' }
+      >;
+      expect(ownerSecond.page).toEqual({
+        path: '/settings',
+        snapshot: 'Private settings snapshot',
+      });
+    });
   });
 });

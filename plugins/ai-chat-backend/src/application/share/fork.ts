@@ -147,17 +147,26 @@ export async function writeFork(
   // When a non-owner forks a shared session, re-check every copied
   // `user_message` against the forker's own Catalog permissions so entity
   // snapshots or entity-bound page captures captured under the owner's
-  // credentials cannot leak into the new session.
+  // credentials cannot leak into the new session. For pages without an
+  // `entityRef`, no Catalog permission check is possible, so strip all
+  // owner browser-captured fields and keep only minimal path context.
   const isNonOwnerFork = !isSessionOwner(source, principal.userRef);
   const sanitizedKept: ForkedItem[] = isNonOwnerFork
     ? await Promise.all(
         kept.map(async item => {
           if (item.kind !== 'user_message') return item;
           let page = item.page;
-          if (page?.entityRef !== undefined) {
-            const readable = await canReadEntity(page.entityRef);
-            if (readable === undefined) {
-              page = undefined;
+          if (page !== undefined) {
+            if (page.entityRef !== undefined) {
+              const readable = await canReadEntity(page.entityRef);
+              if (readable === undefined) {
+                page = undefined;
+              }
+            } else {
+              page = {
+                path: page.path,
+                ...(page.label !== undefined && { label: page.label }),
+              };
             }
           }
           let references = item.references;
