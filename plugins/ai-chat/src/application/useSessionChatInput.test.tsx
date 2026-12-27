@@ -89,7 +89,7 @@ describe('useSessionChat: messages while a run goes on', () => {
     });
     expect(api.sendMessage).not.toHaveBeenCalled();
     expect(result.current.pending).toEqual([
-      { seq: 2, text: 'also check search' },
+      { seq: 2, text: 'also check search', page },
     ]);
     expect(JSON.stringify(result.current.messages)).not.toContain(
       'also check search',
@@ -288,7 +288,9 @@ describe('useSessionChat: an insert that gets 409', () => {
     expect(api.insertMessage.mock.calls.map(c => c[1])).toEqual(['r-1', 'r-2']);
     expect(api.queueMessage).not.toHaveBeenCalled();
     expect(api.sendMessage).not.toHaveBeenCalled();
-    expect(result.current.pending).toEqual([{ seq: 9, text: 'to the next' }]);
+    expect(result.current.pending).toEqual([
+      { seq: 9, text: 'to the next', page },
+    ]);
   });
 
   it('sends the message as a new one when no run goes on any more', async () => {
