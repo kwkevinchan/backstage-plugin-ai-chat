@@ -16,7 +16,31 @@
 
 // The dependency direction of the module, as an allow list: `src/domain`
 // imports only `src/domain`, and `src/application` imports only `src/domain`
-// and `src/application`. Test files may use the in-memory adapters.
+// and `src/application`. Application test files may also use `adapters/inMemory`.
+const pathsRule = (allowedForTests = false) => [
+  'error',
+  {
+    // Relative to the package, whatever the working directory is.
+    basePath: __dirname,
+    zones: [
+      {
+        target: './src/domain',
+        from: './src',
+        except: ['./domain'],
+        message: 'domain imports only domain (inner circle only)',
+      },
+      {
+        target: './src/application',
+        from: './src',
+        except: allowedForTests
+          ? ['./domain', './application', './adapters/inMemory']
+          : ['./domain', './application'],
+        message: 'application imports only domain and application',
+      },
+    ],
+  },
+];
+
 module.exports = require('@backstage/cli/config/eslint-factory')(__dirname, {
   settings: {
     // `import/no-restricted-paths` resolves each import to a file. Without
@@ -27,32 +51,12 @@ module.exports = require('@backstage/cli/config/eslint-factory')(__dirname, {
     },
   },
   rules: {
-    'import/no-restricted-paths': [
-      'error',
-      {
-        // Relative to the package, whatever the working directory is.
-        basePath: __dirname,
-        zones: [
-          {
-            target: './src/domain',
-            from: './src',
-            except: ['./domain'],
-            message: 'domain imports only domain (inner circle only)',
-          },
-          {
-            target: './src/application',
-            from: './src',
-            except: ['./domain', './application'],
-            message: 'application imports only domain and application',
-          },
-        ],
-      },
-    ],
+    'import/no-restricted-paths': pathsRule(),
   },
   overrides: [
     {
       files: ['src/**/*.test.ts'],
-      rules: { 'import/no-restricted-paths': 'off' },
+      rules: { 'import/no-restricted-paths': pathsRule(true) },
     },
   ],
 });

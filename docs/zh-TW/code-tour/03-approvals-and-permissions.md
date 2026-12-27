@@ -86,7 +86,7 @@
    - **在哪裡**：
      - `plugins/ai-chat-backend/src/application/ports/AccessControl.ts#AccessControl`
      - `plugins/ai-chat-backend/src/adapters/backstage/PermissionAccessControl.ts#PermissionAccessControl`
-     - `plugins/ai-chat-backend/src/application/OwnerOrShareAccessControl.ts#OwnerOrShareAccessControl`
+     - `plugins/ai-chat-backend/src/integration/__testUtils__/OwnerOrShareAccessControl.ts#OwnerOrShareAccessControl`
 
 ## 規則表
 

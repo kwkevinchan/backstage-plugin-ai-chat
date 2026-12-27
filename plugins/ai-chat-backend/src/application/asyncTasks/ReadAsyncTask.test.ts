@@ -21,16 +21,26 @@ import {
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { Clock, Item, ItemLog } from '@kwkevinchan/ai-chat-harness';
 import { encodeAsyncTaskNote } from './asyncTaskNotes';
-import { OwnerOrShareAccessControl } from '../OwnerOrShareAccessControl';
+import type { AccessControl } from '../ports';
 import {
+  allowsSessionRead,
   AsyncTaskNotFound,
   AsyncTaskPollLimited,
+  isSessionOwner,
   NotSessionOwner,
   type Principal,
   type Session,
   type Share,
 } from '../../domain';
 import { ReadAsyncTask } from './ReadAsyncTask';
+
+const ownerOrShareAccess: AccessControl = {
+  canReadSession: async ({ session: target, principal, shares }) =>
+    allowsSessionRead(target, principal, shares),
+  canCancelRun: async ({ session: target, principal }) =>
+    isSessionOwner(target, principal.userRef),
+  usableToolsets: async ({ toolsetIds }) => [...toolsetIds],
+};
 
 const jane: Principal = {
   userRef: 'user:default/jane',
@@ -86,7 +96,7 @@ function reader(
   const useCase = new ReadAsyncTask({
     sessions: { get: async () => session } as never,
     shares: { listBySession: async () => options.shares ?? [] } as never,
-    access: new OwnerOrShareAccessControl(),
+    access: ownerOrShareAccess,
     items,
     clock,
     refresher: options.refresh

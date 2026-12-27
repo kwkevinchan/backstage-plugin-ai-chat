@@ -11,6 +11,6 @@ class NoResizeObserver {
 if (!('ResizeObserver' in globalThis)) {
   Object.assign(globalThis, { ResizeObserver: NoResizeObserver });
 }
-if (!Element.prototype.scrollTo) {
+if (typeof Element !== 'undefined' && !Element.prototype.scrollTo) {
   Element.prototype.scrollTo = () => {};
 }

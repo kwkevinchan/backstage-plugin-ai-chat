@@ -86,7 +86,7 @@ While the Run waits for approval, its state is `waiting_approval`. No backend ho
    - **Where**:
      - `plugins/ai-chat-backend/src/application/ports/AccessControl.ts#AccessControl`
      - `plugins/ai-chat-backend/src/adapters/backstage/PermissionAccessControl.ts#PermissionAccessControl`
-     - `plugins/ai-chat-backend/src/application/OwnerOrShareAccessControl.ts#OwnerOrShareAccessControl`
+     - `plugins/ai-chat-backend/src/integration/__testUtils__/OwnerOrShareAccessControl.ts#OwnerOrShareAccessControl`
 
 ## Rules
 

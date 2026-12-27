@@ -107,22 +107,6 @@ export class KnexShareRepository implements ShareRepository {
       ]);
     return rows.map(toShare);
   }
-
-  async listActiveFor(
-    sessionId: string,
-    subjectRefs: readonly string[],
-  ): Promise<Share[]> {
-    if (subjectRefs.length === 0) return [];
-    const rows = await this.knex<ShareRow>('shares')
-      .where({ session_id: sessionId })
-      .whereNull('revoked_at')
-      .whereIn('subject_ref', subjectRefs as string[])
-      .orderBy([
-        { column: 'created_at', order: 'asc' },
-        { column: 'id', order: 'asc' },
-      ]);
-    return rows.map(toShare);
-  }
 }
 
 function toIso8601(value: string | undefined): string | null {

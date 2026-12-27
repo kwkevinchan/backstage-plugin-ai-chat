@@ -35,16 +35,15 @@ import {
   DEFAULT_MODEL_PROVIDER,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 import type { Logger } from '../../application/ports';
+import { DEFAULT_EMBEDDING_PROVIDER } from '../../config/embeddings';
 import type { ToolOutputRule } from '../../domain';
-import {
-  DEFAULT_EMBEDDING_PROVIDER,
-  isBuiltInEmbeddingProvider,
-} from '../model/builtInEmbeddingProviders';
+import { isBuiltInEmbeddingProvider } from '../model/builtInEmbeddingProviders';
 import { isBuiltInModelProvider } from '../model/builtInProviders';
 import { limitToolResult, toolOutputLimitsOf } from '../tools/toolGuard';
 import { assertExtensionId } from '../extensionId';
 import { readExtensionAgent } from './agentShape';
 import { readExtensionContextProvider } from './contextProviderShape';
+import { guardedSkillProvider } from '../skills/guardedSkillProvider';
 import {
   readExtensionSkill,
   readExtensionSkillProvider,
@@ -366,7 +365,7 @@ export class AiChatHarnessRegistry implements AiChatBackendExtensionPoint {
       ...this.skillProviderList,
       ...(opts.builtInSkillProviders ?? []),
     ].map(provider =>
-      loggedSkillProvider(provider, {
+      guardedSkillProvider(loggedSkillProvider(provider, logger), {
         logger,
         maxToolOutputChars,
         staticSkillIds,

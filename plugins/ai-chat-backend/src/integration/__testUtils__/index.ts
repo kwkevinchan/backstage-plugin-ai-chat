@@ -59,13 +59,13 @@ import { PgRunCancelSignal } from '../../adapters/persistence/PgRunCancelSignal'
 import { isPostgres } from '../../adapters/persistence/postgres';
 import {
   CreateSession,
-  OwnerOrShareAccessControl,
   TITLE_PROMPT_MARK,
   ToolsetScope,
   type HostEvent,
   type ImageSettings,
   type RunHandle,
 } from '../../application';
+import { OwnerOrShareAccessControl } from './OwnerOrShareAccessControl';
 import { NoopRunCancelSignal } from '../../application/ports';
 import type {
   AccessControl,

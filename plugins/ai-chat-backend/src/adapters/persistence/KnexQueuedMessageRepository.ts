@@ -275,7 +275,6 @@ export class KnexQueuedMessageRepository implements QueuedMessageRepository {
             leaseSeconds: this.leaseSeconds,
           },
           sessionId,
-          undefined,
           opts,
         );
         // An empty queue has nothing to start, whatever the runs of the user:

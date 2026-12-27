@@ -15,23 +15,12 @@
  */
 
 import { estimateNodeSize } from './excalidrawElements';
-import { excalidrawFilename } from './excalidrawSpec';
 
-describe('excalidrawDiagram domain', () => {
+describe('excalidrawElements', () => {
   it('sizes CJK text wider than equivalent-length ASCII so labels are not truncated', () => {
     const ascii = estimateNodeSize('ServiceA');
     const cjk = estimateNodeSize('金流核心服務系統');
     expect(cjk.width).toBeGreaterThan(ascii.width);
     expect(cjk.height).toBeGreaterThanOrEqual(56);
-  });
-
-  it('produces clean .excalidraw.svg filenames', () => {
-    expect(excalidrawFilename('Payments Architecture')).toBe(
-      'payments-architecture.excalidraw.svg',
-    );
-    expect(excalidrawFilename('金流部署圖 v2')).toBe(
-      '金流部署圖-v2.excalidraw.svg',
-    );
-    expect(excalidrawFilename(undefined)).toBe('diagram.excalidraw.svg');
   });
 });

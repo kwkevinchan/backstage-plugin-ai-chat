@@ -21,7 +21,7 @@ import type { ModelChunk } from '@kwkevinchan/ai-chat-harness';
 import express from 'express';
 import request from 'supertest';
 import { createRouter } from '../adapters/http';
-import { OwnerOrShareAccessControl } from '../application/OwnerOrShareAccessControl';
+import { OwnerOrShareAccessControl } from './__testUtils__/OwnerOrShareAccessControl';
 import { StartNextQueued } from '../application/run/StartNextQueued';
 import { IMAGES } from '../__testUtils__/images';
 import { NotSessionOwner, type Principal } from '../domain';

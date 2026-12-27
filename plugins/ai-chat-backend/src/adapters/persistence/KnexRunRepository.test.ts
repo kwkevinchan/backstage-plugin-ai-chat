@@ -89,8 +89,8 @@ describe('KnexRunRepository', () => {
       const other = await p.sessions.create(NEW_SESSION);
       await expect(p.runs.start(other.id)).resolves.toBeDefined();
       await p.runs.transition(run.id, 'completed', { endReason: 'done' });
-      const next = await p.runs.start(sessionId, { parentRunId: run.id });
-      expect(next).toMatchObject({ parentRunId: run.id, status: 'running' });
+      const next = await p.runs.start(sessionId);
+      expect(next).toMatchObject({ status: 'running' });
       expect(next.id).not.toBe(run.id);
     });
 

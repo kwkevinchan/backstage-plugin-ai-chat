@@ -43,6 +43,8 @@ export interface ShareDialogProps {
   sharesStatus: 'loading' | 'loaded' | 'error';
   /** The error of loading the list of shares, shown in the dialog. */
   sharesLoadError?: string;
+  /** Whether sharing with all signed-in users is enabled by backend config. */
+  signedInAllowed?: boolean;
   onSharesChange(shares: ChatShare[]): void;
   onClose(): void;
 }
@@ -58,12 +60,12 @@ export function ShareDialog(props: ShareDialogProps) {
     shareUrl,
     shares,
     sharesStatus,
+    signedInAllowed = false,
     onSharesChange,
     onClose,
   } = props;
   const [audience, setAudience] = useState<ChatShareAudience>('subject');
   const [selected, setSelected] = useState<ChatShareRecipient>();
-  const [signedInAllowed, setSignedInAllowed] = useState(false);
   const [mode, setMode] = useState<ChatShareMode>('snapshot');
   const [includeToolOutputs, setIncludeToolOutputs] = useState(true);
   const toolOutputsTouchedRef = useRef(false);
@@ -83,26 +85,6 @@ export function ShareDialog(props: ShareDialogProps) {
     },
     [],
   );
-
-  // Signed-in sharing is offered only when the backend says it is on. While
-  // the answer is loading, when it fails, and with a backend that does not
-  // send the field, the option is not shown.
-  useEffect(() => {
-    let cancelled = false;
-    api.getInputConfig().then(
-      config => {
-        if (!cancelled) {
-          setSignedInAllowed(config.sharing?.signedInUsers === true);
-        }
-      },
-      () => {
-        if (!cancelled) setSignedInAllowed(false);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [api]);
 
   const chooseAudience = (next: ChatShareAudience) => {
     setAudience(next);

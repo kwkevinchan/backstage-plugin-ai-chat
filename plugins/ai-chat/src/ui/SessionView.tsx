@@ -479,6 +479,7 @@ export function SessionView(props: SessionViewProps) {
                   shares={sharing.shares}
                   sharesStatus={sharing.status}
                   sharesLoadError={sharing.loadError}
+                  signedInAllowed={inputConfig?.sharing?.signedInUsers === true}
                   onSharesChange={sharing.setShares}
                   onClose={sharing.closeDialog}
                 />

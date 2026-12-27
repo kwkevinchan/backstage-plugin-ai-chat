@@ -17,28 +17,20 @@
 import type { Clock } from '@kwkevinchan/ai-chat-harness';
 import type { Knex } from 'knex';
 import {
-  ACTIVE_DELEGATION_STATUSES,
   DelegationAlreadyActive,
   RunAlreadyActive,
   SessionNotFound,
 } from '../../domain';
 import { releaseAttachmentObjects } from './attachmentRows';
-
-/** How often a delete starts over when a run is inserted while it locks. */
-export const DELETE_ATTEMPTS = 8;
-
-/** Rolls the delete back so it can lock the new run before the session. */
-export class DeleteRestart extends Error {
-  constructor() {
-    super('A run was inserted while the session was being deleted');
-    this.name = 'DeleteRestart';
-  }
-}
-
-/** Deletes the objects of deleted images, after the transaction commits. */
-export type ReleasedObjects = {
-  deleteReleased(keys: string[]): Promise<void>;
-};
+import {
+  DELETE_ATTEMPTS,
+  DeleteRestart,
+  hasActiveDelegation,
+  isDeadlock,
+  runIdsForSession,
+  sameIds,
+  type ReleasedObjects,
+} from './sessionDeleteSupport';
 
 /**
  * Deletes the session and, through the foreign keys, its runs, items,
@@ -61,48 +53,33 @@ export async function deleteSession(
   for (let attempt = 0; attempt < DELETE_ATTEMPTS; attempt++) {
     try {
       const released = await knex.transaction(async trx => {
-        const tree = await collectSessionTree(trx, sessionId);
-        if (!tree) throw new SessionNotFound(sessionId);
-        const held = await lockRunsForSessions(trx, tree.allIds);
-        for (const id of [...tree.allIds].sort()) {
-          const locked = await trx('sessions')
-            .where({ id })
-            .forUpdate()
-            .first('id');
-          if (!locked && id === sessionId) {
-            throw new SessionNotFound(sessionId);
-          }
-        }
-        const nowTree = await collectSessionTree(trx, sessionId);
-        if (!nowTree || !sameIds(tree.allIds, nowTree.allIds)) {
-          throw new DeleteRestart();
-        }
-        const now = await runIdsForSessions(trx, tree.allIds);
+        const existing = await trx('sessions')
+          .where({ id: sessionId })
+          .first<{ id: string }>('id');
+        if (!existing) throw new SessionNotFound(sessionId);
+        const held = await lockRunsForSession(trx, sessionId);
+        const locked = await trx('sessions')
+          .where({ id: sessionId })
+          .forUpdate()
+          .first('id');
+        if (!locked) throw new SessionNotFound(sessionId);
+        const now = await runIdsForSession(trx, sessionId);
         if (!sameIds(held, now)) throw new DeleteRestart();
         const active = await trx('runs')
-          .whereIn('active_session_id', tree.allIds)
+          .where({ active_session_id: sessionId })
           .first('id');
         if (active) throw new RunAlreadyActive(sessionId);
-        if (await hasActiveDelegation(trx, tree.allIds)) {
+        if (await hasActiveDelegation(trx, sessionId)) {
           throw new DelegationAlreadyActive(sessionId);
         }
-        const keys: string[] = [];
         const releaseTime = clock.now();
-        for (const id of tree.bottomUpIds) {
-          keys.push(
-            ...(await releaseAttachmentObjects(
-              trx,
-              { sessionId: id },
-              releaseTime,
-            )),
-          );
-        }
-        for (const id of tree.bottomUpIds) {
-          const count = await trx('sessions').where({ id }).delete();
-          if (count === 0 && id === sessionId) {
-            throw new SessionNotFound(sessionId);
-          }
-        }
+        const keys = await releaseAttachmentObjects(
+          trx,
+          { sessionId },
+          releaseTime,
+        );
+        const count = await trx('sessions').where({ id: sessionId }).delete();
+        if (count === 0) throw new SessionNotFound(sessionId);
         return keys;
       });
       await releasedObjects?.deleteReleased(released);
@@ -122,79 +99,13 @@ export async function deleteSession(
   }
 }
 
-type SessionTree = {
-  allIds: string[];
-  bottomUpIds: string[];
-  descendantIds: string[];
-};
-
-export async function collectSessionTree(
+async function lockRunsForSession(
   trx: Knex.Transaction,
-  rootSessionId: string,
-): Promise<SessionTree | undefined> {
-  const root = await trx('sessions')
-    .where({ id: rootSessionId })
-    .first<{ id: string }>('id');
-  if (!root) return undefined;
-
-  return {
-    allIds: [rootSessionId],
-    bottomUpIds: [rootSessionId],
-    descendantIds: [],
-  };
-}
-
-async function lockRunsForSessions(
-  trx: Knex.Transaction,
-  sessionIds: readonly string[],
+  sessionId: string,
 ): Promise<string[]> {
-  const ids = await runIdsForSessions(trx, sessionIds);
+  const ids = await runIdsForSession(trx, sessionId);
   for (const id of ids) {
     await trx('runs').where({ id }).forUpdate().first('id');
   }
   return ids;
-}
-
-export async function runIdsForSessions(
-  trx: Knex.Transaction,
-  sessionIds: readonly string[],
-): Promise<string[]> {
-  if (sessionIds.length === 0) return [];
-  const rows: { id: string }[] = await trx('runs')
-    .whereIn('session_id', [...sessionIds])
-    .orderBy('id', 'asc')
-    .select('id');
-  return rows.map(row => row.id);
-}
-
-export function sameIds(left: string[], right: string[]): boolean {
-  return (
-    left.length === right.length &&
-    left.every((id, index) => id === right[index])
-  );
-}
-
-export function isDeadlock(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === '40P01'
-  );
-}
-
-export async function hasActiveDelegation(
-  trx: Knex.Transaction,
-  sessionIds: readonly string[],
-  updatedSince?: string,
-): Promise<boolean> {
-  if (sessionIds.length === 0) return false;
-  const query = trx('delegation_records')
-    .whereIn('session_id', [...sessionIds])
-    .whereIn('status', ACTIVE_DELEGATION_STATUSES);
-  if (updatedSince !== undefined) {
-    query.andWhere('updated_at', '>=', updatedSince);
-  }
-  const active = await query.first('id');
-  return Boolean(active);
 }

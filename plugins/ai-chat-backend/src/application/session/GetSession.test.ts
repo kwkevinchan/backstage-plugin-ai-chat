@@ -15,9 +15,10 @@
  */
 
 import type { Item, ItemBody } from '@kwkevinchan/ai-chat-harness';
-import { OwnerOrShareAccessControl } from '../OwnerOrShareAccessControl';
 import type { AccessControl } from '../ports';
 import {
+  allowsSessionRead,
+  isSessionOwner,
   NotSessionOwner,
   type Principal,
   type Run,
@@ -25,6 +26,14 @@ import {
   type Share,
 } from '../../domain';
 import { GetSession } from './GetSession';
+
+const ownerOrShareAccess: AccessControl = {
+  canReadSession: async ({ session: target, principal, shares }) =>
+    allowsSessionRead(target, principal, shares),
+  canCancelRun: async ({ session: target, principal }) =>
+    isSessionOwner(target, principal.userRef),
+  usableToolsets: async ({ toolsetIds }) => [...toolsetIds],
+};
 
 const NOW = '2026-06-01T00:00:00.000Z';
 
@@ -98,7 +107,7 @@ function readSession(options: {
     shares: {
       listBySession: async () => options.shares ?? [],
     } as never,
-    access: options.access ?? new OwnerOrShareAccessControl(),
+    access: options.access ?? ownerOrShareAccess,
     clock: { now: () => new Date(options.now ?? NOW) },
   });
   return {

@@ -68,53 +68,6 @@ describe('KnexShareRepository', () => {
     expect(raw.expires_at).toBe('2026-02-01T00:00:00.000Z');
   });
 
-  it('lists the active shares of the given subjects and leaves out revoked and other subjects', async () => {
-    const session = await p.sessions.create(NEW_SESSION);
-    const other = await p.sessions.create({
-      ...NEW_SESSION,
-      ownerRef: 'user:default/other',
-    });
-    const bob = await p.shares.add({
-      sessionId: session.id,
-      subjectRef: 'user:default/bob',
-      createdBy: session.ownerRef,
-    });
-    p.clock.advance(1);
-    const team = await p.shares.add({
-      sessionId: session.id,
-      subjectRef: 'group:default/team',
-      createdBy: session.ownerRef,
-    });
-    const cancelled = await p.shares.add({
-      sessionId: session.id,
-      subjectRef: 'user:default/cara',
-      createdBy: session.ownerRef,
-    });
-    await p
-      .knex('shares')
-      .where({ id: cancelled.id })
-      .update({ revoked_at: '2026-03-01T00:00:00.000Z' });
-    await p.shares.add({
-      sessionId: other.id,
-      subjectRef: 'user:default/bob',
-      createdBy: other.ownerRef,
-    });
-
-    expect(
-      await p.shares.listActiveFor(session.id, [
-        'user:default/bob',
-        'group:default/team',
-        'user:default/cara',
-      ]),
-    ).toEqual([bob, team]);
-    expect(
-      await p.shares.listActiveFor(session.id, ['user:default/cara']),
-    ).toEqual([]);
-    expect(
-      await p.shares.listActiveFor(session.id, ['user:default/nobody']),
-    ).toEqual([]);
-  });
-
   it('lists every share of a session, including a revoked one', async () => {
     const session = await p.sessions.create(NEW_SESSION);
     const share = await p.shares.add({
@@ -130,15 +83,6 @@ describe('KnexShareRepository', () => {
     expect(listed.revokedAt).toBe('2026-03-01T00:00:00.000Z');
   });
 
-  it('lists nothing when there is no subject to match', async () => {
-    const session = await p.sessions.create(NEW_SESSION);
-    await p.shares.add({
-      sessionId: session.id,
-      subjectRef: 'user:default/bob',
-      createdBy: session.ownerRef,
-    });
-    expect(await p.shares.listActiveFor(session.id, [])).toEqual([]);
-  });
   it('takes the id it is given, and reads one share of its session only', async () => {
     const session = await p.sessions.create(NEW_SESSION);
     const other = await p.sessions.create(NEW_SESSION);

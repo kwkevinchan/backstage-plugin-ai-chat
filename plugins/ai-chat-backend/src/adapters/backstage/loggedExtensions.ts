@@ -18,12 +18,9 @@ import type {
   ContextProvider,
   HookName,
   Hooks,
-  Skill,
   SkillProvider,
 } from '@kwkevinchan/ai-chat-harness';
 import type { Logger } from '../../application/ports';
-import { limitSkillContent } from '../skills/limitSkillContent';
-import { readExtensionSkill } from '../skills/skillShape';
 
 /**
  * What the log says of an error of a hook or a context provider: its name.
@@ -57,19 +54,13 @@ export function loggedProvider(
 
 export function loggedSkillProvider(
   provider: SkillProvider,
-  opts: {
-    logger: Logger;
-    maxToolOutputChars: number;
-    staticSkillIds?: ReadonlySet<string>;
-  },
+  logger: Logger,
 ): SkillProvider {
-  const { logger, maxToolOutputChars, staticSkillIds } = opts;
   return {
     id: provider.id,
     async provide(ctx) {
-      let provided: readonly Skill[];
       try {
-        provided = await provider.provide(ctx);
+        return await provider.provide(ctx);
       } catch (error) {
         logger.warn('An AI chat skill provider failed', {
           skillProvider: provider.id,
@@ -78,50 +69,6 @@ export function loggedSkillProvider(
         });
         throw error;
       }
-      if (!Array.isArray(provided)) {
-        logger.warn('An AI chat skill provider returned a non-array result', {
-          skillProvider: provider.id,
-          runId: ctx.runId,
-        });
-        return [];
-      }
-      const accepted: Skill[] = [];
-      const seen = new Set<string>();
-      for (const candidate of provided) {
-        let checked: Skill;
-        try {
-          checked = readExtensionSkill(candidate);
-        } catch (error) {
-          logger.warn('Ignoring invalid skill from skill provider', {
-            skillProvider: provider.id,
-            runId: ctx.runId,
-            errorName: errorNameOf(error),
-          });
-          continue;
-        }
-        if (staticSkillIds?.has(checked.id)) {
-          logger.warn(
-            'Ignoring dynamic skill that conflicts with a static skill',
-            {
-              skillId: checked.id,
-              skillProvider: provider.id,
-              runId: ctx.runId,
-            },
-          );
-          continue;
-        }
-        if (seen.has(checked.id)) {
-          logger.warn('Ignoring duplicate skill id from skill provider', {
-            skillId: checked.id,
-            skillProvider: provider.id,
-            runId: ctx.runId,
-          });
-          continue;
-        }
-        seen.add(checked.id);
-        accepted.push(limitSkillContent(checked, maxToolOutputChars));
-      }
-      return accepted;
     },
   };
 }

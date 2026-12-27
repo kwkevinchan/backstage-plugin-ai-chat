@@ -30,7 +30,7 @@ import request from 'supertest';
 import { createRouter } from '../adapters/http';
 import { parseSse } from '../adapters/http/__testUtils__/uiMessageStream';
 import { TITLE_PROMPT_MARK } from '../application';
-import { OwnerOrShareAccessControl } from '../application/OwnerOrShareAccessControl';
+import { OwnerOrShareAccessControl } from './__testUtils__/OwnerOrShareAccessControl';
 import { IMAGES } from '../__testUtils__/images';
 import type { Principal } from '../domain';
 import { createWorld, testInputConfig, until } from './__testUtils__';

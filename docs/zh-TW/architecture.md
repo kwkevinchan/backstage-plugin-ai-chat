@@ -85,7 +85,7 @@ Agent 的迴圈，不碰 Backstage，也沒有 I/O。
 | `src/adapters/<服務>/`             | `backstage`、`model`、`mcp`、`tools`、`skills`、`asyncTasks`、`tokenExchange`、`delegation`、`objectStorage`、`system` |
 | `src/schema/openapi.yaml`          | HTTP 契約                                                                                                              |
 
-`adapters/http` 和 `adapters/persistence` 互不 import。
+`adapters/http` 和 `adapters/persistence` 互不 import。`adapters/` 可以從 `config/` import 設定型別與輔助函式（例如 `isMcpToolOffered`）；`config/` 不得反向 import `adapters/`。
 
 ### `plugins/ai-chat`
 

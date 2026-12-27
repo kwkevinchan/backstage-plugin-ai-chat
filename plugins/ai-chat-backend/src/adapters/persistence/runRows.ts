@@ -66,7 +66,6 @@ export type RunRow = {
 export function newRunRow(
   deps: { clock: Clock; ids: IdGenerator; leaseSeconds: number },
   sessionId: string,
-  parentRunId?: string,
   opts?: {
     modelId?: string;
     reasoningEffort?: ReasoningEffort;
@@ -76,7 +75,7 @@ export function newRunRow(
   return {
     id: deps.ids.next(),
     session_id: sessionId,
-    parent_run_id: parentRunId ?? null,
+    parent_run_id: null,
     model_id: opts?.modelId ?? null,
     reasoning_effort: opts?.reasoningEffort ?? null,
     status: 'running',

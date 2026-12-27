@@ -21,7 +21,6 @@ import type {
   ChatAttachment,
   ChatReferenceInput,
   ChatSessionDetail,
-  ChatToolset,
   SessionSignalActivity,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
 import type { AiChatPanelApi } from '@kwkevinchan/backstage-plugin-ai-chat-react';
@@ -36,6 +35,7 @@ import { usePageContext } from '../application/usePageContext';
 import { useToolsets } from '../application/useToolsets';
 import { panelMessagePage } from '../domain/launch';
 import type { PanelState } from '../domain/panel';
+import { defaultToolsetsRequest } from '../domain/sessionDefaults';
 import type { OutgoingMessage } from '../domain/types';
 import { DraftComposer } from './Composer';
 import {
@@ -54,17 +54,6 @@ interface HeldSession {
   firstMessage?: string;
   firstAttachments?: ChatAttachment[];
   firstReferences?: ChatReferenceInput[];
-}
-
-/** Without a list the backend takes the default toolsets. */
-function defaultToolsetsOf(toolsets: readonly ChatToolset[]) {
-  return toolsets.length > 0
-    ? {
-        enabledToolsets: toolsets
-          .filter(item => item.default)
-          .map(item => item.id),
-      }
-    : undefined;
 }
 
 /** The panel top bar and conversation. Not mounted until the panel opens or a conversation exists. */
@@ -126,7 +115,7 @@ export function PanelConversation(props: {
     onError: setError,
     createSession: ({ modelId, reasoningEffort }) => {
       const body = {
-        ...(defaultToolsetsOf(toolsets) ?? {}),
+        ...(defaultToolsetsRequest(toolsets) ?? {}),
         ...(modelId !== undefined ? { modelId } : {}),
         ...(reasoningEffort !== undefined ? { reasoningEffort } : {}),
       };
@@ -242,7 +231,7 @@ export function PanelConversation(props: {
     setOpening(true);
     setError(undefined);
     const promise = start(launchId, async () => {
-      const created = await api.createSession(defaultToolsetsOf(toolsets));
+      const created = await api.createSession(defaultToolsetsRequest(toolsets));
       const loaded = await api.getSession(created.id);
       // The references of the box go with the prompt.
       const box = store.contents.getSnapshot().references;

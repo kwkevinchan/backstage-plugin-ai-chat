@@ -20,15 +20,13 @@ import type {
   EmbeddingProviderFactory,
   EmbeddingProviderSettings,
 } from '@kwkevinchan/backstage-plugin-ai-chat-node';
+import { DEFAULT_EMBEDDING_PROVIDER } from '../../config/embeddings';
 import {
   createAzure,
   createGoogle,
   createOpenAI,
   createOpenAICompatible,
 } from './aiSdk';
-
-/** Built-in embedding provider id used when `provider` is omitted. */
-export const DEFAULT_EMBEDDING_PROVIDER = 'openai-compatible';
 
 // Non-empty placeholder passed to AI SDK provider factories when OAuth 2.0
 // `auth` replaces static `apiKey`; stripped unconditionally by

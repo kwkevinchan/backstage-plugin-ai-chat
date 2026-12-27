@@ -40,7 +40,6 @@ export interface RunRepository extends RunControl {
   start(
     sessionId: string,
     opts?: {
-      parentRunId?: string;
       modelId?: string;
       reasoningEffort?: ReasoningEffort;
     },

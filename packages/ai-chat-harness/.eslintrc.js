@@ -217,15 +217,23 @@ module.exports = require('@backstage/cli/config/eslint-factory')(__dirname, {
       },
     },
     {
-      // Test files may use the helpers in `__testUtils__`; the other limits of
-      // their circle stay.
+      // Test files may use the helpers in `__testUtils__`; importing other
+      // test/story/mock files and the other limits of their circle stay banned.
       files: testFilesOf('src/application'),
-      rules: { 'no-restricted-imports': importsRule(noExecutionAll, []) },
+      rules: {
+        'no-restricted-imports': importsRule(
+          noExecutionAll,
+          baseRestrictedPatterns.filter(p => p !== '**/__testUtils__/**'),
+        ),
+      },
     },
     {
       files: testFilesOf('src/domain'),
       rules: {
-        'no-restricted-imports': importsRule(noNodePaths, noNodePatterns),
+        'no-restricted-imports': importsRule(noNodePaths, [
+          ...baseRestrictedPatterns.filter(p => p !== '**/__testUtils__/**'),
+          ...noNodePatterns,
+        ]),
       },
     },
   ],

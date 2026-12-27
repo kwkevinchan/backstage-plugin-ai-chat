@@ -39,6 +39,7 @@ import {
 } from '@remixicon/react';
 import { readThreadCustom } from '../adapters/assistantUi/threadListAdapter';
 import type { SessionSignalActivity } from '../application/signals';
+import { DEFAULT_SESSION_TITLE } from '../domain/sessionDefaults';
 import type { PendingConfirm } from './SidebarConfirmDialog';
 import { cx } from './styles';
 
@@ -60,7 +61,7 @@ export const SidebarContext = createContext<SidebarContextValue>({
   onRequestConfirm: () => {},
 });
 
-export const DEFAULT_TITLE = 'New conversation';
+export const DEFAULT_TITLE = DEFAULT_SESSION_TITLE;
 
 type DisplayBadge = 'running' | 'waiting_approval' | 'replied';
 

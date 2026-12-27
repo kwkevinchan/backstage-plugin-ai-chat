@@ -525,7 +525,7 @@ describe('decisionsOf', () => {
   });
 });
 
-describe('lastUserText', () => {
+describe('lastUserDraft', () => {
   it('is the text of the last user message', () => {
     expect(lastUserDraft(items(user('a'), text('x'), user('b')))?.text).toBe(
       'b',
@@ -687,7 +687,7 @@ describe('inserted messages', () => {
 });
 
 describe('the first message of the run (resend rules)', () => {
-  it('lastUserText skips inserted messages', () => {
+  it('lastUserDraft skips inserted messages', () => {
     expect(
       lastUserDraft(
         items(user('first'), answer('x', 1), inserted('b', 'unread')),
