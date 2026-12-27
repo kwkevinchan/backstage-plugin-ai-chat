@@ -125,8 +125,7 @@ function makeTrackingFetch(opts?: {
 
 describe('delegation full lifecycle journey, compensation, and isolation', () => {
   describe('plan drafting HTTP status mapping (400 vs 502 vs 504)', () => {
-    it('maps client input failures to 400, model format/empty errors to 502, and model timeout to 504', async () => {
-      // 1. Normal draft -> 201
+    it('returns 201 for a normal plan draft', async () => {
       const ok = await createHarness();
       try {
         const app = mountDelegationApp(ok.service);
@@ -139,8 +138,9 @@ describe('delegation full lifecycle journey, compensation, and isolation', () =>
       } finally {
         await ok.db.destroy();
       }
+    });
 
-      // 2. Missing user message -> 400 DelegationDraftUserMessageMissing
+    it('maps missing user message to 400 DelegationDraftUserMessageMissing', async () => {
       const noMsg = await createHarness({ log: [] });
       try {
         const app = mountDelegationApp(noMsg.service);
@@ -152,8 +152,9 @@ describe('delegation full lifecycle journey, compensation, and isolation', () =>
       } finally {
         await noMsg.db.destroy();
       }
+    });
 
-      // 3. Missing info from model -> 400 DelegationDraftInformationMissing
+    it('maps missing info from model to 400 DelegationDraftInformationMissing', async () => {
       const missingInfo = await createHarness({
         answers: [{ missing: ['repository URL'] }],
       });
@@ -167,8 +168,9 @@ describe('delegation full lifecycle journey, compensation, and isolation', () =>
       } finally {
         await missingInfo.db.destroy();
       }
+    });
 
-      // 4. Invalid JSON from drafting model -> 502 DelegationDraftFormatInvalid
+    it('maps invalid JSON from drafting model to 502 DelegationDraftFormatInvalid', async () => {
       const badJson = await createHarness({
         model: makeRawTextModel('not json at all'),
       });
@@ -182,8 +184,9 @@ describe('delegation full lifecycle journey, compensation, and isolation', () =>
       } finally {
         await badJson.db.destroy();
       }
+    });
 
-      // 5. Empty steps after sanitization -> 502 DelegationDraftEmptySteps
+    it('maps empty steps after sanitization to 502 DelegationDraftEmptySteps', async () => {
       const emptySteps = await createHarness({
         answers: [{ goal: 'Do nothing', steps: [] }],
       });
@@ -197,8 +200,9 @@ describe('delegation full lifecycle journey, compensation, and isolation', () =>
       } finally {
         await emptySteps.db.destroy();
       }
+    });
 
-      // 6. Drafting model timeout -> 504 DelegationDraftTimeout
+    it('maps drafting model timeout to 504 DelegationDraftTimeout', async () => {
       const timedOut = await createHarness({
         model: makeSlowModel(),
         drafter: new DraftExecutionPlan({ timeoutMs: 40 }),

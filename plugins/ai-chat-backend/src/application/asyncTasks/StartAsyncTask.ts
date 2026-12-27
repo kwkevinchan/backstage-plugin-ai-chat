@@ -259,6 +259,10 @@ export class StartAsyncTask {
         [{ kind: 'tool_started', callId }],
         run.fence,
       );
+      if (leaseLostError) throw leaseLostError;
+      if (cancelRequested) {
+        throw new Error('The run was cancelled.');
+      }
       const seconds = this.deps.settings.limits.toolTimeoutSeconds;
       const timeoutSignal = AbortSignal.timeout(Math.max(1, seconds) * 1000);
       const signal = AbortSignal.any([timeoutSignal, leaseController.signal]);
