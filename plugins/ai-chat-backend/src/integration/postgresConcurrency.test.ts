@@ -55,7 +55,7 @@ import { FakeEntityReader } from './__testUtils__';
  * Two connections of PostgreSQL that work at the same time (V-10). SQLite has
  * one connection, and its transactions go one after the other, so there is
  * nothing to race; these tests run on the PostgreSQL service of the CI
- * (`BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING`) and are skipped
+ * (`BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING`) and are skipped
  * without it.
  *
  * What they check is the guarantee of the design (architecture, "Insert and
@@ -66,7 +66,7 @@ import { FakeEntityReader } from './__testUtils__';
  * of the event loop of difference decide which one is first.
  */
 const onPostgres = Boolean(
-  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING,
+  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING,
 );
 const describePostgres = onPostgres ? describe : describe.skip;
 

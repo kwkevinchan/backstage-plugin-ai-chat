@@ -19,7 +19,7 @@ When you change some code, which layer of tests finds a problem? Which checks ru
 
 ## Summary
 
-The tests have four layers. The pure rules of the core use unit tests. The loop of the core is tested with the fake model, fake tools and in-memory log of `@kwkevinchan/ai-chat-harness/testing`. The backend adapters are tested on SQLite, and CI runs them one more time on PostgreSQL 16. The backend integration tests use the real `createHost()` and fake external services, and test from the routes to the database. Smoke uses Playwright to open the real development app and backend, and replaces the model with a server that answers from a script. CI first finds which files changed. A PR that changes only documentation skips the build, the tests, PostgreSQL and Smoke.
+The tests have four layers. The pure rules of the core use unit tests. The loop of the core is tested with the fake model, fake tools and in-memory log of `@kwkevinchan/ai-chat-harness/testing`. The backend adapters are tested on SQLite, and CI runs them one more time on PostgreSQL 18. The backend integration tests use the real `createHost()` and fake external services, and test from the routes to the database. Smoke uses Playwright to open the real development app and backend, and replaces the model with a server that answers from a script. CI first finds which files changed. A PR that changes only documentation skips the build, the tests, PostgreSQL and Smoke.
 
 ## Narrative
 
@@ -45,7 +45,7 @@ Smoke uses only what the development backend installs: the backend plugin, the e
    - **Why**: The core tests use the in-memory version. The contract makes sure that the database version behaves the same, so the results of the core tests are valid.
    - **Where**: `packages/ai-chat-harness/src/testing/itemLogContract.ts#itemLogContract`
 3. **Database: SQLite or PostgreSQL.**
-   - **What**: By default, `createDb` uses SQLite. When `BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING` is set, it uses PostgreSQL 16. `createMigratedDb` runs all migrations.
+   - **What**: By default, `createDb` uses SQLite. When `BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING` is set, it uses PostgreSQL 18. `createMigratedDb` runs all migrations.
    - **Why**: The tests can run locally without a database server. Only PostgreSQL gives the correct behavior of locks, `LISTEN` / `NOTIFY` and writes at the same time, so CI runs the tests one more time.
    - **Where**:
      - `plugins/ai-chat-backend/src/__testUtils__/index.ts#createDb`
@@ -72,7 +72,7 @@ Smoke uses only what the development backend installs: the backend plugin, the e
    - **Why**: A documentation PR does not need to wait for the build and the browser tests. The external modules are not installed in the development backend, so Smoke cannot test them.
    - **Where**: `.github/workflows/ci.yml`
 8. **CI: the checks.**
-   - **What**: `Boundaries and secrets` runs the self-test of the scanner, scans the tracked files and the commits and diff of this PR, and then runs gitleaks. `Verify (Backstage 1.56)` runs, in order: constraints, dependency directions, Backstage version, package metadata, changesets, configuration schema, Prettier, documentation checks, OpenAPI, types, API reports, lint, tests and build. At the end, it makes sure that the working tree did not change. `Backend tests (PostgreSQL 16)` runs the backend plugin tests on PostgreSQL. `Smoke` runs for each of the two apps, in two shards each.
+   - **What**: `Boundaries and secrets` runs the self-test of the scanner, scans the tracked files and the commits and diff of this PR, and then runs gitleaks. `Verify (Backstage 1.56)` runs, in order: constraints, dependency directions, Backstage version, package metadata, changesets, configuration schema, Prettier, documentation checks, OpenAPI, types, API reports, lint, tests and build. At the end, it makes sure that the working tree did not change. `Backend tests (PostgreSQL 18)` runs the backend plugin tests on PostgreSQL. `Smoke` runs for each of the two apps, in two shards each.
    - **Why**: When `docs_only` is true, `Verify` runs only three steps: install, Prettier and documentation checks. The other steps are skipped. The boundary scan does not look at `docs_only`, and runs for each PR.
    - **Where**:
      - `scripts/check-boundaries.mjs`

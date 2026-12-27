@@ -944,12 +944,12 @@ describe('MemoryMemoryStore optional embedding RRF & graceful FTS degradation', 
 });
 
 const POSTGRES_URL =
-  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING;
+  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING;
 
 if (POSTGRES_URL) {
-  const databases = TestDatabases.create({ ids: ['POSTGRES_16'] });
+  const databases = TestDatabases.create({ ids: ['POSTGRES_18'] });
   runMemoryStoreContractSuite('PgMemoryStore', async options => {
-    const db: Knex = await databases.init('POSTGRES_16');
+    const db: Knex = await databases.init('POSTGRES_18');
     await db.migrate.latest({
       directory: resolvePackagePath(
         '@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory',
@@ -972,7 +972,7 @@ if (POSTGRES_URL) {
       maxMemoriesPerUser?: number;
       clock?: MemoryClock;
     }) {
-      const db: Knex = await databases.init('POSTGRES_16');
+      const db: Knex = await databases.init('POSTGRES_18');
       await db.migrate.latest({
         directory: resolvePackagePath(
           '@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory',
@@ -1168,7 +1168,7 @@ if (POSTGRES_URL) {
     });
 
     it('migration 20260125000000_memory_pinned backfills stated long_term as pinned=true and leaves inferred as pinned=false', async () => {
-      const db: Knex = await databases.init('POSTGRES_16');
+      const db: Knex = await databases.init('POSTGRES_18');
       try {
         const migrationsDir = resolvePackagePath(
           '@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory',

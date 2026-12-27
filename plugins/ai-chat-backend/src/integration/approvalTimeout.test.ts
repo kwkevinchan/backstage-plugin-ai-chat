@@ -26,7 +26,7 @@ const writeCall = callTool('m1', 'demo:write', { name: 'payments' });
 
 /**
  * End-to-end approval timeout flows on a real database (SQLite here,
- * PostgreSQL 16 in CI): expiry of `waiting_approval` runs, audit record,
+ * PostgreSQL 18 in CI): expiry of `waiting_approval` runs, audit record,
  * `runsPerUser` slot release, queued message handling, multi-backend single
  * winner, and mutual exclusion with concurrent approval decisions.
  */

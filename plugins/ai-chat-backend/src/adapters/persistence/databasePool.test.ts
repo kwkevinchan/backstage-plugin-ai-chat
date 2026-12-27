@@ -27,7 +27,7 @@ import { createPersistence } from './__testUtils__';
  * (`assertSingleSqliteConnection`).
  */
 const onPostgres = Boolean(
-  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING,
+  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING,
 );
 const describeSqlite = onPostgres ? describe.skip : describe;
 const describePostgres = onPostgres ? describe : describe.skip;

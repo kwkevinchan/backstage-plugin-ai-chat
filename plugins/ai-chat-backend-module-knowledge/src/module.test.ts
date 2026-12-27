@@ -395,14 +395,14 @@ describe('aiChatKnowledgeModule configuration', () => {
 });
 
 const POSTGRES_URL =
-  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING;
+  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING;
 
 if (POSTGRES_URL) {
-  const databases = TestDatabases.create({ ids: ['POSTGRES_16'] });
+  const databases = TestDatabases.create({ ids: ['POSTGRES_18'] });
 
   describe('aiChatKnowledgeModule on PostgreSQL', () => {
     it('syncs and searches the full text without a vector column, within topN', async () => {
-      const db: Knex = await databases.init('POSTGRES_16');
+      const db: Knex = await databases.init('POSTGRES_18');
       try {
         const { syncTask, search } = await startModule(
           { knowledge: { topN: 2 } },

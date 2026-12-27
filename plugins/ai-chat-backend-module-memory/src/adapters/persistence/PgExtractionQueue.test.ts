@@ -126,13 +126,13 @@ runQueueContractSuite('InMemoryExtractionQueue', async () => ({
 }));
 
 const POSTGRES_URL =
-  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING;
+  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING;
 
 if (POSTGRES_URL) {
-  const databases = TestDatabases.create({ ids: ['POSTGRES_16'] });
+  const databases = TestDatabases.create({ ids: ['POSTGRES_18'] });
 
   const createMigratedDb = async (): Promise<Knex> => {
-    const db: Knex = await databases.init('POSTGRES_16');
+    const db: Knex = await databases.init('POSTGRES_18');
     await db.migrate.latest({
       directory: resolvePackagePath(
         '@kwkevinchan/backstage-plugin-ai-chat-backend-module-memory',

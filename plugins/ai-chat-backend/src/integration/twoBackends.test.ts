@@ -762,7 +762,7 @@ describe('two backends on one database', () => {
     }
 
     const onPostgres = Boolean(
-      process.env.BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING,
+      process.env.BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING,
     );
     const describePostgres = onPostgres ? describe : describe.skip;
     const describeSqlite = onPostgres ? describe.skip : describe;

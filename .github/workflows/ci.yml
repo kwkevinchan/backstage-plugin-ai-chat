@@ -235,19 +235,19 @@ jobs:
           fi
 
   postgres:
-    name: Backend tests (PostgreSQL 16)
+    name: Backend tests (PostgreSQL 18)
     needs: changes
     if: needs.changes.outputs.run_postgres == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg18
         env:
           POSTGRES_PASSWORD: postgres
         ports:
           - 5432:5432
         options: >-
-          --tmpfs /var/lib/postgresql/data:rw
+          --tmpfs /var/lib/postgresql:rw
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 5s
@@ -257,7 +257,7 @@ jobs:
       NODE_OPTIONS: --max-old-space-size=8192
       # The tests of the backend plugin use this database instead of SQLite
       # (see src/__testUtils__).
-      BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING: postgresql://postgres:postgres@localhost:5432
+      BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING: postgresql://postgres:postgres@localhost:5432
     steps:
       - uses: actions/checkout@v4
 

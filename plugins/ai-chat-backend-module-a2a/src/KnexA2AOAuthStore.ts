@@ -73,7 +73,7 @@ function toBool(value: unknown): boolean {
 
 /**
  * Knex persistence layer for per-user A2A OAuth 2.1 tokens and single-use PKCE
- * authorization states. Compatible with SQLite and PostgreSQL 16.
+ * authorization states. Compatible with SQLite and PostgreSQL 18.
  */
 export class KnexA2AOAuthStore {
   constructor(

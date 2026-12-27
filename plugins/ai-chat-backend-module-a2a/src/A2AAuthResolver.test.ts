@@ -50,9 +50,9 @@ import {
 import { aiChatA2AModule } from './module';
 
 const POSTGRES_URL_VARIABLE =
-  'BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING';
+  'BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING';
 const databaseId = process.env[POSTGRES_URL_VARIABLE]
-  ? 'POSTGRES_16'
+  ? 'POSTGRES_18'
   : 'SQLITE_3';
 const databases = TestDatabases.create({ ids: [databaseId] });
 

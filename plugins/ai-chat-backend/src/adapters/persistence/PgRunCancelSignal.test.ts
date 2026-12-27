@@ -21,12 +21,12 @@ import { createMigratedDb } from '../../__testUtils__';
 import { PgRunCancelSignal, RUN_CANCEL_CHANNEL } from './PgRunCancelSignal';
 
 /**
- * The listener on PostgreSQL 16. SQLite has no `LISTEN` / `NOTIFY`, so these
- * tests are skipped without `BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING`,
+ * The listener on PostgreSQL 18. SQLite has no `LISTEN` / `NOTIFY`, so these
+ * tests are skipped without `BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING`,
  * the same way as `postgresConcurrency.test.ts`.
  */
 const onPostgres = Boolean(
-  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING,
+  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING,
 );
 const describePostgres = onPostgres ? describe : describe.skip;
 

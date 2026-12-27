@@ -37,11 +37,11 @@ import { MemoryMemoryStore } from './adapters/inMemory/MemoryMemoryStore';
 import { aiChatMemoryModule, createAiChatMemoryModule } from './module';
 
 const POSTGRES_URL =
-  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING;
+  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING;
 
 describe('aiChatMemoryModule onRunEnd hook', () => {
   const databases = POSTGRES_URL
-    ? TestDatabases.create({ ids: ['POSTGRES_16'] })
+    ? TestDatabases.create({ ids: ['POSTGRES_18'] })
     : undefined;
 
   it('only enqueues runs in onRunEnd without calling readRunItems and never throws on enqueue failure', async () => {
@@ -49,7 +49,7 @@ describe('aiChatMemoryModule onRunEnd hook', () => {
       return;
     }
 
-    const db = await databases.init('POSTGRES_16');
+    const db = await databases.init('POSTGRES_18');
     const onRunEndHooks: Hooks['onRunEnd'][] = [];
     const registeredProviders: ContextProvider[] = [];
     const registeredActions: string[] = [];
@@ -174,7 +174,7 @@ describe('aiChatMemoryModule onRunEnd hook', () => {
       return;
     }
 
-    const db = await databases.init('POSTGRES_16');
+    const db = await databases.init('POSTGRES_18');
     const backing = new MemoryMemoryStore();
     const expireAllSpy = jest.fn(async () => 0);
     const customStore = Object.assign(Object.create(backing), {

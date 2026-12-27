@@ -21,7 +21,7 @@
 ## 前提
 
 - 已完成 [01 — 安裝前後端與連接模型](01-install-and-connect.md)。
-- 正式環境有一個 PostgreSQL 伺服器。外掛的 CI 用 PostgreSQL 16 測試。
+- 正式環境有一個 PostgreSQL 伺服器。外掛的 CI 用 PostgreSQL 18 測試。
 - 若要把過期對話存進 S3，已有一個 S3 或 S3 相容儲存（例如 MinIO）的 bucket。
 - 名詞見[名詞表](../glossary.md)：對話、Run、過期對話、Run 被標成 `expired`、租約、fence。
 
