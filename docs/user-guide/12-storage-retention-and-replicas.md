@@ -21,7 +21,7 @@ Prepare the data storage and the deployment for production: select the database,
 ## Prerequisites
 
 - You completed [01 — Install and Connect a Model](01-install-and-connect.md).
-- Production has a PostgreSQL server. The CI of the plugin tests with PostgreSQL 16.
+- Production has a PostgreSQL server. The CI of the plugin tests with PostgreSQL 18.
 - To keep expired Sessions in S3, you have a bucket in S3 or in an S3-compatible store (for example MinIO).
 - For the terms, see the [Glossary](../glossary.md): Session, Run, expired Session, Run marked `expired`, lease, fence.
 

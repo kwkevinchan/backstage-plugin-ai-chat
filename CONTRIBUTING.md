@@ -64,12 +64,12 @@ conversation shared with the user, and the list of expired conversations) the
 script changes the answer of the backend in the browser. Every other picture
 comes from the real backend.
 
-The tests of the backend plugin run on SQLite. To run them on PostgreSQL 16
+The tests of the backend plugin run on SQLite. To run them on PostgreSQL 18
 as CI does, start a server and set the connection string:
 
 ```sh
-docker run -d --name ai-chat-pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55432:5432 postgres:16
-BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING=postgresql://postgres:postgres@127.0.0.1:55432 \
+docker run -d --name ai-chat-pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55432:5432 postgres:18
+BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING=postgresql://postgres:postgres@127.0.0.1:55432 \
   CI=true yarn workspace @kwkevinchan/backstage-plugin-ai-chat-backend test
 ```
 

@@ -273,12 +273,12 @@ runContractSuite('MemoryKnowledgeStore', async options => ({
 }));
 
 const POSTGRES_URL =
-  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES16_CONNECTION_STRING;
+  process.env.BACKSTAGE_TEST_DATABASE_POSTGRES18_CONNECTION_STRING;
 
 if (POSTGRES_URL) {
-  const databases = TestDatabases.create({ ids: ['POSTGRES_16'] });
+  const databases = TestDatabases.create({ ids: ['POSTGRES_18'] });
   runContractSuite('PgKnowledgeStore', async options => {
-    const db: Knex = await databases.init('POSTGRES_16');
+    const db: Knex = await databases.init('POSTGRES_18');
     await db.migrate.latest({
       directory: resolvePackagePath(
         '@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge',
@@ -610,9 +610,9 @@ runHybridSuite('MemoryKnowledgeStore', async options => ({
 }));
 
 if (POSTGRES_URL) {
-  const pgVectorDbs = TestDatabases.create({ ids: ['POSTGRES_16'] });
+  const pgVectorDbs = TestDatabases.create({ ids: ['POSTGRES_18'] });
   runHybridSuite('PgKnowledgeStore', async options => {
-    const db: Knex = await pgVectorDbs.init('POSTGRES_16');
+    const db: Knex = await pgVectorDbs.init('POSTGRES_18');
     await db.migrate.latest({
       directory: resolvePackagePath(
         '@kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge',
@@ -640,7 +640,7 @@ if (POSTGRES_URL) {
 
   describe('PgKnowledgeStore pgvector schema & backfill', () => {
     it('flags pre-existing NULL-embedding rows for backfill and rejects dimension mismatch', async () => {
-      const db: Knex = await pgVectorDbs.init('POSTGRES_16');
+      const db: Knex = await pgVectorDbs.init('POSTGRES_18');
       try {
         await db.migrate.latest({
           directory: resolvePackagePath(
@@ -693,7 +693,7 @@ if (POSTGRES_URL) {
     });
 
     it('indexes duplicate-heading documents and >512-char docRef/sectionId chunks without primary key or varchar(512) errors', async () => {
-      const db: Knex = await pgVectorDbs.init('POSTGRES_16');
+      const db: Knex = await pgVectorDbs.init('POSTGRES_18');
       try {
         await db.migrate.latest({
           directory: resolvePackagePath(

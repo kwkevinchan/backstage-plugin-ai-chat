@@ -125,7 +125,7 @@ type ClientRow = {
 
 /**
  * Encrypted Knex persistence for MCP OAuth 2.1 tokens, single-use PKCE states,
- * and issuer-bound DCR clients. Works on both SQLite and PostgreSQL 16.
+ * and issuer-bound DCR clients. Works on both SQLite and PostgreSQL 18.
  */
 export class KnexMcpOAuthStore implements McpOAuthStore {
   constructor(

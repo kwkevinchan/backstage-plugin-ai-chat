@@ -29,7 +29,7 @@ import { KnexSessionRepository } from '../KnexSessionRepository';
 import { KnexShareRepository } from '../KnexShareRepository';
 
 /**
- * A migrated database (SQLite, or PostgreSQL 16 when CI sets it; see
+ * A migrated database (SQLite, or PostgreSQL 18 when CI sets it; see
  * `createMigratedDb`) with the repositories on it. `newRuns()` is another
  * backend on the same database.
  */

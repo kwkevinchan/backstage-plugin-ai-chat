@@ -49,7 +49,7 @@ const item = (sessionId: string, seq: number, dedupeKey: string | null) => ({
 
 /**
  * V-03: the unique indexes hold a column that is null for most rows. These
- * tests run on SQLite, and on PostgreSQL 16 in CI, and say the same on both:
+ * tests run on SQLite, and on PostgreSQL 18 in CI, and say the same on both:
  * a null never conflicts, a value does.
  */
 describe('the migration of the session log', () => {
