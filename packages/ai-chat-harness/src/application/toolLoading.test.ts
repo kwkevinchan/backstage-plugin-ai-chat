@@ -1560,6 +1560,59 @@ describe('progressive tool loading', () => {
       );
     });
 
+    it('counts the tools loaded before a summary when load_tools runs after it', async () => {
+      const priorLog: ItemBody[] = [
+        { kind: 'user_message', text: 'Earlier turn' },
+        {
+          kind: 'tool_call',
+          callId: 'lt-1',
+          toolId: LOAD_TOOLS_TOOL_ID,
+          input: { ids: ['src'] },
+          schemaHash: 'h',
+          policy: 'allow',
+          readOnly: true,
+          step: 1,
+          position: 0,
+        },
+        {
+          kind: 'tool_result',
+          callId: 'lt-1',
+          status: 'ok',
+          output: { activated: ['src:a', 'src:b'] },
+        },
+        { kind: 'agent_message', text: 'Loaded earlier.' },
+        {
+          kind: 'summary',
+          coversUpToSeq: 4,
+          text: 'Summary of earlier turn.',
+        },
+        { kind: 'user_message', text: 'Next turn after summary' },
+      ];
+      const run = await kit({
+        script: [
+          [callTool('lt-2', LOAD_TOOLS_TOOL_ID, { ids: ['src:c'] })],
+          [say('done')],
+        ],
+        log: priorLog,
+        tools: [fakeTool('src:a'), fakeTool('src:b'), fakeTool('src:c')],
+        toolLoading: makeLoading({ maxLoadedTools: 2 }),
+      });
+      await run.execute();
+
+      const results = (await run.read()).filter(i => i.kind === 'tool_result');
+      const output = (
+        results[1].kind === 'tool_result' ? results[1].output : undefined
+      ) as JsonObject;
+      expect(output.activated).toEqual(['src:c']);
+      expect(output.note).toContain('Evicted 1');
+      expect(output.note).toContain('src:a');
+      expect(
+        run.model.inputs[1].tools
+          .map(t => t.id)
+          .filter(id => id.startsWith('src:')),
+      ).toEqual(['src:b', 'src:c']);
+    });
+
     it('auto-promotes page card actions into native tools on step 1 without load_tools', async () => {
       const run = await kit({
         script: [

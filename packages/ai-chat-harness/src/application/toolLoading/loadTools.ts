@@ -296,6 +296,7 @@ export function executeLoadTools(
       ...plan.alreadyRevealedIds,
       ...plan.acceptedIds,
     ]);
+    for (const id of plan.evictedIds) availableIds.delete(id);
     payload.matches = matched.map(tool =>
       searchMatchOf(tool, policy, toolLoading, availableIds),
     );

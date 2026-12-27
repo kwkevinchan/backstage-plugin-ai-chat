@@ -19,6 +19,7 @@ import { useChat } from '@ai-sdk/react';
 import { lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai';
 import {
   type ChatAttachment,
+  type ChatMessageReference,
   type ChatNoticeData,
   type ChatPageContext,
   type ChatReasoningEffort,
@@ -702,10 +703,11 @@ export function useSessionChat(options: UseSessionChatOptions) {
       setFailure(undefined);
       setQueueNotice(undefined);
       try {
-        const item = await api.insertMessage(sessionId, runId, {
+        const body = {
           ...messageBody(draft, getMessagePage()),
           ...withPortal(getPortalRef.current?.()),
-        });
+        };
+        const item = await api.insertMessage(sessionId, runId, body);
         // The stream may have said the model read it before this answer came.
         if (!readSeqs.current.has(item.seq)) {
           const stored =
@@ -717,12 +719,20 @@ export function useSessionChat(options: UseSessionChatOptions) {
           if (!attachments || attachments.length === 0) {
             attachments = undefined;
           }
+          const saved = item.kind === 'user_message' ? item : undefined;
+          const page = saved?.page ?? body.page;
+          // What was sent has no `entity` yet: the tag shows the entity ref.
+          const references = saved?.references?.length
+            ? saved.references
+            : (draft.references as ChatMessageReference[] | undefined);
           setPending(current => [
             ...current,
             {
               seq: item.seq,
               text: draft.text,
               ...(attachments ? { attachments } : {}),
+              ...(page ? { page } : {}),
+              ...(references?.length ? { references } : {}),
             },
           ]);
         }

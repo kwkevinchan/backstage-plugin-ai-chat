@@ -223,6 +223,30 @@ describe('the box of the page and the references (B-04)', () => {
     expect(api.queueMessage.mock.calls[0][1]).toStrictEqual({ text: 'two' });
   });
 
+  it('keeps the tags of the page and the references on an inserted message that waits to be read', async () => {
+    const api = mockApi();
+    api.insertMessage.mockResolvedValue(insertedItem(2, 'one'));
+    const store = createSendContentsStore();
+    store.add([{ kind: 'entity', entityRef: 'system:default/billing' }]);
+    await open(
+      api,
+      detail({ run: run('running'), items: items(user('start the work')) }),
+      { store },
+    );
+
+    await userEvent.type(input(), 'one{Enter}');
+
+    const waiting = await screen.findByRole('list', {
+      name: 'Waiting to be read',
+    });
+    expect(within(waiting).getByTitle(PAGE.entityRef)).toHaveTextContent(
+      'payments',
+    );
+    expect(
+      within(waiting).getByTitle('system:default/billing'),
+    ).toHaveTextContent('billing');
+  });
+
   it('sends no page in a decision while the page is left out', async () => {
     const api = mockApi();
     api.decide.mockResolvedValue(answerStream());

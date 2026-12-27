@@ -291,7 +291,7 @@ export function useQueueActions(options: UseQueueActionsOptions) {
             items: current.items.filter(m => m.id !== id),
           }));
           if (item.kind === 'user_message' && !readSeqs.current.has(item.seq)) {
-            const attachments = item.attachments;
+            const { attachments, page, references } = item;
             setPending(current => [
               ...current.filter(m => m.seq !== item.seq),
               {
@@ -300,6 +300,8 @@ export function useQueueActions(options: UseQueueActionsOptions) {
                 ...(attachments && attachments.length > 0
                   ? { attachments }
                   : {}),
+                ...(page ? { page } : {}),
+                ...(references?.length ? { references } : {}),
               },
             ]);
           }

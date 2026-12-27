@@ -344,10 +344,6 @@ export function PanelConversation(props: {
   } else {
     body = (
       <div className={cx('chat-main')}>
-        <McpAuthErrorBanner
-          message={mcpServers.authError}
-          onDismiss={mcpServers.dismissAuthError}
-        />
         {mcpServers.servers.length > 0 && (
           <div className={cx('session-toolbar')}>
             <McpAccountsPanel
@@ -407,7 +403,13 @@ export function PanelConversation(props: {
         onTogglePinned={onTogglePinned}
         onClose={() => panelApi.close()}
       />
-      <div className={cx('panel-body')}>{body}</div>
+      <div className={cx('panel-body')}>
+        <McpAuthErrorBanner
+          message={mcpServers.authError}
+          onDismiss={mcpServers.dismissAuthError}
+        />
+        {body}
+      </div>
     </>
   );
 }
