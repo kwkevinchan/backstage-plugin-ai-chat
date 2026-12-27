@@ -1,5 +1,65 @@
 # @kwkevinchan/backstage-plugin-ai-chat
 
+## 0.6.0
+
+### Minor Changes
+
+- 1b0db29: Persist binary A2A artifacts in `AttachmentStore` (with permission-checked preview/download and zero raw base64 in session items), render pinned `AUTH_REQUIRED` OAuth authorization cards with automatic task resumption after callback, expose A2A OAuth client methods on `AiChatApi`, and update the external runtimes user guides.
+- 4d73034: Reject archiving sessions with active background delegations (`409 DelegationAlreadyActive`), add standalone chat route guidance to waiting `read_current_page` approval cards, and display locked page and reference chips on queued and inserted messages with page removal (`page: null`) in queue edit mode.
+- 7aaed07: Add the built-in read-only tool `describe_portal`. The model calls it to learn which plugins, pages and entity tabs the portal has, so that it does not guess paths. The frontend sends the list in the new optional `portal` field of the send and insert requests; it is not stored and not part of the system prompt. Turn the tool off with `aiChat.policy.describe_portal: deny`.
+- 6bc92ed: Improve visible page snapshot fallback in `serializeCurrentPage`:
+
+  - Allocate independent proportional character quotas across the 6 outline sections (`Open Dialogs`, `Alerts & Errors`, `Headings`, `Tables`, `Logs & Code`, `Content`) with unused-budget rollover so large tables do not starve logs or main content.
+  - Preserve safe relative (`/…`) and `http:` / `https:` link URLs inline as `[text](url)` while stripping unsafe schemes, anchors, duplicates, and overlong URLs.
+  - Recursively traverse open Shadow DOM trees (such as TechDocs) under the same exclusion rules (`[data-ai-chat-root]`, `[data-ai-chat-ignore]`, hidden nodes, and password inputs).
+  - Add a visible-excerpt note at the top of captured snapshots.
+  - Expand dialog capture to `[role="alertdialog"]`, `[aria-modal="true"]`, and non-navigation `.MuiDrawer-paper` drawers, detect Backstage `LogViewer` containers, and prioritize error-keyword and tail lines when truncating long logs.
+
+- bfa30f2: Add personal MCP OAuth account connection controls to the chat toolbar (conditionally rendered only when OAuth-enabled MCP servers are configured), `?mcpAuthError=` callback error banners with automatic session tool refresh, and `listMcpServers`, `startMcpOAuth`, and `disconnectMcpOAuth` methods on `AiChatApi` and `AiChatClient`.
+- fce2322: Add personal memory usage indicators, full-capacity warning, and interactive Organize preview/review/apply workflow to the Personal memories dialog, along with optional `AiChatApi` methods and types (`listMemoriesWithUsage`, `previewMemoryOrganization`, and `applyMemoryOrganization`).
+- 8b3f93f: Add pinned core memory UI controls (`Pinned` badge, single-click Pin/Unpin for long-term memories, pin-as-core checkbox on create/edit, `Pinned` filter tab, core character budget indicator, full-memory Organize shortcut, and `Pinned` badges in Organize review) and update memory user guides and spec documentation.
+- fb33e67: Add lightweight current-page context cards, `aiChat.pageContext.routes` route rules (with built-in Catalog and TechDocs defaults and `queryParams` whitelisting), per-run `boundaryNonce` untrusted page framing, frontend lightweight DOM capture when session tools match the current route, and automatic native promotion of page-scoped actions under progressive tool loading.
+- 0e32e84: Add `aiChatPageContextApiRef` and `useAiChatPageContext` to `@kwkevinchan/backstage-plugin-ai-chat-react` so mounted plugin page components can lazily contribute structured page context (`label`, `entityRef`, `params`, `actions`, `data`) with nested innermost-first precedence, wire the registry into `aiChatPlugin` / alpha and `SessionView`, extend `pageDedupKey` to re-attach updated hook context on the same path, and extend backend validation, sensitive-key redaction, and `resolvePageContextForMessage` with plugin hook > route > built-in precedence and offered-tool intersection.
+- 34ed779: Enable progressive tool loading by default: offered tools outside `aiChat.toolLoading.alwaysLoad` (default `[]`) are presented in a compact system directory and enter native model `tools` on demand via `load_skill` (using Skill `tools` bindings) or `load_tools`.
+
+  - **Behavior change & escape hatch**: installations that prefer sending every offered tool schema natively on every step can set `aiChat.toolLoading.alwaysLoad: ['*']` (globally or per model under `aiChat.llm.toolLoading` / `aiChat.models.<id>.toolLoading`).
+  - **Backend**: adds `aiChat.toolLoading` (`alwaysLoad`, `hints`, `maxLoadedTools`), per-model `toolLoading` overrides, `aiChat.prompts.toolDirectoryUsage` / `toolDirectoryNotice`, `onDemand: true` and `load_tools` on `GET /sessions/:id/tools`, `policy.load_tools: deny` fallback and `ask` warning, and pre-filter unmatched `alwaysLoad` / `hints` warnings.
+  - **Frontend**: registers `load_tools` as a built-in tool, formats `load_tools` rows (`Loaded N tools: ...` / `Listed tools of ...`), displays `(+N tools)` on `load_skill` rows when tools are activated, adds the on-demand tool count line to `ToolsetPanel`, and refreshes session tools when switching models.
+
+- 72ddb75: Add the built-in approval-gated `read_current_page` tool (`READ_CURRENT_PAGE_TOOL_ID`, `readCurrentPageDescriptor`) so the model can request user permission to capture a fresh snapshot of the current Backstage page, with four fixed guardrails: forced `ask` policy (ignoring `allow` with a startup warning while honoring `deny`), gating on `aiChat.input.pageSnapshot.enabled`, chat-root (`/ai-chat`) DOM exclusion with a neutral unavailable message, and `callId`-isolated `approval.page` storage with `sanitizePageContext` redaction and per-run `boundaryNonce` framing.
+
+### Patch Changes
+
+- f575faa: Surface delegation plan drafting failures and missing-information outcomes instead of failing silently without a confirmation card. The backend now logs a `warn` (without conversation or plan contents) on drafting failure, reports dedicated fixed messages for draft timeout, invalid model output format, and empty steps, and instructs the model not to claim a confirmation card exists on failure or `information_missing`. The frontend now shows a `More info needed` warning badge and pinned notice outside collapsed work steps (cleared once a later `propose_delegation` call succeeds), surfaces `/delegations/drafts` load errors with a **Retry** button without clobbering drafts when `/delegations` fails, and retries a failed `/input-config` request once.
+- fd36696: Fix a double vertical scrollbar on long conversations by establishing a positioning context on `.chat-timeline` so screen-reader-only live regions inside message and code copy buttons stay within the inner scroll area. Also bound `.delegation-region` with its own vertical scroll and stick `.delegation-card` action buttons to the bottom so tall delegation confirmation cards keep the toolbar, conversation messages, composer, and Cancel / Authorize & start buttons visible and reachable.
+- ce90545: Fix edge-case bugs across the harness, backend, frontend, and node packages:
+
+  - Persist and restore `boundaryNonce` in `ModelInputRecord` / `modelInputOfRecord` and `KnexModelInputLog`.
+  - Handle missing `read_current_page` outputs safely and avoid storing duplicate `alerts`/`dialogs` when a full page snapshot is captured.
+  - Exclude `read_current_page` from skill tool summaries via `FIXED_BUILT_IN_TOOL_IDS`, record `unknown` for cut-off unknown tool metrics, align write-timeout skipping with post-hook status, and catch non-JSON initial tool outputs in `runAfterToolCall`.
+  - Remove nested `<form>` in `DirectStart`, reset `mounted` on React StrictMode remounts in `useExpiredSessions`, and support root `/` mounts in `useChatRootPath`.
+  - Preserve `Request` method, body, and signal in `createSafeExternalFetch`, and switch HTTP `303 See Other` redirects to `GET` without body in `safeExternalFetch`.
+
+- 8422959: Internal refactor, no behavior change.
+- b3c500c: Upgrade built-in `load_tools` to support optional keyword/BM25 search (`query`, `limit`) across tool ids, titles, descriptions, and parameters (returning `matches` without auto-activating), replace Levenshtein typo guesses with BM25 suggestions, enforce `maxLoadedTools` and schema token caps accurately in `load_tools` responses (reporting `overflowTools` and LRU evictions), and format search-only `load_tools` row titles in the UI.
+- 98f92fd: Parse Backstage Catalog (`/catalog/:namespace/:kind/:name`) and TechDocs (`/docs/:namespace/:kind/:name`) routes into canonical `entityRef` values in `usePageContext`, and deduplicate consecutive user messages on the same page path within the live model-input window (re-attaching after summaries or path changes).
+- 277c64c: Fix two frontend bugs:
+
+  - A message sent before the tools of the session are loaded no longer loses the alerts and open dialogs of the page when the backend turns the page into a page card.
+  - The memories dialog no longer stays on loading when a memory is added, changed or removed while the list reloads.
+
+- - Avoid splitting UTF-16 surrogate pairs at the 512-character truncation boundary in `buildChunkId` and verify `>512`-character chunk ID truncation on PostgreSQL.
+  - Strip owner-captured DOM fields from non-entity pages when a non-owner forks a shared session.
+  - Guard `StartAsyncTask` against executing tools when a lease heartbeat cancels or loses the lease before dispatch begins.
+  - Tighten root-path (`/`) chat route detection in `isOnChatRootPath` and track mounted `ChatPage` state so top-level Backstage routes such as `/catalog` and `/settings` keep the floating panel and page context active.
+- Updated dependencies [9f2a89c]
+- Updated dependencies [7aaed07]
+- Updated dependencies [3f3cdf9]
+- Updated dependencies [fb33e67]
+- Updated dependencies [0e32e84]
+  - @kwkevinchan/backstage-plugin-ai-chat-common@0.6.0
+  - @kwkevinchan/backstage-plugin-ai-chat-react@0.5.0
+
 ## 0.5.0
 
 ### Minor Changes

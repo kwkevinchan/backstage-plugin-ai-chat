@@ -1,5 +1,62 @@
 # @kwkevinchan/ai-chat-harness
 
+## 0.5.0
+
+### Minor Changes
+
+- 7aaed07: Add the built-in read-only tool `describe_portal`. The model calls it to learn which plugins, pages and entity tabs the portal has, so that it does not guess paths. The frontend sends the list in the new optional `portal` field of the send and insert requests; it is not stored and not part of the system prompt. Turn the tool off with `aiChat.policy.describe_portal: deny`.
+- 2e0ddd1: Add progressive tool loading core APIs to the AI chat harness: optional `Skill.tools` binding, built-in `load_tools` tool, static on-demand tool directory with skill-first compression and 3-level degradation, `ItemLog`-derived LRU tool revelation (`resolveRevealedTools`), cache-stable tool ordering (`preserveToolOrder`), `ModelInput.allToolIds`, `AdvanceRunRequest.toolLoading`, `ModelCallRecord.toolLoading`, and `PromptOverrides` keys (`toolDirectoryUsage`, `toolDirectoryNotice`). Default behavior is unchanged when `toolLoading` is omitted.
+- b3c500c: Upgrade built-in `load_tools` to support optional keyword/BM25 search (`query`, `limit`) across tool ids, titles, descriptions, and parameters (returning `matches` without auto-activating), replace Levenshtein typo guesses with BM25 suggestions, enforce `maxLoadedTools` and schema token caps accurately in `load_tools` responses (reporting `overflowTools` and LRU evictions), and format search-only `load_tools` row titles in the UI.
+- 546b08e: Redesign personal memory storage, retrieval, and prompt-cache placement:
+
+  - Add optional `placement?: 'prefix' | 'trailing'` to `ContextProvider` in `@kwkevinchan/ai-chat-harness` (and persist `prefixProvided` in `ModelInputRecord` / `KnexModelInputLog`), placing cache-stable prefix context as the first `user` message before summaries and history without entering `system`.
+  - Separate memory retention (`kind`) from always-injected Core membership (`pinned`) via migration `20260125000000_memory_pinned.js` (backfilling existing `stated` + `long_term` rows as `pinned = true`), split injection into `personal-memory-core` (`prefix`, never calling `recordUsage`) and `personal-memory-recall` (`trailing`, Recall Pool excluding Core IDs with per-run LRU snapshot cache and multi-sentence query assembly).
+  - Rank Recall Pool candidates with three-dimensional weighted scoring (`relevance`, `recencyDecay`, `importance`) and optional `aiChat.memory.embedding` pgvector hybrid RRF (`k = 60`) with automatic degradation to pure PostgreSQL full-text search.
+  - Export `createAiChatMemoryModule({ createStore })` for external `MemoryStore` injection, serialize `PgMemoryStore.upsert` per user with `pg_advisory_xact_lock`, purge dead extraction queue rows (`attempts >= 3`), forward `AbortSignal` into `MemoryExtractor.extract`, log structured 503 organize preview warnings without memory text, and support slash-containing branches and malformed-file warnings in `repoMemoryContext`.
+
+- fb33e67: Add lightweight current-page context cards, `aiChat.pageContext.routes` route rules (with built-in Catalog and TechDocs defaults and `queryParams` whitelisting), per-run `boundaryNonce` untrusted page framing, frontend lightweight DOM capture when session tools match the current route, and automatic native promotion of page-scoped actions under progressive tool loading.
+- 98f92fd: Parse Backstage Catalog (`/catalog/:namespace/:kind/:name`) and TechDocs (`/docs/:namespace/:kind/:name`) routes into canonical `entityRef` values in `usePageContext`, and deduplicate consecutive user messages on the same page path within the live model-input window (re-attaching after summaries or path changes).
+- 72ddb75: Add the built-in approval-gated `read_current_page` tool (`READ_CURRENT_PAGE_TOOL_ID`, `readCurrentPageDescriptor`) so the model can request user permission to capture a fresh snapshot of the current Backstage page, with four fixed guardrails: forced `ask` policy (ignoring `allow` with a startup warning while honoring `deny`), gating on `aiChat.input.pageSnapshot.enabled`, chat-root (`/ai-chat`) DOM exclusion with a neutral unavailable message, and `callId`-isolated `approval.page` storage with `sanitizePageContext` redaction and per-run `boundaryNonce` framing.
+- a851839: **Behavior change:** `aiChat.systemPrompt`, `aiChat.agents.<id>.systemPrompt`, and the `systemPrompt` of an agent that a backend module registers now replace the built-in system prompt in full. Until now the text was appended after the built-in rules. If you set one of them and want to keep the built-in rules, copy them from the Built-in Prompts Reference into your text. Installations that set none of them do not change.
+
+  Also adds:
+
+  - Boolean switches (`true` / `false`) on the six `aiChat.prompts.*` security/trust notice keys (`toolResultNotice`, `skillToolNotice`, `contextProvidersNotice`, `pageNotice`, `referencesNotice`, `summaryNotice`), while rejecting string `'true'` / `'false'` at startup.
+  - `aiChat.prompts.title` to override the session auto-titling system prompt.
+  - Startup `info` logs reporting each non-external agent's system prompt source and character count (with full composed prefix logged only at `debug`) and listing any disabled prompt notices.
+
+### Patch Changes
+
+- 9f2a89c: Prepare backend skill tool bindings, telemetry, and common types for progressive tool loading:
+
+  - Parse and validate optional skill `tools` patterns across `SKILL.md` frontmatter, Catalog `AiResource` `spec.tools`, and `addSkill` extensions, and preserve them through `limitSkillContent`.
+  - Include `ModelInput.allToolIds` when mapping tool names in `AiSdkModelClient` for stable name sanitization and direct calls to directory tools.
+  - Register `load_tools` as a built-in tool in backend configuration and tool output guards, and log `toolLoading` summaries and evictions in `RunTelemetry`.
+  - Add optional `ChatTool.onDemand` field to `@kwkevinchan/backstage-plugin-ai-chat-common` and the backend OpenAPI schema.
+  - Enforce skill tool pattern count and length limits in harness `isSkillLike` and omit skill recommendations from `load_tools(["*"])` when `load_skill` is denied by policy.
+
+- 32aaa39: Fix cross-feature state handling and share/fork boundary issues:
+
+  - Scope `decideNextAction`, `rangesOf`, and `placeInserted` to the foreground run's `runId` when present so unowned background `agent_message` items (such as delegation reports) cannot prematurely complete an active foreground run or mark unread `inserted` messages as read.
+  - Redact `user_message.page`, downgrade entity references to `readable: false` (without snapshots), and omit text references past `outputsUpToSeq` for share viewers, and re-verify copied `user_message` entity references and entity-bound pages against the caller's Catalog permissions on non-owner forks.
+  - Persist resolved `modelId` and `reasoningEffort` when `StartNextQueued` starts a queued run so subsequent `RetryRun` preserves the run's model and reasoning effort, and normalize the `page` passed into `buildRunRequest` across `SendMessage`, `StartNextQueued`, `RetryRun`, and `DecideApproval` to `{ path, entityRef }`.
+
+- ce90545: Fix edge-case bugs across the harness, backend, frontend, and node packages:
+
+  - Persist and restore `boundaryNonce` in `ModelInputRecord` / `modelInputOfRecord` and `KnexModelInputLog`.
+  - Handle missing `read_current_page` outputs safely and avoid storing duplicate `alerts`/`dialogs` when a full page snapshot is captured.
+  - Exclude `read_current_page` from skill tool summaries via `FIXED_BUILT_IN_TOOL_IDS`, record `unknown` for cut-off unknown tool metrics, align write-timeout skipping with post-hook status, and catch non-JSON initial tool outputs in `runAfterToolCall`.
+  - Remove nested `<form>` in `DirectStart`, reset `mounted` on React StrictMode remounts in `useExpiredSessions`, and support root `/` mounts in `useChatRootPath`.
+  - Preserve `Request` method, body, and signal in `createSafeExternalFetch`, and switch HTTP `303 See Other` redirects to `GET` without body in `safeExternalFetch`.
+
+- 733f275: Internal refactor, no behavior change.
+- 0e32e84: Add `aiChatPageContextApiRef` and `useAiChatPageContext` to `@kwkevinchan/backstage-plugin-ai-chat-react` so mounted plugin page components can lazily contribute structured page context (`label`, `entityRef`, `params`, `actions`, `data`) with nested innermost-first precedence, wire the registry into `aiChatPlugin` / alpha and `SessionView`, extend `pageDedupKey` to re-attach updated hook context on the same path, and extend backend validation, sensitive-key redaction, and `resolvePageContextForMessage` with plugin hook > route > built-in precedence and offered-tool intersection.
+- 34ed779: Enable progressive tool loading by default: offered tools outside `aiChat.toolLoading.alwaysLoad` (default `[]`) are presented in a compact system directory and enter native model `tools` on demand via `load_skill` (using Skill `tools` bindings) or `load_tools`.
+
+  - **Behavior change & escape hatch**: installations that prefer sending every offered tool schema natively on every step can set `aiChat.toolLoading.alwaysLoad: ['*']` (globally or per model under `aiChat.llm.toolLoading` / `aiChat.models.<id>.toolLoading`).
+  - **Backend**: adds `aiChat.toolLoading` (`alwaysLoad`, `hints`, `maxLoadedTools`), per-model `toolLoading` overrides, `aiChat.prompts.toolDirectoryUsage` / `toolDirectoryNotice`, `onDemand: true` and `load_tools` on `GET /sessions/:id/tools`, `policy.load_tools: deny` fallback and `ask` warning, and pre-filter unmatched `alwaysLoad` / `hints` warnings.
+  - **Frontend**: registers `load_tools` as a built-in tool, formats `load_tools` rows (`Loaded N tools: ...` / `Listed tools of ...`), displays `(+N tools)` on `load_skill` rows when tools are activated, adds the on-demand tool count line to `ToolsetPanel`, and refreshes session tools when switching models.
+
 ## 0.4.0
 
 ### Minor Changes

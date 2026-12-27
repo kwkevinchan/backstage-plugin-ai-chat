@@ -1,5 +1,31 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend-module-a2a
 
+## 0.4.0
+
+### Minor Changes
+
+- 711607c: Add unified enterprise authentication (`A2AAuthResolver`) across `runtime: a2a` and `a2a:*` Actions supporting `oauth2-client-credentials`, RFC 8693 `oauth2-token-exchange` (via `aiChatTokenExchangeExtensionPoint`), and per-user PKCE `oauth2-user` with Agent Card `securitySchemes` discovery, AES-256-GCM encrypted Knex persistence, `expectedIssuer` + RFC 9207 `iss` verification, SSRF guards, single-flight 401 refresh rotation, `auth.required` external runtime events, and `/a2a/*` OAuth HTTP routes.
+- 3f5a2a3: Upgrade A2A protocol foundation and external runtime cancellation semantics:
+
+  - Add `{ type: 'error'; message: string }` to `ExternalRuntimeEvent` and sanitize, scrub inline secrets, and length-cap remote error messages in `ExternalRuntimeRunner` / `TurnRecorder` while keeping unexpected exceptions behind the generic O-01 message.
+  - Race `iterator.next()` against `req.signal` abort in `ExternalRuntimeRunner` so cancellation immediately emits `run.ended` (`cancelled`) with best-effort background cleanup and never misclassifies aborted turns as `failed`.
+  - Distinguish remote `canceled`/`cancelled` responses from `failed` in `module-workflow`.
+  - Update `module-a2a` to handle all 8 A2A task states, surface sanitized `FAILED`/`REJECTED` reasons without swallowing them, preserve `externalTaskId` on `AUTH_REQUIRED` and `WORKING`/`SUBMITTED`, retry once with `resubscribeTask` and hand off long-running tasks via `async.task`, add `a2a:cancel-task` with per-target `timeoutSeconds` across all A2A actions, forward `@` references and opt-in multimodal image attachments when supported by the Agent Card, merge streaming `append`/`lastChunk` artifact chunks, and decode text/JSON `raw` parts.
+
+- 1b0db29: Persist binary A2A artifacts in `AttachmentStore` (with permission-checked preview/download and zero raw base64 in session items), render pinned `AUTH_REQUIRED` OAuth authorization cards with automatic task resumption after callback, expose A2A OAuth client methods on `AiChatApi`, and update the external runtimes user guides.
+
+### Patch Changes
+
+- 3f3cdf9: Internal refactor, no behavior change.
+- Updated dependencies [711607c]
+- Updated dependencies [3f5a2a3]
+- Updated dependencies [1b0db29]
+- Updated dependencies [ce90545]
+- Updated dependencies [b520462]
+- Updated dependencies [546b08e]
+- Updated dependencies [3f3cdf9]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.6.0
+
 ## 0.3.2
 
 ### Patch Changes

@@ -1,5 +1,25 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend-module-workflow
 
+## 0.3.3
+
+### Patch Changes
+
+- 3f5a2a3: Upgrade A2A protocol foundation and external runtime cancellation semantics:
+
+  - Add `{ type: 'error'; message: string }` to `ExternalRuntimeEvent` and sanitize, scrub inline secrets, and length-cap remote error messages in `ExternalRuntimeRunner` / `TurnRecorder` while keeping unexpected exceptions behind the generic O-01 message.
+  - Race `iterator.next()` against `req.signal` abort in `ExternalRuntimeRunner` so cancellation immediately emits `run.ended` (`cancelled`) with best-effort background cleanup and never misclassifies aborted turns as `failed`.
+  - Distinguish remote `canceled`/`cancelled` responses from `failed` in `module-workflow`.
+  - Update `module-a2a` to handle all 8 A2A task states, surface sanitized `FAILED`/`REJECTED` reasons without swallowing them, preserve `externalTaskId` on `AUTH_REQUIRED` and `WORKING`/`SUBMITTED`, retry once with `resubscribeTask` and hand off long-running tasks via `async.task`, add `a2a:cancel-task` with per-target `timeoutSeconds` across all A2A actions, forward `@` references and opt-in multimodal image attachments when supported by the Agent Card, merge streaming `append`/`lastChunk` artifact chunks, and decode text/JSON `raw` parts.
+
+- Updated dependencies [711607c]
+- Updated dependencies [3f5a2a3]
+- Updated dependencies [1b0db29]
+- Updated dependencies [ce90545]
+- Updated dependencies [b520462]
+- Updated dependencies [546b08e]
+- Updated dependencies [3f3cdf9]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.6.0
+
 ## 0.3.2
 
 ### Patch Changes
