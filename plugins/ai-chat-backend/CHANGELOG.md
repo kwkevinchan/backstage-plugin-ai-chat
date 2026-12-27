@@ -1,5 +1,112 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend
 
+## 0.6.0
+
+### Minor Changes
+
+- 711607c: Add unified enterprise authentication (`A2AAuthResolver`) across `runtime: a2a` and `a2a:*` Actions supporting `oauth2-client-credentials`, RFC 8693 `oauth2-token-exchange` (via `aiChatTokenExchangeExtensionPoint`), and per-user PKCE `oauth2-user` with Agent Card `securitySchemes` discovery, AES-256-GCM encrypted Knex persistence, `expectedIssuer` + RFC 9207 `iss` verification, SSRF guards, single-flight 401 refresh rotation, `auth.required` external runtime events, and `/a2a/*` OAuth HTTP routes.
+- 1b0db29: Persist binary A2A artifacts in `AttachmentStore` (with permission-checked preview/download and zero raw base64 in session items), render pinned `AUTH_REQUIRED` OAuth authorization cards with automatic task resumption after callback, expose A2A OAuth client methods on `AiChatApi`, and update the external runtimes user guides.
+- 4d73034: Reject archiving sessions with active background delegations (`409 DelegationAlreadyActive`), add standalone chat route guidance to waiting `read_current_page` approval cards, and display locked page and reference chips on queued and inserted messages with page removal (`page: null`) in queue edit mode.
+- 9f2a89c: Prepare backend skill tool bindings, telemetry, and common types for progressive tool loading:
+
+  - Parse and validate optional skill `tools` patterns across `SKILL.md` frontmatter, Catalog `AiResource` `spec.tools`, and `addSkill` extensions, and preserve them through `limitSkillContent`.
+  - Include `ModelInput.allToolIds` when mapping tool names in `AiSdkModelClient` for stable name sanitization and direct calls to directory tools.
+  - Register `load_tools` as a built-in tool in backend configuration and tool output guards, and log `toolLoading` summaries and evictions in `RunTelemetry`.
+  - Add optional `ChatTool.onDemand` field to `@kwkevinchan/backstage-plugin-ai-chat-common` and the backend OpenAPI schema.
+  - Enforce skill tool pattern count and length limits in harness `isSkillLike` and omit skill recommendations from `load_tools(["*"])` when `load_skill` is denied by policy.
+
+- 7aaed07: Add the built-in read-only tool `describe_portal`. The model calls it to learn which plugins, pages and entity tabs the portal has, so that it does not guess paths. The frontend sends the list in the new optional `portal` field of the send and insert requests; it is not stored and not part of the system prompt. Turn the tool off with `aiChat.policy.describe_portal: deny`.
+- 06041ac: Add MCP OAuth 2.1 backend support with AES-256-GCM encrypted token and DCR client persistence (`20260120000000_mcp_oauth.js`), `aiChat.mcp.oauth` and `aiChat.mcpServers.<id>.auth` configuration (Static Client, CIMD, DCR, Keycloak scope/split-horizon overrides), `expectedIssuer` and RFC 9207 `iss` validation, SSRF-safe discovery/token calls, per-`(serverId, userRef)` single-flight 401 refresh rotation locking, and four `/mcp/*` HTTP endpoints.
+- b520462: Add per-user (`userRef`) MCP connection pooling with zero-reconnect Streamable HTTP header rotation, clean credential-change reconnect for Stdio/SSE, configurable pool limits, strict fail-closed personal mode, HTTP 401/403 backoff isolation, `closeForUser`, and the `aiChatMcpCredentialsExtensionPoint` backend module extension point.
+- 14ad8ca: Redesign automatic session naming (`NameSession`) and direct-start titling:
+
+  - Add `aiChat.title.model` (dedicated naming model, validated at startup) and `aiChat.title.externalRuntime` (`'truncate'` default or `'llm'` opt-in) to protect external runtime privacy boundaries.
+  - Use the actual run/session/agent default model when naming built-in agent sessions and record the exact executed `modelId` in title call telemetry.
+  - Set a deterministic title on successful direct-start runs (`StartAsyncTask`) and exclude tool-only runs from `hasOtherNormalEnd` so failed direct starts do not permanently block subsequent auto-titling.
+
+- fb33e67: Add lightweight current-page context cards, `aiChat.pageContext.routes` route rules (with built-in Catalog and TechDocs defaults and `queryParams` whitelisting), per-run `boundaryNonce` untrusted page framing, frontend lightweight DOM capture when session tools match the current route, and automatic native promotion of page-scoped actions under progressive tool loading.
+- 0e32e84: Add `aiChatPageContextApiRef` and `useAiChatPageContext` to `@kwkevinchan/backstage-plugin-ai-chat-react` so mounted plugin page components can lazily contribute structured page context (`label`, `entityRef`, `params`, `actions`, `data`) with nested innermost-first precedence, wire the registry into `aiChatPlugin` / alpha and `SessionView`, extend `pageDedupKey` to re-attach updated hook context on the same path, and extend backend validation, sensitive-key redaction, and `resolvePageContextForMessage` with plugin hook > route > built-in precedence and offered-tool intersection.
+- 34ed779: Enable progressive tool loading by default: offered tools outside `aiChat.toolLoading.alwaysLoad` (default `[]`) are presented in a compact system directory and enter native model `tools` on demand via `load_skill` (using Skill `tools` bindings) or `load_tools`.
+
+  - **Behavior change & escape hatch**: installations that prefer sending every offered tool schema natively on every step can set `aiChat.toolLoading.alwaysLoad: ['*']` (globally or per model under `aiChat.llm.toolLoading` / `aiChat.models.<id>.toolLoading`).
+  - **Backend**: adds `aiChat.toolLoading` (`alwaysLoad`, `hints`, `maxLoadedTools`), per-model `toolLoading` overrides, `aiChat.prompts.toolDirectoryUsage` / `toolDirectoryNotice`, `onDemand: true` and `load_tools` on `GET /sessions/:id/tools`, `policy.load_tools: deny` fallback and `ask` warning, and pre-filter unmatched `alwaysLoad` / `hints` warnings.
+  - **Frontend**: registers `load_tools` as a built-in tool, formats `load_tools` rows (`Loaded N tools: ...` / `Listed tools of ...`), displays `(+N tools)` on `load_skill` rows when tools are activated, adds the on-demand tool count line to `ToolsetPanel`, and refreshes session tools when switching models.
+
+- 72ddb75: Add the built-in approval-gated `read_current_page` tool (`READ_CURRENT_PAGE_TOOL_ID`, `readCurrentPageDescriptor`) so the model can request user permission to capture a fresh snapshot of the current Backstage page, with four fixed guardrails: forced `ask` policy (ignoring `allow` with a startup warning while honoring `deny`), gating on `aiChat.input.pageSnapshot.enabled`, chat-root (`/ai-chat`) DOM exclusion with a neutral unavailable message, and `callId`-isolated `approval.page` storage with `sanitizePageContext` redaction and per-run `boundaryNonce` framing.
+- a851839: **Behavior change:** `aiChat.systemPrompt`, `aiChat.agents.<id>.systemPrompt`, and the `systemPrompt` of an agent that a backend module registers now replace the built-in system prompt in full. Until now the text was appended after the built-in rules. If you set one of them and want to keep the built-in rules, copy them from the Built-in Prompts Reference into your text. Installations that set none of them do not change.
+
+  Also adds:
+
+  - Boolean switches (`true` / `false`) on the six `aiChat.prompts.*` security/trust notice keys (`toolResultNotice`, `skillToolNotice`, `contextProvidersNotice`, `pageNotice`, `referencesNotice`, `summaryNotice`), while rejecting string `'true'` / `'false'` at startup.
+  - `aiChat.prompts.title` to override the session auto-titling system prompt.
+  - Startup `info` logs reporting each non-external agent's system prompt source and character count (with full composed prefix logged only at `debug`) and listing any disabled prompt notices.
+
+### Patch Changes
+
+- 3f5a2a3: Upgrade A2A protocol foundation and external runtime cancellation semantics:
+
+  - Add `{ type: 'error'; message: string }` to `ExternalRuntimeEvent` and sanitize, scrub inline secrets, and length-cap remote error messages in `ExternalRuntimeRunner` / `TurnRecorder` while keeping unexpected exceptions behind the generic O-01 message.
+  - Race `iterator.next()` against `req.signal` abort in `ExternalRuntimeRunner` so cancellation immediately emits `run.ended` (`cancelled`) with best-effort background cleanup and never misclassifies aborted turns as `failed`.
+  - Distinguish remote `canceled`/`cancelled` responses from `failed` in `module-workflow`.
+  - Update `module-a2a` to handle all 8 A2A task states, surface sanitized `FAILED`/`REJECTED` reasons without swallowing them, preserve `externalTaskId` on `AUTH_REQUIRED` and `WORKING`/`SUBMITTED`, retry once with `resubscribeTask` and hand off long-running tasks via `async.task`, add `a2a:cancel-task` with per-target `timeoutSeconds` across all A2A actions, forward `@` references and opt-in multimodal image attachments when supported by the Agent Card, merge streaming `append`/`lastChunk` artifact chunks, and decode text/JSON `raw` parts.
+
+- 6864d10: Internal refactor, no behavior change.
+- f575faa: Surface delegation plan drafting failures and missing-information outcomes instead of failing silently without a confirmation card. The backend now logs a `warn` (without conversation or plan contents) on drafting failure, reports dedicated fixed messages for draft timeout, invalid model output format, and empty steps, and instructs the model not to claim a confirmation card exists on failure or `information_missing`. The frontend now shows a `More info needed` warning badge and pinned notice outside collapsed work steps (cleared once a later `propose_delegation` call succeeds), surfaces `/delegations/drafts` load errors with a **Retry** button without clobbering drafts when `/delegations` fails, and retries a failed `/input-config` request once.
+- 32aaa39: Fix cross-feature state handling and share/fork boundary issues:
+
+  - Scope `decideNextAction`, `rangesOf`, and `placeInserted` to the foreground run's `runId` when present so unowned background `agent_message` items (such as delegation reports) cannot prematurely complete an active foreground run or mark unread `inserted` messages as read.
+  - Redact `user_message.page`, downgrade entity references to `readable: false` (without snapshots), and omit text references past `outputsUpToSeq` for share viewers, and re-verify copied `user_message` entity references and entity-bound pages against the caller's Catalog permissions on non-owner forks.
+  - Persist resolved `modelId` and `reasoningEffort` when `StartNextQueued` starts a queued run so subsequent `RetryRun` preserves the run's model and reasoning effort, and normalize the `page` passed into `buildRunRequest` across `SendMessage`, `StartNextQueued`, `RetryRun`, and `DecideApproval` to `{ path, entityRef }`.
+
+- 99167f6: Harden delegation and async-task reliability:
+  - Compensate `startDelegation` with bounded `stopDelegation` when `store.createRecord` fails, revoking unused refresh tokens and preventing draft retry when compensation fails.
+  - Converge all `auto_approve_pending` failure and timeout exits to downgrade unexpired drafts to `awaiting_confirm` (or `expired`).
+  - Map `DelegationDraftFormatInvalid` and `DelegationDraftEmptySteps` to HTTP `502` and `DelegationDraftTimeout` to HTTP `504`.
+  - Bound `reconcileFallbackReports`, `hasActiveDelegation`, and `hasRecentCircuitBreakerTrip` with per-query timeouts, total latency budgets, and capped concurrency.
+  - Add periodic lease heartbeat renewal and abort alignment to `StartAsyncTask`, wrap direct-start tools with `AuditedToolGateway`, align `latestAsyncTask` and `syncSessionTasks` projection invariants by `(sourceId, taskId)` and `noteSeq > snapshotSeq`, and guard async-task argument normalization against excessive nesting depth.
+- ce90545: Fix edge-case bugs across the harness, backend, frontend, and node packages:
+
+  - Persist and restore `boundaryNonce` in `ModelInputRecord` / `modelInputOfRecord` and `KnexModelInputLog`.
+  - Handle missing `read_current_page` outputs safely and avoid storing duplicate `alerts`/`dialogs` when a full page snapshot is captured.
+  - Exclude `read_current_page` from skill tool summaries via `FIXED_BUILT_IN_TOOL_IDS`, record `unknown` for cut-off unknown tool metrics, align write-timeout skipping with post-hook status, and catch non-JSON initial tool outputs in `runAfterToolCall`.
+  - Remove nested `<form>` in `DirectStart`, reset `mounted` on React StrictMode remounts in `useExpiredSessions`, and support root `/` mounts in `useChatRootPath`.
+  - Preserve `Request` method, body, and signal in `createSafeExternalFetch`, and switch HTTP `303 See Other` redirects to `GET` without body in `safeExternalFetch`.
+
+- fb4d2e4: Unify session image capability resolution across upload, direct send, insert, queue, and queued-run start entry points (respecting external runtime capabilities, model overrides, and mid-conversation model switches), and propagate MCP server connection/backoff unavailability accurately to `ToolLoadingMissWarner` to eliminate false warnings.
+- 546b08e: Redesign personal memory storage, retrieval, and prompt-cache placement:
+
+  - Add optional `placement?: 'prefix' | 'trailing'` to `ContextProvider` in `@kwkevinchan/ai-chat-harness` (and persist `prefixProvided` in `ModelInputRecord` / `KnexModelInputLog`), placing cache-stable prefix context as the first `user` message before summaries and history without entering `system`.
+  - Separate memory retention (`kind`) from always-injected Core membership (`pinned`) via migration `20260125000000_memory_pinned.js` (backfilling existing `stated` + `long_term` rows as `pinned = true`), split injection into `personal-memory-core` (`prefix`, never calling `recordUsage`) and `personal-memory-recall` (`trailing`, Recall Pool excluding Core IDs with per-run LRU snapshot cache and multi-sentence query assembly).
+  - Rank Recall Pool candidates with three-dimensional weighted scoring (`relevance`, `recencyDecay`, `importance`) and optional `aiChat.memory.embedding` pgvector hybrid RRF (`k = 60`) with automatic degradation to pure PostgreSQL full-text search.
+  - Export `createAiChatMemoryModule({ createStore })` for external `MemoryStore` injection, serialize `PgMemoryStore.upsert` per user with `pg_advisory_xact_lock`, purge dead extraction queue rows (`attempts >= 3`), forward `AbortSignal` into `MemoryExtractor.extract`, log structured 503 organize preview warnings without memory text, and support slash-containing branches and malformed-file warnings in `repoMemoryContext`.
+
+- - Avoid splitting UTF-16 surrogate pairs at the 512-character truncation boundary in `buildChunkId` and verify `>512`-character chunk ID truncation on PostgreSQL.
+  - Strip owner-captured DOM fields from non-entity pages when a non-owner forks a shared session.
+  - Guard `StartAsyncTask` against executing tools when a lease heartbeat cancels or loses the lease before dispatch begins.
+  - Tighten root-path (`/`) chat route detection in `isOnChatRootPath` and track mounted `ChatPage` state so top-level Backstage routes such as `/catalog` and `/settings` keep the floating panel and page context active.
+- Updated dependencies [711607c]
+- Updated dependencies [3f5a2a3]
+- Updated dependencies [1b0db29]
+- Updated dependencies [9f2a89c]
+- Updated dependencies [7aaed07]
+- Updated dependencies [32aaa39]
+- Updated dependencies [ce90545]
+- Updated dependencies [733f275]
+- Updated dependencies [2e0ddd1]
+- Updated dependencies [b3c500c]
+- Updated dependencies [b520462]
+- Updated dependencies [546b08e]
+- Updated dependencies [3f3cdf9]
+- Updated dependencies [fb33e67]
+- Updated dependencies [98f92fd]
+- Updated dependencies [0e32e84]
+- Updated dependencies [34ed779]
+- Updated dependencies [72ddb75]
+- Updated dependencies [a851839]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.6.0
+  - @kwkevinchan/ai-chat-harness@0.5.0
+  - @kwkevinchan/backstage-plugin-ai-chat-common@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

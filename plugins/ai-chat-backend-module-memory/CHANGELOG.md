@@ -1,5 +1,31 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend-module-memory
 
+## 0.3.0
+
+### Minor Changes
+
+- 546b08e: Redesign personal memory storage, retrieval, and prompt-cache placement:
+
+  - Add optional `placement?: 'prefix' | 'trailing'` to `ContextProvider` in `@kwkevinchan/ai-chat-harness` (and persist `prefixProvided` in `ModelInputRecord` / `KnexModelInputLog`), placing cache-stable prefix context as the first `user` message before summaries and history without entering `system`.
+  - Separate memory retention (`kind`) from always-injected Core membership (`pinned`) via migration `20260125000000_memory_pinned.js` (backfilling existing `stated` + `long_term` rows as `pinned = true`), split injection into `personal-memory-core` (`prefix`, never calling `recordUsage`) and `personal-memory-recall` (`trailing`, Recall Pool excluding Core IDs with per-run LRU snapshot cache and multi-sentence query assembly).
+  - Rank Recall Pool candidates with three-dimensional weighted scoring (`relevance`, `recencyDecay`, `importance`) and optional `aiChat.memory.embedding` pgvector hybrid RRF (`k = 60`) with automatic degradation to pure PostgreSQL full-text search.
+  - Export `createAiChatMemoryModule({ createStore })` for external `MemoryStore` injection, serialize `PgMemoryStore.upsert` per user with `pg_advisory_xact_lock`, purge dead extraction queue rows (`attempts >= 3`), forward `AbortSignal` into `MemoryExtractor.extract`, log structured 503 organize preview warnings without memory text, and support slash-containing branches and malformed-file warnings in `repoMemoryContext`.
+
+- c913476: Add backend support for user-triggered personal memory organization: `POST /api/ai-chat/memories/organize/preview` (non-mutating LLM preview using `aiChat.memory.extractionModel` or `aiChat.llm` with `aiChat.memory.organizeTimeoutSeconds`), `POST /api/ai-chat/memories/organize/apply` (atomic optimistic-concurrency apply with content-only revisions and 409 conflict reporting), usage metadata fields on `GET /api/ai-chat/memories`, optional `MemoryStore.applyOrganization` on both `MemoryMemoryStore` and `PgMemoryStore`, and `FOR UPDATE` row locking on `PgMemoryStore` read-modify-write paths.
+- b21d7ad: Add `aiChat.memory.personalNotice` and `aiChat.memory.repositoryNotice` (string up to 500 characters, `true`, or `false`) to customize or disable memory injection notices, add `aiChat.memory.extractionPrompt` (1–4000 characters, mutually exclusive with `extractionInstructions`) to replace the background memory extraction prompt in full, warn on startup if extraction prompt settings are set without `extractionModel`, and log a warning without retrying when a model returns valid JSON missing a `memories` array.
+
+### Patch Changes
+
+- 3f3cdf9: Internal refactor, no behavior change.
+- Updated dependencies [711607c]
+- Updated dependencies [3f5a2a3]
+- Updated dependencies [1b0db29]
+- Updated dependencies [ce90545]
+- Updated dependencies [b520462]
+- Updated dependencies [546b08e]
+- Updated dependencies [3f3cdf9]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.6.0
+
 ## 0.2.0
 
 ### Minor Changes

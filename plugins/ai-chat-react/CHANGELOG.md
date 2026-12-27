@@ -1,5 +1,19 @@
 # @kwkevinchan/backstage-plugin-ai-chat-react
 
+## 0.5.0
+
+### Minor Changes
+
+- 0e32e84: Add `aiChatPageContextApiRef` and `useAiChatPageContext` to `@kwkevinchan/backstage-plugin-ai-chat-react` so mounted plugin page components can lazily contribute structured page context (`label`, `entityRef`, `params`, `actions`, `data`) with nested innermost-first precedence, wire the registry into `aiChatPlugin` / alpha and `SessionView`, extend `pageDedupKey` to re-attach updated hook context on the same path, and extend backend validation, sensitive-key redaction, and `resolvePageContextForMessage` with plugin hook > route > built-in precedence and offered-tool intersection.
+
+### Patch Changes
+
+- Updated dependencies [9f2a89c]
+- Updated dependencies [7aaed07]
+- Updated dependencies [3f3cdf9]
+- Updated dependencies [fb33e67]
+  - @kwkevinchan/backstage-plugin-ai-chat-common@0.6.0
+
 ## 0.4.1
 
 ### Patch Changes

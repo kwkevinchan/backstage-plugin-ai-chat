@@ -1,5 +1,24 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend-module-knowledge
 
+## 0.1.3
+
+### Patch Changes
+
+- c43f7e9: Fix duplicate heading section ID collisions, CJK long-paragraph chunking token budget overflow, non-ASCII draft title slug collisions, missing `supersedesDocRef` output on postmortem drafts, per-page TechDocs sync error isolation, `chunkTokenLimit` change re-chunking, scheduler `AbortSignal` propagation, and 512-character chunk ID capping.
+- 3f3cdf9: Internal refactor, no behavior change.
+- - Avoid splitting UTF-16 surrogate pairs at the 512-character truncation boundary in `buildChunkId` and verify `>512`-character chunk ID truncation on PostgreSQL.
+  - Strip owner-captured DOM fields from non-entity pages when a non-owner forks a shared session.
+  - Guard `StartAsyncTask` against executing tools when a lease heartbeat cancels or loses the lease before dispatch begins.
+  - Tighten root-path (`/`) chat route detection in `isOnChatRootPath` and track mounted `ChatPage` state so top-level Backstage routes such as `/catalog` and `/settings` keep the floating panel and page context active.
+- Updated dependencies [711607c]
+- Updated dependencies [3f5a2a3]
+- Updated dependencies [1b0db29]
+- Updated dependencies [ce90545]
+- Updated dependencies [b520462]
+- Updated dependencies [546b08e]
+- Updated dependencies [3f3cdf9]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.6.0
+
 ## 0.1.2
 
 ### Patch Changes

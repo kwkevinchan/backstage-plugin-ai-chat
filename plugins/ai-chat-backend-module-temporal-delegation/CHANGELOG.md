@@ -1,5 +1,18 @@
 # @kwkevinchan/backstage-plugin-ai-chat-backend-module-temporal-delegation
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies [711607c]
+- Updated dependencies [3f5a2a3]
+- Updated dependencies [1b0db29]
+- Updated dependencies [ce90545]
+- Updated dependencies [b520462]
+- Updated dependencies [546b08e]
+- Updated dependencies [3f3cdf9]
+  - @kwkevinchan/backstage-plugin-ai-chat-node@0.6.0
+
 ## 0.1.0
 
 ### Minor Changes
