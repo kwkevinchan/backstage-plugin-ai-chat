@@ -70,6 +70,7 @@ import {
   A2AAuthErrorBanner,
 } from './A2AAuthRequiredToolResult';
 import { latestContextInputTokens } from '../domain/contextGauge';
+import { draftBeforeAuth } from '../domain/sessionState';
 import type { OutgoingMessage } from '../domain/types';
 import { AttachmentLoaderContext, RejectionNotes } from './Attachments';
 import { Composer } from './Composer';
@@ -369,6 +370,19 @@ export function SessionView(props: SessionViewProps) {
   });
 
   const [connectedA2ATargetId, setConnectedA2ATargetId] = useState<string>();
+  // With no task on the remote agent, it has not seen the question: ask it
+  // again. Otherwise tell the agent to carry its task on.
+  const resumeAfterA2AAuth = useCallback(
+    async (targetId: string) => {
+      const stored = await api.getSession(sessionId).catch(() => detail);
+      await chatSend(
+        draftBeforeAuth(stored.items, targetId) ?? {
+          text: 'Authorization completed. Please continue.',
+        },
+      );
+    },
+    [api, chatSend, detail, sessionId],
+  );
   const {
     connectedNotice: a2aConnectedNotice,
     dismissConnectedNotice: dismissA2AConnectedNotice,
@@ -380,13 +394,13 @@ export function SessionView(props: SessionViewProps) {
     resumedA2ANoticeRef.current = a2aConnectedNotice;
     setConnectedA2ATargetId(a2aConnectedNotice.targetId);
     dismissA2AConnectedNotice();
-    void chatSend({ text: 'Authorization completed. Please continue.' });
+    void resumeAfterA2AAuth(a2aConnectedNotice.targetId);
   }, [
     a2aConnectedNotice,
-    chatSend,
     dismissA2AConnectedNotice,
     inRun,
     readOnly,
+    resumeAfterA2AAuth,
   ]);
 
   const a2aAuthActions = useMemo(
@@ -398,11 +412,11 @@ export function SessionView(props: SessionViewProps) {
       startOAuth: (targetId: string, externalTaskId?: string) => {
         void a2aAuth.startOAuth(targetId, externalTaskId);
       },
-      continueTask: () => {
-        void chatSend({ text: 'Authorization completed. Please continue.' });
+      continueTask: (targetId: string) => {
+        void resumeAfterA2AAuth(targetId);
       },
     }),
-    [a2aAuth, api.startA2AOAuth, chatSend, connectedA2ATargetId],
+    [a2aAuth, api.startA2AOAuth, connectedA2ATargetId, resumeAfterA2AAuth],
   );
 
   const taskActions = {

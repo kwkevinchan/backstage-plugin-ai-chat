@@ -212,7 +212,10 @@ export class AiChatTransport implements ChatTransport<ChatUiMessage> {
       this.options.onNothingToResume?.();
       return emptyStream();
     }
-    const messagePage = (this.options.getMessagePage ?? getPage)();
+    const messagePage =
+      body.page === undefined
+        ? (this.options.getMessagePage ?? getPage)()
+        : body.page ?? undefined;
     const modelOptions = getModelOptions?.();
     const message = {
       ...lastUserSend(request.messages),

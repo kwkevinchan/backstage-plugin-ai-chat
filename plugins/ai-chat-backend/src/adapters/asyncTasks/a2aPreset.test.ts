@@ -189,4 +189,68 @@ describe('AsyncTaskToolGateway with preset: a2a', () => {
       summary: 'Rollout completed cleanly',
     });
   });
+
+  it('polls a task that the a2a runtime handed off with its namespace', async () => {
+    const execute = jest.fn(
+      async (_call: ToolCallItem): Promise<ToolOutput> => ({
+        status: 'ok',
+        output: { target: 'deploy-bot', taskId: 'task-1', status: 'completed' },
+      }),
+    );
+    const gw = new AsyncTaskToolGateway({
+      inner: {
+        list: async (): Promise<ToolDescriptor[]> => [
+          {
+            id: 'ai-chat:a2a:get-task',
+            description: 'Get A2A task',
+            readOnly: true,
+            inputSchema: {},
+            schemaHash: 'h-get',
+          },
+        ],
+        validate: async (_id, input) => ({ valid: true, input }),
+        execute,
+      },
+      sources: [{ id: 'deploy-bot', ...a2aAsyncTaskPreset() }],
+      items: {
+        read: async () => [],
+        append: async () => [],
+      } as unknown as ItemLog,
+      audit: {
+        begin: async () => ({
+          success: async () => {},
+          fail: async () => {},
+        }),
+      },
+      clock: { now: () => new Date(NOW) },
+      logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
+      policy: async () => ({}),
+    });
+
+    const refreshed = await gw.refresh({
+      snapshot: {
+        version: 1,
+        kind: ASYNC_TASK_KIND,
+        sourceId: 'deploy-bot',
+        sessionId: 'sess-1',
+        taskId: 'task-1',
+        status: 'working',
+        ids: { namespace: 'deploy-bot', workflowId: 'ctx-1' },
+        createdAt: NOW,
+        updatedAt: NOW,
+      } as AsyncTaskSnapshot,
+      ctx: {
+        sessionId: 'sess-1',
+        runId: 'run-1',
+        principal: { userRef: 'user:default/alice', credentials: {} },
+      },
+      signal: new AbortController().signal,
+    });
+
+    expect(execute.mock.calls[0][0].input).toEqual({
+      target: 'deploy-bot',
+      taskId: 'task-1',
+    });
+    expect(refreshed).toMatchObject({ status: 'completed' });
+  });
 });

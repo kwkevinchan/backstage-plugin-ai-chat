@@ -95,7 +95,20 @@ function buildFrontendUrl(
   relativePath: string,
   params?: Record<string, string>,
 ): string {
-  const url = new URL(sanitizeRelativePath(relativePath), `${baseUrl}/`);
+  // Keep the sub path of `app.baseUrl`, without adding it twice.
+  const base = new URL(baseUrl);
+  const prefix = base.pathname.replace(/\/+$/, '');
+  const path = sanitizeRelativePath(relativePath);
+  const hasPrefix =
+    prefix !== '' &&
+    (path === prefix ||
+      path.startsWith(`${prefix}/`) ||
+      path.startsWith(`${prefix}?`));
+  const url = new URL(
+    hasPrefix
+      ? `${base.origin}${path}`
+      : `${baseUrl.replace(/\/+$/, '')}${path}`,
+  );
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       url.searchParams.set(key, value);

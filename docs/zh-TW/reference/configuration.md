@@ -1125,7 +1125,8 @@ aiChat:
         agentCardPath: .well-known/agent-card.json
         # 送給 Agent 的認證設定。Backstage 使用者的原始 token 永遠不直接轉送。預設：不送憑證。
         auth:
-          # bearer、apiKey、oauth2-client-credentials、oauth2-token-exchange 或 oauth2-user。設了 auth 時必填。
+          # bearer、apiKey、oauth2-client-credentials 或 oauth2-user。設了 auth 時必填。
+          # 這裡不接受 oauth2-token-exchange：只有 runtime a2a 的 agent 能用。
           type: apiKey
           # type 是 bearer 時必填，以 Authorization: Bearer <token> 送出。密鑰欄位。
           token: ${A2A_TOKEN}
@@ -1133,19 +1134,19 @@ aiChat:
           apiKey: ${A2A_API_KEY}
           # type 是 apiKey 時，放 API key 的標頭。預設：X-API-Key。
           headerName: X-API-Key
-          # OAuth 2.0 權杖端點網址。oauth2-client-credentials 必填；oauth2-token-exchange 與 oauth2-user 為選填覆寫。
+          # OAuth 2.0 權杖端點網址。oauth2-client-credentials 必填；oauth2-user 為選填覆寫。
           tokenUrl: https://idp.example.com/realms/main/protocol/openid-connect/token
           # oauth2-user 用的授權端點網址覆寫（split-horizon 或靜態設定用）。
           authorizationUrl: https://idp.example.com/realms/main/protocol/openid-connect/auth
           # oauth2-user 用的選填 RFC 7009 撤銷端點網址覆寫。
           revocationUrl: https://idp.example.com/realms/main/protocol/openid-connect/revoke
-          # OAuth client id。oauth2-client-credentials 與 oauth2-user 必填；oauth2-token-exchange 為選填覆寫。
+          # OAuth client id。oauth2-client-credentials 與 oauth2-user 必填。
           clientId: backstage-a2a
-          # OAuth client secret。oauth2-client-credentials 必填；oauth2-token-exchange 與 oauth2-user 選填。密鑰欄位。
+          # OAuth client secret。oauth2-client-credentials 必填；oauth2-user 選填。密鑰欄位。
           clientSecret: ${A2A_CLIENT_SECRET}
-          # 目標受眾（audience）。oauth2-token-exchange 必填；oauth2-client-credentials 選填。
+          # 目標受眾（audience）。oauth2-client-credentials 選填。
           audience: billing-a2a
-          # 以空白分隔的 OAuth scope 字串，供 oauth2-client-credentials 或 oauth2-token-exchange 使用。
+          # 以空白分隔的 OAuth scope 字串，供 oauth2-client-credentials 使用。
           scope: a2a:invoke
           # oauth2-user 授權流程請求的 scope 清單（例如帶 Audience Mapper 的 Keycloak Client Scopes）。
           scopes:
@@ -1183,7 +1184,7 @@ aiChat:
 
 - 對外的請求經過 SSRF 檢查。見[安全參考](security.md#外部呼叫的-ssrf-防護)。
 - 憑證只加在第一個來源（origin）的請求上。重新導向到別的來源時，不帶憑證。
-- `runtime: a2a`（`runtimeOptions`）與 `a2a:*` Actions（`aiChat.a2a.targets.<id>`）共用同一套五種 `auth.type` 模式（`bearer`、`apiKey`、`oauth2-client-credentials`、`oauth2-token-exchange`、`oauth2-user`）。個人模式（`oauth2-user` 與 `oauth2-token-exchange`）採嚴格 Fail-Closed，絕不回退為靜態憑證或匿名請求。
+- `runtime: a2a`（`runtimeOptions`）與 `a2a:*` Actions（`aiChat.a2a.targets.<id>`）共用 `auth.type` 模式 `bearer`、`apiKey`、`oauth2-client-credentials`、`oauth2-user`。`oauth2-token-exchange` 只有 `runtime: a2a` 能用，因為 Backstage Actions 無法傳遞使用者的 IdP token：目標設這個類型時後端啟動失敗。個人認證（`oauth2-user` 與 `oauth2-token-exchange`）採嚴格 Fail-Closed，絕不回退為靜態憑證或匿名請求。
 
 ## 知識檢索（`aiChat.knowledge`）
 

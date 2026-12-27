@@ -271,6 +271,42 @@ export function lastUserDraft(
   return undefined;
 }
 
+/**
+ * The message to send again after the authorization for `targetId`: the
+ * message of the user before the last `ai-chat.auth-required` result of that
+ * target, with the page it had. `undefined` when the remote agent has a task to
+ * carry on, or when the log has no such result or message.
+ */
+export function draftBeforeAuth(
+  items: readonly ChatItem[],
+  targetId: string,
+): OutgoingMessage | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item.kind !== 'tool_result') continue;
+    const output = item.output as
+      | { kind?: unknown; targetId?: unknown; externalTaskId?: unknown }
+      | null
+      | undefined;
+    if (
+      output?.kind !== 'ai-chat.auth-required' ||
+      output.targetId !== targetId
+    ) {
+      continue;
+    }
+    if (output.externalTaskId) return undefined;
+    const before = items.slice(0, i);
+    const draft = lastUserDraft(before);
+    const sent = [...before]
+      .reverse()
+      .find(other => other.kind === 'user_message' && !isInserted(other));
+    return sent?.kind === 'user_message' && draft
+      ? { ...draft, page: sent.page ?? null }
+      : undefined;
+  }
+  return undefined;
+}
+
 /** Who decided a call, and when. */
 export type DecisionInfo = { by: string; at: string };
 

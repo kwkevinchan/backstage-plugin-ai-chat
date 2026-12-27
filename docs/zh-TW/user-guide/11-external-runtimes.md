@@ -88,11 +88,11 @@ A2A runtime 用官方的 `@a2a-js/sdk` 連到 A2A Agent。它支援 v0.3（`/.we
 
    - `agentCardUrl` 必填。它是 Agent 的 base URL，或完整的 Agent Card 網址。路徑以 `.json` 結尾時，後端把它當成完整的 Agent Card 網址。
    - `agentCardPath`：`agentCardUrl` 是 base URL 時，Agent Card 的路徑。不設時，用 SDK 的預設路徑。
-   - `auth.type` 支援五種認證模式（`runtime: a2a` 與 `a2a:*` Actions 共用同一套）：
+   - `auth.type` 支援五種認證模式。`runtime: a2a` 五種都能用；`a2a:*` Actions 不支援 `oauth2-token-exchange`：
      - `bearer`：固定 `Authorization: Bearer <token>`。
      - `apiKey`：固定 API key，放在 `headerName` 標頭（預設 `X-API-Key`）。
      - `oauth2-client-credentials`：M2M OAuth 2.0 `client_credentials`，具備快取、single-flight 刷新與 401 重試一次。
-     - `oauth2-token-exchange`：RFC 8693 OAuth 2.0 權杖交換，以登入使用者的 IdP token 換取指定 `audience` 的下游存取權杖（可繼承 `aiChat.tokenExchange` 全域設定或於目標個別覆寫）；缺少使用者 IdP token 時嚴格 Fail-Closed。
+     - `oauth2-token-exchange`：RFC 8693 OAuth 2.0 權杖交換，以登入使用者的 IdP token 換取指定 `audience` 的下游存取權杖（可繼承 `aiChat.tokenExchange` 全域設定或於目標個別覆寫）；缺少使用者 IdP token 時嚴格 Fail-Closed。僅限 `runtime: a2a`：Backstage Actions 無法傳遞使用者的 IdP token，`aiChat.a2a.targets` 設這個類型時後端啟動失敗。
      - `oauth2-user`：個人 OAuth 2.1 Authorization Code + PKCE，支援 Agent Card `securitySchemes.oauth2SecurityScheme`／`oauth2MetadataUrl` 自動探索或靜態覆寫、`expectedIssuer` 與 RFC 9207 `iss` 驗證、AES-256-GCM 靜態加密儲存、per-`(targetId, userRef)` single-flight 刷新與 RFC 7009 盡力撤銷；未授權時嚴格 Fail-Closed 並在對話中呈現授權引導卡片。
    - `streaming` 預設 `true`。Agent Card 也宣告支援串流時，才用串流。設 `false` 時，一律用同步的 `SendMessage`。
    - `cardCacheTtlSeconds` 是 Agent Card 的快取秒數，0 或正數，預設 300。
@@ -113,10 +113,10 @@ A2A runtime 用官方的 `@a2a-js/sdk` 連到 A2A Agent。它支援 v0.3（`/.we
    - 文字段落成為 Agent 的回覆。
    - 串流 `artifactUpdate` 分片（`append`／`lastChunk`）會依 `artifactId` 在記憶體上限內緩衝合併後輸出。
    - 文字／JSON 類 `raw` 段落解碼後套用 `aiChat.toolOutput` 與 `aiChat.maxToolOutputChars` 規則（`a2a:artifact`）。
-   - 圖片／二進位 `raw` 段落（如 PNG／JPEG／WebP／GIF、PDF 等）在大小上限內會寫入主機 `AttachmentStore`（絕不將裸 base64 寫入 `items` 資料表），並以固定外顯的 `a2a:artifact` 卡片呈現：點陣圖片直接顯示安全預覽，所有二進位產物皆可透過帶權限驗證的 `GET /api/ai-chat/sessions/:id/attachments/:attachmentId` 下載（非圖片檔案一律回傳 `Content-Disposition: attachment`、`nosniff` 與 sandbox CSP）。未掛接 `AttachmentStore` 時則降級為 `{ filename, mediaType, bytes }` 摘要紀錄。
+   - 圖片／二進位 `raw` 段落（如 PNG／JPEG／WebP／GIF、PDF 等）在大小上限內會寫入主機 `AttachmentStore`（絕不將裸 base64 寫入 `items` 資料表），並以固定外顯的 `a2a:artifact` 卡片呈現：點陣圖片直接顯示安全預覽，所有二進位產物皆可透過帶權限驗證的 `GET /api/ai-chat/sessions/:id/attachments/:attachmentId` 下載（非圖片檔案一律回傳 `Content-Disposition: attachment`、`nosniff` 與 sandbox CSP）。未掛接 `AttachmentStore` 時則降級為 `{ filename, mediaType, bytes }` 摘要紀錄。超過 5 MB 的檔案不會只存一部分，紀錄會寫明超過大小上限。
    - 後端會把外部執行緒指標（`contextId` 與 `taskId`）依對話存在 `ai_chat_external_threads` 資料表（複製對話時不會複製此表）。
    - 任務停在 `input-required` 時，下一則使用者訊息帶著那個任務的 `taskId` 送出，接著同一個任務。
-   - 當任務進入 `auth-required`（`TASK_STATE_AUTH_REQUIRED`）或 `oauth2-user` 目標尚未授權時，後端保留 `externalTaskId` 並呈現固定外顯的 **Authorization required** 卡片（`a2a:auth-required`）。點擊 **Authorize & continue** 會帶上 `externalTaskId` 啟動 `/api/ai-chat/a2a/targets/:targetId/oauth/start`，完成 `/api/ai-chat/a2a/oauth/callback` 導回（`?a2aAuthConnected=`）後，前端會清除查詢參數並自動以原本保留的 `externalTaskId` 續跑任務；若回呼失敗（`?a2aAuthError=`）則顯示可關閉的警示列。
+   - 當任務進入 `auth-required`（`TASK_STATE_AUTH_REQUIRED`）或 `oauth2-user` 目標尚未授權時，後端保留 `externalTaskId` 並呈現固定外顯的 **Authorization required** 卡片（`a2a:auth-required`）。只有 `oauth2-user` 的 agent 卡片上才有 **Authorize & continue** 按鈕。點擊後會帶上 `externalTaskId` 啟動 `/api/ai-chat/a2a/targets/:targetId/oauth/start`，完成 `/api/ai-chat/a2a/oauth/callback` 導回（`?a2aAuthConnected=`）後，前端會清除查詢參數並自動以原本保留的 `externalTaskId` 續跑任務；遠端 agent 還沒有任務時，改為重新送出原本的提問；若回呼失敗（`?a2aAuthError=`）則顯示可關閉的警示列。
    - A2A runtime 呼叫時送出 `returnImmediately: false` 以等待該輪回覆；相對地，用於長任務的 `a2a:send-message` Backstage action（見 [10 — 把長任務交給 Temporal 或 A2A](10-async-tasks.md)）則會帶 `returnImmediately: true` 立即回傳。
    - 任務以 `FAILED` 或 `REJECTED` 結束時，遠端原因經遮蔽與 500 字元截斷後會透傳至失敗的 Run 訊息。
 

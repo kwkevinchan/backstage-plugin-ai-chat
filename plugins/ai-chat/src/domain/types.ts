@@ -85,6 +85,11 @@ export interface OutgoingMessage {
   text: string;
   attachments?: ChatAttachment[];
   references?: ChatReferenceInput[];
+  /**
+   * Only for a message sent again: the page it had, or `null` for none. Unset,
+   * the message has the page the user is on.
+   */
+  page?: ChatPageContext | null;
 }
 
 /**
@@ -101,9 +106,9 @@ export type ChatRequestBody = {
   callId?: string;
   approved?: boolean;
   /**
-   * Optional per-decision page override for `read_current_page` approvals:
-   * a freshly captured `ChatPageContext`, or `null` to explicitly omit `page`
-   * (for example on `/ai-chat`).
+   * Optional page override for a `read_current_page` approval (a freshly
+   * captured `ChatPageContext`) or for a message sent again (the page it had).
+   * `null` omits `page` (for example on `/ai-chat`).
    */
   page?: ChatPageContext | null;
   resume?: boolean;

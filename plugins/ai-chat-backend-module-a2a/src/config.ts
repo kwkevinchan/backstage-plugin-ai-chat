@@ -15,11 +15,12 @@
  */
 
 import type { RootConfigService } from '@backstage/backend-plugin-api';
+import { InputError } from '@backstage/errors';
 import type { OAuth2ClientCredentialsAuthConfig } from '@kwkevinchan/backstage-plugin-ai-chat-node';
 
 /**
- * RFC 8693 Token Exchange authentication configuration for an A2A agent or
- * action target. Exchanges the caller's IdP token for a target-scoped Bearer
+ * RFC 8693 Token Exchange authentication configuration for an A2A agent
+ * (`runtime: a2a`; action targets do not support it). Exchanges the caller's IdP token for a target-scoped Bearer
  * token without interactive login prompts.
  *
  * @public
@@ -522,6 +523,25 @@ export function parseA2AEndpointOptions(
     allowHttp,
     allowPrivateNetwork,
   };
+}
+
+/**
+ * Parses `aiChat.a2a.targets.<id>`. A target is called through Backstage
+ * Actions, which cannot pass the IdP token of the user, so it cannot use
+ * `oauth2-token-exchange`.
+ */
+export function parseA2ATargetOptions(
+  raw: Readonly<Record<string, unknown>> | undefined,
+  id: string,
+): A2ARuntimeOptions {
+  const prefix = `aiChat.a2a.targets.${id}`;
+  const options = parseA2AEndpointOptions(raw, prefix);
+  if (options.auth?.type === 'oauth2-token-exchange') {
+    throw new InputError(
+      `${prefix}.auth.type "oauth2-token-exchange" is not supported by Backstage Actions; use "oauth2-user", "oauth2-client-credentials", "bearer" or "apiKey" ("oauth2-token-exchange" works only for an agent with runtime "a2a")`,
+    );
+  }
+  return options;
 }
 
 /**

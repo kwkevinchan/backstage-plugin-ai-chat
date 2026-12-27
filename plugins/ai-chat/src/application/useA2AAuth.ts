@@ -21,7 +21,7 @@ import { describeError } from './describeError';
 
 export const A2A_AUTH_CONNECTED_PARAM = 'a2aAuthConnected';
 export const A2A_AUTH_ERROR_PARAM = 'a2aAuthError';
-const A2A_EXTERNAL_TASK_ID_PARAM = 'externalTaskId';
+const A2A_TASK_ID_PARAM = 'a2aTaskId';
 
 function describeA2AAuthError(code: string): string {
   switch (code) {
@@ -60,7 +60,7 @@ export interface A2AAuthState {
 
 /**
  * Manages A2A OAuth 2.1 callback parameters (`?a2aAuthConnected=`,
- * `?a2aAuthError=`, `&externalTaskId=`) and starts interactive OAuth flows for
+ * `?a2aAuthError=`, `&a2aTaskId=`) and starts interactive OAuth flows for
  * `AUTH_REQUIRED` cards while preserving the return path and `externalTaskId`.
  */
 export function useA2AAuth(
@@ -99,8 +99,7 @@ export function useA2AAuth(
     if (rawError) {
       setAuthError(describeA2AAuthError(rawError));
     } else if (rawConnected) {
-      const externalTaskId =
-        params.get(A2A_EXTERNAL_TASK_ID_PARAM)?.trim() || undefined;
+      const externalTaskId = params.get(A2A_TASK_ID_PARAM)?.trim() || undefined;
       setConnectedNotice({
         targetId: rawConnected,
         ...(externalTaskId ? { externalTaskId } : {}),
@@ -109,7 +108,7 @@ export function useA2AAuth(
 
     params.delete(A2A_AUTH_ERROR_PARAM);
     params.delete(A2A_AUTH_CONNECTED_PARAM);
-    params.delete(A2A_EXTERNAL_TASK_ID_PARAM);
+    params.delete(A2A_TASK_ID_PARAM);
     const nextSearch = params.toString();
     navigate(
       `${location.pathname}${nextSearch ? `?${nextSearch}` : ''}${
@@ -128,7 +127,7 @@ export function useA2AAuth(
         const params = new URLSearchParams(location.search);
         params.delete(A2A_AUTH_ERROR_PARAM);
         params.delete(A2A_AUTH_CONNECTED_PARAM);
-        params.delete(A2A_EXTERNAL_TASK_ID_PARAM);
+        params.delete(A2A_TASK_ID_PARAM);
         const search = params.toString();
         const redirectAfter = `${location.pathname}${
           search ? `?${search}` : ''

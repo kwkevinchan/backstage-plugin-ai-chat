@@ -33,7 +33,7 @@ import { A2AAuthRequiredError, A2AAuthResolver } from './A2AAuthResolver';
 import { createA2AClientResolver, isTaskResult } from './a2aClient';
 import {
   collectSecrets,
-  parseA2AEndpointOptions,
+  parseA2ATargetOptions,
   sanitizeErrorForLog,
   type A2ARuntimeOptions,
 } from './config';
@@ -66,8 +66,8 @@ export type RegisterA2AActionsDeps = {
   dnsLookup?: DnsLookupFn;
   now?: () => number;
   /**
-   * Optional RFC 8693 token exchange handle used when an A2A target enables
-   * `auth.type: 'oauth2-token-exchange'`.
+   * Token exchange handle. The actions do not pass the IdP token of the user,
+   * so targets read from configuration cannot use `oauth2-token-exchange`.
    */
   tokenExchange?: AiChatTokenExchangeHandle;
 };
@@ -178,7 +178,7 @@ export function readA2ATargetsFromConfig(
   const targets: Record<string, A2AActionTarget> = {};
   for (const id of block.keys()) {
     const raw = block.get<Record<string, unknown>>(id);
-    const parsed = parseA2AEndpointOptions(raw, `aiChat.a2a.targets.${id}`);
+    const parsed = parseA2ATargetOptions(raw, id);
     const detailUrlTemplate =
       typeof raw.detailUrlTemplate === 'string' &&
       raw.detailUrlTemplate.trim().length > 0

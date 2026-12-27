@@ -760,6 +760,7 @@ describe('ExternalRuntimeRunner cancellation race and remote error events', () =
         yield {
           type: 'auth.required',
           targetId: 'corp-a2a',
+          canAuthorize: false,
           message: 'Please connect your account.',
         };
       },
@@ -817,6 +818,7 @@ describe('ExternalRuntimeRunner cancellation race and remote error events', () =
       targetId: 'corp-a2a',
       message: 'Please connect your account.',
       externalTaskId: 'task-auth-1',
+      canAuthorize: false,
     });
   });
 

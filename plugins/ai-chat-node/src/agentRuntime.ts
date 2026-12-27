@@ -120,6 +120,11 @@ export type ExternalRuntimeEvent =
       targetId: string;
       authUrl?: string;
       message?: string;
+      /**
+       * `false` when this backend cannot run an OAuth flow for `targetId`, so
+       * the chat offers no button to authorize. Unset is read as `true`.
+       */
+      canAuthorize?: boolean;
     };
 
 /**

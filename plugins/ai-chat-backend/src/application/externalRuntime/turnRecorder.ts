@@ -450,6 +450,9 @@ export class TurnRecorder {
       ...(event.authUrl ? { authUrl: event.authUrl } : {}),
       ...(safeMessage ? { message: safeMessage } : {}),
       ...(externalTaskId ? { externalTaskId } : {}),
+      ...(event.canAuthorize !== undefined
+        ? { canAuthorize: event.canAuthorize }
+        : {}),
     };
     const [callItem, resultItem] = await this.deps.items.append(
       this.turn.sessionId,

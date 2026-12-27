@@ -669,6 +669,8 @@ describe('createA2AAgentRuntime', () => {
       {
         type: 'auth.required',
         targetId: 'ext-a2a',
+        // No OAuth flow of this backend for the agent: no button.
+        canAuthorize: false,
         message: 'Please authenticate with GitHub first.',
       },
     ]);
@@ -756,6 +758,15 @@ describe('createA2AAgentRuntime', () => {
       fetchImpl,
       dnsLookup: PUBLIC_DNS,
       logger: mockServices.logger.mock(),
+      targets: {
+        'build-agent': {
+          agentCardUrl: 'https://agent.example.com',
+          streaming: true,
+          cardCacheTtlSeconds: 300,
+          allowHttp: false,
+          allowPrivateNetwork: false,
+        },
+      },
     });
 
     const events = await collect(
@@ -778,6 +789,7 @@ describe('createA2AAgentRuntime', () => {
       status: 'working',
       detailUrl: 'https://agent.example.com/tasks/task-long-1',
       summary: 'Still running tests...',
+      ids: { namespace: 'build-agent', workflowId: 'ctx-long-1' },
     });
     // externalTaskId must stay preserved in thread.state (never cleared).
     const threadStates = events.filter(e => e.type === 'thread.state');
