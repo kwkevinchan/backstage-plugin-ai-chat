@@ -208,7 +208,18 @@ test('renders A2A AUTH_REQUIRED card, completes OAuth return resume, previews/do
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ tools: [] }),
+        body: JSON.stringify({ items: [] }),
+      });
+    },
+  );
+
+  await page.route(
+    `**/api/ai-chat/sessions/${sessionId}/queue`,
+    async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [], paused: false }),
       });
     },
   );
@@ -226,6 +237,17 @@ test('renders A2A AUTH_REQUIRED card, completes OAuth return resume, previews/do
 
   await page.route(
     `**/api/ai-chat/sessions/${sessionId}/delegations`,
+    async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [] }),
+      });
+    },
+  );
+
+  await page.route(
+    `**/api/ai-chat/sessions/${sessionId}/async-tasks*`,
     async route => {
       await route.fulfill({
         status: 200,
@@ -287,30 +309,27 @@ test('renders A2A AUTH_REQUIRED card, completes OAuth return resume, previews/do
     });
   });
 
-  await page.route(
-    `**/api/ai-chat/sessions/${sessionId}/messages`,
-    async route => {
-      resumedCount += 1;
-      const sse = [
-        `data: ${JSON.stringify({ type: 'start', messageId: 'run_r-2' })}\n\n`,
-        `data: ${JSON.stringify({ type: 'start-step' })}\n\n`,
-        `data: ${JSON.stringify({ type: 'text-start', id: 't1' })}\n\n`,
-        `data: ${JSON.stringify({
-          type: 'text-delta',
-          id: 't1',
-          delta: 'Resumed deployment successfully.',
-        })}\n\n`,
-        `data: ${JSON.stringify({ type: 'text-end', id: 't1' })}\n\n`,
-        `data: ${JSON.stringify({ type: 'finish-step' })}\n\n`,
-        `data: ${JSON.stringify({ type: 'finish', finishReason: 'stop' })}\n\n`,
-      ].join('');
-      await route.fulfill({
-        status: 200,
-        contentType: 'text/event-stream',
-        body: sse,
-      });
-    },
-  );
+  await page.route(`**/api/ai-chat/sessions/${sessionId}/runs`, async route => {
+    resumedCount += 1;
+    const sse = [
+      `data: ${JSON.stringify({ type: 'start', messageId: 'run_r-2' })}\n\n`,
+      `data: ${JSON.stringify({ type: 'start-step' })}\n\n`,
+      `data: ${JSON.stringify({ type: 'text-start', id: 't1' })}\n\n`,
+      `data: ${JSON.stringify({
+        type: 'text-delta',
+        id: 't1',
+        delta: 'Resumed deployment successfully.',
+      })}\n\n`,
+      `data: ${JSON.stringify({ type: 'text-end', id: 't1' })}\n\n`,
+      `data: ${JSON.stringify({ type: 'finish-step' })}\n\n`,
+      `data: ${JSON.stringify({ type: 'finish', finishReason: 'stop' })}\n\n`,
+    ].join('');
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: sse,
+    });
+  });
 
   await signIn(page);
   await page.goto(`/ai-chat/${sessionId}`);
