@@ -41,124 +41,163 @@ test('renders A2A AUTH_REQUIRED card, completes OAuth return resume, previews/do
       await route.continue();
       return;
     }
+    const baseItems: Array<Record<string, unknown>> = [
+      {
+        sessionId,
+        runId: 'r-1',
+        seq: 1,
+        createdAt: now,
+        kind: 'user_message',
+        text: 'Deploy release v2',
+      },
+      {
+        sessionId,
+        runId: 'r-1',
+        seq: 2,
+        createdAt: now,
+        kind: 'tool_call',
+        callId: 'c-auth-1',
+        toolId: 'a2a:auth-required',
+        input: { targetId: 'deploy-bot' },
+        schemaHash: '',
+        readOnly: true,
+        policy: 'allow',
+        step: 1,
+        position: 0,
+        readUpToSeq: 1,
+      },
+      {
+        sessionId,
+        runId: 'r-1',
+        seq: 3,
+        createdAt: now,
+        kind: 'tool_result',
+        callId: 'c-auth-1',
+        status: 'ok',
+        output: {
+          version: 1,
+          kind: 'ai-chat.auth-required',
+          targetId: 'deploy-bot',
+          message: 'Please connect your deploy account to continue.',
+          externalTaskId: 'task-auth-99',
+        },
+      },
+      {
+        sessionId,
+        runId: 'r-1',
+        seq: 4,
+        createdAt: now,
+        kind: 'tool_call',
+        callId: 'c-art-img',
+        toolId: 'a2a:artifact',
+        input: {
+          name: 'chart.png',
+          mediaType: 'image/png',
+          size: TINY_PNG.byteLength,
+        },
+        schemaHash: '',
+        readOnly: true,
+        policy: 'allow',
+        step: 1,
+        position: 1,
+        readUpToSeq: 1,
+      },
+      {
+        sessionId,
+        runId: 'r-1',
+        seq: 5,
+        createdAt: now,
+        kind: 'tool_result',
+        callId: 'c-art-img',
+        status: 'ok',
+        output: {
+          version: 1,
+          kind: 'ai-chat.artifact',
+          sessionId,
+          attachmentId: 'att-img-1',
+          name: 'chart.png',
+          mediaType: 'image/png',
+          size: TINY_PNG.byteLength,
+        },
+      },
+      {
+        sessionId,
+        runId: 'r-1',
+        seq: 6,
+        createdAt: now,
+        kind: 'tool_call',
+        callId: 'c-art-pdf',
+        toolId: 'a2a:artifact',
+        input: {
+          name: 'report.pdf',
+          mediaType: 'application/pdf',
+          size: TINY_PDF.byteLength,
+        },
+        schemaHash: '',
+        readOnly: true,
+        policy: 'allow',
+        step: 1,
+        position: 2,
+        readUpToSeq: 1,
+      },
+      {
+        sessionId,
+        runId: 'r-1',
+        seq: 7,
+        createdAt: now,
+        kind: 'tool_result',
+        callId: 'c-art-pdf',
+        status: 'ok',
+        output: {
+          version: 1,
+          kind: 'ai-chat.artifact',
+          sessionId,
+          attachmentId: 'att-pdf-1',
+          name: 'report.pdf',
+          mediaType: 'application/pdf',
+          size: TINY_PDF.byteLength,
+        },
+      },
+    ];
+    if (resumedCount > 0) {
+      baseItems.push(
+        {
+          sessionId,
+          runId: 'r-2',
+          seq: 8,
+          createdAt: now,
+          kind: 'user_message',
+          text: 'Authorization completed. Please continue.',
+        },
+        {
+          sessionId,
+          runId: 'r-2',
+          seq: 9,
+          createdAt: now,
+          kind: 'agent_message',
+          text: 'Resumed deployment successfully.',
+          readUpToSeq: 8,
+        },
+      );
+    }
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
         session: {
           id: sessionId,
+          ownerRef: 'user:default/guest',
           title: 'A2A Deploy Agent',
           agentId: 'default',
           enabledToolsets: [],
+          pinned: false,
           createdAt: now,
           updatedAt: now,
         },
-        items: [
-          {
-            seq: 1,
-            createdAt: now,
-            kind: 'user_message',
-            text: 'Deploy release v2',
-          },
-          {
-            seq: 2,
-            createdAt: now,
-            kind: 'tool_call',
-            callId: 'c-auth-1',
-            toolId: 'a2a:auth-required',
-            input: { targetId: 'deploy-bot' },
-            schemaHash: '',
-            readOnly: true,
-            policy: 'allow',
-            step: 1,
-            position: 0,
-            readUpToSeq: 1,
-          },
-          {
-            seq: 3,
-            createdAt: now,
-            kind: 'tool_result',
-            callId: 'c-auth-1',
-            status: 'ok',
-            output: {
-              version: 1,
-              kind: 'ai-chat.auth-required',
-              targetId: 'deploy-bot',
-              message: 'Please connect your deploy account to continue.',
-              externalTaskId: 'task-auth-99',
-            },
-          },
-          {
-            seq: 4,
-            createdAt: now,
-            kind: 'tool_call',
-            callId: 'c-art-img',
-            toolId: 'a2a:artifact',
-            input: {
-              name: 'chart.png',
-              mediaType: 'image/png',
-              size: TINY_PNG.byteLength,
-            },
-            schemaHash: '',
-            readOnly: true,
-            policy: 'allow',
-            step: 1,
-            position: 1,
-            readUpToSeq: 1,
-          },
-          {
-            seq: 5,
-            createdAt: now,
-            kind: 'tool_result',
-            callId: 'c-art-img',
-            status: 'ok',
-            output: {
-              version: 1,
-              kind: 'ai-chat.artifact',
-              sessionId,
-              attachmentId: 'att-img-1',
-              name: 'chart.png',
-              mediaType: 'image/png',
-              size: TINY_PNG.byteLength,
-            },
-          },
-          {
-            seq: 6,
-            createdAt: now,
-            kind: 'tool_call',
-            callId: 'c-art-pdf',
-            toolId: 'a2a:artifact',
-            input: {
-              name: 'report.pdf',
-              mediaType: 'application/pdf',
-              size: TINY_PDF.byteLength,
-            },
-            schemaHash: '',
-            readOnly: true,
-            policy: 'allow',
-            step: 1,
-            position: 2,
-            readUpToSeq: 1,
-          },
-          {
-            seq: 7,
-            createdAt: now,
-            kind: 'tool_result',
-            callId: 'c-art-pdf',
-            status: 'ok',
-            output: {
-              version: 1,
-              kind: 'ai-chat.artifact',
-              sessionId,
-              attachmentId: 'att-pdf-1',
-              name: 'report.pdf',
-              mediaType: 'application/pdf',
-              size: TINY_PDF.byteLength,
-            },
-          },
-        ],
-        runs: [],
-        queue: [],
+        items: baseItems,
+        awaitingDecision: [],
+        resumable: false,
+        queue: { items: [], paused: false },
       }),
     });
   });
@@ -170,6 +209,28 @@ test('renders A2A AUTH_REQUIRED card, completes OAuth return resume, previews/do
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({ tools: [] }),
+      });
+    },
+  );
+
+  await page.route(
+    `**/api/ai-chat/sessions/${sessionId}/shares`,
+    async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [] }),
+      });
+    },
+  );
+
+  await page.route(
+    `**/api/ai-chat/sessions/${sessionId}/delegations`,
+    async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items: [] }),
       });
     },
   );
@@ -231,10 +292,7 @@ test('renders A2A AUTH_REQUIRED card, completes OAuth return resume, previews/do
     async route => {
       resumedCount += 1;
       const sse = [
-        `data: ${JSON.stringify({
-          type: 'start',
-          messageId: 'run_resume_1',
-        })}\n\n`,
+        `data: ${JSON.stringify({ type: 'start', messageId: 'run_r-2' })}\n\n`,
         `data: ${JSON.stringify({ type: 'start-step' })}\n\n`,
         `data: ${JSON.stringify({ type: 'text-start', id: 't1' })}\n\n`,
         `data: ${JSON.stringify({
