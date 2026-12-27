@@ -21,7 +21,11 @@ import {
   isPagePath,
   type ChatPageContext,
 } from '@kwkevinchan/backstage-plugin-ai-chat-common';
-import { isOnChatRootPath, useChatRootPath } from './useChatRootPath';
+import {
+  isOnChatRootPath,
+  useChatRootPath,
+  useIsChatPageMounted,
+} from './useChatRootPath';
 
 /** The query parameter of the chat page that names the entity it opens for. */
 export const ENTITY_REF_PARAM = 'entityRef';
@@ -48,11 +52,15 @@ export function useRouteEntityRef(): string | undefined {
 export function usePageContext(): ChatPageContext | undefined {
   const { pathname, search } = useLocation();
   const chatRootPath = useChatRootPath();
+  const chatPageMounted = useIsChatPageMounted();
   const entityRef =
     new URLSearchParams(search).get(ENTITY_REF_PARAM) ?? undefined;
   return useMemo(
-    () => pageContextForRoute(pathname, chatRootPath, entityRef),
-    [pathname, chatRootPath, entityRef],
+    () =>
+      chatPageMounted
+        ? undefined
+        : pageContextForRoute(pathname, chatRootPath, entityRef),
+    [chatPageMounted, pathname, chatRootPath, entityRef],
   );
 }
 

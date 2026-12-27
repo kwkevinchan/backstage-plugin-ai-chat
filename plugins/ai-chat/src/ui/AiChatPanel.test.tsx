@@ -100,13 +100,22 @@ async function renderPanel(
   if (options.identityApi) {
     apis.push([identityApiRef as never, options.identityApi as never]);
   }
+  const mountedChatPath = options.mountedRoutes
+    ? Object.entries(options.mountedRoutes).find(
+        ([, ref]) => ref === rootRouteRef,
+      )?.[0]
+    : undefined;
+  const chatRoutePath =
+    mountedChatPath === undefined
+      ? '/ai-chat/*'
+      : `${mountedChatPath.replace(/\/+$/, '')}/*`;
   const view = await renderInTestApp(
     <TestApiProvider apis={apis}>
       <Navigation />
       <Routes>
         <Route path="/catalog" element={<div>Catalog page</div>} />
         <Route path="/settings" element={<div>Settings page</div>} />
-        <Route path="/ai-chat/*" element={<ChatPageContent />} />
+        <Route path={chatRoutePath} element={<ChatPageContent />} />
       </Routes>
       <AiChatPanel />
       {options.launcher}
@@ -1322,5 +1331,45 @@ describe('AiChatPanel session management', () => {
     // Second Escape closes the side panel now that the listbox is already closed.
     await userEvent.keyboard('{Escape}');
     expect(aside).toHaveAttribute('hidden');
+  });
+
+  it('keeps the floating panel visible on /catalog when ChatPage is mounted at the site root /', async () => {
+    const api = mockApi();
+    await renderPanel(api, {
+      entry: '/catalog',
+      mountedRoutes: { '/': rootRouteRef },
+    });
+
+    expect(
+      screen.getByRole('button', { name: 'Open AI chat' }),
+    ).toBeInTheDocument();
+  });
+
+  it('hides the floating panel when ChatPageContent is mounted at / with a non-UUID session id', async () => {
+    const api = mockApi();
+    const panelApi = createAiChatPanelStore();
+    await renderInTestApp(
+      <TestApiProvider
+        apis={[
+          [aiChatApiRef as never, api as never],
+          [aiChatPanelApiRef as never, panelApi as never],
+        ]}
+      >
+        <Routes>
+          <Route path="/*" element={<ChatPageContent />} />
+        </Routes>
+        <AiChatPanel />
+      </TestApiProvider>,
+      {
+        routeEntries: ['/custom-session-id'],
+        mountedRoutes: { '/': rootRouteRef },
+      },
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: 'Open AI chat' }),
+      ).not.toBeInTheDocument();
+    });
   });
 });
