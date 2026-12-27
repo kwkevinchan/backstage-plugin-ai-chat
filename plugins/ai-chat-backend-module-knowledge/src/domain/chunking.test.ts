@@ -253,4 +253,31 @@ describe('markdownChunker', () => {
     });
     expect(repeat.map(c => c.id)).toEqual(chunks.map(c => c.id));
   });
+
+  it('does not split a UTF-16 surrogate pair at the 512-char truncation boundary', () => {
+    // For chunkIndex 0, suffix is `~<32 hex>#0` (35 code units), so
+    // prefixBudget is 512 - 35 = 477. Placing a non-BMP character (length 2)
+    // starting at index 476 puts its high surrogate at index 476 and its low
+    // surrogate at index 477.
+    const prefix = 'a'.repeat(476);
+    const nonBmpDocRef = `${prefix}🚀${'b'.repeat(60)}`;
+    const chunks = chunkMarkdownDocument({
+      docRef: nonBmpDocRef,
+      entityRef: 'component:default/emoji-svc',
+      sourceType: 'techdocs',
+      title: 'Emoji Doc',
+      markdown: '# Overview\n\nBody text.',
+    });
+
+    expect(chunks).toHaveLength(1);
+    const { id } = chunks[0];
+    expect(id).toContain('~');
+    expect(id.length).toBeLessThanOrEqual(512);
+    // Must be well-formed UTF-16 with no lone high or low surrogates.
+    expect(Buffer.from(id, 'utf8').toString('utf8')).toBe(id);
+    for (let i = 0; i < id.length; i += 1) {
+      const code = id.charCodeAt(i);
+      expect(code >= 0xd800 && code <= 0xdfff).toBe(false);
+    }
+  });
 });

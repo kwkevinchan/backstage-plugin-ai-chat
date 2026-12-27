@@ -82,7 +82,14 @@ function buildChunkId(
     .slice(0, 32);
   const suffix = `~${digest}#${chunkIndex}`;
   const prefixBudget = Math.max(0, MAX_CHUNK_ID_LENGTH - suffix.length);
-  return `${raw.slice(0, prefixBudget)}${suffix}`;
+  let prefixEnd = prefixBudget;
+  if (prefixEnd > 0) {
+    const lastCode = raw.charCodeAt(prefixEnd - 1);
+    if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
+      prefixEnd -= 1;
+    }
+  }
+  return `${raw.slice(0, prefixEnd)}${suffix}`;
 }
 
 function slugifyHeading(text: string): string {
