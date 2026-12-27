@@ -14,10 +14,56 @@
  * limitations under the License.
  */
 
+import { useEffect, useSyncExternalStore } from 'react';
 import { useRouteRef } from '@backstage/core-plugin-api';
 import { rootRouteRef } from '../routes';
 
 const DEFAULT_CHAT_PATH = '/ai-chat';
+const UUID_SEGMENT =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+let mountedChatPageCount = 0;
+const listeners = new Set<() => void>();
+
+function notifyChatPageMountListeners(): void {
+  listeners.forEach(listener => listener());
+}
+
+function subscribeChatPageMount(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getChatPageMountedSnapshot(): boolean {
+  return mountedChatPageCount > 0;
+}
+
+/**
+ * Registers an active `ChatPageContent` mount so the floating panel and page
+ * context hooks reliably know when the standalone chat page is mounted, even
+ * when hosted at `/` or opened with a non-UUID session id.
+ */
+export function useRegisterChatPageMount(): void {
+  useEffect(() => {
+    mountedChatPageCount += 1;
+    notifyChatPageMountListeners();
+    return () => {
+      mountedChatPageCount = Math.max(0, mountedChatPageCount - 1);
+      notifyChatPageMountListeners();
+    };
+  }, []);
+}
+
+/** Whether a standalone `ChatPageContent` is currently mounted on screen. */
+export function useIsChatPageMounted(): boolean {
+  return useSyncExternalStore(
+    subscribeChatPageMount,
+    getChatPageMountedSnapshot,
+    getChatPageMountedSnapshot,
+  );
+}
 
 /**
  * Resolves the mounted path of the chat page from `rootRouteRef`, falling
@@ -39,10 +85,12 @@ export function isOnChatRootPath(pathname: string, rootPath: string): boolean {
   if (!base) {
     if (!pathname.startsWith('/')) return false;
     const segments = pathname.split('/').filter(Boolean);
-    return (
-      segments.length <= 1 ||
-      (segments.length === 2 && segments[0] === 'expired')
-    );
+    if (segments.length === 0) return true;
+    if (segments.length === 1) return UUID_SEGMENT.test(segments[0]);
+    if (segments.length === 2) {
+      return segments[0] === 'expired' && UUID_SEGMENT.test(segments[1]);
+    }
+    return false;
   }
   return pathname === base || pathname.startsWith(`${base}/`);
 }

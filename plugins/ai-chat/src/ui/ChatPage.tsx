@@ -24,6 +24,7 @@ import { aiChatApiRef } from '../api';
 import { useSessionThreadList } from '../adapters/assistantUi/useSessionThreadList';
 import { useBindIdpToken } from '../adapters/useBindIdpToken';
 import { useActiveSession } from '../application/useActiveSession';
+import { useRegisterChatPageMount } from '../application/useChatRootPath';
 import { useExpiredSessions } from '../application/useExpiredSessions';
 import { useToolsets } from '../application/useToolsets';
 import { EXPIRED_SEGMENT } from './chatPageBasics';
@@ -33,6 +34,7 @@ import type { SidebarTab } from './ThreadListSidebar';
 
 /** The list of sessions, the open session and the input box. */
 export function ChatPageContent() {
+  useRegisterChatPageMount();
   const api = useApi(aiChatApiRef);
   useBindIdpToken(api);
   const { getActiveSessionId, setActiveSessionId, clearActiveSessionId } =

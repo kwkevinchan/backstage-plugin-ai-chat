@@ -36,6 +36,7 @@ import { getAiChatPanelStore } from '../application/panelStore';
 import {
   isOnChatRootPath,
   useChatRootPath,
+  useIsChatPageMounted,
 } from '../application/useChatRootPath';
 import {
   panelTabAriaLabel,
@@ -122,7 +123,9 @@ function AiChatPanelInner() {
     api,
     localActivity,
   });
-  const onChatPage = isOnChatRootPath(location.pathname, chatRootPath);
+  const chatPageMounted = useIsChatPageMounted();
+  const onChatPage =
+    chatPageMounted || isOnChatRootPath(location.pathname, chatRootPath);
   const showConversation =
     state.open || state.sessionId !== undefined || starting;
   const tabRef = useRef<HTMLButtonElement>(null);

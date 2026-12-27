@@ -49,6 +49,7 @@ import {
 import {
   isOnChatRootPath,
   useChatRootPath,
+  useIsChatPageMounted,
 } from '../application/useChatRootPath';
 import { useA2AAuth, type A2AAuthState } from '../application/useA2AAuth';
 import { useDelegations } from '../application/useDelegations';
@@ -163,11 +164,11 @@ export function SessionView(props: SessionViewProps) {
   const location = useLocation();
   const routePage = usePageContext();
   const chatRootPath = useChatRootPath();
+  const chatPageMounted = useIsChatPageMounted();
   const page = props.page ?? routePage;
-  const onChatRootPath = isOnChatRootPath(
-    props.page?.path ?? location.pathname,
-    chatRootPath,
-  );
+  const onChatRootPath =
+    (!props.page && chatPageMounted) ||
+    isOnChatRootPath(props.page?.path ?? location.pathname, chatRootPath);
   const hasExternalInputConfig = 'inputConfig' in props;
   const fetchedInputConfig = useInputConfig(api, !hasExternalInputConfig);
   const inputConfig = hasExternalInputConfig
