@@ -325,6 +325,8 @@ export const aiChatPlugin = createBackendPlugin({
             },
           }),
           mcp,
+          maxEndpoints: mcp.maxEndpoints,
+          endpointIdleMs: mcp.endpointIdleMs,
           credentials:
             mcpOAuth.oauthServerIds().size > 0 || mcpCredentialsProvider
               ? (serverId, ctx, signal) => {

@@ -72,7 +72,7 @@ The model can call tools. Each tool call is a card in the Session.
 ### View and edit diagrams
 
 - **Mermaid diagrams**: Mermaid code blocks in replies render as diagrams. Use **Diagram** and **Code** to switch between the rendered view and the source, **Copy** to copy the source, the zoom buttons (**Zoom in**, **Zoom out**, **Reset zoom**, or double-click) and dragging to pan, and **Fullscreen** to inspect the diagram in a larger dialog (press Esc or select **Close fullscreen** to exit).
-- **Excalidraw diagrams**: Diagrams returned by Excalidraw tool results support zooming, panning, and **Fullscreen**. Select **Edit** to open the interactive editor (**Save** keeps your edits for the view; **Cancel** discards them), or select **Download .excalidraw.svg** to save the diagram file.
+- **Excalidraw diagrams**: Diagrams returned by Excalidraw tool results support zooming, panning, and **Fullscreen**. Select **Edit** to open the interactive editor (**Apply & close** keeps your edits for the view; **Cancel** discards them), or select **Download .excalidraw.svg** to save the diagram file.
 
 ### Approve or deny
 
@@ -126,7 +126,7 @@ While a Run is active, you can still type. There are two ways to send.
 1. Press Enter to insert the message. The message goes into the same Run. The model reads it in the next Step.
 2. In the dashed box above the message box, the message shows `The agent has not read this yet. It will at the next step.`. After the model reads it, the message moves into the Session.
 3. Press Ctrl+Enter (Cmd+Enter on macOS) or select **Queue** to queue the message. The message goes out by itself after the Run ends.
-4. The queue shows `Queued (n)` above the message box. Each queued message has five buttons: **Up**, **Down**, **Edit**, **Delete** and **Send now**.
+4. The queue shows `Queued (n)` above the message box. Each queued message has five buttons: **Up**, **Down**, **Edit**, **Delete** and **Send now**. It also shows tags for the page and the references that it carries.
 5. Select **Send now** to move that message into the active Run. This button works only while the Run is running.
 
 ![The queue and an inserted message: Queued (1) is above the message box, and an inserted message waits to be read.](../images/chat-08-message-inserted.png)
@@ -194,7 +194,7 @@ Rules:
 3. Type text in **Search conversations** to search by title.
 4. Turn on **Show archived** to see archived Sessions in the `Archived` section. Select the unarchive button of a row to move the Session back to the list.
 5. Select the delete button. The page shows `Delete conversation?`. Choose **Cancel**, **Archive instead** or **Delete permanently**. A permanent delete also deletes all messages and attachments. You cannot undo it.
-6. If the Session has an approval that waits, archiving cancels the approval. The page asks first. Select **Archive and cancel approval** to archive.
+6. If the Session has an approval that waits, archiving cancels the approval. The page asks first. Select **Archive and cancel approval** to archive. While the Session has an active background delegation, you cannot archive it: the server answers 409 `DelegationAlreadyActive`. Stop the delegation or wait for it to finish.
 7. The label on a row shows the state of the Session: **Processing**, **Waiting for approval** or **New reply**.
 8. If the list is long, select **Load more**.
 9. A Session that you created only to attach images, and that has no message, title or active Run yet, is not in the list. It appears after you send the first message. The Session that you have open is always in the list.

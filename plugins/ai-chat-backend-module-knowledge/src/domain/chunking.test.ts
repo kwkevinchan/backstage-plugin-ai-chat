@@ -102,6 +102,37 @@ describe('markdownChunker', () => {
     expect(chunks[1].parentContent).toBe('Use kubectl rollout undo.');
   });
 
+  it('takes TechDocs entries whose fields are missing or not strings', () => {
+    const chunks = chunkTechDocsSearchIndex({
+      entityRef: 'component:default/payments',
+      title: 'Payments Docs',
+      entries: [
+        { location: 'deploy/', title: 'Deploy', text: 'Overview.' },
+        { location: 'deploy/#empty', title: 'Empty' },
+        { location: 'deploy/#untitled', title: 7, text: 'No title.' },
+        { title: 'Lost', text: 'No location.' },
+      ] as never,
+    });
+
+    expect(chunks.map(c => [c.docRef, c.headingPath, c.content])).toEqual([
+      [
+        'techdocs:component:default/payments/deploy',
+        'Deploy',
+        expect.stringContaining('Overview.'),
+      ],
+      [
+        'techdocs:component:default/payments/deploy',
+        'Deploy',
+        expect.stringContaining('No title.'),
+      ],
+      [
+        'techdocs:component:default/payments/index',
+        'Lost',
+        expect.stringContaining('No location.'),
+      ],
+    ]);
+  });
+
   it('produces unique sectionIds and chunk IDs for colliding duplicate and numbered headings', () => {
     const mdOrderA = [
       '# Doc',

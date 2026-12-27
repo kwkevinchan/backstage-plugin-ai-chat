@@ -19,6 +19,7 @@ import { InputError } from '@backstage/errors';
 import { matchesActionPattern } from '../domain/toolset';
 import {
   assertHttpUrl,
+  boundedInt,
   isPlainObject,
   readEncryptionKey,
   readRange,
@@ -106,6 +107,10 @@ export type McpConfig = {
   /** Present when configured or required by any OAuth MCP server. */
   oauth?: McpOAuthGlobalConfig;
   servers: readonly McpServerConfig[];
+  /** Cap of pooled per-user connections for each server. */
+  maxEndpoints?: number;
+  /** Idle time before a per-user connection is closed. */
+  endpointIdleMs?: number;
 };
 
 /** True when the server uses per-user MCP OAuth 2.1 authentication. */
@@ -142,11 +147,32 @@ export function readMcpConfig(root: Config): McpConfig {
   assertUniquePrefixes(servers);
   const hasOAuthServer = servers.some(isOAuthMcpServer);
   const oauth = readMcpOAuthGlobal(aiChat, root, hasOAuthServer);
+  const maxEndpoints = readPoolSetting(aiChat, 'maxEndpoints', 1, 1000);
+  const endpointIdleMs = readPoolSetting(
+    aiChat,
+    'endpointIdleMs',
+    1000,
+    86_400_000,
+  );
   return {
     ...(boundarySecret !== undefined ? { boundarySecret } : {}),
     ...(oauth !== undefined ? { oauth } : {}),
     servers,
+    ...(maxEndpoints !== undefined ? { maxEndpoints } : {}),
+    ...(endpointIdleMs !== undefined ? { endpointIdleMs } : {}),
   };
+}
+
+/** An integer of `aiChat.mcp` for the connection pool; absent when unset. */
+function readPoolSetting(
+  aiChat: Config,
+  key: string,
+  min: number,
+  max: number,
+): number | undefined {
+  const value = aiChat.getOptionalConfig('mcp')?.getOptionalNumber(key);
+  if (value === undefined) return undefined;
+  return boundedInt(value, `aiChat.mcp.${key}`, value, min, max);
 }
 
 function readMcpOAuthGlobal(

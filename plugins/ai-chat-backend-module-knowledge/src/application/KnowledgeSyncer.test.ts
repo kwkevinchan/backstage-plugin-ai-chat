@@ -197,6 +197,66 @@ describe('KnowledgeSyncer', () => {
     expect(await store.search('emergency rollback')).toEqual([]);
   });
 
+  it('keeps the pages of an entity whose TechDocs index cannot be chunked and syncs the others', async () => {
+    const store = new MemoryKnowledgeStore();
+    const entity = (name: string): Entity => ({
+      apiVersion: 'backstage.io/v1alpha1',
+      kind: 'Component',
+      metadata: {
+        name,
+        namespace: 'default',
+        annotations: { 'backstage.io/techdocs-ref': 'dir:.' },
+      },
+    });
+    let broken = false;
+    const fetchMock = jest.fn(async (url: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        docs:
+          broken && url.includes('payments')
+            ? [null]
+            : [
+                {
+                  location: 'runbook/',
+                  title: 'Runbook',
+                  text: url.includes('payments')
+                    ? 'Payments rollback steps.'
+                    : 'Billing rollback steps.',
+                },
+              ],
+      }),
+    })) as unknown as typeof fetch;
+    const logger = mockServices.logger.mock();
+    const syncer = new KnowledgeSyncer({
+      store,
+      catalog: {
+        getEntities: async () => ({
+          items: [entity('payments'), entity('billing')],
+        }),
+      },
+      auth: {
+        getOwnServiceCredentials: async () => mockCredentials.service(),
+        getPluginRequestToken: async () => ({ token: 'techdocs-token' }),
+      },
+      discovery: {
+        getBaseUrl: async () => 'http://techdocs.local/api/techdocs',
+      },
+      logger,
+      fetchImpl: fetchMock,
+    });
+    await syncer.syncOnce();
+
+    broken = true;
+    const result = await syncer.syncOnce();
+
+    expect(result.deletedDocs).toBe(0);
+    expect((await store.search('Payments rollback')).length).toBeGreaterThan(0);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('component:default/payments'),
+    );
+  });
+
   it('continues syncing remaining entities when one Catalog entity fails to index', async () => {
     const baseStore = new MemoryKnowledgeStore();
     const entities: Entity[] = [

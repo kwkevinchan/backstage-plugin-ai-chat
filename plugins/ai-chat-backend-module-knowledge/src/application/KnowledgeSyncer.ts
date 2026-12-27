@@ -264,7 +264,7 @@ export class KnowledgeSyncer {
   ): Promise<void> {
     const entityRef = stringifyEntityRef(entity).toLowerCase();
     const indexUrl = techDocsIndexUrl(techdocsBaseUrl, entity);
-    let entries: TechDocsSearchIndexEntry[];
+    let chunks: KnowledgeChunk[];
     try {
       const res = await this.fetchImpl(indexUrl, {
         headers: techdocsToken
@@ -284,7 +284,14 @@ export class KnowledgeSyncer {
       const parsed = (await res.json()) as {
         docs?: TechDocsSearchIndexEntry[];
       };
-      entries = Array.isArray(parsed?.docs) ? parsed.docs : [];
+      const entries = Array.isArray(parsed?.docs) ? parsed.docs : [];
+      if (entries.length === 0 || signal?.aborted) return;
+      chunks = chunkTechDocsSearchIndex({
+        entityRef,
+        title: entity.metadata.title || entity.metadata.name,
+        entries,
+        chunkTokenLimit: this.chunkTokenLimit,
+      });
     } catch (err) {
       if (signal?.aborted) return;
       markExistingTechDocsSeen(entityRef, run);
@@ -293,15 +300,6 @@ export class KnowledgeSyncer {
       );
       return;
     }
-
-    if (entries.length === 0 || signal?.aborted) return;
-
-    const chunks = chunkTechDocsSearchIndex({
-      entityRef,
-      title: entity.metadata.title || entity.metadata.name,
-      entries,
-      chunkTokenLimit: this.chunkTokenLimit,
-    });
 
     const byDoc = new Map<string, KnowledgeChunk[]>();
     for (const chunk of chunks) {

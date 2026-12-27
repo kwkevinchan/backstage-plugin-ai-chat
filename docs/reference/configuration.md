@@ -192,6 +192,8 @@ aiChat:
       dimensions: 1536
 ```
 
+pgvector cannot build an HNSW index above 2000 dimensions. When `aiChat.memory.embedding` uses a provider with more `dimensions` than that, such as the 3072 above, the memory module does not create the index and compares the vectors exactly. Use at most 2000 dimensions (for example 1536) to have the HNSW index.
+
 `aiChat.llm` and `aiChat.embedding` also accept the same `auth` block instead of `apiKey`: `aiChat.llm.auth` (`aiChat.llm.auth.type`, `aiChat.llm.auth.tokenUrl`, `aiChat.llm.auth.clientId`, `aiChat.llm.auth.clientSecret`, `aiChat.llm.auth.scope`, `aiChat.llm.auth.audience`, `aiChat.llm.auth.refreshSkewSeconds`) and `aiChat.embedding.auth` (`aiChat.embedding.auth.type`, `aiChat.embedding.auth.tokenUrl`, `aiChat.embedding.auth.clientId`, `aiChat.embedding.auth.clientSecret`, `aiChat.embedding.auth.scope`, `aiChat.embedding.auth.audience`, `aiChat.embedding.auth.refreshSkewSeconds`).
 
 `aiChat.llm.images` controls image support for the default model (and globally when no other model is selected). When a user switches to a model in `aiChat.models.<id>`, image attachment availability follows that model's `images` setting.
@@ -485,6 +487,10 @@ aiChat:
     # Secret used to derive the boundary marker around MCP tool output. When unset or empty, a fixed fallback is used.
     # Setting this prevents someone who knows the Session id and call id from forging the marker. No NUL characters. Secret field.
     boundarySecret: ${MCP_BOUNDARY_SECRET}
+    # Most per-user connections kept open for each MCP server. Integer from 1 to 1000. Default: 32.
+    maxEndpoints: 32
+    # Milliseconds a per-user connection may be idle before it is closed. Integer from 1000 to 86400000. Default: 900000.
+    endpointIdleMs: 900000
     # Shared OAuth 2.1 settings for MCP servers with auth.mode: oauth.
     oauth:
       # Base64 or base64url-encoded 32-byte key used to encrypt stored OAuth tokens and DCR client secrets (AES-256-GCM).
@@ -1277,7 +1283,7 @@ aiChat:
     promotionThreshold: 3
     # Maximum characters of core long-term memories injected per call. Positive integer. Default: 4000.
     coreMaxChars: 4000
-    # Maximum short-term memories retrieved per step. Positive integer. Default: 5.
+    # Maximum short-term memories retrieved per Run. Positive integer. Default: 5.
     shortTermSearchLimit: 5
     # Interval in seconds between background memory extraction runs. Positive integer. Default: 60.
     extractionIntervalSeconds: 60

@@ -195,14 +195,14 @@
 
 - 請求本文：
 
-| 欄位              | 說明                                                        |
-| ----------------- | ----------------------------------------------------------- |
-| `agentId`         | 1 到 255 字元。省略時用預設的 Agent                         |
-| `title`           | 1 到 200 字元，前後空白會去掉                               |
-| `entityRef`       | 綁定一個實體，之後不能改。要有 kind                         |
-| `enabledToolsets` | 最多 100 個工具集 id。省略時，開啟使用者可以用的預設工具集  |
-| `modelId`         | 選填，Agent 允許的模型 id                                   |
-| `reasoningEffort` | 選填，推理強度（`low`、`medium`、`high`，或 `null` 用預設） |
+| 欄位              | 說明                                                       |
+| ----------------- | ---------------------------------------------------------- |
+| `agentId`         | 1 到 255 字元。省略時用預設的 Agent                        |
+| `title`           | 1 到 200 字元，前後空白會去掉                              |
+| `entityRef`       | 綁定一個實體，之後不能改。要有 kind                        |
+| `enabledToolsets` | 最多 100 個工具集 id。省略時，開啟使用者可以用的預設工具集 |
+| `modelId`         | 選填，Agent 允許的模型 id                                  |
+| `reasoningEffort` | 選填，推理強度（`low`、`medium`、`high`），省略時用預設    |
 
 - 回應 201：`ChatSession`。
 - 錯誤：
@@ -472,7 +472,13 @@
 
 送一則訊息，開始一個 Run，回傳串流。
 
-- 請求本文：見[訊息本文](#訊息本文)。
+- 請求本文：見[訊息本文](#訊息本文)。這個路由另外接受：
+
+| 欄位              | 說明                                                              |
+| ----------------- | ----------------------------------------------------------------- |
+| `modelId`         | 選填，Agent 允許的模型 id，只用於這次 Run。省略時用對話選用的模型 |
+| `reasoningEffort` | 選填，`low`、`medium` 或 `high`，只用於這次 Run。不接受 `null`    |
+
 - 回應 200：串流。見[串流回應](#串流回應)。
 - 被拒絕的訊息不儲存。
 - 錯誤：
@@ -485,8 +491,8 @@
 | 400  | `ImagesNotSupported`         | 帶了圖片，但 `aiChat.llm.images` 不是 `true`，或外部執行環境不支援圖片 |
 | 400  | `TooManyImageBytes`          | 圖片的總位元組超過 `aiChat.input.images.maxBytesPerInput`              |
 | 400  | `TooManyReferences`          | 引用超過 `aiChat.input.references.maxPerMessage`                       |
-| 400  | `ModelNotAllowed`            | 對話選用的模型已不再允許給這個 Agent                                   |
-| 400  | `ReasoningNotSupported`      | 對話選用的模型不支援已設定的推理強度                                   |
+| 400  | `ModelNotAllowed`            | `modelId` 或對話選用的模型不允許給這個 Agent                           |
+| 400  | `ReasoningNotSupported`      | 這次 Run 的模型不支援該推理強度                                        |
 | 400  | `ModelSelectionNotSupported` | 對話的 Agent 使用外部執行環境，不接受模型或推理強度設定                |
 | 404  | `NotFoundError`              | 對話不是呼叫者的                                                       |
 | 409  | `ConflictError`              | 對話有還沒結束的 Run，包含等待核准的 Run                               |

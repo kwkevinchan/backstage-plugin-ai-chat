@@ -621,6 +621,16 @@ export interface Config {
        */
       boundarySecret?: string;
       /**
+       * Most per-user connections kept open for each MCP server; the least
+       * recently used ones are closed first. From 1 to 1000. Default 32.
+       */
+      maxEndpoints?: number;
+      /**
+       * How long, in milliseconds, a per-user connection may be idle before it
+       * is closed. From 1000 to 86400000. Default 900000.
+       */
+      endpointIdleMs?: number;
+      /**
        * Global OAuth 2.1 settings shared by MCP servers configured with
        * `aiChat.mcpServers.<id>.auth.mode: oauth`.
        */

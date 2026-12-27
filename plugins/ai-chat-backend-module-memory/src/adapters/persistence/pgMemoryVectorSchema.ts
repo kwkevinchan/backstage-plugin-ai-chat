@@ -14,10 +14,14 @@
  * limitations under the License.
  */
 
+import type { LoggerService } from '@backstage/backend-plugin-api';
 import type { Knex } from 'knex';
 import { TABLE } from './memoryRow';
 
 const HNSW_INDEX = 'ai_chat_user_memories_embedding_hnsw_idx';
+
+/** pgvector cannot build an HNSW index on a `vector` column above this size. */
+const PGVECTOR_HNSW_MAX_DIMENSIONS = 2000;
 
 /**
  * Returns `true` when the `pgvector` extension is installed in the current
@@ -44,7 +48,9 @@ export async function isMemoryPgVectorReady(db: Knex): Promise<boolean> {
 
 /**
  * Ensures the `pgvector` extension, nullable `embedding vector(N)` column, and
- * HNSW cosine index exist on `ai_chat_user_memories`. Called during module
+ * HNSW cosine index exist on `ai_chat_user_memories`. Above 2000 dimensions
+ * the index is not created, because pgvector cannot index such a column, and
+ * the search compares the vectors exactly. Called during module
  * initialization only when `aiChat.memory.embedding` is configured, so
  * full-text-only deployments never require `pgvector`.
  *
@@ -53,6 +59,7 @@ export async function isMemoryPgVectorReady(db: Knex): Promise<boolean> {
 export async function ensureMemoryPgVectorSchema(
   db: Knex,
   dimensions: number,
+  logger?: LoggerService,
 ): Promise<void> {
   if (!Number.isInteger(dimensions) || dimensions <= 0) {
     throw new Error(
@@ -102,9 +109,15 @@ export async function ensureMemoryPgVectorSchema(
     }
   }
 
-  await db.raw(
-    `CREATE INDEX IF NOT EXISTS ${HNSW_INDEX} ON ${TABLE} USING hnsw (embedding vector_cosine_ops)`,
-  );
+  if (dimensions <= PGVECTOR_HNSW_MAX_DIMENSIONS) {
+    await db.raw(
+      `CREATE INDEX IF NOT EXISTS ${HNSW_INDEX} ON ${TABLE} USING hnsw (embedding vector_cosine_ops)`,
+    );
+  } else {
+    logger?.info(
+      `Not creating an HNSW index on ${TABLE}.embedding: ${dimensions} dimensions is above the pgvector limit of ${PGVECTOR_HNSW_MAX_DIMENSIONS}. Memory search compares the vectors exactly.`,
+    );
+  }
 
   const ready = await isMemoryPgVectorReady(db);
   if (!ready) {

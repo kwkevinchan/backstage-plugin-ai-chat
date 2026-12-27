@@ -202,7 +202,7 @@ Creates an empty Session.
 | `entityRef`       | Binds an entity permanently (cannot be changed later). Must include a kind           |
 | `enabledToolsets` | At most 100 toolset ids. When omitted, enables the default toolsets the user can use |
 | `modelId`         | Optional model id allowed for the Agent                                              |
-| `reasoningEffort` | Optional reasoning effort (`low`, `medium`, `high`, or `null` for default)           |
+| `reasoningEffort` | Optional reasoning effort (`low`, `medium`, or `high`); omit it for the default      |
 
 - Response 201: `ChatSession`.
 - Errors:
@@ -472,7 +472,13 @@ Deletes an unused image to free up a slot.
 
 Sends a message, starts a Run, and returns a stream.
 
-- Request body: see [Message Body](#message-body).
+- Request body: see [Message Body](#message-body). This route also takes:
+
+| Field             | Description                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| `modelId`         | Optional model id allowed for the Agent, for this Run. Default: the Session's model |
+| `reasoningEffort` | Optional `low`, `medium`, or `high`, for this Run. `null` is not accepted           |
+
 - Response 200: stream. See [Streaming Responses](#streaming-responses).
 - Rejected messages are not stored.
 - Errors:
@@ -485,8 +491,8 @@ Sends a message, starts a Run, and returns a stream.
 | 400    | `ImagesNotSupported`         | Images attached while `aiChat.llm.images` is not `true` or external runtime lacks image support |
 | 400    | `TooManyImageBytes`          | Total image bytes exceed `aiChat.input.images.maxBytesPerInput`                                 |
 | 400    | `TooManyReferences`          | More references than `aiChat.input.references.maxPerMessage`                                    |
-| 400    | `ModelNotAllowed`            | The Session's selected model is no longer allowed for the Agent                                 |
-| 400    | `ReasoningNotSupported`      | The Session's selected model does not support the configured reasoning effort                   |
+| 400    | `ModelNotAllowed`            | `modelId`, or the Session's selected model, is not allowed for the Agent                        |
+| 400    | `ReasoningNotSupported`      | The Run's model does not support the reasoning effort                                           |
 | 400    | `ModelSelectionNotSupported` | The Session's Agent uses an external runtime and cannot accept a model or reasoning override    |
 | 404    | `NotFoundError`              | Session does not belong to the caller                                                           |
 | 409    | `ConflictError`              | Session already has an active Run, including a Run waiting approval                             |

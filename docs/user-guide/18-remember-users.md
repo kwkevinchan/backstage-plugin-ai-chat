@@ -51,7 +51,7 @@ Let the model remember preferences the signed-in user stated, and read `.ai-chat
        extractionIntervalSeconds: 60
    ```
 
-   To enable hybrid semantic + full-text recall (Reciprocal Rank Fusion over `pgvector` HNSW, with automatic fallback to full-text search if embedding calls fail), configure `aiChat.memory.embedding` with a managed `modelId` (from `aiChat.embeddings`) or an inline OpenAI-compatible endpoint (`baseUrl`, `model`, `dimensions`).
+   To enable hybrid semantic + full-text recall (Reciprocal Rank Fusion over `pgvector` HNSW, with automatic fallback to full-text search if embedding calls fail), configure `aiChat.memory.embedding` with a managed `embeddingId` (from `aiChat.embeddings`) or an inline OpenAI-compatible endpoint (`baseUrl`, `model`, `dimensions`).
 
 3. Background extraction uses a local deterministic extractor for explicit user preferences when `extractionModel` is omitted. To use a model, set `extractionModel`. `modelId` names `default` (`aiChat.llm`), a key of `aiChat.models`, or a model a module registered. An empty `{}` reuses `aiChat.llm`. An inline endpoint needs `baseUrl` and `model`. `apiKey` and `auth` cannot both be set:
 
@@ -117,22 +117,22 @@ Let the model remember preferences the signed-in user stated, and read `.ai-chat
 
 The keys on this page:
 
-| Key                                            | Default | Description                                                                                  |
-| ---------------------------------------------- | ------- | -------------------------------------------------------------------------------------------- |
-| `aiChat.memory.maxMemoriesPerUser`             | `200`   | Maximum memories stored for one user                                                         |
-| `aiChat.memory.shortTermTtlDays`               | `30`    | Short-term lifetime in days, extended when the memory is used                                |
-| `aiChat.memory.promotionThreshold`             | `3`     | Distinct Runs that must use a short-term memory before it becomes long-term                  |
-| `aiChat.memory.coreMaxChars`                   | `4000`  | Maximum characters of pinned core memory injected in the stable prefix block                 |
-| `aiChat.memory.shortTermSearchLimit`           | `5`     | Memories retrieved per Run from the recall pool                                              |
-| `aiChat.memory.embedding`                      | Unset   | Optional embedding config (`modelId` or inline endpoint) enabling `pgvector` HNSW RRF recall |
-| `aiChat.memory.extractionIntervalSeconds`      | `60`    | Seconds between background extraction runs                                                   |
-| `aiChat.memory.organizeTimeoutSeconds`         | `60`    | Timeout in seconds for memory organization preview model calls                               |
-| `aiChat.memory.personalNotice`                 | `true`  | Built-in personal memory notice, custom string (1–500 chars), or `false` to disable          |
-| `aiChat.memory.repositoryNotice`               | `true`  | Built-in repository memory notice, custom string (1–500 chars), or `false` to disable        |
-| `aiChat.memory.extractionInstructions`         | Unset   | Extra instructions appended to the built-in extraction prompt (1–4000 chars)                 |
-| `aiChat.memory.extractionPrompt`               | Unset   | Full replacement for the extraction system prompt (1–4000 chars; exclusive of above)         |
-| `aiChat.memory.extractionModel`                | Unset   | Omitted uses the local extractor. `modelId` or `{}` reuses a managed model                   |
-| `aiChat.memory.extractionModel.timeoutSeconds` | `30`    | Timeout in seconds for an extraction model request                                           |
+| Key                                            | Default | Description                                                                                      |
+| ---------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------ |
+| `aiChat.memory.maxMemoriesPerUser`             | `200`   | Maximum memories stored for one user                                                             |
+| `aiChat.memory.shortTermTtlDays`               | `30`    | Short-term lifetime in days, extended when the memory is used                                    |
+| `aiChat.memory.promotionThreshold`             | `3`     | Distinct Runs that must use a short-term memory before it becomes long-term                      |
+| `aiChat.memory.coreMaxChars`                   | `4000`  | Maximum characters of pinned core memory injected in the stable prefix block                     |
+| `aiChat.memory.shortTermSearchLimit`           | `5`     | Memories retrieved per Run from the recall pool                                                  |
+| `aiChat.memory.embedding`                      | Unset   | Optional embedding config (`embeddingId` or inline endpoint) enabling `pgvector` HNSW RRF recall |
+| `aiChat.memory.extractionIntervalSeconds`      | `60`    | Seconds between background extraction runs                                                       |
+| `aiChat.memory.organizeTimeoutSeconds`         | `60`    | Timeout in seconds for memory organization preview model calls                                   |
+| `aiChat.memory.personalNotice`                 | `true`  | Built-in personal memory notice, custom string (1–500 chars), or `false` to disable              |
+| `aiChat.memory.repositoryNotice`               | `true`  | Built-in repository memory notice, custom string (1–500 chars), or `false` to disable            |
+| `aiChat.memory.extractionInstructions`         | Unset   | Extra instructions appended to the built-in extraction prompt (1–4000 chars)                     |
+| `aiChat.memory.extractionPrompt`               | Unset   | Full replacement for the extraction system prompt (1–4000 chars; exclusive of above)             |
+| `aiChat.memory.extractionModel`                | Unset   | Omitted uses the local extractor. `modelId` or `{}` reuses a managed model                       |
+| `aiChat.memory.extractionModel.timeoutSeconds` | `30`    | Timeout in seconds for an extraction model request                                               |
 
 For the full rules, see the [Configuration Reference](../reference/configuration.md#personal-memory-aichatmemory) and [Built-in Prompts Reference](../reference/built-in-prompts.md).
 

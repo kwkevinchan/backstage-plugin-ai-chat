@@ -267,7 +267,11 @@ export function createAiChatMemoryModule(
             });
           } else {
             if (embedding) {
-              await ensureMemoryPgVectorSchema(db, embedding.dimensions);
+              await ensureMemoryPgVectorSchema(
+                db,
+                embedding.dimensions,
+                logger,
+              );
             }
             store = new PgMemoryStore({
               db,
